@@ -77,6 +77,14 @@ function renderPage() {
 const lastList = () => new URL(calls.filter((c) => c.method === 'GET' && c.url.includes('/bookmarks')).at(-1)!.url, 'http://x');
 
 describe('BookmarksPage (1.25.0)', () => {
+  it('1.25.1 (owner): uses the full width of the page, like the other pages', async () => {
+    renderPage();
+    const root = screen.getByRole('heading', { name: 'Bookmarks' }).closest('[data-bookmarks-page]')!;
+    expect(root).not.toBeNull();
+    expect(root.className).not.toMatch(/max-w-/);
+    expect(root.className).toMatch(/w-full/);
+  });
+
   it('shows the header, the search box (/ focuses it) and both kinds of rows', async () => {
     renderPage();
     expect(screen.getByRole('heading', { name: 'Bookmarks' })).toBeInTheDocument();

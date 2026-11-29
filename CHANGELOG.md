@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Improvements
+- The Bookmarks page uses the full width of the window, like the other pages.
+
 ## [1.25.0] - 2026-11-29
 
 ### New features

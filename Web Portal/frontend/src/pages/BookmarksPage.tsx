@@ -241,7 +241,7 @@ export function BookmarksPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col">
+    <div data-bookmarks-page className="flex w-full flex-col">
       <PageHeader eyebrow="Workspace" title="Bookmarks" subtitle="The tasks and comments you saved to come back to. Only you see them." />
 
       <div className="mb-4 flex flex-col gap-2">
