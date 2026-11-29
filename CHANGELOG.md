@@ -14,6 +14,10 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- Bookmarks: bookmark any task (the Bookmark button at the top of the task panel) or any comment or reply (Bookmark beside Reply), and add a private note if you like — only you ever see your bookmarks and notes. The new Bookmarks page (in the menu under Workspace) lists them: search by task number, title, comment words or your note (capitals and Arabic spelling variants don't matter), filter by tasks or comments, open or done, and project, and sort by newest or due date. Opening a comment bookmark opens its task at that comment. Edit or clear a note there, and Remove (with Undo). Bookmarks are the same on every device, the installed app on a phone included.
+- A bookmark is hidden, not lost, while you can't see its task — off the project, or the task in the Recycle Bin — and comes back with its note. A comment bookmark follows its comment when tasks are merged. The page follows the company you picked and says how many more are in your other companies. Up to 1,000 bookmarks each.
+
 ## [1.24.9] - 2026-11-26
 
 ### Improvements
