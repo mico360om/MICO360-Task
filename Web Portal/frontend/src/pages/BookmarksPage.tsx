@@ -110,8 +110,9 @@ function BookmarkItem({ b, openSearch, onNote, onRemove }: { b: BookmarkRow; ope
                 <span className="block text-xs text-ink-3">
                   <span className="font-semibold text-ink">{b.comment!.authorName}</span> on <span className="font-mono">{b.task.key}</span> · {dayText(b.comment!.createdAt)}
                 </span>
-                <span dir="auto" className="mt-0.5 block text-sm text-ink line-clamp-2">
-                  “{b.comment!.snippet}”
+                {/* The quotes stay outside the words: an Arabic comment reads right to left inside them. */}
+                <span className="mt-0.5 block text-sm text-ink line-clamp-2">
+                  “<bdi>{b.comment!.snippet}</bdi>”
                 </span>
               </>
             ) : (
