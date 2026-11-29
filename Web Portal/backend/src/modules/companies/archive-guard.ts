@@ -273,6 +273,7 @@ export const ARCHIVE_ALLOWED: Readonly<Record<string, string>> = {
   // Bulk changes (bulk lane): each task is checked on its own — an archived project's tasks (and archived
   // tasks) are skipped with the reason, like every other refusal (tasks/bulk/task-bulk.ts).
   'POST /tasks/bulk': 'bulk changes skip an archived project’s tasks themselves, task by task (task-bulk)',
+  'POST /bookmarks': 'a person’s own bookmark (1.25.0) — reading list only, the project is not changed',
 };
 
 /** What a refused write is about: a project, and the meeting when it is one (its people may see it without the project). */

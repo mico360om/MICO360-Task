@@ -741,4 +741,11 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'POST /projects/overview.pdf': 'list',
   'POST /board.pdf': 'list',
   'POST /tasks/mine.pdf': 'list',
+  // 1.25.0 Bookmarks: the person's own list (follows the pick), one task's ids and a new bookmark (the task or
+  // comment checked by canViewTask), and their own rows.
+  'GET /bookmarks': 'list',
+  'GET /bookmarks/ids': 'object',
+  'POST /bookmarks': 'object',
+  'PATCH /bookmarks/:id': 'own',
+  'DELETE /bookmarks/:id': 'own',
 };

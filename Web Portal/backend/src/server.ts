@@ -243,6 +243,7 @@ import { createAiSearch } from './modules/search/search-ai';
 import { startSearchSweeps } from './modules/search/search-sweeps';
 import { createReaderContext } from './modules/search/search-reader-context';
 import { createSavedSearches } from './modules/search/saved-searches';
+import { createBookmarks } from './modules/bookmarks/bookmarks';
 import { createPrismaMeetingRepository } from './modules/meetings/prisma-meeting-repository';
 import { createMeetingService } from './modules/meetings/meeting-service';
 import { createMeetingSeriesService } from './modules/meetings/meeting-series-service';
@@ -2845,6 +2846,12 @@ async function main(): Promise<void> {
       prisma,
       accessibleProjectIds: (userId, roles, pick) => projectAccess.accessibleProjectIds(userId, roles, pick ?? null),
       manageableProjectIds: (userId, roles, ids) => projectAuthz.manageableProjectIds(userId, roles, ids),
+    }),
+    // 1.25.0: a person's own bookmarks on tasks and comments.
+    bookmarks: createBookmarks({
+      prisma,
+      accessibleProjectIds: (userId, roles, pick) => projectAccess.accessibleProjectIds(userId, roles, pick ?? null),
+      canViewTask: (userId, roles, taskId) => projectAccess.canViewTask(userId, roles, taskId),
     }),
     meetingService,
     meetingSeriesService,

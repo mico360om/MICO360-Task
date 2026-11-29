@@ -80,6 +80,7 @@ import type { DeviceTokenService } from './modules/device-tokens/device-token-se
 import { registerReportRoutes } from './modules/reports/report-routes';
 import type { ReportService } from './modules/reports/report-service';
 import { registerSearchRoutes } from './modules/search/search-routes';
+import { registerBookmarkRoutes } from './modules/bookmarks/bookmark-routes';
 import type { SearchService } from './modules/search/search-service';
 import { registerMeetingRoutes, type MeetingListCounts } from './modules/meetings/meeting-routes';
 import type { MeetingService } from './modules/meetings/meeting-service';
@@ -362,6 +363,8 @@ export interface AppDeps extends AuthRouteDeps {
   searchEverything?: import('./modules/search/search-routes').SearchEverythingDeps;
   /** 1.23.6 Saved searches (GET/POST /search/saved…). */
   savedSearches?: import('./modules/search/saved-searches').SavedSearches;
+  /** 1.25.0 Bookmarks: a person's own bookmarks on tasks and comments (/bookmarks…). */
+  bookmarks?: import('./modules/bookmarks/bookmarks').Bookmarks;
   meetingService?: MeetingService;
   /** Repeating meetings: creates a series' meetings and changes all its upcoming ones. */
   meetingSeriesService?: MeetingSeriesService;
@@ -1191,6 +1194,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       if (deps.searchService) {
         // companies: both searches follow the pick; people are colleagues (with a pick, that company's).
         await registerSearchRoutes(api, { searchService: deps.searchService, guard, accessibleProjectIds, taskSearch: deps.taskSearch, pickOf, peopleFor: searchPeople, everything: deps.searchEverything, savedSearches: deps.savedSearches, logger: deps.logger, ...(deps.searchPerMinute ? { perMinute: deps.searchPerMinute } : {}) });
+      }
+      if (deps.bookmarks) {
+        // 1.25.0: a person's own bookmarks; the list follows the pick, single items are checked by canViewTask.
+        await registerBookmarkRoutes(api, { bookmarks: deps.bookmarks, guard, pickOf });
       }
       if (deps.meetingService) {
         await registerMeetingRoutes(api, {
