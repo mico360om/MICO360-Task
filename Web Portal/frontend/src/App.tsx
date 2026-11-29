@@ -43,6 +43,7 @@ const SystemSettingsPage = lazyPage(() => import('./pages/SystemSettingsPage'), 
 const NotificationSchedulingPage = lazyPage(() => import('./pages/NotificationSchedulingPage'), 'NotificationSchedulingPage');
 const AiSettingsPage = lazyPage(() => import('./pages/AiSettingsPage'), 'AiSettingsPage');
 const ActivityPage = lazyPage(() => import('./pages/ActivityPage'), 'ActivityPage');
+const BookmarksPage = lazyPage(() => import('./pages/BookmarksPage'), 'BookmarksPage');
 const SearchPage = lazyPage(() => import('./pages/SearchPage'), 'SearchPage');
 const CalendarPage = lazyPage(() => import('./pages/CalendarPage'), 'CalendarPage');
 const TimelinePage = lazyPage(() => import('./pages/TimelinePage'), 'TimelinePage');
@@ -228,6 +229,7 @@ export function App() {
             <Route path="/chat" element={<ChatRoute />} />
             <Route path="/mico-ai" element={<MicoAiPage />} />
             <Route path="/activity" element={<ActivityPage />} />
+            <Route path="/bookmarks" element={<BookmarksPage />} />
             <Route path="/search" element={<SearchPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/settings" element={<SettingsPage />} />

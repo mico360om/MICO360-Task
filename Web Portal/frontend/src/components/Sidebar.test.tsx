@@ -28,6 +28,13 @@ describe('Sidebar', () => {
     expect(screen.getByRole('link', { name: 'Workload' })).toHaveAttribute('href', '/workload');
   });
 
+  it('1.25.0: shows Bookmarks in the Workspace group to every user, right after My Tasks', () => {
+    renderSidebar(false);
+    const names = screen.getAllByRole('link').map((l) => l.textContent);
+    expect(names[names.indexOf('My Tasks') + 1]).toBe('Bookmarks');
+    expect(screen.getByRole('link', { name: 'Bookmarks' })).toHaveAttribute('href', '/bookmarks');
+  });
+
   it('shows Templates in the Workspace group to every user, after My Action Items', () => {
     renderSidebar(false);
     const names = screen.getAllByRole('link').map((l) => l.textContent);

@@ -216,10 +216,15 @@ const TRAINING_ICON = (
 /** The Learning Hub's menu icon, for its module icons (training: the Learning Hub). */
 export const LEARNING_HUB_ICON = TRAINING_ICON;
 
+/** 1.25.0: a bookmark ribbon — the Bookmarks page. Kept out of `I`, the icon set the Android app copies. */
+const BOOKMARK_ICON = <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z" />;
+
 // Grouped so the rail reads as a few short sections rather than one long list.
 const WORKSPACE: NavItem[] = [
   { label: 'Dashboard', to: '/dashboard', icon: I.dashboard },
   { label: 'My Tasks', to: '/my-tasks', icon: I.tasks, tour: 'my-tasks' },
+  // 1.25.0: the person's own bookmarked tasks and comments.
+  { label: 'Bookmarks', to: '/bookmarks', icon: BOOKMARK_ICON },
   { label: 'Kanban Board', to: '/board', icon: I.board, tour: 'board' },
   { label: 'Projects', to: '/projects', icon: I.projects },
   { label: 'Calendar', to: '/calendar', icon: I.calendar },
