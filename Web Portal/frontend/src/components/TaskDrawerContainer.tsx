@@ -50,12 +50,15 @@ import { BIN_KEY } from '../api/recycle-bin';
 import { binNoticeFor, showBinNotice } from '../lib/bin-notice';
 import { archivedTasksKey, mayArchiveTasks, showArchiveNotice } from '../lib/task-archive';
 import { moveTaskOnline } from '../lib/offline-replay';
+import { useTaskBookmarks } from './bookmarks/TaskBookmarks';
 
 export interface TaskDrawerContainerProps {
   taskId: string;
   onClose: () => void;
   /** 1.23.3: opened at a checklist item (…&item=<id>). */
   focusItemId?: string | null;
+  /** 1.25.0: opened at a comment (…&comment=<id>, from a bookmark). */
+  focusCommentId?: string | null;
   /** Previous / Next through the list the task was opened from (the app shell's panel; 1.22). */
   stepper?: TaskStepper;
 }
@@ -136,8 +139,10 @@ export function TaskDrawerContainer(props: TaskDrawerContainerProps) {
 /** A place in the checklists as the server takes it (the implicit first "Checklist" has no id yet). */
 const placeOf = (at: ChecklistAt): ChecklistPlace => ({ listId: at.listId || undefined, parentId: at.parentId, afterId: at.afterId });
 
-function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId }: TaskDrawerContainerProps & { mergeNotice: string | null }) {
+function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, focusCommentId }: TaskDrawerContainerProps & { mergeNotice: string | null }) {
   const queryClient = useQueryClient();
+  // 1.25.0: the person's bookmarks on this task and its comments (one request).
+  const bookmarks = useTaskBookmarks(taskId);
   const timeZone = useCompanyTimeZone();
   const isAdmin = useAuthStore((s) => s.isAdmin());
   const myId = useAuthStore((s) => s.user?.id);
@@ -548,6 +553,8 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId }:
               restore: (batchId) => saveChecklist(() => cl.restore(taskId, batchId), 'Couldn’t restore it.').then(() => undefined),
             }}
             checklistFocusItemId={focusItemId}
+            bookmarks={bookmarks}
+            focusCommentId={focusCommentId}
             checklistRestorable={restorable}
             onSuggestChecklist={archived ? undefined : suggestChecklist}
             onSuggestPriority={archived ? undefined : suggestPriority}

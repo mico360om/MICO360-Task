@@ -40,6 +40,7 @@ import { OVERDUE_CLASS } from '../lib/colour-classes';
 import { archivedBannerText } from '../lib/task-archive';
 import { ArchivedBadge } from './task-archive/ArchivedBadge';
 import { ArchivedBanner } from './task-archive/ArchivedBanner';
+import { TaskBookmarkButton, type TaskBookmarks } from './bookmarks/TaskBookmarks';
 
 /** A carried-forward day ('YYYY-MM-DD') in words — "20 Oct 2026" — as the rest of the panel writes days. */
 const carriedDay = (key: string) => dayText(key) || key;
@@ -153,6 +154,10 @@ export interface TaskDrawerProps {
   watcherCount?: number;
   /** Toggle the current user's watch on this task. */
   onToggleWatch?: () => void;
+  /** 1.25.0: the person's bookmarks on this task and its comments (Bookmark in the header and beside Reply). */
+  bookmarks?: TaskBookmarks;
+  /** 1.25.0: opened at a comment (…&comment=<id>): it is shown, brought into view and marked. */
+  focusCommentId?: string | null;
   /** Download the task as an Excel workbook or a PDF. */
   onExport?: (format: 'xlsx' | 'pdf') => Promise<void>;
   /** Open the full edit form (every field at once). */
@@ -405,6 +410,8 @@ export function TaskDrawer({
   watching,
   watcherCount,
   onToggleWatch,
+  bookmarks,
+  focusCommentId,
   onExport,
   onEdit,
   project,
@@ -636,6 +643,7 @@ export function TaskDrawer({
                 <ShortcutHint action="edit" />
               </button>
             ) : null}
+            {bookmarks ? <TaskBookmarkButton bm={bookmarks} /> : null}
             {onToggleWatch ? <WatchButton watching={Boolean(watching)} count={watcherCount} onToggle={onToggleWatch} className="hidden sm:inline-flex" /> : null}
             {onExport ? <ExportMenu onExport={onExport} className="hidden sm:block" /> : null}
             <MoreActionsMenu
@@ -762,7 +770,7 @@ export function TaskDrawer({
             />
           </div>
           <div className="min-w-0 lg:col-start-1 lg:row-start-3">
-            <CommentsSection comments={comments} loaded={commentsLoaded} me={me} people={mentionable} onAdd={onAddComment} onEdit={onEditComment} onDelete={onDeleteComment} onReply={onReplyComment} />
+            <CommentsSection comments={comments} loaded={commentsLoaded} me={me} people={mentionable} onAdd={onAddComment} onEdit={onEditComment} onDelete={onDeleteComment} onReply={onReplyComment} bookmarks={bookmarks ? { isBookmarked: bookmarks.isCommentBookmarked, toggle: bookmarks.toggleComment } : undefined} focusCommentId={focusCommentId} />
           </div>
           {phone ? <div className="flex min-w-0 flex-col gap-5">{sideParts}</div> : null}
           {activity.length > 0 ? (

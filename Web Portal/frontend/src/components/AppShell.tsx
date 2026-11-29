@@ -141,6 +141,8 @@ export function AppShell() {
         // 1.23: the file a search result marked goes with the task (review M8); 1.23.3: the checklist item too.
         next.delete('file');
         next.delete('item');
+        // 1.25.0: and the comment a bookmark opened it at.
+        next.delete('comment');
         // 1.23.6: and the external contact.
         next.delete('contact');
         return next;
@@ -268,7 +270,7 @@ export function AppShell() {
       </div>
 
       {/* Global task drawer — opened from search/command palette or any ?task= link */}
-      {openTaskId ? <TaskDrawerContainer taskId={openTaskId} onClose={closeTask} stepper={stepper} focusItemId={searchParams.get('item')} /> : null}
+      {openTaskId ? <TaskDrawerContainer taskId={openTaskId} onClose={closeTask} stepper={stepper} focusItemId={searchParams.get('item')} focusCommentId={searchParams.get('comment')} /> : null}
 
       {/* A meeting reminder pops up in the corner of every page (after the page in reading order, so
           "Skip to content" stays first); every new notification refreshes the bell. */}

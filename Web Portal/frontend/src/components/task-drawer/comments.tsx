@@ -10,6 +10,14 @@ import { failureMessage } from './save-state';
 import { COMMENTS_PAGE, newestFirst, scrolledPast, scrollToListTop, type PendingComment } from '../../lib/comment-feed';
 import { NewCommentsButton } from '../comments/NewCommentsButton';
 import { useCommentArrivals } from '../../hooks/useCommentArrivals';
+import { BookmarkIcon } from '../bookmarks/TaskBookmarks';
+import { markFound } from '../../lib/useFoundAnchor';
+
+/** 1.25.0 Bookmarks: which of these comments the person has bookmarked, and how to change that. */
+export interface CommentBookmarks {
+  isBookmarked(commentId: string): boolean;
+  toggle(commentId: string): void;
+}
 import { usePendingComments } from '../../hooks/usePendingComments';
 
 export interface DrawerComment {
@@ -198,6 +206,7 @@ function CommentItem({
   onReply,
   fresh = false,
   hasReplies = false,
+  bookmarks,
 }: {
   comment: DrawerComment;
   people: MentionPerson[];
@@ -207,6 +216,8 @@ function CommentItem({
   onReply?: () => void;
   fresh?: boolean;
   hasReplies?: boolean;
+  /** 1.25.0: the person's bookmarks on this task's comments. */
+  bookmarks?: CommentBookmarks;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const draftRef = useRef<HTMLTextAreaElement>(null);
@@ -216,6 +227,7 @@ function CommentItem({
   const [confirming, setConfirming] = useState(false);
   const canEdit = Boolean(c.canEdit && onEdit);
   const canDelete = Boolean(c.canDelete && onDelete);
+  const bookmarked = Boolean(bookmarks?.isBookmarked(c.id));
 
   async function save() {
     const body = (draft ?? '').trim();
@@ -234,7 +246,7 @@ function CommentItem({
 
   const author = authorOf(c);
   return (
-    <div className="flex gap-2.5" data-fresh={fresh || undefined}>
+    <div id={`comment-${c.id}`} className="flex gap-2.5 rounded-xl" data-fresh={fresh || undefined}>
       <span className="flex-none pt-0.5">
         <Avatar name={author} size="md" src={c.authorAvatar} />
       </span>
@@ -271,6 +283,11 @@ function CommentItem({
               </time>
             ) : null}
             {c.edited ? <span className="text-xs text-ink-3">(edited)</span> : null}
+            {bookmarked ? (
+              <span role="img" aria-label="Bookmarked" title="You bookmarked this comment" className="self-center text-brand">
+                <BookmarkIcon filled size={12} />
+              </span>
+            ) : null}
             {c.fromKey ? (
               <span className="text-xs text-ink-3" title={`Written on ${c.fromKey}, merged into this task`}>
                 from <span dir="ltr" translate="no" className="font-mono">{c.fromKey}</span>
@@ -336,11 +353,27 @@ function CommentItem({
             </div>
           )}
         </div>
-        {onReply ? (
-          <button type="button" onClick={onReply} aria-label={`Reply to ${author}`} className={`mt-1 inline-flex items-center gap-1 ${smallButton}`}>
-            <ReplyIcon />
-            Reply
-          </button>
+        {onReply || bookmarks ? (
+          <div className="mt-1 flex flex-wrap items-center gap-1">
+            {onReply ? (
+              <button type="button" onClick={onReply} aria-label={`Reply to ${author}`} className={`inline-flex items-center gap-1 ${smallButton}`}>
+                <ReplyIcon />
+                Reply
+              </button>
+            ) : null}
+            {bookmarks ? (
+              <button
+                type="button"
+                onClick={() => bookmarks.toggle(c.id)}
+                aria-pressed={bookmarked}
+                aria-label={bookmarked ? `Remove bookmark from comment by ${author}` : `Bookmark comment by ${author}`}
+                className={`inline-flex items-center gap-1 ${smallButton} ${bookmarked ? 'text-brand' : ''}`}
+              >
+                <BookmarkIcon filled={bookmarked} size={12} />
+                {bookmarked ? 'Bookmarked' : 'Bookmark'}
+              </button>
+            ) : null}
+          </div>
         ) : null}
       </div>
     </div>
@@ -439,6 +472,7 @@ function ThreadItem({
   onReply,
   fresh,
   newReply,
+  bookmarks,
 }: {
   thread: CommentThread;
   people: MentionPerson[];
@@ -447,6 +481,7 @@ function ThreadItem({
   onReply?: ReplyToComment;
   fresh: Set<string>;
   newReply: boolean;
+  bookmarks?: CommentBookmarks;
 }) {
   const { comment: root, replies, deleted } = thread;
   const [answering, setAnswering] = useState<DrawerComment | null>(null);
@@ -461,7 +496,7 @@ function ThreadItem({
       {deleted ? (
         <p className="flex items-center gap-2 rounded-xl border border-dashed border-line px-3 py-2 text-sm italic text-ink-3">Comment deleted</p>
       ) : (
-        <CommentItem comment={root} people={people} onEdit={onEdit} onDelete={onDelete} onReply={startReply(root)} fresh={fresh.has(root.id)} hasReplies={replies.length > 0} />
+        <CommentItem comment={root} people={people} onEdit={onEdit} onDelete={onDelete} onReply={startReply(root)} fresh={fresh.has(root.id)} hasReplies={replies.length > 0} bookmarks={bookmarks} />
       )}
       {newReply ? (
         <span className="ms-11 mt-1 self-start rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand">New reply</span>
@@ -472,7 +507,7 @@ function ThreadItem({
             <ul aria-label={`Replies to ${rootAuthor}`} className="flex flex-col gap-2">
               {replies.map((r) => (
                 <li key={r.id}>
-                  <CommentItem comment={r} people={people} onEdit={onEdit} onDelete={onDelete} onReply={startReply(r)} fresh={fresh.has(r.id)} />
+                  <CommentItem comment={r} people={people} onEdit={onEdit} onDelete={onDelete} onReply={startReply(r)} fresh={fresh.has(r.id)} bookmarks={bookmarks} />
                 </li>
               ))}
             </ul>
@@ -512,6 +547,8 @@ export function CommentsSection({
   onEdit,
   onDelete,
   onReply,
+  bookmarks,
+  focusCommentId,
 }: {
   /** The server's comments (any order; replies too). */
   comments: DrawerComment[];
@@ -525,6 +562,10 @@ export function CommentsSection({
   onEdit?: (id: string, body: string) => Promise<void> | void;
   onDelete?: (id: string) => void;
   onReply?: ReplyToComment;
+  /** 1.25.0: the person's bookmarks on these comments (Bookmark beside Reply). */
+  bookmarks?: CommentBookmarks;
+  /** 1.25.0: opened at a comment (…&comment=<id>): it is shown, brought into view and marked. */
+  focusCommentId?: string | null;
 }) {
   const [draft, setDraft] = useState('');
   const [limit, setLimit] = useState(COMMENTS_PAGE);
@@ -554,8 +595,27 @@ export function CommentsSection({
   const threads = newestFirst(commentThreads(shown), (c) => c.createdAt);
   // What arrived since opening adds to what shows, so nothing being read drops off the end.
   const grown = threads.filter((t) => arrivals.arrived.has(t.comment.id)).length;
-  const visible = threads.slice(0, limit + grown);
+  // 1.25.0: opened at a comment further back than the first page — show enough pages to include it.
+  const focusAt = focusCommentId ? threads.findIndex((t) => t.comment.id === focusCommentId || t.replies.some((r) => r.id === focusCommentId)) : -1;
+  const visible = threads.slice(0, Math.max(limit + grown, focusAt + 1));
   const older = threads.length - visible.length;
+  // 1.25.0: bring the comment it was opened at into view once it shows; say so when it is gone.
+  const [focusGone, setFocusGone] = useState(false);
+  const focusDone = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusCommentId || !loaded || focusDone.current === focusCommentId) return;
+    if (focusAt < 0) {
+      focusDone.current = focusCommentId;
+      setFocusGone(true);
+      return;
+    }
+    setFocusGone(false);
+    const el = document.getElementById(`comment-${focusCommentId}`);
+    if (el) {
+      focusDone.current = focusCommentId;
+      markFound(el);
+    }
+  }, [focusCommentId, loaded, focusAt, visible.length]);
 
   const send = useCallback((body: string) => onAdd?.(body) ?? Promise.resolve(), [onAdd]);
   function post() {
@@ -634,6 +694,11 @@ export function CommentsSection({
       <p aria-live="polite" className="sr-only">
         {arrivals.announcement}
       </p>
+      {focusGone ? (
+        <p role="status" className="mb-2 rounded-lg border border-dashed border-line px-3 py-2 text-sm text-ink-2">
+          That comment is no longer available.
+        </p>
+      ) : null}
       {empty ? (
         <p className="text-sm text-ink-3">No comments yet. Start the conversation.</p>
       ) : (
@@ -644,6 +709,7 @@ export function CommentsSection({
           {visible.map((t) => (
             <ThreadItem
               key={t.comment.id}
+              bookmarks={bookmarks}
               thread={t}
               people={people}
               onEdit={onEdit}
