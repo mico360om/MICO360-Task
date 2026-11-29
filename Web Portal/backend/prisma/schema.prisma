@@ -183,6 +183,7 @@ model User {
   assignments          TaskAssignee[]
   watching             TaskWatcher[]
   comments             Comment[]
+  bookmarks            Bookmark[]
   attachments          Attachment[]
   activities           Activity[]
   notifications        Notification[]
@@ -522,6 +523,7 @@ model Task {
   watchers            TaskWatcher[]
   tags                TaskTag[]
   comments            Comment[]
+  bookmarks           Bookmark[]
   checklist           ChecklistItem[]
   /// 1.23.3: its checklists (each item is in one).
   checklistLists      ChecklistList[]
@@ -810,6 +812,29 @@ model TaskAssignee {
   @@map("task_assignees")
 }
 
+/// 1.25.0 Bookmarks: a person's own "come back to this" list — a task, or one comment on a task, with an
+/// optional private note. Nobody else reads it. `target` keeps one bookmark per thing per person:
+/// the comment's id for a comment, "task:<taskId>" for a task (a unique index can't rely on NULLs).
+model Bookmark {
+  id        String   @id @default(cuid())
+  userId    String
+  taskId    String
+  commentId String?
+  target    String   @db.VarChar(64)
+  note      String?  @db.VarChar(300)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  comment   Comment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, target])
+  @@index([userId, createdAt])
+  @@index([taskId])
+  @@index([commentId])
+  @@map("bookmarks")
+}
+
 model TaskWatcher {
   taskId String
   userId String
@@ -918,6 +943,7 @@ model Comment {
   user          User      @relation(fields: [userId], references: [id])
   parent        Comment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
   replies       Comment[] @relation("CommentReplies")
+  bookmarks     Bookmark[]
 
   @@index([taskId])
   @@index([parentId])
