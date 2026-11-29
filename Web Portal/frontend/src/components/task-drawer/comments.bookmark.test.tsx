@@ -53,6 +53,12 @@ describe('CommentsSection: bookmarks (1.25.0)', () => {
     expect(await screen.findByText('That comment is no longer available.')).toBeInTheDocument();
   });
 
+  it('review M3: a deleted comment whose replies remain (its "Comment deleted" place) is gone too', async () => {
+    render(<CommentsSection comments={[comment('a1', 2, { parentId: 'a' })]} people={[]} onAdd={vi.fn()} focusCommentId="a" />);
+    expect(screen.getByText('Comment deleted')).toBeInTheDocument();
+    expect(await screen.findByText('That comment is no longer available.')).toBeInTheDocument();
+  });
+
   it('waits for the comments to load before deciding it is gone', () => {
     render(<CommentsSection comments={[]} loaded={false} people={[]} onAdd={vi.fn()} focusCommentId="a" />);
     expect(screen.queryByText('That comment is no longer available.')).toBeNull();

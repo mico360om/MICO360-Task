@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Outlet, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { Sidebar, SidebarBody } from './Sidebar';
@@ -130,6 +130,24 @@ export function AppShell() {
   // Global task drawer: any page/command can open a task by putting ?task=<id> in the URL.
   const [searchParams, setSearchParams] = useSearchParams();
   const openTaskId = searchParams.get('task');
+  // 1.25.0 (review I2): a bookmark opens a task at a comment (…&task=<id>&comment=<id>). The comment belongs to the
+  // task it came with: when another task opens (Next, a notification, search — they change only task=), it is
+  // left behind instead of following the person to tasks that don't have it.
+  const commentParam = searchParams.get('comment');
+  const commentPair = useRef<{ comment: string | null; task: string | null }>({ comment: commentParam, task: openTaskId });
+  if (commentPair.current.comment !== commentParam) commentPair.current = { comment: commentParam, task: openTaskId };
+  const focusCommentId = commentParam && commentPair.current.task === openTaskId ? commentParam : null;
+  useEffect(() => {
+    if (!commentParam || commentPair.current.task === openTaskId) return;
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('comment');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [commentParam, openTaskId, setSearchParams]);
   // Previous / Next through the list the task was opened from (a board, My Tasks, Search, a calendar day).
   const stepper = useTaskStepper(openTaskId);
   const closeTask = () => {
@@ -270,7 +288,7 @@ export function AppShell() {
       </div>
 
       {/* Global task drawer — opened from search/command palette or any ?task= link */}
-      {openTaskId ? <TaskDrawerContainer taskId={openTaskId} onClose={closeTask} stepper={stepper} focusItemId={searchParams.get('item')} focusCommentId={searchParams.get('comment')} /> : null}
+      {openTaskId ? <TaskDrawerContainer taskId={openTaskId} onClose={closeTask} stepper={stepper} focusItemId={searchParams.get('item')} focusCommentId={focusCommentId} /> : null}
 
       {/* A meeting reminder pops up in the corner of every page (after the page in reading order, so
           "Skip to content" stays first); every new notification refreshes the bell. */}

@@ -59,25 +59,26 @@ export interface BookmarkDeps {
   canViewTask(userId: string, roles: string[], taskId: string): Promise<boolean>;
 }
 
+const TASK = {
+  select: {
+    id: true,
+    key: true,
+    title: true,
+    dueDate: true,
+    completedAt: true,
+    deletedAt: true,
+    projectId: true,
+    column: { select: { category: true } },
+    project: { select: { id: true, name: true, code: true, icon: true } },
+  },
+} as const;
 const SELECT = {
   id: true,
   taskId: true,
   commentId: true,
   note: true,
   createdAt: true,
-  task: {
-    select: {
-      id: true,
-      key: true,
-      title: true,
-      dueDate: true,
-      completedAt: true,
-      deletedAt: true,
-      projectId: true,
-      column: { select: { category: true } },
-      project: { select: { id: true, name: true, code: true, icon: true } },
-    },
-  },
+  task: TASK,
   comment: {
     select: {
       id: true,
@@ -85,10 +86,14 @@ const SELECT = {
       createdAt: true,
       deletedAt: true,
       user: { select: { firstName: true, lastName: true, username: true } },
+      // Review I1: a merge moves a comment to the main task — its bookmark follows the comment.
+      task: TASK,
     },
   },
 } as const;
 type Raw = Prisma.BookmarkGetPayload<{ select: typeof SELECT }>;
+/** The task a bookmark shows and is checked by: a comment's current task (it moves on a merge), else its own. */
+const taskOf = (r: Raw) => r.comment?.task ?? r.task;
 
 const taskTarget = (taskId: string) => `task:${taskId}`;
 const notAvailable = (what: 'task' | 'comment') => new NotFoundError(`That ${what} is not available.`);
@@ -116,7 +121,7 @@ const nameOf = (u: { firstName: string; lastName: string; username: string }) =>
   `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim() || u.username;
 
 function view(r: Raw): BookmarkRow {
-  const t = r.task;
+  const t = taskOf(r);
   const row: BookmarkRow = {
     id: r.id,
     kind: r.commentId ? 'comment' : 'task',
@@ -138,8 +143,10 @@ function view(r: Raw): BookmarkRow {
 }
 
 /** Visible now: its task is live and in an allowed project; a comment bookmark's comment is live. */
-const visible = (r: Raw, allowed: Set<string> | null) =>
-  r.task.deletedAt === null && (!allowed || allowed.has(r.task.projectId)) && (r.commentId === null || (r.comment !== null && r.comment.deletedAt === null));
+const visible = (r: Raw, allowed: Set<string> | null) => {
+  const t = taskOf(r);
+  return t.deletedAt === null && (!allowed || allowed.has(t.projectId)) && (r.commentId === null || (r.comment !== null && r.comment.deletedAt === null));
+};
 
 export function createBookmarks(deps: BookmarkDeps) {
   const { prisma } = deps;
@@ -162,19 +169,19 @@ export function createBookmarks(deps: BookmarkDeps) {
     const otherCompanies = pick ? rows.filter((r) => visible(r, allowedSet(everywhere))).length - shown.length : 0;
 
     if (query.type) shown = shown.filter((r) => (query.type === 'comment' ? r.commentId !== null : r.commentId === null));
-    if (query.projectId) shown = shown.filter((r) => r.task.projectId === query.projectId);
+    if (query.projectId) shown = shown.filter((r) => taskOf(r).projectId === query.projectId);
     if (query.status) {
       const wantDone = query.status === 'done';
-      shown = shown.filter((r) => (r.task.column?.category === 'DONE' || r.task.completedAt !== null) === wantDone);
+      shown = shown.filter((r) => (taskOf(r).column?.category === 'DONE' || taskOf(r).completedAt !== null) === wantDone);
     }
     const q = normalizeForSearch(query.q);
-    if (q) shown = shown.filter((r) => matchesNormalized(q, r.task.key, r.task.title, r.comment?.body ?? '', r.note ?? ''));
+    if (q) shown = shown.filter((r) => matchesNormalized(q, taskOf(r).key, taskOf(r).title, r.comment?.body ?? '', r.note ?? ''));
 
     if (query.sort === 'due') {
       // No due date last; ties newest bookmarked first (the rows already are newest first, and sort is stable).
       shown = [...shown].sort((a, b) => {
-        const da = a.task.dueDate?.getTime() ?? Number.POSITIVE_INFINITY;
-        const db = b.task.dueDate?.getTime() ?? Number.POSITIVE_INFINITY;
+        const da = taskOf(a).dueDate?.getTime() ?? Number.POSITIVE_INFINITY;
+        const db = taskOf(b).dueDate?.getTime() ?? Number.POSITIVE_INFINITY;
         return da === db ? 0 : da < db ? -1 : 1;
       });
     }
@@ -190,7 +197,8 @@ export function createBookmarks(deps: BookmarkDeps) {
     const task = await prisma.task.findUnique({ where: { id: taskId }, select: { deletedAt: true } });
     if (!task || task.deletedAt || !(await deps.canViewTask(v.id, v.roles, taskId))) return none;
     const rows = await prisma.bookmark.findMany({
-      where: { userId: v.id, taskId },
+      // The task's own bookmark, and bookmarks on the comments it has now (some may have come with a merge).
+      where: { userId: v.id, OR: [{ taskId, commentId: null }, { comment: { taskId } }] },
       select: { id: true, commentId: true, comment: { select: { deletedAt: true } } },
     });
     const out: { task: string | null; comments: Record<string, string> } = { task: null, comments: {} };
@@ -222,7 +230,11 @@ export function createBookmarks(deps: BookmarkDeps) {
     const existing = () => prisma.bookmark.findUnique({ where: { userId_target: { userId: v.id, target } }, select: SELECT });
 
     const had = await existing();
-    if (had) return { row: view(had), created: false };
+    if (had) {
+      // A comment that moved with a merge: its bookmark's task follows it.
+      if (had.taskId !== taskId) await prisma.bookmark.update({ where: { id: had.id }, data: { taskId } });
+      return { row: view(had), created: false };
+    }
     if ((await prisma.bookmark.count({ where: { userId: v.id } })) >= BOOKMARK_LIMIT) {
       throw new ConflictError(`You have ${BOOKMARK_LIMIT.toLocaleString('en-GB')} bookmarks, the most you can keep. Remove some to add more.`, 'BOOKMARK_LIMIT');
     }

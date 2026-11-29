@@ -596,7 +596,8 @@ export function CommentsSection({
   // What arrived since opening adds to what shows, so nothing being read drops off the end.
   const grown = threads.filter((t) => arrivals.arrived.has(t.comment.id)).length;
   // 1.25.0: opened at a comment further back than the first page — show enough pages to include it.
-  const focusAt = focusCommentId ? threads.findIndex((t) => t.comment.id === focusCommentId || t.replies.some((r) => r.id === focusCommentId)) : -1;
+  // A deleted comment kept as its thread's "Comment deleted" place (its replies remain) counts as gone (review M3).
+  const focusAt = focusCommentId ? threads.findIndex((t) => (t.comment.id === focusCommentId && !t.deleted) || t.replies.some((r) => r.id === focusCommentId)) : -1;
   const visible = threads.slice(0, Math.max(limit + grown, focusAt + 1));
   const older = threads.length - visible.length;
   // 1.25.0: bring the comment it was opened at into view once it shows; say so when it is gone.

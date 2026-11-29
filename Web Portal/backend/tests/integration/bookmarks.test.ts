@@ -225,6 +225,21 @@ describe('bookmarks (1.25.0)', () => {
     expect(new Set([...first.items, ...second.items].map((i) => i.id)).size).toBe(60);
   });
 
+  it('a comment bookmark follows its comment when its task is merged into another', async () => {
+    const c = await comment(t1.id, B.id, 'decision on the switch');
+    const first = await svc.create(A, { commentId: c.id, note: 'keep' });
+    // Merge t1 into tDone: the comment moves to the main task, the merged task is hidden.
+    await prisma.comment.update({ where: { id: c.id }, data: { taskId: tDone.id } });
+    await prisma.task.update({ where: { id: t1.id }, data: { deletedAt: new Date() } });
+    const items = (await svc.list(A, {})).items;
+    expect(items.map((i) => [i.id, i.task.id, i.note])).toEqual([[first.row.id, tDone.id, 'keep']]);
+    expect((await svc.idsForTask(A, tDone.id)).comments).toEqual({ [c.id]: first.row.id });
+    expect((await svc.idsForTask(A, t1.id)).comments).toEqual({});
+    const again = await svc.create(A, { commentId: c.id });
+    expect(again).toMatchObject({ created: false, row: { id: first.row.id, task: { id: tDone.id } } });
+    expect((await prisma.bookmark.findUniqueOrThrow({ where: { id: first.row.id } })).taskId).toBe(tDone.id);
+  });
+
   it('deleting the task for good removes its bookmarks', async () => {
     const c = await comment(t1.id, B.id, 'x');
     await svc.create(A, { taskId: t1.id });
