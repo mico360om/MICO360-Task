@@ -181,7 +181,9 @@ describe('realtime', () => {
     const httpServer = createServer();
     const rt = createRealtime(httpServer, { accessSecret: SECRET });
     const port = await listen(httpServer);
-    const token = signToken({ sub: 'u1', type: 'access', roles: [] }, SECRET, 1);
+    // 1.25.2: 3 s, not 1 s — on a busy test run a 1-s token could expire before the connection was even made
+    // ("unauthorized" at connect instead of the expiry this checks).
+    const token = signToken({ sub: 'u1', type: 'access', roles: [] }, SECRET, 3);
     const client = ioClient(`http://localhost:${port}`, { auth: { token }, transports: ['websocket'], reconnection: false });
     const expired = new Promise<boolean>((resolve) => client.on('auth:expired', () => resolve(true)));
     const reason = await new Promise<string>((resolve, reject) => {
