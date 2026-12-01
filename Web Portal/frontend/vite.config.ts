@@ -62,5 +62,8 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
+    // 1.25.2: at most 8 test workers. One per core (31 on the 32-core build PC) needed 10+ GB at once and ran the
+    // PC out of memory when it was busy ("Zone Allocation failed"), so whole test files never ran.
+    maxWorkers: 8,
   },
 });

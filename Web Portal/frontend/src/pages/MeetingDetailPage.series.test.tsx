@@ -91,6 +91,16 @@ function renderPage() {
 }
 
 describe('a meeting in a series', () => {
+  // 1.25.2: the series' days are fixed (1 Sep, 6 Oct, 3 Nov, 1 Dec): read them on 3 Nov, the day of "this meeting",
+  // so "Earlier" and "Coming up" hold whatever today is (on 1 Dec the next one had already passed).
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(Date.UTC(THIS_YEAR, 10, 3, 12)));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('says its series, where it sits, and links to the previous and next meetings', async () => {
     renderPage();
     const nav = await screen.findByRole('navigation', { name: 'Meeting series' });

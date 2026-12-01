@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { Button } from './ui/Button';
-import { NewTaskModal } from './NewTaskModal';
+import { loadWithRecovery } from '../lib/update-recovery';
 import { useShortcut } from './shortcuts/ShortcutProvider';
 import { TOUCH_TALL } from '../lib/touch';
 import { useNewFromAddress } from '../lib/useNewFromAddress';
@@ -17,6 +17,9 @@ export interface NewTaskButtonProps {
   openFromAddress?: boolean;
 }
 
+// 1.25.2: the task form loads the first time it is opened, not with every page.
+const NewTaskModal = lazy(loadWithRecovery(() => import('./NewTaskModal').then((m) => ({ default: m.NewTaskModal }))));
+
 /** "New Task" button + the global create dialog. Drop it anywhere (header, page). */
 export function NewTaskButton({ onCreated, size = 'md', compact = false, className = '', shortcutPriority, openFromAddress = false }: NewTaskButtonProps) {
   const [open, setOpen] = useState(false);
@@ -31,7 +34,11 @@ export function NewTaskButton({ onCreated, size = 'md', compact = false, classNa
         </svg>
         <span className={compact ? 'hidden sm:inline' : ''}>New Task</span>
       </Button>
-      {open ? <NewTaskModal onClose={() => setOpen(false)} onCreated={onCreated} /> : null}
+      {open ? (
+        <Suspense fallback={null}>
+          <NewTaskModal onClose={() => setOpen(false)} onCreated={onCreated} />
+        </Suspense>
+      ) : null}
     </>
   );
 }

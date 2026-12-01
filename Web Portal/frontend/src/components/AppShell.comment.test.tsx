@@ -72,7 +72,7 @@ describe('AppShell: a task opened at a comment (1.25.0 bookmarks)', () => {
         </MemoryRouter>
       </QueryClientProvider>,
     );
-    expect(screen.getByTestId('focus-comment')).toHaveTextContent('c9');
+    expect(await screen.findByTestId('focus-comment')).toHaveTextContent('c9');
     await userEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog', { name: 'Task t1' })).toBeNull();
     expect(screen.getByTestId('search')).toHaveTextContent('?view=x');
@@ -98,7 +98,7 @@ describe('AppShell: a task opened at a comment (1.25.0 bookmarks)', () => {
         </MemoryRouter>
       </QueryClientProvider>,
     );
-    expect(screen.getByTestId('focus-comment')).toHaveTextContent('c9');
+    expect(await screen.findByTestId('focus-comment')).toHaveTextContent('c9');
     await userEvent.click(screen.getByRole('button', { name: 'Open t2' }));
     expect(screen.getByRole('dialog', { name: 'Task t2' })).toBeInTheDocument();
     expect(screen.getByTestId('focus-comment')).toHaveTextContent('none');

@@ -53,7 +53,7 @@ describe('AppShell: a task opened at a checklist item (1.23.3)', () => {
         </MemoryRouter>
       </QueryClientProvider>,
     );
-    expect(screen.getByTestId('focus-item')).toHaveTextContent('i7');
+    expect(await screen.findByTestId('focus-item')).toHaveTextContent('i7');
     await userEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog', { name: 'Task t1' })).toBeNull();
     expect(screen.getByTestId('search')).toHaveTextContent('?view=x');

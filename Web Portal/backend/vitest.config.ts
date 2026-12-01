@@ -14,5 +14,7 @@ export default defineConfig({
     // synced/AV-scanned checkout) can make app bootstrap exceed the 5s default.
     testTimeout: 30000,
     hookTimeout: 30000,
+    // 1.25.2: at most 8 workers, as the website's tests: one per core (31 on the build PC) could run a busy PC out of memory.
+    maxWorkers: 8,
   },
 });

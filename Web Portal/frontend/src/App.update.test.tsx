@@ -23,7 +23,7 @@ describe('App — moving to another page after an update', () => {
         </MemoryRouter>
       </QueryClientProvider>,
     );
-    expect(screen.getByRole('heading', { name: /welcome back/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /welcome back/i })).toBeInTheDocument();
     expect(navigate).not.toHaveBeenCalled();
     await userEvent.click(within(screen.getByRole('navigation', { name: /main/i })).getByRole('link', { name: /projects/i }));
     await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/projects'));

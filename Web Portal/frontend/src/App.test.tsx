@@ -32,14 +32,14 @@ describe('App routing', () => {
     expect(screen.queryByRole('button', { name: /sign in/i })).toBeNull();
   });
 
-  it('shows the dashboard inside the shell when signed in', () => {
+  it('shows the dashboard inside the shell when signed in', async () => {
     useAuthStore.getState().setSession({
       user: { id: 'u1', email: 'a@b.c', username: 'ada', roles: ['ADMIN'] },
       accessToken: 'at',
       refreshToken: 'rt',
     });
     renderApp('/dashboard');
-    expect(screen.getByRole('heading', { name: /welcome back/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /welcome back/i })).toBeInTheDocument();
     // The shell's sidebar nav renders around the dashboard (the dashboard also links to
     // Projects, so target the nav landmark specifically to stay unambiguous).
     const nav = screen.getByRole('navigation', { name: /main/i });

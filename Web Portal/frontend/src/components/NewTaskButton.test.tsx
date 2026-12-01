@@ -25,9 +25,9 @@ afterEach(cleanup);
 // Installable website (13 Nov): the installed app's "New task" shortcut opens /my-tasks?new=task — the
 // header's New Task form opens on arrival, and the address is tidied (Back or a reload won't open it again).
 describe('New task from the address (the installed app’s shortcut)', () => {
-  it('the header’s button opens the form for ?new=task and drops it from the address', () => {
+  it('the header’s button opens the form for ?new=task and drops it from the address', async () => {
     at('/my-tasks?new=task&x=1', { openFromAddress: true });
-    expect(screen.getByRole('dialog', { name: 'New task' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'New task' })).toBeInTheDocument();
     expect(screen.getByTestId('address')).toHaveTextContent('/my-tasks?x=1');
   });
 

@@ -88,11 +88,11 @@ describe('the task panel’s shortcuts', () => {
 });
 
 describe('Add new', () => {
-  it('opens the New task form with N, and the button says so', () => {
+  it('opens the New task form with N, and the button says so', async () => {
     wrap(<NewTaskButton shortcutPriority={0} />);
     expect(screen.getByRole('button', { name: /new task/i }).getAttribute('title')).toBe('New task (N)');
     press({ key: 'n', code: 'KeyN' });
-    expect(screen.getByRole('dialog', { name: /new task/i })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: /new task/i })).toBeTruthy();
   });
 
   it('the New task button is finger-sized on a touch screen wherever it sits (44px; a page header gave it 36px)', () => {

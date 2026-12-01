@@ -6,7 +6,6 @@ import { ClientRoute, HomeRedirect, StaffRoute } from './features/auth/RoleRoute
 import { landingPathFor } from './features/auth/client-routes';
 import { AppShell } from './components/AppShell';
 import { LoginPage } from './pages/LoginPage';
-import { DashboardPage } from './pages/DashboardPage';
 import { useAuthStore } from './stores/auth-store';
 import { usePageMeta } from './lib/page-meta';
 import { useManifestLink } from './lib/manifest-link';
@@ -19,6 +18,8 @@ import { loadWithRecovery, pageUpdateWatcher } from './lib/update-recovery';
 const lazyPage = <T extends string>(load: () => Promise<Record<T, ComponentType>>, name: T) =>
   lazy(loadWithRecovery(() => load().then((m) => ({ default: m[name] }))));
 
+// 1.25.2: the Dashboard loads with its own code too (it was in the script every page loads first).
+const DashboardPage = lazyPage(() => import('./pages/DashboardPage'), 'DashboardPage');
 const ForgotPasswordPage = lazyPage(() => import('./pages/ForgotPasswordPage'), 'ForgotPasswordPage');
 const ResetPasswordPage = lazyPage(() => import('./pages/ResetPasswordPage'), 'ResetPasswordPage');
 const PrivacyPage = lazyPage(() => import('./pages/LegalPages'), 'PrivacyPage');

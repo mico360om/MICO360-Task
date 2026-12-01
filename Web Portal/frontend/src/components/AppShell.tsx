@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Outlet, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { Sidebar, SidebarBody } from './Sidebar';
@@ -11,7 +11,10 @@ import { APPRECIATIONS_ME_KEY } from '../api/appreciations';
 import { UpdateToast } from './UpdateToast';
 import { AddToHomeScreenGuide } from './install/AddToHomeScreenGuide';
 import { GlobalSearch } from './GlobalSearch';
-import { TaskDrawerContainer } from './TaskDrawerContainer';
+import { loadWithRecovery } from '../lib/update-recovery';
+
+// 1.25.2: the task panel (and everything in it) loads the first time a task is opened, not with every page.
+const TaskDrawerContainer = lazy(loadWithRecovery(() => import('./TaskDrawerContainer').then((m) => ({ default: m.TaskDrawerContainer }))));
 import { useTaskStepper } from '../lib/useTaskStepper';
 import { useTaskSteps } from '../lib/task-steps';
 import { SystemClock } from './SystemClock';
@@ -288,7 +291,11 @@ export function AppShell() {
       </div>
 
       {/* Global task drawer — opened from search/command palette or any ?task= link */}
-      {openTaskId ? <TaskDrawerContainer taskId={openTaskId} onClose={closeTask} stepper={stepper} focusItemId={searchParams.get('item')} focusCommentId={focusCommentId} /> : null}
+      {openTaskId ? (
+        <Suspense fallback={<div role="status" aria-label="Opening the task" className="fixed inset-0 z-40 bg-scrim animate-fade-in" />}>
+          <TaskDrawerContainer taskId={openTaskId} onClose={closeTask} stepper={stepper} focusItemId={searchParams.get('item')} focusCommentId={focusCommentId} />
+        </Suspense>
+      ) : null}
 
       {/* A meeting reminder pops up in the corner of every page (after the page in reading order, so
           "Skip to content" stays first); every new notification refreshes the bell. */}
