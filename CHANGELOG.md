@@ -14,6 +14,14 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Improvements
+- Pages open faster: the script every page loads first is 377 KB instead of 967 KB. The task panel, the New task form and the Dashboard now load their own code when they are opened.
+- Bookmarks: Escape in the note box closes only the note (not the task panel), and the Bookmark button gets the focus back; bookmarking a second task or comment while the first is still saving works; after a Remove the list is read again, so "Load more" never skips one; a comment's date is its day in the company's time zone.
+- A practice restore of a backup on the live site's database version passed (docs/backup-drill-2026-12-01.md).
+
+### Security
+- Updated the live-connection library (engine.io 6.6.13, a fix for a crash an attacker could cause), glob 14.0.7 and cross-spawn 7.1.2, and small updates of @fastify/cors, @fastify/helmet, @fastify/multipart, socket.io and zustand.
+
 ## [1.25.1] - 2026-11-29
 
 ### Improvements
