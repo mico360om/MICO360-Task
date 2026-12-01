@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.25.2] - 2026-12-01
+
 ### Improvements
 - Pages open faster: the script every page loads first is 377 KB instead of 967 KB. The task panel, the New task form and the Dashboard now load their own code when they are opened.
 - Bookmarks: Escape in the note box closes only the note (not the task panel), and the Bookmark button gets the focus back; bookmarking a second task or comment while the first is still saving works; after a Remove the list is read again, so "Load more" never skips one; a comment's date is its day in the company's time zone.
