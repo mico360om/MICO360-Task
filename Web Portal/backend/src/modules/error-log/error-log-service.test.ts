@@ -460,6 +460,40 @@ describe('server stacks keep the paths of their frames', () => {
 
 // 1.23.1 — a database blip fails many requests on many pages at once (the live site's two at 14:24):
 // one row per kind of blip, with its code, each occurrence keeping its own page.
+// 1.25.3: a background job's database error names its cause in the title (the list showed only Prisma's
+// "Invalid `prisma.aiJob.findMany()` invocation:" — the live site's 2 Dec entries).
+describe('a background job’s database error says its cause in the title', () => {
+  const prismaErr = (code: string, tail: string, meta?: Record<string, unknown>) => {
+    const e = new Prisma.PrismaClientKnownRequestError(`\nInvalid \`prisma.aiJob.findMany()\` invocation:\n\n\n${tail}`, { code, clientVersion: '5.22.0', ...(meta ? { meta } : {}) });
+    e.stack = 'PrismaClientKnownRequestError: x\n    at Object.claimDue (/srv/app/dist/src/modules/ai-jobs/prisma-ai-job-store.js:87:21)';
+    return e;
+  };
+
+  it('a connection blip: the job, then what happened and its code', async () => {
+    service.recordServer('AI jobs: looking for due jobs failed', { job: 'ai-jobs', err: prismaErr('P1017', 'Server has closed the connection.') });
+    await service.settled();
+    expect(repo.groups[0]!.title).toBe('AI jobs: looking for due jobs failed: The database closed the connection (P1017)');
+    expect(repo.groups[0]!.kind).toBe('SERVER');
+  });
+
+  it('another database error: the job, then the database’s masked words', async () => {
+    service.recordServer('weekly management summary sweep failed', {
+      job: 'weekly-management-summary',
+      err: prismaErr('P2010', "Raw query failed. Code: `1038`. Message: `Out of sort memory for 'Ahmed'`", { code: '1038', message: "Out of sort memory for 'Ahmed'" }),
+    });
+    await service.settled();
+    expect(repo.groups[0]!.title).toMatch(/^weekly management summary sweep failed: P2010 · code 1038 · Out of sort memory/);
+    expect(repo.groups[0]!.title).not.toContain('Ahmed');
+    expect(repo.groups[0]!.title).not.toContain('Invalid `prisma');
+  });
+
+  it('a job error that is not the database keeps its first line', async () => {
+    service.recordServer('deadline reminder sweep failed', { job: 'reminder-sweep', err: new Error('Mailer down\nmore') });
+    await service.settled();
+    expect(repo.groups[0]!.title).toBe('deadline reminder sweep failed: Mailer down');
+  });
+});
+
 describe('requests that met a database blip: one row per kind', () => {
   const blip = (code: string, route: string) => {
     const e = new Prisma.PrismaClientKnownRequestError(`\nInvalid \`prisma.project.findMany()\` invocation:\n\n\nCan't reach database server at \`srv123.hstgr.io\`:\`3306\``, { code, clientVersion: '5.22.0' });

@@ -2,7 +2,7 @@ import { parseClientBatch, parseCspReports, type ClientReport } from './client-r
 import { databaseDiagnosis } from './db-error';
 import { databaseConnectionCode } from '../../lib/db-connection';
 import { redactText } from './error-redact';
-import { describeReport, isNewerVersion, isVersion, kindsFor, sinceFor, type ErrorKind, type KindFilter, type RangeFilter } from './error-log-rules';
+import { blipWords, describeReport, isNewerVersion, isVersion, kindsFor, sinceFor, type ErrorKind, type KindFilter, type RangeFilter } from './error-log-rules';
 import type { ErrorEventRow, ErrorGroupRow, ErrorLogRepository, NewEvent } from './error-log-repository';
 import { isFrameLine, MAX_FRAMES, resolveStack, type MapStore, type TopFrame } from './stack';
 import { describeUserAgent } from './user-agent';
@@ -379,7 +379,11 @@ export function createErrorLogService(deps: ErrorLogServiceDeps) {
       const first = (e.message ?? '').split('\n').map((l) => l.trim()).find(Boolean)?.slice(0, 300) ?? '';
       const frames = (e.stack ?? '').split('\n').filter(isFrameLine).slice(0, MAX_FRAMES).join('\n');
       const request = !!route || message === 'request failed';
-      const title = redactText(request ? first || message : first ? `${message}: ${first}` : message, 500);
+      // 1.25.3: a background job's database error says its cause, not Prisma's "Invalid `prisma.x()` invocation:":
+      // a connection blip in words with its code, any other the database's masked words (db-error.ts).
+      const jobBlip = !request && db ? databaseConnectionCode(thrown) : null;
+      const jobCause = !request && db ? (jobBlip ? `${blipWords(jobBlip)} (${jobBlip})` : db.text) : null;
+      const title = redactText(request ? first || message : jobCause ? `${message}: ${jobCause}` : first ? `${message}: ${first}` : message, 500);
       const at = now();
       const version = clip(versionOf(null), 32);
       // 1.23.14: a database blip while the server stops or has just started is the update's (handled), not an error.

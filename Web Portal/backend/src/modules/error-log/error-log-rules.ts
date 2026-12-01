@@ -103,6 +103,9 @@ const BLIP_WORDS: Record<string, string> = {
   P2024: 'No free database connection in time',
 };
 
+/** 1.25.3: a database blip in words ("The database closed the connection"), for a background job's title. */
+export const blipWords = (code: string): string => BLIP_WORDS[code] ?? 'The database was away';
+
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 const TAG_WORD: Record<string, string> = { script: 'script', link: 'style', img: 'picture' };
 
