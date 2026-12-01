@@ -105,6 +105,43 @@ describe('task panel bookmarks (1.25.0)', () => {
     expect(screen.getByRole('button', { name: 'Bookmark this task' })).toHaveAttribute('aria-pressed', 'false');
   });
 
+  it('1.25.2: Escape in the note closes only the note (not the task panel), and the button gets the focus back', async () => {
+    const panelKeys = vi.fn();
+    document.addEventListener('keydown', panelKeys);
+    renderIt();
+    await userEvent.click(await screen.findByRole('button', { name: 'Bookmark this task' }));
+    const note = await screen.findByRole('textbox', { name: 'Note (only you see it)' });
+    await userEvent.type(note, '{Escape}');
+    expect(screen.queryByRole('textbox', { name: 'Note (only you see it)' })).toBeNull();
+    expect(panelKeys).not.toHaveBeenCalledWith(expect.objectContaining({ key: 'Escape' }));
+    expect(screen.getByRole('button', { name: 'Remove bookmark' })).toHaveFocus();
+    document.removeEventListener('keydown', panelKeys);
+  });
+
+  it('1.25.2: Not now gives the focus back to the button', async () => {
+    renderIt();
+    await userEvent.click(await screen.findByRole('button', { name: 'Bookmark this task' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Not now' }));
+    expect(screen.getByRole('button', { name: 'Remove bookmark' })).toHaveFocus();
+  });
+
+  it('1.25.2: a second bookmark while the first is still saving is saved too', async () => {
+    let release: () => void = () => {};
+    const slow = new Promise<void>((r) => (release = r));
+    const base = (globalThis.fetch as ReturnType<typeof vi.fn>).getMockImplementation() as (i: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+    (globalThis.fetch as ReturnType<typeof vi.fn>).mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if ((init?.method ?? 'GET') === 'POST' && String(init?.body).includes('"commentId":"c1"')) await slow;
+      return base(input, init);
+    });
+    renderIt();
+    await screen.findByRole('button', { name: 'Bookmark this task' });
+    await userEvent.click(screen.getByRole('button', { name: 'toggle c1' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Bookmark this task' }));
+    await waitFor(() => expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toContainEqual({ taskId: 't1' }));
+    release();
+    await waitFor(() => expect(screen.getByTestId('c1')).toHaveTextContent('yes'));
+  });
+
   it('an answer of another shape counts as no bookmarks (no crash)', async () => {
     ids = [] as unknown as typeof ids;
     renderIt();

@@ -12,13 +12,13 @@ import { NewCommentsButton } from '../comments/NewCommentsButton';
 import { useCommentArrivals } from '../../hooks/useCommentArrivals';
 import { BookmarkIcon } from '../bookmarks/TaskBookmarks';
 import { markFound } from '../../lib/useFoundAnchor';
+import { usePendingComments } from '../../hooks/usePendingComments';
 
 /** 1.25.0 Bookmarks: which of these comments the person has bookmarked, and how to change that. */
 export interface CommentBookmarks {
   isBookmarked(commentId: string): boolean;
   toggle(commentId: string): void;
 }
-import { usePendingComments } from '../../hooks/usePendingComments';
 
 export interface DrawerComment {
   id: string;

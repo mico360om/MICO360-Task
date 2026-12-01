@@ -15,7 +15,6 @@ export function BookmarkIcon({ filled = false, size = 14 }: { filled?: boolean; 
 
 const api = bookmarksApi(apiClient);
 const PENDING = 'pending';
-const EMPTY: TaskBookmarkIds = { task: null, comments: {} };
 
 export interface TaskBookmarks {
   /** The task's own bookmark (its id), or null. */
@@ -52,56 +51,62 @@ export function useTaskBookmarks(taskId: string): TaskBookmarks {
   const patchIds = (fn: (cur: TaskBookmarkIds) => TaskBookmarkIds) =>
     qc.setQueryData<TaskBookmarkIds>(key, (cur) => fn({ task: typeof cur?.task === 'string' ? cur.task : null, comments: cur?.comments && typeof cur.comments === 'object' && !Array.isArray(cur.comments) ? cur.comments : {} }));
 
+  // 1.25.2 (review M5): each task or comment saves on its own — a second one while the first is saving is not
+  // dropped; only a second tap on the same one waits for the first.
+  const busy = useRef<Set<string>>(new Set());
+  type Target = { commentId?: string; current: string | null };
+  const setTarget = (t: Target, value: string | null) =>
+    patchIds((cur) => {
+      if (!t.commentId) return { ...cur, task: value };
+      const comments = { ...cur.comments };
+      if (value) comments[t.commentId] = value;
+      else delete comments[t.commentId];
+      return { ...cur, comments };
+    });
   const toggle = useMutation({
-    mutationFn: async (target: { commentId?: string }) => {
-      const current = target.commentId ? ids.comments[target.commentId] : ids.task;
-      if (current && current !== PENDING) {
-        await api.remove(current);
-        return { removed: true as const, target };
+    mutationFn: async (t: Target) => {
+      if (t.current && t.current !== PENDING) {
+        await api.remove(t.current);
+        return { removed: true as const, t };
       }
-      const row = await api.create(target.commentId ? { commentId: target.commentId } : { taskId });
-      return { removed: false as const, target, id: row.id };
+      const row = await api.create(t.commentId ? { commentId: t.commentId } : { taskId });
+      return { removed: false as const, t, id: row.id };
     },
-    onMutate: async (target) => {
+    onMutate: async (t) => {
       setError(null);
       await qc.cancelQueries({ queryKey: key });
-      const before = qc.getQueryData<TaskBookmarkIds>(key);
-      const on = target.commentId ? !ids.comments[target.commentId] : !ids.task;
-      patchIds((cur) => {
-        if (target.commentId) {
-          const comments = { ...cur.comments };
-          if (on) comments[target.commentId] = PENDING;
-          else delete comments[target.commentId];
-          return { ...cur, comments };
-        }
-        return { ...cur, task: on ? PENDING : null };
-      });
-      return { before };
+      setTarget(t, t.current ? null : PENDING);
     },
-    onError: (err, _target, ctx) => {
-      qc.setQueryData(key, ctx?.before ?? EMPTY);
+    onError: (err, t) => {
+      // Put back only this one: another save may be on its way.
+      setTarget(t, t.current);
       setError(failureMessage(err, 'Couldn’t save the bookmark. Please try again.'));
     },
     onSuccess: (res) => {
       if (!res.removed) {
-        patchIds((cur) => (res.target.commentId ? { ...cur, comments: { ...cur.comments, [res.target.commentId]: res.id } } : { ...cur, task: res.id }));
-        if (!res.target.commentId) setOfferNoteFor(res.id);
-      } else if (!res.target.commentId) {
+        setTarget(res.t, res.id);
+        if (!res.t.commentId) setOfferNoteFor(res.id);
+      } else if (!res.t.commentId) {
         setOfferNoteFor(null);
       }
       void refreshLists();
     },
+    onSettled: (_res, _err, t) => {
+      busy.current.delete(t.commentId ?? 'task');
+    },
   });
+  const run = (commentId?: string) => {
+    const slot = commentId ?? 'task';
+    if (busy.current.has(slot)) return;
+    busy.current.add(slot);
+    toggle.mutate({ ...(commentId ? { commentId } : {}), current: (commentId ? ids.comments[commentId] : ids.task) ?? null });
+  };
 
   return {
     taskBookmarkId: ids.task,
     isCommentBookmarked: (commentId) => Boolean(ids.comments[commentId]),
-    toggleTask: () => {
-      if (!toggle.isPending) toggle.mutate({});
-    },
-    toggleComment: (commentId) => {
-      if (!toggle.isPending) toggle.mutate({ commentId });
-    },
+    toggleTask: () => run(),
+    toggleComment: (commentId) => run(commentId),
     setNote: async (id, note) => {
       try {
         await api.setNote(id, note);
@@ -128,6 +133,12 @@ export function TaskBookmarkButton({ bm, className = '' }: { bm: TaskBookmarks; 
   const [saving, setSaving] = useState(false);
   const noteId = useId();
   const boxRef = useRef<HTMLTextAreaElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  // 1.25.2 (review M4): closing the note (Save, Not now, Escape) gives the focus back to the button.
+  const closeNote = () => {
+    bm.dismissNote();
+    buttonRef.current?.focus();
+  };
   useEffect(() => {
     if (bm.offerNoteFor) {
       setNote('');
@@ -140,7 +151,7 @@ export function TaskBookmarkButton({ bm, className = '' }: { bm: TaskBookmarks; 
     setSaving(true);
     try {
       await bm.setNote(bm.offerNoteFor, note.trim() || null);
-      bm.dismissNote();
+      closeNote();
     } catch {
       // The reason shows below.
     } finally {
@@ -151,6 +162,7 @@ export function TaskBookmarkButton({ bm, className = '' }: { bm: TaskBookmarks; 
   return (
     <div className={`relative ${className}`}>
       <button
+        ref={buttonRef}
         type="button"
         onClick={bm.toggleTask}
         aria-pressed={on}
@@ -194,13 +206,18 @@ export function TaskBookmarkButton({ bm, className = '' }: { bm: TaskBookmarks; 
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Escape') bm.dismissNote();
+                  // Escape closes the note only — not the task panel around it.
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    closeNote();
+                  }
                 }}
                 placeholder="Only you see it"
                 className="w-full resize-none rounded-lg border border-line bg-surface px-2.5 py-1.5 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/30"
               />
               <div className="flex items-center justify-end gap-2">
-                <button type="button" onClick={bm.dismissNote} className="h-8 rounded-lg px-2.5 text-xs font-medium text-ink-2 hover:bg-ground [@media(pointer:coarse)]:h-11">
+                <button type="button" onClick={closeNote} className="h-8 rounded-lg px-2.5 text-xs font-medium text-ink-2 hover:bg-ground [@media(pointer:coarse)]:h-11">
                   Not now
                 </button>
                 <button type="submit" disabled={saving} aria-label="Save note" className="h-8 rounded-lg bg-brand-gradient px-3 text-xs font-semibold text-white disabled:opacity-60 [@media(pointer:coarse)]:h-11">

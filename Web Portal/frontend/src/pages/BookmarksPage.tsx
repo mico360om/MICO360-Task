@@ -10,6 +10,8 @@ import { LoadError } from '../components/ui/LoadError';
 import { StatusPill } from '../components/ui/StatusPill';
 import { BookmarkIcon } from '../components/bookmarks/TaskBookmarks';
 import { failureMessage } from '../components/task-drawer/save-state';
+import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
+import { instantDayText } from '../lib/day-words';
 
 /**
  * 1.25.0 Bookmarks: the person's own tasks and comments to come back to — search, filters (type, status,
@@ -85,7 +87,7 @@ function NoteEditor({ initial, onSave, onCancel }: { initial: string; onSave: (n
   );
 }
 
-function BookmarkItem({ b, openSearch, onNote, onRemove }: { b: BookmarkRow; openSearch: string; onNote: (note: string | null) => Promise<void>; onRemove: () => void }) {
+function BookmarkItem({ b, openSearch, onNote, onRemove, timeZone }: { b: BookmarkRow; openSearch: string; onNote: (note: string | null) => Promise<void>; onRemove: () => void; timeZone: string }) {
   const [editing, setEditing] = useState(false);
   const isComment = b.kind === 'comment' && b.comment;
   const name = isComment ? `Comment by ${b.comment!.authorName} on ${b.task.key}` : `${b.task.key} ${b.task.title}`;
@@ -108,7 +110,7 @@ function BookmarkItem({ b, openSearch, onNote, onRemove }: { b: BookmarkRow; ope
             {isComment ? (
               <>
                 <span className="block text-xs text-ink-3">
-                  <span className="font-semibold text-ink">{b.comment!.authorName}</span> on <span className="font-mono">{b.task.key}</span> · {dayText(b.comment!.createdAt)}
+                  <span className="font-semibold text-ink">{b.comment!.authorName}</span> on <span className="font-mono">{b.task.key}</span> · {instantDayText(b.comment!.createdAt, timeZone)}
                 </span>
                 {/* The quotes stay outside the words: an Arabic comment reads right to left inside them. */}
                 <span className="mt-0.5 block text-sm text-ink line-clamp-2">
@@ -162,6 +164,7 @@ function BookmarkItem({ b, openSearch, onNote, onRemove }: { b: BookmarkRow; ope
 
 export function BookmarksPage() {
   const qc = useQueryClient();
+  const timeZone = useCompanyTimeZone();
   const [params] = useSearchParams();
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
@@ -214,7 +217,8 @@ export function BookmarksPage() {
     try {
       await api.remove(b.id);
       setUndo(b);
-      void qc.invalidateQueries({ queryKey: ['bookmarks', 'ids', b.task.id] });
+      // 1.25.2 (review M6): read the list again — its pages are by position, so "Load more" stays in step.
+      void refresh();
     } catch (err) {
       setRemoved((s) => {
         const n = new Set(s);
@@ -327,6 +331,7 @@ export function BookmarksPage() {
                 await refresh();
               }}
               onRemove={() => void remove(b)}
+              timeZone={timeZone}
             />
           ))}
           {listQ.hasNextPage ? (

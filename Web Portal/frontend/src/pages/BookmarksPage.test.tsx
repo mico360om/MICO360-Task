@@ -156,6 +156,24 @@ describe('BookmarksPage (1.25.0)', () => {
     await waitFor(() => expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ taskId: 't1', note: 'ask Bilal on Sunday' }));
   });
 
+  it('1.25.2: after a Remove the list is read again, so Load more stays in step', async () => {
+    renderPage();
+    const task = await screen.findByRole('article', { name: /NET-16/ });
+    const listReads = () => calls.filter((c) => c.method === 'GET' && c.url.includes('/bookmarks?') || (c.method === 'GET' && /\/bookmarks$/.test(c.url))).length;
+    const before = listReads();
+    await userEvent.click(within(task).getByRole('button', { name: 'Remove bookmark' }));
+    await waitFor(() => expect(listReads()).toBeGreaterThan(before));
+  });
+
+  it('1.25.2: a comment’s date is its day in the company’s time zone (Oman), not UTC', async () => {
+    page = { items: [{ ...commentRow, comment: { ...commentRow.comment, createdAt: '2026-11-24T21:30:00.000Z' } }], nextCursor: null, otherCompanies: 0 };
+    renderPage();
+    const row = await screen.findByRole('article', { name: /Comment by Bilal Khan/ });
+    // 21:30 UTC on 24 Nov is 01:30 on 25 Nov in Muscat.
+    expect(row).toHaveTextContent(/25 Nov/);
+    expect(row).not.toHaveTextContent(/24 Nov/);
+  });
+
   it('says how to bookmark when there are none, and when nothing matches', async () => {
     page = { items: [], nextCursor: null, otherCompanies: 0 };
     renderPage();
