@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DashboardPage } from './DashboardPage';
 import { useAuthStore } from '../stores/auth-store';
@@ -212,5 +212,96 @@ describe('Customize dashboard', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save the arrangement. Please try again.');
     expect(screen.getByTestId('customize-panel')).toBeInTheDocument();
+  });
+});
+
+// 1.25.3 (Error log "The page jumped around" on the Dashboard, CLS 0.28): while the person's arrangement is on its
+// way, the page never guesses with the default (whose widgets then jumped when the real one came).
+describe('1.25.3 no jump while the arrangement loads', () => {
+  const holdLayout = () => {
+    let release: () => void = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    const base = (globalThis.fetch as ReturnType<typeof vi.fn>).getMockImplementation() as (i: string, init?: RequestInit) => Promise<Response>;
+    (globalThis.fetch as ReturnType<typeof vi.fn>).mockImplementation(async (input: string, init?: RequestInit) => {
+      if (String(input).endsWith('/users/me/dashboard-layout') && (init?.method ?? 'GET') === 'GET') await held;
+      return base(input, init);
+    });
+    return () => release();
+  };
+  beforeEach(() => {
+    try {
+      localStorage.clear();
+    } catch {
+      /* none */
+    }
+  });
+
+  it('a first visit: placeholders, not the default widgets, until the arrangement comes', async () => {
+    signIn(false);
+    mine = answerOf({ widgets: [{ id: 'activity', hidden: false, size: 'wide' }, { id: 'open-tasks', hidden: false, size: 'small' }] }, { customized: true });
+    const release = holdLayout();
+    show();
+    expect(await screen.findByTestId('dashboard-widgets-loading')).toBeInTheDocument();
+    expect(order()).toEqual([]);
+    release();
+    await waitFor(() => expect(order()).toEqual(['activity', 'open-tasks']));
+    expect(screen.queryByTestId('dashboard-widgets-loading')).toBeNull();
+  });
+
+  it('a return visit: the arrangement remembered on this device shows at once, before the request answers', async () => {
+    signIn(false);
+    mine = answerOf({ widgets: [{ id: 'activity', hidden: false, size: 'wide' }, { id: 'open-tasks', hidden: false, size: 'small' }] }, { customized: true });
+    show();
+    await waitFor(() => expect(order()).toEqual(['activity', 'open-tasks']));
+    // Next visit (a new page load), the server slow to answer.
+    cleanup();
+    const release = holdLayout();
+    show();
+    await waitFor(() => expect(order()).toEqual(['activity', 'open-tasks']));
+    expect(screen.queryByTestId('dashboard-widgets-loading')).toBeNull();
+    release();
+  });
+
+  it('another person on the same device never gets the first person’s arrangement', async () => {
+    signIn(false);
+    mine = answerOf({ widgets: [{ id: 'activity', hidden: false, size: 'wide' }] }, { customized: true });
+    show();
+    await waitFor(() => expect(order()).toEqual(['activity']));
+    cleanup();
+    useAuthStore.getState().setSession({ user: { id: 'u2', email: 'b@b.c', username: 'other', roles: ['EMPLOYEE'] }, accessToken: 'at', refreshToken: 'rt' });
+    const release = holdLayout();
+    show();
+    expect(await screen.findByTestId('dashboard-widgets-loading')).toBeInTheDocument();
+    release();
+  });
+});
+
+describe('1.25.3 no jump when the approvals answer comes later', () => {
+  beforeEach(() => {
+    try {
+      localStorage.clear();
+    } catch {
+      /* none */
+    }
+  });
+
+  it('with Approvals in the arrangement, the widgets wait for the approvals answer (no box that appears, then goes)', async () => {
+    signIn(false);
+    canApprove = false;
+    mine = answerOf({ widgets: [{ id: 'approvals', hidden: false, size: 'small' }, { id: 'open-tasks', hidden: false, size: 'small' }, { id: 'activity', hidden: false, size: 'wide' }] }, { customized: true });
+    let release: () => void = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    const base = (globalThis.fetch as ReturnType<typeof vi.fn>).getMockImplementation() as (i: string, init?: RequestInit) => Promise<Response>;
+    (globalThis.fetch as ReturnType<typeof vi.fn>).mockImplementation(async (input: string, init?: RequestInit) => {
+      if (String(input).endsWith('/tasks/approvals')) await held;
+      return base(input, init);
+    });
+    show();
+    // The arrangement is known, the approvals answer isn't yet: still the placeholders.
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('/users/me/dashboard-layout'))).toBe(true));
+    expect(await screen.findByTestId('dashboard-widgets-loading')).toBeInTheDocument();
+    expect(order()).toEqual([]);
+    release();
+    await waitFor(() => expect(order()).toEqual(['open-tasks', 'activity']));
   });
 });

@@ -29,6 +29,8 @@ import { todayKey } from '../../lib/due-date';
 import { useCompanyTimeZone } from '../../lib/company-clock';
 import { useCompanyWeekStart } from '../../lib/useDatePrefs';
 import { usePrioritiesRealtime } from './usePrioritiesRealtime';
+import { useRememberedHeight } from '../../lib/useRememberedHeight';
+import { useAuthStore } from '../../stores/auth-store';
 import { useNotificationRealtime } from '../../lib/useNotificationRealtime';
 import { relativeTime } from '../../lib/relative-time';
 import { TOUCH_SQUARE, TOUCH_TALL } from '../../lib/touch';
@@ -137,6 +139,9 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
     staleTime: 15_000,
     refetchInterval: 60_000,
   });
+  // 1.25.3: the list's height from last time on this device, kept while it loads.
+  const meId = useAuthStore((st) => st.user?.id);
+  const heldHeight = useRememberedHeight(meId ? `mico360.h.priorities.${meId}` : null, !q.isLoading);
   const data: PrioritiesAnswer | null = q.data && Array.isArray(q.data.items) ? q.data : null;
   const timeZone = useCompanyTimeZone();
   const weekStart = useCompanyWeekStart();
@@ -577,6 +582,8 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
         ) : null}
       </div>
 
+      {/* 1.25.3: while loading, the list keeps the height it had last time on this device (nothing below jumps). */}
+      <div ref={heldHeight.ref} style={heldHeight.style}>
       {q.isLoading ? (
         <div role="status" aria-label={`Loading ${cfg.what}`} className="flex flex-col gap-2">
           {Array.from({ length: 4 }, (_, i) => (
@@ -649,6 +656,7 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
           {flat.map(renderRow)}
         </ul>
       )}
+      </div>
 
       {!blocks && data && inChip > first ? (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">

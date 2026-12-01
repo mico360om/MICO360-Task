@@ -48,7 +48,8 @@ describe('DashboardPage', () => {
   it('greets the user and shows live stat tiles from the API', async () => {
     renderPage();
     expect(screen.getByRole('heading', { level: 1, name: /welcome back, admin/i })).toBeInTheDocument(); // the name sits in a <bdi>
-    expect(screen.getByText('My tasks')).toBeInTheDocument();
+    // 1.25.3: the widgets come once the person's arrangement is known (placeholders until then).
+    expect(await screen.findByText('My tasks')).toBeInTheDocument();
     expect(screen.getByText('Projects')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText('7')).toBeInTheDocument()); // all-tasks total (unique)
   });
@@ -149,12 +150,12 @@ describe('DashboardPage', () => {
 
   it('four stat tiles in a row on a wide screen, for an administrator and for anyone else', async () => {
     const { unmount } = renderPage();
-    expect(screen.getByTestId('stat-tiles')).toHaveAttribute('data-count', '4');
+    expect(await screen.findByTestId('stat-tiles')).toHaveAttribute('data-count', '4');
     expect(screen.getByTestId('stat-tiles').className).toMatch(/lg:grid-cols-4/);
     unmount();
     useAuthStore.getState().setSession({ user: { id: 'u2', email: 'e@b.c', username: 'emp', roles: [] }, accessToken: 'at', refreshToken: 'rt' });
     renderPage();
-    const tiles = screen.getByTestId('stat-tiles');
+    const tiles = await screen.findByTestId('stat-tiles');
     expect(tiles).toHaveAttribute('data-count', '4');
     expect(tiles.className).toMatch(/lg:grid-cols-4/);
     expect(tiles.querySelectorAll('a')).toHaveLength(4);
@@ -179,7 +180,7 @@ describe('DashboardPage', () => {
     }));
     try {
       renderPage();
-      const tiles = screen.getByTestId('stat-tiles');
+      const tiles = await screen.findByTestId('stat-tiles');
       // The company's week runs Saturday to Friday: Saturday 31 Oct is next week's.
       const tile = (label: string) => screen.getByText(label, { selector: '*' }).closest('a')!;
       await waitFor(() => expect(tile('Due this week')).toHaveTextContent(/^2\s*Due this week/));
@@ -224,9 +225,9 @@ describe('DashboardPage', () => {
     }
   });
 
-  it('puts the stat tiles two to a row even on a phone (one per row left a phone screenful of two numbers)', () => {
+  it('puts the stat tiles two to a row even on a phone (one per row left a phone screenful of two numbers)', async () => {
     renderPage();
-    expect(screen.getByTestId('stat-tiles').className).toMatch(/(^|\s)grid-cols-2(\s|$)/);
+    expect((await screen.findByTestId('stat-tiles')).className).toMatch(/(^|\s)grid-cols-2(\s|$)/);
   });
 
   it('on a company’s first day (no projects, no tasks) welcomes the administrator and points to the first steps instead of empty charts', async () => {
@@ -290,7 +291,8 @@ describe('DashboardPage', () => {
     const ok = fetch;
     vi.stubGlobal('fetch', vi.fn(async (...args: Parameters<typeof fetch>) => (/\/(tasks|activity)/.test(String(args[0])) ? new Promise<Response>(() => {}) : ok(...args))));
     renderPage();
-    const due = await screen.findByLabelText('Loading due tasks');
+    // 1.25.3: the approvals answer (a /tasks request, held here) is waited for at most a second before the widgets show.
+    const due = await screen.findByLabelText('Loading due tasks', undefined, { timeout: 3000 });
     expect(due.querySelectorAll('[data-skeleton-row]').length).toBeGreaterThanOrEqual(5);
     const activity = screen.getByLabelText('Loading recent activity');
     expect(activity.querySelectorAll('[data-skeleton-row]').length).toBeGreaterThanOrEqual(5);

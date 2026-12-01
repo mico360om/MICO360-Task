@@ -34,7 +34,7 @@ import { ApprovalsCard } from '../components/approvals/ApprovalsCard';
 import { useApprovals } from '../components/approvals/ToApproveSection';
 import { PrioritiesWidget } from '../components/dashboard/PrioritiesWidget';
 import { CustomizeIcon, CustomizePanel, type LayoutTarget } from '../components/dashboard/CustomizePanel';
-import { dashboardApi, LAYOUT_DEFAULTS_KEY, MY_LAYOUT_KEY, type DashboardLayout, type LayoutGroup, type WidgetId, type WidgetSize } from '../api/dashboard';
+import { dashboardApi, LAYOUT_DEFAULTS_KEY, MY_LAYOUT_KEY, type DashboardLayout, type LayoutGroup, type MyLayoutAnswer, type WidgetId, type WidgetSize } from '../api/dashboard';
 import { builtInLayout, CUSTOMIZE_WORDS, layoutOrDefault, previewFor, sameLayout } from '../lib/dashboard-layout';
 import { ApprovalChip } from '../components/approvals/ApprovalChip';
 import { isWaitingForApproval } from '../lib/approvals';
@@ -113,6 +113,26 @@ export function dueMeta(due: string, timeZone: string, cal: WorkCalendar | null 
   return { label: `Due in ${days}d`, overdue: false };
 }
 
+/** 1.25.3: the person's dashboard arrangement as last seen on this device (a convenience: any failure = none). */
+function readCachedLayout(key: string | null): MyLayoutAnswer | undefined {
+  if (!key) return undefined;
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as MyLayoutAnswer;
+    return parsed && typeof parsed === 'object' && parsed.layout ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+function writeCachedLayout(key: string, value: MyLayoutAnswer): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* private window or storage full: nothing remembered, nothing breaks */
+  }
+}
+
 export function DashboardPage() {
   const user = useAuthStore((s) => s.user);
   const isAdmin = useAuthStore((s) => s.isAdmin());
@@ -138,7 +158,16 @@ export function DashboardPage() {
   const approvalsQ = useApprovals();
 
   // 1.23.4 Smarter Dashboard: the person's arrangement of the widgets (their own, else their group's default).
-  const layoutQ = useQuery({ queryKey: MY_LAYOUT_KEY, queryFn: () => dashboardApi(apiClient).myLayout(), staleTime: 60_000 });
+  // 1.25.3 (the Error log's "page jumped around", CLS 0.28): the arrangement last seen on this device shows at once
+  // while the account's is on its way; with none remembered the widgets wait (placeholders) — never the default,
+  // whose widgets then jumped when the real arrangement came.
+  const layoutCacheKey = user?.id ? `mico360.dashLayout.${user.id}` : null;
+  const cachedLayout = useMemo(() => readCachedLayout(layoutCacheKey), [layoutCacheKey]);
+  const layoutQ = useQuery({ queryKey: MY_LAYOUT_KEY, queryFn: () => dashboardApi(apiClient).myLayout(), staleTime: 60_000, ...(cachedLayout ? { placeholderData: cachedLayout } : {}) });
+  useEffect(() => {
+    if (layoutQ.data && !layoutQ.isPlaceholderData && layoutCacheKey) writeCachedLayout(layoutCacheKey, layoutQ.data);
+  }, [layoutQ.data, layoutQ.isPlaceholderData, layoutCacheKey]);
+  const layoutKnown = !!layoutQ.data || layoutQ.isError;
   // Only the widgets the person may see (the server's list; while it can't be read, today's visibility).
   const allowed = (w: { id: WidgetId }) => (Array.isArray(layoutQ.data?.widgets) ? layoutQ.data.widgets.includes(w.id) : w.id === 'status-chart' || w.id === 'completion' ? isAdmin : true);
   const savedRaw = layoutOrDefault(layoutQ.data?.layout, isAdmin);
@@ -405,6 +434,17 @@ export function DashboardPage() {
 
   // The widgets in the person's order, the hidden ones and those they can't see left out; on day one only
   // the tiles, then the first steps.
+  // 1.25.3: the widgets show once the arrangement is known and, with Approvals in it, whether this person
+  // approves (that answer comes on its own: the box appeared, then went, and everything below jumped).
+  const approvalsKnown = !layout.widgets.some((w) => w.id === 'approvals' && !w.hidden) || approvalsQ.isSuccess || approvalsQ.isError;
+  // …but never longer than a second after the arrangement: a slow approvals answer mustn't keep the page empty.
+  const [approvalsWaitOver, setApprovalsWaitOver] = useState(false);
+  useEffect(() => {
+    if (!layoutKnown || approvalsKnown) return;
+    const t = setTimeout(() => setApprovalsWaitOver(true), 1000);
+    return () => clearTimeout(t);
+  }, [layoutKnown, approvalsKnown]);
+  const widgetsReady = layoutKnown && (approvalsKnown || approvalsWaitOver);
   const visible = layout.widgets.filter((w) => !w.hidden && canShow(w.id) && (!firstDay || w.id === 'stats'));
   // 1.23.8: the grid's columns from the room it has (before it is measured, a guess from the window).
   const gridWidth = useElementWidth(gridRef);
@@ -448,7 +488,7 @@ export function DashboardPage() {
                 aria-expanded={!!editing}
                 aria-controls="customize-dashboard"
                 // Not while the arrangement is unread: Done would save the built-in default over theirs.
-                disabled={!!editing || !layoutQ.isSuccess}
+                disabled={!!editing || !layoutQ.isSuccess || layoutQ.isPlaceholderData}
                 className={`${BAND_LINK} ap-ghost gap-1.5 backdrop-blur disabled:opacity-70`}
               >
                 <CustomizeIcon />
@@ -500,14 +540,22 @@ export function DashboardPage() {
       {/* 1.23.8 The widgets in a responsive grid (lib/dashboard-layout): one column on a phone, two from 640px of
           room, three on a big monitor; Wide takes the whole row, Small one column, and the last in a row that
           isn't full stretches to fill it. Cards in a row end level (index.css .dash-cell). */}
+      {!widgetsReady ? (
+        <div data-testid="dashboard-widgets-loading" aria-busy="true" aria-label="Loading your dashboard" className="grid gap-4 sm:grid-cols-2">
+          <div className="skeleton h-40 rounded-xl sm:col-span-2" />
+          <div className="skeleton h-72 rounded-xl" />
+          <div className="skeleton h-72 rounded-xl" />
+        </div>
+      ) : null}
       <div
         ref={gridRef}
+        hidden={!widgetsReady}
         className="grid gap-4"
         style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
         data-testid="dashboard-widgets"
         data-columns={columns}
       >
-        {visible.map((w, i) => (
+        {(widgetsReady ? visible : []).map((w, i) => (
           <div key={w.id} data-widget={w.id} data-size={w.size} data-span={spans[i]} className="dash-cell min-w-0" style={{ gridColumn: `span ${spans[i]} / span ${spans[i]}` }}>
             {widget(w.id, w.size)}
           </div>
