@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.26.1] - 2026-12-02
+
 ### Improvements
 - My Tasks opens at once: your last list shows straight away (with "Updating…" beside the PDF button) and the fresh list replaces it a moment later. The list is kept on your device for you only and is cleared when you sign out. The live Error log had My Tasks taking about 4 seconds to show.
 
