@@ -103,6 +103,18 @@ describe('RecycleBinPage', () => {
     expect(screen.getByRole('list', { name: 'Deleted tasks' }).querySelectorAll('[data-bin-card]')).toHaveLength(3);
   });
 
+  it('fits the screen: the table scrolls inside its card, and a long title is cut short on a phone', async () => {
+    renderPage();
+    const table = await screen.findByRole('table', { name: 'Deleted tasks' });
+    // The hidden "Actions" header (sr-only, absolutely placed) stays inside the scrolling card: without a
+    // positioned card it escaped it and widened the whole page on a tablet (+309px at 768px).
+    expect(table.parentElement!.className).toMatch(/(^|\s)relative(\s|$)/);
+    expect(table.parentElement!.className).toMatch(/overflow-x-auto/);
+    // A <button> is as wide as its words unless told otherwise: the title's ellipsis needs it capped.
+    const cards = screen.getByRole('list', { name: 'Deleted tasks' });
+    expect(within(cards).getByRole('button', { name: /Task t12/ }).className).toMatch(/(^|\s)max-w-full(\s|$)/);
+  });
+
   it('opened from a project page, it is filtered to that project; the search asks once typing pauses', async () => {
     renderPage('/recycle-bin?project=p1');
     await screen.findByRole('table', { name: 'Deleted tasks' });
