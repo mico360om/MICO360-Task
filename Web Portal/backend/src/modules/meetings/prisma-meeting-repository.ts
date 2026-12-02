@@ -213,15 +213,32 @@ export function createPrismaMeetingRepository(
     async accessCore(id): Promise<MeetingAccessCore | null> {
       const row = await prisma.meeting.findFirst({
         where: { id, deletedAt: null },
-        select: { organizerId: true, createdById: true, projectId: true, attendees: { select: { userId: true } } },
+        select: { organizerId: true, createdById: true, projectId: true, attendees: { select: { userId: true, isOrganizer: true, response: true } } },
       });
       if (!row) return null;
+      const staff = row.attendees.filter((a): a is typeof a & { userId: string } => !!a.userId);
       return {
         organizerId: row.organizerId,
         createdById: row.createdById,
         projectId: row.projectId,
-        attendeeUserIds: row.attendees.map((a) => a.userId).filter((u): u is string => !!u),
+        attendeeUserIds: staff.map((a) => a.userId),
+        coOrganizerIds: staff.filter((a) => a.isOrganizer).map((a) => a.userId),
+        activeAttendeeUserIds: staff.filter((a) => a.response !== 'DECLINED').map((a) => a.userId),
       };
+    },
+
+    async memberships(userId, meetingIds) {
+      const out = new Map<string, { coOrganizer: boolean; invited: boolean }>();
+      if (meetingIds.length === 0) return out;
+      const rows = await prisma.meetingAttendee.findMany({
+        where: { userId, meetingId: { in: [...meetingIds] } },
+        select: { meetingId: true, isOrganizer: true, response: true },
+      });
+      for (const r of rows) {
+        const was = out.get(r.meetingId);
+        out.set(r.meetingId, { coOrganizer: (was?.coOrganizer ?? false) || r.isOrganizer, invited: (was?.invited ?? false) || r.response !== 'DECLINED' });
+      }
+      return out;
     },
 
     async markInvitesSent(id, at) {

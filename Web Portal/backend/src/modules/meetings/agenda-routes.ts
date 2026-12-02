@@ -35,7 +35,7 @@ export async function registerAgendaRoutes(app: FastifyInstance, deps: AgendaRou
   const { agendaService, guard } = deps;
   const forbidden = { error: { code: 'FORBIDDEN', message: 'You do not have access to this meeting.' } };
   const notFound = { error: { code: 'NOT_FOUND', message: 'Meeting not found.' } };
-  const cannotEdit = { error: { code: 'FORBIDDEN', message: 'Only the organizer, the project manager or an admin can change the agenda.' } };
+  const cannotEdit = { error: { code: 'FORBIDDEN', message: 'Only the meeting’s organizers, the people invited to it, the project manager or an admin can change the agenda.' } };
   const canView = (req: FastifyRequest, id: string): Promise<boolean> =>
     deps.canViewMeeting ? deps.canViewMeeting(req.user!.id, req.user!.roles ?? [], id) : Promise.resolve(true);
   const canEdit = (req: FastifyRequest, id: string): Promise<boolean> => agendaService.canEditMeeting(req.user!.id, req.user!.roles ?? [], id);

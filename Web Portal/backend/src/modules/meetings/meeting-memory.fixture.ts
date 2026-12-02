@@ -126,7 +126,7 @@ export function memoryAttendees(): MemoryAttendees {
       const rec: AttendeeRecord = {
         id: `a${++seq}`, meetingId: d.meetingId, userId: d.userId ?? null, externalName: d.externalName ?? null,
         externalEmail: d.externalEmail ?? null, role: d.role ?? 'REQUIRED', attendance: d.attendance ?? 'INVITED',
-        response: 'PENDING', respondedAt: null, invitedAt: null, department: d.department ?? null, createdAt: new Date(),
+        response: 'PENDING', respondedAt: null, invitedAt: null, department: d.department ?? null, isOrganizer: d.isOrganizer ?? false, createdAt: new Date(),
       };
       rows.set(rec.id, rec);
       return rec;

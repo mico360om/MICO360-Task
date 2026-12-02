@@ -127,7 +127,7 @@ export async function registerMicrosoftRoutes(app: FastifyInstance, deps: Micros
     const before = await deps.getMeeting(id);
     if (!before) return reply.status(404).send(notFound);
     if (!(await deps.canEditMeeting(userId, roles, id))) {
-      return reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'Only the organizer, the project manager or an admin can change this meeting.' } });
+      return reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'Only the meeting’s organizers, the project manager or an admin can do this.' } });
     }
     const out = await deps.teams.makeLink(id, { id: userId });
     const m = (await deps.getMeeting(id)) ?? before;

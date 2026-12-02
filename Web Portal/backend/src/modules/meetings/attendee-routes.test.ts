@@ -31,7 +31,7 @@ function meetingRepo(attendeesOf: Record<string, string[]> = {}): MeetingReposit
     async markInvitesSent() {},
     async markReminderSent() {},
    
-    async accessCore(id) { const m = rows.get(id); return m ? { organizerId: m.organizerId, createdById: m.createdById, projectId: m.projectId, attendeeUserIds: attendeesOf[id] ?? [] } : null; },
+    async accessCore(id) { const m = rows.get(id); return m ? { organizerId: m.organizerId, createdById: m.createdById, projectId: m.projectId, attendeeUserIds: attendeesOf[id] ?? [], activeAttendeeUserIds: attendeesOf[id] ?? [] } : null; },
   };
 }
 
@@ -43,7 +43,7 @@ function attendeeRepo(): AttendeeRepository {
       const rec: AttendeeRecord = {
         id: `a${seq++}`, meetingId: d.meetingId, userId: d.userId ?? null, externalName: d.externalName ?? null,
         externalEmail: d.externalEmail ?? null, role: d.role ?? 'REQUIRED', attendance: d.attendance ?? 'INVITED',
-        department: d.department ?? null, response: 'PENDING', respondedAt: null, invitedAt: null, createdAt: new Date(),
+        department: d.department ?? null, isOrganizer: d.isOrganizer ?? false, response: 'PENDING', respondedAt: null, invitedAt: null, createdAt: new Date(),
       };
       rows.set(rec.id, rec);
       return rec;
@@ -73,7 +73,8 @@ async function makeApp(attendeesOf: Record<string, string[]> = {}, personOptions
   const removed: { meetingId: string; attendeeId: string }[] = [];
   const attendeeService = createAttendeeService({
     attendees: attendeeRepo(),
-    canEditMeeting: meetingAccess.canEditMeeting,
+    // 1.26: the people list is the organizers' (server.ts hands the attendee service the manage check).
+    canEditMeeting: meetingAccess.canManageMeeting,
     onRemoved: (meetingId, a) => { removed.push({ meetingId, attendeeId: a.id }); },
   });
   const app = await buildApp({ authService, tokenService, meetingService, meetingAccess, attendeeService, ...(personOptions ? { personOptions } : {}) });
@@ -260,3 +261,43 @@ describe('Attendee routes — the meeting’s people by name', () => {
   });
 });
 
+
+// 1.26.0 (owner, 2 Dec 2026): co-organizers — a switch on a staff attendee; only organizers change the people.
+describe('Attendee routes: co-organizers (1.26.0)', () => {
+  const as = async (id: string) => ({ authorization: `Bearer ${await tokenFor(id, ['EMPLOYEE'])}` });
+
+  it('the organizer adds someone as a co-organizer, and switches it off again', async () => {
+    const { app } = await makeApp();
+    const id = await ownedMeeting(app, 'u1');
+    const added = await app.inject({ method: 'POST', url: `/api/v1/meetings/${id}/attendees`, headers: await as('u1'), payload: { userId: 'u2', isOrganizer: true } });
+    expect(added.statusCode).toBe(201);
+    expect(added.json().data).toMatchObject({ userId: 'u2', isOrganizer: true });
+    const off = await app.inject({ method: 'PATCH', url: `/api/v1/meetings/${id}/attendees/${added.json().data.id}`, headers: await as('u1'), payload: { isOrganizer: false } });
+    expect(off.statusCode).toBe(200);
+    expect(off.json().data.isOrganizer).toBe(false);
+  });
+
+  it('an outside guest can’t be a co-organizer (400)', async () => {
+    const { app } = await makeApp();
+    const id = await ownedMeeting(app, 'u1');
+    const add = await app.inject({ method: 'POST', url: `/api/v1/meetings/${id}/attendees`, headers: await as('u1'), payload: { externalName: 'Guest', isOrganizer: true } });
+    expect(add.statusCode).toBe(400);
+    const guest = await app.inject({ method: 'POST', url: `/api/v1/meetings/${id}/attendees`, headers: await as('u1'), payload: { externalName: 'Guest' } });
+    const sw = await app.inject({ method: 'PATCH', url: `/api/v1/meetings/${id}/attendees/${guest.json().data.id}`, headers: await as('u1'), payload: { isOrganizer: true } });
+    expect(sw.statusCode).toBe(400);
+  });
+
+  it('an invited employee may update the meeting but not its people or co-organizers', async () => {
+    const { app } = await makeApp({ m0: ['u2'] });
+    const id = await ownedMeeting(app, 'u1');
+    expect(id).toBe('m0');
+    const roster = await app.inject({ method: 'POST', url: `/api/v1/meetings/${id}/attendees`, headers: await as('u1'), payload: { userId: 'u2' } });
+    const add = await app.inject({ method: 'POST', url: `/api/v1/meetings/${id}/attendees`, headers: await as('u2'), payload: { userId: 'u3' } });
+    expect(add.statusCode).toBe(403);
+    const self = await app.inject({ method: 'PATCH', url: `/api/v1/meetings/${id}/attendees/${roster.json().data.id}`, headers: await as('u2'), payload: { isOrganizer: true } });
+    expect(self.statusCode).toBe(403);
+    // …their own answer still works.
+    const answer = await app.inject({ method: 'PATCH', url: `/api/v1/meetings/${id}/attendees/${roster.json().data.id}`, headers: await as('u2'), payload: { response: 'ACCEPTED' } });
+    expect(answer.statusCode).toBe(200);
+  });
+});

@@ -269,15 +269,19 @@ function calendarChanged(before: MeetingRecord, after: MeetingRecord): boolean {
 export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingRouteDeps): Promise<void> {
   const { meetingService, guard } = deps;
   const forbidden = { error: { code: 'FORBIDDEN', message: 'You do not have access to this meeting.' } };
-  const cannotEdit = { error: { code: 'FORBIDDEN', message: 'Only the organizer, the project manager or an admin can change this meeting.' } };
+  const cannotEdit = { error: { code: 'FORBIDDEN', message: 'Only the meeting’s organizers, the people invited to it, the project manager or an admin can change this meeting.' } };
+  // 1.26: what only the organizers may do (organizer, co-organizers, creator, project manager, admin).
+  const cannotManage = { error: { code: 'FORBIDDEN', message: 'Only the meeting’s organizers, the project manager or an admin can do this.' } };
+  const cannotManageFields = { error: { code: 'FORBIDDEN', message: 'Only the meeting’s organizers, the project manager or an admin can change its organizer, project, status, repeat or Teams link.' } };
   const noProject = { error: { code: 'FORBIDDEN', message: 'You do not have access to this project.' } };
   const notFound = { error: { code: 'NOT_FOUND', message: 'Meeting not found.' } };
   const actor = (req: FastifyRequest) => ({ id: req.user!.id, roles: req.user!.roles ?? [] });
   const canView = (req: FastifyRequest, id: string): Promise<boolean> =>
     deps.canViewMeeting ? deps.canViewMeeting(req.user!.id, req.user!.roles ?? [], id) : Promise.resolve(true);
   const canEdit = (req: FastifyRequest, id: string): Promise<boolean> => meetingService.canEditMeeting(req.user!.id, req.user!.roles ?? [], id);
+  const canManage = (req: FastifyRequest, id: string): Promise<boolean> => meetingService.canManageMeeting(req.user!.id, req.user!.roles ?? [], id);
   const notSeries = { error: { code: 'VALIDATION', message: 'This meeting is not part of a series.' } };
-  const cannotEditSeries = { error: { code: 'FORBIDDEN', message: 'Only the organizer of the series, the project manager or an admin can change all its meetings.' } };
+  const cannotEditSeries = { error: { code: 'FORBIDDEN', message: 'Only the series’ organizers, the project manager or an admin can change all its meetings.' } };
   /**
    * May this user change every meeting of the series? Whoever can change its first meeting, or every
    * meeting still to come — once a series has started, changes reach only those, so a series handed
@@ -287,15 +291,11 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
     if (!deps.series) return false;
     const { id: userId, roles } = actor(req);
     const { root, upcoming } = await deps.series.seriesEditFacts(m);
-    if (await meetingService.canEditMeetingRecord(root, userId, roles)) return true;
+    // 1.26: organizer level (co-organizers too, read from their attendee rows); invited people change one meeting.
+    const flags = await meetingService.editFlags(userId, roles, [root, ...upcoming]);
+    if (flags.get(root.id)?.canManage) return true;
     if (upcoming.length === 0) return false;
-    // One answer per organizer / creator / project: a series' meetings mostly share them.
-    const answers = new Map<string, Promise<boolean>>();
-    for (const r of upcoming) {
-      const key = `${r.organizerId}|${r.createdById}|${r.projectId ?? ''}`;
-      if (!answers.has(key)) answers.set(key, meetingService.canEditMeetingRecord(r, userId, roles));
-    }
-    return (await Promise.all(answers.values())).every(Boolean);
+    return upcoming.every((r) => flags.get(r.id)?.canManage);
   }
   const seriesIdOf = (m: MeetingRecord) => deps.series?.seriesIdOf(m) ?? null;
   /** A meeting with its series (first meeting's id, rule, zone) for the apps' repeat controls. */
@@ -320,23 +320,11 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
     return !allowed || allowed.includes(projectId);
   }
 
-  /** Attach `canEdit` to each meeting; project-manager lookups are shared per project. */
+  /** Attach `canEdit` (update it) and `canManage` (run it, 1.26) to each meeting — read for the whole list at once. */
   async function withEditFlags(req: FastifyRequest, list: MeetingRecord[]) {
     const { id: userId, roles } = actor(req);
-    const byProject = new Map<string, Promise<boolean>>();
-    return Promise.all(
-      list.map(async (m) => {
-        let canEditThis: Promise<boolean>;
-        if (m.organizerId === userId || m.createdById === userId || !m.projectId) {
-          canEditThis = meetingService.canEditMeetingRecord(m, userId, roles);
-        } else {
-          // Not the organizer/creator: the answer depends only on the project (manager / admin).
-          canEditThis = byProject.get(m.projectId) ?? meetingService.canEditMeetingRecord({ organizerId: '', createdById: '', projectId: m.projectId }, userId, roles);
-          byProject.set(m.projectId, canEditThis);
-        }
-        return { ...m, canEdit: await canEditThis };
-      }),
-    );
+    const flags = await meetingService.editFlags(userId, roles, list);
+    return list.map((m) => ({ ...m, canEdit: flags.get(m.id)?.canEdit ?? false, canManage: flags.get(m.id)?.canManage ?? false }));
   }
 
   /** 1.23: each listed meeting's series name (the cards' Series chip; anyone who sees the meeting may see it). */
@@ -467,7 +455,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
     const teams = teamsLink && deps.teams ? await deps.teams.afterSave({ meetingId: meeting.id, actor: actor(req), wanted: true }) : null;
     if (teams?.changed) meeting = await meetingService.getMeeting(meeting.id);
     const lists = attendeeService && agendaService ? { attendees: await attendeeService.listAttendees(meeting.id), agendaItems: await agendaService.listAgenda(meeting.id) } : {};
-    return reply.status(201).send({ data: { ...(await withSeries({ ...meeting, canEdit: true })), ...lists, ...(teams?.notice ? { teamsNotice: teams.notice } : {}) } });
+    return reply.status(201).send({ data: { ...(await withSeries({ ...meeting, canEdit: true, canManage: true })), ...lists, ...(teams?.notice ? { teamsNotice: teams.notice } : {}) } });
   });
 
   // Free times for a meeting being scheduled: three suggestions (working hours, everyone invited
@@ -546,7 +534,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
     if (!view) return reply.status(404).send(notFound);
     const [meeting] = await withEditFlags(req, [await meetingService.getMeeting(id)]);
     // An invitee sees the meeting itself: not its transcript, and nothing they could change.
-    const shown = view === 'invitee' ? { ...meeting!, transcript: null, canEdit: false } : meeting!;
+    const shown = view === 'invitee' ? { ...meeting!, transcript: null, canEdit: false, canManage: false } : meeting!;
     return { data: { ...(await withSeries(shown)), view } };
   });
 
@@ -555,8 +543,32 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
     if (!(await canView(req, id))) return reply.status(403).send(forbidden);
     if (!(await canEdit(req, id))) return reply.status(403).send(cannotEdit);
     const { scope } = scopeQuery.parse(req.query);
-    const { teamsLink, ...patch } = updateSchema.parse(req.body);
+    const parsed = updateSchema.parse(req.body);
+    let { teamsLink } = parsed;
+    const { teamsLink: _tick, ...patch } = parsed;
     const before = await meetingService.getMeeting(id);
+    // 1.26: an invited employee updates this meeting's details; who runs it, where it belongs, its status,
+    // repeat and Teams link stay with its organizers (a form's unchanged values pass, and are dropped).
+    if (!(await canManage(req, id))) {
+      const hasTeams = before.onlineMeetingProvider === 'TEAMS' || !!before.teamsLinkPending;
+      const changes =
+        (patch.organizerId !== undefined && patch.organizerId !== before.organizerId) ||
+        (patch.projectId !== undefined && patch.projectId !== before.projectId) ||
+        (patch.companyId !== undefined && patch.companyId !== (before.companyId ?? null)) ||
+        // Cancelling (or bringing back) is the organizers'; moving it on (scheduled, started, done) isn't.
+        (patch.status !== undefined && patch.status !== before.status && (patch.status === 'CANCELLED' || before.status === 'CANCELLED')) ||
+        (patch.recurrenceRule !== undefined && JSON.stringify(patch.recurrenceRule) !== JSON.stringify(before.recurrenceRule ?? null)) ||
+        (teamsLink !== undefined && teamsLink !== hasTeams);
+      if (changes) return reply.status(403).send(cannotManageFields);
+      delete patch.organizerId;
+      delete patch.projectId;
+      delete patch.companyId;
+      delete patch.recurrenceRule;
+      teamsLink = undefined;
+    } else if (patch.organizerId !== undefined && patch.organizerId !== before.organizerId && !(await meetingService.canManageMeetingRecord(before, req.user!.id, req.user!.roles ?? []))) {
+      // A co-organizer runs the meeting but doesn't hand over the main organizer's place (owner-approved).
+      return reply.status(403).send(cannotManageFields);
+    }
     // 1.23: with "Create a Teams link" ticked the Teams link fills the online link (a pasted one is ignored)
     // — when it can be made here: the site has Teams links and the person saving organizes the meeting.
     if (teamsLink && deps.teams?.available && (patch.organizerId ?? before.organizerId) === req.user!.id) delete patch.onlineLink;
@@ -671,13 +683,13 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
         deps.logger?.warn?.('duplicate: a new task could not be made', { err: err instanceof Error ? err.message : String(err), meetingId: copy.id, noteId: t.noteId });
       }
     }
-    return reply.status(201).send({ data: { ...copy, canEdit: true, ...(tasks === 'new' ? { tasksMade, tasksNotMade } : {}) } });
+    return reply.status(201).send({ data: { ...copy, canEdit: true, canManage: true, ...(tasks === 'new' ? { tasksMade, tasksNotMade } : {}) } });
   });
 
   app.post('/meetings/:id/cancel', { preHandler: guard.authenticate }, async (req, reply) => {
     const { id } = req.params as { id: string };
     if (!(await canView(req, id))) return reply.status(403).send(forbidden);
-    if (!(await canEdit(req, id))) return reply.status(403).send(cannotEdit);
+    if (!(await canManage(req, id))) return reply.status(403).send(cannotManage);
     const { scope } = scopeQuery.parse(req.query);
     const before = await meetingService.getMeeting(id);
     if (scope === 'series') {
@@ -685,21 +697,21 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
       if (!(await canEditSeries(req, before))) return reply.status(403).send(cannotEditSeries);
       const change = await deps.series.cancelSeries(id);
       if (before.invitesSentAt && deps.notify) background(deps.notify.sendCancellation(id, { scope: 'series' }), 'meeting cancellation notice failed', id);
-      return { data: await withSeries({ ...(change.meeting ?? before), canEdit: true }) };
+      return { data: await withSeries({ ...(change.meeting ?? before), canEdit: true, canManage: true }) };
     }
     const meeting = await meetingService.cancelMeeting(id);
     // If invitations went out, notify attendees with a cancelling calendar update (best-effort).
     if (meeting.invitesSentAt && before.status !== 'CANCELLED' && deps.notify) {
       background(deps.notify.sendCancellation(id), 'meeting cancellation notice failed', id);
     }
-    return { data: { ...meeting, canEdit: true } };
+    return { data: { ...meeting, canEdit: true, canManage: true } };
   });
 
   // Who an invitation would go to and anything to fix first (sends nothing).
   app.get('/meetings/:id/invites/preview', { preHandler: guard.authenticate }, async (req, reply) => {
     const { id } = req.params as { id: string };
     if (!(await canView(req, id))) return reply.status(403).send(forbidden);
-    if (!(await canEdit(req, id))) return reply.status(403).send(cannotEdit);
+    if (!(await canManage(req, id))) return reply.status(403).send(cannotManage);
     if (!deps.notify?.previewInvites) return reply.status(503).send({ error: { code: 'UNAVAILABLE', message: 'Email is not configured.' } });
     return { data: await deps.notify.previewInvites(id) };
   });
@@ -710,7 +722,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
   app.post('/meetings/:id/invites', { preHandler: guard.authenticate }, async (req, reply) => {
     const { id } = req.params as { id: string };
     if (!(await canView(req, id))) return reply.status(403).send(forbidden);
-    if (!(await canEdit(req, id))) return reply.status(403).send(cannotEdit);
+    if (!(await canManage(req, id))) return reply.status(403).send(cannotManage);
     if (!deps.notify) return reply.status(503).send({ error: { code: 'UNAVAILABLE', message: 'Email is not configured.' } });
     const body = inviteBody.parse(req.body ?? {});
     if (body.onlyNew) return { data: await deps.notify.sendInvites(id, { onlyNew: true }) };
@@ -726,7 +738,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
   app.delete('/meetings/:id', { preHandler: guard.authenticate }, async (req, reply) => {
     const { id } = req.params as { id: string };
     if (!(await canView(req, id))) return reply.status(403).send(forbidden);
-    if (!(await canEdit(req, id))) return reply.status(403).send(cannotEdit);
+    if (!(await canManage(req, id))) return reply.status(403).send(cannotManage);
     const { scope } = scopeQuery.parse(req.query);
     if (scope === 'series') {
       const before = await meetingService.getMeeting(id);

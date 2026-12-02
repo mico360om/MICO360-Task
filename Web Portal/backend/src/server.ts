@@ -40,7 +40,7 @@ import { createTemplateService } from './modules/templates/template-service';
 import { createPrismaTemplateRepository } from './modules/templates/prisma-template-repository';
 import { createProjectNotices } from './modules/projects/project-notices';
 import { createProjectAccess } from './modules/projects/project-access';
-import { createCompanyAccess, fallbackProjectCompanyId, isAdminRoles, readMyProjectsOnly } from './modules/companies/company-access';
+import { createCompanyAccess, fallbackProjectCompanyId, isAdminRoles, meetingViewsOf, readMyProjectsOnly } from './modules/companies/company-access';
 import { createPrismaArchiveLookup } from './modules/companies/archive-guard';
 import { createTaskArchiveService } from './modules/tasks/task-archive';
 import { createPrismaTaskArchiveStore } from './modules/tasks/prisma-task-archive-store';
@@ -887,8 +887,13 @@ async function main(): Promise<void> {
     },
     // companies (MC1 Task 10): someone invited from outside the project's companies gets the invitee view.
     meetingView: (viewer, m) => companyAccess.meetingView(viewer, m),
+    // 1.26: a list's canEdit/canManage — the person's attendee rows and company views read at once.
+    memberships: (userId, ids) => meetingRepository.memberships!(userId, ids),
+    meetingViews: (viewer, metas) => meetingViewsOf(prisma, viewer, metas),
   });
   const canEditMeeting = (userId: string, roles: string[], meetingId: string) => meetingAccess.canEditMeeting(userId, roles, meetingId);
+  // 1.26: the organizer level (organizer, co-organizers, creator, project manager, admin) — people, Teams link.
+  const canManageMeeting = (userId: string, roles: string[], meetingId: string) => meetingAccess.canManageMeeting(userId, roles, meetingId);
   // 1.23.1 Merge tasks. Late-bound: search and the people following the main task are told below.
   let onTasksMerged: (result: MergeResult & { actorId: string }) => Promise<void> = async () => {};
   let onMergeUndone: (result: UndoResult & { actorId: string }) => Promise<void> = async () => {};
@@ -1004,7 +1009,7 @@ async function main(): Promise<void> {
   });
   const attendeeService = createAttendeeService({
     attendees: attendeeRepository,
-    canEditMeeting,
+    canEditMeeting: canManageMeeting, // 1.26: the people list is the organizers'
     onChanged: (meetingId) => broadcastMeetingChange(meetingId, 'meeting:attendees'),
     onRemoved: (meetingId, attendee, alsoFrom) => onAttendeeRemoved(meetingId, attendee, alsoFrom),
     // People added to or taken off a series meeting are on (or off) its later meetings too.
@@ -3013,7 +3018,7 @@ async function main(): Promise<void> {
       teams: teamsMeetings,
       appUrl: env.APP_URL,
       secureCookies: env.NODE_ENV === 'production',
-      canEditMeeting,
+      canEditMeeting: canManageMeeting, // 1.26: Make Teams link is the organizers'
       getMeeting: (id) => meetingService.getMeeting(id).catch(() => null),
       notify: meetingNotifyService,
       logger,

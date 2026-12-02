@@ -42,7 +42,7 @@ export interface MicoAiActionsPortDeps {
     canViewTask(userId: string, roles: string[], taskId: string): Promise<boolean>;
     accessibleProjectIds(userId: string, roles: string[]): Promise<string[] | null>;
   };
-  meetingService: Pick<MeetingService, 'createMeeting' | 'cancelMeeting' | 'deleteMeeting' | 'canEditMeeting'>;
+  meetingService: Pick<MeetingService, 'createMeeting' | 'cancelMeeting' | 'deleteMeeting' | 'canEditMeeting' | 'canManageMeeting'>;
   attendeeService: Pick<AttendeeService, 'addAttendee'>;
   agendaService: Pick<AgendaService, 'addItem'>;
   meetingNotify: Pick<MeetingNotifyService, 'sendInvites' | 'sendCancellation'>;
@@ -65,7 +65,8 @@ export interface MicoAiActionsPortDeps {
 
 const NO_PROJECT = 'You do not have access to this project.';
 const NO_TASK = 'You do not have permission to do that.';
-const NO_MEETING = 'Only the organizer, the project manager or an admin can change this meeting.';
+const NO_MEETING = 'Only the meeting’s organizers, the people invited to it, the project manager or an admin can change this meeting.';
+const NO_MANAGE = 'Only the meeting’s organizers, the project manager or an admin can do this.';
 /** A task that needs approval, finished by someone who can't approve, waits (task-approval). */
 export const WAITING_FOR_APPROVAL = 'It needs approval, so it is waiting for a project manager.';
 const day = (key: string | null | undefined) => (key ? new Date(`${key}T00:00:00.000Z`) : null);
@@ -105,6 +106,10 @@ export function createMicoAiActionsPort(deps: MicoAiActionsPortDeps): MicoAiWrit
   }
   async function mayChangeMeeting(viewer: Viewer, meetingId: string): Promise<void> {
     if (!(await meetingService.canEditMeeting(viewer.userId, viewer.roles, meetingId))) throw new ForbiddenError(NO_MEETING);
+  }
+  /** 1.26: what only the organizers do (invitations, cancelling, deleting). */
+  async function mayManageMeeting(viewer: Viewer, meetingId: string): Promise<void> {
+    if (!(await meetingService.canManageMeeting(viewer.userId, viewer.roles, meetingId))) throw new ForbiddenError(NO_MANAGE);
   }
   /** …and it is not in an archived project (removing it is still allowed, as deleting is). */
   async function mayWriteMeeting(viewer: Viewer, meetingId: string): Promise<void> {
@@ -350,6 +355,7 @@ export function createMicoAiActionsPort(deps: MicoAiActionsPortDeps): MicoAiWrit
     },
 
     async sendInvites(viewer, meetingId) {
+      await mayManageMeeting(viewer, meetingId);
       await mayWriteMeeting(viewer, meetingId);
       const r = await meetingNotify.sendInvites(meetingId);
       return { sent: r.sent, failed: r.failed };
@@ -357,7 +363,7 @@ export function createMicoAiActionsPort(deps: MicoAiActionsPortDeps): MicoAiWrit
 
     // As the meeting page: invited people hear it is cancelled; a meeting nobody heard of is deleted.
     async removeMeeting(viewer, meetingId, invited) {
-      await mayChangeMeeting(viewer, meetingId);
+      await mayManageMeeting(viewer, meetingId);
       if (invited) {
         await meetingService.cancelMeeting(meetingId);
         await meetingNotify.sendCancellation(meetingId).catch((err) => log('MICO AI: the meeting’s cancellation notice failed', err, { meetingId }));

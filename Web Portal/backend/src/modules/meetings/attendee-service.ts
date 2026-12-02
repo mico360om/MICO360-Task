@@ -9,6 +9,7 @@ import type {
 import type { CanEditMeeting } from './meeting-access';
 
 const ROLES: AttendeeRole[] = ['REQUIRED', 'OPTIONAL'];
+const NOT_STAFF_ORGANIZER = 'Only someone with an account here can be a co-organizer (not an outside guest).';
 const STATUSES: AttendanceStatus[] = ['INVITED', 'PRESENT', 'ABSENT', 'LATE', 'EXCUSED'];
 const RESPONSES: InvitationResponse[] = ['PENDING', 'ACCEPTED', 'TENTATIVE', 'DECLINED'];
 
@@ -19,6 +20,8 @@ export interface AddAttendeeInput {
   role?: AttendeeRole;
   attendance?: AttendanceStatus;
   department?: string | null;
+  /** 1.26: add them as a co-organizer (staff only). */
+  isOrganizer?: boolean;
 }
 
 export interface AttendeeServiceDeps {
@@ -46,7 +49,7 @@ export interface AttendeeService {
   setAttendance(meetingId: string, attendeeId: string, attendance: AttendanceStatus): Promise<AttendeeRecord>;
   /** Record the answer to the invitation (PENDING = no answer yet, which forgets when). */
   setResponse(meetingId: string, attendeeId: string, response: InvitationResponse): Promise<AttendeeRecord>;
-  updateAttendee(meetingId: string, attendeeId: string, patch: { role?: AttendeeRole; department?: string | null }): Promise<AttendeeRecord>;
+  updateAttendee(meetingId: string, attendeeId: string, patch: { role?: AttendeeRole; department?: string | null; isOrganizer?: boolean }): Promise<AttendeeRecord>;
   /** A guest's email address, added later ("Add email"): a guest only, and not one already on the meeting. */
   setGuestEmail(meetingId: string, attendeeId: string, email: string): Promise<AttendeeRecord>;
   removeAttendee(meetingId: string, attendeeId: string): Promise<void>;
@@ -97,13 +100,14 @@ export function createAttendeeService(deps: AttendeeServiceDeps): AttendeeServic
       }
       if (input.role && !ROLES.includes(input.role)) throw new ValidationError('Invalid attendee role.');
       if (input.attendance && !STATUSES.includes(input.attendance)) throw new ValidationError('Invalid attendance status.');
+      if (input.isOrganizer && !userId) throw new ValidationError(NOT_STAFF_ORGANIZER);
       // The same guest twice: same email, or — when no email was given — the same name.
       const who = { userId, externalName, externalEmail: trim(input.externalEmail) };
       const existing = await attendees.listByMeeting(meetingId);
       if (existing.some((a) => samePerson(a, who))) {
         throw new ConflictError(userId ? 'This person is already an attendee.' : 'This guest is already an attendee.');
       }
-      const data = { ...who, role: input.role ?? 'REQUIRED', attendance: input.attendance ?? 'INVITED', department: trim(input.department) };
+      const data = { ...who, role: input.role ?? 'REQUIRED', attendance: input.attendance ?? 'INVITED', department: trim(input.department), isOrganizer: !!input.isOrganizer };
       const rec = await attendees.add({ meetingId, ...data });
       deps.onChanged?.(meetingId);
       // In a series they join the later meetings too (where they aren't already).
@@ -133,8 +137,10 @@ export function createAttendeeService(deps: AttendeeServiceDeps): AttendeeServic
 
     async updateAttendee(meetingId, attendeeId, patch) {
       if (patch.role && !ROLES.includes(patch.role)) throw new ValidationError('Invalid attendee role.');
-      await requireInMeeting(meetingId, attendeeId);
+      const current = await requireInMeeting(meetingId, attendeeId);
+      if (patch.isOrganizer && !current.userId) throw new ValidationError(NOT_STAFF_ORGANIZER);
       const rec = await attendees.update(attendeeId, {
+        ...(patch.isOrganizer !== undefined ? { isOrganizer: patch.isOrganizer } : {}),
         ...(patch.role !== undefined ? { role: patch.role } : {}),
         ...(patch.department !== undefined ? { department: trim(patch.department) } : {}),
       });

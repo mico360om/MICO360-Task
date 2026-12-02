@@ -132,6 +132,17 @@ export interface MeetingAccessCore {
   createdById: string;
   projectId: string | null;
   attendeeUserIds: string[];
+  /** 1.26: staff attendees switched to co-organizer (the organizer's rights). Absent: none. */
+  coOrganizerIds?: string[];
+  /** 1.26: staff attendees who haven't declined (an invited employee may update the meeting). Absent: none. */
+  activeAttendeeUserIds?: string[];
+}
+
+/** 1.26: this person's own place in each of some meetings (a list's edit flags read them at once). */
+export interface MeetingMembership {
+  coOrganizer: boolean;
+  /** On the meeting and hasn't declined. */
+  invited: boolean;
 }
 
 export interface MeetingRepository {
@@ -142,6 +153,8 @@ export interface MeetingRepository {
   softDelete(id: string): Promise<void>;
   /** Access facts (organizer/creator/project + attendee user ids) for authorization. */
   accessCore(id: string): Promise<MeetingAccessCore | null>;
+  /** 1.26: the person's own attendee rows in these meetings (only meetings they're on appear). */
+  memberships?(userId: string, meetingIds: readonly string[]): Promise<Map<string, MeetingMembership>>;
   /** Stamp when invitations were sent (status + cancellation notices); markReminderSent clears the old one-hour reminder's stamp. */
   markInvitesSent(id: string, at: Date): Promise<void>;
   markReminderSent(id: string, at: Date | null): Promise<void>;

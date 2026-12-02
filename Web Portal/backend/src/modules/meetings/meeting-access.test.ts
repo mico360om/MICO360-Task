@@ -110,3 +110,84 @@ describe('meeting access: the invitation exception (companies)', () => {
     expect(await noAccess.viewOf('member2', [], 'm3')).toBe('full');
   });
 });
+
+// 1.26.0 (owner, 2 Dec 2026): two levels. ORGANIZERS (organizer, co-organizers, creator, project manager,
+// admin) manage the meeting; INVITED employees (an attendee who hasn't declined, seeing it in full) edit it.
+describe('meeting access: co-organizers and invited employees (1.26.0)', () => {
+  // m5: project p2 meeting, organizer u1; co-organizer co; invited inv (answered or not); declined dec
+  // (in attendeeUserIds, not in the active list); guest u5 from another company is invited too.
+  const core: MeetingAccessCore = {
+    organizerId: 'u1', createdById: 'u1', projectId: 'p2',
+    attendeeUserIds: ['co', 'inv', 'dec', 'u5'], coOrganizerIds: ['co'], activeAttendeeUserIds: ['co', 'inv', 'u5'],
+  };
+  const lookup = { async accessCore(id: string) { return id === 'm5' ? core : null; } };
+  const pa = { ...projectAccess, async canManageProject(userId: string, _r: string[], projectId: string) { return projectId === 'p2' && userId === 'pm2'; } };
+  const meetingView = async (viewer: { id: string }) => (viewer.id === 'u5' ? ('invitee' as const) : ('full' as const));
+  const a = createMeetingAccess({ meetings: lookup, projectAccess: pa, meetingView });
+
+  it.each([
+    ['organizer', 'u1', [], true, true],
+    ['co-organizer', 'co', [], true, true],
+    ['project manager', 'pm2', [], true, true],
+    ['admin', 'admin', ['ADMIN'], true, true],
+    ['invited employee', 'inv', [], false, true],
+    ['declined employee', 'dec', [], false, false],
+    ['invited from another company (invitee view)', 'u5', [], false, false],
+    ['project member, not invited', 'member2', [], false, false],
+    ['outsider', 'u9', [], false, false],
+  ] as const)('%s: manage %s, edit %s', async (_who, user, roles, manage, edit) => {
+    expect(await a.canManageMeeting(user, [...roles], 'm5')).toBe(manage);
+    expect(await a.canEditMeeting(user, [...roles], 'm5')).toBe(edit);
+  });
+
+  it('a co-organizer who declined keeps the organizer rights (owner-approved call)', async () => {
+    const declinedCo = createMeetingAccess({ meetings: { async accessCore() { return { ...core, activeAttendeeUserIds: ['inv'] }; } }, projectAccess: pa });
+    expect(await declinedCo.canManageMeeting('co', [], 'm5')).toBe(true);
+    expect(await declinedCo.canEditMeeting('co', [], 'm5')).toBe(true);
+  });
+
+  it('unknown meeting: neither', async () => {
+    expect(await a.canManageMeeting('u1', [], 'ghost')).toBe(false);
+    expect(await a.canEditMeeting('admin', ['ADMIN'], 'ghost')).toBe(false);
+  });
+
+  it('editFlags: both answers for a list in a few lookups (memberships + views batched, one project check per project)', async () => {
+    const pmCalls: string[] = [];
+    const membershipCalls: string[][] = [];
+    const viewCalls: string[][] = [];
+    const listAccess = createMeetingAccess({
+      meetings: lookup,
+      projectAccess: { ...pa, async canManageProject(u: string, r: string[], p: string) { pmCalls.push(p); return pa.canManageProject(u, r, p); } },
+      memberships: async (_u, ids) => {
+        membershipCalls.push([...ids]);
+        return new Map([
+          ['a', { coOrganizer: true, invited: true }],
+          ['b', { coOrganizer: false, invited: true }],
+          ['c', { coOrganizer: false, invited: false }],
+          ['d', { coOrganizer: false, invited: true }],
+        ]);
+      },
+      meetingViews: async (_v, metas) => {
+        viewCalls.push(metas.map((m) => m.id));
+        return new Map(metas.map((m) => [m.id, m.id === 'd' ? ('invitee' as const) : ('full' as const)]));
+      },
+    });
+    const rec = (id: string, projectId: string | null) => ({ id, organizerId: 'boss', createdById: 'boss', projectId });
+    const flags = await listAccess.editFlags('inv', [], [rec('a', 'p2'), rec('b', 'p2'), rec('c', 'p2'), rec('d', 'p3'), rec('e', null)]);
+    expect(Object.fromEntries(flags)).toEqual({
+      a: { canManage: true, canEdit: true },
+      b: { canManage: false, canEdit: true },
+      c: { canManage: false, canEdit: false },
+      d: { canManage: false, canEdit: false }, // invited from another company
+      e: { canManage: false, canEdit: false },
+    });
+    expect(membershipCalls).toEqual([['a', 'b', 'c', 'd', 'e']]);
+    expect(viewCalls).toEqual([['b', 'd']]); // only those the invitation alone would let edit
+    expect(pmCalls.sort()).toEqual(['p2', 'p3']);
+  });
+
+  it('editFlags: an admin manages everything without lookups', async () => {
+    const flags = await a.editFlags('admin', ['ADMIN'], [{ id: 'x', organizerId: 'o', createdById: 'o', projectId: null }]);
+    expect(flags.get('x')).toEqual({ canManage: true, canEdit: true });
+  });
+});

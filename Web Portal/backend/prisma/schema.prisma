@@ -1395,6 +1395,8 @@ model AuditLog {
   @@index([userId])
   @@index([module])
   @@index([createdAt])
+  /// 1.26: a meeting's History (module 'meetings', entityId = the meeting), newest first.
+  @@index([module, entityId, createdAt])
   @@map("audit_logs")
 }
 
@@ -1801,6 +1803,8 @@ model MeetingAttendee {
   /// When this person's own invitation was delivered (null = not invited yet).
   invitedAt     DateTime?
   department    String?
+  /// 1.26: a co-organizer — the same rights as the meeting's organizer (staff only).
+  isOrganizer   Boolean            @default(false)
   createdAt     DateTime           @default(now())
   meeting       Meeting            @relation(fields: [meetingId], references: [id], onDelete: Cascade)
 

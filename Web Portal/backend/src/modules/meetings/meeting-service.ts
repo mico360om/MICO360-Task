@@ -1,6 +1,6 @@
 import { meetingHasEnded } from './meeting-end';
 import { ConflictError, NotFoundError, ValidationError } from '../../lib/http-errors';
-import { createMeetingAccess, type MeetingEditFacts } from './meeting-access';
+import { createMeetingAccess, type MeetingAccess, type MeetingEditFacts, type MeetingRights } from './meeting-access';
 import type { DuplicateTaskNote, DuplicateTasksMode, MeetingDuplicator } from './meeting-duplicate';
 import type {
   MeetingRecord,
@@ -21,10 +21,7 @@ export interface MeetingServiceDeps {
    * Who may change a meeting. Defaults to organizer / creator / admin; server.ts passes the full
    * check (which also lets the meeting's project manager edit it).
    */
-  access?: {
-    canEditMeeting(userId: string, roles: string[], meetingId: string): Promise<boolean>;
-    canEditMeetingRecord(meeting: MeetingEditFacts, userId: string, roles: string[]): Promise<boolean>;
-  };
+  access?: Pick<MeetingAccess, 'canEditMeeting' | 'canEditMeetingRecord' | 'canManageMeeting' | 'canManageMeetingRecord' | 'editFlags'>;
   /** Company time zone: stored on new meetings that don't name one, and shown for legacy ones. */
   defaultTimeZone?: string;
   /** Is this an existing, active user? Guards the organizer field (no organizer can be invented). */
@@ -167,14 +164,28 @@ export function createMeetingService({ meetings, onChanged, access, defaultTimeZ
     return withZone(current);
   }
 
-  /** May this user change the meeting (edit, cancel, delete, invite, attendees, agenda, minutes)? */
+  /** EDIT (1.26): may this user update the meeting (details, agenda, action items, Final MOM draft, notes)? */
   function canEditMeeting(userId: string, roles: string[], meetingId: string): Promise<boolean> {
     return permissions.canEditMeeting(userId, roles, meetingId);
   }
 
-  /** The same check for a meeting that's already loaded — used to add `canEdit` to responses. */
+  /** The same check for a meeting that's already loaded. */
   function canEditMeetingRecord(meeting: MeetingEditFacts, userId: string, roles: string[]): Promise<boolean> {
     return permissions.canEditMeetingRecord(meeting, userId, roles);
+  }
+
+  /** MANAGE (1.26): may this user run it (delete, cancel, invitations, people, send minutes, approve the Final MOM)? */
+  function canManageMeeting(userId: string, roles: string[], meetingId: string): Promise<boolean> {
+    return permissions.canManageMeeting(userId, roles, meetingId);
+  }
+
+  function canManageMeetingRecord(meeting: MeetingEditFacts, userId: string, roles: string[]): Promise<boolean> {
+    return permissions.canManageMeetingRecord(meeting, userId, roles);
+  }
+
+  /** Both answers for a list (`canEdit` / `canManage` on each meeting). */
+  function editFlags(userId: string, roles: string[], list: ReadonlyArray<MeetingEditFacts & { id: string }>): Promise<Map<string, MeetingRights>> {
+    return permissions.editFlags(userId, roles, list);
   }
 
   return {
@@ -187,6 +198,9 @@ export function createMeetingService({ meetings, onChanged, access, defaultTimeZ
     deleteMeeting,
     canEditMeeting,
     canEditMeetingRecord,
+    canManageMeeting,
+    canManageMeetingRecord,
+    editFlags,
   };
 }
 

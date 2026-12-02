@@ -26,6 +26,7 @@ function toRecord(r: Row): AttendeeRecord {
     respondedAt: r.respondedAt,
     invitedAt: r.invitedAt,
     department: r.department,
+    isOrganizer: r.isOrganizer,
     createdAt: r.createdAt,
   };
 }
@@ -42,6 +43,7 @@ export function createPrismaAttendeeRepository(prisma: PrismaClient): AttendeeRe
           role: data.role ?? 'REQUIRED',
           attendance: data.attendance ?? 'INVITED',
           department: data.department ?? null,
+          isOrganizer: data.isOrganizer ?? false,
         },
       });
       return toRecord(row);
@@ -74,6 +76,7 @@ export function createPrismaAttendeeRepository(prisma: PrismaClient): AttendeeRe
           ...(patch.role !== undefined ? { role: patch.role } : {}),
           ...(patch.attendance !== undefined ? { attendance: patch.attendance } : {}),
           ...(patch.department !== undefined ? { department: patch.department } : {}),
+          ...(patch.isOrganizer !== undefined ? { isOrganizer: patch.isOrganizer } : {}),
           ...(patch.response !== undefined ? { response: patch.response } : {}),
           ...(patch.respondedAt !== undefined ? { respondedAt: patch.respondedAt } : {}),
           ...(patch.externalEmail !== undefined ? { externalEmail: patch.externalEmail } : {}),

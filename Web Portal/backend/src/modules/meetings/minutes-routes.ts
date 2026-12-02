@@ -402,8 +402,8 @@ export async function registerMinutesRoutes(app: FastifyInstance, deps: MinutesR
       await reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'You do not have access to this meeting.' } });
       return false;
     }
-    if (!(await meetingService.canEditMeeting(req.user!.id, req.user!.roles ?? [], id))) {
-      await reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'Only the organizer, the project manager or an admin can send the minutes.' } });
+    if (!(await meetingService.canManageMeeting(req.user!.id, req.user!.roles ?? [], id))) {
+      await reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'Only the meeting’s organizers, the project manager or an admin can send the minutes.' } });
       return false;
     }
     return true;
@@ -599,7 +599,10 @@ export async function registerMinutesRoutes(app: FastifyInstance, deps: MinutesR
   if (deps.finalMinutes) {
     const store = deps.finalMinutes;
     const canEdit = (req: FastifyRequest, id: string) => meetingService.canEditMeeting(req.user!.id, req.user!.roles ?? [], id);
-    const forbidden = { error: { code: 'FORBIDDEN', message: 'Only the organizer, the project manager or an admin can write the final minutes.' } };
+    const forbidden = { error: { code: 'FORBIDDEN', message: 'Only the meeting’s organizers, the people invited to it, the project manager or an admin can write the final minutes.' } };
+    // 1.26: marking them final (or reopening them) is the organizers'.
+    const canManage = (req: FastifyRequest, id: string) => meetingService.canManageMeeting(req.user!.id, req.user!.roles ?? [], id);
+    const cannotFinalize = { error: { code: 'FORBIDDEN', message: 'Only the meeting’s organizers, the project manager or an admin can mark the final minutes final or reopen them.' } };
     const hasContent = (c: FinalMinutesContent) => Boolean(c.summary || c.discussion.length || c.decisions.length || c.risks.length || c.nextSteps.length);
 
     const ai = deps.finalMinutesAi;
@@ -705,7 +708,7 @@ export async function registerMinutesRoutes(app: FastifyInstance, deps: MinutesR
     app.post('/meetings/:id/final-minutes/approve', { preHandler: guard.authenticate }, async (req: FastifyRequest, reply: FastifyReply) => {
       const { id } = req.params as { id: string };
       if (!(await canView(req, id))) return reply.status(404).send(notFound);
-      if (!(await canEdit(req, id))) return reply.status(403).send(forbidden);
+      if (!(await canManage(req, id))) return reply.status(403).send(cannotFinalize);
       const body = approveBody.parse(req.body ?? {});
       const content = body.content !== undefined ? normalizeFinalMinutes(body.content) : (await store.get(id))?.content;
       if (!content || !hasContent(content)) throw new ValidationError('Write the final minutes before marking them final.');
@@ -717,7 +720,7 @@ export async function registerMinutesRoutes(app: FastifyInstance, deps: MinutesR
     app.post('/meetings/:id/final-minutes/reopen', { preHandler: guard.authenticate }, async (req: FastifyRequest, reply: FastifyReply) => {
       const { id } = req.params as { id: string };
       if (!(await canView(req, id))) return reply.status(404).send(notFound);
-      if (!(await canEdit(req, id))) return reply.status(403).send(forbidden);
+      if (!(await canManage(req, id))) return reply.status(403).send(cannotFinalize);
       const current = await store.get(id);
       if (!current) throw new NotFoundError('There are no final minutes to reopen.');
       const saved = await store.save(id, { content: current.content, status: 'DRAFT', approvedById: null, approvedAt: null });

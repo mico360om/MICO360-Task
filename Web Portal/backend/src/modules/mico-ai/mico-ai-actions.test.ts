@@ -163,7 +163,7 @@ describe('MICO AI actions: checking what the model proposed', () => {
     const approved = (await card(actions, ADMIN, [{ type: 'draft_minutes', meeting: 'Weekly review' }])).items[0]!;
     expect(approved).toMatchObject({ locked: true, problem: 'These minutes are final. Reopen them on the meeting page to change them.' });
     const notMine = (await card(actions, SARA, [{ type: 'draft_minutes', meeting: 'Site visit' }])).items[0]!;
-    expect(notMine).toMatchObject({ locked: true, problem: 'Only the organizer, the project manager or an admin can write the final minutes.' });
+    expect(notMine).toMatchObject({ locked: true, problem: 'Only the meeting’s organizers, the people invited to it, the project manager or an admin can write the final minutes.' });
     expect(world.calls).toEqual([]);
   });
 

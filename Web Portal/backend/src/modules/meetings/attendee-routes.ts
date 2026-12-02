@@ -17,6 +17,8 @@ const addSchema = z
     role: roleEnum.optional(),
     attendance: attendanceEnum.optional(),
     department: z.string().nullable().optional(),
+    /** 1.26: add them as a co-organizer (staff only). */
+    isOrganizer: z.boolean().optional(),
   })
   .refine((v) => !!v.userId || !!v.externalName, { message: 'An attendee needs either a user or an external name.' });
 
@@ -25,6 +27,8 @@ const patchSchema = z.object({
   attendance: attendanceEnum.optional(),
   response: responseEnum.optional(),
   department: z.string().nullable().optional(),
+  /** 1.26: the Co-organizer switch (staff only; the organizers' call). */
+  isOrganizer: z.boolean().optional(),
   /** A guest's email address, added later ("Add email"): the organizer's call, as adding the guest is. */
   externalEmail: z.string().trim().email().max(254).optional(),
 });
@@ -66,7 +70,7 @@ export interface MeetingPerson {
 export async function registerAttendeeRoutes(app: FastifyInstance, deps: AttendeeRouteDeps): Promise<void> {
   const { attendeeService, guard } = deps;
   const forbidden = { error: { code: 'FORBIDDEN', message: 'You do not have access to this meeting.' } };
-  const cannotEdit = { error: { code: 'FORBIDDEN', message: 'Only the organizer, the project manager or an admin can change the attendees.' } };
+  const cannotEdit = { error: { code: 'FORBIDDEN', message: 'Only the meeting’s organizers, the project manager or an admin can change its people.' } };
   const notFound = { error: { code: 'NOT_FOUND', message: 'Meeting not found.' } };
   const canView = (req: FastifyRequest, id: string): Promise<boolean> =>
     deps.canViewMeeting ? deps.canViewMeeting(req.user!.id, req.user!.roles ?? [], id) : Promise.resolve(true);
@@ -124,20 +128,20 @@ export async function registerAttendeeRoutes(app: FastifyInstance, deps: Attende
     if (view === 'invitee') {
       // companies: someone invited from another company answers their own invitation, nothing more.
       const own = await attendeeService.getAttendee(id, attendeeId);
-      if (own.userId !== req.user!.id || body.role !== undefined || body.department !== undefined || body.externalEmail !== undefined) throw new InviteeOnlyError();
+      if (own.userId !== req.user!.id || body.role !== undefined || body.department !== undefined || body.externalEmail !== undefined || body.isOrganizer !== undefined) throw new InviteeOnlyError();
     } else if (!(await canEdit(req, id))) {
       // Attendees may record their own attendance and answer their own invitation; everything else
       // is the organizer's call (who may also record a guest's emailed answer, or add their address).
       const own = await attendeeService.getAttendee(id, attendeeId);
-      const ownFieldsOnly = body.role === undefined && body.department === undefined && body.externalEmail === undefined;
+      const ownFieldsOnly = body.role === undefined && body.department === undefined && body.externalEmail === undefined && body.isOrganizer === undefined;
       if (!ownFieldsOnly || own.userId !== req.user!.id) return reply.status(403).send(cannotEdit);
     }
     let rec = null;
     if (body.externalEmail !== undefined) rec = await attendeeService.setGuestEmail(id, attendeeId, body.externalEmail);
     if (body.attendance !== undefined) rec = await attendeeService.setAttendance(id, attendeeId, body.attendance);
     if (body.response !== undefined) rec = await attendeeService.setResponse(id, attendeeId, body.response);
-    if (body.role !== undefined || body.department !== undefined) {
-      rec = await attendeeService.updateAttendee(id, attendeeId, { role: body.role, department: body.department });
+    if (body.role !== undefined || body.department !== undefined || body.isOrganizer !== undefined) {
+      rec = await attendeeService.updateAttendee(id, attendeeId, { role: body.role, department: body.department, isOrganizer: body.isOrganizer });
     }
     if (!rec) rec = await attendeeService.getAttendee(id, attendeeId);
     return { data: rec };

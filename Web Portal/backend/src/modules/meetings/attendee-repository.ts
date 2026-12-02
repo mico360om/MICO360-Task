@@ -17,6 +17,8 @@ export interface AttendeeRecord {
   /** When this person's own invitation was delivered (null = not invited yet). */
   invitedAt: Date | null;
   department: string | null;
+  /** 1.26: a co-organizer (staff only) — the organizer's rights. Absent: no. */
+  isOrganizer?: boolean;
   createdAt: Date;
 }
 
@@ -28,9 +30,11 @@ export interface CreateAttendeeData {
   role?: AttendeeRole;
   attendance?: AttendanceStatus;
   department?: string | null;
+  isOrganizer?: boolean;
 }
 
 export interface UpdateAttendeeData {
+  isOrganizer?: boolean;
   role?: AttendeeRole;
   attendance?: AttendanceStatus;
   department?: string | null;
