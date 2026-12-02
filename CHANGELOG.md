@@ -14,6 +14,11 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Bug fixes
+- Recycle Bin on a tablet or a narrow laptop window: the page no longer slides sideways (a hidden column heading made it about 300px wider than the screen); the table scrolls inside its own box. On a phone a long task title is cut short with "…" instead of running off the card.
+- A project's page on a tablet: the buttons beside the project's name (Share with client, Save as template, Deleted tasks, Archived tasks, Edit project) wrap onto a second line instead of "Edit project" being cut off past the right edge.
+- Appreciations → Send: "Manage templates" is a finger-sized link on a touch screen.
+
 ## [1.27.0] - 2026-12-02
 
 ### New features
