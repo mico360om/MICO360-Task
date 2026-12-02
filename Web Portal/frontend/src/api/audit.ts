@@ -4,6 +4,8 @@ export interface ApiAuditLog {
   id: string;
   /** Who did it (null for system actions). */
   userId: string | null;
+  /** Their name as the server knows it — also for a deleted account or a client, who are not in the directory (an older server sends none). */
+  userName?: string | null;
   action: string;
   module: string;
   entityId: string | null;

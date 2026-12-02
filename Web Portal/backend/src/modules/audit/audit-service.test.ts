@@ -56,6 +56,33 @@ describe('AuditService: a task’s entries name the task (1.22.3)', () => {
   });
 });
 
+describe('AuditService: who did it, by name (go-live QA)', () => {
+  it('names each entry’s person, also a deleted account or a client the directory leaves out (one lookup per page)', async () => {
+    const repo = createMemoryAuditRepository();
+    const lookups: string[][] = [];
+    const svc = createAuditService({
+      audit: repo,
+      people: async (ids) => {
+        lookups.push([...ids]);
+        return [{ id: 'gone', firstName: 'Faisal', lastName: 'Former', username: 'faisal~deleted-x' }, { id: 'nameless', firstName: '', lastName: '', username: 'client1' }];
+      },
+    });
+    await svc.record({ userId: 'gone', action: 'USER.PASSWORD.FIRST_CHANGE', module: 'users' });
+    await svc.record({ userId: 'nameless', action: 'x', module: 'm' });
+    await svc.record({ userId: 'gone', action: 'y', module: 'm' });
+    await svc.record({ action: 'SYSTEM', module: 'm' });
+    const list = await svc.list();
+    expect(lookups).toEqual([['gone', 'nameless']]);
+    expect(list.map((e) => e.userName)).toEqual([null, 'Faisal Former', 'client1', 'Faisal Former']);
+  });
+
+  it('without the lookup (older wiring) every entry’s name is null', async () => {
+    const svc = createAuditService({ audit: createMemoryAuditRepository() });
+    await svc.record({ userId: 'u1', action: 'x', module: 'm' });
+    expect((await svc.list())[0]!.userName).toBeNull();
+  });
+});
+
 describe('redactSecrets', () => {
   it('masks credential fields at any depth and leaves the rest', () => {
     expect(

@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Bug fixes
+- Audit log: an entry made by someone whose account was later deleted (or by a client account) showed a long internal code in the "Who" column, which also pushed the table wider than its card. It now shows the person's name (or "Removed account" if the name is not known).
+
 ## [1.27.0] - 2026-12-02
 
 ### New features

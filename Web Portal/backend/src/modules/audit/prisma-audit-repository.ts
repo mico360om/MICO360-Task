@@ -6,6 +6,11 @@ export function createPrismaAuditTaskRefs(prisma: PrismaClient) {
   return (ids: readonly string[]) => prisma.task.findMany({ where: { id: { in: [...ids] } }, select: { id: true, key: true, title: true } });
 }
 
+/** The people among some user ids — a deleted account (soft-deleted, its row kept) and a client account too. */
+export function createPrismaAuditPeople(prisma: PrismaClient) {
+  return (ids: readonly string[]) => prisma.user.findMany({ where: { id: { in: [...ids] } }, select: { id: true, firstName: true, lastName: true, username: true } });
+}
+
 export function createPrismaAuditRepository(prisma: PrismaClient): AuditRepository {
   return {
     async create(data: CreateAuditData) {

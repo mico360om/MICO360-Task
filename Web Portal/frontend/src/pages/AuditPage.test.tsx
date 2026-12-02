@@ -83,6 +83,18 @@ describe('AuditPage', () => {
     expect(document.body.textContent).not.toMatch(/x1|x2/);
   });
 
+  it('names someone no longer in the directory (a deleted account, a client) by the name the server sends — never their raw id', async () => {
+    pages = () => [
+      entry({ id: 'g1', userId: 'cmgone0000000000000000001', userName: 'Faisal Former', action: 'USER.PASSWORD.FIRST_CHANGE' }),
+      entry({ id: 'g2', userId: 'cmgone0000000000000000002', action: 'USER.DELETE' }),
+    ];
+    renderPage();
+    await waitFor(() => expect(screen.getByText('Faisal Former')).toBeInTheDocument());
+    // An older server sends no name: say it is someone whose account is gone, not an internal id.
+    expect(screen.getByText('Removed account')).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/cmgone/);
+  });
+
   it('pages back through older entries with ?before= (WEB-15)', async () => {
     const first = Array.from({ length: AUDIT_PAGE_SIZE }, (_, i) =>
       entry({ id: `n${i}`, action: `NEW_${i}`, createdAt: new Date(Date.parse('2026-06-15T12:00:00Z') - i * 60_000).toISOString() }),

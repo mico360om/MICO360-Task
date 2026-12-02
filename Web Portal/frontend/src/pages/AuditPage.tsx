@@ -103,10 +103,12 @@ export function AuditPage() {
   const modulesQ = useQuery({ queryKey: ['audit', 'modules'], queryFn: () => auditApi(apiClient).modules(), retry: false });
   const dirQ = useQuery({ queryKey: ['directory'], queryFn: () => usersApi(apiClient).directory() });
   const directory = Array.isArray(dirQ.data) ? dirQ.data : [];
-  const nameOf = (userId: string | null): string => {
+  // Someone not in the directory (a deleted account, a client) gets the name the server sends; never a raw id.
+  const nameOf = (userId: string | null, userName?: string | null): string => {
     if (!userId) return 'System';
     const u = directory.find((d) => d.id === userId);
-    return u ? `${u.firstName} ${u.lastName}`.trim() || u.username : userId;
+    if (u) return `${u.firstName} ${u.lastName}`.trim() || u.username;
+    return userName?.trim() || 'Removed account';
   };
 
   const allRows = useMemo(() => {
@@ -221,7 +223,7 @@ export function AuditPage() {
                 return (
                   <tr key={a.id} className="border-b border-line align-top last:border-0">
                     <td className="whitespace-nowrap p-3 text-ink-2">{a.createdAt ? when(a.createdAt) : '—'}</td>
-                    <td dir="auto" className="p-3 font-medium text-ink">{nameOf(a.userId)}</td>
+                    <td dir="auto" className="p-3 font-medium text-ink">{nameOf(a.userId, a.userName)}</td>
                     <td className="p-3"><Badge tone={actionTone(a.action)} dot className="whitespace-nowrap">{a.action}</Badge></td>
                     <td className="p-3 text-ink-2">{a.module}</td>
                     {/* 1.22.3: a task's entries name it by its number now (the chip) and its title. */}

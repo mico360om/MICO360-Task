@@ -7,10 +7,15 @@ export interface AuditServiceDeps {
    * trash too; one deleted for good is left out). The Audit page names a task's entries by them.
    */
   tasks?: (ids: readonly string[]) => Promise<Array<{ id: string; key: string; title: string }>>;
+  /**
+   * The people among a page's user ids — also a deleted account or a client account, whom the people
+   * directory leaves out — so the Audit page names who did it instead of showing an internal id.
+   */
+  people?: (ids: readonly string[]) => Promise<Array<{ id: string; firstName: string; lastName: string; username: string }>>;
 }
 
 /** An entry as the Audit page reads it: 1.22.3 adds the task it is about (its number now, and title), or null. */
-export type AuditEntry = AuditRecord & { task: { key: string; title: string } | null };
+export type AuditEntry = AuditRecord & { task: { key: string; title: string } | null; userName: string | null };
 
 export const REDACTED = '[redacted]';
 
@@ -28,7 +33,7 @@ export function redactSecrets(value: unknown, depth = 0): unknown {
   return out;
 }
 
-export function createAuditService({ audit, tasks }: AuditServiceDeps) {
+export function createAuditService({ audit, tasks, people }: AuditServiceDeps) {
   /** Record an entry; secrets are masked before they are stored. */
   async function record(data: CreateAuditData): Promise<AuditRecord> {
     return audit.create({ ...data, oldValue: redactSecrets(data.oldValue), newValue: redactSecrets(data.newValue) });
@@ -42,7 +47,17 @@ export function createAuditService({ audit, tasks }: AuditServiceDeps) {
     const rows = await audit.list(query);
     const ids = [...new Set(rows.map((r) => r.entityId).filter((id): id is string => !!id))];
     const found = new Map((tasks && ids.length ? await tasks(ids) : []).map((t) => [t.id, { key: t.key, title: t.title }]));
-    return rows.map((r) => ({ ...r, oldValue: redactSecrets(r.oldValue), newValue: redactSecrets(r.newValue), task: (r.entityId && found.get(r.entityId)) || null }));
+    const userIds = [...new Set(rows.map((r) => r.userId).filter((id): id is string => !!id))];
+    const names = new Map(
+      (people && userIds.length ? await people(userIds) : []).map((p) => [p.id, `${p.firstName} ${p.lastName}`.trim() || p.username.replace(/~deleted-.*$/, '')]),
+    );
+    return rows.map((r) => ({
+      ...r,
+      oldValue: redactSecrets(r.oldValue),
+      newValue: redactSecrets(r.newValue),
+      task: (r.entityId && found.get(r.entityId)) || null,
+      userName: (r.userId && names.get(r.userId)) || null,
+    }));
   }
 
   /** Every module the log holds, A–Z. */

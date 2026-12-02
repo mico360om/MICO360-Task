@@ -269,7 +269,7 @@ import { createPrismaActionItemRepository } from './modules/meetings/prisma-acti
 import { createActivityService } from './modules/activity/activity-service';
 import { createPrismaActivityRepository } from './modules/activity/prisma-activity-repository';
 import { createAuditService } from './modules/audit/audit-service';
-import { createPrismaAuditRepository, createPrismaAuditTaskRefs } from './modules/audit/prisma-audit-repository';
+import { createPrismaAuditPeople, createPrismaAuditRepository, createPrismaAuditTaskRefs } from './modules/audit/prisma-audit-repository';
 import { createSettingsService } from './modules/settings/settings-service';
 import { createAiConfigService } from './modules/ai/ai-config-service';
 import { createAiFeatureService } from './modules/ai/ai-feature-service';
@@ -1404,7 +1404,7 @@ async function main(): Promise<void> {
     await notificationService.markEntityRead(userId, 'conversation', conversationId);
   };
 
-  const auditService = createAuditService({ audit: createPrismaAuditRepository(prisma), tasks: createPrismaAuditTaskRefs(prisma) });
+  const auditService = createAuditService({ audit: createPrismaAuditRepository(prisma), tasks: createPrismaAuditTaskRefs(prisma), people: createPrismaAuditPeople(prisma) });
   onClientMinutesHidden = auditMinutesMovedAway(auditService);
 
   // Recycle Bin: a deleted task is kept 60 days — admins see every one, the people who run a project its
