@@ -364,7 +364,7 @@ export function ProjectDetailPage() {
           {detailsProblem ? <p role="alert" className="mt-1 text-xs font-medium text-danger">{detailsProblem}</p> : null}
         </div>
         </div>
-        <div className="flex flex-none flex-wrap items-center gap-2">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
         {canShare ? (
           <button
             type="button"

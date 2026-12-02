@@ -296,6 +296,17 @@ describe('ProjectDetailPage', () => {
     expect(screen.getByRole('button', { name: /project owner/i })).toBeInTheDocument();
   });
 
+  it('the header buttons wrap within the page: on a tablet "Edit project" was cut off past the right edge', async () => {
+    projectExtra = { canManage: true };
+    renderPage();
+    await screen.findByRole('heading', { name: 'MICO Platform' });
+    const group = screen.getByRole('button', { name: /edit project/i }).parentElement!;
+    // A group that never shrinks (flex-none) can't wrap its own buttons: it must be able to shrink to the page's width.
+    expect(group.className).not.toMatch(/(^|\s)flex-none(\s|$)/);
+    expect(group.className).toMatch(/(^|\s)max-w-full(\s|$)/);
+    expect(group.className).toMatch(/(^|\s)flex-wrap(\s|$)/);
+  });
+
   it('offers neither the edit, the owner nor the team controls to a member who doesn’t run it', async () => {
     projectExtra = { canManage: false };
     memberRole = 'MEMBER';
