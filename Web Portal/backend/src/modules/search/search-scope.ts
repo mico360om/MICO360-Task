@@ -15,7 +15,8 @@ import type { SearchViewer } from './task-search-scope';
  *   from another company (meetingViewsOf, the batched meetingView): the meeting, its people and agenda,
  *   and its final minutes once approved, never its notes, decisions or action items;
  * - draft final minutes: only meetings they may change (organizer, creator, whoever runs the project,
- *   an administrator — canEditMeetingRecord's rule, with projectAuthz's batched manageableProjectIds).
+ *   an administrator; 1.26 a co-organizer or someone invited who hasn't declined — canEditMeetingRecord's
+ *   rule, with projectAuthz's batched manageableProjectIds and the person's attendee rows).
  */
 export interface SearchScopeAll {
   /** Projects whose tasks, files, inspections and the projects themselves may be found; null = every one. */
@@ -48,9 +49,14 @@ export interface SearchScopeAll {
 }
 
 /** May this person see the meeting's draft minutes (the scope's editable rule, for a meeting read)? */
-export function canSeeDraft(meetings: SearchScopeAll['meetings'], m: { id: string; projectId: string | null; organizerId: string; createdById: string }): boolean {
+export function canSeeDraft(
+  meetings: SearchScopeAll['meetings'],
+  m: { id: string; projectId: string | null; organizerId: string; createdById: string; mine?: ReadonlyArray<{ isOrganizer: boolean; response: string }> },
+): boolean {
   if (meetings.invitee.includes(m.id)) return false;
   if (meetings.editable === null) return true;
+  // 1.26: the person's own attendee row — a co-organizer, or invited and not declined.
+  if (m.mine?.some((a) => a.isOrganizer || a.response !== 'DECLINED')) return true;
   return meetings.editable.includes(m.id) || (!!m.projectId && !!meetings.editableProjects?.includes(m.projectId)) || (!!meetings.editor && (m.organizerId === meetings.editor || m.createdById === meetings.editor));
 }
 

@@ -163,7 +163,11 @@ const editableMeetingSql = (meetings: SearchScopeAll['meetings']): Prisma.Sql =>
   if (meetings.editable === null) return Prisma.sql`TRUE`;
   const parts = [inList(Prisma.sql`m.id`, meetings.editable)];
   if (meetings.editableProjects?.length) parts.push(Prisma.sql`m.projectId IN (${Prisma.join(meetings.editableProjects)})`);
-  if (meetings.editor) parts.push(Prisma.sql`(m.organizerId = ${meetings.editor} OR m.createdById = ${meetings.editor})`);
+  if (meetings.editor) {
+    parts.push(Prisma.sql`(m.organizerId = ${meetings.editor} OR m.createdById = ${meetings.editor})`);
+    // 1.26: a co-organizer, or invited and not declined (canEditMeetingRecord's invited rule).
+    parts.push(Prisma.sql`EXISTS (SELECT 1 FROM meeting_attendees ma WHERE ma.meetingId = m.id AND ma.userId = ${meetings.editor} AND (ma.isOrganizer = TRUE OR ma.response <> 'DECLINED'))`);
+  }
   return Prisma.sql`(${Prisma.join(parts, ' OR ')})`;
 };
 const notIn = (col: Prisma.Sql, list: readonly string[]) => (list.length ? Prisma.sql`${col} NOT IN (${Prisma.join(list)})` : Prisma.sql`TRUE`);
@@ -489,6 +493,7 @@ export function createSearchEngine({
         accept,
         invitee: new Set(input.scope.meetings.invitee),
         canSeeDraft: (m) => canSeeDraft(input.scope.meetings, m),
+        draftEditor: input.scope.meetings.editor, // 1.26: whose attendee row may open a draft
         timeZone,
         onStale: (kind, id) => onStale?.(kind, id),
         clientAccounts: !!input.scope.clientAccounts,

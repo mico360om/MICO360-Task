@@ -1,3 +1,4 @@
+import type { MeetingHistory } from './meeting-history';
 import { z } from 'zod';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { AgendaService } from './agenda-service';
@@ -23,6 +24,8 @@ const reorderSchema = z.object({
 });
 
 export interface AgendaRouteDeps {
+  /** 1.26: the meeting's History (who changed the agenda). */
+  history?: MeetingHistory;
   agendaService: AgendaService;
   guard: AuthGuard;
   /** Object-level view/edit authorization on the parent meeting. */
@@ -39,6 +42,9 @@ export async function registerAgendaRoutes(app: FastifyInstance, deps: AgendaRou
   const canView = (req: FastifyRequest, id: string): Promise<boolean> =>
     deps.canViewMeeting ? deps.canViewMeeting(req.user!.id, req.user!.roles ?? [], id) : Promise.resolve(true);
   const canEdit = (req: FastifyRequest, id: string): Promise<boolean> => agendaService.canEditMeeting(req.user!.id, req.user!.roles ?? [], id);
+  const keep = (req: FastifyRequest, meetingId: string, action: string, values: { oldValue?: unknown; newValue?: unknown } = {}) =>
+    deps.history ? deps.history.record({ meetingId, actorId: req.user!.id, action, ...values }) : Promise.resolve();
+  const shown = (a: { title: string; ownerId?: string | null; expectedMinutes?: number | null }) => ({ title: a.title, ownerId: a.ownerId ?? null, expectedMinutes: a.expectedMinutes ?? null });
 
   app.get('/meetings/:id/agenda', { preHandler: guard.authenticate }, async (req, reply) => {
     const { id } = req.params as { id: string };
@@ -52,6 +58,7 @@ export async function registerAgendaRoutes(app: FastifyInstance, deps: AgendaRou
     if (!(await canView(req, id))) return reply.status(403).send(forbidden);
     if (!(await canEdit(req, id))) return reply.status(403).send(cannotEdit);
     const item = await agendaService.addItem(id, addSchema.parse(req.body));
+    await keep(req, id, 'agenda.added', { newValue: shown(item) });
     return reply.status(201).send({ data: item });
   });
 
@@ -60,7 +67,9 @@ export async function registerAgendaRoutes(app: FastifyInstance, deps: AgendaRou
     if (!(await canView(req, id))) return reply.status(403).send(forbidden);
     if (!(await canEdit(req, id))) return reply.status(403).send(cannotEdit);
     const { orderedIds } = reorderSchema.parse(req.body);
-    return { data: await agendaService.reorder(id, orderedIds) };
+    const data = await agendaService.reorder(id, orderedIds);
+    await keep(req, id, 'agenda.moved');
+    return { data };
   });
 
   app.patch('/meetings/:id/agenda/:itemId', { preHandler: guard.authenticate }, async (req, reply) => {
@@ -76,7 +85,9 @@ export async function registerAgendaRoutes(app: FastifyInstance, deps: AgendaRou
     if (completedOnly) {
       return { data: await agendaService.setCompleted(id, itemId, body.completed!) };
     }
+    const was = await agendaService.getItem(id, itemId);
     let rec = await agendaService.updateItem(id, itemId, { title: body.title, ownerId: body.ownerId, expectedMinutes: body.expectedMinutes });
+    if (JSON.stringify(shown(was)) !== JSON.stringify(shown(rec))) await keep(req, id, 'agenda.changed', { oldValue: shown(was), newValue: shown(rec) });
     if (body.completed !== undefined) rec = await agendaService.setCompleted(id, itemId, body.completed);
     return { data: rec };
   });
@@ -85,7 +96,9 @@ export async function registerAgendaRoutes(app: FastifyInstance, deps: AgendaRou
     const { id, itemId } = req.params as { id: string; itemId: string };
     if (!(await canView(req, id))) return reply.status(403).send(forbidden);
     if (!(await canEdit(req, id))) return reply.status(403).send(cannotEdit);
+    const gone = await agendaService.getItem(id, itemId);
     await agendaService.removeItem(id, itemId);
+    await keep(req, id, 'agenda.removed', { oldValue: shown(gone) });
     return reply.status(204).send();
   });
 }

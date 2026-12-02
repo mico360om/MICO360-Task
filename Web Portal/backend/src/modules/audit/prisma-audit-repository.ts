@@ -30,6 +30,7 @@ export function createPrismaAuditRepository(prisma: PrismaClient): AuditReposito
         where: {
           ...(q.module ? { module: q.module } : {}),
           ...(q.userId ? { userId: q.userId } : {}),
+          ...(q.entityId ? { entityId: q.entityId } : {}),
           ...(createdAt ? { createdAt } : {}),
         },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],

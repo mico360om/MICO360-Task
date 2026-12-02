@@ -1,3 +1,4 @@
+import type { MeetingHistory } from './meeting-history';
 import { z } from 'zod';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { AttendeeService } from './attendee-service';
@@ -41,6 +42,8 @@ const suggestQuery = z.object({
 const MAX_SUGGESTION_SOURCES = 20;
 
 export interface AttendeeRouteDeps {
+  /** 1.26: the meeting's History (who changed the people). */
+  history?: MeetingHistory;
   attendeeService: AttendeeService;
   guard: AuthGuard;
   /** Object-level view authorization on the parent meeting. */
@@ -74,6 +77,8 @@ export async function registerAttendeeRoutes(app: FastifyInstance, deps: Attende
   const notFound = { error: { code: 'NOT_FOUND', message: 'Meeting not found.' } };
   const canView = (req: FastifyRequest, id: string): Promise<boolean> =>
     deps.canViewMeeting ? deps.canViewMeeting(req.user!.id, req.user!.roles ?? [], id) : Promise.resolve(true);
+  const keep = (req: FastifyRequest, meetingId: string, action: string, values: { oldValue?: unknown; newValue?: unknown } = {}) =>
+    deps.history ? deps.history.record({ meetingId, actorId: req.user!.id, action, ...values }) : Promise.resolve();
   const canEdit = (req: FastifyRequest, id: string): Promise<boolean> => attendeeService.canEditMeeting(req.user!.id, req.user!.roles ?? [], id);
   /** 'full', 'invitee' (invited from outside the project's companies) or null. */
   const viewOf = async (req: FastifyRequest, id: string) =>
@@ -101,6 +106,7 @@ export async function registerAttendeeRoutes(app: FastifyInstance, deps: Attende
       if (target) await deps.invitees.assertInvitable(viewer(req), target, [body.userId]);
     }
     const attendee = await attendeeService.addAttendee(id, body);
+    await keep(req, id, 'attendee.added', { newValue: { userId: attendee.userId, name: attendee.externalName, isOrganizer: !!attendee.isOrganizer } });
     return reply.status(201).send({ data: attendee });
   });
 
@@ -141,7 +147,12 @@ export async function registerAttendeeRoutes(app: FastifyInstance, deps: Attende
     if (body.attendance !== undefined) rec = await attendeeService.setAttendance(id, attendeeId, body.attendance);
     if (body.response !== undefined) rec = await attendeeService.setResponse(id, attendeeId, body.response);
     if (body.role !== undefined || body.department !== undefined || body.isOrganizer !== undefined) {
+      const was = await attendeeService.getAttendee(id, attendeeId);
       rec = await attendeeService.updateAttendee(id, attendeeId, { role: body.role, department: body.department, isOrganizer: body.isOrganizer });
+      const pick = (a: typeof was) => ({ role: a.role, department: a.department, isOrganizer: !!a.isOrganizer });
+      if (JSON.stringify(pick(was)) !== JSON.stringify(pick(rec))) {
+        await keep(req, id, 'attendee.changed', { oldValue: { userId: was.userId, name: was.externalName, ...pick(was) }, newValue: { userId: rec.userId, name: rec.externalName, ...pick(rec) } });
+      }
     }
     if (!rec) rec = await attendeeService.getAttendee(id, attendeeId);
     return { data: rec };
@@ -151,7 +162,9 @@ export async function registerAttendeeRoutes(app: FastifyInstance, deps: Attende
     const { id, attendeeId } = req.params as { id: string; attendeeId: string };
     if (!(await canView(req, id))) return reply.status(403).send(forbidden);
     if (!(await canEdit(req, id))) return reply.status(403).send(cannotEdit);
+    const gone = await attendeeService.getAttendee(id, attendeeId);
     await attendeeService.removeAttendee(id, attendeeId);
+    await keep(req, id, 'attendee.removed', { oldValue: { userId: gone.userId, name: gone.externalName } });
     return reply.status(204).send();
   });
 }

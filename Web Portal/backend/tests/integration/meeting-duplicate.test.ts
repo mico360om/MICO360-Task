@@ -44,7 +44,7 @@ async function contents(meetingId: string) {
   const itemText = new Map(m.actionItems.map((i) => [i.id, i.description]));
   return {
     meeting: m,
-    attendees: m.attendees.map((a) => ({ userId: a.userId, externalName: a.externalName, externalEmail: a.externalEmail, role: a.role, department: a.department })),
+    attendees: m.attendees.map((a) => ({ userId: a.userId, externalName: a.externalName, externalEmail: a.externalEmail, role: a.role, department: a.department, isOrganizer: a.isOrganizer })),
     agenda: m.agendaItems.map((a) => ({ title: a.title, ownerId: a.ownerId, expectedMinutes: a.expectedMinutes, position: a.position, linkedPrevActionId: a.linkedPrevActionId })),
     notes: m.notes.map((n) => ({
       type: n.type,
@@ -111,7 +111,7 @@ beforeEach(async () => {
       reminderSentAt: new Date('2026-11-05T05:00:00Z'),
     },
   });
-  await prisma.meetingAttendee.create({ data: { meetingId: m.id, userId: owner.id, role: 'REQUIRED', attendance: 'PRESENT', response: 'ACCEPTED', respondedAt: new Date(), invitedAt: new Date(), department: 'Projects', createdAt: new Date('2026-11-01T06:00:00Z') } });
+  await prisma.meetingAttendee.create({ data: { meetingId: m.id, userId: owner.id, role: 'REQUIRED', attendance: 'PRESENT', response: 'ACCEPTED', respondedAt: new Date(), invitedAt: new Date(), department: 'Projects', isOrganizer: true, createdAt: new Date('2026-11-01T06:00:00Z') } });
   await prisma.meetingAttendee.create({ data: { meetingId: m.id, userId: guest.id, role: 'OPTIONAL', attendance: 'ABSENT', response: 'DECLINED', respondedAt: new Date(), invitedAt: new Date(), createdAt: new Date('2026-11-01T06:01:00Z') } });
   await prisma.meetingAttendee.create({ data: { meetingId: m.id, externalName: 'Fabrikam engineer', externalEmail: 'eng@fabrikam.example', role: 'REQUIRED', attendance: 'PRESENT', response: 'ACCEPTED', createdAt: new Date('2026-11-01T06:02:00Z') } });
   const safety = await prisma.agendaItem.create({ data: { meetingId: m.id, title: 'Safety', ownerId: owner.id, expectedMinutes: 10, position: 0, completed: true, linkedPrevActionId: 'an-earlier-item' } });

@@ -92,6 +92,7 @@ export function createMeetingDuplicator(prisma: PrismaClient): MeetingDuplicator
               externalEmail: a.externalEmail,
               role: a.role,
               department: a.department,
+              isOrganizer: a.isOrganizer, // 1.26: co-organizers stay co-organizers
               createdAt: a.createdAt,
               // Fresh start: invited (not yet sent), no answer, no attendance.
             },

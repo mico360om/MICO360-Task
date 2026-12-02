@@ -5,6 +5,8 @@ import { createMeetingAccess } from './meeting-access';
 import { createTokenService } from '../auth/token-service';
 import { createAuthService } from '../auth/auth-service';
 import { memoryMeetings } from './meeting-memory.fixture';
+import { createMemoryAuditRepository } from '../audit/audit-repository';
+import { createMeetingHistory } from './meeting-history';
 
 // 1.26.0 (owner, 2 Dec 2026): invited employees UPDATE a meeting; ORGANIZERS (organizer, co-organizers,
 // creator, project manager, admin) also run it — delete, cancel, invitations, organizer/project/repeat.
@@ -42,10 +44,13 @@ async function makeApp() {
       })),
   });
   const meetingService = createMeetingService({ meetings, access: meetingAccess });
-  const app = await buildApp({ authService, tokenService, meetingService, meetingAccess });
+  const audit = createMemoryAuditRepository();
+  const meetingHistory = createMeetingHistory({ audit });
+  const resolveUserNames = async (ids: string[]) => new Map(ids.map((id) => [id, `Name of ${id}`]));
+  const app = await buildApp({ authService, tokenService, meetingService, meetingAccess, meetingHistory, resolveUserNames });
   const m = await meetingService.createMeeting({ title: 'Site review', organizerId: 'boss', createdById: 'boss', startAt: new Date('2026-12-10T06:00:00Z') });
   people.set(m.id, PEOPLE);
-  return { app, id: m.id, meetings };
+  return { app, id: m.id, meetings, audit };
 }
 
 describe('Meeting co-editing routes (1.26.0)', () => {
@@ -120,5 +125,44 @@ describe('Meeting co-editing routes (1.26.0)', () => {
     const { app, id } = await makeApp();
     const list = await app.inject({ method: 'GET', url: '/api/v1/meetings', headers: await as('inv') });
     expect(list.json().data.find((m: { id: string }) => m.id === id)).toMatchObject({ canEdit: true, canManage: false });
+  });
+});
+
+describe('Meeting History (1.26.0)', () => {
+  it('an invited employee’s change is kept: who, what (old → new), when — and listed with names', async () => {
+    const { app, id, audit } = await makeApp();
+    await app.inject({ method: 'PUT', url: `/api/v1/meetings/${id}`, headers: await as('inv'), payload: { title: 'Site review (moved)', startAt: '2026-12-10T08:00:00Z' } });
+    expect(audit.rows.at(-1)).toMatchObject({
+      module: 'meetings', entityId: id, userId: 'inv', action: 'meeting.updated',
+      oldValue: { title: 'Site review', startAt: '2026-12-10T06:00:00.000Z' },
+      newValue: { title: 'Site review (moved)', startAt: '2026-12-10T08:00:00.000Z' },
+    });
+    const res = await app.inject({ method: 'GET', url: `/api/v1/meetings/${id}/history`, headers: await as('dec') });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.entries[0]).toMatchObject({ action: 'meeting.updated', actorId: 'inv' });
+    expect(res.json().data.names).toMatchObject({ inv: 'Name of inv' });
+  });
+
+  it('a save that changes nothing adds nothing', async () => {
+    const { app, id, audit } = await makeApp();
+    const before = audit.rows.length;
+    await app.inject({ method: 'PUT', url: `/api/v1/meetings/${id}`, headers: await as('inv'), payload: { title: 'Site review' } });
+    expect(audit.rows.length).toBe(before);
+  });
+
+  it('cancelling, inviting and deleting are kept too', async () => {
+    const { app, id, audit } = await makeApp();
+    await app.inject({ method: 'POST', url: `/api/v1/meetings/${id}/cancel`, headers: await as('co') });
+    await app.inject({ method: 'DELETE', url: `/api/v1/meetings/${id}`, headers: await as('boss') });
+    expect(audit.rows.filter((r) => r.entityId === id).map((r) => [r.userId, r.action])).toEqual([
+      ['co', 'meeting.cancelled'],
+      ['boss', 'meeting.deleted'],
+    ]);
+  });
+
+  it('only someone who sees the meeting in full reads its History', async () => {
+    const { app, id } = await makeApp();
+    const res = await app.inject({ method: 'GET', url: `/api/v1/meetings/${id}/history`, headers: await as('u9') });
+    expect(res.statusCode).toBe(404);
   });
 });

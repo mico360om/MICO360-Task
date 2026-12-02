@@ -83,6 +83,7 @@ import { registerSearchRoutes } from './modules/search/search-routes';
 import { registerBookmarkRoutes } from './modules/bookmarks/bookmark-routes';
 import type { SearchService } from './modules/search/search-service';
 import { registerMeetingRoutes, type MeetingListCounts } from './modules/meetings/meeting-routes';
+import type { MeetingHistory } from './modules/meetings/meeting-history';
 import type { MeetingService } from './modules/meetings/meeting-service';
 import type { MeetingSeriesService } from './modules/meetings/meeting-series-service';
 import type { MeetingAccess } from './modules/meetings/meeting-access';
@@ -368,6 +369,8 @@ export interface AppDeps extends AuthRouteDeps {
   meetingService?: MeetingService;
   /** 1.25.3 Duplicate: how many tasks a meeting is linked to (asks what to do with them). */
   meetingLinkedTaskCount?: (meetingId: string) => Promise<number>;
+  /** 1.26: a meeting's History (who changed what), kept in the audit log. */
+  meetingHistory?: MeetingHistory;
   /** Repeating meetings: creates a series' meetings and changes all its upcoming ones. */
   meetingSeriesService?: MeetingSeriesService;
   /** 1.23 Meeting series (named series of related meetings): their routes, the list's chips, the minutes' carry-over. */
@@ -1210,6 +1213,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           teams: deps.meetingTeams, // 1.23: automatic Teams links
           // 1.25.3: Duplicate copies everything; tasks of the original are left, linked, or made again.
           ...(deps.meetingLinkedTaskCount ? { duplicate: { linkedTaskCount: deps.meetingLinkedTaskCount, noteTasks: deps.noteTaskService } } : {}),
+          // 1.26: every change is kept in the meeting's History (names for its page).
+          history: deps.meetingHistory,
+          userNames: deps.resolveUserNames,
+          projectName: deps.resolveProject ? async (projectId: string) => (await deps.resolveProject!(projectId))?.name ?? null : undefined,
         });
       }
       if (deps.namedSeriesService) {
@@ -1230,10 +1237,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
               });
             }
           : undefined;
-        await registerAttendeeRoutes(api, { attendeeService: deps.attendeeService, guard, canViewMeeting, viewOf: meetingViewOf, invitees: deps.meetingInvitees, inviteTargetOf: meetingTargetOf, peopleOf: meetingPeople });
+        await registerAttendeeRoutes(api, { attendeeService: deps.attendeeService, guard, canViewMeeting, viewOf: meetingViewOf, invitees: deps.meetingInvitees, inviteTargetOf: meetingTargetOf, peopleOf: meetingPeople, history: deps.meetingHistory });
       }
       if (deps.agendaService) {
-        await registerAgendaRoutes(api, { agendaService: deps.agendaService, guard, canViewMeeting, viewOf: meetingViewOf });
+        await registerAgendaRoutes(api, { agendaService: deps.agendaService, guard, canViewMeeting, viewOf: meetingViewOf, history: deps.meetingHistory });
       }
       if (deps.actionItemService) {
         // companies: an assignee / creator keeps their own item while its meeting is theirs to reach.
@@ -1260,6 +1267,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           resolveTaskKeys: deps.resolveTaskKeys,
           visibleProjectIds: openableProjectIds, // 1.22.3 review: a linked task's number only for a reader who may open it
           pickOf, // companies: My Action Items follows the pick (1.22: "Show my projects only" doesn't narrow it — owner, 4 Nov)
+          history: deps.meetingHistory,
         });
       }
       if (deps.noteService) {
@@ -1270,6 +1278,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           noteTaskService: deps.noteTaskService,
           accessibleProjectIds,
           resolveTaskKeys: deps.resolveTaskKeys,
+          history: deps.meetingHistory,
         });
       }
       if (deps.meetingService && deps.attendeeService && deps.agendaService && deps.noteService && deps.resolveUserNames) {
@@ -1292,6 +1301,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           onFinalMinutesChanged: deps.onFinalMinutesChanged,
           resolveTaskKeys: deps.resolveTaskKeys,
           notify: deps.meetingNotifyService,
+          history: deps.meetingHistory,
           viewOf: meetingViewOf,
           // companies: the minutes email asks each of the meeting's users' view with their current roles.
           rolesOf: deps.userState ? async (userId: string) => (await deps.userState!(userId))?.roles ?? [] : undefined,

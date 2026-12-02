@@ -28,6 +28,8 @@ export interface AuditListQuery {
   before?: Date;
   module?: string;
   userId?: string;
+  /** 1.26: one thing's entries (a meeting's History). */
+  entityId?: string;
   /** Only entries created at or after this instant. */
   from?: Date;
   /** Only entries created strictly before this instant. */
@@ -68,6 +70,7 @@ export function createMemoryAuditRepository(now: () => Date = () => new Date()):
           (r) =>
             (!q.module || r.module === q.module) &&
             (!q.userId || r.userId === q.userId) &&
+            (!q.entityId || r.entityId === q.entityId) &&
             (!q.before || r.createdAt < q.before) &&
             (!q.from || r.createdAt >= q.from) &&
             (!q.to || r.createdAt < q.to),

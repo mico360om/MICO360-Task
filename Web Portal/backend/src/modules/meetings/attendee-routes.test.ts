@@ -300,4 +300,15 @@ describe('Attendee routes: co-organizers (1.26.0)', () => {
     const answer = await app.inject({ method: 'PATCH', url: `/api/v1/meetings/${id}/attendees/${roster.json().data.id}`, headers: await as('u2'), payload: { response: 'ACCEPTED' } });
     expect(answer.statusCode).toBe(200);
   });
+
+  it('the new-meeting form saves co-organizers with the people', async () => {
+    const { app } = await makeApp();
+    const res = await app.inject({
+      method: 'POST', url: '/api/v1/meetings', headers: await as('u1'),
+      payload: { title: 'Kick-off', startAt: '2026-12-12T09:00:00Z', attendees: [{ userId: 'u2', isOrganizer: true }, { userId: 'u3' }] },
+    });
+    expect(res.statusCode).toBe(201);
+    const people = await app.inject({ method: 'GET', url: `/api/v1/meetings/${res.json().data.id}/attendees`, headers: await as('u1') });
+    expect(people.json().data.map((a: { userId: string; isOrganizer: boolean }) => [a.userId, a.isOrganizer])).toEqual([['u2', true], ['u3', false]]);
+  });
 });

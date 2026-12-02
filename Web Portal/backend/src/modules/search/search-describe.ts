@@ -78,7 +78,9 @@ export interface DescribeContext {
   /** Meetings seen as an invitee (their limited view). */
   invitee: ReadonlySet<string>;
   /** May the person see this meeting's draft minutes (review I1: checked again on the minutes as they are now)? Absent: yes. */
-  canSeeDraft?: (m: { id: string; projectId: string | null; organizerId: string; createdById: string }) => boolean;
+  canSeeDraft?: (m: { id: string; projectId: string | null; organizerId: string; createdById: string; mine?: Array<{ isOrganizer: boolean; response: string }> }) => boolean;
+  /** 1.26: the reader, whose own attendee row is read with each draft (canSeeDraft's invited rule). */
+  draftEditor?: string;
   timeZone: string;
   /** An item the index was behind on (re-index it). */
   onStale: (kind: IndexKind, id: string) => void;
@@ -175,7 +177,7 @@ export async function describeIndexed(prisma: PrismaClient, items: { kind: Exclu
     ids('note').length
       ? prisma.meetingNote.findMany({ where: { id: { in: ids('note') }, deletedAt: null, meeting: { deletedAt: null } }, select: { id: true, meetingId: true, authorId: true, type: true, body: true, bodyFormat: true, createdAt: true, comments: { select: { body: true } }, checklist: { orderBy: { position: 'asc' }, select: { text: true } }, meeting: { select: { title: true, status: true, projectId: true } } } })
       : [],
-    ids('minutes').length ? prisma.meetingMinutes.findMany({ where: { meetingId: { in: ids('minutes') }, meeting: { deletedAt: null } }, select: { meetingId: true, content: true, status: true, approvedAt: true, generatedAt: true, meeting: { select: { title: true, projectId: true, organizerId: true, createdById: true } } } }) : [],
+    ids('minutes').length ? prisma.meetingMinutes.findMany({ where: { meetingId: { in: ids('minutes') }, meeting: { deletedAt: null } }, select: { meetingId: true, content: true, status: true, approvedAt: true, generatedAt: true, meeting: { select: { title: true, projectId: true, organizerId: true, createdById: true, attendees: { where: { userId: ctx.draftEditor ?? '' }, select: { isOrganizer: true, response: true } } } } } }) : [],
     ids('file').length
       ? prisma.attachment.findMany({ where: { id: { in: ids('file') }, task: { deletedAt: null } }, select: { id: true, taskId: true, filename: true, uploadedById: true, createdAt: true, searchText: { select: { text: true, method: true } }, task: { select: { key: true, title: true, projectId: true, completedAt: true, column: { select: { name: true, category: true } } } } } })
       : [],
@@ -264,7 +266,7 @@ export async function describeIndexed(prisma: PrismaClient, items: { kind: Exclu
     const c = readMinutesContent(r.content);
     const final = r.status === 'APPROVED';
     // A draft (reopened since it was indexed as final) only for those who may change the meeting.
-    if (!final && ctx.canSeeDraft && !ctx.canSeeDraft({ id: r.meetingId, projectId: r.meeting.projectId, organizerId: r.meeting.organizerId, createdById: r.meeting.createdById })) {
+    if (!final && ctx.canSeeDraft && !ctx.canSeeDraft({ id: r.meetingId, projectId: r.meeting.projectId, organizerId: r.meeting.organizerId, createdById: r.meeting.createdById, mine: r.meeting.attendees })) {
       ctx.onStale('minutes', r.meetingId);
       continue;
     }

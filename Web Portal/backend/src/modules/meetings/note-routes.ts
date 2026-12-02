@@ -1,3 +1,4 @@
+import type { MeetingHistory } from './meeting-history';
 import { z } from 'zod';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { NoteService } from './note-service';
@@ -36,6 +37,8 @@ const patchSchema = z.object({
 });
 
 export interface NoteRouteDeps {
+  /** 1.26: the meeting's History (someone else’s note changed or removed). */
+  history?: MeetingHistory;
   noteService: NoteService;
   guard: AuthGuard;
   /** Object-level view/edit authorization on the parent meeting. */
@@ -58,10 +61,12 @@ export async function registerNoteRoutes(app: FastifyInstance, deps: NoteRouteDe
   const { noteService, guard } = deps;
   const forbidden = { error: { code: 'FORBIDDEN', message: 'You do not have access to this meeting.' } };
   const notFound = { error: { code: 'NOT_FOUND', message: 'Meeting not found.' } };
-  const notAuthor = { error: { code: 'FORBIDDEN', message: 'Only the person who wrote this note, the meeting’s organizer or an administrator can change it.' } };
+  const notAuthor = { error: { code: 'FORBIDDEN', message: 'Only the person who wrote this note, the meeting’s organizers, the people invited to it or an administrator can change it.' } };
   const canView = (req: FastifyRequest, id: string): Promise<boolean> =>
     deps.canViewMeeting ? deps.canViewMeeting(req.user!.id, req.user!.roles ?? [], id) : Promise.resolve(true);
   const canModerate = (req: FastifyRequest, id: string): Promise<boolean> => noteService.canEditMeeting(req.user!.id, req.user!.roles ?? [], id);
+  const keep = (req: FastifyRequest, meetingId: string, action: string, values: { oldValue?: unknown; newValue?: unknown } = {}) =>
+    deps.history ? deps.history.record({ meetingId, actorId: req.user!.id, action, ...values }) : Promise.resolve();
   const canUseProject = async (req: FastifyRequest, projectId: string): Promise<boolean> => {
     if (!deps.accessibleProjectIds) return true;
     const allowed = await deps.accessibleProjectIds(req.user!.id, req.user!.roles ?? []);
@@ -96,7 +101,10 @@ export async function registerNoteRoutes(app: FastifyInstance, deps: NoteRouteDe
     // The author changes their note; so may whoever moderates the meeting (its organizer, an
     // administrator — 1.22.1, owner 4 Nov), and the note then says who edited it.
     if (note.authorId !== req.user!.id && !(await canModerate(req, id))) return reply.status(403).send(notAuthor);
-    return { data: await noteService.updateNote(id, noteId, patch, req.user!.id) };
+    const saved = await noteService.updateNote(id, noteId, patch, req.user!.id);
+    // 1.26: someone else's note changed (the author's own edits are the note's own business).
+    if (note.authorId !== req.user!.id) await keep(req, id, 'note.changed', { oldValue: { authorId: note.authorId, type: note.type } });
+    return { data: saved };
   });
 
   app.delete('/meetings/:id/notes/:noteId', { preHandler: guard.authenticate }, async (req, reply) => {
@@ -105,6 +113,7 @@ export async function registerNoteRoutes(app: FastifyInstance, deps: NoteRouteDe
     const note = await noteService.getNote(id, noteId);
     if (note.authorId !== req.user!.id && !(await canModerate(req, id))) return reply.status(403).send(notAuthor);
     await noteService.removeNote(id, noteId);
+    if (note.authorId !== req.user!.id) await keep(req, id, 'note.removed', { oldValue: { authorId: note.authorId, type: note.type } });
     return reply.status(204).send();
   });
 

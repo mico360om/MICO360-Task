@@ -1,3 +1,4 @@
+import type { MeetingHistory } from './meeting-history';
 import { z } from 'zod';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { MeetingService } from './meeting-service';
@@ -69,6 +70,8 @@ function slugify(title: string): string {
 }
 
 export interface MinutesRouteDeps {
+  /** 1.26: the meeting's History (minutes sent, Final MOM saved / marked final / reopened). */
+  history?: MeetingHistory;
   meetingService: MeetingService;
   attendeeService: AttendeeService;
   agendaService: AgendaService;
@@ -327,6 +330,8 @@ export function createMinutesData(
 export async function registerMinutesRoutes(app: FastifyInstance, deps: MinutesRouteDeps): Promise<void> {
   const { meetingService, guard } = deps;
   const notFound = { error: { code: 'NOT_FOUND', message: 'Meeting not found.' } };
+  const keep = (req: FastifyRequest, meetingId: string, action: string, values: { oldValue?: unknown; newValue?: unknown } = {}, opts?: { coalesceMs?: number }) =>
+    deps.history ? deps.history.record({ meetingId, actorId: req.user!.id, action, ...values }, opts) : Promise.resolve();
   const canView = (req: FastifyRequest, id: string): Promise<boolean> =>
     deps.canViewMeeting ? deps.canViewMeeting(req.user!.id, req.user!.roles ?? [], id) : Promise.resolve(true);
 
@@ -451,6 +456,7 @@ export async function registerMinutesRoutes(app: FastifyInstance, deps: MinutesR
     };
     const result = Object.keys(opts).length ? await deps.notify.sendMinutes(id, pdf, opts) : await deps.notify.sendMinutes(id, pdf);
     await keepSend(req, id, final, result);
+    await keep(req, id, 'minutes.sent', { newValue: { final: !!final, sent: (result.recipients ?? []).filter((r) => r.ok).length } });
     // 1.23.7: a client who got their copy sees it on their portal bell too.
     if (deps.clientMinutes?.sent && deps.rolesOf) {
       for (const r of result.recipients ?? []) {
@@ -700,6 +706,8 @@ export async function registerMinutesRoutes(app: FastifyInstance, deps: MinutesR
       }
       const saved = await store.save(id, { content, status: 'DRAFT', approvedById: null, approvedAt: null });
       deps.onFinalMinutesChanged?.(id);
+      // Saved as people type: one History line per person per 10 minutes.
+      await keep(req, id, 'minutes.saved', {}, { coalesceMs: 10 * 60_000 });
       return { data: await view(saved, true, req, id) };
     });
 
@@ -714,6 +722,7 @@ export async function registerMinutesRoutes(app: FastifyInstance, deps: MinutesR
       if (!content || !hasContent(content)) throw new ValidationError('Write the final minutes before marking them final.');
       const saved = await store.save(id, { content, status: 'APPROVED', approvedById: req.user!.id, approvedAt: new Date() });
       deps.onFinalMinutesChanged?.(id);
+      await keep(req, id, 'minutes.approved');
       return { data: await view(saved, true, req, id) };
     });
 
@@ -725,6 +734,7 @@ export async function registerMinutesRoutes(app: FastifyInstance, deps: MinutesR
       if (!current) throw new NotFoundError('There are no final minutes to reopen.');
       const saved = await store.save(id, { content: current.content, status: 'DRAFT', approvedById: null, approvedAt: null });
       deps.onFinalMinutesChanged?.(id);
+      await keep(req, id, 'minutes.reopened');
       return { data: await view(saved, true, req, id) };
     });
   }

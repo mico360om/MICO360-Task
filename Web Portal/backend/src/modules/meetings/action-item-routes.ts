@@ -1,3 +1,4 @@
+import type { MeetingHistory } from './meeting-history';
 import { z } from 'zod';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ActionItemService } from './action-item-service';
@@ -37,6 +38,8 @@ const mineQuery = z.object({
 });
 
 export interface ActionItemRouteDeps {
+  /** 1.26: the meeting's History (who changed its action items). */
+  history?: MeetingHistory;
   actionItemService: ActionItemService;
   guard: AuthGuard;
   /** Object-level view/edit authorization on the parent meeting. */
@@ -69,6 +72,8 @@ export async function registerActionItemRoutes(app: FastifyInstance, deps: Actio
   const { actionItemService, guard } = deps;
   const forbidden = { error: { code: 'FORBIDDEN', message: 'You do not have access to this action item.' } };
   const notFound = { error: { code: 'NOT_FOUND', message: 'Meeting not found.' } };
+  const keep = (req: FastifyRequest, meetingId: string, action: string, values: { oldValue?: unknown; newValue?: unknown } = {}) =>
+    deps.history ? deps.history.record({ meetingId, actorId: req.user!.id, action, ...values }) : Promise.resolve();
 
   const canViewMeeting = (req: FastifyRequest, meetingId: string): Promise<boolean> =>
     deps.canViewMeeting ? deps.canViewMeeting(req.user!.id, req.user!.roles ?? [], meetingId) : Promise.resolve(true);
@@ -132,6 +137,7 @@ export async function registerActionItemRoutes(app: FastifyInstance, deps: Actio
     const body = createSchema.parse(req.body);
     const projectId = deps.resolveMeetingProjectId ? await deps.resolveMeetingProjectId(id) : null;
     const item = await actionItemService.addItem(id, req.user!.id, { ...body, projectId });
+    await keep(req, id, 'action.added', { newValue: { description: item.description, assigneeId: item.assigneeId ?? null } });
     return reply.status(201).send({ data: item });
   });
 
@@ -144,6 +150,10 @@ export async function registerActionItemRoutes(app: FastifyInstance, deps: Actio
     const { status, ...fields } = body;
     if (Object.keys(fields).length) rec = await actionItemService.updateItem(id, fields);
     if (status !== undefined) rec = await actionItemService.setStatus(id, status);
+    if (item.meetingId) {
+      const pick = (a: ActionItemRecord) => ({ description: a.description, assigneeId: a.assigneeId ?? null, dueDate: a.dueDate ? new Date(a.dueDate).toISOString() : null, priority: a.priority ?? null, status: a.status });
+      if (JSON.stringify(pick(item)) !== JSON.stringify(pick(rec))) await keep(req, item.meetingId, 'action.changed', { oldValue: pick(item), newValue: pick(rec) });
+    }
     return { data: rec };
   });
 
@@ -152,6 +162,7 @@ export async function registerActionItemRoutes(app: FastifyInstance, deps: Actio
     const item = await actionItemService.getItem(id);
     if (!(await canDeleteItem(req, item))) return reply.status(403).send(forbidden);
     await actionItemService.removeItem(id);
+    if (item.meetingId) await keep(req, item.meetingId, 'action.removed', { oldValue: { description: item.description } });
     return reply.status(204).send();
   });
 }

@@ -246,6 +246,7 @@ import { createSavedSearches } from './modules/search/saved-searches';
 import { createBookmarks } from './modules/bookmarks/bookmarks';
 import { createPrismaMeetingRepository } from './modules/meetings/prisma-meeting-repository';
 import { createMeetingService } from './modules/meetings/meeting-service';
+import { createMeetingHistory } from './modules/meetings/meeting-history';
 import { createMeetingDuplicator } from './modules/meetings/meeting-duplicate';
 import { createMeetingSeriesService } from './modules/meetings/meeting-series-service';
 import { createPrismaMeetingListCounts, createPrismaProjectMeetingsSource } from './modules/meetings/prisma-project-meetings';
@@ -2906,6 +2907,8 @@ async function main(): Promise<void> {
     noteService,
     noteTaskService,
     meetingLinkedTaskCount: (meetingId: string) => meetingDuplicator.linkedTaskCount(meetingId),
+    // 1.26: each meeting's History (who changed what), kept in the audit log.
+    meetingHistory: createMeetingHistory({ audit: createPrismaAuditRepository(prisma), logger }),
     meetingNotifyService,
     actionItemService,
     resolveMeetingProjectId,

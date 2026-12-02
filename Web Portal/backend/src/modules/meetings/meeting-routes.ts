@@ -28,6 +28,7 @@ import { inviteTargetOf, type MeetingInvitees } from './meeting-invitees';
 import type { Viewer } from '../companies/company-access';
 import type { NamedSeriesService } from './named-series-service';
 import type { NoteTaskService } from './note-task-service';
+import { detailChanges, type MeetingHistory } from './meeting-history';
 
 /** companies: a standalone meeting's company (the project's company otherwise). */
 const companyField = z.string().min(1).max(64).nullable().optional();
@@ -78,7 +79,10 @@ const createSchema = z.object({
           externalName: z.string().trim().max(200).nullable().optional(),
           externalEmail: z.string().trim().email().max(320).nullable().optional(),
           role: z.enum(['REQUIRED', 'OPTIONAL']).optional(),
+          /** 1.26: a co-organizer (staff only). */
+          isOrganizer: z.boolean().optional(),
         })
+        .refine((a) => !a.isOrganizer || !!a.userId, { message: 'Only someone with an account here can be a co-organizer (not an outside guest).' })
         .refine((a) => !!a.userId || !!a.externalEmail, { message: 'A guest needs a valid email address.' }),
     )
     .max(100)
@@ -150,6 +154,11 @@ const listQuery = z.object({
 export interface MeetingRouteDeps {
   meetingService: MeetingService;
   guard: AuthGuard;
+  /** 1.26: the meeting's History — every change kept (who, what, when). Absent: nothing kept. */
+  history?: MeetingHistory;
+  /** 1.26: names for the History page (people; a project's name). */
+  userNames?: (ids: string[]) => Promise<Map<string, string>>;
+  projectName?: (projectId: string) => Promise<string | null>;
   /**
    * Accepted for app wiring but unused: meeting events are broadcast once, by the meeting
    * service's onChanged hook (server.ts), so clients don't refetch twice per change.
@@ -276,6 +285,9 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
   const noProject = { error: { code: 'FORBIDDEN', message: 'You do not have access to this project.' } };
   const notFound = { error: { code: 'NOT_FOUND', message: 'Meeting not found.' } };
   const actor = (req: FastifyRequest) => ({ id: req.user!.id, roles: req.user!.roles ?? [] });
+  /** 1.26: keep a change in the meeting's History (never fails the change). */
+  const keep = (req: FastifyRequest, meetingId: string, action: string, values: { oldValue?: unknown; newValue?: unknown } = {}) =>
+    deps.history ? deps.history.record({ meetingId, actorId: req.user!.id, action, ...values }) : Promise.resolve();
   const canView = (req: FastifyRequest, id: string): Promise<boolean> =>
     deps.canViewMeeting ? deps.canViewMeeting(req.user!.id, req.user!.roles ?? [], id) : Promise.resolve(true);
   const canEdit = (req: FastifyRequest, id: string): Promise<boolean> => meetingService.canEditMeeting(req.user!.id, req.user!.roles ?? [], id);
@@ -438,7 +450,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
       for (const p of people) {
         // A guest given only as an email is named from the part before the @.
         const externalName = p.userId ? null : p.externalName || p.externalEmail!.split('@')[0]!;
-        await attendeeService!.addAttendee(meeting.id, { userId: p.userId ?? null, externalName, externalEmail: p.userId ? null : p.externalEmail, role: p.role });
+        await attendeeService!.addAttendee(meeting.id, { userId: p.userId ?? null, externalName, externalEmail: p.userId ? null : p.externalEmail, role: p.role, isOrganizer: !!p.isOrganizer });
       }
       for (const g of agendaItems) await agendaService!.addItem(meeting.id, { title: g.title, ownerId: g.ownerId ?? null, expectedMinutes: g.expectedMinutes ?? null });
     } catch (err) {
@@ -455,6 +467,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
     const teams = teamsLink && deps.teams ? await deps.teams.afterSave({ meetingId: meeting.id, actor: actor(req), wanted: true }) : null;
     if (teams?.changed) meeting = await meetingService.getMeeting(meeting.id);
     const lists = attendeeService && agendaService ? { attendees: await attendeeService.listAttendees(meeting.id), agendaItems: await agendaService.listAgenda(meeting.id) } : {};
+    await keep(req, meeting.id, 'meeting.created', { newValue: { title: meeting.title } });
     return reply.status(201).send({ data: { ...(await withSeries({ ...meeting, canEdit: true, canManage: true })), ...lists, ...(teams?.notice ? { teamsNotice: teams.notice } : {}) } });
   });
 
@@ -604,6 +617,8 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
       const change = await deps.series.updateSeries(id, patch);
       // The edited meeting — or the series' next one when the new schedule had no place for it.
       let meeting = change.meeting ?? before;
+      const seriesDiff = detailChanges(before, meeting);
+      if (seriesDiff) await keep(req, meeting.id, 'meeting.updated', { oldValue: seriesDiff.oldValue, newValue: { ...seriesDiff.newValue, scope: 'series' } });
       const teams = await teamsAfter(meeting.id);
       if (teams?.changed) meeting = await meetingService.getMeeting(meeting.id);
       if (before.invitesSentAt && deps.notify) {
@@ -628,6 +643,8 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
     // One meeting of a series keeps the series' repeat (it changes with scope=series).
     if (seriesId) delete patch.recurrenceRule;
     let meeting = await meetingService.updateMeeting(id, patch);
+    const diff = detailChanges(before, meeting);
+    if (diff) await keep(req, id, 'meeting.updated', diff);
     // A one-off meeting given a repeat becomes the first meeting of a series.
     if (!seriesId && deps.series && meeting.recurrenceRule && !meeting.recurrenceRule.paused) {
       await deps.series.start(meeting);
@@ -683,6 +700,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
         deps.logger?.warn?.('duplicate: a new task could not be made', { err: err instanceof Error ? err.message : String(err), meetingId: copy.id, noteId: t.noteId });
       }
     }
+    await keep(req, copy.id, 'meeting.duplicated', { newValue: { fromId: id, fromTitle: (await meetingService.getMeeting(id).catch(() => null))?.title ?? null } });
     return reply.status(201).send({ data: { ...copy, canEdit: true, canManage: true, ...(tasks === 'new' ? { tasksMade, tasksNotMade } : {}) } });
   });
 
@@ -696,10 +714,12 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
       if (!deps.series || !seriesIdOf(before)) return reply.status(400).send(notSeries);
       if (!(await canEditSeries(req, before))) return reply.status(403).send(cannotEditSeries);
       const change = await deps.series.cancelSeries(id);
+      await keep(req, id, 'meeting.cancelled', { newValue: { scope: 'series' } });
       if (before.invitesSentAt && deps.notify) background(deps.notify.sendCancellation(id, { scope: 'series' }), 'meeting cancellation notice failed', id);
       return { data: await withSeries({ ...(change.meeting ?? before), canEdit: true, canManage: true }) };
     }
     const meeting = await meetingService.cancelMeeting(id);
+    if (before.status !== 'CANCELLED') await keep(req, id, 'meeting.cancelled');
     // If invitations went out, notify attendees with a cancelling calendar update (best-effort).
     if (meeting.invitesSentAt && before.status !== 'CANCELLED' && deps.notify) {
       background(deps.notify.sendCancellation(id), 'meeting cancellation notice failed', id);
@@ -725,14 +745,20 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
     if (!(await canManage(req, id))) return reply.status(403).send(cannotManage);
     if (!deps.notify) return reply.status(503).send({ error: { code: 'UNAVAILABLE', message: 'Email is not configured.' } });
     const body = inviteBody.parse(req.body ?? {});
-    if (body.onlyNew) return { data: await deps.notify.sendInvites(id, { onlyNew: true }) };
+    if (body.onlyNew) {
+      const sent = await deps.notify.sendInvites(id, { onlyNew: true });
+      await keep(req, id, 'meeting.invites_sent', { newValue: { onlyNew: true } });
+      return { data: sent };
+    }
     const meeting = await meetingService.getMeeting(id);
     if (meeting.invitesSentAt && !body.resend) {
       return reply.status(409).send({
         error: { code: 'INVITES_ALREADY_SENT', message: 'Invitations were already sent. Confirm to send everyone an updated invitation.', invitesSentAt: meeting.invitesSentAt },
       });
     }
-    return { data: await deps.notify.sendInvites(id) };
+    const sent = await deps.notify.sendInvites(id);
+    await keep(req, id, 'meeting.invites_sent', { newValue: { resend: !!meeting.invitesSentAt } });
+    return { data: sent };
   });
 
   app.delete('/meetings/:id', { preHandler: guard.authenticate }, async (req, reply) => {
@@ -745,16 +771,43 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
       if (!deps.series || !seriesIdOf(before)) return reply.status(400).send(notSeries);
       if (!(await canEditSeries(req, before))) return reply.status(403).send(cannotEditSeries);
       await deps.series.deleteSeries(id);
+      await keep(req, id, 'meeting.deleted', { newValue: { scope: 'series' } });
       if (before.invitesSentAt && deps.notify) {
         background(deps.notify.sendCancellation(id, { meeting: before, scope: 'series' }), 'meeting cancellation notice failed', id);
       }
       return reply.status(204).send();
     }
     const deleted = await meetingService.deleteMeeting(id);
+    await keep(req, id, 'meeting.deleted', { newValue: { title: deleted.title } });
     // Deleting an invited meeting removes it from everyone's calendar.
     if (deleted.invitesSentAt && deleted.status !== 'CANCELLED' && deps.notify) {
       background(deps.notify.sendCancellation(id, { meeting: deleted }), 'meeting cancellation notice failed', id);
     }
     return reply.status(204).send();
+  });
+
+  // 1.26: the meeting's History — who changed what, and when (newest first, in pages). Anyone who
+  // sees the meeting in full; people's and projects' names come with it.
+  const historyQuery = z.object({ before: z.coerce.date().optional(), limit: z.coerce.number().int().min(1).max(100).optional() });
+  app.get('/meetings/:id/history', { preHandler: guard.authenticate }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const view = deps.viewOf ? await deps.viewOf(req.user!.id, req.user!.roles ?? [], id) : (await canView(req, id)) ? 'full' : null;
+    if (view !== 'full') return reply.status(404).send(notFound);
+    const q = historyQuery.parse(req.query);
+    const page = deps.history ? await deps.history.list(id, { before: q.before, limit: q.limit }) : { entries: [], next: null };
+    const userIds = new Set<string>();
+    const projectIds = new Set<string>();
+    for (const e of page.entries) {
+      if (e.actorId) userIds.add(e.actorId);
+      for (const v of [e.oldValue, e.newValue] as Array<Record<string, unknown> | null>) {
+        if (!v || typeof v !== 'object') continue;
+        for (const k of ['organizerId', 'userId', 'ownerId', 'assigneeId', 'authorId']) if (typeof v[k] === 'string') userIds.add(v[k] as string);
+        if (typeof v.projectId === 'string') projectIds.add(v.projectId);
+      }
+    }
+    const names = userIds.size && deps.userNames ? Object.fromEntries(await deps.userNames([...userIds])) : {};
+    const projects: Record<string, string> = {};
+    if (deps.projectName) for (const pid of projectIds) projects[pid] = (await deps.projectName(pid).catch(() => null)) ?? '';
+    return { data: { ...page, names, projects } };
   });
 }

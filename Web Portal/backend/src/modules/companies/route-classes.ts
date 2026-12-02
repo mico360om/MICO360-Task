@@ -240,6 +240,7 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'DELETE /meetings/:id': 'object',
   'POST /meetings/:id/cancel': 'object',
   'GET /meetings/:id/duplicate': 'object', // 1.25.3: what Duplicate would ask (a read)
+  'GET /meetings/:id/history': 'object', // 1.26: the meeting's History (who changed what)
   'POST /meetings/:id/duplicate': 'object',
   'GET /meetings/:id/invites/preview': 'object',
   'POST /meetings/:id/invites': 'object',
