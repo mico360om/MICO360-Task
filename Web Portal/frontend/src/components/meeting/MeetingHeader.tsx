@@ -37,6 +37,7 @@ export function MeetingHeader({
   meeting,
   project,
   organizerName,
+  coOrganizerNames = [],
   timeZone,
   live,
   primary,
@@ -49,6 +50,8 @@ export function MeetingHeader({
   meeting: Meeting;
   project: ProjectLook | null;
   organizerName: string | null;
+  /** 1.26: the co-organizers, named after the organizer. */
+  coOrganizerNames?: string[];
   timeZone: string;
   live: boolean;
   primary: PrimaryAction | null;
@@ -103,7 +106,12 @@ export function MeetingHeader({
                 <a href={joinHref} target="_blank" rel="noopener noreferrer" className="tap font-medium text-brand hover:underline">{meeting.onlineMeetingProvider === 'TEAMS' ? 'Join on Teams' : 'Join online'}</a>
               </li>
             ) : null}
-            <Fact icon={Icon.user}>Organizer: {organizerName ? <bdi>{organizerName}</bdi> : '—'}</Fact>
+            <Fact icon={Icon.user}>
+              {coOrganizerNames.length ? 'Organizers' : 'Organizer'}: {organizerName ? <bdi>{organizerName}</bdi> : '—'}
+              {coOrganizerNames.map((n) => (
+                <span key={n}>, <bdi>{n}</bdi></span>
+              ))}
+            </Fact>
           </ul>
         </div>
         <div className="flex shrink-0 items-center gap-2">

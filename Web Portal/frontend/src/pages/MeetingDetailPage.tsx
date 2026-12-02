@@ -316,6 +316,7 @@ export function MeetingDetailPage() {
         meeting={meeting}
         project={project}
         organizerName={userName(directory, meeting.organizerId)}
+        coOrganizerNames={(Array.isArray(attendeesQ.data) ? attendeesQ.data : []).flatMap((a) => (a.userId && a.isOrganizer && a.userId !== meeting.organizerId ? [userName(directory, a.userId) ?? ''] : [])).filter(Boolean)}
         timeZone={timeZone}
         live={live}
         primary={primary}
