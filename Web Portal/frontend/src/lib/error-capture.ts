@@ -14,6 +14,8 @@ export const SLOW = {
   inpMs: 500,
   /** The layout jumped this much ("poor" cumulative layout shift). */
   cls: 0.25,
+  /** 1.26.1: layout shifts count in a page's first this many ms (it opening, not it updating hours later). */
+  clsWindowMs: 15_000,
   /** An API request took this long. */
   apiMs: 10_000,
   /**
@@ -173,6 +175,9 @@ function observePerformance(win: Window, sink: Sink, life: PageLifecycle): { fin
   let lcp = { ms: 0, page: '/' };
   const shifts: { startTime: number; value: number; hadRecentInput: boolean }[] = [];
   let shiftPage = '/';
+  // 1.26.1: the page now showing and when it opened (a page opened inside the site starts again).
+  let openPage = pathOf(win);
+  let openedAt = 0;
   let finished = false;
   /** A page-show time from the activation; null when it doesn't count (shown after the page was first hidden, or too long). */
   const shown = (at: number): number | null => {
@@ -206,6 +211,12 @@ function observePerformance(win: Window, sink: Sink, life: PageLifecycle): { fin
   watch('layout-shift', (entries) => {
     for (const e of entries as (PerformanceEntry & { value?: number; hadRecentInput?: boolean })[]) {
       if (life.awayBetween(e.startTime, e.startTime)) continue;
+      const page = pathOf(win);
+      if (page !== openPage) {
+        openPage = page;
+        openedAt = e.startTime;
+      }
+      if (e.startTime - openedAt > SLOW.clsWindowMs) continue;
       shifts.push({ startTime: e.startTime, value: Number(e.value) || 0, hadRecentInput: !!e.hadRecentInput });
     }
     if (shifts.length > 500) shifts.splice(0, shifts.length - 500);

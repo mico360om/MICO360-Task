@@ -14,6 +14,13 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Improvements
+- My Tasks opens at once: your last list shows straight away (with "Updating…" beside the PDF button) and the fresh list replaces it a moment later. The list is kept on your device for you only and is cleared when you sign out. The live Error log had My Tasks taking about 4 seconds to show.
+
+### Bug fixes
+- Error log: a request sent the moment a page comes back on screen after a long time away (a laptop waking in the morning) and that only waited for the device's network to reconnect is no longer reported as a slow request (the "waited 15.7 s for a connection" reports from the Kanban Board).
+- Error log: "The page jumped around" counts only a page's first 15 seconds after it opens. A board left open for hours updating itself is no longer reported as jumping.
+
 ## [1.26.0] - 2026-12-02
 
 ### New features

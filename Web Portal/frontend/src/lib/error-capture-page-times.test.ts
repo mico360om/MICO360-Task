@@ -176,6 +176,26 @@ describe('slow clicks and key presses (1.23.14)', () => {
     expect(slow()).toEqual([]);
   });
 
+  // 1.26.1 (Error log, 2 Dec: "The page jumped around: 0.30" on a board open since the evening, sent at 03:38):
+  // the score is about a page jumping while it opens — not a page left open for hours updating itself.
+  it('only shifts in the first 15 s of a page count (a board updating hours later is not "jumping")', () => {
+    start();
+    FakePO.emit('layout-shift', [{ startTime: 1200, value: 0.05, hadRecentInput: false }]);
+    FakePO.emit('layout-shift', [{ startTime: 3 * 3600_000, value: 0.4, hadRecentInput: false }]);
+    hide();
+    expect(slow()).toEqual([]);
+  });
+
+  it('a page opened inside the site later starts its own 15 s', () => {
+    start();
+    FakePO.emit('layout-shift', [{ startTime: 1200, value: 0.01, hadRecentInput: false }]);
+    window.history.pushState({}, '', '/board');
+    FakePO.emit('layout-shift', [{ startTime: 600_000, value: 0.2, hadRecentInput: false }, { startTime: 600_400, value: 0.15, hadRecentInput: false }]);
+    hide();
+    expect(slow()).toMatchObject([{ detail: 'cls', page: '/board' }]);
+    window.history.pushState({}, '', '/');
+  });
+
   it('layout shifts while the page was away do not count', () => {
     start();
     mono = 1000;

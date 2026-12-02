@@ -28,6 +28,10 @@ export interface PageMark {
 
 /** The wall clock and the page's own clock drifting apart by more than this during a request: the device slept. */
 export const SLEEP_DRIFT_MS = 2000;
+/** 1.26.1: away at least this long is "coming back" (a glance at another tab isn't). */
+export const LONG_AWAY_MS = 60_000;
+/** 1.26.1: …and the first this many seconds after it are the device's (its network reconnecting, a refresh). */
+export const JUST_BACK_MS = 10_000;
 /** Stretches of time away kept (the oldest are dropped). */
 const MAX_SPANS = 100;
 
@@ -40,6 +44,12 @@ export interface PageLifecycle {
   activationStart(): number;
   /** Restored from the back-forward cache at least once (its page-show times are not new). */
   restored(): boolean;
+  /**
+   * 1.26.1: was this moment of the page's timeline within the first seconds after it came back from a long
+   * time away (or after the device's network came back)? A page refreshing itself then waits for the
+   * network to reconnect and shows what changed meanwhile: neither is the site being slow or jumpy.
+   */
+  justBack(at: number): boolean;
   stop(): void;
 }
 
@@ -160,6 +170,12 @@ export function createPageLifecycle(win: Window, opts: PageLifecycleOptions = {}
     frozen = false;
     update();
   });
+  // 1.26.1: the device's network came back.
+  const onlineAt: number[] = [];
+  const onOnline = safe(() => {
+    onlineAt.push(mono());
+    if (onlineAt.length > MAX_SPANS) onlineAt.splice(0, onlineAt.length - MAX_SPANS);
+  });
   // A cancelled "Leave site?" prompt: the person is back on the page.
   const onBack = safe(() => {
     if (!leaving) return;
@@ -175,6 +191,7 @@ export function createPageLifecycle(win: Window, opts: PageLifecycleOptions = {}
   win.addEventListener('pagehide', onLeave, true);
   win.addEventListener('pageshow', onShow, true);
   win.addEventListener('focus', onBack, true);
+  win.addEventListener('online', onOnline, true);
   doc.addEventListener('pointerdown', onBack, true);
   doc.addEventListener('keydown', onBack, true);
 
@@ -195,6 +212,11 @@ export function createPageLifecycle(win: Window, opts: PageLifecycleOptions = {}
       return spans.some((s) => s.start < to && (s.end ?? Infinity) > from);
     },
     firstHiddenTime: () => firstHidden,
+    justBack(at) {
+      update();
+      const near = (t: number) => at >= t - 50 && at - t <= JUST_BACK_MS;
+      return spans.some((s) => s.end !== null && s.end - s.start >= LONG_AWAY_MS && near(s.end)) || onlineAt.some(near);
+    },
     activationStart: () => {
       try {
         return activation();
@@ -213,6 +235,7 @@ export function createPageLifecycle(win: Window, opts: PageLifecycleOptions = {}
       win.removeEventListener('pagehide', onLeave, true);
       win.removeEventListener('pageshow', onShow, true);
       win.removeEventListener('focus', onBack, true);
+      win.removeEventListener('online', onOnline, true);
       doc.removeEventListener('pointerdown', onBack, true);
       doc.removeEventListener('keydown', onBack, true);
     },

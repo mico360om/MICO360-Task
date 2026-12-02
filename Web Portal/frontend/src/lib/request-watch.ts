@@ -107,7 +107,7 @@ export function serverUpMs(header: string | null | undefined): number | null {
 
 export interface RequestWatchWorld {
   /** Whether the page was on screen (null: not known — the older rules apply). */
-  lifecycle: Pick<PageLifecycle, 'awaySince' | 'awayBetween'> | null;
+  lifecycle: Pick<PageLifecycle, 'awaySince' | 'awayBetween'> & Partial<Pick<PageLifecycle, 'justBack'>> | null;
   online(): boolean;
   /** The page is being left (or hidden now): the older rule, for requests without a start mark. */
   leaving(): boolean;
@@ -162,6 +162,10 @@ export function createRequestWatch(world: RequestWatchWorld) {
     if (entry && b && world.lifecycle && info.startedAt !== undefined && world.lifecycle.awayBetween(info.startedAt, entry.responseEnd)) return;
     const total = b ? b.totalMs : info.ms;
     if (!(total > p.limit)) return;
+    // 1.26.1: sent just after the page came back from a long time away (or the network came back), and
+    // nearly all of it waiting for a connection: the device's network reconnecting, not the site.
+    const sentAt = entry ? entry.startTime : info.startedAt;
+    if (b && b.queueMs !== undefined && b.queueMs >= total * 0.8 && sentAt !== undefined && world.lifecycle?.justBack?.(sentAt)) return;
     const timing = serverTimingOf(info.serverTiming) ?? serverTimingOfEntry(entry);
     const up = serverUpMs(info.serverTiming) ?? upOfEntry(entry);
     // Answered by a server that started after the request was sent: it waited for an update restart.

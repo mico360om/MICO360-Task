@@ -478,3 +478,43 @@ describe('a dropped read tried again (1.23.23)', () => {
     expect(reports).toEqual([{ kind: 'NETWORK', detail: 'api', resource: 'GET /api/v1/x', value: 3 }]);
   });
 });
+
+// 1.26.1 (Error log, 2 Dec: a board left open overnight, its requests "waited 15.7 s for a connection" at
+// 09:15): a request sent in the first seconds after the page came back from a long time away, that spent
+// nearly all its time waiting for a connection, waited for the device's network — not the site.
+describe('requests just after coming back', () => {
+  it('mostly waiting for a connection, sent just after coming back: not reported', async () => {
+    setVisibility('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await advance(8 * 3600_000);
+    setVisibility('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await advance(100);
+    const r = request();
+    const e = entry(r.started.startedAt, { queue: 15_700, wait: 200 });
+    watch.resources([e]);
+    watch.requestDone(r.done(15_950));
+    expect(reports).toEqual([]);
+  });
+
+  it('…but the server being slow then is still reported', async () => {
+    setVisibility('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await advance(8 * 3600_000);
+    setVisibility('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    const r = request();
+    const e = entry(r.started.startedAt, { queue: 100, wait: 11_000 });
+    watch.resources([e]);
+    watch.requestDone(r.done(11_150));
+    expect(reports).toMatchObject([{ kind: 'SLOW', waitMs: 11_000 }]);
+  });
+
+  it('the same wait with the page on screen all along is reported (as before)', () => {
+    const r = request();
+    const e = entry(r.started.startedAt, { queue: 15_700, wait: 200 });
+    watch.resources([e]);
+    watch.requestDone(r.done(15_950));
+    expect(reports).toMatchObject([{ kind: 'SLOW', queueMs: 15_700 }]);
+  });
+});

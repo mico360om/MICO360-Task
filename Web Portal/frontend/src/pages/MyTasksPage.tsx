@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
 import { tasksApi, type ApiTask, type Priority } from '../api/tasks';
+import { readRemembered, writeRemembered } from '../lib/remembered-list';
 import { useProjectsWithAll } from '../lib/useProjectsWith';
 import { useOpenTask } from '../lib/useOpenTask';
 import { SavedViewsBar } from '../components/SavedViewsBar';
@@ -99,10 +100,22 @@ interface Enriched {
   waits: string | null;
 }
 
+/** A remembered My Tasks list: a list of tasks (each with an id, key and title) — anything else is not used. */
+const isTaskList = (x: unknown): x is ApiTask[] =>
+  Array.isArray(x) && x.every((t) => !!t && typeof t === 'object' && typeof (t as ApiTask).id === 'string' && typeof (t as ApiTask).title === 'string' && typeof (t as ApiTask).key === 'string');
+
 /** Stop a key/click on a row's checkbox from also opening the task (Space must select the row). */
 
 export function MyTasksPage() {
-  const tasksQ = useQuery({ queryKey: ['my-tasks'], queryFn: () => tasksApi(apiClient).mine() });
+  // 1.26.1 (owner, 2 Dec: "Remember and update"): the person's last list from this device shows at once;
+  // the fresh one replaces it (the live Error log had My Tasks waiting ~4 s for the whole list).
+  const meId = useAuthStore((s) => s.user?.id);
+  const remembered = useMemo(() => readRemembered(meId, 'my-tasks', isTaskList), [meId]);
+  const tasksQ = useQuery({ queryKey: ['my-tasks'], queryFn: () => tasksApi(apiClient).mine(), ...(remembered ? { placeholderData: remembered } : {}) });
+  const updating = tasksQ.isPlaceholderData;
+  useEffect(() => {
+    if (tasksQ.isSuccess && !tasksQ.isPlaceholderData && Array.isArray(tasksQ.data)) writeRemembered(meId, 'my-tasks', tasksQ.data);
+  }, [meId, tasksQ.data, tasksQ.isSuccess, tasksQ.isPlaceholderData]);
   const tasks = useMemo(() => (Array.isArray(tasksQ.data) ? tasksQ.data : []), [tasksQ.data]);
   // Names and colours for every task's project — an administrator's own tasks show from projects
   // off their "Show my projects only" list too (owner, 4 Nov).
@@ -356,6 +369,14 @@ export function MyTasksPage() {
         subtitle="Everything assigned to you, across every project."
         // 1.24.3: the groups and rows shown, in their order, with the filters and sort in words.
         actions={
+          <>
+          {/* Inline beside the button, so the list doesn't move when it goes. */}
+          {updating ? (
+            <span role="status" aria-label="Updating your tasks" className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-3">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-brand motion-reduce:animate-none" aria-hidden="true" />
+              Updating…
+            </span>
+          ) : null}
           <DownloadPdfButton
             make={() =>
               pagePdfApi(apiClient).myTasks({
@@ -375,8 +396,9 @@ export function MyTasksPage() {
               })
             }
             fallbackName="My Tasks.pdf"
-            disabled={!tasksQ.isSuccess}
+            disabled={!tasksQ.isSuccess || updating}
           />
+          </>
         }
       />
 

@@ -215,3 +215,33 @@ describe('edges of a stretch away', () => {
     expect(life.firstHiddenTime()).toBe(Infinity);
   });
 });
+
+// 1.26.1 (Error log, 2 Dec): a board left open overnight came back on screen and refreshed itself — its
+// requests waited 15.7 s for the device's network to reconnect, its new data "jumped" the page. The first
+// seconds after coming back from a long time away (or the network coming back) are the device's, not the site's.
+describe('createPageLifecycle: just back', () => {
+  it('a moment within 10 s after coming back from over a minute away', () => {
+    later(1000); // 2000
+    hide();
+    later(120_000); // 122000
+    show();
+    expect(life.justBack(122_000)).toBe(true);
+    expect(life.justBack(131_000)).toBe(true);
+    expect(life.justBack(133_000)).toBe(false);
+    expect(life.justBack(1_500)).toBe(false); // before it went away
+  });
+
+  it('a short look at another tab is not "coming back"', () => {
+    hide();
+    later(5000);
+    show();
+    expect(life.justBack(mono + 100)).toBe(false);
+  });
+
+  it('the network coming back (online) counts too', () => {
+    later(500);
+    window.dispatchEvent(new Event('online'));
+    expect(life.justBack(mono + 2000)).toBe(true);
+    expect(life.justBack(mono + 20_000)).toBe(false);
+  });
+});
