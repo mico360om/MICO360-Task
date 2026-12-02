@@ -98,7 +98,7 @@ export function AttendeesPanel({
     },
   });
   const patchMut = useMutation({
-    mutationFn: ({ id, patch }: { id: string; patch: { attendance?: AttendanceStatus; response?: InvitationResponse; role?: AttendeeRole } }) =>
+    mutationFn: ({ id, patch }: { id: string; patch: { attendance?: AttendanceStatus; response?: InvitationResponse; role?: AttendeeRole; isOrganizer?: boolean } }) =>
       meetingsApi(apiClient).updateAttendee(meeting.id, id, patch),
     onSuccess: refresh,
     onError: (err) => setOpError(meetingFailure(err, 'Couldn’t save the change.')),
@@ -211,6 +211,7 @@ export function AttendeesPanel({
                   </span>
                   <Badge tone={RESPONSE_TONE[response]}>{RESPONSE_LABELS[response]}</Badge>
                   {!a.userId ? <Badge tone="neutral">Guest</Badge> : null}
+                  {a.userId && a.isOrganizer ? <Badge tone="brand">Co-organizer</Badge> : null}
                   {isClientUser(directory, a.userId) ? <Badge tone="info">Client</Badge> : null}
                   {someOptional ? <Badge tone={a.role === 'OPTIONAL' ? 'neutral' : 'info'}>{a.role === 'OPTIONAL' ? 'Optional' : 'Required'}</Badge> : null}
                   {notInvited ? <span className="text-[11px] font-medium text-warning">Not invited yet</span> : null}
@@ -251,6 +252,10 @@ export function AttendeesPanel({
                         label={`Options for ${name}`}
                         items={[
                           { label: a.role === 'OPTIONAL' ? 'Make required' : 'Make optional', onSelect: () => patchMut.mutate({ id: a.id, patch: { role: a.role === 'OPTIONAL' ? 'REQUIRED' : 'OPTIONAL' } }) },
+                          // 1.26: a co-organizer has the organizer's rights (staff only — not a guest or a client).
+                          ...(a.userId && !isClientUser(directory, a.userId)
+                            ? [{ label: a.isOrganizer ? 'Remove as co-organizer' : 'Make co-organizer', onSelect: () => patchMut.mutate({ id: a.id, patch: { isOrganizer: !a.isOrganizer } }) }]
+                            : []),
                           ...(!a.userId
                             ? (['ACCEPTED', 'TENTATIVE', 'DECLINED', 'PENDING'] as InvitationResponse[])
                                 .filter((r) => r !== response)

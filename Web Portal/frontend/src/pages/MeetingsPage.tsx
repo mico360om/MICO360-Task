@@ -138,6 +138,8 @@ export function MeetingsPage() {
 
   function rowActions(m: Meeting): ActionMenuItem[] {
     const canEdit = m.canEdit !== false;
+    // 1.26: cancelling and deleting are the organizers' (an older server leaves canManage out: as canEdit).
+    const canManage = canEdit && m.canManage !== false;
     const ended = m.status === 'CANCELLED' || m.status === 'COMPLETED';
     const items: ActionMenuItem[] = [{ label: 'Open', onSelect: () => navigate(`/meetings/${m.id}`) }];
     if (canEdit && m.status !== 'CANCELLED') items.push({ label: 'Edit details', onSelect: () => setEditing(m) });
@@ -146,8 +148,8 @@ export function MeetingsPage() {
       label: 'Export minutes (PDF)',
       onSelect: () => void exportMinutes(m).catch((err) => setNotice({ text: meetingFailure(err, 'Couldn’t export the minutes.'), error: true })),
     });
-    if (canEdit && !ended) items.push({ label: 'Cancel meeting…', danger: true, onSelect: () => setCancelling(m) });
-    if (canEdit) items.push({ label: 'Delete meeting…', danger: true, onSelect: () => setDeleting(m) });
+    if (canManage && !ended) items.push({ label: 'Cancel meeting…', danger: true, onSelect: () => setCancelling(m) });
+    if (canManage) items.push({ label: 'Delete meeting…', danger: true, onSelect: () => setDeleting(m) });
     return items;
   }
 

@@ -17,6 +17,7 @@ import { InviteDialog } from '../components/meeting/InviteDialog';
 import { MinutesEmailDialog, type MinutesPrefill } from '../components/meeting/MinutesEmailDialog';
 import { MinutesSentLog } from '../components/meeting/MinutesSentLog';
 import { FinalMinutesSection } from '../components/meeting/FinalMinutesSection';
+import { MeetingHistorySection } from '../components/meeting/MeetingHistorySection';
 import { InviteeView } from '../components/meeting/InviteeView';
 import { TeamsLinkNotice } from '../components/meeting/TeamsLinkNotice';
 import { CancelMeetingDialog, DeleteMeetingDialog, exportMinutes, meetingFailure, useDuplicateMeeting } from '../components/meeting/meeting-actions';
@@ -198,12 +199,15 @@ export function MeetingDetailPage() {
     );
   }
 
-  // Only organizers/managers may manage the meeting; older servers don't send the flag (→ allowed).
+  // Who may update the meeting (1.26: its organizers and the people invited); older servers don't send the flag (→ allowed).
   const canEdit = meeting.canEdit !== false;
+  // 1.26: …and run it — invitations, people, minutes email, cancel, delete (organizers, co-organizers,
+  // the project manager, an admin). An older server leaves it out: as canEdit.
+  const canManage = canEdit && meeting.canManage !== false;
   const directory = knownPeople;
   const project = meeting.projectId ? projectList.find((p) => p.id === meeting.projectId) ?? null : null;
   const ended = meeting.status === 'CANCELLED' || meeting.status === 'COMPLETED';
-  const primary = primaryAction(meeting, canEdit);
+  const primary = primaryAction(meeting, canEdit, canManage);
 
   const runPrimary = () => {
     if (primary === 'schedule' || primary === 'invite') setDialog('invite');
@@ -217,19 +221,19 @@ export function MeetingDetailPage() {
   // Everything that isn't the main button; the destructive pair sits apart at the bottom.
   const menu: ActionMenuItem[] = [];
   if (canEdit && meeting.status !== 'CANCELLED') menu.push({ label: 'Edit details', shortcut: 'edit', onSelect: () => setDialog('edit') });
-  if (canEdit && meeting.status === 'DRAFT') menu.push({ label: 'Schedule without inviting', onSelect: () => statusMut.mutate('SCHEDULED') });
-  if (canEdit && !ended && primary !== 'invite' && primary !== 'schedule') menu.push({ label: 'Invitations…', onSelect: () => setDialog('invite') });
+  if (canEdit && meeting.status === 'DRAFT') menu.push({ label: canManage ? 'Schedule without inviting' : 'Mark as scheduled', onSelect: () => statusMut.mutate('SCHEDULED') });
+  if (canManage && !ended && primary !== 'invite' && primary !== 'schedule') menu.push({ label: 'Invitations…', onSelect: () => setDialog('invite') });
   if (canEdit && meeting.status === 'SCHEDULED' && primary !== 'start') menu.push({ label: 'Start meeting', onSelect: () => statusMut.mutate('IN_PROGRESS') });
-  if (canEdit && meeting.status !== 'CANCELLED' && primary !== 'email-minutes') menu.push({ label: 'Email minutes…', onSelect: () => setDialog('minutes') });
+  if (canManage && meeting.status !== 'CANCELLED' && primary !== 'email-minutes') menu.push({ label: 'Email minutes…', onSelect: () => setDialog('minutes') });
   if (primary !== 'export-minutes') menu.push({ label: 'Export minutes (PDF)', onSelect: exportPdf });
   if (primary !== 'duplicate') menu.push({ label: 'Duplicate', onSelect: () => duplicate.mutate(meeting.id) });
   // 1.23: put it in a series, or take it out (its organizer, the project's managers, an administrator).
   // A repeating meeting is always in a series — its own automatic one until it is put in another (with all its meetings).
   const repeatsInOwnSeries = !!seriesContext?.series.auto && !!seriesContext.meetings.find((m) => m.id === meeting.id)?.repeats;
-  if (canEdit && (meeting.seriesId === null || repeatsInOwnSeries)) menu.push({ label: 'Add to a series…', onSelect: () => setDialog('add-series') });
+  if (canManage && (meeting.seriesId === null || repeatsInOwnSeries)) menu.push({ label: 'Add to a series…', onSelect: () => setDialog('add-series') });
   if (seriesContext?.canRemove) menu.push({ label: 'Remove from series…', onSelect: () => setDialog('remove-series') });
-  if (canEdit && !ended) menu.push({ label: 'Cancel meeting…', danger: true, onSelect: () => setDialog('cancel') });
-  if (canEdit) menu.push({ label: 'Delete meeting…', danger: true, shortcut: 'delete', onSelect: () => setDialog('delete') });
+  if (canManage && !ended) menu.push({ label: 'Cancel meeting…', danger: true, onSelect: () => setDialog('cancel') });
+  if (canManage) menu.push({ label: 'Delete meeting…', danger: true, shortcut: 'delete', onSelect: () => setDialog('delete') });
 
   const about = [
     meeting.category ? { k: 'Category', v: <bdi>{meeting.category}</bdi> } : null,
@@ -276,7 +280,7 @@ export function MeetingDetailPage() {
   const actionParts = asTable ? [] : [actions];
   const carryParts = asTable ? [] : [carryOver];
   // The minutes' "Sent" log ends their card, for the people who may send (Send again: the same To and Cc).
-  const sentLog = canEdit ? (
+  const sentLog = canManage ? (
     <MinutesSentLog
       meetingId={id}
       timeZone={timeZone}
@@ -294,6 +298,7 @@ export function MeetingDetailPage() {
       meetingId={id}
       meetingTitle={meeting.title}
       canEdit={canEdit}
+      canFinalize={canManage}
       timeZone={timeZone}
       footer={sentLog}
       // A finished meeting: Notes → Final MOM → Approved → Emailed, with the one next button.
@@ -346,6 +351,8 @@ export function MeetingDetailPage() {
               leads — the Final MOM and the action items, above the agenda and notes they came from. The
               page's own order (not CSS order), so the keyboard and a screen reader follow it too. */}
           {finished ? [finalMom, ...actionParts, ...carryParts, ...agendaParts, notes] : [...agendaParts, ...carryParts, notes, ...actionParts, finalMom]}
+          {/* 1.26: who changed what, and when (closed until asked for). */}
+          <MeetingHistorySection meetingId={id} timeZone={timeZone} />
         </div>
         <aside className="flex min-w-0 flex-col gap-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-5 xl:flex xl:items-stretch" aria-label="Meeting information">
           <Section id="about" title="About">
@@ -366,7 +373,7 @@ export function MeetingDetailPage() {
             loading={attendeesQ.isLoading}
             loadError={attendeesQ.isError}
             onRetry={() => void attendeesQ.refetch()}
-            canEdit={canEdit}
+            canEdit={canManage}
           />
           {seriesContext ? <SeriesSection context={seriesContext} meetingId={id} timeZone={timeZone} canAddNew={seriesContext.canAdd !== false} /> : null}
         </aside>

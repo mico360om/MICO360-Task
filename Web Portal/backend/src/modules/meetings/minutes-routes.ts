@@ -627,6 +627,8 @@ export async function registerMinutesRoutes(app: FastifyInstance, deps: MinutesR
         approvedBy: approver ? { id: approver, name: approverName } : null,
         approvedAt: shown?.approvedAt ? shown.approvedAt.toISOString() : null,
         canEdit: editor,
+        // 1.26: may also mark them final / reopen them (the organizers).
+        canFinalize: editor && !!req && !!meetingId ? await canManage(req, meetingId) : false,
         ...(ai && editor && req && meetingId ? { aiDraft: await ai.view(meetingId, rec, req.user!.id) } : {}),
       };
     };

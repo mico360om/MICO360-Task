@@ -3,17 +3,18 @@ import type { InvitationResponse, MeetingStatus } from '../api/meetings';
 /** The one main button on a meeting: the next step for its status. */
 export type PrimaryAction = 'schedule' | 'invite' | 'start' | 'end' | 'email-minutes' | 'export-minutes' | 'duplicate';
 
-export function primaryAction(m: { status: MeetingStatus; invitesSentAt: string | null }, canEdit: boolean): PrimaryAction | null {
+export function primaryAction(m: { status: MeetingStatus; invitesSentAt: string | null }, canEdit: boolean, canManage: boolean = canEdit): PrimaryAction | null {
   if (!canEdit) return m.status === 'COMPLETED' ? 'export-minutes' : null;
   switch (m.status) {
     case 'DRAFT':
-      return 'schedule';
+      return canManage ? 'schedule' : null;
     case 'SCHEDULED':
-      return m.invitesSentAt ? 'start' : 'invite';
+      // 1.26: invitations are the organizers'; someone invited can still start it.
+      return m.invitesSentAt || !canManage ? 'start' : 'invite';
     case 'IN_PROGRESS':
       return 'end';
     case 'COMPLETED':
-      return 'email-minutes';
+      return canManage ? 'email-minutes' : 'export-minutes';
     default:
       return 'duplicate';
   }

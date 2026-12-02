@@ -527,3 +527,34 @@ describe('MeetingFormModal: the wider dialog and the site’s date and time (1.2
     expect(screen.getByRole('button', { name: 'Ends: day, not set' })).toBeInTheDocument();
   });
 });
+
+// 1.26.0 (owner, 2 Dec 2026): someone invited may update a meeting's details; its project, repeat, Teams
+// link and cancelling stay with its organizers — the form leaves those out (and saves this meeting only).
+describe('MeetingFormModal: an invited employee (canManage false)', () => {
+  it('shows the details only, and saves this one meeting', async () => {
+    renderModal({ ...seriesMeeting, canEdit: true, canManage: false });
+    expect(await screen.findByRole('dialog', { name: 'Edit meeting' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Project' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Repeat' })).not.toBeInTheDocument();
+    expect(screen.getByText(/only the meeting’s organizers can change its project, repeat or online meeting/i)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Status' }));
+    expect(screen.queryByRole('option', { name: 'Cancelled' })).not.toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    const title = screen.getByLabelText(/title/i);
+    await userEvent.clear(title);
+    await userEvent.type(title, 'Weekly sync (moved)');
+    await userEvent.click(screen.getByRole('button', { name: /save/i }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
+    const put = calls.find((c) => c.method === 'PUT')!;
+    expect(put.url).not.toMatch(/scope=series/);
+    expect(put.body).toMatchObject({ title: 'Weekly sync (moved)' });
+    expect(put.body).not.toHaveProperty('recurrenceRule');
+    expect(screen.queryByRole('radio', { name: /all upcoming/i })).not.toBeInTheDocument();
+  });
+
+  it('an organizer still sees everything', async () => {
+    renderModal({ ...baseMeeting, canEdit: true, canManage: true });
+    expect(await screen.findByRole('button', { name: 'Project' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Repeat' })).toBeInTheDocument();
+  });
+});

@@ -9,7 +9,7 @@ import { invitablePeople, personHint, useClientInvitees, useInviteCandidates } f
 import { colleaguesOf } from '../../lib/people';
 
 /** Someone invited from the new-meeting form: a portal user, or an outside guest by email. */
-export type MeetingPerson = { kind: 'user'; id: string; name: string } | { kind: 'guest'; email: string; name: string };
+export type MeetingPerson = { kind: 'user'; id: string; name: string; /** 1.26: the organizer's rights. */ coOrganizer?: boolean } | { kind: 'guest'; email: string; name: string };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const personKey = (p: MeetingPerson) => (p.kind === 'user' ? `u:${p.id}` : `e:${p.email.toLowerCase()}`);
@@ -72,7 +72,7 @@ export function PeopleField({
   return (
     <fieldset role="group" aria-label="People" className="flex flex-col gap-2 rounded-2xl border border-line p-3.5">
       <legend className="px-1 text-sm font-semibold text-ink">People</legend>
-      <p className="text-xs text-ink-2">You’re in as the organizer. Invitations go out when you send them from the meeting’s page.</p>
+      <p className="text-xs text-ink-2">You’re in as the organizer. Mark someone as co-organizer to let them run the meeting with you. Invitations go out when you send them from the meeting’s page.</p>
       {value.length ? (
         <ul aria-label="People invited" className="flex flex-wrap gap-1.5">
           {value.map((p) => (
@@ -81,6 +81,19 @@ export function PeopleField({
               <bdi className="truncate text-ink">{p.name}</bdi>
               {p.kind === 'user' && isClient(p.id) ? <span className="flex-none rounded bg-info-soft px-1.5 text-[11px] font-semibold text-info">Client</span> : null}
               {p.kind === 'guest' ? <span className="truncate text-xs text-ink-3" dir="ltr">{p.email}</span> : null}
+              {/* 1.26: a team member (not a client) may be made a co-organizer — the organizer's rights. */}
+              {p.kind === 'user' && !isClient(p.id) ? (
+                <button
+                  type="button"
+                  aria-pressed={!!p.coOrganizer}
+                  aria-label={`Co-organizer: ${p.name}`}
+                  title={p.coOrganizer ? 'Co-organizer — can run this meeting like you' : 'Make co-organizer'}
+                  onClick={() => onChange(value.map((x) => (x.kind === 'user' && x.id === p.id ? { ...x, coOrganizer: !p.coOrganizer } : x)))}
+                  className={`flex-none rounded-full px-2 text-[11px] font-semibold min-h-7 ${p.coOrganizer ? 'bg-brand/10 text-brand' : 'text-ink-3 hover:bg-ground hover:text-ink'}`}
+                >
+                  Co-organizer
+                </button>
+              ) : null}
               <button
                 type="button"
                 aria-label={`Remove ${p.name}`}

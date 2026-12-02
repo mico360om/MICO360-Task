@@ -10,7 +10,7 @@ function inMemory(): AttendeeRepository {
       const rec: AttendeeRecord = {
         id: `a${seq++}`, meetingId: d.meetingId, userId: d.userId ?? null,
         externalName: d.externalName ?? null, externalEmail: d.externalEmail ?? null,
-        role: d.role ?? 'REQUIRED', attendance: d.attendance ?? 'INVITED', department: d.department ?? null,
+        role: d.role ?? 'REQUIRED', attendance: d.attendance ?? 'INVITED', department: d.department ?? null, isOrganizer: d.isOrganizer ?? false,
         response: 'PENDING', respondedAt: null, invitedAt: null, createdAt: new Date(),
       };
       rows.set(rec.id, rec);
@@ -107,5 +107,26 @@ describe('AttendeeService', () => {
     await svc.addAttendee('m1', { userId: 'u2' }); // already on the target meeting
     const suggestions = await svc.suggestAttendees('m1', ['past1', 'past2']);
     expect(suggestions.sort()).toEqual(['u3']);
+  });
+});
+
+// 1.26.0: a co-organizer is a staff member — never an outside guest or a client account.
+describe('AttendeeService: co-organizers (1.26.0)', () => {
+  const clients = new Set(['client1']);
+  const svc = () => createAttendeeService({ attendees: inMemory(), isClientAccount: async (id) => clients.has(id) });
+
+  it('adds and switches a staff member', async () => {
+    const s = svc();
+    const a = await s.addAttendee('m1', { userId: 'u2', isOrganizer: true });
+    expect(a.isOrganizer).toBe(true);
+    expect((await s.updateAttendee('m1', a.id, { isOrganizer: false })).isOrganizer).toBe(false);
+  });
+
+  it('refuses a guest or a client account', async () => {
+    const s = svc();
+    await expect(s.addAttendee('m1', { externalName: 'Sami', isOrganizer: true })).rejects.toThrow(/co-organizer/);
+    await expect(s.addAttendee('m1', { userId: 'client1', isOrganizer: true })).rejects.toThrow(/client/i);
+    const c = await s.addAttendee('m1', { userId: 'client1' });
+    await expect(s.updateAttendee('m1', c.id, { isOrganizer: true })).rejects.toThrow(/client/i);
   });
 });

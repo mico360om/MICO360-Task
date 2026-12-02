@@ -1011,6 +1011,7 @@ async function main(): Promise<void> {
   const attendeeService = createAttendeeService({
     attendees: attendeeRepository,
     canEditMeeting: canManageMeeting, // 1.26: the people list is the organizers'
+    isClientAccount: createIsClient(prisma), // 1.26: a client is never a co-organizer
     onChanged: (meetingId) => broadcastMeetingChange(meetingId, 'meeting:attendees'),
     onRemoved: (meetingId, attendee, alsoFrom) => onAttendeeRemoved(meetingId, attendee, alsoFrom),
     // People added to or taken off a series meeting are on (or off) its later meetings too.

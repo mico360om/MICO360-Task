@@ -83,6 +83,8 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
   const today = todayKey(timeZone);
   const twoColumns = useTwoColumns();
   const editing = !!meeting;
+  // 1.26: someone invited updates the details; the project, repeat, Teams link and cancelling are the organizers'.
+  const limited = editing && meeting!.canManage === false;
   const seriesId = meeting ? seriesIdOf(meeting) : null;
   // The meeting as the form opened it: a series change sends only what was changed from this, even
   // if someone else changes the meeting (and the page refreshes it) while the form is open.
@@ -191,7 +193,7 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
     { value: '', label: 'No project (standalone)' },
     ...projectList.map(projectOption),
   ];
-  const statusOptions = (editing ? ALL_STATUS : CREATE_STATUS).map((s) => ({ value: s, label: MEETING_STATUS_LABELS[s] }));
+  const statusOptions = (editing ? ALL_STATUS.filter((st) => !limited || st !== 'CANCELLED' || meeting!.status === 'CANCELLED') : CREATE_STATUS).map((s) => ({ value: s, label: MEETING_STATUS_LABELS[s] }));
 
   const startDay = start.slice(0, 10);
   const startIso = fromLocalInputValue(start, timeZone);
@@ -274,7 +276,7 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
         ...(showCompany && companyId ? { companyId } : {}),
         ...(!editing && joinsSeries ? { seriesId: fill!.seriesId, ...(!projectId && companyId ? { companyId } : {}) } : {}),
         // Sent only where Teams links are set up, and only when it matters (made, kept, or taken away).
-        ...(teamsAvailable && (teamsOn || hadTeams) ? { teamsLink: teamsOn } : {}),
+        ...(!limited && teamsAvailable && (teamsOn || hadTeams) ? { teamsLink: teamsOn } : {}),
       };
       if (editing && seriesId && as === 'series') {
         // The series' upcoming meetings get only what was changed here, so a meeting changed on its
@@ -300,10 +302,10 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
         return meetingsApi(apiClient).update(was.id, changes, 'series');
       }
       // A new meeting or a one-off given a repeat takes the rule; one meeting of a series keeps the series' repeat.
-      if (!seriesId && rule) payload.recurrenceRule = rule;
+      if (!seriesId && rule && !limited) payload.recurrenceRule = rule;
       if (!editing) {
         // Saved with the meeting in the same request, so nothing is half-created.
-        if (people.length) payload.attendees = people.map((p) => (p.kind === 'user' ? { userId: p.id } : { externalEmail: p.email, externalName: p.name }));
+        if (people.length) payload.attendees = people.map((p) => (p.kind === 'user' ? { userId: p.id, ...(p.coOrganizer ? { isOrganizer: true } : {}) } : { externalEmail: p.email, externalName: p.name }));
         const items = agenda.filter((i) => i.title.trim());
         if (items.length) payload.agendaItems = items.map((i) => ({ title: i.title.trim(), ownerId: i.ownerId, expectedMinutes: i.minutes }));
       }
@@ -374,7 +376,7 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
       return;
     }
     if (link && link !== onlineLink.trim()) setOnlineLink(link); // show what will be saved
-    if (editing && seriesId) {
+    if (editing && seriesId && !limited) {
       setScope(ruleChanged ? 'series' : 'one');
       setAskScope(true);
       return;
@@ -536,15 +538,19 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
                   />
                 </div>
                 {linkError ? <p id="mf-link-error" role="alert" className="-mt-1 text-xs font-medium text-danger sm:col-span-2">{linkError}</p> : null}
-                <TeamsLinkField
+                {limited ? null : <TeamsLinkField
                   checked={teamsLink}
                   onChange={changeTeamsLink}
                   organizerIsMe={organizerIsMe}
                   hadTeams={hadTeams}
                   pending={teamsPending}
                   repeating={!!rule || !!seriesId}
-                />
+                />}
               </div>
+  );
+  // 1.26: what someone invited can't change here, said once where those fields would be.
+  const organizersOnly = (
+              <p className="rounded-xl bg-ground px-3 py-2 text-xs text-ink-2">Only the meeting’s organizers can change its project, repeat or online meeting (Teams) link, or cancel it.</p>
   );
   const statusField = (
               <div className="flex flex-col gap-1.5">
@@ -631,8 +637,8 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
                   <div data-form-column="details" className="flex min-w-0 flex-col gap-3">
                     {titleField}
                     {whenFields}
-                    {repeatFields}
-                    {projectFields}
+                    {limited ? organizersOnly : repeatFields}
+                    {limited ? null : projectFields}
                     {placeFields}
                     {statusField}
                     {descriptionField}
@@ -649,8 +655,8 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
                   {titleField}
                   {whenFields}
                   {freeTimesField}
-                  {repeatFields}
-                  {projectFields}
+                  {limited ? organizersOnly : repeatFields}
+                  {limited ? null : projectFields}
                   {placeFields}
                   {statusField}
                   {descriptionField}

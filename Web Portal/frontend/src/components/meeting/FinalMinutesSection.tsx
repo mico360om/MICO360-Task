@@ -60,10 +60,16 @@ export function FinalMinutesSection({
   finished = false,
   onEmail,
   pollMs = 3000,
+  canFinalize: mayFinalize,
 }: {
   meetingId: string;
   meetingTitle: string;
   canEdit: boolean;
+  /**
+   * 1.26: may also mark them final, reopen them and email them (the meeting's organizers); the people
+   * invited write the draft only. Absent: as canEdit (older pages).
+   */
+  canFinalize?: boolean;
   timeZone: string;
   footer?: ReactNode;
   /** The meeting has ended: its next steps lead the card (for the people who may send). */
@@ -82,8 +88,10 @@ export function FinalMinutesSection({
   const aiDraft = fm?.aiDraft ?? null;
   // The next steps of a finished meeting read its notes and its "Sent" log (the same cached lists).
   const withSteps = finished && canEdit;
+  // 1.26: the server says too (fm.canFinalize); an older server leaves it out.
+  const canFinalize = canEdit && (mayFinalize ?? true) && fm?.canFinalize !== false;
   const notesQ = useQuery({ queryKey: ['meeting', meetingId, 'notes'], queryFn: () => api.listNotes(meetingId), enabled: withSteps });
-  const sendsQ = useQuery({ queryKey: [...minutesSendsKey(meetingId)], queryFn: () => api.listMinutesSends(meetingId), enabled: withSteps });
+  const sendsQ = useQuery({ queryKey: [...minutesSendsKey(meetingId)], queryFn: () => api.listMinutesSends(meetingId), enabled: withSteps && canFinalize });
   const [editing, setEditing] = useState<Editing | null>(null);
   const [changed, setChanged] = useState(false);
   const [problem, setProblem] = useState<{ text: string; aiFailed?: boolean } | null>(null);
@@ -256,8 +264,8 @@ export function FinalMinutesSection({
           drafting={aiBusy}
           approving={approveMut.isPending}
           onDraft={() => startDraft('ai')}
-          onApprove={approve}
-          onEmail={onEmail}
+          onApprove={canFinalize ? approve : undefined}
+          onEmail={canFinalize ? onEmail : undefined}
         />
       ) : null}
       {q.isLoading ? <p className="text-sm text-ink-3">Loading…</p> : null}
@@ -302,7 +310,7 @@ export function FinalMinutesSection({
 
       {fm && status === 'FINAL' && fm.content ? (
         <div className="flex flex-col gap-4">
-          <FinalView minutes={fm} content={fm.content} timeZone={timeZone} canEdit={canEdit} busy={busy} downloading={pdfMut.isPending} onDownload={() => pdfMut.mutate()} onReopen={() => reopenMut.mutate()} />
+          <FinalView minutes={fm} content={fm.content} timeZone={timeZone} canEdit={canFinalize} busy={busy} downloading={pdfMut.isPending} onDownload={() => pdfMut.mutate()} onReopen={() => reopenMut.mutate()} />
           <MinutesClientSwitch meetingId={meetingId} />
         </div>
       ) : editing && canEdit ? (
@@ -315,7 +323,7 @@ export function FinalMinutesSection({
           savedAt={fm?.savedAt ?? null}
           changed={changed}
           onSave={() => saveMut.mutate(toContent(editing))}
-          onApprove={approve}
+          onApprove={canFinalize ? approve : undefined}
           onRedraft={startDraft}
           drafting={aiBusy ? 'ai' : draftMut.isPending ? draftMut.variables ?? null : null}
         />
@@ -517,7 +525,8 @@ function NextSteps({
   drafting: boolean;
   approving: boolean;
   onDraft: () => void;
-  onApprove: () => void;
+  /** Absent: not theirs to approve (1.26: the people invited write the draft only). */
+  onApprove?: () => void;
   onEmail?: () => void;
 }) {
   const done = [notes || drafted, drafted, approved, approved && emailed];
@@ -526,7 +535,7 @@ function NextSteps({
     current === -1 ? null : current <= 1 ? (
       <Button type="button" size="sm" loading={drafting} disabled={busy} onClick={onDraft} className={TOUCH_TALL}>Draft with AI</Button>
     ) : current === 2 ? (
-      <Button type="button" size="sm" loading={approving} disabled={busy} onClick={onApprove} className={TOUCH_TALL}>Approve</Button>
+      onApprove ? <Button type="button" size="sm" loading={approving} disabled={busy} onClick={onApprove} className={TOUCH_TALL}>Approve</Button> : null
     ) : onEmail ? (
       <Button type="button" size="sm" onClick={onEmail} className={TOUCH_TALL}>Email minutes…</Button>
     ) : null;
@@ -572,7 +581,8 @@ function Editor({
   savedAt: string | null;
   changed: boolean;
   onSave: () => void;
-  onApprove: () => void;
+  /** Absent: Mark as final isn't theirs (1.26). */
+  onApprove?: () => void;
   onRedraft: (source: 'ai' | 'notes') => void;
   drafting: 'ai' | 'notes' | null;
 }) {
@@ -638,7 +648,7 @@ function Editor({
 
       <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
         <Button type="button" size="sm" variant="secondary" loading={saving} disabled={busy} onClick={onSave}>Save draft</Button>
-        <Button type="button" size="sm" loading={approving} disabled={busy} onClick={onApprove}>Mark as final</Button>
+        {onApprove ? <Button type="button" size="sm" loading={approving} disabled={busy} onClick={onApprove}>Mark as final</Button> : null}
         <span className="text-xs text-ink-3">{changed ? 'Not saved yet.' : savedAt ? 'Saved.' : ''}</span>
         <span className="ms-auto flex flex-wrap gap-3 text-sm">
           <button type="button" disabled={busy || drafting === 'ai'} onClick={() => onRedraft('ai')} className={`font-semibold text-brand hover:underline disabled:opacity-60 ${TOUCH_TALL}`}>

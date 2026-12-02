@@ -9,6 +9,7 @@ import type {
 import type { CanEditMeeting } from './meeting-access';
 
 const ROLES: AttendeeRole[] = ['REQUIRED', 'OPTIONAL'];
+const CLIENT_NOT_ORGANIZER = 'A client can’t be a co-organizer.';
 const NOT_STAFF_ORGANIZER = 'Only someone with an account here can be a co-organizer (not an outside guest).';
 const STATUSES: AttendanceStatus[] = ['INVITED', 'PRESENT', 'ABSENT', 'LATE', 'EXCUSED'];
 const RESPONSES: InvitationResponse[] = ['PENDING', 'ACCEPTED', 'TENTATIVE', 'DECLINED'];
@@ -37,6 +38,8 @@ export interface AttendeeServiceDeps {
   laterMeetings?: (meetingId: string) => Promise<string[]>;
   /** Who may change the roster (organizer / creator / project manager / admin). Open when not wired. */
   canEditMeeting?: CanEditMeeting;
+  /** 1.26: a client account is never a co-organizer (absent: nobody is a client). */
+  isClientAccount?: (userId: string) => Promise<boolean>;
   now?: () => Date;
 }
 
@@ -101,6 +104,7 @@ export function createAttendeeService(deps: AttendeeServiceDeps): AttendeeServic
       if (input.role && !ROLES.includes(input.role)) throw new ValidationError('Invalid attendee role.');
       if (input.attendance && !STATUSES.includes(input.attendance)) throw new ValidationError('Invalid attendance status.');
       if (input.isOrganizer && !userId) throw new ValidationError(NOT_STAFF_ORGANIZER);
+      if (input.isOrganizer && userId && (await deps.isClientAccount?.(userId))) throw new ValidationError(CLIENT_NOT_ORGANIZER);
       // The same guest twice: same email, or — when no email was given — the same name.
       const who = { userId, externalName, externalEmail: trim(input.externalEmail) };
       const existing = await attendees.listByMeeting(meetingId);
@@ -139,6 +143,7 @@ export function createAttendeeService(deps: AttendeeServiceDeps): AttendeeServic
       if (patch.role && !ROLES.includes(patch.role)) throw new ValidationError('Invalid attendee role.');
       const current = await requireInMeeting(meetingId, attendeeId);
       if (patch.isOrganizer && !current.userId) throw new ValidationError(NOT_STAFF_ORGANIZER);
+      if (patch.isOrganizer && current.userId && (await deps.isClientAccount?.(current.userId))) throw new ValidationError(CLIENT_NOT_ORGANIZER);
       const rec = await attendees.update(attendeeId, {
         ...(patch.isOrganizer !== undefined ? { isOrganizer: patch.isOrganizer } : {}),
         ...(patch.role !== undefined ? { role: patch.role } : {}),

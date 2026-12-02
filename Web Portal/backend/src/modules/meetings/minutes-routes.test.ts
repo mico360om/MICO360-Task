@@ -23,6 +23,9 @@ import { AiRateLimitedError } from '../ai/ai-limits';
 import { AiTimeoutError } from '../ai/ai-network';
 import { ProviderRefusedError } from '../ai/ai-completion';
 
+/** 1.26: invited employees (not declined) — they may write the Final MOM, not mark it final. */
+const invitedOf: Record<string, string[]> = {};
+
 function meetingRepo(attendeesOf: Record<string, string[]> = {}): MeetingRepository {
   const rows = new Map<string, MeetingRecord>();
   let seq = 0;
@@ -45,7 +48,7 @@ function meetingRepo(attendeesOf: Record<string, string[]> = {}): MeetingReposit
     async markInvitesSent() {},
     async markReminderSent() {},
    
-    async accessCore(id) { const m = rows.get(id); return m ? { organizerId: m.organizerId, createdById: m.createdById, projectId: m.projectId, attendeeUserIds: attendeesOf[id] ?? [] } : null; },
+    async accessCore(id) { const m = rows.get(id); return m ? { organizerId: m.organizerId, createdById: m.createdById, projectId: m.projectId, attendeeUserIds: attendeesOf[id] ?? [], activeAttendeeUserIds: invitedOf[id] ?? [] } : null; },
   };
 }
 function attendeeRepo(): AttendeeRepository {
@@ -667,6 +670,21 @@ describe('Final minutes (Final MOM)', () => {
     }
     await call('POST', '/final-minutes/approve');
     expect((await call('GET', '/final-minutes', attendee)).json().data).toMatchObject({ status: 'FINAL', content });
+  });
+
+  it('1.26: an invited employee writes the draft but can’t mark it final or reopen it', async () => {
+    const { call, attendee, id } = await setup();
+    invitedOf[id] = ['u2'];
+    try {
+      expect((await call('GET', '/final-minutes', attendee)).json().data).toMatchObject({ canEdit: true, canFinalize: false });
+      expect((await call('PUT', '/final-minutes', attendee, { content })).statusCode).toBe(200);
+      expect((await call('POST', '/final-minutes/approve', attendee)).statusCode).toBe(403);
+      expect((await call('GET', '/final-minutes')).json().data).toMatchObject({ canEdit: true, canFinalize: true }); // the organizer
+      await call('POST', '/final-minutes/approve');
+      expect((await call('POST', '/final-minutes/reopen', attendee)).statusCode).toBe(403);
+    } finally {
+      delete invitedOf[id];
+    }
   });
 
   it('is one minutes PDF: a draft until final, then opening with the Final MOM — marked FINAL, with who approved it', async () => {

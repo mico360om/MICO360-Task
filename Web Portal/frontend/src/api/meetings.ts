@@ -43,8 +43,10 @@ export interface FinalMinutes {
   savedAt: string | null;
   approvedBy: { id: string; name: string | null } | null;
   approvedAt: string | null;
-  /** The signed-in person may write, approve and reopen them. */
+  /** The signed-in person may write them (1.26: the organizers and the people invited). */
   canEdit: boolean;
+  /** 1.26: …and mark them final or reopen them (the organizers). Older servers leave it out: as canEdit. */
+  canFinalize?: boolean;
   /** 1.22: the AI's work on them, running in the background (editors only; null: nothing to show). */
   aiDraft?: AiDraftState | null;
 }
@@ -107,10 +109,15 @@ export interface Meeting {
   createdAt: string;
   updatedAt: string;
   /**
-   * Whether the signed-in user may manage this meeting (edit, cancel, delete, invitations, minutes
-   * email, attendees, agenda). Missing on older servers — treat that as `true`.
+   * Whether the signed-in user may update this meeting (details, agenda, action items, the Final MOM
+   * draft, anyone's notes) — 1.26: its organizers and the people invited to it. Missing on older servers: `true`.
    */
   canEdit?: boolean;
+  /**
+   * 1.26: …and run it (delete, cancel, invitations, people and co-organizers, send minutes, mark the
+   * Final MOM final) — its organizers, co-organizers, the project manager, an admin. Missing: as `canEdit`.
+   */
+  canManage?: boolean;
   /** List only: how many people are on the meeting (older servers leave it out). */
   attendeeCount?: number;
   /** List only: action items still to do. */
@@ -150,6 +157,8 @@ export interface Attendee {
   /** When this person's own invitation was delivered (null = not invited yet). */
   invitedAt?: string | null;
   department: string | null;
+  /** 1.26: a co-organizer (the organizer's rights). Older servers leave it out. */
+  isOrganizer?: boolean;
   createdAt: string;
 }
 
@@ -314,7 +323,7 @@ export interface NewMeetingInput {
   /** 1.23: "Create a Teams link" (true: made with the organizer's own account; false: taken away). */
   teamsLink?: boolean;
   /** People invited from the new-meeting form, saved with the meeting (all or nothing). */
-  attendees?: Array<{ userId?: string; externalName?: string; externalEmail?: string; role?: AttendeeRole }>;
+  attendees?: Array<{ userId?: string; externalName?: string; externalEmail?: string; role?: AttendeeRole; isOrganizer?: boolean }>;
   /** The new-meeting form's agenda, saved with the meeting. */
   agendaItems?: Array<{ title: string; ownerId?: string | null; expectedMinutes?: number | null }>;
   /** 1.23 "New meeting in this series": the named series it joins (same project or company). */
@@ -347,6 +356,24 @@ export interface FreeTimesReply {
   workingHours: { days: number[]; start: string; end: string };
 }
 
+/** 1.26: one change in a meeting's History (see meeting-history.ts on the server for the actions). */
+export interface MeetingHistoryEntry {
+  id: string;
+  at: string;
+  actorId: string | null;
+  action: string;
+  oldValue: Record<string, unknown> | null;
+  newValue: Record<string, unknown> | null;
+}
+
+export interface MeetingHistoryPage {
+  entries: MeetingHistoryEntry[];
+  next: string | null;
+  /** People named in the entries (who did it, organizers, people added). */
+  names: Record<string, string>;
+  projects: Record<string, string>;
+}
+
 export interface NewAttendeeInput {
   userId?: string | null;
   externalName?: string | null;
@@ -354,6 +381,8 @@ export interface NewAttendeeInput {
   role?: AttendeeRole;
   attendance?: AttendanceStatus;
   department?: string | null;
+  /** 1.26: add them as a co-organizer (staff only). */
+  isOrganizer?: boolean;
 }
 
 export type RecipientKind = 'organizer' | 'member' | 'guest';
@@ -583,6 +612,9 @@ export function meetingsApi(client: ApiClient) {
       client.post<{ data: Meeting & { tasksMade?: number; tasksNotMade?: number } }>(`/meetings/${id}/duplicate`, { tasks }).then((r) => r.data),
     /** 1.25.3: how many tasks the meeting's notes and action items are linked to (Duplicate asks only when some). */
     duplicateInfo: (id: string) => client.get<{ data: { linkedTasks: number } }>(`/meetings/${id}/duplicate`).then((r) => r.data),
+    /** 1.26: the meeting's History — who changed what, newest first (pass `next` for older entries). */
+    history: (id: string, before?: string | null) =>
+      client.get<{ data: MeetingHistoryPage }>(`/meetings/${id}/history${before ? `?before=${encodeURIComponent(before)}` : ''}`).then((r) => r.data),
     remove: (id: string, scope: SeriesScope = 'one') => client.del<void>(`/meetings/${id}${scope === 'series' ? '?scope=series' : ''}`),
     /** A project's meetings, decisions and action items (its dashboard). */
     projectOverview: (projectId: string) =>
@@ -599,7 +631,7 @@ export function meetingsApi(client: ApiClient) {
     addAttendee: (meetingId: string, input: NewAttendeeInput) =>
       client.post<{ data: Attendee }>(`/meetings/${meetingId}/attendees`, input).then((r) => r.data),
     /** `externalEmail`: a guest's address, added later ("Add email"). */
-    updateAttendee: (meetingId: string, attendeeId: string, patch: { role?: AttendeeRole; attendance?: AttendanceStatus; response?: InvitationResponse; department?: string | null; externalEmail?: string }) =>
+    updateAttendee: (meetingId: string, attendeeId: string, patch: { role?: AttendeeRole; attendance?: AttendanceStatus; response?: InvitationResponse; department?: string | null; externalEmail?: string; isOrganizer?: boolean }) =>
       client.patch<{ data: Attendee }>(`/meetings/${meetingId}/attendees/${attendeeId}`, patch).then((r) => r.data),
     removeAttendee: (meetingId: string, attendeeId: string) => client.del<void>(`/meetings/${meetingId}/attendees/${attendeeId}`),
     suggestAttendees: (meetingId: string, previousMeetingIds: string[]) =>

@@ -2,6 +2,15 @@ import { describe, it, expect } from 'vitest';
 import { agendaTiming, primaryAction, responseSummary } from './meeting-flow';
 
 describe('primaryAction', () => {
+  // 1.26.0: someone invited updates the meeting (starts and ends it) but doesn't invite, send minutes or cancel.
+  it('an invited employee (edit, not manage): no invitations or minutes email as the main button', () => {
+    expect(primaryAction({ status: 'DRAFT', invitesSentAt: null }, true, false)).toBeNull();
+    expect(primaryAction({ status: 'SCHEDULED', invitesSentAt: null }, true, false)).toBe('start');
+    expect(primaryAction({ status: 'IN_PROGRESS', invitesSentAt: null }, true, false)).toBe('end');
+    expect(primaryAction({ status: 'COMPLETED', invitesSentAt: null }, true, false)).toBe('export-minutes');
+    expect(primaryAction({ status: 'CANCELLED', invitesSentAt: null }, true, false)).toBe('duplicate');
+  });
+
   it('offers the next step of the meeting to whoever manages it', () => {
     expect(primaryAction({ status: 'DRAFT', invitesSentAt: null }, true)).toBe('schedule');
     expect(primaryAction({ status: 'SCHEDULED', invitesSentAt: null }, true)).toBe('invite');

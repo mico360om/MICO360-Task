@@ -151,3 +151,27 @@ describe('People: clients (1.23)', () => {
     await waitFor(() => expect(within(screen.getByRole('listbox')).getAllByRole('option').map((o) => o.textContent)).toEqual([expect.stringContaining('Aisha Khan'), expect.stringMatching(/Noor Said.*Client · Acme/)]));
   });
 });
+
+// 1.26.0 (owner, 2 Dec 2026): co-organizers — a switch on each staff member, for the meeting's organizers.
+describe('People: co-organizers (1.26.0)', () => {
+  it('marks a co-organizer, and the options switch it on and off', async () => {
+    renderPanel([person({}), person({ id: 'a2', userId: 'u2', isOrganizer: true })]);
+    expect(rowOf('Aisha Khan')).not.toHaveTextContent('Co-organizer');
+    await userEvent.click(within(rowOf('Aisha Khan')).getByRole('button', { name: 'Options for Aisha Khan' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Make co-organizer' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')).toMatchObject({ url: expect.stringMatching(/\/meetings\/m1\/attendees\/a1$/), body: { isOrganizer: true } }));
+  });
+
+  it('shows the mark, and offers to remove it', async () => {
+    renderPanel([person({ isOrganizer: true })]);
+    expect(rowOf('Aisha Khan')).toHaveTextContent('Co-organizer');
+    await userEvent.click(within(rowOf('Aisha Khan')).getByRole('button', { name: 'Options for Aisha Khan' }));
+    expect(await screen.findByRole('menuitem', { name: 'Remove as co-organizer' })).toBeInTheDocument();
+  });
+
+  it('a guest is never offered it; someone who can’t change the people sees only the mark', async () => {
+    renderPanel([person({ id: 'a3', userId: null, externalName: 'Sami', externalEmail: 'sami@contractor.om' })]);
+    await userEvent.click(within(rowOf('Sami')).getByRole('button', { name: 'Options for Sami' }));
+    expect(screen.queryByRole('menuitem', { name: 'Make co-organizer' })).not.toBeInTheDocument();
+  });
+});

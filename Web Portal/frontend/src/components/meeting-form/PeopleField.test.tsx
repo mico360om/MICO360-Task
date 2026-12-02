@@ -80,3 +80,18 @@ describe('New meeting: People', () => {
     expect(latest).toEqual([{ kind: 'guest', email: 'sami@contractor.om', name: 'Sami' }]);
   });
 });
+
+// 1.26.0 (owner, 2 Dec 2026): a "Co-organizer" switch on each team member in the new-meeting form.
+describe('New meeting: People — co-organizers (1.26.0)', () => {
+  it('switches a team member to co-organizer and back; a guest has no switch', async () => {
+    renderIt([{ kind: 'user', id: 'u2', name: 'Sara Al Balushi' }, { kind: 'guest', email: 'sami@contractor.om', name: 'sami' }]);
+    const sw = await screen.findByRole('button', { name: 'Co-organizer: Sara Al Balushi' });
+    expect(sw).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(sw);
+    expect(latest[0]).toEqual({ kind: 'user', id: 'u2', name: 'Sara Al Balushi', coOrganizer: true });
+    expect(screen.getByRole('button', { name: 'Co-organizer: Sara Al Balushi' })).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(screen.getByRole('button', { name: 'Co-organizer: Sara Al Balushi' }));
+    expect(latest[0]).toEqual({ kind: 'user', id: 'u2', name: 'Sara Al Balushi', coOrganizer: false });
+    expect(screen.queryByRole('button', { name: 'Co-organizer: sami' })).not.toBeInTheDocument();
+  });
+});
