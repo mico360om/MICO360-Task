@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.27.1] - 2026-12-03
+
 ### Bug fixes
 - Audit log: an entry made by someone whose account was later deleted (or by a client account) showed a long internal code in the "Who" column, which also pushed the table wider than its card. It now shows the person's name (or "Removed account" if the name is not known).
 - Recycle Bin on a tablet or a narrow laptop window: the page no longer slides sideways (a hidden column heading made it about 300px wider than the screen); the table scrolls inside its own box. On a phone a long task title is cut short with "…" instead of running off the card.
