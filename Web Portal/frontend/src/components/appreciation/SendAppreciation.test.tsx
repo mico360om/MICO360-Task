@@ -145,6 +145,11 @@ describe('2. Template', () => {
     fireEvent.click(await screen.findByRole('link', { name: 'Manage templates' }));
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('tab=templates'));
   });
+
+  it('"Manage templates" stands alone, so on a touch screen it is a 32px target (the `tap` class), not a 20px line of text', async () => {
+    show();
+    expect((await screen.findByRole('link', { name: 'Manage templates' })).className).toMatch(/(^|\s)tap(\s|$)/);
+  });
 });
 
 describe('3. Message & day and the preview', () => {

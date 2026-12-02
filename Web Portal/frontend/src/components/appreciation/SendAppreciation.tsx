@@ -270,7 +270,7 @@ export function SendTab({ today, onSent }: { today: string; onSent: () => void }
                 <StepNumber n={2} />
                 Template
               </h2>
-              <Link to={{ search: '?tab=templates' }} replace className="text-sm font-semibold text-brand underline-offset-2 hover:underline">
+              <Link to={{ search: '?tab=templates' }} replace className="tap text-sm font-semibold text-brand underline-offset-2 hover:underline">
                 Manage templates
               </Link>
             </div>

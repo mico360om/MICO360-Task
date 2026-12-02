@@ -218,7 +218,7 @@ export function RecycleBinPage() {
     </div>
   );
   const taskButton = (r: BinRow) => (
-    <button type="button" onClick={() => openTask(r.id)} className={`group flex min-w-0 items-center gap-2 text-start ${TOUCH_TALL}`}>
+    <button type="button" onClick={() => openTask(r.id)} className={`group flex min-w-0 max-w-full items-center gap-2 text-start ${TOUCH_TALL}`}>
       <TaskKey value={r.key} />
       <span dir="auto" className="min-w-0 truncate font-medium text-ink group-hover:text-brand group-hover:underline">
         {r.title}
@@ -337,7 +337,7 @@ export function RecycleBinPage() {
             {total === 1 ? '1 deleted task' : `${total} deleted tasks`}
           </p>
           {/* Desktop and tablet: a table. */}
-          <div className="card hidden overflow-x-auto md:block">
+          <div className="card relative hidden overflow-x-auto md:block">
             <table className="w-full text-sm">
               <caption className="sr-only">Deleted tasks</caption>
               <thead>
