@@ -14,7 +14,7 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
-### Fixes
+### Bug fixes
 - Duplicate meeting copies everything: attendees, agenda, every kind of note (discussion points, decisions, action notes, issues, questions, information) with their checklists and comments, action items and the minutes. The copy is a fresh start (a draft; nobody has answered or attended, nothing is done, the minutes are a draft) and the original is not changed. When notes or action items had become tasks, you choose: copy without the task, link to the same tasks, or create new tasks. Checked on 72 existing meetings.
 - A meeting with a very long title can be duplicated ("Copy of …" is shortened to fit).
 - Dashboard: the boxes no longer jump around while the page loads (it remembers your arrangement and the height of My Priorities).
