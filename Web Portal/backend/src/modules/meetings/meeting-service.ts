@@ -1,6 +1,7 @@
 import { meetingHasEnded } from './meeting-end';
 import { ConflictError, NotFoundError, ValidationError } from '../../lib/http-errors';
 import { createMeetingAccess, type MeetingEditFacts } from './meeting-access';
+import type { DuplicateTaskNote, DuplicateTasksMode, MeetingDuplicator } from './meeting-duplicate';
 import type {
   MeetingRecord,
   CreateMeetingData,
@@ -33,12 +34,23 @@ export interface MeetingServiceDeps {
    * calendar file would name them, and everyone's calendar replies would go to them). Absent: never.
    */
   isClientAccount?: (userId: string) => Promise<boolean>;
+  /** 1.25.3: copies everything in a meeting with it (attendees, agenda, notes, action items, minutes). Absent: the core only. */
+  duplicator?: Pick<MeetingDuplicator, 'copy'>;
   now?: () => Date;
+}
+
+/** A meeting title's longest (the database's VARCHAR(191)). */
+const TITLE_MAX = 191;
+
+/** "Copy of …", shortened with "…" when it would no longer fit (1.25.3: a long title made Duplicate fail). */
+function copyTitle(title: string): string {
+  const full = `Copy of ${title}`;
+  return [...full].length <= TITLE_MAX ? full : `${[...full].slice(0, TITLE_MAX - 1).join('').trimEnd()}…`;
 }
 
 const VALID_STATUS: MeetingStatus[] = ['DRAFT', 'SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'];
 
-export function createMeetingService({ meetings, onChanged, access, defaultTimeZone, isActiveUser, isClientAccount, now = () => new Date() }: MeetingServiceDeps) {
+export function createMeetingService({ meetings, onChanged, access, defaultTimeZone, isActiveUser, isClientAccount, duplicator, now = () => new Date() }: MeetingServiceDeps) {
   const permissions = access ?? createMeetingAccess({ meetings });
   const withZone = (m: MeetingRecord): MeetingRecord => (m.timeZone || !defaultTimeZone ? m : { ...m, timeZone: defaultTimeZone });
 
@@ -108,14 +120,15 @@ export function createMeetingService({ meetings, onChanged, access, defaultTimeZ
   }
 
   /**
-   * Duplicate a meeting's core details into a fresh DRAFT (attendees/agenda copied by the caller). N4 (owner,
-   * 13 Nov): the copy is the duplicator's own — its organizer and creator — so its invitations go out in their
-   * name and the original's organizer has no organizer rights over it; the original is unchanged.
+   * Duplicate a meeting into a fresh DRAFT. N4 (owner, 13 Nov): the copy is the duplicator's own — its organizer
+   * and creator — so its invitations go out in their name and the original's organizer has no organizer rights
+   * over it; the original is unchanged. 1.25.3: with the duplicator, everything in it comes along too (see
+   * meeting-duplicate.ts); `taskNotes` are the copied notes to make new tasks from ('new').
    */
-  async function duplicateMeeting(id: string, actorId: string): Promise<MeetingRecord> {
+  async function duplicateMeeting(id: string, actorId: string, tasks: DuplicateTasksMode = 'none'): Promise<MeetingRecord & { taskNotes?: DuplicateTaskNote[] }> {
     const src = await load(id);
-    const copy = await meetings.create({
-      title: `Copy of ${src.title}`,
+    const data: CreateMeetingData = {
+      title: copyTitle(src.title),
       description: src.description,
       category: src.category,
       status: 'DRAFT',
@@ -130,7 +143,14 @@ export function createMeetingService({ meetings, onChanged, access, defaultTimeZ
       timeZone: src.timeZone || defaultTimeZone || null,
       // A duplicate is a one-off draft — it does not inherit the recurrence.
       createdById: actorId,
-    });
+    };
+    if (duplicator) {
+      const made = await duplicator.copy(src.id, data, actorId, tasks);
+      const copy = await load(made.meetingId);
+      await onChanged?.(copy, 'created');
+      return { ...withZone(copy), ...(made.taskNotes.length ? { taskNotes: made.taskNotes } : {}) };
+    }
+    const copy = await meetings.create(data);
     await onChanged?.(copy, 'created');
     return withZone(copy);
   }

@@ -27,6 +27,7 @@ import type { MeetingCompanyRule } from './meeting-company';
 import { inviteTargetOf, type MeetingInvitees } from './meeting-invitees';
 import type { Viewer } from '../companies/company-access';
 import type { NamedSeriesService } from './named-series-service';
+import type { NoteTaskService } from './note-task-service';
 
 /** companies: a standalone meeting's company (the project's company otherwise). */
 const companyField = z.string().min(1).max(64).nullable().optional();
@@ -194,7 +195,14 @@ export interface MeetingRouteDeps {
   namedSeries?: Pick<NamedSeriesService, 'checkJoin' | 'names'>;
   /** 1.23: automatic Teams links (absent: the tick is accepted and does nothing). */
   teams?: MeetingTeamsLinks;
+  /**
+   * 1.25.3 Duplicate: how many tasks the meeting's notes and items are linked to (the website asks what to do with
+   * them only when there are some), and "Create task" for the copy's notes ('new').
+   */
+  duplicate?: { linkedTaskCount(meetingId: string): Promise<number>; noteTasks?: Pick<NoteTaskService, 'createTaskFromNote'> };
 }
+
+const duplicateSchema = z.object({ tasks: z.enum(['none', 'link', 'new']).optional() }).nullable().optional();
 
 /** Companies: what a meeting's working hours are asked for — its project, company or the meeting itself, and who asks. */
 export interface FreeTimesHoursTarget {
@@ -629,11 +637,41 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
     return { data: { ...(await withSeries(data!)), ...(teams?.notice ? { teamsNotice: teams.notice } : {}) } };
   });
 
+  // 1.25.3: what Duplicate would ask — how many board tasks the meeting's notes and action items are linked to.
+  app.get('/meetings/:id/duplicate', { preHandler: guard.authenticate }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    if (!(await canView(req, id))) return reply.status(403).send(forbidden);
+    await meetingService.getMeeting(id);
+    return { data: { linkedTasks: deps.duplicate ? await deps.duplicate.linkedTaskCount(id) : 0 } };
+  });
+
   app.post('/meetings/:id/duplicate', { preHandler: guard.authenticate }, async (req, reply) => {
     const { id } = req.params as { id: string };
     if (!(await canView(req, id))) return reply.status(403).send(forbidden);
-    const copy = await meetingService.duplicateMeeting(id, req.user!.id);
-    return reply.status(201).send({ data: { ...copy, canEdit: true } });
+    const tasks = duplicateSchema.parse(req.body)?.tasks ?? 'none';
+    const { taskNotes, ...copy } = await meetingService.duplicateMeeting(id, req.user!.id, tasks);
+    // 'new': each copied note that had a task gets a new one, as "Create task" makes it (with its action item).
+    // The copy is already saved: a task that can't be made is counted, never undoes the copy.
+    let tasksMade = 0;
+    let tasksNotMade = 0;
+    const noteTasks = deps.duplicate?.noteTasks;
+    for (const t of taskNotes ?? []) {
+      try {
+        if (!noteTasks) throw new Error('unavailable');
+        await noteTasks.createTaskFromNote(copy.id, t.noteId, req.user!.id, t.overrides, {
+          canUseProject: async (projectId) => {
+            if (!deps.accessibleProjectIds) return true;
+            const allowed = await deps.accessibleProjectIds(req.user!.id, req.user!.roles ?? []);
+            return !allowed || allowed.includes(projectId);
+          },
+        });
+        tasksMade += 1;
+      } catch (err) {
+        tasksNotMade += 1;
+        deps.logger?.warn?.('duplicate: a new task could not be made', { err: err instanceof Error ? err.message : String(err), meetingId: copy.id, noteId: t.noteId });
+      }
+    }
+    return reply.status(201).send({ data: { ...copy, canEdit: true, ...(tasks === 'new' ? { tasksMade, tasksNotMade } : {}) } });
   });
 
   app.post('/meetings/:id/cancel', { preHandler: guard.authenticate }, async (req, reply) => {

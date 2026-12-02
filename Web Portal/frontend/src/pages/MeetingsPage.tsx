@@ -90,7 +90,10 @@ export function MeetingsPage() {
   const projectsQ = useQuery({ queryKey: ['projects'], queryFn: () => projectsApi(apiClient).list() });
   const dirQ = useQuery({ queryKey: ['directory'], queryFn: () => usersApi(apiClient).directory() });
   const duplicate = useDuplicateMeeting(
-    (copy) => navigate(`/meetings/${copy.id}`),
+    (copy, note) => {
+      if (note) setNotice({ text: note, error: true });
+      navigate(`/meetings/${copy.id}`);
+    },
     (text) => setNotice({ text, error: true }),
   );
 
@@ -316,6 +319,7 @@ export function MeetingsPage() {
       {editing ? <MeetingFormModal meeting={editing} onClose={() => setEditing(null)} /> : null}
       {cancelling ? <CancelMeetingDialog meeting={cancelling} onClose={() => setCancelling(null)} onDone={(scope) => setNotice({ text: scope === 'series' ? 'The upcoming repeats of this meeting are cancelled.' : 'Meeting cancelled.' })} /> : null}
       {deleting ? <DeleteMeetingDialog meeting={deleting} onClose={() => setDeleting(null)} onDone={(scope) => setNotice({ text: scope === 'series' ? 'The upcoming repeats of this meeting are deleted.' : 'Meeting deleted.' })} /> : null}
+      {duplicate.dialog}
     </div>
   );
 }

@@ -80,6 +80,17 @@ describe('MeetingService', () => {
     expect((await svc.getMeeting(src.id)).organizerId).toBe('u1');
   });
 
+  it('1.25.3: a long title still duplicates — "Copy of …" is shortened to fit the 191-character title', async () => {
+    const svc = createMeetingService({ meetings: inMemory() });
+    const long = `Reliability review — ${'x'.repeat(170)}`;
+    expect(long.length).toBeLessThanOrEqual(191);
+    const copy = await svc.duplicateMeeting((await svc.createMeeting({ ...base, title: long })).id, 'u1');
+    expect(copy.title.length).toBeLessThanOrEqual(191);
+    expect(copy.title.startsWith('Copy of Reliability review — xxx')).toBe(true);
+    expect(copy.title.endsWith('…')).toBe(true);
+    expect((await svc.duplicateMeeting((await svc.createMeeting({ ...base, title: 'Short' })).id, 'u1')).title).toBe('Copy of Short');
+  });
+
   it('1.23: a duplicate keeps a hand-pasted link but not a Teams-made one (that one belongs to its meeting)', async () => {
     const repo = inMemory();
     const svc = createMeetingService({ meetings: repo });

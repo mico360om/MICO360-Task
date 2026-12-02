@@ -246,6 +246,7 @@ import { createSavedSearches } from './modules/search/saved-searches';
 import { createBookmarks } from './modules/bookmarks/bookmarks';
 import { createPrismaMeetingRepository } from './modules/meetings/prisma-meeting-repository';
 import { createMeetingService } from './modules/meetings/meeting-service';
+import { createMeetingDuplicator } from './modules/meetings/meeting-duplicate';
 import { createMeetingSeriesService } from './modules/meetings/meeting-series-service';
 import { createPrismaMeetingListCounts, createPrismaProjectMeetingsSource } from './modules/meetings/prisma-project-meetings';
 import { createMeetingAccess } from './modules/meetings/meeting-access';
@@ -977,8 +978,11 @@ async function main(): Promise<void> {
     broadcastMeetingChange(meeting.id, `meeting:${kind}`);
     return teamsMeetings.onMeetingChanged(meeting, kind);
   };
+  // 1.25.3 (owner, 2 Dec): Duplicate copies everything in a meeting, in one go.
+  const meetingDuplicator = createMeetingDuplicator(prisma);
   const meetingService = createMeetingService({
     meetings: meetingRepository,
+    duplicator: meetingDuplicator,
     access: meetingAccess,
     defaultTimeZone: companyTz,
     isActiveUser,
@@ -2896,6 +2900,7 @@ async function main(): Promise<void> {
     agendaService,
     noteService,
     noteTaskService,
+    meetingLinkedTaskCount: (meetingId: string) => meetingDuplicator.linkedTaskCount(meetingId),
     meetingNotifyService,
     actionItemService,
     resolveMeetingProjectId,

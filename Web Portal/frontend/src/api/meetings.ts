@@ -13,6 +13,9 @@ export type MeetingNoteType = 'DISCUSSION' | 'DECISION' | 'ACTION' | 'ISSUE' | '
 export type InvitationResponse = 'PENDING' | 'ACCEPTED' | 'TENTATIVE' | 'DECLINED';
 
 /** One meeting of a repeating series, or all its upcoming meetings. */
+/** 1.25.3 Duplicate: what happens to the original's tasks. */
+export type DuplicateTasks = 'none' | 'link' | 'new';
+
 export type SeriesScope = 'one' | 'series';
 
 /** A meeting's series: its first meeting, the rule and the zone the rule runs in. */
@@ -572,7 +575,14 @@ export function meetingsApi(client: ApiClient) {
       client.put<{ data: Meeting }>(`/meetings/${id}${scope === 'series' ? '?scope=series' : ''}`, patch).then((r) => r.data),
     cancel: (id: string, scope: SeriesScope = 'one') =>
       client.post<{ data: Meeting }>(`/meetings/${id}/cancel${scope === 'series' ? '?scope=series' : ''}`).then((r) => r.data),
-    duplicate: (id: string) => client.post<{ data: Meeting }>(`/meetings/${id}/duplicate`).then((r) => r.data),
+    /**
+     * 1.25.3: a copy of everything in the meeting, as a new draft. `tasks`: what happens to notes and action items
+     * that became tasks — copied without them (default), linked to the same tasks, or given new ones.
+     */
+    duplicate: (id: string, tasks: DuplicateTasks = 'none') =>
+      client.post<{ data: Meeting & { tasksMade?: number; tasksNotMade?: number } }>(`/meetings/${id}/duplicate`, { tasks }).then((r) => r.data),
+    /** 1.25.3: how many tasks the meeting's notes and action items are linked to (Duplicate asks only when some). */
+    duplicateInfo: (id: string) => client.get<{ data: { linkedTasks: number } }>(`/meetings/${id}/duplicate`).then((r) => r.data),
     remove: (id: string, scope: SeriesScope = 'one') => client.del<void>(`/meetings/${id}${scope === 'series' ? '?scope=series' : ''}`),
     /** A project's meetings, decisions and action items (its dashboard). */
     projectOverview: (projectId: string) =>

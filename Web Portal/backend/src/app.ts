@@ -366,6 +366,8 @@ export interface AppDeps extends AuthRouteDeps {
   /** 1.25.0 Bookmarks: a person's own bookmarks on tasks and comments (/bookmarks…). */
   bookmarks?: import('./modules/bookmarks/bookmarks').Bookmarks;
   meetingService?: MeetingService;
+  /** 1.25.3 Duplicate: how many tasks a meeting is linked to (asks what to do with them). */
+  meetingLinkedTaskCount?: (meetingId: string) => Promise<number>;
   /** Repeating meetings: creates a series' meetings and changes all its upcoming ones. */
   meetingSeriesService?: MeetingSeriesService;
   /** 1.23 Meeting series (named series of related meetings): their routes, the list's chips, the minutes' carry-over. */
@@ -1206,6 +1208,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           viewOf: meetingViewOf, pickOf, meetingCompany: deps.meetingCompany, invitees: deps.meetingInvitees, knownIds, myProjectsOnly,
           namedSeries: deps.namedSeriesService, // 1.23: "New meeting in this series", the list's series names
           teams: deps.meetingTeams, // 1.23: automatic Teams links
+          // 1.25.3: Duplicate copies everything; tasks of the original are left, linked, or made again.
+          ...(deps.meetingLinkedTaskCount ? { duplicate: { linkedTaskCount: deps.meetingLinkedTaskCount, noteTasks: deps.noteTaskService } } : {}),
         });
       }
       if (deps.namedSeriesService) {

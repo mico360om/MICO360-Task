@@ -135,7 +135,10 @@ export function MeetingDetailPage() {
     onError: (err) => setNotice({ text: meetingFailure(err, 'Couldn’t change the meeting’s status.'), error: true }),
   });
   const duplicate = useDuplicateMeeting(
-    (copy) => navigate(`/meetings/${copy.id}`),
+    (copy, note) => {
+      navigate(`/meetings/${copy.id}`);
+      if (note) setNotice({ text: note, error: true });
+    },
     (text) => setNotice({ text, error: true }),
   );
   // One minutes PDF: the Final MOM first once it is approved (the file is then named as final).
@@ -383,6 +386,7 @@ export function MeetingDetailPage() {
       ) : null}
       {dialog === 'cancel' ? <CancelMeetingDialog meeting={meeting} onClose={() => setDialog(null)} onDone={(scope) => setNotice({ text: scope === 'series' ? 'The upcoming repeats of this meeting are cancelled.' : 'Meeting cancelled.' })} /> : null}
       {dialog === 'delete' ? <DeleteMeetingDialog meeting={meeting} onClose={() => setDialog(null)} onDone={() => navigate('/meetings')} /> : null}
+      {duplicate.dialog}
       {dialog === 'add-series' ? <AddToSeriesDialog meeting={meeting} onClose={() => setDialog(null)} onDone={(name) => setNotice({ text: `Added to the series “${name}”.` })} /> : null}
       {dialog === 'remove-series' && seriesContext ? (
         <RemoveFromSeriesDialog
