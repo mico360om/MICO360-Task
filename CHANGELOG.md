@@ -14,6 +14,14 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- Meetings can have several organizers: switch someone to "Co-organizer" in the people list (in the New meeting form, or on the meeting page). Co-organizers can do everything the organizer can, except hand over the main organizer's place. Outside guests and clients can't be co-organizers. The meeting header names all the organizers.
+- Everyone invited to a meeting (who hasn't declined) can now update it: the title, time, place and description, the agenda, the action items, the Final MOM draft, and anyone's notes. Inviting people, changing the people, emailing the minutes, marking the Final MOM final, cancelling and deleting stay with the organizers, the project manager and administrators.
+- Meeting History: every change to a meeting is kept: who changed what (old → new) and when. Open it with "Show history" at the bottom of the meeting page. Administrators also see these entries in the Audit log.
+
+### Improvements
+- Search finds a meeting's draft minutes for everyone who may now write them (co-organizers and the people invited).
+
 ## [1.25.3] - 2026-12-02
 
 ### Bug fixes

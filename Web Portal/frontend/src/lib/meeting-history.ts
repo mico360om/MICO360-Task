@@ -117,6 +117,8 @@ export function describeHistoryEntry(e: MeetingHistoryEntry, ctx: HistoryContext
       return words(n.final ? 'emailed the final minutes' : 'emailed the minutes');
     case 'minutes.saved':
       return words('worked on the Final MOM');
+    case 'minutes.cleared':
+      return words('cleared the Final MOM');
     case 'minutes.approved':
       return words('marked the Final MOM final');
     case 'minutes.reopened':

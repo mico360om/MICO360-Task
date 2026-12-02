@@ -986,6 +986,8 @@ async function main(): Promise<void> {
   };
   // 1.25.3 (owner, 2 Dec): Duplicate copies everything in a meeting, in one go.
   const meetingDuplicator = createMeetingDuplicator(prisma);
+  // 1.26: each meeting's History (who changed what), kept in the audit log.
+  const meetingHistory = createMeetingHistory({ audit: createPrismaAuditRepository(prisma), logger });
   const meetingService = createMeetingService({
     meetings: meetingRepository,
     duplicator: meetingDuplicator,
@@ -1660,6 +1662,7 @@ async function main(): Promise<void> {
     timeZone: companyTz,
     port: createMicoAiActionsPort({
       prisma,
+      meetingHistory, // 1.26: Final MOM changes made through MICO AI appear in the meeting's History
       timeZone: companyTz,
       taskService,
       assigneeService,
@@ -2909,7 +2912,7 @@ async function main(): Promise<void> {
     noteTaskService,
     meetingLinkedTaskCount: (meetingId: string) => meetingDuplicator.linkedTaskCount(meetingId),
     // 1.26: each meeting's History (who changed what), kept in the audit log.
-    meetingHistory: createMeetingHistory({ audit: createPrismaAuditRepository(prisma), logger }),
+    meetingHistory,
     meetingNotifyService,
     actionItemService,
     resolveMeetingProjectId,

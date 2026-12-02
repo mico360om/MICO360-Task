@@ -571,7 +571,9 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
         // Cancelling (or bringing back) is the organizers'; moving it on (scheduled, started, done) isn't.
         (patch.status !== undefined && patch.status !== before.status && (patch.status === 'CANCELLED' || before.status === 'CANCELLED')) ||
         (patch.recurrenceRule !== undefined && JSON.stringify(patch.recurrenceRule) !== JSON.stringify(before.recurrenceRule ?? null)) ||
-        (teamsLink !== undefined && teamsLink !== hasTeams);
+        (teamsLink !== undefined && teamsLink !== hasTeams) ||
+        // Review: replacing or clearing a Teams meeting's link takes the Teams meeting away (the whole family's).
+        (hasTeams && patch.onlineLink !== undefined && (patch.onlineLink ?? null) !== (before.onlineLink ?? null));
       if (changes) return reply.status(403).send(cannotManageFields);
       delete patch.organizerId;
       delete patch.projectId;
@@ -788,7 +790,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
 
   // 1.26: the meeting's History — who changed what, and when (newest first, in pages). Anyone who
   // sees the meeting in full; people's and projects' names come with it.
-  const historyQuery = z.object({ before: z.coerce.date().optional(), limit: z.coerce.number().int().min(1).max(100).optional() });
+  const historyQuery = z.object({ before: z.string().max(120).optional(), limit: z.coerce.number().int().min(1).max(100).optional() });
   app.get('/meetings/:id/history', { preHandler: guard.authenticate }, async (req, reply) => {
     const { id } = req.params as { id: string };
     const view = deps.viewOf ? await deps.viewOf(req.user!.id, req.user!.roles ?? [], id) : (await canView(req, id)) ? 'full' : null;
@@ -807,7 +809,9 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
     }
     const names = userIds.size && deps.userNames ? Object.fromEntries(await deps.userNames([...userIds])) : {};
     const projects: Record<string, string> = {};
-    if (deps.projectName) for (const pid of projectIds) projects[pid] = (await deps.projectName(pid).catch(() => null)) ?? '';
+    // Review: only the projects this person may see are named (a meeting moved from another project says "another project").
+    const visible = deps.accessibleProjectIds && projectIds.size ? await deps.accessibleProjectIds(req.user!.id, req.user!.roles ?? []) : null;
+    if (deps.projectName) for (const pid of projectIds) if (!visible || visible.includes(pid)) projects[pid] = (await deps.projectName(pid).catch(() => null)) ?? '';
     return { data: { ...page, names, projects } };
   });
 }

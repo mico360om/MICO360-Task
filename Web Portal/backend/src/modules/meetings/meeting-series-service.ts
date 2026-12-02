@@ -167,6 +167,7 @@ export function createMeetingSeriesService(deps: MeetingSeriesDeps) {
         externalEmail: a.externalEmail,
         role: a.role,
         department: a.department,
+        isOrganizer: a.isOrganizer, // 1.26: a co-organizer of the series is one of each repeat
       });
       if (a.invitedAt) await attendees.markInvited?.([copy.id], a.invitedAt);
     }

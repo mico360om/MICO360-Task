@@ -686,6 +686,7 @@ export async function registerMinutesRoutes(app: FastifyInstance, deps: MinutesR
         if (!(await canView(req, id))) return reply.status(404).send(notFound);
         if (!(await canEdit(req, id))) return reply.status(403).send(forbidden);
         const saved = await ai.use(id, jobId);
+        await keep(req, id, 'minutes.saved', {}, { coalesceMs: 10 * 60_000 });
         return { data: await view(saved, true, req, id) };
       });
       app.post('/meetings/:id/final-minutes/ai-draft/:jobId/discard', { preHandler: guard.authenticate }, async (req: FastifyRequest, reply: FastifyReply) => {

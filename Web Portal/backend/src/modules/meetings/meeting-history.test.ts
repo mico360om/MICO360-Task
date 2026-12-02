@@ -34,9 +34,23 @@ describe('meeting history', () => {
     const first = await history.list('m1', { limit: 3 });
     expect(first.entries.map((e) => (e.newValue as { title: string }).title)).toEqual(['T4', 'T3', 'T2']);
     expect(first.next).not.toBeNull();
-    const second = await history.list('m1', { limit: 3, before: new Date(first.next!) });
+    const second = await history.list('m1', { limit: 3, before: first.next! });
     expect(second.entries.map((e) => (e.newValue as { title: string }).title)).toEqual(['T1', 'T0']);
     expect(second.next).toBeNull();
+  });
+
+  it('review: entries made in the same millisecond are never skipped between pages', async () => {
+    const { history } = setup(); // the clock doesn't move: all five share one time
+    for (let i = 0; i < 5; i++) await history.record({ meetingId: 'm1', actorId: 'u1', action: 'agenda.added', newValue: { title: `T${i}` } });
+    const seen: string[] = [];
+    let before: string | undefined;
+    for (let n = 0; n < 5; n++) {
+      const page = await history.list('m1', { limit: 2, before });
+      seen.push(...page.entries.map((e) => (e.newValue as { title: string }).title));
+      if (!page.next) break;
+      before = page.next;
+    }
+    expect(seen.sort()).toEqual(['T0', 'T1', 'T2', 'T3', 'T4']);
   });
 
   it('coalesces repeated saves: one Final MOM entry per person per 10 minutes', async () => {

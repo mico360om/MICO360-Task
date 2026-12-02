@@ -57,6 +57,7 @@ describe('describeHistoryEntry', () => {
     [entry('minutes.sent', null, { final: false }), 'emailed the minutes'],
     [entry('minutes.saved'), 'worked on the Final MOM'],
     [entry('minutes.approved'), 'marked the Final MOM final'],
+    [entry('minutes.cleared'), 'cleared the Final MOM'],
     [entry('minutes.reopened'), 'reopened the Final MOM'],
     [entry('meeting.created'), 'created the meeting'],
     [entry('something.new'), 'made a change'],

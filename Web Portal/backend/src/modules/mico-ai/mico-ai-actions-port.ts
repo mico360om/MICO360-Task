@@ -1,3 +1,4 @@
+import type { MeetingHistory } from '../meetings/meeting-history';
 import { createHash } from 'node:crypto';
 import type { MeetingCompanyRule } from '../meetings/meeting-company';
 import { inviteTargetOf, type MeetingInvitees } from '../meetings/meeting-invitees';
@@ -34,6 +35,8 @@ import { createPrismaBinStore } from '../recycle-bin/prisma-bin-store';
  * otherwise for admins and project managers).
  */
 export interface MicoAiActionsPortDeps {
+  /** 1.26: the meeting's History (a Final MOM saved or cleared through MICO AI). */
+  meetingHistory?: Pick<MeetingHistory, 'record'>;
   prisma: PrismaClient;
   timeZone: string;
   taskService: Pick<TaskService, 'createTask' | 'updateTask' | 'getTask'>;
@@ -378,12 +381,14 @@ export function createMicoAiActionsPort(deps: MicoAiActionsPortDeps): MicoAiWrit
       await mayWriteMeeting(viewer, meetingId);
       const saved = await finalMinutes.save(meetingId, minutes);
       changedMinutes(meetingId);
+      await deps.meetingHistory?.record({ meetingId, actorId: viewer.userId, action: 'minutes.saved' }, { coalesceMs: 10 * 60_000 });
       return saved;
     },
     async clearMinutes(viewer, meetingId) {
       await mayWriteMeeting(viewer, meetingId);
       await finalMinutes.remove(meetingId);
       changedMinutes(meetingId);
+      await deps.meetingHistory?.record({ meetingId, actorId: viewer.userId, action: 'minutes.cleared' });
     },
 
     async audit(entry) {

@@ -30,14 +30,14 @@ export interface MeetingHistoryEntry {
 
 export interface MeetingHistoryPage {
   entries: MeetingHistoryEntry[];
-  /** Pass as `before` for the next (older) page; null at the end. */
+  /** Pass as `before` for the next (older) page ("<time>|<id>": entries of the same moment are never skipped); null at the end. */
   next: string | null;
 }
 
 export interface MeetingHistory {
   /** Best-effort: a change is never refused or slowed by a log that can't be written. */
   record(entry: MeetingHistoryEntryInput, opts?: { coalesceMs?: number }): Promise<void>;
-  list(meetingId: string, opts?: { limit?: number; before?: Date }): Promise<MeetingHistoryPage>;
+  list(meetingId: string, opts?: { limit?: number; before?: string }): Promise<MeetingHistoryPage>;
 }
 
 export interface MeetingHistoryDeps {
@@ -70,11 +70,18 @@ export function createMeetingHistory({ audit, now = () => new Date(), logger }: 
 
     async list(meetingId, opts = {}) {
       const limit = Math.min(Math.max(opts.limit ?? 30, 1), 100);
-      const rows = await audit.list({ module: MEETING_HISTORY_MODULE, entityId: meetingId, before: opts.before, limit: limit + 1 });
-      const page = rows.slice(0, limit);
+      // The cursor is the last entry shown: its time and id (newest first, then id, as the log orders them).
+      const [at, lastId] = (opts.before ?? '').split('|');
+      const t = at ? new Date(at) : null;
+      const cursor = t && !Number.isNaN(t.getTime()) ? { t: t.getTime(), id: lastId ?? '' } : null;
+      const SAME_MOMENT = 50; // entries of the cursor's own moment read again, then skipped
+      const rows = await audit.list({ module: MEETING_HISTORY_MODULE, entityId: meetingId, before: cursor ? new Date(cursor.t + 1) : undefined, limit: limit + 1 + (cursor ? SAME_MOMENT : 0) });
+      const after = cursor ? rows.filter((r) => r.createdAt.getTime() < cursor.t || (r.createdAt.getTime() === cursor.t && r.id < cursor.id)) : rows;
+      const page = after.slice(0, limit);
+      const last = page[page.length - 1];
       return {
         entries: page.map((r) => ({ id: r.id, at: r.createdAt.toISOString(), actorId: r.userId, action: r.action, oldValue: r.oldValue, newValue: r.newValue })),
-        next: rows.length > limit ? page[page.length - 1]!.createdAt.toISOString() : null,
+        next: after.length > limit && last ? `${last.createdAt.toISOString()}|${last.id}` : null,
       };
     },
   };

@@ -91,6 +91,17 @@ describe('Meeting co-editing routes (1.26.0)', () => {
     expect(res.statusCode).toBe(403);
   });
 
+  it('review: an invited employee can’t replace or clear a Teams meeting’s link (the organizers’)', async () => {
+    const { app, id, meetings } = await makeApp();
+    meetings.rows.set(id, { ...meetings.rows.get(id)!, onlineLink: 'https://teams.example/join/1', onlineMeetingProvider: 'TEAMS' });
+    for (const onlineLink of ['https://zoom.example/x', null]) {
+      const res = await app.inject({ method: 'PUT', url: `/api/v1/meetings/${id}`, headers: await as('inv'), payload: { onlineLink } });
+      expect(res.statusCode).toBe(403);
+    }
+    const same = await app.inject({ method: 'PUT', url: `/api/v1/meetings/${id}`, headers: await as('inv'), payload: { onlineLink: 'https://teams.example/join/1', title: 'Same link' } });
+    expect(same.statusCode).toBe(200);
+  });
+
   it('a co-organizer runs the meeting: cancel works, and both flags are on', async () => {
     const { app, id } = await makeApp();
     const got = await app.inject({ method: 'GET', url: `/api/v1/meetings/${id}`, headers: await as('co') });

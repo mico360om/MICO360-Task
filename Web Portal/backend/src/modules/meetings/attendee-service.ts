@@ -149,6 +149,15 @@ export function createAttendeeService(deps: AttendeeServiceDeps): AttendeeServic
         ...(patch.role !== undefined ? { role: patch.role } : {}),
         ...(patch.department !== undefined ? { department: trim(patch.department) } : {}),
       });
+      // 1.26 (review): a co-organizer of a series is one of its later meetings too (where they are on it).
+      if (patch.isOrganizer !== undefined && current.userId) {
+        for (const later of (await deps.laterMeetings?.(meetingId)) ?? []) {
+          const match = (await attendees.listByMeeting(later)).find((a) => a.userId === current.userId);
+          if (!match || !!match.isOrganizer === patch.isOrganizer) continue;
+          await attendees.update(match.id, { isOrganizer: patch.isOrganizer });
+          deps.onChanged?.(later);
+        }
+      }
       deps.onChanged?.(meetingId);
       return rec;
     },

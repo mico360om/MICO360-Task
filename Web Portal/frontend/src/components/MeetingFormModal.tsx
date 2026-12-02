@@ -528,7 +528,8 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
                     dir="ltr"
                     // 1.23: with "Create a Teams link" ticked, Teams fills this in (the meeting's own link once made).
                     value={teamsOn ? (hadTeams ? (meeting?.onlineLink ?? '') : '') : onlineLink}
-                    disabled={teamsOn}
+                    // 1.26: a Teams meeting's link is its organizers' to change.
+                    disabled={teamsOn || (limited && hadTeams)}
                     aria-invalid={linkError ? true : undefined}
                     aria-describedby={linkError ? 'mf-link-error' : undefined}
                     onChange={(e) => { setOnlineLink(e.target.value); if (linkError) setLinkError(null); }}

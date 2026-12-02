@@ -50,4 +50,13 @@ describe('attendees of a series meeting', () => {
     await t.svc.removeAttendee('m9', a.id);
     expect(t.onRemoved).toHaveBeenCalledWith('m9', expect.objectContaining({ id: a.id }), []);
   });
+
+  it('1.26 review: the co-organizer switch reaches the later meetings they are on', async () => {
+    const t = setup();
+    const a = await t.svc.addAttendee('m1', { userId: 'u2' });
+    await t.svc.updateAttendee('m1', a.id, { isOrganizer: true });
+    for (const m of ['m1', 'm2', 'm3']) expect((await t.attendees.listByMeeting(m))[0]!.isOrganizer, m).toBe(true);
+    await t.svc.updateAttendee('m1', a.id, { isOrganizer: false });
+    expect((await t.attendees.listByMeeting('m3'))[0]!.isOrganizer).toBe(false);
+  });
 });

@@ -18,6 +18,7 @@ import { MinutesEmailDialog, type MinutesPrefill } from '../components/meeting/M
 import { MinutesSentLog } from '../components/meeting/MinutesSentLog';
 import { FinalMinutesSection } from '../components/meeting/FinalMinutesSection';
 import { MeetingHistorySection } from '../components/meeting/MeetingHistorySection';
+import { useAuthStore } from '../stores/auth-store';
 import { InviteeView } from '../components/meeting/InviteeView';
 import { TeamsLinkNotice } from '../components/meeting/TeamsLinkNotice';
 import { CancelMeetingDialog, DeleteMeetingDialog, exportMinutes, meetingFailure, useDuplicateMeeting } from '../components/meeting/meeting-actions';
@@ -54,6 +55,7 @@ export function MeetingDetailPage() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const me = useAuthStore((s) => s.user);
   const timeZone = useCompanyTimeZone();
   const [dialog, setDialog] = useState<Dialog>(null);
   // Send again (from the minutes' "Sent" log): the email opens with that send's To and Cc.
@@ -230,7 +232,11 @@ export function MeetingDetailPage() {
   // 1.23: put it in a series, or take it out (its organizer, the project's managers, an administrator).
   // A repeating meeting is always in a series — its own automatic one until it is put in another (with all its meetings).
   const repeatsInOwnSeries = !!seriesContext?.series.auto && !!seriesContext.meetings.find((m) => m.id === meeting.id)?.repeats;
-  if (canManage && (meeting.seriesId === null || repeatsInOwnSeries)) menu.push({ label: 'Add to a series…', onSelect: () => setDialog('add-series') });
+  // 1.26 (review): putting it in a series is the organizer's, the project manager's or an admin's — not a co-organizer's.
+  const onlyCoOrganizer =
+    !!me && me.id !== meeting.organizerId && !(me.roles ?? []).includes('ADMIN') &&
+    (Array.isArray(attendeesQ.data) ? attendeesQ.data : []).some((a) => a.userId === me.id && a.isOrganizer);
+  if (canManage && !onlyCoOrganizer && (meeting.seriesId === null || repeatsInOwnSeries)) menu.push({ label: 'Add to a series…', onSelect: () => setDialog('add-series') });
   if (seriesContext?.canRemove) menu.push({ label: 'Remove from series…', onSelect: () => setDialog('remove-series') });
   if (canManage && !ended) menu.push({ label: 'Cancel meeting…', danger: true, onSelect: () => setDialog('cancel') });
   if (canManage) menu.push({ label: 'Delete meeting…', danger: true, shortcut: 'delete', onSelect: () => setDialog('delete') });

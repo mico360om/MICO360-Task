@@ -22,7 +22,7 @@ function setup(rule: RecurrenceRule = WEEKLY, extra: Partial<CreateMeetingData> 
       title: 'Weekly sync', organizerId: 'u1', createdById: 'u1', status: 'SCHEDULED', startAt: TUE, endAt: new Date(TUE.getTime() + HOUR),
       timeZone: TZ, location: 'Room 2', recurrenceRule: rule, projectId: 'p1', ...extra,
     });
-    await attendees.add({ meetingId: root.id, userId: 'u2' });
+    await attendees.add({ meetingId: root.id, userId: 'u2', isOrganizer: true }); // 1.26: a co-organizer
     await attendees.add({ meetingId: root.id, externalName: 'Sara', externalEmail: 'sara@example.com' });
     await series.start(root);
     return root;
@@ -46,6 +46,7 @@ describe('meeting series: creating the meetings', () => {
     expect(second.endAt!.getTime() - second.startAt.getTime()).toBe(HOUR);
     const roster = await t.attendees.listByMeeting(second.id);
     expect(roster.map((a) => a.userId ?? a.externalEmail)).toEqual(['u2', 'sara@example.com']);
+    expect(roster.map((a) => !!a.isOrganizer)).toEqual([true, false]); // 1.26 review: co-organizers carry over
     expect(t.meetings.rows.get(root.id)!.recurrenceStart?.toISOString()).toBe(TUE.toISOString());
     expect(t.onChanged).toHaveBeenCalledWith(expect.objectContaining({ id: second.id }), 'created');
   });
