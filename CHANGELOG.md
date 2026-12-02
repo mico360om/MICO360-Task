@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.26.0] - 2026-12-02
+
 ### New features
 - Meetings can have several organizers: switch someone to "Co-organizer" in the people list (in the New meeting form, or on the meeting page). Co-organizers can do everything the organizer can, except hand over the main organizer's place. Outside guests and clients can't be co-organizers. The meeting header names all the organizers.
 - Everyone invited to a meeting (who hasn't declined) can now update it: the title, time, place and description, the agenda, the action items, the Final MOM draft, and anyone's notes. Inviting people, changing the people, emailing the minutes, marking the Final MOM final, cancelling and deleting stay with the organizers, the project manager and administrators.
