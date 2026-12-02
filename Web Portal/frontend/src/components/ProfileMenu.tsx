@@ -10,6 +10,7 @@ import { SignOutWarning } from './SignOutWarning';
 import { ShortcutHint, useShortcutSettings } from './shortcuts/ShortcutProvider';
 import { MANAGER_VIEW_WORDS, useEffectiveAdmin, useManagerView, useSetManagerView } from '../lib/manager-view';
 import { ACCOUNT_MENU_PAGES } from './Sidebar';
+import { FaceStar, useSpecialDayStore } from './appreciation/special-day-store';
 import { useTourStore } from './training/tour-store';
 
 /** The account menu's small icons (16 px, the menu's own stroke). */
@@ -77,7 +78,15 @@ export function ProfileMenu({ canLead }: ProfileMenuProps = {}) {
     };
   }, [open]);
 
-  const avatar = (size: string) =>
+  // 1.27.0: on the day they were appreciated, the gold star on their own face here too.
+  const starred = useSpecialDayStore((s) => s.day !== null);
+  const avatar = (size: string) => (
+    <span className="relative inline-flex flex-none">
+      {face(size)}
+      {starred ? <FaceStar /> : null}
+    </span>
+  );
+  const face = (size: string) =>
     photo.url ? (
       <img src={photo.url} alt="" onError={photo.onError} className={`${size} rounded-full border border-line object-cover`} />
     ) : (

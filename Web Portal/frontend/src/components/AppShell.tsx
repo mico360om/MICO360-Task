@@ -48,6 +48,7 @@ import { useAppearanceSync } from '../lib/appearance';
 import { useTrainingAccess } from './training/training-queries';
 import { StaffTour } from './training/Tour';
 import { ManagerViewBadge } from './ManagerViewBadge';
+import { SpecialDayChip, SpecialDayKeeper, SpecialDayRibbon } from './appreciation/SpecialDay';
 import { useEffectiveAdmin, useManagerViewSync } from '../lib/manager-view';
 
 /** The pages that still open when all of someone's companies are archived. */
@@ -246,6 +247,8 @@ export function AppShell() {
               <CompanyPicker />
             </div>
             <div className="flex flex-none items-center gap-1.5 sm:gap-2">
+              {/* 1.27.0: "Appreciated today" on the person's special day (only they see it). */}
+              <SpecialDayChip />
               <ManagerViewBadge />
               <SyncStatus />
               {/* The header's N is the fallback: a page with its own "New …" takes the key. */}
@@ -259,6 +262,7 @@ export function AppShell() {
               <ProfileMenu canLead={canLead} />
             </div>
           </div>
+          <SpecialDayRibbon />
         </header>
 
         {/* Companies: "You no longer have access to Beta Co…" when the picked company was taken away. */}
@@ -301,6 +305,7 @@ export function AppShell() {
           "Skip to content" stays first); every new notification refreshes the bell. */}
       <MeetingReminderPopup />
       <AppreciationPopup />
+      <SpecialDayKeeper />
       {/* 1.22.3: "Task MICO-143 created · Open" after the task form (or an offline task's sync). */}
       <TaskNoticeToast />
       {/* Training Center: the first-time tour (by itself once for a new account; again from My training). */}

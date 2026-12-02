@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- Appreciation special day: on the day someone is appreciated, until midnight, they see a gold star on their own face across the site, a ribbon in the appreciation's colours along the top bar with "Appreciated today" (to My appreciations), and a burst of confetti the first time they open the site that day (once on each device; none with "reduce motion"). Only the person appreciated sees it.
+
 ## [1.26.1] - 2026-12-02
 
 ### Improvements

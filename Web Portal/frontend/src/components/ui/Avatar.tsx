@@ -3,6 +3,7 @@ import { assetUrl } from '../../api/client';
 import { faceUrlOf } from '../../lib/person-photo';
 import { personInitials } from '../../lib/initials';
 import { DENSE_FACE } from '../../lib/density-tokens';
+import { FaceStar, useStarredFace } from '../appreciation/special-day-store';
 
 export interface AvatarProps {
   name: string;
@@ -13,6 +14,8 @@ export interface AvatarProps {
   dense?: boolean;
   /** The person's name is written right beside the face: hide the face from screen readers (no name said twice). */
   decorative?: boolean;
+  /** 1.27.0: whose face (when known) — the signed-in person's own face wears their special day's star. */
+  userId?: string | null;
 }
 
 const SIZE: Record<NonNullable<AvatarProps['size']>, string> = {
@@ -34,12 +37,25 @@ export function usePersonPhoto(src: string | null | undefined): { url: string | 
   return { url, onError: () => setFailed((was) => (url && !was.includes(url) ? [...was, url] : was)) };
 }
 
-export function Avatar({ name, size = 'md', src, dense = false, decorative = false }: AvatarProps) {
+export function Avatar(props: AvatarProps) {
+  // 1.27.0 (owner, 2 Dec): on the day they were appreciated, the person sees a gold star on their own face (only they do).
+  const starred = useStarredFace(props.name, props.userId);
+  if (!starred) return <Face {...props} />;
+  return (
+    <span className="relative inline-flex flex-none">
+      <Face {...props} label={`${props.name}, appreciated today`} />
+      <FaceStar />
+    </span>
+  );
+}
+
+function Face({ name, size = 'md', src, dense = false, decorative = false, label }: AvatarProps & { label?: string }) {
   const sizing = dense ? `${SIZE[size]} ${DENSE_FACE}` : SIZE[size];
   const photo = usePersonPhoto(src);
   if (photo.url) {
     return (
       <img
+        aria-label={label && !decorative ? label : undefined}
         src={photo.url}
         alt={decorative ? '' : name}
         aria-hidden={decorative || undefined}
@@ -59,7 +75,7 @@ export function Avatar({ name, size = 'md', src, dense = false, decorative = fal
   return (
     <span
       title={name}
-      aria-label={decorative ? undefined : name}
+      aria-label={decorative ? undefined : (label ?? name)}
       aria-hidden={decorative || undefined}
       // The brand tint over a solid card-coloured backing: it looks the same on a card, but avatars
       // stacked over each other no longer show the letters behind through the tint.
