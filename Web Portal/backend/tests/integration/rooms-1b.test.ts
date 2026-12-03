@@ -1,0 +1,321 @@
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import type { Company } from '@prisma/client';
+import { testPrisma } from './test-prisma';
+import { batch4aWorld } from './batch4a-helpers';
+import { createRooms, type RoomNotice, type RoomViewer } from '../../src/modules/rooms/rooms';
+import { createDoor } from '../../src/modules/rooms/room-door';
+import { ForbiddenError } from '../../src/lib/http-errors';
+
+// Requires a running MySQL / MariaDB (TEST_DATABASE_URL) with migrations applied.
+// 1.28 Meeting rooms stage 1b: room rules, approvals, the door (PINs, screens, actions, QR) and the sweep.
+const prisma = testPrisma();
+const w = batch4aWorld(prisma, 'RMB');
+const notices: RoomNotice[] = [];
+const emails: RoomNotice[] = [];
+const history: Array<{ meetingId: string; action: string; actorId: string | null }> = [];
+const changedRooms: string[] = [];
+const companiesOf = new Map<string, string[] | null>();
+// 2027-01-12 is a Tuesday. 06:00 UTC = 10:00 AM Muscat.
+let clock = new Date('2027-01-12T05:00:00Z');
+const rooms = createRooms({
+  prisma,
+  timeZone: 'Asia/Muscat',
+  companyIdsOf: async (userId) => companiesOf.get(userId) ?? [],
+  notify: async (n) => void notices.push(n),
+  email: async (n) => void emails.push(n),
+  history: async (e) => void history.push(e),
+  onRoomChanged: (ids) => void changedRooms.push(...ids),
+  now: () => clock,
+});
+const door = createDoor({ prisma, rooms, pinKey: 'test-pin-key', appUrl: 'http://localhost:4812', notify: async (n) => void notices.push(n), history: async (e) => void history.push(e), now: () => clock });
+
+let contoso: Company;
+let admin: RoomViewer;
+let omar: RoomViewer;
+let sara: RoomViewer;
+const at = (hhmm: string, day = '2027-01-12') => new Date(`${day}T${hhmm}:00Z`);
+
+async function cleanAll() {
+  await prisma.roomBooking.deleteMany({ where: { room: { company: { code: { startsWith: 'RMB' } } } } });
+  const people = (await prisma.user.findMany({ where: { email: { endsWith: '@rmb.test' } }, select: { id: true } })).map((u) => u.id);
+  await prisma.roomPin.deleteMany({ where: { userId: { in: people } } });
+  await prisma.meeting.deleteMany({ where: { organizerId: { in: people } } });
+  await prisma.room.deleteMany({ where: { company: { code: { startsWith: 'RMB' } } } });
+  await prisma.building.deleteMany({ where: { company: { code: { startsWith: 'RMB' } } } });
+  await prisma.company.deleteMany({ where: { code: { startsWith: 'RMB' } } });
+  await w.clean();
+}
+beforeAll(cleanAll);
+afterAll(async () => {
+  await cleanAll();
+  await prisma.$disconnect();
+});
+beforeEach(async () => {
+  await cleanAll();
+  notices.length = 0;
+  emails.length = 0;
+  history.length = 0;
+  changedRooms.length = 0;
+  clock = new Date('2027-01-12T05:00:00Z');
+  const n = Date.now().toString(36).slice(-4).toUpperCase();
+  contoso = await prisma.company.create({ data: { name: `Contoso ${n}`, code: `RMBC${n}` } });
+  const a = await w.user(true);
+  const o = await w.user();
+  const s = await w.user();
+  admin = { id: a.id, roles: ['ADMIN'] };
+  omar = { id: o.id, roles: ['EMPLOYEE'] };
+  sara = { id: s.id, roles: ['EMPLOYEE'] };
+  companiesOf.clear();
+  companiesOf.set(a.id, null).set(o.id, [contoso.id]).set(s.id, [contoso.id]);
+});
+
+async function room(extra: Record<string, unknown> = {}, name = 'Room 1') {
+  const hq = (await prisma.building.findFirst({ where: { companyId: contoso.id } })) ?? (await rooms.saveBuilding(admin, { companyId: contoso.id, name: 'HQ', timeZone: 'Asia/Muscat' }));
+  return rooms.saveRoom(admin, { companyId: contoso.id, buildingId: hq.id, name, ...extra });
+}
+async function meeting(by: RoomViewer, roomId: string | null, start: string, end: string, day = '2027-01-12', extra: Record<string, unknown> = {}) {
+  return prisma.meeting.create({ data: { title: `Site review ${start}`, organizerId: by.id, createdById: by.id, status: 'SCHEDULED', startAt: at(start, day), endAt: at(end, day), roomId, ...extra } });
+}
+
+describe('room rules', () => {
+  it('an administrator saves the rules and door settings; unknown companies are refused', async () => {
+    const r = await room({ openFrom: 480, openUntil: 1080, openDays: [0, 1, 2, 3, 4], minLength: 15, maxLength: 120, bookAheadDays: 30, whoMayBook: 'people', bookerIds: [omar.id], needsApproval: true, doorCheckIn: true, doorIdentify: 'QR', checkInGrace: 5, privateAllowed: false });
+    expect(r).toMatchObject({ openFrom: 480, openUntil: 1080, openDays: [0, 1, 2, 3, 4], bookAheadDays: 30, whoMayBook: 'people', bookerIds: [omar.id], needsApproval: true, doorCheckIn: true, doorIdentify: 'QR', checkInGrace: 5, privateAllowed: false, doorBookNow: false });
+    await expect(room({ sharedWith: ['no-such-company'] }, 'Room 2')).rejects.toThrow('One of the companies the room is shared with no longer exists.');
+    await expect(room({ openFrom: 600, openUntil: 540 }, 'Room 3')).rejects.toThrow('The room’s hours must end after they start.');
+  });
+
+  it('who may book: chosen people only — others don’t see the room', async () => {
+    const r = await room({ whoMayBook: 'people', bookerIds: [omar.id] });
+    expect((await rooms.bookableRooms(omar)).map((x) => x.id)).toContain(r.id);
+    expect((await rooms.bookableRooms(sara)).map((x) => x.id)).not.toContain(r.id);
+    await expect(rooms.book(sara, { roomId: r.id, startAt: at('06:00'), endAt: at('07:00'), title: 'Catch-up' })).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it('hours, length and book-ahead are enforced for room-only bookings and meeting holds', async () => {
+    const r = await room({ openFrom: 480, openUntil: 1080, maxLength: 60, bookAheadDays: 7 });
+    await expect(rooms.book(omar, { roomId: r.id, startAt: at('03:00', '2027-01-13'), endAt: at('04:00', '2027-01-13'), title: 'Early' })).rejects.toThrow('Room 1 can be booked from 8:00 AM to 6:00 PM.');
+    await expect(rooms.book(omar, { roomId: r.id, startAt: at('06:00'), endAt: at('08:00'), title: 'Long' })).rejects.toThrow('Room 1 can be booked for up to 1 hour.');
+    await expect(rooms.holdForMeeting(omar, r.id, at('06:00', '2027-01-25'), at('07:00', '2027-01-25'), {})).rejects.toThrow('Room 1 can be booked up to 7 days ahead.');
+    expect((await rooms.book(omar, { roomId: r.id, startAt: at('06:00'), endAt: at('07:00'), title: 'Fine' })).status).toBe('CONFIRMED');
+    expect(changedRooms).toContain(r.id);
+  });
+
+  it('reconcile: a date beyond book-ahead gets no booking yet (booked later); a closed day is "No room"', async () => {
+    const r = await room({ bookAheadDays: 7, openDays: [0, 1, 2, 3, 4] });
+    const far = await meeting(omar, r.id, '06:00', '07:00', '2027-01-26');
+    const friday = await meeting(omar, r.id, '06:00', '07:00', '2027-01-15');
+    const { clashes } = await rooms.reconcile([far.id, friday.id]);
+    expect(await prisma.roomBooking.findUnique({ where: { meetingId: far.id } })).toBeNull();
+    expect((await prisma.meeting.findUnique({ where: { id: far.id } }))!.roomId).toBe(r.id);
+    expect(clashes.map((c) => c.meetingId)).toEqual([friday.id]);
+    expect(await prisma.roomBooking.findUnique({ where: { meetingId: friday.id } })).toMatchObject({ status: 'CLASH', clashNote: 'Room 1 can’t be booked on Friday.' });
+    // The daily job, once the date is within 7 days.
+    clock = new Date('2027-01-20T05:00:00Z');
+    await rooms.reconcile([far.id]);
+    expect((await prisma.roomBooking.findUnique({ where: { meetingId: far.id } }))?.status).toBe('CONFIRMED');
+  });
+
+  it('the clash bell uses the building’s time zone and skips the organizer who made the save', async () => {
+    const hq = await rooms.saveBuilding(admin, { companyId: contoso.id, name: 'London office', timeZone: 'Europe/London' });
+    const r = await rooms.saveRoom(admin, { companyId: contoso.id, buildingId: hq.id, name: 'Room 9' });
+    await rooms.book(sara, { roomId: r.id, startAt: at('06:00'), endAt: at('07:00'), title: 'Taken' });
+    const m = await meeting(omar, r.id, '06:00', '07:00');
+    await rooms.reconcile([m.id], { actorId: omar.id });
+    expect(notices.filter((n) => n.title === 'Some meetings have no room')).toEqual([]);
+    const m2 = await meeting(omar, r.id, '06:15', '07:00');
+    await rooms.reconcile([m2.id]);
+    const bell = notices.find((n) => n.title === 'Some meetings have no room')!;
+    expect(bell.body).toContain('6:15 am'); // London time, not Muscat's 10:15
+  });
+});
+
+describe('approvals', () => {
+  it('a booking in an approval room waits (and holds the room); admins are told; approve tells the organizer by bell and email', async () => {
+    const r = await room({ needsApproval: true });
+    const b = await rooms.book(omar, { roomId: r.id, startAt: at('06:00'), endAt: at('07:00'), title: 'Board prep' });
+    expect(b.status).toBe('PENDING');
+    expect(notices.some((n) => n.userId === admin.id && n.title === 'Room bookings waiting for approval' && n.entityType === 'room-approvals')).toBe(true);
+    await expect(rooms.book(sara, { roomId: r.id, startAt: at('06:30'), endAt: at('07:30'), title: 'Clash' })).rejects.toThrow(/booked/);
+    expect((await rooms.approvals(admin)).map((p) => p.id)).toEqual([b.id]);
+    await expect(rooms.approvals(omar)).rejects.toBeInstanceOf(ForbiddenError);
+    expect(await rooms.decide(admin, { ids: [b.id], decision: 'approve' })).toEqual({ decided: 1 });
+    expect((await prisma.roomBooking.findUnique({ where: { id: b.id } }))?.status).toBe('CONFIRMED');
+    expect(notices.some((n) => n.userId === omar.id && n.title === 'Room booking approved')).toBe(true);
+    expect(emails.some((n) => n.userId === omar.id && n.title === 'Room booking approved')).toBe(true);
+  });
+
+  it('declining needs a reason; a declined meeting shows "No room booked" and the reason; History records it', async () => {
+    const r = await room({ needsApproval: true });
+    const m = await meeting(omar, r.id, '06:00', '07:00');
+    await rooms.reconcile([m.id]);
+    const b = (await prisma.roomBooking.findUnique({ where: { meetingId: m.id } }))!;
+    expect(b.status).toBe('PENDING');
+    await expect(rooms.decide(admin, { ids: [b.id], decision: 'decline' })).rejects.toThrow('Say why the booking is declined.');
+    await rooms.decide(admin, { ids: [b.id], decision: 'decline', reason: 'The board meets then.' });
+    expect(await prisma.meeting.findUnique({ where: { id: m.id } })).toMatchObject({ roomId: null, location: 'No room booked' });
+    expect((await rooms.meetingRooms([m.id])).get(m.id)?.roomBooking).toMatchObject({ status: 'DECLINED', declineReason: 'The board meets then.' });
+    expect(emails.find((n) => n.title === 'Room booking declined')?.body).toContain('Reason: The board meets then.');
+    expect(history.some((h) => h.meetingId === m.id && h.action === 'room.declined')).toBe(true);
+    // A re-save doesn't lose the notice.
+    await rooms.reconcile([m.id]);
+    expect((await prisma.roomBooking.findUnique({ where: { id: b.id } }))?.status).toBe('DECLINED');
+  });
+
+  it('administrators’ own bookings don’t wait; still undecided at the start → declined by the sweep', async () => {
+    const r = await room({ needsApproval: true });
+    expect((await rooms.book(admin, { roomId: r.id, startAt: at('08:00'), endAt: at('09:00'), title: 'Admin' })).status).toBe('CONFIRMED');
+    const b = await rooms.book(omar, { roomId: r.id, startAt: at('06:00'), endAt: at('07:00'), title: 'Late' });
+    clock = at('06:00');
+    expect((await door.sweep()).declined).toBe(1);
+    expect(await prisma.roomBooking.findUnique({ where: { id: b.id } })).toMatchObject({ status: 'DECLINED', declineReason: 'No administrator decided before the start time.' });
+  });
+});
+
+describe('the door', () => {
+  async function paired(extra: Record<string, unknown> = {}) {
+    const r = await room({ doorBookNow: true, doorCheckIn: true, doorEndEarly: true, doorExtend: true, ...extra });
+    const { code } = await door.createTablet(admin, { roomId: r.id, name: 'Door 1' });
+    const { token, tablet } = await door.pair(code.toLowerCase());
+    return { r, token, tablet };
+  }
+
+  it('pairing: a one-time code (15 minutes) gives a token; employees can’t add screens; a revoked token stops working', async () => {
+    const r = await room();
+    await expect(door.createTablet(omar, { roomId: r.id, name: 'Door' })).rejects.toBeInstanceOf(ForbiddenError);
+    const { code } = await door.createTablet(admin, { roomId: r.id, name: 'Door' });
+    clock = new Date(clock.getTime() + 16 * 60_000);
+    await expect(door.pair(code)).rejects.toThrow(/didn’t work/);
+    const { tablet } = await door.createTablet(admin, { roomId: r.id, name: 'Door 2' });
+    const again = await door.newPairingCode(admin, tablet.id);
+    const { token } = await door.pair(again.code);
+    await expect(door.pair(again.code)).rejects.toThrow(/didn’t work/);
+    expect((await door.authenticate(token))?.roomId).toBe(r.id);
+    expect((await prisma.roomTablet.findUnique({ where: { id: tablet.id } }))?.tokenHash).not.toContain(token.slice(4));
+    await door.revokeTablet(admin, tablet.id);
+    expect(await door.authenticate(token)).toBeNull();
+  });
+
+  it('status: busy with the current meeting, the rest of today, private ones as "Booked"', async () => {
+    const { r, tablet } = await paired();
+    const m = await meeting(omar, r.id, '05:00', '06:00');
+    const secret = await meeting(sara, r.id, '07:00', '08:00', '2027-01-12', { roomPrivate: true });
+    await rooms.reconcile([m.id, secret.id]);
+    clock = at('05:20');
+    const s = await door.status(tablet);
+    expect(s.state).toBe('BUSY');
+    expect(s.current?.title).toBe('Site review 05:00');
+    expect(s.today.map((b) => b.title)).toEqual(['Site review 05:00', 'Booked']);
+    expect(s.today[1]!.organizerName).toBeNull();
+    expect(s.extend).toEqual([15, 30]);
+    expect((await prisma.roomTablet.findUnique({ where: { id: tablet.id } }))?.lastSeenAt).toEqual(clock);
+  });
+
+  it('PIN: made by the server, 6 digits; 5 wrong tries lock that screen for 5 minutes', async () => {
+    const { tablet } = await paired();
+    const { pin } = await door.makePin(omar.id);
+    expect(pin).toMatch(/^\d{6}$/);
+    const wrong = pin === '000000' ? '111111' : '000000';
+    for (let i = 0; i < 4; i++) await expect(door.act(tablet, { action: 'BOOK_NOW', minutes: 30, pin: wrong })).rejects.toThrow('That PIN didn’t work here.');
+    await expect(door.act(tablet, { action: 'BOOK_NOW', minutes: 30, pin: wrong })).rejects.toThrow('Too many wrong PINs. Try again in 5 minutes.');
+    await expect(door.act(tablet, { action: 'BOOK_NOW', minutes: 30, pin })).rejects.toThrow(/Too many wrong PINs/);
+    clock = new Date(clock.getTime() + 5 * 60_000 + 1000);
+    const done = await door.act(tablet, { action: 'BOOK_NOW', minutes: 30, pin });
+    expect(done.message).toBe('Booked until 9:35 AM.');
+    expect(done.status.state).toBe('BUSY');
+    expect(await prisma.roomBooking.findFirst({ where: { roomId: tablet.roomId, atDoor: true } })).toMatchObject({ organizerId: omar.id, status: 'CHECKED_IN' });
+  });
+
+  it('Book now stops at the next booking; not offered in an approval room', async () => {
+    const { r, tablet } = await paired({ doorIdentify: 'ANYONE' });
+    await rooms.book(sara, { roomId: r.id, startAt: at('05:20'), endAt: at('06:00'), title: 'Next' });
+    const s = await door.status(tablet);
+    expect(s.bookNow).toEqual([15, 30, 60]);
+    const done = await door.act(tablet, { action: 'BOOK_NOW', minutes: 60 });
+    expect(done.message).toBe('Booked until 9:20 AM.');
+    expect(await prisma.roomBooking.findFirst({ where: { roomId: r.id, atDoor: true } })).toMatchObject({ organizerId: admin.id, title: 'Booked at the door' });
+    const ap = await room({ needsApproval: true, doorBookNow: true, doorIdentify: 'ANYONE' }, 'Boardroom');
+    const { code } = await door.createTablet(admin, { roomId: ap.id, name: 'Board door' });
+    const s2 = await door.status((await door.pair(code)).tablet);
+    expect(s2.door.bookNow).toBe(false);
+    expect(s2.bookNow).toEqual([]);
+  });
+
+  it('check in (10 minutes before until the grace time), marks the meeting In progress; end early frees the room; extend moves both ends', async () => {
+    const { r, tablet } = await paired();
+    const m = await meeting(omar, r.id, '06:00', '07:00');
+    await prisma.meetingAttendee.create({ data: { meetingId: m.id, userId: sara.id } });
+    await rooms.reconcile([m.id]);
+    const { pin: saraPin } = await door.makePin(sara.id);
+    const { pin: adminPin } = await door.makePin(admin.id);
+    void adminPin;
+    clock = at('05:45');
+    expect((await door.status(tablet)).checkInId).toBeNull();
+    clock = at('05:52');
+    expect((await door.status(tablet)).checkInId).not.toBeNull();
+    const { pin: strangerPin } = await door.makePin((await w.user()).id);
+    await expect(door.act(tablet, { action: 'CHECK_IN', pin: strangerPin })).rejects.toThrow('That PIN didn’t work here.');
+    expect((await door.act(tablet, { action: 'CHECK_IN', pin: saraPin })).message).toBe('Checked in. Have a good meeting.');
+    expect((await prisma.meeting.findUnique({ where: { id: m.id } }))?.status).toBe('IN_PROGRESS');
+    clock = at('06:30');
+    const ext = await door.act(tablet, { action: 'EXTEND', minutes: 15, pin: saraPin });
+    expect(ext.message).toBe('Extended until 11:15 AM.');
+    expect((await prisma.meeting.findUnique({ where: { id: m.id } }))?.endAt).toEqual(at('07:15'));
+    expect((await prisma.roomBooking.findUnique({ where: { meetingId: m.id } }))?.endAt).toEqual(at('07:15'));
+    clock = at('06:40');
+    await door.act(tablet, { action: 'END_EARLY', pin: saraPin });
+    const b = await prisma.roomBooking.findUnique({ where: { meetingId: m.id } });
+    expect(b).toMatchObject({ status: 'ENDED_EARLY', freedAt: at('06:40') });
+    expect((await prisma.meeting.findUnique({ where: { id: m.id } }))?.endAt).toEqual(at('07:15')); // the meeting's times unchanged
+    expect((await door.status(tablet)).state).toBe('FREE');
+    expect(history.map((h) => h.action)).toEqual(['room.checked_in', 'room.extended', 'room.ended_early']);
+    // A re-save of the meeting doesn't take the room back.
+    await rooms.reconcile([m.id]);
+    expect((await prisma.roomBooking.findUnique({ where: { meetingId: m.id } }))?.status).toBe('ENDED_EARLY');
+  });
+
+  it('QR: the screen shows a code; a signed-in person confirms it on their phone', async () => {
+    const { r, tablet } = await paired({ doorIdentify: 'QR' });
+    const m = await meeting(omar, r.id, '05:05', '06:00');
+    await rooms.reconcile([m.id]);
+    await expect(door.act(tablet, { action: 'CHECK_IN' })).rejects.toThrow('Scan the QR code with your phone to do this.');
+    const q = await door.qrRequest(tablet, { action: 'CHECK_IN' });
+    expect(q.url).toBe(`http://localhost:4812/door/confirm/${q.token}`);
+    expect((await door.describeQr(omar, q.token)).actionWords).toBe('Check in');
+    await expect(door.confirmQr(sara, q.token)).rejects.toThrow('Only the meeting’s people can do this.');
+    expect((await door.confirmQr(omar, q.token)).message).toBe('Checked in. Have a good meeting.');
+    expect(await door.qrState(tablet, q.token)).toMatchObject({ done: true, result: 'Checked in. Have a good meeting.' });
+    await expect(door.confirmQr(omar, q.token)).rejects.toThrow('This was done already.');
+  });
+});
+
+describe('the sweep', () => {
+  it('releases a room nobody checked in to (with a paired screen) and tells the organizer; the meeting is not cancelled', async () => {
+    const r = await room({ doorCheckIn: true, checkInGrace: 10 });
+    const m = await meeting(omar, r.id, '06:00', '07:00');
+    await rooms.reconcile([m.id]);
+    clock = at('06:11');
+    expect((await door.sweep()).released).toBe(0); // no screen yet: nobody could check in
+    const { code } = await door.createTablet(admin, { roomId: r.id, name: 'Door' });
+    await door.pair(code);
+    expect((await door.sweep()).released).toBe(1);
+    expect((await prisma.roomBooking.findUnique({ where: { meetingId: m.id } }))?.status).toBe('RELEASED');
+    expect((await prisma.meeting.findUnique({ where: { id: m.id } }))?.status).toBe('SCHEDULED');
+    expect(notices.find((n) => n.title === 'Room released')?.body).toContain('by 10:10 AM');
+  });
+
+  it('reminds a draft holding a room once; reports a quiet screen to administrators once', async () => {
+    const r = await room();
+    const m = await meeting(omar, r.id, '20:00', '21:00', '2027-01-12', { status: 'DRAFT' });
+    await rooms.reconcile([m.id]);
+    const { code } = await door.createTablet(admin, { roomId: r.id, name: 'Lobby door' });
+    await door.pair(code);
+    clock = new Date(clock.getTime() + 11 * 60_000);
+    const first = await door.sweep();
+    expect(first).toMatchObject({ reminded: 1, offline: 1 });
+    expect(notices.some((n) => n.userId === admin.id && n.title === 'Door screen offline' && n.body.startsWith('Lobby door'))).toBe(true);
+    expect(await door.sweep()).toMatchObject({ reminded: 0, offline: 0 });
+    const rows = await door.listTablets(admin, r.id);
+    expect(rows[0]).toMatchObject({ name: 'Lobby door', state: 'OFFLINE' });
+  });
+});

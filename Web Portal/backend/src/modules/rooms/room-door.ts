@@ -1,0 +1,613 @@
+import { createHash, createHmac, randomBytes, randomInt } from 'node:crypto';
+import type { PrismaClient, RoomBookingStatus } from '@prisma/client';
+import { ConflictError, ForbiddenError, HttpError, NotFoundError, ValidationError } from '../../lib/http-errors';
+import { HOLDING, checkInWindow, doorState, overlaps, roomLabel, ruleProblem, wallTime } from './room-rules';
+import type { RoomNotice, RoomViewer, Rooms } from './rooms';
+
+/**
+ * 1.28 Meeting rooms stage 1b (design 2026-12-03 v2, rules 3, 8 and 9): the door. Personal room PINs, door
+ * screens (a tablet or any browser) paired to one room with a one-time code, what the door shows, the door
+ * actions (Book now, Check in, End early, Extend) with the room's way of telling who is at the door (PIN,
+ * anyone, or a QR code confirmed on a signed-in phone), and the sweep that runs every minute (undecided
+ * bookings declined at their start, rooms nobody checked in to released, drafts holding a room reminded,
+ * screens gone quiet reported to the administrators).
+ */
+
+export type DoorAction = 'BOOK_NOW' | 'CHECK_IN' | 'END_EARLY' | 'EXTEND';
+export const DOOR_ACTIONS: readonly DoorAction[] = ['BOOK_NOW', 'CHECK_IN', 'END_EARLY', 'EXTEND'];
+
+export interface DoorTablet {
+  id: string;
+  roomId: string;
+  name: string;
+  createdById: string;
+}
+
+export interface DoorBooking {
+  id: string;
+  /** "Booked" when private. */
+  title: string;
+  /** null when private. */
+  organizerName: string | null;
+  startAt: string;
+  endAt: string;
+  status: RoomBookingStatus;
+  private: boolean;
+}
+
+export interface DoorStatus {
+  room: { id: string; name: string; label: string; colour: string | null; timeZone: string; capacity: number | null };
+  door: { bookNow: boolean; checkIn: boolean; endEarly: boolean; extend: boolean; identify: 'PIN' | 'ANYONE' | 'QR'; checkInGrace: number };
+  now: string;
+  state: 'FREE' | 'BUSY' | 'SOON';
+  current: DoorBooking | null;
+  next: DoorBooking | null;
+  /** The rest of today (in the building's time), the current booking first. */
+  today: DoorBooking[];
+  /** Book now: the lengths (minutes) that fit before the next booking (each may be cut short by it). */
+  bookNow: number[];
+  /** The booking that can be checked in to now, if any. */
+  checkInId: string | null;
+  /** Extend: the minutes the current booking can be made longer by. */
+  extend: number[];
+}
+
+export interface TabletRow {
+  id: string;
+  roomId: string;
+  roomLabel: string;
+  name: string;
+  state: 'WAITING' | 'ONLINE' | 'OFFLINE' | 'REVOKED';
+  pairedAt: string | null;
+  lastSeenAt: string | null;
+  battery: number | null;
+  appVersion: string | null;
+  codeExpiresAt: string | null;
+}
+
+export interface DoorDeps {
+  prisma: PrismaClient;
+  rooms: Rooms;
+  /** Key for the PINs' keyed hash (from the server's secret). */
+  pinKey: string;
+  /** The website's address (the QR codes open `<appUrl>/door/confirm/<code>`). */
+  appUrl: string;
+  notify?(n: RoomNotice): Promise<void>;
+  history?(entry: { meetingId: string; actorId: string | null; action: string; newValue: unknown }): Promise<void>;
+  /** A revoked screen's live connection is closed. */
+  onTabletRevoked?(tabletId: string): void;
+  now?(): Date;
+}
+
+/** Five wrong PINs lock that screen for five minutes. */
+export const PIN_TRIES = 5;
+export const PIN_LOCK_MS = 5 * 60_000;
+export const PAIRING_MS = 15 * 60_000;
+export const QR_MS = 2 * 60_000;
+/** A screen not heard from for this long is reported to the administrators. */
+export const OFFLINE_AFTER_MS = 10 * 60_000;
+/** A screen heard from within this time shows as Online. */
+export const ONLINE_WITHIN_MS = 3 * 60_000;
+const BOOK_NOW_MINUTES = [15, 30, 60];
+const EXTEND_MINUTES = [15, 30];
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
+/** "K7QM-2XPA" → "K7QM2XPA" (spaces, dashes and case don't matter). */
+export const normalizeCode = (code: string) => code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+export class DoorError extends HttpError {}
+const wrongPin = () => new DoorError('That PIN didn’t work here. Check it in your profile.', 'WRONG_PIN', 400);
+
+export function createDoor(deps: DoorDeps) {
+  const { prisma, rooms } = deps;
+  const now = () => deps.now?.() ?? new Date();
+  const pinHash = (pin: string) => createHmac('sha256', deps.pinKey).update(`room-pin:${pin}`).digest('hex');
+  const isAdmin = (v: RoomViewer) => v.roles.includes('ADMIN');
+  const mustBeAdmin = (v: RoomViewer) => {
+    if (!isAdmin(v)) throw new ForbiddenError('Only administrators manage door screens.');
+  };
+  const clock = (d: Date, tz: string) => new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' }).format(d);
+
+  // ── Personal room PIN ──────────────────────────────────────────────────────
+  async function pinStatus(userId: string): Promise<{ hasPin: boolean; updatedAt: string | null }> {
+    const p = await prisma.roomPin.findUnique({ where: { userId } });
+    return { hasPin: !!p, updatedAt: p?.updatedAt.toISOString() ?? null };
+  }
+
+  /** A new 6-digit PIN, made by the server (so nobody can try out others' by choosing one); shown once. */
+  async function makePin(userId: string): Promise<{ pin: string }> {
+    for (let i = 0; i < 25; i++) {
+      const pin = String(randomInt(0, 1_000_000)).padStart(6, '0');
+      const hash = pinHash(pin);
+      if (await prisma.roomPin.findUnique({ where: { pinHash: hash } })) continue;
+      try {
+        await prisma.roomPin.upsert({ where: { userId }, create: { userId, pinHash: hash }, update: { pinHash: hash } });
+        return { pin };
+      } catch (err) {
+        if ((err as { code?: string }).code !== 'P2002') throw err;
+      }
+    }
+    throw new ConflictError('Couldn’t make a PIN just now. Please try again.');
+  }
+
+  async function removePin(userId: string): Promise<void> {
+    await prisma.roomPin.deleteMany({ where: { userId } });
+  }
+
+  // ── Door screens (administrators) ──────────────────────────────────────────
+  function newCode(): { code: string; hash: string } {
+    let raw = '';
+    for (let i = 0; i < 8; i++) raw += CODE_ALPHABET[randomInt(0, CODE_ALPHABET.length)];
+    return { code: `${raw.slice(0, 4)}-${raw.slice(4)}`, hash: sha256(raw) };
+  }
+
+  async function tabletRows(where: { roomId?: string }): Promise<TabletRow[]> {
+    const rows = await prisma.roomTablet.findMany({ where, include: { room: { include: { building: { select: { name: true } } } } }, orderBy: [{ createdAt: 'asc' }] });
+    const t = now().getTime();
+    return rows.map((r) => ({
+      id: r.id,
+      roomId: r.roomId,
+      roomLabel: roomLabel(r.room, r.room.building),
+      name: r.name,
+      state: r.revokedAt ? 'REVOKED' : !r.pairedAt ? 'WAITING' : r.lastSeenAt && t - r.lastSeenAt.getTime() <= ONLINE_WITHIN_MS ? 'ONLINE' : 'OFFLINE',
+      pairedAt: r.pairedAt?.toISOString() ?? null,
+      lastSeenAt: r.lastSeenAt?.toISOString() ?? null,
+      battery: r.battery,
+      appVersion: r.appVersion,
+      codeExpiresAt: !r.revokedAt && r.pairingCodeHash && r.pairingExpiresAt && r.pairingExpiresAt.getTime() > t ? r.pairingExpiresAt.toISOString() : null,
+    }));
+  }
+
+  async function listTablets(v: RoomViewer, roomId?: string): Promise<TabletRow[]> {
+    mustBeAdmin(v);
+    return tabletRows(roomId ? { roomId } : {});
+  }
+
+  /** A new door screen for a room, with its one-time pairing code (valid 15 minutes). */
+  async function createTablet(v: RoomViewer, input: { roomId: string; name: string }): Promise<{ tablet: TabletRow; code: string; expiresAt: string }> {
+    mustBeAdmin(v);
+    const name = input.name.trim();
+    if (!name) throw new ValidationError('Give the door screen a name.');
+    await rooms.loadRoom(input.roomId);
+    const { code, hash } = newCode();
+    const expiresAt = new Date(now().getTime() + PAIRING_MS);
+    const t = await prisma.roomTablet.create({ data: { roomId: input.roomId, name: name.slice(0, 80), createdById: v.id, pairingCodeHash: hash, pairingExpiresAt: expiresAt } });
+    return { tablet: (await tabletRows({ roomId: input.roomId })).find((r) => r.id === t.id)!, code, expiresAt: expiresAt.toISOString() };
+  }
+
+  /** Another pairing code (the screen was reset, or the code ran out). Pairing again replaces the old token. */
+  async function newPairingCode(v: RoomViewer, tabletId: string): Promise<{ code: string; expiresAt: string }> {
+    mustBeAdmin(v);
+    const t = await prisma.roomTablet.findUnique({ where: { id: tabletId } });
+    if (!t || t.revokedAt) throw new NotFoundError('That door screen no longer exists.');
+    const { code, hash } = newCode();
+    const expiresAt = new Date(now().getTime() + PAIRING_MS);
+    await prisma.roomTablet.update({ where: { id: tabletId }, data: { pairingCodeHash: hash, pairingExpiresAt: expiresAt } });
+    return { code, expiresAt: expiresAt.toISOString() };
+  }
+
+  /** Turn a screen off for good: its token stops working at once (its live connection is closed). */
+  async function revokeTablet(v: RoomViewer, tabletId: string): Promise<void> {
+    mustBeAdmin(v);
+    const t = await prisma.roomTablet.findUnique({ where: { id: tabletId } });
+    if (!t) throw new NotFoundError('That door screen no longer exists.');
+    await prisma.roomTablet.update({ where: { id: tabletId }, data: { revokedAt: now(), tokenHash: null, pairingCodeHash: null, pairingExpiresAt: null } });
+    deps.onTabletRevoked?.(tabletId);
+  }
+
+  // ── The screen itself (its device token) ──────────────────────────────────
+  /** The one-time code typed on the screen → its own long-lived token (shown once, kept hashed). */
+  async function pair(code: string, info: { appVersion?: string | null } = {}): Promise<{ token: string; tablet: DoorTablet }> {
+    const raw = normalizeCode(code);
+    const t = raw.length === 8 ? await prisma.roomTablet.findUnique({ where: { pairingCodeHash: sha256(raw) } }) : null;
+    if (!t || t.revokedAt || !t.pairingExpiresAt || t.pairingExpiresAt.getTime() < now().getTime()) {
+      throw new DoorError('That code didn’t work. Ask an administrator for a new one (codes last 15 minutes).', 'PAIRING_CODE', 400);
+    }
+    const token = `rdt_${randomBytes(32).toString('base64url')}`;
+    await prisma.roomTablet.update({
+      where: { id: t.id },
+      data: { tokenHash: sha256(token), pairedAt: now(), lastSeenAt: now(), pairingCodeHash: null, pairingExpiresAt: null, offlineAlertedAt: null, appVersion: info.appVersion?.slice(0, 40) ?? t.appVersion },
+    });
+    return { token, tablet: { id: t.id, roomId: t.roomId, name: t.name, createdById: t.createdById } };
+  }
+
+  /** Which screen a token belongs to (null: unknown or turned off). */
+  async function authenticate(token: string | undefined | null): Promise<DoorTablet | null> {
+    if (!token || !token.startsWith('rdt_') || token.length > 100) return null;
+    const t = await prisma.roomTablet.findUnique({ where: { tokenHash: sha256(token) } });
+    if (!t || t.revokedAt) return null;
+    return { id: t.id, roomId: t.roomId, name: t.name, createdById: t.createdById };
+  }
+
+  async function seen(tablet: DoorTablet, info: { battery?: number | null; appVersion?: string | null } = {}): Promise<void> {
+    await prisma.roomTablet.update({
+      where: { id: tablet.id },
+      data: {
+        lastSeenAt: now(),
+        ...(info.battery !== undefined ? { battery: info.battery == null ? null : Math.max(0, Math.min(100, Math.round(info.battery))) } : {}),
+        ...(info.appVersion ? { appVersion: info.appVersion.slice(0, 40) } : {}),
+      },
+    });
+  }
+
+  // ── What the door shows ────────────────────────────────────────────────────
+  async function roomBookings(roomId: string, from: Date, to: Date) {
+    return prisma.roomBooking.findMany({
+      where: { roomId, status: { in: [...HOLDING] }, startAt: { lt: to }, endAt: { gt: from } },
+      include: { meeting: { select: { title: true, organizerId: true, createdById: true, attendees: { select: { userId: true } } } }, organizer: { select: { firstName: true, lastName: true } } },
+      orderBy: { startAt: 'asc' },
+    });
+  }
+  type Row = Awaited<ReturnType<typeof roomBookings>>[number];
+
+  function shown(b: Row, privateAllowed: boolean): DoorBooking {
+    const hidden = b.private && privateAllowed;
+    return {
+      id: b.id,
+      title: hidden ? 'Booked' : ((b.meetingId ? b.meeting?.title : b.title) ?? 'Booked'),
+      organizerName: hidden ? null : `${b.organizer.firstName} ${b.organizer.lastName}`.trim(),
+      startAt: b.startAt.toISOString(),
+      endAt: b.endAt.toISOString(),
+      status: b.status,
+      private: hidden,
+    };
+  }
+
+  async function statusOf(roomId: string): Promise<DoorStatus> {
+    const room = await rooms.loadRoom(roomId);
+    const tz = rooms.tzOf(room);
+    const t = now();
+    // Today in the building's time: from now until its midnight (a day is at most 26 hours away).
+    const rows = await roomBookings(roomId, new Date(t.getTime() - 24 * 3600_000), new Date(t.getTime() + 26 * 3600_000));
+    const today = wallTime(t, tz).day;
+    const { state, current, next } = doorState(rows, t);
+    const rest = rows.filter((b) => b.endAt.getTime() > t.getTime() && wallTime(b.startAt, tz).day <= today);
+    const grace = room.checkInGrace;
+    const checkIn = room.doorCheckIn
+      ? rows.find((b) => {
+          if (b.status !== 'CONFIRMED') return false;
+          const w = checkInWindow(b, grace);
+          return w.opens.getTime() <= t.getTime() && t.getTime() <= Math.min(w.closes.getTime(), b.endAt.getTime());
+        })
+      : undefined;
+    const rules = rooms.rulesOf(room);
+    const fitsHours = (startAt: Date, endAt: Date) => !ruleProblem(rules, { startAt, endAt }, { now: t, timeZone: tz, ignoreMin: true, ignoreAhead: true, ignoreMax: true });
+    const start = new Date(Math.floor(t.getTime() / 60_000) * 60_000);
+    const bookNow =
+      room.doorBookNow && !room.needsApproval && room.bookable && !room.archivedAt && !current
+        ? BOOK_NOW_MINUTES.filter((m) => {
+            const end = Math.min(start.getTime() + m * 60_000, next ? next.startAt.getTime() : Infinity);
+            return end - start.getTime() >= 5 * 60_000 && fitsHours(start, new Date(end));
+          })
+        : [];
+    const others = rows.filter((b) => b.id !== current?.id);
+    const extend =
+      room.doorExtend && current
+        ? EXTEND_MINUTES.filter((m) => {
+            const slot = { startAt: current.startAt, endAt: new Date(current.endAt.getTime() + m * 60_000) };
+            return !others.some((b) => overlaps(b, slot, room.bufferMinutes)) && fitsHours(slot.startAt, slot.endAt);
+          })
+        : [];
+    const identify = room.doorIdentify === 'ANYONE' || room.doorIdentify === 'QR' ? room.doorIdentify : 'PIN';
+    return {
+      room: { id: room.id, name: room.name, label: roomLabel(room, room.building), colour: room.colour, timeZone: tz, capacity: room.capacity },
+      door: { bookNow: room.doorBookNow && !room.needsApproval, checkIn: room.doorCheckIn, endEarly: room.doorEndEarly, extend: room.doorExtend, identify, checkInGrace: grace },
+      now: t.toISOString(),
+      state,
+      current: current ? shown(current, room.privateAllowed) : null,
+      next: next ? shown(next, room.privateAllowed) : null,
+      today: rest.map((b) => shown(b, room.privateAllowed)),
+      bookNow,
+      checkInId: checkIn?.id ?? null,
+      extend,
+    };
+  }
+
+  async function status(tablet: DoorTablet): Promise<DoorStatus> {
+    await seen(tablet);
+    return statusOf(tablet.roomId);
+  }
+
+  /** Admin › Manage rooms → Door screen preview: the same screen, read-only. */
+  async function preview(v: RoomViewer, roomId: string): Promise<DoorStatus> {
+    mustBeAdmin(v);
+    return statusOf(roomId);
+  }
+
+  // ── Door actions ───────────────────────────────────────────────────────────
+  /** Who may do an action: Book now — anyone who may book the room; the rest — the booking's own people. */
+  type Allowed = (userId: string) => Promise<boolean>;
+  /** Tells who is at the door: the person (by PIN or QR), or null for "anyone at the door". */
+  type Identify = (allowed: Allowed) => Promise<string | null>;
+
+  async function peopleOf(b: Row): Promise<Set<string>> {
+    const ids = new Set<string>([b.organizerId, b.createdById]);
+    if (b.meeting) {
+      ids.add(b.meeting.organizerId).add(b.meeting.createdById);
+      for (const a of b.meeting.attendees) if (a.userId) ids.add(a.userId);
+    }
+    return ids;
+  }
+
+  async function perform(tablet: DoorTablet, input: { action: DoorAction; minutes?: number | null }, identify: Identify): Promise<{ message: string }> {
+    const room = await rooms.loadRoom(tablet.roomId);
+    const s = await statusOf(room.id);
+    const tz = rooms.tzOf(room);
+    const t = now();
+    const label = roomLabel(room, room.building);
+    const rows = await roomBookings(room.id, new Date(t.getTime() - 24 * 3600_000), new Date(t.getTime() + 26 * 3600_000));
+    const byId = (id: string | null | undefined) => rows.find((b) => b.id === id) ?? null;
+    const bookingPeople = (b: Row): Allowed => async (userId) => (await peopleOf(b)).has(userId) || (await rooms.rolesOf(userId)).includes('ADMIN');
+    const keep = async (meetingId: string | null, actorId: string | null, action: string, newValue: unknown) => {
+      if (meetingId && deps.history) await deps.history({ meetingId, actorId, action, newValue }).catch(() => undefined);
+    };
+
+    if (input.action === 'BOOK_NOW') {
+      if (!s.door.bookNow) throw new ForbiddenError('Book now isn’t turned on for this room.');
+      const minutes = input.minutes ?? 0;
+      if (!s.bookNow.includes(minutes)) throw new ConflictError(s.current ? 'The room is in use.' : 'The room can’t be booked for that long now.', 'ROOM_TAKEN');
+      const who = await identify(async (userId) => rooms.mayBook({ id: userId, roles: await rooms.rolesOf(userId) }, room));
+      const start = new Date(Math.floor(t.getTime() / 60_000) * 60_000);
+      const nextStart = rows.find((b) => b.startAt.getTime() > t.getTime())?.startAt.getTime() ?? Infinity;
+      const end = new Date(Math.min(start.getTime() + minutes * 60_000, nextStart));
+      const organizerId = who ?? tablet.createdById;
+      await prisma.$transaction(async (tx) => {
+        await rooms.holdSlot(tx, room.id, { startAt: start, endAt: end });
+        await tx.roomBooking.create({
+          data: { roomId: room.id, title: 'Booked at the door', organizerId, createdById: organizerId, startAt: start, endAt: end, status: 'CHECKED_IN', checkedInAt: t, atDoor: true },
+        });
+      });
+      rooms.changed([room.id]);
+      return { message: `Booked until ${clock(end, tz)}.` };
+    }
+
+    if (input.action === 'CHECK_IN') {
+      if (!s.door.checkIn) throw new ForbiddenError('Check in isn’t turned on for this room.');
+      const b = byId(s.checkInId);
+      if (!b) throw new ConflictError('There is nothing to check in to now.', 'NOTHING_TO_CHECK_IN');
+      const who = await identify(bookingPeople(b));
+      const done = await prisma.roomBooking.updateMany({ where: { id: b.id, status: 'CONFIRMED' }, data: { status: 'CHECKED_IN', checkedInAt: t } });
+      if (!done.count) throw new ConflictError('There is nothing to check in to now.', 'NOTHING_TO_CHECK_IN');
+      if (b.meetingId) {
+        await prisma.meeting.updateMany({ where: { id: b.meetingId, status: 'SCHEDULED' }, data: { status: 'IN_PROGRESS' } });
+        await keep(b.meetingId, who, 'room.checked_in', { room: label, at: t.toISOString(), atDoor: true });
+      }
+      rooms.changed([room.id]);
+      return { message: 'Checked in. Have a good meeting.' };
+    }
+
+    const current = byId(s.current?.id);
+    if (!current) throw new ConflictError('Nothing is booked in the room now.', 'NOTHING_NOW');
+
+    if (input.action === 'END_EARLY') {
+      if (!s.door.endEarly) throw new ForbiddenError('End early isn’t turned on for this room.');
+      const who = await identify(bookingPeople(current));
+      await prisma.roomBooking.update({ where: { id: current.id }, data: { status: 'ENDED_EARLY', freedAt: t } });
+      // The meeting's own times stay as they are; History notes when the room was freed.
+      await keep(current.meetingId, who, 'room.ended_early', { room: label, at: t.toISOString() });
+      rooms.changed([room.id]);
+      return { message: 'The room is free again. Thank you.' };
+    }
+
+    // EXTEND
+    if (!s.door.extend) throw new ForbiddenError('Extend isn’t turned on for this room.');
+    const minutes = input.minutes ?? 0;
+    if (!s.extend.includes(minutes)) throw new ConflictError('The room is booked straight after — it can’t be extended.', 'ROOM_TAKEN');
+    const who = await identify(bookingPeople(current));
+    const endAt = new Date(current.endAt.getTime() + minutes * 60_000);
+    await prisma.$transaction(async (tx) => {
+      await rooms.holdSlot(tx, room.id, { startAt: current.startAt, endAt }, { bookingId: current.id, meetingId: current.meetingId });
+      await tx.roomBooking.update({ where: { id: current.id }, data: { endAt } });
+      // Both ends move, so calendars stay right.
+      if (current.meetingId) await tx.meeting.update({ where: { id: current.meetingId }, data: { endAt } });
+    });
+    await keep(current.meetingId, who, 'room.extended', { room: label, from: current.endAt.toISOString(), to: endAt.toISOString() });
+    rooms.changed([room.id]);
+    return { message: `Extended until ${clock(endAt, tz)}.` };
+  }
+
+  /** A door action by PIN or by anyone at the door (a QR room's actions go through `qrRequest`). */
+  async function act(tablet: DoorTablet, input: { action: DoorAction; minutes?: number | null; pin?: string | null }): Promise<{ message: string; status: DoorStatus }> {
+    const room = await rooms.loadRoom(tablet.roomId);
+    await seen(tablet);
+    let identify: Identify;
+    if (room.doorIdentify === 'ANYONE') identify = async () => null;
+    else if (room.doorIdentify === 'QR') throw new DoorError('Scan the QR code with your phone to do this.', 'USE_QR', 400);
+    else {
+      identify = async (allowed) => {
+        const fresh = await prisma.roomTablet.findUnique({ where: { id: tablet.id } });
+        const t = now();
+        if (fresh?.pinLockedUntil && fresh.pinLockedUntil.getTime() > t.getTime()) {
+          const mins = Math.max(1, Math.ceil((fresh.pinLockedUntil.getTime() - t.getTime()) / 60_000));
+          throw new DoorError(`Too many wrong PINs. Try again in ${mins} minute${mins === 1 ? '' : 's'}.`, 'PIN_LOCKED', 429);
+        }
+        const pin = (input.pin ?? '').trim();
+        const owner = /^\d{6}$/.test(pin) ? await prisma.roomPin.findUnique({ where: { pinHash: pinHash(pin) } }) : null;
+        if (owner && (await allowed(owner.userId))) {
+          await prisma.roomTablet.update({ where: { id: tablet.id }, data: { pinFailures: 0 } });
+          return owner.userId;
+        }
+        const failures = (fresh?.pinFailures ?? 0) + 1;
+        if (failures >= PIN_TRIES) {
+          await prisma.roomTablet.update({ where: { id: tablet.id }, data: { pinFailures: 0, pinLockedUntil: new Date(t.getTime() + PIN_LOCK_MS) } });
+          throw new DoorError('Too many wrong PINs. Try again in 5 minutes.', 'PIN_LOCKED', 429);
+        }
+        await prisma.roomTablet.update({ where: { id: tablet.id }, data: { pinFailures: failures } });
+        throw wrongPin();
+      };
+    }
+    const { message } = await perform(tablet, input, identify);
+    return { message, status: await statusOf(tablet.roomId) };
+  }
+
+  // ── QR: the action confirmed on a signed-in phone ─────────────────────────
+  async function qrRequest(tablet: DoorTablet, input: { action: DoorAction; minutes?: number | null }): Promise<{ token: string; url: string; expiresAt: string }> {
+    const room = await rooms.loadRoom(tablet.roomId);
+    if (room.doorIdentify !== 'QR') throw new ValidationError('This room doesn’t use QR codes.');
+    await seen(tablet);
+    const token = randomBytes(24).toString('base64url');
+    const expiresAt = new Date(now().getTime() + QR_MS);
+    await prisma.roomDoorRequest.create({ data: { id: sha256(token), tabletId: tablet.id, action: input.action, minutes: input.minutes ?? null, expiresAt } });
+    return { token, url: `${deps.appUrl.replace(/\/$/, '')}/door/confirm/${token}`, expiresAt: expiresAt.toISOString() };
+  }
+
+  const ACTION_WORDS: Record<DoorAction, string> = { BOOK_NOW: 'Book now', CHECK_IN: 'Check in', END_EARLY: 'End early', EXTEND: 'Extend' };
+
+  async function loadRequest(token: string) {
+    const r = token.length >= 20 && token.length <= 64 ? await prisma.roomDoorRequest.findUnique({ where: { id: sha256(token) }, include: { tablet: true } }) : null;
+    if (!r || r.tablet.revokedAt) throw new NotFoundError('That code is no longer valid. Scan the door screen again.');
+    return r;
+  }
+
+  /** The tablet asks whether its QR was confirmed. */
+  async function qrState(tablet: DoorTablet, token: string): Promise<{ done: boolean; expired: boolean; result: string | null }> {
+    const r = await loadRequest(token);
+    if (r.tabletId !== tablet.id) throw new NotFoundError('That code is no longer valid.');
+    return { done: !!r.doneAt, expired: !r.doneAt && r.expiresAt.getTime() < now().getTime(), result: r.result };
+  }
+
+  /** The phone: what is being confirmed. */
+  async function describeQr(v: RoomViewer, token: string): Promise<{ roomLabel: string; action: DoorAction; actionWords: string; minutes: number | null; expired: boolean; done: boolean }> {
+    const r = await loadRequest(token);
+    const room = await rooms.loadRoom(r.tablet.roomId);
+    void v;
+    return {
+      roomLabel: roomLabel(room, room.building),
+      action: r.action as DoorAction,
+      actionWords: ACTION_WORDS[r.action as DoorAction] ?? r.action,
+      minutes: r.minutes,
+      expired: !r.doneAt && r.expiresAt.getTime() < now().getTime(),
+      done: !!r.doneAt,
+    };
+  }
+
+  /** The phone confirms: the action is done as the signed-in person. */
+  async function confirmQr(v: RoomViewer, token: string): Promise<{ message: string }> {
+    const r = await loadRequest(token);
+    if (r.doneAt) throw new ConflictError('This was done already.', 'QR_USED');
+    if (r.expiresAt.getTime() < now().getTime()) throw new ConflictError('The code ran out. Scan the door screen again.', 'QR_EXPIRED');
+    const tablet = { id: r.tablet.id, roomId: r.tablet.roomId, name: r.tablet.name, createdById: r.tablet.createdById };
+    const claimed = await prisma.roomDoorRequest.updateMany({ where: { id: r.id, doneAt: null }, data: { doneAt: now(), doneById: v.id } });
+    if (!claimed.count) throw new ConflictError('This was done already.', 'QR_USED');
+    try {
+      const { message } = await perform(tablet, { action: r.action as DoorAction, minutes: r.minutes }, async (allowed) => {
+        if (!(await allowed(v.id))) throw new ForbiddenError(r.action === 'BOOK_NOW' ? 'You can’t book this room.' : 'Only the meeting’s people can do this.');
+        return v.id;
+      });
+      await prisma.roomDoorRequest.update({ where: { id: r.id }, data: { result: message.slice(0, 300) } });
+      rooms.changed([tablet.roomId]);
+      return { message };
+    } catch (err) {
+      await prisma.roomDoorRequest.update({ where: { id: r.id }, data: { doneAt: null, doneById: null } }).catch(() => undefined);
+      throw err;
+    }
+  }
+
+  // ── The sweep (every minute, one server at a time) ────────────────────────
+  async function sweep(): Promise<{ declined: number; released: number; reminded: number; offline: number }> {
+    const t = now();
+    // Undecided at the start time → declined.
+    const late = await prisma.roomBooking.findMany({ where: { status: 'PENDING', startAt: { lte: t } }, select: { id: true } });
+    const declined = late.length ? await rooms.settle(late.map((b) => b.id), 'decline', 'No administrator decided before the start time.', null) : 0;
+
+    // Nobody checked in by the end of the grace time → released (rooms with check-in and a paired screen only).
+    const unchecked = await prisma.roomBooking.findMany({
+      where: {
+        status: 'CONFIRMED',
+        startAt: { lte: t, gt: new Date(t.getTime() - 24 * 3600_000) },
+        endAt: { gt: t },
+        room: { doorCheckIn: true, tablets: { some: { pairedAt: { not: null }, revokedAt: null } } },
+      },
+      include: { room: { include: { building: { select: { id: true, name: true, timeZone: true } } } }, meeting: { select: { title: true } } },
+    });
+    let released = 0;
+    for (const b of unchecked) {
+      const closes = checkInWindow(b, b.room.checkInGrace).closes;
+      if (closes.getTime() > t.getTime()) continue;
+      const done = await prisma.roomBooking.updateMany({ where: { id: b.id, status: 'CONFIRMED' }, data: { status: 'RELEASED', freedAt: t } });
+      if (!done.count) continue;
+      released++;
+      const label = roomLabel(b.room, b.room.building);
+      const tz = rooms.tzOf(b.room);
+      const what = b.meetingId ? `“${b.meeting?.title ?? 'your meeting'}”` : 'your booking';
+      await deps
+        .notify?.({
+          userId: b.organizerId,
+          title: 'Room released',
+          body: `Nobody checked in to ${label} for ${what} by ${clock(closes, tz)}, so the room was freed for others.${b.meetingId ? ' The meeting itself is not cancelled.' : ''}`,
+          meetingId: b.meetingId,
+          entityType: b.meetingId ? 'meeting' : 'rooms',
+        })
+        .catch(() => undefined);
+      if (b.meetingId && deps.history) await deps.history({ meetingId: b.meetingId, actorId: null, action: 'room.released', newValue: { room: label, at: t.toISOString() } }).catch(() => undefined);
+      rooms.changed([b.roomId]);
+    }
+
+    // A draft holding a room, starting within 24 hours: one reminder to send it or free the room.
+    const drafts = await prisma.roomBooking.findMany({
+      where: { status: { in: [...HOLDING] }, remindedAt: null, startAt: { gt: t, lte: new Date(t.getTime() + 24 * 3600_000) }, meeting: { status: 'DRAFT', deletedAt: null } },
+      include: { room: { include: { building: { select: { id: true, name: true, timeZone: true } } } }, meeting: { select: { title: true } } },
+    });
+    for (const b of drafts) {
+      await prisma.roomBooking.update({ where: { id: b.id }, data: { remindedAt: t } });
+      await deps
+        .notify?.({
+          userId: b.organizerId,
+          title: 'Send the meeting or free the room',
+          body: `“${b.meeting?.title ?? 'Your meeting'}” is still a draft and holds ${roomLabel(b.room, b.room.building)} on ${rooms.whenIn(b.startAt, rooms.tzOf(b.room))}. Send it, or remove the room so others can book it.`,
+          meetingId: b.meetingId,
+        })
+        .catch(() => undefined);
+    }
+
+    // Screens gone quiet for 10 minutes → one bell to the administrators (again only after it was back).
+    const quiet = await prisma.roomTablet.findMany({
+      where: { pairedAt: { not: null }, revokedAt: null, lastSeenAt: { lt: new Date(t.getTime() - OFFLINE_AFTER_MS) } },
+      include: { room: { include: { building: { select: { id: true, name: true, timeZone: true } } } } },
+    });
+    let offline = 0;
+    for (const tab of quiet) {
+      if (tab.offlineAlertedAt && tab.lastSeenAt && tab.offlineAlertedAt.getTime() >= tab.lastSeenAt.getTime()) continue;
+      await prisma.roomTablet.update({ where: { id: tab.id }, data: { offlineAlertedAt: t } });
+      offline++;
+      const tz = rooms.tzOf(tab.room);
+      for (const userId of await rooms.adminIds()) {
+        await deps
+          .notify?.({
+            userId,
+            title: 'Door screen offline',
+            body: `${tab.name} (${roomLabel(tab.room, tab.room.building)}) hasn’t been in touch since ${clock(tab.lastSeenAt!, tz)}. Check its power and Wi-Fi.`,
+            meetingId: null,
+            entityType: 'room-tablets',
+          })
+          .catch(() => undefined);
+      }
+    }
+    return { declined, released, reminded: drafts.length, offline };
+  }
+
+  return {
+    pinStatus,
+    makePin,
+    removePin,
+    listTablets,
+    createTablet,
+    newPairingCode,
+    revokeTablet,
+    pair,
+    authenticate,
+    seen,
+    status,
+    statusOf,
+    preview,
+    act,
+    qrRequest,
+    qrState,
+    describeQr,
+    confirmQr,
+    sweep,
+  };
+}
+
+export type Door = ReturnType<typeof createDoor>;

@@ -1,7 +1,7 @@
 import { Prisma, type PrismaClient, type RoomBookingStatus } from '@prisma/client';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../lib/http-errors';
 import { isValidTimeZone } from '../meetings/meeting-validation';
-import { HOLDING, bookingEnd, canBookRoom, overlaps, roomLabel, validateSlot, type Slot } from './room-rules';
+import { HOLDING, beyondBookAhead, bookingEnd, canBookRoom, overlaps, roomLabel, ruleProblem, validateSlot, type RoomRules, type Slot } from './room-rules';
 
 /**
  * 1.28 Meeting rooms (stage 1a; design docs/superpowers/specs/2026-12-03-meeting-rooms-design.md): buildings and
@@ -20,6 +20,8 @@ export interface RoomNotice {
   title: string;
   body: string;
   meetingId: string | null;
+  /** 1.28 stage 1b: where the notice opens when it isn't a meeting ('room-approvals', 'rooms', 'room-tablets'). */
+  entityType?: string | null;
 }
 
 export interface RoomDeps {
@@ -29,6 +31,12 @@ export interface RoomDeps {
   /** The site's time zone (COMPANY_TIMEZONE): a building's when it has none of its own. */
   timeZone: string;
   notify?(n: RoomNotice): Promise<void>;
+  /** 1.28 stage 1b: the same notice by email too (approval decisions — like the meeting notices). */
+  email?(n: RoomNotice): Promise<void>;
+  /** 1.28 stage 1b: these rooms' bookings changed (their door screens are told at once). */
+  onRoomChanged?(roomIds: string[]): void;
+  /** 1.28 stage 1b: keep a room event in the meeting's History (approved, declined, door actions). */
+  history?(entry: { meetingId: string; actorId: string | null; action: string; newValue: unknown }): Promise<void>;
   /** Of these meetings, the ones the person may open (their titles are shown on the day view). */
   visibleMeetingIds?(userId: string, roles: string[], meetingIds: string[]): Promise<Set<string>>;
   now?(): Date;
@@ -41,7 +49,7 @@ export interface BuildingInput {
   timeZone?: string | null;
 }
 
-export interface RoomInput {
+export interface RoomInput extends Partial<RoomSettings> {
   id?: string;
   companyId: string;
   buildingId: string;
@@ -54,6 +62,27 @@ export interface RoomInput {
   defaultLength?: number;
   bufferMinutes?: number;
   sharedWith?: null | 'all' | string[];
+}
+
+/** 1.28 stage 1b: a room's booking rules and door settings (Admin › Manage rooms). */
+export interface RoomSettings {
+  openFrom: number | null;
+  openUntil: number | null;
+  openDays: number[] | null;
+  minLength: number | null;
+  maxLength: number | null;
+  bookAheadDays: number | null;
+  whoMayBook: 'everyone' | 'people' | 'roles';
+  bookerIds: string[];
+  bookerRoles: string[];
+  needsApproval: boolean;
+  doorBookNow: boolean;
+  doorCheckIn: boolean;
+  doorEndEarly: boolean;
+  doorExtend: boolean;
+  doorIdentify: 'PIN' | 'ANYONE' | 'QR';
+  checkInGrace: number;
+  privateAllowed: boolean;
 }
 
 export interface BuildingRow {
@@ -79,6 +108,7 @@ export interface AdminRoom {
   sharedWith: null | 'all' | string[];
   archived: boolean;
 }
+export type AdminRoomFull = AdminRoom & RoomSettings;
 
 export interface RoomOption {
   id: string;
@@ -92,6 +122,9 @@ export interface RoomOption {
   colour: string | null;
   defaultLength: number;
   timeZone: string;
+  /** 1.28 stage 1b: bookings wait for an administrator; the "Private" tick is offered. */
+  needsApproval: boolean;
+  privateAllowed: boolean;
 }
 
 export interface RoomAvailability extends RoomOption {
@@ -111,6 +144,23 @@ export interface DayBooking {
   endAt: string;
   status: RoomBookingStatus;
   mine: boolean;
+  /** 1.28 stage 1b: the door shows only "Booked". */
+  private: boolean;
+}
+
+/** 1.28 stage 1b: a booking waiting for an administrator (Room approvals). */
+export interface PendingBooking {
+  id: string;
+  roomId: string;
+  roomLabel: string;
+  meetingId: string | null;
+  title: string;
+  organizerName: string;
+  startAt: string;
+  endAt: string;
+  timeZone: string;
+  /** Part of a repeating meeting. */
+  repeating: boolean;
 }
 
 type Tx = Prisma.TransactionClient;
@@ -139,6 +189,23 @@ export interface RoomClash {
   roomLabel: string;
 }
 
+/** 1.28 stage 1b: a time the room's own rules don't allow (hours, days, length). */
+class RuleBrokenError extends ValidationError {}
+
+const numbers = (v: unknown): number[] | null => (Array.isArray(v) ? v.filter((x): x is number => typeof x === 'number') : null);
+const SETTING_DEFAULTS: RoomSettings = {
+  openFrom: null, openUntil: null, openDays: null, minLength: null, maxLength: null, bookAheadDays: null,
+  whoMayBook: 'everyone', bookerIds: [], bookerRoles: [], needsApproval: false,
+  doorBookNow: false, doorCheckIn: false, doorEndEarly: false, doorExtend: false, doorIdentify: 'PIN', checkInGrace: 10, privateAllowed: true,
+};
+
+export interface MeetingRoomBooking {
+  status: RoomBookingStatus;
+  clashNote: string | null;
+  declineReason: string | null;
+  private: boolean;
+}
+
 export function createRooms(deps: RoomDeps) {
   const { prisma } = deps;
   const now = () => deps.now?.() ?? new Date();
@@ -159,11 +226,69 @@ export function createRooms(deps: RoomDeps) {
       colour: room.colour,
       defaultLength: room.defaultLength,
       timeZone: tzOf(room),
+      needsApproval: room.needsApproval,
+      privateAllowed: room.privateAllowed,
     };
   }
 
-  function adminRow(room: Prisma.RoomGetPayload<object>): AdminRoom {
+  /** 1.28 stage 1b: the room's rules as room-rules.ts reads them. */
+  function rulesOf(room: Prisma.RoomGetPayload<object>): RoomRules {
+    return { name: room.name, openFrom: room.openFrom, openUntil: room.openUntil, openDays: room.openDays, minLength: room.minLength, maxLength: room.maxLength, bookAheadDays: room.bookAheadDays };
+  }
+  /** Refuse (in plain words) a time the room's rules don't allow. */
+  function assertRules(room: RoomWithBuilding, slot: Slot, opts: { ignoreMin?: boolean; ignoreAhead?: boolean; ignoreMax?: boolean } = {}): void {
+    const problem = ruleProblem(rulesOf(room), slot, { now: now(), timeZone: tzOf(room), ...opts });
+    if (problem) throw new RuleBrokenError(problem);
+  }
+  /** Does a booking by someone with these roles wait for an administrator? (Administrators' never do.) */
+  const waitsForApproval = (room: { needsApproval: boolean }, roles: string[]) => room.needsApproval && !roles.includes('ADMIN');
+  const changed = (ids: Iterable<string>) => {
+    const list = [...new Set(ids)];
+    if (list.length) deps.onRoomChanged?.(list);
+  };
+  const rolesCache = new Map<string, { at: number; roles: string[] }>();
+  async function rolesOf(userId: string): Promise<string[]> {
+    const hit = rolesCache.get(userId);
+    if (hit && Date.now() - hit.at < 60_000) return hit.roles;
+    const rows = await prisma.userRole.findMany({ where: { userId }, select: { role: { select: { name: true } } } });
+    const roles = rows.map((r) => r.role.name);
+    rolesCache.set(userId, { at: Date.now(), roles });
+    return roles;
+  }
+  async function adminIds(): Promise<string[]> {
+    const rows = await prisma.user.findMany({ where: { deletedAt: null, status: 'ACTIVE', roles: { some: { role: { name: 'ADMIN' } } } }, select: { id: true } });
+    return rows.map((r) => r.id);
+  }
+  /** One bell to each administrator: bookings are waiting for them. */
+  async function tellAdminsPending(list: Array<{ label: string; startAt: Date; tz: string }>): Promise<void> {
+    if (!list.length || !deps.notify) return;
+    const dates = list.slice(0, 10).map((p) => `${p.label}, ${whenIn(p.startAt, p.tz)}`).join('; ');
+    const more = list.length > 10 ? ` and ${list.length - 10} more` : '';
+    const body = `${list.length === 1 ? 'A room booking is' : `${list.length} room bookings are`} waiting for your approval: ${dates}${more}.`;
+    for (const userId of await adminIds()) {
+      await deps.notify({ userId, title: 'Room bookings waiting for approval', body, meetingId: null, entityType: 'room-approvals' }).catch(() => undefined);
+    }
+  }
+
+  function adminRow(room: Prisma.RoomGetPayload<object>): AdminRoomFull {
     return {
+      openFrom: room.openFrom,
+      openUntil: room.openUntil,
+      openDays: numbers(room.openDays),
+      minLength: room.minLength,
+      maxLength: room.maxLength,
+      bookAheadDays: room.bookAheadDays,
+      whoMayBook: room.whoMayBook === 'people' || room.whoMayBook === 'roles' ? room.whoMayBook : 'everyone',
+      bookerIds: textList(room.bookerIds),
+      bookerRoles: textList(room.bookerRoles),
+      needsApproval: room.needsApproval,
+      doorBookNow: room.doorBookNow,
+      doorCheckIn: room.doorCheckIn,
+      doorEndEarly: room.doorEndEarly,
+      doorExtend: room.doorExtend,
+      doorIdentify: room.doorIdentify === 'ANYONE' || room.doorIdentify === 'QR' ? room.doorIdentify : 'PIN',
+      checkInGrace: room.checkInGrace,
+      privateAllowed: room.privateAllowed,
       id: room.id,
       companyId: room.companyId,
       buildingId: room.buildingId,
@@ -191,7 +316,7 @@ export function createRooms(deps: RoomDeps) {
   }
 
   async function mayBook(v: RoomViewer, room: RoomWithBuilding): Promise<boolean> {
-    return canBookRoom(room, { roles: v.roles, companyIds: isAdmin(v) ? null : await deps.companyIdsOf(v.id, v.roles) });
+    return canBookRoom(room, { id: v.id, roles: v.roles, companyIds: isAdmin(v) ? null : await deps.companyIdsOf(v.id, v.roles) });
   }
 
   // ── Administrators: buildings and rooms ────────────────────────────────────
@@ -223,13 +348,13 @@ export function createRooms(deps: RoomDeps) {
     await prisma.building.deleteMany({ where: { id } });
   }
 
-  async function listRooms(v: RoomViewer, q: { includeArchived?: boolean }): Promise<AdminRoom[]> {
+  async function listRooms(v: RoomViewer, q: { includeArchived?: boolean }): Promise<AdminRoomFull[]> {
     mustBeAdmin(v);
     const rows = await prisma.room.findMany({ where: q.includeArchived ? {} : { archivedAt: null }, orderBy: [{ name: 'asc' }] });
     return rows.map(adminRow);
   }
 
-  async function saveRoom(v: RoomViewer, input: RoomInput): Promise<AdminRoom> {
+  async function saveRoom(v: RoomViewer, input: RoomInput): Promise<AdminRoomFull> {
     mustBeAdmin(v);
     const name = input.name.trim();
     if (!name) throw new ValidationError('Give the room a name.');
@@ -241,7 +366,14 @@ export function createRooms(deps: RoomDeps) {
     const buffer = input.bufferMinutes ?? 0;
     if (!Number.isInteger(buffer) || buffer < 0 || buffer > 120) throw new ValidationError('The buffer must be between 0 and 120 minutes.');
     if (input.capacity != null && (!Number.isInteger(input.capacity) || input.capacity < 1 || input.capacity > 10000)) throw new ValidationError('The capacity must be a whole number of seats.');
+    // 1.28 stage 1b (a 1a follow-up): the companies it is shared with must exist.
+    if (Array.isArray(input.sharedWith) && input.sharedWith.length) {
+      const ids = [...new Set(input.sharedWith)];
+      if ((await prisma.company.count({ where: { id: { in: ids } } })) !== ids.length) throw new ValidationError('One of the companies the room is shared with no longer exists.');
+    }
+    const settings = await settingsData(input);
     const data = {
+      ...settings,
       companyId: input.companyId,
       buildingId: input.buildingId,
       name,
@@ -263,7 +395,43 @@ export function createRooms(deps: RoomDeps) {
     }
   }
 
-  async function archiveRoom(v: RoomViewer, id: string, archived: boolean): Promise<AdminRoom> {
+  /** 1.28 stage 1b: the rules and door settings given (left out = kept as they are; a new room takes the defaults). */
+  async function settingsData(input: RoomInput) {
+    const minutesOk = (m: number | null | undefined, lo: number, hi: number) => m == null || (Number.isInteger(m) && m >= lo && m <= hi);
+    if (!minutesOk(input.openFrom, 0, 1439) || !minutesOk(input.openUntil, 1, 1440)) throw new ValidationError('Pick the hours the room can be booked.');
+    if (input.openFrom != null && input.openUntil != null && input.openFrom >= input.openUntil) throw new ValidationError('The room’s hours must end after they start.');
+    if (input.openDays != null && (!input.openDays.length || input.openDays.some((d) => !Number.isInteger(d) || d < 0 || d > 6))) throw new ValidationError('Pick at least one day the room can be booked.');
+    if (!minutesOk(input.minLength, 5, 1440) || !minutesOk(input.maxLength, 5, 1440)) throw new ValidationError('Booking lengths must be between 5 minutes and 24 hours.');
+    if (input.minLength != null && input.maxLength != null && input.minLength > input.maxLength) throw new ValidationError('The shortest booking can’t be longer than the longest.');
+    if (!minutesOk(input.bookAheadDays, 1, 730)) throw new ValidationError('How far ahead must be between 1 and 730 days.');
+    if (!minutesOk(input.checkInGrace, 0, 60)) throw new ValidationError('The check-in time must be between 0 and 60 minutes.');
+    if (input.whoMayBook === 'people' && !input.bookerIds?.length) throw new ValidationError('Pick the people who may book the room.');
+    if (input.whoMayBook === 'roles' && !input.bookerRoles?.length) throw new ValidationError('Pick the roles that may book the room.');
+    const people = input.bookerIds ? [...new Set(input.bookerIds)].slice(0, 500) : undefined;
+    if (people?.length && (await prisma.user.count({ where: { id: { in: people }, deletedAt: null } })) !== people.length) throw new ValidationError('One of the people picked no longer has an account.');
+    const json = (v: unknown[] | null | undefined) => (v === undefined ? undefined : v === null ? Prisma.DbNull : (v as Prisma.InputJsonValue));
+    return {
+      openFrom: input.openFrom,
+      openUntil: input.openUntil,
+      openDays: json(input.openDays === undefined ? undefined : input.openDays ? [...new Set(input.openDays)].sort() : null),
+      minLength: input.minLength,
+      maxLength: input.maxLength,
+      bookAheadDays: input.bookAheadDays,
+      whoMayBook: input.whoMayBook,
+      bookerIds: json(people),
+      bookerRoles: json(input.bookerRoles ? [...new Set(input.bookerRoles)] : undefined),
+      needsApproval: input.needsApproval,
+      doorBookNow: input.doorBookNow,
+      doorCheckIn: input.doorCheckIn,
+      doorEndEarly: input.doorEndEarly,
+      doorExtend: input.doorExtend,
+      doorIdentify: input.doorIdentify,
+      checkInGrace: input.checkInGrace,
+      privateAllowed: input.privateAllowed,
+    };
+  }
+
+  async function archiveRoom(v: RoomViewer, id: string, archived: boolean): Promise<AdminRoomFull> {
     mustBeAdmin(v);
     const room = await prisma.room.update({ where: { id }, data: { archivedAt: archived ? now() : null } }).catch(() => {
       throw new NotFoundError('That room no longer exists.');
@@ -275,7 +443,7 @@ export function createRooms(deps: RoomDeps) {
   async function bookableRoomRows(v: RoomViewer): Promise<RoomWithBuilding[]> {
     const rows = await prisma.room.findMany({ where: { archivedAt: null, bookable: true }, include: ROOM_INCLUDE, orderBy: [{ name: 'asc' }] });
     const companyIds = isAdmin(v) ? null : await deps.companyIdsOf(v.id, v.roles);
-    return rows.filter((r) => canBookRoom(r, { roles: v.roles, companyIds }));
+    return rows.filter((r) => canBookRoom(r, { id: v.id, roles: v.roles, companyIds }));
   }
 
   async function bookableRooms(v: RoomViewer): Promise<RoomOption[]> {
@@ -340,6 +508,7 @@ export function createRooms(deps: RoomDeps) {
         endAt: r.endAt.toISOString(),
         status: r.status,
         mine,
+        private: r.private,
       };
     });
   }
@@ -380,7 +549,7 @@ export function createRooms(deps: RoomDeps) {
     return room;
   }
 
-  async function book(v: RoomViewer, input: { roomId: string; startAt: Date; endAt: Date; title: string }): Promise<DayBooking> {
+  async function book(v: RoomViewer, input: { roomId: string; startAt: Date; endAt: Date; title: string; private?: boolean }): Promise<DayBooking> {
     const title = input.title.trim();
     if (!title) throw new ValidationError('Give the booking a title.');
     const problem = validateSlot(input.startAt, input.endAt);
@@ -388,13 +557,20 @@ export function createRooms(deps: RoomDeps) {
     if (input.endAt.getTime() <= now().getTime()) throw new ValidationError('That time has already passed.');
     const room = await loadRoom(input.roomId);
     if (!(await mayBook(v, room))) throw new ForbiddenError('You can’t book this room.');
+    assertRules(room, input);
+    const pending = waitsForApproval(room, v.roles);
     const id = await prisma.$transaction(async (tx) => {
       await holdSlot(tx, input.roomId, input);
       const b = await tx.roomBooking.create({
-        data: { roomId: input.roomId, title, organizerId: v.id, createdById: v.id, startAt: input.startAt, endAt: input.endAt, status: 'CONFIRMED' },
+        data: {
+          roomId: input.roomId, title, organizerId: v.id, createdById: v.id, startAt: input.startAt, endAt: input.endAt,
+          status: pending ? 'PENDING' : 'CONFIRMED', private: !!input.private && room.privateAllowed,
+        },
       });
       return b.id;
     });
+    changed([input.roomId]);
+    if (pending) await tellAdminsPending([{ label: roomLabel(room, room.building), startAt: input.startAt, tz: tzOf(room) }]);
     const [row] = await dayRows(v, { id });
     return row!;
   }
@@ -405,6 +581,7 @@ export function createRooms(deps: RoomDeps) {
     if (!isAdmin(v) && b.organizerId !== v.id && b.createdById !== v.id) throw new ForbiddenError('Only the person who booked the room can cancel it.');
     if (b.meetingId) throw new ValidationError('This room is booked for a meeting — change the room in the meeting.');
     await prisma.roomBooking.update({ where: { id }, data: { status: 'CANCELLED' } });
+    changed([b.roomId]);
   }
 
   // ── Meetings: their booking follows them ────────────────────────────────────
@@ -419,11 +596,13 @@ export function createRooms(deps: RoomDeps) {
     organizerId: true,
     createdById: true,
     roomBooking: true,
+    roomPrivate: true,
   } as const;
 
   /** Free the meeting's booking (a no-room, cancelled or deleted meeting). */
   async function release(bookingId: string) {
-    await prisma.roomBooking.update({ where: { id: bookingId }, data: { status: 'CANCELLED', clashNote: null } });
+    const b = await prisma.roomBooking.update({ where: { id: bookingId }, data: { status: 'CANCELLED', clashNote: null } });
+    changed([b.roomId]);
   }
 
   /**
@@ -431,9 +610,11 @@ export function createRooms(deps: RoomDeps) {
    * and time, held under the room's lock — or CLASH (kept, not holding) when someone else has the room then.
    * Meetings already over are left alone. Organizers are told once (one bell each) about newly clashing dates.
    */
-  async function reconcile(meetingIds: string[]): Promise<{ clashes: RoomClash[] }> {
+  async function reconcile(meetingIds: string[], opts: { actorId?: string | null } = {}): Promise<{ clashes: RoomClash[] }> {
     const clashes: RoomClash[] = [];
-    const told = new Map<string, RoomClash[]>();
+    const told = new Map<string, Array<RoomClash & { tz: string }>>();
+    const pendingNew: Array<{ label: string; startAt: Date; tz: string }> = [];
+    const touched = new Set<string>();
     const ids = [...new Set(meetingIds)];
     for (let i = 0; i < ids.length; i += 200) {
       const rows = await prisma.meeting.findMany({ where: { id: { in: ids.slice(i, i + 200) } }, select: MEETING_SELECT, orderBy: { startAt: 'asc' } });
@@ -441,9 +622,9 @@ export function createRooms(deps: RoomDeps) {
         const booking = m.roomBooking;
         const gone = !m.roomId || m.status === 'CANCELLED' || !!m.deletedAt;
         if (gone) {
-          // A "No room" meeting keeps its notice until a room is picked; cancelled or deleted, it goes.
-          const keepNotice = booking?.status === 'CLASH' && !m.deletedAt && m.status !== 'CANCELLED';
-          if (booking && booking.status !== 'CANCELLED' && booking.endAt > now() && !keepNotice) await release(booking.id);
+          // A "No room" meeting (taken or declined) keeps its notice until a room is picked; cancelled or deleted, it goes.
+          const keepNotice = (booking?.status === 'CLASH' || booking?.status === 'DECLINED') && !m.deletedAt && m.status !== 'CANCELLED';
+          if (booking && (HOLDING.has(booking.status) || booking.status === 'CLASH') && booking.endAt > now() && !keepNotice) await release(booking.id);
           continue;
         }
         const room = await loadRoom(m.roomId!).catch(() => null);
@@ -451,22 +632,40 @@ export function createRooms(deps: RoomDeps) {
         const slot = { startAt: m.startAt, endAt: bookingEnd(m.startAt, m.endAt, room.defaultLength) };
         if (slot.endAt <= now()) continue;
         const same = booking && booking.roomId === m.roomId && booking.startAt.getTime() === slot.startAt.getTime() && booking.endAt.getTime() === slot.endAt.getTime();
-        if (same && HOLDING.has(booking.status) && booking.organizerId === m.organizerId) continue;
-        const keep = booking && same && booking.status === 'CHECKED_IN' ? 'CHECKED_IN' : 'CONFIRMED';
-        const base = { roomId: m.roomId!, startAt: slot.startAt, endAt: slot.endAt, organizerId: m.organizerId };
+        const isPrivate = m.roomPrivate && room.privateAllowed;
+        // Freed at the door (no check-in, or ended early): a later save doesn't take the room back.
+        if (same && (booking.status === 'RELEASED' || booking.status === 'ENDED_EARLY')) continue;
+        if (same && HOLDING.has(booking.status)) {
+          if (booking.organizerId !== m.organizerId || booking.private !== isPrivate) {
+            await prisma.roomBooking.update({ where: { id: booking.id }, data: { organizerId: m.organizerId, private: isPrivate } });
+            touched.add(room.id);
+          }
+          continue;
+        }
+        // 1.28 stage 1b (rule 6): a date beyond the room's book-ahead limit is booked when it comes within it.
+        if (beyondBookAhead(rulesOf(room), slot.startAt, now())) {
+          if (booking && HOLDING.has(booking.status)) await release(booking.id);
+          continue;
+        }
+        const tz = tzOf(room);
+        const status: RoomBookingStatus = waitsForApproval(room, await rolesOf(m.organizerId)) ? 'PENDING' : 'CONFIRMED';
+        const base = { roomId: m.roomId!, startAt: slot.startAt, endAt: slot.endAt, organizerId: m.organizerId, private: isPrivate };
+        touched.add(room.id);
         try {
+          assertRules(room, slot, { ignoreAhead: true });
           await prisma.$transaction(async (tx) => {
             await holdSlot(tx, m.roomId!, slot, { meetingId: m.id });
             await tx.roomBooking.upsert({
               where: { meetingId: m.id },
-              create: { ...base, meetingId: m.id, createdById: m.createdById, status: keep, clashNote: null },
-              update: { ...base, status: keep, clashNote: null },
+              create: { ...base, meetingId: m.id, createdById: m.createdById, status, clashNote: null },
+              update: { ...base, status, clashNote: null, declineReason: null, decidedAt: null, decidedById: null },
             });
           });
+          if (status === 'PENDING') pendingNew.push({ label: roomLabel(room, room.building), startAt: slot.startAt, tz });
         } catch (err) {
-          if (!(err instanceof RoomTakenError)) throw err;
+          if (!(err instanceof RoomTakenError) && !(err instanceof RuleBrokenError)) throw err;
           const label = roomLabel(room, room.building);
-          const note = `${label} was booked by someone else for this time.`;
+          const note = err instanceof RuleBrokenError ? err.message : `${label} was booked by someone else for this time.`;
           await prisma.roomBooking.upsert({
             where: { meetingId: m.id },
             create: { ...base, meetingId: m.id, createdById: m.createdById, status: 'CLASH', clashNote: note },
@@ -477,24 +676,28 @@ export function createRooms(deps: RoomDeps) {
           await prisma.meeting.update({ where: { id: m.id }, data: { roomId: null, location: NO_ROOM_PLACE } });
           const clash = { meetingId: m.id, startAt: m.startAt, roomLabel: label };
           clashes.push(clash);
-          // Already told about this date (same room and time, still clashing)? Not again.
-          if (!(same && booking?.status === 'CLASH')) told.set(m.organizerId, [...(told.get(m.organizerId) ?? []), clash]);
+          // Already told about this date (same room and time, still clashing)? Not again. The organizer who made
+          // the save sees the list in the form (stage 1b), so isn't told by bell as well.
+          if (!(same && booking?.status === 'CLASH') && m.organizerId !== opts.actorId) told.set(m.organizerId, [...(told.get(m.organizerId) ?? []), { ...clash, tz }]);
         }
       }
     }
     if (deps.notify) {
       for (const [userId, list] of told) {
-        const dates = list.map((c) => `${c.roomLabel}, ${when(c.startAt)}`).join('; ');
+        const dates = list.map((c) => `${c.roomLabel}, ${whenIn(c.startAt, c.tz)}`).join('; ');
         await deps
           .notify({ userId, title: 'Some meetings have no room', body: `The room is taken: ${dates}. Open each meeting to pick another room.`, meetingId: list[0]!.meetingId })
           .catch(() => undefined);
       }
     }
+    await tellAdminsPending(pendingNew);
+    changed(touched);
     return { clashes };
   }
 
-  const when = (d: Date) =>
-    new Intl.DateTimeFormat('en-GB', { timeZone: deps.timeZone, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(d);
+  /** "Tue 12 Jan, 10:00 am" in a time zone (the building's). */
+  const whenIn = (d: Date, timeZone: string) =>
+    new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(d);
 
   /**
    * Free every upcoming booking still holding a room for a meeting that no longer wants it — deleted (a series
@@ -522,31 +725,46 @@ export function createRooms(deps: RoomDeps) {
     startAt: Date,
     endAt: Date | null,
     ignore: { meetingId?: string | null; bookingId?: string | null },
+    opts: { private?: boolean } = {},
   ): Promise<{ bookingId: string; endAt: Date }> {
     // Taken already? Say so plainly; the lock below catches a save at the very same moment.
     await checkMeetingSlot({ id: ignore.meetingId ?? '', roomId }, startAt, endAt, ignore.bookingId);
     const room = await loadRoom(roomId);
     const slot = { startAt, endAt: bookingEnd(startAt, endAt, room.defaultLength) };
+    // 1.28 stage 1b: the room's hours, days, length and book-ahead; an approval room's booking waits (PENDING, holding).
+    assertRules(room, slot);
+    const pending = waitsForApproval(room, v.roles);
     const bookingId = await prisma.$transaction(async (tx) => {
       await holdSlot(tx, roomId, slot, ignore);
-      const b = await tx.roomBooking.create({ data: { roomId, organizerId: v.id, createdById: v.id, startAt: slot.startAt, endAt: slot.endAt, status: 'CONFIRMED' } });
+      const b = await tx.roomBooking.create({
+        data: { roomId, organizerId: v.id, createdById: v.id, startAt: slot.startAt, endAt: slot.endAt, status: pending ? 'PENDING' : 'CONFIRMED', private: !!opts.private && room.privateAllowed },
+      });
       return b.id;
     });
+    changed([roomId]);
+    if (pending) await tellAdminsPending([{ label: roomLabel(room, room.building), startAt: slot.startAt, tz: tzOf(room) }]);
     return { bookingId, endAt: slot.endAt };
   }
 
   /** The meeting takes the hold over; the booking it had before (another time or room) gives way. */
   async function attachHold(bookingId: string, meetingId: string): Promise<void> {
     await prisma.$transaction(async (tx) => {
-      const before = await tx.roomBooking.findUnique({ where: { meetingId } });
-      if (before && before.id !== bookingId) await tx.roomBooking.update({ where: { id: before.id }, data: { meetingId: null, status: 'CANCELLED', clashNote: null } });
+      const before = await tx.roomBooking.findUnique({ where: { meetingId }, include: { meeting: { select: { title: true } } } });
+      if (before && before.id !== bookingId) {
+        // 1.28 stage 1b: a declined, released or ended-early booking stays what it was (the reports), under the
+        // meeting's title; anything else gives way.
+        const kept = before.status === 'DECLINED' || before.status === 'RELEASED' || before.status === 'ENDED_EARLY';
+        await tx.roomBooking.update({ where: { id: before.id }, data: kept ? { meetingId: null, title: before.meeting?.title?.slice(0, 200) ?? null } : { meetingId: null, status: 'CANCELLED', clashNote: null } });
+      }
       await tx.roomBooking.update({ where: { id: bookingId }, data: { meetingId, title: null } });
     });
   }
 
   /** A hold whose meeting save failed: the room is free again. */
   async function dropHold(bookingId: string): Promise<void> {
+    const b = await prisma.roomBooking.findUnique({ where: { id: bookingId }, select: { roomId: true } });
     await prisma.roomBooking.updateMany({ where: { id: bookingId, meetingId: null }, data: { status: 'CANCELLED' } });
+    if (b) changed([b.roomId]);
   }
 
   /** "Make it a meeting": the booking must be the person's own (or an administrator's to hand on) and still holding. */
@@ -568,27 +786,28 @@ export function createRooms(deps: RoomDeps) {
   }
 
   /** A repeating meeting's whole family (its first meeting and every repeat) — after a series change. */
-  async function reconcileSeriesOf(meetingId: string): Promise<{ clashes: RoomClash[] }> {
+  async function reconcileSeriesOf(meetingId: string, opts: { actorId?: string | null } = {}): Promise<{ clashes: RoomClash[] }> {
     const m = await prisma.meeting.findUnique({ where: { id: meetingId }, select: { id: true, recurrenceParentId: true } });
     if (!m) return { clashes: [] };
     const root = m.recurrenceParentId ?? m.id;
     const rows = await prisma.meeting.findMany({ where: { OR: [{ id: root }, { recurrenceParentId: root }] }, select: { id: true } });
-    return reconcile(rows.map((r) => r.id));
+    return reconcile(rows.map((r) => r.id), opts);
   }
 
   /** For the meeting pages: each meeting's room (its label) and its booking's state. */
-  async function meetingRooms(meetingIds: string[]): Promise<Map<string, { room: { id: string; label: string } | null; roomBooking: { status: RoomBookingStatus; clashNote: string | null } | null }>> {
-    const out = new Map<string, { room: { id: string; label: string } | null; roomBooking: { status: RoomBookingStatus; clashNote: string | null } | null }>();
+  async function meetingRooms(meetingIds: string[]): Promise<Map<string, { room: { id: string; label: string; privateAllowed: boolean } | null; roomBooking: MeetingRoomBooking | null }>> {
+    const out = new Map<string, { room: { id: string; label: string; privateAllowed: boolean } | null; roomBooking: MeetingRoomBooking | null }>();
     if (!meetingIds.length) return out;
     const rows = await prisma.meeting.findMany({
       where: { id: { in: meetingIds } },
-      select: { id: true, room: { include: ROOM_INCLUDE }, roomBooking: { select: { status: true, clashNote: true, roomId: true } } },
+      select: { id: true, room: { include: ROOM_INCLUDE }, roomBooking: { select: { status: true, clashNote: true, roomId: true, declineReason: true, private: true } } },
     });
     for (const r of rows) {
       const own = r.room && r.roomBooking && r.roomBooking.roomId === r.room.id;
-      const noRoom = !r.room && r.roomBooking?.status === 'CLASH';
-      const booking = (own || noRoom) && r.roomBooking ? { status: r.roomBooking.status, clashNote: r.roomBooking.clashNote } : null;
-      out.set(r.id, { room: r.room ? { id: r.room.id, label: roomLabel(r.room, r.room.building) } : null, roomBooking: booking });
+      const noRoom = !r.room && (r.roomBooking?.status === 'CLASH' || r.roomBooking?.status === 'DECLINED');
+      const b = r.roomBooking;
+      const booking = (own || noRoom) && b ? { status: b.status, clashNote: b.clashNote, declineReason: b.declineReason, private: b.private } : null;
+      out.set(r.id, { room: r.room ? { id: r.room.id, label: roomLabel(r.room, r.room.building), privateAllowed: r.room.privateAllowed } : null, roomBooking: booking });
     }
     return out;
   }
@@ -631,7 +850,88 @@ export function createRooms(deps: RoomDeps) {
     return { roomId, location: roomLabel(room, room.building), endAt: bookingEnd(startAt, endAt, room.defaultLength) };
   }
 
+  // ── 1.28 stage 1b: approvals (administrators) ─────────────────────────────
+  async function approvals(v: RoomViewer): Promise<PendingBooking[]> {
+    mustBeAdmin(v);
+    const rows = await prisma.roomBooking.findMany({
+      where: { status: 'PENDING', endAt: { gt: now() } },
+      include: { room: { include: ROOM_INCLUDE }, meeting: { select: { title: true, recurrenceRule: true, recurrenceParentId: true } }, organizer: { select: { firstName: true, lastName: true } } },
+      orderBy: { startAt: 'asc' },
+      take: 500,
+    });
+    return rows.map((b) => ({
+      id: b.id,
+      roomId: b.roomId,
+      roomLabel: roomLabel(b.room, b.room.building),
+      meetingId: b.meetingId,
+      title: (b.meetingId ? b.meeting?.title : b.title) ?? 'Room booking',
+      organizerName: `${b.organizer.firstName} ${b.organizer.lastName}`.trim(),
+      startAt: b.startAt.toISOString(),
+      endAt: b.endAt.toISOString(),
+      timeZone: tzOf(b.room),
+      repeating: !!(b.meeting?.recurrenceRule || b.meeting?.recurrenceParentId),
+    }));
+  }
+
+  /**
+   * Approve or decline waiting bookings (declining needs a reason; `deciderId` null: declined by the sweep at the
+   * start time). The organizer is told by bell and email — one per decision for all their bookings decided at once.
+   * A declined meeting booking leaves the meeting with "No room booked", like a taken room.
+   */
+  async function settle(ids: string[], decision: 'approve' | 'decline', reason: string | null, deciderId: string | null): Promise<number> {
+    const rows = await prisma.roomBooking.findMany({
+      where: { id: { in: [...new Set(ids)] }, status: 'PENDING' },
+      include: { room: { include: ROOM_INCLUDE }, meeting: { select: { title: true } } },
+      orderBy: { startAt: 'asc' },
+    });
+    const byOrganizer = new Map<string, typeof rows>();
+    for (const b of rows) {
+      const at = now();
+      const done = await prisma.roomBooking.updateMany({
+        where: { id: b.id, status: 'PENDING' },
+        data: decision === 'approve' ? { status: 'CONFIRMED', decidedAt: at, decidedById: deciderId } : { status: 'DECLINED', decidedAt: at, decidedById: deciderId, declineReason: reason },
+      });
+      if (!done.count) continue;
+      if (decision === 'decline' && b.meetingId) await prisma.meeting.updateMany({ where: { id: b.meetingId, roomId: b.roomId }, data: { roomId: null, location: NO_ROOM_PLACE } });
+      if (b.meetingId && deps.history) {
+        await deps.history({ meetingId: b.meetingId, actorId: deciderId, action: decision === 'approve' ? 'room.approved' : 'room.declined', newValue: { room: roomLabel(b.room, b.room.building), ...(reason ? { reason } : {}) } }).catch(() => undefined);
+      }
+      byOrganizer.set(b.organizerId, [...(byOrganizer.get(b.organizerId) ?? []), b]);
+    }
+    for (const [userId, list] of byOrganizer) {
+      const dates = list.map((b) => `${roomLabel(b.room, b.room.building)}, ${whenIn(b.startAt, tzOf(b.room))}${b.meetingId && b.meeting ? ` (${b.meeting.title})` : b.title ? ` (${b.title})` : ''}`).join('; ');
+      const notice: RoomNotice =
+        decision === 'approve'
+          ? { userId, title: list.length === 1 ? 'Room booking approved' : 'Room bookings approved', body: `Approved: ${dates}.`, meetingId: list[0]!.meetingId, entityType: list[0]!.meetingId ? 'meeting' : 'rooms' }
+          : { userId, title: list.length === 1 ? 'Room booking declined' : 'Room bookings declined', body: `Declined: ${dates}. Reason: ${reason}`, meetingId: list[0]!.meetingId, entityType: list[0]!.meetingId ? 'meeting' : 'rooms' };
+      await deps.notify?.(notice).catch(() => undefined);
+      await deps.email?.(notice).catch(() => undefined);
+    }
+    changed(rows.map((b) => b.roomId));
+    return [...byOrganizer.values()].reduce((n, l) => n + l.length, 0);
+  }
+
+  async function decide(v: RoomViewer, input: { ids: string[]; decision: 'approve' | 'decline'; reason?: string | null }): Promise<{ decided: number }> {
+    mustBeAdmin(v);
+    const reason = input.reason?.trim() || null;
+    if (input.decision === 'decline' && (!reason || reason.length < 3)) throw new ValidationError('Say why the booking is declined.');
+    if (!input.ids.length) throw new ValidationError('Pick the bookings to decide.');
+    return { decided: await settle(input.ids, input.decision, reason ? reason.slice(0, 300) : null, v.id) };
+  }
+
   return {
+    approvals,
+    decide,
+    settle,
+    rulesOf,
+    assertRules,
+    waitsForApproval,
+    changed,
+    tzOf,
+    whenIn,
+    adminIds,
+    rolesOf,
+    release,
     reconcile,
     reconcileSeriesOf,
     meetingRooms,

@@ -65,6 +65,8 @@ const createSchema = z.object({
   location: z.string().nullable().optional(),
   // 1.28 Meeting rooms: the room (organizers pick it; a picked room fills the place and an end time).
   roomId: z.string().min(1).max(64).nullable().optional(),
+  // 1.28 stage 1b: "Private" — the door screen shows only "Booked" (organizers set it, with the room).
+  roomPrivate: z.boolean().optional(),
   onlineLink: onlineLinkField,
   startAt: z.coerce.date(),
   endAt: z.coerce.date().nullable().optional(),
@@ -116,6 +118,8 @@ const updateSchema = z.object({
   organizerId: z.string().min(1).optional(),
   location: z.string().nullable().optional(),
   roomId: z.string().min(1).max(64).nullable().optional(),
+  // 1.28 stage 1b: "Private" — the door screen shows only "Booked" (organizers set it, with the room).
+  roomPrivate: z.boolean().optional(),
   onlineLink: onlineLinkField,
   startAt: z.coerce.date().optional(),
   endAt: z.coerce.date().nullable().optional(),
@@ -357,10 +361,11 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
     return { ...m, room: found?.room ?? null, roomBooking: found?.roomBooking ?? null };
   }
   /** 1.28: after a save, bring the booking(s) in line — never fails the save (the daily job tries again). */
-  async function syncRooms(meetingId: string, family: boolean): Promise<RoomClash[]> {
+  async function syncRooms(meetingId: string, family: boolean, actorId?: string): Promise<RoomClash[]> {
     if (!deps.rooms) return [];
     try {
-      return (family ? await deps.rooms.reconcileSeriesOf(meetingId) : await deps.rooms.reconcile([meetingId])).clashes;
+      // 1.28 stage 1b: the person saving sees the dates with no room in the form, so isn't told by bell too.
+      return (family ? await deps.rooms.reconcileSeriesOf(meetingId, { actorId }) : await deps.rooms.reconcile([meetingId], { actorId })).clashes;
     } catch (err) {
       deps.logger?.error('the meeting’s room booking could not be updated', { err, meetingId });
       return [];
@@ -484,7 +489,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
     }
 
     // 1.28: hold the room under its lock first — a save for it at the same moment is refused (409), nothing saved.
-    const roomHold = deps.rooms && fields.roomId ? (await deps.rooms.holdForMeeting(actor(req), fields.roomId, fields.startAt, fields.endAt ?? null, { bookingId: fromBookingId ?? null })).bookingId : null;
+    const roomHold = deps.rooms && fields.roomId ? (await deps.rooms.holdForMeeting(actor(req), fields.roomId, fields.startAt, fields.endAt ?? null, { bookingId: fromBookingId ?? null }, { private: !!fields.roomPrivate })).bookingId : null;
     const letHoldGo = () => (roomHold && deps.rooms ? deps.rooms.dropHold(roomHold).catch(() => undefined) : Promise.resolve());
     let meeting = await meetingService
       .createMeeting({ ...fields, ...(companyId !== undefined ? { companyId } : {}), ...(seriesId ? { seriesId } : {}), organizerId, createdById: req.user!.id })
@@ -516,7 +521,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
       if (fromBookingId) await deps.rooms.cancelBooking(actor(req), fromBookingId).catch((err) => deps.logger?.warn?.('make it a meeting: the old booking could not be closed', { err: err instanceof Error ? err.message : String(err), meetingId: meeting.id }));
     }
     // 1.28: book the room (each repeat too; dates whose room is taken come back to the form).
-    const createdClashes = meeting.roomId ? await syncRooms(meeting.id, !!meeting.recurrenceRule) : [];
+    const createdClashes = meeting.roomId ? await syncRooms(meeting.id, !!meeting.recurrenceRule, req.user!.id) : [];
     // 1.23: the Teams link (one for a repeating meeting's family), made as the organizer — the meeting is saved either way.
     const teams = teamsLink && deps.teams ? await deps.teams.afterSave({ meetingId: meeting.id, actor: actor(req), wanted: true }) : null;
     if (teams?.changed) meeting = await meetingService.getMeeting(meeting.id);
@@ -629,6 +634,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
         (patch.recurrenceRule !== undefined && JSON.stringify(patch.recurrenceRule) !== JSON.stringify(before.recurrenceRule ?? null)) ||
         // 1.28: the room is the organizers' (a time change is re-checked against it below).
         (patch.roomId !== undefined && (patch.roomId ?? null) !== (before.roomId ?? null)) ||
+        (patch.roomPrivate !== undefined && patch.roomPrivate !== !!before.roomPrivate) ||
         (teamsLink !== undefined && teamsLink !== hasTeams) ||
         // Review: replacing or clearing a Teams meeting's link takes the Teams meeting away (the whole family's).
         (hasTeams && patch.onlineLink !== undefined && (patch.onlineLink ?? null) !== (before.onlineLink ?? null));
@@ -638,6 +644,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
       delete patch.companyId;
       delete patch.recurrenceRule;
       delete patch.roomId;
+      delete patch.roomPrivate;
       teamsLink = undefined;
     } else if (patch.organizerId !== undefined && patch.organizerId !== before.organizerId && !(await meetingService.canManageMeetingRecord(before, req.user!.id, req.user!.roles ?? []))) {
       // A co-organizer runs the meeting but doesn't hand over the main organizer's place (owner-approved).
@@ -689,7 +696,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
         patch.endAt = applied.endAt;
         if (roomChanged && applied.location) patch.location = applied.location;
         // A single meeting's new time (or room) is held first: taken → 409, nothing saved.
-        if (scope !== 'series') roomHold = (await deps.rooms.holdForMeeting(actor(req), roomNow, startAt, applied.endAt, { meetingId: id })).bookingId;
+        if (scope !== 'series') roomHold = (await deps.rooms.holdForMeeting(actor(req), roomNow, startAt, applied.endAt, { meetingId: id }, { private: patch.roomPrivate ?? !!before.roomPrivate })).bookingId;
         if (roomChanged) roomChange = { oldValue: { room: null }, newValue: { room: applied.location ?? null } };
       } else if (roomChanged) roomChange = { oldValue: { room: null }, newValue: { room: null } };
       // History names the rooms (old → new), not their ids.
@@ -725,7 +732,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
       }
       // A series cut short (or rescheduled) takes later meetings out of the family: free their rooms now.
       if (hadRoom && deps.rooms) await deps.rooms.releaseOrphans().catch((err) => deps.logger?.error('meeting rooms: freeing left-behind bookings failed', { err, meetingId: id }));
-      const seriesClashes = hadRoom ? await syncRooms(meeting.id, true) : [];
+      const seriesClashes = hadRoom ? await syncRooms(meeting.id, true, req.user!.id) : [];
       const [data] = await withEditFlags(req, [meeting]);
       return { data: { ...(await withSeries(await withRooms(data!))), ...clashField(seriesClashes), ...(teams?.notice ? { teamsNotice: teams.notice } : {}) } };
     }
@@ -745,7 +752,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
       meeting = await meetingService.getMeeting(id);
       startedSeries = true;
     }
-    const savedClashes = hadRoom ? await syncRooms(id, startedSeries) : [];
+    const savedClashes = hadRoom ? await syncRooms(id, startedSeries, req.user!.id) : [];
     const teams = await teamsAfter(id);
     if (teams?.changed) meeting = await meetingService.getMeeting(id);
     // Keep invitees' calendars in step once invitations have gone out.

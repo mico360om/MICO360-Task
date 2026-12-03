@@ -127,7 +127,7 @@ describe('a meeting’s booking follows the meeting', () => {
     // Owner, 3 Dec: the meeting no longer names the room as its place (invitations would send people there),
     // and it doesn't hold or wait for the room.
     expect(await prisma.meeting.findUniqueOrThrow({ where: { id: a.id } })).toMatchObject({ roomId: null, location: 'No room booked' });
-    expect((await rooms.meetingRooms([a.id])).get(a.id)).toEqual({ room: null, roomBooking: { status: 'CLASH', clashNote: 'Room 1 · HQ was booked by someone else for this time.' } });
+    expect((await rooms.meetingRooms([a.id])).get(a.id)).toEqual({ room: null, roomBooking: { status: 'CLASH', clashNote: 'Room 1 · HQ was booked by someone else for this time.', declineReason: null, private: false } });
     expect((await bookingOf(c.id))!.status).toBe('CONFIRMED');
     expect(notices).toHaveLength(1);
     expect(notices[0]).toMatchObject({ userId: omar.id, title: 'Some meetings have no room' });
