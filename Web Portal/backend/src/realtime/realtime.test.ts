@@ -389,3 +389,32 @@ describe('realtime and companies', () => {
     await t.close();
   }, 15000);
 });
+
+describe('realtime: door screens (1.28)', () => {
+  it('a door screen connects with its device token, hears its room only, and is closed when turned off', async () => {
+    const httpServer = createServer();
+    const rt = createRealtime(httpServer, { accessSecret: SECRET, doorAuth: async (t) => (t === 'rdt_good' ? { tabletId: 't1', roomId: 'r1' } : null) });
+    const port = await listen(httpServer);
+    const bad = ioClient(`http://localhost:${port}`, { auth: { doorToken: 'rdt_bad' }, transports: ['websocket'], reconnection: false });
+    await new Promise<void>((resolve) => bad.on('connect_error', () => resolve()));
+    const client = ioClient(`http://localhost:${port}`, { auth: { doorToken: 'rdt_good' }, transports: ['websocket'], reconnection: false });
+    await new Promise<void>((resolve, reject) => {
+      client.on('door:ready', () => resolve());
+      client.on('connect_error', reject);
+    });
+    const heard: string[] = [];
+    client.on('door:changed', (p: { roomId: string }) => heard.push(p.roomId));
+    rt.broadcastToDoor('r2', 'door:changed', { roomId: 'r2' });
+    rt.broadcastToDoor('r1', 'door:changed', { roomId: 'r1' });
+    await new Promise((r) => setTimeout(r, 150));
+    expect(heard).toEqual(['r1']);
+    expect(rt.onlineUserIds()).toEqual([]);
+    const closed = new Promise<void>((resolve) => client.on('disconnect', () => resolve()));
+    rt.disconnectTablet('t1');
+    await closed;
+    bad.close();
+    client.close();
+    await rt.io.close();
+    httpServer.close();
+  }, 15000);
+});

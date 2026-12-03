@@ -369,6 +369,10 @@ export interface AppDeps extends AuthRouteDeps {
   bookmarks?: import('./modules/bookmarks/bookmarks').Bookmarks;
   /** 1.28 Meeting rooms: rooms, bookings, and a meeting's room (/rooms…, /room-bookings…, /admin/rooms…). */
   rooms?: import('./modules/rooms/rooms').Rooms;
+  /** 1.28 stage 1b: room PINs, door screens and their routes; Admin › Reports › Rooms; the site's time zone. */
+  roomDoor?: import('./modules/rooms/room-door').Door;
+  roomReports?: import('./modules/rooms/room-reports').RoomReports;
+  roomTimeZone?: string;
   meetingService?: MeetingService;
   /** 1.25.3 Duplicate: how many tasks a meeting is linked to (asks what to do with them). */
   meetingLinkedTaskCount?: (meetingId: string) => Promise<number>;
@@ -1209,7 +1213,15 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       }
       if (deps.rooms) {
         // 1.28 Meeting rooms: staff rooms and bookings; Admin › Rooms (administrators, checked by the service).
-        await registerRoomRoutes(api, { rooms: deps.rooms, guard });
+        await registerRoomRoutes(api, {
+          rooms: deps.rooms,
+          guard,
+          door: deps.roomDoor,
+          reports: deps.roomReports,
+          timeZone: deps.roomTimeZone,
+          userName: deps.reportNames ? (id) => deps.reportNames!.user(id) : undefined,
+          pdfBrand: scopeBrand ? (req) => scopeBrand(req, null) : undefined,
+        });
       }
       if (deps.meetingService) {
         await registerMeetingRoutes(api, {

@@ -29,6 +29,12 @@ export interface RealtimeOptions {
    * to everyone, as before companies.
    */
   companiesOf?: (userId: string, roles: string[]) => Promise<{ companyIds: string[]; admin: boolean }>;
+  /**
+   * 1.28 Meeting rooms: a door screen connects with its own device token (`auth.doorToken`), never a person's
+   * sign-in. It sits in its room's door channel only (`door:changed` when the room's bookings change) — no
+   * presence, no projects, no people. Absent: door screens can't connect.
+   */
+  doorAuth?: (token: string) => Promise<{ tabletId: string; roomId: string } | null>;
 }
 
 /** setTimeout can't wait longer than this (~24.8 days); longer-lived tokens are re-checked then. */
@@ -40,6 +46,9 @@ const PROJECT_ROOM = 'project:';
 /** companies: everyone in one company, and every administrator. */
 const companyRoom = (companyId: string) => `company:${companyId}`;
 const ADMINS_ROOM = 'admins';
+/** 1.28: a room's door screens, and one screen (to close it when it is turned off). */
+const doorRoom = (roomId: string) => `door:${roomId}`;
+const tabletRoom = (tabletId: string) => `door-tablet:${tabletId}`;
 
 /** companies: whose presence a person may see — their companies; an administrator everyone. */
 interface PresenceScope {
@@ -61,6 +70,20 @@ export function createRealtime(httpServer: HttpServer, opts: RealtimeOptions) {
   const io = new Server(httpServer, { cors: { origin: opts.corsOrigin ?? true } });
 
   io.use((socket, next) => {
+    // 1.28: a door screen (device token): its room's channel only.
+    const doorToken = socket.handshake.auth?.doorToken as string | undefined;
+    if (doorToken) {
+      if (!opts.doorAuth) return next(new Error('unauthorized'));
+      opts.doorAuth(doorToken).then(
+        (door) => {
+          if (!door) return next(new Error('unauthorized'));
+          socket.data.door = door;
+          next();
+        },
+        () => next(new Error('unauthorized')),
+      );
+      return;
+    }
     const token = socket.handshake.auth?.token as string | undefined;
     if (!token) return next(new Error('unauthorized'));
     let claims;
@@ -125,6 +148,12 @@ export function createRealtime(httpServer: HttpServer, opts: RealtimeOptions) {
   }
 
   io.on('connection', (socket) => {
+    const door = socket.data.door as { tabletId: string; roomId: string } | undefined;
+    if (door) {
+      void socket.join([doorRoom(door.roomId), tabletRoom(door.tabletId)]);
+      socket.emit('door:ready', { roomId: door.roomId });
+      return;
+    }
     // Every socket joins a room for its own user id, so DM/chat events can reach the user
     // across their devices without a per-conversation subscription.
     const userId = socket.data.userId as string | undefined;
@@ -323,7 +352,18 @@ export function createRealtime(httpServer: HttpServer, opts: RealtimeOptions) {
     }
   }
 
-  return { io, broadcast, broadcastToUser, broadcastToAudience, broadcastPersonal, disconnectUser, leaveProject, refreshAccess, refreshProjectAudience, onlineUserIds: () => presence.online() };
+  /** 1.28: a room's bookings changed — its door screens read it again. */
+  function broadcastToDoor(roomId: string, event: string, payload: unknown): void {
+    io.to(doorRoom(roomId)).emit(event, payload);
+  }
+
+  /** 1.28: a door screen was turned off — its live connection ends now. */
+  function disconnectTablet(tabletId: string): void {
+    io.to(tabletRoom(tabletId)).emit('door:unpaired');
+    io.in(tabletRoom(tabletId)).disconnectSockets(true);
+  }
+
+  return { io, broadcast, broadcastToDoor, disconnectTablet, broadcastToUser, broadcastToAudience, broadcastPersonal, disconnectUser, leaveProject, refreshAccess, refreshProjectAudience, onlineUserIds: () => presence.online() };
 }
 
 export type Realtime = ReturnType<typeof createRealtime>;

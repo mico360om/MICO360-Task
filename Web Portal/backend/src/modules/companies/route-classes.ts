@@ -13,10 +13,12 @@
  *   shared  global catalogues (templates, inspection forms, tags, the project-code check)
  *   client  1.23 the Client portal: client accounts only, scoped by their own project grants
  *           (modules/clients/portal-service.ts) — companies don't apply; staff are refused
+ *   device  1.28 a room's door screen: its own device token (X-Door-Token), never a person's sign-in;
+ *           that one room's display and door actions only (modules/rooms/room-door.ts)
  *
  * Keys are `${METHOD} ${path exactly as written in the source}`. Lanes append rows at the end.
  */
-export type RouteClass = 'public' | 'own' | 'admin' | 'object' | 'list' | 'people' | 'shared' | 'client';
+export type RouteClass = 'public' | 'own' | 'admin' | 'object' | 'list' | 'people' | 'shared' | 'client' | 'device';
 
 export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   // ---- public ---------------------------------------------------------------------------------
@@ -765,4 +767,27 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'GET /admin/rooms': 'admin',
   'POST /admin/rooms': 'admin',
   'PATCH /admin/rooms/:id': 'admin',
+  // 1.28 stage 1b: approvals, door screens, the door preview, room reports (administrators); a person's own room
+  // PIN and the QR confirm page (their own action, checked against the booking by the service).
+  'GET /admin/room-approvals': 'admin',
+  'POST /admin/room-approvals/decide': 'admin',
+  'GET /admin/room-tablets': 'admin',
+  'POST /admin/room-tablets': 'admin',
+  'POST /admin/room-tablets/:id/code': 'admin',
+  'DELETE /admin/room-tablets/:id': 'admin',
+  'GET /admin/rooms/:id/door': 'admin',
+  'GET /reports/rooms/${kind}': 'admin',
+  'GET /reports/rooms/${kind}.${format}': 'admin',
+  'GET /users/me/room-pin': 'own',
+  'POST /users/me/room-pin': 'own',
+  'DELETE /users/me/room-pin': 'own',
+  'GET /door-requests/:token': 'own',
+  'POST /door-requests/:token/confirm': 'own',
+  // The door screen (a tablet or a browser at the door): pairing with a one-time code, then its device token.
+  'POST /door/pair': 'device',
+  'GET /door/status': 'device',
+  'POST /door/heartbeat': 'device',
+  'POST /door/actions': 'device',
+  'POST /door/qr': 'device',
+  'GET /door/qr/:token': 'device',
 };

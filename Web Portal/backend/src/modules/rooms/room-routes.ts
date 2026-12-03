@@ -2,6 +2,12 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { AuthGuard } from '../auth/auth-guard';
 import type { Rooms, RoomViewer } from './rooms';
+import { DOOR_ACTIONS, type Door, type DoorTablet } from './room-door';
+import { ROOM_REPORTS, roomReportPdf, roomReportXlsx, type RoomReportKind, type RoomReports } from './room-reports';
+import { XLSX_CONTENT_TYPE } from '../../lib/xlsx-writer';
+import { HttpError } from '../../lib/http-errors';
+import { todayKey, shiftDayKey } from '../../lib/due-date';
+import type { PdfBrand } from '../companies/company-branding';
 
 /**
  * 1.28 Meeting rooms (stage 1a): rooms for staff (which they may book, free or busy, a day per room, their
@@ -11,6 +17,23 @@ import type { Rooms, RoomViewer } from './rooms';
 export interface RoomRouteDeps {
   rooms: Rooms;
   guard: AuthGuard;
+  /** 1.28 stage 1b: room PINs, door screens and the door's own routes (/door/…, its device token). */
+  door?: Door;
+  /** 1.28 stage 1b: Admin › Reports › Rooms. */
+  reports?: RoomReports;
+  /** The site's time zone (the reports' default period) and names for the PDF footer. */
+  timeZone?: string;
+  userName?(id: string): Promise<string | null>;
+  pdfBrand?(req: FastifyRequest): Promise<PdfBrand | null>;
+}
+
+/** The header a door screen sends its device token in (not a person's sign-in). */
+export const DOOR_TOKEN_HEADER = 'x-door-token';
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    doorTablet?: DoorTablet;
+  }
 }
 
 const id = z.string().min(1).max(64);
@@ -30,6 +53,24 @@ const roomBody = z
     defaultLength: z.number().int().min(5).max(1440).optional(),
     bufferMinutes: z.number().int().min(0).max(120).optional(),
     sharedWith: z.union([z.null(), z.literal('all'), z.array(id).max(200)]).optional(),
+    // 1.28 stage 1b: rules and door settings.
+    openFrom: z.number().int().min(0).max(1439).nullable().optional(),
+    openUntil: z.number().int().min(1).max(1440).nullable().optional(),
+    openDays: z.array(z.number().int().min(0).max(6)).min(1).max(7).nullable().optional(),
+    minLength: z.number().int().min(5).max(1440).nullable().optional(),
+    maxLength: z.number().int().min(5).max(1440).nullable().optional(),
+    bookAheadDays: z.number().int().min(1).max(730).nullable().optional(),
+    whoMayBook: z.enum(['everyone', 'people', 'roles']).optional(),
+    bookerIds: z.array(id).max(500).optional(),
+    bookerRoles: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+    needsApproval: z.boolean().optional(),
+    doorBookNow: z.boolean().optional(),
+    doorCheckIn: z.boolean().optional(),
+    doorEndEarly: z.boolean().optional(),
+    doorExtend: z.boolean().optional(),
+    doorIdentify: z.enum(['PIN', 'ANYONE', 'QR']).optional(),
+    checkInGrace: z.number().int().min(0).max(60).optional(),
+    privateAllowed: z.boolean().optional(),
   })
   .strict();
 
@@ -56,7 +97,7 @@ export async function registerRoomRoutes(app: FastifyInstance, deps: RoomRouteDe
   app.get('/room-bookings/mine', own, async (req) => ({ data: await rooms.mine(viewerOf(req)) }));
 
   app.post('/room-bookings', own, async (req, reply) => {
-    const body = z.object({ roomId: id, startAt: when, endAt: when, title: z.string().trim().min(1).max(200) }).strict().parse(req.body ?? {});
+    const body = z.object({ roomId: id, startAt: when, endAt: when, title: z.string().trim().min(1).max(200), private: z.boolean().optional() }).strict().parse(req.body ?? {});
     reply.code(201);
     return { data: await rooms.book(viewerOf(req), body) };
   });
@@ -104,4 +145,109 @@ export async function registerRoomRoutes(app: FastifyInstance, deps: RoomRouteDe
     }
     return { data: await rooms.saveRoom(viewerOf(req), { ...roomBody.parse(req.body ?? {}), id: roomId }) };
   });
+
+  // ── 1.28 stage 1b: approvals (administrators) ──────────────────────────────
+  app.get('/admin/room-approvals', own, async (req) => ({ data: await rooms.approvals(viewerOf(req)) }));
+  app.post('/admin/room-approvals/decide', own, async (req) => {
+    const body = z.object({ ids: z.array(id).min(1).max(500), decision: z.enum(['approve', 'decline']), reason: z.string().trim().max(300).nullable().optional() }).strict().parse(req.body ?? {});
+    return { data: await rooms.decide(viewerOf(req), body) };
+  });
+
+  const { door, reports } = deps;
+  if (door) {
+    // ── Personal room PIN (the person's own) ─────────────────────────────────
+    app.get('/users/me/room-pin', own, async (req) => ({ data: await door.pinStatus(req.user!.id) }));
+    app.post('/users/me/room-pin', own, async (req) => ({ data: await door.makePin(req.user!.id) }));
+    app.delete('/users/me/room-pin', own, async (req, reply) => {
+      await door.removePin(req.user!.id);
+      reply.code(204);
+      return null;
+    });
+
+    // ── The phone confirming a door screen's QR code ────────────────────────
+    const tokenParam = z.object({ token: z.string().min(20).max(64) });
+    app.get('/door-requests/:token', own, async (req) => ({ data: await door.describeQr(viewerOf(req), tokenParam.parse(req.params).token) }));
+    app.post('/door-requests/:token/confirm', own, async (req) => ({ data: await door.confirmQr(viewerOf(req), tokenParam.parse(req.params).token) }));
+
+    // ── Door screens (administrators) ───────────────────────────────────────
+    app.get('/admin/room-tablets', own, async (req) => {
+      const q = z.object({ roomId: id.optional() }).parse(req.query ?? {});
+      return { data: await door.listTablets(viewerOf(req), q.roomId) };
+    });
+    app.post('/admin/room-tablets', own, async (req, reply) => {
+      const body = z.object({ roomId: id, name: z.string().trim().min(1).max(80) }).strict().parse(req.body ?? {});
+      reply.code(201);
+      return { data: await door.createTablet(viewerOf(req), body) };
+    });
+    app.post('/admin/room-tablets/:id/code', own, async (req) => ({ data: await door.newPairingCode(viewerOf(req), idParam.parse(req.params).id) }));
+    app.delete('/admin/room-tablets/:id', own, async (req, reply) => {
+      await door.revokeTablet(viewerOf(req), idParam.parse(req.params).id);
+      reply.code(204);
+      return null;
+    });
+    app.get('/admin/rooms/:id/door', own, async (req) => ({ data: await door.preview(viewerOf(req), idParam.parse(req.params).id) }));
+
+    // ── The door screen itself: its own device token, never a person's sign-in ──
+    const unpaired = () => new HttpError('This screen isn’t paired (or was turned off). Ask an administrator for a pairing code.', 'DOOR_UNPAIRED', 401);
+    const screen = {
+      preHandler: async (req: FastifyRequest) => {
+        const raw = req.headers[DOOR_TOKEN_HEADER];
+        const tablet = await door.authenticate(Array.isArray(raw) ? raw[0] : raw);
+        if (!tablet) throw unpaired();
+        req.doorTablet = tablet;
+      },
+    };
+    app.post('/door/pair', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
+      const body = z.object({ code: z.string().trim().min(4).max(20), appVersion: z.string().trim().max(40).nullable().optional() }).strict().parse(req.body ?? {});
+      const { token, tablet } = await door.pair(body.code, { appVersion: body.appVersion ?? null });
+      return { data: { token, tablet: { id: tablet.id, name: tablet.name, roomId: tablet.roomId } } };
+    });
+    app.get('/door/status', screen, async (req) => ({ data: await door.status(req.doorTablet!) }));
+    app.post('/door/heartbeat', screen, async (req) => {
+      const body = z.object({ battery: z.number().min(0).max(100).nullable().optional(), appVersion: z.string().trim().max(40).nullable().optional() }).strict().parse(req.body ?? {});
+      await door.seen(req.doorTablet!, body);
+      return { data: { ok: true } };
+    });
+    const actionBody = z.object({ action: z.enum(DOOR_ACTIONS as [string, ...string[]]), minutes: z.number().int().min(5).max(120).nullable().optional(), pin: z.string().max(12).nullable().optional() }).strict();
+    app.post('/door/actions', { ...screen, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
+      const body = actionBody.parse(req.body ?? {});
+      return { data: await door.act(req.doorTablet!, { action: body.action as never, minutes: body.minutes ?? null, pin: body.pin ?? null }) };
+    });
+    app.post('/door/qr', screen, async (req) => {
+      const body = actionBody.omit({ pin: true }).parse(req.body ?? {});
+      return { data: await door.qrRequest(req.doorTablet!, { action: body.action as never, minutes: body.minutes ?? null }) };
+    });
+    app.get('/door/qr/:token', screen, async (req) => ({ data: await door.qrState(req.doorTablet!, z.object({ token: z.string().min(20).max(64) }).parse(req.params).token) }));
+  }
+
+  // ── Admin › Reports › Rooms ────────────────────────────────────────────────
+  if (reports) {
+    const tz = deps.timeZone ?? 'UTC';
+    const filterOf = (req: FastifyRequest) => {
+      const q = z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), buildingId: id.optional() }).parse(req.query ?? {});
+      const to = q.to ?? todayKey(tz);
+      return { from: q.from ?? shiftDayKey(to, -29), to, buildingId: q.buildingId ?? null };
+    };
+    const adminOnly = { preHandler: guard.requireRoles('ADMIN') };
+    for (const kind of Object.keys(ROOM_REPORTS) as RoomReportKind[]) {
+      app.get(`/reports/rooms/${kind}`, adminOnly, async (req) => ({ data: await reports.report(kind, filterOf(req)) }));
+      for (const format of ['pdf', 'xlsx'] as const) {
+        app.get(`/reports/rooms/${kind}.${format}`, adminOnly, async (req, reply) => {
+          const f = filterOf(req);
+          const r = await reports.report(kind, f);
+          const at = new Date();
+          const body =
+            format === 'xlsx'
+              ? roomReportXlsx(r, at)
+              : roomReportPdf(r, { generatedAt: at, timeZone: tz, generatedBy: deps.userName ? await deps.userName(req.user!.id).catch(() => null) : null, company: deps.pdfBrand ? await deps.pdfBrand(req).catch(() => null) : null });
+          const name = `${ROOM_REPORTS[kind].file}-${kind === 'tablets' ? todayKey(tz) : `${f.from}-to-${f.to}`}.${format}`;
+          return reply
+            .header('Content-Type', format === 'xlsx' ? XLSX_CONTENT_TYPE : 'application/pdf')
+            .header('Content-Disposition', `attachment; filename="${name}"`)
+            .header('Cache-Control', 'no-store')
+            .send(body);
+        });
+      }
+    }
+  }
 }
