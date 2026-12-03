@@ -97,7 +97,10 @@ describe('import routes (3 Dec 2026)', () => {
     const ok = multipart('tasks.csv', 'Task title,Due\nPour slab,31/12/2026\n');
     const res = await app.inject({ method: 'POST', url: '/api/v1/imports/read?kind=tasks', headers: { ...(await auth()), ...ok.headers }, payload: ok.payload });
     expect(res.statusCode).toBe(200);
-    expect(res.json().data).toEqual({ fileName: 'tasks.csv', headers: ['Task title', 'Due'], rows: [{ rowNumber: 2, cells: ['Pour slab', '31/12/2026'] }], matches: ['title', 'dueDate'] });
+    expect(res.json().data).toMatchObject({ fileName: 'tasks.csv', headers: ['Task title', 'Due'], rows: [{ rowNumber: 2, cells: ['Pour slab', '31/12/2026'] }], matches: ['title', 'dueDate'] });
+    // The kind's fields, for the "Imports as" choices.
+    expect(res.json().data.fields[0]).toEqual({ key: 'title', label: 'Title', required: true, hint: 'Required.' });
+    expect(res.json().data.fields).toHaveLength(8);
     const bad = multipart('tasks.xls', 'x');
     const refused = await app.inject({ method: 'POST', url: '/api/v1/imports/read?kind=tasks', headers: { ...(await auth()), ...bad.headers }, payload: bad.payload });
     expect(refused.statusCode).toBe(400);

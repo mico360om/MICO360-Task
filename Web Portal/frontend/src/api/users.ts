@@ -65,6 +65,8 @@ export interface ApiUser {
   /** Their department (Training Center assignments can target one). */
   departmentId?: string | null;
   departmentName?: string | null;
+  /** Excel/CSV import (3 Dec 2026): their job title (null: none). */
+  jobTitle?: string | null;
 }
 
 /** A department, as User Management's picker lists them (GET /users/departments). */
@@ -210,6 +212,8 @@ export interface UserPatch {
   appreciationManager?: boolean;
   /** An existing department's name (matched whatever its capitals) or a new one; null or '': none. */
   departmentName?: string | null;
+  /** Their job title; null or '': none. */
+  jobTitle?: string | null;
 }
 
 /** User Management's list: everyone, the people in one company, or those in none. */

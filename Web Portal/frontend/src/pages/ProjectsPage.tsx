@@ -1,6 +1,7 @@
 import { useEffectiveAdmin } from '../lib/manager-view';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { PROJECTS_OVERVIEW_KEY, projectsApi, type ApiProject, type ProjectOverview, type ProjectStatus } from '../api/projects';
 import { apiClient } from '../api/client';
 import { ProjectCard } from '../components/projects/ProjectCard';
@@ -222,6 +223,12 @@ export function ProjectsPage() {
         <Button onClick={() => setForm('new')} title="New project" shortcut="new" className="[@media(pointer:coarse)]:!min-h-11">
           + New project
         </Button>
+        {settingsAdmin ? (
+          // Excel/CSV import (3 Dec 2026): projects from a spreadsheet (administrators).
+          <Link to="/import?kind=projects" className="inline-flex min-h-9 items-center justify-center rounded-xl border border-line bg-surface px-3 py-2 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand [@media(pointer:coarse)]:min-h-11">
+            Import projects
+          </Link>
+        ) : null}
         {/* 1.24.3: the cards shown, in their order, with the tab and filters in words. */}
         <DownloadPdfButton
           make={() =>

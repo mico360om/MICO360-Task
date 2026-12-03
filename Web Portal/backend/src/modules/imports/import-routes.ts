@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { AuthGuard } from '../auth/auth-guard';
 import type { PickOf } from '../companies/company-pick';
 import { NotFoundError, ValidationError } from '../../lib/http-errors';
-import { IMPORT_KINDS, suggestMatches, type ImportKind } from './import-fields';
+import { IMPORT_FIELDS, IMPORT_KINDS, suggestMatches, type ImportKind } from './import-fields';
 import { ImportFileError, MAX_IMPORT_COLUMNS, MAX_IMPORT_ROWS, readImportFile } from './import-read';
 import { problemRowsFile, templateFile, type ImportDownload } from './import-files';
 import type { ImportActor, ImportInput, ImportService } from './import-service';
@@ -101,7 +101,8 @@ export async function registerImportRoutes(app: FastifyInstance, deps: ImportRou
     const buf = await file.toBuffer();
     try {
       const read = readImportFile(buf, file.filename);
-      return { data: { fileName: file.filename, headers: read.headers, rows: read.rows, matches: suggestMatches(kind, read.headers) } };
+      const fields = IMPORT_FIELDS[kind].map((f) => ({ key: f.key, label: f.label, required: f.required === true, hint: f.hint }));
+      return { data: { fileName: file.filename, headers: read.headers, rows: read.rows, matches: suggestMatches(kind, read.headers), fields } };
     } catch (err) {
       if (err instanceof ImportFileError) throw new ValidationError(err.message);
       throw err;

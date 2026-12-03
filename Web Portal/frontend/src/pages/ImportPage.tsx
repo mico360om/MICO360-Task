@@ -1,0 +1,552 @@
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { apiClient } from '../api/client';
+import { projectsApi } from '../api/projects';
+import { companiesApi } from '../api/companies';
+import {
+  IMPORT_BATCHES_KEY,
+  importsApi,
+  type ImportBatch,
+  type ImportKind,
+  type ImportOutcome,
+  type ImportPreview,
+  type ReadFile,
+  type RowResult,
+} from '../api/imports';
+import { PageHeader } from '../components/ui/PageHeader';
+import { Button } from '../components/ui/Button';
+import { Card } from '../components/ui/Card';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { FieldLabel, fieldClass } from '../components/ui/Field';
+import { ApiError } from '../lib/api-client';
+import { downloadBlob, fileNameOf } from '../lib/download';
+import { useEffectiveAdmin } from '../lib/manager-view';
+
+/**
+ * Excel/CSV import (3 Dec 2026): upload a spreadsheet → match its columns → preview (ready / already here /
+ * problems) → import. Tasks go into a project (administrators and whoever runs it); users, guest contacts and
+ * projects are administrators'. Recent imports below, each with "Undo this import" for 24 hours.
+ */
+const api = importsApi(apiClient);
+
+const KINDS: Array<{ kind: ImportKind; label: string; one: string; many: string; adminOnly: boolean }> = [
+  { kind: 'tasks', label: 'Tasks', one: 'task', many: 'tasks', adminOnly: false },
+  { kind: 'users', label: 'Users', one: 'user', many: 'users', adminOnly: true },
+  { kind: 'guests', label: 'Guest contacts', one: 'guest', many: 'guests', adminOnly: true },
+  { kind: 'projects', label: 'Projects', one: 'project', many: 'projects', adminOnly: true },
+];
+const kindInfo = (k: ImportKind) => KINDS.find((x) => x.kind === k)!;
+const plural = (n: number, k: ImportKind) => `${n.toLocaleString('en-US')} ${n === 1 ? kindInfo(k).one : kindInfo(k).many}`;
+
+const errorText = (err: unknown) => (err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
+const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+type Step = 'upload' | 'match' | 'preview' | 'done';
+
+function Steps({ step }: { step: Step }) {
+  const all: Array<[Step, string]> = [
+    ['upload', 'Upload'],
+    ['match', 'Match columns'],
+    ['preview', 'Preview'],
+    ['done', 'Import'],
+  ];
+  const at = all.findIndex(([s]) => s === step);
+  return (
+    <ol className="mb-4 flex flex-wrap gap-2 text-xs font-semibold" aria-label="Steps">
+      {all.map(([s, label], i) => (
+        <li key={s} aria-current={i === at ? 'step' : undefined} className={`rounded-full px-3 py-1 ${i === at ? 'bg-brand-gradient text-white' : i < at ? 'bg-surface-2 text-ink' : 'border border-line text-ink-3'}`}>
+          {i + 1}. {label}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function Notice({ tone = 'error', children }: { tone?: 'error' | 'info'; children: ReactNode }) {
+  return (
+    <p role={tone === 'error' ? 'alert' : 'status'} className={`rounded-lg border px-3 py-2 text-sm ${tone === 'error' ? 'border-danger/40 bg-danger/5 text-danger' : 'border-line bg-surface-2 text-ink'}`}>
+      {children}
+    </p>
+  );
+}
+
+/** Step 1: what to import, where, and the file. */
+function UploadStep(props: {
+  kind: ImportKind;
+  admin: boolean;
+  onKind: (k: ImportKind) => void;
+  target: string;
+  onTarget: (id: string) => void;
+  onRead: (file: ReadFile) => void;
+}) {
+  const { kind, admin, target, onTarget } = props;
+  const fileId = useId();
+  const [error, setError] = useState<string | null>(null);
+  const projectsQ = useQuery({ queryKey: ['projects'], queryFn: () => projectsApi(apiClient).list(), enabled: kind === 'tasks' });
+  const companiesQ = useQuery({ queryKey: ['companies'], queryFn: () => companiesApi(apiClient).list(), enabled: kind === 'guests' && admin });
+  const projects = (Array.isArray(projectsQ.data) ? projectsQ.data : []).filter((p) => (admin || p.canManage) && p.status !== 'ARCHIVED');
+  const companies = (Array.isArray(companiesQ.data) ? companiesQ.data : []).filter((c) => c.status === 'ACTIVE');
+  // One company: it is the one.
+  useEffect(() => {
+    if (kind === 'guests' && !target && companies.length === 1) onTarget(companies[0]!.id);
+  }, [kind, target, companies, onTarget]);
+  const readMut = useMutation({ mutationFn: (file: File) => api.read(kind, file), onSuccess: (f) => props.onRead(f), onError: (e) => setError(errorText(e)) });
+  const templateMut = useMutation({
+    mutationFn: (format: 'xlsx' | 'csv') => api.template(kind, format),
+    onSuccess: (blob, format) => downloadBlob(fileNameOf(blob) ?? `MICO360 ${kind} import template.${format}`, blob),
+    onError: (e) => setError(errorText(e)),
+  });
+  const needsTarget = kind === 'tasks' || kind === 'guests';
+  const ready = !needsTarget || Boolean(target);
+  return (
+    <Card className="flex flex-col gap-4 p-4 sm:p-5">
+      {admin ? (
+        <div role="radiogroup" aria-label="What to import" className="flex flex-wrap gap-2">
+          {KINDS.map((k) => (
+            <label key={k.kind} className={`flex min-h-9 cursor-pointer items-center rounded-lg border px-3 text-sm font-medium focus-within:ring-2 focus-within:ring-brand/40 [@media(pointer:coarse)]:min-h-11 ${kind === k.kind ? 'border-brand bg-brand/5 text-brand' : 'border-line text-ink-2 hover:text-ink'}`}>
+              <input type="radio" name="import-kind" className="sr-only" checked={kind === k.kind} onChange={() => props.onKind(k.kind)} />
+              {k.label}
+            </label>
+          ))}
+        </div>
+      ) : null}
+      {kind === 'tasks' ? (
+        <div className="flex max-w-md flex-col gap-1.5">
+          <FieldLabel htmlFor="imp-project" required>Project</FieldLabel>
+          <select id="imp-project" value={target} onChange={(e) => props.onTarget(e.target.value)} className={fieldClass(false)}>
+            <option value="">Choose a project</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>{`${p.name} (${p.code})`}</option>
+            ))}
+          </select>
+          <p className="text-xs text-ink-2">The projects you run. Tasks with the same title as one already in the project are skipped.</p>
+        </div>
+      ) : null}
+      {kind === 'guests' ? (
+        <div className="flex max-w-md flex-col gap-1.5">
+          <FieldLabel htmlFor="imp-company" required>Company</FieldLabel>
+          <select id="imp-company" value={target} onChange={(e) => props.onTarget(e.target.value)} className={fieldClass(false)}>
+            <option value="">Choose a company</option>
+            {companies.map((c) => (
+              <option key={c.id} value={c.id}>{c.name}</option>
+            ))}
+          </select>
+          <p className="text-xs text-ink-2">The company whose guest list they join. Guests with the same email or phone already on it are skipped.</p>
+        </div>
+      ) : null}
+      <div className="flex flex-col gap-2">
+        <FieldLabel htmlFor={fileId}>Choose a file</FieldLabel>
+        <input
+          id={fileId}
+          type="file"
+          accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+          disabled={!ready || readMut.isPending}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            setError(null);
+            if (file) readMut.mutate(file);
+          }}
+          className="block w-full max-w-md text-sm text-ink file:mr-3 file:rounded-lg file:border file:border-line file:bg-surface file:px-3 file:py-2 file:text-sm file:font-semibold file:text-ink hover:file:border-brand disabled:opacity-60"
+        />
+        <p className="text-xs text-ink-2">
+          An Excel (.xlsx) or CSV file, up to 1,000 rows. The first row holds the column names.
+          {!ready ? ` Choose the ${kind === 'tasks' ? 'project' : 'company'} first.` : ''}
+          {readMut.isPending ? ' Reading the file…' : ''}
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-ink-2">Start from a template:</span>
+        <Button type="button" variant="secondary" size="sm" onClick={() => templateMut.mutate('xlsx')} className="[@media(pointer:coarse)]:!min-h-11">Excel template</Button>
+        <Button type="button" variant="ghost" size="sm" onClick={() => templateMut.mutate('csv')} className="[@media(pointer:coarse)]:!min-h-11">CSV template</Button>
+      </div>
+      {error ? <Notice>{error}</Notice> : null}
+    </Card>
+  );
+}
+
+/** Step 2: each column of the file and what it imports as. */
+function MatchStep({ file, matches, onChange, onBack, onPreview, busy, error }: { file: ReadFile; matches: Array<string | null>; onChange: (i: number, key: string | null) => void; onBack: () => void; onPreview: () => void; busy: boolean; error: string | null }) {
+  const missing = file.fields.filter((f) => f.required && !matches.includes(f.key));
+  return (
+    <Card className="flex flex-col gap-4 p-4 sm:p-5">
+      <div>
+        <h2 className="font-display text-lg font-bold text-ink">Match the columns</h2>
+        <p className="text-sm text-ink-2">
+          {file.fileName}: {file.rows.length.toLocaleString('en-US')} {file.rows.length === 1 ? 'row' : 'rows'}. Each column was matched by its name — change any that are wrong, or choose “Don’t import”.
+        </p>
+      </div>
+      <div className="overflow-x-auto rounded-lg border border-line">
+        <table className="w-full min-w-[32rem] text-sm">
+          <thead className="bg-surface-2 text-left text-xs font-semibold uppercase tracking-wide text-ink-2">
+            <tr>
+              <th scope="col" className="px-3 py-2">Column in your file</th>
+              <th scope="col" className="px-3 py-2">First value</th>
+              <th scope="col" className="px-3 py-2">Imports as</th>
+            </tr>
+          </thead>
+          <tbody>
+            {file.headers.map((h, i) => {
+              const sample = file.rows.find((r) => r.cells[i])?.cells[i] ?? '';
+              const name = h || `Column ${i + 1}`;
+              return (
+                <tr key={i} className="border-t border-line">
+                  <th scope="row" className="px-3 py-2 text-left font-medium text-ink [overflow-wrap:anywhere]" dir="auto">{name}</th>
+                  <td className="max-w-[16rem] truncate px-3 py-2 text-ink-2" dir="auto" title={sample}>{sample || '—'}</td>
+                  <td className="px-3 py-2">
+                    <select aria-label={`${name} imports as`} value={matches[i] ?? ''} onChange={(e) => onChange(i, e.target.value || null)} className={fieldClass(false, 'min-w-[12rem]')}>
+                      <option value="">Don’t import</option>
+                      {file.fields.map((f) => (
+                        <option key={f.key} value={f.key}>{f.required ? `${f.label} (required)` : f.label}</option>
+                      ))}
+                    </select>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {missing.length ? <Notice tone="info">Match a column to {missing.map((f) => f.label).join(' and ')}.</Notice> : null}
+      {error ? <Notice>{error}</Notice> : null}
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="secondary" onClick={onBack} className="[@media(pointer:coarse)]:!min-h-11">Choose another file</Button>
+        <Button type="button" onClick={onPreview} loading={busy} disabled={missing.length > 0} className="[@media(pointer:coarse)]:!min-h-11">Preview</Button>
+      </div>
+    </Card>
+  );
+}
+
+type Filter = 'all' | 'ready' | 'skipped' | 'problem';
+
+function RowsTable({ rows, filter }: { rows: RowResult[]; filter: Filter }) {
+  const shown = filter === 'all' ? rows : rows.filter((r) => (filter === 'ready' ? r.status === 'ready' || r.status === 'added' : r.status === filter));
+  if (shown.length === 0) return <p className="px-3 py-4 text-sm text-ink-2">No rows here.</p>;
+  return (
+    <div className="max-h-[28rem] overflow-auto rounded-lg border border-line">
+      <table className="w-full text-sm">
+        <thead className="sticky top-0 bg-surface-2 text-left text-xs font-semibold uppercase tracking-wide text-ink-2">
+          <tr>
+            <th scope="col" className="w-16 px-3 py-2">Row</th>
+            <th scope="col" className="px-3 py-2">Item</th>
+            <th scope="col" className="px-3 py-2">Result</th>
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map((r) => (
+            <tr key={r.rowNumber} className="border-t border-line align-top">
+              <td className="px-3 py-2 tabular-nums text-ink-2">{r.rowNumber}</td>
+              <td className="px-3 py-2 text-ink [overflow-wrap:anywhere]" dir="auto">{r.label}</td>
+              <td className="px-3 py-2">
+                {r.status === 'ready' ? <span className="font-medium text-success">Ready</span> : null}
+                {r.status === 'added' ? <span className="font-medium text-success">Added</span> : null}
+                {r.status === 'skipped' ? <span className="text-ink-2">{r.reason}</span> : null}
+                {r.status === 'problem' ? (
+                  <ul className="list-disc space-y-0.5 pl-4 text-danger">
+                    {(r.problems ?? []).map((p, i) => (
+                      <li key={i}>{p}</li>
+                    ))}
+                  </ul>
+                ) : null}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Counts({ ready, skipped, problems, readyWord = 'ready' }: { ready: number; skipped: number; problems: number; readyWord?: string }) {
+  const chip = 'rounded-full px-3 py-1 text-sm font-semibold';
+  return (
+    <div className="flex flex-wrap gap-2" aria-label="Counts">
+      <span className={`${chip} bg-success/10 text-success`}>{`${ready.toLocaleString('en-US')} ${readyWord}`}</span>
+      <span className={`${chip} bg-surface-2 text-ink-2`}>{`${skipped.toLocaleString('en-US')} already here`}</span>
+      <span className={`${chip} ${problems ? 'bg-danger/10 text-danger' : 'bg-surface-2 text-ink-2'}`}>{`${problems.toLocaleString('en-US')} with problems`}</span>
+    </div>
+  );
+}
+
+/** Where to see what was imported. */
+function targetLink(kind: ImportKind, batch: ImportBatch): { to: string; label: string } {
+  if (kind === 'tasks' && batch.target) return { to: `/projects/${encodeURIComponent(batch.target.id)}`, label: `Open ${batch.target.name}` };
+  if (kind === 'users') return { to: '/admin/users', label: 'Open User Management' };
+  if (kind === 'guests') return { to: '/admin/guests', label: 'Open Guest contacts' };
+  return { to: '/projects', label: 'Open Projects' };
+}
+
+function UndoButton({ batch, kind }: { batch: ImportBatch; kind: ImportKind }) {
+  const qc = useQueryClient();
+  const [asking, setAsking] = useState(false);
+  const undoMut = useMutation({
+    mutationFn: () => api.undo(batch.id),
+    onSuccess: () => {
+      setAsking(false);
+      void qc.invalidateQueries({ queryKey: IMPORT_BATCHES_KEY });
+      void qc.invalidateQueries({ queryKey: ['users'] });
+      void qc.invalidateQueries({ queryKey: ['projects'] });
+    },
+  });
+  const what =
+    kind === 'tasks'
+      ? `The ${plural(batch.added, kind)} it added go to the Recycle Bin (you can restore them there for 60 days).`
+      : `The ${plural(batch.added, kind)} it added are removed — except any that have been used since; you’ll see which and why.`;
+  return (
+    <>
+      <Button type="button" variant="secondary" size="sm" onClick={() => setAsking(true)} className="[@media(pointer:coarse)]:!min-h-11">Undo this import</Button>
+      {asking ? (
+        <ConfirmDialog title="Undo this import?" confirmLabel="Undo this import" keepLabel="Keep it" busy={undoMut.isPending} error={undoMut.isError ? errorText(undoMut.error) : null} onConfirm={() => undoMut.mutate()} onClose={() => setAsking(false)}>
+          <p>{what}</p>
+        </ConfirmDialog>
+      ) : null}
+    </>
+  );
+}
+
+function RecentImports() {
+  const q = useQuery({ queryKey: IMPORT_BATCHES_KEY, queryFn: () => api.batches() });
+  const batches = Array.isArray(q.data) ? q.data : [];
+  return (
+    <section aria-labelledby="imp-recent" className="mt-8">
+      <h2 id="imp-recent" className="mb-2 font-display text-lg font-bold text-ink">Recent imports</h2>
+      {q.isError ? <Notice>{errorText(q.error)}</Notice> : null}
+      {q.isSuccess && batches.length === 0 ? <p className="text-sm text-ink-2">Your imports of the last 30 days appear here, each with Undo for 24 hours.</p> : null}
+      <ul className="flex flex-col gap-2">
+        {batches.map((b) => (
+          <li key={b.id}>
+            <Card className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0 text-sm">
+                <p className="font-semibold text-ink [overflow-wrap:anywhere]" dir="auto">
+                  {kindInfo(b.kind).label}
+                  {b.target ? ` → ${b.target.name}` : ''} · {b.fileName}
+                </p>
+                <p className="text-ink-2">
+                  {when(b.createdAt)} · {plural(b.added, b.kind)} added · {b.skipped.toLocaleString('en-US')} already here · {b.problems.toLocaleString('en-US')} with problems
+                </p>
+                {b.undone ? (
+                  <div className="text-ink-2">
+                    <p>Undone {when(b.undone.at)}: {plural(b.undone.removed, b.kind)} removed{b.undone.kept.length ? `; ${b.undone.kept.length.toLocaleString('en-US')} kept:` : '.'}</p>
+                    {b.undone.kept.length ? (
+                      <ul className="list-disc pl-5">
+                        {b.undone.kept.map((k, i) => (
+                          <li key={i} dir="auto">{`${k.label} — ${k.reason}`}</li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                ) : b.canUndo ? (
+                  <p className="text-ink-2">Undo is possible until {when(b.undoUntil)}.</p>
+                ) : null}
+              </div>
+              {b.canUndo ? <UndoButton batch={b} kind={b.kind} /> : null}
+            </Card>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function ImportPage() {
+  const admin = useEffectiveAdmin();
+  const qc = useQueryClient();
+  const [params, setParams] = useSearchParams();
+  const asked = (params.get('kind') ?? 'tasks') as ImportKind;
+  const kind: ImportKind = KINDS.some((k) => k.kind === asked) ? asked : 'tasks';
+  const refused = kindInfo(kind).adminOnly && !admin;
+  const [target, setTarget] = useState(params.get(kind === 'guests' ? 'company' : 'project') ?? '');
+  const [step, setStep] = useState<Step>('upload');
+  const [file, setFile] = useState<ReadFile | null>(null);
+  const [matches, setMatches] = useState<Array<string | null>>([]);
+  const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [outcome, setOutcome] = useState<ImportOutcome | null>(null);
+  const [sendWelcome, setSendWelcome] = useState(true);
+  const [filter, setFilter] = useState<Filter>('all');
+
+  const request = useMemo(
+    () =>
+      file
+        ? {
+            kind,
+            ...(kind === 'tasks' ? { projectId: target } : {}),
+            ...(kind === 'guests' ? { companyId: target } : {}),
+            fileName: file.fileName,
+            headers: file.headers,
+            matches,
+            rows: file.rows,
+            ...(kind === 'users' ? { sendWelcome } : {}),
+          }
+        : null,
+    [file, kind, target, matches, sendWelcome],
+  );
+
+  const reset = () => {
+    setStep('upload');
+    setFile(null);
+    setPreview(null);
+    setOutcome(null);
+    setFilter('all');
+  };
+  const chooseKind = (k: ImportKind) => {
+    reset();
+    setTarget('');
+    setParams({ kind: k }, { replace: true });
+  };
+
+  const previewMut = useMutation({
+    mutationFn: () => api.preview(request!),
+    onSuccess: (p) => {
+      setPreview(p);
+      setSendWelcome(p.welcome?.available !== false);
+      setFilter('all');
+      setStep('preview');
+    },
+  });
+  const runMut = useMutation({
+    mutationFn: () => api.run(request!),
+    onSuccess: (o) => {
+      setOutcome(o);
+      setStep('done');
+      void qc.invalidateQueries({ queryKey: IMPORT_BATCHES_KEY });
+      void qc.invalidateQueries({ queryKey: kind === 'tasks' ? ['board'] : kind === 'guests' ? ['guests'] : [kind] });
+    },
+  });
+  const problemsMut = useMutation({
+    mutationFn: () => {
+      const byRow = new Map(file!.rows.map((r) => [r.rowNumber, r]));
+      const rows = (outcome?.rows ?? preview!.rows)
+        .filter((r) => r.status === 'problem')
+        .map((r) => ({ rowNumber: r.rowNumber, cells: byRow.get(r.rowNumber)?.cells ?? [], problems: r.problems ?? [] }));
+      return api.problems(kind, file!.headers, rows);
+    },
+    onSuccess: (blob) => downloadBlob(fileNameOf(blob) ?? `MICO360 ${kind} to fix.xlsx`, blob),
+  });
+
+  const info = kindInfo(kind);
+  const title = `Import ${info.label.toLowerCase()}`;
+
+  if (refused) {
+    return (
+      <div>
+        <PageHeader eyebrow="Import" title={title} />
+        <Notice>Only administrators can import users, guest contacts and projects.</Notice>
+      </div>
+    );
+  }
+
+  const problemCount = outcome ? outcome.counts.problems : (preview?.counts.problems ?? 0);
+  return (
+    <div>
+      <PageHeader eyebrow="Import" title={title} subtitle="Bring rows in from an Excel or CSV file. Rows that match something already here are skipped — nothing existing is changed." />
+      <Steps step={step} />
+      {step === 'upload' ? (
+        <UploadStep
+          kind={kind}
+          admin={admin}
+          onKind={chooseKind}
+          target={target}
+          onTarget={setTarget}
+          onRead={(f) => {
+            setFile(f);
+            setMatches(f.matches);
+            previewMut.reset();
+            setStep('match');
+          }}
+        />
+      ) : null}
+      {step === 'match' && file ? (
+        <MatchStep
+          file={file}
+          matches={matches}
+          onChange={(i, key) => setMatches((m) => m.map((x, j) => (j === i ? key : x === key && key ? null : x)))}
+          onBack={reset}
+          onPreview={() => previewMut.mutate()}
+          busy={previewMut.isPending}
+          error={previewMut.isError ? errorText(previewMut.error) : null}
+        />
+      ) : null}
+      {step === 'preview' && preview ? (
+        <Card className="flex flex-col gap-4 p-4 sm:p-5">
+          <div>
+            <h2 className="font-display text-lg font-bold text-ink">Preview</h2>
+            <p className="text-sm text-ink-2">{preview.target ? `Into ${preview.target.name}. ` : ''}Nothing is saved until you choose Import.</p>
+          </div>
+          <Counts ready={preview.counts.ready} skipped={preview.counts.skipped} problems={preview.counts.problems} />
+          <FilterChips value={filter} onChange={setFilter} />
+          <RowsTable rows={preview.rows} filter={filter} />
+          {kind === 'users' ? (
+            <div className="flex items-start gap-2 text-sm text-ink">
+              <input id="imp-welcome" type="checkbox" aria-describedby="imp-welcome-hint" className="mt-0.5 h-4 w-4 [@media(pointer:coarse)]:h-6 [@media(pointer:coarse)]:w-6" checked={sendWelcome} disabled={preview.welcome?.available === false} onChange={(e) => setSendWelcome(e.target.checked)} />
+              <div>
+                <label htmlFor="imp-welcome" className="font-medium">Send welcome emails now</label>
+                <p id="imp-welcome-hint" className="text-xs text-ink-2">
+                  {preview.welcome?.available === false
+                    ? 'Email isn’t set up on this server, so welcome emails can’t be sent now. Send them later from User Management.'
+                    : 'Each new person gets a link to set their password. Untick to send them later from User Management.'}
+                </p>
+              </div>
+            </div>
+          ) : null}
+          {runMut.isError ? <Notice>{errorText(runMut.error)}</Notice> : null}
+          {problemsMut.isError ? <Notice>{errorText(problemsMut.error)}</Notice> : null}
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="secondary" onClick={() => setStep('match')} className="[@media(pointer:coarse)]:!min-h-11">Back</Button>
+            {problemCount ? (
+              <Button type="button" variant="secondary" onClick={() => problemsMut.mutate()} loading={problemsMut.isPending} className="[@media(pointer:coarse)]:!min-h-11">Download the rows with problems</Button>
+            ) : null}
+            <Button type="button" onClick={() => runMut.mutate()} loading={runMut.isPending} disabled={preview.counts.ready === 0} className="[@media(pointer:coarse)]:!min-h-11">
+              {`Import ${plural(preview.counts.ready, kind)}`}
+            </Button>
+          </div>
+        </Card>
+      ) : null}
+      {step === 'done' && outcome ? (
+        <Card className="flex flex-col gap-4 p-4 sm:p-5">
+          <div role="status">
+            <h2 className="font-display text-lg font-bold text-ink">Import finished</h2>
+            <p className="text-sm text-ink">
+              {`${plural(outcome.counts.added, kind)} added. ${outcome.counts.skipped.toLocaleString('en-US')} already here (skipped). ${outcome.counts.problems.toLocaleString('en-US')} with problems (not imported).`}
+            </p>
+            {outcome.welcome ? <p className="text-sm text-ink-2">{`Welcome emails are being sent to ${outcome.welcome.sending.toLocaleString('en-US')} ${outcome.welcome.sending === 1 ? 'person' : 'people'}.`}</p> : null}
+            {outcome.counts.added ? <p className="text-sm text-ink-2">Changed your mind? “Undo this import” below works for 24 hours.</p> : null}
+          </div>
+          <FilterChips value={filter} onChange={setFilter} />
+          <RowsTable rows={outcome.rows} filter={filter} />
+          {problemsMut.isError ? <Notice>{errorText(problemsMut.error)}</Notice> : null}
+          <div className="flex flex-wrap gap-2">
+            {outcome.counts.problems ? (
+              <Button type="button" variant="secondary" onClick={() => problemsMut.mutate()} loading={problemsMut.isPending} className="[@media(pointer:coarse)]:!min-h-11">Download the rows with problems</Button>
+            ) : null}
+            <Link to={targetLink(kind, outcome.batch).to} className="inline-flex min-h-9 items-center rounded-lg border border-line px-3 text-sm font-semibold text-ink hover:border-brand hover:text-brand [@media(pointer:coarse)]:min-h-11">
+              {targetLink(kind, outcome.batch).label}
+            </Link>
+            <Button type="button" variant="ghost" onClick={reset} className="[@media(pointer:coarse)]:!min-h-11">Import another file</Button>
+          </div>
+        </Card>
+      ) : null}
+      <RecentImports />
+    </div>
+  );
+}
+
+function FilterChips({ value, onChange }: { value: Filter; onChange: (f: Filter) => void }) {
+  const name = useId();
+  const options: Array<[Filter, string]> = [
+    ['all', 'All rows'],
+    ['ready', 'Ready'],
+    ['skipped', 'Already here'],
+    ['problem', 'Problems'],
+  ];
+  return (
+    <div role="radiogroup" aria-label="Show" className="inline-flex w-fit flex-wrap rounded-lg border border-line bg-surface p-0.5 text-xs">
+      {options.map(([v, label]) => (
+        <label key={v} className={`flex min-h-8 cursor-pointer items-center rounded-md px-2.5 font-medium focus-within:ring-2 focus-within:ring-brand/40 [@media(pointer:coarse)]:min-h-11 ${value === v ? 'bg-brand-gradient text-white' : 'text-ink-2 hover:text-ink'}`}>
+          <input type="radio" name={name} className="sr-only" checked={value === v} onChange={() => onChange(v)} />
+          {label}
+        </label>
+      ))}
+    </div>
+  );
+}

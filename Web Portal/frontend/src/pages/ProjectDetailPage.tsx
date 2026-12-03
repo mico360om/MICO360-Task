@@ -389,6 +389,19 @@ export function ProjectDetailPage() {
             <span className="max-sm:sr-only">Save as template</span>
           </button>
         ) : null}
+        {canEditProject && project && readOnly === null ? (
+          // Excel/CSV import (3 Dec 2026): tasks from a spreadsheet, into this project (whoever runs it).
+          <Link
+            to={`/import?kind=tasks&project=${encodeURIComponent(project.id)}`}
+            title="Add tasks to this project from an Excel or CSV file"
+            className={`inline-flex flex-none items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand ${TOUCH_SQUARE}`}
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 3v12M7 10l5 5 5-5M5 21h14" />
+            </svg>
+            <span className="max-sm:sr-only">Import tasks</span>
+          </Link>
+        ) : null}
         {canEditProject && project ? (
           // Recycle Bin: this project's deleted tasks (the bin, filtered to it) — for the people who run it.
           <Link

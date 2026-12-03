@@ -638,3 +638,26 @@ describe('EditUserModal: training (Reports to, Department, Training manager)', (
     expect(within(screen.getByRole('dialog')).queryByRole('switch', { name: 'Training manager' })).toBeNull();
   });
 });
+
+describe('EditUserModal: job title (Excel import, 3 Dec 2026)', () => {
+  it('shows the saved job title and sends it only when changed (empty clears it)', async () => {
+    const server = companyServer({ companies: [alpha] });
+    const one = apiUser({ ...sam, companies: [ref(alpha)], primaryCompanyId: 'ca', jobTitle: 'Site Engineer' } as ListedUser);
+    open(one);
+    const field = await screen.findByLabelText('Job title');
+    expect(field).toHaveValue('Site Engineer');
+    await save();
+    await waitFor(() => expect(server.requests('PUT', '/users/u-sam')).toHaveLength(1));
+    expect(server.lastBody('PUT', '/users/u-sam')).not.toHaveProperty('jobTitle');
+  });
+
+  it('a changed job title is sent trimmed; an emptied one as null', async () => {
+    const server = companyServer({ companies: [alpha] });
+    open(apiUser({ ...sam, companies: [ref(alpha)], primaryCompanyId: 'ca', jobTitle: 'Site Engineer' } as ListedUser));
+    const field = await screen.findByLabelText('Job title');
+    await userEvent.clear(field);
+    await save();
+    await waitFor(() => expect(server.requests('PUT', '/users/u-sam')).toHaveLength(1));
+    expect(server.lastBody('PUT', '/users/u-sam')).toMatchObject({ jobTitle: null });
+  });
+});
