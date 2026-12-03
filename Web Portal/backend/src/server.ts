@@ -254,6 +254,9 @@ import { createReaderContext } from './modules/search/search-reader-context';
 import { createSavedSearches } from './modules/search/saved-searches';
 import { createBookmarks } from './modules/bookmarks/bookmarks';
 import { createImportService } from './modules/imports/import-service';
+import { createRooms, type RoomNotice } from './modules/rooms/rooms';
+import { createDoor } from './modules/rooms/room-door';
+import { createRoomReports } from './modules/rooms/room-reports';
 import { createPrismaMeetingRepository } from './modules/meetings/prisma-meeting-repository';
 import { createMeetingService } from './modules/meetings/meeting-service';
 import { createMeetingHistory } from './modules/meetings/meeting-history';
@@ -1894,10 +1897,74 @@ async function main(): Promise<void> {
       .then((later) => meetingNotifyService.sendAttendeeRemoved(meetingId, attendee, { alsoFrom: later.filter((m): m is NonNullable<typeof m> => !!m) }))
       .catch((err) => logger.error('meeting attendee removal notice failed', { err, meetingId }));
   };
+  // 1.28 Meeting rooms: rooms and bookings; a meeting's booking follows the meeting (rooms.reconcile).
+  // 1.28 stage 1b: door screens hear their room's changes live (bound once the live channel is up).
+  let roomDoorChanged: (roomIds: string[]) => void = () => {};
+  let closeDoorScreen: (tabletId: string) => void = () => {};
+  const roomNotice = (n: RoomNotice) => ({
+    userId: n.userId,
+    type: 'MEETING_ROOM' as const,
+    title: n.title,
+    body: n.body,
+    entityType: n.entityType ?? (n.meetingId ? 'meeting' : null),
+    entityId: n.meetingId,
+  });
+  const roomHistory = (e: { meetingId: string; actorId: string | null; action: string; newValue: unknown }) =>
+    meetingHistory.record({ meetingId: e.meetingId, actorId: e.actorId as string, action: e.action, newValue: e.newValue });
+  const rooms = createRooms({
+    prisma,
+    timeZone: companyTz,
+    companyIdsOf: async (userId, roles) => (roles.includes('ADMIN') ? null : companyAccess.activeCompanyIds(userId)),
+    notify: (n) => notificationService.notify(roomNotice(n)).then(() => undefined),
+    // 1.28 stage 1b: approval decisions go by email too, like the meeting notices.
+    email: (n) => noticeEmails.sendNotice(n.userId, roomNotice(n)),
+    onRoomChanged: (ids) => roomDoorChanged(ids),
+    history: roomHistory,
+    // 1.28 stage 1b: the day view's titles — which of these meetings the person may open, read at once (their
+    // own, invited to, or in a project they can see; administrators all).
+    visibleMeetingIds: async (userId, roles, ids) => {
+      if (roles.includes('ADMIN')) return new Set(ids);
+      const projects = await projectAccess.accessibleProjectIds(userId, roles);
+      const rows = await prisma.meeting.findMany({
+        where: {
+          id: { in: ids },
+          deletedAt: null,
+          OR: [
+            { organizerId: userId },
+            { createdById: userId },
+            { attendees: { some: { userId } } },
+            ...(projects === null ? [{ projectId: { not: null } }] : projects.length ? [{ projectId: { in: projects } }] : []),
+          ],
+        },
+        select: { id: true },
+      });
+      return new Set(rows.map((r) => r.id));
+    },
+  });
+  const roomDoor = createDoor({
+    prisma,
+    rooms,
+    // The PINs' keyed hash: from the server's secret (rotating it means people make a new PIN).
+    pinKey: Buffer.from(hkdfSync('sha256', env.SECRETS_ENCRYPTION_KEY || env.JWT_ACCESS_SECRET, 'mico360-room-pins', 'room-pins', 32)).toString('hex'),
+    appUrl: env.APP_URL,
+    notify: (n) => notificationService.notify(roomNotice(n)).then(() => undefined),
+    history: roomHistory,
+    onTabletRevoked: (id) => closeDoorScreen(id),
+  });
+  const roomReports = createRoomReports({ prisma, timeZone: companyTz });
+  // 1.28 stage 1b: every minute, one server — undecided bookings declined at their start, rooms nobody checked in
+  // to released, drafts holding a room reminded, quiet door screens reported.
+  const runRoomSweep = () =>
+    runExclusive(jobLock, 'room-sweep', 55 * 1000, () => new Date(), async () => {
+      await roomDoor.sweep();
+    }).catch(sweepFailed('room-sweep', 'meeting rooms sweep'));
+  jobs.every(60 * 1000, runRoomSweep);
   // Keep repeating meetings created ~3 months ahead (one lease-locked instance, every 6 hours).
   const runMeetingSeriesTopUp = () =>
     runExclusive(jobLock, 'meeting-series-top-up', SWEEP_LEASE_MS, () => new Date(), async () => {
       await meetingSeriesService.extendAll((err, rootId) => logger.job('meeting-series-top-up').error('meeting series top-up failed', { err, meetingId: rootId }));
+      // 1.28: book the rooms of the meetings just made (dates whose room is taken are told to their organizers).
+      await rooms.reconcileUpcomingWithRooms().catch((err) => logger.job('meeting-series-top-up').error('meeting rooms: booking upcoming meetings failed', { err }));
       // 1.23: Teams meetings left behind by cancelled or deleted meetings (every delete try failed) go now.
       await teamsMeetings.sweepLeftovers().catch((err) => logger.job('meeting-series-top-up').error('Microsoft Teams: sweeping left-over Teams meetings failed', { err }));
     }).catch(sweepFailed('meeting-series-top-up', 'meeting series top-up'));
@@ -2937,6 +3004,10 @@ async function main(): Promise<void> {
       canViewTask: (userId, roles, taskId) => projectAccess.canViewTask(userId, roles, taskId),
     }),
     meetingService,
+    rooms, // 1.28 Meeting rooms
+    roomDoor, // 1.28 stage 1b: PINs, door screens
+    roomReports,
+    roomTimeZone: companyTz,
     meetingSeriesService,
     namedSeriesService,
     projectMeetings: { load: createPrismaProjectMeetingsSource(prisma).load, timeZone: companyTz },
@@ -3156,6 +3227,11 @@ async function main(): Promise<void> {
 
   const realtime = createRealtime(app.server, {
     accessSecret: env.JWT_ACCESS_SECRET,
+    // 1.28 stage 1b: a door screen's live connection (its device token; its room only).
+    doorAuth: async (token) => {
+      const t = await roomDoor.authenticate(token);
+      return t ? { tabletId: t.id, roomId: t.roomId } : null;
+    },
     corsOrigin: corsOrigin(parseCorsOrigins(env.CORS_ORIGINS)),
     // Handshake re-checks the live account (like the HTTP guard): revoked / suspended sessions are
     // refused and room checks use the current roles, not the ones baked into the token.
@@ -3185,6 +3261,10 @@ async function main(): Promise<void> {
     realtime.broadcast(projectId, event, payload);
   };
   broadcastToUser = realtime.broadcastToUser;
+  roomDoorChanged = (ids) => {
+    for (const roomId of ids) realtime.broadcastToDoor(roomId, 'door:changed', { roomId });
+  };
+  closeDoorScreen = realtime.disconnectTablet;
   broadcastToAudience = realtime.broadcastToAudience;
   broadcastPersonal = realtime.broadcastPersonal;
   // A new notification reaches its person's open pages (the bell refreshes; a meeting reminder pops up).

@@ -34,6 +34,11 @@ const UsersPage = lazyPage(() => import('./pages/UsersPage'), 'UsersPage');
 const CompaniesPage = lazyPage(() => import('./pages/CompaniesPage'), 'CompaniesPage');
 // 1.24 Guest contacts: each company's list of guests (administrators).
 const GuestContactsPage = lazyPage(() => import('./pages/GuestContactsPage'), 'GuestContactsPage');
+const AdminRoomsPage = lazyPage(() => import('./pages/AdminRoomsPage'), 'AdminRoomsPage');
+const RoomsPage = lazyPage(() => import('./pages/RoomsPage'), 'RoomsPage');
+const RoomApprovalsPage = lazyPage(() => import('./pages/RoomApprovalsPage'), 'RoomApprovalsPage');
+const DoorPage = lazyPage(() => import('./pages/DoorPage'), 'DoorPage');
+const DoorConfirmPage = lazyPage(() => import('./pages/DoorConfirmPage'), 'DoorConfirmPage');
 const ClientsPage = lazyPage(() => import('./pages/ClientsPage'), 'ClientsPage');
 const SettingsPage = lazyPage(() => import('./pages/SettingsPage'), 'SettingsPage');
 const MyTasksPage = lazyPage(() => import('./pages/MyTasksPage'), 'MyTasksPage');
@@ -180,6 +185,8 @@ export function App() {
         {/* Training Center: anyone with a certificate's code checks it here (no sign-in, no shell). */}
         <Route path="/verify" element={<VerifyPage />} />
         <Route path="/verify/:code" element={<VerifyPage />} />
+        {/* 1.28 Meeting rooms: a door screen on a tablet's browser — paired with a code, its own token (no sign-in, no shell). */}
+        <Route path="/door" element={<DoorPage />} />
         <Route element={<ProtectedRoute />}>
           {/* 1.23 The Client portal: a client account sees only these pages, in their own shell. */}
           <Route element={<ClientRoute />}>
@@ -234,6 +241,10 @@ export function App() {
             <Route path="/activity" element={<ActivityPage />} />
             <Route path="/bookmarks" element={<BookmarksPage />} />
             <Route path="/import" element={<ImportPage />} />
+            {/* 1.28 Meeting rooms: find and book a room (staff). */}
+            <Route path="/rooms" element={<RoomsPage />} />
+            {/* 1.28: a door screen's QR code, confirmed on the signed-in phone. */}
+            <Route path="/door/confirm/:token" element={<DoorConfirmPage />} />
             <Route path="/search" element={<SearchPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
@@ -266,6 +277,8 @@ export function App() {
               <Route path="/admin/users" element={<UsersPage />} />
               <Route path="/admin/companies" element={<CompaniesPage />} />
               <Route path="/admin/guests" element={<GuestContactsPage />} />
+              <Route path="/admin/rooms" element={<AdminRoomsPage />} />
+              <Route path="/admin/room-approvals" element={<RoomApprovalsPage />} />
               <Route path="/admin/clients" element={<ClientsPage />} />
             </Route>
           </Route>

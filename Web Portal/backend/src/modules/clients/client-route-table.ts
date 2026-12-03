@@ -82,7 +82,8 @@ export function clientRouteClass(key: string): ClientRouteClass | undefined {
   if (own) return own;
   const company = ROUTE_CLASSES[key];
   if (!company) return undefined;
-  return company === 'public' ? 'public' : 'staff';
+  // 1.28: a door screen's routes look at its device token, never a session (like public ones).
+  return company === 'public' || company === 'device' ? 'public' : 'staff';
 }
 
 /** May a client account's session be used on this route? Only the portal and the reviewed `both` rows. */

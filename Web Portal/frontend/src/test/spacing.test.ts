@@ -20,6 +20,8 @@ const rel = (p: string) => relative(SRC, p).replace(/\\/g, '/');
 /** Pages with a header of their own, and why. */
 const OWN_HEADER: Record<string, string> = {
   'pages/LoginPage.tsx': 'the sign-in card (no app shell)',
+  // 1.28: a meeting room's door screen (full screen on a tablet, no app shell).
+  'pages/DoorPage.tsx': 'a door screen (full screen, no app shell)',
   'pages/ForgotPasswordPage.tsx': 'the sign-in card (no app shell)',
   'pages/ResetPasswordPage.tsx': 'the sign-in card (no app shell)',
   'pages/LegalPages.tsx': 'a public document',

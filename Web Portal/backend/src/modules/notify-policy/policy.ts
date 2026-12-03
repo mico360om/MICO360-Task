@@ -56,7 +56,7 @@ export const KIND_TYPES: Record<PolicyKind, readonly string[]> = {
   comments: ['TASK_COMMENT'],
   status: ['TASK_STATUS'],
   projectAdded: ['PROJECT_ADDED'],
-  meetings: ['MEETING_REMINDER'],
+  meetings: ['MEETING_REMINDER', 'MEETING_ROOM'],
   training: ['TRAINING_ASSIGNED', 'TRAINING_DUE_SOON', 'TRAINING_OVERDUE', 'TRAINING_EXPIRING', 'TRAINING_QUESTION'],
   appreciation: ['APPRECIATION'],
 };

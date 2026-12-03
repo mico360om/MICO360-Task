@@ -1,0 +1,116 @@
+import { describe, it, expect } from 'vitest';
+import { buildApp } from '../../app';
+import { createTokenService } from '../auth/token-service';
+import { createAuthService } from '../auth/auth-service';
+import { ForbiddenError } from '../../lib/http-errors';
+import type { Rooms } from './rooms';
+import type { Door } from './room-door';
+import type { RoomReports } from './room-reports';
+
+// 1.28 Meeting rooms stage 1b on the routes: approvals and door screens (administrators), a person's room PIN
+// and QR confirm, the door screen's own routes (its device token — never a person's sign-in) and room reports.
+const tokenService = createTokenService({
+  accessSecret: 'rm1b-access',
+  refreshSecret: 'rm1b-refresh',
+  accessTtl: 900,
+  refreshTtl: 1000,
+  refreshStore: { async save() {}, async findValid() { return null; }, async revoke() {}, async revokeAllForUser() {} },
+});
+const auth = async (id = 'u1', roles = ['EMPLOYEE']) => ({ authorization: `Bearer ${(await tokenService.issueTokens({ id, roles })).accessToken}` });
+const adminOnly = (v: { roles: string[] }) => {
+  if (!v.roles.includes('ADMIN')) throw new ForbiddenError('Only administrators.');
+};
+
+async function makeApp() {
+  const authService = createAuthService({
+    users: { async findByIdentifier() { return null; }, async findById() { return null; }, async applyFailedAttempt() {}, async resetFailedAttempts() {} },
+    maxAttempts: 5,
+  });
+  const calls: Array<[string, ...unknown[]]> = [];
+  const rooms = {
+    async approvals(v: { roles: string[] }) { adminOnly(v); return []; },
+    async decide(v: { roles: string[] }, input: unknown) { adminOnly(v); calls.push(['decide', input]); return { decided: 1 }; },
+  } as unknown as Rooms;
+  const tablet = { id: 't1', roomId: 'r1', name: 'Door', createdById: 'a1' };
+  const door = {
+    async pinStatus(id: string) { return { hasPin: false, updatedAt: null, id }; },
+    async makePin(id: string) { calls.push(['makePin', id]); return { pin: '123456' }; },
+    async removePin(id: string) { calls.push(['removePin', id]); },
+    async describeQr(v: { id: string }, token: string) { calls.push(['describeQr', v.id, token]); return {}; },
+    async confirmQr(v: { id: string }, token: string) { calls.push(['confirmQr', v.id, token]); return { message: 'Checked in.' }; },
+    async listTablets(v: { roles: string[] }) { adminOnly(v); return []; },
+    async createTablet(v: { roles: string[] }, input: unknown) { adminOnly(v); calls.push(['createTablet', input]); return { code: 'ABCD-EFGH' }; },
+    async newPairingCode(v: { roles: string[] }) { adminOnly(v); return { code: 'ABCD-EFGH' }; },
+    async revokeTablet(v: { roles: string[] }, id: string) { adminOnly(v); calls.push(['revoke', id]); },
+    async preview(v: { roles: string[] }) { adminOnly(v); return { state: 'FREE' }; },
+    async pair(code: string) { calls.push(['pair', code]); return { token: 'rdt_x', tablet }; },
+    async authenticate(token: string | undefined) { return token === 'rdt_good' ? tablet : null; },
+    async seen(t: unknown, info: unknown) { calls.push(['seen', info]); },
+    async status(t: { id: string }) { calls.push(['status', t.id]); return { state: 'FREE' }; },
+    async act(t: { id: string }, input: unknown) { calls.push(['act', t.id, input]); return { message: 'Booked until 10:30 AM.' }; },
+    async qrRequest(t: { id: string }, input: unknown) { calls.push(['qr', t.id, input]); return { token: 'x' }; },
+    async qrState() { return { done: false }; },
+  } as unknown as Door;
+  const reports = {
+    async report(kind: string, f: unknown) { calls.push(['report', kind, f]); return { kind, title: 'Room usage', from: '2027-01-01', to: '2027-01-31', columns: [{ key: 'room', header: 'Room' }], rows: [{ room: 'Room 1' }] }; },
+  } as unknown as RoomReports;
+  const app = await buildApp({ authService, tokenService, rooms, roomDoor: door, roomReports: reports, roomTimeZone: 'Asia/Muscat' });
+  return { app, calls };
+}
+
+describe('meeting rooms stage 1b — the routes', () => {
+  it('approvals and door screens are for administrators; the decide body is passed on', async () => {
+    const { app, calls } = await makeApp();
+    for (const [method, url] of [['GET', '/api/v1/admin/room-approvals'], ['GET', '/api/v1/admin/room-tablets'], ['GET', '/api/v1/admin/rooms/r1/door']] as const) {
+      expect((await app.inject({ method, url, headers: await auth() })).statusCode, url).toBe(403);
+      expect((await app.inject({ method, url })).statusCode, url).toBe(401);
+    }
+    const res = await app.inject({ method: 'POST', url: '/api/v1/admin/room-approvals/decide', headers: await auth('a1', ['ADMIN']), payload: { ids: ['b1'], decision: 'decline', reason: 'Board meeting' } });
+    expect(res.statusCode).toBe(200);
+    expect(calls).toContainEqual(['decide', { ids: ['b1'], decision: 'decline', reason: 'Board meeting' }]);
+    expect((await app.inject({ method: 'POST', url: '/api/v1/admin/room-tablets', headers: await auth('a1', ['ADMIN']), payload: { roomId: 'r1', name: 'Lobby' } })).statusCode).toBe(201);
+    expect((await app.inject({ method: 'DELETE', url: '/api/v1/admin/room-tablets/t1', headers: await auth('a1', ['ADMIN']) })).statusCode).toBe(204);
+  });
+
+  it('a person’s own room PIN and the QR confirm page need a sign-in', async () => {
+    const { app, calls } = await makeApp();
+    expect((await app.inject({ method: 'POST', url: '/api/v1/users/me/room-pin' })).statusCode).toBe(401);
+    const made = await app.inject({ method: 'POST', url: '/api/v1/users/me/room-pin', headers: await auth('u7') });
+    expect(made.json()).toEqual({ data: { pin: '123456' } });
+    expect(calls).toContainEqual(['makePin', 'u7']);
+    const token = 'abcdefghijklmnopqrstuvwxyz012345';
+    expect((await app.inject({ method: 'POST', url: `/api/v1/door-requests/${token}/confirm` })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'POST', url: `/api/v1/door-requests/${token}/confirm`, headers: await auth('u7') })).statusCode).toBe(200);
+    expect(calls).toContainEqual(['confirmQr', 'u7', token]);
+  });
+
+  it('the door screen: pairing with a code, then only its device token — a person’s sign-in isn’t enough', async () => {
+    const { app, calls } = await makeApp();
+    const paired = await app.inject({ method: 'POST', url: '/api/v1/door/pair', payload: { code: 'abcd-efgh' } });
+    expect(paired.json().data.token).toBe('rdt_x');
+    expect((await app.inject({ method: 'GET', url: '/api/v1/door/status' })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/door/status', headers: await auth('a1', ['ADMIN']) })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/door/status', headers: { 'x-door-token': 'rdt_bad' } })).json().error.code).toBe('DOOR_UNPAIRED');
+    expect((await app.inject({ method: 'GET', url: '/api/v1/door/status', headers: { 'x-door-token': 'rdt_good' } })).statusCode).toBe(200);
+    const acted = await app.inject({ method: 'POST', url: '/api/v1/door/actions', headers: { 'x-door-token': 'rdt_good' }, payload: { action: 'BOOK_NOW', minutes: 30, pin: '123456' } });
+    expect(acted.statusCode).toBe(200);
+    expect(calls).toContainEqual(['act', 't1', { action: 'BOOK_NOW', minutes: 30, pin: '123456' }]);
+    expect((await app.inject({ method: 'POST', url: '/api/v1/door/actions', headers: { 'x-door-token': 'rdt_good' }, payload: { action: 'OPEN_DOOR' } })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'POST', url: '/api/v1/door/heartbeat', headers: { 'x-door-token': 'rdt_good' }, payload: { battery: 80, appVersion: 'web 1.28' } })).statusCode).toBe(200);
+    expect(calls).toContainEqual(['seen', { battery: 80, appVersion: 'web 1.28' }]);
+  });
+
+  it('room reports: administrators only; screen, PDF and Excel', async () => {
+    const { app, calls } = await makeApp();
+    expect((await app.inject({ method: 'GET', url: '/api/v1/reports/rooms/usage', headers: await auth() })).statusCode).toBe(403);
+    const json = await app.inject({ method: 'GET', url: '/api/v1/reports/rooms/usage?from=2027-01-01&to=2027-01-31', headers: await auth('a1', ['ADMIN']) });
+    expect(json.json().data.rows).toEqual([{ room: 'Room 1' }]);
+    expect(calls).toContainEqual(['report', 'usage', { from: '2027-01-01', to: '2027-01-31', buildingId: null }]);
+    const pdf = await app.inject({ method: 'GET', url: '/api/v1/reports/rooms/usage.pdf?from=2027-01-01&to=2027-01-31', headers: await auth('a1', ['ADMIN']) });
+    expect(pdf.headers['content-type']).toBe('application/pdf');
+    expect(pdf.headers['content-disposition']).toContain('room-usage-2027-01-01-to-2027-01-31.pdf');
+    expect(pdf.rawPayload.subarray(0, 4).toString()).toBe('%PDF');
+    const xlsx = await app.inject({ method: 'GET', url: '/api/v1/reports/rooms/usage.xlsx', headers: await auth('a1', ['ADMIN']) });
+    expect(xlsx.rawPayload.subarray(0, 2).toString()).toBe('PK');
+  });
+});

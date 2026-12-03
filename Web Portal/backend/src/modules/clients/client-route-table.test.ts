@@ -57,12 +57,16 @@ describe('Client route table (deny by default)', () => {
     expect(both).toEqual([...REVIEWED_BOTH].sort());
   });
 
-  it('public routes are the companies table’s public routes; everything else defaults to staff', () => {
+  it('public routes are the companies table’s public (and door-screen) routes; everything else defaults to staff', () => {
     for (const key of scanned) {
       const cls = clientRouteClass(key);
       if (key in CLIENT_ROUTE_CLASSES) continue;
-      expect(cls).toBe(ROUTE_CLASSES[key] === 'public' ? 'public' : 'staff');
+      expect(cls).toBe(ROUTE_CLASSES[key] === 'public' || ROUTE_CLASSES[key] === 'device' ? 'public' : 'staff');
     }
+    // 1.28: a door screen's routes never look at a session (its device token) — and a client can't call them.
+    expect(clientRouteClass('GET /door/status')).toBe('public');
+    expect(clientMayCall('GET /door/status')).toBe(false);
+    expect(clientRouteClass('GET /rooms')).toBe('staff');
     expect(clientRouteClass('GET /projects')).toBe('staff');
     expect(clientRouteClass('GET /users/directory')).toBe('staff');
     expect(clientRouteClass('GET /tasks/:id/comments')).toBe('staff');

@@ -23,6 +23,7 @@ const FIELD_LABEL: Record<string, string> = {
   endAt: 'end',
   timeZone: 'time zone',
   location: 'place',
+  room: 'room',
   onlineLink: 'online link',
   description: 'description',
   category: 'category',
@@ -74,6 +75,20 @@ export function describeHistoryEntry(e: MeetingHistoryEntry, ctx: HistoryContext
       const details = fields.map((f) => `${capital(FIELD_LABEL[f]!)}: ${show(f, o[f])} → ${show(f, n[f])}`);
       return words(`changed the ${list(fields.map((f) => FIELD_LABEL[f]!))}${series ? ' for the whole series' : ''}`, details);
     }
+    // 1.28 Meeting rooms (stage 1b): the room's approval and the door screen.
+    case 'room.approved':
+      return words(`approved the room${str(n.room) ? ` (${n.room})` : ''}`);
+    case 'room.declined':
+      if (!e.actorId) return { who: 'No decision before the start:', what: `the room${str(n.room) ? ` (${n.room})` : ''} was declined`, details: [] };
+      return words(`declined the room${str(n.room) ? ` (${n.room})` : ''}`, str(n.reason) ? [`Reason: ${n.reason}`] : []);
+    case 'room.checked_in':
+      return { who: e.actorId ? who : 'At the door,', what: `${e.actorId ? 'checked in at the door' : 'someone checked in'}${str(n.room) ? ` (${n.room})` : ''}`, details: [] };
+    case 'room.ended_early':
+      return { who: e.actorId ? who : 'At the door,', what: `${e.actorId ? 'ended the room booking early' : 'the room booking was ended early'}${typeof n.at === 'string' ? ` — room freed at ${formatClockTime(n.at, ctx.timeZone)}` : ''}`, details: [] };
+    case 'room.extended':
+      return { who: e.actorId ? who : 'At the door,', what: `${e.actorId ? 'extended the meeting at the door' : 'the meeting was extended'}`, details: typeof n.from === 'string' && typeof n.to === 'string' ? [`End: ${show('endAt', n.from)} → ${show('endAt', n.to)}`] : [] };
+    case 'room.released':
+      return { who: 'Nobody checked in:', what: `the room${str(n.room) ? ` (${n.room})` : ''} was released`, details: [] };
     case 'meeting.cancelled':
       return words(series ? 'cancelled the whole series' : 'cancelled the meeting');
     case 'meeting.deleted':

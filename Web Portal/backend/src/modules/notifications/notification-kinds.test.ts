@@ -12,7 +12,7 @@ describe('the Notifications page’s type chips (1.22)', () => {
       due: ['TASK_DUE_SOON', 'TASK_OVERDUE', 'TASK_ESCALATION', 'TASK_ESCALATION_ADMIN', 'TASK_INACTIVE', 'TASK_REMINDER'],
       comments: ['TASK_COMMENT'],
       approvals: ['TASK_APPROVAL', 'TASK_CLIENT_SIGN_OFF', 'TASK_APPROVAL_WAITING'],
-      meetings: ['MEETING_REMINDER'],
+      meetings: ['MEETING_REMINDER', 'MEETING_ROOM'], // 1.28: a meeting's room was taken
       // Training Center (R13): assignments, due and overdue training (and escalations), certificates expiring, questions.
       training: ['TRAINING_ASSIGNED', 'TRAINING_DUE_SOON', 'TRAINING_OVERDUE', 'TRAINING_EXPIRING', 'TRAINING_QUESTION'],
     });

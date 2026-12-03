@@ -88,6 +88,7 @@ import type { ReportService } from './modules/reports/report-service';
 import { registerSearchRoutes } from './modules/search/search-routes';
 import { registerBookmarkRoutes } from './modules/bookmarks/bookmark-routes';
 import { registerImportRoutes } from './modules/imports/import-routes';
+import { registerRoomRoutes } from './modules/rooms/room-routes';
 import type { SearchService } from './modules/search/search-service';
 import { registerMeetingRoutes, type MeetingListCounts } from './modules/meetings/meeting-routes';
 import type { MeetingHistory } from './modules/meetings/meeting-history';
@@ -382,6 +383,12 @@ export interface AppDeps extends AuthRouteDeps {
   bookmarks?: import('./modules/bookmarks/bookmarks').Bookmarks;
   /** Excel/CSV import (3 Dec 2026): tasks, users, guest contacts and projects from a spreadsheet (/imports…). */
   imports?: import('./modules/imports/import-service').ImportService;
+  /** 1.28 Meeting rooms: rooms, bookings, and a meeting's room (/rooms…, /room-bookings…, /admin/rooms…). */
+  rooms?: import('./modules/rooms/rooms').Rooms;
+  /** 1.28 stage 1b: room PINs, door screens and their routes; Admin › Reports › Rooms; the site's time zone. */
+  roomDoor?: import('./modules/rooms/room-door').Door;
+  roomReports?: import('./modules/rooms/room-reports').RoomReports;
+  roomTimeZone?: string;
   meetingService?: MeetingService;
   /** 1.25.3 Duplicate: how many tasks a meeting is linked to (asks what to do with them). */
   meetingLinkedTaskCount?: (meetingId: string) => Promise<number>;
@@ -1242,6 +1249,18 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         // Excel/CSV import: tasks (whoever runs the project), users / guests / projects (administrators).
         await registerImportRoutes(api, { service: deps.imports, guard, pickOf });
       }
+      if (deps.rooms) {
+        // 1.28 Meeting rooms: staff rooms and bookings; Admin › Rooms (administrators, checked by the service).
+        await registerRoomRoutes(api, {
+          rooms: deps.rooms,
+          guard,
+          door: deps.roomDoor,
+          reports: deps.roomReports,
+          timeZone: deps.roomTimeZone,
+          userName: deps.reportNames ? (id) => deps.reportNames!.user(id) : undefined,
+          pdfBrand: scopeBrand ? (req) => scopeBrand(req, null) : undefined,
+        });
+      }
       if (deps.meetingService) {
         await registerMeetingRoutes(api, {
           meetingService: deps.meetingService, guard, broadcast: deps.onTaskEvent, canViewMeeting, accessibleProjectIds: meetingAccessibleProjectIds, notify: deps.meetingNotifyService, logger: deps.logger, listCounts: deps.meetingListCounts, series: deps.meetingSeriesService, projectMeetings: deps.projectMeetings, freeTimes: deps.meetingFreeTimes, attendeeService: deps.attendeeService, agendaService: deps.agendaService, isActiveUser: deps.isActiveUser,
@@ -1253,6 +1272,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           ...(deps.meetingLinkedTaskCount ? { duplicate: { linkedTaskCount: deps.meetingLinkedTaskCount, noteTasks: deps.noteTaskService } } : {}),
           // 1.26: every change is kept in the meeting's History (names for its page).
           history: deps.meetingHistory,
+          rooms: deps.rooms, // 1.28: a meeting's room and booking
           userNames: deps.resolveUserNames,
           projectName: deps.resolveProject ? async (projectId: string) => (await deps.resolveProject!(projectId))?.name ?? null : undefined,
         });

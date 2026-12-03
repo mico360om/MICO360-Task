@@ -11,6 +11,7 @@ import { filterParams, reportsApi, type ReportFilters, type ReportFormat, type R
 import { TOUCH_TALL } from '../lib/touch';
 import { projectsApi } from '../api/projects';
 import { downloadBlob, fileNameOf } from '../lib/download';
+import { RoomReportsSection } from '../components/rooms/RoomReportsSection';
 import { isBackwards, isWholeDate } from '../lib/date-box';
 import { dayText } from '../lib/day-words';
 import { todayKey as companyTodayKey, shiftDayKey } from '../lib/due-date';
@@ -551,6 +552,8 @@ export function ReportsPage() {
           </section>
         </div>
       )}
+      {/* 1.28 Meeting rooms: usage, no-shows, bookings, door screens. */}
+      <RoomReportsSection />
     </div>
   );
 }

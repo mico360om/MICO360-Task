@@ -56,6 +56,10 @@ export interface MeetingRecord {
    * family (that is recurrenceParentId / the `series` the routes add).
    */
   seriesId?: string | null;
+  /** 1.28 Meeting rooms: the room it is in (its booking follows the meeting), or null. */
+  roomId?: string | null;
+  /** 1.28 stage 1b: the door screen shows only "Booked". */
+  roomPrivate?: boolean;
 }
 
 export interface CreateMeetingData {
@@ -83,6 +87,10 @@ export interface CreateMeetingData {
   createdById: string;
   /** 1.23: the named series it joins (checked by the caller: same project or company). */
   seriesId?: string | null;
+  /** 1.28: the room it is in (checked by the caller: rooms.applyRoomToMeeting). */
+  roomId?: string | null;
+  /** 1.28 stage 1b: "Private" — the door shows only "Booked". */
+  roomPrivate?: boolean;
 }
 
 export type UpdateMeetingData = Partial<Omit<CreateMeetingData, 'createdById'>>;

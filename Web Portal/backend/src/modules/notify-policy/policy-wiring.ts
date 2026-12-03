@@ -317,6 +317,10 @@ export function createNoticeEmails(deps: {
     if (entityType === 'my-tasks') return `${base}/my-tasks`;
     if (entityType === 'management') return `${base}/management`;
     if (entityType === 'approvals') return `${base}/my-tasks#to-approve`;
+    // 1.28 Meeting rooms: Room approvals, the Rooms page (my bookings), Manage rooms (door screens).
+    if (entityType === 'room-approvals') return `${base}/admin/room-approvals`;
+    if (entityType === 'rooms') return `${base}/rooms`;
+    if (entityType === 'room-tablets') return `${base}/admin/rooms`;
     if (entityType === 'conversation' && entityId) return `${base}/chat?conversation=${encodeURIComponent(entityId)}`;
     return `${base}/notifications`;
   };
