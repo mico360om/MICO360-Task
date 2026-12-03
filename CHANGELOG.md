@@ -14,31 +14,14 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
-### Improvements
-- On a touch screen (phone or tablet) every button and stand-alone link is now at least 44px tall, so it is easy to hit with a finger; about 390 controls were 32–39px. With a mouse the layout stays as compact as before. The small chips inside a calendar day keep their size (tap the day to open its list).
-- Audit log: actions are in plain words ("Changed first password" instead of "USER.PASSWORD.FIRST_CHANGE"; the code is still shown when you point at it) and can wrap onto two lines. The Entity column names the person, project or meeting an entry is about instead of showing an internal code, and the table fits a 1280px-wide window without scrolling sideways.
-- Someone who isn't an administrator and opens an administrator's page address (for example a bookmarked User Management link) now sees "This page is for administrators" with a Back to Dashboard button, instead of being moved to the Dashboard without a word.
-
-### Security
-- A project's member list now gives email addresses only to that project's managers and to administrators. Other members still see everyone's names and photos.
-- Learning Hub reports for a project manager show only the people in the projects they manage (this was already so); the badge now says "People in projects you manage" instead of "Your team".
 ### New features
 - Import from previous MOM: on a meeting's page, More → "Import from previous MOM…" lets anyone who can edit the meeting search the meetings they can open (the same series' and project's first, newest first), see what one holds, and tick what to bring in: people (the meeting's organizers only) go to the attendee list, agenda items to the agenda, action items to the action items (open ones ticked, finished ones not; each keeps its owner and due date, which can be changed first), and discussion points and decisions to the Final MOM draft. Anything already in the meeting is shown as "Already in this meeting" and left out, everything imported can be edited afterwards, the earlier meeting is never changed, and the meeting's History records the import.
 - A copied action item stays linked to the one it came from: ticking the copy done also marks the earlier one done, and My Action Items (and a series' "Open from earlier meetings") shows only the newest copy.
-### New features
 - Import from Excel or CSV: bring in tasks (into a project, by administrators and the people who run it), users, a company's guest contacts and projects (administrators). Upload an .xlsx or .csv file (up to 1,000 rows) or start from the template, check how its columns were matched, then see a preview: what is ready, what is already here (skipped — an import never changes anything that exists) and which rows have problems, each in plain words. The rows with problems download as a spreadsheet to fix and import again. Importing users can send welcome emails at once (on by default) or leave them for later in User Management. "Undo this import" works for 24 hours: tasks go to the Recycle Bin together; users, projects and guests are removed if nothing has used them yet, and the others are listed with the reason. Every import is in the audit log. Find it under Import on the Projects page, a project's page, User Management and Guest contacts.
 - User Management: a Job title for each person (Edit user; the users import fills it in).
-### New features
 - Notices on the installed website: Settings → Notifications has a switch, "Phone notices on this device", that brings the notices of the Phone column to this computer or phone — also when the site is closed. Tapping a notice opens its task or meeting. Quiet hours and Pause work as for the phone. The installed app offers it once with a small banner. Each device is turned on by itself.
 - Calendar feed: Settings → Calendar & dates → "Make my calendar link" gives a private link to add to Outlook, Google Calendar or a phone's calendar. It shows your tasks with a due date (all day) and the meetings you are in and haven't declined, from 30 days back to a year ahead; finished tasks drop off. "Reset link" replaces it (the old link stops at once) and "Turn off" removes it.
 - Your devices: Settings → Security & session lists where you are signed in — the browser or app, its address, when it signed in and when it was last used — with "Sign out" for each other device and "Sign out all other devices". Administrators see the same for anyone in User Management → the person → Devices.
-
-### Security
-- Signing a device out from Your devices takes effect at once: that device's next request is refused, its live connection closes, and its notices (phone and website) stop. Every such sign-out is written to the audit log.
-- Sign-ins now remember the browser and address they came from (for Your devices).
-- The calendar link's secret is kept only as a hash (and sealed to show it again), checked in constant time, limited to 30 requests a minute from one address, and never written to the server's logs. A reset or turned-off link answers "not found".
-- Website notices are sent only to the browsers' own push services, signed with the site's own key (made on the server; its private half is kept sealed and never leaves it).
-### New features
 - Meeting rooms: administrators add buildings and their meeting rooms (Admin › Manage rooms) — seats, equipment, which companies may book each room, and how long a booking lasts when a meeting has no end time.
 - Pick a room in the meeting form: each room shows whether it is free at the meeting's time and how many seats it has. The room fills in the meeting's place and its end time. A room can never be booked twice for the same time — if someone else takes it first, you are told and can pick another time or room.
 - Repeating meetings book their room for every date. Dates when the room is already taken are listed after saving (and the organizer gets a notice), each to open and pick another room. Those meetings say "No room booked" as their place — so invitations never send people to a room someone else has — and the meeting page says "No room" until the organizer picks one.
@@ -53,6 +36,19 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - Reports › Meeting rooms: room usage, no-shows and releases, every booking, and door screen health (online, last seen, battery, version) — on screen, as a PDF or in Excel.
 - A draft meeting that holds a room gets one reminder when it is less than a day away: send it, or free the room.
 - In the meeting form, the meeting's own room stays a choice even if you couldn't book it yourself, and a meeting longer than 24 hours says why no room can be picked. The "no room" notice uses the building's time and isn't sent to the person who just saved (they see the list in the form).
+
+### Improvements
+- On a touch screen (phone or tablet) every button and stand-alone link is now at least 44px tall, so it is easy to hit with a finger; about 390 controls were 32–39px. With a mouse the layout stays as compact as before. The small chips inside a calendar day keep their size (tap the day to open its list).
+- Audit log: actions are in plain words ("Changed first password" instead of "USER.PASSWORD.FIRST_CHANGE"; the code is still shown when you point at it) and can wrap onto two lines. The Entity column names the person, project or meeting an entry is about instead of showing an internal code, and the table fits a 1280px-wide window without scrolling sideways.
+- Someone who isn't an administrator and opens an administrator's page address (for example a bookmarked User Management link) now sees "This page is for administrators" with a Back to Dashboard button, instead of being moved to the Dashboard without a word.
+
+### Security
+- A project's member list now gives email addresses only to that project's managers and to administrators. Other members still see everyone's names and photos.
+- Learning Hub reports for a project manager show only the people in the projects they manage (this was already so); the badge now says "People in projects you manage" instead of "Your team".
+- Signing a device out from Your devices takes effect at once: that device's next request is refused, its live connection closes, and its notices (phone and website) stop. Every such sign-out is written to the audit log.
+- Sign-ins now remember the browser and address they came from (for Your devices).
+- The calendar link's secret is kept only as a hash (and sealed to show it again), checked in constant time, limited to 30 requests a minute from one address, and never written to the server's logs. A reset or turned-off link answers "not found".
+- Website notices are sent only to the browsers' own push services, signed with the site's own key (made on the server; its private half is kept sealed and never leaves it).
 
 ## [1.27.1] - 2026-12-03
 
