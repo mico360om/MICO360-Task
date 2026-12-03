@@ -753,10 +753,35 @@ export function createImportService(deps: ImportServiceDeps) {
     return null;
   }
 
+  /**
+   * Anything made in the project since the import keeps it (deleting it would cascade to, or strand, those
+   * rows). What the import itself made doesn't count: the project, its board columns, its companies and its
+   * first team — the owner/manager it named (an administrator importing is never put on the team).
+   */
   async function usedProject(id: string): Promise<string | null> {
-    if (await prisma.task.count({ where: { projectId: id } })) return 'Has tasks.';
-    if (await prisma.meeting.count({ where: { projectId: id } })) return 'Has meetings.';
+    const p = await prisma.project.findUnique({ where: { id }, select: { ownerId: true, managerId: true } });
+    if (!p) return null;
+    const where = { projectId: id };
+    if (await prisma.task.count({ where })) return 'Has tasks.';
+    if ((await prisma.meeting.count({ where })) || (await prisma.meetingSeries.count({ where })) || (await prisma.meetingTemplate.count({ where }))) return 'Has meetings.';
+    if ((await prisma.actionItem.count({ where })) || (await prisma.decision.count({ where }))) return 'Has meeting action items or decisions.';
+    if (await prisma.inspection.count({ where })) return 'Has inspections.';
+    if (await prisma.chatMessage.count({ where: { conversation: { projectId: id } } })) return 'Has chat messages.';
+    if ((await prisma.clientShare.count({ where })) || (await prisma.clientProjectGrant.count({ where }))) return 'Is shared with a client.';
+    if (await prisma.projectKpi.count({ where })) return 'Has KPIs.';
+    if (await prisma.projectCategory.count({ where })) return 'Has task categories.';
+    const importTeam = [p.ownerId, p.managerId].filter((u): u is string => !!u);
+    if (await prisma.projectMember.count({ where: { projectId: id, userId: { notIn: importTeam } } })) return 'Has people added to its team.';
+    if (await prisma.activity.count({ where })) return 'Has activity.';
     return null;
+  }
+
+  /** Deletes a project nobody has used, with its empty chat channel (that one has no foreign key to it). */
+  async function deleteUnusedProject(id: string): Promise<void> {
+    await prisma.$transaction([
+      prisma.conversation.deleteMany({ where: { projectId: id, messages: { none: {} } } }),
+      prisma.project.deleteMany({ where: { id } }),
+    ]);
   }
 
   async function undo(actor: ImportActor, batchId: string): Promise<UndoResult> {
@@ -796,7 +821,7 @@ export function createImportService(deps: ImportServiceDeps) {
           } else if (b.kind === 'projects') {
             why = await usedProject(item.entityId);
             // Never used: deleted for good, so its code is free again (codes of deleted projects are never reused).
-            if (!why) await prisma.project.deleteMany({ where: { id: item.entityId } });
+            if (!why) await deleteUnusedProject(item.entityId);
           } else {
             if (await prisma.taskExternalContact.count({ where: { guestId: item.entityId } })) why = 'Is on a task.';
             else {

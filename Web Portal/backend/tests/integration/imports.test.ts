@@ -36,6 +36,7 @@ let clock = new Date('2026-12-03T08:00:00.000Z');
 const welcomes: string[][] = [];
 const binned: Array<{ taskIds: string[]; batchId: string | null }> = [];
 const audits: Array<{ action: string; newValue?: unknown }> = [];
+const changed: Array<{ projectId: string; event: string; ids: string[] }> = [];
 let emailReady = true;
 
 const svc = createImportService({
@@ -61,6 +62,9 @@ const svc = createImportService({
   audit: async (e) => {
     audits.push(e);
   },
+  onTasksChanged: (projectId, event, ids) => {
+    changed.push({ projectId, event, ids });
+  },
 });
 
 let admin: ImportActor;
@@ -79,6 +83,14 @@ async function cleanAll() {
   const companies = (await prisma.company.findMany({ where: { code: { startsWith: 'IMQ' } }, select: { id: true } })).map((c) => c.id);
   await prisma.guestContact.deleteMany({ where: { companyId: { in: companies } } });
   const projects = (await prisma.project.findMany({ where: { code: { startsWith: 'IMP' } }, select: { id: true } })).map((p) => p.id);
+  // Rows that point at a project without a foreign key (left behind if a project is removed).
+  const convs = (await prisma.conversation.findMany({ where: { projectId: { in: projects } }, select: { id: true } })).map((c) => c.id);
+  await prisma.chatMessage.deleteMany({ where: { conversationId: { in: convs } } });
+  await prisma.conversation.deleteMany({ where: { id: { in: convs } } });
+  await prisma.actionItem.deleteMany({ where: { projectId: { in: projects } } });
+  await prisma.decision.deleteMany({ where: { projectId: { in: projects } } });
+  await prisma.meetingSeries.deleteMany({ where: { projectId: { in: projects } } });
+  await prisma.meetingTemplate.deleteMany({ where: { projectId: { in: projects } } });
   await prisma.taskTag.deleteMany({ where: { task: { projectId: { in: projects } } } });
   await prisma.checklistItem.deleteMany({ where: { task: { projectId: { in: projects } } } });
   await prisma.checklistList.deleteMany({ where: { task: { projectId: { in: projects } } } });
@@ -105,6 +117,7 @@ beforeEach(async () => {
   welcomes.length = 0;
   binned.length = 0;
   audits.length = 0;
+  changed.length = 0;
   emailReady = true;
   contoso = await prisma.company.create({ data: { name: `IMP Contoso ${tag}`, code: `IMQC${tag}`.slice(0, 10) } });
   fabrikam = await prisma.company.create({ data: { name: `IMP Fabrikam ${tag}`, code: `IMQF${tag}`.slice(0, 10) } });
@@ -398,6 +411,53 @@ describe('projects import (administrators)', () => {
     expect(await prisma.project.count({ where: { code: `IMPF${tag}`.slice(0, 10) } })).toBe(0);
     // Its code is free again.
     expect((await svc.preview(admin, projectsInput([['Fabrikam Depot', `IMPF${tag}`.slice(0, 10), `IMP Fabrikam ${tag}`, '', '', '']]))).counts.ready).toBe(1);
+  });
+
+  it('Undo keeps a project anything else uses (inspections, chat, client access, KPIs, categories, meeting items, extra team), with the reason', async () => {
+    const code = (i: number) => `IMPU${tag}${i}`;
+    const lines = Array.from({ length: 13 }, (_, i) => [`Use ${i}`, code(i), `IMP Contoso ${tag}`, i === 0 ? memberUser.email : '', '', '']);
+    const res = await svc.run(admin, projectsInput(lines));
+    expect(res.batch.added).toBe(13);
+    const ids = new Map<number, string>();
+    for (let i = 0; i < 13; i++) ids.set(i, (await prisma.project.findUniqueOrThrow({ where: { code: code(i) } })).id);
+    const id = (i: number) => ids.get(i)!;
+    // 0: only the manager the import itself put on the team — still unused.
+    // 1: an inspection
+    await prisma.inspection.create({ data: { projectId: id(1), formVersion: 1, title: 'Site check', structure: {}, inspectorId: admin.id, startedById: admin.id } });
+    // 2: a chat message on the project channel
+    const conv = await prisma.conversation.create({ data: { kind: 'PROJECT', projectId: id(2) } });
+    await prisma.chatMessage.create({ data: { conversationId: conv.id, userId: admin.id, body: 'Hello' } });
+    // 3: a client share link; 4: a client account's access
+    await prisma.clientShare.create({ data: { projectId: id(3), name: 'Fabrikam', email: 'client@imp.test', linkHash: `${tag}`.padEnd(64, '0'), createdById: admin.id } as never });
+    await prisma.clientProjectGrant.create({ data: { projectId: id(4), userId: outsider.id } as never });
+    // 5: a KPI; 6: a task category
+    await prisma.projectKpi.create({ data: { projectId: id(5), name: 'Safety incidents', createdById: admin.id } as never });
+    await prisma.projectCategory.create({ data: { projectId: id(6), name: 'Civil', nameKey: 'civil', color: 'teal', createdById: admin.id } as never });
+    // 7: an action item; 8: a decision; 9: a meeting series — none of them in a meeting
+    await prisma.actionItem.create({ data: { projectId: id(7), description: 'Order pumps', createdById: admin.id } });
+    await prisma.decision.create({ data: { projectId: id(8), title: 'Use steel', createdById: admin.id } });
+    await prisma.meetingSeries.create({ data: { projectId: id(9), name: 'Weekly', createdById: admin.id } });
+    // 10: someone added to the team after the import
+    await prisma.projectMember.create({ data: { projectId: id(10), userId: memberUser.id } });
+    // 11: a project activity line; 12: never touched
+    await prisma.activity.create({ data: { projectId: id(11), userId: admin.id, action: 'project.updated' } });
+    const out = await svc.undo(admin, res.batch.id);
+    const reasons = Object.fromEntries(out.kept.map((k) => [k.label, k.reason]));
+    expect(out.removed).toBe(2);
+    expect(Object.keys(reasons).sort()).toEqual(Array.from({ length: 10 }, (_, i) => `Use ${i + 1} (${code(i + 1)})`).concat(`Use 11 (${code(11)})`).sort());
+    expect(reasons[`Use 1 (${code(1)})`]).toBe('Has inspections.');
+    expect(reasons[`Use 2 (${code(2)})`]).toBe('Has chat messages.');
+    expect(reasons[`Use 3 (${code(3)})`]).toBe('Is shared with a client.');
+    expect(reasons[`Use 4 (${code(4)})`]).toBe('Is shared with a client.');
+    expect(reasons[`Use 5 (${code(5)})`]).toBe('Has KPIs.');
+    expect(reasons[`Use 6 (${code(6)})`]).toBe('Has task categories.');
+    expect(reasons[`Use 7 (${code(7)})`]).toBe('Has meeting action items or decisions.');
+    expect(reasons[`Use 8 (${code(8)})`]).toBe('Has meeting action items or decisions.');
+    expect(reasons[`Use 9 (${code(9)})`]).toBe('Has meetings.');
+    expect(reasons[`Use 10 (${code(10)})`]).toBe('Has people added to its team.');
+    expect(reasons[`Use 11 (${code(11)})`]).toBe('Has activity.');
+    expect(await prisma.project.count({ where: { id: { in: [id(0), id(12)] } } })).toBe(0);
+    expect(await prisma.project.count({ where: { id: { in: Array.from({ length: 11 }, (_, i) => id(i + 1)) } } })).toBe(11);
   });
 
   it('refuses more than 1,000 rows', async () => {
