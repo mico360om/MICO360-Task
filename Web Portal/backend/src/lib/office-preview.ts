@@ -310,3 +310,52 @@ export function officePreview(buf: Buffer, filename: string, limits: Partial<Off
   }
   return null;
 }
+
+/**
+ * Excel/CSV import (3 Dec 2026): the first sheet of an .xlsx as rows of raw cell text, each with its own row
+ * number (the spreadsheet's, 1-based). Read with the same caps as a preview (a "zip bomb" is refused); at most
+ * `maxRows` rows and `maxCols` columns are read — `more` says a row past them was there.
+ */
+export function readSheetRows(buf: Buffer, opts: { maxRows: number; maxCols: number }): { rows: Array<{ rowNumber: number; cells: string[] }>; more: boolean; sheets: number } {
+  const parts = readParts(buf, (n) => n === 'xl/workbook.xml' || n === 'xl/_rels/workbook.xml.rels' || n === 'xl/sharedStrings.xml' || /^xl\/worksheets\/[^/]+\.xml$/.test(n));
+  const textOf = (xml: string) => innerTexts(xml, 't').map(decode).join('');
+  const shared = innerTexts(parts.get('xl/sharedStrings.xml') ?? '', 'si').map(textOf);
+  const rels = new Map<string, string>();
+  for (const r of startTags(parts.get('xl/_rels/workbook.xml.rels') ?? '', 'Relationship')) {
+    const a = attrs(r.head);
+    if (a.Id && a.Target) rels.set(a.Id, a.Target.replace(/^\/?xl\//, '').replace(/^\//, ''));
+  }
+  const declared = [...startTags(parts.get('xl/workbook.xml') ?? '', 'sheet')].map((s) => attrs(s.head));
+  const first = declared[0];
+  const xml = first ? parts.get(`xl/${rels.get(first['r:id'] ?? '') ?? 'worksheets/sheet1.xml'}`) : undefined;
+  const rows: Array<{ rowNumber: number; cells: string[] }> = [];
+  if (xml === undefined) return { rows, more: false, sheets: declared.length };
+  let more = false;
+  let previous = 0;
+  for (const row of elements(xml, 'row')) {
+    const rowNumber = Number(attrs(row.head).r) || previous + 1;
+    previous = rowNumber;
+    const cells: string[] = [];
+    for (const c of elements(row.inner ?? '', 'c')) {
+      const a = attrs(c.head);
+      const col = a.r ? columnIndex(a.r) : cells.length;
+      if (col >= opts.maxCols) continue;
+      const body = c.inner ?? '';
+      const v = elements(body, 'v').next().value?.inner ?? undefined;
+      let value = '';
+      if (a.t === 's') value = shared[Number(v)] ?? '';
+      else if (a.t === 'inlineStr') value = textOf(body);
+      else if (a.t === 'b') value = v === '1' ? 'TRUE' : v === '0' ? 'FALSE' : '';
+      else value = v !== undefined ? decode(v) : '';
+      while (cells.length < col) cells.push('');
+      cells[col] = value;
+    }
+    if (!cells.some((x) => x.trim())) continue;
+    if (rows.length >= opts.maxRows) {
+      more = true;
+      break;
+    }
+    rows.push({ rowNumber, cells });
+  }
+  return { rows, more, sheets: declared.length };
+}
