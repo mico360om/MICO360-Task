@@ -92,6 +92,22 @@ describe('Your devices (own)', () => {
     await waitFor(() => expect(within(screen.getByRole('list', { name: 'Your devices' })).getAllByRole('listitem')).toHaveLength(1));
   });
 
+  it('QA: after signing one out, focus moves to the next device’s Sign out (not lost on the page)', async () => {
+    wrap(<YourDevices />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign out Safari on iPhone' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Sign out' }));
+    await waitFor(() => expect(screen.queryByText('Safari on iPhone')).not.toBeInTheDocument());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Sign out Fingerprint sign-in/ })));
+  });
+
+  it('QA: after “Sign out all other devices”, focus moves to the list’s heading', async () => {
+    wrap(<YourDevices />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign out all other devices' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Sign out all' }));
+    await screen.findByText('Signed out of 2 devices.');
+    await waitFor(() => expect(document.activeElement).toHaveTextContent(/^Your devices$/));
+  });
+
   it('only this device: nothing else to sign out', async () => {
     rows = [row('fam-me', { current: true })];
     wrap(<YourDevices />);

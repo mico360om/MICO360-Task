@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import { devicesApi, MY_DEVICES_KEY, personDevicesKey, type DeviceRow } from '../../api/devices';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { LoadError } from '../ui/LoadError';
+import { neighbourId, useFocusAfterRemove } from '../../lib/focus-after-remove';
 
 /**
  * 1.28 Your devices: where a person is signed in — the browser or app, the address it was last used from,
@@ -46,11 +47,17 @@ export function YourDevices({ person }: { person?: { id: string; name: string } 
   const q = useQuery({ queryKey: key, queryFn: () => (person ? api.ofPerson(person.id) : api.mine()) });
   const [asking, setAsking] = useState<null | { kind: 'one'; device: DeviceRow } | { kind: 'all' }>(null);
   const [done, setDone] = useState<string | null>(null);
+  const headingRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  // QA 1.28: after signing out, focus goes to the next device's Sign out (else the heading), never the page body.
+  const focusLater = useFocusAfterRemove(asking !== null);
 
   const refresh = () => qc.invalidateQueries({ queryKey: key });
   const one = useMutation({
     mutationFn: (d: DeviceRow) => (person ? api.signOutPerson(person.id, d.id) : api.signOutMine(d.id)),
     onSuccess: async (_r, d) => {
+      const next = neighbourId(rows.filter((x) => !x.current), d.id);
+      focusLater(() => [...(listRef.current?.querySelectorAll<HTMLElement>('[data-device]') ?? [])].find((li) => li.dataset.device === next)?.querySelector('button') ?? headingRef.current);
       setAsking(null);
       setDone(`${d.label} was signed out.`);
       await refresh();
@@ -59,6 +66,7 @@ export function YourDevices({ person }: { person?: { id: string; name: string } 
   const all = useMutation({
     mutationFn: () => (person ? api.signOutAllOfPerson(person.id) : api.signOutOthers()),
     onSuccess: async (r) => {
+      focusLater(() => headingRef.current);
       setAsking(null);
       setDone(r.signedOut === 1 ? 'Signed out of 1 device.' : `Signed out of ${r.signedOut} devices.`);
       await refresh();
@@ -74,7 +82,9 @@ export function YourDevices({ person }: { person?: { id: string; name: string } 
     <div data-your-devices className={person ? 'flex flex-col gap-2' : 'mt-4 border-t border-line pt-4'}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <div className="text-sm font-medium text-ink">{person ? 'Devices' : 'Your devices'}</div>
+          <div ref={headingRef} tabIndex={-1} className="text-sm font-medium text-ink outline-none">
+            {person ? 'Devices' : 'Your devices'}
+          </div>
           <div className="text-xs text-ink-2">
             {person ? 'Where they are signed in. Signing a device out takes effect at once.' : 'Where you are signed in. Signing a device out takes effect at once.'}
           </div>
@@ -103,9 +113,9 @@ export function YourDevices({ person }: { person?: { id: string; name: string } 
         <p className="text-sm text-ink-2">Loading…</p>
       ) : (
         <>
-          <ul aria-label={listName} className="flex flex-col divide-y divide-line rounded-lg border border-line">
+          <ul ref={listRef} aria-label={listName} className="flex flex-col divide-y divide-line rounded-lg border border-line">
             {rows.map((d) => (
-              <li key={d.id} className="flex flex-wrap items-center gap-3 px-3 py-2">
+              <li key={d.id} data-device={d.id} className="flex flex-wrap items-center gap-3 px-3 py-2">
                 <span className="flex-none text-ink-2">
                   <DeviceIcon kind={d.kind} />
                 </span>

@@ -148,6 +148,12 @@ export interface DayBooking {
   private: boolean;
 }
 
+/** QA 1.28: My bookings — the room's name and time zone come along (it may no longer be one I can book). */
+export interface MyBooking extends DayBooking {
+  roomLabel: string;
+  timeZone: string;
+}
+
 /** 1.28 stage 1b: a booking waiting for an administrator (Room approvals). */
 export interface PendingBooking {
   id: string;
@@ -177,9 +183,19 @@ export const NO_ROOM_PLACE = 'No room booked';
 
 /** A clash: the save that lost (or a time someone else already holds). */
 export class RoomTakenError extends ConflictError {
-  /** `race`: lost to a save at the same moment; otherwise the time is simply taken already. */
-  constructor(label: string, race = true) {
-    super(race ? `${label} was just booked by someone else — pick another time or room.` : `${label} is booked at that time — pick another time or room.`, 'ROOM_TAKEN');
+  /**
+   * `race`: lost to a save at the same moment; otherwise the time is simply taken already. `own` (QA 1.28): the
+   * booking in the way is the person's own.
+   */
+  constructor(label: string, race = true, own = false) {
+    super(
+      own
+        ? 'You already have this room booked at this time.'
+        : race
+          ? `${label} was just booked by someone else — pick another time or room.`
+          : `${label} is booked at that time — pick another time or room.`,
+      'ROOM_TAKEN',
+    );
   }
 }
 
@@ -533,8 +549,15 @@ export function createRooms(deps: RoomDeps) {
     return { rooms: rooms.map(option), bookings };
   }
 
-  async function mine(v: RoomViewer): Promise<DayBooking[]> {
-    return dayRows(v, { OR: [{ organizerId: v.id }, { createdById: v.id }], endAt: { gt: now() } });
+  async function mine(v: RoomViewer): Promise<MyBooking[]> {
+    const rows = await dayRows(v, { OR: [{ organizerId: v.id }, { createdById: v.id }], endAt: { gt: now() } });
+    // QA 1.28: name the room here — the page's list holds only the rooms this person may book now.
+    const roomRows = rows.length ? await prisma.room.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.roomId))] } }, include: ROOM_INCLUDE }) : [];
+    const byId = new Map(roomRows.map((r) => [r.id, r]));
+    return rows.map((b) => {
+      const room = byId.get(b.roomId);
+      return { ...b, roomLabel: room ? roomLabel(room, room.building) : 'Room', timeZone: room ? tzOf(room) : deps.timeZone };
+    });
   }
 
   // ── The one write: hold a room for a time, under the room's lock ───────────
@@ -543,11 +566,22 @@ export function createRooms(deps: RoomDeps) {
    * room gets in the way of this time (with the room's buffer). The caller writes its booking in the same
    * transaction, so the lock covers the check and the write.
    */
-  async function holdSlot(tx: Tx, roomId: string, slot: Slot, ignore: { meetingId?: string | null; bookingId?: string | null } = {}): Promise<RoomWithBuilding> {
+  async function holdSlot(
+    tx: Tx,
+    roomId: string,
+    slot: Slot,
+    ignore: { meetingId?: string | null; bookingId?: string | null } = {},
+    byUserId?: string,
+  ): Promise<RoomWithBuilding> {
     await tx.$queryRaw`SELECT id FROM rooms WHERE id = ${roomId} FOR UPDATE`;
     const room = await loadRoom(roomId, tx);
     const near = await holdingNear(tx, [roomId], slot, ignore);
-    if (near.some((b) => overlaps(b, slot, room.bufferMinutes))) throw new RoomTakenError(roomLabel(room, room.building));
+    const clashes = near.filter((b) => overlaps(b, slot, room.bufferMinutes));
+    if (clashes.length) {
+      // QA 1.28: the person's own booking at this very time — say so, not "someone else".
+      const own = !!byUserId && clashes.every((b) => b.organizerId === byUserId || b.createdById === byUserId) && clashes.some((b) => overlaps(b, slot, 0));
+      throw new RoomTakenError(roomLabel(room, room.building), true, own);
+    }
     return room;
   }
 
@@ -562,7 +596,7 @@ export function createRooms(deps: RoomDeps) {
     assertRules(room, input);
     const pending = waitsForApproval(room, v.roles);
     const id = await prisma.$transaction(async (tx) => {
-      await holdSlot(tx, input.roomId, input);
+      await holdSlot(tx, input.roomId, input, {}, v.id);
       const b = await tx.roomBooking.create({
         data: {
           roomId: input.roomId, title, organizerId: v.id, createdById: v.id, startAt: input.startAt, endAt: input.endAt,

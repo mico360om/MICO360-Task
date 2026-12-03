@@ -33,9 +33,15 @@ const theirs: DayBooking = { id: 'k2', roomId: 'r2', meetingId: 'm9', title: nul
 
 let sent: { method: string; path: string; body: unknown }[];
 let bookReply: { status: number; body: unknown };
+let myBookings: Array<DayBooking & { roomLabel?: string; timeZone?: string }>;
+let dayExtra: DayBooking[];
+let emptyDay: boolean;
 
 beforeEach(() => {
   sent = [];
+  myBookings = [mine];
+  dayExtra = [];
+  emptyDay = false;
   bookReply = { status: 201, body: { data: { ...mine, id: 'k3' } } };
   useAuthStore.getState().setSession({ user: { id: 'u1', email: 'o@contoso.test', username: 'omar', roles: ['EMPLOYEE'] }, accessToken: 'at', refreshToken: 'rt' });
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
@@ -46,11 +52,12 @@ beforeEach(() => {
     if (route === '/config') return json({ data: { timeZone: 'Asia/Muscat' } });
     if (route === '/rooms') return json({ data: [r1, r2, r3] });
     if (route === '/rooms/day') {
+      if (emptyDay) return json({ data: { rooms: [], bookings: [] } });
       const b = u.searchParams.get('buildingId');
       const rooms = [r1, r2, r3].filter((r) => !b || r.buildingId === b);
-      return json({ data: { rooms, bookings: [mine, theirs].filter((x) => rooms.some((r) => r.id === x.roomId)) } });
+      return json({ data: { rooms, bookings: [mine, theirs, ...dayExtra].filter((x) => rooms.some((r) => r.id === x.roomId)) } });
     }
-    if (route === '/room-bookings/mine') return json({ data: [mine] });
+    if (route === '/room-bookings/mine') return json({ data: myBookings });
     if (route === '/users/me/room-pin') return json({ data: { isDefault: true, updatedAt: null } });
     if (route === '/room-bookings' && method === 'POST') return json(bookReply.body, bookReply.status);
     if (route.startsWith('/room-bookings/') && method === 'DELETE') return json(null, 204);
@@ -138,5 +145,66 @@ describe('the Rooms page (1.28)', () => {
     await userEvent.click(within(item).getByRole('button', { name: 'Make it a meeting' }));
     const form = await screen.findByRole('dialog', { name: 'New meeting' });
     expect(within(form).getByLabelText(/Title/)).toHaveValue('Design review');
+  });
+
+  it('QA: a 10:30 PM booking shows on the timeline (it widens past 8 PM)', async () => {
+    // 18:30–19:15 UTC = 10:30–11:15 PM in Muscat.
+    dayExtra = [{ ...theirs, id: 'k5', roomId: 'r1', title: 'Late call', mine: true, startAt: '2027-01-12T18:30:00.000Z', endAt: '2027-01-12T19:15:00.000Z' }];
+    renderPage();
+    const one = await screen.findByRole('group', { name: 'Room 1 · HQ' });
+    expect(await within(one).findByText('Late call')).toBeInTheDocument();
+    expect(within(one).getByText('10:30 PM–11:15 PM')).toBeInTheDocument();
+  });
+
+  it('QA: my booking in a room I can no longer book shows the room’s name from the server', async () => {
+    myBookings = [{ ...mine, roomId: 'r9', roomLabel: 'Old room · Annex', timeZone: 'Asia/Dubai' }];
+    renderPage();
+    await userEvent.click(await screen.findByRole('tab', { name: 'My bookings' }));
+    const item = await screen.findByRole('listitem', { name: 'Design review' });
+    expect(item).toHaveTextContent('Old room · Annex');
+    expect(item).not.toHaveTextContent(/^Room ·/);
+  });
+
+  it('QA: after cancelling a booking, focus moves to the next booking’s button, or to the list', async () => {
+    const second: DayBooking = { ...mine, id: 'k7', title: 'Second one', startAt: '2027-01-13T06:00:00.000Z', endAt: '2027-01-13T07:00:00.000Z' };
+    myBookings = [mine, second];
+    renderPage();
+    await userEvent.click(await screen.findByRole('tab', { name: 'My bookings' }));
+    const item = await screen.findByRole('listitem', { name: 'Design review' });
+    await userEvent.click(within(item).getByRole('button', { name: 'Cancel booking' }));
+    myBookings = [second];
+    await userEvent.click(await screen.findByRole('button', { name: 'Yes, cancel it' }));
+    await waitFor(() => expect(screen.queryByRole('listitem', { name: 'Design review' })).toBeNull());
+    const next = screen.getByRole('listitem', { name: 'Second one' });
+    await waitFor(() => expect(document.activeElement).toBe(within(next).getByRole('button', { name: 'Make it a meeting' })));
+    await userEvent.click(within(next).getByRole('button', { name: 'Cancel booking' }));
+    myBookings = [];
+    await userEvent.click(await screen.findByRole('button', { name: 'Yes, cancel it' }));
+    await screen.findByText('No bookings');
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('tabpanel', { name: 'My bookings' })));
+  });
+
+  it('QA: the tabs are real tabs — one Tab stop, arrow keys switch, each controls its panel', async () => {
+    renderPage();
+    const find = await screen.findByRole('tab', { name: 'Find a room' });
+    const minebtn = screen.getByRole('tab', { name: 'My bookings' });
+    expect(find).toHaveAttribute('tabindex', '0');
+    expect(minebtn).toHaveAttribute('tabindex', '-1');
+    const panel = screen.getByRole('tabpanel', { name: 'Find a room' });
+    expect(find).toHaveAttribute('aria-controls', panel.id);
+    find.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(minebtn).toHaveAttribute('aria-selected', 'true');
+    expect(document.activeElement).toBe(minebtn);
+    expect(screen.getByRole('tabpanel', { name: 'My bookings' })).toBeInTheDocument();
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(find).toHaveAttribute('aria-selected', 'true');
+    expect(document.activeElement).toBe(find);
+  });
+
+  it('QA: the empty state points to Admin › Manage rooms', async () => {
+    emptyDay = true;
+    renderPage();
+    expect(await screen.findByText('Ask an administrator to add the meeting rooms (Admin › Manage rooms).')).toBeInTheDocument();
   });
 });

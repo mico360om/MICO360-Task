@@ -45,6 +45,12 @@ export interface DayBooking {
   private?: boolean;
 }
 
+/** QA 1.28: My bookings — the server names the room and its time zone (it may no longer be one I can book). */
+export interface MyBooking extends DayBooking {
+  roomLabel?: string;
+  timeZone?: string;
+}
+
 export interface Building {
   id: string;
   companyId: string;
@@ -203,7 +209,7 @@ export function roomsApi(client: ApiClient) {
     },
     day: (date: string, buildingId?: string | null) =>
       client.get<{ data: { rooms: RoomOption[]; bookings: DayBooking[] } }>(`/rooms/day?date=${date}${buildingId ? `&buildingId=${encodeURIComponent(buildingId)}` : ''}`).then((r) => r.data),
-    mine: () => client.get<{ data: DayBooking[] }>('/room-bookings/mine').then((r) => r.data),
+    mine: () => client.get<{ data: MyBooking[] }>('/room-bookings/mine').then((r) => r.data),
     book: (input: { roomId: string; startAt: string; endAt: string; title: string; private?: boolean }) => client.post<{ data: DayBooking }>('/room-bookings', input).then((r) => r.data),
     cancel: (id: string) => client.del<void>(`/room-bookings/${id}`),
     admin: {

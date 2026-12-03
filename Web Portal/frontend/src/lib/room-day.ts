@@ -1,7 +1,8 @@
 import { fromLocalInputValue, toLocalInputValue } from './meetingFormat';
 
 /**
- * 1.28 Rooms page: a room's day on a timeline — 7 AM to 8 PM in the room's own time zone — and the times a
+ * 1.28 Rooms page: a room's day on a timeline — 7 AM to 8 PM in the room's own time zone, wider when a booking
+ * falls outside those hours — and the times a
  * booking dialog starts with.
  */
 export const DAY_FROM_HOUR = 7;
@@ -20,13 +21,47 @@ export function dayOf(iso: string, timeZone: string): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
 }
 
-/** Where a booking sits on the day's timeline, in % of its width (cut to the timeline; null when outside it). */
-export function blockOf(b: { startAt: string; endAt: string }, date: string, timeZone: string): { left: number; width: number } | null {
-  const span = (DAY_TO_HOUR - DAY_FROM_HOUR) * 60;
-  const from = dayOf(b.startAt, timeZone) < date ? 0 : minutesOfDay(b.startAt, timeZone) - DAY_FROM_HOUR * 60;
+export interface DayHours {
+  from: number;
+  to: number;
+}
+
+/** A booking's first and last minute on `date` (minutes after midnight, room time). */
+function minutesOn(b: { startAt: string; endAt: string }, date: string, timeZone: string): { start: number; end: number } {
+  const start = dayOf(b.startAt, timeZone) < date ? 0 : minutesOfDay(b.startAt, timeZone);
   const lastMinute = new Date(Date.parse(b.endAt) - 1).toISOString();
   // The end, from the booking's last moment (so an end at 7:00 AM or at midnight lands on its own day).
-  const to = dayOf(lastMinute, timeZone) > date ? span : minutesOfDay(lastMinute, timeZone) + 1 - DAY_FROM_HOUR * 60;
+  const end = dayOf(lastMinute, timeZone) > date ? 24 * 60 : minutesOfDay(lastMinute, timeZone) + 1;
+  return { start, end };
+}
+
+/**
+ * QA 1.28: the hours the day's timeline shows — 7 AM–8 PM, widened (to whole hours) so a booking earlier or
+ * later that day is never hidden.
+ */
+export function dayRange(bookings: Array<{ startAt: string; endAt: string; timeZone: string }>, date: string): DayHours {
+  let from = DAY_FROM_HOUR;
+  let to = DAY_TO_HOUR;
+  for (const b of bookings) {
+    const { start, end } = minutesOn(b, date, b.timeZone);
+    if (end <= start) continue;
+    from = Math.min(from, Math.floor(start / 60));
+    to = Math.max(to, Math.ceil(end / 60));
+  }
+  return { from: Math.max(0, from), to: Math.min(24, to) };
+}
+
+/** Where a booking sits on the day's timeline, in % of its width (cut to the timeline; null when outside it). */
+export function blockOf(
+  b: { startAt: string; endAt: string },
+  date: string,
+  timeZone: string,
+  hours: DayHours = { from: DAY_FROM_HOUR, to: DAY_TO_HOUR },
+): { left: number; width: number } | null {
+  const span = (hours.to - hours.from) * 60;
+  const on = minutesOn(b, date, timeZone);
+  const from = on.start - hours.from * 60;
+  const to = on.end - hours.from * 60;
   const a = Math.max(0, from);
   const z = Math.min(span, to);
   if (z <= a) return null;

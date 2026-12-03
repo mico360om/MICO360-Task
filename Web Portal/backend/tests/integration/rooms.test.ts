@@ -151,6 +151,23 @@ describe('booking a room on its own', () => {
     expect((await rooms.mine(omar)).map((x) => x.title)).toEqual(['One']);
   });
 
+  it('QA: my bookings name the room and its time zone — even a room I can no longer book', async () => {
+    const { r1 } = await setUp();
+    await rooms.book(omar, { roomId: r1.id, startAt: at('06:00'), endAt: at('07:00'), title: 'One' });
+    await rooms.saveRoom(admin, { id: r1.id, companyId: contoso.id, buildingId: r1.buildingId, name: 'Room 1', bookable: false });
+    const [b] = await rooms.mine(omar);
+    expect(b).toMatchObject({ title: 'One', roomLabel: 'Room 1 · HQ', timeZone: 'Asia/Muscat' });
+  });
+
+  it('QA: booking a time I already hold says it is mine, not “someone else”', async () => {
+    const { r1 } = await setUp();
+    await rooms.book(omar, { roomId: r1.id, startAt: at('06:00'), endAt: at('07:00'), title: 'One' });
+    await expect(rooms.book(omar, { roomId: r1.id, startAt: at('06:00'), endAt: at('07:00'), title: 'One' })).rejects.toMatchObject({
+      code: 'ROOM_TAKEN',
+      message: 'You already have this room booked at this time.',
+    });
+  });
+
   it('the day view: every room’s bookings that day, a stranger’s title hidden as “Booked”', async () => {
     const { r1 } = await setUp();
     await rooms.book(omar, { roomId: r1.id, startAt: at('06:00'), endAt: at('07:00'), title: 'Design review' });
