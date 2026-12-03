@@ -26,6 +26,9 @@ import { invitationDaysSchema } from '../settings/settings-service';
 import { cleanDepartmentName, DEPARTMENT_NAME_MAX, type Departments } from './prisma-departments';
 import { viewerOfRequest, type FileLinks } from '../files/file-links';
 
+/** Excel/CSV import (3 Dec 2026): the longest job title. */
+export const JOB_TITLE_MAX = 120;
+
 // Password strength (8+ chars, a letter and a digit) is enforced by the service for every endpoint.
 const password = z.string().min(1).max(200);
 const name = z.string().trim().min(1).max(191);
@@ -87,6 +90,14 @@ const updateSchema = z.object({
   // Employee Appreciation (1.24.0): the Appreciation manager permission (never for a client).
   appreciationManager: z.boolean().optional(),
   departmentName: z.string().trim().max(DEPARTMENT_NAME_MAX).nullable().optional(),
+  // Excel/CSV import (3 Dec 2026): their job title ('' or null clears it).
+  jobTitle: z
+    .string()
+    .trim()
+    .max(JOB_TITLE_MAX)
+    .nullable()
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v || null)),
 });
 /** companies: several people's companies at once (User Management's bulk assign). */
 const MAX_BULK_PEOPLE = 200;
@@ -194,7 +205,7 @@ export async function registerUserRoutes(app: FastifyInstance, deps: UserRouteDe
       oldValue[key] = was ?? null;
       newValue[key] = now ?? null;
     };
-    for (const k of ['firstName', 'lastName', 'username', 'email', 'myProjectsOnly', 'trainingManager', 'appreciationManager'] as const) note(k, before[k], after[k]);
+    for (const k of ['firstName', 'lastName', 'username', 'email', 'myProjectsOnly', 'trainingManager', 'appreciationManager', 'jobTitle'] as const) note(k, before[k], after[k]);
     if ((before.departmentId ?? null) !== (after.departmentId ?? null)) note('department', before.departmentName ?? before.departmentId, after.departmentName ?? after.departmentId);
     if ((before.reportsToId ?? null) !== (after.reportsToId ?? null)) {
       // Two people with the same name are told apart by their usernames (a real change is never dropped — review).

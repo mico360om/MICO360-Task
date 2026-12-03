@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { apiClient } from '../api/client';
 import { companiesApi } from '../api/companies';
 import { guestsApi, type ApiAdminGuest } from '../api/guests';
@@ -194,7 +195,17 @@ export function GuestContactsPage() {
 
   return (
     <div>
-      <PageHeader eyebrow="Admin" title={GUEST_WORDS.adminTitle} subtitle={GUEST_WORDS.adminHint} />
+      <PageHeader
+        eyebrow="Admin"
+        title={GUEST_WORDS.adminTitle}
+        subtitle={GUEST_WORDS.adminHint}
+        actions={
+          // Excel/CSV import (3 Dec 2026): a company's guests from a spreadsheet.
+          <Link to={`/import?kind=guests${company ? `&company=${encodeURIComponent(company)}` : ''}`} className="inline-flex min-h-9 items-center justify-center rounded-xl border border-line bg-surface px-3 py-2 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand [@media(pointer:coarse)]:min-h-11">
+            Import guests
+          </Link>
+        }
+      />
 
       {notice ? (
         <div role={notice.error ? 'alert' : 'status'} className={`mb-4 flex items-start justify-between gap-3 rounded-lg px-3 py-2 text-sm ${notice.error ? 'bg-danger-soft text-danger' : 'bg-success-soft text-success'}`}>

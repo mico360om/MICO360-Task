@@ -51,6 +51,7 @@ beforeAll(async () => {
     'guestService', 'categoryService', // 1.24 Guests on tasks, task categories
     'taskDuplicateService', // Duplicate Task
     'momImportStore', // Import from previous MOM
+    'imports', // Excel/CSV import (importing tasks into a project)
   ] as const;
   const deps = Object.fromEntries(services.map((s) => [s, untouched(s)])) as Partial<AppDeps>;
   app = await buildApp({

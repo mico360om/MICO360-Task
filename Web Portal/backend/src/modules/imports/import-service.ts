@@ -1,0 +1,832 @@
+import { randomUUID } from 'node:crypto';
+import type { PrismaClient } from '@prisma/client';
+import { ConflictError, ForbiddenError, HttpError, NotFoundError, ValidationError } from '../../lib/http-errors';
+import { emailKey, emailProblem, nameProblem } from '../../lib/account-rules';
+import { binExpiryOf } from '../recycle-bin/bin-rules';
+import { normalizeTagNames } from '../tasks/tag-service';
+import { checkGuest, guestEmailKey, guestPhoneKey, isSameGuest } from '../tasks/guest-contacts';
+import { guestColumns, storedNameKey } from '../guests/guest-store';
+import { CODE_PATTERN, CODE_RULE, normalizeCode } from '../projects/project-icons';
+import { WelcomeEmailUnavailableError } from '../users/welcome-service';
+import type { NewTask } from '../tasks/task-service';
+import type { NewUser } from '../users/user-repository';
+import type { NewProjectRequest, ProjectActor } from '../projects/project-service';
+import { IMPORT_KINDS, KIND_WORDS, checkMatches, type ImportKind } from './import-fields';
+import { MAX_IMPORT_ROWS, type ImportRow } from './import-read';
+import { parseDay, parsePriority, splitChecklist, splitList, splitName, textKey, type Priority } from './import-values';
+
+/**
+ * Excel/CSV import (3 Dec 2026): tasks into a project, users, a company's guest contacts and projects.
+ *
+ *   preview  every row: Ready, "Already here — skipped" (or "Same as row N in this file — skipped"), or its
+ *            problems in words. Nothing is written.
+ *   run      the same check again (things may have changed since the preview), then the ready rows are added
+ *            through the usual services (task numbers, search, history, companies, teams as anywhere else);
+ *            the batch remembers what it added. An existing record is never changed.
+ *   undo     within 24 hours, by the person who imported: tasks go to the Recycle Bin together; users,
+ *            projects and guests are removed only while nothing has used them, the rest are listed with why.
+ *
+ * Who: tasks — administrators and whoever runs the project; users, projects and guests — administrators.
+ */
+
+export const UNDO_HOURS = 24;
+const UNDO_MS = UNDO_HOURS * 3600_000;
+const LIST_DAYS = 30;
+const VARCHAR = 191;
+const TEXT_BYTES = 65_535;
+const CHECKLIST_MAX = 100;
+const JOB_TITLE_MAX = 120;
+
+export interface ImportActor {
+  id: string;
+  roles: string[];
+  ip?: string | null;
+  /** The company picked in the top bar (a site with several companies), if any. */
+  pick?: string | null;
+}
+
+export interface ImportInput {
+  kind: ImportKind;
+  /** Tasks: the project they go into. */
+  projectId?: string;
+  /** Guests: the company whose list they join. */
+  companyId?: string;
+  fileName: string;
+  headers: string[];
+  /** One field key (or null: not imported) for each column. */
+  matches: Array<string | null>;
+  rows: ImportRow[];
+  /** Users: send each new person a welcome email now (on by default on the page). */
+  sendWelcome?: boolean;
+}
+
+export type RowStatus = 'ready' | 'added' | 'skipped' | 'problem';
+
+export interface ImportRowResult {
+  rowNumber: number;
+  status: RowStatus;
+  /** The row's title or name, as the preview lists it. */
+  label: string;
+  reason?: string;
+  problems?: string[];
+}
+
+export interface ImportTarget {
+  type: 'project' | 'company';
+  id: string;
+  name: string;
+}
+
+export interface ImportPreview {
+  counts: { ready: number; skipped: number; problems: number };
+  rows: ImportRowResult[];
+  target: ImportTarget | null;
+  /** Users: can welcome emails be sent from this server? */
+  welcome?: { available: boolean };
+}
+
+export interface UndoResult {
+  at: string;
+  removed: number;
+  kept: Array<{ label: string; reason: string }>;
+}
+
+export interface BatchView {
+  id: string;
+  kind: ImportKind;
+  fileName: string;
+  createdAt: string;
+  added: number;
+  skipped: number;
+  problems: number;
+  target: ImportTarget | null;
+  /** Until when "Undo this import" works. */
+  undoUntil: string;
+  canUndo: boolean;
+  undone: UndoResult | null;
+}
+
+export interface ImportOutcome {
+  batch: BatchView;
+  counts: { added: number; skipped: number; problems: number };
+  rows: ImportRowResult[];
+  /** Users: welcome emails being sent (after the answer). */
+  welcome?: { sending: number };
+}
+
+export interface ImportAuditEntry {
+  userId: string;
+  module: string;
+  action: string;
+  entityId: string | null;
+  newValue?: unknown;
+  ip?: string | null;
+}
+
+export interface ImportServiceDeps {
+  prisma: PrismaClient;
+  timeZone: string;
+  now?: () => Date;
+  canManageProject(userId: string, roles: string[], projectId: string): Promise<boolean>;
+  /** Of these people, the ones who may be given the project's tasks (active, on its team). */
+  eligibleAssignees(projectId: string, userIds: string[]): Promise<string[]>;
+  createTask(input: NewTask): Promise<{ id: string; key: string; title: string; projectId: string }>;
+  createUser(input: NewUser): Promise<{ id: string }>;
+  deleteUser(id: string): Promise<void>;
+  createProject(input: NewProjectRequest, actor: ProjectActor, pick: string | null): Promise<{ id: string; code: string; name: string; team: Array<{ userId: string }> }>;
+  welcome?: { isConfigured(): boolean; sendMany(userIds: string[]): Promise<Array<{ sent: boolean }>> };
+  /** The Recycle Bin's history and audit lines for tasks an undo sent there. */
+  binDeleted?(e: { actorId: string; taskIds: string[]; batchId: string | null; ip?: string | null }): Promise<void>;
+  audit?(e: ImportAuditEntry): Promise<unknown>;
+  /** After tasks were added to a project or sent to the bin (open boards refresh). */
+  onTasksChanged?(projectId: string, event: 'task:created' | 'task:deleted', taskIds: string[]): void;
+  /** A new project's team is told, as for a project made on the form. */
+  onProjectCreated?(actorId: string, project: { id: string; code: string; name: string }, userIds: string[]): Promise<void>;
+  onError?(err: unknown, what: string): void;
+}
+
+/** A row's outcome while being checked; `value` is what a ready row will be created from. */
+interface Planned<T> {
+  rowNumber: number;
+  label: string;
+  status: 'ready' | 'skipped' | 'problem';
+  reason?: string;
+  problems?: string[];
+  value?: T;
+}
+
+interface Plan<T> {
+  target: ImportTarget | null;
+  rows: Planned<T>[];
+}
+
+const ALREADY_HERE = 'Already here — skipped';
+const sameAs = (rowNumber: number) => `Same as row ${rowNumber} in this file — skipped`;
+const isAdmin = (roles: string[]) => roles.includes('ADMIN');
+const nameOf = (p: { firstName: string; lastName: string; username?: string }) => `${p.firstName} ${p.lastName}`.trim() || p.username || '';
+const dayDate = (day: string | null): Date | null => (day ? new Date(`${day}T00:00:00.000Z`) : null);
+
+/** Column kinds a Status cell may name instead of a column's own name. */
+const STATUS_WORDS: Record<string, string> = {
+  backlog: 'BACKLOG',
+  todo: 'TODO',
+  'to do': 'TODO',
+  open: 'TODO',
+  new: 'TODO',
+  'not started': 'TODO',
+  'in progress': 'IN_PROGRESS',
+  doing: 'IN_PROGRESS',
+  started: 'IN_PROGRESS',
+  ongoing: 'IN_PROGRESS',
+  blocked: 'BLOCKED',
+  waiting: 'BLOCKED',
+  'on hold': 'BLOCKED',
+  review: 'REVIEW',
+  'in review': 'REVIEW',
+  done: 'DONE',
+  complete: 'DONE',
+  completed: 'DONE',
+  finished: 'DONE',
+  closed: 'DONE',
+};
+
+/** A row's cell for a field (by the person's matches), trimmed; '' when the field isn't matched. */
+function fieldReader(matches: Array<string | null>) {
+  const at = new Map<string, number>();
+  matches.forEach((m, i) => {
+    if (m && !at.has(m)) at.set(m, i);
+  });
+  return {
+    has: (key: string) => at.has(key),
+    get: (row: ImportRow, key: string) => {
+      const i = at.get(key);
+      return i === undefined ? '' : (row.cells[i] ?? '').trim();
+    },
+  };
+}
+
+interface Person {
+  id: string;
+  email: string;
+  username: string;
+  firstName: string;
+  lastName: string;
+  status: string;
+  roles: string[];
+}
+
+export function createImportService(deps: ImportServiceDeps) {
+  const { prisma } = deps;
+  const now = deps.now ?? (() => new Date());
+  const pending = new Set<Promise<unknown>>();
+  const fail = (what: string) => (err: unknown) => {
+    if (deps.onError) deps.onError(err, what);
+    else console.error(`import: ${what} failed`, err);
+  };
+
+  // ---- shared lookups ---------------------------------------------------------------------------------
+
+  /** Staff people (not deleted, not client accounts), found by email, username or full name. */
+  async function peopleIndex() {
+    const rows = await prisma.user.findMany({
+      where: { deletedAt: null },
+      select: { id: true, email: true, username: true, firstName: true, lastName: true, status: true, roles: { select: { role: { select: { name: true } } } } },
+    });
+    const people: Person[] = rows.map((u) => ({ ...u, status: String(u.status), roles: u.roles.map((r) => r.role.name) })).filter((p) => !p.roles.includes('CLIENT'));
+    const byEmail = new Map(people.map((p) => [emailKey(p.email), p]));
+    const byUsername = new Map(people.map((p) => [p.username.toLowerCase(), p]));
+    const byName = new Map<string, Person[]>();
+    for (const p of people) {
+      const k = textKey(nameOf(p));
+      byName.set(k, [...(byName.get(k) ?? []), p]);
+    }
+    /** A person by what a cell says, or the problem in words. */
+    function find(token: string, what = 'person'): { person: Person } | { problem: string } {
+      const t = token.trim();
+      const hit = byEmail.get(emailKey(t)) ?? byUsername.get(t.toLowerCase().replace(/^@/, ''));
+      if (hit) return { person: hit };
+      const named = byName.get(textKey(t)) ?? [];
+      if (named.length === 1) return { person: named[0]! };
+      if (named.length > 1) return { problem: `More than one person is called ${t}. Use their email instead.` };
+      return { problem: `Unknown ${what}: ${t}` };
+    }
+    return { find };
+  }
+
+  /** Companies by name or code. */
+  async function companyIndex() {
+    const companies = await prisma.company.findMany({ select: { id: true, name: true, code: true, status: true } });
+    function find(token: string): { company: (typeof companies)[number] } | { problem: string } {
+      const t = token.trim();
+      const hit = companies.find((c) => textKey(c.name) === textKey(t) || c.code.toUpperCase() === t.toUpperCase());
+      if (!hit) return { problem: `Unknown company: ${t}` };
+      if (hit.status !== 'ACTIVE') return { problem: `${hit.name} is archived.` };
+      return { company: hit };
+    }
+    /** Several companies in one cell (separated by semicolons). */
+    function findAll(cell: string): { ids: string[]; names: string[]; problems: string[] } {
+      const out = { ids: [] as string[], names: [] as string[], problems: [] as string[] };
+      for (const token of cell.split(';').map((s) => s.trim()).filter(Boolean)) {
+        const r = find(token);
+        if ('problem' in r) out.problems.push(r.problem);
+        else if (!out.ids.includes(r.company.id)) {
+          out.ids.push(r.company.id);
+          out.names.push(r.company.name);
+        }
+      }
+      return out;
+    }
+    const active = companies.filter((c) => c.status === 'ACTIVE');
+    return { find, findAll, active, byId: new Map(companies.map((c) => [c.id, c])) };
+  }
+
+  /** Marks rows already here, the same as an earlier row of the file, or with problems; the rest ready. */
+  function settle<T>(rows: Planned<T>[], row: ImportRow, label: string, key: string | null, here: (key: string) => boolean, seen: Map<string, number>, problems: string[], value: T): void {
+    if (key && here(key)) {
+      rows.push({ rowNumber: row.rowNumber, label, status: 'skipped', reason: ALREADY_HERE });
+      return;
+    }
+    if (key && seen.has(key)) {
+      rows.push({ rowNumber: row.rowNumber, label, status: 'skipped', reason: sameAs(seen.get(key)!) });
+      return;
+    }
+    if (problems.length) {
+      rows.push({ rowNumber: row.rowNumber, label, status: 'problem', problems });
+      return;
+    }
+    if (key) seen.set(key, row.rowNumber);
+    rows.push({ rowNumber: row.rowNumber, label, status: 'ready', value });
+  }
+
+  function checkInput(input: ImportInput): void {
+    if (!IMPORT_KINDS.includes(input.kind)) throw new NotFoundError('Unknown import.');
+    if (input.rows.length > MAX_IMPORT_ROWS) throw new ValidationError(`Import at most ${MAX_IMPORT_ROWS.toLocaleString('en-US')} rows at a time — split the file.`);
+    const problems = checkMatches(input.kind, input.matches);
+    if (problems.length) throw new ValidationError(problems.join(' '), { matches: problems });
+  }
+
+  function requireAdmin(actor: ImportActor): void {
+    if (!isAdmin(actor.roles)) throw new ForbiddenError(`Only administrators can import ${KIND_WORDS.users.many}, ${KIND_WORDS.projects.many} and guest contacts.`);
+  }
+
+  // ---- tasks ------------------------------------------------------------------------------------------
+
+  type TaskValue = Omit<NewTask, 'createdById'>;
+
+  async function taskProject(actor: ImportActor, projectId: string | undefined) {
+    if (!projectId) throw new ValidationError('Pick the project the tasks go into.');
+    const project = await prisma.project.findFirst({ where: { id: projectId, deletedAt: null }, select: { id: true, name: true, code: true, status: true } });
+    if (!project) throw new NotFoundError('Project not found.');
+    if (!(await deps.canManageProject(actor.id, actor.roles, project.id))) {
+      throw new ForbiddenError('Only the people who run this project (and administrators) can import tasks into it.');
+    }
+    if (project.status === 'ARCHIVED') throw new ValidationError('This project is archived. Unarchive it to import tasks into it.');
+    return project;
+  }
+
+  async function planTasks(actor: ImportActor, input: ImportInput): Promise<Plan<TaskValue>> {
+    const project = await taskProject(actor, input.projectId);
+    const f = fieldReader(input.matches);
+    const columns = await prisma.kanbanColumn.findMany({ where: { projectId: project.id, enabled: true }, orderBy: { position: 'asc' }, select: { id: true, name: true, category: true } });
+    if (columns.length === 0) throw new ValidationError('This project has no columns to put tasks in.');
+    const existing = new Set((await prisma.task.findMany({ where: { projectId: project.id, deletedAt: null }, select: { title: true } })).map((t) => textKey(t.title)));
+    const people = f.has('assignees') ? await peopleIndex() : null;
+
+    // First pass: every row's own checks; the assignees' team check is asked once for the whole file.
+    const drafts = input.rows.map((row) => {
+      const problems: string[] = [];
+      const title = f.get(row, 'title').replace(/\s+/g, ' ');
+      if (!title) problems.push('No title.');
+      else if (title.length > VARCHAR) problems.push(`The title is longer than ${VARCHAR} characters.`);
+      const description = f.get(row, 'description');
+      if (Buffer.byteLength(description, 'utf8') > TEXT_BYTES) problems.push('The description is too long.');
+      const assignees: Array<{ token: string; id: string }> = [];
+      for (const token of splitList(f.get(row, 'assignees'))) {
+        const r = people!.find(token, 'assignee');
+        if ('problem' in r) problems.push(r.problem);
+        else if (r.person.status !== 'ACTIVE') problems.push(`${token} isn’t an active user.`);
+        else if (!assignees.some((a) => a.id === r.person.id)) assignees.push({ token, id: r.person.id });
+      }
+      const due = parseDay(f.get(row, 'dueDate'));
+      if (!due.ok) problems.push(due.problem);
+      const priorityCell = f.get(row, 'priority');
+      const priority = parsePriority(priorityCell);
+      if (!priority) problems.push(`“${priorityCell}” isn’t a priority. Use Low, Normal, High or Urgent.`);
+      const statusCell = f.get(row, 'status');
+      let column = columns[0]!;
+      if (statusCell) {
+        const named = columns.find((c) => textKey(c.name) === textKey(statusCell));
+        const kind = STATUS_WORDS[textKey(statusCell).replace(/[-_]/g, ' ')];
+        const byKind = kind ? columns.find((c) => c.category === kind) : undefined;
+        if (named ?? byKind) column = (named ?? byKind)!;
+        else problems.push(`“${statusCell}” isn’t one of this project’s columns (${columns.map((c) => c.name).join(', ')}).`);
+      }
+      let tagNames: string[] = [];
+      try {
+        tagNames = normalizeTagNames(splitList(f.get(row, 'tags')));
+      } catch (err) {
+        problems.push(err instanceof Error ? err.message : 'Check the tags.');
+      }
+      const checklist = splitChecklist(f.get(row, 'checklist'));
+      if (checklist.length > CHECKLIST_MAX) problems.push(`A checklist can have at most ${CHECKLIST_MAX} items.`);
+      if (checklist.some((c) => c.length > VARCHAR)) problems.push(`A checklist item is longer than ${VARCHAR} characters.`);
+      return { row, title, description, assignees, due: due.ok ? due.day : null, priority: (priority ?? 'NORMAL') as Priority, columnId: column.id, tagNames, checklist, problems };
+    });
+    const allIds = [...new Set(drafts.flatMap((d) => d.assignees.map((a) => a.id)))];
+    const onTeam = new Set(allIds.length ? await deps.eligibleAssignees(project.id, allIds) : []);
+
+    const rows: Planned<TaskValue>[] = [];
+    const seen = new Map<string, number>();
+    for (const d of drafts) {
+      for (const a of d.assignees) if (!onTeam.has(a.id)) d.problems.push(`${a.token} isn’t on this project’s team.`);
+      const value: TaskValue = {
+        title: d.title,
+        projectId: project.id,
+        columnId: d.columnId,
+        priority: d.priority,
+        ...(d.description ? { description: d.description } : {}),
+        ...(d.due ? { dueDate: dayDate(d.due) } : {}),
+        tagNames: d.tagNames,
+        assigneeIds: d.assignees.map((a) => a.id),
+        ...(d.checklist.length ? { checklist: d.checklist } : {}),
+      };
+      settle(rows, d.row, d.title || `Row ${d.row.rowNumber}`, d.title ? textKey(d.title) : null, (k) => existing.has(k), seen, d.problems, value);
+    }
+    return { target: { type: 'project', id: project.id, name: project.name }, rows };
+  }
+
+  // ---- users ------------------------------------------------------------------------------------------
+
+  async function planUsers(actor: ImportActor, input: ImportInput): Promise<Plan<NewUser>> {
+    requireAdmin(actor);
+    const f = fieldReader(input.matches);
+    const existing = await prisma.user.findMany({ where: { deletedAt: null }, select: { email: true, username: true } });
+    const emails = new Set(existing.map((u) => emailKey(u.email)));
+    const usernames = new Set(existing.map((u) => u.username.toLowerCase()));
+    const companies = await companyIndex();
+    const pick = actor.pick && companies.byId.get(actor.pick)?.status === 'ACTIVE' ? actor.pick : null;
+
+    const rows: Planned<NewUser>[] = [];
+    const seen = new Map<string, number>();
+    for (const row of input.rows) {
+      const problems: string[] = [];
+      let firstName = f.get(row, 'firstName');
+      let lastName = f.get(row, 'lastName');
+      const full = f.get(row, 'name');
+      if (!firstName && !lastName && full) ({ firstName, lastName } = splitName(full));
+      const fromFull = !f.get(row, 'firstName') && !f.get(row, 'lastName') && !!full;
+      const first = nameProblem(firstName, 'firstName');
+      if (first) problems.push(first);
+      const last = nameProblem(lastName, 'lastName');
+      if (last) problems.push(fromFull && firstName ? 'Enter a last name (the full name has one word).' : last);
+      const email = f.get(row, 'email');
+      const badEmail = emailProblem(email);
+      if (badEmail) problems.push(badEmail);
+      const jobTitle = f.get(row, 'jobTitle');
+      if (jobTitle.length > JOB_TITLE_MAX) problems.push(`The job title is longer than ${JOB_TITLE_MAX} characters.`);
+      const roleCell = textKey(f.get(row, 'role'));
+      let role = 'EMPLOYEE';
+      let roleProblem: string | null = null;
+      if (['admin', 'administrator', 'admins'].includes(roleCell)) role = 'ADMIN';
+      else if (roleCell === 'client') roleProblem = 'Client accounts are made on the Clients page.';
+      else if (roleCell && !['employee', 'staff', 'member', 'user'].includes(roleCell)) roleProblem = `“${f.get(row, 'role')}” isn’t a role. Use Administrator or Employee.`;
+      const named = companies.findAll(f.get(row, 'company'));
+      problems.push(...named.problems);
+      if (roleProblem) problems.push(roleProblem);
+      let companyIds = named.ids;
+      if (!f.get(row, 'company')) {
+        if (pick) companyIds = [pick];
+        else if (companies.active.length === 1) companyIds = [companies.active[0]!.id];
+        else if (role !== 'ADMIN' && companies.active.length > 1) problems.push('Name the company: this site has more than one.');
+      }
+      const label = `${`${firstName} ${lastName}`.trim() || email || `Row ${row.rowNumber}`}${email && (firstName || lastName) ? ` (${email})` : ''}`;
+      const key = badEmail ? null : emailKey(email);
+      // A username from the email's first part, made unique (the person can change it later).
+      let username = '';
+      if (key && problems.length === 0 && !emails.has(key) && !seen.has(key)) {
+        let base = (email.split('@')[0] ?? '').replace(/[^\p{L}\p{N}._-]/gu, '').slice(0, 28);
+        if (base.length < 3) base = `${base}user`;
+        username = base;
+        for (let n = 2; usernames.has(username.toLowerCase()); n++) username = `${base.slice(0, 32 - String(n).length)}${n}`;
+        usernames.add(username.toLowerCase());
+      }
+      const value: NewUser = { email, username, firstName, lastName, roleNames: [role], companyIds, primaryCompanyId: companyIds[0] ?? null, ...(jobTitle ? { jobTitle } : {}) };
+      settle(rows, row, label, key, (k) => emails.has(k), seen, problems, value);
+    }
+    return { target: null, rows };
+  }
+
+  // ---- guests -----------------------------------------------------------------------------------------
+
+  type GuestValue = ReturnType<typeof guestColumns>;
+
+  async function guestCompany(actor: ImportActor, companyId: string | undefined) {
+    requireAdmin(actor);
+    if (!companyId) throw new ValidationError('Pick the company whose guest list they join.');
+    const company = await prisma.company.findUnique({ where: { id: companyId }, select: { id: true, name: true, status: true } });
+    if (!company) throw new NotFoundError('Company not found.');
+    if (company.status !== 'ACTIVE') throw new ValidationError('This company is archived.');
+    return company;
+  }
+
+  async function planGuests(actor: ImportActor, input: ImportInput): Promise<Plan<GuestValue>> {
+    const company = await guestCompany(actor, input.companyId);
+    const f = fieldReader(input.matches);
+    const existing = await prisma.guestContact.findMany({ where: { companyId: company.id, mergedIntoId: null }, select: { name: true, company: true, email: true, phone: true } });
+    const emails = new Set(existing.map((g) => guestEmailKey(g.email)).filter(Boolean));
+    const phones = new Set(existing.map((g) => guestPhoneKey(g.phone)).filter(Boolean));
+    const rows: Planned<GuestValue>[] = [];
+    const seenEmail = new Map<string, number>();
+    const seenPhone = new Map<string, number>();
+    const seenBare: Array<{ rowNumber: number; guest: GuestValue }> = [];
+    for (const row of input.rows) {
+      const check = checkGuest({ name: f.get(row, 'name'), company: f.get(row, 'company') || null, designation: f.get(row, 'designation') || null, email: f.get(row, 'email') || null, phone: f.get(row, 'phone') || null });
+      const label = f.get(row, 'name') || `Row ${row.rowNumber}`;
+      const eKey = guestEmailKey(f.get(row, 'email'));
+      const pKey = guestPhoneKey(f.get(row, 'phone'));
+      // The owner's rule: the same email or phone in the company. Without either, the guest list's own
+      // "same person" rule (same name, same company or no details at all) keeps a re-import from doubling them.
+      const here = (eKey && emails.has(eKey)) || (pKey && phones.has(pKey)) || (!eKey && !pKey && existing.some((g) => isSameGuest(g, { name: label, company: f.get(row, 'company') || null })));
+      if (here) {
+        rows.push({ rowNumber: row.rowNumber, label, status: 'skipped', reason: ALREADY_HERE });
+        continue;
+      }
+      if (!check.ok) {
+        rows.push({ rowNumber: row.rowNumber, label, status: 'problem', problems: Object.values(check.problems).filter((p): p is string => !!p) });
+        continue;
+      }
+      const value = guestColumns(check.guest);
+      const earlier = (eKey && seenEmail.get(eKey)) || (pKey && seenPhone.get(pKey)) || (!eKey && !pKey ? seenBare.find((s) => isSameGuest(s.guest, value))?.rowNumber : undefined);
+      if (earlier) {
+        rows.push({ rowNumber: row.rowNumber, label, status: 'skipped', reason: sameAs(earlier) });
+        continue;
+      }
+      if (eKey) seenEmail.set(eKey, row.rowNumber);
+      if (pKey) seenPhone.set(pKey, row.rowNumber);
+      if (!eKey && !pKey) seenBare.push({ rowNumber: row.rowNumber, guest: value });
+      rows.push({ rowNumber: row.rowNumber, label, status: 'ready', value });
+    }
+    return { target: { type: 'company', id: company.id, name: company.name }, rows };
+  }
+
+  // ---- projects ---------------------------------------------------------------------------------------
+
+  type ProjectValue = NewProjectRequest;
+
+  async function planProjects(actor: ImportActor, input: ImportInput): Promise<Plan<ProjectValue>> {
+    requireAdmin(actor);
+    const f = fieldReader(input.matches);
+    const codes = await prisma.project.findMany({ select: { code: true, deletedAt: true } });
+    const live = new Set(codes.filter((c) => !c.deletedAt).map((c) => c.code.toUpperCase()));
+    const deleted = new Set(codes.filter((c) => c.deletedAt).map((c) => c.code.toUpperCase()));
+    const companies = await companyIndex();
+    const people = f.has('manager') ? await peopleIndex() : null;
+    const pick = actor.pick && companies.byId.get(actor.pick)?.status === 'ACTIVE' ? actor.pick : null;
+    const primary = await prisma.user.findUnique({ where: { id: actor.id }, select: { primaryCompanyId: true } });
+    const ownDefault = primary?.primaryCompanyId && companies.byId.get(primary.primaryCompanyId)?.status === 'ACTIVE' ? primary.primaryCompanyId : null;
+
+    const rows: Planned<ProjectValue>[] = [];
+    const seen = new Map<string, number>();
+    for (const row of input.rows) {
+      const problems: string[] = [];
+      const name = f.get(row, 'name').replace(/\s+/g, ' ');
+      if (!name) problems.push('No name.');
+      else if (name.length > VARCHAR) problems.push(`The name is longer than ${VARCHAR} characters.`);
+      const code = normalizeCode(f.get(row, 'code'));
+      const goodCode = CODE_PATTERN.test(code);
+      if (!code) problems.push('No code.');
+      else if (!goodCode) problems.push(CODE_RULE);
+      else if (deleted.has(code)) problems.push(`The code ${code} belonged to a deleted project. Codes are never used twice — choose another.`);
+      const named = companies.findAll(f.get(row, 'company'));
+      problems.push(...named.problems);
+      let companyIds = named.ids;
+      if (!f.get(row, 'company')) {
+        const fallback = pick ?? ownDefault ?? (companies.active.length === 1 ? companies.active[0]!.id : null);
+        if (fallback) companyIds = [fallback];
+        else problems.push('Name the company: this site has more than one.');
+      }
+      let managerId: string | null = null;
+      const managerCell = f.get(row, 'manager');
+      if (managerCell) {
+        const r = people!.find(managerCell);
+        if ('problem' in r) problems.push(r.problem);
+        else if (r.person.status !== 'ACTIVE') problems.push(`${managerCell} isn’t an active user.`);
+        else {
+          managerId = r.person.id;
+          if (!r.person.roles.includes('ADMIN') && companyIds.length && named.problems.length === 0) {
+            const inOne = await prisma.companyMember.count({ where: { userId: managerId, companyId: { in: companyIds } } });
+            if (!inOne) problems.push(`${managerCell} isn’t in ${companyIds.map((id) => companies.byId.get(id)?.name ?? id).join(' or ')}. Add them to the company first, or name someone else.`);
+          }
+        }
+      }
+      const start = parseDay(f.get(row, 'startDate'));
+      if (!start.ok) problems.push(start.problem);
+      const target = parseDay(f.get(row, 'targetDate'));
+      if (!target.ok) problems.push(target.problem);
+      if (start.ok && target.ok && start.day && target.day && start.day > target.day) problems.push('The start date is after the target date.');
+      const label = name && code ? `${name} (${code})` : name || code || `Row ${row.rowNumber}`;
+      const value: ProjectValue = {
+        code,
+        name,
+        createdById: actor.id,
+        ...(managerId ? { managerId, ownerId: managerId } : {}),
+        ...(start.ok && start.day ? { startDate: dayDate(start.day) } : {}),
+        ...(target.ok && target.day ? { targetDate: dayDate(target.day) } : {}),
+        companyIds,
+      };
+      settle(rows, row, label, goodCode ? code : null, (k) => live.has(k), seen, problems, value);
+    }
+    return { target: null, rows };
+  }
+
+  // ---- preview / run ----------------------------------------------------------------------------------
+
+  async function plan(actor: ImportActor, input: ImportInput): Promise<Plan<unknown>> {
+    checkInput(input);
+    if (input.kind === 'tasks') return planTasks(actor, input);
+    if (input.kind === 'users') return planUsers(actor, input);
+    if (input.kind === 'guests') return planGuests(actor, input);
+    return planProjects(actor, input);
+  }
+
+  const strip = (r: Planned<unknown>): ImportRowResult => ({
+    rowNumber: r.rowNumber,
+    status: r.status,
+    label: r.label,
+    ...(r.reason ? { reason: r.reason } : {}),
+    ...(r.problems ? { problems: r.problems } : {}),
+  });
+  const count = (rows: Array<{ status: string }>, status: string) => rows.filter((r) => r.status === status).length;
+
+  async function preview(actor: ImportActor, input: ImportInput): Promise<ImportPreview> {
+    const p = await plan(actor, input);
+    const rows = p.rows.map(strip);
+    return {
+      counts: { ready: count(rows, 'ready'), skipped: count(rows, 'skipped'), problems: count(rows, 'problem') },
+      rows,
+      target: p.target,
+      ...(input.kind === 'users' ? { welcome: { available: Boolean(deps.welcome?.isConfigured()) } } : {}),
+    };
+  }
+
+  /** Creates one ready row; returns the new record's id. */
+  async function create(actor: ImportActor, kind: ImportKind, value: unknown, target: ImportTarget | null): Promise<string> {
+    if (kind === 'tasks') {
+      const t = await deps.createTask({ ...(value as TaskValue), createdById: actor.id });
+      return t.id;
+    }
+    if (kind === 'users') {
+      const u = await deps.createUser(value as NewUser);
+      const v = value as NewUser;
+      await deps
+        .audit?.({ userId: actor.id, module: 'users', action: 'user.create', entityId: u.id, newValue: { email: v.email, username: v.username, roleNames: v.roleNames, companyIds: v.companyIds, primaryCompanyId: v.primaryCompanyId, imported: true }, ip: actor.ip ?? null })
+        .catch(fail('audit line'));
+      return u.id;
+    }
+    if (kind === 'guests') {
+      const g = value as GuestValue;
+      const made = await prisma.guestContact.create({ data: { companyId: target!.id, ...g, nameKey: storedNameKey(g.name), createdById: actor.id } });
+      return made.id;
+    }
+    const p = await deps.createProject(value as ProjectValue, { id: actor.id, roles: actor.roles }, actor.pick ?? null);
+    await deps
+      .audit?.({ userId: actor.id, module: 'projects', action: 'project.create', entityId: p.id, newValue: { code: p.code, name: p.name, createdById: actor.id, team: p.team, imported: true }, ip: actor.ip ?? null })
+      .catch(fail('audit line'));
+    if (deps.onProjectCreated) await deps.onProjectCreated(actor.id, p, p.team.map((m) => m.userId)).catch(fail('project notices'));
+    return p.id;
+  }
+
+  async function run(actor: ImportActor, input: ImportInput): Promise<ImportOutcome> {
+    if (input.kind === 'users' && input.sendWelcome && !deps.welcome?.isConfigured()) throw new WelcomeEmailUnavailableError();
+    const p = await plan(actor, input);
+    const batch = await prisma.importBatch.create({
+      data: {
+        kind: input.kind,
+        createdById: actor.id,
+        projectId: p.target?.type === 'project' ? p.target.id : null,
+        companyId: p.target?.type === 'company' ? p.target.id : null,
+        fileName: input.fileName.slice(0, 255),
+        createdAt: now(),
+      },
+    });
+    const results: ImportRowResult[] = [];
+    const addedIds: string[] = [];
+    try {
+      for (const r of p.rows) {
+        if (r.status !== 'ready') {
+          results.push(strip(r));
+          continue;
+        }
+        try {
+          const id = await create(actor, input.kind, r.value, p.target);
+          await prisma.importBatchItem.create({ data: { batchId: batch.id, entityId: id, rowNumber: r.rowNumber, label: r.label.slice(0, 255) } });
+          addedIds.push(id);
+          results.push({ rowNumber: r.rowNumber, status: 'added', label: r.label });
+        } catch (err) {
+          // Refused in words by the usual rules (changed since the check, a race): this row only.
+          if (!(err instanceof HttpError)) throw err;
+          results.push({ rowNumber: r.rowNumber, status: 'problem', label: r.label, problems: [err.message] });
+        }
+      }
+    } finally {
+      const counts = { added: addedIds.length, skipped: count(results, 'skipped'), problems: count(results, 'problem') };
+      await prisma.importBatch.update({ where: { id: batch.id }, data: counts });
+      if (input.kind === 'tasks' && addedIds.length && p.target) deps.onTasksChanged?.(p.target.id, 'task:created', addedIds);
+    }
+    const counts = { added: addedIds.length, skipped: count(results, 'skipped'), problems: count(results, 'problem') };
+    let welcome: ImportOutcome['welcome'];
+    if (input.kind === 'users' && input.sendWelcome && addedIds.length && deps.welcome) {
+      // After the answer: an import of hundreds of people would otherwise wait on every email.
+      const sending = deps.welcome.sendMany(addedIds).catch(fail('welcome emails'));
+      pending.add(sending);
+      void sending.finally(() => pending.delete(sending));
+      welcome = { sending: addedIds.length };
+    }
+    await deps
+      .audit?.({
+        userId: actor.id,
+        module: 'imports',
+        action: `import.${input.kind}`,
+        entityId: batch.id,
+        newValue: {
+          fileName: input.fileName,
+          ...counts,
+          ...(p.target?.type === 'project' ? { projectId: p.target.id } : {}),
+          ...(p.target?.type === 'company' ? { companyId: p.target.id } : {}),
+          ...(input.kind === 'users' ? { welcomeEmails: Boolean(input.sendWelcome) } : {}),
+        },
+        ip: actor.ip ?? null,
+      })
+      .catch(fail('audit line'));
+    const saved = await prisma.importBatch.findUniqueOrThrow({ where: { id: batch.id } });
+    return { batch: await view(saved, p.target), counts, rows: results, ...(welcome ? { welcome } : {}) };
+  }
+
+  // ---- list / undo ------------------------------------------------------------------------------------
+
+  type BatchRow = Awaited<ReturnType<typeof prisma.importBatch.findUniqueOrThrow>>;
+
+  async function targetOf(b: BatchRow): Promise<ImportTarget | null> {
+    if (b.projectId) {
+      const p = await prisma.project.findUnique({ where: { id: b.projectId }, select: { name: true } });
+      return { type: 'project', id: b.projectId, name: p?.name ?? 'A deleted project' };
+    }
+    if (b.companyId) {
+      const c = await prisma.company.findUnique({ where: { id: b.companyId }, select: { name: true } });
+      return { type: 'company', id: b.companyId, name: c?.name ?? 'A removed company' };
+    }
+    return null;
+  }
+
+  async function view(b: BatchRow, target?: ImportTarget | null): Promise<BatchView> {
+    const until = new Date(b.createdAt.getTime() + UNDO_MS);
+    return {
+      id: b.id,
+      kind: b.kind as ImportKind,
+      fileName: b.fileName,
+      createdAt: b.createdAt.toISOString(),
+      added: b.added,
+      skipped: b.skipped,
+      problems: b.problems,
+      target: target === undefined ? await targetOf(b) : target,
+      undoUntil: until.toISOString(),
+      canUndo: !b.undoneAt && b.added > 0 && now().getTime() < until.getTime(),
+      undone: b.undoneAt ? ((b.undoResult as unknown as UndoResult | null) ?? { at: b.undoneAt.toISOString(), removed: 0, kept: [] }) : null,
+    };
+  }
+
+  async function list(actor: ImportActor): Promise<BatchView[]> {
+    const since = new Date(now().getTime() - LIST_DAYS * 24 * 3600_000);
+    const rows = await prisma.importBatch.findMany({ where: { createdById: actor.id, createdAt: { gte: since } }, orderBy: { createdAt: 'desc' }, take: 30 });
+    return Promise.all(rows.map((b) => view(b)));
+  }
+
+  /** Why a user, project or guest can't be removed (null: nobody has used it). */
+  async function usedUser(id: string): Promise<string | null> {
+    const u = await prisma.user.findUnique({ where: { id }, select: { lastLoginAt: true, activatedAt: true, deletedAt: true } });
+    if (!u || u.deletedAt) return null;
+    if (u.lastLoginAt || u.activatedAt) return 'Has signed in.';
+    if (await prisma.projectMember.count({ where: { userId: id } })) return 'Is on a project team.';
+    if (await prisma.project.count({ where: { OR: [{ managerId: id }, { ownerId: id }], deletedAt: null } })) return 'Runs a project.';
+    if (await prisma.taskAssignee.count({ where: { userId: id } })) return 'Has tasks assigned.';
+    if ((await prisma.task.count({ where: { createdById: id } })) || (await prisma.comment.count({ where: { userId: id } }))) return 'Has added tasks or comments.';
+    return null;
+  }
+
+  async function usedProject(id: string): Promise<string | null> {
+    if (await prisma.task.count({ where: { projectId: id } })) return 'Has tasks.';
+    if (await prisma.meeting.count({ where: { projectId: id } })) return 'Has meetings.';
+    return null;
+  }
+
+  async function undo(actor: ImportActor, batchId: string): Promise<UndoResult> {
+    const b = await prisma.importBatch.findUnique({ where: { id: batchId }, include: { items: true } });
+    if (!b || b.createdById !== actor.id) throw new NotFoundError('That import was not found.');
+    if (b.undoneAt) throw new ConflictError('This import was already undone.', 'IMPORT_UNDONE');
+    const at = now();
+    if (at.getTime() - b.createdAt.getTime() >= UNDO_MS) throw new ConflictError(`Undo is only possible for ${UNDO_HOURS} hours after an import.`, 'UNDO_EXPIRED');
+    // The same right as to import, checked again (it may have changed).
+    if (b.kind === 'tasks') await taskProject(actor, b.projectId ?? undefined).catch((err: unknown) => {
+      if (err instanceof ValidationError) return; // an archived project's tasks still go to the bin
+      throw err;
+    });
+    else requireAdmin(actor);
+    const items = b.items.filter((i) => !i.removedAt);
+    const kept: UndoResult['kept'] = [];
+    const removed: string[] = [];
+    if (b.kind === 'tasks') {
+      const live = (await prisma.task.findMany({ where: { id: { in: items.map((i) => i.entityId) }, deletedAt: null }, select: { id: true } })).map((t) => t.id);
+      const binBatch = randomUUID();
+      if (live.length) {
+        await prisma.task.updateMany({
+          where: { id: { in: live }, deletedAt: null },
+          data: { deletedAt: at, deletedById: actor.id, binExpiresAt: binExpiryOf(at, deps.timeZone), deleteBatchId: binBatch },
+        });
+        await deps.binDeleted?.({ actorId: actor.id, taskIds: live, batchId: binBatch, ip: actor.ip ?? null }).catch(fail('recycle bin lines'));
+        if (b.projectId) deps.onTasksChanged?.(b.projectId, 'task:deleted', live);
+      }
+      removed.push(...items.map((i) => i.entityId));
+    } else {
+      for (const item of items) {
+        let why: string | null = null;
+        try {
+          if (b.kind === 'users') {
+            why = await usedUser(item.entityId);
+            if (!why && (await prisma.user.count({ where: { id: item.entityId, deletedAt: null } }))) await deps.deleteUser(item.entityId);
+          } else if (b.kind === 'projects') {
+            why = await usedProject(item.entityId);
+            // Never used: deleted for good, so its code is free again (codes of deleted projects are never reused).
+            if (!why) await prisma.project.deleteMany({ where: { id: item.entityId } });
+          } else {
+            if (await prisma.taskExternalContact.count({ where: { guestId: item.entityId } })) why = 'Is on a task.';
+            else {
+              await prisma.guestContact.deleteMany({ where: { mergedIntoId: item.entityId } });
+              await prisma.guestContact.deleteMany({ where: { id: item.entityId } });
+            }
+          }
+        } catch (err) {
+          why = err instanceof HttpError ? err.message : 'It couldn’t be removed.';
+          if (!(err instanceof HttpError)) fail('undo')(err);
+        }
+        if (why) kept.push({ label: item.label, reason: why });
+        else removed.push(item.entityId);
+      }
+    }
+    if (removed.length) await prisma.importBatchItem.updateMany({ where: { batchId: b.id, entityId: { in: removed } }, data: { removedAt: at } });
+    const result: UndoResult = { at: at.toISOString(), removed: removed.length, kept };
+    await prisma.importBatch.update({ where: { id: b.id }, data: { undoneAt: at, undoneById: actor.id, undoResult: result as object } });
+    await deps
+      .audit?.({ userId: actor.id, module: 'imports', action: 'import.undo', entityId: b.id, newValue: { kind: b.kind, fileName: b.fileName, removed: removed.length, kept }, ip: actor.ip ?? null })
+      .catch(fail('audit line'));
+    return result;
+  }
+
+  /** Tests: wait for welcome emails still being sent. */
+  async function flushWelcomes(): Promise<void> {
+    await Promise.all([...pending]);
+  }
+
+  return { preview, run, list, undo, flushWelcomes };
+}
+
+export type ImportService = ReturnType<typeof createImportService>;

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Button } from '../components/ui/Button';
@@ -488,7 +488,15 @@ export function UsersPage() {
         title="User &amp; Profile Management"
         learn="admin"
         subtitle="Create and edit accounts, assign roles, control access, reset passwords and send welcome emails."
-        actions={<Button onClick={() => setCreating(true)} title="New user" shortcut="new">+ New user</Button>}
+        actions={
+          <>
+            {/* Excel/CSV import (3 Dec 2026): people from a spreadsheet, with or without welcome emails. */}
+            <Link to="/import?kind=users" className="inline-flex min-h-9 items-center justify-center rounded-xl border border-line bg-surface px-3 py-2 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand [@media(pointer:coarse)]:min-h-11">
+              Import users
+            </Link>
+            <Button onClick={() => setCreating(true)} title="New user" shortcut="new">+ New user</Button>
+          </>
+        }
       />
 
       {notice ? (

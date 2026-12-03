@@ -1,0 +1,159 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { ImportPage } from './ImportPage';
+import { useAuthStore } from '../stores/auth-store';
+
+// Excel/CSV import page (3 Dec 2026): upload → match columns → preview → import, the problem rows file,
+// welcome emails for users, Recent imports and Undo.
+type Call = { method: string; url: string; body?: unknown };
+let calls: Call[];
+let batches: unknown[];
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+const readFile = {
+  fileName: 'tasks.csv',
+  headers: ['Task title', 'Due', 'Notes'],
+  rows: [
+    { rowNumber: 2, cells: ['Order steel', '31/12/2026', ''] },
+    { rowNumber: 3, cells: ['Pour slab', '', ''] },
+    { rowNumber: 4, cells: ['', '31/02/2026', ''] },
+  ],
+  matches: ['title', 'dueDate', null],
+  fields: [
+    { key: 'title', label: 'Title', required: true, hint: 'Required.' },
+    { key: 'description', label: 'Description', required: false, hint: 'Optional.' },
+    { key: 'dueDate', label: 'Due date', required: false, hint: 'A date.' },
+  ],
+};
+const preview = {
+  counts: { ready: 1, skipped: 1, problems: 1 },
+  target: { type: 'project', id: 'p1', name: 'Northwind Fit-out' },
+  rows: [
+    { rowNumber: 2, status: 'ready', label: 'Order steel' },
+    { rowNumber: 3, status: 'skipped', label: 'Pour slab', reason: 'Already here — skipped' },
+    { rowNumber: 4, status: 'problem', label: 'Row 4', problems: ['No title.', '“31/02/2026” isn’t a real date.'] },
+  ],
+};
+const batch = { id: 'b1', kind: 'tasks', fileName: 'tasks.csv', createdAt: '2026-12-03T08:00:00.000Z', added: 1, skipped: 1, problems: 1, target: preview.target, undoUntil: '2026-12-04T08:00:00.000Z', canUndo: true, undone: null };
+
+beforeEach(() => {
+  calls = [];
+  batches = [];
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:x'), revokeObjectURL: vi.fn() }));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+      calls.push({ method, url, body });
+      if (method === 'GET' && url.includes('/imports/batches')) return json({ data: batches });
+      if (method === 'GET' && url.includes('/projects')) return json({ data: [{ id: 'p1', code: 'NWF', name: 'Northwind Fit-out', canManage: true, status: 'ACTIVE' }, { id: 'p2', code: 'FAB', name: 'Fabrikam Depot', canManage: false, status: 'ACTIVE' }] });
+      if (method === 'GET' && url.includes('/companies')) return json({ data: [{ id: 'c1', name: 'Contoso', code: 'CON', status: 'ACTIVE' }] });
+      if (method === 'GET' && url.includes('/imports/templates/')) return new Response('Title\n', { status: 200, headers: { 'content-disposition': 'attachment; filename="MICO360 tasks import template.csv"' } });
+      if (method === 'POST' && url.includes('/imports/read')) return json({ data: readFile });
+      if (method === 'POST' && url.endsWith('/preview')) return json({ data: url.includes('/imports/users') ? { ...preview, target: null, welcome: { available: true } } : preview });
+      if (method === 'POST' && url.includes('/imports/problems')) return new Response('xlsx', { status: 200, headers: { 'content-disposition': 'attachment; filename="MICO360 tasks to fix.xlsx"' } });
+      if (method === 'POST' && url.includes('/undo')) return json({ data: { at: '2026-12-03T09:00:00.000Z', removed: 1, kept: [] } });
+      if (method === 'POST') {
+        batches = [batch];
+        return json({ data: { batch, counts: { added: 1, skipped: 1, problems: 1 }, rows: preview.rows, ...(url.includes('/imports/users') ? { welcome: { sending: 1 } } : {}) } }, 201);
+      }
+      return json({ data: null });
+    }),
+  );
+  useAuthStore.getState().setSession({ user: { id: 'u1', email: 'a@b.c', username: 'ada', roles: ['EMPLOYEE'] }, accessToken: 'at', refreshToken: 'rt' });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  useAuthStore.getState().logout();
+});
+
+function renderPage(path = '/import?kind=tasks&project=p1') {
+  return render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/import" element={<ImportPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+const csv = () => new File(['Task title,Due\nOrder steel,31/12/2026\n'], 'tasks.csv', { type: 'text/csv' });
+
+async function toPreview() {
+  renderPage();
+  await userEvent.upload(await screen.findByLabelText('Choose a file'), csv());
+  expect(await screen.findByRole('heading', { name: 'Match the columns' })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
+  await screen.findByRole('heading', { name: 'Preview' });
+}
+
+describe('ImportPage', () => {
+  it('only offers the projects the person runs, and the templates', async () => {
+    renderPage('/import?kind=tasks');
+    const select = await screen.findByRole('combobox', { name: 'Project' });
+    await waitFor(() => expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Choose a project', 'Northwind Fit-out (NWF)']));
+    await userEvent.click(screen.getByRole('button', { name: /Excel template/ }));
+    await waitFor(() => expect(calls.some((c) => c.url.includes('/imports/templates/tasks?format=xlsx'))).toBe(true));
+  });
+
+  it('matches columns automatically and lets the person change a match', async () => {
+    renderPage();
+    await userEvent.upload(await screen.findByLabelText('Choose a file'), csv());
+    expect(await screen.findByRole('combobox', { name: 'Task title imports as' })).toHaveValue('title');
+    expect(screen.getByRole('combobox', { name: 'Notes imports as' })).toHaveValue('');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Notes imports as' }), 'description');
+    await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    await screen.findByRole('heading', { name: 'Preview' });
+    const sent = calls.find((c) => c.url.endsWith('/projects/p1/imports/tasks/preview'))!.body as { matches: unknown; rows: unknown[] };
+    expect(sent.matches).toEqual(['title', 'dueDate', 'description']);
+    expect(sent.rows).toHaveLength(3);
+  });
+
+  it('previews ready, already here and problems with counts, and downloads the problem rows', async () => {
+    await toPreview();
+    expect(screen.getByText('1 ready')).toBeInTheDocument();
+    expect(screen.getByText('1 already here')).toBeInTheDocument();
+    expect(screen.getByText('1 with problems')).toBeInTheDocument();
+    expect(screen.getByText('Already here — skipped')).toBeInTheDocument();
+    expect(screen.getByText('No title.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Download the rows with problems' }));
+    await waitFor(() => expect(calls.some((c) => c.url.includes('/imports/problems'))).toBe(true));
+    const sent = calls.find((c) => c.url.includes('/imports/problems'))!.body as { rows: Array<{ rowNumber: number; cells: string[]; problems: string[] }> };
+    expect(sent.rows).toEqual([{ rowNumber: 4, cells: ['', '31/02/2026', ''], problems: ['No title.', '“31/02/2026” isn’t a real date.'] }]);
+  });
+
+  it('imports the ready rows, says what happened, and Undo works from Recent imports', async () => {
+    await toPreview();
+    await userEvent.click(screen.getByRole('button', { name: 'Import 1 task' }));
+    expect(await screen.findByText(/^1 task added\. 1 already here \(skipped\)\. 1 with problems \(not imported\)\.$/)).toBeInTheDocument();
+    const recent = await screen.findByRole('region', { name: 'Recent imports' });
+    await userEvent.click(await within(recent).findByRole('button', { name: 'Undo this import' }));
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Undo this import' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url.includes('/imports/batches/b1/undo'))).toBe(true));
+  });
+
+  it('users (administrators): “Send welcome emails now” is on by default and sent with the import', async () => {
+    useAuthStore.getState().setSession({ user: { id: 'u1', email: 'a@b.c', username: 'ada', roles: ['ADMIN'] }, accessToken: 'at', refreshToken: 'rt' });
+    renderPage('/import?kind=users');
+    await userEvent.upload(await screen.findByLabelText('Choose a file'), new File(['Email\n'], 'users.csv'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Preview' }));
+    const tick = await screen.findByRole('checkbox', { name: 'Send welcome emails now' });
+    expect(tick).toBeChecked();
+    await userEvent.click(tick);
+    await userEvent.click(screen.getByRole('button', { name: 'Import 1 user' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/imports/users'))).toBe(true));
+    expect(calls.find((c) => c.url.endsWith('/imports/users'))!.body).toMatchObject({ sendWelcome: false });
+  });
+
+  it('someone who isn’t an administrator only imports tasks', async () => {
+    renderPage('/import?kind=users');
+    expect(await screen.findByText('Only administrators can import users, guest contacts and projects.')).toBeInTheDocument();
+  });
+});

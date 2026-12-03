@@ -74,6 +74,7 @@ export function createMemoryUserRepository() {
         avatarUrl: null,
         status: 'ACTIVE',
         departmentId: data.departmentId ?? null,
+        jobTitle: data.jobTitle ?? null,
         lastLoginAt: null,
         welcomeSentAt: null,
         invitedAt: null,

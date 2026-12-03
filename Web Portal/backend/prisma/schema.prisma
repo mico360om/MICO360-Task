@@ -164,6 +164,8 @@ model User {
   // appreciations for the people of their own companies, and edit the templates; administrators always can).
   appreciationManager        Boolean    @default(false)
   tourDoneAt                 DateTime?
+  /// Excel/CSV import (3 Dec 2026): the person's job title (optional; User Management and the users import).
+  jobTitle                   String?    @db.VarChar(120)
   createdAt                  DateTime   @default(now())
   updatedAt                  DateTime   @updatedAt
   deletedAt                  DateTime?
@@ -3296,4 +3298,48 @@ model FileKeyAlias {
   @@unique([area, oldKey])
   @@index([originalRemovedAt, movedAt])
   @@map("file_key_aliases")
+}
+
+// ---------------------------------------------------------------------------
+// Excel/CSV import (3 Dec 2026): one import (tasks into a project, users, a company's guests or projects)
+// and what it added, so "Undo this import" (24 hours) removes exactly that. No foreign keys to the people,
+// projects or companies named: a batch outlives them (like the other "by" columns of history).
+// ---------------------------------------------------------------------------
+
+model ImportBatch {
+  id          String            @id @default(cuid())
+  /// tasks | users | guests | projects
+  kind        String            @db.VarChar(16)
+  createdById String            @db.VarChar(191)
+  /// Tasks: the project they went into; guests: the company whose list they joined.
+  projectId   String?           @db.VarChar(191)
+  companyId   String?           @db.VarChar(191)
+  fileName    String            @db.VarChar(255)
+  added       Int               @default(0)
+  skipped     Int               @default(0)
+  problems    Int               @default(0)
+  createdAt   DateTime          @default(now())
+  undoneAt    DateTime?
+  undoneById  String?           @db.VarChar(191)
+  /// What Undo removed and what it kept (each with the reason), as the page shows it.
+  undoResult  Json?
+  items       ImportBatchItem[]
+
+  @@index([createdById, createdAt])
+  @@map("import_batches")
+}
+
+model ImportBatchItem {
+  batchId   String      @db.VarChar(191)
+  /// The task, user, guest or project the row became.
+  entityId  String      @db.VarChar(191)
+  rowNumber Int
+  /// Its title or name when it was imported (for the Undo answer).
+  label     String      @db.VarChar(255)
+  removedAt DateTime?
+  batch     ImportBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@id([batchId, entityId])
+  @@index([entityId])
+  @@map("import_batch_items")
 }

@@ -78,6 +78,8 @@ export type ArchiveTarget =
 export const ARCHIVE_REFUSED: Readonly<Record<string, ArchiveTarget>> = {
   // The board: its columns and the order of its cards.
   'POST /projects/:id/columns': 'project',
+  // Excel/CSV import (3 Dec 2026): importing tasks into it (the service also refuses an archived project in words).
+  'POST /projects/:id/imports/tasks': 'project',
   'PUT /projects/:id/columns/order': 'project',
   'PUT /columns/:columnId': 'column',
   'PUT /columns/:columnId/tasks/reorder': 'column',
@@ -227,6 +229,7 @@ export const ARCHIVE_ALLOWED: Readonly<Record<string, string>> = {
   'POST /messages/:id/reactions': 'chat: the team can still talk about it',
   'DELETE /messages/:id/reactions/:emoji': 'deleting, as today',
   'POST /templates/projects/from-project/:projectId': 'a read: saving it as a template',
+  'POST /projects/:id/imports/tasks/preview': 'a read: the import preview writes nothing (it says the project is archived)',
   'POST /templates/tasks/from-task/:taskId': 'a read: saving a task as a template',
   'POST /templates/projects/:id/projects': 'a new project',
   'POST /ai/summary': 'a read: nothing is saved',

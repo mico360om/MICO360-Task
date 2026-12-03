@@ -494,6 +494,8 @@ export const TRAINING_FIELD_WORDS = {
 function useTrainingFields(user: ApiUser) {
   const savedReportsTo = user.reportsToId ?? '';
   const savedDepartment = user.departmentName ?? '';
+  const savedJobTitle = user.jobTitle ?? '';
+  const [jobTitle, setJobTitle] = useState(savedJobTitle);
   const savedManager = user.trainingManager === true;
   const [reportsTo, setReportsTo] = useState(savedReportsTo);
   const [department, setDepartment] = useState(savedDepartment);
@@ -514,12 +516,18 @@ function useTrainingFields(user: ApiUser) {
   const patch = {
     ...(reportsTo !== savedReportsTo ? { reportsToId: reportsTo || null } : {}),
     ...(department.trim() !== savedDepartment ? { departmentName: department.trim() || null } : {}),
+    ...(jobTitle.trim() !== savedJobTitle ? { jobTitle: jobTitle.trim() || null } : {}),
     ...(manager !== savedManager ? { trainingManager: manager } : {}),
     ...(appreciation !== savedAppreciation ? { appreciationManager: appreciation } : {}),
   };
   const section = (
     <section aria-labelledby="eu-training-title" className="flex flex-col gap-3">
       <p id="eu-training-title" className={SECTION}>Training</p>
+      {/* Excel/CSV import (3 Dec 2026): the person's job title (the users import fills it in). */}
+      <div className="flex flex-col gap-1.5">
+        <FieldLabel htmlFor="eu-job-title">Job title</FieldLabel>
+        <input id="eu-job-title" value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} maxLength={120} autoComplete="off" dir="auto" className={fieldClass(false)} />
+      </div>
       <div className="flex flex-col gap-1.5">
         <span className="text-sm font-medium text-ink" aria-hidden="true">Reports to</span>
         <SearchableSelect size="lg" ariaLabel="Reports to" describedBy="eu-reports-to-hint" options={options} value={reportsTo} onChange={setReportsTo} placeholder="No one" />

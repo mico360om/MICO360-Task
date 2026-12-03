@@ -317,6 +317,17 @@ describe('Training Center: Reports to, Training manager and Department in User M
     expect(one).toMatchObject({ reportsToId: null, trainingManager: false, departmentId: null, departmentName: null });
   });
 
+  it('Excel import (3 Dec 2026): a job title — empty at first, saved trimmed, audited, cleared with an empty value', async () => {
+    const { id } = await make('sara');
+    expect(await row(id)).toMatchObject({ jobTitle: null });
+    const res = await put(id, { jobTitle: '  Site Engineer ' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toMatchObject({ jobTitle: 'Site Engineer' });
+    expect(auditedValues.filter((a) => a.action === 'user.update').at(-1)!.newValue).toEqual({ jobTitle: 'Site Engineer' });
+    expect((await put(id, { jobTitle: '' })).json().data).toMatchObject({ jobTitle: null });
+    expect((await put(id, { jobTitle: 'x'.repeat(121) })).statusCode).toBe(400);
+  });
+
   it('saves Reports to and the Training manager permission, audited by name', async () => {
     const { id } = await make('sara');
     const { id: boss } = await make('omar');

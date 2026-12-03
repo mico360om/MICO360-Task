@@ -81,6 +81,7 @@ import { registerReportRoutes } from './modules/reports/report-routes';
 import type { ReportService } from './modules/reports/report-service';
 import { registerSearchRoutes } from './modules/search/search-routes';
 import { registerBookmarkRoutes } from './modules/bookmarks/bookmark-routes';
+import { registerImportRoutes } from './modules/imports/import-routes';
 import type { SearchService } from './modules/search/search-service';
 import { registerMeetingRoutes, type MeetingListCounts } from './modules/meetings/meeting-routes';
 import type { MeetingHistory } from './modules/meetings/meeting-history';
@@ -367,6 +368,8 @@ export interface AppDeps extends AuthRouteDeps {
   savedSearches?: import('./modules/search/saved-searches').SavedSearches;
   /** 1.25.0 Bookmarks: a person's own bookmarks on tasks and comments (/bookmarks…). */
   bookmarks?: import('./modules/bookmarks/bookmarks').Bookmarks;
+  /** Excel/CSV import (3 Dec 2026): tasks, users, guest contacts and projects from a spreadsheet (/imports…). */
+  imports?: import('./modules/imports/import-service').ImportService;
   meetingService?: MeetingService;
   /** 1.25.3 Duplicate: how many tasks a meeting is linked to (asks what to do with them). */
   meetingLinkedTaskCount?: (meetingId: string) => Promise<number>;
@@ -745,7 +748,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       if (deps.twoStep && deps.signInChallenges) await registerTwoStepRoutes(api, { twoStep: deps.twoStep, guard, audit: deps.auditService, secureCookies: deps.secureCookies });
       if (deps.about) await registerAboutRoutes(api, { release: deps.about.release, guard });
       // Register multipart ONCE for the whole API (task/chat attachments + avatar/project images use req.file()).
-      if (deps.attachmentService || deps.chatService || deps.chatAttachmentStorage || deps.companyService /* companies: logos */ || deps.portal /* 1.23.7: client uploads */ || deps.training /* Training Center files (25 MB per request) */) {
+      if (deps.attachmentService || deps.chatService || deps.chatAttachmentStorage || deps.companyService /* companies: logos */ || deps.portal /* 1.23.7: client uploads */ || deps.training /* Training Center files (25 MB per request) */ || deps.imports /* Excel/CSV import files */) {
         await api.register(multipart, { limits: { fileSize: deps.attachmentMaxSizeBytes ?? 10 * 1024 * 1024, files: 1 } });
       }
       // Per-project authorization (T2.7). Defaults to admin-only when no manager lookup is wired.
@@ -1208,6 +1211,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       if (deps.bookmarks) {
         // 1.25.0: a person's own bookmarks; the list follows the pick, single items are checked by canViewTask.
         await registerBookmarkRoutes(api, { bookmarks: deps.bookmarks, guard, pickOf });
+      }
+      if (deps.imports) {
+        // Excel/CSV import: tasks (whoever runs the project), users / guests / projects (administrators).
+        await registerImportRoutes(api, { service: deps.imports, guard, pickOf });
       }
       if (deps.meetingService) {
         await registerMeetingRoutes(api, {
