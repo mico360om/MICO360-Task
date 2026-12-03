@@ -180,6 +180,8 @@ model User {
   /// External contacts this person added to tasks (the contact belongs to its task).
   externalContacts     TaskExternalContact[] @relation("ExternalContactCreator")
   guestsCreated        GuestContact[]        @relation("GuestCreator")
+  roomBookings         RoomBooking[]         @relation("RoomBookingOrganizer")
+  roomBookingsMade     RoomBooking[]         @relation("RoomBookingCreator")
   assignments          TaskAssignee[]
   watching             TaskWatcher[]
   comments             Comment[]
@@ -286,6 +288,8 @@ model Company {
   reminderSchedules  ReminderSchedule[]
   /// 1.24: the company's reusable guest list (people outside the company named on tasks).
   guests             GuestContact[]
+  buildings          Building[]
+  rooms              Room[]
 
   @@index([status])
   @@map("companies")
@@ -1695,6 +1699,10 @@ model Meeting {
   /// 1.23: the named series it is in ("Monthly site review"), if any — not its repeat (recurrenceParentId).
   seriesId      String?
   namedSeries   MeetingSeries?        @relation(fields: [seriesId], references: [id], onDelete: SetNull)
+  /// 1.28 Meeting rooms: the room it is in (its booking follows the meeting: rooms.reconcile).
+  roomId        String?
+  room          Room?                 @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  roomBooking   RoomBooking?
 
   // One meeting per place in a series, so a series is never filled in twice.
   @@unique([recurrenceParentId, recurrenceStart])
@@ -1705,7 +1713,87 @@ model Meeting {
   @@index([status])
   @@index([startAt])
   @@index([onlineMeetingId])
+  @@index([roomId])
   @@map("meetings")
+}
+
+// ── 1.28 Meeting rooms: buildings, rooms and room bookings ───────────────────
+enum RoomBookingStatus {
+  PENDING
+  CONFIRMED
+  CHECKED_IN
+  RELEASED
+  ENDED_EARLY
+  CANCELLED
+  DECLINED
+  /// A meeting's room was taken at its time: the meeting keeps the room asked for but does not hold it.
+  CLASH
+}
+
+/// A building (or site) a company's rooms are in; its time zone is the rooms' (null: the company's).
+model Building {
+  id        String   @id @default(cuid())
+  companyId String
+  name      String   @db.VarChar(120)
+  timeZone  String?  @db.VarChar(64)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  rooms     Room[]
+
+  @@unique([companyId, name])
+  @@map("buildings")
+}
+
+/// A bookable meeting room. Belongs to one company; sharedWith null = that company only, "all", or company ids.
+model Room {
+  id            String        @id @default(cuid())
+  companyId     String
+  buildingId    String
+  name          String        @db.VarChar(120)
+  floor         String?       @db.VarChar(60)
+  capacity      Int?
+  equipment     Json
+  colour        String?       @db.VarChar(9)
+  bookable      Boolean       @default(true)
+  defaultLength Int           @default(60)
+  bufferMinutes Int           @default(0)
+  sharedWith    Json?
+  archivedAt    DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  building      Building      @relation(fields: [buildingId], references: [id], onDelete: Restrict)
+  bookings      RoomBooking[]
+  meetings      Meeting[]
+
+  @@unique([buildingId, name])
+  @@index([companyId])
+  @@map("rooms")
+}
+
+/// One booking of a room: a meeting's (one per meeting) or a room-only booking with its own title.
+model RoomBooking {
+  id          String            @id @default(cuid())
+  roomId      String
+  meetingId   String?           @unique
+  title       String?           @db.VarChar(200)
+  organizerId String
+  createdById String
+  startAt     DateTime
+  endAt       DateTime
+  status      RoomBookingStatus @default(CONFIRMED)
+  clashNote   String?           @db.VarChar(300)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  room        Room              @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  meeting     Meeting?          @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  organizer   User              @relation("RoomBookingOrganizer", fields: [organizerId], references: [id], onDelete: Cascade)
+  createdBy   User              @relation("RoomBookingCreator", fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@index([roomId, startAt, endAt])
+  @@index([organizerId, startAt])
+  @@map("room_bookings")
 }
 
 /// 1.23: a named series of related meetings ("Monthly site review"): meetings made one by one, repeating
