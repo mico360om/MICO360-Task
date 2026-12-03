@@ -20,7 +20,7 @@ export interface RealtimeOptions {
    * or null to refuse the socket (stale token version, suspended or deleted user). When omitted
    * the token's own roles are trusted until it expires.
    */
-  checkSession?: (userId: string, tokenVersion: number) => Promise<{ roles: string[] } | null>;
+  checkSession?: (userId: string, tokenVersion: number, sid?: string) => Promise<{ roles: string[] } | null>;
   /**
    * companies: the person's active companies and whether they are an administrator. Each socket joins
    * `company:<id>` for those companies (and `admins` for an administrator); someone coming online or
@@ -35,6 +35,8 @@ export interface RealtimeOptions {
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
 const userRoom = (userId: string) => `user:${userId}`;
+/** 1.28 Your devices: every socket of one sign-in (the access token's sid). */
+const sessionRoom = (sid: string) => `session:${sid}`;
 const projectRoom = (projectId: string) => `project:${projectId}`;
 const PROJECT_ROOM = 'project:';
 /** companies: everyone in one company, and every administrator. */
@@ -77,11 +79,13 @@ export function createRealtime(httpServer: HttpServer, opts: RealtimeOptions) {
     // 1.23.29: the session's token version (checked below when live state is on): chat files sent live are
     // signed with it (broadcastPersonal), like an answer to the same person's request.
     socket.data.ver = typeof claims.ver === 'number' ? claims.ver : 0;
+    // 1.28: the sign-in the token belongs to (Your devices can end it).
+    socket.data.sid = typeof claims.sid === 'string' && claims.sid ? claims.sid : undefined;
     // 1.23: client accounts have no live connection (the Client portal doesn't use one).
     if (isClientRoles(socket.data.roles as string[])) return next(new Error('unauthorized'));
     if (!opts.checkSession) return next();
     const ver = socket.data.ver as number;
-    opts.checkSession(userId, ver).then(
+    opts.checkSession(userId, ver, socket.data.sid as string | undefined).then(
       (session) => {
         if (!session || isClientRoles(session.roles)) return next(new Error('unauthorized'));
         socket.data.roles = session.roles;
@@ -129,6 +133,8 @@ export function createRealtime(httpServer: HttpServer, opts: RealtimeOptions) {
     // across their devices without a per-conversation subscription.
     const userId = socket.data.userId as string | undefined;
     if (userId) void socket.join(userRoom(userId));
+    const sid = socket.data.sid as string | undefined;
+    if (sid) void socket.join(sessionRoom(sid));
 
     // Close the connection when the access token behind it expires. Closing the transport (rather
     // than a server "disconnect") lets clients reconnect on their own with a refreshed token.
@@ -265,6 +271,12 @@ export function createRealtime(httpServer: HttpServer, opts: RealtimeOptions) {
     io.in(userRoom(userId)).disconnectSockets(true);
   }
 
+  /** 1.28 Your devices: end the live connections of one sign-in (signed out from the devices list). Final, like disconnectUser. */
+  function disconnectSession(sid: string): void {
+    io.to(sessionRoom(sid)).emit('session:ended');
+    io.in(sessionRoom(sid)).disconnectSockets(true);
+  }
+
   /** Take a user who was removed from a project out of its room on all their devices. */
   function leaveProject(userId: string, projectId: string): void {
     io.in(userRoom(userId)).socketsLeave(projectRoom(projectId));
@@ -323,7 +335,7 @@ export function createRealtime(httpServer: HttpServer, opts: RealtimeOptions) {
     }
   }
 
-  return { io, broadcast, broadcastToUser, broadcastToAudience, broadcastPersonal, disconnectUser, leaveProject, refreshAccess, refreshProjectAudience, onlineUserIds: () => presence.online() };
+  return { io, broadcast, broadcastToUser, broadcastToAudience, broadcastPersonal, disconnectUser, disconnectSession, leaveProject, refreshAccess, refreshProjectAudience, onlineUserIds: () => presence.online() };
 }
 
 export type Realtime = ReturnType<typeof createRealtime>;

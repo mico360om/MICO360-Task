@@ -18,7 +18,8 @@ export async function registerDeviceTokenRoutes(app: FastifyInstance, deps: Devi
 
   app.post('/device-tokens', { preHandler: guard.authenticate }, async (req, reply) => {
     const { token, platform } = registerSchema.parse(req.body);
-    const record = await deviceTokenService.register({ userId: req.user!.id, token, platform });
+    // 1.28: remembered with the sign-in it came in, so Your devices → Sign out stops its pushes too.
+    const record = await deviceTokenService.register({ userId: req.user!.id, token, platform, familyId: req.user!.sid ?? null });
     return reply.status(201).send({ data: record });
   });
 

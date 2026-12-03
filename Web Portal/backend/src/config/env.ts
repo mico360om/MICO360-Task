@@ -48,6 +48,8 @@ const EnvSchema = z.object({
   // Push stays off while neither is set.
   FCM_SERVICE_ACCOUNT_JSON: z.string().optional().default(''),
   FCM_SERVICE_ACCOUNT_FILE: z.string().optional().default(''),
+  /** 1.28 tests only: host:port of a local stand-in push service a subscription may name (ignored in production). */
+  WEB_PUSH_TEST_HOSTS: z.string().optional().default(''),
   // Email branding (used by all templates; safe defaults for local dev).
   COMPANY_NAME: z.string().default('MICO360'),
   PRODUCT_NAME: z.string().default('MICO360 Tasks'),

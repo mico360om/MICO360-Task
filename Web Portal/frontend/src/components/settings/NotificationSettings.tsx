@@ -6,6 +6,7 @@ import { notificationSettingsApi, PERSON_POLICY_KEY, type Channels, type PersonP
 import { LoadError } from '../ui/LoadError';
 import { Toggle } from '../ui/Toggle';
 import { Button } from '../ui/Button';
+import { WebPushSetting } from './WebPushSetting';
 import { KIND_WORDS, momentText, pauseChoices, workingDaysText } from '../../lib/notify-kinds';
 
 export const PREFS_KEY = ['notification-prefs'] as const;
@@ -104,6 +105,8 @@ export function NotificationSettings() {
         {policy?.companyName ? `${policy.companyName} sets` : 'Your company sets'} the defaults; change them for yourself here. Outside working hours the bell still fills, and phone
         pushes and emails wait for the next working morning — then come as one message.
       </p>
+      {/* 1.28: this browser's own notices (the installed website), by the Phone column below. */}
+      <WebPushSetting />
       {problem ? <p role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p> : null}
       {prefsQ.isError || policyQ.isError ? (
         <LoadError what="your notification settings" onRetry={() => void Promise.all([prefsQ.refetch(), policyQ.refetch()])} />

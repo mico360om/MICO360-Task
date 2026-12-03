@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
-import type { RefreshTokenStore } from './token-service';
+import { clientColumns, type RefreshTokenStore } from './token-service';
 
 /**
  * Review fix N2 (13 Nov 2026), no migration: Log out marks its session's tokens by writing this in their
@@ -12,8 +12,9 @@ export const SIGNED_OUT_MARK = 'signed-out';
 /** Prisma-backed refresh-token store — persists only the token hash; revocation is a soft `revokedAt`. */
 export function createPrismaRefreshTokenStore(prisma: PrismaClient): RefreshTokenStore {
   return {
-    async save(userId, tokenHash, expiresAt, familyId, purpose) {
-      await prisma.refreshToken.create({ data: { userId, tokenHash, expiresAt, familyId: familyId ?? null, purpose: purpose ?? null } });
+    async save(userId, tokenHash, expiresAt, familyId, purpose, client) {
+      // 1.28 Your devices: where the sign-in came from (the columns were there, never filled before).
+      await prisma.refreshToken.create({ data: { userId, tokenHash, expiresAt, familyId: familyId ?? null, purpose: purpose ?? null, ...clientColumns(client) } });
     },
     async findValid(tokenHash) {
       const row = await prisma.refreshToken.findFirst({

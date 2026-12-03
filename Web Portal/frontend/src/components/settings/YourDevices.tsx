@@ -1,0 +1,171 @@
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { apiClient } from '../../api/client';
+import { devicesApi, MY_DEVICES_KEY, personDevicesKey, type DeviceRow } from '../../api/devices';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { LoadError } from '../ui/LoadError';
+
+/**
+ * 1.28 Your devices: where a person is signed in — the browser or app, the address it was last used from,
+ * when it signed in and was last used — with Sign out for each other device and for all of them. Signing out
+ * is immediate (the device's next request is refused and its live connection closes) and audit-logged.
+ * Without `person`: the signed-in person's own (Settings → Security). With it: an administrator's view of
+ * that person (User Management → person → Devices).
+ */
+const dayFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const momentFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+/** A date as the list shows it ('' when the server sent none). */
+function when(format: Intl.DateTimeFormat, iso: string): string {
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? '' : format.format(new Date(t));
+}
+
+function DeviceIcon({ kind }: { kind: DeviceRow['kind'] }) {
+  const common = { viewBox: '0 0 24 24', width: 20, height: 20, fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true };
+  if (kind === 'phone' || kind === 'tablet') {
+    return (
+      <svg {...common}>
+        <rect x={kind === 'phone' ? 7 : 5} y="3" width={kind === 'phone' ? 10 : 14} height="18" rx="2" />
+        <path d="M11 18h2" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...common}>
+      <rect x="3" y="4" width="18" height="12" rx="2" />
+      <path d="M8 20h8M12 16v4" />
+    </svg>
+  );
+}
+
+export function YourDevices({ person }: { person?: { id: string; name: string } }) {
+  const qc = useQueryClient();
+  const api = devicesApi(apiClient);
+  const key = person ? personDevicesKey(person.id) : MY_DEVICES_KEY;
+  const q = useQuery({ queryKey: key, queryFn: () => (person ? api.ofPerson(person.id) : api.mine()) });
+  const [asking, setAsking] = useState<null | { kind: 'one'; device: DeviceRow } | { kind: 'all' }>(null);
+  const [done, setDone] = useState<string | null>(null);
+
+  const refresh = () => qc.invalidateQueries({ queryKey: key });
+  const one = useMutation({
+    mutationFn: (d: DeviceRow) => (person ? api.signOutPerson(person.id, d.id) : api.signOutMine(d.id)),
+    onSuccess: async (_r, d) => {
+      setAsking(null);
+      setDone(`${d.label} was signed out.`);
+      await refresh();
+    },
+  });
+  const all = useMutation({
+    mutationFn: () => (person ? api.signOutAllOfPerson(person.id) : api.signOutOthers()),
+    onSuccess: async (r) => {
+      setAsking(null);
+      setDone(r.signedOut === 1 ? 'Signed out of 1 device.' : `Signed out of ${r.signedOut} devices.`);
+      await refresh();
+    },
+  });
+
+  // Defensive: an answer that isn't a list (an older server) shows none.
+  const rows = Array.isArray(q.data) ? q.data.filter((d) => d && typeof d.id === 'string' && typeof d.label === 'string') : [];
+  const others = rows.filter((d) => !d.current);
+  const listName = person ? `${person.name}’s devices` : 'Your devices';
+
+  return (
+    <div data-your-devices className={person ? 'flex flex-col gap-2' : 'mt-4 border-t border-line pt-4'}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="text-sm font-medium text-ink">{person ? 'Devices' : 'Your devices'}</div>
+          <div className="text-xs text-ink-2">
+            {person ? 'Where they are signed in. Signing a device out takes effect at once.' : 'Where you are signed in. Signing a device out takes effect at once.'}
+          </div>
+        </div>
+        {(person ? rows.length > 0 : others.length > 0) ? (
+          <button
+            type="button"
+            onClick={() => {
+              setDone(null);
+              setAsking({ kind: 'all' });
+            }}
+            className="rounded-lg border border-line px-3 py-1.5 text-sm text-danger hover:bg-danger-soft [@media(pointer:coarse)]:min-h-11"
+          >
+            {person ? 'Sign out of every device' : 'Sign out all other devices'}
+          </button>
+        ) : null}
+      </div>
+      {done ? (
+        <p role="status" className="text-xs text-ink-2">
+          {done}
+        </p>
+      ) : null}
+      {q.isError ? (
+        <LoadError what="the devices" onRetry={() => void q.refetch()} />
+      ) : q.isLoading ? (
+        <p className="text-sm text-ink-2">Loading…</p>
+      ) : (
+        <>
+          <ul aria-label={listName} className="flex flex-col divide-y divide-line rounded-lg border border-line">
+            {rows.map((d) => (
+              <li key={d.id} className="flex flex-wrap items-center gap-3 px-3 py-2">
+                <span className="flex-none text-ink-2">
+                  <DeviceIcon kind={d.kind} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">
+                    <span className="[overflow-wrap:anywhere]">{d.label}</span>
+                    {d.current ? <span className="rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-semibold text-success">This device</span> : null}
+                  </div>
+                  <div className="text-xs text-ink-2">
+                    <span>{d.ip ?? 'Address not known'}</span>
+                    <span> · Signed in {when(dayFormat, d.firstSignedInAt)}</span>
+                    <span> · Last used {when(momentFormat, d.lastUsedAt)}</span>
+                  </div>
+                </div>
+                {d.current ? null : (
+                  <button
+                    type="button"
+                    aria-label={`Sign out ${d.label}`}
+                    onClick={() => {
+                      setDone(null);
+                      setAsking({ kind: 'one', device: d });
+                    }}
+                    className="rounded-lg border border-line px-3 py-1 text-sm text-ink hover:bg-ground [@media(pointer:coarse)]:min-h-11"
+                  >
+                    Sign out
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+          {rows.length === 0 ? <p className="text-xs text-ink-2">Not signed in anywhere.</p> : null}
+          {!person && rows.length > 0 && others.length === 0 ? <p className="text-xs text-ink-2">You’re signed in on this device only.</p> : null}
+        </>
+      )}
+      {asking?.kind === 'one' ? (
+        <ConfirmDialog
+          title="Sign out this device?"
+          confirmLabel="Sign out"
+          keepLabel="Cancel"
+          busy={one.isPending}
+          error={one.isError ? 'Couldn’t sign it out. Please try again.' : null}
+          onConfirm={() => one.mutate(asking.device)}
+          onClose={() => setAsking(null)}
+        >
+          {asking.device.label} is signed out at once{person ? '' : ' and needs your password to sign in again'}.
+        </ConfirmDialog>
+      ) : null}
+      {asking?.kind === 'all' ? (
+        <ConfirmDialog
+          title={person ? `Sign ${person.name} out everywhere?` : 'Sign out all other devices?'}
+          confirmLabel="Sign out all"
+          keepLabel="Cancel"
+          busy={all.isPending}
+          error={all.isError ? 'Couldn’t sign them out. Please try again.' : null}
+          onConfirm={() => all.mutate()}
+          onClose={() => setAsking(null)}
+        >
+          {person ? 'Every device they are signed in on is signed out at once.' : 'Every device but this one is signed out at once. You stay signed in here.'}
+        </ConfirmDialog>
+      ) : null}
+    </div>
+  );
+}

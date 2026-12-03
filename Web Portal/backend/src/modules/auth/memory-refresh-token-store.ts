@@ -1,4 +1,4 @@
-import type { RefreshTokenStore } from './token-service';
+import { clientColumns, type RefreshTokenStore } from './token-service';
 
 export interface MemoryRefreshRow {
   userId: string;
@@ -10,6 +10,9 @@ export interface MemoryRefreshRow {
   purpose?: 'biometric' | null;
   /** Its session was ended by Log out (endSession). */
   signedOut?: boolean;
+  userAgent?: string | null;
+  ip?: string | null;
+  createdAt?: Date;
 }
 
 /** In-memory refresh-token store with the same rotation semantics as the Prisma one (tests / dev). */
@@ -17,8 +20,8 @@ export function createMemoryRefreshTokenStore(): RefreshTokenStore & { rows: Mem
   const rows: MemoryRefreshRow[] = [];
   return {
     rows,
-    async save(userId, hash, expiresAt, familyId, purpose) {
-      rows.push({ userId, hash, expiresAt, familyId: familyId ?? null, revokedAt: null, purpose: purpose ?? null });
+    async save(userId, hash, expiresAt, familyId, purpose, client) {
+      rows.push({ userId, hash, expiresAt, familyId: familyId ?? null, revokedAt: null, purpose: purpose ?? null, ...clientColumns(client), createdAt: new Date() });
     },
     async findValid(hash) {
       const r = rows.find((x) => x.hash === hash && x.revokedAt === null && x.expiresAt.getTime() > Date.now());

@@ -13,8 +13,11 @@ export type RotateResult =
 
 /** Persistence port for refresh tokens (Prisma-backed in prod, in-memory in tests). */
 export interface RefreshTokenStore {
-  /** `familyId` groups every token rotated from one sign-in; `purpose` marks a fingerprint key. */
-  save(userId: string, tokenHash: string, expiresAt: Date, familyId?: string, purpose?: 'biometric'): Promise<void>;
+  /**
+   * `familyId` groups every token rotated from one sign-in; `purpose` marks a fingerprint key; `client` is
+   * where it came from (1.28 Your devices: browser and address, each at most 191 characters).
+   */
+  save(userId: string, tokenHash: string, expiresAt: Date, familyId?: string, purpose?: 'biometric', client?: SessionClient): Promise<void>;
   /** Resolve a token hash to its owner iff it is still live (not expired, not revoked). */
   findValid(tokenHash: string): Promise<{ userId: string } | null>;
   /** Revoke a single token (logout). Idempotent. */
@@ -46,6 +49,18 @@ export interface RefreshTokenStore {
   revokeBiometricKeys?(userId: string): Promise<void>;
   /** Move the end of a user's live fingerprint keys on to `expiresAt` (never back, never reviving one). */
   extendBiometricKeys?(userId: string, expiresAt: Date, now: Date): Promise<void>;
+}
+
+/** 1.28 Your devices: where a sign-in came from (the request's user agent and address). */
+export interface SessionClient {
+  userAgent?: string | null;
+  ip?: string | null;
+}
+
+/** The stored columns are VARCHAR(191): longer text is cut, never refused. */
+export function clientColumns(client: SessionClient | undefined): { userAgent: string | null; ip: string | null } {
+  const cut = (v: string | null | undefined) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 191) : null);
+  return { userAgent: cut(client?.userAgent), ip: cut(client?.ip) };
 }
 
 export interface TokenUser {
@@ -100,12 +115,14 @@ export function createTokenService({
   now = () => new Date(),
 }: TokenServiceDeps) {
   /** Issue an access + refresh pair. Pass the spent token's `familyId` when rotating. */
-  async function issueTokens(user: TokenUser, opts: { familyId?: string } = {}): Promise<{ accessToken: string; refreshToken: string }> {
-    const accessToken = issueAccessToken(user);
+  async function issueTokens(user: TokenUser, opts: { familyId?: string; client?: SessionClient } = {}): Promise<{ accessToken: string; refreshToken: string }> {
+    // 1.28: the sign-in's family is decided first so its access token can name it (sid).
+    const familyId = opts.familyId ?? randomUUID();
+    const accessToken = issueAccessToken(user, familyId);
     const refreshToken = signToken({ sub: user.id, type: 'refresh', jti: randomUUID() }, refreshSecret, refreshTtl);
     const at = now();
     const expiresAt = new Date(at.getTime() + refreshTtl * 1000);
-    await refreshStore.save(user.id, hashRefreshToken(refreshToken), expiresAt, opts.familyId ?? randomUUID());
+    await refreshStore.save(user.id, hashRefreshToken(refreshToken), expiresAt, familyId, undefined, opts.client);
     // The person is using the app: their fingerprint keys last another refreshTtl from now.
     try {
       await refreshStore.extendBiometricKeys?.(user.id, expiresAt, at);
@@ -116,8 +133,8 @@ export function createTokenService({
   }
 
   /** An access token alone (a replayed refresh hands back the stored refresh token with a fresh one). */
-  function issueAccessToken(user: TokenUser): string {
-    return signToken({ sub: user.id, type: 'access', roles: user.roles, ver: user.tokenVersion ?? 0 }, accessSecret, accessTtl);
+  function issueAccessToken(user: TokenUser, sid?: string): string {
+    return signToken({ sub: user.id, type: 'access', roles: user.roles, ver: user.tokenVersion ?? 0, ...(sid ? { sid } : {}) }, accessSecret, accessTtl);
   }
 
   /** Remember what a spent token was rotated to, sealed, so a lost reply can be retried. */
@@ -166,11 +183,11 @@ export function createTokenService({
    * It lasts `refreshTtl` (30 days) from the person's last use of the app: every sign-in and refresh
    * moves its stored end on (issueTokens), so the JWT itself is signed for a year at most.
    */
-  async function issueBiometricKey(user: TokenUser): Promise<{ key: string; keyId: string }> {
+  async function issueBiometricKey(user: TokenUser, client?: SessionClient): Promise<{ key: string; keyId: string }> {
     const key = signToken({ sub: user.id, type: 'refresh', jti: randomUUID(), purpose: 'biometric' }, refreshSecret, Math.max(refreshTtl, BIOMETRIC_KEY_MAX_TTL));
     const keyId = hashRefreshToken(key);
     const expiresAt = new Date(now().getTime() + refreshTtl * 1000);
-    await refreshStore.save(user.id, keyId, expiresAt, randomUUID(), 'biometric');
+    await refreshStore.save(user.id, keyId, expiresAt, randomUUID(), 'biometric', client);
     return { key, keyId };
   }
 

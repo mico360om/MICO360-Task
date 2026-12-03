@@ -13,6 +13,9 @@
  * - Never cached: the API (/api/), the client page (/client/), uploaded files (/uploads/), the
  *   downloads (/downloads/), realtime (/socket.io/), email pictures, and every other request.
  *
+ * - Notices (1.28): a push from the server is shown as a notice (title, text); tapping it opens its task or
+ *   meeting in an open window of the site (else a new one). Only paths on this site are opened.
+ *
  * To switch it off everywhere: deploy this file with KILL_SWITCH = true. Each browser that checks for
  * an update (on its next page load) removes its caches, unregisters it and reloads its pages. One
  * browser can also open any page with ?nosw (the page does the same for itself).
@@ -347,4 +350,58 @@ self.addEventListener('fetch', (event) => {
   }
   if (isAsset(url.pathname)) event.respondWith(appFile(request, event));
   // Anything else goes to the network as if there were no worker.
+});
+
+// ── Notices (1.28): Web Push from the server ─────────────────────────────────────────────────────────
+const NOTICE_ICON = '/icons/icon-192.png';
+/** Only a path on this site ("/…", never "//host" or another scheme); anything else: the Notifications page. */
+function noticePath(url) {
+  return typeof url === 'string' && /^\/(?![/\\])/.test(url) ? url : '/notifications';
+}
+
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    data = (event.data && event.data.json()) || {};
+  } catch {
+    data = {};
+  }
+  const title = typeof data.title === 'string' && data.title.trim() ? data.title : 'MICO360 Tasks';
+  const tag = typeof data.tag === 'string' && data.tag ? data.tag : undefined;
+  const options = {
+    body: typeof data.body === 'string' ? data.body : '',
+    icon: NOTICE_ICON,
+    badge: NOTICE_ICON,
+    ...(tag ? { tag, renotify: true } : {}),
+    data: { url: noticePath(data.url) },
+  };
+  // Browsers require a notice for every push: one that can't be read still shows the app's name.
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = new URL(noticePath(event.notification.data && event.notification.data.url), self.location.origin).href;
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const open = windows.find((c) => {
+        try {
+          return new URL(c.url).origin === self.location.origin;
+        } catch {
+          return false;
+        }
+      });
+      if (open) {
+        try {
+          await open.focus();
+          await open.navigate(target);
+          return;
+        } catch {
+          // A window this worker doesn't control can't be moved: a new one opens instead.
+        }
+      }
+      await self.clients.openWindow(target);
+    })(),
+  );
 });

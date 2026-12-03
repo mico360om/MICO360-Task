@@ -170,6 +170,15 @@ import { createFcmTransport, parseServiceAccount } from './modules/device-tokens
 import { createPrismaUserStateLookup } from './modules/auth/prisma-user-state-lookup';
 import { createAuthGuard } from './modules/auth/auth-guard';
 import { createSessionRevoker } from './modules/auth/session-revoker';
+import { createDeviceService } from './modules/devices/device-service';
+import { createPrismaDeviceStore } from './modules/devices/prisma-device-store';
+import { createCalendarFeedService } from './modules/calendar-feed/calendar-feed-service';
+import { createWebPushService } from './modules/web-push/web-push-service';
+import { createPrismaWebPushRepository } from './modules/web-push/prisma-web-push-repository';
+import { createVapidKeyStore } from './modules/web-push/vapid-key-store';
+import { createWebPushTransport } from './lib/web-push';
+import { createPushFanOut } from './modules/device-tokens/push-fan-out';
+import { createPrismaCalendarFeedStore } from './modules/calendar-feed/prisma-calendar-feed-store';
 import { createClientAccessService } from './modules/client-view/client-access-service';
 import { createPrismaClientShareStore } from './modules/client-view/prisma-client-share-store';
 import { createPrismaClientViewSource } from './modules/client-view/client-view-source';
@@ -777,7 +786,7 @@ async function main(): Promise<void> {
     onAccountChanged: (userId) => forgetAccountState(userId),
     issueSession: (u) => issueSession(u),
     // The device-token repository is created below; this runs only when access is revoked.
-    forgetDevices: (userId) => deviceTokenRepository.deleteForUser(userId).then(() => undefined),
+    forgetDevices: (userId) => forgetPushDevices(userId),
     onDeleted: (userId) => micoAiRepository.deleteAllForUser(userId).then(() => undefined),
     // 1.23: a stopped or deleted account's Microsoft Teams connection is deleted (even with the feature off).
     onDeactivated: async (userId) => {
@@ -832,10 +841,33 @@ async function main(): Promise<void> {
   // notifications stay in-app (and in the app's own polling) exactly as before.
   const deviceTokenRepository = createPrismaDeviceTokenRepository(prisma);
   const fcmAccount = loadFcmServiceAccount({ json: env.FCM_SERVICE_ACCOUNT_JSON, file: env.FCM_SERVICE_ACCOUNT_FILE }, (msg) => logger.warn(msg));
-  const pushSender: PushSender | undefined = fcmAccount
+  const fcmSender: PushSender | undefined = fcmAccount
     ? createPushSender({ deviceTokens: deviceTokenRepository, transport: createFcmTransport({ serviceAccount: fcmAccount }) })
     : undefined;
-  if (!pushSender) logger.info('push notifications disabled (no FCM service account configured)');
+  if (!fcmSender) logger.info('phone push disabled (no FCM service account configured)');
+  // 1.28 Notices on the installed website (Web Push, VAPID): always on — the server makes its own key pair
+  // once (system settings, the private key sealed). Pushes go to the phone and the website alike, so the
+  // Phone column, quiet hours and Pause apply to both.
+  const webPushRepository = createPrismaWebPushRepository(prisma);
+  const vapidKeys = createVapidKeyStore(prisma, secretBoxFromEnv(env), {
+    // The secret key changed and the old pair is lost: subscriptions made with it can't be sent to any more.
+    onReplaced: () => prisma.webPushSubscription.deleteMany({}),
+    logger,
+  });
+  const vapidSubject = env.SUPPORT_EMAIL.includes('@') ? `mailto:${env.SUPPORT_EMAIL}` : env.APP_URL;
+  const webPushService = createWebPushService({
+    repository: webPushRepository,
+    keys: () => vapidKeys.keys(),
+    transport: async (keys) => createWebPushTransport({ keys, subject: vapidSubject }),
+    // Tests only: a local stand-in push service (never honoured in production).
+    extraHosts: env.NODE_ENV === 'production' ? [] : env.WEB_PUSH_TEST_HOSTS.split(',').map((h) => h.trim()).filter(Boolean),
+    logger,
+  });
+  const pushSender: PushSender = createPushFanOut([fcmSender, webPushService.sender]);
+  const forgetPushDevices = async (userId: string) => {
+    await deviceTokenRepository.deleteForUser(userId);
+    await webPushService.forgetUser(userId);
+  };
 
   // Each stored notification also reaches the person's open pages at once (the website's live
   // pop-up for meeting reminders); late-bound to the realtime server, created further down.
@@ -2308,7 +2340,21 @@ async function main(): Promise<void> {
   // Review fix N1 (13 Nov 2026): ONE sign-in check for every route (buildApp below takes it), so the
   // session ending below can make it forget an account's cached state at once.
   const managerViewLookup = createPrismaManagerViewLookup(prisma);
-  const authGuard = createAuthGuard(tokenService, { userState: userStateLookup, managerView: managerViewLookup });
+  // 1.28 Your devices: a sign-in ended from the devices list is refused at once (its access tokens carry
+  // it as sid), its live connections close (bound to the realtime server below), and it is audit-logged.
+  const deviceStore = createPrismaDeviceStore(prisma);
+  let onDeviceSessionsEnded: (userId: string, familyIds: string[]) => void = () => {};
+  const authGuard = createAuthGuard(tokenService, { userState: userStateLookup, managerView: managerViewLookup, sessionEnded: (sid) => deviceStore.isEnded(sid) });
+  const deviceService = createDeviceService({
+    store: deviceStore,
+    audit: auditService,
+    onEnded: (userId, familyIds) => {
+      for (const sid of familyIds) authGuard.forgetSession(sid);
+      onDeviceSessionsEnded(userId, familyIds);
+    },
+  });
+  // Ended sign-ins only matter while their last access token could still be used (15 minutes): kept a day.
+  jobs.every(60 * 60 * 1000, () => deviceStore.pruneEnded(new Date(Date.now() - 24 * 60 * 60 * 1000)).then(() => undefined).catch(sweepFailed('ended-sessions', 'ended sign-ins clean-up')), { name: 'ended-sessions' });
   forgetAccountState = (userId) => authGuard.forgetUser(userId);
   // A password change, an administrator's reset, a deactivation, a deletion or a role change ends every
   // sign-in — the ones half-way through the emailed-code step and unused emailed login codes too (review
@@ -2333,7 +2379,7 @@ async function main(): Promise<void> {
     hashPassword,
     revokeSessions: revokeAllSessions,
     onSessionsRevoked: (userId) => onSessionsRevoked(userId),
-    forgetDevices: (userId) => deviceTokenRepository.deleteForUser(userId).then(() => undefined),
+    forgetDevices: (userId) => forgetPushDevices(userId),
     logger,
     emailOptions: documentBrands.email.person, // companies: the person's primary company
     // Onboarding: a used link confirms the address (an invitation makes the account theirs); the link
@@ -2838,6 +2884,10 @@ async function main(): Promise<void> {
     notificationPolicyOf: async (userId) => (await notifyWiring.contextFor(userId, new Date())).rules.policy,
     dailyEmails: { service: dailyEmailService, log: dailyEmailRepository, isConfigured: () => emailService.isConfigured() },
     deviceTokenService,
+    devices: deviceService,
+    webPush: webPushService,
+    // 1.28 Calendar feed: each person's private iCal link (its secret hashed for lookup, sealed for Settings).
+    calendarFeed: { service: createCalendarFeedService({ store: createPrismaCalendarFeedStore(prisma), box: secretBoxFromEnv(env), appUrl: env.APP_URL }) },
     reportService,
     // Task exports (Excel / PDF) read the task with its lists in one go.
     taskExportSource: createPrismaTaskExportSource(prisma, companyTz),
@@ -3109,7 +3159,9 @@ async function main(): Promise<void> {
     corsOrigin: corsOrigin(parseCorsOrigins(env.CORS_ORIGINS)),
     // Handshake re-checks the live account (like the HTTP guard): revoked / suspended sessions are
     // refused and room checks use the current roles, not the ones baked into the token.
-    checkSession: async (userId, tokenVersion) => {
+    checkSession: async (userId, tokenVersion, sid) => {
+      // 1.28: a sign-in ended from Your devices can't connect again.
+      if (sid && (await deviceStore.isEnded(sid))) return null;
       const state = await userStateLookup(userId);
       return state && state.active && state.tokenVersion === tokenVersion ? { roles: state.roles } : null;
     },
@@ -3143,6 +3195,9 @@ async function main(): Promise<void> {
   // Revoked sessions lose their live connections; removed members lose the project's room and
   // its chat channel (SEC-07).
   onSessionsRevoked = (userId) => realtime.disconnectUser(userId);
+  onDeviceSessionsEnded = (_userId, familyIds) => {
+    for (const sid of familyIds) realtime.disconnectSession(sid);
+  };
   onMemberRemoved = async (projectId, userId) => {
     fileAccess.forget(userId); // 1.23.29: their links to the project's files stop at once
     dashboardPriorities.changedFor(userId); // 1.23.4: nothing of the project stays on their priorities

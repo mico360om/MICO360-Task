@@ -21,8 +21,8 @@ export function createPrismaDeviceTokenRepository(prisma: PrismaClient): DeviceT
     async upsert(data) {
       const d = await prisma.deviceToken.upsert({
         where: { token: data.token },
-        create: { userId: data.userId, token: data.token, platform: data.platform },
-        update: { userId: data.userId, platform: data.platform, lastSeenAt: new Date() },
+        create: { userId: data.userId, token: data.token, platform: data.platform, familyId: data.familyId ?? null },
+        update: { userId: data.userId, platform: data.platform, familyId: data.familyId ?? null, lastSeenAt: new Date() },
       });
       return toRecord(d);
     },

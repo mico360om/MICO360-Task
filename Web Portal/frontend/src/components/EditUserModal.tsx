@@ -29,6 +29,7 @@ import { EmailTaken, UsernameTaken, useIdentityCheck } from './onboarding/identi
 import { statusChangeWords } from './onboarding/AccountStatusDialog';
 import { EMAIL_CHANGE_NOTE } from '../lib/onboarding';
 import { emailProblem, organisationProblem, phoneProblem, RULE_WORDS, sameEmail, usernameProblem } from '../lib/account-rules';
+import { YourDevices } from './settings/YourDevices';
 
 export interface EditUserModalProps {
   user: ApiUser;
@@ -457,6 +458,14 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
     </section>
   ) : null;
 
+  // 1.28: where the person is signed in, with Sign out (immediate, audit-logged).
+  const devicesSection = (
+    <section aria-labelledby="eu-devices-title" className="flex flex-col gap-2 border-t border-line pt-4">
+      <p id="eu-devices-title" className={SECTION}>Devices</p>
+      <YourDevices person={{ id: user.id, name: `${user.firstName} ${user.lastName}`.trim() || user.username }} />
+    </section>
+  );
+
   // Big form (1.22): 960px and two columns from 1024px — the profile and the password on the left,
   // companies and access on the right; Close and Save in a footer that stays in view.
   return (
@@ -465,9 +474,9 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
         <div className="keyboard-flow-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
           {error ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p> : null}
           <AccountColumns
-            left={<>{profileFields}{signIn}{password.section}</>}
+            left={<>{profileFields}{signIn}{password.section}{devicesSection}</>}
             right={<>{companiesField}{accessFields}{projectsField}{training.section}</>}
-            single={<>{profileFields}{companiesField}{accessFields}{projectsField}{training.section}{signIn}{password.section}</>}
+            single={<>{profileFields}{companiesField}{accessFields}{projectsField}{training.section}{signIn}{password.section}{devicesSection}</>}
           />
         </div>
         <DialogFooter onClose={onClose} saving={saveMut.isPending} />

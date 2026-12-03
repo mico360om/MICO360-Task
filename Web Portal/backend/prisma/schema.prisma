@@ -193,6 +193,10 @@ model User {
   auditLogs            AuditLog[]
   loginOtps            LoginOtp[]
   deviceTokens         DeviceToken[]
+  /// 1.28: the installed website's notices (Web Push), one row per browser.
+  webPushSubscriptions WebPushSubscription[]
+  /// 1.28: the person's private calendar link (one at most).
+  calendarFeed         CalendarFeed?
   dailyTaskEmails      DailyTaskEmail[]
   weeklySummaryEmails  WeeklySummaryEmail[]
   settings             UserSetting?
@@ -1482,10 +1486,61 @@ model DeviceToken {
   platform   DevicePlatform @default(ANDROID)
   createdAt  DateTime       @default(now())
   lastSeenAt DateTime       @default(now())
+  /// 1.28: the sign-in (refresh-token family) the phone registered in: signing that device out removes it.
+  familyId   String?        @db.VarChar(191)
   user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([familyId])
   @@map("device_tokens")
+}
+
+/// 1.28 Notices on the installed website: one browser's Web Push subscription (RFC 8030). The endpoint is
+/// the push service's address for that browser; p256dh and auth are its keys for the encrypted payload.
+model WebPushSubscription {
+  id           String   @id @default(cuid())
+  userId       String
+  /// SHA-256 (hex) of the endpoint: unique, so a browser is one row whoever signs in on it.
+  endpointHash String   @unique @db.Char(64)
+  endpoint     String   @db.Text
+  p256dh       String   @db.VarChar(255)
+  auth         String   @db.VarChar(64)
+  /// The sign-in (refresh-token family) it was turned on in: signing that device out removes it.
+  familyId     String?  @db.VarChar(191)
+  userAgent    String?  @db.VarChar(255)
+  createdAt    DateTime @default(now())
+  lastSeenAt   DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("web_push_subscriptions")
+}
+
+/// 1.28 Calendar feed: a person's private iCal link. The secret is kept as its SHA-256 (the lookup) and
+/// sealed with the app's secret box (so Settings can show the link again). Reset replaces both.
+model CalendarFeed {
+  userId     String    @id
+  tokenHash  String    @unique @db.Char(64)
+  tokenEnc   String    @db.Text
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("calendar_feeds")
+}
+
+/// 1.28 Your devices: a sign-in (refresh-token family) ended from the devices list. Access tokens carry
+/// their family (`sid`); the sign-in check refuses one whose family is here, so the sign-out is immediate.
+/// No foreign key (like the other logs): the row only has to outlive the last access token (15 minutes).
+model EndedSession {
+  familyId String   @id @db.VarChar(191)
+  userId   String   @db.VarChar(191)
+  endedAt  DateTime @default(now())
+
+  @@index([userId])
+  @@index([endedAt])
+  @@map("ended_sessions")
 }
 
 // ── Chat (M-chat): project channels + 1:1 direct messages ────────────────────

@@ -766,4 +766,22 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'POST /projects/:id/imports/tasks': 'object',
   'POST /imports/:kind/preview': 'admin',
   'POST /imports/:kind': 'admin',
+  // 1.28 Your devices: the person's own sign-ins (Settings → Security), and a person's for administrators
+  // (User Management → person → Devices).
+  'GET /users/me/devices': 'own',
+  'POST /users/me/devices/:id/sign-out': 'own',
+  'POST /users/me/devices/sign-out-others': 'own',
+  'GET /users/:id/devices': 'admin',
+  'POST /users/:id/devices/:deviceId/sign-out': 'admin',
+  'POST /users/:id/devices/sign-out-all': 'admin',
+  // 1.28 Calendar feed: the person's own link (Settings → Calendar & dates); the link itself needs no sign-in
+  // (calendar apps can't sign in) — its secret path names one person's feed (hashed, rate limited).
+  'GET /users/me/calendar-feed': 'own',
+  'POST /users/me/calendar-feed': 'own',
+  'DELETE /users/me/calendar-feed': 'own',
+  'GET /calendar-feed/:file': 'public',
+  // 1.28 Notices on the installed website: the server's public key and this browser's subscription.
+  'GET /web-push/key': 'own',
+  'POST /web-push/subscriptions': 'own',
+  'POST /web-push/subscriptions/remove': 'own',
 };
