@@ -511,13 +511,21 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
       throw err;
     }
     // A repeating meeting is the first of its series: the next meetings are created now (with its people).
-    if (deps.series && meeting.recurrenceRule && !meeting.recurrenceRule.paused) {
-      await deps.series.start(meeting);
-      meeting = await meetingService.getMeeting(meeting.id);
+    // Until the hold is the meeting's booking, any failure lets it go (a hold with no meeting would keep the
+    // room taken for good).
+    try {
+      if (deps.series && meeting.recurrenceRule && !meeting.recurrenceRule.paused) {
+        await deps.series.start(meeting);
+        meeting = await meetingService.getMeeting(meeting.id);
+      }
+      // 1.28: the hold becomes the meeting's booking.
+      if (deps.rooms && roomHold) await deps.rooms.attachHold(roomHold, meeting.id);
+    } catch (err) {
+      await letHoldGo();
+      throw err;
     }
-    // 1.28: the hold becomes the meeting's booking; "Make it a meeting": the booking it came from is done with.
+    // "Make it a meeting": the booking it came from is done with.
     if (deps.rooms && roomHold) {
-      await deps.rooms.attachHold(roomHold, meeting.id);
       if (fromBookingId) await deps.rooms.cancelBooking(actor(req), fromBookingId).catch((err) => deps.logger?.warn?.('make it a meeting: the old booking could not be closed', { err: err instanceof Error ? err.message : String(err), meetingId: meeting.id }));
     }
     // 1.28: book the room (each repeat too; dates whose room is taken come back to the form).

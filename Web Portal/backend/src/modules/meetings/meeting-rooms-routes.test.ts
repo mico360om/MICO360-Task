@@ -23,7 +23,7 @@ const tokenService = createTokenService({
 const as = async (id: string, roles = ['EMPLOYEE']) => ({ authorization: `Bearer ${(await tokenService.issueTokens({ id, roles })).accessToken}` });
 const HOUR = 3600_000;
 
-async function makeApp(opts: { taken?: boolean; clash?: boolean } = {}) {
+async function makeApp(opts: { taken?: boolean; clash?: boolean; attachFails?: boolean; seriesFails?: boolean } = {}) {
   const authService = createAuthService({
     users: { async findByIdentifier() { return null; }, async findById() { return null; }, async applyFailedAttempt() {}, async resetFailedAttempts() {} },
     maxAttempts: 5,
@@ -67,6 +67,7 @@ async function makeApp(opts: { taken?: boolean; clash?: boolean } = {}) {
     },
     async attachHold(bookingId: string, meetingId: string) {
       calls.push(['attach', bookingId, meetingId]);
+      if (opts.attachFails) throw new Error('lost the database');
     },
     async dropHold(bookingId: string) {
       calls.push(['drop', bookingId]);
@@ -96,7 +97,10 @@ async function makeApp(opts: { taken?: boolean; clash?: boolean } = {}) {
   } as unknown as Rooms;
   const audit = createMemoryAuditRepository();
   const meetingHistory = createMeetingHistory({ audit });
-  const app = await buildApp({ authService, tokenService, meetingService, meetingAccess, rooms, meetingHistory });
+  const meetingSeriesService = opts.seriesFails
+    ? ({ async start() { throw new Error('lost the database'); }, async describe() { return null; } } as never)
+    : undefined;
+  const app = await buildApp({ authService, tokenService, meetingService, meetingAccess, rooms, meetingHistory, ...(meetingSeriesService ? { meetingSeriesService } : {}) });
   const m = await meetingService.createMeeting({ title: 'Site review', organizerId: 'boss', createdById: 'boss', startAt: new Date('2026-12-10T06:00:00Z'), endAt: new Date('2026-12-10T07:00:00Z'), roomId: 'r1', location: 'Room 1 · HQ' });
   people.set(m.id, { attendeeUserIds: ['inv'], coOrganizerIds: [], activeAttendeeUserIds: ['inv'] });
   calls.length = 0;
@@ -112,6 +116,26 @@ describe('meeting routes keep the meeting’s room (1.28)', () => {
     expect(data).toMatchObject({ roomId: 'r1', location: 'Room 1 · HQ', endAt: '2026-12-11T07:00:00.000Z', room: { id: 'r1', label: 'Room 1 · HQ' } });
     expect(calls.map((c) => c[0])).toEqual(['apply', 'hold', 'attach', 'reconcile']);
     expect(calls[2]).toEqual(['attach', 'hold1', res.json().data.id]);
+  });
+
+  it('a new meeting whose hold can’t be handed over: the hold is let go (no booking left without a meeting)', async () => {
+    const { app, calls } = await makeApp({ attachFails: true });
+    const res = await app.inject({ method: 'POST', url: '/api/v1/meetings', headers: await as('boss'), payload: { title: 'Design review', startAt: '2026-12-11T06:00:00Z', roomId: 'r1' } });
+    expect(res.statusCode).toBe(500);
+    expect(calls.map((c) => c[0])).toEqual(['apply', 'hold', 'attach', 'drop']);
+    expect(calls.at(-1)).toEqual(['drop', 'hold1']);
+  });
+
+  it('a new repeating meeting whose repeats can’t be made: the hold is let go too', async () => {
+    const { app, calls } = await makeApp({ seriesFails: true });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/meetings',
+      headers: await as('boss'),
+      payload: { title: 'Weekly review', startAt: '2026-12-10T06:00:00Z', roomId: 'r1', recurrenceRule: { freq: 'WEEKLY', interval: 1, byDay: ['TH'], count: 4 } },
+    });
+    expect(res.statusCode).toBe(500);
+    expect(calls.map((c) => c[0])).toEqual(['apply', 'hold', 'drop']);
   });
 
   it('“Make it a meeting”: its own room-only booking isn’t in the way, and the meeting takes it over', async () => {
