@@ -55,11 +55,18 @@ export function doorApi(o: Omit<DoorApiOptions, 'token'> & { token: string }) {
     act: (action: DoorAction, minutes: number | null, pin: string | null) => doorFetch<{ message: string; status: DoorStatus }>(o, 'POST', '/door/actions', { action, minutes, pin }),
     qr: (action: DoorAction, minutes: number | null) => doorFetch<QrRequest>(o, 'POST', '/door/qr', { action, minutes }),
     qrState: (token: string) => doorFetch<QrState>(o, 'GET', `/door/qr/${encodeURIComponent(token)}`),
+    /** Unpair this screen with an administrator's code for it (the server then expects no more of it). */
+    unpair: (code: string) => doorFetch<{ ok: boolean }>(o, 'POST', '/door/unpair', { code }),
   };
 }
 
 export function pair(o: Omit<DoorApiOptions, 'token'>, code: string, appVersion: string) {
   return doorFetch<{ token: string; tablet: { id: string; name: string; roomId: string } }>({ ...o, token: null }, 'POST', '/door/pair', { code, appVersion });
+}
+
+/** Check an administrator's code without pairing (Leave kiosk mode). */
+export function unlockKiosk(o: Omit<DoorApiOptions, 'token'>, code: string) {
+  return doorFetch<{ ok: boolean }>({ ...o, token: null }, 'POST', '/door/unlock', { code });
 }
 
 /** A pairing code looks like "K7QM-2XPA": 8 letters/digits, dashes and spaces ignored. */

@@ -26,7 +26,8 @@ Extend). It is a separate app from MICO360 Tasks. Nobody signs in on it. It is p
 3. The room appears. In Admin › Manage rooms → Door screens the screen now shows **Online**, with its battery
    and app version. If it is silent for 10 minutes, administrators get a bell.
 
-To move the tablet to another room: hold your finger on the room's name (top left) for 3 seconds → **Unpair**,
+To move the tablet to another room: in Admin › Manage rooms → Door screens make a **New code** for this screen,
+then on the tablet hold your finger on the room's name (top left) for 3 seconds, type that code → **Unpair**,
 then pair again with a new code. To stop a lost tablet: turn its door screen off in Admin › Manage rooms.
 
 ## 3. Lock the tablet (recommended): kiosk "device owner" mode
@@ -61,7 +62,8 @@ The screen dims outside the room's opening hours (set in the room's rules; a roo
 7 PM to 7 AM). A tap lights it up for a minute. The screen never switches fully off, so keep the tablet charging.
 
 ## Undo the lock
-- **From the tablet (keeps the app):** on the door screen hold the room's name 3 seconds → **Unpair**. On the
+- **From the tablet (keeps the app):** on the door screen hold the room's name 3 seconds, type an administrator's
+  code for this screen → **Unpair**. On the
   pairing screen get a new code from an administrator, type it and tap **Leave kiosk mode**. The app stops
   being the device owner and the tablet is a normal Android tablet again.
 - **From the computer:** not possible — Android only lets `adb shell dpm remove-active-admin …` remove "test-only"

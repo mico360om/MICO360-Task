@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
+import { unpairWithCode } from '../lib/admin-code';
+import { codeReady } from '../lib/door-api';
 import { type DoorButton, doorButtons, doorView } from '../lib/door-view';
 import type { DoorStatus } from '../lib/door-types';
 import { isNight } from '../lib/night';
@@ -13,7 +15,7 @@ import { useDoor } from '../lib/use-door';
  * The door screen (landscape): the room's state big in its colour, the meeting in it now, the rest of today and the
  * buttons the room has turned on — each asks who is at the door the room's way (PIN pad, a QR code for a signed-in
  * phone, or nobody). Offline: the last known day with "Reconnecting…", buttons waiting (never queued). Long-press
- * the room's name for 3 seconds to unpair. Dimmed outside the room's hours (a tap lights it for a minute).
+ * the room's name for 3 seconds to unpair (with an administrator's code for this screen). Dimmed outside the room's hours (a tap lights it for a minute).
  */
 const errorText = (err: unknown) => (err instanceof Error && err.message ? err.message : 'That didn’t work. Please try again.');
 
@@ -40,6 +42,9 @@ function Door({ status, online, banner, api, onStatus, reload, onUnpair }: { sta
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
   const [wokenUntil, setWokenUntil] = useState(0);
+  const [unpairing, setUnpairing] = useState(false);
+  const [unpairCode, setUnpairCode] = useState('');
+  const [unpairError, setUnpairError] = useState<string | null>(null);
   const messageTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -131,13 +136,23 @@ function Door({ status, online, banner, api, onStatus, reload, onUnpair }: { sta
 
   const v = doorView(status, now);
   const buttons = doorButtons(status, { online, busy });
-  const dim = isNight(now, status.room.timeZone, status.hours) && now.getTime() > wokenUntil && !asking;
+  const dim = isNight(now, status.room.timeZone, status.hours) && now.getTime() > wokenUntil && !asking && !unpairing;
 
   function askUnpair() {
-    Alert.alert('Unpair this screen?', 'It stops showing this room until an administrator gives it a new pairing code.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Unpair', style: 'destructive', onPress: onUnpair },
-    ]);
+    setUnpairCode('');
+    setUnpairError(null);
+    setUnpairing(true);
+  }
+  async function confirmUnpair() {
+    setBusy(true);
+    setUnpairError(null);
+    try {
+      await unpairWithCode(api, unpairCode, onUnpair);
+    } catch (err) {
+      setUnpairError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -221,6 +236,37 @@ function Door({ status, online, banner, api, onStatus, reload, onUnpair }: { sta
             {qr ? <QrBlock url={qr.url} /> : <PinPad pin={pin} busy={busy} onChange={setPin} onComplete={(p) => void run(asking, p)} />}
             {message && !message.ok ? <Text style={styles.dialogError}>{message.text}</Text> : null}
             <Pressable accessibilityRole="button" accessibilityLabel="Cancel" onPress={close} style={styles.cancel}>
+              <Text style={styles.actionText}>Cancel</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+
+      {unpairing ? (
+        <View style={[StyleSheet.absoluteFill, styles.scrim]}>
+          <View style={styles.dialog} accessibilityViewIsModal>
+            <Text style={styles.dialogTitle}>Unpair this screen?</Text>
+            <Text style={styles.muted}>It stops showing this room. An administrator’s code for this screen is needed (Admin › Manage rooms → Door screens → New code).</Text>
+            <TextInput
+              value={unpairCode}
+              onChangeText={(t) => setUnpairCode(t.toUpperCase())}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              placeholder="ABCD-1234"
+              accessibilityLabel="Administrator’s code"
+              style={styles.codeInput}
+            />
+            {unpairError ? <Text style={styles.dialogError}>{unpairError}</Text> : null}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Unpair"
+              disabled={busy || !online || !codeReady(unpairCode)}
+              onPress={() => void confirmUnpair()}
+              style={[styles.cancel, (busy || !online || !codeReady(unpairCode)) && styles.disabled]}
+            >
+              <Text style={[styles.actionText, { color: colors.danger }]}>Unpair</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Cancel" onPress={() => setUnpairing(false)} style={styles.cancel}>
               <Text style={styles.actionText}>Cancel</Text>
             </Pressable>
           </View>
@@ -326,6 +372,7 @@ const styles = StyleSheet.create({
   pad: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' },
   key: { width: '31%', minHeight: 58, borderRadius: 12, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
   keyText: { fontSize: 24, fontWeight: '600', color: colors.ink },
+  codeInput: { minHeight: 56, borderWidth: 1, borderColor: colors.line, borderRadius: 10, paddingHorizontal: 12, fontSize: 24, letterSpacing: 4, color: colors.ink },
   cancel: { minHeight: 54, borderRadius: 12, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
   night: { backgroundColor: 'rgba(0,0,0,0.88)', alignItems: 'center', justifyContent: 'center' },
   nightText: { color: 'rgba(255,255,255,0.75)', fontSize: 64, fontWeight: '300' },
