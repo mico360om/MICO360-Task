@@ -65,6 +65,12 @@ export interface RoomRules {
   bookAheadDays: number | null;
 }
 
+/** The door app's night dimming (stage 2): the room's open hours, weekdays cleaned to 0–6. */
+export function openHoursOf(rules: Pick<RoomRules, 'openFrom' | 'openUntil' | 'openDays'>): { openFrom: number | null; openUntil: number | null; openDays: number[] | null } {
+  const days = Array.isArray(rules.openDays) ? (rules.openDays as unknown[]).filter((x): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= 6) : null;
+  return { openFrom: rules.openFrom ?? null, openUntil: rules.openUntil ?? null, openDays: days };
+}
+
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 /** "8:00 AM" for minutes after midnight. */

@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomBytes, randomInt } from 'node:crypto';
 import type { PrismaClient, RoomBookingStatus } from '@prisma/client';
 import { ConflictError, ForbiddenError, HttpError, NotFoundError, ValidationError } from '../../lib/http-errors';
-import { HOLDING, checkInWindow, doorState, overlaps, roomLabel, ruleProblem, wallTime } from './room-rules';
+import { HOLDING, checkInWindow, doorState, openHoursOf, overlaps, roomLabel, ruleProblem, wallTime } from './room-rules';
 import type { RoomNotice, RoomViewer, Rooms } from './rooms';
 
 /**
@@ -50,6 +50,8 @@ export interface DoorStatus {
   checkInId: string | null;
   /** Extend: the minutes the current booking can be made longer by. */
   extend: number[];
+  /** The room's open hours in the building's time (the door app dims outside them); nulls: no limit. */
+  hours: { openFrom: number | null; openUntil: number | null; openDays: number[] | null };
 }
 
 export interface TabletRow {
@@ -301,6 +303,7 @@ export function createDoor(deps: DoorDeps) {
       bookNow,
       checkInId: checkIn?.id ?? null,
       extend,
+      hours: openHoursOf(rules),
     };
   }
 

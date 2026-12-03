@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { canBookRoom, checkInWindow, doorState, ruleProblem, beyondBookAhead, type RoomRules } from './room-rules';
+import { canBookRoom, checkInWindow, doorState, ruleProblem, beyondBookAhead, openHoursOf, type RoomRules } from './room-rules';
 
 // 1.28 stage 1b: per-room rules (hours and days, length, book-ahead, who may book) and the door's state.
 // Muscat is UTC+4: 10:00 Muscat = 06:00 UTC. 2027-01-12 is a Tuesday.
@@ -75,5 +75,14 @@ describe('doorState and the check-in window', () => {
     const w = checkInWindow(b('06:00', '07:00'), 10);
     expect(w.opens).toEqual(utc('05:50'));
     expect(w.closes).toEqual(utc('06:10'));
+  });
+});
+
+describe('openHoursOf: the hours the door app dims outside (stage 2)', () => {
+  it('passes the hours and keeps only real weekdays', () => {
+    expect(openHoursOf(rules({ openFrom: 480, openUntil: 1080, openDays: [0, 1, 2, 'x', 9, 3] }))).toEqual({ openFrom: 480, openUntil: 1080, openDays: [0, 1, 2, 3] });
+  });
+  it('no rules: nulls', () => {
+    expect(openHoursOf(rules())).toEqual({ openFrom: null, openUntil: null, openDays: null });
   });
 });

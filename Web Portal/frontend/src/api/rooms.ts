@@ -142,6 +142,8 @@ export interface DoorStatus {
   bookNow: number[];
   checkInId: string | null;
   extend: number[];
+  /** The room's open hours (the door app dims outside them); nulls: no limit. */
+  hours?: { openFrom: number | null; openUntil: number | null; openDays: number[] | null };
 }
 
 export interface TabletRow {
