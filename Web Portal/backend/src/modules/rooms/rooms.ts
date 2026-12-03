@@ -1,0 +1,417 @@
+import { Prisma, type PrismaClient, type RoomBookingStatus } from '@prisma/client';
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../lib/http-errors';
+import { HOLDING, canBookRoom, overlaps, roomLabel, validateSlot, type Slot } from './room-rules';
+
+/**
+ * 1.28 Meeting rooms (stage 1a; design docs/superpowers/specs/2026-12-03-meeting-rooms-design.md): buildings and
+ * rooms set up by administrators, which rooms a person may book and whether each is free, room-only bookings,
+ * and the one write every booking goes through — inside a transaction that locks the room's row, so two people
+ * saving at the same moment can never both hold it.
+ */
+
+export interface RoomViewer {
+  id: string;
+  roles: string[];
+}
+
+export interface RoomNotice {
+  userId: string;
+  title: string;
+  body: string;
+  meetingId: string | null;
+}
+
+export interface RoomDeps {
+  prisma: PrismaClient;
+  /** The companies a person works in (null: every company). */
+  companyIdsOf(userId: string, roles: string[]): Promise<string[] | null>;
+  /** The site's time zone (COMPANY_TIMEZONE): a building's when it has none of its own. */
+  timeZone: string;
+  notify?(n: RoomNotice): Promise<void>;
+  /** Of these meetings, the ones the person may open (their titles are shown on the day view). */
+  visibleMeetingIds?(userId: string, roles: string[], meetingIds: string[]): Promise<Set<string>>;
+  now?(): Date;
+}
+
+export interface BuildingInput {
+  id?: string;
+  companyId: string;
+  name: string;
+  timeZone?: string | null;
+}
+
+export interface RoomInput {
+  id?: string;
+  companyId: string;
+  buildingId: string;
+  name: string;
+  floor?: string | null;
+  capacity?: number | null;
+  equipment?: string[];
+  colour?: string | null;
+  bookable?: boolean;
+  defaultLength?: number;
+  bufferMinutes?: number;
+  sharedWith?: null | 'all' | string[];
+}
+
+export interface BuildingRow {
+  id: string;
+  companyId: string;
+  name: string;
+  timeZone: string | null;
+  roomCount: number;
+}
+
+export interface AdminRoom {
+  id: string;
+  companyId: string;
+  buildingId: string;
+  name: string;
+  floor: string | null;
+  capacity: number | null;
+  equipment: string[];
+  colour: string | null;
+  bookable: boolean;
+  defaultLength: number;
+  bufferMinutes: number;
+  sharedWith: null | 'all' | string[];
+  archived: boolean;
+}
+
+export interface RoomOption {
+  id: string;
+  name: string;
+  label: string;
+  buildingId: string;
+  buildingName: string;
+  floor: string | null;
+  capacity: number | null;
+  equipment: string[];
+  colour: string | null;
+  defaultLength: number;
+  timeZone: string;
+}
+
+export interface RoomAvailability extends RoomOption {
+  free: boolean;
+  /** "Booked 10:00 AM–11:00 AM" (the clashing booking's time, never its title), or null when free. */
+  busyWith: string | null;
+}
+
+export interface DayBooking {
+  id: string;
+  roomId: string;
+  meetingId: string | null;
+  /** null: not the viewer's to see — shown as "Booked". */
+  title: string | null;
+  organizerName: string;
+  startAt: string;
+  endAt: string;
+  status: RoomBookingStatus;
+  mine: boolean;
+}
+
+type Tx = Prisma.TransactionClient;
+
+const ROOM_INCLUDE = { building: { select: { id: true, name: true, timeZone: true } } } as const;
+type RoomWithBuilding = Prisma.RoomGetPayload<{ include: typeof ROOM_INCLUDE }>;
+
+const isAdmin = (v: RoomViewer) => v.roles.includes('ADMIN');
+const textList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+const sharedOf = (v: unknown): null | 'all' | string[] => (v === 'all' ? 'all' : Array.isArray(v) ? textList(v) : null);
+
+/** A clash: the save that lost (or a time someone else already holds). */
+export class RoomTakenError extends ConflictError {
+  constructor(label: string) {
+    super(`${label} was just booked by someone else — pick another time or room.`, 'ROOM_TAKEN');
+  }
+}
+
+export function createRooms(deps: RoomDeps) {
+  const { prisma } = deps;
+  const now = () => deps.now?.() ?? new Date();
+
+  const tzOf = (room: RoomWithBuilding) => room.building.timeZone || deps.timeZone;
+  const clock = (d: Date, tz: string) => new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' }).format(d);
+
+  function option(room: RoomWithBuilding): RoomOption {
+    return {
+      id: room.id,
+      name: room.name,
+      label: roomLabel(room, room.building),
+      buildingId: room.building.id,
+      buildingName: room.building.name,
+      floor: room.floor,
+      capacity: room.capacity,
+      equipment: textList(room.equipment),
+      colour: room.colour,
+      defaultLength: room.defaultLength,
+      timeZone: tzOf(room),
+    };
+  }
+
+  function adminRow(room: Prisma.RoomGetPayload<object>): AdminRoom {
+    return {
+      id: room.id,
+      companyId: room.companyId,
+      buildingId: room.buildingId,
+      name: room.name,
+      floor: room.floor,
+      capacity: room.capacity,
+      equipment: textList(room.equipment),
+      colour: room.colour,
+      bookable: room.bookable,
+      defaultLength: room.defaultLength,
+      bufferMinutes: room.bufferMinutes,
+      sharedWith: sharedOf(room.sharedWith),
+      archived: !!room.archivedAt,
+    };
+  }
+
+  function mustBeAdmin(v: RoomViewer) {
+    if (!isAdmin(v)) throw new ForbiddenError('Only administrators manage rooms.');
+  }
+
+  async function loadRoom(roomId: string, db: Tx | PrismaClient = prisma): Promise<RoomWithBuilding> {
+    const room = await db.room.findUnique({ where: { id: roomId }, include: ROOM_INCLUDE });
+    if (!room) throw new NotFoundError('That room no longer exists.');
+    return room;
+  }
+
+  async function mayBook(v: RoomViewer, room: RoomWithBuilding): Promise<boolean> {
+    return canBookRoom(room, { roles: v.roles, companyIds: isAdmin(v) ? null : await deps.companyIdsOf(v.id, v.roles) });
+  }
+
+  // ── Administrators: buildings and rooms ────────────────────────────────────
+  async function listBuildings(v: RoomViewer): Promise<BuildingRow[]> {
+    mustBeAdmin(v);
+    const rows = await prisma.building.findMany({ orderBy: [{ name: 'asc' }], include: { _count: { select: { rooms: true } } } });
+    return rows.map((b) => ({ id: b.id, companyId: b.companyId, name: b.name, timeZone: b.timeZone, roomCount: b._count.rooms }));
+  }
+
+  async function saveBuilding(v: RoomViewer, input: BuildingInput): Promise<BuildingRow> {
+    mustBeAdmin(v);
+    const name = input.name.trim();
+    if (!name) throw new ValidationError('Give the building a name.');
+    const data = { companyId: input.companyId, name, timeZone: input.timeZone?.trim() || null };
+    try {
+      const b = input.id ? await prisma.building.update({ where: { id: input.id }, data }) : await prisma.building.create({ data });
+      return { id: b.id, companyId: b.companyId, name: b.name, timeZone: b.timeZone, roomCount: await prisma.room.count({ where: { buildingId: b.id } }) };
+    } catch (err) {
+      if ((err as { code?: string }).code === 'P2002') throw new ConflictError('This company already has a building with that name.');
+      throw err;
+    }
+  }
+
+  async function deleteBuilding(v: RoomViewer, id: string): Promise<void> {
+    mustBeAdmin(v);
+    if (await prisma.room.count({ where: { buildingId: id } })) throw new ConflictError('Move or remove this building’s rooms first.');
+    await prisma.building.deleteMany({ where: { id } });
+  }
+
+  async function listRooms(v: RoomViewer, q: { includeArchived?: boolean }): Promise<AdminRoom[]> {
+    mustBeAdmin(v);
+    const rows = await prisma.room.findMany({ where: q.includeArchived ? {} : { archivedAt: null }, orderBy: [{ name: 'asc' }] });
+    return rows.map(adminRow);
+  }
+
+  async function saveRoom(v: RoomViewer, input: RoomInput): Promise<AdminRoom> {
+    mustBeAdmin(v);
+    const name = input.name.trim();
+    if (!name) throw new ValidationError('Give the room a name.');
+    const building = await prisma.building.findUnique({ where: { id: input.buildingId } });
+    if (!building) throw new ValidationError('Pick the room’s building.');
+    if (building.companyId !== input.companyId) throw new ValidationError('The building belongs to another company.');
+    const length = input.defaultLength ?? 60;
+    if (!Number.isInteger(length) || length < 5 || length > 24 * 60) throw new ValidationError('The default length must be between 5 minutes and 24 hours.');
+    const buffer = input.bufferMinutes ?? 0;
+    if (!Number.isInteger(buffer) || buffer < 0 || buffer > 120) throw new ValidationError('The buffer must be between 0 and 120 minutes.');
+    if (input.capacity != null && (!Number.isInteger(input.capacity) || input.capacity < 1 || input.capacity > 10000)) throw new ValidationError('The capacity must be a whole number of seats.');
+    const data = {
+      companyId: input.companyId,
+      buildingId: input.buildingId,
+      name,
+      floor: input.floor?.trim() || null,
+      capacity: input.capacity ?? null,
+      equipment: [...new Set((input.equipment ?? []).map((e) => e.trim()).filter(Boolean))].slice(0, 30),
+      colour: input.colour || null,
+      bookable: input.bookable ?? true,
+      defaultLength: length,
+      bufferMinutes: buffer,
+      sharedWith: input.sharedWith == null ? Prisma.DbNull : (input.sharedWith as Prisma.InputJsonValue),
+    };
+    try {
+      const room = input.id ? await prisma.room.update({ where: { id: input.id }, data }) : await prisma.room.create({ data });
+      return adminRow(room);
+    } catch (err) {
+      if ((err as { code?: string }).code === 'P2002') throw new ConflictError('This building already has a room with that name.');
+      throw err;
+    }
+  }
+
+  async function archiveRoom(v: RoomViewer, id: string, archived: boolean): Promise<AdminRoom> {
+    mustBeAdmin(v);
+    const room = await prisma.room.update({ where: { id }, data: { archivedAt: archived ? now() : null } }).catch(() => {
+      throw new NotFoundError('That room no longer exists.');
+    });
+    return adminRow(room);
+  }
+
+  // ── Staff: rooms, free/busy, the day, my bookings ──────────────────────────
+  async function bookableRoomRows(v: RoomViewer): Promise<RoomWithBuilding[]> {
+    const rows = await prisma.room.findMany({ where: { archivedAt: null, bookable: true }, include: ROOM_INCLUDE, orderBy: [{ name: 'asc' }] });
+    const companyIds = isAdmin(v) ? null : await deps.companyIdsOf(v.id, v.roles);
+    return rows.filter((r) => canBookRoom(r, { roles: v.roles, companyIds }));
+  }
+
+  async function bookableRooms(v: RoomViewer): Promise<RoomOption[]> {
+    return (await bookableRoomRows(v)).map(option);
+  }
+
+  /** Holding bookings of these rooms near a time (the widest buffer is 120 minutes). */
+  async function holdingNear(db: Tx | PrismaClient, roomIds: string[], slot: Slot, ignore: { meetingId?: string | null; bookingId?: string | null } = {}) {
+    const pad = 120 * 60_000;
+    return db.roomBooking.findMany({
+      where: {
+        roomId: { in: roomIds },
+        status: { in: [...HOLDING] },
+        startAt: { lt: new Date(slot.endAt.getTime() + pad) },
+        endAt: { gt: new Date(slot.startAt.getTime() - pad) },
+        ...(ignore.meetingId ? { NOT: { meetingId: ignore.meetingId } } : {}),
+        ...(ignore.bookingId ? { id: { not: ignore.bookingId } } : {}),
+      },
+      orderBy: { startAt: 'asc' },
+    });
+  }
+
+  async function availability(
+    v: RoomViewer,
+    q: { startAt: Date; endAt: Date; excludeMeetingId?: string | null; excludeBookingId?: string | null },
+  ): Promise<RoomAvailability[]> {
+    const problem = validateSlot(q.startAt, q.endAt);
+    if (problem) throw new ValidationError(problem);
+    const rooms = await bookableRoomRows(v);
+    const near = await holdingNear(prisma, rooms.map((r) => r.id), q, { meetingId: q.excludeMeetingId, bookingId: q.excludeBookingId });
+    return rooms.map((room) => {
+      const clash = near.find((b) => b.roomId === room.id && overlaps(b, q, room.bufferMinutes));
+      const tz = tzOf(room);
+      return { ...option(room), free: !clash, busyWith: clash ? `Booked ${clock(clash.startAt, tz)}–${clock(clash.endAt, tz)}` : null };
+    });
+  }
+
+  async function dayRows(v: RoomViewer, where: Prisma.RoomBookingWhereInput): Promise<DayBooking[]> {
+    const rows = await prisma.roomBooking.findMany({
+      where: { status: { in: [...HOLDING] }, ...where },
+      include: { meeting: { select: { title: true } }, organizer: { select: { firstName: true, lastName: true } } },
+      orderBy: { startAt: 'asc' },
+    });
+    const meetingIds = rows.map((r) => r.meetingId).filter((id): id is string => !!id);
+    const visible = isAdmin(v)
+      ? new Set(meetingIds)
+      : deps.visibleMeetingIds && meetingIds.length
+        ? await deps.visibleMeetingIds(v.id, v.roles, meetingIds)
+        : new Set<string>();
+    return rows.map((r) => {
+      const mine = r.organizerId === v.id || r.createdById === v.id;
+      const title = r.meetingId ? r.meeting?.title ?? null : r.title;
+      const seen = isAdmin(v) || mine || (!!r.meetingId && visible.has(r.meetingId));
+      return {
+        id: r.id,
+        roomId: r.roomId,
+        meetingId: r.meetingId,
+        title: seen ? title : null,
+        organizerName: `${r.organizer.firstName} ${r.organizer.lastName}`.trim(),
+        startAt: r.startAt.toISOString(),
+        endAt: r.endAt.toISOString(),
+        status: r.status,
+        mine,
+      };
+    });
+  }
+
+  /** One day ("YYYY-MM-DD" in each room's own time zone; the site's zone frames the query) for every room. */
+  async function day(v: RoomViewer, q: { date: string; buildingId?: string | null }): Promise<{ rooms: RoomOption[]; bookings: DayBooking[] }> {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(q.date)) throw new ValidationError('Pick a day.');
+    const rooms = (await bookableRoomRows(v)).filter((r) => !q.buildingId || r.buildingId === q.buildingId);
+    if (!rooms.length) return { rooms: [], bookings: [] };
+    // Wide enough for any time zone (−14 h … +14 h); each booking is then kept only when it falls on that day
+    // in its own room's zone.
+    const base = Date.parse(`${q.date}T00:00:00Z`);
+    const rows = await dayRows(v, { roomId: { in: rooms.map((r) => r.id) }, startAt: { lt: new Date(base + 38 * 3600_000) }, endAt: { gt: new Date(base - 14 * 3600_000) } });
+    const tz = new Map(rooms.map((r) => [r.id, tzOf(r)]));
+    const dayIn = (iso: string, zone: string) => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
+    const bookings = rows.filter((b) => {
+      const zone = tz.get(b.roomId)!;
+      return dayIn(b.startAt, zone) <= q.date && dayIn(new Date(Date.parse(b.endAt) - 1).toISOString(), zone) >= q.date;
+    });
+    return { rooms: rooms.map(option), bookings };
+  }
+
+  async function mine(v: RoomViewer): Promise<DayBooking[]> {
+    return dayRows(v, { OR: [{ organizerId: v.id }, { createdById: v.id }], endAt: { gt: now() } });
+  }
+
+  // ── The one write: hold a room for a time, under the room's lock ───────────
+  /**
+   * Inside a transaction: lock the room's row, then refuse (RoomTakenError) when another booking holding the
+   * room gets in the way of this time (with the room's buffer). The caller writes its booking in the same
+   * transaction, so the lock covers the check and the write.
+   */
+  async function holdSlot(tx: Tx, roomId: string, slot: Slot, ignore: { meetingId?: string | null; bookingId?: string | null } = {}): Promise<RoomWithBuilding> {
+    await tx.$queryRaw`SELECT id FROM rooms WHERE id = ${roomId} FOR UPDATE`;
+    const room = await loadRoom(roomId, tx);
+    const near = await holdingNear(tx, [roomId], slot, ignore);
+    if (near.some((b) => overlaps(b, slot, room.bufferMinutes))) throw new RoomTakenError(roomLabel(room, room.building));
+    return room;
+  }
+
+  async function book(v: RoomViewer, input: { roomId: string; startAt: Date; endAt: Date; title: string }): Promise<DayBooking> {
+    const title = input.title.trim();
+    if (!title) throw new ValidationError('Give the booking a title.');
+    const problem = validateSlot(input.startAt, input.endAt);
+    if (problem) throw new ValidationError(problem);
+    if (input.endAt.getTime() <= now().getTime()) throw new ValidationError('That time has already passed.');
+    const room = await loadRoom(input.roomId);
+    if (!(await mayBook(v, room))) throw new ForbiddenError('You can’t book this room.');
+    const id = await prisma.$transaction(async (tx) => {
+      await holdSlot(tx, input.roomId, input);
+      const b = await tx.roomBooking.create({
+        data: { roomId: input.roomId, title, organizerId: v.id, createdById: v.id, startAt: input.startAt, endAt: input.endAt, status: 'CONFIRMED' },
+      });
+      return b.id;
+    });
+    const [row] = await dayRows(v, { id });
+    return row!;
+  }
+
+  async function cancelBooking(v: RoomViewer, id: string): Promise<void> {
+    const b = await prisma.roomBooking.findUnique({ where: { id } });
+    if (!b) throw new NotFoundError('That booking no longer exists.');
+    if (!isAdmin(v) && b.organizerId !== v.id && b.createdById !== v.id) throw new ForbiddenError('Only the person who booked the room can cancel it.');
+    if (b.meetingId) throw new ValidationError('This room is booked for a meeting — change the room in the meeting.');
+    await prisma.roomBooking.update({ where: { id }, data: { status: 'CANCELLED' } });
+  }
+
+  return {
+    listBuildings,
+    saveBuilding,
+    deleteBuilding,
+    listRooms,
+    saveRoom,
+    archiveRoom,
+    bookableRooms,
+    availability,
+    day,
+    mine,
+    book,
+    cancelBooking,
+    // shared with the meeting side (rooms-meetings.ts)
+    holdSlot,
+    loadRoom,
+    mayBook,
+    option,
+  };
+}
+
+export type Rooms = ReturnType<typeof createRooms>;
