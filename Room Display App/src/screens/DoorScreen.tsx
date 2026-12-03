@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { unpairWithCode } from '../lib/admin-code';
-import { codeReady } from '../lib/door-api';
-import { type DoorButton, doorButtons, doorView } from '../lib/door-view';
-import type { DoorStatus } from '../lib/door-types';
+import { codeReady, type DoorPersonPin } from '../lib/door-api';
+import { type DoorButton, asksForPin, doorButtons, doorView, pinReady } from '../lib/door-view';
+import type { DoorPerson, DoorStatus } from '../lib/door-types';
 import { isNight } from '../lib/night';
 import { qrPath } from '../lib/qr';
 import { serverTime } from '../lib/server-clock';
@@ -14,8 +14,8 @@ import { useDoor } from '../lib/use-door';
 
 /**
  * The door screen (landscape): the room's state big in its colour, the meeting in it now, the rest of today and the
- * buttons the room has turned on — each asks who is at the door the room's way (PIN pad, a QR code for a signed-in
- * phone, or nobody). Offline: the last known day with "Reconnecting…", buttons waiting (never queued). Long-press
+ * buttons the room has turned on — each asks who is at the door the room's way (tap your name from the booking's
+ * people, then your PIN; a QR code for a signed-in phone; or nobody — Book now never needs a PIN, owner change 3 Dec). Offline: the last known day with "Reconnecting…", buttons waiting (never queued). Long-press
  * the room's name for 3 seconds to unpair (with an administrator's code for this screen). Dimmed outside the room's hours (a tap lights it for a minute).
  */
 const errorText = (err: unknown) => (err instanceof Error && err.message ? err.message : 'That didn’t work. Please try again.');
@@ -41,6 +41,7 @@ function Door({ status, offset, online, banner, api, onStatus, reload, onUnpair 
   const now = serverTime(offset, tick);
   const [asking, setAsking] = useState<DoorButton | null>(null);
   const [pin, setPin] = useState('');
+  const [who, setWho] = useState<DoorPerson | null>(null);
   const [qr, setQr] = useState<{ token: string; url: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
@@ -62,6 +63,7 @@ function Door({ status, offset, online, banner, api, onStatus, reload, onUnpair 
     if (!online) {
       setAsking(null);
       setPin('');
+      setWho(null);
       setQr(null);
     }
   }, [online]);
@@ -74,14 +76,15 @@ function Door({ status, offset, online, banner, api, onStatus, reload, onUnpair 
   const close = () => {
     setAsking(null);
     setPin('');
+    setWho(null);
     setQr(null);
   };
 
-  async function run(b: DoorButton, pinNow: string | null) {
+  async function run(b: DoorButton, person: DoorPersonPin) {
     if (!online) return;
     setBusy(true);
     try {
-      const r = await api.act(b.action, b.minutes, pinNow);
+      const r = await api.act(b.action, b.minutes, person);
       onStatus(r.status);
       close();
       say(r.message, true);
@@ -97,8 +100,8 @@ function Door({ status, offset, online, banner, api, onStatus, reload, onUnpair 
   async function start(b: DoorButton) {
     if (!online || busy || !b.enabled) return;
     setMessage(null);
-    if (status.door.identify === 'ANYONE') return run(b, null);
-    if (status.door.identify === 'PIN') return setAsking(b);
+    if (asksForPin(status.door.identify, b.action)) return setAsking(b);
+    if (status.door.identify !== 'QR') return run(b, null);
     setBusy(true);
     try {
       const code = await api.qr(b.action, b.minutes);
@@ -236,7 +239,20 @@ function Door({ status, offset, online, banner, api, onStatus, reload, onUnpair 
         <View style={[StyleSheet.absoluteFill, styles.scrim]}>
           <View style={styles.dialog} accessibilityViewIsModal>
             <Text style={styles.dialogTitle}>{asking.label}</Text>
-            {qr ? <QrBlock url={qr.url} /> : <PinPad pin={pin} busy={busy} onChange={setPin} onComplete={(p) => void run(asking, p)} />}
+            {qr ? (
+              <QrBlock url={qr.url} />
+            ) : !who ? (
+              <NameList people={asking.people} onPick={setWho} />
+            ) : (
+              <PinPad
+                name={who.name}
+                pin={pin}
+                busy={busy}
+                onChange={setPin}
+                onOk={() => void run(asking, { userId: who.id, pin })}
+                onNotMe={asking.people.length > 1 ? () => { setWho(null); setPin(''); } : undefined}
+              />
+            )}
             {message && !message.ok ? <Text style={styles.dialogError}>{message.text}</Text> : null}
             <Pressable accessibilityRole="button" accessibilityLabel="Cancel" onPress={close} style={styles.cancel}>
               <Text style={styles.actionText}>Cancel</Text>
@@ -288,13 +304,32 @@ function Door({ status, offset, online, banner, api, onStatus, reload, onUnpair 
   );
 }
 
-function PinPad({ pin, busy, onChange, onComplete }: { pin: string; busy: boolean; onChange(p: string): void; onComplete(p: string): void }) {
+/** Step 1 in a PIN room: tap your name from the booking's people. */
+function NameList({ people, onPick }: { people: DoorPerson[]; onPick(p: DoorPerson): void }) {
+  if (!people.length) return <Text style={styles.muted}>No one from this booking can do this here. Use the Rooms page on the website instead.</Text>;
+  return (
+    <View style={{ gap: 10 }}>
+      <Text style={styles.actionText}>Who are you?</Text>
+      <ScrollView style={{ maxHeight: 300 }} contentContainerStyle={{ gap: 8 }}>
+        {people.map((p) => (
+          <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={p.name} onPress={() => onPick(p)} style={({ pressed }) => [styles.cancel, pressed && { backgroundColor: colors.ground }]}>
+            <Text style={styles.actionText}>{p.name}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
+
+/** Step 2: their PIN (4 to 6 digits, everyone starts with 1234), then OK. */
+function PinPad({ name, pin, busy, onChange, onOk, onNotMe }: { name: string; pin: string; busy: boolean; onChange(p: string): void; onOk(): void; onNotMe?: () => void }) {
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'back'];
+  const ready = pinReady(pin) && !busy;
   return (
     <View style={{ gap: 12 }}>
-      <Text style={styles.muted}>Enter your room PIN (Profile → Room PIN).</Text>
-      <View style={styles.dots} accessibilityLabel={`${pin.length} of 6 digits`}>
-        {Array.from({ length: 6 }, (_, i) => (
+      <Text style={styles.muted}>{name}, enter your room PIN. (It starts as 1234 — change it on the Rooms page.)</Text>
+      <View style={styles.dots} accessibilityLabel={`${pin.length} digits`}>
+        {Array.from({ length: Math.max(4, pin.length) }, (_, i) => (
           <View key={i} style={[styles.pinDot, { backgroundColor: i < pin.length ? colors.ink : colors.line }]} />
         ))}
       </View>
@@ -308,9 +343,7 @@ function PinPad({ pin, busy, onChange, onComplete }: { pin: string; busy: boolea
             onPress={() => {
               if (k === 'clear') return onChange('');
               if (k === 'back') return onChange(pin.slice(0, -1));
-              const next = (pin + k).slice(0, 6);
-              onChange(next);
-              if (next.length === 6) onComplete(next);
+              onChange((pin + k).slice(0, 6));
             }}
             style={({ pressed }) => [styles.key, pressed && { backgroundColor: colors.ground }, busy && styles.disabled]}
           >
@@ -318,6 +351,14 @@ function PinPad({ pin, busy, onChange, onComplete }: { pin: string; busy: boolea
           </Pressable>
         ))}
       </View>
+      <Pressable accessibilityRole="button" accessibilityLabel="OK" disabled={!ready} onPress={onOk} style={[styles.okButton, !ready && styles.disabled]}>
+        <Text style={[styles.actionText, { color: colors.surface }]}>OK</Text>
+      </Pressable>
+      {onNotMe ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={`Not ${name}?`} onPress={onNotMe}>
+          <Text style={[styles.muted, { textAlign: 'center', textDecorationLine: 'underline' }]}>Not {name}?</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -376,6 +417,7 @@ const styles = StyleSheet.create({
   key: { width: '31%', minHeight: 58, borderRadius: 12, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
   keyText: { fontSize: 24, fontWeight: '600', color: colors.ink },
   codeInput: { minHeight: 56, borderWidth: 1, borderColor: colors.line, borderRadius: 10, paddingHorizontal: 12, fontSize: 24, letterSpacing: 4, color: colors.ink },
+  okButton: { minHeight: 58, borderRadius: 12, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
   cancel: { minHeight: 54, borderRadius: 12, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
   night: { backgroundColor: 'rgba(0,0,0,0.88)', alignItems: 'center', justifyContent: 'center' },
   nightText: { color: 'rgba(255,255,255,0.75)', fontSize: 64, fontWeight: '300' },

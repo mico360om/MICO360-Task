@@ -15,6 +15,16 @@ export interface DoorBooking {
   endAt: string;
   status: string;
   private: boolean;
+  /**
+   * Who can act on it at the door (tap your name, then your PIN): the current and next booking only; a private one
+   * shows only its organizer, by first name.
+   */
+  people: DoorPerson[];
+}
+
+export interface DoorPerson {
+  id: string;
+  name: string;
 }
 
 export interface OpenHours {

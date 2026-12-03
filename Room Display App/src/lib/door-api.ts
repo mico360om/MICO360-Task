@@ -1,5 +1,8 @@
 import type { DoorAction, DoorStatus, QrRequest, QrState } from './door-types';
 
+/** Who tapped their name, and the PIN they typed (PIN rooms; null: nobody needs to say — Book now, Anyone). */
+export type DoorPersonPin = { userId: string; pin: string } | null;
+
 /**
  * The door's calls to the server: its own device token in the X-Door-Token header (never a person's sign-in),
  * with a timeout so a dead network shows "Reconnecting" quickly instead of hanging.
@@ -52,7 +55,8 @@ export function doorApi(o: Omit<DoorApiOptions, 'token'> & { token: string }) {
   return {
     status: () => doorFetch<DoorStatus>(o, 'GET', '/door/status'),
     heartbeat: (battery: number | null, appVersion: string) => doorFetch<{ ok: boolean }>(o, 'POST', '/door/heartbeat', { battery, appVersion }),
-    act: (action: DoorAction, minutes: number | null, pin: string | null) => doorFetch<{ message: string; status: DoorStatus }>(o, 'POST', '/door/actions', { action, minutes, pin }),
+    act: (action: DoorAction, minutes: number | null, person: DoorPersonPin) =>
+      doorFetch<{ message: string; status: DoorStatus }>(o, 'POST', '/door/actions', { action, minutes, ...(person ? { userId: person.userId, pin: person.pin } : {}) }),
     qr: (action: DoorAction, minutes: number | null) => doorFetch<QrRequest>(o, 'POST', '/door/qr', { action, minutes }),
     qrState: (token: string) => doorFetch<QrState>(o, 'GET', `/door/qr/${encodeURIComponent(token)}`),
     /** Unpair this screen with an administrator's code for it (the server then expects no more of it). */

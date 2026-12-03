@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DoorBooking, DoorStatus } from './door-types';
-import { FALLBACK_COLOUR, doorButtons, doorView } from './door-view';
+import { FALLBACK_COLOUR, asksForPin, doorButtons, doorView, pinReady } from './door-view';
 
 const TZ = 'Asia/Muscat';
 const booking = (over: Partial<DoorBooking> = {}): DoorBooking => ({
@@ -11,6 +11,7 @@ const booking = (over: Partial<DoorBooking> = {}): DoorBooking => ({
   endAt: '2027-01-12T07:00:00Z',
   status: 'CONFIRMED',
   private: false,
+  people: [],
   ...over,
 });
 const status = (over: Partial<DoorStatus> = {}): DoorStatus => ({
@@ -65,6 +66,34 @@ describe('doorView: what the big panel says', () => {
   it('time left never goes below zero', () => {
     const cur = booking({ endAt: '2027-01-12T05:00:00Z' });
     expect(doorView(status({ state: 'BUSY', current: cur }), new Date('2027-01-12T05:03:00Z')).timeLeft).toBe('0 min left');
+  });
+});
+
+describe('PIN rooms: tap your name, then your PIN (owner change 3 Dec)', () => {
+  const omar = { id: 'u1', name: 'Omar Said' };
+  const sara = { id: 'u2', name: 'Sara Ali' };
+  it('each button carries the people who may do it: Check in → that booking (now or next), Extend / End now → the booking now', () => {
+    const cur = booking({ people: [omar] });
+    const next = booking({ id: 'b2', people: [sara] });
+    const s = status({ state: 'BUSY', current: cur, next, bookNow: [], checkInId: 'b2', extend: [15] });
+    expect(doorButtons(s, { online: true, busy: false }).map((b) => [b.action, b.people.map((p) => p.id)])).toEqual([
+      ['CHECK_IN', ['u2']],
+      ['EXTEND', ['u1']],
+      ['END_EARLY', ['u1']],
+    ]);
+  });
+  it('Book now never asks for a PIN; the rest ask in a PIN room only', () => {
+    expect(asksForPin('PIN', 'BOOK_NOW')).toBe(false);
+    expect(asksForPin('PIN', 'CHECK_IN')).toBe(true);
+    expect(asksForPin('PIN', 'EXTEND')).toBe(true);
+    expect(asksForPin('ANYONE', 'END_EARLY')).toBe(false);
+    expect(asksForPin('QR', 'CHECK_IN')).toBe(false);
+  });
+  it('a PIN is 4 to 6 digits', () => {
+    expect(pinReady('123')).toBe(false);
+    expect(pinReady('1234')).toBe(true);
+    expect(pinReady('123456')).toBe(true);
+    expect(pinReady('1234567')).toBe(false);
   });
 });
 

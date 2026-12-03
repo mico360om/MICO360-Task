@@ -1,5 +1,5 @@
 import { clock } from './clock';
-import type { DoorAction, DoorStatus } from './door-types';
+import type { DoorAction, DoorPerson, DoorStatus, Identify } from './door-types';
 
 /**
  * The door screen's words and buttons from the server's status — the same rules as the website's door screen
@@ -55,15 +55,25 @@ export interface DoorButton {
   label: string;
   /** false while offline or while another action runs: door actions are never kept to send later. */
   enabled: boolean;
+  /** PIN rooms: the names to tap (the booking's people); none for Book now. */
+  people: DoorPerson[];
 }
+
+/** Owner change 3 Dec: in a PIN room the person taps their name, then types their PIN — except Book now (no PIN). */
+export const asksForPin = (identify: Identify, action: DoorAction) => identify === 'PIN' && action !== 'BOOK_NOW';
+
+/** A room PIN is 4 to 6 digits (everyone starts with 1234). */
+export const pinReady = (pin: string) => /^\d{4,6}$/.test(pin);
 
 export function doorButtons(status: DoorStatus, state: { online: boolean; busy: boolean }): DoorButton[] {
   const enabled = state.online && !state.busy;
+  const checkInPeople = [status.current, status.next].find((b) => b && b.id === status.checkInId)?.people ?? [];
+  const nowPeople = status.current?.people ?? [];
   const list: Omit<DoorButton, 'enabled' | 'key'>[] = [
-    ...status.bookNow.map((m) => ({ action: 'BOOK_NOW' as const, minutes: m, label: `Book ${m} min` })),
-    ...(status.checkInId ? [{ action: 'CHECK_IN' as const, minutes: null, label: 'Check in' }] : []),
-    ...status.extend.map((m) => ({ action: 'EXTEND' as const, minutes: m, label: `Extend +${m}` })),
-    ...(status.current && status.door.endEarly ? [{ action: 'END_EARLY' as const, minutes: null, label: 'End now' }] : []),
+    ...status.bookNow.map((m) => ({ action: 'BOOK_NOW' as const, minutes: m, label: `Book ${m} min`, people: [] })),
+    ...(status.checkInId ? [{ action: 'CHECK_IN' as const, minutes: null, label: 'Check in', people: checkInPeople }] : []),
+    ...status.extend.map((m) => ({ action: 'EXTEND' as const, minutes: m, label: `Extend +${m}`, people: nowPeople })),
+    ...(status.current && status.door.endEarly ? [{ action: 'END_EARLY' as const, minutes: null, label: 'End now', people: nowPeople }] : []),
   ];
   return list.map((b) => ({ ...b, key: `${b.action}-${b.minutes ?? ''}`, enabled }));
 }
