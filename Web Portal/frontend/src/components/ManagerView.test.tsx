@@ -202,9 +202,22 @@ describe('Manager View — an admin page’s address', () => {
     expect(screen.getByText('System Settings page')).toBeInTheDocument();
   });
 
-  it('an employee is still sent to the dashboard', () => {
+  it('an employee is told the page is for administrators, with a way back to the Dashboard (go-live)', async () => {
     signIn(EMPLOYEE);
     wrap(routes, '/admin/settings');
+    expect(screen.getByRole('heading', { name: 'This page is for administrators' })).toBeInTheDocument();
+    expect(screen.queryByText('System Settings page')).toBeNull();
+    expect(screen.queryByText(MANAGER_VIEW_WORDS.blockedTitle)).toBeNull();
+    const back = screen.getByRole('link', { name: 'Back to Dashboard' });
+    expect(back).toHaveAttribute('href', '/dashboard');
+    await userEvent.click(back);
     expect(screen.getByText('Dashboard page')).toBeInTheDocument();
+  });
+
+  it('an employee on Reports gets the same page (go-live)', () => {
+    signIn(EMPLOYEE);
+    wrap(routes, '/reports');
+    expect(screen.getByRole('heading', { name: 'This page is for administrators' })).toBeInTheDocument();
+    expect(screen.queryByText('Reports page')).toBeNull();
   });
 });

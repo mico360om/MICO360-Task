@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Improvements
+- Someone who isn't an administrator and opens an administrator's page address (for example a bookmarked User Management link) now sees "This page is for administrators" with a Back to Dashboard button, instead of being moved to the Dashboard without a word.
+
 ### Security
 - A project's member list now gives email addresses only to that project's managers and to administrators. Other members still see everyone's names and photos.
 - Learning Hub reports for a project manager show only the people in the projects they manage (this was already so); the badge now says "People in projects you manage" instead of "Your team".

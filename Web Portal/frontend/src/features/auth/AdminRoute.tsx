@@ -1,22 +1,23 @@
-import { Navigate, Outlet } from 'react-router-dom';
+import { Outlet } from 'react-router-dom';
 import { useAuthStore } from '../../stores/auth-store';
 import { useManagerView } from '../../lib/manager-view';
 import { ManagerViewBlocked } from '../../components/ManagerViewBlocked';
+import { AdminOnlyPage } from '../../components/AdminOnlyPage';
 
-/** Gates a route subtree behind the ADMIN role; sends non-admins back to the dashboard (Reports). */
+/** Gates a route subtree behind the ADMIN role (Reports); anyone else gets "This page is for administrators" (go-live). */
 export function AdminRoute() {
   const isAdmin = useAuthStore((s) => s.isAdmin());
-  return isAdmin ? <Outlet /> : <Navigate to="/dashboard" replace />;
+  return isAdmin ? <Outlet /> : <AdminOnlyPage />;
 }
 
 /**
  * The Admin menu's pages (User Management, Clients, Companies, AI Management, System Settings, Error Log,
- * Audit Logs): administrators only, and — while Manager View is on — "Manager View is on — turn it off to
+ * Audit Logs): administrators only (anyone else: "This page is for administrators"), and — while Manager View is on — "Manager View is on — turn it off to
  * open this page" with Turn off instead (the server refuses their requests then too).
  */
 export function AdminSettingsRoute() {
   const isAdmin = useAuthStore((s) => s.isAdmin());
   const { on } = useManagerView();
-  if (!isAdmin) return <Navigate to="/dashboard" replace />;
+  if (!isAdmin) return <AdminOnlyPage />;
   return on ? <ManagerViewBlocked /> : <Outlet />;
 }
