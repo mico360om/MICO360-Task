@@ -39,7 +39,7 @@ Branch `feat/push-calendar-devices` from Release v1.27.1 (44d3a352).
   reset or turned-off link, or an account that is no longer active (or is a client account), answers 404.
 - Contents (`lib/ics.ts`, a new `buildIcsFeed` beside `buildIcs`):
   - the person's assigned tasks with a due date, not finished (`completedAt` null), not deleted or archived,
-    in a live project — all-day events on the due day (company time zone);
+    in a live project — all-day events on the due day (a due date is a calendar day, `lib/due-date.ts`);
   - meetings they are invited to and haven't declined (and meetings they organise), not deleted, not
     cancelled or draft — with start, end, place, the Teams/online link and a link back to the meeting;
   - window: 30 days back to 12 months ahead.
@@ -91,8 +91,9 @@ Branch `feat/push-calendar-devices` from Release v1.27.1 (44d3a352).
 
 - **R1 Web Push in `node:crypto`, no library.** — What: VAPID ES256 JWT and RFC 8291 `aes128gcm` written by hand
   (~150 lines, like the FCM transport). Why: no new dependency for the Hostinger build (lockfile/antivirus
-  trouble before), same style as `fcm-transport.ts`; checked once against the `http_ece` reference decoder and
-  kept honest by a round-trip unit test that decrypts as a browser would. Cost if wrong: notices don't arrive
+  trouble before), same style as `fcm-transport.ts`. A unit test reproduces the RFC 8291 Appendix A example
+  byte for byte, another decrypts as a browser would, and the e2e stand-in push service decrypts real pushes
+  and verifies their VAPID signature. Cost if wrong: notices don't arrive
   (push services reject the request); nothing else breaks, and swapping in `web-push` 3.6.7 is a one-file change.
 - **R2 Web Push is always on** (no env switch). — Why: the key pair is made by the server itself, nothing to
   configure. Cost if wrong: an admin can't switch it off centrally; each person can switch it off per device.
@@ -108,8 +109,9 @@ Branch `feat/push-calendar-devices` from Release v1.27.1 (44d3a352).
   exposes the feeds (same exposure as the AI keys) — Reset link fixes it.
 - **R7 Feed rate limit: 30 a minute per IP address** (calendar apps poll every 15 min – 24 h). Cost if wrong:
   a large office behind one address with many subscribers sees 429s; raise the number.
-- **R8 Feed includes meetings the person organises** even without an attendee row, and leaves out DRAFT and
-  CANCELLED meetings. Tasks are due-date all-day events in the company time zone. The feed has no attendees or
+- **R8 Feed includes meetings the person organises** even without an attendee row (unless they declined their
+  own), and leaves out DRAFT and CANCELLED meetings (COMPLETED ones stay as history). Tasks are all-day events
+  on their due day. The feed has no attendees or
   organizer lines (no RSVP buttons in calendar apps). Cost if wrong: an organiser misses their own meeting.
 - **R9 Turned-off / reset / inactive / client = 404**, the same answer as an unknown link (says nothing).
 - **R10 "Approximate place" is the IP address** — no geo-IP database ships with the server and no outside service
@@ -125,7 +127,19 @@ Branch `feat/push-calendar-devices` from Release v1.27.1 (44d3a352).
 - **R14 Phone push tokens and web-push subscriptions remember the sign-in they were made in** (new nullable
   `familyId` column) so a signed-out device stops getting notices. Tokens from before the release have none and
   stay until the phone signs out itself. Cost if wrong: an old phone may still get a notice until it signs out.
-- **R15 Audit:** every device sign-out (own or an administrator's) is audit-logged; listing is not.
+- **R15 Audit:** every device sign-out (own or an administrator's) is audit-logged; listing is not. Making,
+  resetting and turning off a calendar link are audit-logged too (never the secret).
+- **R16 Push endpoints are an allow-list** of the browsers' push services (FCM, Mozilla, Windows, Apple) over
+  https, so a made-up subscription can't make the server post to an internal address. `WEB_PUSH_TEST_HOSTS`
+  adds a local stand-in for tests and is ignored in production. Cost if wrong: a browser on another push
+  service is told "This browser's notice service isn't supported".
+- **R17 This device can't be signed out from the list** (409 — use Sign out), so nobody locks themselves out by
+  mistake; "Sign out all other devices" keeps it. An administrator's "Sign out of every device" ends them all.
+- **R18 The VAPID subject** is `mailto:SUPPORT_EMAIL` (or APP_URL when it has no address). No env switch.
+- **R19 Turning notices on is remembered per person on the device** (local "who turned it on"); a page load
+  re-saves an on subscription (silently) so the server follows a new sign-in on the same browser.
+- **R20 Pushes are best effort:** an unreachable push service never fails a notice; urgency is high for meeting
+  reminders, normal otherwise; the notice's tag becomes the push topic.
 
 ## Owner / Hostinger notes
 - Nothing to switch on. Web Push needs the site on https (it is).

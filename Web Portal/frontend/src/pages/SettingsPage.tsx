@@ -20,6 +20,8 @@ import { MyProjectsSettings } from '../components/settings/MyProjectsSettings';
 import { MicrosoftTeamsSettings } from '../components/settings/MicrosoftTeamsSettings';
 import { DensitySetting } from '../components/settings/DensitySetting';
 import { TwoStepSettings } from '../components/settings/TwoStepSettings';
+import { YourDevices } from '../components/settings/YourDevices';
+import { CalendarFeedSettings } from '../components/settings/CalendarFeedSettings';
 import { ColumnWidthSetting, SidebarSetting } from '../components/board/ColumnWidthButton';
 
 const THEME_OPTIONS: ThemeChoice[] = ['light', 'dark', 'system'];
@@ -191,6 +193,8 @@ export function SettingsPage() {
         <section id="time-zone" className="card scroll-mt-20 p-5 lg:col-span-2">
           <h2 className="eyebrow mb-4">Calendar &amp; dates</h2>
           <DatePreferences />
+          {/* 1.28: a private calendar link for Outlook, Google Calendar or a phone. */}
+          <CalendarFeedSettings />
         </section>
 
         {/* Security & session */}
@@ -228,6 +232,8 @@ export function SettingsPage() {
           </div>
           {/* 1.24: two-step sign-in and trusted browsers (administrators only). */}
           <TwoStepSettings />
+          {/* 1.28: where I'm signed in, and signing other devices out. */}
+          <YourDevices />
         </section>
       </div>
     </div>

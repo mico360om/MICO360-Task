@@ -14,6 +14,17 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- Notices on the installed website: Settings → Notifications has a switch, "Phone notices on this device", that brings the notices of the Phone column to this computer or phone — also when the site is closed. Tapping a notice opens its task or meeting. Quiet hours and Pause work as for the phone. The installed app offers it once with a small banner. Each device is turned on by itself.
+- Calendar feed: Settings → Calendar & dates → "Make my calendar link" gives a private link to add to Outlook, Google Calendar or a phone's calendar. It shows your tasks with a due date (all day) and the meetings you are in and haven't declined, from 30 days back to a year ahead; finished tasks drop off. "Reset link" replaces it (the old link stops at once) and "Turn off" removes it.
+- Your devices: Settings → Security & session lists where you are signed in — the browser or app, its address, when it signed in and when it was last used — with "Sign out" for each other device and "Sign out all other devices". Administrators see the same for anyone in User Management → the person → Devices.
+
+### Security
+- Signing a device out from Your devices takes effect at once: that device's next request is refused, its live connection closes, and its notices (phone and website) stop. Every such sign-out is written to the audit log.
+- Sign-ins now remember the browser and address they came from (for Your devices).
+- The calendar link's secret is kept only as a hash (and sealed to show it again), checked in constant time, limited to 30 requests a minute from one address, and never written to the server's logs. A reset or turned-off link answers "not found".
+- Website notices are sent only to the browsers' own push services, signed with the site's own key (made on the server; its private half is kept sealed and never leaves it).
+
 ## [1.27.1] - 2026-12-03
 
 ### Bug fixes

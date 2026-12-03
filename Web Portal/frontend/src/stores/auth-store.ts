@@ -1,3 +1,4 @@
+import { forgetOnSignOut } from '../lib/web-push';
 import { create } from 'zustand';
 import { clearUserStorage } from '../lib/user-storage';
 import { localStorageQueueStore, removeOwnerItems } from '../lib/offline-queue';
@@ -196,7 +197,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   logout: (arg) => {
     const reason: LogoutReason = arg === 'expired' || arg === 'remote' ? arg : 'user';
-    const { refreshToken, user, isAuthenticated } = get();
+    const { refreshToken, user, isAuthenticated, accessToken } = get();
+    // 1.28: signing out on this device turns its notices off (the server forgets this browser too).
+    if (reason === 'user') forgetOnSignOut(API_BASE, accessToken);
     // Best-effort server-side revocation of the refresh token (fire-and-forget) — only for an explicit
     // sign-out; an expired token is already dead and a remote logout was revoked by the other tab.
     if (reason === 'user' && refreshToken) {
