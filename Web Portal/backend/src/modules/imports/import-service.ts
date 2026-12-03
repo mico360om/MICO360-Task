@@ -800,17 +800,22 @@ export function createImportService(deps: ImportServiceDeps) {
     const kept: UndoResult['kept'] = [];
     const removed: string[] = [];
     if (b.kind === 'tasks') {
-      const live = (await prisma.task.findMany({ where: { id: { in: items.map((i) => i.entityId) }, deletedAt: null }, select: { id: true } })).map((t) => t.id);
+      // Only tasks still in the project the import added them to: one moved to another project since is
+      // that project's now (the right to undo was checked on this one), so it stays, and is reported as kept.
+      const found = await prisma.task.findMany({ where: { id: { in: items.map((i) => i.entityId) } }, select: { id: true, projectId: true, deletedAt: true } });
+      const movedIds = new Set(found.filter((t) => b.projectId && t.projectId !== b.projectId).map((t) => t.id));
+      const live = found.filter((t) => !t.deletedAt && !movedIds.has(t.id)).map((t) => t.id);
+      for (const i of items) if (movedIds.has(i.entityId)) kept.push({ label: i.label, reason: 'Moved to another project.' });
       const binBatch = randomUUID();
       if (live.length) {
         await prisma.task.updateMany({
-          where: { id: { in: live }, deletedAt: null },
+          where: { id: { in: live }, deletedAt: null, ...(b.projectId ? { projectId: b.projectId } : {}) },
           data: { deletedAt: at, deletedById: actor.id, binExpiresAt: binExpiryOf(at, deps.timeZone), deleteBatchId: binBatch },
         });
         await deps.binDeleted?.({ actorId: actor.id, taskIds: live, batchId: binBatch, ip: actor.ip ?? null }).catch(fail('recycle bin lines'));
         if (b.projectId) deps.onTasksChanged?.(b.projectId, 'task:deleted', live);
       }
-      removed.push(...items.map((i) => i.entityId));
+      removed.push(...items.map((i) => i.entityId).filter((id) => !movedIds.has(id)));
     } else {
       for (const item of items) {
         let why: string | null = null;

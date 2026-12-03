@@ -236,6 +236,21 @@ describe('tasks import', () => {
     await expect(svc.undo(manager, later.batch.id)).rejects.toThrow('24 hours');
     expect(audits.some((a) => a.action === 'import.undo')).toBe(true);
   });
+
+  it('Undo leaves a task that was moved to another project since, and says so; the board refresh names only the binned ones', async () => {
+    const res = await svc.run(manager, tasksInput([['Stays', '', '', '', '', '', ''], ['Moves', '', '', '', '', '', '']]));
+    const other = await w.project(manager.id, [manager.id]);
+    const moved = await prisma.task.findFirstOrThrow({ where: { projectId: proj.p.id, title: 'Moves' } });
+    const stays = await prisma.task.findFirstOrThrow({ where: { projectId: proj.p.id, title: 'Stays' } });
+    await prisma.task.update({ where: { id: moved.id }, data: { projectId: other.p.id, columnId: other.todo.id } });
+    changed.length = 0;
+    const out = await svc.undo(manager, res.batch.id);
+    expect(out).toMatchObject({ removed: 1, kept: [{ label: 'Moves', reason: 'Moved to another project.' }] });
+    expect((await prisma.task.findUniqueOrThrow({ where: { id: moved.id } })).deletedAt).toBeNull();
+    expect((await prisma.task.findUniqueOrThrow({ where: { id: stays.id } })).deletedAt).not.toBeNull();
+    expect(binned.at(-1)!.taskIds).toEqual([stays.id]);
+    expect(changed).toEqual([{ projectId: proj.p.id, event: 'task:deleted', ids: [stays.id] }]);
+  });
 });
 
 describe('users import (administrators)', () => {
