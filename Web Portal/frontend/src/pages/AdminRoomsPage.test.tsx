@@ -198,8 +198,7 @@ describe('Admin › Rooms (1.28)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Add room' });
     const sw = within(dialog).getByRole('switch', { name: 'People can book this room' });
     expect(sw.parentElement).toContainElement(within(dialog).getByText('Bookable'));
-    expect(sw.parentElement!.className).toMatch(/gap-/);
-    expect(sw.parentElement!.className).toMatch(/flex/);
+    expect(sw.parentElement!.className.split(' ')).toEqual(expect.arrayContaining(['flex', 'gap-1.5']));
   });
 
   it('archives a room (it leaves the list)', async () => {
