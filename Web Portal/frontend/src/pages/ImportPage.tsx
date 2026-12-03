@@ -237,11 +237,12 @@ function RowsTable({ rows, filter }: { rows: RowResult[]; filter: Filter }) {
   if (shown.length === 0) return <p className="px-3 py-4 text-sm text-ink-2">No rows here.</p>;
   return (
     <div className="max-h-[28rem] overflow-auto rounded-lg border border-line">
-      <table className="w-full text-sm">
+      {/* QA 1.28: readable columns on a phone — the table scrolls sideways inside this box, not the page. */}
+      <table className="w-full min-w-[30rem] text-sm">
         <thead className="sticky top-0 bg-surface-2 text-left text-xs font-semibold uppercase tracking-wide text-ink-2">
           <tr>
             <th scope="col" className="w-16 px-3 py-2">Row</th>
-            <th scope="col" className="px-3 py-2">Item</th>
+            <th scope="col" className="min-w-[12rem] px-3 py-2">Item</th>
             <th scope="col" className="px-3 py-2">Result</th>
           </tr>
         </thead>

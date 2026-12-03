@@ -131,6 +131,14 @@ describe('ImportPage', () => {
     expect(sent.rows).toEqual([{ rowNumber: 4, cells: ['', '31/02/2026', ''], problems: ['No title.', '“31/02/2026” isn’t a real date.'] }]);
   });
 
+  it('QA: on a phone the preview table keeps readable columns and scrolls sideways inside its own box', async () => {
+    await toPreview();
+    const table = screen.getByRole('columnheader', { name: 'Item' }).closest('table')!;
+    expect(table.className).toMatch(/min-w-\[/);
+    expect(table.parentElement!.className).toMatch(/overflow-auto|overflow-x-auto/);
+    expect(screen.getByRole('columnheader', { name: 'Item' }).className).toMatch(/min-w-\[/);
+  });
+
   it('imports the ready rows, says what happened, and Undo works from Recent imports', async () => {
     await toPreview();
     await userEvent.click(screen.getByRole('button', { name: 'Import 1 task' }));
