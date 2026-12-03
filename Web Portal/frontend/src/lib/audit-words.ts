@@ -97,6 +97,18 @@ const KNOWN: Record<string, string> = {
   'training.lesson.quiz': 'Changed lesson quiz',
   'training.lesson.steps': 'Changed lesson steps',
   'training.removedstarterpdfs': 'Removed starter PDFs',
+  // QA 1.28: the 1.28 codes.
+  'import.undo': 'Undid an import',
+  'import.tasks': 'Imported tasks',
+  'import.users': 'Imported people',
+  'import.guests': 'Imported guest contacts',
+  'import.projects': 'Imported projects',
+  'auth.device.signed_out': 'Signed out a device',
+  'auth.device.signed_out_others': 'Signed out other devices',
+  'auth.device.signed_out_all': 'Signed out every device',
+  'calendar_feed.made': 'Made a calendar link',
+  'calendar_feed.reset': 'Made a new calendar link',
+  'calendar_feed.turned_off': 'Turned the calendar link off',
 };
 
 /** Verbs (as the codes write them) and how they read in the past. */

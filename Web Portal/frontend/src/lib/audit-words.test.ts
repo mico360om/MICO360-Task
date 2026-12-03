@@ -26,4 +26,18 @@ describe('auditActionWords (go-live: the Audit log in plain words)', () => {
     expect(auditActionWords('SYSTEM')).toBe('System');
     expect(auditActionWords('')).toBe('Unknown action');
   });
+
+  it('QA 1.28: every new 1.28 code reads in plain words', () => {
+    expect(auditActionWords('import.undo')).toBe('Undid an import');
+    expect(auditActionWords('import.tasks')).toBe('Imported tasks');
+    expect(auditActionWords('import.users')).toBe('Imported people');
+    expect(auditActionWords('import.guests')).toBe('Imported guest contacts');
+    expect(auditActionWords('import.projects')).toBe('Imported projects');
+    expect(auditActionWords('auth.device.signed_out')).toBe('Signed out a device');
+    expect(auditActionWords('auth.device.signed_out_others')).toBe('Signed out other devices');
+    expect(auditActionWords('auth.device.signed_out_all')).toBe('Signed out every device');
+    expect(auditActionWords('calendar_feed.made')).toBe('Made a calendar link');
+    expect(auditActionWords('calendar_feed.reset')).toBe('Made a new calendar link');
+    expect(auditActionWords('calendar_feed.turned_off')).toBe('Turned the calendar link off');
+  });
 });

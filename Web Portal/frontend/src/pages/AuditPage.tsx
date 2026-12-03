@@ -13,6 +13,7 @@ import { zonedDayKey } from '../lib/due-date';
 import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { TaskKey } from '../components/TaskKey';
 import { auditActionWords } from '../lib/audit-words';
+import { TOUCH_TALL } from '../lib/touch';
 
 /** How the Entity column names what an entry is about (go-live). */
 const ENTITY_KIND = { user: 'Person', project: 'Project', meeting: 'Meeting' } as const;
@@ -179,11 +180,11 @@ export function AuditPage() {
         <div className="min-w-0 sm:w-48"><SearchableSelect ariaLabel="Filter by user" value={boxes.userId} onChange={(v) => set({ userId: v })} options={userOptions} /></div>
         <label className="flex min-w-0 flex-col gap-0.5 text-[11px] text-ink-2">
           From
-          <input type="date" aria-label="From date" value={boxes.from} max={to || undefined} aria-invalid={backwards || undefined} onChange={(e) => set({ from: e.target.value })} className="w-full rounded-lg border border-line bg-surface px-2 py-1.5 text-xs text-ink outline-none focus:border-brand sm:w-auto" />
+          <input type="date" aria-label="From date" value={boxes.from} max={to || undefined} aria-invalid={backwards || undefined} onChange={(e) => set({ from: e.target.value })} className={`w-full rounded-lg border border-line bg-surface px-2 py-1.5 text-xs text-ink outline-none focus:border-brand sm:w-auto ${TOUCH_TALL}`} />
         </label>
         <label className="flex min-w-0 flex-col gap-0.5 text-[11px] text-ink-2">
           To
-          <input type="date" aria-label="To date" value={boxes.to} min={from || undefined} aria-invalid={backwards || undefined} onChange={(e) => set({ to: e.target.value })} className="w-full rounded-lg border border-line bg-surface px-2 py-1.5 text-xs text-ink outline-none focus:border-brand sm:w-auto" />
+          <input type="date" aria-label="To date" value={boxes.to} min={from || undefined} aria-invalid={backwards || undefined} onChange={(e) => set({ to: e.target.value })} className={`w-full rounded-lg border border-line bg-surface px-2 py-1.5 text-xs text-ink outline-none focus:border-brand sm:w-auto ${TOUCH_TALL}`} />
         </label>
         {filtersActive ? (
           <button type="button" onClick={() => setFilters(NO_FILTERS)} className="col-span-2 self-center justify-self-start rounded-lg px-2 py-1 text-xs font-medium text-ink-2 transition-colors hover:bg-ground hover:text-ink">Clear</button>
