@@ -21,6 +21,11 @@ export interface ActionItemRecord {
   updatedAt: Date;
   /** Import from previous MOM: the item this one was copied from (null: an original). Absent in older stand-ins. */
   copiedFromId?: string | null;
+  /**
+   * QA 1.28: the earlier meeting the copy came from ("Copied from: …" with a link) — meeting lists only; null
+   * for an original or when that meeting (or the item) is gone.
+   */
+  copiedFrom?: { meetingId: string; title: string; startAt: Date } | null;
 }
 
 export interface CreateActionItemData {

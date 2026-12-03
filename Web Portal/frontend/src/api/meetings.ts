@@ -205,6 +205,8 @@ export interface ActionItem {
   taskKey?: string | null;
   /** Import from previous MOM: the item this one was copied from (null: an original). */
   copiedFromId?: string | null;
+  /** QA 1.28: the earlier meeting it was copied from (meeting lists only; null when an original or gone). */
+  copiedFrom?: { meetingId: string; title: string; startAt: string } | null;
 }
 
 /** Import from previous MOM: a meeting that can be imported from (related ones come first). */

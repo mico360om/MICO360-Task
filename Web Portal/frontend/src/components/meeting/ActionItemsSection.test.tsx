@@ -63,6 +63,16 @@ describe('Meeting page: action items, one line each', () => {
     expect(row.querySelector('select, input')).toBeNull();
   });
 
+  it('QA: an item copied by Import from Previous MOM says where from, with a link to that meeting', async () => {
+    items = [{ ...base, copiedFromId: 'ai0', copiedFrom: { meetingId: 'm0', title: 'Weekly site review 1', startAt: '2026-11-24T06:00:00.000Z' } }, { ...base, id: 'ai2', description: 'An original' }];
+    renderIt();
+    const row = await rowOf('Book the conference room');
+    const link = within(row).getByRole('link', { name: 'Weekly site review 1, 24 Nov 2026' });
+    expect(link).toHaveAttribute('href', '/meetings/m0');
+    expect(link.closest('p')).toHaveTextContent('Copied from: Weekly site review 1, 24 Nov 2026');
+    expect(within(await rowOf('An original')).queryByText(/Copied from/)).toBeNull();
+  });
+
   it('a chip is clicked to change it, saved as today', async () => {
     renderIt();
     const row = await rowOf('Book the conference room');

@@ -172,4 +172,18 @@ describe('Import from previous MOM (integration)', () => {
     const copy = await prisma.actionItem.findFirstOrThrow({ where: { meetingId: ids.tgt, description: 'Order rebar' } });
     expect(copy.copiedFromId).toBeNull();
   });
+
+  it('QA: the meeting’s action items say which earlier meeting each copy came from (title, date, id)', async () => {
+    await importAll();
+    const repo = createPrismaActionItemRepository(prisma);
+    const items = await repo.listByMeeting(ids.tgt!);
+    const rebar = items.find((i) => i.description === 'Order rebar')!;
+    expect(rebar.copiedFrom).toEqual({ meetingId: ids.src, title: `${TAG} Weekly site review 1`, startAt: new Date('2026-11-24T06:00:00Z') });
+    const originals = await repo.listByMeeting(ids.src!);
+    expect(originals.every((i) => i.copiedFrom === null)).toBe(true);
+    // The earlier meeting deleted: no link to it.
+    await prisma.meeting.update({ where: { id: ids.src }, data: { deletedAt: new Date() } });
+    expect((await repo.listByMeeting(ids.tgt!)).find((i) => i.description === 'Order rebar')!.copiedFrom).toBeNull();
+  });
 });
+

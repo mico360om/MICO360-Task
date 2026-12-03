@@ -13,7 +13,7 @@ import { ConfirmRemoveButton, Icon, LoadError, Section, SectionError, ShrunkSect
 import { meetingFailure } from './meeting-actions';
 import { actionStatusClass, isActionItemOverdue } from '../../lib/meetingFormat';
 import { dueDayKey, todayKey } from '../../lib/due-date';
-import { dayText } from '../../lib/day-words';
+import { dayKeyIn, dayText } from '../../lib/day-words';
 import { useDateSettings } from '../../lib/useDatePrefs';
 import { TOUCH_TALL } from '../../lib/touch';
 import type { WeekStart } from '../../lib/calendar';
@@ -331,6 +331,15 @@ function ActionItemRow({
           </Link>
         ) : null}
       </div>
+      {item.copiedFrom ? (
+        // QA 1.28: an item copied by Import from Previous MOM says which earlier meeting it came from.
+        <p className="basis-full text-xs text-ink-2">
+          Copied from:{' '}
+          <Link to={`/meetings/${encodeURIComponent(item.copiedFrom.meetingId)}`} dir="auto" className="font-medium text-brand underline-offset-2 hover:underline [overflow-wrap:anywhere]">
+            {`${item.copiedFrom.title}, ${dayText(dayKeyIn(new Date(item.copiedFrom.startAt), timeZone))}`}
+          </Link>
+        </p>
+      ) : null}
       </div>
       {canRemove ? <ConfirmRemoveButton label={`Remove ${d}`} onConfirm={onRemove} disabled={removing} /> : null}
     </li>

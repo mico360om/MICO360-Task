@@ -61,8 +61,16 @@ export function createPrismaActionItemRepository(prisma: PrismaClient): ActionIt
     },
 
     async listByMeeting(meetingId) {
-      const rows = await prisma.actionItem.findMany({ where: { meetingId }, orderBy: [{ status: 'asc' }, { dueDate: 'asc' }, { createdAt: 'asc' }] });
-      return rows.map(toRecord);
+      const rows = await prisma.actionItem.findMany({
+        where: { meetingId },
+        orderBy: [{ status: 'asc' }, { dueDate: 'asc' }, { createdAt: 'asc' }],
+        // QA 1.28: "Copied from: <earlier meeting>" under an imported item.
+        include: { copiedFrom: { select: { meeting: { select: { id: true, title: true, startAt: true, deletedAt: true } } } } },
+      });
+      return rows.map(({ copiedFrom, ...r }) => {
+        const m = copiedFrom?.meeting;
+        return { ...toRecord(r), copiedFrom: m && !m.deletedAt ? { meetingId: m.id, title: m.title, startAt: m.startAt } : null };
+      });
     },
 
     async listByTask(taskId) {
