@@ -113,6 +113,17 @@ describe('the meeting form’s Room (1.28)', () => {
     expect(invalidated.mock.calls.map((c) => JSON.stringify(c[0]?.queryKey))).toContain(JSON.stringify(['rooms']));
   });
 
+  it('opening a date from the “no room” list closes the form (it would cover the other meeting)', async () => {
+    saveReply = { status: 200, body: { data: { ...baseMeeting, roomClashes: [{ meetingId: 'm7', startAt: '2027-01-19T06:00:00.000Z', roomLabel: 'Room 1 · HQ' }] } } };
+    const { onClose } = renderModal(baseMeeting);
+    await screen.findByLabelText('Room');
+    await userEvent.type(screen.getByLabelText(/Title/), ' (moved)');
+    await userEvent.click(screen.getByRole('button', { name: /Save changes/ }));
+    const panel = await screen.findByRole('region', { name: 'These dates have no room' });
+    await userEvent.click(within(panel).getByRole('link', { name: /Tue 19 Jan/ }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
   it('someone invited (not an organizer) sees the room but can’t change it', async () => {
     renderModal({ ...baseMeeting, canManage: false } as Meeting);
     expect(await screen.findByText('Only the meeting’s organizers can change the room.')).toBeInTheDocument();

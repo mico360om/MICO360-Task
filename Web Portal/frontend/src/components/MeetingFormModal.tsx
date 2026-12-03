@@ -675,6 +675,7 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
             <RoomClashes
               clashes={roomClashes.list}
               timeZone={timeZone}
+              onOpen={onClose}
               onDone={() => {
                 // Then the Teams notice, if the link couldn't be made either.
                 if (roomClashes.notice) {
