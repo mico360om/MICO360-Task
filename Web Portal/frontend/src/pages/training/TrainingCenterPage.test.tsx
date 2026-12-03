@@ -113,12 +113,12 @@ describe('Learning Hub → Manage and Reports: who sees what', () => {
     expect(screen.queryByRole('tablist', { name: 'Manage' })).toBeNull();
   });
 
-  it('a project manager (team reports only): Reports alone, read-only, for “Your team” — no Manage, no course tools', async () => {
+  it('a project manager (team reports only): Reports alone, read-only, for “People in projects you manage” — no Manage, no course tools', async () => {
     api.access.mockResolvedValue(access({ manager: false, admin: false, teamReports: true }));
     api.report.mockResolvedValue(report({ scope: 'TEAM' }));
     renderManage(<TrainingCenterPage />, { path: '/training/manage?tab=courses' });
     expect(await screen.findByRole('heading', { level: 1, name: 'Learning Hub' })).toBeInTheDocument();
-    expect(await screen.findByText('Your team')).toBeInTheDocument();
+    expect(await screen.findByText('People in projects you manage')).toBeInTheDocument();
     await waitFor(() => expect(within(hub()).getAllByRole('link').map((l) => l.textContent)).toEqual(['My learning', 'All courses', 'Reports']));
     expect(hubCurrent()).toBe('Reports');
     expect(screen.queryByRole('tablist')).toBeNull();

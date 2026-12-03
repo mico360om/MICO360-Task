@@ -16,6 +16,7 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ### Security
 - A project's member list now gives email addresses only to that project's managers and to administrators. Other members still see everyone's names and photos.
+- Learning Hub reports for a project manager show only the people in the projects they manage (this was already so); the badge now says "People in projects you manage" instead of "Your team".
 
 ## [1.27.1] - 2026-12-03
 

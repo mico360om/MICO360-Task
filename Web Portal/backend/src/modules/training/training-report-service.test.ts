@@ -67,6 +67,10 @@ describe('R5 whose training a report covers', () => {
     expect(personInReportScope('TEAM', runner, P('m', { teamProjectIds: ['P2', 'P1'] }))).toBe(true);
     expect(personInReportScope('TEAM', runner, P('o', { teamProjectIds: ['P2'] }))).toBe(false);
     expect(personInReportScope('TEAM', runner, P('c', { client: true, teamProjectIds: ['P1'] }))).toBe(false);
+    // Go-live (owner 3 Dec): only projects they MANAGE — a project they are a plain member of doesn't count.
+    const memberToo = P('run2', { runsProject: true, runProjectIds: ['P1'], teamProjectIds: ['P1', 'P2'] });
+    expect(personInReportScope('TEAM', memberToo, P('m2', { teamProjectIds: ['P2'] }))).toBe(false);
+    expect(personInReportScope('TEAM', memberToo, P('m1', { teamProjectIds: ['P1'] }))).toBe(true);
   });
 });
 

@@ -17,7 +17,7 @@ import { FilterField, Glyph, Notice, SectionCard, count, dayWords, instantWords,
 import { manageKeys, tc, useManageCourses } from './manage-queries';
 
 const BY_LABELS: Record<ReportBy, string> = { course: 'Course', person: 'Person', department: 'Department', role: 'Role', company: 'Company', project: 'Project' };
-const SCOPE_LABELS: Record<TrainingReport['scope'], string> = { ALL: 'All people', COMPANIES: 'Your companies', TEAM: 'Your team' };
+const SCOPE_LABELS: Record<TrainingReport['scope'], string> = { ALL: 'All people', COMPANIES: 'Your companies', TEAM: 'People in projects you manage' };
 const DATES_LABELS: Record<ReportDates, string> = { got: 'Got the course', finished: 'Finished the course' };
 const DATES_NOTE: Record<ReportDates, string> = { got: 'got the course', finished: 'finished the course' };
 const PHONE_QUERY = '(max-width: 47.9375em)';

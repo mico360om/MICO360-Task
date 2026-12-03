@@ -258,10 +258,10 @@ describe('Training Center → Reports', () => {
     expect(within(card).getByText('Completion rate').nextElementSibling).toHaveTextContent('40%');
   });
 
-  it('a project manager (read-only): “Your team”, courses from their own report, never the manage calls', async () => {
+  it('a project manager (read-only): “People in projects you manage”, courses from their own report, never the manage calls', async () => {
     api.report.mockResolvedValue(report({ scope: 'TEAM', rows: [reportRow({ key: 'c1', label: 'Tasks basics' }), reportRow({ key: 'c9', label: 'Team course' })] }));
     renderManage(<ReportsTab readOnly />);
-    expect(await screen.findByText('Your team')).toBeInTheDocument();
+    expect(await screen.findByText('People in projects you manage')).toBeInTheDocument();
     await waitFor(() => expect(within(screen.getByRole('combobox', { name: 'Course' })).getAllByRole('option').map((o) => o.textContent)).toEqual(['All courses', 'Tasks basics', 'Team course']));
     expect(api.courses).not.toHaveBeenCalled();
   });
