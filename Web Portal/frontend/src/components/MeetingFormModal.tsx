@@ -54,6 +54,8 @@ export interface MeetingFormModalProps {
   defaultStart?: string;
   onClose: () => void;
   onSaved?: (id: string) => void;
+  /** 1.28 "Make it a meeting": a room booked on its own — its title, room and time fill the form; the meeting takes the booking over. */
+  fromBooking?: { id: string; roomId: string; title: string; startAt: string; endAt: string };
 }
 
 const CREATE_STATUS: MeetingStatus[] = ['DRAFT', 'SCHEDULED', 'IN_PROGRESS'];
@@ -77,7 +79,8 @@ const RepeatIcon = () => (
  * meetings or on a date); editing a meeting of a series asks whether the change is for this
  * meeting only or for all its upcoming meetings.
  */
-export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTeamsLink = false, defaultStart, onClose, onSaved }: MeetingFormModalProps) {
+export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTeamsLink = false, defaultStart: askedStart, onClose, onSaved, fromBooking }: MeetingFormModalProps) {
+  const defaultStart = askedStart ?? fromBooking?.startAt;
   const qc = useQueryClient();
   const dialogRef = useDialog(onClose);
   const timeZone = useCompanyTimeZone();
@@ -93,12 +96,14 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
   // if someone else changes the meeting (and the page refreshes it) while the form is open.
   const [opened] = useState(meeting);
   const fill = !meeting ? prefill : undefined;
-  const [title, setTitle] = useState(meeting?.title ?? fill?.title ?? '');
+  const [title, setTitle] = useState(meeting?.title ?? fill?.title ?? fromBooking?.title ?? '');
   const [start, setStart] = useState(() => (meeting ? toLocalInputValue(meeting.startAt, timeZone) : defaultStart ? toLocalInputValue(defaultStart, timeZone) : nextHourInputValue(timeZone)));
   // "New meeting in this series": the latest meeting's length (the person picks the day).
   const [end, setEnd] = useState(() =>
     meeting
       ? toLocalInputValue(meeting.endAt, timeZone)
+      : fromBooking
+        ? toLocalInputValue(fromBooking.endAt, timeZone)
       : defaultStart
         ? endAfter(toLocalInputValue(defaultStart, timeZone), fill?.durationMinutes ?? 60, timeZone)
         : fill?.durationMinutes
@@ -107,7 +112,7 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
   );
   const [location, setLocation] = useState(meeting?.location ?? fill?.location ?? '');
   // 1.28 Meeting rooms: the room (organizers pick it; picking fills the place and an end time).
-  const [roomId, setRoomId] = useState<string | null>(meeting?.roomId ?? null);
+  const [roomId, setRoomId] = useState<string | null>(meeting?.roomId ?? fromBooking?.roomId ?? null);
   // Saved, but some dates' room was taken: those dates take the form's place (each opens to pick another room).
   const [roomClashes, setRoomClashes] = useState<{ id: string; list: RoomClashInfo[]; notice?: TeamsNotice } | null>(null);
   const [onlineLink, setOnlineLink] = useState(meeting?.onlineLink ?? fill?.onlineLink ?? '');
@@ -273,6 +278,7 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
       const payload: NewMeetingInput = {
         title: title.trim(),
         ...(roomId || meeting?.roomId ? { roomId } : {}),
+        ...(!editing && fromBooking && roomId === fromBooking.roomId ? { fromBookingId: fromBooking.id } : {}),
         startAt,
         endAt: fromLocalInputValue(end, timeZone),
         timeZone,
@@ -544,6 +550,7 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
                     startAt={startIso}
                     endAt={endIso}
                     meetingId={meeting?.id ?? null}
+                    bookingId={fromBooking?.id ?? null}
                     attendeeCount={editing ? 0 : people.length + 1}
                     disabled={limited}
                     currentLabel={meeting?.room?.label ?? meeting?.location ?? null}

@@ -113,7 +113,7 @@ describe('folded: every item still reachable', () => {
     const menu = screen.getByRole('menu', { name: 'Admin' });
     const items = within(menu).getAllByRole('menuitem');
     // Owner, 13 Nov: Third Party (Clients, Guest contacts) opens its own list; Companies, Error Log and Audit Logs moved.
-    expect(items.map((i) => i.textContent)).toEqual(['User Management', 'Third Party', 'Rooms', 'AI Management', 'System Settings']);
+    expect(items.map((i) => i.textContent)).toEqual(['User Management', 'Third Party', 'Manage rooms', 'AI Management', 'System Settings']);
     expect(group).toHaveAttribute('aria-expanded', 'true');
     expect(document.activeElement).toBe(items[0]);
     await user.keyboard('{ArrowDown}');

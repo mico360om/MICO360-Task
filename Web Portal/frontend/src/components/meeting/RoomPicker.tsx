@@ -15,6 +15,7 @@ export function RoomPicker({
   startAt,
   endAt,
   meetingId,
+  bookingId = null,
   attendeeCount,
   disabled = false,
   currentLabel = null,
@@ -25,6 +26,8 @@ export function RoomPicker({
   startAt: string | null;
   endAt: string | null;
   meetingId: string | null;
+  /** "Make it a meeting": the room-only booking the meeting takes over (not in its own way). */
+  bookingId?: string | null;
   attendeeCount: number;
   disabled?: boolean;
   currentLabel?: string | null;
@@ -33,8 +36,8 @@ export function RoomPicker({
   const id = useId();
   const end = endAt ?? (startAt ? new Date(Date.parse(startAt) + 3600_000).toISOString() : null);
   const rooms = useQuery({
-    queryKey: [...ROOMS_KEY, 'availability', startAt, end, meetingId],
-    queryFn: () => roomsApi(apiClient).availability({ startAt: startAt!, endAt: end!, meetingId }),
+    queryKey: [...ROOMS_KEY, 'availability', startAt, end, meetingId, bookingId],
+    queryFn: () => roomsApi(apiClient).availability({ startAt: startAt!, endAt: end!, meetingId, bookingId }),
     enabled: !disabled && !!startAt && !!end && Date.parse(end) > Date.parse(startAt),
     placeholderData: keepPreviousData,
     staleTime: 30_000,

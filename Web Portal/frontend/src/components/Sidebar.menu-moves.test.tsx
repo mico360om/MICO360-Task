@@ -54,7 +54,7 @@ describe('the Admin group (expanded menu)', () => {
     screenIs('desktop');
     renderMenu();
     const names = linkNames();
-    expect(names.slice(names.indexOf('User Management'), names.indexOf('System Settings') + 1)).toEqual(['User Management', 'Rooms', 'AI Management', 'System Settings']);
+    expect(names.slice(names.indexOf('User Management'), names.indexOf('System Settings') + 1)).toEqual(['User Management', 'Manage rooms', 'AI Management', 'System Settings']);
     const third = within(nav()).getByRole('button', { name: 'Third Party' });
     // Right after User Management, before AI Management.
     const order = Array.from(nav().querySelectorAll('a, button')).map((e) => e.textContent?.trim());
@@ -121,7 +121,7 @@ describe('the Admin group on the icon rail (folded menu, tablet)', () => {
     const user = userEvent.setup();
     await user.click(within(nav()).getByRole('button', { name: 'Admin' }));
     const menu = screen.getByRole('menu', { name: 'Admin' });
-    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['User Management', 'Third Party', 'Rooms', 'AI Management', 'System Settings']);
+    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['User Management', 'Third Party', 'Manage rooms', 'AI Management', 'System Settings']);
     expect(within(menu).getByRole('menuitem', { name: 'Third Party' })).toHaveAttribute('aria-haspopup', 'menu');
   });
 

@@ -39,7 +39,8 @@ describe('pageMetaFor', () => {
       // 1.24 The admins' list of guests.
       '/admin/guests': 'Guest contacts',
       // 1.28 Meeting rooms.
-      '/admin/rooms': 'Rooms',
+      '/admin/rooms': 'Manage rooms',
+      '/rooms': 'Rooms',
       '/admin/clients': 'Clients',
       '/client/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde': 'Shared project',
       '/privacy/client': 'Privacy notice for clients',

@@ -217,6 +217,22 @@ const TRAINING_ICON = (
 export const LEARNING_HUB_ICON = TRAINING_ICON;
 
 /** 1.25.0: a bookmark ribbon — the Bookmarks page. Kept out of `I`, the icon set the Android app copies. */
+/** 1.28 Manage rooms (Admin): a building. */
+const ROOMS_ADMIN_ICON = (
+  <>
+    <path d="M3 21h18M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16" />
+    <path d="M9 7h2M13 7h2M9 11h2M13 11h2M10 21v-4h4v4" />
+  </>
+);
+
+/** 1.28 Meeting rooms: a door. */
+const ROOMS_ICON = (
+  <>
+    <path d="M4 21h16M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17" />
+    <circle cx="14.5" cy="12" r="1" />
+  </>
+);
+
 const BOOKMARK_ICON = <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z" />;
 
 // Grouped so the rail reads as a few short sections rather than one long list.
@@ -231,6 +247,8 @@ const WORKSPACE: NavItem[] = [
   { label: 'Timeline', to: '/timeline', icon: I.timeline },
   { label: 'Workload', to: '/workload', icon: I.workload },
   { label: 'Meetings', to: '/meetings', icon: I.meetings },
+  // 1.28: find and book a meeting room.
+  { label: 'Rooms', to: '/rooms', icon: ROOMS_ICON },
   { label: 'My Action Items', to: '/my-action-items', icon: I.actionItems },
   { label: 'Templates', to: '/templates', icon: I.templates },
   { label: 'My performance', to: '/performance', icon: PERFORMANCE_ICON, end: true },
@@ -250,14 +268,6 @@ const COMMUNICATION: NavItem[] = [
  * 1.24: an address card with a person on it — Guest contacts, each company's list of people outside it
  * named on tasks. Kept out of `I`, the icon set the Android app copies (its menu has no such page).
  */
-/** 1.28 Meeting rooms: a door. */
-const ROOMS_ICON = (
-  <>
-    <path d="M4 21h16M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17" />
-    <circle cx="14.5" cy="12" r="1" />
-  </>
-);
-
 const GUEST_CONTACTS_ICON = (
   <>
     <rect x="5" y="3" width="15" height="18" rx="2.5" />
@@ -295,7 +305,7 @@ const ADMIN: NavItem[] = [
     ],
   },
   // 1.28: the buildings and meeting rooms.
-  { label: 'Rooms', to: '/admin/rooms', icon: ROOMS_ICON },
+  { label: 'Manage rooms', to: '/admin/rooms', icon: ROOMS_ADMIN_ICON },
   { label: 'AI Management', to: '/admin/ai', icon: I.aiManagement },
   { label: 'System Settings', to: '/admin/settings', icon: I.sliders },
 ];

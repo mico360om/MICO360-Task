@@ -518,12 +518,24 @@ export function createRooms(deps: RoomDeps) {
   }
 
   /** Before a single meeting is saved at a new time: refuse (RoomTakenError) when its room is taken then. */
-  async function checkMeetingSlot(meeting: { id: string; roomId: string | null | undefined }, startAt: Date, endAt: Date | null): Promise<void> {
+  async function checkMeetingSlot(meeting: { id: string; roomId: string | null | undefined }, startAt: Date, endAt: Date | null, ignoreBookingId?: string | null): Promise<void> {
     if (!meeting.roomId) return;
     const room = await loadRoom(meeting.roomId);
     const slot = { startAt, endAt: bookingEnd(startAt, endAt, room.defaultLength) };
-    const near = await holdingNear(prisma, [room.id], slot, { meetingId: meeting.id });
+    const near = await holdingNear(prisma, [room.id], slot, { meetingId: meeting.id, bookingId: ignoreBookingId });
     if (near.some((b) => overlaps(b, slot, room.bufferMinutes))) throw new RoomTakenError(roomLabel(room, room.building), false);
+  }
+
+  /**
+   * "Make it a meeting": the room booked on its own becomes the new meeting's booking (so the room is held all
+   * along; reconcile then lines it up with the meeting). Only the person who booked it (or an administrator).
+   */
+  async function adoptBooking(v: RoomViewer, bookingId: string, meetingId: string): Promise<void> {
+    const b = await prisma.roomBooking.findUnique({ where: { id: bookingId } });
+    if (!b || !HOLDING.has(b.status)) throw new NotFoundError('That booking no longer exists.');
+    if (!isAdmin(v) && b.organizerId !== v.id && b.createdById !== v.id) throw new ForbiddenError('Only the person who booked the room can make it a meeting.');
+    if (b.meetingId) throw new ValidationError('This booking is already a meeting’s.');
+    await prisma.roomBooking.update({ where: { id: bookingId }, data: { meetingId, title: null } });
   }
 
   /**
@@ -550,6 +562,7 @@ export function createRooms(deps: RoomDeps) {
     reconcileUpcomingWithRooms,
     checkMeetingSlot,
     applyRoomToMeeting,
+    adoptBooking,
     listBuildings,
     saveBuilding,
     deleteBuilding,

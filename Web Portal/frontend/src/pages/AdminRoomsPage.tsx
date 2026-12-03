@@ -50,7 +50,7 @@ export function AdminRoomsPage() {
   return (
     <div className="mx-auto w-full max-w-5xl">
       <PageHeader
-        title="Rooms"
+        title="Manage rooms"
         subtitle="Meeting rooms people can pick in a meeting or book on their own."
         actions={
           <>

@@ -102,6 +102,8 @@ const createSchema = z.object({
     .optional(),
   // 1.23: "New meeting in this series" — the named series it joins (checked: same project, theirs to add).
   seriesId: z.string().min(1).max(64).optional(),
+  // 1.28 "Make it a meeting": the room booked on its own that this meeting takes over (same room and time).
+  fromBookingId: z.string().min(1).max(64).optional(),
 });
 
 const updateSchema = z.object({
@@ -158,7 +160,7 @@ const listQuery = z.object({
 export interface MeetingRouteDeps {
   meetingService: MeetingService;
   /** 1.28 Meeting rooms: a meeting's room and its booking (modules/rooms/rooms.ts). */
-  rooms?: Pick<Rooms, 'applyRoomToMeeting' | 'checkMeetingSlot' | 'reconcile' | 'reconcileSeriesOf' | 'meetingRooms'>;
+  rooms?: Pick<Rooms, 'applyRoomToMeeting' | 'checkMeetingSlot' | 'reconcile' | 'reconcileSeriesOf' | 'meetingRooms' | 'adoptBooking'>;
   guard: AuthGuard;
   /** 1.26: the meeting's History — every change kept (who, what, when). Absent: nothing kept. */
   history?: MeetingHistory;
@@ -427,7 +429,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
   }
 
   app.post('/meetings', { preHandler: guard.authenticate }, async (req, reply) => {
-    const { attendees: sentPeople = [], agendaItems = [], teamsLink, ...body } = createSchema.parse(req.body);
+    const { attendees: sentPeople = [], agendaItems = [], teamsLink, fromBookingId, ...body } = createSchema.parse(req.body);
     // Invitations go out in the organizer's name: only an admin may schedule on someone else's behalf.
     if (body.organizerId && body.organizerId !== req.user!.id && !actor(req).roles.includes('ADMIN')) {
       return reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'You can only schedule meetings that you organize.' } });
@@ -447,7 +449,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
       const applied = await deps.rooms.applyRoomToMeeting(actor(req), fields.roomId, fields.startAt, fields.endAt ?? null);
       fields.endAt = applied.endAt;
       if (applied.location) fields.location = applied.location;
-      await deps.rooms.checkMeetingSlot({ id: '', roomId: fields.roomId }, fields.startAt, fields.endAt);
+      await deps.rooms.checkMeetingSlot({ id: '', roomId: fields.roomId }, fields.startAt, fields.endAt, fromBookingId ?? null);
     } else if (!deps.rooms) delete fields.roomId;
     const companyId = deps.meetingCompany ? await deps.meetingCompany.forNew(actor(req), { projectId: body.projectId, companyId: chosenCompany, organizerId }, await pickFor(req)) : undefined;
     // 1.23: joining a series — its project (company), and the person may add the meeting to it.
@@ -494,6 +496,10 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
     if (deps.series && meeting.recurrenceRule && !meeting.recurrenceRule.paused) {
       await deps.series.start(meeting);
       meeting = await meetingService.getMeeting(meeting.id);
+    }
+    // 1.28 "Make it a meeting": the room-only booking becomes this meeting's (the room is held all along).
+    if (deps.rooms && fromBookingId && meeting.roomId) {
+      await deps.rooms.adoptBooking(actor(req), fromBookingId, meeting.id).catch((err) => deps.logger?.warn?.('make it a meeting: the booking could not be taken over', { err: err instanceof Error ? err.message : String(err), meetingId: meeting.id }));
     }
     // 1.28: book the room (each repeat too; dates whose room is taken come back to the form).
     const createdClashes = meeting.roomId ? await syncRooms(meeting.id, !!meeting.recurrenceRule) : [];

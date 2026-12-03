@@ -35,6 +35,7 @@ const CompaniesPage = lazyPage(() => import('./pages/CompaniesPage'), 'Companies
 // 1.24 Guest contacts: each company's list of guests (administrators).
 const GuestContactsPage = lazyPage(() => import('./pages/GuestContactsPage'), 'GuestContactsPage');
 const AdminRoomsPage = lazyPage(() => import('./pages/AdminRoomsPage'), 'AdminRoomsPage');
+const RoomsPage = lazyPage(() => import('./pages/RoomsPage'), 'RoomsPage');
 const ClientsPage = lazyPage(() => import('./pages/ClientsPage'), 'ClientsPage');
 const SettingsPage = lazyPage(() => import('./pages/SettingsPage'), 'SettingsPage');
 const MyTasksPage = lazyPage(() => import('./pages/MyTasksPage'), 'MyTasksPage');
@@ -232,6 +233,8 @@ export function App() {
             <Route path="/mico-ai" element={<MicoAiPage />} />
             <Route path="/activity" element={<ActivityPage />} />
             <Route path="/bookmarks" element={<BookmarksPage />} />
+            {/* 1.28 Meeting rooms: find and book a room (staff). */}
+            <Route path="/rooms" element={<RoomsPage />} />
             <Route path="/search" element={<SearchPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/settings" element={<SettingsPage />} />

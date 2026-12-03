@@ -152,6 +152,23 @@ describe('a meeting’s booking follows the meeting', () => {
   });
 });
 
+describe('“Make it a meeting”: a room booked on its own becomes a meeting’s booking', () => {
+  it('the meeting takes the booking over (the room is held all along); only the booker may', async () => {
+    const r = await room();
+    const own = await rooms.book(omar, { roomId: r.id, startAt: at('06:00'), endAt: at('07:00'), title: 'Design review' });
+    // Its own booking is not in the way of the meeting being made from it.
+    await expect(rooms.checkMeetingSlot({ id: '', roomId: r.id }, at('06:00'), at('07:00'), own.id)).resolves.toBeUndefined();
+    await expect(rooms.checkMeetingSlot({ id: '', roomId: r.id }, at('06:00'), at('07:00'))).rejects.toMatchObject({ code: 'ROOM_TAKEN' });
+    const m = await meeting(omar, r.id, '06:00', '07:00');
+    await expect(rooms.adoptBooking(sara, own.id, m.id)).rejects.toBeInstanceOf(ForbiddenError);
+    await rooms.adoptBooking(omar, own.id, m.id);
+    await rooms.reconcile([m.id]);
+    const after = await prisma.roomBooking.findMany({ where: { roomId: r.id } });
+    expect(after).toHaveLength(1);
+    expect(after[0]).toMatchObject({ id: own.id, meetingId: m.id, title: null, status: 'CONFIRMED' });
+  });
+});
+
 describe('checking a meeting’s new time and room before saving', () => {
   it('a time the room is taken is refused; the meeting’s own time is fine', async () => {
     const r = await room();

@@ -52,13 +52,16 @@ async function makeApp(opts: { taken?: boolean; clash?: boolean } = {}) {
       if (!roomId) return { roomId: null, endAt };
       return { roomId, location: `${roomId === 'r1' ? 'Room 1' : 'Room 2'} · HQ`, endAt: endAt ?? new Date(startAt.getTime() + HOUR) };
     },
-    async checkMeetingSlot(m: { id: string; roomId: string | null }, startAt: Date) {
-      calls.push(['check', m.id, m.roomId, startAt.toISOString()]);
+    async checkMeetingSlot(m: { id: string; roomId: string | null }, startAt: Date, _end: Date | null, ignoreBookingId?: string | null) {
+      calls.push(['check', m.id, m.roomId, startAt.toISOString(), ...(ignoreBookingId ? [ignoreBookingId] : [])]);
       if (opts.taken && m.roomId) throw new RoomTakenError('Room 1 · HQ', false);
     },
     async reconcile(ids: string[]) {
       calls.push(['reconcile', ...ids]);
       return { clashes: opts.clash ? ids.map((meetingId) => ({ meetingId, startAt: new Date('2026-12-17T06:00:00Z'), roomLabel: 'Room 1 · HQ' })) : [] };
+    },
+    async adoptBooking(v: { id: string }, bookingId: string, meetingId: string) {
+      calls.push(['adopt', v.id, bookingId, meetingId]);
     },
     async reconcileSeriesOf(id: string) {
       calls.push(['reconcileSeries', id]);
@@ -88,6 +91,16 @@ describe('meeting routes keep the meeting’s room (1.28)', () => {
     const data = res.json().data;
     expect(data).toMatchObject({ roomId: 'r1', location: 'Room 1 · HQ', endAt: '2026-12-11T07:00:00.000Z', room: { id: 'r1', label: 'Room 1 · HQ' } });
     expect(calls.map((c) => c[0])).toEqual(['apply', 'check', 'reconcile']);
+  });
+
+  it('“Make it a meeting”: its own room-only booking isn’t in the way, and the meeting takes it over', async () => {
+    const { app, calls } = await makeApp();
+    const res = await app.inject({ method: 'POST', url: '/api/v1/meetings', headers: await as('boss'), payload: { title: 'Design review', startAt: '2026-12-11T06:00:00Z', endAt: '2026-12-11T07:00:00Z', roomId: 'r1', fromBookingId: 'bk1' } });
+    expect(res.statusCode).toBe(201);
+    const id = res.json().data.id;
+    expect(calls.map((c) => c[0])).toEqual(['apply', 'check', 'adopt', 'reconcile']);
+    expect(calls[1]).toEqual(['check', '', 'r1', '2026-12-11T06:00:00.000Z', 'bk1']);
+    expect(calls[2]).toEqual(['adopt', 'boss', 'bk1', id]);
   });
 
   it('a new meeting without a room keeps no end time and books nothing', async () => {

@@ -88,9 +88,10 @@ export const ROOMS_KEY = ['rooms'] as const;
 export function roomsApi(client: ApiClient) {
   return {
     list: () => client.get<{ data: RoomOption[] }>('/rooms').then((r) => r.data),
-    availability: (q: { startAt: string; endAt: string; meetingId?: string | null }) => {
+    availability: (q: { startAt: string; endAt: string; meetingId?: string | null; bookingId?: string | null }) => {
       const p = new URLSearchParams({ startAt: q.startAt, endAt: q.endAt });
       if (q.meetingId) p.set('meetingId', q.meetingId);
+      if (q.bookingId) p.set('bookingId', q.bookingId);
       return client.get<{ data: RoomAvailability[] }>(`/rooms/availability?${p}`).then((r) => r.data);
     },
     day: (date: string, buildingId?: string | null) =>
