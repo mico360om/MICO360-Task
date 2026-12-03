@@ -159,7 +159,10 @@ export interface DoorStatus {
   current: DoorBooking | null;
   next: DoorBooking | null;
   today: DoorBooking[];
+  /** Book now: the lengths that fit whole (before the next booking, the closing time, the longest booking). */
   bookNow: number[];
+  /** QA 1.28 #6: no length fits but the room is free a while — "Book until <time>" (sent with no minutes). */
+  bookNowUntil?: string | null;
   checkInId: string | null;
   extend: number[];
   /** The room's open hours (the door app dims outside them); nulls: no limit. */

@@ -18,6 +18,7 @@ const status = (over: Partial<DoorStatus> = {}): DoorStatus => ({
     { id: 'b2', title: 'Booked', organizerName: null, startAt: '2027-01-12T09:00:00.000Z', endAt: '2027-01-12T10:00:00.000Z', status: 'CONFIRMED', private: true, people: [] },
   ],
   bookNow: [],
+  bookNowUntil: null,
   checkInId: null,
   extend: [15, 30],
   ...over,
@@ -72,6 +73,35 @@ describe('the door screen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Check in' }));
     expect(qr).toHaveBeenCalledWith('CHECK_IN', null);
     expect(await screen.findByRole('img', { name: 'QR code to confirm on your phone' })).toBeTruthy();
+  });
+
+  it('QA 1.28 #6: less than the shortest length free → “Book until <time>” (sent with no minutes)', async () => {
+    const act = vi.fn(async () => ({ message: 'Booked until 10:17 AM.' }));
+    render(<DoorScreen status={status({ state: 'SOON', current: null, today: [], extend: [], bookNow: [], bookNowUntil: '2027-01-12T06:17:00.000Z' })} online act={act} />);
+    expect(screen.queryByRole('button', { name: /Book \d+ min/ })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Book until 10:17 AM' }));
+    expect(act).toHaveBeenCalledWith('BOOK_NOW', null, null);
+  });
+
+  it('QA 1.28 #5: the “Who are you?” dialog is a proper modal — focus moves in, stays in, Escape closes and focus goes back', async () => {
+    render(<DoorScreen status={status()} online act={vi.fn()} />);
+    const opener = screen.getByRole('button', { name: 'End now' });
+    await userEvent.click(opener);
+    const dialog = screen.getByRole('dialog');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Omar Haddad' }));
+    // Tab from the last button (Cancel) wraps to the first; Shift+Tab from the first wraps to the last.
+    screen.getByRole('button', { name: 'Cancel' }).focus();
+    await userEvent.tab();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Omar Haddad' }));
+    await userEvent.tab({ shift: true });
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    // The PIN step: focus moves to the keypad.
+    await userEvent.click(screen.getByRole('button', { name: 'Sara Nasser' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '1' }));
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(opener);
   });
 
   it('offline: “Reconnecting”, and the buttons wait', () => {

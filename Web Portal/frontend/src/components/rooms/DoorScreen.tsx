@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { DoorAction, DoorBooking, DoorPerson, DoorStatus } from '../../api/rooms';
 import { QrCode } from '../training/QrCode';
 
@@ -41,6 +41,9 @@ export function DoorScreen({ status, online, readOnly = false, act, qr, qrState,
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
   const messageTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // QA 1.28 #5: the dialog is a proper modal — focus moves in, stays in, Escape closes, focus goes back to the opener.
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 15_000);
@@ -60,6 +63,45 @@ export function DoorScreen({ status, online, readOnly = false, act, qr, qrState,
     setPin('');
     setWho(null);
     setQrCode(null);
+  };
+  const open = (p: Pending) => {
+    if (!asking) openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setAsking(p);
+  };
+  const isOpen = !!asking;
+  // Into the dialog on open and on each step (the first name, the keypad, or the QR's Cancel).
+  useEffect(() => {
+    if (!isOpen) return;
+    const first = dialogRef.current?.querySelector<HTMLElement>('button:not([disabled])');
+    first?.focus();
+  }, [isOpen, who, qrCode]);
+  // Closed: back to the button that opened it (when it is still there).
+  useEffect(() => {
+    if (isOpen) return;
+    const opener = openerRef.current;
+    openerRef.current = null;
+    if (opener && opener.isConnected) opener.focus();
+  }, [isOpen]);
+  const onDialogKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+      return;
+    }
+    if (e.key !== 'Tab' || !dialogRef.current) return;
+    const items = [...dialogRef.current.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])')];
+    if (!items.length) return;
+    const first = items[0]!;
+    const last = items[items.length - 1]!;
+    const active = document.activeElement;
+    if (e.shiftKey && (active === first || !dialogRef.current.contains(active))) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && (active === last || !dialogRef.current.contains(active))) {
+      e.preventDefault();
+      first.focus();
+    }
   };
 
   async function run(p: Pending, person: { userId: string; pin: string } | null) {
@@ -83,12 +125,12 @@ export function DoorScreen({ status, online, readOnly = false, act, qr, qrState,
     if (readOnly || !online || busy) return;
     setMessage(null);
     if (status.door.identify === 'ANYONE') return run(p, null);
-    if (status.door.identify === 'PIN') return p.action === 'BOOK_NOW' ? run(p, null) : setAsking(p);
+    if (status.door.identify === 'PIN') return p.action === 'BOOK_NOW' ? run(p, null) : open(p);
     if (!qr) return;
     setBusy(true);
     try {
       const code = await qr(p.action, p.minutes);
-      setAsking(p);
+      open(p);
       setQrCode({ token: code.token, url: code.url });
     } catch (err) {
       say(errorText(err), false);
@@ -130,6 +172,8 @@ export function DoorScreen({ status, online, readOnly = false, act, qr, qrState,
   const nowPeople = current?.people ?? [];
   const buttons: Pending[] = [
     ...status.bookNow.map((m) => ({ action: 'BOOK_NOW' as const, minutes: m, label: `Book ${m} min`, people: [] })),
+    // QA 1.28 #6: less than the shortest length free — the real end, never a length silently cut short.
+    ...(status.bookNowUntil ? [{ action: 'BOOK_NOW' as const, minutes: null, label: `Book until ${clock(status.bookNowUntil, tz)}`, people: [] }] : []),
     ...(status.checkInId ? [{ action: 'CHECK_IN' as const, minutes: null, label: 'Check in', people: checkInPeople }] : []),
     ...status.extend.map((m) => ({ action: 'EXTEND' as const, minutes: m, label: `Extend +${m}`, people: nowPeople })),
     ...(current && status.door.endEarly ? [{ action: 'END_EARLY' as const, minutes: null, label: 'End now', people: nowPeople }] : []),
@@ -215,7 +259,7 @@ export function DoorScreen({ status, online, readOnly = false, act, qr, qrState,
       </section>
 
       {asking ? (
-        <div role="dialog" aria-modal="true" aria-label={asking.label} className="absolute inset-0 z-10 grid place-items-center bg-scrim p-4">
+        <div ref={dialogRef} onKeyDown={onDialogKey} role="dialog" aria-modal="true" aria-label={asking.label} className="absolute inset-0 z-10 grid place-items-center bg-scrim p-4">
           <div className="card w-full max-w-sm space-y-4 p-5 text-center shadow-lift">
             <p className="font-display text-xl font-bold">{asking.label}</p>
             {qrCode ? (
