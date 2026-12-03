@@ -756,7 +756,11 @@ export function createRooms(deps: RoomDeps) {
         const kept = before.status === 'DECLINED' || before.status === 'RELEASED' || before.status === 'ENDED_EARLY';
         await tx.roomBooking.update({ where: { id: before.id }, data: kept ? { meetingId: null, title: before.meeting?.title?.slice(0, 200) ?? null } : { meetingId: null, status: 'CANCELLED', clashNote: null } });
       }
-      await tx.roomBooking.update({ where: { id: bookingId }, data: { meetingId, title: null } });
+      const held = await tx.roomBooking.update({ where: { id: bookingId }, data: { meetingId, title: null }, select: { roomId: true } });
+      return held.roomId;
+    }).then((roomId) => {
+      // The door screens heard about the hold before it had a meeting (they showed "Booked"): now its title.
+      changed([roomId]);
     });
   }
 

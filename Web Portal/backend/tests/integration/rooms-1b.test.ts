@@ -211,6 +211,19 @@ describe('the door', () => {
     expect((await prisma.roomTablet.findUnique({ where: { id: tablet.id } }))?.lastSeenAt).toEqual(clock);
   });
 
+  it('stage 2: a new meeting’s hold tells the door again once the meeting has it (its title, not "Booked"); the status carries the room’s hours', async () => {
+    const { r, tablet } = await paired();
+    await prisma.room.update({ where: { id: r.id }, data: { openFrom: 480, openUntil: 1080, openDays: [0, 1, 2, 3, 4] } });
+    const hold = await rooms.holdForMeeting(omar, r.id, at('07:00'), at('08:00'), {});
+    changedRooms.length = 0;
+    const m = await meeting(omar, r.id, '07:00', '08:00');
+    await rooms.attachHold(hold.bookingId, m.id);
+    expect(changedRooms).toEqual([r.id]);
+    const s = await door.status(tablet);
+    expect(s.today.map((b) => b.title)).toEqual(['Site review 07:00']);
+    expect(s.hours).toEqual({ openFrom: 480, openUntil: 1080, openDays: [0, 1, 2, 3, 4] });
+  });
+
   it('PIN: made by the server, 6 digits; 5 wrong tries lock that screen for 5 minutes', async () => {
     const { tablet } = await paired();
     const { pin } = await door.makePin(omar.id);
