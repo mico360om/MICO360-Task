@@ -122,6 +122,9 @@ const isAdmin = (v: RoomViewer) => v.roles.includes('ADMIN');
 const textList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 const sharedOf = (v: unknown): null | 'all' | string[] => (v === 'all' ? 'all' : Array.isArray(v) ? textList(v) : null);
 
+/** The place of a meeting whose room was taken by someone else (until its organizer picks another room). */
+export const NO_ROOM_PLACE = 'No room booked';
+
 /** A clash: the save that lost (or a time someone else already holds). */
 export class RoomTakenError extends ConflictError {
   /** `race`: lost to a save at the same moment; otherwise the time is simply taken already. */
@@ -438,7 +441,9 @@ export function createRooms(deps: RoomDeps) {
         const booking = m.roomBooking;
         const gone = !m.roomId || m.status === 'CANCELLED' || !!m.deletedAt;
         if (gone) {
-          if (booking && booking.status !== 'CANCELLED' && booking.endAt > now()) await release(booking.id);
+          // A "No room" meeting keeps its notice until a room is picked; cancelled or deleted, it goes.
+          const keepNotice = booking?.status === 'CLASH' && !m.deletedAt && m.status !== 'CANCELLED';
+          if (booking && booking.status !== 'CANCELLED' && booking.endAt > now() && !keepNotice) await release(booking.id);
           continue;
         }
         const room = await loadRoom(m.roomId!).catch(() => null);
@@ -467,6 +472,9 @@ export function createRooms(deps: RoomDeps) {
             create: { ...base, meetingId: m.id, createdById: m.createdById, status: 'CLASH', clashNote: note },
             update: { ...base, status: 'CLASH', clashNote: note },
           });
+          // Owner, 3 Dec 2026: the meeting no longer names the room as its place (invitations and reminders would
+          // send people there) and doesn't wait for it — its organizer picks another room.
+          await prisma.meeting.update({ where: { id: m.id }, data: { roomId: null, location: NO_ROOM_PLACE } });
           const clash = { meetingId: m.id, startAt: m.startAt, roomLabel: label };
           clashes.push(clash);
           // Already told about this date (same room and time, still clashing)? Not again.
@@ -577,7 +585,9 @@ export function createRooms(deps: RoomDeps) {
       select: { id: true, room: { include: ROOM_INCLUDE }, roomBooking: { select: { status: true, clashNote: true, roomId: true } } },
     });
     for (const r of rows) {
-      const booking = r.room && r.roomBooking && r.roomBooking.roomId === r.room.id ? { status: r.roomBooking.status, clashNote: r.roomBooking.clashNote } : null;
+      const own = r.room && r.roomBooking && r.roomBooking.roomId === r.room.id;
+      const noRoom = !r.room && r.roomBooking?.status === 'CLASH';
+      const booking = (own || noRoom) && r.roomBooking ? { status: r.roomBooking.status, clashNote: r.roomBooking.clashNote } : null;
       out.set(r.id, { room: r.room ? { id: r.room.id, label: roomLabel(r.room, r.room.building) } : null, roomBooking: booking });
     }
     return out;

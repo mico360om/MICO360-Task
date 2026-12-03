@@ -17,7 +17,7 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 ### New features
 - Meeting rooms: administrators add buildings and their meeting rooms (Admin › Manage rooms) — seats, equipment, which companies may book each room, and how long a booking lasts when a meeting has no end time.
 - Pick a room in the meeting form: each room shows whether it is free at the meeting's time and how many seats it has. The room fills in the meeting's place and its end time. A room can never be booked twice for the same time — if someone else takes it first, you are told and can pick another time or room.
-- Repeating meetings book their room for every date. Dates when the room is already taken are listed after saving (and the organizer gets a notice), each to open and pick another room; the meeting page says "No room" until then.
+- Repeating meetings book their room for every date. Dates when the room is already taken are listed after saving (and the organizer gets a notice), each to open and pick another room. Those meetings say "No room booked" as their place — so invitations never send people to a room someone else has — and the meeting page says "No room" until the organizer picks one.
 - The new Rooms page shows every room's day on a timeline (other people's bookings appear as "Booked"), books a room on its own, and lists your bookings — cancel one, or turn it into a meeting that keeps the room and time.
 - Moving or cancelling a meeting moves or frees its room straight away; only the meeting's organizers can change its room. Room changes appear in the meeting's History.
 

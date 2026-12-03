@@ -124,6 +124,10 @@ describe('a meeting’s booking follows the meeting', () => {
     const { clashes } = await rooms.reconcile([a.id, b.id, c.id]);
     expect(clashes.map((x) => x.meetingId).sort()).toEqual([a.id, b.id].sort());
     expect(await bookingOf(a.id)).toMatchObject({ status: 'CLASH', clashNote: 'Room 1 · HQ was booked by someone else for this time.' });
+    // Owner, 3 Dec: the meeting no longer names the room as its place (invitations would send people there),
+    // and it doesn't hold or wait for the room.
+    expect(await prisma.meeting.findUniqueOrThrow({ where: { id: a.id } })).toMatchObject({ roomId: null, location: 'No room booked' });
+    expect((await rooms.meetingRooms([a.id])).get(a.id)).toEqual({ room: null, roomBooking: { status: 'CLASH', clashNote: 'Room 1 · HQ was booked by someone else for this time.' } });
     expect((await bookingOf(c.id))!.status).toBe('CONFIRMED');
     expect(notices).toHaveLength(1);
     expect(notices[0]).toMatchObject({ userId: omar.id, title: 'Some meetings have no room' });
@@ -131,10 +135,20 @@ describe('a meeting’s booking follows the meeting', () => {
     // Nothing new to say the next time round (the daily job): no second notice.
     await rooms.reconcile([a.id, b.id]);
     expect(notices).toHaveLength(1);
-    // The other meeting is cancelled: the clashing one gets the room now.
+    // Owner, 3 Dec: no take-back — the other meeting is cancelled, the clashing one still says "No room" until
+    // its organizer picks a room.
     await prisma.meeting.update({ where: { id: first.id }, data: { status: 'CANCELLED' } });
     await rooms.reconcile([first.id, a.id]);
+    await rooms.reconcileUpcomingWithRooms();
+    expect((await bookingOf(a.id))!.status).toBe('CLASH');
+    // The organizer picks the room again (it is free now): booked.
+    await prisma.meeting.update({ where: { id: a.id }, data: { roomId: r.id } });
+    await rooms.reconcile([a.id]);
     expect((await bookingOf(a.id))!.status).toBe('CONFIRMED');
+    // Cancelling a "No room" meeting clears its notice.
+    await prisma.meeting.update({ where: { id: b.id }, data: { status: 'CANCELLED' } });
+    await rooms.reconcile([b.id]);
+    expect((await bookingOf(b.id))!.status).toBe('CANCELLED');
   });
 
   it('the daily job books every upcoming meeting in a room that has no booking yet', async () => {
