@@ -337,16 +337,24 @@
     letter-spacing: -0.01em;
   }
   /* Touch screens: a finger needs a bigger target than a mouse pointer. On a coarse pointer every
-     control is at least 32px in each direction (WCAG 2.2 asks for 24px), tick boxes are 24px, and
-     a text link that stands alone gets the `tap` class. With a mouse the layout stays as dense as before. */
+     button and link is at least 44px tall (go-live, owner 3 Dec 2026; Apple's and WCAG 2.5.5's size) and
+     32px wide, other fields 32px, tick boxes 24px, and a text link that stands alone gets the `tap` class.
+     A link inside a sentence (display: inline) is not stretched: min-height doesn't apply to it. The
+     calendar's chips (`data-touch-dense`: lanes of fixed height in a day cell) keep the 32px floor; the day
+     itself opens its panel. With a mouse the layout stays as dense as before. */
   @media (pointer: coarse) {
-    button:not([role='switch']),
-    [role='button'],
+    button:not([role='switch']):not([data-touch-dense]),
+    a[href]:not([data-touch-dense]),
+    [role='button']:not([data-touch-dense]),
     [role='tab'],
     [role='menuitem'],
     [role='option'],
     select,
     summary {
+      min-height: 2.75rem;
+      min-width: 2rem;
+    }
+    [data-touch-dense] {
       min-height: 2rem;
       min-width: 2rem;
     }
@@ -362,7 +370,7 @@
     .tap {
       display: inline-flex;
       align-items: center;
-      min-height: 2rem;
+      min-height: 2.75rem;
     }
     /* A tick box's finger-sized target (opt-in): put the box in a <label> (or span) with this class.
        On a touch screen the wrapper is at least 44px each way around the 24px box; with a mouse it

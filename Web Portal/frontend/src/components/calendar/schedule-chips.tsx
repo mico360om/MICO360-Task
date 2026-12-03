@@ -159,6 +159,8 @@ export function TaskBar({
     <div
       role="button"
       tabIndex={0}
+      // A chip in a calendar lane (fixed-height rows) keeps the 32px touch floor, not 44px (go-live ruling).
+      data-touch-dense={detailed ? undefined : ''}
       data-item={item.key}
       data-role={role}
       draggable={draggable || undefined}
@@ -231,6 +233,7 @@ export function BlockChip({ block, timeZone, onOpen, draggable, onKeyMove, tall 
   return (
     <button
       type="button"
+      data-touch-dense={tall ? undefined : ''}
       data-block={block.id}
       draggable={draggable || undefined}
       onDragStart={(e) => startDrag(e, { kind: 'block', id: block.id, grip: 'body', grabOffset: 0 })}
@@ -273,6 +276,7 @@ export function ReminderBell({ reminders, timeZone, onOpen, day }: { reminders: 
       onClick={onOpen}
       aria-label={`${reminders.length} ${reminders.length === 1 ? 'reminder' : 'reminders'} on ${dayLabel(day)}`}
       title={reminders.map((r) => reminderName(r, timeZone)).join('\n')}
+      data-touch-dense=""
       data-reminders={reminders.length}
       className="inline-flex h-6 min-w-6 items-center justify-center gap-0.5 rounded-full px-1 text-[11px] font-semibold text-warning hover:bg-ground [@media(pointer:coarse)]:h-7"
     >

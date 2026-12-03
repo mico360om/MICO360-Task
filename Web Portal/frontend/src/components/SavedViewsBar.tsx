@@ -69,8 +69,8 @@ export function SavedViewsBar({ current, onApply }: SavedViewsBarProps) {
             placeholder="Name this view…"
             className="w-32 rounded-full bg-transparent px-1.5 py-0.5 text-xs text-ink outline-none [@media(pointer:coarse)]:!min-h-11"
           />
-          <button type="submit" disabled={name.trim() === ''} className="rounded-full bg-brand px-2 py-0.5 text-xs font-semibold text-white disabled:opacity-50 [@media(pointer:coarse)]:!min-h-9 [@media(pointer:coarse)]:px-3">Save</button>
-          <button type="button" onClick={() => { setSaving(false); setName(''); }} aria-label="Cancel" className="px-1 text-ink-3 hover:text-ink [@media(pointer:coarse)]:!min-h-9 [@media(pointer:coarse)]:!min-w-9">×</button>
+          <button type="submit" disabled={name.trim() === ''} className="rounded-full bg-brand px-2 py-0.5 text-xs font-semibold text-white disabled:opacity-50 [@media(pointer:coarse)]:!min-h-11 [@media(pointer:coarse)]:px-3">Save</button>
+          <button type="button" onClick={() => { setSaving(false); setName(''); }} aria-label="Cancel" className="px-1 text-ink-3 hover:text-ink [@media(pointer:coarse)]:!min-h-11 [@media(pointer:coarse)]:!min-w-9">×</button>
         </form>
       ) : canSave ? (
         <button

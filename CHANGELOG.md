@@ -15,6 +15,7 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 ## [Unreleased]
 
 ### Improvements
+- On a touch screen (phone or tablet) every button and stand-alone link is now at least 44px tall, so it is easy to hit with a finger; about 390 controls were 32–39px. With a mouse the layout stays as compact as before. The small chips inside a calendar day keep their size (tap the day to open its list).
 - Audit log: actions are in plain words ("Changed first password" instead of "USER.PASSWORD.FIRST_CHANGE"; the code is still shown when you point at it) and can wrap onto two lines. The Entity column names the person, project or meeting an entry is about instead of showing an internal code, and the table fits a 1280px-wide window without scrolling sideways.
 - Someone who isn't an administrator and opens an administrator's page address (for example a bookmarked User Management link) now sees "This page is for administrators" with a Back to Dashboard button, instead of being moved to the Dashboard without a word.
 
