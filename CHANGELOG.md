@@ -14,6 +14,10 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- Import from Excel or CSV: bring in tasks (into a project, by administrators and the people who run it), users, a company's guest contacts and projects (administrators). Upload an .xlsx or .csv file (up to 1,000 rows) or start from the template, check how its columns were matched, then see a preview: what is ready, what is already here (skipped — an import never changes anything that exists) and which rows have problems, each in plain words. The rows with problems download as a spreadsheet to fix and import again. Importing users can send welcome emails at once (on by default) or leave them for later in User Management. "Undo this import" works for 24 hours: tasks go to the Recycle Bin together; users, projects and guests are removed if nothing has used them yet, and the others are listed with the reason. Every import is in the audit log. Find it under Import on the Projects page, a project's page, User Management and Guest contacts.
+- User Management: a Job title for each person (Edit user; the users import fills it in).
+
 ## [1.27.1] - 2026-12-03
 
 ### Bug fixes
