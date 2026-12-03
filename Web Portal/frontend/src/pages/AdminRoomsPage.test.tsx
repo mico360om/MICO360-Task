@@ -190,6 +190,18 @@ describe('Admin › Rooms (1.28)', () => {
     });
   });
 
+  it('QA: the Bookable switch sits in its own row with a gap from its label', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('region', { name: 'HQ' });
+    await user.click(screen.getByRole('button', { name: 'Add room' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add room' });
+    const sw = within(dialog).getByRole('switch', { name: 'People can book this room' });
+    expect(sw.parentElement).toContainElement(within(dialog).getByText('Bookable'));
+    expect(sw.parentElement!.className).toMatch(/gap-/);
+    expect(sw.parentElement!.className).toMatch(/flex/);
+  });
+
   it('archives a room (it leaves the list)', async () => {
     const user = userEvent.setup();
     renderPage();

@@ -153,7 +153,8 @@ export function RoomEditDialog({
           <input id={`${id}-l`} inputMode="numeric" value={length} onChange={(e) => setLength(e.target.value.replace(/[^\d]/g, ''))} className={fieldClass(false, 'w-full')} />
           <p className="text-xs text-ink-2">Used when a meeting in this room has no end time.</p>
         </div>
-        <div className="space-y-1.5">
+        {/* QA 1.28: the label above its switch, with the usual gap (an inline span sat against it). */}
+        <div className="flex flex-col items-start gap-1.5">
           <span className="text-sm font-medium text-ink">Bookable</span>
           <Toggle on={bookable} onChange={() => setBookable(!bookable)} label="People can book this room" />
         </div>
