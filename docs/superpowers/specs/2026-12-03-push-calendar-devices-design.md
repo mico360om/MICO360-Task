@@ -140,6 +140,11 @@ Branch `feat/push-calendar-devices` from Release v1.27.1 (44d3a352).
   re-saves an on subscription (silently) so the server follows a new sign-in on the same browser.
 - **R20 Pushes are best effort:** an unreachable push service never fails a notice; urgency is high for meeting
   reminders, normal otherwise; the notice's tag becomes the push topic.
+- **R21 A lost key pair is replaced.** The VAPID private key is sealed with the app's secret box; if
+  SECRETS_ENCRYPTION_KEY / JWT_ACCESS_SECRET changes, it can't be opened. The server then makes a new pair,
+  removes every subscription (they were made with the old key) and the website re-subscribes each browser with
+  the new key at its next page load. Cost if wrong: after a secret change, notices stop until each device opens
+  the site once.
 
 ## Owner / Hostinger notes
 - Nothing to switch on. Web Push needs the site on https (it is).
