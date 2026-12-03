@@ -78,6 +78,7 @@ The screen dims outside the room's opening hours (set in the room's rules; a roo
 | **Reconnecting…** | The tablet lost Wi-Fi or the server. It keeps showing the last known day; the buttons wait until it is back (nothing is booked while offline). Check the Wi-Fi. |
 | Back on the pairing screen | The door screen was turned off or replaced in Admin › Manage rooms. Pair it again with a new code. |
 | "That code didn't work" | Codes last 15 minutes and work once. Ask for a new one. |
+| "That PIN didn't work here" | Everyone's room PIN starts as 1234; people choose their own on the website's Rooms page (Your room PIN). At the door they tap their name first — only the booking's organizer and invited people are listed. |
 | "Too many wrong PINs" | Five wrong PINs lock that tablet's PIN pad for 5 minutes. |
 
 ## For developers: a test APK

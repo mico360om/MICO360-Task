@@ -100,6 +100,18 @@ APK yet). Changes from v1 are marked **(v2)**.
   Private allowed.
 - **Personal room PIN** in the profile (6 digits, hashed, 5 wrong tries → 5-minute lock on that tablet);
   QR confirm page for the phone.
+  - **Owner change 3 Dec: chosen PINs.** "People choose, by default 1234 … don't make it complicated, these
+    meeting rooms are for internal use only." Each person chooses their PIN (4–6 digits) in **Rooms → Your room
+    PIN**; everyone starts with 1234 (no row = 1234), "Back to 1234" resets it; PINs are not unique and are kept
+    as a hash keyed by the person (HMAC of user + PIN), never plain text. The server-made 6-digit PIN ("shown
+    once") is gone. At the door (PIN rooms), Check in / End early / Extend: the person **taps their name** from
+    the booking's people (organizer + invited people who haven't declined; a room-only booking: its booker;
+    working staff accounts only), then types their PIN; the server checks that person's PIN. **Book now needs no
+    PIN**: it is booked for the administrator who added the screen, "Booked at the door". The door status gives
+    the people (id + name) of the current and next booking only; a **private** booking shows only its
+    organizer's first name (so only the organizer can act on it at the door). Wrong-PIN lockout (5 → 5 min per
+    screen), "Anyone at the door" and QR are unchanged; a suspended or deleted account still can't act (its
+    chosen PIN is cleared on deactivate, back to 1234, which doesn't work for it either).
 - **Tablets (server side)**: admin creates a tablet for a room → one-time pairing code (valid 15 minutes)
   → the tablet gets its own long-lived device token (not a person's sign-in), revocable, limited to that
   room's display and door actions; heartbeat every minute (battery, version); offline > 10 min → admin bell.
