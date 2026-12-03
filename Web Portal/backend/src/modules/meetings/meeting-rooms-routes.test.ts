@@ -60,8 +60,28 @@ async function makeApp(opts: { taken?: boolean; clash?: boolean } = {}) {
       calls.push(['reconcile', ...ids]);
       return { clashes: opts.clash ? ids.map((meetingId) => ({ meetingId, startAt: new Date('2026-12-17T06:00:00Z'), roomLabel: 'Room 1 · HQ' })) : [] };
     },
-    async adoptBooking(v: { id: string }, bookingId: string, meetingId: string) {
-      calls.push(['adopt', v.id, bookingId, meetingId]);
+    async holdForMeeting(v: { id: string }, roomId: string, startAt: Date, endAt: Date | null, ignore: { meetingId?: string | null; bookingId?: string | null }) {
+      calls.push(['hold', v.id, roomId, startAt.toISOString(), ignore.meetingId ?? null, ignore.bookingId ?? null]);
+      if (opts.taken) throw new RoomTakenError('Room 1 · HQ', false);
+      return { bookingId: 'hold1', endAt: endAt ?? new Date(startAt.getTime() + HOUR) };
+    },
+    async attachHold(bookingId: string, meetingId: string) {
+      calls.push(['attach', bookingId, meetingId]);
+    },
+    async dropHold(bookingId: string) {
+      calls.push(['drop', bookingId]);
+    },
+    async checkOwnBooking(v: { id: string }, bookingId: string) {
+      calls.push(['own', v.id, bookingId]);
+      if (bookingId === 'theirs') throw new ForbiddenError('Only the person who booked the room can make it a meeting.');
+      return { id: bookingId, roomId: 'r1' };
+    },
+    async cancelBooking(v: { id: string }, bookingId: string) {
+      calls.push(['cancelOwn', v.id, bookingId]);
+    },
+    async releaseOrphans() {
+      calls.push(['orphans']);
+      return 0;
     },
     async reconcileSeriesOf(id: string) {
       calls.push(['reconcileSeries', id]);
@@ -90,7 +110,8 @@ describe('meeting routes keep the meeting’s room (1.28)', () => {
     expect(res.statusCode).toBe(201);
     const data = res.json().data;
     expect(data).toMatchObject({ roomId: 'r1', location: 'Room 1 · HQ', endAt: '2026-12-11T07:00:00.000Z', room: { id: 'r1', label: 'Room 1 · HQ' } });
-    expect(calls.map((c) => c[0])).toEqual(['apply', 'check', 'reconcile']);
+    expect(calls.map((c) => c[0])).toEqual(['apply', 'hold', 'attach', 'reconcile']);
+    expect(calls[2]).toEqual(['attach', 'hold1', res.json().data.id]);
   });
 
   it('“Make it a meeting”: its own room-only booking isn’t in the way, and the meeting takes it over', async () => {
@@ -98,9 +119,19 @@ describe('meeting routes keep the meeting’s room (1.28)', () => {
     const res = await app.inject({ method: 'POST', url: '/api/v1/meetings', headers: await as('boss'), payload: { title: 'Design review', startAt: '2026-12-11T06:00:00Z', endAt: '2026-12-11T07:00:00Z', roomId: 'r1', fromBookingId: 'bk1' } });
     expect(res.statusCode).toBe(201);
     const id = res.json().data.id;
-    expect(calls.map((c) => c[0])).toEqual(['apply', 'check', 'adopt', 'reconcile']);
-    expect(calls[1]).toEqual(['check', '', 'r1', '2026-12-11T06:00:00.000Z', 'bk1']);
-    expect(calls[2]).toEqual(['adopt', 'boss', 'bk1', id]);
+    expect(calls.map((c) => c[0])).toEqual(['apply', 'own', 'hold', 'attach', 'cancelOwn', 'reconcile']);
+    expect(calls[2]).toEqual(['hold', 'boss', 'r1', '2026-12-11T06:00:00.000Z', null, 'bk1']);
+    expect(calls[3]).toEqual(['attach', 'hold1', id]);
+    expect(calls[4]).toEqual(['cancelOwn', 'boss', 'bk1']);
+  });
+
+  it('“Make it a meeting” with someone else’s booking: refused before anything is saved', async () => {
+    const { app, meetings, calls } = await makeApp();
+    const count = meetings.rows.size;
+    const res = await app.inject({ method: 'POST', url: '/api/v1/meetings', headers: await as('boss'), payload: { title: 'X', startAt: '2026-12-11T06:00:00Z', endAt: '2026-12-11T07:00:00Z', roomId: 'r1', fromBookingId: 'theirs' } });
+    expect(res.statusCode).toBe(403);
+    expect(meetings.rows.size).toBe(count);
+    expect(calls.some((c) => c[0] === 'hold')).toBe(false);
   });
 
   it('a new meeting without a room keeps no end time and books nothing', async () => {
@@ -140,7 +171,9 @@ describe('meeting routes keep the meeting’s room (1.28)', () => {
     const { app, id, calls } = await makeApp();
     const res = await app.inject({ method: 'PUT', url: `/api/v1/meetings/${id}`, headers: await as('inv'), payload: { startAt: '2026-12-10T09:00:00Z', endAt: '2026-12-10T10:00:00Z' } });
     expect(res.statusCode).toBe(200);
-    expect(calls).toContainEqual(['reconcile', id]);
+    // The new time is held (its own booking not in the way) before the save, then handed to the meeting.
+    expect(calls.map((c) => c[0])).toEqual(['apply', 'hold', 'attach', 'reconcile']);
+    expect(calls[1]).toEqual(['hold', 'inv', 'r1', '2026-12-10T09:00:00.000Z', id, null]);
   });
 
   it('an invited editor can’t change the room (organizers only); sending the same room is fine', async () => {

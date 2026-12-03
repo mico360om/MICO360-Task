@@ -176,7 +176,11 @@ describe('Admin › Rooms (1.28)', () => {
     await user.click(screen.getByRole('button', { name: 'Add building' }));
     const dialog = await screen.findByRole('dialog', { name: 'Add building' });
     await user.type(within(dialog).getByLabelText(/Building name/), 'Tower B');
+    // Review: a time zone is picked from the list (a typed "Muscat" would break every page showing its rooms).
+    const zone = within(dialog).getByRole('combobox', { name: 'Time zone' });
+    expect((zone as HTMLSelectElement).options[0]!.textContent).toBe('The company’s time zone');
+    await user.selectOptions(zone, 'Asia/Dubai');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(sent.find((r) => r.method === 'POST' && r.path === '/admin/buildings')?.body).toEqual({ companyId: 'c1', name: 'Tower B', timeZone: null }));
+    await waitFor(() => expect(sent.find((r) => r.method === 'POST' && r.path === '/admin/buildings')?.body).toEqual({ companyId: 'c1', name: 'Tower B', timeZone: 'Asia/Dubai' }));
   });
 });

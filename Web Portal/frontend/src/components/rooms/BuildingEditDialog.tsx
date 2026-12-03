@@ -7,6 +7,15 @@ import { problemText } from '../company/company-admin';
 import { FieldLabel, fieldClass } from '../ui/Field';
 import { RoomFormDialog } from './RoomFormDialog';
 
+/** Every time zone this browser knows (picked from a list: a typed one could be misspelt). */
+const ZONES: string[] = (() => {
+  try {
+    return (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.('timeZone') ?? ['Asia/Muscat', 'Asia/Dubai', 'Asia/Riyadh', 'Asia/Qatar', 'Asia/Kuwait', 'Asia/Bahrain', 'Europe/London', 'UTC'];
+  } catch {
+    return ['Asia/Muscat', 'Asia/Dubai', 'UTC'];
+  }
+})();
+
 /** 1.28 Admin › Rooms → Add building / Edit building (its company and, if it differs from the site's, its time zone). */
 export function BuildingEditDialog({ building, companies, onClose, onSaved }: { building: Building | null; companies: ApiCompany[]; onClose: () => void; onSaved: () => void }) {
   const id = useId();
@@ -46,7 +55,14 @@ export function BuildingEditDialog({ building, companies, onClose, onSaved }: { 
       </div>
       <div className="space-y-1.5">
         <FieldLabel htmlFor={`${id}-t`}>Time zone</FieldLabel>
-        <input id={`${id}-t`} dir="ltr" value={timeZone} maxLength={64} onChange={(e) => setTimeZone(e.target.value)} placeholder="Leave empty to use the company’s" className={fieldClass(false, 'w-full')} />
+        <select id={`${id}-t`} value={timeZone} onChange={(e) => setTimeZone(e.target.value)} className={fieldClass(false, 'w-full')}>
+          <option value="">The company’s time zone</option>
+          {ZONES.map((z) => (
+            <option key={z} value={z}>
+              {z.replace(/_/g, ' ')}
+            </option>
+          ))}
+        </select>
         <p className="text-xs text-ink-2">Only for a building in another time zone, for example Asia/Dubai.</p>
       </div>
     </RoomFormDialog>

@@ -18,6 +18,12 @@ describe('room day timeline', () => {
     const b = blockOf({ startAt: '2027-01-12T14:00:00Z', endAt: '2027-01-12T21:00:00Z' }, '2027-01-12', TZ)!; // 6 PM – 1 AM
     expect(b.left + b.width).toBeCloseTo(100);
   });
+  it('review: a booking ending at 7 AM sits before the timeline; one ending at midnight runs to its end', () => {
+    expect(blockOf({ startAt: '2027-01-12T02:00:00Z', endAt: '2027-01-12T03:00:00Z' }, '2027-01-12', TZ)).toBeNull(); // 6–7 AM
+    const late = blockOf({ startAt: '2027-01-12T15:00:00Z', endAt: '2027-01-12T20:00:00Z' }, '2027-01-12', TZ)!; // 7 PM – midnight
+    expect(late.left).toBeCloseTo((720 / 780) * 100);
+    expect(late.left + late.width).toBeCloseTo(100);
+  });
   it('words and days in the room’s time zone', () => {
     expect(timeRange('2027-01-12T06:00:00Z', '2027-01-12T07:00:00Z', TZ)).toBe('10:00 AM–11:00 AM');
     expect(dayOf('2027-01-12T21:00:00Z', TZ)).toBe('2027-01-13');

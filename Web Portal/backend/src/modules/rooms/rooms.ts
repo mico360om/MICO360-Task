@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient, type RoomBookingStatus } from '@prisma/client';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../lib/http-errors';
+import { isValidTimeZone } from '../meetings/meeting-validation';
 import { HOLDING, bookingEnd, canBookRoom, overlaps, roomLabel, validateSlot, type Slot } from './room-rules';
 
 /**
@@ -201,7 +202,9 @@ export function createRooms(deps: RoomDeps) {
     mustBeAdmin(v);
     const name = input.name.trim();
     if (!name) throw new ValidationError('Give the building a name.');
-    const data = { companyId: input.companyId, name, timeZone: input.timeZone?.trim() || null };
+    const zone = input.timeZone?.trim() || null;
+    if (zone && !isValidTimeZone(zone)) throw new ValidationError('Pick a time zone from the list (for example Asia/Muscat).');
+    const data = { companyId: input.companyId, name, timeZone: zone };
     try {
       const b = input.id ? await prisma.building.update({ where: { id: input.id }, data }) : await prisma.building.create({ data });
       return { id: b.id, companyId: b.companyId, name: b.name, timeZone: b.timeZone, roomCount: await prisma.room.count({ where: { buildingId: b.id } }) };
@@ -285,7 +288,8 @@ export function createRooms(deps: RoomDeps) {
         status: { in: [...HOLDING] },
         startAt: { lt: new Date(slot.endAt.getTime() + pad) },
         endAt: { gt: new Date(slot.startAt.getTime() - pad) },
-        ...(ignore.meetingId ? { NOT: { meetingId: ignore.meetingId } } : {}),
+        // NULL-safe: a room-only booking (no meeting) must never drop out ("NOT meetingId = ?" would drop it).
+        ...(ignore.meetingId ? { OR: [{ meetingId: null }, { meetingId: { not: ignore.meetingId } }] } : {}),
         ...(ignore.bookingId ? { id: { not: ignore.bookingId } } : {}),
       },
       orderBy: { startAt: 'asc' },
@@ -484,8 +488,70 @@ export function createRooms(deps: RoomDeps) {
   const when = (d: Date) =>
     new Intl.DateTimeFormat('en-GB', { timeZone: deps.timeZone, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(d);
 
+  /**
+   * Free every upcoming booking still holding a room for a meeting that no longer wants it — deleted (a series
+   * cut short takes its later meetings out of the family without a save of their own), cancelled, or moved to
+   * another room / no room. Returns how many were freed.
+   */
+  async function releaseOrphans(): Promise<number> {
+    const rows = await prisma.roomBooking.findMany({
+      where: { status: { in: [...HOLDING] }, endAt: { gt: now() }, meetingId: { not: null } },
+      select: { id: true, roomId: true, meeting: { select: { deletedAt: true, status: true, roomId: true } } },
+    });
+    const gone = rows.filter((b) => !b.meeting || !!b.meeting.deletedAt || b.meeting.status === 'CANCELLED' || b.meeting.roomId !== b.roomId);
+    for (const b of gone) await release(b.id);
+    return gone.length;
+  }
+
+  /**
+   * Before a meeting is saved with a room at a time: hold the room under its lock (a booking of its own, not yet
+   * any meeting's) so a save at the same moment is refused (RoomTakenError) before anything is written. The
+   * caller hands it to the meeting once saved (attachHold) — or lets it go if the save failed (dropHold).
+   */
+  async function holdForMeeting(
+    v: RoomViewer,
+    roomId: string,
+    startAt: Date,
+    endAt: Date | null,
+    ignore: { meetingId?: string | null; bookingId?: string | null },
+  ): Promise<{ bookingId: string; endAt: Date }> {
+    // Taken already? Say so plainly; the lock below catches a save at the very same moment.
+    await checkMeetingSlot({ id: ignore.meetingId ?? '', roomId }, startAt, endAt, ignore.bookingId);
+    const room = await loadRoom(roomId);
+    const slot = { startAt, endAt: bookingEnd(startAt, endAt, room.defaultLength) };
+    const bookingId = await prisma.$transaction(async (tx) => {
+      await holdSlot(tx, roomId, slot, ignore);
+      const b = await tx.roomBooking.create({ data: { roomId, organizerId: v.id, createdById: v.id, startAt: slot.startAt, endAt: slot.endAt, status: 'CONFIRMED' } });
+      return b.id;
+    });
+    return { bookingId, endAt: slot.endAt };
+  }
+
+  /** The meeting takes the hold over; the booking it had before (another time or room) gives way. */
+  async function attachHold(bookingId: string, meetingId: string): Promise<void> {
+    await prisma.$transaction(async (tx) => {
+      const before = await tx.roomBooking.findUnique({ where: { meetingId } });
+      if (before && before.id !== bookingId) await tx.roomBooking.update({ where: { id: before.id }, data: { meetingId: null, status: 'CANCELLED', clashNote: null } });
+      await tx.roomBooking.update({ where: { id: bookingId }, data: { meetingId, title: null } });
+    });
+  }
+
+  /** A hold whose meeting save failed: the room is free again. */
+  async function dropHold(bookingId: string): Promise<void> {
+    await prisma.roomBooking.updateMany({ where: { id: bookingId, meetingId: null }, data: { status: 'CANCELLED' } });
+  }
+
+  /** "Make it a meeting": the booking must be the person's own (or an administrator's to hand on) and still holding. */
+  async function checkOwnBooking(v: RoomViewer, bookingId: string): Promise<{ id: string; roomId: string }> {
+    const b = await prisma.roomBooking.findUnique({ where: { id: bookingId } });
+    if (!b || b.meetingId || !HOLDING.has(b.status)) throw new NotFoundError('That booking no longer exists.');
+    if (!isAdmin(v) && b.organizerId !== v.id && b.createdById !== v.id) throw new ForbiddenError('Only the person who booked the room can make it a meeting.');
+    return { id: b.id, roomId: b.roomId };
+  }
+
   /** Every upcoming meeting in a room (the daily job, after the series are topped up). */
   async function reconcileUpcomingWithRooms(): Promise<void> {
+    await releaseOrphans();
     const rows = await prisma.meeting.findMany({
       where: { roomId: { not: null }, deletedAt: null, startAt: { gte: new Date(now().getTime() - 24 * 3600_000) } },
       select: { id: true },
@@ -563,6 +629,11 @@ export function createRooms(deps: RoomDeps) {
     checkMeetingSlot,
     applyRoomToMeeting,
     adoptBooking,
+    releaseOrphans,
+    holdForMeeting,
+    attachHold,
+    dropHold,
+    checkOwnBooking,
     listBuildings,
     saveBuilding,
     deleteBuilding,

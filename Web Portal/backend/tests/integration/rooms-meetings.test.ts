@@ -152,6 +152,74 @@ describe('a meeting’s booking follows the meeting', () => {
   });
 });
 
+describe('review fixes: room-only bookings, left-behind bookings, saves at the same moment', () => {
+  it('a meeting can’t take a room someone booked on its own (save check, booking, free/busy)', async () => {
+    const r = await room();
+    await rooms.book(sara, { roomId: r.id, startAt: at('06:00'), endAt: at('07:00'), title: 'Sara’s own' });
+    const m = await meeting(omar, r.id, '08:00', '09:00');
+    await rooms.reconcile([m.id]);
+    await expect(rooms.checkMeetingSlot({ id: m.id, roomId: r.id }, at('06:00'), at('07:00'))).rejects.toMatchObject({ code: 'ROOM_TAKEN' });
+    expect((await rooms.availability(omar, { startAt: at('06:00'), endAt: at('07:00'), excludeMeetingId: m.id })).find((x) => x.id === r.id)!.free).toBe(false);
+    await prisma.meeting.update({ where: { id: m.id }, data: { startAt: at('06:00'), endAt: at('07:00') } });
+    await rooms.reconcile([m.id]);
+    expect((await bookingOf(m.id))!.status).toBe('CLASH');
+  });
+
+  it('a booking whose meeting went away without a save (a series cut short) is freed by the clean-up', async () => {
+    const r = await room();
+    const m = await meeting(omar, r.id, '06:00', '07:00');
+    await rooms.reconcile([m.id]);
+    // As a series change does: soft-deleted and taken out of its family, with no reconcile of its own.
+    await prisma.meeting.update({ where: { id: m.id }, data: { deletedAt: new Date(), recurrenceParentId: null } });
+    expect(await rooms.releaseOrphans()).toBe(1);
+    expect((await bookingOf(m.id))!.status).toBe('CANCELLED');
+    await rooms.reconcileUpcomingWithRooms();
+    expect((await bookingOf(m.id))!.status).toBe('CANCELLED');
+  });
+
+  it('two meeting saves for one room at the same moment: one holds it, the other is refused before saving', async () => {
+    const r = await room();
+    const results = await Promise.allSettled([
+      rooms.holdForMeeting(omar, r.id, at('06:00'), at('07:00'), {}),
+      rooms.holdForMeeting(sara, r.id, at('06:30'), at('07:30'), {}),
+    ]);
+    expect(results.map((x) => (x.status === 'fulfilled' ? 'ok' : (x.reason as { code?: string }).code)).sort()).toEqual(['ROOM_TAKEN', 'ok']);
+    const won = (results.find((x) => x.status === 'fulfilled') as PromiseFulfilledResult<{ bookingId: string }>).value;
+    const m = await meeting(omar, r.id, '06:00', '07:00');
+    await rooms.attachHold(won.bookingId, m.id);
+    await rooms.reconcile([m.id]);
+    expect(await prisma.roomBooking.count({ where: { roomId: r.id, status: { in: ['CONFIRMED', 'PENDING', 'CHECKED_IN'] } } })).toBe(1);
+    expect((await bookingOf(m.id))!.id).toBe(won.bookingId);
+  });
+
+  it('moving a meeting: the new time is held first, then the meeting’s old booking gives way', async () => {
+    const r = await room();
+    const m = await meeting(omar, r.id, '06:00', '07:00');
+    await rooms.reconcile([m.id]);
+    const old = (await bookingOf(m.id))!;
+    const hold = await rooms.holdForMeeting(omar, r.id, at('06:30'), at('07:30'), { meetingId: m.id });
+    await rooms.attachHold(hold.bookingId, m.id);
+    expect((await bookingOf(m.id))!.id).toBe(hold.bookingId);
+    expect((await prisma.roomBooking.findUniqueOrThrow({ where: { id: old.id } })).status).toBe('CANCELLED');
+    // A save that failed lets its hold go.
+    const lost = await rooms.holdForMeeting(omar, r.id, at('09:00'), at('10:00'), {});
+    await rooms.dropHold(lost.bookingId);
+    expect((await prisma.roomBooking.findUniqueOrThrow({ where: { id: lost.bookingId } })).status).toBe('CANCELLED');
+  });
+
+  it('only the person who booked it may make a booking a meeting (checked before anything is saved)', async () => {
+    const r = await room();
+    const own = await rooms.book(sara, { roomId: r.id, startAt: at('06:00'), endAt: at('07:00'), title: 'Sara’s own' });
+    await expect(rooms.checkOwnBooking(omar, own.id)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(rooms.checkOwnBooking(sara, own.id)).resolves.toMatchObject({ id: own.id });
+  });
+
+  it('a building’s time zone must be a real one', async () => {
+    await expect(rooms.saveBuilding(admin, { companyId: contoso.id, name: 'Muscat office', timeZone: 'Muscat' })).rejects.toThrow('Pick a time zone from the list (for example Asia/Muscat).');
+    await expect(rooms.saveBuilding(admin, { companyId: contoso.id, name: 'Dubai office', timeZone: 'Asia/Dubai' })).resolves.toMatchObject({ timeZone: 'Asia/Dubai' });
+  });
+});
+
 describe('“Make it a meeting”: a room booked on its own becomes a meeting’s booking', () => {
   it('the meeting takes the booking over (the room is held all along); only the booker may', async () => {
     const r = await room();

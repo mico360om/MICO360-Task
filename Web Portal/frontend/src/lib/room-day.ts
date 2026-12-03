@@ -25,7 +25,8 @@ export function blockOf(b: { startAt: string; endAt: string }, date: string, tim
   const span = (DAY_TO_HOUR - DAY_FROM_HOUR) * 60;
   const from = dayOf(b.startAt, timeZone) < date ? 0 : minutesOfDay(b.startAt, timeZone) - DAY_FROM_HOUR * 60;
   const lastMinute = new Date(Date.parse(b.endAt) - 1).toISOString();
-  const to = dayOf(lastMinute, timeZone) > date ? span : minutesOfDay(b.endAt, timeZone) - DAY_FROM_HOUR * 60 || span;
+  // The end, from the booking's last moment (so an end at 7:00 AM or at midnight lands on its own day).
+  const to = dayOf(lastMinute, timeZone) > date ? span : minutesOfDay(lastMinute, timeZone) + 1 - DAY_FROM_HOUR * 60;
   const a = Math.max(0, from);
   const z = Math.min(span, to);
   if (z <= a) return null;
