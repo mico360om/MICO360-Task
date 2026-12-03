@@ -379,22 +379,64 @@ self.addEventListener('push', (event) => {
   event.waitUntil(self.registration.showNotification(title, options));
 });
 
+/**
+ * The window a tapped notice uses: one of this site's staff pages — never a client's page or a door screen —
+ * preferring the focused one, then a visible one, then the first. None: undefined (a new window opens).
+ */
+function pickNoticeWindow(windows, origin) {
+  const staff = windows.filter((c) => {
+    try {
+      const u = new URL(c.url);
+      if (u.origin !== origin) return false;
+      const path = u.pathname.replace(/\/+$/, '');
+      return !/^\/(client|door)(\/|$)/.test(path) && path !== '/privacy/client';
+    } catch {
+      return false;
+    }
+  });
+  return staff.find((c) => c.focused) || staff.find((c) => c.visibilityState === 'visible') || staff[0];
+}
+
+const NOTICE_ANSWER_MS = 1500;
+
+/** Ask an open page to go to `path` itself (no reload, so unsaved work stays); true once it says it did. */
+function askPageToOpen(client, path) {
+  if (typeof client.postMessage !== 'function' || typeof MessageChannel !== 'function') return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    const finish = (ok) => {
+      clearTimeout(timer);
+      channel.port1.onmessage = null;
+      channel.port1.close();
+      resolve(ok);
+    };
+    // An older page doesn't answer: moved the old way.
+    const timer = setTimeout(() => finish(false), NOTICE_ANSWER_MS);
+    channel.port1.onmessage = (e) => finish(Boolean(e.data && e.data.type === 'mico360-notice-opened'));
+    try {
+      client.postMessage({ type: 'mico360-open-notice', path }, [channel.port2]);
+    } catch {
+      finish(false);
+    }
+  });
+}
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const target = new URL(noticePath(event.notification.data && event.notification.data.url), self.location.origin).href;
+  const path = noticePath(event.notification.data && event.notification.data.url);
+  const target = new URL(path, self.location.origin).href;
   event.waitUntil(
     (async () => {
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-      const open = windows.find((c) => {
-        try {
-          return new URL(c.url).origin === self.location.origin;
-        } catch {
-          return false;
-        }
-      });
+      const open = pickNoticeWindow(windows, self.location.origin);
       if (open) {
         try {
           await open.focus();
+        } catch {
+          // Focus can be refused; the page can still move.
+        }
+        if (await askPageToOpen(open, path)) return;
+        try {
           await open.navigate(target);
           return;
         } catch {

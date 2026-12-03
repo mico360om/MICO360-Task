@@ -7,7 +7,15 @@ import vm from 'node:vm';
 const SOURCE = readFileSync(resolve(__dirname, '../../public/sw.js'), 'utf8');
 const ORIGIN = 'https://task.mico360.test';
 
-function worker(windows: { url: string; focus?: () => Promise<unknown>; navigate?: (u: string) => Promise<unknown> }[] = []) {
+type Win = {
+  url: string;
+  focused?: boolean;
+  visibilityState?: string;
+  focus?: () => Promise<unknown>;
+  navigate?: (u: string) => Promise<unknown>;
+  postMessage?: (message: unknown, transfer?: unknown[]) => void;
+};
+function worker(windows: Win[] = []) {
   const listeners: Record<string, (e: unknown) => void> = {};
   const shown: { title: string; options: Record<string, unknown> }[] = [];
   const opened: string[] = [];
@@ -21,7 +29,8 @@ function worker(windows: { url: string; focus?: () => Promise<unknown>; navigate
   class URLPattern {
     constructor(public init: { pathname: string }) {}
   }
-  vm.runInContext(SOURCE, vm.createContext({ self, caches: {}, fetch: async () => new Response(''), URL, URLPattern, Response, Headers, console, setTimeout, clearTimeout }));
+  const context = vm.createContext({ self, caches: {}, fetch: async () => new Response(''), URL, URLPattern, Response, Headers, console, setTimeout, clearTimeout, MessageChannel });
+  vm.runInContext(SOURCE, context);
   async function push(data: unknown) {
     let done: unknown;
     listeners.push!({
@@ -37,7 +46,7 @@ function worker(windows: { url: string; focus?: () => Promise<unknown>; navigate
     await done;
     return close;
   }
-  return { shown, opened, push, click, self };
+  return { shown, opened, push, click, self, context: context as unknown as { pickNoticeWindow: (w: Win[], origin: string) => Win | undefined } };
 }
 
 describe('sw.js — push', () => {
@@ -96,5 +105,72 @@ describe('sw.js — tapping a notice', () => {
     const w = worker();
     await w.click({ url: 'javascript:alert(1)' });
     expect(w.opened).toEqual([`${ORIGIN}/notifications`]);
+  });
+});
+
+/** A page of the app that answers "open this path" (as lib/notice-open.ts does). */
+function appWindow(url: string, extra: Partial<Win> = {}) {
+  const got: unknown[] = [];
+  const win: Win = {
+    url,
+    focus: vi.fn(async () => undefined),
+    navigate: vi.fn(async () => undefined),
+    postMessage: vi.fn((message: unknown, transfer?: unknown[]) => {
+      got.push(message);
+      const port = transfer?.[0] as MessagePort | undefined;
+      port?.postMessage({ type: 'mico360-notice-opened' });
+      port?.close();
+    }),
+    ...extra,
+  };
+  return { win, got };
+}
+
+describe('sw.js — tapping a notice keeps unsaved work (no reload)', () => {
+  it('tells an open staff page to go there itself (the app moves without reloading)', async () => {
+    const { win, got } = appWindow(`${ORIGIN}/dashboard`, { focused: true });
+    const w = worker([win]);
+    await w.click({ url: '/my-tasks?task=t1' });
+    expect(win.focus).toHaveBeenCalled();
+    expect(got).toEqual([{ type: 'mico360-open-notice', path: '/my-tasks?task=t1' }]);
+    expect(win.navigate).not.toHaveBeenCalled();
+    expect(w.opened).toEqual([]);
+  });
+
+  it('never uses a client’s page or a door screen: a new window opens instead', async () => {
+    const client = appWindow(`${ORIGIN}/client/p1`, { focused: true });
+    const door = appWindow(`${ORIGIN}/door`, { visibilityState: 'visible' });
+    const w = worker([client.win, door.win]);
+    await w.click({ url: '/meetings/m1' });
+    expect(client.got).toEqual([]);
+    expect(door.got).toEqual([]);
+    expect(client.win.navigate).not.toHaveBeenCalled();
+    expect(door.win.navigate).not.toHaveBeenCalled();
+    expect(w.opened).toEqual([`${ORIGIN}/meetings/m1`]);
+  });
+
+  it('a page that doesn’t answer (an older version) is moved the old way', async () => {
+    const navigate = vi.fn(async () => undefined);
+    const w = worker([{ url: `${ORIGIN}/dashboard`, focus: vi.fn(async () => undefined), navigate, postMessage: vi.fn() }]);
+    await w.click({ url: '/meetings/m1' });
+    expect(navigate).toHaveBeenCalledWith(`${ORIGIN}/meetings/m1`);
+    expect(w.opened).toEqual([]);
+  });
+
+  it('picks the focused staff window, then a visible one, then the first; never another site, a client page or a door', () => {
+    const w = worker();
+    const pick = (list: Win[]) => w.context.pickNoticeWindow(list, ORIGIN)?.url;
+    const other = { url: 'https://other.example/', focused: true };
+    const client = { url: `${ORIGIN}/client/p1`, focused: true };
+    const clientRoot = { url: `${ORIGIN}/client`, focused: true };
+    const door = { url: `${ORIGIN}/door/confirm/abc`, visibilityState: 'visible' };
+    const hidden = { url: `${ORIGIN}/board`, visibilityState: 'hidden' };
+    const visible = { url: `${ORIGIN}/calendar`, visibilityState: 'visible' };
+    const focused = { url: `${ORIGIN}/meetings`, focused: true, visibilityState: 'visible' };
+    expect(pick([other, client, hidden, visible, focused])).toBe(`${ORIGIN}/meetings`);
+    expect(pick([hidden, visible])).toBe(`${ORIGIN}/calendar`);
+    expect(pick([hidden])).toBe(`${ORIGIN}/board`);
+    expect(pick([other, client, clientRoot, door])).toBeUndefined();
+    expect(pick([{ url: `${ORIGIN}/doorway` }])).toBe(`${ORIGIN}/doorway`);
   });
 });

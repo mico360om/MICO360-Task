@@ -9,6 +9,7 @@ import { LoginPage } from './pages/LoginPage';
 import { useAuthStore } from './stores/auth-store';
 import { usePageMeta } from './lib/page-meta';
 import { useManifestLink } from './lib/manifest-link';
+import { useNoticeOpen } from './lib/notice-open';
 import { loadWithRecovery, pageUpdateWatcher } from './lib/update-recovery';
 
 // Eager: the auth flow + the landing dashboard (first paint on a slow device should not wait
@@ -169,6 +170,8 @@ export function App() {
   // Installable website (13 Nov): the manifest on staff pages only (never a client's).
   useManifestLink();
   useFullLoadAfterUpdate();
+  // 1.28: a tapped notice moves this page inside the app (public/sw.js asks), so unsaved work stays.
+  useNoticeOpen();
   return (
     <Suspense fallback={<RouteFallback />}>
       <Routes>
