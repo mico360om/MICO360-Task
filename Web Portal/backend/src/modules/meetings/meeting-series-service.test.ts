@@ -51,6 +51,22 @@ describe('meeting series: creating the meetings', () => {
     expect(t.onChanged).toHaveBeenCalledWith(expect.objectContaining({ id: second.id }), 'created');
   });
 
+  it('1.28: every repeat is in the series’ room (its booking is made by rooms.reconcile)', async () => {
+    const t = setup(WEEKLY, { roomId: 'room-2' });
+    const list = t.alive((await t.begin()).id);
+    expect(list.length).toBeGreaterThan(2);
+    for (const m of list) expect(m.roomId).toBe('room-2');
+  });
+
+  it('1.28: changing the room for every upcoming meeting moves them all', async () => {
+    const t = setup(WEEKLY, { roomId: 'room-2' });
+    const root = await t.begin();
+    const second = t.alive(root.id)[1]!;
+    await t.series.updateSeries(second.id, { roomId: 'room-5', location: 'Room 5 · HQ' });
+    const after = t.alive(root.id);
+    expect(after.slice(1).every((m) => m.roomId === 'room-5')).toBe(true);
+  });
+
   it('1.23: a repeat copies the family’s Teams marker with its link (one Teams link for all its meetings)', async () => {
     const t = setup(WEEKLY, { onlineLink: 'https://teams.microsoft.com/l/meetup-join/abc', onlineMeetingProvider: 'TEAMS' });
     const root = await t.begin();

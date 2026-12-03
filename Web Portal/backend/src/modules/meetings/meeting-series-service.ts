@@ -50,7 +50,7 @@ export interface SeriesChange {
   history: boolean;
 }
 
-const DETAIL_FIELDS = ['title', 'description', 'category', 'location', 'onlineLink', 'projectId', 'companyId', 'organizerId'] as const;
+const DETAIL_FIELDS = ['title', 'description', 'category', 'location', 'roomId', 'onlineLink', 'projectId', 'companyId', 'organizerId'] as const;
 const OPEN = new Set(['DRAFT', 'SCHEDULED']);
 
 const DAY_MS = 86_400_000;
@@ -140,6 +140,7 @@ export function createMeetingSeriesService(deps: MeetingSeriesDeps) {
         companyId: template.companyId ?? null, // companies: a standalone series keeps its company
         organizerId: template.organizerId,
         location: template.location,
+        roomId: template.roomId ?? null, // 1.28: the series' room (rooms.reconcile books each date)
         onlineLink: template.onlineLink,
         // 1.23: one Teams link for the whole family (the Teams service links the new meeting to it).
         onlineMeetingProvider: template.onlineMeetingProvider ?? null,

@@ -1,0 +1,178 @@
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import type { Company } from '@prisma/client';
+import { testPrisma } from './test-prisma';
+import { batch4aWorld } from './batch4a-helpers';
+import { createRooms, type RoomNotice, type RoomViewer } from '../../src/modules/rooms/rooms';
+import { ForbiddenError } from '../../src/lib/http-errors';
+
+// Requires a running MySQL / MariaDB (TEST_DATABASE_URL) with migrations applied.
+// 1.28 Meeting rooms: a meeting's booking follows the meeting (moved, room changed or removed, cancelled,
+// deleted, repeats made later by the daily job) and a taken room never silently disappears.
+const prisma = testPrisma();
+const w = batch4aWorld(prisma, 'RMM');
+const notices: RoomNotice[] = [];
+const companiesOf = new Map<string, string[] | null>();
+const rooms = createRooms({
+  prisma,
+  timeZone: 'Asia/Muscat',
+  companyIdsOf: async (userId) => companiesOf.get(userId) ?? [],
+  notify: async (n) => {
+    notices.push(n);
+  },
+});
+
+let contoso: Company;
+let admin: RoomViewer;
+let omar: RoomViewer;
+let sara: RoomViewer;
+
+async function cleanAll() {
+  await prisma.roomBooking.deleteMany({ where: { room: { company: { code: { startsWith: 'RMM' } } } } });
+  const people = (await prisma.user.findMany({ where: { email: { endsWith: '@rmm.test' } }, select: { id: true } })).map((u) => u.id);
+  await prisma.meeting.deleteMany({ where: { organizerId: { in: people } } });
+  await prisma.room.deleteMany({ where: { company: { code: { startsWith: 'RMM' } } } });
+  await prisma.building.deleteMany({ where: { company: { code: { startsWith: 'RMM' } } } });
+  await prisma.company.deleteMany({ where: { code: { startsWith: 'RMM' } } });
+  await w.clean();
+}
+
+beforeAll(cleanAll);
+afterAll(async () => {
+  await cleanAll();
+  await prisma.$disconnect();
+});
+beforeEach(async () => {
+  await cleanAll();
+  notices.length = 0;
+  const n = Date.now().toString(36).slice(-4).toUpperCase();
+  contoso = await prisma.company.create({ data: { name: `Contoso ${n}`, code: `RMMC${n}` } });
+  const a = await w.user(true);
+  const o = await w.user();
+  const s = await w.user();
+  admin = { id: a.id, roles: ['ADMIN'] };
+  omar = { id: o.id, roles: ['EMPLOYEE'] };
+  sara = { id: s.id, roles: ['EMPLOYEE'] };
+  companiesOf.clear();
+  companiesOf.set(a.id, null).set(o.id, [contoso.id]).set(s.id, [contoso.id]);
+});
+
+const at = (hhmm: string, day = '2027-01-12') => new Date(`${day}T${hhmm}:00Z`);
+
+async function room(name = 'Room 1') {
+  const hq = (await prisma.building.findFirst({ where: { companyId: contoso.id } })) ?? (await rooms.saveBuilding(admin, { companyId: contoso.id, name: 'HQ' }));
+  return rooms.saveRoom(admin, { companyId: contoso.id, buildingId: hq.id, name });
+}
+
+async function meeting(by: RoomViewer, roomId: string | null, start: string, end: string | null, day = '2027-01-12') {
+  return prisma.meeting.create({
+    data: { title: `Weekly sync ${start}`, organizerId: by.id, createdById: by.id, status: 'SCHEDULED', startAt: at(start, day), endAt: end ? at(end, day) : null, roomId },
+  });
+}
+
+const bookingOf = (meetingId: string) => prisma.roomBooking.findUnique({ where: { meetingId } });
+
+describe('a meeting’s booking follows the meeting', () => {
+  it('a meeting in a room gets a confirmed booking for its time', async () => {
+    const r = await room();
+    const m = await meeting(omar, r.id, '06:00', '07:00');
+    expect((await rooms.reconcile([m.id])).clashes).toEqual([]);
+    expect(await bookingOf(m.id)).toMatchObject({ roomId: r.id, status: 'CONFIRMED', organizerId: omar.id, startAt: at('06:00'), endAt: at('07:00') });
+  });
+
+  it('a meeting without an end time books the room’s default length', async () => {
+    const r = await room();
+    const m = await meeting(omar, r.id, '06:00', null);
+    await rooms.reconcile([m.id]);
+    expect((await bookingOf(m.id))!.endAt).toEqual(at('07:00'));
+  });
+
+  it('moving the meeting moves its booking; removing the room or cancelling frees it', async () => {
+    const r = await room();
+    const m = await meeting(omar, r.id, '06:00', '07:00');
+    await rooms.reconcile([m.id]);
+    await prisma.meeting.update({ where: { id: m.id }, data: { startAt: at('08:00'), endAt: at('09:00') } });
+    await rooms.reconcile([m.id]);
+    expect(await bookingOf(m.id)).toMatchObject({ startAt: at('08:00'), endAt: at('09:00'), status: 'CONFIRMED' });
+    await prisma.meeting.update({ where: { id: m.id }, data: { status: 'CANCELLED' } });
+    await rooms.reconcile([m.id]);
+    expect((await bookingOf(m.id))!.status).toBe('CANCELLED');
+    await prisma.meeting.update({ where: { id: m.id }, data: { status: 'SCHEDULED' } });
+    await rooms.reconcile([m.id]);
+    expect((await bookingOf(m.id))!.status).toBe('CONFIRMED');
+    await prisma.meeting.update({ where: { id: m.id }, data: { roomId: null } });
+    await rooms.reconcile([m.id]);
+    expect((await bookingOf(m.id))!.status).toBe('CANCELLED');
+  });
+
+  it('a deleted meeting (kept for the Recycle Bin) frees its room', async () => {
+    const r = await room();
+    const m = await meeting(omar, r.id, '06:00', '07:00');
+    await rooms.reconcile([m.id]);
+    await prisma.meeting.update({ where: { id: m.id }, data: { deletedAt: new Date() } });
+    await rooms.reconcile([m.id]);
+    expect((await bookingOf(m.id))!.status).toBe('CANCELLED');
+  });
+
+  it('a room taken at a repeat’s time: that meeting is kept with “no room”, and its organizer is told once about all such dates', async () => {
+    const r = await room();
+    const first = await meeting(sara, r.id, '06:00', '07:00', '2027-01-12');
+    const second = await meeting(sara, r.id, '06:00', '07:00', '2027-01-19');
+    await rooms.reconcile([first.id, second.id]);
+    const a = await meeting(omar, r.id, '06:30', '07:30', '2027-01-12');
+    const b = await meeting(omar, r.id, '06:30', '07:30', '2027-01-19');
+    const c = await meeting(omar, r.id, '09:00', '10:00', '2027-01-26');
+    const { clashes } = await rooms.reconcile([a.id, b.id, c.id]);
+    expect(clashes.map((x) => x.meetingId).sort()).toEqual([a.id, b.id].sort());
+    expect(await bookingOf(a.id)).toMatchObject({ status: 'CLASH', clashNote: 'Room 1 · HQ was booked by someone else for this time.' });
+    expect((await bookingOf(c.id))!.status).toBe('CONFIRMED');
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatchObject({ userId: omar.id, title: 'Some meetings have no room' });
+    expect(notices[0]!.body).toContain('Room 1 · HQ');
+    // Nothing new to say the next time round (the daily job): no second notice.
+    await rooms.reconcile([a.id, b.id]);
+    expect(notices).toHaveLength(1);
+    // The other meeting is cancelled: the clashing one gets the room now.
+    await prisma.meeting.update({ where: { id: first.id }, data: { status: 'CANCELLED' } });
+    await rooms.reconcile([first.id, a.id]);
+    expect((await bookingOf(a.id))!.status).toBe('CONFIRMED');
+  });
+
+  it('the daily job books every upcoming meeting in a room that has no booking yet', async () => {
+    const r = await room();
+    const m = await meeting(omar, r.id, '06:00', '07:00');
+    await rooms.reconcileUpcomingWithRooms();
+    expect((await bookingOf(m.id))!.status).toBe('CONFIRMED');
+  });
+
+  it('a meeting already over is left as it was', async () => {
+    const r = await room();
+    const m = await meeting(omar, r.id, '06:00', '07:00', '2026-01-05');
+    await rooms.reconcile([m.id]);
+    expect(await bookingOf(m.id)).toBeNull();
+  });
+});
+
+describe('checking a meeting’s new time and room before saving', () => {
+  it('a time the room is taken is refused; the meeting’s own time is fine', async () => {
+    const r = await room();
+    const other = await meeting(sara, r.id, '08:00', '09:00');
+    const m = await meeting(omar, r.id, '06:00', '07:00');
+    await rooms.reconcile([other.id, m.id]);
+    await expect(rooms.checkMeetingSlot({ id: m.id, roomId: r.id }, at('08:30'), at('09:30'))).rejects.toMatchObject({
+      code: 'ROOM_TAKEN',
+      message: 'Room 1 · HQ is booked at that time — pick another time or room.',
+    });
+    await expect(rooms.checkMeetingSlot({ id: m.id, roomId: r.id }, at('06:15'), at('07:00'))).resolves.toBeUndefined();
+    await expect(rooms.checkMeetingSlot({ id: m.id, roomId: null }, at('08:30'), at('09:30'))).resolves.toBeUndefined();
+  });
+
+  it('picking a room fills the place and the end time; someone outside the room’s company can’t pick it', async () => {
+    const r = await room();
+    expect(await rooms.applyRoomToMeeting(omar, r.id, at('06:00'), null)).toEqual({ roomId: r.id, location: 'Room 1 · HQ', endAt: at('07:00') });
+    expect(await rooms.applyRoomToMeeting(omar, null, at('06:00'), null)).toEqual({ roomId: null, endAt: null });
+    companiesOf.set(sara.id, []);
+    await expect(rooms.applyRoomToMeeting(sara, r.id, at('06:00'), at('07:00'))).rejects.toBeInstanceOf(ForbiddenError);
+    // Keeping the room a meeting already has is fine (a co-organizer from another company edits it).
+    await expect(rooms.applyRoomToMeeting(sara, r.id, at('06:00'), at('07:00'), r.id)).resolves.toMatchObject({ roomId: r.id });
+  });
+});

@@ -1,6 +1,6 @@
 import { Prisma, type PrismaClient, type RoomBookingStatus } from '@prisma/client';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../lib/http-errors';
-import { HOLDING, canBookRoom, overlaps, roomLabel, validateSlot, type Slot } from './room-rules';
+import { HOLDING, bookingEnd, canBookRoom, overlaps, roomLabel, validateSlot, type Slot } from './room-rules';
 
 /**
  * 1.28 Meeting rooms (stage 1a; design docs/superpowers/specs/2026-12-03-meeting-rooms-design.md): buildings and
@@ -123,9 +123,16 @@ const sharedOf = (v: unknown): null | 'all' | string[] => (v === 'all' ? 'all' :
 
 /** A clash: the save that lost (or a time someone else already holds). */
 export class RoomTakenError extends ConflictError {
-  constructor(label: string) {
-    super(`${label} was just booked by someone else — pick another time or room.`, 'ROOM_TAKEN');
+  /** `race`: lost to a save at the same moment; otherwise the time is simply taken already. */
+  constructor(label: string, race = true) {
+    super(race ? `${label} was just booked by someone else — pick another time or room.` : `${label} is booked at that time — pick another time or room.`, 'ROOM_TAKEN');
   }
+}
+
+export interface RoomClash {
+  meetingId: string;
+  startAt: Date;
+  roomLabel: string;
 }
 
 export function createRooms(deps: RoomDeps) {
@@ -393,7 +400,130 @@ export function createRooms(deps: RoomDeps) {
     await prisma.roomBooking.update({ where: { id }, data: { status: 'CANCELLED' } });
   }
 
+  // ── Meetings: their booking follows them ────────────────────────────────────
+  const MEETING_SELECT = {
+    id: true,
+    title: true,
+    roomId: true,
+    startAt: true,
+    endAt: true,
+    status: true,
+    deletedAt: true,
+    organizerId: true,
+    createdById: true,
+    roomBooking: true,
+  } as const;
+
+  /** Free the meeting's booking (a no-room, cancelled or deleted meeting). */
+  async function release(bookingId: string) {
+    await prisma.roomBooking.update({ where: { id: bookingId }, data: { status: 'CANCELLED', clashNote: null } });
+  }
+
+  /**
+   * Bring each meeting's booking in line with the meeting (after every save, and from the daily job): its room
+   * and time, held under the room's lock — or CLASH (kept, not holding) when someone else has the room then.
+   * Meetings already over are left alone. Organizers are told once (one bell each) about newly clashing dates.
+   */
+  async function reconcile(meetingIds: string[]): Promise<{ clashes: RoomClash[] }> {
+    const clashes: RoomClash[] = [];
+    const told = new Map<string, RoomClash[]>();
+    const ids = [...new Set(meetingIds)];
+    for (let i = 0; i < ids.length; i += 200) {
+      const rows = await prisma.meeting.findMany({ where: { id: { in: ids.slice(i, i + 200) } }, select: MEETING_SELECT, orderBy: { startAt: 'asc' } });
+      for (const m of rows) {
+        const booking = m.roomBooking;
+        const gone = !m.roomId || m.status === 'CANCELLED' || !!m.deletedAt;
+        if (gone) {
+          if (booking && booking.status !== 'CANCELLED' && booking.endAt > now()) await release(booking.id);
+          continue;
+        }
+        const room = await loadRoom(m.roomId!).catch(() => null);
+        if (!room) continue;
+        const slot = { startAt: m.startAt, endAt: bookingEnd(m.startAt, m.endAt, room.defaultLength) };
+        if (slot.endAt <= now()) continue;
+        const same = booking && booking.roomId === m.roomId && booking.startAt.getTime() === slot.startAt.getTime() && booking.endAt.getTime() === slot.endAt.getTime();
+        if (same && HOLDING.has(booking.status) && booking.organizerId === m.organizerId) continue;
+        const keep = booking && same && booking.status === 'CHECKED_IN' ? 'CHECKED_IN' : 'CONFIRMED';
+        const base = { roomId: m.roomId!, startAt: slot.startAt, endAt: slot.endAt, organizerId: m.organizerId };
+        try {
+          await prisma.$transaction(async (tx) => {
+            await holdSlot(tx, m.roomId!, slot, { meetingId: m.id });
+            await tx.roomBooking.upsert({
+              where: { meetingId: m.id },
+              create: { ...base, meetingId: m.id, createdById: m.createdById, status: keep, clashNote: null },
+              update: { ...base, status: keep, clashNote: null },
+            });
+          });
+        } catch (err) {
+          if (!(err instanceof RoomTakenError)) throw err;
+          const label = roomLabel(room, room.building);
+          const note = `${label} was booked by someone else for this time.`;
+          await prisma.roomBooking.upsert({
+            where: { meetingId: m.id },
+            create: { ...base, meetingId: m.id, createdById: m.createdById, status: 'CLASH', clashNote: note },
+            update: { ...base, status: 'CLASH', clashNote: note },
+          });
+          const clash = { meetingId: m.id, startAt: m.startAt, roomLabel: label };
+          clashes.push(clash);
+          // Already told about this date (same room and time, still clashing)? Not again.
+          if (!(same && booking?.status === 'CLASH')) told.set(m.organizerId, [...(told.get(m.organizerId) ?? []), clash]);
+        }
+      }
+    }
+    if (deps.notify) {
+      for (const [userId, list] of told) {
+        const dates = list.map((c) => `${c.roomLabel}, ${when(c.startAt)}`).join('; ');
+        await deps
+          .notify({ userId, title: 'Some meetings have no room', body: `The room is taken: ${dates}. Open each meeting to pick another room.`, meetingId: list[0]!.meetingId })
+          .catch(() => undefined);
+      }
+    }
+    return { clashes };
+  }
+
+  const when = (d: Date) =>
+    new Intl.DateTimeFormat('en-GB', { timeZone: deps.timeZone, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(d);
+
+  /** Every upcoming meeting in a room (the daily job, after the series are topped up). */
+  async function reconcileUpcomingWithRooms(): Promise<void> {
+    const rows = await prisma.meeting.findMany({
+      where: { roomId: { not: null }, deletedAt: null, startAt: { gte: new Date(now().getTime() - 24 * 3600_000) } },
+      select: { id: true },
+    });
+    await reconcile(rows.map((r) => r.id));
+  }
+
+  /** Before a single meeting is saved at a new time: refuse (RoomTakenError) when its room is taken then. */
+  async function checkMeetingSlot(meeting: { id: string; roomId: string | null | undefined }, startAt: Date, endAt: Date | null): Promise<void> {
+    if (!meeting.roomId) return;
+    const room = await loadRoom(meeting.roomId);
+    const slot = { startAt, endAt: bookingEnd(startAt, endAt, room.defaultLength) };
+    const near = await holdingNear(prisma, [room.id], slot, { meetingId: meeting.id });
+    if (near.some((b) => overlaps(b, slot, room.bufferMinutes))) throw new RoomTakenError(roomLabel(room, room.building), false);
+  }
+
+  /**
+   * A room picked in the meeting form: may this person book it (a room the meeting already has is kept
+   * without asking)? Fills the place (the room's label) and an end time (the room's default length).
+   */
+  async function applyRoomToMeeting(
+    v: RoomViewer,
+    roomId: string | null,
+    startAt: Date,
+    endAt: Date | null,
+    currentRoomId?: string | null,
+  ): Promise<{ roomId: string | null; location?: string; endAt: Date | null }> {
+    if (!roomId) return { roomId: null, endAt };
+    const room = await loadRoom(roomId);
+    if (roomId !== currentRoomId && !(await mayBook(v, room))) throw new ForbiddenError('You can’t book this room.');
+    return { roomId, location: roomLabel(room, room.building), endAt: bookingEnd(startAt, endAt, room.defaultLength) };
+  }
+
   return {
+    reconcile,
+    reconcileUpcomingWithRooms,
+    checkMeetingSlot,
+    applyRoomToMeeting,
     listBuildings,
     saveBuilding,
     deleteBuilding,

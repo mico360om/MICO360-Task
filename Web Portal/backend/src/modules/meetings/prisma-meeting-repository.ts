@@ -28,6 +28,7 @@ function toRecord(r: Row): MeetingRecord {
     companyId: r.companyId,
     organizerId: r.organizerId,
     location: r.location,
+    roomId: r.roomId ?? null,
     onlineLink: r.onlineLink,
     // 1.23 Teams links: the marker and whether it's still to be made — never the Teams meeting's id.
     onlineMeetingProvider: r.onlineMeetingProvider === 'TEAMS' ? 'TEAMS' : null,
@@ -63,6 +64,7 @@ function updateData(patch: UpdateMeetingData): Prisma.MeetingUncheckedUpdateInpu
     ...(patch.companyId !== undefined ? { companyId: patch.companyId } : {}),
     ...(patch.organizerId !== undefined ? { organizerId: patch.organizerId } : {}),
     ...(patch.location !== undefined ? { location: patch.location } : {}),
+    ...(patch.roomId !== undefined ? { roomId: patch.roomId } : {}),
     ...(patch.onlineLink !== undefined ? { onlineLink: patch.onlineLink } : {}),
     ...(patch.onlineMeetingProvider !== undefined ? { onlineMeetingProvider: patch.onlineMeetingProvider } : {}),
     ...(patch.startAt !== undefined ? { startAt: patch.startAt } : {}),
@@ -148,6 +150,7 @@ export function createPrismaMeetingRepository(
           companyId: data.companyId ?? null,
           organizerId: data.organizerId,
           location: data.location ?? null,
+          roomId: data.roomId ?? null,
           onlineLink: data.onlineLink ?? null,
           onlineMeetingProvider: data.onlineMeetingProvider ?? null,
           startAt: data.startAt,
