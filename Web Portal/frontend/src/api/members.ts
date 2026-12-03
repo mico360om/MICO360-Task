@@ -5,7 +5,8 @@ export type ProjectMemberRole = 'MEMBER' | 'MANAGER';
 export interface ApiMember {
   id: string;
   username: string;
-  email: string;
+  /** Only for this project's managers and administrators (go-live); left out for everyone else. */
+  email?: string;
   firstName: string;
   lastName: string;
   /** Their photo (null, or left out by an older server: initials). */

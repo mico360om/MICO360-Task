@@ -38,7 +38,10 @@ export async function registerMemberRoutes(app: FastifyInstance, deps: MemberRou
     if (deps.canViewProject && !(await deps.canViewProject(req.user!.id, req.user!.roles ?? [], id))) {
       return reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'You do not have access to this project.' } });
     }
-    return { data: await memberService.listMembers(id) };
+    const team = await memberService.listMembers(id);
+    // Go-live: email addresses only for this project's managers and administrators; others see names and photos.
+    if (await authz.canManageProject(req.user!.id, req.user!.roles ?? [], id)) return { data: team };
+    return { data: team.map(({ email: _email, ...rest }) => rest) };
   });
 
   app.post('/projects/:id/members', { preHandler: guard.authenticate }, async (req) => {

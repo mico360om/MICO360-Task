@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Security
+- A project's member list now gives email addresses only to that project's managers and to administrators. Other members still see everyone's names and photos.
+
 ## [1.27.1] - 2026-12-03
 
 ### Bug fixes

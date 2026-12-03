@@ -71,4 +71,31 @@ describe('Project member routes (T2.7 per-project grant)', () => {
     const res = await app.inject({ method: 'DELETE', url: '/api/v1/projects/p1/members/u2', headers: { authorization: `Bearer ${await token('other-mgr', ['EMPLOYEE'])}` } });
     expect(res.statusCode).toBe(403);
   });
+
+  describe('email addresses on the member list (go-live: managers and admins only)', () => {
+    async function listAs(id: string, roles: string[]) {
+      await app.inject({ method: 'POST', url: '/api/v1/projects/p1/members', headers: { authorization: `Bearer ${await token('a', ['ADMIN'])}` }, payload: { userIds: ['u2'] } });
+      const res = await app.inject({ method: 'GET', url: '/api/v1/projects/p1/members', headers: { authorization: `Bearer ${await token(id, roles)}` } });
+      expect(res.statusCode).toBe(200);
+      return res.json().data as Array<Record<string, unknown>>;
+    }
+    it('an administrator sees emails', async () => {
+      const [m] = await listAs('a', ['ADMIN']);
+      expect(m!.email).toBe('o@x');
+    });
+    it('a manager of this project sees emails', async () => {
+      const [m] = await listAs('mgr', ['EMPLOYEE']);
+      expect(m!.email).toBe('o@x');
+    });
+    it('a plain member sees names and photos but no email', async () => {
+      const [m] = await listAs('emp', ['EMPLOYEE']);
+      expect(m).not.toHaveProperty('email');
+      expect(m!.firstName).toBe('Omar');
+      expect(m!.username).toBe('omar');
+    });
+    it('a manager of another project sees no email', async () => {
+      const [m] = await listAs('other-mgr', ['EMPLOYEE']);
+      expect(m).not.toHaveProperty('email');
+    });
+  });
 });
