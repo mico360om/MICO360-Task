@@ -76,6 +76,7 @@ function toSummary(u: UserWithRoles): UserSummary {
     trainingManager: u.trainingManager,
     appreciationManager: u.appreciationManager,
     departmentName: u.department?.name ?? null,
+    jobTitle: u.jobTitle ?? null,
   };
 }
 
@@ -183,6 +184,7 @@ export function createPrismaUserRepository(prisma: PrismaClient): UserRepository
           // companies: their companies and primary company, as User Management's rules chose them.
           ...(data.companyIds?.length ? { companies: { create: [...new Set(data.companyIds)].map((companyId) => ({ companyId })) } } : {}),
           primaryCompanyId: data.primaryCompanyId ?? null,
+          jobTitle: data.jobTitle ?? null,
           ...temporaryFields(data.temporary),
         },
         include: include(),

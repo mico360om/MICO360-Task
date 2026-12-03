@@ -58,6 +58,8 @@ export interface UserSummary {
   /** Employee Appreciation (1.24.0): the Appreciation manager permission. Admin views only. */
   appreciationManager?: boolean;
   departmentName?: string | null;
+  /** Excel/CSV import (3 Dec 2026): their job title (null: none). */
+  jobTitle?: string | null;
 }
 
 /**
@@ -84,6 +86,8 @@ export interface NewUser {
   primaryCompanyId?: string | null;
   /** 1.23.6: `password` is a temporary one (always, from User Management and the client form). */
   temporary?: TemporaryPasswordMark;
+  /** Excel/CSV import (3 Dec 2026): their job title. */
+  jobTitle?: string | null;
 }
 
 export interface CreateUserData {
@@ -99,6 +103,7 @@ export interface CreateUserData {
   primaryCompanyId?: string | null;
   /** 1.23.6: the password is a temporary one. */
   temporary?: TemporaryPasswordMark;
+  jobTitle?: string | null;
 }
 
 /** companies: people in one company, or (`'none'`) people in no company. */
@@ -124,6 +129,8 @@ export interface UpdateUserData {
   appreciationManager?: boolean;
   /** Onboarding: null when the email changes (they confirm the new one at their next sign-in). */
   emailVerifiedAt?: Date | null;
+  /** Excel/CSV import (3 Dec 2026): their job title (null clears it). */
+  jobTitle?: string | null;
 }
 
 /** The reads and writes a change that could remove an administrator makes while the administrators are held. */
