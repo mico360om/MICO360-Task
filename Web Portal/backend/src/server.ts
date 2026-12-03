@@ -172,6 +172,8 @@ import { createAuthGuard } from './modules/auth/auth-guard';
 import { createSessionRevoker } from './modules/auth/session-revoker';
 import { createDeviceService } from './modules/devices/device-service';
 import { createPrismaDeviceStore } from './modules/devices/prisma-device-store';
+import { createCalendarFeedService } from './modules/calendar-feed/calendar-feed-service';
+import { createPrismaCalendarFeedStore } from './modules/calendar-feed/prisma-calendar-feed-store';
 import { createClientAccessService } from './modules/client-view/client-access-service';
 import { createPrismaClientShareStore } from './modules/client-view/prisma-client-share-store';
 import { createPrismaClientViewSource } from './modules/client-view/client-view-source';
@@ -2853,6 +2855,8 @@ async function main(): Promise<void> {
     dailyEmails: { service: dailyEmailService, log: dailyEmailRepository, isConfigured: () => emailService.isConfigured() },
     deviceTokenService,
     devices: deviceService,
+    // 1.28 Calendar feed: each person's private iCal link (its secret hashed for lookup, sealed for Settings).
+    calendarFeed: { service: createCalendarFeedService({ store: createPrismaCalendarFeedStore(prisma), box: secretBoxFromEnv(env), appUrl: env.APP_URL }) },
     reportService,
     // Task exports (Excel / PDF) read the task with its lists in one go.
     taskExportSource: createPrismaTaskExportSource(prisma, companyTz),

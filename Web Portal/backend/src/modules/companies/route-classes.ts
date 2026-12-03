@@ -758,4 +758,10 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'GET /users/:id/devices': 'admin',
   'POST /users/:id/devices/:deviceId/sign-out': 'admin',
   'POST /users/:id/devices/sign-out-all': 'admin',
+  // 1.28 Calendar feed: the person's own link (Settings → Calendar & dates); the link itself needs no sign-in
+  // (calendar apps can't sign in) — its secret path names one person's feed (hashed, rate limited).
+  'GET /users/me/calendar-feed': 'own',
+  'POST /users/me/calendar-feed': 'own',
+  'DELETE /users/me/calendar-feed': 'own',
+  'GET /calendar-feed/:file': 'public',
 };

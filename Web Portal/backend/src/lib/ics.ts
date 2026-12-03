@@ -310,3 +310,82 @@ export function buildIcsCalendar(method: IcsMethod, events: IcsEvent[]): string 
 export function buildIcs(event: IcsEvent): string {
   return buildIcsCalendar(event.method, [event]);
 }
+
+/** 1.28 Calendar feed: one event of a subscribed calendar. */
+export type IcsFeedEvent =
+  | {
+      kind: 'all-day';
+      uid: string;
+      /** 'YYYY-MM-DD' — the event takes that whole day. */
+      day: string;
+      summary: string;
+      description?: string | null;
+      url?: string | null;
+    }
+  | {
+      kind: 'timed';
+      uid: string;
+      start: Date;
+      /** Missing: an hour. */
+      end?: Date | null;
+      summary: string;
+      description?: string | null;
+      location?: string | null;
+      url?: string | null;
+      onlineLink?: string | null;
+      onlineMeetingProvider?: 'TEAMS' | null;
+    };
+
+const dateValue = (day: string) => day.replace(/-/g, '');
+function nextDay(day: string): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + DAY_MS).toISOString().slice(0, 10);
+}
+
+/** One feed event's lines: no ORGANIZER or ATTENDEE (a subscribed calendar offers no RSVP), times in UTC. */
+function feedEvent(e: IcsFeedEvent, stamp: Date): string[] {
+  const lines = ['BEGIN:VEVENT', `UID:${e.uid}`, `DTSTAMP:${formatUtc(stamp)}`];
+  if (e.kind === 'all-day') {
+    lines.push(`DTSTART;VALUE=DATE:${dateValue(e.day)}`, `DTEND;VALUE=DATE:${dateValue(nextDay(e.day))}`);
+    lines.push(`SUMMARY:${escapeText(e.summary)}`);
+    if (e.description) lines.push(`DESCRIPTION:${escapeText(e.description)}`);
+    if (e.url) lines.push(`URL:${e.url}`);
+    // A due date doesn't make the person busy all day.
+    lines.push('TRANSP:TRANSPARENT');
+  } else {
+    const end = e.end ?? new Date(e.start.getTime() + 60 * MINUTE_MS);
+    lines.push(`DTSTART:${formatUtc(e.start)}`, `DTEND:${formatUtc(end)}`);
+    lines.push(`SUMMARY:${escapeText(e.summary)}`);
+    const link = e.onlineLink && /^https?:\/\/\S+$/i.test(e.onlineLink.trim()) ? e.onlineLink.trim() : null;
+    const teams = Boolean(link && e.onlineMeetingProvider === 'TEAMS');
+    const join = link ? (teams ? `Join the Microsoft Teams meeting: ${link}` : `Join online: ${link}`) : null;
+    const description = [e.description || null, join].filter(Boolean).join('\n\n');
+    if (description) lines.push(`DESCRIPTION:${escapeText(description)}`);
+    if (e.location) lines.push(`LOCATION:${escapeText(e.location)}`);
+    if (e.url) lines.push(`URL:${e.url}`);
+    if (teams) lines.push(`X-MICROSOFT-SKYPETEAMSMEETINGURL:${escapeText(link!)}`);
+    lines.push('STATUS:CONFIRMED');
+  }
+  lines.push('END:VEVENT');
+  return lines;
+}
+
+/**
+ * 1.28 Calendar feed: a whole subscribed calendar (METHOD:PUBLISH) — tasks as all-day events, meetings with
+ * their times. Calendar apps are asked to look again every hour (most poll on their own schedule anyway).
+ */
+export function buildIcsFeed(input: { name: string; events: IcsFeedEvent[]; stamp?: Date }): string {
+  const stamp = input.stamp ?? new Date();
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//MICO360//Tasks calendar feed//EN',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    `X-WR-CALNAME:${escapeText(input.name)}`,
+    'REFRESH-INTERVAL;VALUE=DURATION:PT1H',
+    'X-PUBLISHED-TTL:PT1H',
+    ...input.events.flatMap((e) => feedEvent(e, stamp)),
+    'END:VCALENDAR',
+  ];
+  return lines.map(fold).join('\r\n') + '\r\n';
+}

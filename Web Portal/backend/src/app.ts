@@ -77,6 +77,8 @@ import { registerDailyEmailRoutes, type DailyEmailRouteDeps } from './modules/da
 import type { NotificationService } from './modules/notifications/notification-service';
 import { registerDeviceTokenRoutes } from './modules/device-tokens/device-token-routes';
 import { registerDeviceRoutes } from './modules/devices/device-routes';
+import { loggedUrl } from './lib/logged-url';
+import { registerCalendarFeedRoutes, type CalendarFeedRouteDeps } from './modules/calendar-feed/calendar-feed-routes';
 import type { DeviceService } from './modules/devices/device-service';
 import type { DeviceTokenService } from './modules/device-tokens/device-token-service';
 import { registerReportRoutes } from './modules/reports/report-routes';
@@ -352,6 +354,8 @@ export interface AppDeps extends AuthRouteDeps {
   deviceTokenService?: DeviceTokenService;
   /** 1.28 Your devices: where each person is signed in, and signing devices out (immediate, audited). */
   devices?: DeviceService;
+  /** 1.28 Calendar feed: each person's private iCal link (Settings) and the link itself (no sign-in). */
+  calendarFeed?: Omit<CalendarFeedRouteDeps, 'guard' | 'audit'>;
   reportService?: ReportService;
   /** Reads a task with everything its Excel / PDF export shows. */
   taskExportSource?: TaskExportSource;
@@ -512,9 +516,7 @@ export interface AppDeps extends AuthRouteDeps {
 }
 
 /** 1.23.29: a request's address as logs keep it — a stored file's path without its link (whose signature opens it). */
-export function loggedUrl(url: string): string {
-  return url.startsWith('/uploads/') ? url.split('?')[0]! : url;
-}
+export { loggedUrl } from './lib/logged-url';
 
 /** Only the API is rate limited: static files (uploads, brand assets, the web app) and the liveness check are not. */
 function isRateLimitExempt(url: string): boolean {
@@ -1205,6 +1207,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       }
       if (deps.devices) {
         await registerDeviceRoutes(api, { devices: deps.devices, guard });
+      }
+      if (deps.calendarFeed) {
+        await registerCalendarFeedRoutes(api, { ...deps.calendarFeed, guard, audit: deps.auditService });
       }
       if (deps.reportService) {
         // companies: every report and export follows the pick; its PDFs carry the scope's brand.

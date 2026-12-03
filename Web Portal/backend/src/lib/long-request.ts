@@ -1,3 +1,4 @@
+import { loggedUrl } from './logged-url';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Logger } from './logger';
 import { IDEMPOTENCY_LEASE_MS } from './idempotency';
@@ -27,7 +28,7 @@ export function registerLongRequestWarning(app: FastifyInstance, opts: { logger?
         opts.logger?.error('a request is still running after 10 minutes (left running; a retry with the same key may now run beside it)', {
           method: req.method,
           route: req.routeOptions?.url,
-          url: req.url.split('?')[0],
+          url: loggedUrl(req.url).split('?')[0],
           userId: (req as FastifyRequest & { user?: { id?: string } }).user?.id,
           runningForMs: afterMs,
         });
