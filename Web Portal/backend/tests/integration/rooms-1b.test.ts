@@ -85,6 +85,15 @@ describe('room rules', () => {
     await expect(room({ openFrom: 600, openUntil: 540 }, 'Room 3')).rejects.toThrow('The room’s hours must end after they start.');
   });
 
+  it('a partial save keeps what it doesn’t send (sharing, bookable, equipment, lengths, floor, seats, colour)', async () => {
+    const r = await room({ floor: '3', capacity: 8, colour: '#1F6F8B', equipment: ['Screen'], bookable: false, defaultLength: 30, bufferMinutes: 10, sharedWith: 'all' });
+    const again = await rooms.saveRoom(admin, { id: r.id, companyId: contoso.id, buildingId: r.buildingId, name: 'Room 1 renamed' });
+    expect(again).toMatchObject({ name: 'Room 1 renamed', floor: '3', capacity: 8, colour: '#1F6F8B', equipment: ['Screen'], bookable: false, defaultLength: 30, bufferMinutes: 10, sharedWith: 'all' });
+    // Sent values (nulls included) still change them.
+    const cleared = await rooms.saveRoom(admin, { id: r.id, companyId: contoso.id, buildingId: r.buildingId, name: 'Room 1', floor: null, capacity: null, colour: null, sharedWith: null, equipment: [] });
+    expect(cleared).toMatchObject({ floor: null, capacity: null, colour: null, sharedWith: null, equipment: [], bookable: false, defaultLength: 30 });
+  });
+
   it('who may book: chosen people only — others don’t see the room', async () => {
     const r = await room({ whoMayBook: 'people', bookerIds: [omar.id] });
     expect((await rooms.bookableRooms(omar)).map((x) => x.id)).toContain(r.id);

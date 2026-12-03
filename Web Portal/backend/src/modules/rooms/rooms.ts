@@ -361,10 +361,12 @@ export function createRooms(deps: RoomDeps) {
     const building = await prisma.building.findUnique({ where: { id: input.buildingId } });
     if (!building) throw new ValidationError('Pick the room’s building.');
     if (building.companyId !== input.companyId) throw new ValidationError('The building belongs to another company.');
-    const length = input.defaultLength ?? 60;
-    if (!Number.isInteger(length) || length < 5 || length > 24 * 60) throw new ValidationError('The default length must be between 5 minutes and 24 hours.');
-    const buffer = input.bufferMinutes ?? 0;
-    if (!Number.isInteger(buffer) || buffer < 0 || buffer > 120) throw new ValidationError('The buffer must be between 0 and 120 minutes.');
+    // A field left out keeps its value on a change (a partial save); a new room takes the defaults.
+    const creating = !input.id;
+    const length = input.defaultLength ?? (creating ? 60 : undefined);
+    if (length !== undefined && (!Number.isInteger(length) || length < 5 || length > 24 * 60)) throw new ValidationError('The default length must be between 5 minutes and 24 hours.');
+    const buffer = input.bufferMinutes ?? (creating ? 0 : undefined);
+    if (buffer !== undefined && (!Number.isInteger(buffer) || buffer < 0 || buffer > 120)) throw new ValidationError('The buffer must be between 0 and 120 minutes.');
     if (input.capacity != null && (!Number.isInteger(input.capacity) || input.capacity < 1 || input.capacity > 10000)) throw new ValidationError('The capacity must be a whole number of seats.');
     // 1.28 stage 1b (a 1a follow-up): the companies it is shared with must exist.
     if (Array.isArray(input.sharedWith) && input.sharedWith.length) {
@@ -377,17 +379,17 @@ export function createRooms(deps: RoomDeps) {
       companyId: input.companyId,
       buildingId: input.buildingId,
       name,
-      floor: input.floor?.trim() || null,
-      capacity: input.capacity ?? null,
-      equipment: [...new Set((input.equipment ?? []).map((e) => e.trim()).filter(Boolean))].slice(0, 30),
-      colour: input.colour || null,
-      bookable: input.bookable ?? true,
+      floor: input.floor === undefined && !creating ? undefined : input.floor?.trim() || null,
+      capacity: input.capacity === undefined && !creating ? undefined : (input.capacity ?? null),
+      equipment: input.equipment === undefined && !creating ? undefined : [...new Set((input.equipment ?? []).map((e) => e.trim()).filter(Boolean))].slice(0, 30),
+      colour: input.colour === undefined && !creating ? undefined : input.colour || null,
+      bookable: input.bookable ?? (creating ? true : undefined),
       defaultLength: length,
       bufferMinutes: buffer,
-      sharedWith: input.sharedWith == null ? Prisma.DbNull : (input.sharedWith as Prisma.InputJsonValue),
+      sharedWith: input.sharedWith === undefined && !creating ? undefined : input.sharedWith == null ? Prisma.DbNull : (input.sharedWith as Prisma.InputJsonValue),
     };
     try {
-      const room = input.id ? await prisma.room.update({ where: { id: input.id }, data }) : await prisma.room.create({ data });
+      const room = input.id ? await prisma.room.update({ where: { id: input.id }, data }) : await prisma.room.create({ data: data as Prisma.RoomUncheckedCreateInput }); // creating: every field set above
       return adminRow(room);
     } catch (err) {
       if ((err as { code?: string }).code === 'P2002') throw new ConflictError('This building already has a room with that name.');
