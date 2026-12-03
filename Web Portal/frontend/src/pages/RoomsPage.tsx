@@ -5,6 +5,7 @@ import { apiClient } from '../api/client';
 import { roomsApi, ROOMS_KEY, type DayBooking, type RoomOption } from '../api/rooms';
 import { MeetingFormModal } from '../components/MeetingFormModal';
 import { BookRoomDialog } from '../components/rooms/BookRoomDialog';
+import { RoomPinCard } from '../components/rooms/RoomPinCard';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EmptyState } from '../components/ui/EmptyState';
 import { LoadError } from '../components/ui/LoadError';
@@ -204,6 +205,9 @@ export function RoomsPage() {
           })}
         </ul>
       )}
+
+      {/* 1.28 (owner change 3 Dec): the PIN people type at a room's door screen after tapping their name. */}
+      <RoomPinCard />
 
       {booking ? (
         <BookRoomDialog

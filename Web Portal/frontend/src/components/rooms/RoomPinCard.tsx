@@ -1,64 +1,90 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import { roomsApi, ROOMS_KEY } from '../../api/rooms';
 import { Button } from '../ui/Button';
+import { fieldClass } from '../ui/Field';
 
 const PIN_KEY = [...ROOMS_KEY, 'pin'] as const;
 
 /**
- * 1.28 Meeting rooms stage 1b: Profile → Room PIN. Six digits that say who you are at a meeting room's door screen
- * (Book now, Check in, End early, Extend). The system makes it and shows it once; making a new one replaces it.
+ * 1.28 Meeting rooms (owner change 3 Dec): Rooms → Your room PIN. At a room's door screen people tap their name,
+ * then type this PIN (Check in, End early, Extend). Everyone starts with 1234; anyone may choose their own 4 to 6
+ * digits (typed twice), or go back to 1234. The rooms are for internal use only, so it is kept simple.
  */
 export function RoomPinCard() {
   const qc = useQueryClient();
   const api = roomsApi(apiClient);
   const status = useQuery({ queryKey: PIN_KEY, queryFn: () => api.pin.status() });
-  const [shown, setShown] = useState<string | null>(null);
-  const make = useMutation({
-    mutationFn: () => api.pin.make(),
+  const [pin, setPin] = useState('');
+  const [again, setAgain] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const done = () => void qc.invalidateQueries({ queryKey: PIN_KEY });
+  const save = useMutation({
+    mutationFn: (p: string) => api.pin.set(p),
     onSuccess: (r) => {
-      setShown(r.pin);
-      void qc.invalidateQueries({ queryKey: PIN_KEY });
+      qc.setQueryData(PIN_KEY, r);
+      setPin('');
+      setAgain('');
+      setSaved(true);
+      done();
     },
   });
-  const remove = useMutation({
-    mutationFn: () => api.pin.remove(),
+  const reset = useMutation({
+    mutationFn: () => api.pin.reset(),
     onSuccess: () => {
-      setShown(null);
-      void qc.invalidateQueries({ queryKey: PIN_KEY });
+      setSaved(false);
+      done();
     },
   });
-  const has = status.data?.hasPin ?? false;
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setSaved(false);
+    if (!/^\d{4,6}$/.test(pin)) return setProblem('Use 4 to 6 digits.');
+    if (pin !== again) return setProblem('The two PINs don’t match.');
+    setProblem(null);
+    save.mutate(pin);
+  };
+  const digits = (v: string) => v.replace(/\D/g, '').slice(0, 6);
+  const isDefault = status.data?.isDefault ?? true;
   return (
-    <section className="card p-6" aria-labelledby="room-pin-title">
-      <h3 id="room-pin-title" className="eyebrow mb-2">
-        Room PIN
-      </h3>
-      <p className="mb-3 text-sm text-ink-2">Six digits to say who you are at a meeting room’s door screen. Keep it to yourself.</p>
-      {shown ? (
-        <div role="status" className="mb-3 rounded-lg bg-success-soft px-3 py-2 text-success">
-          <p className="text-sm">Your new room PIN (shown only now — note it down):</p>
-          <p className="font-display text-3xl font-bold tracking-[0.3em] tabular-nums">{shown}</p>
-        </div>
-      ) : (
-        <p className="mb-3 text-sm text-ink">{status.isLoading ? 'Loading…' : has ? 'You have a room PIN.' : 'You don’t have a room PIN yet.'}</p>
-      )}
-      {make.isError || remove.isError ? (
-        <p role="alert" className="mb-3 text-sm text-danger">
+    <section className="card card-pad" aria-labelledby="room-pin-title">
+      <h2 id="room-pin-title" className="font-display text-lg font-bold text-ink">
+        Your room PIN
+      </h2>
+      <p className="mb-3 text-sm text-ink-2">At a room’s door screen, tap your name, then type this PIN to check in, end early or extend.</p>
+      <p className="mb-3 text-sm text-ink" role="status">
+        {status.isLoading ? 'Loading…' : isDefault ? 'You’re using the starting PIN 1234. You can choose your own below.' : 'You chose your own PIN.'}
+        {saved ? ' Saved.' : ''}
+      </p>
+      <form onSubmit={submit} className="flex flex-wrap items-end gap-2" noValidate>
+        <label className="text-sm font-medium text-ink">
+          New PIN
+          <input type="password" inputMode="numeric" autoComplete="off" value={pin} onChange={(e) => setPin(digits(e.target.value))} className={fieldClass(false, 'mt-1 block w-32')} />
+        </label>
+        <label className="text-sm font-medium text-ink">
+          Type it again
+          <input type="password" inputMode="numeric" autoComplete="off" value={again} onChange={(e) => setAgain(digits(e.target.value))} className={fieldClass(false, 'mt-1 block w-32')} />
+        </label>
+        <Button size="sm" type="submit" loading={save.isPending}>
+          Save PIN
+        </Button>
+        {!isDefault ? (
+          <Button size="sm" variant="secondary" type="button" onClick={() => reset.mutate()} loading={reset.isPending}>
+            Back to 1234
+          </Button>
+        ) : null}
+      </form>
+      {problem ? (
+        <p role="alert" className="mt-2 text-sm text-danger">
+          {problem}
+        </p>
+      ) : save.isError || reset.isError ? (
+        <p role="alert" className="mt-2 text-sm text-danger">
           Couldn’t change your room PIN. Please try again.
         </p>
       ) : null}
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" onClick={() => make.mutate()} loading={make.isPending}>
-          {has ? 'Make a new PIN' : 'Make my PIN'}
-        </Button>
-        {has ? (
-          <Button size="sm" variant="secondary" onClick={() => remove.mutate()} loading={remove.isPending}>
-            Remove my PIN
-          </Button>
-        ) : null}
-      </div>
     </section>
   );
 }

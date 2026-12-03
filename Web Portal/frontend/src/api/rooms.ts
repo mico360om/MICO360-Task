@@ -120,6 +120,18 @@ export interface PendingBooking {
 
 export type DoorAction = 'BOOK_NOW' | 'CHECK_IN' | 'END_EARLY' | 'EXTEND';
 
+export interface RoomPinStatus {
+  /** Still the starting PIN 1234. */
+  isDefault: boolean;
+  updatedAt: string | null;
+}
+
+/** Someone who can act on a booking at the door (tap your name, then your PIN). */
+export interface DoorPerson {
+  id: string;
+  name: string;
+}
+
 export interface DoorBooking {
   id: string;
   title: string;
@@ -128,6 +140,8 @@ export interface DoorBooking {
   endAt: string;
   status: RoomBookingStatus;
   private: boolean;
+  /** The current and next booking only: the organizer + invited people (private: the organizer's first name). */
+  people: DoorPerson[];
 }
 
 /** What a door screen shows (the tablet, /door, and the preview in Manage rooms). */
@@ -226,11 +240,12 @@ export function roomsApi(client: ApiClient) {
         return client.getBlob(`/reports/rooms/${kind}.${format}?${p}`);
       },
     },
-    // 1.28 stage 1b: the person's own room PIN, and confirming a door screen's QR code on the phone.
+    // 1.28: the person's own room PIN (chosen, 4–6 digits; isDefault = still 1234), and confirming a door screen's QR code on the phone.
     pin: {
-      status: () => client.get<{ data: { hasPin: boolean; updatedAt: string | null } }>('/users/me/room-pin').then((r) => r.data),
-      make: () => client.post<{ data: { pin: string } }>('/users/me/room-pin', {}).then((r) => r.data),
-      remove: () => client.del<void>('/users/me/room-pin'),
+      status: () => client.get<{ data: RoomPinStatus }>('/users/me/room-pin').then((r) => r.data),
+      set: (pin: string) => client.post<{ data: RoomPinStatus }>('/users/me/room-pin', { pin }).then((r) => r.data),
+      /** Back to the starting PIN 1234. */
+      reset: () => client.del<void>('/users/me/room-pin'),
     },
     qr: {
       describe: (token: string) =>

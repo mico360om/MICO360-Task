@@ -179,7 +179,7 @@ export function DoorPage() {
       <DoorScreen
         status={status}
         online={live}
-        act={(action: DoorAction, minutes, pin) => doorFetch<{ message: string; status: DoorStatus }>(token, 'POST', '/door/actions', { action, minutes, pin }).then((r) => {
+        act={(action: DoorAction, minutes, person) => doorFetch<{ message: string; status: DoorStatus }>(token, 'POST', '/door/actions', { action, minutes, ...(person ? { userId: person.userId, pin: person.pin } : {}) }).then((r) => {
           setStatus(r.status);
           return r;
         })}

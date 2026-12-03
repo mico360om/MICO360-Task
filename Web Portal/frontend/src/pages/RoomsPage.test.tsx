@@ -51,6 +51,7 @@ beforeEach(() => {
       return json({ data: { rooms, bookings: [mine, theirs].filter((x) => rooms.some((r) => r.id === x.roomId)) } });
     }
     if (route === '/room-bookings/mine') return json({ data: [mine] });
+    if (route === '/users/me/room-pin') return json({ data: { isDefault: true, updatedAt: null } });
     if (route === '/room-bookings' && method === 'POST') return json(bookReply.body, bookReply.status);
     if (route.startsWith('/room-bookings/') && method === 'DELETE') return json(null, 204);
     if (route.endsWith('/meetings/free-times')) return json({ data: { suggestions: [], clashes: [], day: [], workingHours: { days: [0, 1, 2, 3, 4], start: '08:00', end: '17:00' } } });
@@ -74,6 +75,12 @@ function renderPage(path = '/rooms?date=2027-01-12') {
 }
 
 describe('the Rooms page (1.28)', () => {
+  it('has the “Your room PIN” section (everyone starts with 1234)', async () => {
+    renderPage();
+    expect(await screen.findByRole('heading', { name: 'Your room PIN' })).toBeTruthy();
+    expect(await screen.findByText(/starting PIN 1234/)).toBeTruthy();
+  });
+
   it('shows each room’s day: my booking by its title, someone else’s as “Booked”', async () => {
     renderPage();
     const one = await screen.findByRole('group', { name: 'Room 1 · HQ' });

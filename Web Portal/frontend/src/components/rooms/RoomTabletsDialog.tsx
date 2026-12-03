@@ -50,6 +50,9 @@ export function RoomTabletsDialog({ room, onClose }: { room: AdminRoom; onClose:
       <p className="text-sm text-ink-2">
         On the tablet, open <span className="font-medium text-ink">{doorUrl}</span> and type the pairing code. The screen keeps its own key — no one’s sign-in.
       </p>
+      <p className="text-sm text-ink-2">
+        To unpair a screen, get a <span className="font-medium text-ink">New code</span> for it here, then on the tablet hold the room’s name for 3 seconds and type that code. To stop a lost tablet, turn it off here.
+      </p>
       {code ? (
         <div role="status" className="rounded-lg bg-success-soft px-3 py-2 text-success">
           <p className="text-sm">Pairing code for {code.name} (until {stamp(code.expiresAt)}):</p>

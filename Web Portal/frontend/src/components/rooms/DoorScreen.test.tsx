@@ -11,11 +11,11 @@ const status = (over: Partial<DoorStatus> = {}): DoorStatus => ({
   door: { bookNow: true, checkIn: true, endEarly: true, extend: true, identify: 'PIN', checkInGrace: 10 },
   now: '2027-01-12T06:10:00.000Z',
   state: 'BUSY',
-  current: { id: 'b1', title: 'Site review', organizerName: 'Omar Haddad', startAt: '2027-01-12T06:00:00.000Z', endAt: '2027-01-12T07:00:00.000Z', status: 'CHECKED_IN', private: false },
+  current: { id: 'b1', title: 'Site review', organizerName: 'Omar Haddad', startAt: '2027-01-12T06:00:00.000Z', endAt: '2027-01-12T07:00:00.000Z', status: 'CHECKED_IN', private: false, people: [{ id: 'u1', name: 'Omar Haddad' }, { id: 'u2', name: 'Sara Nasser' }] },
   next: null,
   today: [
-    { id: 'b1', title: 'Site review', organizerName: 'Omar Haddad', startAt: '2027-01-12T06:00:00.000Z', endAt: '2027-01-12T07:00:00.000Z', status: 'CHECKED_IN', private: false },
-    { id: 'b2', title: 'Booked', organizerName: null, startAt: '2027-01-12T09:00:00.000Z', endAt: '2027-01-12T10:00:00.000Z', status: 'CONFIRMED', private: true },
+    { id: 'b1', title: 'Site review', organizerName: 'Omar Haddad', startAt: '2027-01-12T06:00:00.000Z', endAt: '2027-01-12T07:00:00.000Z', status: 'CHECKED_IN', private: false, people: [] },
+    { id: 'b2', title: 'Booked', organizerName: null, startAt: '2027-01-12T09:00:00.000Z', endAt: '2027-01-12T10:00:00.000Z', status: 'CONFIRMED', private: true, people: [] },
   ],
   bookNow: [],
   checkInId: null,
@@ -34,13 +34,28 @@ describe('the door screen', () => {
     expect(screen.getByRole('button', { name: 'End now' })).toBeTruthy();
   });
 
-  it('a PIN room asks for the PIN on a keypad, then does the action', async () => {
+  it('a PIN room: the person taps their name from the booking’s people, then types their PIN (4–6 digits) and OK', async () => {
     const act = vi.fn(async () => ({ message: 'Extended until 11:15 AM.' }));
     render(<DoorScreen status={status()} online act={act} />);
     await userEvent.click(screen.getByRole('button', { name: 'Extend +15' }));
-    for (const d of '123456') await userEvent.click(screen.getByRole('button', { name: d }));
-    await waitFor(() => expect(act).toHaveBeenCalledWith('EXTEND', 15, '123456'));
+    expect(screen.getByText('Who are you?')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Sara Nasser' }));
+    expect(screen.getByText(/Sara Nasser, enter your room PIN/)).toBeTruthy();
+    for (const d of '4321') await userEvent.click(screen.getByRole('button', { name: d }));
+    await userEvent.click(screen.getByRole('button', { name: 'OK' }));
+    await waitFor(() => expect(act).toHaveBeenCalledWith('EXTEND', 15, { userId: 'u2', pin: '4321' }));
     expect(await screen.findByText('Extended until 11:15 AM.')).toBeTruthy();
+  });
+
+  it('a PIN room: Book now needs no PIN; a booking with nobody to list says so', async () => {
+    const act = vi.fn(async () => ({ message: 'Booked until 10:40 AM.' }));
+    const { unmount } = render(<DoorScreen status={status({ state: 'FREE', current: null, today: [], extend: [], bookNow: [15, 30] })} online act={act} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Book 30 min' }));
+    expect(act).toHaveBeenCalledWith('BOOK_NOW', 30, null);
+    unmount();
+    render(<DoorScreen status={status({ current: { ...status().current!, people: [] } })} online act={act} />);
+    await userEvent.click(screen.getByRole('button', { name: 'End now' }));
+    expect(screen.getByText(/No one from this booking can do this here/)).toBeTruthy();
   });
 
   it('anyone at the door: no PIN; a free room offers Book now', async () => {

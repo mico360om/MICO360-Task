@@ -204,7 +204,7 @@ export function RoomSettingsFields({ value, onChange }: { value: RoomSettings; o
           <legend className="text-sm font-medium text-ink">How people say who they are at the door</legend>
           {(
             [
-              ['PIN', 'Their room PIN (from their profile)'],
+              ['PIN', 'Tap their name, then their room PIN (everyone starts with 1234; Book now needs none)'],
               ['QR', 'Scan a QR code with their signed-in phone'],
               ['ANYONE', 'No one needs to — anyone at the door'],
             ] as const
