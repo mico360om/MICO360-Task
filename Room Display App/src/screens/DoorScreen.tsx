@@ -1,0 +1,333 @@
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Svg, { Path, Rect } from 'react-native-svg';
+import { type DoorButton, doorButtons, doorView } from '../lib/door-view';
+import type { DoorStatus } from '../lib/door-types';
+import { isNight } from '../lib/night';
+import { qrPath } from '../lib/qr';
+import type { Session } from '../lib/session';
+import { colors } from '../lib/theme';
+import { useDoor } from '../lib/use-door';
+
+/**
+ * The door screen (landscape): the room's state big in its colour, the meeting in it now, the rest of today and the
+ * buttons the room has turned on — each asks who is at the door the room's way (PIN pad, a QR code for a signed-in
+ * phone, or nobody). Offline: the last known day with "Reconnecting…", buttons waiting (never queued). Long-press
+ * the room's name for 3 seconds to unpair. Dimmed outside the room's hours (a tap lights it for a minute).
+ */
+const errorText = (err: unknown) => (err instanceof Error && err.message ? err.message : 'That didn’t work. Please try again.');
+
+export function DoorScreen({ session, onUnpaired }: { session: Session; onUnpaired(): void }) {
+  const { status, setStatus, online, banner, reload, api } = useDoor(session, onUnpaired);
+  if (!status) {
+    return (
+      <View style={[styles.fill, styles.center, { backgroundColor: colors.ground }]}>
+        <ActivityIndicator size="large" color={colors.brand} />
+        <Text style={styles.loading}>{banner === 'Reconnecting…' ? 'Reconnecting…' : 'Loading the room…'}</Text>
+      </View>
+    );
+  }
+  return <Door status={status} online={online} banner={banner} api={api} onStatus={setStatus} reload={reload} onUnpair={onUnpaired} />;
+}
+
+type Api = ReturnType<typeof useDoor>['api'];
+
+function Door({ status, online, banner, api, onStatus, reload, onUnpair }: { status: DoorStatus; online: boolean; banner: string | null; api: Api; onStatus(s: DoorStatus): void; reload(): Promise<void>; onUnpair(): void }) {
+  const [now, setNow] = useState(() => new Date());
+  const [asking, setAsking] = useState<DoorButton | null>(null);
+  const [pin, setPin] = useState('');
+  const [qr, setQr] = useState<{ token: string; url: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
+  const [wokenUntil, setWokenUntil] = useState(0);
+  const messageTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 15_000);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => () => {
+    if (messageTimer.current) clearTimeout(messageTimer.current);
+  }, []);
+  // Going offline closes an open PIN/QR dialog: nothing is kept to send later.
+  useEffect(() => {
+    if (!online) {
+      setAsking(null);
+      setPin('');
+      setQr(null);
+    }
+  }, [online]);
+
+  const say = (text: string, ok: boolean) => {
+    setMessage({ text, ok });
+    if (messageTimer.current) clearTimeout(messageTimer.current);
+    messageTimer.current = setTimeout(() => setMessage(null), 8000);
+  };
+  const close = () => {
+    setAsking(null);
+    setPin('');
+    setQr(null);
+  };
+
+  async function run(b: DoorButton, pinNow: string | null) {
+    if (!online) return;
+    setBusy(true);
+    try {
+      const r = await api.act(b.action, b.minutes, pinNow);
+      onStatus(r.status);
+      close();
+      say(r.message, true);
+    } catch (err) {
+      setPin('');
+      say(errorText(err), false);
+      if (status.door.identify !== 'PIN') close();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function start(b: DoorButton) {
+    if (!online || busy || !b.enabled) return;
+    setMessage(null);
+    if (status.door.identify === 'ANYONE') return run(b, null);
+    if (status.door.identify === 'PIN') return setAsking(b);
+    setBusy(true);
+    try {
+      const code = await api.qr(b.action, b.minutes);
+      setAsking(b);
+      setQr({ token: code.token, url: code.url });
+    } catch (err) {
+      say(errorText(err), false);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // QR: wait for the phone (asked every 2 seconds; the code lasts 2 minutes).
+  useEffect(() => {
+    if (!qr) return;
+    let stop = false;
+    const t = setInterval(async () => {
+      try {
+        const s = await api.qrState(qr.token);
+        if (stop) return;
+        if (s.done) {
+          close();
+          say(s.result ?? 'Done.', true);
+          void reload();
+        } else if (s.expired) {
+          close();
+          say('The code ran out. Tap the button again.', false);
+        }
+      } catch {
+        /* offline for a moment: try again */
+      }
+    }, 2000);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
+  }, [qr, api, reload]);
+
+  const v = doorView(status, now);
+  const buttons = doorButtons(status, { online, busy });
+  const dim = isNight(now, status.room.timeZone, status.hours) && now.getTime() > wokenUntil && !asking;
+
+  function askUnpair() {
+    Alert.alert('Unpair this screen?', 'It stops showing this room until an administrator gives it a new pairing code.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Unpair', style: 'destructive', onPress: onUnpair },
+    ]);
+  }
+
+  return (
+    <View style={[styles.fill, styles.row]} accessibilityLabel={`Door screen, ${v.stateWord}`}>
+      <View style={[styles.statusPanel, { backgroundColor: v.colour }]}>
+        {v.dark ? <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.25)' }]} /> : null}
+        <Pressable delayLongPress={3000} onLongPress={askUnpair} accessibilityLabel={`${status.room.label}. Hold for 3 seconds to unpair.`}>
+          <Text style={styles.roomName}>{status.room.label}</Text>
+          <Text style={styles.subtitle}>{v.subtitle}</Text>
+        </Pressable>
+        <View>
+          <Text style={styles.stateWord} accessibilityRole="header" accessibilityLiveRegion="polite">
+            {v.stateWord}
+          </Text>
+          {v.headline ? (
+            <View style={{ marginTop: 16, gap: 4 }}>
+              <Text style={styles.headline}>{v.headline}</Text>
+              <Text style={styles.detail}>{v.detail}</Text>
+              <Text style={styles.detail}>{v.timeLeft}</Text>
+            </View>
+          ) : (
+            <Text style={[styles.detail, { marginTop: 16, fontSize: 22 }]}>{v.detail}</Text>
+          )}
+        </View>
+        {banner ? (
+          <View style={styles.pill} accessibilityRole="alert">
+            <View style={styles.dot} />
+            <Text style={styles.pillText}>{banner}</Text>
+          </View>
+        ) : (
+          <View style={{ height: 36 }} />
+        )}
+      </View>
+
+      <View style={styles.todayPanel}>
+        <Text style={styles.todayTitle} accessibilityRole="header">
+          Rest of today
+        </Text>
+        {v.later.length ? (
+          <ScrollView style={{ flex: 1 }}>
+            {v.later.map((b) => (
+              <View key={b.id} style={styles.laterRow}>
+                <Text style={styles.laterTitle} numberOfLines={2}>
+                  {b.title}
+                </Text>
+                <Text style={styles.laterWhen}>{b.when}</Text>
+              </View>
+            ))}
+          </ScrollView>
+        ) : (
+          <Text style={[styles.muted, { flex: 1 }]}>Nothing else booked today.</Text>
+        )}
+        {message && !asking ? (
+          <Text accessibilityRole="alert" style={[styles.message, message.ok ? styles.ok : styles.bad]}>
+            {message.text}
+          </Text>
+        ) : null}
+        {buttons.length ? (
+          <View style={styles.buttons}>
+            {buttons.map((b) => (
+              <Pressable
+                key={b.key}
+                accessibilityRole="button"
+                accessibilityLabel={b.label}
+                accessibilityState={{ disabled: !b.enabled }}
+                disabled={!b.enabled}
+                onPress={() => void start(b)}
+                style={({ pressed }) => [styles.action, !b.enabled && styles.disabled, pressed && { backgroundColor: colors.ground }]}
+              >
+                <Text style={styles.actionText}>{b.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+      </View>
+
+      {asking ? (
+        <View style={[StyleSheet.absoluteFill, styles.scrim]}>
+          <View style={styles.dialog} accessibilityViewIsModal>
+            <Text style={styles.dialogTitle}>{asking.label}</Text>
+            {qr ? <QrBlock url={qr.url} /> : <PinPad pin={pin} busy={busy} onChange={setPin} onComplete={(p) => void run(asking, p)} />}
+            {message && !message.ok ? <Text style={styles.dialogError}>{message.text}</Text> : null}
+            <Pressable accessibilityRole="button" accessibilityLabel="Cancel" onPress={close} style={styles.cancel}>
+              <Text style={styles.actionText}>Cancel</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+
+      {dim ? (
+        <Pressable style={[StyleSheet.absoluteFill, styles.night]} onPress={() => setWokenUntil(Date.now() + 60_000)} accessibilityLabel="Screen dimmed. Tap to light it up.">
+          <Text style={styles.nightText}>{v.timeNow}</Text>
+          <Text style={styles.nightSub}>
+            {status.room.label} · {v.stateWord}
+          </Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+function PinPad({ pin, busy, onChange, onComplete }: { pin: string; busy: boolean; onChange(p: string): void; onComplete(p: string): void }) {
+  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'back'];
+  return (
+    <View style={{ gap: 12 }}>
+      <Text style={styles.muted}>Enter your room PIN (Profile → Room PIN).</Text>
+      <View style={styles.dots} accessibilityLabel={`${pin.length} of 6 digits`}>
+        {Array.from({ length: 6 }, (_, i) => (
+          <View key={i} style={[styles.pinDot, { backgroundColor: i < pin.length ? colors.ink : colors.line }]} />
+        ))}
+      </View>
+      <View style={styles.pad}>
+        {keys.map((k) => (
+          <Pressable
+            key={k}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel={k === 'clear' ? 'Clear' : k === 'back' ? 'Delete a digit' : `Digit ${k}`}
+            onPress={() => {
+              if (k === 'clear') return onChange('');
+              if (k === 'back') return onChange(pin.slice(0, -1));
+              const next = (pin + k).slice(0, 6);
+              onChange(next);
+              if (next.length === 6) onComplete(next);
+            }}
+            style={({ pressed }) => [styles.key, pressed && { backgroundColor: colors.ground }, busy && styles.disabled]}
+          >
+            <Text style={styles.keyText}>{k === 'clear' ? 'Clear' : k === 'back' ? '⌫' : k}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function QrBlock({ url }: { url: string }) {
+  const q = qrPath(url);
+  return (
+    <View style={{ alignItems: 'center', gap: 10 }}>
+      {q ? (
+        <View style={{ backgroundColor: '#fff', padding: 8, borderRadius: 12 }} accessibilityLabel="QR code to confirm on your phone">
+          <Svg width={240} height={240} viewBox={`0 0 ${q.side} ${q.side}`}>
+            <Rect width={q.side} height={q.side} fill="#fff" />
+            <Path d={q.d} fill="#000" />
+          </Svg>
+        </View>
+      ) : null}
+      <Text style={[styles.muted, { textAlign: 'center' }]}>Scan with your phone (signed in to MICO360 Tasks) and confirm.</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  center: { alignItems: 'center', justifyContent: 'center', gap: 12 },
+  row: { flexDirection: 'row', backgroundColor: colors.surface },
+  loading: { fontSize: 18, color: colors.ink2 },
+  statusPanel: { width: '46%', padding: 40, justifyContent: 'space-between', overflow: 'hidden' },
+  roomName: { color: '#fff', fontSize: 22, fontWeight: '600', opacity: 0.95 },
+  subtitle: { color: '#fff', fontSize: 16, opacity: 0.85, marginTop: 2 },
+  stateWord: { color: '#fff', fontSize: 76, fontWeight: '800', lineHeight: 84 },
+  headline: { color: '#fff', fontSize: 30, fontWeight: '700' },
+  detail: { color: '#fff', fontSize: 18, opacity: 0.92 },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', backgroundColor: 'rgba(0,0,0,0.45)', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
+  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#fff' },
+  pillText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  todayPanel: { flex: 1, padding: 32, gap: 14 },
+  todayTitle: { fontSize: 24, fontWeight: '700', color: colors.ink },
+  laterRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.line },
+  laterTitle: { flex: 1, fontSize: 18, fontWeight: '600', color: colors.ink },
+  laterWhen: { fontSize: 18, color: colors.ink2 },
+  muted: { fontSize: 17, color: colors.ink2 },
+  message: { borderRadius: 10, padding: 12, fontSize: 18, fontWeight: '600' },
+  ok: { backgroundColor: colors.successSoft, color: colors.success },
+  bad: { backgroundColor: colors.dangerSoft, color: colors.danger },
+  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  action: { flexGrow: 1, minWidth: 140, minHeight: 64, borderRadius: 14, borderWidth: 2, borderColor: colors.line, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, backgroundColor: colors.surface },
+  actionText: { fontSize: 20, fontWeight: '700', color: colors.ink },
+  disabled: { opacity: 0.45 },
+  scrim: { backgroundColor: colors.scrim, alignItems: 'center', justifyContent: 'center', padding: 16 },
+  dialog: { width: 380, maxWidth: '100%', backgroundColor: colors.surface, borderRadius: 18, padding: 22, gap: 14 },
+  dialogTitle: { fontSize: 24, fontWeight: '700', color: colors.ink, textAlign: 'center' },
+  dialogError: { color: colors.danger, fontSize: 16, fontWeight: '600', textAlign: 'center' },
+  dots: { flexDirection: 'row', justifyContent: 'center', gap: 10 },
+  pinDot: { width: 16, height: 16, borderRadius: 8 },
+  pad: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' },
+  key: { width: '31%', minHeight: 58, borderRadius: 12, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
+  keyText: { fontSize: 24, fontWeight: '600', color: colors.ink },
+  cancel: { minHeight: 54, borderRadius: 12, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
+  night: { backgroundColor: 'rgba(0,0,0,0.88)', alignItems: 'center', justifyContent: 'center' },
+  nightText: { color: 'rgba(255,255,255,0.75)', fontSize: 64, fontWeight: '300' },
+  nightSub: { color: 'rgba(255,255,255,0.55)', fontSize: 20, marginTop: 8 },
+});
