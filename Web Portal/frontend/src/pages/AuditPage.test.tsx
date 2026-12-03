@@ -47,9 +47,31 @@ describe('AuditPage', () => {
     expect(screen.queryByText(/entries shown/)).not.toBeInTheDocument();
   });
 
-  it('renders audit entries from the API', async () => {
+  it('renders audit entries from the API, each action in plain words with its code on hover (go-live)', async () => {
     renderPage();
-    await waitFor(() => expect(screen.getByText('USER_CREATED')).toBeInTheDocument());
+    const words = await screen.findByText('Created user');
+    expect(words.closest('[title]')).toHaveAttribute('title', 'USER_CREATED');
+    expect(screen.queryByText('USER_CREATED')).toBeNull();
+  });
+
+  it('says the action in plain words: “USER.PASSWORD.FIRST_CHANGE” is “Changed first password” (go-live)', async () => {
+    pages = () => [entry({ action: 'USER.PASSWORD.FIRST_CHANGE' })];
+    renderPage();
+    expect(await screen.findByText('Changed first password')).toBeInTheDocument();
+  });
+
+  it('names what an entry is about — a person, a project or a meeting — instead of its raw id (go-live)', async () => {
+    pages = () => [
+      entry({ id: 'e1', action: 'user.update', entityId: 'cmuser00000000000000000001', entity: { kind: 'user', name: 'Omar Nasser' } }),
+      entry({ id: 'e2', action: 'member.add', module: 'members', entityId: 'cmproj00000000000000000001', entity: { kind: 'project', name: 'Contoso Tower' } }),
+      entry({ id: 'e3', action: 'minutes.sent', module: 'meetings', entityId: 'cmmeet00000000000000000001', entity: { kind: 'meeting', name: 'Weekly site meeting' } }),
+    ];
+    renderPage();
+    const person = await screen.findByText('Omar Nasser');
+    expect(person.closest('td')).toHaveTextContent('Person');
+    expect(screen.getByText('Contoso Tower').closest('td')).toHaveTextContent('Project');
+    expect(screen.getByText('Weekly site meeting').closest('td')).toHaveTextContent('Meeting');
+    expect(document.body.textContent).not.toMatch(/cmuser|cmproj|cmmeet/);
   });
 
   it('a task’s entries name the task by its current number (the chip) and title, instead of its raw id (1.22.3)', async () => {
@@ -101,9 +123,9 @@ describe('AuditPage', () => {
     );
     pages = (u) => (u.includes('before=') ? [entry({ id: 'old', action: 'VERY_OLD', createdAt: '2026-01-01T00:00:00Z' })] : first);
     renderPage();
-    await waitFor(() => expect(screen.getByText('NEW_0')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('New 0')).toBeInTheDocument());
     await userEvent.click(screen.getByRole('button', { name: /load older entries/i }));
-    await waitFor(() => expect(screen.getByText('VERY_OLD')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Very old')).toBeInTheDocument());
     const older = urls.find((u) => u.includes('before='))!;
     expect(decodeURIComponent(older)).toContain(`before=${first[AUDIT_PAGE_SIZE - 1]!.createdAt}`);
     await waitFor(() => expect(screen.queryByRole('button', { name: /load older entries/i })).not.toBeInTheDocument());
@@ -112,11 +134,11 @@ describe('AuditPage', () => {
   it('filters by user and sends the filter to the server (WEB-15)', async () => {
     pages = () => [entry({ id: 'a', userId: 'admin', action: 'BY_ADMIN' }), entry({ id: 'b', userId: 'u2', action: 'BY_OMAR' })];
     renderPage();
-    await waitFor(() => expect(screen.getByText('BY_OMAR')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('By omar')).toBeInTheDocument());
     await userEvent.click(screen.getByRole('button', { name: /filter by user/i }));
     await userEvent.click(await screen.findByRole('option', { name: /omar a/i }));
-    await waitFor(() => expect(screen.queryByText('BY_ADMIN')).not.toBeInTheDocument());
-    expect(screen.getByText('BY_OMAR')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('By admin')).not.toBeInTheDocument());
+    expect(screen.getByText('By omar')).toBeInTheDocument();
     expect(urls.some((u) => u.includes('/audit-logs') && u.includes('userId=u2'))).toBe(true);
   });
 });
@@ -222,11 +244,16 @@ describe('AuditPage layout', () => {
     expect(bar.className).toMatch(/sm:flex/);
   });
 
-  it('keeps the columns readable, scrolling sideways instead of squeezing them, and an action on one line', async () => {
+  it('fits a 1280px window without sideways scrolling: a small minimum width (only a phone scrolls) and actions that wrap (go-live)', async () => {
     pages = () => [entry({ action: 'INSPECTION-FORM.CREATED' })];
     renderPage();
-    const action = await screen.findByText('INSPECTION-FORM.CREATED');
-    expect(action.closest('table')!.className).toMatch(/min-w-\[/);
-    expect(action.closest('[data-tone]')!.className).toMatch(/whitespace-nowrap/);
+    const action = await screen.findByText('Created inspection form');
+    const table = action.closest('table')!;
+    // The old 56rem minimum pushed the table past its card at 1280px; 44rem (704px) fits beside the menu.
+    expect(table.className).toMatch(/min-w-\[44rem\]/);
+    expect(table.className).not.toMatch(/min-w-\[56rem\]/);
+    const badge = action.closest('[data-tone]')!;
+    expect(badge.className).not.toMatch(/whitespace-nowrap/);
+    expect(badge.className).toMatch(/whitespace-normal/);
   });
 });

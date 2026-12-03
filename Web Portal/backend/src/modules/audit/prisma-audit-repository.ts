@@ -11,6 +11,16 @@ export function createPrismaAuditPeople(prisma: PrismaClient) {
   return (ids: readonly string[]) => prisma.user.findMany({ where: { id: { in: [...ids] } }, select: { id: true, firstName: true, lastName: true, username: true } });
 }
 
+/** Go-live: the projects among some entity ids (one in the trash too), by name. */
+export function createPrismaAuditProjects(prisma: PrismaClient) {
+  return (ids: readonly string[]) => prisma.project.findMany({ where: { id: { in: [...ids] } }, select: { id: true, name: true } });
+}
+
+/** Go-live: the meetings among some entity ids, by title. */
+export function createPrismaAuditMeetings(prisma: PrismaClient) {
+  return (ids: readonly string[]) => prisma.meeting.findMany({ where: { id: { in: [...ids] } }, select: { id: true, title: true } });
+}
+
 export function createPrismaAuditRepository(prisma: PrismaClient): AuditRepository {
   return {
     async create(data: CreateAuditData) {

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { PrismaClient } from '@prisma/client';
-import { createPrismaAuditRepository, createPrismaAuditTaskRefs } from '../../src/modules/audit/prisma-audit-repository';
+import { createPrismaAuditMeetings, createPrismaAuditPeople, createPrismaAuditProjects, createPrismaAuditRepository, createPrismaAuditTaskRefs } from '../../src/modules/audit/prisma-audit-repository';
 import { createAuditService } from '../../src/modules/audit/audit-service';
 
 // 1.22.3: the Audit page names a task's entries by the task's current number and title (also a task in
@@ -10,6 +10,7 @@ const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DAT
 const svc = createAuditService({ audit: createPrismaAuditRepository(prisma), tasks: createPrismaAuditTaskRefs(prisma) });
 
 async function clean() {
+  await prisma.meeting.deleteMany({ where: { title: { startsWith: 'ATR ' } } });
   await prisma.auditLog.deleteMany({ where: { module: { startsWith: 'atr-' } } });
   await prisma.task.deleteMany({ where: { project: { code: { startsWith: 'ATR' } } } });
   await prisma.project.deleteMany({ where: { code: { startsWith: 'ATR' } } });
@@ -44,5 +45,38 @@ describe('Audit page: a task’s entries name the task', () => {
       'task.purge': null,
       'project.update': null,
     });
+  });
+});
+
+describe('Audit page: the Entity column by name (go-live)', () => {
+  it('a person (a deleted account too), a project (one in the trash too) and a meeting; anything else none', async () => {
+    const full = createAuditService({
+      audit: createPrismaAuditRepository(prisma),
+      tasks: createPrismaAuditTaskRefs(prisma),
+      people: createPrismaAuditPeople(prisma),
+      projects: createPrismaAuditProjects(prisma),
+      meetings: createPrismaAuditMeetings(prisma),
+    });
+    const bo = await prisma.user.create({ data: { email: 'bo@atr.test', username: 'atr-bo', passwordHash: 'x', firstName: 'Bo', lastName: 'Northwind' } });
+    const gone = await prisma.user.create({ data: { email: 'gone@atr.test', username: 'atr-gone~deleted-1', passwordHash: 'x', firstName: '', lastName: '', deletedAt: new Date() } });
+    const p = await prisma.project.create({ data: { code: 'ATRB', name: 'Fabrikam Depot', createdById: bo.id } });
+    const binned = await prisma.project.create({ data: { code: 'ATRC', name: 'Contoso Yard', createdById: bo.id, deletedAt: new Date() } });
+    const m = await prisma.meeting.create({ data: { title: 'ATR Weekly site meeting', organizerId: bo.id, createdById: bo.id, startAt: new Date() } });
+    await full.record({ module: 'atr-ent', action: 'user.update', userId: bo.id, entityId: bo.id });
+    await full.record({ module: 'atr-ent', action: 'user.delete', userId: bo.id, entityId: gone.id });
+    await full.record({ module: 'atr-ent', action: 'member.add', userId: bo.id, entityId: p.id });
+    await full.record({ module: 'atr-ent', action: 'project.delete', userId: bo.id, entityId: binned.id });
+    await full.record({ module: 'atr-ent', action: 'minutes.sent', userId: bo.id, entityId: m.id });
+    await full.record({ module: 'atr-ent', action: 'setting.update', userId: bo.id, entityId: 'timeZone' });
+    const mine = (await full.list({ module: 'atr-ent', limit: 50 }));
+    expect(Object.fromEntries(mine.map((r) => [r.action, r.entity]))).toEqual({
+      'user.update': { kind: 'user', name: 'Bo Northwind' },
+      'user.delete': { kind: 'user', name: 'atr-gone' },
+      'member.add': { kind: 'project', name: 'Fabrikam Depot' },
+      'project.delete': { kind: 'project', name: 'Contoso Yard' },
+      'minutes.sent': { kind: 'meeting', name: 'ATR Weekly site meeting' },
+      'setting.update': null,
+    });
+    expect(mine.every((r) => r.userName === 'Bo Northwind')).toBe(true);
   });
 });

@@ -12,6 +12,10 @@ import { usersApi } from '../api/users';
 import { zonedDayKey } from '../lib/due-date';
 import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { TaskKey } from '../components/TaskKey';
+import { auditActionWords } from '../lib/audit-words';
+
+/** How the Entity column names what an entry is about (go-live). */
+const ENTITY_KIND = { user: 'Person', project: 'Project', meeting: 'Meeting' } as const;
 
 /** Entries per page ("Load older entries" fetches the next page before the oldest one shown). */
 export const AUDIT_PAGE_SIZE = 100;
@@ -203,9 +207,9 @@ export function AuditPage() {
             description={filtersActive ? 'Try a wider date range or clear the filters.' : 'Security-relevant actions across the workspace will be logged here.'}
           />
         ) : (
-          // At least 56rem: on a narrow screen the table scrolls sideways (the region above) instead of
-          // squeezing "Changes" into a tall thin column.
-          <table className="w-full min-w-[56rem] text-sm">
+          // Go-live: fits a 1280px window (actions in words that wrap, names instead of ids); only below
+          // 44rem (a phone) does the table scroll sideways in the region above instead of squeezing "Changes".
+          <table className="w-full min-w-[44rem] text-sm">
             <thead>
               <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-ink-2">
                 <th className="p-3">When</th>
@@ -224,7 +228,9 @@ export function AuditPage() {
                   <tr key={a.id} className="border-b border-line align-top last:border-0">
                     <td className="whitespace-nowrap p-3 text-ink-2">{a.createdAt ? when(a.createdAt) : '—'}</td>
                     <td dir="auto" className="p-3 font-medium text-ink">{nameOf(a.userId, a.userName)}</td>
-                    <td className="p-3"><Badge tone={actionTone(a.action)} dot className="whitespace-nowrap">{a.action}</Badge></td>
+                    <td className="w-44 p-3" title={a.action}>
+                      <Badge tone={actionTone(a.action)} dot className="whitespace-normal break-words text-left normal-case leading-snug tracking-normal">{auditActionWords(a.action)}</Badge>
+                    </td>
                     <td className="p-3 text-ink-2">{a.module}</td>
                     {/* 1.22.3: a task's entries name it by its number now (the chip) and its title. */}
                     {a.task ? (
@@ -234,8 +240,13 @@ export function AuditPage() {
                           <bdi className="break-words">{a.task.title}</bdi>
                         </span>
                       </td>
+                    ) : a.entity ? (
+                      <td className="p-3 text-xs text-ink-2">
+                        <span className="block text-[11px] uppercase tracking-wide text-ink-3">{ENTITY_KIND[a.entity.kind] ?? ''}</span>
+                        <bdi className="break-words font-medium text-ink">{a.entity.name}</bdi>
+                      </td>
                     ) : (
-                      <td className="p-3 font-mono text-xs text-ink-2">{a.entityId ?? '—'}</td>
+                      <td className="p-3 font-mono text-xs text-ink-2 [overflow-wrap:anywhere]">{a.entityId ?? '—'}</td>
                     )}
                     <td className="p-3 text-xs text-ink-2">
                       {changes.length === 0 ? '—' : (
@@ -244,7 +255,7 @@ export function AuditPage() {
                         </ul>
                       )}
                     </td>
-                    <td className="whitespace-nowrap p-3 font-mono text-xs text-ink-2">{a.ip || '—'}</td>
+                    <td className="p-3 font-mono text-xs text-ink-2 [overflow-wrap:anywhere]">{a.ip || '—'}</td>
                   </tr>
                 );
               })}

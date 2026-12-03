@@ -83,6 +83,50 @@ describe('AuditService: who did it, by name (go-live QA)', () => {
   });
 });
 
+describe('AuditService: the Entity column by name (go-live, owner 3 Dec)', () => {
+  it('names an entry about a person, a project or a meeting; a task keeps its own field; anything else null', async () => {
+    const repo = createMemoryAuditRepository();
+    const peopleLookups: string[][] = [];
+    const svc = createAuditService({
+      audit: repo,
+      tasks: async () => [{ id: 't1', key: 'MICO-7', title: 'Fix the pump' }],
+      people: async (ids) => {
+        peopleLookups.push([...ids]);
+        return [
+          { id: 'u1', firstName: 'Amal', lastName: 'Admin', username: 'amal' },
+          { id: 'u9', firstName: 'Omar', lastName: 'Nasser', username: 'omar' },
+          { id: 'gone', firstName: '', lastName: '', username: 'sara~deleted-abc' },
+        ];
+      },
+      projects: async () => [{ id: 'p1', name: 'Contoso Tower' }],
+      meetings: async () => [{ id: 'm1', title: 'Weekly site meeting' }],
+    });
+    await svc.record({ userId: 'u1', action: 'user.update', module: 'users', entityId: 'u9' });
+    await svc.record({ userId: 'u1', action: 'member.add', module: 'members', entityId: 'p1' });
+    await svc.record({ userId: 'u1', action: 'minutes.sent', module: 'meetings', entityId: 'm1' });
+    await svc.record({ userId: 'u1', action: 'task.approve', module: 'tasks', entityId: 't1' });
+    await svc.record({ userId: 'u1', action: 'user.delete', module: 'users', entityId: 'gone' });
+    await svc.record({ userId: 'u1', action: 'setting.update', module: 'settings', entityId: 'timeZone' });
+    const byAction = new Map((await svc.list()).map((e) => [e.action, e]));
+    expect(byAction.get('user.update')!.entity).toEqual({ kind: 'user', name: 'Omar Nasser' });
+    expect(byAction.get('member.add')!.entity).toEqual({ kind: 'project', name: 'Contoso Tower' });
+    expect(byAction.get('minutes.sent')!.entity).toEqual({ kind: 'meeting', name: 'Weekly site meeting' });
+    expect(byAction.get('task.approve')!.entity).toBeNull();
+    expect(byAction.get('task.approve')!.task).toEqual({ key: 'MICO-7', title: 'Fix the pump' });
+    expect(byAction.get('user.delete')!.entity).toEqual({ kind: 'user', name: 'sara' });
+    expect(byAction.get('setting.update')!.entity).toBeNull();
+    // Still one people lookup a page: who did it and the people the entries are about.
+    expect(peopleLookups).toHaveLength(1);
+    expect(peopleLookups[0]).toEqual(expect.arrayContaining(['u1', 'u9', 'gone']));
+  });
+
+  it('without the lookups (older wiring) every entity is null', async () => {
+    const svc = createAuditService({ audit: createMemoryAuditRepository() });
+    await svc.record({ userId: 'u1', action: 'x', module: 'm', entityId: 'p1' });
+    expect((await svc.list())[0]!.entity).toBeNull();
+  });
+});
+
 describe('redactSecrets', () => {
   it('masks credential fields at any depth and leaves the rest', () => {
     expect(

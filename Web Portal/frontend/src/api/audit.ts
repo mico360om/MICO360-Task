@@ -16,6 +16,8 @@ export interface ApiAuditLog {
   createdAt: string;
   /** 1.22.3: the task it is about — its current number and title (null for anything else; an older server sends none). */
   task?: { key: string; title: string } | null;
+  /** Go-live: the person, project or meeting it is about, by name (null otherwise; an older server sends none). */
+  entity?: { kind: 'user' | 'project' | 'meeting'; name: string } | null;
 }
 
 export interface AuditQuery {
