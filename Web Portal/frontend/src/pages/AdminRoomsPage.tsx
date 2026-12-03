@@ -79,7 +79,7 @@ export function AdminRoomsPage() {
             const inside = (rooms.data ?? []).filter((r) => r.buildingId === b.id);
             const headingId = `building-${b.id}`;
             return (
-              <section key={b.id} aria-labelledby={headingId} className="card p-4 sm:p-5">
+              <section key={b.id} aria-labelledby={headingId} className="card card-pad">
                 <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
                     <h2 id={headingId} className="font-display text-lg font-bold text-ink [overflow-wrap:anywhere]">
