@@ -750,4 +750,16 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'POST /bookmarks': 'object',
   'PATCH /bookmarks/:id': 'own',
   'DELETE /bookmarks/:id': 'own',
+  // Excel/CSV import (3 Dec 2026): the templates are static (no data); reading a file, the problem rows file,
+  // the person's own imports and Undo are their own; tasks go into one project (canManageProject); users,
+  // guests and projects are administrators'.
+  'GET /imports/templates/:kind': 'shared',
+  'POST /imports/read': 'own',
+  'POST /imports/problems': 'own',
+  'GET /imports/batches': 'own',
+  'POST /imports/batches/:id/undo': 'own',
+  'POST /projects/:id/imports/tasks/preview': 'object',
+  'POST /projects/:id/imports/tasks': 'object',
+  'POST /imports/:kind/preview': 'admin',
+  'POST /imports/:kind': 'admin',
 };

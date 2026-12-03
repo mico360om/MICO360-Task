@@ -244,6 +244,7 @@ import { startSearchSweeps } from './modules/search/search-sweeps';
 import { createReaderContext } from './modules/search/search-reader-context';
 import { createSavedSearches } from './modules/search/saved-searches';
 import { createBookmarks } from './modules/bookmarks/bookmarks';
+import { createImportService } from './modules/imports/import-service';
 import { createPrismaMeetingRepository } from './modules/meetings/prisma-meeting-repository';
 import { createMeetingService } from './modules/meetings/meeting-service';
 import { createMeetingHistory } from './modules/meetings/meeting-history';
@@ -2860,6 +2861,23 @@ async function main(): Promise<void> {
       prisma,
       accessibleProjectIds: (userId, roles, pick) => projectAccess.accessibleProjectIds(userId, roles, pick ?? null),
       manageableProjectIds: (userId, roles, ids) => projectAuthz.manageableProjectIds(userId, roles, ids),
+    }),
+    // Excel/CSV import (3 Dec 2026): tasks, users, guest contacts and projects from a spreadsheet, with Undo.
+    imports: createImportService({
+      prisma,
+      timeZone: companyTz,
+      canManageProject: (userId, roles, projectId) => projectAuthz.canManageProject(userId, roles, projectId),
+      eligibleAssignees: (projectId, userIds) => assigneeService.eligibleAssignees(projectId, userIds),
+      createTask: (input) => taskService.createTask(input),
+      createUser: (input) => userService.createUser(input),
+      deleteUser: (id) => userService.deleteUser(id),
+      createProject: (input, actor, pick) => projectService.createProject(input, actor, pick),
+      welcome: { isConfigured: () => welcomeService.isConfigured(), sendMany: (ids) => welcomeService.sendMany(ids) },
+      binDeleted: (e) => binService.deleted(e),
+      audit: (e) => auditService.record(e),
+      // Open boards refresh (one event for the whole import, as a bulk change sends).
+      onTasksChanged: (projectId, event, ids) => broadcast(projectId, event, { bulk: true, ids }),
+      onError: (err, what) => logger.error(`import: ${what} failed`, { err }),
     }),
     // 1.25.0: a person's own bookmarks on tasks and comments.
     bookmarks: createBookmarks({

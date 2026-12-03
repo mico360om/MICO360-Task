@@ -139,7 +139,7 @@ export interface ImportServiceDeps {
   binDeleted?(e: { actorId: string; taskIds: string[]; batchId: string | null; ip?: string | null }): Promise<void>;
   audit?(e: ImportAuditEntry): Promise<unknown>;
   /** After tasks were added to a project or sent to the bin (open boards refresh). */
-  onTasksChanged?(projectId: string): void;
+  onTasksChanged?(projectId: string, event: 'task:created' | 'task:deleted', taskIds: string[]): void;
   /** A new project's team is told, as for a project made on the form. */
   onProjectCreated?(actorId: string, project: { id: string; code: string; name: string }, userIds: string[]): Promise<void>;
   onError?(err: unknown, what: string): void;
@@ -671,7 +671,7 @@ export function createImportService(deps: ImportServiceDeps) {
     } finally {
       const counts = { added: addedIds.length, skipped: count(results, 'skipped'), problems: count(results, 'problem') };
       await prisma.importBatch.update({ where: { id: batch.id }, data: counts });
-      if (input.kind === 'tasks' && addedIds.length && p.target) deps.onTasksChanged?.(p.target.id);
+      if (input.kind === 'tasks' && addedIds.length && p.target) deps.onTasksChanged?.(p.target.id, 'task:created', addedIds);
     }
     const counts = { added: addedIds.length, skipped: count(results, 'skipped'), problems: count(results, 'problem') };
     let welcome: ImportOutcome['welcome'];
@@ -783,7 +783,7 @@ export function createImportService(deps: ImportServiceDeps) {
           data: { deletedAt: at, deletedById: actor.id, binExpiresAt: binExpiryOf(at, deps.timeZone), deleteBatchId: binBatch },
         });
         await deps.binDeleted?.({ actorId: actor.id, taskIds: live, batchId: binBatch, ip: actor.ip ?? null }).catch(fail('recycle bin lines'));
-        if (b.projectId) deps.onTasksChanged?.(b.projectId);
+        if (b.projectId) deps.onTasksChanged?.(b.projectId, 'task:deleted', live);
       }
       removed.push(...items.map((i) => i.entityId));
     } else {

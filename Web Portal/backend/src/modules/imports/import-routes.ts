@@ -1,0 +1,143 @@
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import type { AuthGuard } from '../auth/auth-guard';
+import type { PickOf } from '../companies/company-pick';
+import { NotFoundError, ValidationError } from '../../lib/http-errors';
+import { IMPORT_KINDS, suggestMatches, type ImportKind } from './import-fields';
+import { ImportFileError, MAX_IMPORT_COLUMNS, MAX_IMPORT_ROWS, readImportFile } from './import-read';
+import { problemRowsFile, templateFile, type ImportDownload } from './import-files';
+import type { ImportActor, ImportInput, ImportService } from './import-service';
+
+/**
+ * Excel/CSV import (3 Dec 2026). Staff only; every route is in modules/companies/route-classes.ts.
+ *
+ *   GET  /imports/templates/:kind?format=xlsx|csv     the template (columns + one example row)
+ *   POST /imports/read?kind=                           an uploaded .xlsx/.csv → headers, rows, suggested matches
+ *   POST /imports/problems                             the rows with problems → .xlsx to fix
+ *   GET  /imports/batches                              the person's own imports (30 days)
+ *   POST /imports/batches/:id/undo                     Undo this import (24 hours)
+ *   POST /projects/:id/imports/tasks[/preview]  tasks: administrators and whoever runs the project
+ *   POST /imports/:kind[/preview]                      users, guests, projects: administrators
+ */
+export interface ImportRouteDeps {
+  service: ImportService;
+  guard: AuthGuard;
+  pickOf?: PickOf;
+}
+
+const ADMIN_KINDS = ['users', 'guests', 'projects'] as const;
+/** A file of 1,000 rows sent back as JSON: room for long descriptions. */
+const BODY_LIMIT = 8 * 1024 * 1024;
+
+const id = z.string().trim().min(1).max(191);
+const cell = z.string().max(5000);
+const rowSchema = z.object({ rowNumber: z.number().int().min(1).max(10_000_000), cells: z.array(cell).max(MAX_IMPORT_COLUMNS) });
+const importBody = z.object({
+  fileName: z.string().trim().min(1).max(255),
+  headers: z.array(z.string().max(500)).max(MAX_IMPORT_COLUMNS),
+  matches: z.array(z.string().max(40).nullable()).max(MAX_IMPORT_COLUMNS),
+  rows: z.array(rowSchema).max(MAX_IMPORT_ROWS),
+  sendWelcome: z.boolean().optional(),
+  companyId: id.optional(),
+});
+const problemsBody = z.object({
+  kind: z.enum(IMPORT_KINDS),
+  headers: z.array(z.string().max(500)).max(MAX_IMPORT_COLUMNS),
+  rows: z.array(rowSchema.extend({ problems: z.array(z.string().max(1000)).max(50) })).max(MAX_IMPORT_ROWS),
+});
+
+function sendFile(reply: FastifyReply, file: ImportDownload) {
+  return reply
+    .header('Content-Type', file.contentType)
+    .header('Content-Disposition', `attachment; filename="${file.fileName}"; filename*=UTF-8''${encodeURIComponent(file.fileName)}`)
+    .header('Cache-Control', 'no-store')
+    .send(file.body);
+}
+
+export async function registerImportRoutes(app: FastifyInstance, deps: ImportRouteDeps): Promise<void> {
+  const { service, guard } = deps;
+  const signedIn = { preHandler: guard.authenticate };
+  const adminOnly = { preHandler: guard.requireRoles('ADMIN'), bodyLimit: BODY_LIMIT };
+  const actorOf = async (req: FastifyRequest): Promise<ImportActor> => ({
+    id: req.user!.id,
+    roles: req.user!.roles ?? [],
+    ip: req.ip ?? null,
+    pick: deps.pickOf ? await deps.pickOf(req) : null,
+  });
+  const kindOf = (raw: unknown): ImportKind => {
+    const k = String(raw ?? '');
+    if (!(IMPORT_KINDS as readonly string[]).includes(k)) throw new NotFoundError('Unknown import.');
+    return k as ImportKind;
+  };
+  const adminKindOf = (raw: unknown): ImportKind => {
+    const k = kindOf(raw);
+    if (!(ADMIN_KINDS as readonly string[]).includes(k)) throw new NotFoundError('Unknown import.');
+    return k;
+  };
+  const inputOf = (kind: ImportKind, req: FastifyRequest, extra: Partial<ImportInput> = {}): ImportInput => {
+    const b = importBody.parse(req.body ?? {});
+    return {
+      kind,
+      fileName: b.fileName,
+      headers: b.headers,
+      matches: b.matches,
+      rows: b.rows,
+      ...(b.sendWelcome !== undefined ? { sendWelcome: b.sendWelcome } : {}),
+      ...(b.companyId ? { companyId: b.companyId } : {}),
+      ...extra,
+    };
+  };
+
+  app.get('/imports/templates/:kind', signedIn, async (req, reply) => {
+    const kind = kindOf((req.params as { kind: string }).kind);
+    const { format } = z.object({ format: z.enum(['xlsx', 'csv']).optional() }).parse(req.query ?? {});
+    return sendFile(reply, templateFile(kind, format ?? 'xlsx'));
+  });
+
+  app.post('/imports/read', signedIn, async (req) => {
+    const kind = kindOf((req.query as { kind?: string }).kind);
+    const file = await req.file();
+    if (!file) throw new ValidationError('Choose a file to import.');
+    const buf = await file.toBuffer();
+    try {
+      const read = readImportFile(buf, file.filename);
+      return { data: { fileName: file.filename, headers: read.headers, rows: read.rows, matches: suggestMatches(kind, read.headers) } };
+    } catch (err) {
+      if (err instanceof ImportFileError) throw new ValidationError(err.message);
+      throw err;
+    }
+  });
+
+  app.post('/imports/problems', { ...signedIn, bodyLimit: BODY_LIMIT }, async (req, reply) => {
+    return sendFile(reply, problemRowsFile(problemsBody.parse(req.body ?? {})));
+  });
+
+  app.get('/imports/batches', signedIn, async (req) => ({ data: await service.list(await actorOf(req)) }));
+
+  app.post('/imports/batches/:id/undo', signedIn, async (req) => {
+    const batchId = id.parse((req.params as { id: string }).id);
+    return { data: await service.undo(await actorOf(req), batchId) };
+  });
+
+  app.post('/projects/:id/imports/tasks/preview', { ...signedIn, bodyLimit: BODY_LIMIT }, async (req) => {
+    const projectId = id.parse((req.params as { id: string }).id);
+    return { data: await service.preview(await actorOf(req), inputOf('tasks', req, { projectId })) };
+  });
+
+  app.post('/projects/:id/imports/tasks', { ...signedIn, bodyLimit: BODY_LIMIT }, async (req, reply) => {
+    const projectId = id.parse((req.params as { id: string }).id);
+    const out = await service.run(await actorOf(req), inputOf('tasks', req, { projectId }));
+    return reply.status(201).send({ data: out });
+  });
+
+  app.post('/imports/:kind/preview', adminOnly, async (req) => {
+    const kind = adminKindOf((req.params as { kind: string }).kind);
+    return { data: await service.preview(await actorOf(req), inputOf(kind, req)) };
+  });
+
+  app.post('/imports/:kind', adminOnly, async (req, reply) => {
+    const kind = adminKindOf((req.params as { kind: string }).kind);
+    const out = await service.run(await actorOf(req), inputOf(kind, req));
+    return reply.status(201).send({ data: out });
+  });
+}
