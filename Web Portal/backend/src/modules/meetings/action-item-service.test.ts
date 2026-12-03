@@ -12,7 +12,7 @@ function inMemory(): ActionItemRepository {
         id: `ai${seq++}`, meetingId: d.meetingId ?? null, agendaItemId: d.agendaItemId ?? null, sourceNoteId: d.sourceNoteId ?? null,
         projectId: d.projectId ?? null, description: d.description, assigneeId: d.assigneeId ?? null, priority: d.priority ?? 'NORMAL',
         status: d.status ?? 'OPEN', dueDate: d.dueDate ?? null, progress: 0, completedAt: null, taskId: d.taskId ?? null,
-        createdById: d.createdById, createdAt: now, updatedAt: now,
+        createdById: d.createdById, createdAt: now, updatedAt: now, copiedFromId: d.copiedFromId ?? null,
       };
       rows.set(rec.id, rec);
       return rec;
@@ -191,5 +191,56 @@ describe('ActionItemService.followTask (an action item follows the task it is tr
       const a = await svc.addItem('m1', 'u1', { description: 'Order rebar', agendaItemId: 'a1' });
       expect((await svc.updateItem(a.id, { priority: 'HIGH' })).agendaItemId).toBe('a1');
     });
+  });
+});
+
+// Import from previous MOM (owner, 3 Dec 2026): "ticking the new one done also marks the old one done".
+describe('ActionItemService — copied items (a chain)', () => {
+  it('completing a copy completes every older item of its chain that is still open', async () => {
+    const repo = inMemory();
+    const changed: Array<string | null> = [];
+    const svc = createActionItemService({ actionItems: repo, now: () => at('2026-12-03T08:00:00Z'), onChanged: (m) => changed.push(m) });
+    const first = await repo.create({ meetingId: 'm1', description: 'Order rebar', createdById: 'u1', status: 'IN_PROGRESS' });
+    const second = await repo.create({ meetingId: 'm2', description: 'Order rebar', createdById: 'u1', copiedFromId: first.id });
+    const third = await repo.create({ meetingId: 'm3', description: 'Order rebar', createdById: 'u1', copiedFromId: second.id });
+    await svc.setStatus(third.id, 'COMPLETED');
+    for (const id of [first.id, second.id, third.id]) {
+      const a = (await repo.findById(id))!;
+      expect(a.status).toBe('COMPLETED');
+      expect(a.progress).toBe(100);
+      expect(a.completedAt).toEqual(at('2026-12-03T08:00:00Z'));
+    }
+    expect(changed).toEqual(expect.arrayContaining(['m1', 'm2', 'm3']));
+  });
+
+  it('leaves a cancelled or already completed older item as it is, and never touches newer copies', async () => {
+    const repo = inMemory();
+    const svc = createActionItemService({ actionItems: repo, now: () => at('2026-12-03T08:00:00Z') });
+    const cancelled = await repo.create({ meetingId: 'm1', description: 'x', createdById: 'u1', status: 'CANCELLED' });
+    const mid = await repo.create({ meetingId: 'm2', description: 'x', createdById: 'u1', copiedFromId: cancelled.id });
+    const newest = await repo.create({ meetingId: 'm3', description: 'x', createdById: 'u1', copiedFromId: mid.id });
+    await svc.setStatus(mid.id, 'COMPLETED');
+    expect((await repo.findById(cancelled.id))!.status).toBe('CANCELLED');
+    expect((await repo.findById(newest.id))!.status).toBe('OPEN');
+  });
+
+  it('reopening a copy does not reopen the older item', async () => {
+    const repo = inMemory();
+    const svc = createActionItemService({ actionItems: repo });
+    const old = await repo.create({ meetingId: 'm1', description: 'x', createdById: 'u1' });
+    const copy = await repo.create({ meetingId: 'm2', description: 'x', createdById: 'u1', copiedFromId: old.id });
+    await svc.setStatus(copy.id, 'COMPLETED');
+    await svc.setStatus(copy.id, 'OPEN');
+    expect((await repo.findById(old.id))!.status).toBe('COMPLETED');
+  });
+
+  it('a broken chain that loops back on itself stops', async () => {
+    const repo = inMemory();
+    const svc = createActionItemService({ actionItems: repo });
+    const a = await repo.create({ meetingId: 'm1', description: 'x', createdById: 'u1' });
+    const b = await repo.create({ meetingId: 'm2', description: 'x', createdById: 'u1', copiedFromId: a.id });
+    await repo.update(a.id, { copiedFromId: b.id } as never);
+    await svc.setStatus(b.id, 'COMPLETED');
+    expect((await repo.findById(a.id))!.status).toBe('COMPLETED');
   });
 });

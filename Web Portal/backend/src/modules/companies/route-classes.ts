@@ -242,6 +242,10 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'GET /meetings/:id/duplicate': 'object', // 1.25.3: what Duplicate would ask (a read)
   'GET /meetings/:id/history': 'object', // 1.26: the meeting's History (who changed what)
   'POST /meetings/:id/duplicate': 'object',
+  // Import from previous MOM: the meetings to pick from follow the Meetings list's scope and pick; one is checked (full view).
+  'GET /meetings/:id/import-sources': 'list',
+  'GET /meetings/:id/import-sources/:sourceId': 'object',
+  'POST /meetings/:id/import': 'object',
   'GET /meetings/:id/invites/preview': 'object',
   'POST /meetings/:id/invites': 'object',
   'GET /meetings/:id/attendees': 'object',

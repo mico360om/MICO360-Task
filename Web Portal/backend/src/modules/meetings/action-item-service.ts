@@ -12,6 +12,8 @@ import { isOverdue } from '../../lib/due-date';
 const STATUSES: ActionItemStatus[] = ['OPEN', 'IN_PROGRESS', 'PENDING', 'COMPLETED', 'CANCELLED'];
 const PRIORITIES: Priority[] = ['LOW', 'NORMAL', 'HIGH', 'URGENT'];
 const CLOSED: ActionItemStatus[] = ['COMPLETED', 'CANCELLED'];
+/** A chain of copies is followed this far at most (a safety stop; real chains are a few meetings long). */
+const CHAIN_MAX = 200;
 
 /** An action item plus a computed `overdue` flag (past due and still actionable). */
 export type ActionItemView = ActionItemRecord & { overdue: boolean };
@@ -156,12 +158,29 @@ export function createActionItemService(deps: ActionItemServiceDeps): ActionItem
       if (!STATUSES.includes(status)) throw new ValidationError('Invalid action item status.');
       const current = await require(id);
       const completed = status === 'COMPLETED';
+      const at = now();
       const rec = await actionItems.update(id, {
         status,
-        completedAt: completed ? now() : null,
+        completedAt: completed ? at : null,
         ...(completed ? { progress: 100 } : {}),
       });
       deps.onChanged?.(current.meetingId);
+      // Import from previous MOM (owner, 3 Dec 2026): ticking a copy done marks the items it was copied
+      // from done too (only that way: reopening a copy, or ticking an older one, changes nothing else).
+      if (completed) {
+        const seen = new Set<string>([id]);
+        let parentId = current.copiedFromId ?? null;
+        while (parentId && !seen.has(parentId) && seen.size <= CHAIN_MAX) {
+          seen.add(parentId);
+          const parent = await actionItems.findById(parentId);
+          if (!parent) break;
+          if (!CLOSED.includes(parent.status)) {
+            await actionItems.update(parent.id, { status: 'COMPLETED', completedAt: at, progress: 100 });
+            deps.onChanged?.(parent.meetingId);
+          }
+          parentId = parent.copiedFromId ?? null;
+        }
+      }
       return rec;
     },
 

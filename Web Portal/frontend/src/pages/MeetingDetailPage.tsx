@@ -18,6 +18,7 @@ import { MinutesEmailDialog, type MinutesPrefill } from '../components/meeting/M
 import { MinutesSentLog } from '../components/meeting/MinutesSentLog';
 import { FinalMinutesSection } from '../components/meeting/FinalMinutesSection';
 import { MeetingHistorySection } from '../components/meeting/MeetingHistorySection';
+import { MomImportDialog, importSummary } from '../components/meeting/MomImportDialog';
 import { useAuthStore } from '../stores/auth-store';
 import { InviteeView } from '../components/meeting/InviteeView';
 import { TeamsLinkNotice } from '../components/meeting/TeamsLinkNotice';
@@ -45,7 +46,7 @@ import { isProjectArchived } from '../lib/project-archive';
 /** While a meeting is running, poll its live parts so standalone meetings (no socket room) stay current too. */
 const LIVE_POLL_MS = 10_000;
 
-type Dialog = 'edit' | 'invite' | 'minutes' | 'cancel' | 'delete' | 'add-series' | 'remove-series' | null;
+type Dialog = 'edit' | 'invite' | 'minutes' | 'cancel' | 'delete' | 'add-series' | 'remove-series' | 'import' | null;
 const AGENDA_VIEWS = [
   { value: 'list' as const, label: 'List', icon: VIEW_ICONS.list },
   { value: 'table' as const, label: 'Table', icon: VIEW_ICONS.table },
@@ -229,6 +230,8 @@ export function MeetingDetailPage() {
   if (canManage && meeting.status !== 'CANCELLED' && primary !== 'email-minutes') menu.push({ label: 'Email minutes…', onSelect: () => setDialog('minutes') });
   if (primary !== 'export-minutes') menu.push({ label: 'Export minutes (PDF)', onSelect: exportPdf });
   if (primary !== 'duplicate') menu.push({ label: 'Duplicate', onSelect: () => duplicate.mutate(meeting.id) });
+  // Import from previous MOM: anyone who may edit the meeting (people only for its organizers — the server decides).
+  if (canEdit && meeting.status !== 'CANCELLED') menu.push({ label: 'Import from previous MOM…', onSelect: () => setDialog('import') });
   // 1.23: put it in a series, or take it out (its organizer, the project's managers, an administrator).
   // A repeating meeting is always in a series — its own automatic one until it is put in another (with all its meetings).
   const repeatsInOwnSeries = !!seriesContext?.series.auto && !!seriesContext.meetings.find((m) => m.id === meeting.id)?.repeats;
@@ -388,6 +391,22 @@ export function MeetingDetailPage() {
 
       {dialog === 'edit' ? <MeetingFormModal meeting={meeting} onClose={() => setDialog(null)} /> : null}
       {dialog === 'invite' ? <InviteDialog meeting={meeting} onClose={() => setDialog(null)} /> : null}
+      {dialog === 'import' ? (
+        <MomImportDialog
+          meetingId={meeting.id}
+          directory={directory}
+          timeZone={timeZone}
+          onClose={() => setDialog(null)}
+          onDone={(counts, fromTitle) => {
+            setDialog(null);
+            setNotice({ text: importSummary(counts, fromTitle) });
+            // Its people, agenda, action items, Final MOM and History; My Action Items and the lists' counts.
+            void qc.invalidateQueries({ queryKey: ['meeting', id] });
+            void qc.invalidateQueries({ queryKey: ['my-action-items'] });
+            void qc.invalidateQueries({ queryKey: ['meetings'] });
+          }}
+        />
+      ) : null}
       {dialog === 'minutes' ? (
         <MinutesEmailDialog
           meeting={meeting}

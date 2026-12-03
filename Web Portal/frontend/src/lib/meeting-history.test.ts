@@ -69,4 +69,11 @@ describe('describeHistoryEntry', () => {
     const d = say(entry('action.changed', { description: 'Order rebar', status: 'OPEN', assigneeId: null }, { description: 'Order rebar', status: 'COMPLETED', assigneeId: 'u3' }));
     expect(d.details).toEqual(['Assignee: (none) → Layla Noor', 'Status: Open → Completed']);
   });
+
+  it('an import from an earlier meeting: from which meeting, of which day, and what came in', () => {
+    const d = say(entry('meeting.imported', null, { fromId: 'm1', fromTitle: 'Weekly site review', fromStartAt: '2026-12-01T06:00:00.000Z', actionItems: 3, agendaItems: 2, attendees: 1, discussion: 0, decisions: 1, skipped: 4 }));
+    expect(d.what).toBe('imported from “Weekly site review” on Tue 1 Dec: 3 action items, 2 agenda items, 1 person and 1 decision');
+    const one = say(entry('meeting.imported', null, { fromTitle: 'Kick-off', fromStartAt: '2026-11-03T06:00:00.000Z', actionItems: 0, agendaItems: 1, attendees: 2, discussion: 2, decisions: 0 }));
+    expect(one.what).toBe('imported from “Kick-off” on Tue 3 Nov: 1 agenda item, 2 people and 2 discussion points');
+  });
 });

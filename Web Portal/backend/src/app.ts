@@ -99,6 +99,7 @@ import type { FinalMinutesRepository } from './modules/meetings/final-minutes-re
 import type { MeetingNotifyService } from './modules/meetings/meeting-notify-service';
 import { registerActionItemRoutes } from './modules/meetings/action-item-routes';
 import { registerNamedSeriesRoutes } from './modules/meetings/named-series-routes';
+import { registerMomImportRoutes } from './modules/meetings/mom-import-routes';
 import type { NamedSeriesService } from './modules/meetings/named-series-service';
 import type { ActionItemService } from './modules/meetings/action-item-service';
 import { registerColumnRoutes } from './modules/projects/column-routes';
@@ -371,6 +372,10 @@ export interface AppDeps extends AuthRouteDeps {
   meetingLinkedTaskCount?: (meetingId: string) => Promise<number>;
   /** 1.26: a meeting's History (who changed what), kept in the audit log. */
   meetingHistory?: MeetingHistory;
+  /** Import from previous MOM: the meetings to import from, their contents, and the import itself. */
+  momImportStore?: import('./modules/meetings/prisma-mom-import').MomImportStore;
+  /** After an import: the meeting's open pages read its people, agenda, action items and Final MOM again. */
+  onMeetingImported?: (meetingId: string, counts: import('./modules/meetings/mom-import').ImportCounts) => void;
   /** Repeating meetings: creates a series' meetings and changes all its upcoming ones. */
   meetingSeriesService?: MeetingSeriesService;
   /** 1.23 Meeting series (named series of related meetings): their routes, the list's chips, the minutes' carry-over. */
@@ -1221,6 +1226,24 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       }
       if (deps.namedSeriesService) {
         await registerNamedSeriesRoutes(api, { service: deps.namedSeriesService, guard });
+      }
+      if (deps.momImportStore) {
+        // Import from previous MOM: editors import; people only by those who manage the meeting (and may invite them).
+        await registerMomImportRoutes(api, {
+          store: deps.momImportStore,
+          guard,
+          viewOf: meetingViewOf,
+          // Open when meeting access isn't wired (tests of other parts), as the other meeting routes.
+          canEditMeeting: async (u, r, m) => (mAccess ? mAccess.canEditMeeting(u, r, m) : true),
+          canManageMeeting: async (u, r, m) => (mAccess ? mAccess.canManageMeeting(u, r, m) : true),
+          accessibleProjectIds: meetingAccessibleProjectIds,
+          pickOf,
+          myProjectsOnly,
+          invitees: deps.meetingInvitees,
+          inviteTargetOf: meetingTargetOf,
+          history: deps.meetingHistory,
+          onImported: deps.onMeetingImported,
+        });
       }
       if (deps.attendeeService) {
         // companies: the roster names the meeting's people (organizer first) for whoever may see it.

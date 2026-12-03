@@ -103,6 +103,8 @@ describe('Prisma action item repository', () => {
     expect(calls[0]!.args.where).toEqual({
       assigneeId: 'u2',
       OR: [{ meetingId: null }, { meeting: { is: { deletedAt: null } } }],
+      // Import from previous MOM: only the newest copy of a chain (a copy in a meeting that isn't deleted hides it).
+      copies: { none: { meeting: { is: { deletedAt: null } } } },
       status: { notIn: ['COMPLETED', 'CANCELLED'] },
     });
     // companies: anyone else's list also stays inside their companies (the projects they share one with).

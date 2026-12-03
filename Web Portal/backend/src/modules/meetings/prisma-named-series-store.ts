@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import type { ActionItemRecord } from './action-item-repository';
+import { LIVE_COPY } from './prisma-action-item-repository';
 import type { NamedSeriesRecord, SeriesMeetingRow, SeriesPlace } from './named-series';
 import type { NamedSeriesStore } from './named-series-store';
 
@@ -135,7 +136,8 @@ export function createPrismaNamedSeriesStore(prisma: PrismaClient): NamedSeriesS
     async openActionItems(meetingIds) {
       if (meetingIds.length === 0) return [];
       const rows = await prisma.actionItem.findMany({
-        where: { meetingId: { in: meetingIds }, status: { notIn: ['COMPLETED', 'CANCELLED'] } },
+        // Import from previous MOM: an item copied on into a later meeting is listed there (its newest copy) only.
+        where: { meetingId: { in: meetingIds }, status: { notIn: ['COMPLETED', 'CANCELLED'] }, copies: { none: LIVE_COPY } },
         orderBy: [{ dueDate: 'asc' }, { createdAt: 'asc' }],
       });
       return rows.map(

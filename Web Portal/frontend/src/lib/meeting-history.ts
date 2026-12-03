@@ -39,6 +39,7 @@ const ACTION_FIELDS: Array<[string, string]> = [['description', 'Description'], 
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const list = (items: string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
 
 export function describeHistoryEntry(e: MeetingHistoryEntry, ctx: HistoryContext): HistoryWords {
@@ -79,6 +80,20 @@ export function describeHistoryEntry(e: MeetingHistoryEntry, ctx: HistoryContext
       return words(series ? 'deleted the whole series' : 'deleted the meeting');
     case 'meeting.duplicated':
       return words(str(n.fromTitle) ? `made this meeting as a copy of “${n.fromTitle as string}”` : 'made this meeting as a copy');
+    case 'meeting.imported': {
+      // Import from previous MOM: "imported from “Weekly site review” on Tue 1 Dec: 3 action items, 2 agenda items…"
+      const count = (k: string) => (typeof n[k] === 'number' ? (n[k] as number) : 0);
+      const parts = [
+        count('actionItems') && plural(count('actionItems'), 'action item'),
+        count('agendaItems') && plural(count('agendaItems'), 'agenda item'),
+        count('attendees') && `${count('attendees')} ${count('attendees') === 1 ? 'person' : 'people'}`,
+        count('discussion') && plural(count('discussion'), 'discussion point'),
+        count('decisions') && plural(count('decisions'), 'decision'),
+      ].filter((p): p is string => !!p);
+      const from = str(n.fromTitle) ? `“${n.fromTitle as string}”` : 'an earlier meeting';
+      const day = str(n.fromStartAt) ? ` on ${formatMeetingDay(n.fromStartAt as string, ctx.timeZone)}` : '';
+      return words(`imported from ${from}${day}${parts.length ? `: ${list(parts)}` : ''}`);
+    }
     case 'meeting.invites_sent':
       return words(n.onlyNew ? 'sent invitations to the people added' : n.resend ? 'sent everyone an updated invitation' : 'sent the invitations');
     case 'attendee.added':

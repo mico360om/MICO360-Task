@@ -26,8 +26,12 @@ function toRecord(r: ActionItem): ActionItemRecord {
     createdById: r.createdById,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
+    copiedFromId: r.copiedFromId,
   };
 }
+
+/** A copy that still counts: in a meeting that isn't deleted (a copy is always in a meeting). */
+export const LIVE_COPY: Prisma.ActionItemWhereInput = { meeting: { is: { deletedAt: null } } };
 
 export function createPrismaActionItemRepository(prisma: PrismaClient): ActionItemRepository {
   return {
@@ -45,6 +49,7 @@ export function createPrismaActionItemRepository(prisma: PrismaClient): ActionIt
           dueDate: data.dueDate ?? null,
           taskId: data.taskId ?? null,
           createdById: data.createdById,
+          copiedFromId: data.copiedFromId ?? null,
         },
       });
       return toRecord(row);
@@ -69,6 +74,8 @@ export function createPrismaActionItemRepository(prisma: PrismaClient): ActionIt
       const where: Prisma.ActionItemWhereInput = {
         assigneeId: userId,
         OR: [{ meetingId: null }, { meeting: { is: { deletedAt: null } } }],
+        // Import from previous MOM (owner, 3 Dec 2026): only the newest copy of a chain is listed.
+        copies: { none: LIVE_COPY },
       };
       if (filter.status) where.status = filter.status;
       else if (filter.openOnly) where.status = { notIn: ['COMPLETED', 'CANCELLED'] };

@@ -19,6 +19,8 @@ export interface ActionItemRecord {
   createdById: string;
   createdAt: Date;
   updatedAt: Date;
+  /** Import from previous MOM: the item this one was copied from (null: an original). Absent in older stand-ins. */
+  copiedFromId?: string | null;
 }
 
 export interface CreateActionItemData {
@@ -34,6 +36,8 @@ export interface CreateActionItemData {
   /** The board task this item is tracked as (set when it comes from a note turned into a task). */
   taskId?: string | null;
   createdById: string;
+  /** Import from previous MOM: the item this one is a copy of. */
+  copiedFromId?: string | null;
 }
 
 export interface UpdateActionItemData {
