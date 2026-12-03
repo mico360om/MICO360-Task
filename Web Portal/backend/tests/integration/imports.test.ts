@@ -1,0 +1,407 @@
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { testPrisma } from './test-prisma';
+import { batch4aWorld } from './batch4a-helpers';
+import { createImportService, type ImportActor, type ImportInput } from '../../src/modules/imports/import-service';
+import { createTaskService } from '../../src/modules/tasks/task-service';
+import { createPrismaProjectLookup, createPrismaTaskRepository } from '../../src/modules/tasks/prisma-task-repository';
+import { createAssigneeService } from '../../src/modules/tasks/assignee-service';
+import { createPrismaAssigneeRepository, createPrismaTaskLookup } from '../../src/modules/tasks/prisma-assignee-repository';
+import { createProjectService } from '../../src/modules/projects/project-service';
+import { createPrismaPeopleLookup, createPrismaProjectRepository } from '../../src/modules/projects/prisma-project-repository';
+import { createProjectCompanies } from '../../src/modules/companies/project-companies';
+import { createProjectAuthz } from '../../src/modules/projects/project-authz';
+import { createPrismaProjectManagerLookup } from '../../src/modules/projects/prisma-member-repository';
+import { createUserService } from '../../src/modules/users/user-service';
+import { createPrismaUserRepository } from '../../src/modules/users/prisma-user-repository';
+import { ConflictError, ForbiddenError, ValidationError } from '../../src/lib/http-errors';
+
+// Requires a running MySQL / MariaDB (TEST_DATABASE_URL) with migrations applied.
+// Excel/CSV import (3 Dec 2026): tasks, users, guests and projects — ready / already here / problems, the
+// import itself (only ready rows, checked again), the batch, and Undo within 24 hours.
+const prisma = testPrisma();
+const w = batch4aWorld(prisma, 'IMP');
+const TZ = 'Asia/Muscat';
+
+const taskService = createTaskService({ tasks: createPrismaTaskRepository(prisma), projects: createPrismaProjectLookup(prisma), timeZone: TZ });
+const assignees = createAssigneeService({ repo: createPrismaAssigneeRepository(prisma), taskLookup: createPrismaTaskLookup(prisma) });
+const projectService = createProjectService({
+  projects: createPrismaProjectRepository(prisma),
+  people: createPrismaPeopleLookup(prisma),
+  companies: createProjectCompanies(prisma, { site: async () => ({ timeZone: TZ, weekStart: 0 }) }),
+});
+const authz = createProjectAuthz({ managers: createPrismaProjectManagerLookup(prisma) });
+const userService = createUserService({ users: createPrismaUserRepository(prisma) });
+
+let clock = new Date('2026-12-03T08:00:00.000Z');
+const welcomes: string[][] = [];
+const binned: Array<{ taskIds: string[]; batchId: string | null }> = [];
+const audits: Array<{ action: string; newValue?: unknown }> = [];
+let emailReady = true;
+
+const svc = createImportService({
+  prisma,
+  timeZone: TZ,
+  now: () => clock,
+  canManageProject: (userId, roles, projectId) => authz.canManageProject(userId, roles, projectId),
+  eligibleAssignees: (projectId, ids) => assignees.eligibleAssignees(projectId, ids),
+  createTask: (input) => taskService.createTask(input),
+  createUser: (input) => userService.createUser(input),
+  deleteUser: (id) => userService.deleteUser(id),
+  createProject: (input, actor, pick) => projectService.createProject(input, actor, pick),
+  welcome: {
+    isConfigured: () => emailReady,
+    async sendMany(ids) {
+      welcomes.push(ids);
+      return ids.map((userId) => ({ userId, sent: true }));
+    },
+  },
+  binDeleted: async (e) => {
+    binned.push({ taskIds: e.taskIds, batchId: e.batchId });
+  },
+  audit: async (e) => {
+    audits.push(e);
+  },
+});
+
+let admin: ImportActor;
+let manager: ImportActor;
+let member: ImportActor;
+let memberUser: { id: string; email: string; firstName: string; lastName: string };
+let outsider: { id: string; email: string };
+let proj: Awaited<ReturnType<typeof w.project>>;
+let contoso: { id: string };
+let fabrikam: { id: string };
+const tag = Date.now().toString(36).slice(-4).toUpperCase();
+
+async function cleanAll() {
+  const batchIds = (await prisma.importBatch.findMany({ where: { fileName: { startsWith: 'imp-' } }, select: { id: true } })).map((b) => b.id);
+  await prisma.importBatch.deleteMany({ where: { id: { in: batchIds } } });
+  const companies = (await prisma.company.findMany({ where: { code: { startsWith: 'IMQ' } }, select: { id: true } })).map((c) => c.id);
+  await prisma.guestContact.deleteMany({ where: { companyId: { in: companies } } });
+  const projects = (await prisma.project.findMany({ where: { code: { startsWith: 'IMP' } }, select: { id: true } })).map((p) => p.id);
+  await prisma.taskTag.deleteMany({ where: { task: { projectId: { in: projects } } } });
+  await prisma.checklistItem.deleteMany({ where: { task: { projectId: { in: projects } } } });
+  await prisma.checklistList.deleteMany({ where: { task: { projectId: { in: projects } } } });
+  await prisma.projectCompany.deleteMany({ where: { projectId: { in: projects } } });
+  await w.clean();
+  const users = (await prisma.user.findMany({ where: { OR: [{ email: { contains: '@imp' } }, { email: { contains: 'imp.test~deleted' } }] }, select: { id: true } })).map((u) => u.id);
+  await prisma.companyMember.deleteMany({ where: { userId: { in: users } } });
+  await prisma.userRole.deleteMany({ where: { userId: { in: users } } });
+  await prisma.user.deleteMany({ where: { id: { in: users } } });
+  await prisma.companyMember.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.company.deleteMany({ where: { id: { in: companies } } });
+}
+
+beforeAll(async () => {
+  await cleanAll();
+});
+afterAll(async () => {
+  await cleanAll();
+  await prisma.$disconnect();
+});
+beforeEach(async () => {
+  await cleanAll();
+  clock = new Date('2026-12-03T08:00:00.000Z');
+  welcomes.length = 0;
+  binned.length = 0;
+  audits.length = 0;
+  emailReady = true;
+  contoso = await prisma.company.create({ data: { name: `IMP Contoso ${tag}`, code: `IMQC${tag}`.slice(0, 10) } });
+  fabrikam = await prisma.company.create({ data: { name: `IMP Fabrikam ${tag}`, code: `IMQF${tag}`.slice(0, 10) } });
+  const a = await w.user(true);
+  const m = await w.user();
+  const t = await w.user();
+  const o = await w.user();
+  await prisma.user.update({ where: { id: t.id }, data: { firstName: 'Mariam', lastName: `Teammate${tag}` } });
+  admin = { id: a.id, roles: ['ADMIN'] };
+  manager = { id: m.id, roles: ['EMPLOYEE'] };
+  member = { id: t.id, roles: ['EMPLOYEE'] };
+  memberUser = { id: t.id, email: t.email, firstName: 'Mariam', lastName: `Teammate${tag}` };
+  outsider = { id: o.id, email: o.email };
+  proj = await w.project(m.id, [m.id, t.id]);
+  await prisma.projectMember.update({ where: { projectId_userId: { projectId: proj.p.id, userId: m.id } }, data: { role: 'MANAGER' } });
+  // The project is Contoso's; its manager and teammate are Contoso people (running a project, and being given
+  // its tasks, needs a shared company).
+  await prisma.projectCompany.create({ data: { projectId: proj.p.id, companyId: contoso.id } });
+  await prisma.project.update({ where: { id: proj.p.id }, data: { mainCompanyId: contoso.id } });
+  await prisma.companyMember.createMany({ data: [m.id, t.id].map((userId) => ({ companyId: contoso.id, userId })) });
+});
+
+const rowsOf = (lines: string[][]) => lines.map((cells, i) => ({ rowNumber: i + 2, cells }));
+const tasksInput = (lines: string[][], headers = ['Title', 'Assignees', 'Due date', 'Priority', 'Status', 'Tags', 'Checklist']): ImportInput => ({
+  kind: 'tasks',
+  projectId: proj.p.id,
+  fileName: 'imp-tasks.xlsx',
+  headers,
+  matches: ['title', 'assignees', 'dueDate', 'priority', 'status', 'tags', 'checklist'].slice(0, headers.length),
+  rows: rowsOf(lines),
+});
+
+describe('tasks import', () => {
+  it('previews ready, already-here and problem rows, in words', async () => {
+    await w.task(proj.p.id, proj.p.code, proj.todo.id, manager.id, { title: 'Pour the slab' });
+    const out = await svc.preview(manager, tasksInput([
+      ['Order steel', memberUser.email, '31/12/2026', 'High', 'In progress', 'Steel, Fabrikam', 'Get quotes\nPick supplier'],
+      ['  pour THE slab ', '', '', '', '', '', ''],
+      ['', '', '', '', '', '', ''],
+      ['Paint fence', 'Nobody Known', '31/02/2026', 'soon', 'Nowhere', '', ''],
+      ['Order steel', '', '', '', '', '', ''],
+      ['Fix gate', outsider.email, '', '', '', '', ''],
+      ['Mariam’s job', `mariam teammate${tag.toLowerCase()}`, '', '', 'done', '', ''],
+    ]));
+    expect(out.counts).toEqual({ ready: 2, skipped: 2, problems: 3 });
+    const by = new Map(out.rows.map((r) => [r.rowNumber, r]));
+    expect(by.get(2)).toMatchObject({ status: 'ready', label: 'Order steel' });
+    expect(by.get(3)).toMatchObject({ status: 'skipped', reason: 'Already here — skipped' });
+    expect(by.get(4)).toMatchObject({ status: 'problem', problems: ['No title.'] });
+    expect(by.get(5)!.problems).toEqual([
+      'Unknown assignee: Nobody Known',
+      '“31/02/2026” isn’t a real date.',
+      '“soon” isn’t a priority. Use Low, Normal, High or Urgent.',
+      '“Nowhere” isn’t one of this project’s columns (To do, In progress, Done).',
+    ]);
+    expect(by.get(6)).toMatchObject({ status: 'skipped', reason: 'Same as row 2 in this file — skipped' });
+    expect(by.get(7)!.problems).toEqual([`${outsider.email} isn’t on this project’s team.`]);
+    expect(by.get(8)).toMatchObject({ status: 'ready' });
+    // Nothing was written by a preview.
+    expect(await prisma.task.count({ where: { projectId: proj.p.id } })).toBe(1);
+  });
+
+  it('imports only the ready rows with every field, records the batch and the audit line', async () => {
+    const res = await svc.run(manager, tasksInput([
+      ['Order steel', `${memberUser.firstName} ${memberUser.lastName}`, '2026-12-31', 'High', 'in progress', 'Steel; Fabrikam', 'Get quotes; Pick supplier'],
+      ['Bad date', '', 'soon', '', '', '', ''],
+      ['Finish survey', '', '', '', 'Done', '', ''],
+    ]));
+    expect(res.batch).toMatchObject({ kind: 'tasks', added: 2, skipped: 0, problems: 1, canUndo: true, target: { type: 'project', id: proj.p.id } });
+    const made = await prisma.task.findMany({ where: { projectId: proj.p.id }, include: { assignees: true, tags: { include: { tag: true } }, checklist: true, column: true }, orderBy: { key: 'asc' } });
+    expect(made).toHaveLength(2);
+    const steel = made.find((t) => t.title === 'Order steel')!;
+    expect(steel.priority).toBe('HIGH');
+    expect(steel.dueDate!.toISOString().slice(0, 10)).toBe('2026-12-31');
+    expect(steel.column.name).toBe('In progress');
+    expect(steel.assignees.map((a) => a.userId)).toEqual([memberUser.id]);
+    expect(steel.tags.map((t) => t.tag.name).sort()).toEqual(['Fabrikam', 'Steel']);
+    expect(steel.checklist.map((c) => c.text)).toEqual(['Get quotes', 'Pick supplier']);
+    expect(steel.createdById).toBe(manager.id);
+    const done = made.find((t) => t.title === 'Finish survey')!;
+    expect(done.completedAt).not.toBeNull();
+    expect(await prisma.importBatchItem.count({ where: { batchId: res.batch.id } })).toBe(2);
+    expect(audits.find((a) => a.action === 'import.tasks')!.newValue).toMatchObject({ fileName: 'imp-tasks.xlsx', added: 2, skipped: 0, problems: 1, projectId: proj.p.id });
+    // Importing the same file again adds nothing: every row is already here.
+    const again = await svc.run(manager, tasksInput([['Order steel', '', '', '', '', '', '']]));
+    expect(again.batch).toMatchObject({ added: 0, skipped: 1 });
+  });
+
+  it('only administrators and the people who run the project may import into it', async () => {
+    await expect(svc.preview(member, tasksInput([['A', '', '', '', '', '', '']]))).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(svc.run(member, tasksInput([['A', '', '', '', '', '', '']]))).rejects.toBeInstanceOf(ForbiddenError);
+    expect((await svc.preview(admin, tasksInput([['A', '', '', '', '', '', '']]))).counts.ready).toBe(1);
+    await prisma.project.update({ where: { id: proj.p.id }, data: { status: 'ARCHIVED' } });
+    await expect(svc.preview(admin, tasksInput([['A', '', '', '', '', '', '']]))).rejects.toThrow('This project is archived');
+  });
+
+  it('refuses matches without Title, in words', async () => {
+    await expect(svc.preview(manager, { ...tasksInput([['x']], ['Notes']), matches: ['description'] })).rejects.toThrow('Match a column to Title.');
+  });
+
+  it('Undo within 24 hours: the tasks go to the Recycle Bin together; once; not after 24 hours; only the importer', async () => {
+    const res = await svc.run(manager, tasksInput([['One', '', '', '', '', '', ''], ['Two', '', '', '', '', '', '']]));
+    await expect(svc.undo(member, res.batch.id)).rejects.toThrow('not found');
+    clock = new Date(clock.getTime() + 23 * 3600_000);
+    const undone = await svc.undo(manager, res.batch.id);
+    expect(undone).toMatchObject({ removed: 2, kept: [] });
+    const tasks = await prisma.task.findMany({ where: { projectId: proj.p.id } });
+    expect(tasks.every((t) => t.deletedAt && t.deletedById === manager.id && t.binExpiresAt && t.deleteBatchId)).toBe(true);
+    expect(new Set(tasks.map((t) => t.deleteBatchId)).size).toBe(1);
+    expect(binned[0]!.taskIds.sort()).toEqual(tasks.map((t) => t.id).sort());
+    await expect(svc.undo(manager, res.batch.id)).rejects.toBeInstanceOf(ConflictError);
+    const list = await svc.list(manager);
+    expect(list[0]).toMatchObject({ id: res.batch.id, canUndo: false, undone: { removed: 2, kept: [] } });
+    const later = await svc.run(manager, tasksInput([['Three', '', '', '', '', '', '']]));
+    clock = new Date(clock.getTime() + 24 * 3600_000 + 1000);
+    await expect(svc.undo(manager, later.batch.id)).rejects.toThrow('24 hours');
+    expect(audits.some((a) => a.action === 'import.undo')).toBe(true);
+  });
+});
+
+describe('users import (administrators)', () => {
+  const usersInput = (lines: string[][], sendWelcome = true): ImportInput => ({
+    kind: 'users',
+    fileName: 'imp-users.csv',
+    headers: ['Full name', 'Email', 'Job title', 'Company', 'Role'],
+    matches: ['name', 'email', 'jobTitle', 'company', 'role'],
+    rows: rowsOf(lines),
+    sendWelcome,
+  });
+
+  it('previews: same email already here, bad rows in words', async () => {
+    const out = await svc.preview(admin, usersInput([
+      ['Amal Haddad', `amal.${tag}@imp.test`, 'Site Engineer', `IMP Contoso ${tag}`, 'Employee'],
+      ['Mariam T', memberUser.email.toUpperCase(), '', '', ''],
+      ['Solo', 'not-an-email', '', 'Northwind', 'Client'],
+      ['Amal Again', `AMAL.${tag}@imp.test`, '', '', ''],
+    ]));
+    expect(out.counts).toEqual({ ready: 1, skipped: 2, problems: 1 });
+    expect(out.rows[1]).toMatchObject({ status: 'skipped', reason: 'Already here — skipped' });
+    expect(out.rows[2]!.problems).toEqual([
+      'Enter a last name (the full name has one word).',
+      'Enter a valid email address, like name@company.com.',
+      'Unknown company: Northwind',
+      'Client accounts are made on the Clients page.',
+    ]);
+    expect(out.welcome).toEqual({ available: true });
+    await expect(svc.preview(manager, usersInput([]))).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it('imports accounts with a job title, company and role; welcome emails when ticked; none when not', async () => {
+    const res = await svc.run(admin, usersInput([
+      ['Amal Haddad', `amal.${tag}@imp.test`, 'Site Engineer', `IMQC${tag}`.slice(0, 10), 'Employee'],
+      ['Omar Saleh', `omar.${tag}@imp.test`, '', `IMP Fabrikam ${tag}`, 'Administrator'],
+    ]));
+    expect(res.batch).toMatchObject({ added: 2 });
+    const amal = await prisma.user.findFirstOrThrow({ where: { email: `amal.${tag}@imp.test` }, include: { roles: { include: { role: true } }, companies: true } });
+    expect(amal).toMatchObject({ firstName: 'Amal', lastName: 'Haddad', jobTitle: 'Site Engineer', primaryCompanyId: contoso.id });
+    expect(amal.username).toMatch(/^amal\./);
+    expect(amal.roles.map((r) => r.role.name)).toEqual(['EMPLOYEE']);
+    const omar = await prisma.user.findFirstOrThrow({ where: { email: `omar.${tag}@imp.test` }, include: { roles: { include: { role: true } } } });
+    expect(omar.roles.map((r) => r.role.name)).toEqual(['ADMIN']);
+    await svc.flushWelcomes();
+    expect(welcomes.flat().sort()).toEqual([amal.id, omar.id].sort());
+    expect(res.welcome).toEqual({ sending: 2 });
+    welcomes.length = 0;
+    const quiet = await svc.run(admin, usersInput([['Bilal Noor', `bilal.${tag}@imp.test`, '', `IMP Contoso ${tag}`, '']], false));
+    await svc.flushWelcomes();
+    expect(quiet.batch.added).toBe(1);
+    expect(welcomes).toEqual([]);
+  });
+
+  it('refuses “Send welcome emails now” when email isn’t set up (nothing is made)', async () => {
+    emailReady = false;
+    expect((await svc.preview(admin, usersInput([]))).welcome).toEqual({ available: false });
+    await expect(svc.run(admin, usersInput([['Amal Haddad', `amal.${tag}@imp.test`, '', `IMP Contoso ${tag}`, '']]))).rejects.toThrow(/email/i);
+    expect(await prisma.user.count({ where: { email: `amal.${tag}@imp.test` } })).toBe(0);
+  });
+
+  it('Undo removes the people nobody has used yet and says why the others stay', async () => {
+    const res = await svc.run(admin, usersInput([
+      ['Amal Haddad', `amal.${tag}@imp.test`, '', `IMP Contoso ${tag}`, ''],
+      ['Omar Saleh', `omar.${tag}@imp.test`, '', `IMP Contoso ${tag}`, ''],
+      ['Sara Ali', `sara.${tag}@imp.test`, '', `IMP Contoso ${tag}`, ''],
+    ], false));
+    const omar = await prisma.user.findFirstOrThrow({ where: { email: `omar.${tag}@imp.test` } });
+    const sara = await prisma.user.findFirstOrThrow({ where: { email: `sara.${tag}@imp.test` } });
+    await prisma.user.update({ where: { id: omar.id }, data: { lastLoginAt: new Date() } });
+    await prisma.projectMember.create({ data: { projectId: proj.p.id, userId: sara.id } });
+    const out = await svc.undo(admin, res.batch.id);
+    expect(out.removed).toBe(1);
+    expect(out.kept).toEqual(
+      expect.arrayContaining([
+        { label: `Omar Saleh (omar.${tag}@imp.test)`, reason: 'Has signed in.' },
+        { label: `Sara Ali (sara.${tag}@imp.test)`, reason: 'Is on a project team.' },
+      ]),
+    );
+    expect(await prisma.user.count({ where: { email: `amal.${tag}@imp.test`, deletedAt: null } })).toBe(0);
+    expect(await prisma.user.count({ where: { id: omar.id, deletedAt: null } })).toBe(1);
+    // The same email can be imported again after an undo.
+    expect((await svc.run(admin, usersInput([['Amal Haddad', `amal.${tag}@imp.test`, '', `IMP Contoso ${tag}`, '']], false))).batch.added).toBe(1);
+  });
+});
+
+describe('guest contacts import (administrators)', () => {
+  const guestsInput = (lines: string[][], companyId = contoso.id): ImportInput => ({
+    kind: 'guests',
+    companyId,
+    fileName: 'imp-guests.xlsx',
+    headers: ['Name', 'Company', 'Designation', 'Email', 'Phone'],
+    matches: ['name', 'company', 'designation', 'email', 'phone'],
+    rows: rowsOf(lines),
+  });
+
+  it('skips a guest with the same email or phone in that company (not another company’s); bad rows in words', async () => {
+    await prisma.guestContact.create({ data: { companyId: contoso.id, name: 'Omar Saleh', nameKey: 'omarsaleh', email: 'omar@fabrikam.com', phone: '+968 9123 4567' } });
+    await prisma.guestContact.create({ data: { companyId: fabrikam.id, name: 'Lina', nameKey: 'lina', email: 'lina@northwind.com' } });
+    const out = await svc.preview(admin, guestsInput([
+      ['O. Saleh', 'Fabrikam', '', 'OMAR@fabrikam.com', ''],
+      ['Someone', '', '', '', '96891234567'],
+      ['Lina', 'Northwind', 'Buyer', 'lina@northwind.com', ''],
+      ['', '', '', 'x@y.com', ''],
+      ['Lina Two', '', '', 'Lina@Northwind.com', ''],
+    ]));
+    expect(out.counts).toEqual({ ready: 1, skipped: 3, problems: 1 });
+    expect(out.rows[3]!.problems).toEqual(['Enter the guest’s name.']);
+    expect(out.rows[4]).toMatchObject({ status: 'skipped', reason: 'Same as row 4 in this file — skipped' });
+    await expect(svc.preview(manager, guestsInput([]))).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it('imports into the company’s list; Undo removes those on no task and keeps the others', async () => {
+    const res = await svc.run(admin, guestsInput([
+      ['Lina Haddad', 'Northwind', 'Buyer', 'lina@northwind.com', ''],
+      ['Omar Saleh', 'Fabrikam', '', '', '+968 9123 4567'],
+    ]));
+    expect(res.batch).toMatchObject({ added: 2, target: { type: 'company', id: contoso.id } });
+    const lina = await prisma.guestContact.findFirstOrThrow({ where: { companyId: contoso.id, email: 'lina@northwind.com' } });
+    expect(lina).toMatchObject({ name: 'Lina Haddad', company: 'Northwind', designation: 'Buyer', createdById: admin.id });
+    const t = await w.task(proj.p.id, proj.p.code, proj.todo.id, manager.id, { title: 'With a guest' });
+    await prisma.taskExternalContact.create({ data: { taskId: t.id, guestId: lina.id, name: lina.name } });
+    const out = await svc.undo(admin, res.batch.id);
+    expect(out).toMatchObject({ removed: 1, kept: [{ label: 'Lina Haddad', reason: 'Is on a task.' }] });
+    await prisma.taskExternalContact.deleteMany({ where: { taskId: t.id } });
+  });
+});
+
+describe('projects import (administrators)', () => {
+  const projectsInput = (lines: string[][]): ImportInput => ({
+    kind: 'projects',
+    fileName: 'imp-projects.csv',
+    headers: ['Name', 'Code', 'Company', 'Manager', 'Start date', 'Target date'],
+    matches: ['name', 'code', 'company', 'manager', 'startDate', 'targetDate'],
+    rows: rowsOf(lines),
+  });
+
+  it('previews: same code already here, a deleted project’s code, bad codes, dates and people', async () => {
+    const gone = await w.project(manager.id);
+    await prisma.project.update({ where: { id: gone.p.id }, data: { deletedAt: new Date() } });
+    const out = await svc.preview(admin, projectsInput([
+      ['Northwind Fit-out', `IMPN${tag}`.slice(0, 10), `IMP Contoso ${tag}`, memberUser.email, '2027-01-10', '2027-06-30'],
+      ['Same code', proj.p.code.toLowerCase(), '', '', '', ''],
+      ['Old code', gone.p.code, `IMP Contoso ${tag}`, '', '', ''],
+      ['Bad', '1X', 'Nowhere', 'Nobody', '2027-06-30', '2027-01-10'],
+      ['Elsewhere', `IMPE${tag}`.slice(0, 10), `IMP Fabrikam ${tag}`, memberUser.email, '', ''],
+    ]));
+    expect(out.counts).toEqual({ ready: 1, skipped: 1, problems: 3 });
+    expect(out.rows[4]!.problems).toEqual([`${memberUser.email} isn’t in IMP Fabrikam ${tag}. Add them to the company first, or name someone else.`]);
+    expect(out.rows[2]!.problems).toEqual([`The code ${gone.p.code} belonged to a deleted project. Codes are never used twice — choose another.`]);
+    expect(out.rows[3]!.problems).toEqual([
+      'Use 2–10 letters or digits, starting with a letter (for example MICO or HR2).',
+      'Unknown company: Nowhere',
+      'Unknown person: Nobody',
+      'The start date is after the target date.',
+    ]);
+  });
+
+  it('imports projects with their company, manager (owner and on the team) and dates; Undo removes unused ones for good', async () => {
+    const res = await svc.run(admin, projectsInput([
+      ['Northwind Fit-out', `IMPN${tag}`.slice(0, 10), `IMP Contoso ${tag}`, memberUser.email, '2027-01-10', '2027-06-30'],
+      ['Fabrikam Depot', `IMPF${tag}`.slice(0, 10), `IMP Fabrikam ${tag}`, '', '', ''],
+    ]));
+    expect(res.batch.added).toBe(2);
+    const nw = await prisma.project.findUniqueOrThrow({ where: { code: `IMPN${tag}`.slice(0, 10) }, include: { companies: true, members: true, columns: true } });
+    expect(nw).toMatchObject({ name: 'Northwind Fit-out', managerId: memberUser.id, ownerId: memberUser.id, mainCompanyId: contoso.id });
+    expect(nw.startDate!.toISOString().slice(0, 10)).toBe('2027-01-10');
+    expect(nw.targetDate!.toISOString().slice(0, 10)).toBe('2027-06-30');
+    expect(nw.members.map((m) => m.userId)).toContain(memberUser.id);
+    expect(nw.columns.length).toBeGreaterThan(0);
+    await w.task(nw.id, nw.code, nw.columns[0]!.id, admin.id, { title: 'Used it' });
+    const out = await svc.undo(admin, res.batch.id);
+    expect(out).toMatchObject({ removed: 1, kept: [{ label: `Northwind Fit-out (${nw.code})`, reason: 'Has tasks.' }] });
+    expect(await prisma.project.count({ where: { code: `IMPF${tag}`.slice(0, 10) } })).toBe(0);
+    // Its code is free again.
+    expect((await svc.preview(admin, projectsInput([['Fabrikam Depot', `IMPF${tag}`.slice(0, 10), `IMP Fabrikam ${tag}`, '', '', '']]))).counts.ready).toBe(1);
+  });
+
+  it('refuses more than 1,000 rows', async () => {
+    const many = Array.from({ length: 1001 }, (_, i) => [`P${i}`, `IMPX${i}`, '', '', '', '']);
+    await expect(svc.preview(admin, projectsInput(many))).rejects.toBeInstanceOf(ValidationError);
+  });
+});
