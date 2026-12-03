@@ -750,4 +750,12 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'POST /bookmarks': 'object',
   'PATCH /bookmarks/:id': 'own',
   'DELETE /bookmarks/:id': 'own',
+  // 1.28 Your devices: the person's own sign-ins (Settings → Security), and a person's for administrators
+  // (User Management → person → Devices).
+  'GET /users/me/devices': 'own',
+  'POST /users/me/devices/:id/sign-out': 'own',
+  'POST /users/me/devices/sign-out-others': 'own',
+  'GET /users/:id/devices': 'admin',
+  'POST /users/:id/devices/:deviceId/sign-out': 'admin',
+  'POST /users/:id/devices/sign-out-all': 'admin',
 };

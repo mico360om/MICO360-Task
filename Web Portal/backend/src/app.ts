@@ -76,6 +76,8 @@ import type { NotificationPolicy } from './modules/notify-policy/policy';
 import { registerDailyEmailRoutes, type DailyEmailRouteDeps } from './modules/daily-emails/daily-email-routes';
 import type { NotificationService } from './modules/notifications/notification-service';
 import { registerDeviceTokenRoutes } from './modules/device-tokens/device-token-routes';
+import { registerDeviceRoutes } from './modules/devices/device-routes';
+import type { DeviceService } from './modules/devices/device-service';
 import type { DeviceTokenService } from './modules/device-tokens/device-token-service';
 import { registerReportRoutes } from './modules/reports/report-routes';
 import type { ReportService } from './modules/reports/report-service';
@@ -348,6 +350,8 @@ export interface AppDeps extends AuthRouteDeps {
    */
   dailyEmails?: Omit<DailyEmailRouteDeps, 'guard' | 'audit'>;
   deviceTokenService?: DeviceTokenService;
+  /** 1.28 Your devices: where each person is signed in, and signing devices out (immediate, audited). */
+  devices?: DeviceService;
   reportService?: ReportService;
   /** Reads a task with everything its Excel / PDF export shows. */
   taskExportSource?: TaskExportSource;
@@ -602,7 +606,14 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
   // One guard for every route, so its short account-state cache is shared (with the server's session
   // ending too, when it passes its own: review fix N1). Made before the repeated-request hook, which asks it.
-  const guard = deps.authGuard ?? createAuthGuard(deps.tokenService, { userState: deps.userState, ...(deps.managerViewLookup ? { managerView: deps.managerViewLookup } : {}) });
+  const guard =
+    deps.authGuard ??
+    createAuthGuard(deps.tokenService, {
+      userState: deps.userState,
+      ...(deps.managerViewLookup ? { managerView: deps.managerViewLookup } : {}),
+      // 1.28: a sign-in ended from Your devices is refused at once.
+      ...(deps.devices ? { sessionEnded: (sid: string) => deps.devices!.isEnded(sid) } : {}),
+    });
   if (deps.idempotencyStore) {
     registerIdempotency(app, {
       store: deps.idempotencyStore,
@@ -1191,6 +1202,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       }
       if (deps.deviceTokenService) {
         await registerDeviceTokenRoutes(api, { deviceTokenService: deps.deviceTokenService, guard });
+      }
+      if (deps.devices) {
+        await registerDeviceRoutes(api, { devices: deps.devices, guard });
       }
       if (deps.reportService) {
         // companies: every report and export follows the pick; its PDFs carry the scope's brand.

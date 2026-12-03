@@ -12,7 +12,7 @@ declare module 'fastify' {
      * `managerView`: an administrator with Manager View on (manager-view.ts). `ver`: the session's token
      * version, already checked against the account (1.23.29: file links are signed with it).
      */
-    user?: { id: string; roles: string[]; managerView?: boolean; ver?: number };
+    user?: { id: string; roles: string[]; managerView?: boolean; ver?: number; sid?: string };
   }
 }
 
@@ -45,6 +45,12 @@ export interface AuthGuardOptions {
    * Manager View is refused every project-settings route (fails closed).
    */
   managerView?: ManagerViewLookup;
+  /**
+   * 1.28 Your devices: has this sign-in (the access token's `sid`, its refresh-token family) been ended from
+   * the devices list? Asked for tokens that carry one; the answer is kept `cacheTtlMs` (forgetSession drops it).
+   * A failed lookup refuses the request and is not remembered.
+   */
+  sessionEnded?: (sid: string) => Promise<boolean>;
 }
 
 const MAX_CACHE_ENTRIES = 10_000;
@@ -67,6 +73,21 @@ function assertRouteFor(req: FastifyRequest, roles: readonly string[]): void {
 export function createAuthGuard(tokenService: TokenService, opts: AuthGuardOptions = {}) {
   const { userState, cacheTtlMs = 10_000, now = () => Date.now(), managerView: managerViewLookup, cacheMaxEntries = MAX_CACHE_ENTRIES } = opts;
   const cache = new Map<string, { at: number; state: Promise<UserState | null> }>();
+  const endedCache = new Map<string, { at: number; ended: Promise<boolean> }>();
+
+  /** 1.28: has this sign-in been ended (cached briefly, like the account state)? */
+  function sessionIsEnded(sid: string | undefined): Promise<boolean> {
+    if (!sid || !opts.sessionEnded) return Promise.resolve(false);
+    const hit = endedCache.get(sid);
+    if (hit && now() - hit.at < cacheTtlMs) return hit.ended;
+    const ended = opts.sessionEnded(sid);
+    endedCache.delete(sid);
+    while (endedCache.size >= cacheMaxEntries) endedCache.delete(endedCache.keys().next().value!);
+    endedCache.set(sid, { at: now(), ended });
+    ended.catch(() => endedCache.delete(sid));
+    return ended;
+  }
+  const sidOf = (claims: { sid?: unknown }): string | undefined => (typeof claims.sid === 'string' && claims.sid ? claims.sid : undefined);
 
   /** Remember an account; when full, the oldest goes (1.23.29 review: never everyone's at once). */
   function remember(userId: string, state: Promise<UserState | null>): void {
@@ -114,6 +135,7 @@ export function createAuthGuard(tokenService: TokenService, opts: AuthGuardOptio
   async function sessionCurrent(req: FastifyRequest): Promise<boolean> {
     const claims = accessClaims(req);
     if (!claims) return false;
+    if (await sessionIsEnded(sidOf(claims)).catch(() => true)) return false;
     if (!userState) return true;
     return (await currentState(claims.sub!, typeof claims.ver === 'number' ? claims.ver : 0)) !== null;
   }
@@ -133,8 +155,11 @@ export function createAuthGuard(tokenService: TokenService, opts: AuthGuardOptio
     const tokenRoles = Array.isArray(claims.roles) ? (claims.roles as string[]) : [];
 
     const ver = typeof claims.ver === 'number' ? claims.ver : 0;
+    const sid = sidOf(claims);
+    // 1.28 Your devices: a sign-in ended from the devices list is refused at once, not when its token expires.
+    if (await sessionIsEnded(sid)) throw new UnauthorizedError('You were signed out on this device. Please sign in again.');
     if (!userState) {
-      req.user = { id: claims.sub, roles: tokenRoles, ver };
+      req.user = { id: claims.sub, roles: tokenRoles, ver, ...(sid ? { sid } : {}) };
       assertRouteFor(req, tokenRoles);
       return;
     }
@@ -144,7 +169,7 @@ export function createAuthGuard(tokenService: TokenService, opts: AuthGuardOptio
       throw new UnauthorizedError('Your session has ended. Please sign in again.');
     }
     const managerView = inManagerView({ roles: state.roles, managerView: state.managerView });
-    req.user = { id: claims.sub, roles: state.roles, ver, ...(managerView ? { managerView: true } : {}) };
+    req.user = { id: claims.sub, roles: state.roles, ver, ...(sid ? { sid } : {}), ...(managerView ? { managerView: true } : {}) };
     assertRouteFor(req, state.roles);
     // Manager View: the one central check (manager-view.ts) — admin pages refused, project settings only for
     // a project they run, everything else as an administrator.
@@ -167,6 +192,11 @@ export function createAuthGuard(tokenService: TokenService, opts: AuthGuardOptio
     cache.delete(userId);
   }
 
+  /** 1.28: drop what is known of a sign-in so the next request asks again (it was just ended here). */
+  function forgetSession(sid: string): void {
+    endedCache.delete(sid);
+  }
+
   /**
    * 1.23.29 private file links: an account's live state (active, token version, roles) for the file route,
    * through the same short cache as every request (`fresh`: read it again now). Null without live account
@@ -186,7 +216,7 @@ export function createAuthGuard(tokenService: TokenService, opts: AuthGuardOptio
     return found;
   }
 
-  return { authenticate, requireRoles, forgetUser, sessionCurrent, accountState };
+  return { authenticate, requireRoles, forgetUser, forgetSession, sessionCurrent, accountState };
 }
 
 export type AuthGuard = ReturnType<typeof createAuthGuard>;

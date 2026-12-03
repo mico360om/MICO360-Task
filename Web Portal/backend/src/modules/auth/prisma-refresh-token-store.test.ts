@@ -16,8 +16,11 @@ describe('createPrismaRefreshTokenStore — fingerprint keys', () => {
     const end = new Date('2026-11-19T00:00:00Z');
     await store.save('u1', 'h-key', end, 'fam-1', 'biometric');
     await store.save('u1', 'h-session', end, 'fam-2');
-    expect(create).toHaveBeenNthCalledWith(1, { data: { userId: 'u1', tokenHash: 'h-key', expiresAt: end, familyId: 'fam-1', purpose: 'biometric' } });
-    expect(create).toHaveBeenNthCalledWith(2, { data: { userId: 'u1', tokenHash: 'h-session', expiresAt: end, familyId: 'fam-2', purpose: null } });
+    // 1.28 Your devices: where it came from, when known.
+    await store.save('u1', 'h-web', end, 'fam-3', undefined, { userAgent: 'Chrome', ip: '203.0.113.9' });
+    expect(create).toHaveBeenNthCalledWith(3, { data: { userId: 'u1', tokenHash: 'h-web', expiresAt: end, familyId: 'fam-3', purpose: null, userAgent: 'Chrome', ip: '203.0.113.9' } });
+    expect(create).toHaveBeenNthCalledWith(1, { data: { userId: 'u1', tokenHash: 'h-key', expiresAt: end, familyId: 'fam-1', purpose: 'biometric', userAgent: null, ip: null } });
+    expect(create).toHaveBeenNthCalledWith(2, { data: { userId: 'u1', tokenHash: 'h-session', expiresAt: end, familyId: 'fam-2', purpose: null, userAgent: null, ip: null } });
   });
 
   it('revokeBiometricKeys revokes only that person’s live keys', async () => {

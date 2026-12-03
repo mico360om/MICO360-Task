@@ -13,6 +13,8 @@ export interface RegisterDeviceTokenData {
   userId: string;
   token: string;
   platform: DevicePlatform;
+  /** 1.28: the sign-in it was registered in (signing that device out removes it); null when unknown. */
+  familyId?: string | null;
 }
 
 export interface DeviceTokenRepository {

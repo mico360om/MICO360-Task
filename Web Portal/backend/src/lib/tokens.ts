@@ -7,6 +7,8 @@ export type TokenClaims = JwtPayload & {
   purpose?: 'biometric';
   /** Access tokens: the user's tokenVersion when issued; a bump revokes every older token. */
   ver?: number;
+  /** 1.28 Access tokens: the sign-in (refresh-token family) they belong to — Your devices ends it at once. */
+  sid?: string;
 };
 
 /** Sign a JWT with an expiry given in seconds from now. */

@@ -72,6 +72,8 @@ const refreshSchema = z.object({ refreshToken: z.string().min(1).max(2000) });
 const refreshBodySchema = refreshSchema.extend({ acceptChallenge: z.boolean().optional() });
 const biometricSignInSchema = z.object({ credential: z.string().min(1).max(2000) });
 const biometricRevokeSchema = z.object({ refreshToken: z.string().min(1).max(2000), keyId: z.string().regex(/^[0-9a-f]{64}$/) });
+/** 1.28 Your devices: where a sign-in or renewal came from (stored on its refresh token). */
+const clientOf = (req: FastifyRequest) => ({ userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : null, ip: req.ip ?? null });
 const SESSION_EXPIRED = { code: 'INVALID_REFRESH_TOKEN', message: 'Session expired. Please sign in again.' };
 
 export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): Promise<void> {
@@ -148,7 +150,7 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDe
     }
     const changePassword = await passwordStep(user.id, acceptPasswordChange);
     if (changePassword) return reply.send({ data: { changePassword } });
-    const tokens = await deps.tokenService.issueTokens(user);
+    const tokens = await deps.tokenService.issueTokens(user, { client: clientOf(req) });
     await deps.authService.recordSignIn(user.id);
     return reply.send({ data: { user: toPublicUser(user), ...tokens } });
   });
@@ -178,7 +180,7 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDe
       // (A trust ticked here waits for their own password: the change moves the session version on.)
       if (changePassword) return reply.send({ data: { changePassword } });
       if (trustBrowser === true && twoStepNeeded) await trustThisBrowser(req, reply, user);
-      const tokens = await deps.tokenService.issueTokens(user);
+      const tokens = await deps.tokenService.issueTokens(user, { client: clientOf(req) });
       await deps.authService.recordSignIn(user.id);
       return reply.send({ data: { user: toPublicUser(user), ...tokens } });
     });
@@ -220,9 +222,9 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDe
     }
     // A retry after a lost reply: the same refresh token it was rotated to, with a fresh access token.
     if (spent.replay) {
-      return reply.send({ data: { user: toPublicUser(user), accessToken: deps.tokenService.issueAccessToken(user), refreshToken: spent.replay.refreshToken } });
+      return reply.send({ data: { user: toPublicUser(user), accessToken: deps.tokenService.issueAccessToken(user, spent.familyId), refreshToken: spent.replay.refreshToken } });
     }
-    const tokens = await deps.tokenService.issueTokens(user, { familyId: spent.familyId });
+    const tokens = await deps.tokenService.issueTokens(user, { familyId: spent.familyId, client: clientOf(req) });
     // A logout that raced this renewal ended the session: the new pair is ended too (review fix #4).
     if (!(await deps.tokenService.completeRotation(refreshToken, tokens.refreshToken))) {
       return reply.status(401).send({ error: SESSION_EXPIRED });
@@ -240,7 +242,7 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDe
     const userId = await deps.tokenService.sessionOwner(refreshToken);
     if (!userId) return reply.status(401).send({ error: SESSION_EXPIRED });
     const user = await deps.authService.getUserForSession(userId);
-    const { key, keyId } = await deps.tokenService.issueBiometricKey(user);
+    const { key, keyId } = await deps.tokenService.issueBiometricKey(user, clientOf(req));
     return reply.status(201).send({ data: { refreshToken: key, keyId } });
   });
 
@@ -271,7 +273,7 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDe
     if (needsTwoStep(user)) await refuseApp(req, user.id, 'fingerprint');
     // 1.23.6: the app can't take the "choose your own password" step (it is told to use the website).
     await passwordStep(user.id, false);
-    const tokens = await deps.tokenService.issueTokens(user);
+    const tokens = await deps.tokenService.issueTokens(user, { client: clientOf(req) });
     await deps.authService.recordSignIn(user.id);
     return reply.send({ data: { user: toPublicUser(user), ...tokens } });
   });
@@ -308,7 +310,7 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDe
       // The mailbox is proven (as with Forgot password): the step is given even past the lifetime.
       const changePassword = await passwordStep(user.id, acceptPasswordChange, { viaEmailCode: true });
       if (changePassword) return reply.send({ data: { changePassword } });
-      const tokens = await deps.tokenService.issueTokens(user);
+      const tokens = await deps.tokenService.issueTokens(user, { client: clientOf(req) });
       await deps.authService.recordSignIn(user.id);
       // Same user shape as password sign-in (username + avatar for the header straight away).
       return reply.send({ data: { user: toPublicUser(user), ...tokens } });
@@ -328,7 +330,7 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDe
       // 1.24: the "Trust this browser" ticked at the code step (an administrator's ticket is only ever made
       // after their code), under the session version the new password started.
       if (trustBrowser === true && needsTwoStep(user)) await trustThisBrowser(req, reply, user);
-      const tokens = await deps.tokenService.issueTokens(user);
+      const tokens = await deps.tokenService.issueTokens(user, { client: clientOf(req) });
       await deps.authService.recordSignIn(user.id);
       return reply.send({ data: { user: toPublicUser(user), ...tokens } });
     });

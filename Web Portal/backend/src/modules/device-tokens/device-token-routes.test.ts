@@ -83,3 +83,20 @@ describe('Device-token routes', () => {
     expect(res.statusCode).toBe(401);
   });
 });
+
+describe('Device-token routes — 1.28 sign-in', () => {
+  it('remembers the sign-in (the access token’s sid) a phone registered in', async () => {
+    const seen: unknown[] = [];
+    const repo = inMemory();
+    const upsert = repo.upsert;
+    repo.upsert = async (data) => (seen.push(data), upsert(data));
+    const authService = createAuthService({
+      users: { async findByIdentifier() { return null; }, async findById() { return null; }, async applyFailedAttempt() {}, async resetFailedAttempts() {} },
+      maxAttempts: 5,
+    });
+    const app2 = await buildApp({ authService, tokenService, deviceTokenService: createDeviceTokenService({ deviceTokens: repo }) });
+    const headers = { authorization: `Bearer ${tokenService.issueAccessToken({ id: 'u1', roles: ['EMPLOYEE'] }, 'fam-phone')}` };
+    await app2.inject({ method: 'POST', url: '/api/v1/device-tokens', headers, payload: { token: 'fcm-9' } });
+    expect(seen).toEqual([{ userId: 'u1', token: 'fcm-9', platform: 'ANDROID', familyId: 'fam-phone' }]);
+  });
+});
