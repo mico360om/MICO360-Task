@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { TaskChip, STATUS_META } from './calendar-ui';
+import { MemoryRouter } from 'react-router-dom';
+import { MeetingChip, TaskChip, STATUS_META } from './calendar-ui';
 import type { CalItem } from '../../lib/calendar-model';
 import type { ApiTask } from '../../api/tasks';
 
@@ -42,5 +43,19 @@ describe('calendar chips in the one colour scheme (1.23.8)', () => {
     expect(STATUS_META.blocked.dot).toBe('bg-status-blocked');
     expect(STATUS_META['in-progress'].dot).toBe('bg-status-progress');
     expect(STATUS_META.done.dot).toBe('bg-status-done');
+  });
+
+  it('QA 1.28: a cancelled (crossed-out) meeting keeps readable words — no fading, its time in ink-2 (4.5:1 or better)', () => {
+    const m = { key: 'm:1', id: 'm1', title: 'Site walk', date: '2026-11-10', time: '10:00 – 11:00', startAt: '2026-11-10T06:00:00Z', status: 'CANCELLED', projectId: null, organizerId: 'u1', location: null, recurring: false, cancelled: true } as const;
+    render(
+      <MemoryRouter>
+        <MeetingChip meeting={{ ...m }} />
+      </MemoryRouter>,
+    );
+    const chip = screen.getByRole('link', { name: /Site walk/ });
+    expect(chip.className.split(' ').filter((c) => c.startsWith('opacity-'))).toEqual([]);
+    const time = screen.getByText('10:00');
+    expect(time.className).toContain('text-ink-2');
+    expect(time.closest('.line-through')).not.toBeNull();
   });
 });

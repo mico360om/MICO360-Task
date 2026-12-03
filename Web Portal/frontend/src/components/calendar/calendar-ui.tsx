@@ -197,11 +197,12 @@ export function MeetingChip({ meeting: m, color, meta, lines = 1 }: { meeting: C
       aria-label={meetingName(m)}
       title={`${m.time} · ${m.title}`}
       style={color ? { borderInlineStartColor: color } : undefined}
-      className={`flex w-full min-w-0 items-start gap-1.5 rounded-md border border-s-[3px] px-1.5 text-start text-xs transition-colors hover:brightness-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${lines === 1 && !meta ? 'py-[3px] leading-4 [@media(pointer:coarse)]:py-[5px]' : 'py-1 leading-snug'} ${MEETING_CHIP} ${m.cancelled ? 'opacity-70' : ''}`}
+      className={`flex w-full min-w-0 items-start gap-1.5 rounded-md border border-s-[3px] px-1.5 text-start text-xs transition-colors hover:brightness-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${lines === 1 && !meta ? 'py-[3px] leading-4 [@media(pointer:coarse)]:py-[5px]' : 'py-1 leading-snug'} ${MEETING_CHIP}`}
     >
       <span className="mt-px">{MEETING_ICON}</span>
       <span className="min-w-0 flex-1">
-        <span className={`font-medium ${lines === 1 ? 'block truncate' : 'line-clamp-2 [overflow-wrap:anywhere]'} ${m.cancelled ? 'line-through' : ''}`}>
+        {/* QA 1.28: a cancelled meeting is struck through and its title quieter — never faded (its time fell to 2.9:1). */}
+        <span className={`font-medium ${lines === 1 ? 'block truncate' : 'line-clamp-2 [overflow-wrap:anywhere]'} ${m.cancelled ? 'text-ink-2 line-through' : ''}`}>
           <span className="tabular-nums text-ink-2">{m.time.split(' – ')[0]}</span> <bdi>{m.title}</bdi>
         </span>
         {meta ? <span className="mt-0.5 block truncate text-[11px] font-normal text-ink-2">{meta}</span> : null}

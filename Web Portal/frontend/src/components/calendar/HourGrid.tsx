@@ -383,11 +383,12 @@ function MeetingBlock({ m, end, color, draggable, grabOffset, onKeyMove }: { m: 
       }}
       aria-keyshortcuts={draggable ? 'Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight' : undefined}
       style={color ? { borderInlineStartColor: color } : undefined}
-      className={`flex h-full w-full min-w-0 flex-col overflow-hidden rounded-md border border-s-[3px] border-brand/50 bg-brand/[0.14] px-1.5 py-0.5 text-start text-[11px] leading-4 text-ink transition-colors hover:bg-brand/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${m.cancelled ? 'opacity-60' : ''} ${draggable ? 'cursor-grab' : ''}`}
+      className={`flex h-full w-full min-w-0 flex-col overflow-hidden rounded-md border border-s-[3px] border-brand/50 bg-brand/[0.14] px-1.5 py-0.5 text-start text-[11px] leading-4 text-ink transition-colors hover:bg-brand/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${draggable ? 'cursor-grab' : ''}`}
     >
       <span className="flex items-center gap-1 font-semibold">
         <PeopleIcon size={11} />
-        <span className={`min-w-0 truncate ${m.cancelled ? 'line-through' : ''}`} dir="auto">{m.title}</span>
+        {/* QA 1.28: struck through and quieter, never faded (faded words fell below 4.5:1). */}
+        <span className={`min-w-0 truncate ${m.cancelled ? 'text-ink-2 line-through' : ''}`} dir="auto">{m.title}</span>
       </span>
       <span className="truncate tabular-nums text-ink-2">{end ? m.time : m.time}{m.location ? ` · ${m.location}` : ''}</span>
     </Link>
