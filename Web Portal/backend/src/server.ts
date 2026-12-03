@@ -847,7 +847,11 @@ async function main(): Promise<void> {
   // once (system settings, the private key sealed). Pushes go to the phone and the website alike, so the
   // Phone column, quiet hours and Pause apply to both.
   const webPushRepository = createPrismaWebPushRepository(prisma);
-  const vapidKeys = createVapidKeyStore(prisma, secretBoxFromEnv(env));
+  const vapidKeys = createVapidKeyStore(prisma, secretBoxFromEnv(env), {
+    // The secret key changed and the old pair is lost: subscriptions made with it can't be sent to any more.
+    onReplaced: () => prisma.webPushSubscription.deleteMany({}),
+    logger,
+  });
   const vapidSubject = env.SUPPORT_EMAIL.includes('@') ? `mailto:${env.SUPPORT_EMAIL}` : env.APP_URL;
   const webPushService = createWebPushService({
     repository: webPushRepository,

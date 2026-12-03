@@ -9,6 +9,8 @@ export type PushState = 'unsupported' | 'blocked' | 'off' | 'on';
 
 interface SubscriptionLike {
   endpoint: string;
+  /** The server key it was made with (ArrayBuffer in browsers). */
+  options?: { applicationServerKey?: ArrayBuffer | null };
   toJSON(): { endpoint?: string; keys?: Record<string, string> };
   unsubscribe(): Promise<boolean>;
 }
@@ -98,11 +100,26 @@ export function createWebPush(w: PushWorld, api: WebPushApi) {
     await sub.unsubscribe().catch(() => false);
   }
 
-  /** After a page load: tell the server again (it may have dropped it, or the sign-in changed). Silent. */
+  /**
+   * After a page load: tell the server again (it may have dropped it, or the sign-in changed). A subscription
+   * made with a key the server no longer has (its key pair was replaced) is made again with the new one. Silent.
+   */
   async function resync(userId: string): Promise<void> {
-    if ((await state(userId)) !== 'on') return;
-    const sub = await (await manager())?.getSubscription().catch(() => null);
-    if (sub) await api.save(asSaved(sub)).catch(() => undefined);
+    try {
+      if ((await state(userId)) !== 'on') return;
+      const pm = await manager();
+      let sub = await pm?.getSubscription().catch(() => null);
+      if (!pm || !sub) return;
+      const key = fromBase64Url(await api.key());
+      const made = sub.options?.applicationServerKey ? new Uint8Array(sub.options.applicationServerKey) : null;
+      if (made && (made.length !== key.length || made.some((b, i) => b !== key[i]))) {
+        await sub.unsubscribe().catch(() => false);
+        sub = await pm.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+      }
+      await api.save(asSaved(sub));
+    } catch {
+      /* the switch shows what is true at its next look */
+    }
   }
 
   return { state, turnOn, turnOff, resync };

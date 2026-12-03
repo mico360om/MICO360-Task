@@ -75,4 +75,18 @@ describe('VAPID key store', () => {
     expect(JSON.stringify(row.value)).not.toContain(k1.privateKey);
     expect(await createVapidKeyStore(prisma, box).keys()).toEqual(k1);
   });
+
+  it('a pair whose sealed half can no longer be opened (the secret key changed) is replaced, and old subscriptions go', async () => {
+    const ada = await person('ada');
+    await repo.save({ userId: ada.id, endpoint: EP('old'), p256dh: 'k', auth: 'a', familyId: null, userAgent: null });
+    const before = await createVapidKeyStore(prisma, box).keys();
+    const otherBox = createSecretBox([{ material: 'a-different-secret', info: 'test' }]);
+    let replaced = 0;
+    const store = createVapidKeyStore(prisma, otherBox, { onReplaced: async () => { replaced++; await prisma.webPushSubscription.deleteMany({ where: { userId: ada.id } }); } });
+    const after = await store.keys();
+    expect(after.publicKey).not.toBe(before.publicKey);
+    expect(replaced).toBe(1);
+    expect(await repo.listForUser(ada.id)).toEqual([]);
+    expect(await createVapidKeyStore(prisma, otherBox).keys()).toEqual(after);
+  });
 });

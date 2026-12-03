@@ -103,4 +103,15 @@ describe('web push on this device', () => {
     await expect(createWebPush(w, a).turnOn('u1')).rejects.toThrow();
     expect(await createWebPush(w, a).state('u1')).toBe('off');
   });
+
+  it('resync: a subscription made with a key the server replaced is made again with the new key', async () => {
+    const { w, subscribe, current } = world({ existing: true, permission: 'granted' });
+    const old = current()! as unknown as { options: { applicationServerKey: ArrayBuffer } };
+    old.options = { applicationServerKey: new Uint8Array([1, 2, 3]).buffer };
+    w.storage!.setItem('mico360.webPush.owner', 'u1');
+    const a = api();
+    await createWebPush(w, a).resync('u1');
+    expect(subscribe).toHaveBeenCalledTimes(1);
+    expect(a.saved).toEqual([{ endpoint: 'https://fcm.googleapis.com/fcm/send/new', keys: { p256dh: 'BKey', auth: 'Auth' } }]);
+  });
 });
