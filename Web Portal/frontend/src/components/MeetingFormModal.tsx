@@ -37,7 +37,7 @@ import { TeamsLinkField } from './meeting-form/TeamsLinkField';
 import { TeamsSaveProblem } from './meeting-form/TeamsSaveProblem';
 import { useMicrosoftTeams } from '../lib/useMicrosoftTeams';
 import type { TeamsNotice } from '../api/microsoft';
-import type { RoomClashInfo } from '../api/rooms';
+import { ROOMS_KEY, type RoomClashInfo } from '../api/rooms';
 import { RoomPicker } from './meeting/RoomPicker';
 import { RoomClashes } from './meeting-form/RoomClashes';
 
@@ -335,6 +335,7 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
       void qc.invalidateQueries({ queryKey: ['meetings'] });
       void qc.invalidateQueries({ queryKey: ['meeting'] });
       void qc.invalidateQueries({ queryKey: ['meeting-series'] }); // 1.23: a Series page shows it (or no longer)
+      void qc.invalidateQueries({ queryKey: ROOMS_KEY }); // 1.28: its room booking (and Room approvals)
       if (editing) void qc.invalidateQueries({ queryKey: ['meeting', saved.id] });
       // 1.23: saved, but its Teams link couldn't be made — say so, with Make Teams link (Done goes on).
       const notice = (saved as Meeting).teamsNotice;

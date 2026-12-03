@@ -64,3 +64,22 @@ describe('cancelling and deleting a meeting of a series', () => {
     expect(screen.getByRole('alertdialog', { name: 'Cancel this meeting?' })).toBeInTheDocument();
   });
 });
+
+describe('a meeting with a room, cancelled or deleted', () => {
+  it.each([
+    ['cancel', CancelMeetingDialog, 'Cancel meeting'],
+    ['delete', DeleteMeetingDialog, 'Delete meeting'],
+  ] as const)('%s frees the room: the rooms are refreshed too', async (_what, Dialog, button) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const spy = vi.spyOn(client, 'invalidateQueries');
+    const onDone = vi.fn();
+    render(
+      <QueryClientProvider client={client}>
+        <Dialog meeting={{ ...base, recurrenceParentId: null, roomId: 'r1' } as Meeting} onClose={() => {}} onDone={onDone} />
+      </QueryClientProvider>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: button }));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(spy.mock.calls.map((c) => JSON.stringify(c[0]?.queryKey))).toContain(JSON.stringify(['rooms']));
+  });
+});

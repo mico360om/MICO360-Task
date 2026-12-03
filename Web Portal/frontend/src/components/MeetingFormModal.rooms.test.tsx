@@ -48,6 +48,7 @@ function renderModal(meeting?: Meeting) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const onClose = vi.fn();
   const onSaved = vi.fn();
+  const invalidated = vi.spyOn(qc, 'invalidateQueries');
   render(
     <QueryClientProvider client={qc}>
       <MemoryRouter>
@@ -55,7 +56,7 @@ function renderModal(meeting?: Meeting) {
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  return { onClose, onSaved };
+  return { onClose, onSaved, invalidated };
 }
 const sentOf = (method: string) => calls.find((c) => c.method === method && /\/meetings(\/m1)?(\?.*)?$/.test(c.url.replace(/\?.*$/, '')))?.body;
 
@@ -101,6 +102,15 @@ describe('the meeting form’s Room (1.28)', () => {
     await userEvent.click(within(panel).getByRole('button', { name: 'Done' }));
     expect(onSaved).toHaveBeenCalledWith('m1');
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('saving a meeting refreshes the rooms (their bookings and the approvals list)', async () => {
+    const { onClose, invalidated } = renderModal(baseMeeting);
+    await screen.findByLabelText('Room');
+    await userEvent.type(screen.getByLabelText(/Title/), ' (moved)');
+    await userEvent.click(screen.getByRole('button', { name: /Save changes/ }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(invalidated.mock.calls.map((c) => JSON.stringify(c[0]?.queryKey))).toContain(JSON.stringify(['rooms']));
   });
 
   it('someone invited (not an organizer) sees the room but can’t change it', async () => {

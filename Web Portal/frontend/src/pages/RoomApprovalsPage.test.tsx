@@ -9,13 +9,17 @@ import { useAuthStore } from '../stores/auth-store';
 // 1.28 Meeting rooms stage 1b: Admin › Room approvals — approve, or decline with a reason.
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 let posted: Array<{ url: string; body: unknown }>;
+let declineFails = false;
 
 beforeEach(() => {
   posted = [];
+  declineFails = false;
   useAuthStore.getState().setSession({ user: { id: 'a1', email: 'a@b.c', username: 'admin', roles: ['ADMIN'] }, accessToken: 'at', refreshToken: 'rt' });
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     if (init?.method === 'POST') {
-      posted.push({ url: String(url), body: JSON.parse(String(init.body)) });
+      const body = JSON.parse(String(init.body));
+      posted.push({ url: String(url), body });
+      if (declineFails && body.decision === 'decline') return json({ error: { code: 'CONFLICT', message: 'This booking was already decided by someone else.' } }, 409);
       return json({ data: { decided: 1 } });
     }
     if (String(url).includes('/admin/room-approvals')) {
@@ -26,9 +30,9 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const renderPage = () =>
+const renderPage = (client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) =>
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <MemoryRouter>
         <RoomApprovalsPage />
       </MemoryRouter>
@@ -53,5 +57,32 @@ describe('Room approvals', () => {
     await userEvent.type(screen.getByLabelText(/Reason/), 'The board meets then.');
     await userEvent.click(screen.getAllByRole('button', { name: 'Decline' }).at(-1)!);
     await waitFor(() => expect(posted[0]?.body).toEqual({ ids: ['b1'], decision: 'decline', reason: 'The board meets then.' }));
+  });
+
+  it('a decision refreshes the rooms and the meetings (a linked meeting shows “Pending approval”)', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const spy = vi.spyOn(client, 'invalidateQueries');
+    renderPage(client);
+    await userEvent.click(await screen.findByRole('button', { name: /^Approve Fabrikam visit/ }));
+    await waitFor(() => expect(posted.length).toBe(1));
+    await waitFor(() => {
+      const keys = spy.mock.calls.map((c) => JSON.stringify(c[0]?.queryKey));
+      expect(keys).toContain(JSON.stringify(['rooms']));
+      expect(keys).toContain(JSON.stringify(['meetings']));
+      expect(keys).toContain(JSON.stringify(['meeting']));
+    });
+  });
+
+  it('after “Say why”, a reason sent and refused shows the server’s words, not the old hint', async () => {
+    declineFails = true;
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: /^Decline Fabrikam visit/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Decline the booking' });
+    await userEvent.click(screen.getAllByRole('button', { name: 'Decline' }).at(-1)!);
+    expect(dialog.textContent).toContain('Say why the booking is declined.');
+    await userEvent.type(screen.getByLabelText(/Reason/), 'The board meets then.');
+    await userEvent.click(screen.getAllByRole('button', { name: 'Decline' }).at(-1)!);
+    await waitFor(() => expect(dialog.textContent).toContain('This booking was already decided by someone else.'));
+    expect(dialog.textContent).not.toContain('Say why the booking is declined.');
   });
 });

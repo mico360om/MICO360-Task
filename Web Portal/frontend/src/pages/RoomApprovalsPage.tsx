@@ -30,7 +30,12 @@ export function RoomApprovalsPage() {
   const [declining, setDeclining] = useState<string[] | null>(null);
   const [reason, setReason] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
-  const done = () => void qc.invalidateQueries({ queryKey: ROOMS_KEY });
+  // A decision changes the room's hold and the linked meeting's "Pending approval" notice.
+  const done = () => {
+    void qc.invalidateQueries({ queryKey: ROOMS_KEY });
+    void qc.invalidateQueries({ queryKey: ['meetings'] });
+    void qc.invalidateQueries({ queryKey: ['meeting'] });
+  };
   const decide = useMutation({
     mutationFn: (input: { ids: string[]; decision: 'approve' | 'decline'; reason?: string }) => api.admin.decide(input),
     onSuccess: () => {
@@ -101,6 +106,7 @@ export function RoomApprovalsPage() {
           }}
           onSubmit={() => {
             if (reason.trim().length < 3) return setProblem('Say why the booking is declined.');
+            setProblem(null);
             decide.mutate({ ids: declining, decision: 'decline', reason: reason.trim() });
           }}
         >

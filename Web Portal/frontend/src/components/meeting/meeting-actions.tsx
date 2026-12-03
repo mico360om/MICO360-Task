@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { meetingsApi, seriesIdOf, type DuplicateTasks, type Meeting, type SeriesScope } from '../../api/meetings';
 import { apiClient } from '../../api/client';
+import { ROOMS_KEY } from '../../api/rooms';
 import { ApiError } from '../../lib/api-client';
 import { downloadBlob } from '../../lib/download';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
@@ -42,6 +43,7 @@ export function useInvalidateMeetings() {
     void qc.invalidateQueries({ queryKey: ['meeting'] });
     void qc.invalidateQueries({ queryKey: ['meeting', id] });
     void qc.invalidateQueries({ queryKey: ['meeting-series'] }); // 1.23: its Series page
+    void qc.invalidateQueries({ queryKey: ROOMS_KEY }); // 1.28: its room is freed (and leaves Room approvals)
   };
 }
 
