@@ -248,6 +248,7 @@ import { createPrismaMeetingRepository } from './modules/meetings/prisma-meeting
 import { createMeetingService } from './modules/meetings/meeting-service';
 import { createMeetingHistory } from './modules/meetings/meeting-history';
 import { createMeetingDuplicator } from './modules/meetings/meeting-duplicate';
+import { createPrismaMomImportStore } from './modules/meetings/prisma-mom-import';
 import { createMeetingSeriesService } from './modules/meetings/meeting-series-service';
 import { createPrismaMeetingListCounts, createPrismaProjectMeetingsSource } from './modules/meetings/prisma-project-meetings';
 import { createMeetingAccess } from './modules/meetings/meeting-access';
@@ -2913,6 +2914,17 @@ async function main(): Promise<void> {
     meetingLinkedTaskCount: (meetingId: string) => meetingDuplicator.linkedTaskCount(meetingId),
     // 1.26: each meeting's History (who changed what), kept in the audit log.
     meetingHistory,
+    // Import from previous MOM: parts of an earlier meeting copied in (one transaction); its open pages read them again.
+    momImportStore: createPrismaMomImportStore(prisma),
+    onMeetingImported: (meetingId: string, counts: { attendees: number; agendaItems: number; actionItems: number; discussion: number; decisions: number }) => {
+      if (counts.attendees) broadcastMeetingChange(meetingId, 'meeting:attendees');
+      if (counts.agendaItems) broadcastMeetingChange(meetingId, 'meeting:agenda');
+      if (counts.actionItems) {
+        dashboardPriorities.changed(); // My Priorities Today lists action items
+        broadcastMeetingChange(meetingId, 'meeting:action-items');
+      }
+      if (counts.discussion || counts.decisions) broadcastMeetingChange(meetingId, 'meeting:updated'); // the Final MOM draft
+    },
     meetingNotifyService,
     actionItemService,
     resolveMeetingProjectId,

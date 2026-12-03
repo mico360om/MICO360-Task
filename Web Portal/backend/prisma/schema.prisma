@@ -1920,11 +1920,16 @@ model ActionItem {
   updatedAt    DateTime         @updatedAt
   meeting      Meeting?         @relation(fields: [meetingId], references: [id], onDelete: SetNull)
   agendaItem   AgendaItem?      @relation(fields: [agendaItemId], references: [id], onDelete: SetNull)
+  /// Import from previous MOM: the item this one was copied from (a chain; the newest copy is the one that counts).
+  copiedFromId String?
+  copiedFrom   ActionItem?      @relation("ActionItemCopies", fields: [copiedFromId], references: [id], onDelete: SetNull)
+  copies       ActionItem[]     @relation("ActionItemCopies")
 
   @@index([meetingId])
   @@index([projectId])
   @@index([assigneeId])
   @@index([status])
+  @@index([copiedFromId])
   @@map("action_items")
 }
 

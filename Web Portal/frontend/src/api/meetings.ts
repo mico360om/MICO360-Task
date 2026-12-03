@@ -194,6 +194,53 @@ export interface ActionItem {
   overdue: boolean;
   /** Board key of the linked task (null when there is none). */
   taskKey?: string | null;
+  /** Import from previous MOM: the item this one was copied from (null: an original). */
+  copiedFromId?: string | null;
+}
+
+/** Import from previous MOM: a meeting that can be imported from (related ones come first). */
+export interface ImportSource {
+  id: string;
+  title: string;
+  startAt: string;
+  status: MeetingStatus;
+  projectId: string | null;
+  projectName: string | null;
+  /** Listed first because it is in the same series, or the same project. */
+  related: 'series' | 'project' | null;
+}
+
+/** Import from previous MOM: what an earlier meeting offers, with what is already in this one marked. */
+export interface ImportPreview {
+  source: { id: string; title: string; startAt: string; projectId: string | null };
+  /** People can be added (the meeting's organizers only). */
+  canImportPeople: boolean;
+  /** This meeting's Final MOM is final: discussion points and decisions wait until it is reopened. */
+  finalMinutesLocked: boolean;
+  attendees: Array<{ id: string; userId: string | null; externalName: string | null; externalEmail: string | null; role: 'REQUIRED' | 'OPTIONAL'; department: string | null; already: boolean; invitable: boolean }>;
+  agendaItems: Array<{ id: string; title: string; ownerId: string | null; expectedMinutes: number | null; already: boolean }>;
+  actionItems: Array<{ id: string; description: string; assigneeId: string | null; dueDate: string | null; priority: Priority; status: ActionItemStatus; done: boolean; agendaTitle: string | null; already: boolean }>;
+  discussion: Array<{ index: number; topic: string; text: string; already: boolean }>;
+  decisions: Array<{ index: number; text: string; already: boolean }>;
+}
+
+export interface ImportChoice {
+  sourceId: string;
+  attendeeIds: string[];
+  agendaItemIds: string[];
+  actionItems: Array<{ id: string; assigneeId: string | null; dueDate: string | null }>;
+  discussion: number[];
+  decisions: number[];
+}
+
+export interface ImportCounts {
+  attendees: number;
+  agendaItems: number;
+  actionItems: number;
+  discussion: number;
+  decisions: number;
+  /** Chosen but already in the meeting (left out). */
+  skipped: number;
 }
 
 export interface NewActionItemInput {
@@ -612,6 +659,11 @@ export function meetingsApi(client: ApiClient) {
       client.post<{ data: Meeting & { tasksMade?: number; tasksNotMade?: number } }>(`/meetings/${id}/duplicate`, { tasks }).then((r) => r.data),
     /** 1.25.3: how many tasks the meeting's notes and action items are linked to (Duplicate asks only when some). */
     duplicateInfo: (id: string) => client.get<{ data: { linkedTasks: number } }>(`/meetings/${id}/duplicate`).then((r) => r.data),
+    /** Import from previous MOM: meetings to import from (same series and project first, newest first). */
+    importSources: (id: string, q = '') =>
+      client.get<{ data: ImportSource[] }>(`/meetings/${id}/import-sources${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ''}`).then((r) => r.data),
+    importPreview: (id: string, sourceId: string) => client.get<{ data: ImportPreview }>(`/meetings/${id}/import-sources/${sourceId}`).then((r) => r.data),
+    importFrom: (id: string, choice: ImportChoice) => client.post<{ data: ImportCounts }>(`/meetings/${id}/import`, choice).then((r) => r.data),
     /** 1.26: the meeting's History — who changed what, newest first (pass `next` for older entries). */
     history: (id: string, before?: string | null) =>
       client.get<{ data: MeetingHistoryPage }>(`/meetings/${id}/history${before ? `?before=${encodeURIComponent(before)}` : ''}`).then((r) => r.data),

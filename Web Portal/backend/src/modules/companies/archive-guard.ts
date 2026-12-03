@@ -120,6 +120,7 @@ export const ARCHIVE_REFUSED: Readonly<Record<string, ArchiveTarget>> = {
   'PUT /meetings/:id': 'meeting',
   'POST /meetings/:id/cancel': 'meeting',
   'POST /meetings/:id/duplicate': 'meeting',
+  'POST /meetings/:id/import': 'meeting', // Import from previous MOM: a change to this meeting
   'POST /meetings/:id/invites': 'meeting',
   'POST /meetings/:id/attendees': 'meeting',
   'PATCH /meetings/:id/attendees/:attendeeId': 'meeting',
