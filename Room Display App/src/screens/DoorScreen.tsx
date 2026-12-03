@@ -7,6 +7,7 @@ import { type DoorButton, doorButtons, doorView } from '../lib/door-view';
 import type { DoorStatus } from '../lib/door-types';
 import { isNight } from '../lib/night';
 import { qrPath } from '../lib/qr';
+import { serverTime } from '../lib/server-clock';
 import type { Session } from '../lib/session';
 import { colors } from '../lib/theme';
 import { useDoor } from '../lib/use-door';
@@ -20,7 +21,7 @@ import { useDoor } from '../lib/use-door';
 const errorText = (err: unknown) => (err instanceof Error && err.message ? err.message : 'That didn’t work. Please try again.');
 
 export function DoorScreen({ session, onUnpaired }: { session: Session; onUnpaired(): void }) {
-  const { status, setStatus, online, banner, reload, api } = useDoor(session, onUnpaired);
+  const { status, setStatus, offset, online, banner, reload, api } = useDoor(session, onUnpaired);
   if (!status) {
     return (
       <View style={[styles.fill, styles.center, { backgroundColor: colors.ground }]}>
@@ -29,13 +30,15 @@ export function DoorScreen({ session, onUnpaired }: { session: Session; onUnpair
       </View>
     );
   }
-  return <Door status={status} online={online} banner={banner} api={api} onStatus={setStatus} reload={reload} onUnpair={onUnpaired} />;
+  return <Door status={status} offset={offset} online={online} banner={banner} api={api} onStatus={setStatus} reload={reload} onUnpair={onUnpaired} />;
 }
 
 type Api = ReturnType<typeof useDoor>['api'];
 
-function Door({ status, online, banner, api, onStatus, reload, onUnpair }: { status: DoorStatus; online: boolean; banner: string | null; api: Api; onStatus(s: DoorStatus): void; reload(): Promise<void>; onUnpair(): void }) {
-  const [now, setNow] = useState(() => new Date());
+function Door({ status, offset, online, banner, api, onStatus, reload, onUnpair }: { status: DoorStatus; offset: number; online: boolean; banner: string | null; api: Api; onStatus(s: DoorStatus): void; reload(): Promise<void>; onUnpair(): void }) {
+  // The tablet's clock ticks; what is shown is the server's time (the tablet's clock corrected by the last status).
+  const [tick, setTick] = useState(() => Date.now());
+  const now = serverTime(offset, tick);
   const [asking, setAsking] = useState<DoorButton | null>(null);
   const [pin, setPin] = useState('');
   const [qr, setQr] = useState<{ token: string; url: string } | null>(null);
@@ -48,7 +51,7 @@ function Door({ status, online, banner, api, onStatus, reload, onUnpair }: { sta
   const messageTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 15_000);
+    const t = setInterval(() => setTick(Date.now()), 15_000);
     return () => clearInterval(t);
   }, []);
   useEffect(() => () => {
@@ -274,7 +277,7 @@ function Door({ status, online, banner, api, onStatus, reload, onUnpair }: { sta
       ) : null}
 
       {dim ? (
-        <Pressable style={[StyleSheet.absoluteFill, styles.night]} onPress={() => setWokenUntil(Date.now() + 60_000)} accessibilityLabel="Screen dimmed. Tap to light it up.">
+        <Pressable style={[StyleSheet.absoluteFill, styles.night]} onPress={() => setWokenUntil(serverTime(offset).getTime() + 60_000)} accessibilityLabel="Screen dimmed. Tap to light it up.">
           <Text style={styles.nightText}>{v.timeNow}</Text>
           <Text style={styles.nightSub}>
             {status.room.label} · {v.stateWord}

@@ -6,6 +6,7 @@ import { INITIAL_LINK, banner, isOnline, linkReducer, retryDelay } from './conne
 import { appVersion, batteryLevel } from './device';
 import { doorApi, isUnpaired } from './door-api';
 import type { DoorStatus } from './door-types';
+import { clockOffset } from './server-clock';
 import type { Session } from './session';
 
 /**
@@ -15,7 +16,13 @@ import type { Session } from './session';
  */
 export function useDoor(session: Session, onUnpaired: () => void) {
   const api = useMemo(() => doorApi({ apiBase: session.apiBase, token: session.token }), [session]);
-  const [status, setStatus] = useState<DoorStatus | null>(null);
+  const [status, setStatusOnly] = useState<DoorStatus | null>(null);
+  // The server's clock minus the tablet's (each status carries the server's time): the door shows the server's time.
+  const [offset, setOffset] = useState(0);
+  const setStatus = useCallback((s: DoorStatus) => {
+    setStatusOnly(s);
+    setOffset(clockOffset(s));
+  }, []);
   const [link, dispatch] = useReducer(linkReducer, INITIAL_LINK);
   const failures = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -35,7 +42,7 @@ export function useDoor(session: Session, onUnpaired: () => void) {
       dispatch({ type: 'fetchFail' });
     }
     timer.current = setTimeout(() => void load(), retryDelay(failures.current));
-  }, [api]);
+  }, [api, setStatus]);
 
   useEffect(() => {
     void load();
@@ -76,5 +83,5 @@ export function useDoor(session: Session, onUnpaired: () => void) {
     };
   }, [api, load, session]);
 
-  return { status, setStatus, online: isOnline(link), banner: banner(link), reload: load, api };
+  return { status, setStatus, offset, online: isOnline(link), banner: banner(link), reload: load, api };
 }
