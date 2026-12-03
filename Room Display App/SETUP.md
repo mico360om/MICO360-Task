@@ -64,8 +64,8 @@ The screen dims outside the room's opening hours (set in the room's rules; a roo
 - **From the tablet (keeps the app):** on the door screen hold the room's name 3 seconds → **Unpair**. On the
   pairing screen get a new code from an administrator, type it and tap **Leave kiosk mode**. The app stops
   being the device owner and the tablet is a normal Android tablet again.
-- **From the computer:** `adb shell dpm remove-active-admin com.mico360.roomdisplay/expo.modules.kiosklock.DoorAdminReceiver`
-  works only on test builds; for the signed app use **Leave kiosk mode** above.
+- **From the computer:** not possible — Android only lets `adb shell dpm remove-active-admin …` remove "test-only"
+  apps, and this app isn't one. Use **Leave kiosk mode** above.
 - **Last resort:** factory reset the tablet (Settings → System → Reset, or the power + volume-up recovery
   menu). This wipes it.
 - **With an MDM:** remove the kiosk policy or the device in the MDM.
