@@ -1,0 +1,70 @@
+import { useKeepAwake } from 'expo-keep-awake';
+import * as NavigationBar from 'expo-navigation-bar';
+import { StatusBar } from 'expo-status-bar';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, AppState, View } from 'react-native';
+import { kioskLock } from './modules/kiosk-lock';
+import { forgetToken, lastServer, loadSession, saveSession, type Session } from './src/lib/session';
+import { colors } from './src/lib/theme';
+import { DoorScreen } from './src/screens/DoorScreen';
+import { PairScreen } from './src/screens/PairScreen';
+
+/** Kiosk basics on every start and every return to the front: bars hidden, pinned when set up as device owner. */
+async function kiosk() {
+  try {
+    await NavigationBar.setBehaviorAsync('overlay-swipe');
+    await NavigationBar.setVisibilityAsync('hidden');
+  } catch {
+    /* not an Android tablet (tests) */
+  }
+  await kioskLock.start();
+}
+
+export default function App() {
+  useKeepAwake();
+  const [loaded, setLoaded] = useState(false);
+  const [session, setSession] = useState<Session | null>(null);
+  const [server, setServer] = useState<string | null>(null);
+
+  useEffect(() => {
+    void kiosk();
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') void kiosk();
+    });
+    void (async () => {
+      const [s, last] = await Promise.all([loadSession(), lastServer()]);
+      setSession(s);
+      setServer(last);
+      setLoaded(true);
+    })();
+    return () => sub.remove();
+  }, []);
+
+  const unpair = useCallback(() => {
+    void forgetToken();
+    setSession((s) => {
+      if (s) setServer(s.origin);
+      return null;
+    });
+  }, []);
+
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.ground }}>
+      <StatusBar hidden />
+      {!loaded ? (
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <ActivityIndicator size="large" color={colors.brand} />
+        </View>
+      ) : session ? (
+        <DoorScreen key={session.token} session={session} onUnpaired={unpair} />
+      ) : (
+        <PairScreen
+          initialServer={server}
+          onPaired={(s) => {
+            void saveSession(s).then(() => setSession(s));
+          }}
+        />
+      )}
+    </View>
+  );
+}

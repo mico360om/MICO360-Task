@@ -1,0 +1,66 @@
+import type { DoorAction, DoorStatus, QrRequest, QrState } from './door-types';
+
+/**
+ * The door's calls to the server: its own device token in the X-Door-Token header (never a person's sign-in),
+ * with a timeout so a dead network shows "Reconnecting" quickly instead of hanging.
+ */
+export class DoorRequestError extends Error {
+  constructor(
+    message: string,
+    readonly code: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+/** Not a server answer: the request never got through (offline, timed out). */
+export const NETWORK = 'NETWORK';
+
+export interface DoorApiOptions {
+  apiBase: string;
+  token: string | null;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+}
+
+export async function doorFetch<T>(o: DoorApiOptions, method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  const f = o.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), o.timeoutMs ?? 12_000);
+  let res: Response;
+  try {
+    res = await f(`${o.apiBase}${path}`, {
+      method,
+      headers: { Accept: 'application/json', ...(o.token ? { 'X-Door-Token': o.token } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: ctrl.signal,
+    });
+  } catch {
+    throw new DoorRequestError('Can’t reach the server. Check the Wi-Fi.', NETWORK, 0);
+  } finally {
+    clearTimeout(timer);
+  }
+  const json = (await res.json().catch(() => null)) as { data?: T; error?: { code?: string; message?: string } } | null;
+  if (!res.ok) throw new DoorRequestError(json?.error?.message ?? 'That didn’t work. Please try again.', json?.error?.code ?? 'ERROR', res.status);
+  return json?.data as T;
+}
+
+export const isUnpaired = (err: unknown) => err instanceof DoorRequestError && err.code === 'DOOR_UNPAIRED';
+
+export function doorApi(o: Omit<DoorApiOptions, 'token'> & { token: string }) {
+  return {
+    status: () => doorFetch<DoorStatus>(o, 'GET', '/door/status'),
+    heartbeat: (battery: number | null, appVersion: string) => doorFetch<{ ok: boolean }>(o, 'POST', '/door/heartbeat', { battery, appVersion }),
+    act: (action: DoorAction, minutes: number | null, pin: string | null) => doorFetch<{ message: string; status: DoorStatus }>(o, 'POST', '/door/actions', { action, minutes, pin }),
+    qr: (action: DoorAction, minutes: number | null) => doorFetch<QrRequest>(o, 'POST', '/door/qr', { action, minutes }),
+    qrState: (token: string) => doorFetch<QrState>(o, 'GET', `/door/qr/${encodeURIComponent(token)}`),
+  };
+}
+
+export function pair(o: Omit<DoorApiOptions, 'token'>, code: string, appVersion: string) {
+  return doorFetch<{ token: string; tablet: { id: string; name: string; roomId: string } }>({ ...o, token: null }, 'POST', '/door/pair', { code, appVersion });
+}
+
+/** A pairing code looks like "K7QM-2XPA": 8 letters/digits, dashes and spaces ignored. */
+export const codeReady = (code: string) => code.replace(/[^A-Za-z0-9]/g, '').length === 8;

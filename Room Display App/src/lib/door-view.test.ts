@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest';
+import type { DoorBooking, DoorStatus } from './door-types';
+import { FALLBACK_COLOUR, doorButtons, doorView } from './door-view';
+
+const TZ = 'Asia/Muscat';
+const booking = (over: Partial<DoorBooking> = {}): DoorBooking => ({
+  id: 'b1',
+  title: 'Fabrikam site review',
+  organizerName: 'Omar Said',
+  startAt: '2027-01-12T06:00:00Z',
+  endAt: '2027-01-12T07:00:00Z',
+  status: 'CONFIRMED',
+  private: false,
+  ...over,
+});
+const status = (over: Partial<DoorStatus> = {}): DoorStatus => ({
+  room: { id: 'r1', name: 'Room 3', label: 'Room 3 · Contoso Tower', colour: '#1F6F8B', timeZone: TZ, capacity: 8 },
+  door: { bookNow: true, checkIn: true, endEarly: true, extend: true, identify: 'PIN', checkInGrace: 10 },
+  now: '2027-01-12T05:00:00Z',
+  state: 'FREE',
+  current: null,
+  next: null,
+  today: [],
+  bookNow: [15, 30, 60],
+  checkInId: null,
+  extend: [],
+  ...over,
+});
+
+describe('doorView: what the big panel says', () => {
+  it('free with nothing else today', () => {
+    const v = doorView(status(), new Date('2027-01-12T05:00:00Z'));
+    expect(v).toMatchObject({ stateWord: 'Free', colour: '#1F6F8B', dark: false, headline: null, detail: 'Nothing else booked today.' });
+    expect(v.timeNow).toBe('9:00 AM');
+    expect(v.subtitle).toBe('9:00 AM · 8 seats');
+  });
+  it('free with a meeting later: Next … at …', () => {
+    const v = doorView(status({ next: booking(), today: [booking()] }), new Date('2027-01-12T05:00:00Z'));
+    expect(v.detail).toBe('Next: Fabrikam site review at 10:00 AM');
+    expect(v.later.map((b) => b.when)).toEqual(['10:00 AM – 11:00 AM']);
+  });
+  it('busy: title, times, organizer and minutes left; darker panel; the current one left out of the list', () => {
+    const cur = booking({ startAt: '2027-01-12T04:30:00Z', endAt: '2027-01-12T05:40:00Z' });
+    const v = doorView(status({ state: 'BUSY', current: cur, today: [cur, booking({ id: 'b2', title: 'Budget' })] }), new Date('2027-01-12T05:00:00Z'));
+    expect(v.stateWord).toBe('Busy');
+    expect(v.dark).toBe(true);
+    expect(v.headline).toBe('Fabrikam site review');
+    expect(v.detail).toBe('8:30 AM – 9:40 AM · Omar Said');
+    expect(v.timeLeft).toBe('40 min left');
+    expect(v.later.map((b) => b.title)).toEqual(['Budget']);
+  });
+  it('private: just "Booked", no organizer', () => {
+    const cur = booking({ title: 'Booked', organizerName: null, private: true });
+    const v = doorView(status({ state: 'BUSY', current: cur, today: [cur] }), new Date('2027-01-12T06:10:00Z'));
+    expect(v.headline).toBe('Booked');
+    expect(v.detail).toBe('10:00 AM – 11:00 AM');
+  });
+  it('starting soon', () => {
+    expect(doorView(status({ state: 'SOON', next: booking() }), new Date('2027-01-12T05:55:00Z')).stateWord).toBe('Starting soon');
+  });
+  it('a missing or odd colour falls back to the brand green', () => {
+    expect(doorView(status({ room: { ...status().room, colour: null } }), new Date()).colour).toBe(FALLBACK_COLOUR);
+    expect(doorView(status({ room: { ...status().room, colour: 'red;' } }), new Date()).colour).toBe(FALLBACK_COLOUR);
+  });
+  it('time left never goes below zero', () => {
+    const cur = booking({ endAt: '2027-01-12T05:00:00Z' });
+    expect(doorView(status({ state: 'BUSY', current: cur }), new Date('2027-01-12T05:03:00Z')).timeLeft).toBe('0 min left');
+  });
+});
+
+describe('doorButtons: only the actions the room and the moment allow', () => {
+  it('free: Book 15 / 30 / 60', () => {
+    expect(doorButtons(status(), { online: true, busy: false }).map((b) => b.label)).toEqual(['Book 15 min', 'Book 30 min', 'Book 60 min']);
+  });
+  it('a booking to check in to, then Extend and End now while it runs', () => {
+    const cur = booking();
+    const s = status({ state: 'BUSY', current: cur, bookNow: [], checkInId: 'b1', extend: [15, 30] });
+    expect(doorButtons(s, { online: true, busy: false }).map((b) => [b.action, b.minutes, b.label])).toEqual([
+      ['CHECK_IN', null, 'Check in'],
+      ['EXTEND', 15, 'Extend +15'],
+      ['EXTEND', 30, 'Extend +30'],
+      ['END_EARLY', null, 'End now'],
+    ]);
+  });
+  it('End now only when the room has it turned on', () => {
+    const s = status({ state: 'BUSY', current: booking(), bookNow: [], door: { ...status().door, endEarly: false } });
+    expect(doorButtons(s, { online: true, busy: false })).toEqual([]);
+  });
+  it('offline or busy: shown but not usable (never queued)', () => {
+    expect(doorButtons(status(), { online: false, busy: false }).every((b) => !b.enabled)).toBe(true);
+    expect(doorButtons(status(), { online: true, busy: true }).every((b) => !b.enabled)).toBe(true);
+    expect(doorButtons(status(), { online: true, busy: false }).every((b) => b.enabled)).toBe(true);
+  });
+  it('display only: no buttons', () => {
+    const s = status({ bookNow: [], door: { bookNow: false, checkIn: false, endEarly: false, extend: false, identify: 'ANYONE', checkInGrace: 10 } });
+    expect(doorButtons(s, { online: true, busy: false })).toEqual([]);
+  });
+});
