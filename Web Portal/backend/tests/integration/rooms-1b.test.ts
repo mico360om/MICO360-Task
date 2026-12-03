@@ -27,7 +27,8 @@ const rooms = createRooms({
   onRoomChanged: (ids) => void changedRooms.push(...ids),
   now: () => clock,
 });
-const door = createDoor({ prisma, rooms, pinKey: 'test-pin-key', appUrl: 'http://localhost:4812', notify: async (n) => void notices.push(n), history: async (e) => void history.push(e), now: () => clock });
+const closedScreens: string[] = [];
+const door = createDoor({ prisma, rooms, pinKey: 'test-pin-key', appUrl: 'http://localhost:4812', notify: async (n) => void notices.push(n), history: async (e) => void history.push(e), onTabletRevoked: (id) => void closedScreens.push(id), now: () => clock });
 
 let contoso: Company;
 let admin: RoomViewer;
@@ -56,6 +57,7 @@ beforeEach(async () => {
   emails.length = 0;
   history.length = 0;
   changedRooms.length = 0;
+  closedScreens.length = 0;
   clock = new Date('2027-01-12T05:00:00Z');
   const n = Date.now().toString(36).slice(-4).toUpperCase();
   contoso = await prisma.company.create({ data: { name: `Contoso ${n}`, code: `RMBC${n}` } });
@@ -203,6 +205,17 @@ describe('the door', () => {
     expect((await prisma.roomTablet.findUnique({ where: { id: tablet.id } }))?.tokenHash).not.toContain(token.slice(4));
     await door.revokeTablet(admin, tablet.id);
     expect(await door.authenticate(token)).toBeNull();
+  });
+
+  it('pairing again closes the old device’s live connection (its token stops working)', async () => {
+    const r = await room();
+    const { code, tablet } = await door.createTablet(admin, { roomId: r.id, name: 'Door' });
+    const first = await door.pair(code);
+    expect(closedScreens).toEqual([]);
+    const again = await door.newPairingCode(admin, tablet.id);
+    await door.pair(again.code);
+    expect(closedScreens).toEqual([tablet.id]);
+    expect(await door.authenticate(first.token)).toBeNull();
   });
 
   it('status: busy with the current meeting, the rest of today, private ones as "Booked"', async () => {

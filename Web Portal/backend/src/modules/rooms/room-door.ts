@@ -216,6 +216,8 @@ export function createDoor(deps: DoorDeps) {
       where: { id: t.id },
       data: { tokenHash: sha256(token), pairedAt: now(), lastSeenAt: now(), pairingCodeHash: null, pairingExpiresAt: null, offlineAlertedAt: null, appVersion: info.appVersion?.slice(0, 40) ?? t.appVersion },
     });
+    // Pairing again replaces the old token: the old device's live connection ends now (it goes back to pairing).
+    if (t.tokenHash) deps.onTabletRevoked?.(t.id);
     return { token, tablet: { id: t.id, roomId: t.roomId, name: t.name, createdById: t.createdById } };
   }
 
