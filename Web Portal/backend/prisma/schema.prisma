@@ -1890,11 +1890,11 @@ model RoomBooking {
   @@map("room_bookings")
 }
 
-/// 1.28 stage 1b: a person's room PIN for door screens — made by the server, kept as a keyed hash (unique, so
-/// the door finds whose it is in one look-up).
+/// 1.28 stage 1b: a person's room PIN for door screens. Owner change 3 Dec: the person chooses it (4–6 digits,
+/// not unique); no row = the starting PIN 1234. Kept as a keyed hash of the person and the PIN, never plain text.
 model RoomPin {
   userId    String   @id
-  pinHash   String   @unique @db.VarChar(64)
+  pinHash   String   @db.VarChar(64)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)

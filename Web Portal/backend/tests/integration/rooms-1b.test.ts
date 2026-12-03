@@ -270,34 +270,90 @@ describe('the door', () => {
     expect(s.hours).toEqual({ openFrom: 480, openUntil: 1080, openDays: [0, 1, 2, 3, 4] });
   });
 
-  it('PIN: made by the server, 6 digits; 5 wrong tries lock that screen for 5 minutes', async () => {
-    const { tablet } = await paired();
-    const { pin } = await door.makePin(omar.id);
-    expect(pin).toMatch(/^\d{6}$/);
-    const wrong = pin === '000000' ? '111111' : '000000';
-    for (let i = 0; i < 4; i++) await expect(door.act(tablet, { action: 'BOOK_NOW', minutes: 30, pin: wrong })).rejects.toThrow('That PIN didn’t work here.');
-    await expect(door.act(tablet, { action: 'BOOK_NOW', minutes: 30, pin: wrong })).rejects.toThrow('Too many wrong PINs. Try again in 5 minutes.');
-    await expect(door.act(tablet, { action: 'BOOK_NOW', minutes: 30, pin })).rejects.toThrow(/Too many wrong PINs/);
-    clock = new Date(clock.getTime() + 5 * 60_000 + 1000);
-    const done = await door.act(tablet, { action: 'BOOK_NOW', minutes: 30, pin });
-    expect(done.message).toBe('Booked until 9:35 AM.');
-    expect(done.status.state).toBe('BUSY');
-    expect(await prisma.roomBooking.findFirst({ where: { roomId: tablet.roomId, atDoor: true } })).toMatchObject({ organizerId: omar.id, status: 'CHECKED_IN' });
+  it('PIN: everyone starts with 1234; each person chooses 4–6 digits (not unique, kept hashed); Back to 1234', async () => {
+    expect(await door.pinStatus(omar.id)).toMatchObject({ isDefault: true });
+    await expect(door.setPin(omar.id, '123')).rejects.toThrow('Your room PIN must be 4 to 6 digits.');
+    await expect(door.setPin(omar.id, '1234567')).rejects.toThrow('Your room PIN must be 4 to 6 digits.');
+    await expect(door.setPin(omar.id, '12a4')).rejects.toThrow('Your room PIN must be 4 to 6 digits.');
+    await door.setPin(omar.id, '4321');
+    await door.setPin(sara.id, '4321'); // two people may choose the same PIN
+    expect(await door.pinStatus(omar.id)).toMatchObject({ isDefault: false });
+    const rows = await prisma.roomPin.findMany({ where: { userId: { in: [omar.id, sara.id] } } });
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.pinHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(rows[0]!.pinHash).not.toBe(rows[1]!.pinHash); // keyed per person
+    // Choosing 1234 again, or Back to 1234, is the starting PIN.
+    await door.setPin(sara.id, '1234');
+    expect(await door.pinStatus(sara.id)).toMatchObject({ isDefault: true });
+    await door.resetPin(omar.id);
+    expect(await door.pinStatus(omar.id)).toMatchObject({ isDefault: true });
   });
 
-  it('a suspended or deleted account’s PIN and phone stop working at the door; stopping an account removes its PIN', async () => {
+  it('the door lists the booking’s people (organizer + invited, not declined); a private booking shows only the organizer’s first name', async () => {
+    const { r, tablet } = await paired({ privateAllowed: true });
+    const m = await meeting(omar, r.id, '05:05', '06:00');
+    const stranger = await w.user();
+    await prisma.meetingAttendee.create({ data: { meetingId: m.id, userId: sara.id } });
+    await prisma.meetingAttendee.create({ data: { meetingId: m.id, userId: stranger.id, response: 'DECLINED' } });
+    await prisma.meetingAttendee.create({ data: { meetingId: m.id, externalName: 'Visitor', externalEmail: 'v@example.com' } });
+    await rooms.reconcile([m.id]);
+    clock = at('05:10');
+    const name = async (id: string) => {
+      const u = (await prisma.user.findUnique({ where: { id } }))!;
+      return { first: u.firstName, full: `${u.firstName} ${u.lastName}`.trim() };
+    };
+    const s = await door.status(tablet);
+    expect(s.current!.people).toEqual([
+      { id: omar.id, name: (await name(omar.id)).full },
+      { id: sara.id, name: (await name(sara.id)).full },
+    ]);
+    await prisma.roomBooking.update({ where: { meetingId: m.id }, data: { private: true } });
+    const p = await door.status(tablet);
+    expect(p.current!.people).toEqual([{ id: omar.id, name: (await name(omar.id)).first }]);
+    // A room-only booking: its booker.
+    await rooms.book(sara, { roomId: r.id, startAt: at('06:30'), endAt: at('07:00'), title: 'Catch-up' });
+    expect((await door.status(tablet)).next!.people).toEqual([{ id: sara.id, name: (await name(sara.id)).full }]);
+    // The rest of the day carries no names.
+    expect((await door.status(tablet)).today.every((x) => x.people.length === 0)).toBe(true);
+  });
+
+  it('Book now needs no PIN: the booking is the administrator’s who added the screen', async () => {
+    const { tablet } = await paired();
+    const done = await door.act(tablet, { action: 'BOOK_NOW', minutes: 30 });
+    expect(done.message).toBe('Booked until 9:30 AM.');
+    expect(await prisma.roomBooking.findFirst({ where: { roomId: tablet.roomId, atDoor: true } })).toMatchObject({ organizerId: admin.id, title: 'Booked at the door', status: 'CHECKED_IN' });
+  });
+
+  it('PIN: the person taps their name, then their PIN; 5 wrong tries lock that screen for 5 minutes', async () => {
+    const { r, tablet } = await paired();
+    const m = await meeting(omar, r.id, '05:05', '06:00');
+    await rooms.reconcile([m.id]);
+    await expect(door.act(tablet, { action: 'CHECK_IN', pin: '1234' })).rejects.toThrow('Tap your name first.');
+    for (let i = 0; i < 4; i++) await expect(door.act(tablet, { action: 'CHECK_IN', userId: omar.id, pin: '0000' })).rejects.toThrow('That PIN didn’t work here.');
+    await expect(door.act(tablet, { action: 'CHECK_IN', userId: omar.id, pin: '0000' })).rejects.toThrow('Too many wrong PINs. Try again in 5 minutes.');
+    await expect(door.act(tablet, { action: 'CHECK_IN', userId: omar.id, pin: '1234' })).rejects.toThrow(/Too many wrong PINs/);
+    clock = new Date(clock.getTime() + 5 * 60_000 + 1000);
+    const done = await door.act(tablet, { action: 'CHECK_IN', userId: omar.id, pin: '1234' });
+    expect(done.message).toBe('Checked in. Have a good meeting.');
+  });
+
+  it('a suspended or deleted account’s PIN and phone stop working at the door; stopping an account puts its PIN back to 1234 but it still can’t act', async () => {
     const { r, tablet } = await paired();
     const m = await meeting(omar, r.id, '05:05', '06:00');
     await prisma.meetingAttendee.create({ data: { meetingId: m.id, userId: sara.id } });
     await rooms.reconcile([m.id]);
-    const { pin: omarPin } = await door.makePin(omar.id);
-    const { pin: saraPin } = await door.makePin(sara.id);
+    await door.setPin(omar.id, '5555');
+    clock = at('05:10');
     await prisma.user.update({ where: { id: omar.id }, data: { status: 'SUSPENDED' } });
-    await expect(door.act(tablet, { action: 'CHECK_IN', pin: omarPin })).rejects.toThrow('That PIN didn’t work here.');
+    await expect(door.act(tablet, { action: 'CHECK_IN', userId: omar.id, pin: '5555' })).rejects.toThrow('That PIN didn’t work here.');
     await prisma.user.update({ where: { id: sara.id }, data: { deletedAt: new Date() } });
-    await expect(door.act(tablet, { action: 'CHECK_IN', pin: saraPin })).rejects.toThrow('That PIN didn’t work here.');
-    // Book now (anyone who may book) too.
-    await expect(door.act(tablet, { action: 'BOOK_NOW', minutes: 15, pin: omarPin })).rejects.toThrow();
+    await expect(door.act(tablet, { action: 'CHECK_IN', userId: sara.id, pin: '1234' })).rejects.toThrow('That PIN didn’t work here.');
+    // Neither is offered at the door any more.
+    expect((await door.status(tablet)).current!.people).toEqual([]);
+    // The account hook: a stopped account's chosen PIN goes (back to the starting 1234) — and 1234 doesn't work for it either.
+    await forgetRoomPin(prisma, omar.id);
+    expect(await door.pinStatus(omar.id)).toMatchObject({ isDefault: true });
+    await expect(door.act(tablet, { action: 'CHECK_IN', userId: omar.id, pin: '1234' })).rejects.toThrow('That PIN didn’t work here.');
     // The QR path: a phone still signed in as a stopped account.
     const qrRoom = await room({ doorCheckIn: true, doorIdentify: 'QR' }, 'Room QR');
     const { code } = await door.createTablet(admin, { roomId: qrRoom.id, name: 'QR door' });
@@ -307,9 +363,6 @@ describe('the door', () => {
     const q = await door.qrRequest(qrTablet, { action: 'CHECK_IN' });
     await expect(door.confirmQr(omar, q.token)).rejects.toBeInstanceOf(ForbiddenError);
     expect((await prisma.roomBooking.findUnique({ where: { meetingId: m2.id } }))?.status).toBe('CONFIRMED');
-    // The account hook: a stopped account's PIN is gone.
-    await forgetRoomPin(prisma, omar.id);
-    expect(await door.pinStatus(omar.id)).toMatchObject({ hasPin: false });
   });
 
   it('Book now stops at the next booking; not offered in an approval room', async () => {
@@ -332,24 +385,23 @@ describe('the door', () => {
     const m = await meeting(omar, r.id, '06:00', '07:00');
     await prisma.meetingAttendee.create({ data: { meetingId: m.id, userId: sara.id } });
     await rooms.reconcile([m.id]);
-    const { pin: saraPin } = await door.makePin(sara.id);
-    const { pin: adminPin } = await door.makePin(admin.id);
-    void adminPin;
+    await door.setPin(sara.id, '777777');
     clock = at('05:45');
     expect((await door.status(tablet)).checkInId).toBeNull();
     clock = at('05:52');
     expect((await door.status(tablet)).checkInId).not.toBeNull();
-    const { pin: strangerPin } = await door.makePin((await w.user()).id);
-    await expect(door.act(tablet, { action: 'CHECK_IN', pin: strangerPin })).rejects.toThrow('That PIN didn’t work here.');
-    expect((await door.act(tablet, { action: 'CHECK_IN', pin: saraPin })).message).toBe('Checked in. Have a good meeting.');
+    // Someone not in the meeting, even with the right PIN (1234), can’t; Sara’s old 1234 no longer works.
+    await expect(door.act(tablet, { action: 'CHECK_IN', userId: (await w.user()).id, pin: '1234' })).rejects.toThrow('That PIN didn’t work here.');
+    await expect(door.act(tablet, { action: 'CHECK_IN', userId: sara.id, pin: '1234' })).rejects.toThrow('That PIN didn’t work here.');
+    expect((await door.act(tablet, { action: 'CHECK_IN', userId: sara.id, pin: '777777' })).message).toBe('Checked in. Have a good meeting.');
     expect((await prisma.meeting.findUnique({ where: { id: m.id } }))?.status).toBe('IN_PROGRESS');
     clock = at('06:30');
-    const ext = await door.act(tablet, { action: 'EXTEND', minutes: 15, pin: saraPin });
+    const ext = await door.act(tablet, { action: 'EXTEND', minutes: 15, userId: sara.id, pin: '777777' });
     expect(ext.message).toBe('Extended until 11:15 AM.');
     expect((await prisma.meeting.findUnique({ where: { id: m.id } }))?.endAt).toEqual(at('07:15'));
     expect((await prisma.roomBooking.findUnique({ where: { meetingId: m.id } }))?.endAt).toEqual(at('07:15'));
     clock = at('06:40');
-    await door.act(tablet, { action: 'END_EARLY', pin: saraPin });
+    await door.act(tablet, { action: 'END_EARLY', userId: omar.id, pin: '1234' });
     const b = await prisma.roomBooking.findUnique({ where: { meetingId: m.id } });
     expect(b).toMatchObject({ status: 'ENDED_EARLY', freedAt: at('06:40') });
     expect((await prisma.meeting.findUnique({ where: { id: m.id } }))?.endAt).toEqual(at('07:15')); // the meeting's times unchanged

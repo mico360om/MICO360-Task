@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { AuthGuard } from '../auth/auth-guard';
 import type { Rooms, RoomViewer } from './rooms';
-import { DOOR_ACTIONS, type Door, type DoorTablet } from './room-door';
+import { DOOR_ACTIONS, PIN_PATTERN, type Door, type DoorTablet } from './room-door';
 import { ROOM_REPORTS, roomReportPdf, roomReportXlsx, type RoomReportKind, type RoomReports } from './room-reports';
 import { XLSX_CONTENT_TYPE } from '../../lib/xlsx-writer';
 import { HttpError } from '../../lib/http-errors';
@@ -157,9 +157,14 @@ export async function registerRoomRoutes(app: FastifyInstance, deps: RoomRouteDe
   if (door) {
     // ── Personal room PIN (the person's own) ─────────────────────────────────
     app.get('/users/me/room-pin', own, async (req) => ({ data: await door.pinStatus(req.user!.id) }));
-    app.post('/users/me/room-pin', own, async (req) => ({ data: await door.makePin(req.user!.id) }));
+    // The person chooses it (4–6 digits; everyone starts with 1234). DELETE: back to 1234.
+    app.post('/users/me/room-pin', own, async (req) => {
+      const body = z.object({ pin: z.string().regex(PIN_PATTERN, 'Your room PIN must be 4 to 6 digits.') }).strict().parse(req.body ?? {});
+      await door.setPin(req.user!.id, body.pin);
+      return { data: await door.pinStatus(req.user!.id) };
+    });
     app.delete('/users/me/room-pin', own, async (req, reply) => {
-      await door.removePin(req.user!.id);
+      await door.resetPin(req.user!.id);
       reply.code(204);
       return null;
     });
@@ -218,13 +223,13 @@ export async function registerRoomRoutes(app: FastifyInstance, deps: RoomRouteDe
       await door.seen(req.doorTablet!, body);
       return { data: { ok: true } };
     });
-    const actionBody = z.object({ action: z.enum(DOOR_ACTIONS as [string, ...string[]]), minutes: z.number().int().min(5).max(120).nullable().optional(), pin: z.string().max(12).nullable().optional() }).strict();
+    const actionBody = z.object({ action: z.enum(DOOR_ACTIONS as [string, ...string[]]), minutes: z.number().int().min(5).max(120).nullable().optional(), userId: id.nullable().optional(), pin: z.string().max(12).nullable().optional() }).strict();
     app.post('/door/actions', { ...screen, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
       const body = actionBody.parse(req.body ?? {});
-      return { data: await door.act(req.doorTablet!, { action: body.action as never, minutes: body.minutes ?? null, pin: body.pin ?? null }) };
+      return { data: await door.act(req.doorTablet!, { action: body.action as never, minutes: body.minutes ?? null, userId: body.userId ?? null, pin: body.pin ?? null }) };
     });
     app.post('/door/qr', screen, async (req) => {
-      const body = actionBody.omit({ pin: true }).parse(req.body ?? {});
+      const body = actionBody.omit({ pin: true, userId: true }).parse(req.body ?? {});
       return { data: await door.qrRequest(req.doorTablet!, { action: body.action as never, minutes: body.minutes ?? null }) };
     });
     app.get('/door/qr/:token', screen, async (req) => ({ data: await door.qrState(req.doorTablet!, z.object({ token: z.string().min(20).max(64) }).parse(req.params).token) }));

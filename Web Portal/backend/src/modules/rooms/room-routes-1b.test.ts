@@ -33,9 +33,9 @@ async function makeApp() {
   } as unknown as Rooms;
   const tablet = { id: 't1', roomId: 'r1', name: 'Door', createdById: 'a1' };
   const door = {
-    async pinStatus(id: string) { return { hasPin: false, updatedAt: null, id }; },
-    async makePin(id: string) { calls.push(['makePin', id]); return { pin: '123456' }; },
-    async removePin(id: string) { calls.push(['removePin', id]); },
+    async pinStatus(id: string) { return { isDefault: true, updatedAt: null, id }; },
+    async setPin(id: string, pin: string) { calls.push(['setPin', id, pin]); },
+    async resetPin(id: string) { calls.push(['resetPin', id]); },
     async describeQr(v: { id: string }, token: string) { calls.push(['describeQr', v.id, token]); return {}; },
     async confirmQr(v: { id: string }, token: string) { calls.push(['confirmQr', v.id, token]); return { message: 'Checked in.' }; },
     async listTablets(v: { roles: string[] }) { adminOnly(v); return []; },
@@ -76,10 +76,18 @@ describe('meeting rooms stage 1b — the routes', () => {
 
   it('a person’s own room PIN and the QR confirm page need a sign-in', async () => {
     const { app, calls } = await makeApp();
-    expect((await app.inject({ method: 'POST', url: '/api/v1/users/me/room-pin' })).statusCode).toBe(401);
-    const made = await app.inject({ method: 'POST', url: '/api/v1/users/me/room-pin', headers: await auth('u7') });
-    expect(made.json()).toEqual({ data: { pin: '123456' } });
-    expect(calls).toContainEqual(['makePin', 'u7']);
+    expect((await app.inject({ method: 'POST', url: '/api/v1/users/me/room-pin', payload: { pin: '4321' } })).statusCode).toBe(401);
+    // The person chooses it: 4 to 6 digits.
+    const set = await app.inject({ method: 'POST', url: '/api/v1/users/me/room-pin', headers: await auth('u7'), payload: { pin: '4321' } });
+    expect(set.statusCode).toBe(200);
+    expect(set.json()).toEqual({ data: { isDefault: true, updatedAt: null, id: 'u7' } });
+    expect(calls).toContainEqual(['setPin', 'u7', '4321']);
+    for (const pin of ['123', '1234567', '12a4']) {
+      expect((await app.inject({ method: 'POST', url: '/api/v1/users/me/room-pin', headers: await auth('u7'), payload: { pin } })).statusCode, pin).toBe(400);
+    }
+    // Back to 1234.
+    expect((await app.inject({ method: 'DELETE', url: '/api/v1/users/me/room-pin', headers: await auth('u7') })).statusCode).toBe(204);
+    expect(calls).toContainEqual(['resetPin', 'u7']);
     const token = 'abcdefghijklmnopqrstuvwxyz012345';
     expect((await app.inject({ method: 'POST', url: `/api/v1/door-requests/${token}/confirm` })).statusCode).toBe(401);
     expect((await app.inject({ method: 'POST', url: `/api/v1/door-requests/${token}/confirm`, headers: await auth('u7') })).statusCode).toBe(200);
@@ -94,9 +102,9 @@ describe('meeting rooms stage 1b — the routes', () => {
     expect((await app.inject({ method: 'GET', url: '/api/v1/door/status', headers: await auth('a1', ['ADMIN']) })).statusCode).toBe(401);
     expect((await app.inject({ method: 'GET', url: '/api/v1/door/status', headers: { 'x-door-token': 'rdt_bad' } })).json().error.code).toBe('DOOR_UNPAIRED');
     expect((await app.inject({ method: 'GET', url: '/api/v1/door/status', headers: { 'x-door-token': 'rdt_good' } })).statusCode).toBe(200);
-    const acted = await app.inject({ method: 'POST', url: '/api/v1/door/actions', headers: { 'x-door-token': 'rdt_good' }, payload: { action: 'BOOK_NOW', minutes: 30, pin: '123456' } });
+    const acted = await app.inject({ method: 'POST', url: '/api/v1/door/actions', headers: { 'x-door-token': 'rdt_good' }, payload: { action: 'CHECK_IN', userId: 'u7', pin: '1234' } });
     expect(acted.statusCode).toBe(200);
-    expect(calls).toContainEqual(['act', 't1', { action: 'BOOK_NOW', minutes: 30, pin: '123456' }]);
+    expect(calls).toContainEqual(['act', 't1', { action: 'CHECK_IN', minutes: null, userId: 'u7', pin: '1234' }]);
     expect((await app.inject({ method: 'POST', url: '/api/v1/door/actions', headers: { 'x-door-token': 'rdt_good' }, payload: { action: 'OPEN_DOOR' } })).statusCode).toBe(400);
     expect((await app.inject({ method: 'POST', url: '/api/v1/door/heartbeat', headers: { 'x-door-token': 'rdt_good' }, payload: { battery: 80, appVersion: 'web 1.28' } })).statusCode).toBe(200);
     expect(calls).toContainEqual(['seen', { battery: 80, appVersion: 'web 1.28' }]);

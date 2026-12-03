@@ -1,11 +1,13 @@
-import { createHash, createHmac, randomBytes, randomInt } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import type { PrismaClient, RoomBookingStatus } from '@prisma/client';
 import { ConflictError, ForbiddenError, HttpError, NotFoundError, ValidationError } from '../../lib/http-errors';
 import { HOLDING, checkInWindow, doorState, openHoursOf, overlaps, roomLabel, ruleProblem, wallTime } from './room-rules';
 import type { RoomNotice, RoomViewer, Rooms } from './rooms';
 
 /**
- * 1.28 Meeting rooms stage 1b (design 2026-12-03 v2, rules 3, 8 and 9): the door. Personal room PINs, door
+ * 1.28 Meeting rooms stage 1b (design 2026-12-03 v2, rules 3, 8 and 9): the door. Personal room PINs (owner change
+ * 3 Dec: each person chooses 4–6 digits, everyone starts with 1234, not unique — at the door the person taps their
+ * name from the booking's people, then types their PIN; Book now needs no PIN), door
  * screens (a tablet or any browser) paired to one room with a one-time code, what the door shows, the door
  * actions (Book now, Check in, End early, Extend) with the room's way of telling who is at the door (PIN,
  * anyone, or a QR code confirmed on a signed-in phone), and the sweep that runs every minute (undecided
@@ -33,6 +35,17 @@ export interface DoorBooking {
   endAt: string;
   status: RoomBookingStatus;
   private: boolean;
+  /**
+   * Who can act on it at the door (tap your name, then your PIN): the organizer and the invited people who haven't
+   * declined (a room-only booking: its booker), working staff accounts only. Filled for the current and next
+   * booking only (the rest of the day: empty). A private booking shows only its organizer, by first name.
+   */
+  people: DoorPerson[];
+}
+
+export interface DoorPerson {
+  id: string;
+  name: string;
 }
 
 export interface DoorStatus {
@@ -100,16 +113,25 @@ export const normalizeCode = (code: string) => code.toUpperCase().replace(/[^A-Z
 
 export class DoorError extends HttpError {}
 
-/** A suspended, stopped or deleted account's room PIN goes (called from the account's deactivate/delete hook). */
+/** Everyone's room PIN until they choose their own (owner: the rooms are for internal use only). */
+export const DEFAULT_PIN = '1234';
+/** A chosen room PIN: 4 to 6 digits. */
+export const PIN_PATTERN = /^\d{4,6}$/;
+
+/**
+ * A suspended, stopped or deleted account's chosen room PIN goes (called from the account's deactivate/delete hook):
+ * it is back to the starting 1234, which still doesn't work for it — only working accounts act at the door.
+ */
 export async function forgetRoomPin(prisma: PrismaClient, userId: string): Promise<void> {
   await prisma.roomPin.deleteMany({ where: { userId } });
 }
-const wrongPin = () => new DoorError('That PIN didn’t work here. Check it in your profile.', 'WRONG_PIN', 400);
+const wrongPin = () => new DoorError('That PIN didn’t work here. Your room PIN is on the Rooms page.', 'WRONG_PIN', 400);
 
 export function createDoor(deps: DoorDeps) {
   const { prisma, rooms } = deps;
   const now = () => deps.now?.() ?? new Date();
-  const pinHash = (pin: string) => createHmac('sha256', deps.pinKey).update(`room-pin:${pin}`).digest('hex');
+  /** Keyed per person, so the same PIN chosen by two people gives two different hashes. */
+  const pinHash = (userId: string, pin: string) => createHmac('sha256', deps.pinKey).update(`room-pin:${userId}:${pin}`).digest('hex');
   const isAdmin = (v: RoomViewer) => v.roles.includes('ADMIN');
   const mustBeAdmin = (v: RoomViewer) => {
     if (!isAdmin(v)) throw new ForbiddenError('Only administrators manage door screens.');
@@ -117,29 +139,33 @@ export function createDoor(deps: DoorDeps) {
   const clock = (d: Date, tz: string) => new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' }).format(d);
 
   // ── Personal room PIN ──────────────────────────────────────────────────────
-  async function pinStatus(userId: string): Promise<{ hasPin: boolean; updatedAt: string | null }> {
+  /** isDefault: still the starting PIN 1234. */
+  async function pinStatus(userId: string): Promise<{ isDefault: boolean; updatedAt: string | null }> {
     const p = await prisma.roomPin.findUnique({ where: { userId } });
-    return { hasPin: !!p, updatedAt: p?.updatedAt.toISOString() ?? null };
+    return { isDefault: !p, updatedAt: p?.updatedAt.toISOString() ?? null };
   }
 
-  /** A new 6-digit PIN, made by the server (so nobody can try out others' by choosing one); shown once. */
-  async function makePin(userId: string): Promise<{ pin: string }> {
-    for (let i = 0; i < 25; i++) {
-      const pin = String(randomInt(0, 1_000_000)).padStart(6, '0');
-      const hash = pinHash(pin);
-      if (await prisma.roomPin.findUnique({ where: { pinHash: hash } })) continue;
-      try {
-        await prisma.roomPin.upsert({ where: { userId }, create: { userId, pinHash: hash }, update: { pinHash: hash } });
-        return { pin };
-      } catch (err) {
-        if ((err as { code?: string }).code !== 'P2002') throw err;
-      }
-    }
-    throw new ConflictError('Couldn’t make a PIN just now. Please try again.');
+  /** The person chooses their PIN (4–6 digits; two people may share one). Choosing 1234 is the starting PIN again. */
+  async function setPin(userId: string, pin: string): Promise<void> {
+    if (!PIN_PATTERN.test(pin)) throw new ValidationError('Your room PIN must be 4 to 6 digits.');
+    if (pin === DEFAULT_PIN) return resetPin(userId);
+    const hash = pinHash(userId, pin);
+    await prisma.roomPin.upsert({ where: { userId }, create: { userId, pinHash: hash }, update: { pinHash: hash } });
   }
 
-  async function removePin(userId: string): Promise<void> {
+  /** Back to the starting PIN 1234. */
+  async function resetPin(userId: string): Promise<void> {
     await prisma.roomPin.deleteMany({ where: { userId } });
+  }
+
+  /** Is this the person's PIN (their chosen one, else 1234)? */
+  async function pinMatches(userId: string, pin: string): Promise<boolean> {
+    if (!PIN_PATTERN.test(pin)) return false;
+    const p = await prisma.roomPin.findUnique({ where: { userId } });
+    if (!p) return pin === DEFAULT_PIN;
+    const a = Buffer.from(pinHash(userId, pin), 'hex');
+    const b = Buffer.from(p.pinHash, 'hex');
+    return a.length === b.length && timingSafeEqual(a, b);
   }
 
   // ── Door screens (administrators) ──────────────────────────────────────────
@@ -264,13 +290,35 @@ export function createDoor(deps: DoorDeps) {
   async function roomBookings(roomId: string, from: Date, to: Date) {
     return prisma.roomBooking.findMany({
       where: { roomId, status: { in: [...HOLDING] }, startAt: { lt: to }, endAt: { gt: from } },
-      include: { meeting: { select: { title: true, organizerId: true, createdById: true, attendees: { select: { userId: true } } } }, organizer: { select: { firstName: true, lastName: true } } },
+      include: { meeting: { select: { title: true, organizerId: true, createdById: true, attendees: { select: { userId: true, response: true } } } }, organizer: { select: { firstName: true, lastName: true } } },
       orderBy: { startAt: 'asc' },
     });
   }
   type Row = Awaited<ReturnType<typeof roomBookings>>[number];
 
-  function shown(b: Row, privateAllowed: boolean): DoorBooking {
+  /** The people the door lists for a booking (see DoorBooking.people). */
+  async function doorPeople(b: Row, hidden: boolean): Promise<DoorPerson[]> {
+    const ids = [b.organizerId];
+    if (!hidden && b.meeting) {
+      ids.push(b.meeting.organizerId);
+      for (const a of b.meeting.attendees) if (a.userId && a.response !== 'DECLINED') ids.push(a.userId);
+    }
+    const unique = [...new Set(ids)];
+    const users = await prisma.user.findMany({
+      where: { id: { in: unique }, status: 'ACTIVE', deletedAt: null, roles: { none: { role: { name: 'CLIENT' } } } },
+      select: { id: true, firstName: true, lastName: true },
+    });
+    const byId = new Map(users.map((u) => [u.id, u]));
+    const person = (id: string): DoorPerson[] => {
+      const u = byId.get(id);
+      return u ? [{ id, name: hidden ? u.firstName : `${u.firstName} ${u.lastName}`.trim() }] : [];
+    };
+    // The organizer first, then the others by name.
+    const others = unique.slice(1).flatMap(person).sort((x, y) => x.name.localeCompare(y.name));
+    return [...person(b.organizerId), ...others];
+  }
+
+  function shown(b: Row, privateAllowed: boolean, people: DoorPerson[] = []): DoorBooking {
     const hidden = b.private && privateAllowed;
     return {
       id: b.id,
@@ -280,8 +328,10 @@ export function createDoor(deps: DoorDeps) {
       endAt: b.endAt.toISOString(),
       status: b.status,
       private: hidden,
+      people,
     };
   }
+  const withPeople = async (b: Row, privateAllowed: boolean) => shown(b, privateAllowed, await doorPeople(b, b.private && privateAllowed));
 
   async function statusOf(roomId: string): Promise<DoorStatus> {
     const room = await rooms.loadRoom(roomId);
@@ -324,8 +374,8 @@ export function createDoor(deps: DoorDeps) {
       door: { bookNow: room.doorBookNow && !room.needsApproval, checkIn: room.doorCheckIn, endEarly: room.doorEndEarly, extend: room.doorExtend, identify, checkInGrace: grace },
       now: t.toISOString(),
       state,
-      current: current ? shown(current, room.privateAllowed) : null,
-      next: next ? shown(next, room.privateAllowed) : null,
+      current: current ? await withPeople(current, room.privateAllowed) : null,
+      next: next ? await withPeople(next, room.privateAllowed) : null,
       today: rest.map((b) => shown(b, room.privateAllowed)),
       bookNow,
       checkInId: checkIn?.id ?? null,
@@ -348,7 +398,7 @@ export function createDoor(deps: DoorDeps) {
   // ── Door actions ───────────────────────────────────────────────────────────
   /** Who may do an action: Book now — anyone who may book the room; the rest — the booking's own people. */
   type Allowed = (userId: string) => Promise<boolean>;
-  /** Tells who is at the door: the person (by PIN or QR), or null for "anyone at the door". */
+  /** Tells who is at the door: the person (name + PIN, or QR), or null for "anyone at the door" (and Book now by PIN). */
   type Identify = (allowed: Allowed) => Promise<string | null>;
 
   async function peopleOf(b: Row): Promise<Set<string>> {
@@ -444,12 +494,17 @@ export function createDoor(deps: DoorDeps) {
   }
 
   /** A door action by PIN or by anyone at the door (a QR room's actions go through `qrRequest`). */
-  async function act(tablet: DoorTablet, input: { action: DoorAction; minutes?: number | null; pin?: string | null }): Promise<{ message: string; status: DoorStatus }> {
+  /**
+   * A door action by PIN or by anyone at the door (a QR room's actions go through `qrRequest`). PIN rooms: the person
+   * taps their name from the booking's people (userId), then types their PIN. Book now needs no PIN (owner, 3 Dec):
+   * the booking is the administrator's who added the screen, "Booked at the door".
+   */
+  async function act(tablet: DoorTablet, input: { action: DoorAction; minutes?: number | null; userId?: string | null; pin?: string | null }): Promise<{ message: string; status: DoorStatus }> {
     const room = await rooms.loadRoom(tablet.roomId);
     await seen(tablet);
     let identify: Identify;
-    if (room.doorIdentify === 'ANYONE') identify = async () => null;
-    else if (room.doorIdentify === 'QR') throw new DoorError('Scan the QR code with your phone to do this.', 'USE_QR', 400);
+    if (room.doorIdentify === 'QR') throw new DoorError('Scan the QR code with your phone to do this.', 'USE_QR', 400);
+    else if (room.doorIdentify === 'ANYONE' || input.action === 'BOOK_NOW') identify = async () => null;
     else {
       identify = async (allowed) => {
         const fresh = await prisma.roomTablet.findUnique({ where: { id: tablet.id } });
@@ -458,11 +513,12 @@ export function createDoor(deps: DoorDeps) {
           const mins = Math.max(1, Math.ceil((fresh.pinLockedUntil.getTime() - t.getTime()) / 60_000));
           throw new DoorError(`Too many wrong PINs. Try again in ${mins} minute${mins === 1 ? '' : 's'}.`, 'PIN_LOCKED', 429);
         }
+        const userId = input.userId ?? '';
+        if (!userId) throw new DoorError('Tap your name first.', 'PICK_NAME', 400);
         const pin = (input.pin ?? '').trim();
-        const owner = /^\d{6}$/.test(pin) ? await prisma.roomPin.findUnique({ where: { pinHash: pinHash(pin) } }) : null;
-        if (owner && (await allowed(owner.userId))) {
+        if ((await allowed(userId)) && (await pinMatches(userId, pin))) {
           await prisma.roomTablet.update({ where: { id: tablet.id }, data: { pinFailures: 0 } });
-          return owner.userId;
+          return userId;
         }
         const failures = (fresh?.pinFailures ?? 0) + 1;
         if (failures >= PIN_TRIES) {
@@ -625,8 +681,8 @@ export function createDoor(deps: DoorDeps) {
 
   return {
     pinStatus,
-    makePin,
-    removePin,
+    setPin,
+    resetPin,
     listTablets,
     createTablet,
     newPairingCode,
