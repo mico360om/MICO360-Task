@@ -74,7 +74,7 @@ describe('Sidebar: the Admin menu', () => {
 
   it('owner, 13 Nov: User Management, Third Party (Clients, Guest contacts), AI Management, System Settings', () => {
     renderSidebar(true, '/admin/clients');
-    expect(adminLabels()).toEqual(['User Management', 'Third Party', 'Clients', 'Guest contacts', 'AI Management', 'System Settings']);
+    expect(adminLabels()).toEqual(['User Management', 'Third Party', 'Clients', 'Guest contacts', 'Rooms', 'AI Management', 'System Settings']);
     expect(screen.getByRole('link', { name: 'Clients' })).toHaveAttribute('href', '/admin/clients');
     // Companies is inside System Settings now (SystemSettingsPage.test).
     expect(screen.queryByRole('link', { name: 'Companies' })).toBeNull();

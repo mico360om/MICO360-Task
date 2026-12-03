@@ -1,0 +1,180 @@
+import { useId, useState, type KeyboardEvent } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import { apiClient } from '../../api/client';
+import type { ApiCompany } from '../../api/companies';
+import { roomsApi, type AdminRoom, type Building, type RoomInput, type SharedWith } from '../../api/rooms';
+import { problemText } from '../company/company-admin';
+import { FieldLabel, fieldClass } from '../ui/Field';
+import { Toggle } from '../ui/Toggle';
+import { RoomFormDialog } from './RoomFormDialog';
+
+type Share = 'own' | 'all' | 'chosen';
+const shareOf = (s: SharedWith): Share => (s === 'all' ? 'all' : Array.isArray(s) ? 'chosen' : 'own');
+
+/** 1.28 Admin › Rooms → Add room / Edit room. */
+export function RoomEditDialog({
+  room,
+  buildings,
+  companies,
+  onClose,
+  onSaved,
+}: {
+  room: AdminRoom | null;
+  buildings: Building[];
+  companies: ApiCompany[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const id = useId();
+  const [buildingId, setBuildingId] = useState(room?.buildingId ?? (buildings.length === 1 ? buildings[0]!.id : ''));
+  const [name, setName] = useState(room?.name ?? '');
+  const [floor, setFloor] = useState(room?.floor ?? '');
+  const [capacity, setCapacity] = useState(room?.capacity != null ? String(room.capacity) : '');
+  const [equipment, setEquipment] = useState<string[]>(room?.equipment ?? []);
+  const [thing, setThing] = useState('');
+  const [bookable, setBookable] = useState(room?.bookable ?? true);
+  const [length, setLength] = useState(String(room?.defaultLength ?? 60));
+  const [share, setShare] = useState<Share>(shareOf(room?.sharedWith ?? null));
+  const [chosen, setChosen] = useState<string[]>(Array.isArray(room?.sharedWith) ? room!.sharedWith : []);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const building = buildings.find((b) => b.id === buildingId) ?? null;
+  const save = useMutation({
+    mutationFn: (input: RoomInput) => roomsApi(apiClient).admin.saveRoom(input, room?.id),
+    onSuccess: onSaved,
+  });
+
+  const addThing = () => {
+    const t = thing.trim();
+    if (t && !equipment.includes(t)) setEquipment([...equipment, t]);
+    setThing('');
+  };
+  const onThingKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' || e.key === ',') {
+      e.preventDefault();
+      addThing();
+    }
+  };
+
+  function submit() {
+    const seats = capacity.trim() ? Number(capacity) : null;
+    const minutes = Number(length);
+    const why = !name.trim()
+      ? 'Give the room a name.'
+      : !building
+        ? 'Pick the room’s building.'
+        : seats !== null && (!Number.isInteger(seats) || seats < 1)
+          ? 'Seats must be a whole number.'
+          : !Number.isInteger(minutes) || minutes < 5 || minutes > 1440
+            ? 'The default length must be between 5 and 1440 minutes.'
+            : share === 'chosen' && chosen.length === 0
+              ? 'Pick the companies the room is shared with.'
+              : null;
+    setProblem(why);
+    if (why || !building) return;
+    const extra = thing.trim() && !equipment.includes(thing.trim()) ? [...equipment, thing.trim()] : equipment;
+    save.mutate({
+      companyId: building.companyId,
+      buildingId: building.id,
+      name: name.trim(),
+      floor: floor.trim() || null,
+      capacity: seats,
+      equipment: extra,
+      colour: room?.colour ?? null,
+      bookable,
+      defaultLength: minutes,
+      bufferMinutes: room?.bufferMinutes ?? 0,
+      sharedWith: share === 'all' ? 'all' : share === 'chosen' ? chosen : null,
+    });
+  }
+
+  const companyName = (cid: string) => companies.find((c) => c.id === cid)?.name ?? '';
+  const others = companies.filter((c) => c.id !== building?.companyId);
+  const error = problem ?? (save.isError ? problemText(save.error, 'Couldn’t save the room. Please try again.') : null);
+
+  return (
+    <RoomFormDialog title={room ? 'Edit room' : 'Add room'} saving={save.isPending} error={error} onSubmit={submit} onClose={onClose}>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor={`${id}-b`} required>
+            Building
+          </FieldLabel>
+          <select id={`${id}-b`} value={buildingId} onChange={(e) => setBuildingId(e.target.value)} className={fieldClass(false, 'w-full')}>
+            <option value="">Pick a building</option>
+            {buildings.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name} — {companyName(b.companyId)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor={`${id}-n`} required>
+            Room name
+          </FieldLabel>
+          <input id={`${id}-n`} dir="auto" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} className={fieldClass(false, 'w-full')} />
+        </div>
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor={`${id}-f`}>Floor</FieldLabel>
+          <input id={`${id}-f`} dir="auto" value={floor} maxLength={60} onChange={(e) => setFloor(e.target.value)} className={fieldClass(false, 'w-full')} />
+        </div>
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor={`${id}-c`}>Seats</FieldLabel>
+          <input id={`${id}-c`} inputMode="numeric" value={capacity} onChange={(e) => setCapacity(e.target.value.replace(/[^\d]/g, ''))} className={fieldClass(false, 'w-full')} />
+        </div>
+      </div>
+      <div className="space-y-1.5">
+        <FieldLabel htmlFor={`${id}-e`}>Equipment</FieldLabel>
+        {equipment.length ? (
+          <ul className="flex flex-wrap gap-1.5" aria-label="Equipment in the room">
+            {equipment.map((e) => (
+              <li key={e} className="inline-flex items-center gap-1 rounded-full bg-ground px-2.5 py-1 text-xs font-medium text-ink">
+                {e}
+                <button type="button" aria-label={`Remove ${e}`} onClick={() => setEquipment(equipment.filter((x) => x !== e))} className="grid h-6 w-6 place-items-center rounded-full text-ink-2 hover:bg-line hover:text-ink [@media(pointer:coarse)]:h-8 [@media(pointer:coarse)]:w-8">
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <input id={`${id}-e`} value={thing} maxLength={60} onChange={(e) => setThing(e.target.value)} onKeyDown={onThingKey} onBlur={addThing} placeholder="Screen, whiteboard… (Enter to add)" className={fieldClass(false, 'w-full')} />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor={`${id}-l`}>Default length (minutes)</FieldLabel>
+          <input id={`${id}-l`} inputMode="numeric" value={length} onChange={(e) => setLength(e.target.value.replace(/[^\d]/g, ''))} className={fieldClass(false, 'w-full')} />
+          <p className="text-xs text-ink-2">Used when a meeting in this room has no end time.</p>
+        </div>
+        <div className="space-y-1.5">
+          <span className="text-sm font-medium text-ink">Bookable</span>
+          <Toggle on={bookable} onChange={() => setBookable(!bookable)} label="People can book this room" />
+        </div>
+      </div>
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium text-ink">Who can book it</legend>
+        {(
+          [
+            ['own', building ? `Only ${companyName(building.companyId) || 'its company'}` : 'Only its company'],
+            ['all', 'All companies'],
+            ['chosen', 'Chosen companies'],
+          ] as const
+        ).map(([key, label]) => (
+          <label key={key} className="flex min-h-10 items-center gap-2 text-sm text-ink [@media(pointer:coarse)]:min-h-11">
+            <input type="radio" name={`${id}-share`} checked={share === key} onChange={() => setShare(key)} className="h-4 w-4 accent-brand" />
+            {label}
+          </label>
+        ))}
+        {share === 'chosen' ? (
+          <div className="ms-6 space-y-1">
+            {others.map((c) => (
+              <label key={c.id} className="flex min-h-10 items-center gap-2 text-sm text-ink [@media(pointer:coarse)]:min-h-11">
+                <input type="checkbox" checked={chosen.includes(c.id)} onChange={(e) => setChosen(e.target.checked ? [...chosen, c.id] : chosen.filter((x) => x !== c.id))} className="h-4 w-4 accent-brand" />
+                {c.name}
+              </label>
+            ))}
+          </div>
+        ) : null}
+      </fieldset>
+    </RoomFormDialog>
+  );
+}

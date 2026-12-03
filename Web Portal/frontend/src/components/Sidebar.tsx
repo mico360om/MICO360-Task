@@ -250,6 +250,14 @@ const COMMUNICATION: NavItem[] = [
  * 1.24: an address card with a person on it — Guest contacts, each company's list of people outside it
  * named on tasks. Kept out of `I`, the icon set the Android app copies (its menu has no such page).
  */
+/** 1.28 Meeting rooms: a door. */
+const ROOMS_ICON = (
+  <>
+    <path d="M4 21h16M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17" />
+    <circle cx="14.5" cy="12" r="1" />
+  </>
+);
+
 const GUEST_CONTACTS_ICON = (
   <>
     <rect x="5" y="3" width="15" height="18" rx="2.5" />
@@ -286,6 +294,8 @@ const ADMIN: NavItem[] = [
       { label: 'Guest contacts', to: '/admin/guests', icon: GUEST_CONTACTS_ICON },
     ],
   },
+  // 1.28: the buildings and meeting rooms.
+  { label: 'Rooms', to: '/admin/rooms', icon: ROOMS_ICON },
   { label: 'AI Management', to: '/admin/ai', icon: I.aiManagement },
   { label: 'System Settings', to: '/admin/settings', icon: I.sliders },
 ];

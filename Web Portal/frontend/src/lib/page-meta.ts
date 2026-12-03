@@ -49,6 +49,7 @@ const PAGES: [pattern: RegExp, title: string, indexable?: boolean][] = [
   [/^\/admin\/users$/, 'User Management'],
   [/^\/admin\/companies$/, 'Companies'],
   [/^\/admin\/guests$/, 'Guest contacts'],
+  [/^\/admin\/rooms$/, 'Rooms'],
   [/^\/admin\/clients$/, 'Clients'],
   // 1.24.0 Employee Appreciation: the managers' page and the person's own list.
   [/^\/admin\/appreciations$/, 'Appreciations'],
