@@ -3,7 +3,7 @@ import type { Company } from '@prisma/client';
 import { testPrisma } from './test-prisma';
 import { batch4aWorld } from './batch4a-helpers';
 import { createRooms, type RoomNotice, type RoomViewer } from '../../src/modules/rooms/rooms';
-import { createDoor } from '../../src/modules/rooms/room-door';
+import { createDoor, forgetRoomPin } from '../../src/modules/rooms/room-door';
 import { ForbiddenError } from '../../src/lib/http-errors';
 
 // Requires a running MySQL / MariaDB (TEST_DATABASE_URL) with migrations applied.
@@ -246,6 +246,33 @@ describe('the door', () => {
     expect(done.message).toBe('Booked until 9:35 AM.');
     expect(done.status.state).toBe('BUSY');
     expect(await prisma.roomBooking.findFirst({ where: { roomId: tablet.roomId, atDoor: true } })).toMatchObject({ organizerId: omar.id, status: 'CHECKED_IN' });
+  });
+
+  it('a suspended or deleted account’s PIN and phone stop working at the door; stopping an account removes its PIN', async () => {
+    const { r, tablet } = await paired();
+    const m = await meeting(omar, r.id, '05:05', '06:00');
+    await prisma.meetingAttendee.create({ data: { meetingId: m.id, userId: sara.id } });
+    await rooms.reconcile([m.id]);
+    const { pin: omarPin } = await door.makePin(omar.id);
+    const { pin: saraPin } = await door.makePin(sara.id);
+    await prisma.user.update({ where: { id: omar.id }, data: { status: 'SUSPENDED' } });
+    await expect(door.act(tablet, { action: 'CHECK_IN', pin: omarPin })).rejects.toThrow('That PIN didn’t work here.');
+    await prisma.user.update({ where: { id: sara.id }, data: { deletedAt: new Date() } });
+    await expect(door.act(tablet, { action: 'CHECK_IN', pin: saraPin })).rejects.toThrow('That PIN didn’t work here.');
+    // Book now (anyone who may book) too.
+    await expect(door.act(tablet, { action: 'BOOK_NOW', minutes: 15, pin: omarPin })).rejects.toThrow();
+    // The QR path: a phone still signed in as a stopped account.
+    const qrRoom = await room({ doorCheckIn: true, doorIdentify: 'QR' }, 'Room QR');
+    const { code } = await door.createTablet(admin, { roomId: qrRoom.id, name: 'QR door' });
+    const qrTablet = (await door.pair(code)).tablet;
+    const m2 = await meeting(omar, qrRoom.id, '05:05', '06:00');
+    await rooms.reconcile([m2.id]);
+    const q = await door.qrRequest(qrTablet, { action: 'CHECK_IN' });
+    await expect(door.confirmQr(omar, q.token)).rejects.toBeInstanceOf(ForbiddenError);
+    expect((await prisma.roomBooking.findUnique({ where: { meetingId: m2.id } }))?.status).toBe('CONFIRMED');
+    // The account hook: a stopped account's PIN is gone.
+    await forgetRoomPin(prisma, omar.id);
+    expect(await door.pinStatus(omar.id)).toMatchObject({ hasPin: false });
   });
 
   it('Book now stops at the next booking; not offered in an approval room', async () => {

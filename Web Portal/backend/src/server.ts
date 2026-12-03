@@ -255,7 +255,7 @@ import { createSavedSearches } from './modules/search/saved-searches';
 import { createBookmarks } from './modules/bookmarks/bookmarks';
 import { createImportService } from './modules/imports/import-service';
 import { createRooms, type RoomNotice } from './modules/rooms/rooms';
-import { createDoor } from './modules/rooms/room-door';
+import { createDoor, forgetRoomPin } from './modules/rooms/room-door';
 import { createRoomReports } from './modules/rooms/room-reports';
 import { createPrismaMeetingRepository } from './modules/meetings/prisma-meeting-repository';
 import { createMeetingService } from './modules/meetings/meeting-service';
@@ -794,6 +794,8 @@ async function main(): Promise<void> {
     // 1.23: a stopped or deleted account's Microsoft Teams connection is deleted (even with the feature off).
     onDeactivated: async (userId) => {
       microsoftConnections?.forgetAccess(userId);
+      // 1.28: a stopped or deleted account's room PIN goes too.
+      await forgetRoomPin(prisma, userId).catch((err) => logger.error('meeting rooms: removing a stopped account’s room PIN failed', { err, userId }));
       const removed = await microsoftConnectionStore.remove(userId).catch((err) => {
         logger.error('Microsoft Teams: deleting a stopped account’s connection failed', { err, userId });
         return false;

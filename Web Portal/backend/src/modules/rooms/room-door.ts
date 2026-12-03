@@ -99,6 +99,11 @@ const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 export const normalizeCode = (code: string) => code.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 export class DoorError extends HttpError {}
+
+/** A suspended, stopped or deleted account's room PIN goes (called from the account's deactivate/delete hook). */
+export async function forgetRoomPin(prisma: PrismaClient, userId: string): Promise<void> {
+  await prisma.roomPin.deleteMany({ where: { userId } });
+}
 const wrongPin = () => new DoorError('That PIN didn’t work here. Check it in your profile.', 'WRONG_PIN', 400);
 
 export function createDoor(deps: DoorDeps) {
@@ -333,7 +338,13 @@ export function createDoor(deps: DoorDeps) {
     return ids;
   }
 
-  async function perform(tablet: DoorTablet, input: { action: DoorAction; minutes?: number | null }, identify: Identify): Promise<{ message: string }> {
+  /** Only a working account acts at the door (a suspended or deleted one's PIN or signed-in phone doesn't). */
+  async function activeAccount(userId: string): Promise<boolean> {
+    return (await prisma.user.count({ where: { id: userId, status: 'ACTIVE', deletedAt: null } })) > 0;
+  }
+
+  async function perform(tablet: DoorTablet, input: { action: DoorAction; minutes?: number | null }, identifyAny: Identify): Promise<{ message: string }> {
+    const identify: Identify = (allowed) => identifyAny(async (userId) => (await activeAccount(userId)) && allowed(userId));
     const room = await rooms.loadRoom(tablet.roomId);
     const s = await statusOf(room.id);
     const tz = rooms.tzOf(room);
