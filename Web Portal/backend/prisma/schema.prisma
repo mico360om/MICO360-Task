@@ -182,6 +182,7 @@ model User {
   guestsCreated        GuestContact[]        @relation("GuestCreator")
   roomBookings         RoomBooking[]         @relation("RoomBookingOrganizer")
   roomBookingsMade     RoomBooking[]         @relation("RoomBookingCreator")
+  roomPin              RoomPin?
   assignments          TaskAssignee[]
   watching             TaskWatcher[]
   comments             Comment[]
@@ -1703,6 +1704,8 @@ model Meeting {
   roomId        String?
   room          Room?                 @relation(fields: [roomId], references: [id], onDelete: SetNull)
   roomBooking   RoomBooking?
+  /// 1.28 stage 1b: the door screen shows only "Booked" (when the room allows Private).
+  roomPrivate   Boolean               @default(false)
 
   // One meeting per place in a series, so a series is never filled in twice.
   @@unique([recurrenceParentId, recurrenceStart])
@@ -1760,12 +1763,34 @@ model Room {
   bufferMinutes Int           @default(0)
   sharedWith    Json?
   archivedAt    DateTime?
+  /// 1.28 stage 1b rules: open hours (minutes after midnight, building time; null = any time), open weekdays (0 = Sunday; null = every day).
+  openFrom      Int?
+  openUntil     Int?
+  openDays      Json?
+  /// Shortest and longest booking (minutes); how many days ahead it can be booked (null = no limit).
+  minLength     Int?
+  maxLength     Int?
+  bookAheadDays Int?
+  /// Who may book: everyone in its companies, chosen people (bookerIds) or roles (bookerRoles).
+  whoMayBook    String        @default("everyone") @db.VarChar(16)
+  bookerIds     Json?
+  bookerRoles   Json?
+  needsApproval Boolean       @default(false)
+  /// Door screen: which actions are on (all off = Display only), how people identify (PIN / ANYONE / QR).
+  doorBookNow   Boolean       @default(false)
+  doorCheckIn   Boolean       @default(false)
+  doorEndEarly  Boolean       @default(false)
+  doorExtend    Boolean       @default(false)
+  doorIdentify  String        @default("PIN") @db.VarChar(8)
+  checkInGrace  Int           @default(10)
+  privateAllowed Boolean      @default(true)
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
   company       Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
   building      Building      @relation(fields: [buildingId], references: [id], onDelete: Restrict)
   bookings      RoomBooking[]
   meetings      Meeting[]
+  tablets       RoomTablet[]
 
   @@unique([buildingId, name])
   @@index([companyId])
@@ -1784,6 +1809,17 @@ model RoomBooking {
   endAt       DateTime
   status      RoomBookingStatus @default(CONFIRMED)
   clashNote   String?           @db.VarChar(300)
+  /// 1.28 stage 1b: shown as "Booked" on the door; booked at the door (Book now); checked in; freed early
+  /// (released for no check-in, or ended early); the administrator's decision on an approval room.
+  private       Boolean         @default(false)
+  atDoor        Boolean         @default(false)
+  checkedInAt   DateTime?
+  freedAt       DateTime?
+  decidedById   String?
+  decidedAt     DateTime?
+  declineReason String?         @db.VarChar(300)
+  /// A draft meeting's "send it or free the room" reminder (once).
+  remindedAt    DateTime?
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
   room        Room              @relation(fields: [roomId], references: [id], onDelete: Cascade)
@@ -1793,7 +1829,66 @@ model RoomBooking {
 
   @@index([roomId, startAt, endAt])
   @@index([organizerId, startAt])
+  @@index([status, startAt])
   @@map("room_bookings")
+}
+
+/// 1.28 stage 1b: a person's room PIN for door screens — made by the server, kept as a keyed hash (unique, so
+/// the door finds whose it is in one look-up).
+model RoomPin {
+  userId    String   @id
+  pinHash   String   @unique @db.VarChar(64)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("room_pins")
+}
+
+/// 1.28 stage 1b: a door screen (tablet or browser) for one room. Paired once with a one-time code; then it
+/// holds its own device token (kept hashed) — not a person's sign-in, revocable, that room's door only.
+model RoomTablet {
+  id               String    @id @default(cuid())
+  roomId           String
+  name             String    @db.VarChar(80)
+  createdById      String
+  pairingCodeHash  String?   @unique @db.VarChar(64)
+  pairingExpiresAt DateTime?
+  tokenHash        String?   @unique @db.VarChar(64)
+  pairedAt         DateTime?
+  revokedAt        DateTime?
+  lastSeenAt       DateTime?
+  battery          Int?
+  appVersion       String?   @db.VarChar(40)
+  offlineAlertedAt DateTime?
+  pinFailures      Int       @default(0)
+  pinLockedUntil   DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  room             Room      @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  requests         RoomDoorRequest[]
+
+  @@index([roomId])
+  @@map("room_tablets")
+}
+
+/// 1.28 stage 1b: a door action waiting for a signed-in phone to confirm it (the room's QR). Short-lived;
+/// the id is the hash of the code in the QR.
+model RoomDoorRequest {
+  id        String     @id @db.VarChar(64)
+  tabletId  String
+  action    String     @db.VarChar(16)
+  minutes   Int?
+  bookingId String?
+  expiresAt DateTime
+  doneAt    DateTime?
+  doneById  String?
+  result    String?    @db.VarChar(300)
+  createdAt DateTime   @default(now())
+  tablet    RoomTablet @relation(fields: [tabletId], references: [id], onDelete: Cascade)
+
+  @@index([tabletId])
+  @@map("room_door_requests")
 }
 
 /// 1.23: a named series of related meetings ("Monthly site review"): meetings made one by one, repeating
