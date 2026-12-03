@@ -401,10 +401,11 @@ describe('Guest contacts: the address', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Guest contacts' })).toBeInTheDocument();
   });
 
-  it('anyone else is sent to the dashboard (the server refuses them too)', async () => {
+  it('anyone else is told the page is for administrators (go-live; the server refuses them too)', async () => {
     useAuthStore.getState().setSession({ user: { id: 'u2', email: 'e@b.c', username: 'emp', roles: ['EMPLOYEE'] }, accessToken: 'at', refreshToken: 'rt' });
     renderApp();
-    expect(await screen.findByRole('heading', { name: /welcome back/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'This page is for administrators' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to Dashboard' })).toHaveAttribute('href', '/dashboard');
     expect(screen.queryByRole('heading', { level: 1, name: 'Guest contacts' })).toBeNull();
     expect(requests('GET', /^\/guests/)).toHaveLength(0);
   });
