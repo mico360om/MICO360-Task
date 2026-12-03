@@ -1,3 +1,4 @@
+import type { MeetingRoomInfo, RoomClashInfo } from './rooms';
 import type { ApiClient } from '../lib/api-client';
 import type { CompanyPersonOption } from './companies';
 import type { RecurrenceRule } from '../lib/recurrence';
@@ -90,6 +91,12 @@ export interface Meeting {
   teamsLinkPending?: boolean;
   /** 1.23 (the answer to a save): why the Teams link wasn't made — the meeting is saved either way. */
   teamsNotice?: TeamsNotice;
+  /** 1.28 Meeting rooms: the room it is in (its booking follows the meeting). */
+  roomId?: string | null;
+  room?: MeetingRoomInfo['room'];
+  roomBooking?: MeetingRoomInfo['roomBooking'];
+  /** 1.28 (the answer to a save): dates whose room was taken by someone else (they have no room). */
+  roomClashes?: RoomClashInfo[];
   startAt: string;
   endAt: string | null;
   timeZone: string | null;
@@ -307,6 +314,10 @@ export interface AgendaPatch {
 
 export interface NewMeetingInput {
   title: string;
+  /** 1.28: the room (organizers pick it; it fills the place and an end time). */
+  roomId?: string | null;
+  /** 1.28 "Make it a meeting": the room-only booking the new meeting takes over (keeps the room and time). */
+  fromBookingId?: string;
   description?: string | null;
   category?: string | null;
   status?: MeetingStatus;
@@ -330,7 +341,7 @@ export interface NewMeetingInput {
   seriesId?: string;
 }
 
-export type MeetingPatch = Partial<Omit<NewMeetingInput, 'startAt' | 'attendees' | 'agendaItems' | 'seriesId'>> & { startAt?: string };
+export type MeetingPatch = Partial<Omit<NewMeetingInput, 'startAt' | 'attendees' | 'agendaItems' | 'seriesId' | 'fromBookingId'>> & { startAt?: string };
 
 export interface FreeTimesInput {
   /** The invited portal users, the organizer included. */

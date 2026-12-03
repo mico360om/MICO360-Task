@@ -7,6 +7,7 @@ import { useProjectsWith } from '../lib/useProjectsWith';
 import { usersApi, type DirectoryUser } from '../api/users';
 import { apiClient } from '../api/client';
 import { MeetingFormModal } from '../components/MeetingFormModal';
+import { RoomClashNotice } from '../components/meeting/RoomClashNotice';
 import { PageProblem, isMissing } from '../components/ui/PageProblem';
 import { MeetingHeader } from '../components/meeting/MeetingHeader';
 import { AgendaSection } from '../components/meeting/AgendaSection';
@@ -331,6 +332,9 @@ export function MeetingDetailPage() {
         menu={menu}
         series={seriesContext ? <SeriesLine context={seriesContext} timeZone={timeZone} /> : null}
       />
+
+      {/* 1.28: its room was taken by someone else — its organizers pick another. */}
+      <RoomClashNotice meeting={meeting} onPick={() => setDialog('edit')} />
 
       {/* 1.23: waiting for its Teams link — its organizer can make it now. */}
       <TeamsLinkNotice

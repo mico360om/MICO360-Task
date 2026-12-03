@@ -1,0 +1,89 @@
+import { useId } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { apiClient } from '../../api/client';
+import { roomsApi, ROOMS_KEY, type RoomOption } from '../../api/rooms';
+import { FieldLabel, fieldClass } from '../ui/Field';
+
+/**
+ * 1.28 Meeting rooms: the meeting form's Room. Lists the rooms the person may book, each free or busy at the
+ * meeting's time (the meeting's own booking doesn't count), with its seats; a busy room can't be picked. Warns
+ * when there are more people than seats, and when the meeting's own room is taken at a new time. Nothing is
+ * shown when there are no rooms to book. Someone who may not change the room sees its name only.
+ */
+export function RoomPicker({
+  value,
+  startAt,
+  endAt,
+  meetingId,
+  attendeeCount,
+  disabled = false,
+  currentLabel = null,
+  onChange,
+}: {
+  value: string | null;
+  /** ISO times; the end may be empty (then an hour is checked). */
+  startAt: string | null;
+  endAt: string | null;
+  meetingId: string | null;
+  attendeeCount: number;
+  disabled?: boolean;
+  currentLabel?: string | null;
+  onChange: (roomId: string | null, room: RoomOption | null) => void;
+}) {
+  const id = useId();
+  const end = endAt ?? (startAt ? new Date(Date.parse(startAt) + 3600_000).toISOString() : null);
+  const rooms = useQuery({
+    queryKey: [...ROOMS_KEY, 'availability', startAt, end, meetingId],
+    queryFn: () => roomsApi(apiClient).availability({ startAt: startAt!, endAt: end!, meetingId }),
+    enabled: !disabled && !!startAt && !!end && Date.parse(end) > Date.parse(startAt),
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
+  });
+
+  if (disabled) {
+    if (!value) return null;
+    return (
+      <div className="flex flex-col gap-1.5">
+        <span className="text-sm font-medium text-ink">Room</span>
+        <p className="rounded-lg border border-line bg-ground px-3 py-2 text-sm text-ink">{currentLabel}</p>
+        <p className="text-xs text-ink-2">Only the meeting’s organizers can change the room.</p>
+      </div>
+    );
+  }
+  const list = rooms.data ?? [];
+  if (!list.length) return null;
+  const chosen = list.find((r) => r.id === value) ?? null;
+  const tooSmall = chosen?.capacity != null && attendeeCount > chosen.capacity;
+  const hintId = `${id}-hint`;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <FieldLabel htmlFor={id}>Room</FieldLabel>
+      <select
+        id={id}
+        value={value ?? ''}
+        aria-describedby={chosen && (tooSmall || !chosen.free) ? hintId : undefined}
+        onChange={(e) => {
+          const room = list.find((r) => r.id === e.target.value) ?? null;
+          onChange(room?.id ?? null, room);
+        }}
+        className={fieldClass(!!chosen && !chosen.free, 'w-full')}
+      >
+        <option value="">No room</option>
+        {list.map((r) => (
+          <option key={r.id} value={r.id} disabled={!r.free && r.id !== value}>
+            {[r.label, r.capacity ? `${r.capacity} seats` : null, r.free ? 'Free' : r.busyWith].filter(Boolean).join(' — ')}
+          </option>
+        ))}
+      </select>
+      {chosen && !chosen.free ? (
+        <p id={hintId} role="alert" className="text-xs font-medium text-danger">
+          {chosen.label} is booked at this time ({chosen.busyWith}) — pick another time or room.
+        </p>
+      ) : tooSmall ? (
+        <p id={hintId} className="text-xs font-medium text-warning">
+          {chosen!.label} has {chosen!.capacity} seats — fewer than the {attendeeCount} people in this meeting.
+        </p>
+      ) : null}
+    </div>
+  );
+}

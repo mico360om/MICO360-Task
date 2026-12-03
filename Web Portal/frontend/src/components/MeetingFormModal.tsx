@@ -37,6 +37,9 @@ import { TeamsLinkField } from './meeting-form/TeamsLinkField';
 import { TeamsSaveProblem } from './meeting-form/TeamsSaveProblem';
 import { useMicrosoftTeams } from '../lib/useMicrosoftTeams';
 import type { TeamsNotice } from '../api/microsoft';
+import type { RoomClashInfo } from '../api/rooms';
+import { RoomPicker } from './meeting/RoomPicker';
+import { RoomClashes } from './meeting-form/RoomClashes';
 
 export interface MeetingFormModalProps {
   /** When provided, the modal edits this meeting; otherwise it creates a new one. */
@@ -103,6 +106,10 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
           : '',
   );
   const [location, setLocation] = useState(meeting?.location ?? fill?.location ?? '');
+  // 1.28 Meeting rooms: the room (organizers pick it; picking fills the place and an end time).
+  const [roomId, setRoomId] = useState<string | null>(meeting?.roomId ?? null);
+  // Saved, but some dates' room was taken: those dates take the form's place (each opens to pick another room).
+  const [roomClashes, setRoomClashes] = useState<{ id: string; list: RoomClashInfo[]; notice?: TeamsNotice } | null>(null);
   const [onlineLink, setOnlineLink] = useState(meeting?.onlineLink ?? fill?.onlineLink ?? '');
   // 1.23 "Create a Teams link": ticked for a meeting whose link Teams made (or is to make).
   const hadTeams = meeting?.onlineMeetingProvider === 'TEAMS';
@@ -265,6 +272,7 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
       const link = teamsOn ? (hadTeams ? (meeting?.onlineLink ?? null) : null) : normalizeMeetingLink(onlineLink);
       const payload: NewMeetingInput = {
         title: title.trim(),
+        ...(roomId || meeting?.roomId ? { roomId } : {}),
         startAt,
         endAt: fromLocalInputValue(end, timeZone),
         timeZone,
@@ -289,6 +297,7 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
           Object.assign(changes, { startAt: payload.startAt, endAt: payload.endAt, timeZone });
         }
         if (!same(payload.location, was.location)) changes.location = payload.location;
+        if ((roomId ?? null) !== (was.roomId ?? null)) changes.roomId = roomId;
         if (!same(payload.onlineLink, was.onlineLink)) changes.onlineLink = payload.onlineLink;
         if ((payload.projectId ?? null) !== (was.projectId ?? null)) changes.projectId = payload.projectId;
         if (payload.companyId && payload.companyId !== (was.companyId ?? null)) changes.companyId = payload.companyId;
@@ -318,6 +327,12 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
       if (editing) void qc.invalidateQueries({ queryKey: ['meeting', saved.id] });
       // 1.23: saved, but its Teams link couldn't be made — say so, with Make Teams link (Done goes on).
       const notice = (saved as Meeting).teamsNotice;
+      const clashes = (saved as Meeting).roomClashes;
+      if (clashes?.length) {
+        setAskScope(false);
+        setRoomClashes({ id: saved.id, list: clashes, ...(notice ? { notice } : {}) });
+        return;
+      }
       if (notice) {
         setAskScope(false);
         setTeamsProblem({ id: saved.id, notice });
@@ -330,6 +345,11 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
       setAskScope(false);
       // companies: a company of mine no longer (the server's words; the picker's pick stays as it is).
       if (err instanceof ApiError && err.code === COMPANY_GONE_CODE && err.message) {
+        setError(err.message);
+        return;
+      }
+      // 1.28: the room is taken at that time (the server's words: which room, and what to do).
+      if (err instanceof ApiError && err.status === 409 && err.code === 'ROOM_TAKEN' && err.message) {
         setError(err.message);
         return;
       }
@@ -360,6 +380,10 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
       return;
     }
     const endAt = fromLocalInputValue(end, timeZone);
+    if (roomId && !endAt) {
+      setError('A meeting with a room needs an end time.');
+      return;
+    }
     if (end && endAt && endAt <= startAt) {
       setError(endAt < startAt ? 'The end time can’t be before the start time.' : 'The end time must be after the start time.');
       return;
@@ -514,6 +538,24 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
   );
   const placeFields = (
               <div className="grid gap-3 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <RoomPicker
+                    value={roomId}
+                    startAt={startIso}
+                    endAt={endIso}
+                    meetingId={meeting?.id ?? null}
+                    attendeeCount={editing ? 0 : people.length + 1}
+                    disabled={limited}
+                    currentLabel={meeting?.room?.label ?? meeting?.location ?? null}
+                    onChange={(id, room) => {
+                      setRoomId(id);
+                      if (!room) return;
+                      setLocation(room.label);
+                      // A booking has an end: the room's usual length when none is set yet.
+                      if (!end && startIso) setEnd(endAfter(toLocalInputValue(startIso, timeZone), room.defaultLength, timeZone));
+                    }}
+                  />
+                </div>
                 <div className="flex flex-col gap-1.5">
                   <FieldLabel htmlFor="mf-loc">Location</FieldLabel>
                   <input id="mf-loc" dir="auto" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Room 2 / Office" className={fieldClass(false)} />
@@ -609,7 +651,22 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
         {/* A big form on the shared scale: 720px on a tablet, 960px (two columns) from 1024px, full screen on a phone. */}
         <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={editing ? 'Edit meeting' : 'New meeting'} className={`keyboard-flow-cramped card relative flex ${dialogPanel('wide')} animate-scale-in flex-col overflow-hidden`}>
           {/* 1.23: saved, but Teams couldn't make its link — the notice and Make Teams link (never the form again). */}
-          {teamsProblem ? (
+          {roomClashes ? (
+            <RoomClashes
+              clashes={roomClashes.list}
+              timeZone={timeZone}
+              onDone={() => {
+                // Then the Teams notice, if the link couldn't be made either.
+                if (roomClashes.notice) {
+                  setTeamsProblem({ id: roomClashes.id, notice: roomClashes.notice });
+                  setRoomClashes(null);
+                  return;
+                }
+                onSaved?.(roomClashes.id);
+                onClose();
+              }}
+            />
+          ) : teamsProblem ? (
             <TeamsSaveProblem
               meetingId={teamsProblem.id}
               notice={teamsProblem.notice}
