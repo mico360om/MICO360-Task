@@ -70,13 +70,17 @@ export function RoomPicker({
   const chosen = list.find((r) => r.id === value) ?? null;
   const tooSmall = chosen?.capacity != null && attendeeCount > chosen.capacity;
   const hintId = `${id}-hint`;
+  const approvalId = `${id}-approval`;
+  // QA 1.28: an approval room says so here too, as the Book dialog does.
+  const needsApproval = !!chosen?.needsApproval && chosen.free;
+  const describedBy = [chosen && (tooSmall || !chosen.free) ? hintId : null, needsApproval ? approvalId : null].filter(Boolean).join(' ') || undefined;
   return (
     <div className="flex flex-col gap-1.5">
       <FieldLabel htmlFor={id}>Room</FieldLabel>
       <select
         id={id}
         value={value ?? ''}
-        aria-describedby={chosen && (tooSmall || !chosen.free) ? hintId : undefined}
+        aria-describedby={describedBy}
         onChange={(e) => {
           if (keepCurrent && e.target.value === value) return;
           const room = list.find((r) => r.id === e.target.value) ?? null;
@@ -99,6 +103,11 @@ export function RoomPicker({
       ) : tooSmall ? (
         <p id={hintId} className="text-xs font-medium text-warning">
           {chosen!.label} has {chosen!.capacity} seats — fewer than the {attendeeCount} people in this meeting.
+        </p>
+      ) : null}
+      {needsApproval ? (
+        <p id={approvalId} className="text-xs font-medium text-warning">
+          This room needs an administrator’s approval. The booking holds the room until then.
         </p>
       ) : null}
     </div>
