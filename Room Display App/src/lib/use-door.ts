@@ -6,6 +6,7 @@ import { INITIAL_LINK, banner, isOnline, linkReducer, retryDelay } from './conne
 import { appVersion, batteryLevel } from './device';
 import { doorApi, isUnpaired } from './door-api';
 import type { DoorStatus } from './door-types';
+import { createDoorPoller } from './door-poller';
 import { clockOffset } from './server-clock';
 import type { Session } from './session';
 
@@ -24,64 +25,68 @@ export function useDoor(session: Session, onUnpaired: () => void) {
     setOffset(clockOffset(s));
   }, []);
   const [link, dispatch] = useReducer(linkReducer, INITIAL_LINK);
-  const failures = useRef(0);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const unpairedRef = useRef(onUnpaired);
   unpairedRef.current = onUnpaired;
-
+  // The loop of this pairing only: stopped when the screen closes (or the session changes), so nothing from an old
+  // token sets state, polls again or unpairs the newer pairing.
+  const poller = useRef<ReturnType<typeof createDoorPoller> | null>(null);
   const load = useCallback(async () => {
-    if (timer.current) clearTimeout(timer.current);
-    try {
-      const s = await api.status();
-      setStatus(s);
-      failures.current = 0;
-      dispatch({ type: 'fetchOk', at: Date.now() });
-    } catch (err) {
-      if (isUnpaired(err)) return unpairedRef.current();
-      failures.current += 1;
-      dispatch({ type: 'fetchFail' });
-    }
-    timer.current = setTimeout(() => void load(), retryDelay(failures.current));
-  }, [api, setStatus]);
+    await poller.current?.load();
+  }, []);
 
   useEffect(() => {
-    void load();
+    const p = createDoorPoller({
+      fetchStatus: () => api.status(),
+      onStatus: setStatus,
+      onOk: () => dispatch({ type: 'fetchOk', at: Date.now() }),
+      onFail: () => dispatch({ type: 'fetchFail' }),
+      onUnpaired: () => unpairedRef.current(),
+      delay: retryDelay,
+    });
+    poller.current = p;
+    const alive = p.isAlive;
+    const say = (a: Parameters<typeof dispatch>[0]) => {
+      if (alive()) dispatch(a);
+    };
+    void p.load();
     const socket = io(session.origin, { auth: { doorToken: session.token }, transports: ['websocket'], reconnectionDelayMax: 10_000 });
     socket.on('connect', () => {
-      dispatch({ type: 'socket', up: true });
-      void load();
+      say({ type: 'socket', up: true });
+      void p.load();
     });
-    socket.on('disconnect', () => dispatch({ type: 'socket', up: false }));
-    socket.on('connect_error', () => dispatch({ type: 'socket', up: false }));
-    socket.on('door:changed', () => void load());
-    socket.on('door:unpaired', () => unpairedRef.current());
+    socket.on('disconnect', () => say({ type: 'socket', up: false }));
+    socket.on('connect_error', () => say({ type: 'socket', up: false }));
+    socket.on('door:changed', () => void p.load());
+    socket.on('door:unpaired', () => p.unpaired());
 
     const net = NetInfo.addEventListener((s) => {
       const up = s.isConnected !== false;
-      dispatch({ type: 'network', up });
-      if (up) void load();
+      say({ type: 'network', up });
+      if (up) void p.load();
     });
     const app = AppState.addEventListener('change', (st) => {
-      if (st === 'active') void load();
+      if (st === 'active') void p.load();
     });
 
     const beat = async () => {
+      if (!alive()) return;
       try {
         await api.heartbeat(await batteryLevel(), appVersion());
       } catch (err) {
-        if (isUnpaired(err)) unpairedRef.current();
+        if (isUnpaired(err)) p.unpaired();
       }
     };
     void beat();
     const h = setInterval(() => void beat(), 60_000);
     return () => {
-      if (timer.current) clearTimeout(timer.current);
+      p.stop();
+      if (poller.current === p) poller.current = null;
       clearInterval(h);
       net();
       app.remove();
       socket.close();
     };
-  }, [api, load, session]);
+  }, [api, session, setStatus]);
 
   return { status, setStatus, offset, online: isOnline(link), banner: banner(link), reload: load, api };
 }
