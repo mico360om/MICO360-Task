@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DoorBooking, DoorStatus } from './door-types';
-import { FALLBACK_COLOUR, asksForPin, doorButtons, doorView, pinReady } from './door-view';
+import { FALLBACK_COLOUR, asksForPin, backPress, doorButtons, doorView, pinReady } from './door-view';
 
 const TZ = 'Asia/Muscat';
 const booking = (over: Partial<DoorBooking> = {}): DoorBooking => ({
@@ -23,6 +23,7 @@ const status = (over: Partial<DoorStatus> = {}): DoorStatus => ({
   next: null,
   today: [],
   bookNow: [15, 30, 60],
+  bookNowUntil: null,
   checkInId: null,
   extend: [],
   ...over,
@@ -101,6 +102,13 @@ describe('doorButtons: only the actions the room and the moment allow', () => {
   it('free: Book 15 / 30 / 60', () => {
     expect(doorButtons(status(), { online: true, busy: false }).map((b) => b.label)).toEqual(['Book 15 min', 'Book 30 min', 'Book 60 min']);
   });
+  it('QA 1.28 #6: less than the shortest length free → "Book until <time>" (no minutes), the same as the website', () => {
+    const s = status({ state: 'SOON', bookNow: [], bookNowUntil: '2027-01-12T05:07:00Z' });
+    expect(doorButtons(s, { online: true, busy: false }).map((b) => [b.action, b.minutes, b.label])).toEqual([['BOOK_NOW', null, 'Book until 9:07 AM']]);
+    // An older server without the field: just the lengths.
+    const { bookNowUntil: _, ...old } = status();
+    expect(doorButtons(old as DoorStatus, { online: true, busy: false }).map((b) => b.label)).toEqual(['Book 15 min', 'Book 30 min', 'Book 60 min']);
+  });
   it('a booking to check in to, then Extend and End now while it runs', () => {
     const cur = booking();
     const s = status({ state: 'BUSY', current: cur, bookNow: [], checkInId: 'b1', extend: [15, 30] });
@@ -123,5 +131,13 @@ describe('doorButtons: only the actions the room and the moment allow', () => {
   it('display only: no buttons', () => {
     const s = status({ bookNow: [], door: { bookNow: false, checkIn: false, endEarly: false, extend: false, identify: 'ANYONE', checkInGrace: 10 } });
     expect(doorButtons(s, { online: true, busy: false })).toEqual([]);
+  });
+});
+
+describe('backPress: the Android back button', () => {
+  it('QA 1.28 #5: closes the open “Who are you?” / PIN / QR dialog, then the unpair dialog; otherwise does nothing special', () => {
+    expect(backPress({ asking: true, unpairing: false })).toBe('CLOSE_ASK');
+    expect(backPress({ asking: false, unpairing: true })).toBe('CLOSE_UNPAIR');
+    expect(backPress({ asking: false, unpairing: false })).toBeNull();
   });
 });

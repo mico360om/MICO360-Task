@@ -369,15 +369,51 @@ describe('the door', () => {
     const { r, tablet } = await paired({ doorIdentify: 'ANYONE' });
     await rooms.book(sara, { roomId: r.id, startAt: at('05:20'), endAt: at('06:00'), title: 'Next' });
     const s = await door.status(tablet);
-    expect(s.bookNow).toEqual([15, 30, 60]);
-    const done = await door.act(tablet, { action: 'BOOK_NOW', minutes: 60 });
-    expect(done.message).toBe('Booked until 9:20 AM.');
+    // QA 1.28 #6: only lengths that fit before the next booking (never one silently cut short).
+    expect(s.bookNow).toEqual([15]);
+    expect(s.bookNowUntil).toBeNull();
+    await expect(door.act(tablet, { action: 'BOOK_NOW', minutes: 60 })).rejects.toThrow('can’t be booked for that long');
+    const done = await door.act(tablet, { action: 'BOOK_NOW', minutes: 15 });
+    expect(done.message).toBe('Booked until 9:15 AM.');
     expect(await prisma.roomBooking.findFirst({ where: { roomId: r.id, atDoor: true } })).toMatchObject({ organizerId: admin.id, title: 'Booked at the door' });
     const ap = await room({ needsApproval: true, doorBookNow: true, doorIdentify: 'ANYONE' }, 'Boardroom');
     const { code } = await door.createTablet(admin, { roomId: ap.id, name: 'Board door' });
     const s2 = await door.status((await door.pair(code)).tablet);
     expect(s2.door.bookNow).toBe(false);
     expect(s2.bookNow).toEqual([]);
+  });
+
+  it('QA 1.28 #6: less than 15 minutes free → “Book until <time>” with the real end; under the shortest booking → nothing', async () => {
+    const { r, tablet } = await paired({ doorIdentify: 'ANYONE' });
+    await rooms.book(sara, { roomId: r.id, startAt: at('05:07'), endAt: at('06:00'), title: 'Next' });
+    const s = await door.status(tablet);
+    expect(s.bookNow).toEqual([]);
+    expect(s.bookNowUntil).toBe(at('05:07').toISOString());
+    await expect(door.act(tablet, { action: 'BOOK_NOW', minutes: 15 })).rejects.toThrow('can’t be booked for that long');
+    expect((await door.act(tablet, { action: 'BOOK_NOW', minutes: null })).message).toBe('Booked until 9:07 AM.');
+    // A room whose shortest booking is 10 minutes offers nothing in a 7-minute gap.
+    const short = await room({ doorBookNow: true, doorIdentify: 'ANYONE', minLength: 10 }, 'Huddle');
+    await rooms.book(sara, { roomId: short.id, startAt: at('05:07'), endAt: at('06:00'), title: 'Next' });
+    const { code } = await door.createTablet(admin, { roomId: short.id, name: 'Huddle door' });
+    const s2 = await door.status((await door.pair(code)).tablet);
+    expect(s2.bookNow).toEqual([]);
+    expect(s2.bookNowUntil).toBeNull();
+  });
+
+  it('QA 1.28 #6: Book now stops at the room’s closing time, its longest booking and the gap before the next booking', async () => {
+    // Open until 9:40 AM Muscat (05:40 UTC); the clock is 9:00 AM.
+    const { tablet } = await paired({ doorIdentify: 'ANYONE', openUntil: 9 * 60 + 40 });
+    expect((await door.status(tablet)).bookNow).toEqual([15, 30]);
+    const r2 = await room({ doorBookNow: true, doorIdentify: 'ANYONE', maxLength: 20 }, 'Pod');
+    const { code } = await door.createTablet(admin, { roomId: r2.id, name: 'Pod door' });
+    const pod = (await door.pair(code)).tablet;
+    expect((await door.status(pod)).bookNow).toEqual([15]);
+    const r3 = await room({ doorBookNow: true, doorIdentify: 'ANYONE', bufferMinutes: 10 }, 'Lab');
+    await rooms.book(sara, { roomId: r3.id, startAt: at('05:20'), endAt: at('06:00'), title: 'Next' });
+    const c3 = await door.createTablet(admin, { roomId: r3.id, name: 'Lab door' });
+    const s3 = await door.status((await door.pair(c3.code)).tablet);
+    expect(s3.bookNow).toEqual([]);
+    expect(s3.bookNowUntil).toBe(at('05:10').toISOString());
   });
 
   it('check in (10 minutes before until the grace time), marks the meeting In progress; end early frees the room; extend moves both ends', async () => {

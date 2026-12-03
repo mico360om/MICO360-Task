@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { unpairWithCode } from '../lib/admin-code';
 import { codeReady, type DoorPersonPin } from '../lib/door-api';
-import { type DoorButton, asksForPin, doorButtons, doorView, pinReady } from '../lib/door-view';
+import { type DoorButton, asksForPin, backPress, doorButtons, doorView, pinReady } from '../lib/door-view';
 import type { DoorPerson, DoorStatus } from '../lib/door-types';
 import { isNight } from '../lib/night';
 import { qrPath } from '../lib/qr';
@@ -139,6 +139,19 @@ function Door({ status, offset, online, banner, api, onStatus, reload, onUnpair 
       clearInterval(t);
     };
   }, [qr, api, reload]);
+
+  // QA 1.28 #5: Android's back button closes the open dialog (and does nothing else while one is open).
+  const isAsking = !!asking;
+  useEffect(() => {
+    if (!isAsking && !unpairing) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      const what = backPress({ asking: isAsking, unpairing });
+      if (what === 'CLOSE_ASK') close();
+      else if (what === 'CLOSE_UNPAIR') setUnpairing(false);
+      return what !== null;
+    });
+    return () => sub.remove();
+  }, [isAsking, unpairing]);
 
   const v = doorView(status, now);
   const buttons = doorButtons(status, { online, busy });

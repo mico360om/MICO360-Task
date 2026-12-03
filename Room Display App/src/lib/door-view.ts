@@ -71,9 +71,21 @@ export function doorButtons(status: DoorStatus, state: { online: boolean; busy: 
   const nowPeople = status.current?.people ?? [];
   const list: Omit<DoorButton, 'enabled' | 'key'>[] = [
     ...status.bookNow.map((m) => ({ action: 'BOOK_NOW' as const, minutes: m, label: `Book ${m} min`, people: [] })),
+    // QA 1.28 #6: less than the shortest length free — the real end, never a length silently cut short.
+    ...(status.bookNowUntil ? [{ action: 'BOOK_NOW' as const, minutes: null, label: `Book until ${clock(status.bookNowUntil, status.room.timeZone)}`, people: [] }] : []),
     ...(status.checkInId ? [{ action: 'CHECK_IN' as const, minutes: null, label: 'Check in', people: checkInPeople }] : []),
     ...status.extend.map((m) => ({ action: 'EXTEND' as const, minutes: m, label: `Extend +${m}`, people: nowPeople })),
     ...(status.current && status.door.endEarly ? [{ action: 'END_EARLY' as const, minutes: null, label: 'End now', people: nowPeople }] : []),
   ];
   return list.map((b) => ({ ...b, key: `${b.action}-${b.minutes ?? ''}`, enabled }));
+}
+
+/**
+ * QA 1.28 #5: the Android back button closes the open dialog (the "Who are you?" / PIN / QR one, else the unpair
+ * one) — null: nothing open, the system's own back behaviour.
+ */
+export function backPress(open: { asking: boolean; unpairing: boolean }): 'CLOSE_ASK' | 'CLOSE_UNPAIR' | null {
+  if (open.asking) return 'CLOSE_ASK';
+  if (open.unpairing) return 'CLOSE_UNPAIR';
+  return null;
 }

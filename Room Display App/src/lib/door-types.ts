@@ -44,8 +44,10 @@ export interface DoorStatus {
   next: DoorBooking | null;
   /** The rest of today, the current booking first. */
   today: DoorBooking[];
-  /** Book now: the lengths (minutes) that fit before the next booking. */
+  /** Book now: the lengths (minutes) that fit whole (before the next booking, the closing time, the longest booking). */
   bookNow: number[];
+  /** QA 1.28 #6: no length fits but the room is free a while — "Book until <time>" (sent with no minutes). Older servers leave it out. */
+  bookNowUntil?: string | null;
   checkInId: string | null;
   /** Extend: the minutes the current booking can be made longer by. */
   extend: number[];

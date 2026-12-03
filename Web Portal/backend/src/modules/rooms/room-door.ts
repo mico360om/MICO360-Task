@@ -57,8 +57,16 @@ export interface DoorStatus {
   next: DoorBooking | null;
   /** The rest of today (in the building's time), the current booking first. */
   today: DoorBooking[];
-  /** Book now: the lengths (minutes) that fit before the next booking (each may be cut short by it). */
+  /**
+   * Book now: the lengths (minutes) that fit whole before the next booking, the room's closing time and its longest
+   * booking (QA 1.28 #6: never one cut short).
+   */
   bookNow: number[];
+  /**
+   * Book now when no length fits but the room is free for at least its shortest booking (5 minutes or the room's
+   * minimum): "Book until <time>" — this end (ISO); sent as Book now with no minutes. null: not offered.
+   */
+  bookNowUntil: string | null;
   /** The booking that can be checked in to now, if any. */
   checkInId: string | null;
   /** Extend: the minutes the current booking can be made longer by. */
@@ -104,6 +112,25 @@ export const OFFLINE_AFTER_MS = 10 * 60_000;
 /** A screen heard from within this time shows as Online. */
 export const ONLINE_WITHIN_MS = 3 * 60_000;
 const BOOK_NOW_MINUTES = [15, 30, 60];
+/** A door booking is at least this long (or the room's own shortest booking, when longer). */
+const BOOK_NOW_MIN = 5;
+
+/**
+ * QA 1.28 #6: what Book now offers from `start` (a whole minute): the lengths whose whole slot fits, and — when none
+ * does — "until" the last minute the room is free, if that is at least `minMinutes`. `fits(end)` says whether
+ * start → end can be booked (no booking in the way with the room's buffer, within its hours and longest booking).
+ */
+export function bookNowChoices(start: Date, fits: (end: Date) => boolean, minMinutes = BOOK_NOW_MIN): { lengths: number[]; until: Date | null } {
+  const longest = Math.max(...BOOK_NOW_MINUTES);
+  let free = 0;
+  for (let m = 1; m <= longest; m++) {
+    if (!fits(new Date(start.getTime() + m * 60_000))) break;
+    free = m;
+  }
+  const lengths = BOOK_NOW_MINUTES.filter((m) => m <= free && m >= minMinutes);
+  const until = !lengths.length && free >= minMinutes ? new Date(start.getTime() + free * 60_000) : null;
+  return { lengths, until };
+}
 const EXTEND_MINUTES = [15, 30];
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -353,13 +380,14 @@ export function createDoor(deps: DoorDeps) {
     const rules = rooms.rulesOf(room);
     const fitsHours = (startAt: Date, endAt: Date) => !ruleProblem(rules, { startAt, endAt }, { now: t, timeZone: tz, ignoreMin: true, ignoreAhead: true, ignoreMax: true });
     const start = new Date(Math.floor(t.getTime() / 60_000) * 60_000);
-    const bookNow =
+    const holding = rows.filter((b) => HOLDING.has(b.status));
+    const bookable = (end: Date) =>
+      !holding.some((b) => overlaps(b, { startAt: start, endAt: end }, room.bufferMinutes)) &&
+      !ruleProblem(rules, { startAt: start, endAt: end }, { now: t, timeZone: tz, ignoreMin: true, ignoreAhead: true });
+    const choices =
       room.doorBookNow && !room.needsApproval && room.bookable && !room.archivedAt && !current
-        ? BOOK_NOW_MINUTES.filter((m) => {
-            const end = Math.min(start.getTime() + m * 60_000, next ? next.startAt.getTime() : Infinity);
-            return end - start.getTime() >= 5 * 60_000 && fitsHours(start, new Date(end));
-          })
-        : [];
+        ? bookNowChoices(start, bookable, Math.max(BOOK_NOW_MIN, rules.minLength ?? 0))
+        : { lengths: [], until: null };
     const others = rows.filter((b) => b.id !== current?.id);
     const extend =
       room.doorExtend && current
@@ -377,7 +405,8 @@ export function createDoor(deps: DoorDeps) {
       current: current ? await withPeople(current, room.privateAllowed) : null,
       next: next ? await withPeople(next, room.privateAllowed) : null,
       today: rest.map((b) => shown(b, room.privateAllowed)),
-      bookNow,
+      bookNow: choices.lengths,
+      bookNowUntil: choices.until ? choices.until.toISOString() : null,
       checkInId: checkIn?.id ?? null,
       extend,
       hours: openHoursOf(rules),
@@ -431,12 +460,14 @@ export function createDoor(deps: DoorDeps) {
 
     if (input.action === 'BOOK_NOW') {
       if (!s.door.bookNow) throw new ForbiddenError('Book now isn’t turned on for this room.');
-      const minutes = input.minutes ?? 0;
-      if (!s.bookNow.includes(minutes)) throw new ConflictError(s.current ? 'The room is in use.' : 'The room can’t be booked for that long now.', 'ROOM_TAKEN');
-      const who = await identify(async (userId) => rooms.mayBook({ id: userId, roles: await rooms.rolesOf(userId) }, room));
+      // A length the door offers, or no minutes for "Book until <time>" (QA 1.28 #6: never silently cut short).
+      const minutes = input.minutes ?? null;
       const start = new Date(Math.floor(t.getTime() / 60_000) * 60_000);
-      const nextStart = rows.find((b) => b.startAt.getTime() > t.getTime())?.startAt.getTime() ?? Infinity;
-      const end = new Date(Math.min(start.getTime() + minutes * 60_000, nextStart));
+      let end: Date;
+      if (minutes != null && s.bookNow.includes(minutes)) end = new Date(start.getTime() + minutes * 60_000);
+      else if (minutes == null && s.bookNowUntil) end = new Date(s.bookNowUntil);
+      else throw new ConflictError(s.current ? 'The room is in use.' : 'The room can’t be booked for that long now.', 'ROOM_TAKEN');
+      const who = await identify(async (userId) => rooms.mayBook({ id: userId, roles: await rooms.rolesOf(userId) }, room));
       const organizerId = who ?? tablet.createdById;
       await prisma.$transaction(async (tx) => {
         await rooms.holdSlot(tx, room.id, { startAt: start, endAt: end });
