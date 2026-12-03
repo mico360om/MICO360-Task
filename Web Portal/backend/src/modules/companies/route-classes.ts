@@ -764,4 +764,8 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'POST /users/me/calendar-feed': 'own',
   'DELETE /users/me/calendar-feed': 'own',
   'GET /calendar-feed/:file': 'public',
+  // 1.28 Notices on the installed website: the server's public key and this browser's subscription.
+  'GET /web-push/key': 'own',
+  'POST /web-push/subscriptions': 'own',
+  'POST /web-push/subscriptions/remove': 'own',
 };

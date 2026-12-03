@@ -173,6 +173,11 @@ import { createSessionRevoker } from './modules/auth/session-revoker';
 import { createDeviceService } from './modules/devices/device-service';
 import { createPrismaDeviceStore } from './modules/devices/prisma-device-store';
 import { createCalendarFeedService } from './modules/calendar-feed/calendar-feed-service';
+import { createWebPushService } from './modules/web-push/web-push-service';
+import { createPrismaWebPushRepository } from './modules/web-push/prisma-web-push-repository';
+import { createVapidKeyStore } from './modules/web-push/vapid-key-store';
+import { createWebPushTransport } from './lib/web-push';
+import { createPushFanOut } from './modules/device-tokens/push-fan-out';
 import { createPrismaCalendarFeedStore } from './modules/calendar-feed/prisma-calendar-feed-store';
 import { createClientAccessService } from './modules/client-view/client-access-service';
 import { createPrismaClientShareStore } from './modules/client-view/prisma-client-share-store';
@@ -779,7 +784,7 @@ async function main(): Promise<void> {
     onAccountChanged: (userId) => forgetAccountState(userId),
     issueSession: (u) => issueSession(u),
     // The device-token repository is created below; this runs only when access is revoked.
-    forgetDevices: (userId) => deviceTokenRepository.deleteForUser(userId).then(() => undefined),
+    forgetDevices: (userId) => forgetPushDevices(userId),
     onDeleted: (userId) => micoAiRepository.deleteAllForUser(userId).then(() => undefined),
     // 1.23: a stopped or deleted account's Microsoft Teams connection is deleted (even with the feature off).
     onDeactivated: async (userId) => {
@@ -834,10 +839,29 @@ async function main(): Promise<void> {
   // notifications stay in-app (and in the app's own polling) exactly as before.
   const deviceTokenRepository = createPrismaDeviceTokenRepository(prisma);
   const fcmAccount = loadFcmServiceAccount({ json: env.FCM_SERVICE_ACCOUNT_JSON, file: env.FCM_SERVICE_ACCOUNT_FILE }, (msg) => logger.warn(msg));
-  const pushSender: PushSender | undefined = fcmAccount
+  const fcmSender: PushSender | undefined = fcmAccount
     ? createPushSender({ deviceTokens: deviceTokenRepository, transport: createFcmTransport({ serviceAccount: fcmAccount }) })
     : undefined;
-  if (!pushSender) logger.info('push notifications disabled (no FCM service account configured)');
+  if (!fcmSender) logger.info('phone push disabled (no FCM service account configured)');
+  // 1.28 Notices on the installed website (Web Push, VAPID): always on — the server makes its own key pair
+  // once (system settings, the private key sealed). Pushes go to the phone and the website alike, so the
+  // Phone column, quiet hours and Pause apply to both.
+  const webPushRepository = createPrismaWebPushRepository(prisma);
+  const vapidKeys = createVapidKeyStore(prisma, secretBoxFromEnv(env));
+  const vapidSubject = env.SUPPORT_EMAIL.includes('@') ? `mailto:${env.SUPPORT_EMAIL}` : env.APP_URL;
+  const webPushService = createWebPushService({
+    repository: webPushRepository,
+    keys: () => vapidKeys.keys(),
+    transport: async (keys) => createWebPushTransport({ keys, subject: vapidSubject }),
+    // Tests only: a local stand-in push service (never honoured in production).
+    extraHosts: env.NODE_ENV === 'production' ? [] : env.WEB_PUSH_TEST_HOSTS.split(',').map((h) => h.trim()).filter(Boolean),
+    logger,
+  });
+  const pushSender: PushSender = createPushFanOut([fcmSender, webPushService.sender]);
+  const forgetPushDevices = async (userId: string) => {
+    await deviceTokenRepository.deleteForUser(userId);
+    await webPushService.forgetUser(userId);
+  };
 
   // Each stored notification also reaches the person's open pages at once (the website's live
   // pop-up for meeting reminders); late-bound to the realtime server, created further down.
@@ -2349,7 +2373,7 @@ async function main(): Promise<void> {
     hashPassword,
     revokeSessions: revokeAllSessions,
     onSessionsRevoked: (userId) => onSessionsRevoked(userId),
-    forgetDevices: (userId) => deviceTokenRepository.deleteForUser(userId).then(() => undefined),
+    forgetDevices: (userId) => forgetPushDevices(userId),
     logger,
     emailOptions: documentBrands.email.person, // companies: the person's primary company
     // Onboarding: a used link confirms the address (an invitation makes the account theirs); the link
@@ -2855,6 +2879,7 @@ async function main(): Promise<void> {
     dailyEmails: { service: dailyEmailService, log: dailyEmailRepository, isConfigured: () => emailService.isConfigured() },
     deviceTokenService,
     devices: deviceService,
+    webPush: webPushService,
     // 1.28 Calendar feed: each person's private iCal link (its secret hashed for lookup, sealed for Settings).
     calendarFeed: { service: createCalendarFeedService({ store: createPrismaCalendarFeedStore(prisma), box: secretBoxFromEnv(env), appUrl: env.APP_URL }) },
     reportService,

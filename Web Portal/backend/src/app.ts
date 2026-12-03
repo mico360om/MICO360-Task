@@ -78,6 +78,8 @@ import type { NotificationService } from './modules/notifications/notification-s
 import { registerDeviceTokenRoutes } from './modules/device-tokens/device-token-routes';
 import { registerDeviceRoutes } from './modules/devices/device-routes';
 import { loggedUrl } from './lib/logged-url';
+import { registerWebPushRoutes } from './modules/web-push/web-push-routes';
+import type { WebPushService } from './modules/web-push/web-push-service';
 import { registerCalendarFeedRoutes, type CalendarFeedRouteDeps } from './modules/calendar-feed/calendar-feed-routes';
 import type { DeviceService } from './modules/devices/device-service';
 import type { DeviceTokenService } from './modules/device-tokens/device-token-service';
@@ -356,6 +358,8 @@ export interface AppDeps extends AuthRouteDeps {
   devices?: DeviceService;
   /** 1.28 Calendar feed: each person's private iCal link (Settings) and the link itself (no sign-in). */
   calendarFeed?: Omit<CalendarFeedRouteDeps, 'guard' | 'audit'>;
+  /** 1.28 Notices on the installed website (Web Push): the public key and each browser's subscription. */
+  webPush?: WebPushService;
   reportService?: ReportService;
   /** Reads a task with everything its Excel / PDF export shows. */
   taskExportSource?: TaskExportSource;
@@ -1207,6 +1211,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       }
       if (deps.devices) {
         await registerDeviceRoutes(api, { devices: deps.devices, guard });
+      }
+      if (deps.webPush) {
+        await registerWebPushRoutes(api, { webPush: deps.webPush, guard });
       }
       if (deps.calendarFeed) {
         await registerCalendarFeedRoutes(api, { ...deps.calendarFeed, guard, audit: deps.auditService });
