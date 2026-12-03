@@ -35,10 +35,12 @@ export function RoomPicker({
 }) {
   const id = useId();
   const end = endAt ?? (startAt ? new Date(Date.parse(startAt) + 3600_000).toISOString() : null);
+  // 1.28 stage 1b: a room is booked for up to 24 hours — a longer meeting says so instead of the list vanishing.
+  const tooLong = !!startAt && !!end && Date.parse(end) - Date.parse(startAt) > 24 * 3600_000;
   const rooms = useQuery({
     queryKey: [...ROOMS_KEY, 'availability', startAt, end, meetingId, bookingId],
     queryFn: () => roomsApi(apiClient).availability({ startAt: startAt!, endAt: end!, meetingId, bookingId }),
-    enabled: !disabled && !!startAt && !!end && Date.parse(end) > Date.parse(startAt),
+    enabled: !disabled && !tooLong && !!startAt && !!end && Date.parse(end) > Date.parse(startAt),
     placeholderData: keepPreviousData,
     staleTime: 30_000,
   });
@@ -53,8 +55,18 @@ export function RoomPicker({
       </div>
     );
   }
+  if (tooLong) {
+    return (
+      <div className="flex flex-col gap-1.5">
+        <span className="text-sm font-medium text-ink">Room</span>
+        <p className="text-xs text-ink-2">A room can be booked for up to 24 hours — shorten the meeting to pick a room.</p>
+      </div>
+    );
+  }
   const list = rooms.data ?? [];
-  if (!list.length) return null;
+  // 1.28 stage 1b: the meeting's own room stays a choice even when this person couldn't book it themselves.
+  const keepCurrent = !!value && !list.some((r) => r.id === value) && !!currentLabel;
+  if (!list.length && !keepCurrent) return null;
   const chosen = list.find((r) => r.id === value) ?? null;
   const tooSmall = chosen?.capacity != null && attendeeCount > chosen.capacity;
   const hintId = `${id}-hint`;
@@ -66,12 +78,14 @@ export function RoomPicker({
         value={value ?? ''}
         aria-describedby={chosen && (tooSmall || !chosen.free) ? hintId : undefined}
         onChange={(e) => {
+          if (keepCurrent && e.target.value === value) return;
           const room = list.find((r) => r.id === e.target.value) ?? null;
           onChange(room?.id ?? null, room);
         }}
         className={fieldClass(!!chosen && !chosen.free, 'w-full')}
       >
         <option value="">No room</option>
+        {keepCurrent ? <option value={value!}>{currentLabel} — this meeting’s room</option> : null}
         {list.map((r) => (
           <option key={r.id} value={r.id} disabled={!r.free && r.id !== value}>
             {[r.label, r.capacity ? `${r.capacity} seats` : null, r.free ? 'Free' : r.busyWith].filter(Boolean).join(' — ')}

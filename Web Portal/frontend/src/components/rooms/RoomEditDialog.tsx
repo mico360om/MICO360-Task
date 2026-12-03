@@ -2,7 +2,8 @@ import { useId, useState, type KeyboardEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import type { ApiCompany } from '../../api/companies';
-import { roomsApi, type AdminRoom, type Building, type RoomInput, type SharedWith } from '../../api/rooms';
+import { roomsApi, type AdminRoomFull, type Building, type RoomInput, type RoomSettings, type SharedWith } from '../../api/rooms';
+import { DEFAULT_ROOM_SETTINGS, RoomSettingsFields, settingsProblem } from './RoomSettingsFields';
 import { problemText } from '../company/company-admin';
 import { FieldLabel, fieldClass } from '../ui/Field';
 import { Toggle } from '../ui/Toggle';
@@ -19,7 +20,7 @@ export function RoomEditDialog({
   onClose,
   onSaved,
 }: {
-  room: AdminRoom | null;
+  room: AdminRoomFull | null;
   buildings: Building[];
   companies: ApiCompany[];
   onClose: () => void;
@@ -37,6 +38,12 @@ export function RoomEditDialog({
   const [share, setShare] = useState<Share>(shareOf(room?.sharedWith ?? null));
   const [chosen, setChosen] = useState<string[]>(Array.isArray(room?.sharedWith) ? room!.sharedWith : []);
   const [problem, setProblem] = useState<string | null>(null);
+  // 1.28 stage 1b: the booking rules and door settings.
+  const [settings, setSettings] = useState<RoomSettings>(() => {
+    const out = { ...DEFAULT_ROOM_SETTINGS };
+    for (const k of Object.keys(out) as Array<keyof RoomSettings>) if (room && room[k] !== undefined) (out as Record<string, unknown>)[k] = room[k];
+    return out;
+  });
 
   const building = buildings.find((b) => b.id === buildingId) ?? null;
   const save = useMutation({
@@ -69,7 +76,7 @@ export function RoomEditDialog({
             ? 'The default length must be between 5 and 1440 minutes.'
             : share === 'chosen' && chosen.length === 0
               ? 'Pick the companies the room is shared with.'
-              : null;
+              : settingsProblem(settings);
     setProblem(why);
     if (why || !building) return;
     const extra = thing.trim() && !equipment.includes(thing.trim()) ? [...equipment, thing.trim()] : equipment;
@@ -85,6 +92,7 @@ export function RoomEditDialog({
       defaultLength: minutes,
       bufferMinutes: room?.bufferMinutes ?? 0,
       sharedWith: share === 'all' ? 'all' : share === 'chosen' ? chosen : null,
+      ...settings,
     });
   }
 
@@ -175,6 +183,7 @@ export function RoomEditDialog({
           </div>
         ) : null}
       </fieldset>
+      <RoomSettingsFields value={settings} onChange={setSettings} />
     </RoomFormDialog>
   );
 }

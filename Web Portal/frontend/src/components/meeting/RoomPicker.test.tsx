@@ -95,4 +95,19 @@ describe('the Room picker', () => {
     expect(screen.getByText('Only the meeting’s organizers can change the room.')).toBeInTheDocument();
     expect(screen.queryByRole('combobox')).toBeNull();
   });
+
+  it('stage 1b: the meeting’s own room stays a choice when this person can’t book it', async () => {
+    renderPicker({ value: 'r9', meetingId: 'm1', currentLabel: 'Boardroom · HQ' });
+    const select = (await screen.findByLabelText('Room')) as HTMLSelectElement;
+    await waitFor(() => expect(within(select).getAllByRole('option')).toHaveLength(4));
+    expect(select.value).toBe('r9');
+    expect(within(select).getByRole('option', { name: 'Boardroom · HQ — this meeting’s room' })).toBeTruthy();
+  });
+
+  it('stage 1b: a meeting longer than 24 hours says why there is no room list', async () => {
+    renderPicker({ startAt: '2027-01-12T06:00:00.000Z', endAt: '2027-01-13T07:00:00.000Z' });
+    expect(await screen.findByText('A room can be booked for up to 24 hours — shorten the meeting to pick a room.')).toBeTruthy();
+    expect(asked.some((u) => u.includes('/rooms/availability'))).toBe(false);
+  });
 });
+

@@ -38,4 +38,16 @@ describe('the “no room” notice on a meeting page', () => {
     rerender(<RoomClashNotice meeting={meeting({ status: 'CANCELLED' })} onPick={() => {}} />);
     expect(container).toBeEmptyDOMElement();
   });
+
+  it('stage 1b: a booking waiting for an administrator says Pending approval', () => {
+    render(<RoomClashNotice meeting={meeting({ roomBooking: { status: 'PENDING', clashNote: null } })} onPick={() => {}} />);
+    expect(screen.getByRole('status')).toHaveTextContent('Pending approval: Room 1 · HQ is held for this meeting until an administrator approves it.');
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('stage 1b: a declined booking says so, with the reason', () => {
+    render(<RoomClashNotice meeting={meeting({ roomId: null, room: null, roomBooking: { status: 'DECLINED', clashNote: null, declineReason: 'The board meets then.' } })} onPick={() => {}} />);
+    expect(screen.getByRole('status')).toHaveTextContent('No room: the room booking was declined — The board meets then.');
+  });
 });
+

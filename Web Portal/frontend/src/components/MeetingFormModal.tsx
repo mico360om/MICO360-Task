@@ -113,6 +113,9 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
   const [location, setLocation] = useState(meeting?.location ?? fill?.location ?? '');
   // 1.28 Meeting rooms: the room (organizers pick it; picking fills the place and an end time).
   const [roomId, setRoomId] = useState<string | null>(meeting?.roomId ?? fromBooking?.roomId ?? null);
+  // 1.28 stage 1b: "Private" (offered when the room allows it).
+  const [roomPrivate, setRoomPrivate] = useState<boolean>(meeting?.roomPrivate ?? false);
+  const [privateAllowed, setPrivateAllowed] = useState<boolean>(meeting?.room?.privateAllowed ?? true);
   // Saved, but some dates' room was taken: those dates take the form's place (each opens to pick another room).
   const [roomClashes, setRoomClashes] = useState<{ id: string; list: RoomClashInfo[]; notice?: TeamsNotice } | null>(null);
   const [onlineLink, setOnlineLink] = useState(meeting?.onlineLink ?? fill?.onlineLink ?? '');
@@ -278,6 +281,7 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
       const payload: NewMeetingInput = {
         title: title.trim(),
         ...(roomId || meeting?.roomId ? { roomId } : {}),
+        ...(!limited && roomId && (roomPrivate || meeting?.roomPrivate) ? { roomPrivate: roomPrivate && privateAllowed } : {}),
         ...(!editing && fromBooking && roomId === fromBooking.roomId ? { fromBookingId: fromBooking.id } : {}),
         startAt,
         endAt: fromLocalInputValue(end, timeZone),
@@ -304,6 +308,7 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
         }
         if (!same(payload.location, was.location)) changes.location = payload.location;
         if ((roomId ?? null) !== (was.roomId ?? null)) changes.roomId = roomId;
+        if (payload.roomPrivate !== undefined && payload.roomPrivate !== !!was.roomPrivate) changes.roomPrivate = payload.roomPrivate;
         if (!same(payload.onlineLink, was.onlineLink)) changes.onlineLink = payload.onlineLink;
         if ((payload.projectId ?? null) !== (was.projectId ?? null)) changes.projectId = payload.projectId;
         if (payload.companyId && payload.companyId !== (was.companyId ?? null)) changes.companyId = payload.companyId;
@@ -557,11 +562,18 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
                     onChange={(id, room) => {
                       setRoomId(id);
                       if (!room) return;
+                      setPrivateAllowed(room.privateAllowed !== false);
                       setLocation(room.label);
                       // A booking has an end: the room's usual length when none is set yet.
                       if (!end && startIso) setEnd(endAfter(toLocalInputValue(startIso, timeZone), room.defaultLength, timeZone));
                     }}
                   />
+                  {roomId && privateAllowed && !limited ? (
+                    <label className="mt-2 flex min-h-10 items-center gap-2 text-sm text-ink [@media(pointer:coarse)]:min-h-11">
+                      <input type="checkbox" checked={roomPrivate} onChange={(e) => setRoomPrivate(e.target.checked)} className="h-4 w-4 accent-brand" />
+                      Private — the room’s door screen shows only “Booked”
+                    </label>
+                  ) : null}
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <FieldLabel htmlFor="mf-loc">Location</FieldLabel>

@@ -17,6 +17,7 @@ import { downloadBlob } from '../lib/download';
 import { todayKey } from '../lib/due-date';
 import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { photoUploadProblem } from '../lib/photo-upload';
+import { RoomPinCard } from '../components/rooms/RoomPinCard';
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
@@ -215,6 +216,9 @@ export function ProfilePage() {
           </section>
 
           <ChangePasswordCard />
+
+          {/* 1.28: the PIN for meeting room door screens. */}
+          <RoomPinCard />
 
           <MyDataCard />
 

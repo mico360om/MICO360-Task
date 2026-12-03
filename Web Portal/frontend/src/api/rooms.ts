@@ -18,6 +18,9 @@ export interface RoomOption {
   /** Minutes a booking lasts when no end is given. */
   defaultLength: number;
   timeZone: string;
+  /** 1.28 stage 1b: bookings wait for an administrator; the "Private" tick is offered. */
+  needsApproval?: boolean;
+  privateAllowed?: boolean;
 }
 
 export interface RoomAvailability extends RoomOption {
@@ -39,6 +42,7 @@ export interface DayBooking {
   endAt: string;
   status: RoomBookingStatus;
   mine: boolean;
+  private?: boolean;
 }
 
 export interface Building {
@@ -67,13 +71,100 @@ export interface AdminRoom {
   archived: boolean;
 }
 
-export type RoomInput = Omit<AdminRoom, 'id' | 'archived'>;
+/** 1.28 stage 1b: a room's booking rules and door settings. */
+export interface RoomSettings {
+  /** Minutes after midnight (building time); null: any time. */
+  openFrom: number | null;
+  openUntil: number | null;
+  /** 0 = Sunday; null: every day. */
+  openDays: number[] | null;
+  minLength: number | null;
+  maxLength: number | null;
+  bookAheadDays: number | null;
+  whoMayBook: 'everyone' | 'people' | 'roles';
+  bookerIds: string[];
+  bookerRoles: string[];
+  needsApproval: boolean;
+  doorBookNow: boolean;
+  doorCheckIn: boolean;
+  doorEndEarly: boolean;
+  doorExtend: boolean;
+  doorIdentify: 'PIN' | 'ANYONE' | 'QR';
+  checkInGrace: number;
+  privateAllowed: boolean;
+}
+export type AdminRoomFull = AdminRoom & Partial<RoomSettings>;
+
+export type RoomInput = Omit<AdminRoom, 'id' | 'archived'> & Partial<RoomSettings>;
 export type BuildingInput = { companyId: string; name: string; timeZone?: string | null };
 
 /** A meeting's room and its booking, as the meeting pages read them. */
 export interface MeetingRoomInfo {
-  room: { id: string; label: string } | null;
-  roomBooking: { status: RoomBookingStatus; clashNote: string | null } | null;
+  room: { id: string; label: string; privateAllowed?: boolean } | null;
+  roomBooking: { status: RoomBookingStatus; clashNote: string | null; declineReason?: string | null; private?: boolean } | null;
+}
+
+/** 1.28 stage 1b: a booking waiting for an administrator. */
+export interface PendingBooking {
+  id: string;
+  roomId: string;
+  roomLabel: string;
+  meetingId: string | null;
+  title: string;
+  organizerName: string;
+  startAt: string;
+  endAt: string;
+  timeZone: string;
+  repeating: boolean;
+}
+
+export type DoorAction = 'BOOK_NOW' | 'CHECK_IN' | 'END_EARLY' | 'EXTEND';
+
+export interface DoorBooking {
+  id: string;
+  title: string;
+  organizerName: string | null;
+  startAt: string;
+  endAt: string;
+  status: RoomBookingStatus;
+  private: boolean;
+}
+
+/** What a door screen shows (the tablet, /door, and the preview in Manage rooms). */
+export interface DoorStatus {
+  room: { id: string; name: string; label: string; colour: string | null; timeZone: string; capacity: number | null };
+  door: { bookNow: boolean; checkIn: boolean; endEarly: boolean; extend: boolean; identify: 'PIN' | 'ANYONE' | 'QR'; checkInGrace: number };
+  now: string;
+  state: 'FREE' | 'BUSY' | 'SOON';
+  current: DoorBooking | null;
+  next: DoorBooking | null;
+  today: DoorBooking[];
+  bookNow: number[];
+  checkInId: string | null;
+  extend: number[];
+}
+
+export interface TabletRow {
+  id: string;
+  roomId: string;
+  roomLabel: string;
+  name: string;
+  state: 'WAITING' | 'ONLINE' | 'OFFLINE' | 'REVOKED';
+  pairedAt: string | null;
+  lastSeenAt: string | null;
+  battery: number | null;
+  appVersion: string | null;
+  codeExpiresAt: string | null;
+}
+
+export type RoomReportKind = 'usage' | 'no-shows' | 'bookings' | 'tablets';
+export interface RoomReport {
+  kind: RoomReportKind;
+  title: string;
+  from: string | null;
+  to: string | null;
+  columns: Array<{ key: string; header: string; kind?: 'text' | 'integer' | 'number' | 'percent' }>;
+  rows: Array<Record<string, string | number | null>>;
 }
 
 /** Dates whose room was taken, sent back with a save. */
@@ -97,17 +188,52 @@ export function roomsApi(client: ApiClient) {
     day: (date: string, buildingId?: string | null) =>
       client.get<{ data: { rooms: RoomOption[]; bookings: DayBooking[] } }>(`/rooms/day?date=${date}${buildingId ? `&buildingId=${encodeURIComponent(buildingId)}` : ''}`).then((r) => r.data),
     mine: () => client.get<{ data: DayBooking[] }>('/room-bookings/mine').then((r) => r.data),
-    book: (input: { roomId: string; startAt: string; endAt: string; title: string }) => client.post<{ data: DayBooking }>('/room-bookings', input).then((r) => r.data),
+    book: (input: { roomId: string; startAt: string; endAt: string; title: string; private?: boolean }) => client.post<{ data: DayBooking }>('/room-bookings', input).then((r) => r.data),
     cancel: (id: string) => client.del<void>(`/room-bookings/${id}`),
     admin: {
       buildings: () => client.get<{ data: Building[] }>('/admin/buildings').then((r) => r.data),
       saveBuilding: (input: BuildingInput, id?: string) =>
         (id ? client.patch<{ data: Building }>(`/admin/buildings/${id}`, input) : client.post<{ data: Building }>('/admin/buildings', input)).then((r) => r.data),
       deleteBuilding: (id: string) => client.del<void>(`/admin/buildings/${id}`),
-      rooms: (includeArchived = false) => client.get<{ data: AdminRoom[] }>(`/admin/rooms${includeArchived ? '?archived=1' : ''}`).then((r) => r.data),
+      rooms: (includeArchived = false) => client.get<{ data: AdminRoomFull[] }>(`/admin/rooms${includeArchived ? '?archived=1' : ''}`).then((r) => r.data),
       saveRoom: (input: RoomInput, id?: string) =>
         (id ? client.patch<{ data: AdminRoom }>(`/admin/rooms/${id}`, input) : client.post<{ data: AdminRoom }>('/admin/rooms', input)).then((r) => r.data),
       archiveRoom: (id: string, archived: boolean) => client.patch<{ data: AdminRoom }>(`/admin/rooms/${id}`, { archived }).then((r) => r.data),
+      // 1.28 stage 1b
+      approvals: () => client.get<{ data: PendingBooking[] }>('/admin/room-approvals').then((r) => r.data),
+      decide: (input: { ids: string[]; decision: 'approve' | 'decline'; reason?: string | null }) =>
+        client.post<{ data: { decided: number } }>('/admin/room-approvals/decide', input).then((r) => r.data),
+      tablets: (roomId?: string) => client.get<{ data: TabletRow[] }>(`/admin/room-tablets${roomId ? `?roomId=${encodeURIComponent(roomId)}` : ''}`).then((r) => r.data),
+      addTablet: (input: { roomId: string; name: string }) =>
+        client.post<{ data: { tablet: TabletRow; code: string; expiresAt: string } }>('/admin/room-tablets', input).then((r) => r.data),
+      newCode: (id: string) => client.post<{ data: { code: string; expiresAt: string } }>(`/admin/room-tablets/${id}/code`, {}).then((r) => r.data),
+      revokeTablet: (id: string) => client.del<void>(`/admin/room-tablets/${id}`),
+      doorPreview: (roomId: string) => client.get<{ data: DoorStatus }>(`/admin/rooms/${roomId}/door`).then((r) => r.data),
+      report: (kind: RoomReportKind, q: { from?: string; to?: string; buildingId?: string | null }) => {
+        const p = new URLSearchParams();
+        if (q.from) p.set('from', q.from);
+        if (q.to) p.set('to', q.to);
+        if (q.buildingId) p.set('buildingId', q.buildingId);
+        return client.get<{ data: RoomReport }>(`/reports/rooms/${kind}?${p}`).then((r) => r.data);
+      },
+      reportFile: (kind: RoomReportKind, format: 'pdf' | 'xlsx', q: { from?: string; to?: string; buildingId?: string | null }) => {
+        const p = new URLSearchParams();
+        if (q.from) p.set('from', q.from);
+        if (q.to) p.set('to', q.to);
+        if (q.buildingId) p.set('buildingId', q.buildingId);
+        return client.getBlob(`/reports/rooms/${kind}.${format}?${p}`);
+      },
+    },
+    // 1.28 stage 1b: the person's own room PIN, and confirming a door screen's QR code on the phone.
+    pin: {
+      status: () => client.get<{ data: { hasPin: boolean; updatedAt: string | null } }>('/users/me/room-pin').then((r) => r.data),
+      make: () => client.post<{ data: { pin: string } }>('/users/me/room-pin', {}).then((r) => r.data),
+      remove: () => client.del<void>('/users/me/room-pin'),
+    },
+    qr: {
+      describe: (token: string) =>
+        client.get<{ data: { roomLabel: string; action: DoorAction; actionWords: string; minutes: number | null; expired: boolean; done: boolean } }>(`/door-requests/${encodeURIComponent(token)}`).then((r) => r.data),
+      confirm: (token: string) => client.post<{ data: { message: string } }>(`/door-requests/${encodeURIComponent(token)}/confirm`, {}).then((r) => r.data),
     },
   };
 }

@@ -102,6 +102,12 @@ function renderPage() {
   );
 }
 
+const DEFAULTS_1B = {
+  openFrom: null, openUntil: null, openDays: null, minLength: null, maxLength: null, bookAheadDays: null,
+  whoMayBook: 'everyone', bookerIds: [], bookerRoles: [], needsApproval: false,
+  doorBookNow: false, doorCheckIn: false, doorEndEarly: false, doorExtend: false, doorIdentify: 'PIN', checkInGrace: 10, privateAllowed: true,
+};
+
 describe('Admin › Rooms (1.28)', () => {
   it('lists each building with its rooms: floor, seats, equipment, sharing and a not-bookable badge', async () => {
     renderPage();
@@ -147,8 +153,41 @@ describe('Admin › Rooms (1.28)', () => {
       defaultLength: 45,
       bufferMinutes: 0,
       sharedWith: 'all',
+      // 1.28 stage 1b: a new room's rules and door settings (no limits, Display only, PIN).
+      ...DEFAULTS_1B,
     });
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add room' })).toBeNull());
+  });
+
+  it('stage 1b: the room’s booking rules and door screen settings are sent', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('region', { name: 'HQ' });
+    await user.click(screen.getByRole('button', { name: 'Add room' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add room' });
+    await user.selectOptions(within(dialog).getByLabelText(/Building/), 'b1');
+    await user.type(within(dialog).getByLabelText(/Room name/), 'Boardroom');
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Only during set hours' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Friday' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Saturday' }));
+    await user.type(within(dialog).getByLabelText('Longest booking (minutes)'), '120');
+    await user.type(within(dialog).getByLabelText('Book up to (days ahead)'), '30');
+    await user.click(within(dialog).getByRole('switch', { name: 'Bookings need an administrator’s approval' }));
+    await user.click(within(dialog).getByRole('checkbox', { name: /^Check in/ }));
+    await user.click(within(dialog).getByRole('radio', { name: /QR code/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent.find((r) => r.method === 'POST' && r.path === '/admin/rooms')).toBeTruthy());
+    expect(sent.find((r) => r.method === 'POST' && r.path === '/admin/rooms')!.body).toMatchObject({
+      openFrom: 480,
+      openUntil: 1080,
+      openDays: [0, 1, 2, 3, 4],
+      maxLength: 120,
+      bookAheadDays: 30,
+      needsApproval: true,
+      doorCheckIn: true,
+      doorIdentify: 'QR',
+      checkInGrace: 10,
+    });
   });
 
   it('archives a room (it leaves the list)', async () => {

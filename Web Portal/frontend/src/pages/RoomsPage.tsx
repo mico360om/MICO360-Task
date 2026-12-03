@@ -180,6 +180,9 @@ export function RoomsPage() {
                   <p className="text-sm text-ink-2">
                     {labelOf(b.roomId)} · {dayLabel(b.startAt, tz)} · {timeRange(b.startAt, b.endAt, tz)}
                     {b.meetingId ? ' · Meeting' : ''}
+                    {b.status === 'PENDING' ? ' · Pending approval' : ''}
+                    {b.status === 'CHECKED_IN' ? ' · Checked in' : ''}
+                    {b.private ? ' · Private' : ''}
                   </p>
                 </div>
                 {b.meetingId ? (

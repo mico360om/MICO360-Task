@@ -225,6 +225,14 @@ const ROOMS_ADMIN_ICON = (
   </>
 );
 
+/** 1.28 stage 1b Room approvals: a door with a tick. */
+const ROOM_APPROVALS_ICON = (
+  <>
+    <path d="M4 21h9M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v8" />
+    <path d="M14 18.5l2 2 4-4.5" />
+  </>
+);
+
 /** 1.28 Meeting rooms: a door. */
 const ROOMS_ICON = (
   <>
@@ -306,6 +314,8 @@ const ADMIN: NavItem[] = [
   },
   // 1.28: the buildings and meeting rooms.
   { label: 'Manage rooms', to: '/admin/rooms', icon: ROOMS_ADMIN_ICON },
+  // 1.28 stage 1b: bookings of rooms that need an administrator's approval.
+  { label: 'Room approvals', to: '/admin/room-approvals', icon: ROOM_APPROVALS_ICON },
   { label: 'AI Management', to: '/admin/ai', icon: I.aiManagement },
   { label: 'System Settings', to: '/admin/settings', icon: I.sliders },
 ];

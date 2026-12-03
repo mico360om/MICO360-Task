@@ -1,0 +1,192 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { io } from 'socket.io-client';
+import { apiBaseUrl } from '../api/client';
+import type { DoorAction, DoorStatus } from '../api/rooms';
+import { SOCKET_URL } from '../lib/authedSocket';
+import { DoorScreen } from '../components/rooms/DoorScreen';
+
+/**
+ * 1.28 Meeting rooms stage 1b (owner: a web door screen until the tablet app is signed): /door on any tablet's
+ * browser. Paired once with the one-time code from Admin › Manage rooms → Door screens; it then keeps its own
+ * device token (this browser only — not anyone's sign-in) and shows the room full screen, live. A turned-off
+ * screen goes back to pairing.
+ */
+export const DOOR_TOKEN_KEY = 'mico360-door-token';
+const APP_VERSION = 'web';
+
+const readToken = () => {
+  try {
+    return localStorage.getItem(DOOR_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+};
+const writeToken = (t: string | null) => {
+  try {
+    if (t) localStorage.setItem(DOOR_TOKEN_KEY, t);
+    else localStorage.removeItem(DOOR_TOKEN_KEY);
+  } catch {
+    /* private window: paired for this visit only */
+  }
+};
+
+class DoorRequestError extends Error {
+  constructor(
+    message: string,
+    readonly code: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+async function doorFetch<T>(token: string | null, method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  const res = await fetch(`${apiBaseUrl}${path}`, {
+    method,
+    headers: { ...(token ? { 'X-Door-Token': token } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const json = (await res.json().catch(() => null)) as { data?: T; error?: { code?: string; message?: string } } | null;
+  if (!res.ok) throw new DoorRequestError(json?.error?.message ?? 'That didn’t work. Please try again.', json?.error?.code ?? 'ERROR', res.status);
+  return json!.data as T;
+}
+
+async function batteryLevel(): Promise<number | null> {
+  try {
+    const nav = navigator as Navigator & { getBattery?: () => Promise<{ level: number }> };
+    return nav.getBattery ? Math.round((await nav.getBattery()).level * 100) : null;
+  } catch {
+    return null;
+  }
+}
+
+function PairForm({ onPaired }: { onPaired: (token: string) => void }) {
+  const [code, setCode] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await doorFetch<{ token: string }>(null, 'POST', '/door/pair', { code, appVersion: APP_VERSION });
+      onPaired(r.token);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'That code didn’t work.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <main className="grid min-h-dvh place-items-center bg-ground p-4 text-ink">
+      <form onSubmit={submit} className="card w-full max-w-md space-y-4 p-6">
+        <h1 className="font-display text-2xl font-bold">Set up this door screen</h1>
+        <p className="text-sm text-ink-2">An administrator adds the screen in Admin › Manage rooms → Door screens and gives you a code. It lasts 15 minutes.</p>
+        <label className="flex flex-col gap-1.5 text-sm font-medium">
+          Pairing code
+          <input
+            value={code}
+            onChange={(e) => setCode(e.target.value.toUpperCase())}
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            placeholder="ABCD-1234"
+            className="min-h-12 rounded-lg border border-line bg-surface px-3 text-xl tracking-widest"
+          />
+        </label>
+        {error ? (
+          <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
+            {error}
+          </p>
+        ) : null}
+        <button type="submit" disabled={busy || code.replace(/[^A-Z0-9]/gi, '').length < 8} className="min-h-12 w-full rounded-xl bg-brand font-semibold text-white disabled:opacity-50">
+          {busy ? 'Pairing…' : 'Pair this screen'}
+        </button>
+      </form>
+    </main>
+  );
+}
+
+export function DoorPage() {
+  const [token, setToken] = useState<string | null>(readToken);
+  const [status, setStatus] = useState<DoorStatus | null>(null);
+  const [online, setOnline] = useState(true);
+  const [socketUp, setSocketUp] = useState(false);
+
+  const unpair = useCallback(() => {
+    writeToken(null);
+    setToken(null);
+    setStatus(null);
+  }, []);
+
+  const load = useCallback(async () => {
+    if (!token) return;
+    try {
+      setStatus(await doorFetch<DoorStatus>(token, 'GET', '/door/status'));
+      setOnline(true);
+    } catch (err) {
+      if (err instanceof DoorRequestError && err.code === 'DOOR_UNPAIRED') unpair();
+      else setOnline(false);
+    }
+  }, [token, unpair]);
+
+  // The room's day: now, every 30 seconds (Starting soon, Busy…), and whenever the server says it changed.
+  useEffect(() => {
+    if (!token) return;
+    void load();
+    const t = setInterval(() => void load(), 30_000);
+    const socket = io(SOCKET_URL, { auth: { doorToken: token }, transports: ['websocket', 'polling'] });
+    socket.on('connect', () => {
+      setSocketUp(true);
+      void load();
+    });
+    socket.on('disconnect', () => setSocketUp(false));
+    socket.on('door:changed', () => void load());
+    socket.on('door:unpaired', unpair);
+    // Every minute: still here (battery, version) — an administrator is told when a screen goes quiet.
+    const beat = async () => {
+      try {
+        await doorFetch(token, 'POST', '/door/heartbeat', { battery: await batteryLevel(), appVersion: APP_VERSION });
+      } catch (err) {
+        if (err instanceof DoorRequestError && err.code === 'DOOR_UNPAIRED') unpair();
+      }
+    };
+    void beat();
+    const h = setInterval(() => void beat(), 60_000);
+    return () => {
+      clearInterval(t);
+      clearInterval(h);
+      socket.close();
+    };
+  }, [token, load, unpair]);
+
+  if (!token) {
+    return (
+      <PairForm
+        onPaired={(t) => {
+          writeToken(t);
+          setToken(t);
+        }}
+      />
+    );
+  }
+  if (!status) {
+    return <main className="grid min-h-dvh place-items-center bg-ground text-ink-2">{online ? 'Loading the room…' : 'Reconnecting…'}</main>;
+  }
+  const live = online && socketUp && (typeof navigator === 'undefined' || navigator.onLine !== false);
+  return (
+    <main className="h-dvh w-full">
+      <DoorScreen
+        status={status}
+        online={live}
+        act={(action: DoorAction, minutes, pin) => doorFetch<{ message: string; status: DoorStatus }>(token, 'POST', '/door/actions', { action, minutes, pin }).then((r) => {
+          setStatus(r.status);
+          return r;
+        })}
+        qr={(action, minutes) => doorFetch(token, 'POST', '/door/qr', { action, minutes })}
+        qrState={(t) => doorFetch(token, 'GET', `/door/qr/${encodeURIComponent(t)}`)}
+        onDone={() => void load()}
+      />
+    </main>
+  );
+}

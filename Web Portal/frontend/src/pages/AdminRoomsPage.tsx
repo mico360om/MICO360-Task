@@ -6,6 +6,8 @@ import { roomsApi, ROOMS_KEY, type AdminRoom, type Building } from '../api/rooms
 import { COMPANIES_KEY, problemText } from '../components/company/company-admin';
 import { BuildingEditDialog } from '../components/rooms/BuildingEditDialog';
 import { RoomEditDialog } from '../components/rooms/RoomEditDialog';
+import { RoomTabletsDialog } from '../components/rooms/RoomTabletsDialog';
+import { DoorPreviewDialog } from '../components/rooms/DoorPreviewDialog';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
@@ -28,6 +30,8 @@ export function AdminRoomsPage() {
   const [showArchived, setShowArchived] = useState(false);
   const [editing, setEditing] = useState<{ kind: 'room'; room: AdminRoom | null } | { kind: 'building'; building: Building | null } | null>(null);
   const [deleting, setDeleting] = useState<Building | null>(null);
+  // 1.28 stage 1b: a room's door screens, and the door screen preview.
+  const [door, setDoor] = useState<{ kind: 'tablets' | 'preview'; room: AdminRoom } | null>(null);
 
   const companies = useQuery({ queryKey: COMPANIES_KEY, queryFn: () => companiesApi(apiClient).list() });
   const buildings = useQuery({ queryKey: [...ADMIN_KEY, 'buildings'], queryFn: () => api.admin.buildings() });
@@ -108,6 +112,7 @@ export function AdminRoomsPage() {
                             <span className="[overflow-wrap:anywhere]">{r.name}</span>
                             {!r.bookable ? <Badge tone="warning">Not bookable</Badge> : null}
                             {r.archived ? <Badge tone="neutral">Archived</Badge> : null}
+                            {r.needsApproval ? <Badge tone="neutral">Needs approval</Badge> : null}
                           </p>
                           <p className="text-sm text-ink-2">
                             {[
@@ -120,9 +125,15 @@ export function AdminRoomsPage() {
                               .join(' · ') || 'No details yet'}
                           </p>
                         </div>
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap gap-2">
                           <button type="button" className={ACTION} aria-label={`Edit ${r.name}`} onClick={() => setEditing({ kind: 'room', room: r })}>
                             Edit
+                          </button>
+                          <button type="button" className={ACTION} aria-label={`Door screens for ${r.name}`} onClick={() => setDoor({ kind: 'tablets', room: r })}>
+                            Door screens
+                          </button>
+                          <button type="button" className={ACTION} aria-label={`Door screen preview for ${r.name}`} onClick={() => setDoor({ kind: 'preview', room: r })}>
+                            Preview
                           </button>
                           <button type="button" className={ACTION} aria-label={`${r.archived ? 'Bring back' : 'Archive'} ${r.name}`} disabled={archive.isPending} onClick={() => archive.mutate(r)}>
                             {r.archived ? 'Bring back' : 'Archive'}
@@ -162,6 +173,8 @@ export function AdminRoomsPage() {
           }}
         />
       ) : null}
+      {door?.kind === 'tablets' ? <RoomTabletsDialog room={door.room} onClose={() => setDoor(null)} /> : null}
+      {door?.kind === 'preview' ? <DoorPreviewDialog room={door.room} onClose={() => setDoor(null)} /> : null}
       {deleting ? (
         <ConfirmDialog
           title={`Delete ${deleting.name}?`}

@@ -23,6 +23,9 @@ describe('notificationTarget', () => {
     expect(notificationTarget({ entityType: 'mico-ai-chat', entityId: 'c 1' })).toEqual({ kind: 'path', to: '/mico-ai?chat=c%201' });
     expect(notificationTarget({ entityType: 'mico-ai-chat', entityId: null })).toEqual({ kind: 'path', to: '/mico-ai' });
     expect(notificationTarget({ entityType: 'meeting', entityId: 'm1' })).toEqual({ kind: 'path', to: '/meetings/m1' });
+    expect(notificationTarget({ entityType: 'room-approvals', entityId: null })).toEqual({ kind: 'path', to: '/admin/room-approvals' });
+    expect(notificationTarget({ entityType: 'rooms', entityId: null })).toEqual({ kind: 'path', to: '/rooms' });
+    expect(notificationTarget({ entityType: 'room-tablets', entityId: null })).toEqual({ kind: 'path', to: '/admin/rooms' });
   });
 
   it('ignores notifications with nothing to open', () => {

@@ -19,8 +19,9 @@ export function BookRoomDialog({ room, start: firstStart, end: firstEnd, onClose
   const [start, setStart] = useState(firstStart);
   const [end, setEnd] = useState(firstEnd);
   const [problem, setProblem] = useState<string | null>(null);
+  const [isPrivate, setPrivate] = useState(false);
   const book = useMutation({
-    mutationFn: (input: { startAt: string; endAt: string; title: string }) => roomsApi(apiClient).book({ roomId: room.id, ...input }),
+    mutationFn: (input: { startAt: string; endAt: string; title: string }) => roomsApi(apiClient).book({ roomId: room.id, ...input, ...(isPrivate ? { private: true } : {}) }),
     onSuccess: onBooked,
   });
   function submit() {
@@ -50,6 +51,13 @@ export function BookRoomDialog({ room, start: firstStart, end: firstEnd, onClose
           <DateTimeField label="Ends" labelId={`${id}-e`} value={end} onChange={setEnd} today={todayKey(tz)} weekStart={weekStart} fill={start} />
         </div>
       </div>
+      {room.privateAllowed !== false ? (
+        <label className="flex min-h-10 items-center gap-2 text-sm text-ink [@media(pointer:coarse)]:min-h-11">
+          <input type="checkbox" checked={isPrivate} onChange={(e) => setPrivate(e.target.checked)} className="h-4 w-4 accent-brand" />
+          Private — the room’s door screen shows only “Booked”
+        </label>
+      ) : null}
+      {room.needsApproval ? <p className="text-xs font-medium text-warning">This room needs an administrator’s approval. The booking holds the room until then.</p> : null}
       <p className="text-xs text-ink-2">Times are {tz} time. You can make this booking a meeting later (My bookings → Make it a meeting).</p>
     </RoomFormDialog>
   );

@@ -93,6 +93,8 @@ export interface Meeting {
   teamsNotice?: TeamsNotice;
   /** 1.28 Meeting rooms: the room it is in (its booking follows the meeting). */
   roomId?: string | null;
+  /** 1.28 stage 1b: "Private" — the door screen shows only "Booked". */
+  roomPrivate?: boolean;
   room?: MeetingRoomInfo['room'];
   roomBooking?: MeetingRoomInfo['roomBooking'];
   /** 1.28 (the answer to a save): dates whose room was taken by someone else (they have no room). */
@@ -316,6 +318,8 @@ export interface NewMeetingInput {
   title: string;
   /** 1.28: the room (organizers pick it; it fills the place and an end time). */
   roomId?: string | null;
+  /** 1.28 stage 1b: the door screen shows only "Booked". */
+  roomPrivate?: boolean;
   /** 1.28 "Make it a meeting": the room-only booking the new meeting takes over (keeps the room and time). */
   fromBookingId?: string;
   description?: string | null;
