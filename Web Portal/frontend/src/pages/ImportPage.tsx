@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
 import { projectsApi } from '../api/projects';
 import { companiesApi } from '../api/companies';
@@ -22,6 +22,9 @@ import { FieldLabel, fieldClass } from '../components/ui/Field';
 import { ApiError } from '../lib/api-client';
 import { downloadBlob, fileNameOf } from '../lib/download';
 import { useEffectiveAdmin } from '../lib/manager-view';
+import { invalidateTaskQueries } from '../lib/task-cache';
+import { BIN_KEY } from '../api/recycle-bin';
+import { AdminOnlyPage } from '../components/AdminOnlyPage';
 
 /**
  * Excel/CSV import (3 Dec 2026): upload a spreadsheet → match its columns → preview (ready / already here /
@@ -37,6 +40,15 @@ const KINDS: Array<{ kind: ImportKind; label: string; one: string; many: string;
   { kind: 'projects', label: 'Projects', one: 'project', many: 'projects', adminOnly: true },
 ];
 const kindInfo = (k: ImportKind) => KINDS.find((x) => x.kind === k)!;
+
+/** Refresh whatever shows the kind of thing an import (or its undo) added or removed. */
+function refreshImported(qc: QueryClient, kind: ImportKind, undone = false): void {
+  void qc.invalidateQueries({ queryKey: IMPORT_BATCHES_KEY });
+  if (kind === 'tasks') {
+    void invalidateTaskQueries(qc);
+    if (undone) void qc.invalidateQueries({ queryKey: BIN_KEY }); // undone tasks go to the Recycle Bin
+  } else void qc.invalidateQueries({ queryKey: [kind] }); // ['users'], ['guests'], ['projects']
+}
 const plural = (n: number, k: ImportKind) => `${n.toLocaleString('en-US')} ${n === 1 ? kindInfo(k).one : kindInfo(k).many}`;
 
 const errorText = (err: unknown) => (err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
@@ -284,9 +296,7 @@ function UndoButton({ batch, kind }: { batch: ImportBatch; kind: ImportKind }) {
     mutationFn: () => api.undo(batch.id),
     onSuccess: () => {
       setAsking(false);
-      void qc.invalidateQueries({ queryKey: IMPORT_BATCHES_KEY });
-      void qc.invalidateQueries({ queryKey: ['users'] });
-      void qc.invalidateQueries({ queryKey: ['projects'] });
+      refreshImported(qc, kind, true);
     },
   });
   const what =
@@ -409,8 +419,7 @@ export function ImportPage() {
     onSuccess: (o) => {
       setOutcome(o);
       setStep('done');
-      void qc.invalidateQueries({ queryKey: IMPORT_BATCHES_KEY });
-      void qc.invalidateQueries({ queryKey: kind === 'tasks' ? ['board'] : kind === 'guests' ? ['guests'] : [kind] });
+      refreshImported(qc, kind);
     },
   });
   const problemsMut = useMutation({
@@ -427,14 +436,7 @@ export function ImportPage() {
   const info = kindInfo(kind);
   const title = `Import ${info.label.toLowerCase()}`;
 
-  if (refused) {
-    return (
-      <div>
-        <PageHeader eyebrow="Import" title={title} />
-        <Notice>Only administrators can import users, guest contacts and projects.</Notice>
-      </div>
-    );
-  }
+  if (refused) return <AdminOnlyPage />;
 
   const problemCount = outcome ? outcome.counts.problems : (preview?.counts.problems ?? 0);
   return (

@@ -72,9 +72,11 @@ afterEach(() => {
   useAuthStore.getState().logout();
 });
 
+let client: QueryClient;
 function renderPage(path = '/import?kind=tasks&project=p1') {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="/import" element={<ImportPage />} />
@@ -152,8 +154,45 @@ describe('ImportPage', () => {
     expect(calls.find((c) => c.url.endsWith('/imports/users'))!.body).toMatchObject({ sendWelcome: false });
   });
 
-  it('someone who isn’t an administrator only imports tasks', async () => {
-    renderPage('/import?kind=users');
-    expect(await screen.findByText('Only administrators can import users, guest contacts and projects.')).toBeInTheDocument();
+  it('someone who isn’t an administrator gets the “for administrators” page for users, guests and projects', async () => {
+    for (const kind of ['users', 'guests', 'projects']) {
+      const view = renderPage(`/import?kind=${kind}`);
+      expect(await screen.findByRole('heading', { name: 'This page is for administrators' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Back to Dashboard' })).toBeInTheDocument();
+      view.unmount();
+    }
+  });
+
+  it('a tasks import refreshes every task view, not just the board', async () => {
+    await toPreview();
+    const spy = vi.spyOn(client, 'invalidateQueries');
+    await userEvent.click(screen.getByRole('button', { name: 'Import 1 task' }));
+    await screen.findByText(/^1 task added\./);
+    const keys = spy.mock.calls.map((c) => JSON.stringify(c[0]?.queryKey));
+    for (const k of [['board'], ['my-tasks'], ['tasks'], ['calendar-tasks']]) expect(keys).toContain(JSON.stringify(k));
+  });
+
+  it('undoing a tasks import refreshes the task views and the Recycle Bin', async () => {
+    batches = [batch];
+    renderPage();
+    const spy = vi.spyOn(client, 'invalidateQueries');
+    const recent = await screen.findByRole('region', { name: 'Recent imports' });
+    await userEvent.click(await within(recent).findByRole('button', { name: 'Undo this import' }));
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Undo this import' }));
+    await waitFor(() => expect(spy.mock.calls.map((c) => JSON.stringify(c[0]?.queryKey))).toContain(JSON.stringify(['recycle-bin'])));
+    const keys = spy.mock.calls.map((c) => JSON.stringify(c[0]?.queryKey));
+    expect(keys).toContain(JSON.stringify(['my-tasks']));
+    expect(keys).toContain(JSON.stringify(['board']));
+  });
+
+  it('undoing a guest contacts import refreshes the guest contacts', async () => {
+    useAuthStore.getState().setSession({ user: { id: 'u1', email: 'a@b.c', username: 'ada', roles: ['ADMIN'] }, accessToken: 'at', refreshToken: 'rt' });
+    batches = [{ ...batch, kind: 'guests', fileName: 'guests.csv', target: null }];
+    renderPage('/import?kind=guests');
+    const spy = vi.spyOn(client, 'invalidateQueries');
+    const recent = await screen.findByRole('region', { name: 'Recent imports' });
+    await userEvent.click(await within(recent).findByRole('button', { name: 'Undo this import' }));
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Undo this import' }));
+    await waitFor(() => expect(spy.mock.calls.map((c) => JSON.stringify(c[0]?.queryKey))).toContain(JSON.stringify(['guests'])));
   });
 });
