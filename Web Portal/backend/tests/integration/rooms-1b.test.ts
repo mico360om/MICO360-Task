@@ -218,6 +218,30 @@ describe('the door', () => {
     expect(await door.authenticate(first.token)).toBeNull();
   });
 
+  it('an administrator’s code: unlock checks it without pairing anything; unpair at the door needs this screen’s code and raises no offline alert', async () => {
+    const r = await room();
+    // Leave kiosk mode on an unpaired tablet: the code is checked and used up — no screen becomes paired.
+    const { code: waitingCode, tablet: waiting } = await door.createTablet(admin, { roomId: r.id, name: 'Spare' });
+    await expect(door.checkAdminCode('ZZZZ-ZZZZ', null)).rejects.toThrow(/didn’t work/);
+    await door.checkAdminCode(waitingCode, null);
+    const spare = await prisma.roomTablet.findUnique({ where: { id: waiting.id } });
+    expect(spare).toMatchObject({ pairedAt: null, tokenHash: null, pairingCodeHash: null });
+    await expect(door.checkAdminCode(waitingCode, null)).rejects.toThrow(/didn’t work/);
+    // Unpair at the door: a passer-by can't; another screen's code isn't enough; this screen's code is.
+    const { code } = await door.createTablet(admin, { roomId: r.id, name: 'Door' });
+    const { token, tablet } = await door.pair(code);
+    await expect(door.unpairSelf(tablet, '')).rejects.toThrow(/didn’t work/);
+    const other = await door.createTablet(admin, { roomId: r.id, name: 'Other' });
+    await expect(door.unpairSelf(tablet, other.code)).rejects.toThrow(/didn’t work/);
+    expect(await door.authenticate(token)).not.toBeNull();
+    const mine = await door.newPairingCode(admin, tablet.id);
+    await door.unpairSelf(tablet, mine.code);
+    expect(await door.authenticate(token)).toBeNull();
+    clock = new Date(clock.getTime() + 60 * 60_000);
+    expect((await door.sweep()).offline).toBe(0);
+    expect((await door.listTablets(admin, r.id)).find((x) => x.id === tablet.id)?.state).toBe('WAITING');
+  });
+
   it('status: busy with the current meeting, the rest of today, private ones as "Booked"', async () => {
     const { r, tablet } = await paired();
     const m = await meeting(omar, r.id, '05:00', '06:00');

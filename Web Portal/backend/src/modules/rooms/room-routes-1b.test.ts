@@ -44,6 +44,8 @@ async function makeApp() {
     async revokeTablet(v: { roles: string[] }, id: string) { adminOnly(v); calls.push(['revoke', id]); },
     async preview(v: { roles: string[] }) { adminOnly(v); return { state: 'FREE' }; },
     async pair(code: string) { calls.push(['pair', code]); return { token: 'rdt_x', tablet }; },
+    async checkAdminCode(code: string, t: { id: string } | null) { calls.push(['checkAdminCode', code, t?.id ?? null]); },
+    async unpairSelf(t: { id: string }, code: string) { calls.push(['unpairSelf', t.id, code]); },
     async authenticate(token: string | undefined) { return token === 'rdt_good' ? tablet : null; },
     async seen(t: unknown, info: unknown) { calls.push(['seen', info]); },
     async status(t: { id: string }) { calls.push(['status', t.id]); return { state: 'FREE' }; },
@@ -98,6 +100,18 @@ describe('meeting rooms stage 1b — the routes', () => {
     expect((await app.inject({ method: 'POST', url: '/api/v1/door/actions', headers: { 'x-door-token': 'rdt_good' }, payload: { action: 'OPEN_DOOR' } })).statusCode).toBe(400);
     expect((await app.inject({ method: 'POST', url: '/api/v1/door/heartbeat', headers: { 'x-door-token': 'rdt_good' }, payload: { battery: 80, appVersion: 'web 1.28' } })).statusCode).toBe(200);
     expect(calls).toContainEqual(['seen', { battery: 80, appVersion: 'web 1.28' }]);
+  });
+
+  it('the door screen: an administrator’s code unlocks kiosk mode (no token) or unpairs this screen (its token)', async () => {
+    const { app, calls } = await makeApp();
+    const unlocked = await app.inject({ method: 'POST', url: '/api/v1/door/unlock', payload: { code: 'abcd-efgh' } });
+    expect(unlocked.statusCode).toBe(200);
+    expect(calls).toContainEqual(['checkAdminCode', 'abcd-efgh', null]);
+    expect(calls.some((c) => c[0] === 'pair')).toBe(false);
+    expect((await app.inject({ method: 'POST', url: '/api/v1/door/unpair', payload: { code: 'abcd-efgh' } })).statusCode).toBe(401);
+    const unpaired = await app.inject({ method: 'POST', url: '/api/v1/door/unpair', headers: { 'x-door-token': 'rdt_good' }, payload: { code: 'abcd-efgh' } });
+    expect(unpaired.statusCode).toBe(200);
+    expect(calls).toContainEqual(['unpairSelf', 't1', 'abcd-efgh']);
   });
 
   it('room reports: administrators only; screen, PDF and Excel', async () => {

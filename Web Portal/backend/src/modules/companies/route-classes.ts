@@ -819,6 +819,8 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'POST /door-requests/:token/confirm': 'own',
   // The door screen (a tablet or a browser at the door): pairing with a one-time code, then its device token.
   'POST /door/pair': 'device',
+  'POST /door/unlock': 'device',
+  'POST /door/unpair': 'device',
   'GET /door/status': 'device',
   'POST /door/heartbeat': 'device',
   'POST /door/actions': 'device',

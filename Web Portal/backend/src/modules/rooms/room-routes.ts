@@ -202,6 +202,16 @@ export async function registerRoomRoutes(app: FastifyInstance, deps: RoomRouteDe
       const { token, tablet } = await door.pair(body.code, { appVersion: body.appVersion ?? null });
       return { data: { token, tablet: { id: tablet.id, name: tablet.name, roomId: tablet.roomId } } };
     });
+    // An administrator's code checked at the screen (never pairing it): Leave kiosk mode, and Unpair this screen.
+    const codeBody = z.object({ code: z.string().trim().min(4).max(20) }).strict();
+    app.post('/door/unlock', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
+      await door.checkAdminCode(codeBody.parse(req.body ?? {}).code, null);
+      return { data: { ok: true } };
+    });
+    app.post('/door/unpair', { ...screen, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
+      await door.unpairSelf(req.doorTablet!, codeBody.parse(req.body ?? {}).code);
+      return { data: { ok: true } };
+    });
     app.get('/door/status', screen, async (req) => ({ data: await door.status(req.doorTablet!) }));
     app.post('/door/heartbeat', screen, async (req) => {
       const body = z.object({ battery: z.number().min(0).max(100).nullable().optional(), appVersion: z.string().trim().max(40).nullable().optional() }).strict().parse(req.body ?? {});

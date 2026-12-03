@@ -221,6 +221,26 @@ export function createDoor(deps: DoorDeps) {
     return { token, tablet: { id: t.id, roomId: t.roomId, name: t.name, createdById: t.createdById } };
   }
 
+  /**
+   * An administrator's pairing code checked at the screen — never pairing anything (Leave kiosk mode on an unpaired
+   * tablet: any live code; Unpair on a paired screen: that screen's own code). A good code is used up.
+   */
+  async function checkAdminCode(code: string, tablet: DoorTablet | null): Promise<void> {
+    const raw = normalizeCode(code);
+    const t = raw.length === 8 ? await prisma.roomTablet.findUnique({ where: { pairingCodeHash: sha256(raw) } }) : null;
+    if (!t || t.revokedAt || !t.pairingExpiresAt || t.pairingExpiresAt.getTime() < now().getTime() || (tablet && t.id !== tablet.id)) {
+      throw new DoorError('That code didn’t work. Ask an administrator for a new one (codes last 15 minutes).', 'PAIRING_CODE', 400);
+    }
+    const used = await prisma.roomTablet.updateMany({ where: { id: t.id, pairingCodeHash: t.pairingCodeHash }, data: { pairingCodeHash: null, pairingExpiresAt: null } });
+    if (!used.count) throw new DoorError('That code didn’t work. Ask an administrator for a new one (codes last 15 minutes).', 'PAIRING_CODE', 400);
+  }
+
+  /** The screen unpairs itself with an administrator's code for it: its token stops working and it waits to be paired again (no offline alert). */
+  async function unpairSelf(tablet: DoorTablet, code: string): Promise<void> {
+    await checkAdminCode(code, tablet);
+    await prisma.roomTablet.update({ where: { id: tablet.id }, data: { tokenHash: null, pairedAt: null, offlineAlertedAt: null } });
+  }
+
   /** Which screen a token belongs to (null: unknown or turned off). */
   async function authenticate(token: string | undefined | null): Promise<DoorTablet | null> {
     if (!token || !token.startsWith('rdt_') || token.length > 100) return null;
@@ -612,6 +632,8 @@ export function createDoor(deps: DoorDeps) {
     newPairingCode,
     revokeTablet,
     pair,
+    checkAdminCode,
+    unpairSelf,
     authenticate,
     seen,
     status,
