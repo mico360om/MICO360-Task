@@ -750,4 +750,19 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'POST /bookmarks': 'object',
   'PATCH /bookmarks/:id': 'own',
   'DELETE /bookmarks/:id': 'own',
+  // 1.28 Meeting rooms: the rooms a person may book (their companies' and shared ones), free/busy, the day and
+  // a room booked on its own (checked against the room), their own bookings; Admin › Rooms.
+  'GET /rooms': 'list',
+  'GET /rooms/availability': 'list',
+  'GET /rooms/day': 'list',
+  'GET /room-bookings/mine': 'own',
+  'POST /room-bookings': 'own', // not a project's: the room is checked by the service
+  'DELETE /room-bookings/:id': 'own',
+  'GET /admin/buildings': 'admin',
+  'POST /admin/buildings': 'admin',
+  'PATCH /admin/buildings/:id': 'admin',
+  'DELETE /admin/buildings/:id': 'admin',
+  'GET /admin/rooms': 'admin',
+  'POST /admin/rooms': 'admin',
+  'PATCH /admin/rooms/:id': 'admin',
 };

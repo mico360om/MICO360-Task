@@ -493,6 +493,30 @@ export function createRooms(deps: RoomDeps) {
     await reconcile(rows.map((r) => r.id));
   }
 
+  /** A repeating meeting's whole family (its first meeting and every repeat) — after a series change. */
+  async function reconcileSeriesOf(meetingId: string): Promise<{ clashes: RoomClash[] }> {
+    const m = await prisma.meeting.findUnique({ where: { id: meetingId }, select: { id: true, recurrenceParentId: true } });
+    if (!m) return { clashes: [] };
+    const root = m.recurrenceParentId ?? m.id;
+    const rows = await prisma.meeting.findMany({ where: { OR: [{ id: root }, { recurrenceParentId: root }] }, select: { id: true } });
+    return reconcile(rows.map((r) => r.id));
+  }
+
+  /** For the meeting pages: each meeting's room (its label) and its booking's state. */
+  async function meetingRooms(meetingIds: string[]): Promise<Map<string, { room: { id: string; label: string } | null; roomBooking: { status: RoomBookingStatus; clashNote: string | null } | null }>> {
+    const out = new Map<string, { room: { id: string; label: string } | null; roomBooking: { status: RoomBookingStatus; clashNote: string | null } | null }>();
+    if (!meetingIds.length) return out;
+    const rows = await prisma.meeting.findMany({
+      where: { id: { in: meetingIds } },
+      select: { id: true, room: { include: ROOM_INCLUDE }, roomBooking: { select: { status: true, clashNote: true, roomId: true } } },
+    });
+    for (const r of rows) {
+      const booking = r.room && r.roomBooking && r.roomBooking.roomId === r.room.id ? { status: r.roomBooking.status, clashNote: r.roomBooking.clashNote } : null;
+      out.set(r.id, { room: r.room ? { id: r.room.id, label: roomLabel(r.room, r.room.building) } : null, roomBooking: booking });
+    }
+    return out;
+  }
+
   /** Before a single meeting is saved at a new time: refuse (RoomTakenError) when its room is taken then. */
   async function checkMeetingSlot(meeting: { id: string; roomId: string | null | undefined }, startAt: Date, endAt: Date | null): Promise<void> {
     if (!meeting.roomId) return;
@@ -521,6 +545,8 @@ export function createRooms(deps: RoomDeps) {
 
   return {
     reconcile,
+    reconcileSeriesOf,
+    meetingRooms,
     reconcileUpcomingWithRooms,
     checkMeetingSlot,
     applyRoomToMeeting,

@@ -244,6 +244,7 @@ import { startSearchSweeps } from './modules/search/search-sweeps';
 import { createReaderContext } from './modules/search/search-reader-context';
 import { createSavedSearches } from './modules/search/saved-searches';
 import { createBookmarks } from './modules/bookmarks/bookmarks';
+import { createRooms } from './modules/rooms/rooms';
 import { createPrismaMeetingRepository } from './modules/meetings/prisma-meeting-repository';
 import { createMeetingService } from './modules/meetings/meeting-service';
 import { createMeetingHistory } from './modules/meetings/meeting-history';
@@ -1860,10 +1861,22 @@ async function main(): Promise<void> {
       .then((later) => meetingNotifyService.sendAttendeeRemoved(meetingId, attendee, { alsoFrom: later.filter((m): m is NonNullable<typeof m> => !!m) }))
       .catch((err) => logger.error('meeting attendee removal notice failed', { err, meetingId }));
   };
+  // 1.28 Meeting rooms: rooms and bookings; a meeting's booking follows the meeting (rooms.reconcile).
+  const rooms = createRooms({
+    prisma,
+    timeZone: companyTz,
+    companyIdsOf: async (userId, roles) => (roles.includes('ADMIN') ? null : companyAccess.activeCompanyIds(userId)),
+    notify: (n) =>
+      notificationService.notify({ userId: n.userId, type: 'MEETING_ROOM', title: n.title, body: n.body, entityType: n.meetingId ? 'meeting' : null, entityId: n.meetingId }).then(() => undefined),
+    visibleMeetingIds: async (userId, roles, ids) =>
+      new Set((await Promise.all(ids.map(async (id) => ((await meetingAccess.canViewMeeting(userId, roles, id)) ? id : null)))).filter((x): x is string => !!x)),
+  });
   // Keep repeating meetings created ~3 months ahead (one lease-locked instance, every 6 hours).
   const runMeetingSeriesTopUp = () =>
     runExclusive(jobLock, 'meeting-series-top-up', SWEEP_LEASE_MS, () => new Date(), async () => {
       await meetingSeriesService.extendAll((err, rootId) => logger.job('meeting-series-top-up').error('meeting series top-up failed', { err, meetingId: rootId }));
+      // 1.28: book the rooms of the meetings just made (dates whose room is taken are told to their organizers).
+      await rooms.reconcileUpcomingWithRooms().catch((err) => logger.job('meeting-series-top-up').error('meeting rooms: booking upcoming meetings failed', { err }));
       // 1.23: Teams meetings left behind by cancelled or deleted meetings (every delete try failed) go now.
       await teamsMeetings.sweepLeftovers().catch((err) => logger.job('meeting-series-top-up').error('Microsoft Teams: sweeping left-over Teams meetings failed', { err }));
     }).catch(sweepFailed('meeting-series-top-up', 'meeting series top-up'));
@@ -2868,6 +2881,7 @@ async function main(): Promise<void> {
       canViewTask: (userId, roles, taskId) => projectAccess.canViewTask(userId, roles, taskId),
     }),
     meetingService,
+    rooms, // 1.28 Meeting rooms
     meetingSeriesService,
     namedSeriesService,
     projectMeetings: { load: createPrismaProjectMeetingsSource(prisma).load, timeZone: companyTz },

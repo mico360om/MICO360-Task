@@ -23,6 +23,7 @@ const FIELD_LABEL: Record<string, string> = {
   endAt: 'end',
   timeZone: 'time zone',
   location: 'place',
+  room: 'room',
   onlineLink: 'online link',
   description: 'description',
   category: 'category',
