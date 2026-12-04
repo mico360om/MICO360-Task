@@ -6,6 +6,7 @@ import { roomsApi, ROOMS_KEY, type DayBooking, type MyBooking, type RoomOption }
 import { MeetingFormModal } from '../components/MeetingFormModal';
 import { BookRoomDialog } from '../components/rooms/BookRoomDialog';
 import { RoomPinCard } from '../components/rooms/RoomPinCard';
+import { RoomDetailsButton } from '../components/rooms/RoomDetailsDialog';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EmptyState } from '../components/ui/EmptyState';
 import { LoadError } from '../components/ui/LoadError';
@@ -181,9 +182,8 @@ export function RoomsPage() {
                     return (
                       <div key={r.id} role="group" aria-label={r.label} className="flex items-stretch gap-3">
                         <div className="flex w-[12.25rem] flex-none flex-col justify-center gap-1">
-                          <span className="truncate font-semibold text-ink" title={r.label}>
-                            {r.label}
-                          </span>
+                          {/* 1.29 room details: the cover and name open the room's photos, plan and layout. */}
+                          <RoomDetailsButton room={r} className="flex min-w-0 items-center gap-2 rounded-md text-start font-semibold text-ink hover:text-brand" />
                           <span className="flex items-center justify-between gap-2 text-xs text-ink-2">
                             {r.capacity ? <span>{r.capacity} seats</span> : <span />}
                             <button type="button" className={ACTION} aria-label={`Book ${r.label}`} onClick={() => setBooking(r)}>

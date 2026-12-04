@@ -3,6 +3,8 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import { roomsApi, ROOMS_KEY, type RoomOption } from '../../api/rooms';
 import { FieldLabel, fieldClass } from '../ui/Field';
+import { RoomCover, RoomDetailsButton } from '../rooms/RoomDetailsDialog';
+import { SeatingDrawing, seatingStyleLabel } from '../rooms/seating-styles';
 
 /**
  * 1.28 Meeting rooms: the meeting form's Room. Lists the rooms the person may book, each free or busy at the
@@ -110,6 +112,29 @@ export function RoomPicker({
           This room needs an administrator’s approval. The booking holds the room until then.
         </p>
       ) : null}
+      {chosen ? <RoomPreviewCard room={chosen} /> : null}
+    </div>
+  );
+}
+
+/** 1.29 room details: the picked room at a glance — its cover, seats and seating style, and its details. */
+function RoomPreviewCard({ room }: { room: RoomOption }) {
+  const style = seatingStyleLabel(room.seatingStyle);
+  return (
+    <div data-room-preview className="flex items-center gap-3 rounded-xl border border-line bg-ground/60 p-2">
+      <RoomCover url={room.coverUrl} className="h-14 w-20" />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-semibold text-ink">
+          <bdi>{room.label}</bdi>
+        </p>
+        <p className="flex items-center gap-1.5 text-xs text-ink-2">
+          {style ? <SeatingDrawing style={room.seatingStyle ?? null} className="h-4 w-6 flex-none" /> : null}
+          {[room.capacity ? `${room.capacity} seats` : null, style ? `${style} style` : null].filter(Boolean).join(' · ') || 'No layout given'}
+        </p>
+      </div>
+      <RoomDetailsButton room={room} className="tap flex-none rounded-lg px-2 py-1.5 text-xs font-semibold text-brand hover:bg-surface hover:underline">
+        Room details
+      </RoomDetailsButton>
     </div>
   );
 }

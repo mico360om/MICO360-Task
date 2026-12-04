@@ -9,6 +9,7 @@ import { ProjectAvatar, type ProjectLook } from '../ProjectAvatar';
 import { formatMeetingDay, formatMeetingTimes, meetingStatusTone, safeMeetingHref } from '../../lib/meetingFormat';
 import type { PrimaryAction } from '../../lib/meeting-flow';
 import { meetingRepeatText } from '../../lib/meeting-repeat';
+import { RoomCover, RoomDetailsButton } from '../rooms/RoomDetailsDialog';
 
 const PRIMARY_LABEL: Record<PrimaryAction, string> = {
   schedule: 'Schedule & invite',
@@ -99,7 +100,20 @@ export function MeetingHeader({
                 {meetingRepeatText(meeting.series.rule, meeting.recurrenceStart ?? meeting.startAt, meeting.series.timeZone)}
               </Fact>
             ) : null}
-            {meeting.location ? <Fact icon={Icon.pin}><bdi>{meeting.location}</bdi></Fact> : null}
+            {meeting.room ? (
+              // 1.29 room details: the room's cover, and its photos, plan and layout one click away.
+              <li className="flex min-w-0 items-center gap-1.5">
+                <RoomCover url={meeting.room.coverUrl} className="h-6 w-8" />
+                <span className="min-w-0 truncate">
+                  <bdi>{meeting.location || meeting.room.label}</bdi>
+                </span>
+                <RoomDetailsButton room={meeting.room} className="tap flex-none font-medium text-brand hover:underline">
+                  Room details
+                </RoomDetailsButton>
+              </li>
+            ) : meeting.location ? (
+              <Fact icon={Icon.pin}><bdi>{meeting.location}</bdi></Fact>
+            ) : null}
             {joinHref ? (
               <li className="flex items-center gap-1.5">
                 <span className="text-ink-3">{Icon.video}</span>
