@@ -157,7 +157,9 @@ describe('Import from previous MOM (integration)', () => {
     const rebar = mine.filter((i) => i.description === 'Order rebar');
     expect(rebar).toHaveLength(1);
     expect(rebar[0]!.meetingId).toBe(ids.tgt);
-    await service.setStatus(rebar[0]!.id, 'COMPLETED');
+    // Security review (Dec 2026): older items close only through the person's own check (the route passes
+    // it; here they may change the original). With no check, only the copy closes.
+    await service.setStatus(rebar[0]!.id, 'COMPLETED', { mayClose: async () => true });
     const original = await prisma.actionItem.findUniqueOrThrow({ where: { id: ids.open } });
     expect([original.status, original.progress, original.completedAt?.toISOString()]).toEqual(['COMPLETED', 100, '2026-12-03T09:00:00.000Z']);
     expect(original.description).toBe('Order rebar'); // the words never change

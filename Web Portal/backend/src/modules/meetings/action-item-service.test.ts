@@ -32,6 +32,8 @@ function inMemory(): ActionItemRepository {
 }
 
 const at = (iso: string) => new Date(iso);
+/** The person may change every older item. */
+const ANYONE = { mayClose: async () => true };
 
 describe('ActionItemService', () => {
   it('adds an action item defaulting to OPEN / NORMAL and trims the description', async () => {
@@ -203,7 +205,7 @@ describe('ActionItemService — copied items (a chain)', () => {
     const first = await repo.create({ meetingId: 'm1', description: 'Order rebar', createdById: 'u1', status: 'IN_PROGRESS' });
     const second = await repo.create({ meetingId: 'm2', description: 'Order rebar', createdById: 'u1', copiedFromId: first.id });
     const third = await repo.create({ meetingId: 'm3', description: 'Order rebar', createdById: 'u1', copiedFromId: second.id });
-    await svc.setStatus(third.id, 'COMPLETED');
+    await svc.setStatus(third.id, 'COMPLETED', ANYONE);
     for (const id of [first.id, second.id, third.id]) {
       const a = (await repo.findById(id))!;
       expect(a.status).toBe('COMPLETED');
@@ -219,7 +221,7 @@ describe('ActionItemService — copied items (a chain)', () => {
     const cancelled = await repo.create({ meetingId: 'm1', description: 'x', createdById: 'u1', status: 'CANCELLED' });
     const mid = await repo.create({ meetingId: 'm2', description: 'x', createdById: 'u1', copiedFromId: cancelled.id });
     const newest = await repo.create({ meetingId: 'm3', description: 'x', createdById: 'u1', copiedFromId: mid.id });
-    await svc.setStatus(mid.id, 'COMPLETED');
+    await svc.setStatus(mid.id, 'COMPLETED', ANYONE);
     expect((await repo.findById(cancelled.id))!.status).toBe('CANCELLED');
     expect((await repo.findById(newest.id))!.status).toBe('OPEN');
   });
@@ -229,8 +231,8 @@ describe('ActionItemService — copied items (a chain)', () => {
     const svc = createActionItemService({ actionItems: repo });
     const old = await repo.create({ meetingId: 'm1', description: 'x', createdById: 'u1' });
     const copy = await repo.create({ meetingId: 'm2', description: 'x', createdById: 'u1', copiedFromId: old.id });
-    await svc.setStatus(copy.id, 'COMPLETED');
-    await svc.setStatus(copy.id, 'OPEN');
+    await svc.setStatus(copy.id, 'COMPLETED', ANYONE);
+    await svc.setStatus(copy.id, 'OPEN', ANYONE);
     expect((await repo.findById(old.id))!.status).toBe('COMPLETED');
   });
 
@@ -240,7 +242,38 @@ describe('ActionItemService — copied items (a chain)', () => {
     const a = await repo.create({ meetingId: 'm1', description: 'x', createdById: 'u1' });
     const b = await repo.create({ meetingId: 'm2', description: 'x', createdById: 'u1', copiedFromId: a.id });
     await repo.update(a.id, { copiedFromId: b.id } as never);
-    await svc.setStatus(b.id, 'COMPLETED');
+    await svc.setStatus(b.id, 'COMPLETED', ANYONE);
     expect((await repo.findById(a.id))!.status).toBe('COMPLETED');
+  });
+
+  // Security review (Dec 2026): older items close only through the person's own check.
+  it('with no person to check (a client, a sweep), completing a copy completes only the copy', async () => {
+    const repo = inMemory();
+    const svc = createActionItemService({ actionItems: repo });
+    const old = await repo.create({ meetingId: 'm1', description: 'x', createdById: 'u1' });
+    const copy = await repo.create({ meetingId: 'm2', description: 'x', createdById: 'u1', copiedFromId: old.id });
+    await svc.setStatus(copy.id, 'COMPLETED');
+    expect((await repo.findById(copy.id))!.status).toBe('COMPLETED');
+    expect((await repo.findById(old.id))!.status).toBe('OPEN');
+  });
+
+  it('a task done: its items’ older copies close only through the check handed on (and are told to onClosed)', async () => {
+    const repo = inMemory();
+    const svc = createActionItemService({ actionItems: repo });
+    const mine = await repo.create({ meetingId: 'm1', description: 'x', createdById: 'u1' });
+    const notMine = await repo.create({ meetingId: 'm0', description: 'y', createdById: 'u9' });
+    await repo.create({ meetingId: 'm2', description: 'x', createdById: 'u1', copiedFromId: mine.id, taskId: 't1' });
+    await repo.create({ meetingId: 'm2', description: 'y', createdById: 'u1', copiedFromId: notMine.id, taskId: 't1' });
+    const closed: string[] = [];
+    await svc.followTask('t1', true, { mayClose: async (o) => o.meetingId === 'm1', onClosed: async (before) => void closed.push(before.id) });
+    expect((await repo.findById(mine.id))!.status).toBe('COMPLETED');
+    expect((await repo.findById(notMine.id))!.status).toBe('OPEN');
+    expect(closed).toEqual([mine.id]);
+    // No check handed on: none of the older copies close.
+    const other = await repo.create({ meetingId: 'm1', description: 'z', createdById: 'u1' });
+    const tracked = await repo.create({ meetingId: 'm2', description: 'z', createdById: 'u1', copiedFromId: other.id, taskId: 't2' });
+    await svc.followTask('t2', true);
+    expect((await repo.findById(tracked.id))!.status).toBe('COMPLETED');
+    expect((await repo.findById(other.id))!.status).toBe('OPEN');
   });
 });

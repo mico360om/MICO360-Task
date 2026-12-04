@@ -7,6 +7,7 @@ import type { AuthGuard } from '../auth/auth-guard';
 import { NO_PICK, type PickOf } from '../companies/company-pick';
 import { queryBoolean } from '../tasks/validation';
 import type { MeetingViewOf } from './invitee-view';
+import { actionHistoryValue, createActionItemUpdateRule } from './action-item-access';
 
 const statusEnum = z.enum(['OPEN', 'IN_PROGRESS', 'PENDING', 'COMPLETED', 'CANCELLED']);
 const priorityEnum = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']);
@@ -92,14 +93,11 @@ export async function registerActionItemRoutes(app: FastifyInstance, deps: Actio
   const isAdmin = (req: FastifyRequest) => (req.user!.roles ?? []).includes('ADMIN');
   const stillOpen = async (req: FastifyRequest, item: ActionItemRecord): Promise<boolean> =>
     isAdmin(req) || !item.meetingId || !deps.ownItemOpen || deps.ownItemOpen(req.user!.id, req.user!.roles ?? [], item.meetingId);
-  const isOwnOrAdmin = (req: FastifyRequest, item: ActionItemRecord): boolean =>
-    item.createdById === req.user!.id || item.assigneeId === req.user!.id || isAdmin(req);
 
-  // Update: owner/admin, or anyone who can see the item's meeting.
-  async function canUpdateItem(req: FastifyRequest, item: ActionItemRecord): Promise<boolean> {
-    if (isOwnOrAdmin(req, item)) return stillOpen(req, item);
-    return item.meetingId ? canViewMeeting(req, item.meetingId) : false;
-  }
+  // Update: owner/admin, or anyone who can see the item's meeting (action-item-access: the same rule closes
+  // the older items a copy came from).
+  const updateRule = createActionItemUpdateRule({ canViewMeeting: deps.canViewMeeting, ownItemOpen: deps.ownItemOpen });
+  const canUpdateItem = (req: FastifyRequest, item: ActionItemRecord): Promise<boolean> => updateRule({ id: req.user!.id, roles: req.user!.roles ?? [] }, item);
 
   // Delete: its creator, an admin, or someone who can edit its meeting (not every attendee).
   async function canDeleteItem(req: FastifyRequest, item: ActionItemRecord): Promise<boolean> {
@@ -163,7 +161,7 @@ export async function registerActionItemRoutes(app: FastifyInstance, deps: Actio
     const body = patchSchema.parse(req.body);
     let rec = item;
     const { status, ...fields } = body;
-    const pick = (a: ActionItemRecord) => ({ description: a.description, assigneeId: a.assigneeId ?? null, dueDate: a.dueDate ? new Date(a.dueDate).toISOString() : null, priority: a.priority ?? null, status: a.status });
+    const pick = actionHistoryValue;
     if (Object.keys(fields).length) rec = await actionItemService.updateItem(id, fields);
     // Security review (Dec 2026): a copy ticked done closes the items it was copied from only where this
     // person may change them (the same check as this route), and each older meeting's History says so.

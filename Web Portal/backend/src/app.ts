@@ -106,6 +106,7 @@ import { registerMinutesRoutes, type MinutesProjectSource } from './modules/meet
 import type { FinalMinutesRepository } from './modules/meetings/final-minutes-repository';
 import type { MeetingNotifyService } from './modules/meetings/meeting-notify-service';
 import { registerActionItemRoutes } from './modules/meetings/action-item-routes';
+import { createOwnItemOpen } from './modules/meetings/action-item-access';
 import { registerNamedSeriesRoutes } from './modules/meetings/named-series-routes';
 import { registerMomImportRoutes } from './modules/meetings/mom-import-routes';
 import type { NamedSeriesService } from './modules/meetings/named-series-service';
@@ -1327,14 +1328,12 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         const meetings = deps.meetingService;
         const ownItemOpen =
           companyRules && meetings
-            ? async (userId: string, roles: string[], meetingId: string): Promise<boolean> => {
-                if (meetingViewOf && (await meetingViewOf(userId, roles, meetingId)) !== null) return true;
-                const m = await meetings.getMeeting(meetingId).catch(() => null);
-                if (!m) return false;
-                if (m.projectId) return ((await companyRules.companyProjectIds({ id: userId, roles }, null)) ?? [m.projectId]).includes(m.projectId);
-                const companyId = (m as { companyId?: string | null }).companyId ?? null;
-                return !companyId || (await companyRules.activeCompanyIds(userId)).includes(companyId);
-              }
+            ? createOwnItemOpen({
+                viewOf: meetingViewOf,
+                getMeeting: (meetingId) => meetings.getMeeting(meetingId) as Promise<{ projectId: string | null; companyId?: string | null }>,
+                companyProjectIds: (viewer, pick) => companyRules.companyProjectIds(viewer, pick),
+                activeCompanyIds: (userId) => companyRules.activeCompanyIds(userId),
+              })
             : undefined;
         await registerActionItemRoutes(api, {
           ownItemOpen,

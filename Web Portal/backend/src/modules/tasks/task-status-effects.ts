@@ -9,8 +9,12 @@ export interface StatusEffectsDeps {
   nextCopy: (task: TaskRecord) => Promise<{ id: string } | null>;
   /** Show a new copy on open boards. */
   announceCopy: (copyId: string, projectId: string) => Promise<void>;
-  /** Meeting action items tracked as the task follow it into (and out of) Done. */
-  followActionItems: (taskId: string, done: boolean) => Promise<void>;
+  /**
+   * Meeting action items tracked as the task follow it into (and out of) Done. `actorId`: who moved it —
+   * the items those action items were copied from close only where that person may change them (none
+   * when no one is named).
+   */
+  followActionItems: (taskId: string, done: boolean, actorId?: string) => Promise<void>;
   /** Who hears about the task (its assignees and watchers who can open it), never `actorId`. */
   recipients: (taskId: string, actorId?: string) => Promise<string[]>;
   /** Who is told a task waits for approval: the people who run its project (else the admins), never `actorId`. */
@@ -104,7 +108,7 @@ export function createStatusChangeEffects(deps: StatusEffectsDeps) {
       if (next) await deps.announceCopy(next.id, task.projectId);
     }
     // Best effort: the change has happened, so a failure here is reported rather than undoing it.
-    if (done !== wasDone) await deps.followActionItems(task.id, done).catch((err) => deps.onError?.(err, task.id));
+    if (done !== wasDone) await deps.followActionItems(task.id, done, actorId).catch((err) => deps.onError?.(err, task.id));
     if (approval === 'SENT_BACK' && actorId && opts.reason) {
       await Promise.resolve(deps.sentBackComment?.(task, actorId, opts.reason)).catch((err) => deps.onError?.(err, task.id));
     }
