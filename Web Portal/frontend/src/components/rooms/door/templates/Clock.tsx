@@ -1,6 +1,7 @@
-import { clockParts, ringOf, u } from '../door-kit';
+import { u } from '../door-kit';
 import { ActionButtons, DOOR_COLOURS as C, MicoLogo, OfflineBadge, fs } from '../parts';
 import { Featured, UpcomingList, type TemplateProps } from './common';
+import { DoorRing } from './ring';
 
 /**
  * Template 7 "Clock" — a huge clock inside a ring in the state's colour; the ring's arc shows the time left in the
@@ -10,36 +11,8 @@ import { Featured, UpcomingList, type TemplateProps } from './common';
 export function ClockTemplate({ ctl, orientation }: TemplateProps) {
   const { status, look, plan } = ctl;
   const wide = orientation === 'landscape';
-  const fraction = ringOf(status, ctl.now);
-  const r = 44;
-  const circumference = 2 * Math.PI * r;
-  const { time, half } = clockParts(ctl.clock);
   const featured = plan.featured;
-  const ring = (
-    <div className="relative flex-none" style={{ width: wide ? u(56) : u(62), height: wide ? u(56) : u(62) }} data-door-ring={Math.round(fraction * 100)}>
-      <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90" aria-hidden="true">
-        <circle cx="50" cy="50" r={r} fill="none" stroke={C.track} strokeWidth="6" />
-        <circle cx="50" cy="50" r={r} fill="none" stroke={look.solid} strokeWidth="6" strokeLinecap="round" strokeDasharray={`${circumference * fraction} ${circumference}`} />
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-        <p className="font-display font-bold leading-none tabular-nums" style={fs(wide ? 12 : 13)}>
-          {time}
-          <span className="ms-1 align-top font-semibold" style={fs(3)}>
-            {half}
-          </span>
-        </p>
-        <p style={{ ...fs(1.9), color: C.ink2, marginTop: u(0.8) }}>{ctl.date}</p>
-        <p className="font-display font-extrabold uppercase" style={{ ...fs(3.4), color: look.solid, marginTop: u(1.2) }} role="status" aria-live="polite">
-          {ctl.word}
-        </p>
-        {ctl.countdown ? (
-          <p className="font-semibold" style={{ ...fs(1.9), color: C.ink }} data-door-countdown>
-            {ctl.countdown}
-          </p>
-        ) : null}
-      </div>
-    </div>
-  );
+  const ring = <DoorRing ctl={ctl} style={{ width: wide ? u(56) : u(62) }} />;
   const meeting = (
     <section aria-label="Room status" className="flex min-h-0 min-w-0 flex-1 flex-col justify-center" style={{ gap: u(1.4) }}>
       <p className="font-bold uppercase tracking-wider" style={{ ...fs(1.6), color: look.solid }}>

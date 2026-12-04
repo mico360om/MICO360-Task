@@ -1,9 +1,9 @@
 /**
- * Door screen templates (design 4 Dec 2026): the 11 layouts' names, words and one-line descriptions. Small and
+ * Door screen templates (design 4 Dec 2026): the 12 layouts' names, words and one-line descriptions. Small and
  * import-free so the room's Edit dialog can use it without loading the templates themselves. The server keeps the
  * same list (backend modules/rooms/door-templates.ts); an unknown name shows Classic.
  */
-export const DOOR_TEMPLATES = ['classic', 'split', 'fullcolour', 'timeline', 'agenda', 'executive', 'clock', 'cards', 'photo', 'infoboard', 'ribbon'] as const;
+export const DOOR_TEMPLATES = ['classic', 'split', 'fullcolour', 'timeline', 'agenda', 'executive', 'clock', 'cards', 'photo', 'infoboard', 'ribbon', 'splitclock'] as const;
 export type DoorTemplate = (typeof DOOR_TEMPLATES)[number];
 export const DEFAULT_DOOR_TEMPLATE: DoorTemplate = 'classic';
 
@@ -19,6 +19,7 @@ export const DOOR_TEMPLATE_INFO: Record<DoorTemplate, { label: string; hint: str
   photo: { label: 'Photo', hint: 'The room’s cover photo behind a frosted status panel.' },
   infoboard: { label: 'Info board', hint: 'Status plus the room’s facts: layout, seats, facilities and floor.' },
   ribbon: { label: 'Ribbon', hint: 'A tall coloured ribbon down the left with the state written along it.' },
+  splitclock: { label: 'Split + Clock', hint: 'Split’s layout with the Clock’s ring: status and time left at a glance.' },
 };
 
 export const isDoorTemplate = (v: unknown): v is DoorTemplate => typeof v === 'string' && (DOOR_TEMPLATES as readonly string[]).includes(v);

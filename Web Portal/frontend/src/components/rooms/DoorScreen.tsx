@@ -16,12 +16,13 @@ import { CardsTemplate } from './door/templates/Cards';
 import { PhotoTemplate } from './door/templates/Photo';
 import { InfoBoardTemplate } from './door/templates/InfoBoard';
 import { RibbonTemplate } from './door/templates/Ribbon';
+import { SplitClockTemplate } from './door/templates/SplitClock';
 
 /**
  * 1.28 Meeting rooms: the door screen — on a paired tablet (/door, also inside the Room Display App's WebView), as the
  * preview in Admin › Manage rooms and in Settings → Door screens.
  *
- * Door screen templates (design 4 Dec 2026): 11 layouts of the same screen. One controller (useDoorController: the
+ * Door screen templates (design 4 Dec 2026): 12 layouts of the same screen. One controller (useDoorController: the
  * clock, the state, the buttons, who is at the door) and one dialog (DoorDialog) are shared, so the behaviour is
  * identical — only the arrangement differs. The screen measures itself: its shape picks the landscape or portrait
  * arrangement, and `--u` (1% of its short side) scales type and blocks from 7" tablets to 13" and browsers. The whole
@@ -40,6 +41,7 @@ export const DOOR_TEMPLATE_COMPONENTS: Record<DoorTemplate, ComponentType<Templa
   photo: PhotoTemplate,
   infoboard: InfoBoardTemplate,
   ribbon: RibbonTemplate,
+  splitclock: SplitClockTemplate,
 };
 
 export interface DoorScreenProps extends ControllerProps {

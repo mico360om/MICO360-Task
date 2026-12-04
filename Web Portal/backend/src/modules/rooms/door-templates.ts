@@ -2,14 +2,14 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { ForbiddenError, NotFoundError, ValidationError } from '../../lib/http-errors';
 
 /**
- * Door screen templates (design docs/superpowers/specs/2026-12-04-door-templates-design.md): 11 layouts of the same
+ * Door screen templates (design docs/superpowers/specs/2026-12-04-door-templates-design.md): 12 layouts of the same
  * door screen. A site default (system_settings `rooms.doorTemplateDefault`, absent = Classic — stored like the other
  * site settings, so updates never reset it) and each room's own choice (`rooms.doorTemplate`, null = follow the
  * default). A name that isn't a template (one removed later) falls back to Classic. Administrators choose them in
  * System Settings → Door screens and the room's Edit dialog; each change is kept in the audit log and the room's door
  * screens are told at once (they read the room again).
  */
-export const DOOR_TEMPLATES = ['classic', 'split', 'fullcolour', 'timeline', 'agenda', 'executive', 'clock', 'cards', 'photo', 'infoboard', 'ribbon'] as const;
+export const DOOR_TEMPLATES = ['classic', 'split', 'fullcolour', 'timeline', 'agenda', 'executive', 'clock', 'cards', 'photo', 'infoboard', 'ribbon', 'splitclock'] as const;
 export type DoorTemplate = (typeof DOOR_TEMPLATES)[number];
 export const DEFAULT_DOOR_TEMPLATE: DoorTemplate = 'classic';
 /** The site default's key in system_settings (not in the generic settings API: it has its own routes). */
@@ -28,6 +28,7 @@ export const DOOR_TEMPLATE_WORDS: Record<DoorTemplate, string> = {
   photo: 'Photo',
   infoboard: 'Info board',
   ribbon: 'Ribbon',
+  splitclock: 'Split + Clock',
 };
 
 export const isDoorTemplate = (v: unknown): v is DoorTemplate => typeof v === 'string' && (DOOR_TEMPLATES as readonly string[]).includes(v);

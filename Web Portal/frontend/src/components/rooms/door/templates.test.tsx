@@ -68,7 +68,7 @@ describe.each(cases)('the %s template (%s)', (template, orientation) => {
     render(<DoorScreen status={free()} online act={act} template={template} orientation={orientation} fixedNow={NOW} />);
     expect(screen.getByRole('status').textContent).toContain(template === 'classic' ? 'Free' : 'Available');
     // Split (the owner's picture): pick a length, then Start meeting; the others: a button per length.
-    if (template === 'split') {
+    if (template === 'split' || template === 'splitclock') {
       expect(screen.getByRole('button', { name: '30 min' }).getAttribute('aria-pressed')).toBe('true');
       await userEvent.click(screen.getByRole('button', { name: '15 min' }));
       await userEvent.click(screen.getByRole('button', { name: 'Start meeting →' }));
@@ -120,6 +120,24 @@ describe('door templates: choosing and helpers', () => {
     expect(container.querySelector('img[data-door-photo]')?.getAttribute('src')).toContain('/uploads/room.jpg');
     rerender(<DoorScreen status={status()} online template="photo" fixedNow={NOW} />);
     expect(container.querySelector('[data-door-photo="drawing"] [data-room-drawing="seating"]')).toBeTruthy();
+  });
+
+  it('Split + Clock: Split’s cards with the Clock’s ring (time, word, countdown), right now beside it, the facilities', () => {
+    const { container, unmount } = render(<DoorScreen status={free()} online template="splitclock" fixedNow={NOW} />);
+    const ring = container.querySelector('[data-door-ring]')!;
+    expect(ring).toBeTruthy();
+    expect(within(ring as HTMLElement).getByRole('status').textContent).toBe('Available');
+    expect(ring.querySelector('[data-door-countdown]')?.textContent).toMatch(/^Next meeting in/);
+    expect(container.querySelector('[data-door-now]')?.textContent).toMatch(/Right now.*Free until/);
+    expect(container.querySelector('[data-room-drawing]')).toBeNull(); // the ring takes the drawing's place
+    expect(screen.getByRole('region', { name: 'Today’s schedule' })).toBeTruthy();
+    expect(within(screen.getByRole('list', { name: 'Room facilities' })).getByText('Wi-Fi')).toBeTruthy();
+    unmount();
+    render(<DoorScreen status={status()} online template="splitclock" fixedNow={NOW} />);
+    const now = document.querySelector('[data-door-now]') as HTMLElement;
+    expect(now.textContent).toContain('In this room now');
+    expect(within(now).getByText(/^Ends in/)).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'This meeting' })).toBeTruthy();
   });
 
   it('Info board and Split show the layout drawing and the equipment', () => {
