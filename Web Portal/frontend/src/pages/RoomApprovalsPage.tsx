@@ -12,6 +12,7 @@ import { PageHeader } from '../components/ui/PageHeader';
 import { RoomFormDialog } from '../components/rooms/RoomFormDialog';
 import { RoomCover, RoomDetailsButton } from '../components/rooms/RoomDetailsDialog';
 import { seatingStyleLabel } from '../components/rooms/seating-styles';
+import { FacilityIcon } from '../components/rooms/room-facilities';
 
 const APPROVALS_KEY = [...ROOMS_KEY, 'approvals'] as const;
 const when = (b: PendingBooking) => {
@@ -63,10 +64,11 @@ function ApprovalCard({ booking: b, busy, onApprove, onDecline }: { booking: Pen
           <p className="text-sm text-ink-2 [overflow-wrap:anywhere]">{r.buildingName}</p>
           {facts.length ? <p className="mt-0.5 text-xs text-ink-2">{facts.join(' · ')}</p> : null}
           {r.equipment.length ? (
-            <ul aria-label="Equipment" className="mt-2 flex flex-wrap gap-1.5">
+            <ul aria-label="Facilities" className="mt-2 flex flex-wrap gap-1.5">
               {r.equipment.slice(0, SHOWN_EQUIPMENT).map((item) => (
-                <li key={item} className="rounded-full border border-line bg-surface px-2 py-0.5 text-xs text-ink-2">
-                  {item}
+                <li key={item} className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2 py-0.5 text-xs text-ink-2">
+                  <FacilityIcon item={item} className="h-3.5 w-3.5 text-ink-2" />
+                  <span className="[overflow-wrap:anywhere]">{item}</span>
                 </li>
               ))}
               {extra > 0 ? <li className="rounded-full px-1 py-0.5 text-xs text-ink-3">+{extra} more</li> : null}

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RoomApprovalsPage } from './RoomApprovalsPage';
 import { useAuthStore } from '../stores/auth-store';
@@ -104,6 +104,8 @@ describe('Room approvals', () => {
     expect(text).toContain('Boardroom seating');
     for (const item of ['Screen', 'Video call', 'Whiteboard', 'Phone']) expect(text).toContain(item);
     expect(text).toContain('+1 more');
+    const facilities = within(card).getByRole('list', { name: 'Facilities' });
+    expect(facilities.querySelectorAll('[data-facility-icon]').length).toBe(4);
     expect(text).toContain('1 hour');
     expect(text).toContain('Site engineer');
     expect(text).toMatch(/Asked for.*10 Jan 2027/);
