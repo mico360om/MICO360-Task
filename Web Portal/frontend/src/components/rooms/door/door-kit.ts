@@ -29,19 +29,19 @@ export function roomFacts(room: { name: string; label: string; capacity: number 
 }
 
 /**
- * The Clock template's ring: in use — the part of the meeting still to run; free with a booking later — how much
- * of the next hour is still free before it (full: an hour or more); free all day — full.
+ * The status ring of Clock and Split + Clock, drawn on a clock face (owner, 4 Dec 2026: the arc means something in
+ * every state). It sweeps clockwise from the minute hand (now) to the moment that matters, at most one hour round:
+ * in use — the meeting's end; starting soon — its start; free — the next booking's start. Free with nothing later
+ * today: a calm full ring. start and sweep are parts of a turn from 12 o'clock.
  */
-export function ringOf(s: Pick<DoorStatus, 'current' | 'next' | 'state'>, now: Date): number {
-  const t = now.getTime();
-  if (s.current) {
-    const a = Date.parse(s.current.startAt);
-    const z = Date.parse(s.current.endAt);
-    return z > a ? Math.min(1, Math.max(0, (z - t) / (z - a))) : 0;
-  }
-  if (!s.next) return 1;
-  const until = (Date.parse(s.next.startAt) - t) / 3_600_000;
-  return Math.min(1, Math.max(0, until));
+export type RingKind = 'meeting' | 'soon' | 'free' | 'day';
+export function ringArc(s: Pick<DoorStatus, 'current' | 'next' | 'state'>, now: Date, timeZone: string): { kind: RingKind; start: number; sweep: number } {
+  const target = s.current?.endAt ?? s.next?.startAt ?? null;
+  if (!target) return { kind: 'day', start: 0, sweep: 1 };
+  const minute = wallTimeOf(now, timeZone).minutes % 60;
+  const seconds = now.getUTCSeconds() / 60;
+  const left = (Date.parse(target) - now.getTime()) / 60_000;
+  return { kind: s.current ? 'meeting' : s.state === 'SOON' ? 'soon' : 'free', start: (minute + seconds) / 60, sweep: Math.min(1, Math.max(0, left / 60)) };
 }
 
 const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];

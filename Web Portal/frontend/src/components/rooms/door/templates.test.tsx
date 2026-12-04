@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { DoorScreen } from '../DoorScreen';
 import type { DoorBooking, DoorStatus } from '../../../api/rooms';
 import { DOOR_TEMPLATES, normalizeTemplate } from './door-templates';
-import { ringOf, roomFacts } from './door-kit';
+import { ringArc, roomFacts } from './door-kit';
 
 // Door screen templates (design 4 Dec 2026): every template, landscape and portrait, shows the same facts — room,
 // building, seats, clock and date, the state in words, the meeting (title or Booked, organizer, company logo, time
@@ -68,7 +68,7 @@ describe.each(cases)('the %s template (%s)', (template, orientation) => {
     render(<DoorScreen status={free()} online act={act} template={template} orientation={orientation} fixedNow={NOW} />);
     expect(screen.getByRole('status').textContent).toContain(template === 'classic' ? 'Free' : 'Available');
     // Split (the owner's picture): pick a length, then Start meeting; the others: a button per length.
-    if (template === 'split' || template === 'splitclock') {
+    if (template === 'split' || template === 'splitclock' || template === 'clock') {
       expect(screen.getByRole('button', { name: '30 min' }).getAttribute('aria-pressed')).toBe('true');
       await userEvent.click(screen.getByRole('button', { name: '15 min' }));
       await userEvent.click(screen.getByRole('button', { name: 'Start meeting →' }));
@@ -140,6 +140,60 @@ describe('door templates: choosing and helpers', () => {
     expect(screen.getByRole('region', { name: 'This meeting' })).toBeTruthy();
   });
 
+  it('Clock (redesigned): a status pill, the clock-face ring, Right now and Up next, and a labelled action bar', () => {
+    for (const orientation of ['landscape', 'portrait'] as const) {
+      // Free: the pill, a sweep to the next booking, "Free until 1:00 PM" with the next booking (private: Booked).
+      const freeView = render(<DoorScreen status={free({ next: secret, today: [secret] })} online template="clock" orientation={orientation} fixedNow={NOW} />);
+      let root = freeView.container.firstElementChild as HTMLElement;
+      expect(root.querySelector('[data-door-pill]')?.textContent).toBe('Available');
+      expect(root.querySelector('[data-door-ring]')?.getAttribute('data-door-ring-kind')).toBe('free');
+      expect(root.querySelectorAll('[data-door-ring] line').length).toBe(60); // the minute ticks
+      const now = within(screen.getByRole('region', { name: 'Right now' }));
+      expect(now.getByText(/Free until/).textContent).toBe('Free until 3:00 PM');
+      expect(root.querySelector('[data-door-next]')?.textContent).toContain('Next: Booked · 3:00 PM – 4:00 PM');
+      expect(root.innerHTML).not.toContain('Secret board');
+      expect(screen.getByRole('region', { name: 'Book this room' })).toBeTruthy();
+      freeView.unmount();
+      // In use: the meeting, a thin bar of the time used, This meeting with Extend / End now.
+      const busy = render(<DoorScreen status={status()} online template="clock" orientation={orientation} fixedNow={NOW} />);
+      root = busy.container.firstElementChild as HTMLElement;
+      expect(root.querySelector('[data-door-pill]')?.textContent).toBe('Occupied');
+      expect(root.querySelector('[data-door-ring]')?.getAttribute('data-door-ring')).toBe('83'); // 50 of 60 min
+      expect(root.querySelector('[data-door-arc-end]')).toBeTruthy();
+      expect(screen.getByRole('progressbar', { name: 'Meeting time used' }).getAttribute('aria-valuenow')).toBe('17');
+      expect(screen.getByRole('region', { name: 'This meeting' })).toBeTruthy();
+      busy.unmount();
+      // Nothing later today: a calm full ring that says so.
+      const day = render(<DoorScreen status={free({ next: null, today: [] })} online template="clock" orientation={orientation} fixedNow={NOW} />);
+      expect(day.container.querySelector('[data-door-ring]')?.getAttribute('data-door-ring-kind')).toBe('day');
+      expect(day.container.querySelector('[data-door-ring] [data-door-countdown]')?.textContent).toBe('Free for the rest of the day');
+      expect(day.container.querySelector('[data-door-arc-end]')).toBeNull();
+      day.unmount();
+    }
+  });
+
+  it('Clock, starting soon: the next meeting, one Check in, and Up next without it again', async () => {
+    const act = vi.fn(async () => ({ message: 'Checked in.' }));
+    const soon = booking({ id: 'b9', title: 'Design review', organizerName: 'Sara Nasser', startAt: '2027-01-12T06:20:00.000Z', endAt: '2027-01-12T07:00:00.000Z' });
+    render(<DoorScreen status={free({ state: 'SOON', next: soon, today: [soon, later], checkInId: 'b9' })} online act={act} template="clock" fixedNow={NOW} />);
+    expect(document.querySelector('[data-door-ring]')?.getAttribute('data-door-ring-kind')).toBe('soon');
+    const now = within(screen.getByRole('region', { name: 'Right now' }));
+    expect(now.getByText('Design review')).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: 'Up next' })).queryByText('Design review')).toBeNull();
+    // Ten minutes to go: no Book now length fits, so the bar offers Check in ("Your meeting"); one Check in only.
+    expect(screen.getAllByRole('button', { name: 'Check in' })).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Check in' }));
+    expect(act).toHaveBeenCalledWith('CHECK_IN', null, null);
+  });
+
+  it('Clock, starting soon with time to book: Check in sits with the meeting, Book this room in the bar', () => {
+    const soon = booking({ id: 'b9', title: 'Design review', startAt: '2027-01-12T06:50:00.000Z', endAt: '2027-01-12T07:30:00.000Z' });
+    render(<DoorScreen status={free({ state: 'SOON', next: soon, today: [soon], checkInId: 'b9' })} online act={vi.fn()} template="clock" fixedNow={NOW} />);
+    expect(within(screen.getByRole('region', { name: 'Right now' })).getByRole('button', { name: 'Check in' })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'Check in' })).toHaveLength(1);
+    expect(screen.getByRole('region', { name: 'Book this room' })).toBeTruthy();
+  });
+
   it('Info board and Split show the layout drawing and the equipment', () => {
     for (const template of ['infoboard', 'split']) {
       const { container, unmount } = render(<DoorScreen status={free()} online template={template} fixedNow={NOW} />);
@@ -153,9 +207,17 @@ describe('door templates: choosing and helpers', () => {
   });
 
   it('helpers: the clock ring and the room line', () => {
-    expect(ringOf(status(), NOW)).toBeCloseTo(50 / 60);
-    expect(ringOf(free(), NOW)).toBe(1); // 2 h 50 min free: a full ring
-    expect(ringOf(free({ next: null }), NOW)).toBe(1);
+    // On a clock face from the minute hand (10:10 → 10 min past): in use, to the meeting's end (11:00, 50 min away).
+    expect(ringArc(status(), NOW, 'Asia/Muscat')).toEqual({ kind: 'meeting', start: 10 / 60, sweep: 50 / 60 });
+    // Free: to the next booking's start, at most an hour round (1:00 PM is 2 h 50 min away: the whole hour).
+    expect(ringArc(free(), NOW, 'Asia/Muscat')).toEqual({ kind: 'free', start: 10 / 60, sweep: 1 });
+    const soon = booking({ id: 'b9', startAt: '2027-01-12T06:30:00.000Z', endAt: '2027-01-12T07:00:00.000Z' });
+    expect(ringArc(free({ next: soon }), NOW, 'Asia/Muscat').sweep).toBeCloseTo(20 / 60);
+    expect(ringArc(free({ state: 'SOON', next: soon }), NOW, 'Asia/Muscat').kind).toBe('soon');
+    // Half-hour time zones: the minute hand is the building's (India: 11:40).
+    expect(ringArc(status(), NOW, 'Asia/Kolkata').start).toBeCloseTo(40 / 60);
+    // Nothing later today: a calm full ring.
+    expect(ringArc(free({ next: null }), NOW, 'Asia/Muscat')).toEqual({ kind: 'day', start: 0, sweep: 1 });
     expect(roomFacts(status().room)).toBe('Muscat HQ • 12 seats');
   });
 });

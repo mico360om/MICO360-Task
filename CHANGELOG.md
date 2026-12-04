@@ -22,6 +22,7 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ### Improvements
 - Door screens never scroll: every template fits the whole screen at any size, from a small phone to a large display. Lists show the bookings that fit and end with "+N more", long titles end with "…", and the "Who are you?" names page with Previous / Next.
+- Door screens: the Clock template has a clearer look — the whole screen softly tinted green, red or amber with a status pill (● Available / ● Occupied / ● Starting soon); the ring is a real clock face whose arc runs from now to the meeting's end, the next booking or a meeting's start (a calm full ring when the room is free for the rest of the day); "Right now" and "Up next" in larger type, level with the ring; and a labelled bar along the bottom (Book this room, or This meeting with Extend / End now). Split + Clock uses the same ring.
 
 ## [1.29.0] - 2026-12-04
 
