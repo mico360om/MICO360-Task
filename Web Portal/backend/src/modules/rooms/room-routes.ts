@@ -42,7 +42,8 @@ const name = z.string().trim().min(1).max(120);
 
 const roomBody = z
   .object({
-    companyId: id,
+    // Ignored since 1.29 (a room's company is its building's); still accepted from older pages.
+    companyId: id.optional(),
     buildingId: id,
     name,
     floor: z.string().trim().max(60).nullable().optional(),
@@ -52,7 +53,8 @@ const roomBody = z
     bookable: z.boolean().optional(),
     defaultLength: z.number().int().min(5).max(1440).optional(),
     bufferMinutes: z.number().int().min(0).max(120).optional(),
-    sharedWith: z.union([z.null(), z.literal('all'), z.array(id).max(200)]).optional(),
+    // 1.29: only these of the building's companies may book it (null: all of the building's companies).
+    limitTo: z.array(id).max(200).nullable().optional(),
     // 1.28 stage 1b: rules and door settings.
     openFrom: z.number().int().min(0).max(1439).nullable().optional(),
     openUntil: z.number().int().min(1).max(1440).nullable().optional(),
@@ -74,7 +76,11 @@ const roomBody = z
   })
   .strict();
 
-const buildingBody = z.object({ companyId: id, name, timeZone: z.string().trim().max(64).nullable().optional() }).strict();
+// 1.29: a building is in several companies ("all": every company, also ones added later); companyId = its home.
+const buildingBody = z
+  .object({ companyId: id.optional(), companies: z.union([z.literal('all'), z.array(id).min(1).max(200)]).optional(), name, timeZone: z.string().trim().max(64).nullable().optional() })
+  .strict()
+  .refine((b) => b.companyId || b.companies, { message: 'Pick at least one company for the building.' });
 
 export async function registerRoomRoutes(app: FastifyInstance, deps: RoomRouteDeps): Promise<void> {
   const { rooms, guard } = deps;

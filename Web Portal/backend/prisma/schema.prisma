@@ -296,6 +296,8 @@ model Company {
   /// 1.24: the company's reusable guest list (people outside the company named on tasks).
   guests             GuestContact[]
   buildings          Building[]
+  /// 1.29: the buildings this company is one of the companies of (a building can be in several).
+  buildingLinks      BuildingCompany[]
   rooms              Room[]
 
   @@index([status])
@@ -1790,22 +1792,39 @@ enum RoomBookingStatus {
   CLASH
 }
 
-/// A building (or site) a company's rooms are in; its time zone is the rooms' (null: the company's).
+/// A building (or site) rooms are in; its time zone is the rooms' (null: the company's).
+/// 1.29: a building is in several companies (`companies`) or in every company (`allCompanies`, also companies
+/// added later); companyId is its home company (the first picked — labels, the name's uniqueness).
 model Building {
-  id        String   @id @default(cuid())
-  companyId String
-  name      String   @db.VarChar(120)
-  timeZone  String?  @db.VarChar(64)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  rooms     Room[]
+  id           String            @id @default(cuid())
+  companyId    String
+  name         String            @db.VarChar(120)
+  timeZone     String?           @db.VarChar(64)
+  allCompanies Boolean           @default(false)
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  company      Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  companies    BuildingCompany[]
+  rooms        Room[]
 
   @@unique([companyId, name])
   @@map("buildings")
 }
 
-/// A bookable meeting room. Belongs to one company; sharedWith null = that company only, "all", or company ids.
+/// 1.29: one of a building's companies (staff of each may book its rooms).
+model BuildingCompany {
+  buildingId String
+  companyId  String
+  building   Building @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@id([buildingId, companyId])
+  @@index([companyId])
+  @@map("building_companies")
+}
+
+/// A bookable meeting room. 1.29: bookable by staff of its building's companies, or only some of them
+/// (companyLimit: company ids; null = all of the building's). companyId = the building's home company.
 model Room {
   id            String        @id @default(cuid())
   companyId     String
@@ -1818,7 +1837,10 @@ model Room {
   bookable      Boolean       @default(true)
   defaultLength Int           @default(60)
   bufferMinutes Int           @default(0)
+  /// Before 1.29 (no longer read or written; kept so 1.28 can still run on this database): null = its company only, "all", or company ids.
   sharedWith    Json?
+  /// 1.29: only these of the building's companies may book it (null: all of the building's companies).
+  companyLimit  Json?
   archivedAt    DateTime?
   /// 1.28 stage 1b rules: open hours (minutes after midnight, building time; null = any time), open weekdays (0 = Sunday; null = every day).
   openFrom      Int?

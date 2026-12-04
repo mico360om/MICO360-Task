@@ -56,9 +56,10 @@ beforeEach(async () => {
 const at = (hhmm: string, day = '2027-01-12') => new Date(`${day}T${hhmm}:00Z`);
 
 async function setUp() {
-  const hq = await rooms.saveBuilding(admin, { companyId: contoso.id, name: 'HQ', timeZone: 'Asia/Muscat' });
-  const r1 = await rooms.saveRoom(admin, { companyId: contoso.id, buildingId: hq.id, name: 'Room 1', capacity: 8, equipment: ['Screen'] });
-  const r2 = await rooms.saveRoom(admin, { companyId: contoso.id, buildingId: hq.id, name: 'Room 2', sharedWith: 'all' });
+  // 1.29: HQ is in both companies; Room 1 is limited to Contoso, Room 2 follows the building.
+  const hq = await rooms.saveBuilding(admin, { companies: [contoso.id, fabrikam.id], name: 'HQ', timeZone: 'Asia/Muscat' });
+  const r1 = await rooms.saveRoom(admin, { buildingId: hq.id, name: 'Room 1', capacity: 8, equipment: ['Screen'], limitTo: [contoso.id] });
+  const r2 = await rooms.saveRoom(admin, { buildingId: hq.id, name: 'Room 2' });
   const off = await rooms.saveRoom(admin, { companyId: contoso.id, buildingId: hq.id, name: 'Store room', bookable: false });
   return { hq, r1, r2, off };
 }

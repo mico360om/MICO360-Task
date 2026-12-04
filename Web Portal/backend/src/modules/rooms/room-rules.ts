@@ -21,10 +21,36 @@ export function overlaps(a: Slot, b: Slot, bufferMinutes: number): boolean {
   return a.startAt.getTime() < b.endAt.getTime() + gap && b.startAt.getTime() < a.endAt.getTime() + gap;
 }
 
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+
+/** 1.29: the companies a building (or room) is in — every company (also ones added later), or these. */
+export type CompanySet = 'all' | string[];
+
+/** A building's companies: "All companies", or the ones linked to it. */
+export function buildingCompanySet(b: { allCompanies: boolean; companies: Array<{ companyId: string }> }): CompanySet {
+  return b.allCompanies ? 'all' : [...new Set(b.companies.map((c) => c.companyId))];
+}
+
+/**
+ * A room's companies (1.29, owner 4 Dec: rooms follow the building): its building's, narrowed by the room's own
+ * limit when it has one (a list) — never wider than the building's.
+ */
+export function roomCompanySet(building: CompanySet, limit: unknown): CompanySet {
+  if (!Array.isArray(limit)) return building;
+  const ids = [...new Set(strings(limit))];
+  return building === 'all' ? ids : ids.filter((id) => building.includes(id));
+}
+
+/** Why a room's limit can't be saved (plain words), or null. */
+export function limitProblem(building: CompanySet, limit: string[]): string | null {
+  if (!limit.length) return 'Pick at least one of the building’s companies.';
+  if (building !== 'all' && limit.some((id) => !building.includes(id))) return 'A room can only be limited to its building’s companies.';
+  return null;
+}
+
 export interface BookableRoom {
-  companyId: string;
-  /** null = its own company only; "all"; or the ids of the companies it is shared with. */
-  sharedWith: unknown;
+  /** The room's companies (roomCompanySet): everyone working in one of them may book it. */
+  companies: CompanySet;
   bookable: boolean;
   archivedAt: Date | null;
   /** 1.28 stage 1b: everyone in its companies ('everyone', the default), chosen people, or roles. */
@@ -33,18 +59,14 @@ export interface BookableRoom {
   bookerRoles?: unknown;
 }
 
-const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
-
 /** companyIds: the companies the person works in — null for every company. Administrators may book any room. */
 export function canBookRoom(room: BookableRoom, viewer: { id?: string; roles: string[]; companyIds: string[] | null }): boolean {
   if (!room.bookable || room.archivedAt) return false;
   if (viewer.roles.includes('ADMIN')) return true;
   const inCompany = (() => {
-    if (viewer.companyIds === null) return true;
+    if (viewer.companyIds === null || room.companies === 'all') return true;
     const mine = new Set(viewer.companyIds);
-    if (mine.has(room.companyId)) return true;
-    if (room.sharedWith === 'all') return true;
-    return Array.isArray(room.sharedWith) && room.sharedWith.some((c) => typeof c === 'string' && mine.has(c));
+    return room.companies.some((c) => mine.has(c));
   })();
   if (!inCompany) return false;
   if (room.whoMayBook === 'people') return !!viewer.id && strings(room.bookerIds).includes(viewer.id);

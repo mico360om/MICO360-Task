@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { HOLDING, bookingEnd, canBookRoom, overlaps, roomLabel, validateSlot } from './room-rules';
+import { HOLDING, bookingEnd, buildingCompanySet, canBookRoom, limitProblem, overlaps, roomCompanySet, roomLabel, validateSlot, type CompanySet } from './room-rules';
 
 // 1.28 Meeting rooms: the rules every booking follows (design v2, "Booking rules").
 const at = (hhmm: string) => new Date(`2026-12-10T${hhmm}:00Z`);
@@ -21,16 +21,17 @@ describe('overlaps: does a booking get in the way of another (with the room’s 
 });
 
 describe('canBookRoom: who may book a room', () => {
-  const room = (over: Record<string, unknown> = {}) => ({ companyId: 'contoso', sharedWith: null as unknown, bookable: true, archivedAt: null as Date | null, ...over });
+  // 1.29: a room's companies = its building's companies, narrowed by the room's own limit (if any).
+  const room = (over: Record<string, unknown> = {}) => ({ companies: ['contoso'] as CompanySet, bookable: true, archivedAt: null as Date | null, ...over });
   const staff = (companyIds: string[] | null) => ({ roles: ['EMPLOYEE'], companyIds });
-  it('staff of the room’s own company', () => {
+  it('staff of the room’s companies', () => {
     expect(canBookRoom(room(), staff(['contoso']))).toBe(true);
     expect(canBookRoom(room(), staff(['fabrikam']))).toBe(false);
   });
-  it('shared with all companies, or with a list', () => {
-    expect(canBookRoom(room({ sharedWith: 'all' }), staff(['fabrikam']))).toBe(true);
-    expect(canBookRoom(room({ sharedWith: ['fabrikam'] }), staff(['fabrikam']))).toBe(true);
-    expect(canBookRoom(room({ sharedWith: ['northwind'] }), staff(['fabrikam']))).toBe(false);
+  it('all companies, or a list of several', () => {
+    expect(canBookRoom(room({ companies: 'all' }), staff(['fabrikam']))).toBe(true);
+    expect(canBookRoom(room({ companies: ['contoso', 'fabrikam'] }), staff(['fabrikam']))).toBe(true);
+    expect(canBookRoom(room({ companies: ['contoso', 'northwind'] }), staff(['fabrikam']))).toBe(false);
   });
   it('a person in every company (null) may book any company’s room', () => {
     expect(canBookRoom(room(), staff(null))).toBe(true);
@@ -41,7 +42,31 @@ describe('canBookRoom: who may book a room', () => {
     expect(canBookRoom(room({ bookable: false }), { roles: ['ADMIN'], companyIds: [] })).toBe(false);
   });
   it('an administrator may book any bookable room', () => {
-    expect(canBookRoom(room(), { roles: ['ADMIN'], companyIds: [] })).toBe(true);
+    expect(canBookRoom(room({ companies: [] }), { roles: ['ADMIN'], companyIds: [] })).toBe(true);
+  });
+});
+
+describe('a building’s companies and a room’s limit (1.29)', () => {
+  it('a building is in all companies, or in the ones listed', () => {
+    expect(buildingCompanySet({ allCompanies: true, companies: [{ companyId: 'contoso' }] })).toBe('all');
+    expect(buildingCompanySet({ allCompanies: false, companies: [{ companyId: 'fabrikam' }, { companyId: 'contoso' }] })).toEqual(['fabrikam', 'contoso']);
+  });
+  it('a room with no limit follows its building', () => {
+    expect(roomCompanySet('all', null)).toBe('all');
+    expect(roomCompanySet(['contoso', 'fabrikam'], null)).toEqual(['contoso', 'fabrikam']);
+  });
+  it('a room’s limit narrows the building’s companies — never widens them', () => {
+    expect(roomCompanySet(['contoso', 'fabrikam'], ['fabrikam'])).toEqual(['fabrikam']);
+    expect(roomCompanySet(['contoso'], ['contoso', 'northwind'])).toEqual(['contoso']);
+    expect(roomCompanySet('all', ['northwind'])).toEqual(['northwind']);
+    // A stored limit that is not a list is read as "follow the building".
+    expect(roomCompanySet(['contoso'], 'all')).toEqual(['contoso']);
+  });
+  it('limitProblem says plainly when a limit reaches outside the building', () => {
+    expect(limitProblem(['contoso', 'fabrikam'], ['fabrikam'])).toBeNull();
+    expect(limitProblem('all', ['northwind'])).toBeNull();
+    expect(limitProblem(['contoso'], ['northwind'])).toBe('A room can only be limited to its building’s companies.');
+    expect(limitProblem(['contoso'], [])).toBe('Pick at least one of the building’s companies.');
   });
 });
 

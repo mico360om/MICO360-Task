@@ -43,7 +43,7 @@ describe('ruleProblem: the room’s hours, days, length and book-ahead', () => {
 });
 
 describe('canBookRoom: who may book (stage 1b)', () => {
-  const room = (over: Record<string, unknown> = {}) => ({ companyId: 'contoso', sharedWith: null as unknown, bookable: true, archivedAt: null as Date | null, whoMayBook: 'everyone', bookerIds: null as unknown, bookerRoles: null as unknown, ...over });
+  const room = (over: Record<string, unknown> = {}) => ({ companies: ['contoso'], bookable: true, archivedAt: null as Date | null, whoMayBook: 'everyone', bookerIds: null as unknown, bookerRoles: null as unknown, ...over });
   const staff = (id: string, roles = ['EMPLOYEE']) => ({ id, roles, companyIds: ['contoso'] });
   it('chosen people only', () => {
     const r = room({ whoMayBook: 'people', bookerIds: ['u1'] });

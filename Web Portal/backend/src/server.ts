@@ -1922,6 +1922,8 @@ async function main(): Promise<void> {
     email: (n) => noticeEmails.sendNotice(n.userId, roomNotice(n)),
     onRoomChanged: (ids) => roomDoorChanged(ids),
     history: roomHistory,
+    // 1.29: a building's companies changed (Admin › Manage rooms) — kept in the audit log in plain words.
+    audit: (e) => auditService.record({ ...e, module: 'rooms' }).then(() => undefined),
     // 1.28 stage 1b: the day view's titles — which of these meetings the person may open, read at once (their
     // own, invited to, or in a project they can see; administrators all).
     visibleMeetingIds: async (userId, roles, ids) => {

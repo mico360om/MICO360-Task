@@ -107,11 +107,25 @@ describe('meeting rooms — the routes (1.28)', () => {
   it('an employee is refused Admin › Rooms (403); an administrator saves a room', async () => {
     const { app, calls } = await makeApp();
     expect((await app.inject({ method: 'GET', url: '/api/v1/admin/rooms', headers: await auth() })).statusCode).toBe(403);
-    const room = { companyId: 'c1', buildingId: 'bd1', name: 'Room 1', capacity: 8, equipment: ['Screen'], sharedWith: 'all' };
+    const room = { companyId: 'c1', buildingId: 'bd1', name: 'Room 1', capacity: 8, equipment: ['Screen'], limitTo: ['c1'] };
     const res = await app.inject({ method: 'POST', url: '/api/v1/admin/rooms', headers: await auth('a1', ['ADMIN']), payload: room });
     expect(res.statusCode).toBe(201);
     expect(calls.at(-1)).toEqual(['saveRoom', room]);
     expect((await app.inject({ method: 'POST', url: '/api/v1/admin/rooms', headers: await auth('a1', ['ADMIN']), payload: { ...room, colour: 'red' } })).statusCode).toBe(400);
+    // 1.29: the old "shared with" field is gone — a room is limited to some of its building's companies.
+    expect((await app.inject({ method: 'POST', url: '/api/v1/admin/rooms', headers: await auth('a1', ['ADMIN']), payload: { buildingId: 'bd1', name: 'Room 2', sharedWith: 'all' } })).statusCode).toBe(400);
+  });
+
+  it('1.29: a building is saved with several companies, or all; it needs at least one', async () => {
+    const { app, calls } = await makeApp();
+    const h = await auth('a1', ['ADMIN']);
+    const several = { name: 'Tower B', companies: ['c1', 'c2'], timeZone: 'Asia/Dubai' };
+    expect((await app.inject({ method: 'POST', url: '/api/v1/admin/buildings', headers: h, payload: several })).statusCode).toBe(201);
+    expect(calls.at(-1)).toEqual(['saveBuilding', several]);
+    expect((await app.inject({ method: 'PATCH', url: '/api/v1/admin/buildings/bd1', headers: h, payload: { name: 'Tower B', companies: 'all' } })).statusCode).toBe(200);
+    expect(calls.at(-1)).toEqual(['saveBuilding', { name: 'Tower B', companies: 'all', id: 'bd1' }]);
+    expect((await app.inject({ method: 'POST', url: '/api/v1/admin/buildings', headers: h, payload: { name: 'Tower C', companies: [] } })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'POST', url: '/api/v1/admin/buildings', headers: h, payload: { name: 'Tower C' } })).statusCode).toBe(400);
   });
 
   it('PATCH with only "archived" archives the room; anything else saves it', async () => {

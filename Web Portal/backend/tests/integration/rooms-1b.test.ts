@@ -83,17 +83,17 @@ describe('room rules', () => {
   it('an administrator saves the rules and door settings; unknown companies are refused', async () => {
     const r = await room({ openFrom: 480, openUntil: 1080, openDays: [0, 1, 2, 3, 4], minLength: 15, maxLength: 120, bookAheadDays: 30, whoMayBook: 'people', bookerIds: [omar.id], needsApproval: true, doorCheckIn: true, doorIdentify: 'QR', checkInGrace: 5, privateAllowed: false });
     expect(r).toMatchObject({ openFrom: 480, openUntil: 1080, openDays: [0, 1, 2, 3, 4], bookAheadDays: 30, whoMayBook: 'people', bookerIds: [omar.id], needsApproval: true, doorCheckIn: true, doorIdentify: 'QR', checkInGrace: 5, privateAllowed: false, doorBookNow: false });
-    await expect(room({ sharedWith: ['no-such-company'] }, 'Room 2')).rejects.toThrow('One of the companies the room is shared with no longer exists.');
+    await expect(room({ limitTo: ['no-such-company'] }, 'Room 2')).rejects.toThrow('A room can only be limited to its building’s companies.');
     await expect(room({ openFrom: 600, openUntil: 540 }, 'Room 3')).rejects.toThrow('The room’s hours must end after they start.');
   });
 
   it('a partial save keeps what it doesn’t send (sharing, bookable, equipment, lengths, floor, seats, colour)', async () => {
-    const r = await room({ floor: '3', capacity: 8, colour: '#1F6F8B', equipment: ['Screen'], bookable: false, defaultLength: 30, bufferMinutes: 10, sharedWith: 'all' });
+    const r = await room({ floor: '3', capacity: 8, colour: '#1F6F8B', equipment: ['Screen'], bookable: false, defaultLength: 30, bufferMinutes: 10, limitTo: [contoso.id] });
     const again = await rooms.saveRoom(admin, { id: r.id, companyId: contoso.id, buildingId: r.buildingId, name: 'Room 1 renamed' });
-    expect(again).toMatchObject({ name: 'Room 1 renamed', floor: '3', capacity: 8, colour: '#1F6F8B', equipment: ['Screen'], bookable: false, defaultLength: 30, bufferMinutes: 10, sharedWith: 'all' });
+    expect(again).toMatchObject({ name: 'Room 1 renamed', floor: '3', capacity: 8, colour: '#1F6F8B', equipment: ['Screen'], bookable: false, defaultLength: 30, bufferMinutes: 10, limitTo: [contoso.id] });
     // Sent values (nulls included) still change them.
-    const cleared = await rooms.saveRoom(admin, { id: r.id, companyId: contoso.id, buildingId: r.buildingId, name: 'Room 1', floor: null, capacity: null, colour: null, sharedWith: null, equipment: [] });
-    expect(cleared).toMatchObject({ floor: null, capacity: null, colour: null, sharedWith: null, equipment: [], bookable: false, defaultLength: 30 });
+    const cleared = await rooms.saveRoom(admin, { id: r.id, companyId: contoso.id, buildingId: r.buildingId, name: 'Room 1', floor: null, capacity: null, colour: null, limitTo: null, equipment: [] });
+    expect(cleared).toMatchObject({ floor: null, capacity: null, colour: null, limitTo: null, equipment: [], bookable: false, defaultLength: 30 });
   });
 
   it('who may book: chosen people only — others don’t see the room', async () => {
