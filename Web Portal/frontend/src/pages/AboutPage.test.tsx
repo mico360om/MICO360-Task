@@ -137,3 +137,58 @@ describe('AboutPage', () => {
     expect(details.textContent).toMatch(/server \(v9\.9\.9\) and web app \(v\d+\.\d+\.\d+\) are different versions/i);
   });
 });
+
+// Owner, 4 Dec: a wider About page and a search through the version history.
+describe('AboutPage: searching the version history', () => {
+  it('shows only the releases and changes that match, with the words marked', async () => {
+    const user = (await import('@testing-library/user-event')).default.setup();
+    renderPage();
+    const box = await screen.findByRole('searchbox', { name: /search the version history/i });
+    await user.type(box, 'meetings day');
+    const releases = screen.getAllByRole('article');
+    expect(releases).toHaveLength(1);
+    expect(within(releases[0]!).getByRole('heading', { level: 3 }).textContent).toBe('v1.0.0');
+    expect(within(releases[0]!).getAllByText((_, el) => el?.tagName === 'MARK').map((m) => m.textContent)).toEqual(['Meetings', 'day']);
+    expect(screen.getByText('1 change in 1 release')).toBeInTheDocument();
+  });
+
+  it('finds a release by its version number', async () => {
+    const user = (await import('@testing-library/user-event')).default.setup();
+    renderPage();
+    await user.type(await screen.findByRole('searchbox', { name: /search the version history/i }), '1.1');
+    const releases = screen.getAllByRole('article');
+    expect(releases.map((r) => within(r).getByRole('heading', { level: 3 }).textContent)).toEqual(['v1.1.0']);
+    expect(within(releases[0]!).getByText('Version history page.')).toBeInTheDocument();
+  });
+
+  it('filters by kind of change', async () => {
+    const user = (await import('@testing-library/user-event')).default.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Bug fixes' }));
+    const releases = screen.getAllByRole('article');
+    expect(releases.map((r) => within(r).getByRole('heading', { level: 3 }).textContent)).toEqual(['v1.0.0']);
+    expect(screen.getByRole('button', { name: 'Bug fixes' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: 'Security' })).not.toBeInTheDocument();
+  });
+
+  it('says when nothing matches, and Clear brings everything back', async () => {
+    const user = (await import('@testing-library/user-event')).default.setup();
+    renderPage();
+    await user.type(await screen.findByRole('searchbox', { name: /search the version history/i }), 'zebra');
+    expect(screen.queryAllByRole('article')).toHaveLength(0);
+    expect(screen.getByText(/no changes match “zebra”/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(screen.getAllByRole('article')).toHaveLength(2);
+  });
+
+  it('lets admins filter to security fixes', async () => {
+    admin = true;
+    useAuthStore.setState({ user: { id: 'u1', email: 'a@x', username: 'a', roles: ['ADMIN'] } as never });
+    const user = (await import('@testing-library/user-event')).default.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Security' }));
+    const releases = screen.getAllByRole('article');
+    expect(releases).toHaveLength(1);
+    expect(within(releases[0]!).getByText('Sign-in codes expire sooner.')).toBeInTheDocument();
+  });
+});

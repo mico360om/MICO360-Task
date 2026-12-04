@@ -1,3 +1,4 @@
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
 import { aboutApi, deployedWebBuild, type ReleaseEntry } from '../api/about';
@@ -9,6 +10,8 @@ import { LoadError } from '../components/ui/LoadError';
 import { useAuthStore } from '../stores/auth-store';
 import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { RUNNING_BUILD, formatLastUpdated } from '../lib/release';
+import { Highlighted } from '../components/ui/Highlighted';
+import type { HighlightRange } from '../lib/search-highlight';
 
 const SECTIONS: { key: keyof ReleaseEntry['sections']; title: string; adminOnly?: boolean }[] = [
   { key: 'features', title: 'New features' },
@@ -20,6 +23,72 @@ const SECTIONS: { key: keyof ReleaseEntry['sections']; title: string; adminOnly?
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 /** '2026-10-16' → '16 October 2026'. */
 const releaseDay = (date: string) => (/^\d{4}-\d{2}-\d{2}$/.test(date) ? `${Number(date.slice(8, 10))} ${MONTHS[Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}` : date);
+
+type SectionKey = keyof ReleaseEntry['sections'];
+
+/** The search's words, lower-cased (at most 10, so a pasted paragraph can't slow the page). */
+function searchWords(query: string): string[] {
+  return query.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 10);
+}
+
+/** Where each word appears in `text` (every place, for marking), or null when one of them is missing. */
+function findWords(text: string, words: string[]): HighlightRange[] | null {
+  const lower = text.toLowerCase();
+  const ranges: HighlightRange[] = [];
+  for (const w of words) {
+    let at = lower.indexOf(w);
+    if (at < 0) return null;
+    while (at >= 0) {
+      ranges.push({ start: at, end: at + w.length });
+      at = lower.indexOf(w, at + w.length);
+    }
+  }
+  ranges.sort((a, b) => a.start - b.start);
+  // Overlapping words ("meet", "meeting") are marked once.
+  const merged: HighlightRange[] = [];
+  for (const r of ranges) {
+    const last = merged[merged.length - 1];
+    if (last && r.start <= last.end) last.end = Math.max(last.end, r.end);
+    else merged.push({ ...r });
+  }
+  return merged;
+}
+
+interface ShownItem {
+  text: string;
+  ranges: HighlightRange[] | null;
+}
+interface ShownRelease {
+  release: ReleaseEntry;
+  sections: { key: SectionKey; title: string; items: ShownItem[] }[];
+}
+
+/**
+ * The version history as the search and the kind-of-change filter leave it. A query that is a version
+ * number ("1.29", "v1.29.0") shows that whole release; otherwise a change is shown when it holds every word.
+ */
+function filterReleases(releases: ReleaseEntry[], query: string, kind: SectionKey | 'all', isAdmin: boolean): ShownRelease[] {
+  const words = searchWords(query);
+  const version = query.trim().toLowerCase().replace(/^v/, '');
+  const sections = SECTIONS.filter((s) => (s.adminOnly ? isAdmin : true)).filter((s) => kind === 'all' || s.key === kind);
+  const out: ShownRelease[] = [];
+  for (const r of releases) {
+    const wholeRelease = words.length > 0 && /^\d+(\.\d+){0,2}\.?$/.test(version) && (r.version === version || r.version.startsWith(version.endsWith('.') ? version : `${version}.`));
+    const shown = sections
+      .map((s) => ({
+        key: s.key,
+        title: s.title,
+        items: (r.sections[s.key] ?? []).flatMap((text): ShownItem[] => {
+          if (words.length === 0 || wholeRelease) return [{ text, ranges: null }];
+          const ranges = findWords(text, words);
+          return ranges ? [{ text, ranges }] : [];
+        }),
+      }))
+      .filter((s) => s.items.length > 0);
+    if (shown.length > 0) out.push({ release: r, sections: shown });
+  }
+  return out;
+}
 
 /**
  * The Android app (owner, 13 Nov — P1): the website installs as an app first; the APK this site hosts
@@ -73,125 +142,199 @@ export function AboutPage() {
   const webQ = useQuery({ queryKey: ['web-build'], queryFn: deployedWebBuild, enabled: isAdmin });
   const v = versionQ.data;
   const releases = releasesQ.data ?? [];
+  const [query, setQuery] = useState('');
+  const [kind, setKind] = useState<SectionKey | 'all'>('all');
+  const shown = useMemo(() => filterReleases(releases, query, kind, isAdmin), [releases, query, kind, isAdmin]);
+  const filtering = query.trim() !== '' || kind !== 'all';
+  const changeCount = shown.reduce((n, r) => n + r.sections.reduce((m, s) => m + s.items.length, 0), 0);
+  const kinds = SECTIONS.filter((s) => (s.adminOnly ? isAdmin : true));
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div>
       <PageHeader title="About MICO360 Tasks" subtitle="The version you are using, and what each release changed." />
 
-      <Card className="mb-6 p-5">
-        {v ? (
-          <>
-            <h2 className="font-display text-xl font-bold text-ink">Version {v.version}</h2>
-            <p className="mt-1 text-sm text-ink-2">Last updated {formatLastUpdated(v.deployedAt, timeZone)}</p>
-          </>
-        ) : versionQ.isError ? (
-          <LoadError what="the version" onRetry={() => void versionQ.refetch()} />
-        ) : (
-          // Shaped like what arrives (for an administrator, the technical details too), so the
-          // version history under it doesn't jump down.
-          <div aria-busy="true">
-            <div className="skeleton h-7 w-40" />
-            <div className="skeleton mt-2 h-4 w-56 max-w-full" />
-            {isAdmin ? (
-              <div className="mt-4 border-t border-line pt-4">
-                <div className="skeleton h-[12.5rem] w-full" />
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] 2xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+        <aside className="lg:sticky lg:top-4">
+          <Card className="mb-6 p-5">
+            {v ? (
+              <>
+                <h2 className="font-display text-xl font-bold text-ink">Version {v.version}</h2>
+                <p className="mt-1 text-sm text-ink-2">Last updated {formatLastUpdated(v.deployedAt, timeZone)}</p>
+              </>
+            ) : versionQ.isError ? (
+              <LoadError what="the version" onRetry={() => void versionQ.refetch()} />
+            ) : (
+              // Shaped like what arrives (for an administrator, the technical details too), so the
+              // version history under it doesn't jump down.
+              <div aria-busy="true">
+                <div className="skeleton h-7 w-40" />
+                <div className="skeleton mt-2 h-4 w-56 max-w-full" />
+                {isAdmin ? (
+                  <div className="mt-4 border-t border-line pt-4">
+                    <div className="skeleton h-[12.5rem] w-full" />
+                  </div>
+                ) : null}
               </div>
+            )}
+
+            {isAdmin && v ? (
+              <section aria-labelledby="about-tech" className="mt-4 border-t border-line pt-4">
+                <h3 id="about-tech" className="text-xs font-semibold uppercase tracking-wide text-ink-3">
+                  Technical details
+                </h3>
+                <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+                  <dt className="text-ink-2">Server</dt>
+                  <dd className="text-ink">
+                    v{v.version}, built {formatLastUpdated(v.deployedAt, timeZone)}
+                    {v.source === 'development' ? ' (running from source: no build information)' : ''}
+                  </dd>
+                  <dt className="text-ink-2">Web app</dt>
+                  <dd className="text-ink">
+                    v{RUNNING_BUILD.version}, built {formatLastUpdated(RUNNING_BUILD.builtAt, timeZone)}
+                    {webQ.data && webQ.data.builtAt !== RUNNING_BUILD.builtAt ? ` — v${webQ.data.version} has since been deployed; reload to use it` : ''}
+                  </dd>
+                  <dt className="text-ink-2">Code revision</dt>
+                  <dd className="font-mono text-ink">{v.commit ?? 'not recorded'}</dd>
+                  {v.environment ? (
+                    <>
+                      <dt className="text-ink-2">Environment</dt>
+                      <dd className="text-ink">{v.environment}</dd>
+                    </>
+                  ) : null}
+                  {v.nodeVersion ? (
+                    <>
+                      <dt className="text-ink-2">Node.js</dt>
+                      <dd className="text-ink">{v.nodeVersion}</dd>
+                    </>
+                  ) : null}
+                  {typeof v.uptimeSeconds === 'number' ? (
+                    <>
+                      <dt className="text-ink-2">Running for</dt>
+                      <dd className="text-ink">{uptime(v.uptimeSeconds)}</dd>
+                    </>
+                  ) : null}
+                </dl>
+                <p className={`mt-3 text-sm font-medium ${v.version === RUNNING_BUILD.version ? 'text-success' : 'text-danger'}`}>
+                  {v.version === RUNNING_BUILD.version
+                    ? 'The server and web app are in step.'
+                    : `The server (v${v.version}) and web app (v${RUNNING_BUILD.version}) are different versions: deploy them together.`}
+                </p>
+              </section>
             ) : null}
+          </Card>
+
+          <AndroidApp />
+        </aside>
+
+        <section aria-labelledby="about-history" className="min-w-0">
+          <div className="card card-pad mb-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <h2 id="about-history" className="font-display text-lg font-bold text-ink">
+                Version history
+              </h2>
+              {releases.length > 0 ? (
+                <p className="text-sm text-ink-2" aria-live="polite">
+                  {filtering
+                    ? `${changeCount} ${changeCount === 1 ? 'change' : 'changes'} in ${shown.length} ${shown.length === 1 ? 'release' : 'releases'}`
+                    : `${releases.length} ${releases.length === 1 ? 'release' : 'releases'}`}
+                </p>
+              ) : null}
+            </div>
+            <div className="mt-3 flex flex-col gap-3 md:flex-row md:items-center">
+              <div className="relative min-w-0 flex-1">
+                <svg aria-hidden="true" viewBox="0 0 20 20" className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" fill="none" stroke="currentColor" strokeWidth="2">
+                  <circle cx="9" cy="9" r="6" />
+                  <path d="m14 14 4 4" strokeLinecap="round" />
+                </svg>
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search changes or a version (e.g. 1.29)"
+                  aria-label="Search the version history"
+                  data-page-search
+                  maxLength={200}
+                  className="input w-full ps-9"
+                />
+              </div>
+              <div role="group" aria-label="Kind of change" className="flex flex-wrap gap-2">
+                {[{ key: 'all' as const, title: 'All' }, ...kinds].map((k) => (
+                  <button
+                    key={k.key}
+                    type="button"
+                    aria-pressed={kind === k.key}
+                    onClick={() => setKind(k.key)}
+                    className={`inline-flex min-h-[32px] items-center rounded-full border px-3 text-sm font-medium transition-colors [@media(pointer:coarse)]:min-h-11 ${
+                      kind === k.key ? 'border-brand bg-brand text-white' : 'border-line bg-surface text-ink-2 hover:border-ink-3 hover:text-ink'
+                    }`}
+                  >
+                    {k.title}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
-        )}
 
-        {isAdmin && v ? (
-          <section aria-labelledby="about-tech" className="mt-4 border-t border-line pt-4">
-            <h3 id="about-tech" className="text-xs font-semibold uppercase tracking-wide text-ink-3">
-              Technical details
-            </h3>
-            <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-              <dt className="text-ink-2">Server</dt>
-              <dd className="text-ink">
-                v{v.version}, built {formatLastUpdated(v.deployedAt, timeZone)}
-                {v.source === 'development' ? ' (running from source: no build information)' : ''}
-              </dd>
-              <dt className="text-ink-2">Web app</dt>
-              <dd className="text-ink">
-                v{RUNNING_BUILD.version}, built {formatLastUpdated(RUNNING_BUILD.builtAt, timeZone)}
-                {webQ.data && webQ.data.builtAt !== RUNNING_BUILD.builtAt ? ` — v${webQ.data.version} has since been deployed; reload to use it` : ''}
-              </dd>
-              <dt className="text-ink-2">Code revision</dt>
-              <dd className="font-mono text-ink">{v.commit ?? 'not recorded'}</dd>
-              {v.environment ? (
-                <>
-                  <dt className="text-ink-2">Environment</dt>
-                  <dd className="text-ink">{v.environment}</dd>
-                </>
-              ) : null}
-              {v.nodeVersion ? (
-                <>
-                  <dt className="text-ink-2">Node.js</dt>
-                  <dd className="text-ink">{v.nodeVersion}</dd>
-                </>
-              ) : null}
-              {typeof v.uptimeSeconds === 'number' ? (
-                <>
-                  <dt className="text-ink-2">Running for</dt>
-                  <dd className="text-ink">{uptime(v.uptimeSeconds)}</dd>
-                </>
-              ) : null}
-            </dl>
-            <p className={`mt-3 text-sm font-medium ${v.version === RUNNING_BUILD.version ? 'text-success' : 'text-danger'}`}>
-              {v.version === RUNNING_BUILD.version
-                ? 'The server and web app are in step.'
-                : `The server (v${v.version}) and web app (v${RUNNING_BUILD.version}) are different versions: deploy them together.`}
-            </p>
-          </section>
-        ) : null}
-      </Card>
-
-      <AndroidApp />
-
-      <h2 className="mb-3 font-display text-lg font-bold text-ink">Version history</h2>
-      {releasesQ.isError ? (
-        <LoadError what="the version history" onRetry={() => void releasesQ.refetch()} />
-      ) : releasesQ.isLoading ? (
-        // Release cards' worth of room (the history is long): the footer no longer jumps away.
-        <div role="status" aria-label="Loading the version history" className="flex flex-col gap-4">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="skeleton h-64 w-full rounded-2xl" />
-          ))}
-        </div>
-      ) : releases.length === 0 ? (
-        <p className="text-sm text-ink-2">No release notes yet.</p>
-      ) : (
-        <ol className="flex flex-col gap-4">
-          {releases.map((r) => (
-            <li key={r.version}>
-              <article aria-labelledby={`release-${r.version}`} className="card card-pad">
-                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <h3 id={`release-${r.version}`} className="font-display text-lg font-bold text-ink">
-                    v{r.version}
-                  </h3>
-                  <span className="text-sm text-ink-2">{releaseDay(r.date)}</span>
-                  {r.version === v?.version ? <span className="rounded-full bg-brand/10 px-2 py-0.5 text-xs font-semibold text-brand">Current</span> : null}
-                </div>
-                {SECTIONS.filter((s) => (s.adminOnly ? isAdmin : true)).map((s) => {
-                  const items = r.sections[s.key] ?? [];
-                  if (items.length === 0) return null;
-                  return (
-                    <section key={s.key} className="mt-3">
-                      <h4 className="text-sm font-semibold text-ink">{s.title}</h4>
-                      <ul className="mt-1 list-disc space-y-1 ps-5 text-sm text-ink-2">
-                        {items.map((item) => (
-                          <li key={item}>{item}</li>
-                        ))}
-                      </ul>
-                    </section>
-                  );
-                })}
-                {!isAdmin && r.securityUpdates ? <p className="mt-3 text-sm text-ink-2">Includes security updates.</p> : null}
-              </article>
-            </li>
-          ))}
-        </ol>
-      )}
+          {releasesQ.isError ? (
+            <LoadError what="the version history" onRetry={() => void releasesQ.refetch()} />
+          ) : releasesQ.isLoading ? (
+            // Release cards' worth of room (the history is long): the footer no longer jumps away.
+            <div role="status" aria-label="Loading the version history" className="flex flex-col gap-4">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="skeleton h-64 w-full rounded-2xl" />
+              ))}
+            </div>
+          ) : releases.length === 0 ? (
+            <p className="text-sm text-ink-2">No release notes yet.</p>
+          ) : shown.length === 0 ? (
+            <div className="card card-pad text-center">
+              <p className="text-sm text-ink">
+                {query.trim() ? `No changes match “${query.trim()}”` : 'No changes of this kind yet'}
+                {query.trim() && kind !== 'all' ? ` in ${SECTIONS.find((s) => s.key === kind)?.title ?? ''}` : ''}.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery('');
+                  setKind('all');
+                }}
+                className="btn btn-secondary mt-3"
+              >
+                Clear search
+              </button>
+            </div>
+          ) : (
+            <ol className="flex flex-col gap-4">
+              {shown.map(({ release: r, sections }) => (
+                <li key={r.version}>
+                  <article aria-labelledby={`release-${r.version}`} className="card card-pad">
+                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                      <h3 id={`release-${r.version}`} className="font-display text-lg font-bold text-ink">
+                        v{r.version}
+                      </h3>
+                      <span className="text-sm text-ink-2">{releaseDay(r.date)}</span>
+                      {r.version === v?.version ? <span className="rounded-full bg-brand/10 px-2 py-0.5 text-xs font-semibold text-brand">Current</span> : null}
+                    </div>
+                    <div className="mt-1 grid gap-x-8 xl:grid-cols-2">
+                      {sections.map((s) => (
+                        <section key={s.key} className="mt-3 min-w-0">
+                          <h4 className="text-sm font-semibold text-ink">{s.title}</h4>
+                          <ul className="mt-1 list-disc space-y-1.5 ps-5 text-sm leading-relaxed text-ink-2">
+                            {s.items.map((item) => (
+                              <li key={item.text}>{item.ranges ? <Highlighted text={item.text} ranges={item.ranges} /> : item.text}</li>
+                            ))}
+                          </ul>
+                        </section>
+                      ))}
+                    </div>
+                    {!isAdmin && r.securityUpdates && !filtering ? <p className="mt-3 text-sm text-ink-2">Includes security updates.</p> : null}
+                  </article>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+      </div>
     </div>
   );
 }
