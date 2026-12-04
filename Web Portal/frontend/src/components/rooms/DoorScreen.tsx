@@ -82,24 +82,31 @@ function PersonFace({ person }: { person: DoorStaff }) {
 }
 
 /** The big panel's booking: its title, who booked it and their company, its times and the time used. */
-function FeaturedBooking({ booking, tz, now, look }: { booking: DoorBooking; tz: string; now: Date; look: StateLook }) {
-  const progress = progressOf(booking, now);
-  const started = Date.parse(booking.startAt) <= now.getTime();
+function FeaturedBooking({ booking }: { booking: DoorBooking }) {
   return (
     <div className="mt-5 space-y-4 md:mt-6">
       <p className="font-display text-2xl font-bold leading-tight [overflow-wrap:anywhere] md:text-4xl">{booking.private ? 'Booked' : booking.title}</p>
       {!booking.private && (booking.organizerName || booking.company) ? (
         <div className="flex items-center gap-3">
-          {booking.company ? <CompanyBadge company={booking.company} size={56} /> : null}
+          {booking.company ? <CompanyBadge company={booking.company} size={72} /> : null}
           <div className="min-w-0">
-            {booking.organizerName ? <p className="text-lg font-semibold leading-snug md:text-xl">{booking.organizerName}</p> : null}
-            {booking.company ? <p className="text-base leading-snug opacity-90">{booking.company.name}</p> : null}
+            {booking.organizerName ? <p className="text-xl font-semibold leading-snug md:text-2xl">{booking.organizerName}</p> : null}
+            {booking.company ? <p className="text-base leading-snug opacity-90 md:text-lg">{booking.company.name}</p> : null}
           </div>
         </div>
       ) : booking.private ? (
         <p className="text-base opacity-90">Private booking</p>
       ) : null}
-      <div className="space-y-2">
+    </div>
+  );
+}
+
+/** The panel's foot: the booking's times and a bar of the time used (or when it starts). */
+function BookingTime({ booking, tz, now, look }: { booking: DoorBooking; tz: string; now: Date; look: StateLook }) {
+  const progress = progressOf(booking, now);
+  const started = Date.parse(booking.startAt) <= now.getTime();
+  return (
+      <div className="relative mt-6 space-y-2.5">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <p className="text-lg font-semibold tabular-nums md:text-xl">{timeRange(booking, tz)}</p>
           <p className="text-base font-semibold">{progress.words}</p>
@@ -118,7 +125,6 @@ function FeaturedBooking({ booking, tz, now, look }: { booking: DoorBooking; tz:
           </div>
         ) : null}
       </div>
-    </div>
   );
 }
 
@@ -314,10 +320,10 @@ export function DoorScreen({ status, online, readOnly = false, act, qr, qrState,
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3 sm:p-4 md:flex-row md:gap-5 md:overflow-hidden md:p-5">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3 sm:p-4 md:p-5 md:landscape:flex-row md:landscape:gap-5 md:landscape:overflow-hidden">
         <section
           aria-label="Room status"
-          className="relative flex flex-none flex-col justify-between overflow-hidden rounded-3xl p-6 text-white md:w-[54%] md:flex-auto md:p-9"
+          className="relative flex flex-none flex-col justify-between overflow-hidden rounded-3xl p-6 text-white md:p-9 md:landscape:w-[52%]"
           style={{ backgroundImage: `linear-gradient(140deg, ${look.from} 0%, ${look.to} 100%)`, backgroundColor: look.solid, boxShadow: '0 18px 40px -22px rgba(33,27,26,0.55)' }}
         >
           <span aria-hidden="true" className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full" style={{ border: '36px solid rgba(255,255,255,0.07)' }} />
@@ -325,12 +331,9 @@ export function DoorScreen({ status, online, readOnly = false, act, qr, qrState,
             <p className="font-display text-5xl font-extrabold leading-none tracking-tightish sm:text-6xl md:text-7xl" role="status" aria-live="polite">
               {look.word}
             </p>
-            {plan.featured ? (
-              <FeaturedBooking booking={plan.featured} tz={tz} now={now} look={look} />
-            ) : (
-              <p className="mt-4 text-2xl font-semibold opacity-95 md:text-3xl">{plan.freeLine}</p>
-            )}
+            {plan.featured ? <FeaturedBooking booking={plan.featured} /> : <p className="mt-4 text-2xl font-semibold opacity-95 md:text-3xl">{plan.freeLine}</p>}
           </div>
+          {plan.featured ? <BookingTime booking={plan.featured} tz={tz} now={now} look={look} /> : null}
           {!online ? (
             <p role="alert" className="relative mt-6 inline-flex w-fit items-center gap-2 rounded-full px-4 py-2 text-base font-semibold" style={{ backgroundColor: 'rgba(0,0,0,0.4)' }}>
               <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-white" aria-hidden="true" /> Reconnecting…
@@ -338,7 +341,7 @@ export function DoorScreen({ status, online, readOnly = false, act, qr, qrState,
           ) : null}
         </section>
 
-        <section aria-label="Today" className="flex min-h-0 flex-col gap-3 md:flex-1 md:gap-4">
+        <section aria-label="Today" className="flex min-h-0 flex-col gap-3 md:gap-4 md:landscape:flex-1">
           <div className="rounded-2xl border px-4 pb-3 pt-3.5" style={{ backgroundColor: C.surface, borderColor: C.line }}>
             <div className="flex items-baseline justify-between gap-3">
               <h2 className="font-display text-lg font-bold">Today</h2>
@@ -362,7 +365,7 @@ export function DoorScreen({ status, online, readOnly = false, act, qr, qrState,
                     backgroundImage: b.private && !b.isNow ? 'repeating-linear-gradient(135deg, rgba(255,255,255,0.35) 0 4px, transparent 4px 8px)' : undefined,
                   }}
                 >
-                  {b.company && b.width >= 4 ? <CompanyBadge company={b.company} size={28} ring /> : null}
+                  {b.company && b.width >= 5 ? <CompanyBadge company={b.company} size={26} ring /> : null}
                 </div>
               ))}
               {timeline.now != null ? (
@@ -403,14 +406,14 @@ export function DoorScreen({ status, online, readOnly = false, act, qr, qrState,
             <ul aria-label="Later today" className="min-h-0 flex-1 space-y-1.5 overflow-y-auto">
               {plan.later.map((b) => (
                 <li key={b.id} className="flex items-center gap-3 rounded-xl px-3 py-2" style={{ backgroundColor: 'rgba(255,255,255,0.6)' }}>
-                  <span className="w-[8.5rem] flex-none text-sm tabular-nums" style={{ color: C.ink2 }}>{timeRange(b, tz)}</span>
+                  <span className="w-[9.75rem] flex-none whitespace-nowrap text-sm tabular-nums" style={{ color: C.ink2 }}>{timeRange(b, tz)}</span>
                   {b.company ? <CompanyBadge company={b.company} size={26} ring /> : null}
                   <span className="min-w-0 truncate text-sm font-medium">{b.title}</span>
                 </li>
               ))}
             </ul>
           ) : (
-            <div className="hidden flex-1 md:block" />
+            <div className="hidden flex-1 md:landscape:block" />
           )}
 
           {message ? (
@@ -419,7 +422,7 @@ export function DoorScreen({ status, online, readOnly = false, act, qr, qrState,
             </p>
           ) : null}
           {buttons.length ? (
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+            <div className="flex flex-wrap gap-2.5">
               {buttons.map((b) => (
                 <button
                   key={`${b.action}-${b.minutes ?? ''}`}
@@ -427,7 +430,7 @@ export function DoorScreen({ status, online, readOnly = false, act, qr, qrState,
                   disabled={disabled}
                   aria-disabled={readOnly || undefined}
                   onClick={() => void start(b)}
-                  className={`min-h-14 rounded-2xl px-3 text-lg font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${readOnly ? 'cursor-default' : ''} ${
+                  className={`min-h-14 min-w-[8.5rem] flex-1 whitespace-nowrap rounded-2xl px-4 text-lg font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${readOnly ? 'cursor-default' : ''} ${
                     b.primary ? 'text-white shadow-brand enabled:hover:brightness-110' : 'border-2 enabled:hover:bg-[#F5F2F0]'
                   }`}
                   style={b.primary ? { backgroundColor: C.brand } : { backgroundColor: C.surface, borderColor: b.action === 'END_EARLY' ? '#E8B9B2' : C.line, color: b.action === 'END_EARLY' ? C.danger : C.ink }}

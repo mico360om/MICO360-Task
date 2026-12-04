@@ -338,7 +338,7 @@ describe('the door', () => {
     // Booked at the door: the screen's administrator's booking, so no company.
     clock = at('06:05');
     await door.act(tablet, { action: 'BOOK_NOW', minutes: 15 });
-    expect((await door.status(tablet)).current).toMatchObject({ title: 'Booked at the door', company: null });
+    expect((await door.status(tablet)).current).toMatchObject({ title: 'Booked at the door', organizerName: null, company: null });
   });
 
   it('Book now needs no PIN: the booking is the administrator’s who added the screen', async () => {

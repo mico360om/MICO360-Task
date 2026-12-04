@@ -30,7 +30,7 @@ export interface DoorBooking {
   id: string;
   /** "Booked" when private. */
   title: string;
-  /** null when private. */
+  /** null when private, or booked at the door (the screen's administrator's booking). */
   organizerName: string | null;
   startAt: string;
   endAt: string;
@@ -413,7 +413,8 @@ export function createDoor(deps: DoorDeps) {
     return {
       id: b.id,
       title: hidden ? 'Booked' : ((b.meetingId ? b.meeting?.title : b.title) ?? 'Booked'),
-      organizerName: hidden ? null : `${b.organizer.firstName} ${b.organizer.lastName}`.trim(),
+      // Booked at the door: the screen's administrator's booking — not the person in the room, so no name shown.
+      organizerName: hidden || b.atDoor ? null : `${b.organizer.firstName} ${b.organizer.lastName}`.trim(),
       startAt: b.startAt.toISOString(),
       endAt: b.endAt.toISOString(),
       status: b.status,
