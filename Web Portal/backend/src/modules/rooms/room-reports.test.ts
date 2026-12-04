@@ -1,0 +1,120 @@
+import { describe, it, expect } from 'vitest';
+import { inspectXlsx } from '../../lib/xlsx-inspect';
+import { inspectPdf } from '../../lib/pdf-inspect';
+import { bookingSource, bookingSummary, cancelledByWord, meetingStatusWord, roomReportPdf, roomReportXlsx, usedMinutes, type RoomReport } from './room-reports';
+
+// Owner, 4 Dec 2026: "a complete room booking record with complete report" — the parts that need no database
+// (the full record itself has DB tests: tests/integration/room-records.test.ts).
+const at = (hhmm: string) => new Date(`2027-01-12T${hhmm}:00Z`);
+const now = at('13:00');
+
+describe('the room booking record', () => {
+  it('source: the door screen, a meeting, or the website', () => {
+    expect(bookingSource({ atDoor: true, meetingId: null })).toBe('Door screen');
+    expect(bookingSource({ atDoor: false, meetingId: 'm1' })).toBe('Meeting');
+    expect(bookingSource({ atDoor: false, meetingId: null })).toBe('Website');
+  });
+
+  it('used minutes: held bookings up to now, ended early or released at the time they were freed; none for the rest', () => {
+    const b = (status: string, extra: Record<string, unknown> = {}) => ({ status, startAt: at('09:00'), endAt: at('10:00'), freedAt: null, ...extra }) as Parameters<typeof usedMinutes>[0];
+    expect(usedMinutes(b('CHECKED_IN'), now)).toBe(60);
+    expect(usedMinutes(b('CONFIRMED'), at('09:15'))).toBe(15);
+    expect(usedMinutes(b('CONFIRMED'), at('08:00'))).toBeNull();
+    expect(usedMinutes(b('ENDED_EARLY', { freedAt: at('09:25') }), now)).toBe(25);
+    expect(usedMinutes(b('RELEASED', { freedAt: at('09:10') }), now)).toBe(0);
+    for (const s of ['CANCELLED', 'DECLINED', 'CLASH', 'PENDING']) expect(usedMinutes(b(s), now), s).toBeNull();
+  });
+
+  it('totals: count by status in a fixed order, hours booked (held only) and used, no-shows', () => {
+    const list = [
+      { status: 'CHECKED_IN', startAt: at('09:00'), endAt: at('10:00'), freedAt: null },
+      { status: 'RELEASED', startAt: at('10:00'), endAt: at('10:30'), freedAt: at('10:10') },
+      { status: 'CANCELLED', startAt: at('11:00'), endAt: at('12:00'), freedAt: null },
+      { status: 'CHECKED_IN', startAt: at('11:00'), endAt: at('11:45'), freedAt: null },
+    ] as Array<Parameters<typeof usedMinutes>[0]>;
+    expect(bookingSummary(list, now)).toEqual([
+      { label: 'Bookings', value: '4' },
+      { label: 'By status', value: 'Checked in 2 · Released (no check-in) 1 · Cancelled 1' },
+      { label: 'Hours booked', value: '2.3' },
+      { label: 'Hours used', value: '1.8' },
+      { label: 'No-shows', value: '1' },
+    ]);
+    expect(bookingSummary([], now)).toEqual([
+      { label: 'Bookings', value: '0' },
+      { label: 'By status', value: '—' },
+      { label: 'Hours booked', value: '0' },
+      { label: 'Hours used', value: '0' },
+      { label: 'No-shows', value: '0' },
+    ]);
+  });
+
+  it('owner, 4 Dec 2026: who cancelled — the person; else "Not recorded" for a cancel from before the record began, else "The system"', () => {
+    const since = new Date('2026-12-05T10:00:00Z');
+    expect(cancelledByWord({ cancelledAt: at('09:00'), cancelledBy: { firstName: 'Sara', lastName: 'Ali' } }, since)).toBe('Sara Ali');
+    expect(cancelledByWord({ cancelledAt: new Date('2026-12-05T09:59:00Z'), cancelledBy: null }, since)).toBe('Not recorded');
+    expect(cancelledByWord({ cancelledAt: since, cancelledBy: null }, since)).toBe('Not recorded');
+    expect(cancelledByWord({ cancelledAt: new Date('2026-12-05T10:00:01Z'), cancelledBy: null }, since)).toBe('The system');
+    expect(cancelledByWord({ cancelledAt: null, cancelledBy: null }, since)).toBeNull();
+  });
+
+  it('owner, 4 Dec 2026: the meeting status in plain words; "Deleted" when it is in the Recycle Bin; nothing with no meeting', () => {
+    expect(meetingStatusWord(null)).toBeNull();
+    expect(meetingStatusWord({ status: 'SCHEDULED', deletedAt: null })).toBe('Scheduled');
+    expect(meetingStatusWord({ status: 'DRAFT', deletedAt: null })).toBe('Draft');
+    expect(meetingStatusWord({ status: 'IN_PROGRESS', deletedAt: null })).toBe('In progress');
+    expect(meetingStatusWord({ status: 'COMPLETED', deletedAt: null })).toBe('Completed');
+    expect(meetingStatusWord({ status: 'CANCELLED', deletedAt: null })).toBe('Cancelled');
+    expect(meetingStatusWord({ status: 'COMPLETED', deletedAt: at('09:00') })).toBe('Deleted');
+  });
+
+  it('owner, 4 Dec 2026: the PDF folds the meeting status into "What happened"; Excel has it as its own column', () => {
+    const r: RoomReport = {
+      kind: 'bookings',
+      title: 'Room bookings',
+      from: '2027-01-12',
+      to: '2027-01-12',
+      columns: [
+        { key: 'day', header: 'Date' },
+        { key: 'status', header: 'Status' },
+        { key: 'meetingStatus', header: 'Meeting status' },
+      ],
+      rows: [{ day: '12 Jan 2027', start: '9:00 AM', end: '10:00 AM', title: 'Northwind review', status: 'Cancelled', meetingStatus: 'Deleted' }],
+    };
+    const pdf = inspectPdf(roomReportPdf(r, { generatedAt: now, timeZone: 'Asia/Muscat', generatedBy: 'Acme Admin' })).pages.flat().join(' ');
+    expect(pdf).toContain('Meeting: Deleted');
+    expect(pdf).not.toContain('Meeting status');
+    const text = inspectXlsx(roomReportXlsx(r, now)).text.flat().join(' | ');
+    expect(text).toContain('Status | Meeting status');
+    expect(text).toContain('Cancelled | Deleted');
+  });
+
+  const wide: RoomReport = {
+    kind: 'bookings',
+    title: 'Room bookings',
+    from: '2027-01-12',
+    to: '2027-01-12',
+    columns: [
+      { key: 'day', header: 'Date' },
+      { key: 'title', header: 'Meeting or booking' },
+      { key: 'planned', header: 'Planned length (min)', kind: 'integer' },
+      { key: 'notes', header: 'Notes' },
+    ],
+    rows: [{ day: '12 Jan 2027', title: 'Fabrikam site visit (Private)', planned: 60, notes: null }],
+    summary: [{ label: 'Bookings', value: '1' }, { label: 'No-shows', value: '0' }],
+  };
+
+  it('the PDF carries the totals above the table', () => {
+    const pdf = roomReportPdf(wide, { generatedAt: now, timeZone: 'Asia/Muscat', generatedBy: 'Acme Admin' });
+    expect(pdf.subarray(0, 4).toString()).toBe('%PDF');
+    expect(inspectPdf(pdf).pages.flat().join(' ')).toContain('Bookings: 1');
+  });
+
+  it('Excel: every column, the totals as lines above the table', () => {
+    const xlsx = roomReportXlsx(wide, now);
+    expect(xlsx.subarray(0, 2).toString()).toBe('PK');
+    const text = inspectXlsx(xlsx).text.flat().join(' | ');
+    expect(text).toContain('Bookings: 1 · No-shows: 0');
+    expect(text).toContain('Planned length (min)');
+    expect(text).toContain('Fabrikam site visit (Private)');
+  });
+});

@@ -1,7 +1,8 @@
 import { useId, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
-import { roomsApi, ROOMS_KEY, type RoomReportKind } from '../../api/rooms';
+import { roomsApi, ROOMS_KEY, type RoomBookingStatusKey, type RoomReportKind } from '../../api/rooms';
+import { usersApi } from '../../api/users';
 import { downloadBlob, fileNameOf } from '../../lib/download';
 import { shiftDayKey, todayKey } from '../../lib/due-date';
 import { useCompanyTimeZone } from '../../lib/useCompanyTimeZone';
@@ -16,9 +17,23 @@ const KINDS: Array<[RoomReportKind, string]> = [
   ['tablets', 'Door screen health'],
 ];
 
+/** Owner, 4 Dec 2026: the bookings record's Status filter, in the words the record uses. */
+const STATUSES: Array<[RoomBookingStatusKey, string]> = [
+  ['CONFIRMED', 'Booked'],
+  ['CHECKED_IN', 'Checked in'],
+  ['RELEASED', 'Released (no check-in)'],
+  ['ENDED_EARLY', 'Ended early'],
+  ['CANCELLED', 'Cancelled'],
+  ['DECLINED', 'Declined'],
+  ['PENDING', 'Waiting for approval'],
+  ['CLASH', 'No room (taken)'],
+];
+
 /**
  * 1.28 Meeting rooms stage 1b: Reports › Meeting rooms — room usage, no-shows and releases, every booking, and
  * the door screens' health; on screen, as a PDF or in Excel, for a period and (optionally) one building.
+ * Owner, 4 Dec 2026: the bookings list is the full record — also by room, person and status, with its totals
+ * above; its wide table scrolls sideways on its own, never the page.
  */
 export function RoomReportsSection() {
   const id = useId();
@@ -28,13 +43,51 @@ export function RoomReportsSection() {
   const [to, setTo] = useState(() => todayKey(tz));
   const [from, setFrom] = useState(() => shiftDayKey(todayKey(tz), -29));
   const [buildingId, setBuildingId] = useState('');
+  const [roomId, setRoomId] = useState('');
+  const [personId, setPersonId] = useState('');
+  const [status, setStatus] = useState<RoomBookingStatusKey | ''>('');
   const [busy, setBusy] = useState<'pdf' | 'xlsx' | null>(null);
   const [failed, setFailed] = useState(false);
   // Opened on demand: the task reports above load first, the rooms' only when asked for.
   const [open, setOpen] = useState(false);
-  const buildings = useQuery({ queryKey: [...ROOMS_KEY, 'admin', 'buildings'], queryFn: () => api.admin.buildings(), enabled: open });
-  const q = { from, to, buildingId: buildingId || null };
-  const report = useQuery({ queryKey: [...ROOMS_KEY, 'report', kind, q], queryFn: () => api.admin.report(kind, q), placeholderData: keepPreviousData, enabled: open && from <= to });
+  const buildings = useQuery({
+    queryKey: [...ROOMS_KEY, 'admin', 'buildings'],
+    queryFn: () => api.admin.buildings(),
+    enabled: open,
+  });
+  const record = kind === 'bookings';
+  const roomList = useQuery({
+    queryKey: [...ROOMS_KEY, 'admin', 'rooms', true],
+    queryFn: () => api.admin.rooms(true),
+    enabled: open && kind !== 'tablets',
+  });
+  const people = useQuery({
+    queryKey: ['directory'],
+    queryFn: () => usersApi(apiClient).directory(),
+    staleTime: 60_000,
+    enabled: open && record,
+  });
+  const roomsShown = (Array.isArray(roomList.data) ? roomList.data : []).filter((x) => !buildingId || x.buildingId === buildingId).sort((a, b) => a.name.localeCompare(b.name, 'en'));
+  const peopleShown = (Array.isArray(people.data) ? people.data : [])
+    .map((u) => ({
+      id: u.id,
+      name: `${u.firstName} ${u.lastName}`.trim() || u.username,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'en'));
+  const q = {
+    from,
+    to,
+    buildingId: buildingId || null,
+    roomId: kind !== 'tablets' ? roomId || null : null,
+    personId: record ? personId || null : null,
+    status: record ? status || null : null,
+  };
+  const report = useQuery({
+    queryKey: [...ROOMS_KEY, 'report', kind, q],
+    queryFn: () => api.admin.report(kind, q),
+    placeholderData: keepPreviousData,
+    enabled: open && from <= to,
+  });
   async function download(format: 'pdf' | 'xlsx') {
     setBusy(format);
     setFailed(false);
@@ -64,7 +117,7 @@ export function RoomReportsSection() {
     );
   }
   return (
-    <section className="card card-pad mt-4" aria-labelledby={`${id}-h`}>
+    <section className="card card-pad mt-4 min-w-0" aria-labelledby={`${id}-h`}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 id={`${id}-h`} className="eyebrow">
           Meeting rooms
@@ -103,7 +156,14 @@ export function RoomReportsSection() {
         ) : null}
         <label className="flex flex-col gap-1 text-sm font-medium text-ink">
           Building
-          <select value={buildingId} onChange={(e) => setBuildingId(e.target.value)} className={fieldClass(false)}>
+          <select
+            value={buildingId}
+            onChange={(e) => {
+              setBuildingId(e.target.value);
+              setRoomId('');
+            }}
+            className={fieldClass(false)}
+          >
             <option value="">All buildings</option>
             {(Array.isArray(buildings.data) ? buildings.data : []).map((b) => (
               <option key={b.id} value={b.id}>
@@ -112,7 +172,47 @@ export function RoomReportsSection() {
             ))}
           </select>
         </label>
+        {kind !== 'tablets' ? (
+          <label className="flex flex-col gap-1 text-sm font-medium text-ink">
+            Room
+            <select value={roomId} onChange={(e) => setRoomId(e.target.value)} className={fieldClass(false)}>
+              <option value="">All rooms</option>
+              {roomsShown.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.archived ? `${x.name} (archived)` : x.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        {record ? (
+          <>
+            <label className="flex flex-col gap-1 text-sm font-medium text-ink">
+              Person
+              <select value={personId} onChange={(e) => setPersonId(e.target.value)} className={fieldClass(false)}>
+                <option value="">Everyone</option>
+                {peopleShown.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-sm font-medium text-ink">
+              Status
+              <select value={status} onChange={(e) => setStatus(e.target.value as RoomBookingStatusKey | '')} className={fieldClass(false)}>
+                <option value="">All statuses</option>
+                {STATUSES.map(([k, label]) => (
+                  <option key={k} value={k}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </>
+        ) : null}
       </div>
+      {record ? <p className="mb-3 text-xs text-ink-3">Person: bookings they organized or booked for someone else.</p> : null}
       {failed ? (
         <p role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
           Couldn’t export the report. Please try again.
@@ -122,33 +222,49 @@ export function RoomReportsSection() {
         <LoadError what="the room report" onRetry={() => void report.refetch()} />
       ) : !r ? (
         <p className="text-sm text-ink-2">Loading…</p>
-      ) : !r.rows.length ? (
-        <p className="text-sm text-ink-2">Nothing for this period.</p>
       ) : (
-        <div className="overflow-x-auto" tabIndex={0} aria-label={r.title}>
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-line text-left text-xs text-ink-2">
-                {r.columns.map((c) => (
-                  <th key={c.key} scope="col" className={`p-2 font-semibold ${c.kind && c.kind !== 'text' ? 'text-right' : ''}`}>
-                    {c.header}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {r.rows.map((row, i) => (
-                <tr key={i} className="border-b border-line/60 last:border-0">
-                  {r.columns.map((c) => (
-                    <td key={c.key} className={`p-2 ${c.kind && c.kind !== 'text' ? 'text-right tabular-nums' : ''}`}>
-                      {row[c.key] == null || row[c.key] === '' ? '—' : c.kind === 'percent' ? `${row[c.key]}%` : String(row[c.key])}
-                    </td>
-                  ))}
-                </tr>
+        <>
+          {r.summary?.length ? (
+            <ul aria-label="Totals" className="mb-3 flex flex-wrap gap-x-5 gap-y-1 rounded-lg bg-ground/60 px-3 py-2 text-sm">
+              {r.summary.map((x) => (
+                <li key={x.label} className="min-w-0">
+                  <span className="text-ink-2">{x.label}</span> <span className="font-semibold text-ink">{x.value}</span>
+                </li>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </ul>
+          ) : null}
+          {!r.rows.length ? (
+            <p className="text-sm text-ink-2">Nothing for this period.</p>
+          ) : (
+            <div className="max-w-full overflow-x-auto" tabIndex={0} aria-label={r.title}>
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-line text-left text-xs text-ink-2">
+                    {r.columns.map((c) => (
+                      <th key={c.key} scope="col" className={`p-2 align-bottom font-semibold ${record ? 'min-w-[6rem]' : ''} ${c.kind && c.kind !== 'text' ? 'text-right' : ''}`}>
+                        {c.header}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {r.rows.map((row, i) => (
+                    <tr key={i} className="border-b border-line/60 last:border-0">
+                      {r.columns.map((c) => (
+                        <td
+                          key={c.key}
+                          className={`p-2 align-top ${record && (c.key === 'title' || c.key === 'declineReason' || c.key === 'notes') ? 'min-w-[12rem]' : ''} ${c.kind && c.kind !== 'text' ? 'text-right tabular-nums' : ''}`}
+                        >
+                          {row[c.key] == null || row[c.key] === '' ? '—' : c.kind === 'percent' ? `${row[c.key]}%` : String(row[c.key])}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
       )}
     </section>
   );

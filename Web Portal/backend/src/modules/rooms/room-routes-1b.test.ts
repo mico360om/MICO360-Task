@@ -138,12 +138,26 @@ describe('meeting rooms stage 1b — the routes', () => {
     expect((await app.inject({ method: 'GET', url: '/api/v1/reports/rooms/usage', headers: await auth() })).statusCode).toBe(403);
     const json = await app.inject({ method: 'GET', url: '/api/v1/reports/rooms/usage?from=2027-01-01&to=2027-01-31', headers: await auth('a1', ['ADMIN']) });
     expect(json.json().data.rows).toEqual([{ room: 'Room 1' }]);
-    expect(calls).toContainEqual(['report', 'usage', { from: '2027-01-01', to: '2027-01-31', buildingId: null }]);
+    expect(calls).toContainEqual(['report', 'usage', { from: '2027-01-01', to: '2027-01-31', buildingId: null, roomId: null, personId: null, status: null }]);
     const pdf = await app.inject({ method: 'GET', url: '/api/v1/reports/rooms/usage.pdf?from=2027-01-01&to=2027-01-31', headers: await auth('a1', ['ADMIN']) });
     expect(pdf.headers['content-type']).toBe('application/pdf');
     expect(pdf.headers['content-disposition']).toContain('room-usage-2027-01-01-to-2027-01-31.pdf');
     expect(pdf.rawPayload.subarray(0, 4).toString()).toBe('%PDF');
     const xlsx = await app.inject({ method: 'GET', url: '/api/v1/reports/rooms/usage.xlsx', headers: await auth('a1', ['ADMIN']) });
     expect(xlsx.rawPayload.subarray(0, 2).toString()).toBe('PK');
+  });
+
+  it('owner, 4 Dec 2026: the bookings record takes a room, a person and a status (blank: all); a made-up status is 400', async () => {
+    const { app, calls } = await makeApp();
+    const h = await auth('a1', ['ADMIN']);
+    const res = await app.inject({ method: 'GET', url: '/api/v1/reports/rooms/bookings?from=2027-01-01&to=2027-01-31&buildingId=bd1&roomId=r1&personId=u2&status=CANCELLED', headers: h });
+    expect(res.statusCode).toBe(200);
+    expect(calls.at(-1)).toEqual(['report', 'bookings', { from: '2027-01-01', to: '2027-01-31', buildingId: 'bd1', roomId: 'r1', personId: 'u2', status: 'CANCELLED' }]);
+    await app.inject({ method: 'GET', url: '/api/v1/reports/rooms/bookings?from=2027-01-01&to=2027-01-31&roomId=&personId=&status=', headers: h });
+    expect(calls.at(-1)).toEqual(['report', 'bookings', { from: '2027-01-01', to: '2027-01-31', buildingId: null, roomId: null, personId: null, status: null }]);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/reports/rooms/bookings?status=LOST', headers: h })).statusCode).toBe(400);
+    const xlsx = await app.inject({ method: 'GET', url: '/api/v1/reports/rooms/bookings.xlsx?status=DECLINED', headers: h });
+    expect(xlsx.statusCode).toBe(200);
+    expect(calls.at(-1)).toMatchObject(['report', 'bookings', { status: 'DECLINED' }]);
   });
 });

@@ -184,6 +184,7 @@ model User {
   guestsCreated        GuestContact[]        @relation("GuestCreator")
   roomBookings         RoomBooking[]         @relation("RoomBookingOrganizer")
   roomBookingsMade     RoomBooking[]         @relation("RoomBookingCreator")
+  cancelledBookings    RoomBooking[]         @relation("RoomBookingCanceller")
   roomPin              RoomPin?
   assignments          TaskAssignee[]
   watching             TaskWatcher[]
@@ -1921,12 +1922,19 @@ model RoomBooking {
   declineReason String?         @db.VarChar(300)
   /// A draft meeting's "send it or free the room" reminder (once).
   remindedAt    DateTime?
+  /// Owner, 4 Dec 2026 ("a complete room booking record"): when the booking was cancelled and by whom (null: by
+  /// the system — a sweep, a hold let go — or a person whose account is gone).
+  cancelledAt   DateTime?
+  cancelledById String?
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
-  room        Room              @relation(fields: [roomId], references: [id], onDelete: Cascade)
-  meeting     Meeting?          @relation(fields: [meetingId], references: [id], onDelete: Cascade)
-  organizer   User              @relation("RoomBookingOrganizer", fields: [organizerId], references: [id], onDelete: Cascade)
-  createdBy   User              @relation("RoomBookingCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  /// The record is kept for good: a room or person with bookings can't be removed from the database (rooms are
+  /// archived and people deactivated instead), and a meeting removed for good leaves its booking (meetingId null).
+  room        Room              @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  meeting     Meeting?          @relation(fields: [meetingId], references: [id], onDelete: SetNull)
+  organizer   User              @relation("RoomBookingOrganizer", fields: [organizerId], references: [id], onDelete: Restrict)
+  createdBy   User              @relation("RoomBookingCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  cancelledBy User?             @relation("RoomBookingCanceller", fields: [cancelledById], references: [id], onDelete: SetNull)
 
   @@index([roomId, startAt, endAt])
   @@index([organizerId, startAt])

@@ -801,6 +801,7 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'GET /admin/rooms': 'admin',
   'POST /admin/rooms': 'admin',
   'PATCH /admin/rooms/:id': 'admin',
+  'DELETE /admin/rooms/:id': 'admin',
   // 1.28 stage 1b: approvals, door screens, the door preview, room reports (administrators); a person's own room
   // PIN and the QR confirm page (their own action, checked against the booking by the service).
   'GET /admin/room-approvals': 'admin',

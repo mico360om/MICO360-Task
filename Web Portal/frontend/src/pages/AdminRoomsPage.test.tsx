@@ -76,6 +76,11 @@ beforeEach(() => {
         else Object.assign(r, body);
         return json({ data: r });
       }
+      if (oneRoom && method === 'DELETE') {
+        if (rooms.find((x) => x.id === oneRoom[1])?.hasHistory) return json({ error: { code: 'CONFLICT', message: 'This room has booking history. Archive it instead to keep the record.' } }, 409);
+        rooms = rooms.filter((x) => x.id !== oneRoom[1]);
+        return new Response(null, { status: 204 });
+      }
       const oneBuilding = /^\/admin\/buildings\/(\w+)$/.exec(route);
       if (oneBuilding && method === 'PATCH') {
         const b = buildings.find((x) => x.id === oneBuilding[1])!;
@@ -243,6 +248,43 @@ describe('Admin › Rooms (1.28)', () => {
     await user.click(within(one).getByRole('button', { name: 'Archive Room 1' }));
     await waitFor(() => expect(sent.find((r) => r.method === 'PATCH' && r.path === '/admin/rooms/r1')?.body).toEqual({ archived: true }));
     await waitFor(() => expect(screen.queryByRole('listitem', { name: 'Room 1' })).toBeNull());
+  });
+
+  it('owner, 4 Dec 2026: a room with booking history can’t be deleted — the window says why and offers Archive instead', async () => {
+    rooms[0]!.hasHistory = true;
+    const user = userEvent.setup();
+    renderPage();
+    const one = await screen.findByRole('listitem', { name: 'Room 1' });
+    await user.click(within(one).getByRole('button', { name: 'Delete Room 1' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete Room 1?' });
+    expect(within(dialog).getByText('This room has booking history. Archive it instead to keep the record.')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Delete' })).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Archive instead' }));
+    await waitFor(() => expect(sent.find((r) => r.method === 'PATCH' && r.path === '/admin/rooms/r1')?.body).toEqual({ archived: true }));
+    expect(sent.some((r) => r.method === 'DELETE')).toBe(false);
+  });
+
+  it('owner, 4 Dec 2026: a room with door screens paired to it can’t be deleted — unpair them first', async () => {
+    rooms[1]!.pairedScreens = 2;
+    const user = userEvent.setup();
+    renderPage();
+    const one = await screen.findByRole('listitem', { name: 'Store room' });
+    await user.click(within(one).getByRole('button', { name: 'Delete Store room' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete Store room?' });
+    expect(within(dialog).getByText('This room has door screens paired to it. Unpair them first (Door screens on the room’s card).')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Delete' })).toBeDisabled();
+    expect(sent.some((r) => r.method === 'DELETE')).toBe(false);
+  });
+
+  it('owner, 4 Dec 2026: a room never booked is deleted after a check', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const one = await screen.findByRole('listitem', { name: 'Store room' });
+    await user.click(within(one).getByRole('button', { name: 'Delete Store room' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete Store room?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(sent.some((r) => r.method === 'DELETE' && r.path === '/admin/rooms/r2')).toBe(true));
+    await waitFor(() => expect(screen.queryByRole('listitem', { name: 'Store room' })).toBeNull());
   });
 
   it('deleting a building that still has rooms shows why it can’t', async () => {
