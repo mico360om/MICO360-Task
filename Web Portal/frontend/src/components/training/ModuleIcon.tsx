@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { LEARNING_HUB_ICON, NAV_ICONS } from '../Sidebar';
+import { LEARNING_HUB_ICON, NAV_ICONS, ROOMS_ICON } from '../Sidebar';
 import { Logo } from '../ui/Logo';
 
 /**
@@ -25,6 +25,7 @@ const BY_KEY: Readonly<Record<string, ReactNode>> = {
   board: NAV_ICONS.board,
   projects: NAV_ICONS.projects,
   calendar: NAV_ICONS.calendar,
+  rooms: ROOMS_ICON,
   meetings: NAV_ICONS.meetings,
   chat: NAV_ICONS.chat,
   'mico-ai': NAV_ICONS.ai,

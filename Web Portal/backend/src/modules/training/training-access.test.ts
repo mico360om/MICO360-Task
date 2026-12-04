@@ -28,6 +28,19 @@ describe('R1 module visibility (staff courses)', () => {
     expect(moduleVisible('portal', admin)).toBe(false);
     expect(moduleVisible('nonsense', admin)).toBe(false);
   });
+  it('Meeting rooms (Dec 2026): all staff while rooms are on; nobody — administrators too — while they are turned off; never clients', () => {
+    expect(moduleVisible('rooms', staff())).toBe(true);
+    expect(moduleVisible('rooms', admin)).toBe(true);
+    expect(moduleVisible('rooms', staff({ roomsOff: true }))).toBe(false);
+    expect(moduleVisible('rooms', { ...admin, roomsOff: true })).toBe(false);
+    expect(moduleVisible('rooms', staff({ client: true }))).toBe(false);
+    // The administrators' rooms module: the feature and the group.
+    expect(moduleShown({ moduleKey: 'rooms', roleKeys: ['admins'], companyIds: [], enabled: true }, admin)).toBe(true);
+    expect(moduleShown({ moduleKey: 'rooms', roleKeys: ['admins'], companyIds: [], enabled: true }, staff())).toBe(false);
+    expect(moduleShown({ moduleKey: 'rooms', roleKeys: ['admins'], companyIds: [], enabled: true }, { ...admin, roomsOff: true })).toBe(false);
+    // Turning rooms off hides only the rooms modules.
+    expect(moduleVisible('tasks', staff({ roomsOff: true }))).toBe(true);
+  });
 });
 
 describe('course visibility', () => {

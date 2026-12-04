@@ -57,8 +57,11 @@ export interface StarterModule {
   moduleKey: TrainingModule;
   /** Staff groups it is for; none: everyone the course is for. */
   roleKeys?: RoleKey[];
-  /** The 1.23.27 short course it replaces (its starter key: the one-course conversion moves that course's lessons here). */
-  from: string;
+  /**
+   * The 1.23.27 short course it replaces (its starter key: the one-course conversion moves that course's lessons here).
+   * None: a module added later (revision 7's Meeting rooms), made by the starter update.
+   */
+  from?: string;
 }
 
 export interface StarterResource {
