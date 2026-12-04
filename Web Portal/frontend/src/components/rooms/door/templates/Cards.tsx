@@ -1,0 +1,112 @@
+import { u } from '../door-kit';
+import { ActionButtons, CompanyBadge, DOOR_COLOURS as C, MicoLogo, OfflineBadge, fs } from '../parts';
+import type { TemplateProps } from './common';
+
+/**
+ * Template 8 "Cards" — a status band in the state's colour (the room, the word, the time left, the clock); today's
+ * next three bookings as three large cards side by side (portrait: stacked), the one now marked; the buttons below.
+ */
+export function CardsTemplate({ ctl, orientation }: TemplateProps) {
+  const { status, look, plan } = ctl;
+  const wide = orientation === 'landscape';
+  const cards = ctl.agenda.slice(0, 3);
+  return (
+    <div className="flex h-full w-full flex-col overflow-hidden" style={{ backgroundColor: C.ground, color: C.ink }}>
+      <section aria-label="Room status" className="flex flex-none flex-col text-white" style={{ backgroundImage: `linear-gradient(120deg, ${look.from}, ${look.to})`, backgroundColor: look.solid, padding: `${u(2.4)} ${u(3.4)}`, gap: u(1.6) }}>
+        <div className="flex items-center" style={{ gap: u(2) }}>
+          <MicoLogo height={u(4.6)} chip />
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate font-display font-extrabold leading-tight" style={fs(3.6)}>
+              {status.room.name}
+            </h1>
+            <p className="truncate opacity-90" style={fs(1.8)} data-door-subtitle>
+              {ctl.subtitle}
+            </p>
+          </div>
+          <div className="flex-none text-right">
+            <p className="font-display font-bold leading-none tabular-nums" style={fs(4.6)}>
+              {ctl.clock}
+            </p>
+            <p className="opacity-90" style={fs(1.7)}>
+              {ctl.date}
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-baseline" style={{ gap: `${u(0.6)} ${u(3)}` }}>
+          <p className="font-display font-black leading-none" style={fs(wide ? 8 : 8.4)} role="status" aria-live="polite">
+            {ctl.word}
+          </p>
+          {ctl.countdown ?? plan.freeLine ? (
+            <p className="font-semibold" style={fs(2.8)} data-door-countdown>
+              {ctl.countdown ?? plan.freeLine}
+            </p>
+          ) : null}
+          <OfflineBadge ctl={ctl} dark />
+        </div>
+      </section>
+
+      <section aria-label="Today" className="flex min-h-0 flex-1 flex-col" style={{ padding: `${u(2.4)} ${u(3.4)}`, gap: u(1.6) }}>
+        <h2 className="flex-none font-display font-bold" style={fs(2.6)}>
+          {cards.length ? 'Coming up today' : 'Today'}
+        </h2>
+        {cards.length ? (
+          <ol aria-label="Bookings today" className={`grid min-h-0 flex-1 ${wide ? 'grid-cols-3' : 'grid-rows-3'}`} style={{ gap: u(2) }}>
+            {cards.map((r) => {
+              const [from] = r.when.split(' – ');
+              return (
+                <li
+                  key={r.id}
+                  className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-3xl border"
+                  style={{ backgroundColor: C.surface, borderColor: r.isNow ? look.solid : C.line, borderWidth: r.isNow ? 3 : 1, padding: u(2.4), gap: u(1.2) }}
+                  data-agenda-row={r.isNow ? 'now' : r.isNext ? 'next' : 'later'}
+                  aria-current={r.isNow ? 'true' : undefined}
+                >
+                  <div className="flex items-center justify-between" style={{ gap: u(1) }}>
+                    <p className="font-display font-bold tabular-nums leading-none" style={fs(3.4)}>
+                      {from}
+                    </p>
+                    {r.isNow || r.isNext ? (
+                      <span className="rounded-full px-3 py-1 font-bold uppercase" style={{ ...fs(1.5), ...(r.isNow ? { backgroundColor: look.solid, color: '#FFFFFF' } : { backgroundColor: C.track }) }}>
+                        {r.isNow ? 'Now' : 'Next'}
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="tabular-nums" style={{ ...fs(1.8), color: C.ink2 }}>
+                    {r.when}
+                  </p>
+                  <p className={`${wide ? 'line-clamp-3' : 'line-clamp-2'} font-bold leading-tight [overflow-wrap:anywhere]`} style={fs(2.8)} data-door-title>
+                    {r.title}
+                  </p>
+                  <div className="mt-auto flex min-w-0 items-center" style={{ gap: u(1.2) }}>
+                    {r.company ? <CompanyBadge company={r.company} size={u(5)} ring /> : null}
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold" style={fs(2)}>
+                        {r.organizerName ?? (r.private ? 'Private booking' : '')}
+                      </p>
+                      {r.company ? (
+                        <p className="truncate" style={{ ...fs(1.6), color: C.ink2 }}>
+                          {r.company.name}
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        ) : (
+          <div className="grid flex-1 place-items-center rounded-3xl border-2 border-dashed text-center" style={{ borderColor: C.line }}>
+            <p className="font-semibold" style={{ ...fs(2.8), color: C.ink2 }}>
+              No more bookings today
+            </p>
+          </div>
+        )}
+        {ctl.agenda.length > 3 ? <p style={{ ...fs(1.7), color: C.ink2 }}>And {ctl.agenda.length - 3} more later today</p> : null}
+      </section>
+
+      <div className="flex-none" style={{ padding: `0 ${u(3.4)} ${u(2.6)}` }}>
+        <ActionButtons ctl={ctl} />
+      </div>
+    </div>
+  );
+}

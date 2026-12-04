@@ -1,0 +1,266 @@
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import type { DoorAction, DoorPerson, DoorStaff, DoorStatus } from '../../../api/rooms';
+import { agendaOf, bookNowOffers, countdownOf, doorClock, doorDate, doorPlan, filterPeople, roomSubtitle, timelineOf, type AgendaRow } from '../door-layout';
+import { buildingOf, stateWord } from './door-kit';
+
+/**
+ * Door screen templates (Dec 2026): the ONE behaviour every template shares — the clock, what the room is doing,
+ * the buttons the room has turned on (only the Book now lengths that still fit), and who is at the door (tap your
+ * name + PIN, the staff list for a booking made at the door, a QR code, or nobody). Templates only arrange it.
+ * Moved unchanged from the 1.30 DoorScreen.
+ */
+export interface DoorScreenProps {
+  status: DoorStatus;
+  /** false: the connection dropped — the last known day is shown with "Reconnecting". */
+  online: boolean;
+  /** The preview: buttons shown, not usable. */
+  readOnly?: boolean;
+  /** person: who tapped their name and the PIN they typed (null: nobody needs to say). */
+  act?(action: DoorAction, minutes: number | null, person: { userId: string; pin: string } | null): Promise<{ message: string }>;
+  qr?(action: DoorAction, minutes: number | null): Promise<{ token: string; url: string; expiresAt: string }>;
+  qrState?(token: string): Promise<{ done: boolean; expired: boolean; result: string | null }>;
+  /** A booking made at the door: the staff who may act on it (typed words narrow it). */
+  staff?(q: string): Promise<{ people: DoorStaff[]; more: boolean }>;
+  /** After an action: read the room again. */
+  onDone?(): void;
+  /** For tests and previews: a fixed "now" (the clock doesn't move). */
+  fixedNow?: Date;
+}
+
+/**
+ * people: who may do it (the booking's people) — PIN rooms. anyone: a booking made at the door — any staff member
+ * who may book the room (the search list).
+ */
+export type Pending = { action: DoorAction; minutes: number | null; label: string; people: DoorPerson[]; anyone: boolean; primary: boolean };
+
+const errorText = (err: unknown) => (err instanceof Error && err.message ? err.message : 'That didn’t work. Please try again.');
+
+export function useDoorController({ status, online, readOnly = false, act, qr, qrState, staff, onDone, fixedNow }: DoorScreenProps) {
+  const tz = status.room.timeZone;
+  const [ticking, setNow] = useState(() => new Date());
+  const now = fixedNow ?? ticking;
+  const [asking, setAsking] = useState<Pending | null>(null);
+  const [pin, setPin] = useState('');
+  const [who, setWho] = useState<DoorPerson | null>(null);
+  const [qrCode, setQrCode] = useState<{ token: string; url: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
+  const [search, setSearch] = useState('');
+  const [found, setFound] = useState<{ people: DoorStaff[]; more: boolean } | null>(null);
+  const messageTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // QA 1.28 #5: the dialog is a proper modal — focus moves in, stays in, Escape closes, focus goes back to the opener.
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (fixedNow) return;
+    const t = setInterval(() => setNow(new Date()), 15_000);
+    return () => clearInterval(t);
+  }, [fixedNow]);
+  useEffect(() => () => {
+    if (messageTimer.current) clearTimeout(messageTimer.current);
+  }, []);
+
+  const say = (text: string, ok: boolean) => {
+    setMessage({ text, ok });
+    if (messageTimer.current) clearTimeout(messageTimer.current);
+    messageTimer.current = setTimeout(() => setMessage(null), 8000);
+  };
+  const close = () => {
+    setAsking(null);
+    setPin('');
+    setWho(null);
+    setQrCode(null);
+    setSearch('');
+    setFound(null);
+  };
+  const open = (p: Pending) => {
+    if (!asking) openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setAsking(p);
+  };
+  const isOpen = !!asking;
+  // Into the dialog on open and on each step (the search box or the first name, the keypad, or the QR's Cancel).
+  useEffect(() => {
+    if (!isOpen) return;
+    const first = dialogRef.current?.querySelector<HTMLElement>('input, button:not([disabled])');
+    first?.focus();
+  }, [isOpen, who, qrCode]);
+  // Closed: back to the button that opened it (when it is still there).
+  useEffect(() => {
+    if (isOpen) return;
+    const opener = openerRef.current;
+    openerRef.current = null;
+    if (opener && opener.isConnected) opener.focus();
+  }, [isOpen]);
+  const onDialogKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+      return;
+    }
+    if (e.key !== 'Tab' || !dialogRef.current) return;
+    const items = [...dialogRef.current.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])')];
+    if (!items.length) return;
+    const first = items[0]!;
+    const last = items[items.length - 1]!;
+    const active = document.activeElement;
+    if (e.shiftKey && (active === first || !dialogRef.current.contains(active))) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && (active === last || !dialogRef.current.contains(active))) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+
+  // A booking made at the door: the staff list, asked again as the person types (a short pause first).
+  const anyone = !!asking?.anyone && !who && !qrCode;
+  useEffect(() => {
+    if (!anyone || !staff) return;
+    let stop = false;
+    const t = setTimeout(async () => {
+      try {
+        const r = await staff(search.trim());
+        if (!stop) setFound(r);
+      } catch (err) {
+        if (!stop) say(errorText(err), false);
+      }
+    }, found ? 250 : 0);
+    return () => {
+      stop = true;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `found` only picks the first read's delay
+  }, [anyone, search, staff]);
+
+  async function run(p: Pending, person: { userId: string; pin: string } | null) {
+    if (!act) return;
+    setBusy(true);
+    try {
+      const r = await act(p.action, p.minutes, person);
+      close();
+      say(r.message, true);
+      onDone?.();
+    } catch (err) {
+      setPin('');
+      say(errorText(err), false);
+      if (status.door.identify !== 'PIN') close();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function start(p: Pending) {
+    if (readOnly || !online || busy) return;
+    setMessage(null);
+    if (status.door.identify === 'ANYONE') return run(p, null);
+    if (status.door.identify === 'PIN') return p.action === 'BOOK_NOW' ? run(p, null) : open(p);
+    if (!qr) return;
+    setBusy(true);
+    try {
+      const code = await qr(p.action, p.minutes);
+      open(p);
+      setQrCode({ token: code.token, url: code.url });
+    } catch (err) {
+      say(errorText(err), false);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // QR: wait for the phone (asked every 2 seconds; the code lasts 2 minutes).
+  useEffect(() => {
+    if (!qrCode || !qrState) return;
+    let stop = false;
+    const t = setInterval(async () => {
+      try {
+        const s = await qrState(qrCode.token);
+        if (stop) return;
+        if (s.done) {
+          close();
+          say(s.result ?? 'Done.', true);
+          onDone?.();
+        } else if (s.expired) {
+          close();
+          say('The code ran out. Tap the button again.', false);
+        }
+      } catch {
+        /* offline for a moment: try again */
+      }
+    }, 2000);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
+  }, [qrCode, qrState, onDone]);
+
+  const current = status.current;
+  const plan = doorPlan(status, now);
+  const timeline = useMemo(() => timelineOf(status, now), [status, now]);
+  const agenda = agendaOf(status, now);
+  const countdown = countdownOf(status, now);
+  const checkInBooking = [current, status.next].find((b) => b && b.id === status.checkInId) ?? null;
+  // Door redesign (Dec 2026): only the Book now lengths that still end before the next booking.
+  const lengths = bookNowOffers(status.bookNow, current ? null : status.next, now);
+  const bookButtons: Pending[] = [
+    ...lengths.map((m) => ({ action: 'BOOK_NOW' as const, minutes: m, label: `Book ${m} min`, people: [], anyone: false, primary: true })),
+    // QA 1.28 #6: less than the shortest length free — the real end, never a length silently cut short.
+    ...(status.bookNowUntil ? [{ action: 'BOOK_NOW' as const, minutes: null, label: `Book until ${doorClock(status.bookNowUntil, tz)}`, people: [], anyone: false, primary: true }] : []),
+  ];
+  const checkIn: Pending[] = checkInBooking ? [{ action: 'CHECK_IN', minutes: null, label: 'Check in', people: checkInBooking.people, anyone: !!checkInBooking.atDoor, primary: true }] : [];
+  const meetingButtons: Pending[] = [
+    ...status.extend.map((m) => ({ action: 'EXTEND' as const, minutes: m, label: `Extend +${m}`, people: current?.people ?? [], anyone: !!current?.atDoor, primary: false })),
+    ...(current && status.door.endEarly ? [{ action: 'END_EARLY' as const, minutes: null, label: 'End now', people: current.people, anyone: !!current.atDoor, primary: false }] : []),
+  ];
+  const buttons: Pending[] = [...checkIn, ...bookButtons, ...meetingButtons];
+
+  return {
+    status,
+    online,
+    readOnly,
+    tz,
+    now,
+    clock: doorClock(now, tz),
+    date: doorDate(now, tz),
+    subtitle: roomSubtitle(status.room),
+    building: buildingOf(status.room),
+    word: stateWord(status.state),
+    current,
+    plan,
+    look: plan.look,
+    timeline,
+    agenda,
+    /** The rest of today after the booking now (each with its times). */
+    upcoming: agenda.filter((r: AgendaRow) => !r.isNow),
+    countdown,
+    buttons,
+    checkIn,
+    bookButtons,
+    meetingButtons,
+    booking: bookButtons.length > 0,
+    busy,
+    disabled: !online || busy,
+    message,
+    start,
+    // The dialog's state (DoorDialog draws it).
+    dialog: {
+      asking,
+      pin,
+      setPin,
+      who,
+      setWho,
+      qrCode,
+      search,
+      setSearch,
+      found,
+      staffShown: found ? filterPeople(found.people, search) : [],
+      run,
+      close,
+      dialogRef,
+      onDialogKey,
+    },
+  };
+}
+
+export type DoorController = ReturnType<typeof useDoorController>;

@@ -2,9 +2,8 @@
  * Door design (4 Dec 2026): what the door screen shows, as plain TypeScript — the state's word and colours, the
  * booking in the big panel, "Next up", the rest of today, the time used and left, and the mini timeline.
  *
- * ONE FILE, TWO COPIES: Web Portal/frontend/src/components/rooms/door-layout.ts (the website's door and the admin
- * Preview) and Room Display App/src/lib/door-layout.ts (the tablet app). They must stay the same, character for
- * character — the app's door-layout-copy.test.ts checks it. It imports nothing, so it works in both.
+ * Website only (Dec 2026): the Room Display App now shows the website's /door page in a WebView, so its own copy
+ * and the copy test are gone. Used by every door screen template (components/rooms/door/).
  */
 
 export type DoorStateName = 'FREE' | 'BUSY' | 'SOON';

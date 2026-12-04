@@ -120,6 +120,15 @@ export interface AdminRoom {
   seatingStyle?: SeatingStyle | null;
   floorPlanUrl?: string | null;
   photos?: RoomPhoto[];
+  /** Door screen templates (Dec 2026): its own template (null: follows the site default). */
+  doorTemplate?: string | null;
+}
+
+/** Door screen templates (Dec 2026): Settings → Door screens. */
+export interface DoorTemplateOverview {
+  default: string;
+  templates: string[];
+  rooms: Array<{ id: string; name: string; buildingName: string; doorTemplate: string | null; effective: string }>;
 }
 
 /** 1.28 stage 1b: a room's booking rules and door settings. */
@@ -218,7 +227,22 @@ export interface DoorStaff {
 
 /** What a door screen shows (the tablet, /door, and the preview in Manage rooms). */
 export interface DoorStatus {
-  room: { id: string; name: string; label: string; colour: string | null; timeZone: string; capacity: number | null; seatingStyle?: SeatingStyle | null };
+  room: {
+    id: string;
+    name: string;
+    label: string;
+    colour: string | null;
+    timeZone: string;
+    capacity: number | null;
+    seatingStyle?: SeatingStyle | null;
+    /** Door screen templates (Dec 2026): facts some templates show (sent by servers from 1.31). */
+    floor?: string | null;
+    equipment?: string[];
+    coverUrl?: string | null;
+    floorPlanUrl?: string | null;
+  };
+  /** Door screen templates (Dec 2026): the layout to draw (the room's own, else the site default; absent: Classic). */
+  template?: string;
   door: { bookNow: boolean; checkIn: boolean; endEarly: boolean; extend: boolean; identify: 'PIN' | 'ANYONE' | 'QR'; checkInGrace: number };
   now: string;
   state: 'FREE' | 'BUSY' | 'SOON';
@@ -316,6 +340,11 @@ export function roomsApi(client: ApiClient) {
         client.post<{ data: { tablet: TabletRow; code: string; expiresAt: string } }>('/admin/room-tablets', input).then((r) => r.data),
       newCode: (id: string) => client.post<{ data: { code: string; expiresAt: string } }>(`/admin/room-tablets/${id}/code`, {}).then((r) => r.data),
       revokeTablet: (id: string) => client.del<void>(`/admin/room-tablets/${id}`),
+      // Door screen templates (Dec 2026): the site default and each room's own.
+      doorTemplates: () => client.get<{ data: DoorTemplateOverview }>('/admin/door-templates').then((r) => r.data),
+      setDoorTemplateDefault: (template: string) => client.put<{ data: { default: string } }>('/admin/door-templates/default', { template }).then((r) => r.data),
+      setRoomDoorTemplate: (roomId: string, template: string | null) =>
+        client.put<{ data: { id: string; doorTemplate: string | null; effective: string } }>(`/admin/door-templates/rooms/${encodeURIComponent(roomId)}`, { template }).then((r) => r.data),
       doorPreview: (roomId: string) => client.get<{ data: DoorStatus }>(`/admin/rooms/${roomId}/door`).then((r) => r.data),
       report: (kind: RoomReportKind, q: { from?: string; to?: string; buildingId?: string | null }) => {
         const p = new URLSearchParams();

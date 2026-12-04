@@ -182,6 +182,8 @@ describe('Admin › Rooms (1.28)', () => {
       ...DEFAULTS_1B,
       // 1.29: no seating style picked.
       seatingStyle: null,
+      // Door screen templates (Dec 2026): follows the site default.
+      doorTemplate: null,
     });
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add room' })).toBeNull());
   });

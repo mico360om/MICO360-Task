@@ -60,6 +60,8 @@ const WorkloadPage = lazyPage(() => import('./pages/WorkloadPage'), 'WorkloadPag
 // Administrators and the people who run a project (it sends anyone else to the dashboard).
 const ManagementRoute = lazyPage(() => import('./pages/ManagementPage'), 'ManagementRoute');
 const PerformancePage = lazyPage(() => import('./pages/PerformancePage'), 'PerformancePage');
+// Door screen templates (Dec 2026): System Settings → Door screens (administrators).
+const DoorScreensSettingsPage = lazyPage(() => import('./pages/DoorScreensSettingsPage'), 'DoorScreensSettingsPage');
 const KpiTargetsPage = lazyPage(() => import('./pages/KpiTargetsPage'), 'KpiTargetsPage');
 const MeetingsPage = lazyPage(() => import('./pages/MeetingsPage'), 'MeetingsPage');
 const MeetingDetailPage = lazyPage(() => import('./pages/MeetingDetailPage'), 'MeetingDetailPage');
@@ -274,6 +276,7 @@ export function App() {
               <Route path="/admin/settings" element={<SystemSettingsPage />} />
               <Route path="/admin/settings/notifications" element={<NotificationSchedulingPage />} />
               <Route path="/admin/settings/kpis" element={<KpiTargetsPage />} />
+              <Route path="/admin/settings/door-screens" element={<DoorScreensSettingsPage />} />
               <Route path="/admin/ai" element={<AiSettingsPage />} />
               <Route path="/admin/audit" element={<AuditPage />} />
               <Route path="/admin/error-log" element={<ErrorLogPage />} />

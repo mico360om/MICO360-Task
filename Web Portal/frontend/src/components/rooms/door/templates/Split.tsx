@@ -1,0 +1,178 @@
+import { useState } from 'react';
+import { dayBadge, roomFacts, u } from '../door-kit';
+import { ActionButtons, DOOR_COLOURS as C, DayBar, DoorButton, EquipmentList, MicoLogo, OfflineBadge, PreviewNote, RoomDrawing, fs } from '../parts';
+import type { DoorController } from '../useDoorController';
+import { Featured, UpcomingList, type TemplateProps } from './common';
+
+/**
+ * Template 2 "Split" — the owner's reference picture: a white page; the room and the clock on top; a light status
+ * card with the room's layout drawing and facilities; a "Today's schedule" card with a date badge, the day bar and
+ * the bookings (or "No meetings scheduled"); a full-width "Book this room" bar — pick 15 / 30 / 60 min, then Start
+ * meeting; a footer "Connected · Updated just now" and "Powered by MICO360 Tasks".
+ */
+function CalendarIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" aria-hidden="true" style={{ width: u(7), height: u(7) }}>
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M3 10h18M8 3v4M16 3v4" />
+    </svg>
+  );
+}
+
+function BookBar({ ctl }: { ctl: DoorController }) {
+  const offers = ctl.bookButtons;
+  const [pick, setPick] = useState<number>(() => Math.min(1, Math.max(0, offers.length - 1)));
+  const chosen = offers[Math.min(pick, offers.length - 1)];
+  if (offers.length && chosen) {
+    return (
+      <section aria-label="Book this room" className="flex flex-none flex-wrap items-center rounded-3xl border" style={{ backgroundColor: C.surface, borderColor: C.line, padding: u(2.2), gap: u(2) }}>
+        <div className="min-w-0 flex-1" style={{ minWidth: u(24) }}>
+          <h2 className="font-display font-bold" style={fs(2.8)}>
+            Book this room
+          </h2>
+          <p style={{ ...fs(1.8), color: C.ink2 }}>Choose a duration to start now</p>
+        </div>
+        <div role="group" aria-label="Duration" className="flex flex-wrap" style={{ gap: u(1.2) }}>
+          {offers.map((b, i) => {
+            const on = b === chosen;
+            return (
+              <button
+                key={`${b.minutes ?? 'until'}`}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setPick(i)}
+                className="whitespace-nowrap rounded-2xl border-2 px-4 font-bold"
+                style={{ minHeight: `max(64px, ${u(8)})`, minWidth: u(12), ...fs(2.4), touchAction: 'manipulation', ...(on ? { backgroundColor: C.brand, borderColor: C.brand, color: '#FFFFFF' } : { backgroundColor: C.surface, borderColor: C.brand, color: C.brand }) }}
+              >
+                {b.minutes ? `${b.minutes} min` : b.label.replace('Book until', 'Until')}
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex" style={{ minWidth: u(26) }}>
+          <DoorButton ctl={ctl} b={chosen} tone="light" labelOverride="Start meeting →" />
+        </div>
+        {ctl.readOnly ? <PreviewNote tone="light" /> : null}
+      </section>
+    );
+  }
+  const others = [...ctl.checkIn, ...ctl.meetingButtons];
+  if (!others.length) return ctl.readOnly ? <PreviewNote tone="light" /> : null;
+  return (
+    <section aria-label="This meeting" className="flex flex-none flex-wrap items-center rounded-3xl border" style={{ backgroundColor: C.surface, borderColor: C.line, padding: u(2.2), gap: u(2) }}>
+      <div className="min-w-0" style={{ minWidth: u(20) }}>
+        <h2 className="font-display font-bold" style={fs(2.8)}>
+          {ctl.checkIn.length ? 'Your meeting' : 'This meeting'}
+        </h2>
+        <p style={{ ...fs(1.8), color: C.ink2 }}>{ctl.checkIn.length ? 'Check in to keep the room' : 'Need more time or done early?'}</p>
+      </div>
+      <div className="min-w-0 flex-1">
+        <ActionButtons ctl={ctl} only={others} />
+      </div>
+    </section>
+  );
+}
+
+export function SplitTemplate({ ctl, orientation }: TemplateProps) {
+  const { status, look } = ctl;
+  const wide = orientation === 'landscape';
+  const featured = ctl.plan.featured;
+  const statusLine = featured ? null : ctl.plan.freeLine === 'For the rest of today' ? 'Free for the rest of today' : ctl.plan.freeLine ? `Free ${ctl.plan.freeLine.toLowerCase()}` : null;
+  const drawing = <RoomDrawing ctl={ctl} className="min-h-0 w-full flex-1" style={{ color: C.ink2, maxHeight: u(wide ? 22 : 18) }} />;
+  return (
+    <div className="flex h-full w-full flex-col overflow-hidden" style={{ backgroundColor: '#FFFFFF', color: C.ink, padding: `${u(2.4)} ${u(3)}`, gap: u(2) }}>
+      <header className="flex flex-none items-center" style={{ gap: u(2.4) }}>
+        <MicoLogo height={u(6)} />
+        <span aria-hidden="true" className="w-px self-stretch" style={{ backgroundColor: C.line }} />
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate font-display font-extrabold leading-tight" style={fs(4.2)}>
+            {status.room.name}
+          </h1>
+          <p className="truncate font-medium" style={{ ...fs(2.1), color: C.ink2 }} data-door-subtitle>
+            {roomFacts(status.room)}
+          </p>
+        </div>
+        <div className="flex-none text-right">
+          <p className="font-display font-bold leading-none tabular-nums" style={fs(5)}>
+            {ctl.clock}
+          </p>
+          <p style={{ ...fs(1.9), color: C.ink2 }}>{ctl.date}</p>
+        </div>
+      </header>
+
+      <div className={`flex min-h-0 flex-1 ${wide ? 'flex-row' : 'flex-col'}`} style={{ gap: u(2) }}>
+        <section
+          aria-label="Room status"
+          className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-3xl border"
+          style={{ flex: wide ? '0 0 44%' : '1 1 0', backgroundColor: look.soft, borderColor: `${look.solid}33`, padding: u(2.6), gap: u(1.6) }}
+        >
+          <p className="flex items-center gap-2 font-bold uppercase tracking-wider" style={{ ...fs(1.6), color: look.solid }}>
+            <span className="h-3 w-3 rounded-full" style={{ backgroundColor: look.solid }} aria-hidden="true" /> Room status
+          </p>
+          <div>
+            <p className="font-display font-extrabold leading-none" style={{ ...fs(7), color: look.solid }} role="status" aria-live="polite">
+              {ctl.word}
+            </p>
+            {statusLine ? (
+              <p className="font-medium" style={{ ...fs(2.2), color: C.ink2, marginTop: u(0.8) }}>
+                {statusLine}
+              </p>
+            ) : null}
+            {!featured && ctl.countdown ? (
+              <p className="font-semibold" style={{ ...fs(2), color: look.solid }} data-door-countdown>
+                {ctl.countdown}
+              </p>
+            ) : null}
+          </div>
+          {featured ? <Featured ctl={ctl} booking={featured} tone="light" titleSize={3.4} /> : drawing}
+          <OfflineBadge ctl={ctl} />
+          {status.room.equipment?.length ? (
+            <div className="mt-auto flex-none border-t" style={{ borderColor: `${look.solid}26`, paddingTop: u(1.6) }}>
+              <p className="font-bold" style={{ ...fs(1.9), marginBottom: u(1) }}>
+                Room facilities
+              </p>
+              <EquipmentList items={status.room.equipment} max={wide ? 4 : 6} colour={look.solid} />
+            </div>
+          ) : null}
+        </section>
+
+        <section aria-label="Today’s schedule" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl border" style={{ borderColor: C.line, padding: u(2.6), gap: u(1.6) }}>
+          <div className="flex flex-none items-center justify-between gap-3">
+            <h2 className="font-display font-bold" style={fs(2.8)}>
+              Today’s schedule
+            </h2>
+            <span className="rounded-xl border-2 px-3 py-1 font-bold tracking-wide" style={{ ...fs(1.7), borderColor: C.brand, color: C.brand }}>
+              {dayBadge(ctl.now, ctl.tz)}
+            </span>
+          </div>
+          <DayBar timeline={ctl.timeline} nowColour={look.solid} height={u(5)} />
+          {ctl.agenda.length ? (
+            <UpcomingList ctl={ctl} includeNow label="Bookings today" />
+          ) : (
+            <div className="grid flex-1 place-items-center text-center" style={{ color: C.ink2 }}>
+              <div className="flex flex-col items-center" style={{ gap: u(1) }}>
+                <CalendarIcon />
+                <p className="font-bold" style={{ ...fs(2.4), color: C.ink }}>
+                  No meetings scheduled
+                </p>
+                <p style={fs(1.8)}>This room is available for walk-in bookings.</p>
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
+
+      <BookBar ctl={ctl} />
+
+      <footer className="flex flex-none items-center justify-between" style={{ ...fs(1.6), color: C.ink2 }}>
+        <span className="flex items-center gap-2">
+          <span className="h-2.5 w-2.5 rounded-full" aria-hidden="true" style={{ backgroundColor: ctl.online ? '#256F4B' : C.danger }} />
+          {ctl.online ? 'Connected' : 'Offline'}
+          <span aria-hidden="true">|</span>
+          {ctl.online ? 'Updated just now' : 'Reconnecting…'}
+        </span>
+        <span>Powered by MICO360 Tasks</span>
+      </footer>
+    </div>
+  );
+}

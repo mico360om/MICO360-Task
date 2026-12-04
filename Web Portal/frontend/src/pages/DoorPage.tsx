@@ -12,7 +12,26 @@ import { DoorScreen } from '../components/rooms/DoorScreen';
  * screen goes back to pairing.
  */
 export const DOOR_TOKEN_KEY = 'mico360-door-token';
-const APP_VERSION = 'web';
+
+/**
+ * Door screen templates (Dec 2026): the Room Display App shows this page in a WebView. It puts its token in
+ * localStorage (DOOR_TOKEN_KEY) and sets window.MICO360_DOOR_APP = { version, platform }; the page's heartbeat says
+ * the app's version (the app sends none of its own). Unpaired: the app is told at once (it also watches for it).
+ */
+declare global {
+  interface Window {
+    MICO360_DOOR_APP?: { version?: string; platform?: string };
+    ReactNativeWebView?: { postMessage(message: string): void };
+  }
+}
+export const doorAppVersion = (): string => (typeof window !== 'undefined' && window.MICO360_DOOR_APP?.version) || 'web';
+export function tellAppUnpaired(): void {
+  try {
+    if (typeof window !== 'undefined') window.ReactNativeWebView?.postMessage(JSON.stringify({ type: 'mico-door:unpaired' }));
+  } catch {
+    /* not inside the app */
+  }
+}
 
 const readToken = () => {
   try {
@@ -69,7 +88,7 @@ function PairForm({ onPaired }: { onPaired: (token: string) => void }) {
     setBusy(true);
     setError(null);
     try {
-      const r = await doorFetch<{ token: string }>(null, 'POST', '/door/pair', { code, appVersion: APP_VERSION });
+      const r = await doorFetch<{ token: string }>(null, 'POST', '/door/pair', { code, appVersion: doorAppVersion() });
       onPaired(r.token);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'That code didn’t work.');
@@ -114,6 +133,7 @@ export function DoorPage() {
   const [socketUp, setSocketUp] = useState(false);
 
   const unpair = useCallback(() => {
+    tellAppUnpaired();
     writeToken(null);
     setToken(null);
     setStatus(null);
@@ -146,7 +166,7 @@ export function DoorPage() {
     // Every minute: still here (battery, version) — an administrator is told when a screen goes quiet.
     const beat = async () => {
       try {
-        await doorFetch(token, 'POST', '/door/heartbeat', { battery: await batteryLevel(), appVersion: APP_VERSION });
+        await doorFetch(token, 'POST', '/door/heartbeat', { battery: await batteryLevel(), appVersion: doorAppVersion() });
       } catch (err) {
         if (err instanceof DoorRequestError && err.code === 'DOOR_UNPAIRED') unpair();
       }

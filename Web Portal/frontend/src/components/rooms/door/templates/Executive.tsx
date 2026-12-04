@@ -1,0 +1,109 @@
+import type { DoorBooking } from '../../../../api/rooms';
+import { timeRange } from '../../door-layout';
+import { u } from '../door-kit';
+import { ActionButtons, DOOR_COLOURS as C, MicoLogo, OfflineBadge, fs } from '../parts';
+import type { DoorController } from '../useDoorController';
+import { Booker, type TemplateProps } from './common';
+
+/**
+ * Template 6 "Executive" — dark charcoal with MICO360 red accents and large light type: the room, the clock and the
+ * state on one side; the meeting now and the next one as two stacked panels on the other; the rest of today in a
+ * thin line; the buttons under the panels.
+ */
+const ACCENT = { FREE: '#5CC08C', SOON: '#F0B35A', BUSY: '#E0574A' } as const;
+
+function Panel({ ctl, label, booking, empty, accent }: { ctl: DoorController; label: string; booking: DoorBooking | null; empty: string; accent: string }) {
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col justify-center overflow-hidden rounded-3xl" style={{ backgroundColor: C.charcoal2, borderLeft: `${u(0.8)} solid ${accent}`, padding: `${u(2.4)} ${u(3)}`, gap: u(1.2) }} data-panel={label.toLowerCase()}>
+      <p className="font-bold uppercase tracking-[0.2em]" style={{ ...fs(1.6), color: accent }}>
+        {label}
+      </p>
+      {booking ? (
+        <>
+          <p className="line-clamp-2 font-display font-semibold leading-tight [overflow-wrap:anywhere]" style={fs(3.8)} data-door-title>
+            {booking.private ? 'Booked' : booking.title}
+          </p>
+          <div className="flex min-w-0 flex-wrap items-center justify-between" style={{ gap: u(2) }}>
+            <Booker booking={booking} tone="dark" size={5} />
+            <p className="font-light tabular-nums" style={{ ...fs(2.4), color: 'rgba(255,255,255,0.85)' }}>
+              {timeRange(booking, ctl.tz)}
+            </p>
+          </div>
+        </>
+      ) : (
+        <p className="font-display font-light" style={{ ...fs(3), color: 'rgba(255,255,255,0.7)' }}>
+          {empty}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function ExecutiveTemplate({ ctl, orientation }: TemplateProps) {
+  const { status, plan } = ctl;
+  const wide = orientation === 'landscape';
+  const accent = ACCENT[status.state] ?? ACCENT.FREE;
+  const nowBooking = status.current ?? (status.state === 'SOON' ? status.next : null);
+  const nextBooking = ctl.upcoming.find((r) => r.id !== nowBooking?.id) ? status.today.find((b) => b.id === ctl.upcoming.find((r) => r.id !== nowBooking?.id)!.id) ?? null : null;
+  const later = ctl.upcoming.filter((r) => r.id !== nowBooking?.id && r.id !== nextBooking?.id).slice(0, 3);
+  return (
+    <div className={`flex h-full w-full overflow-hidden ${wide ? 'flex-row' : 'flex-col'}`} style={{ backgroundColor: C.charcoal, color: '#FFFFFF', padding: u(3.4), gap: u(3) }}>
+      <section aria-label="Room status" className="flex min-h-0 flex-none flex-col" style={{ width: wide ? '38%' : undefined, gap: u(wide ? 2.4 : 1.6) }}>
+        <div className="flex items-center justify-between" style={{ gap: u(2) }}>
+          <MicoLogo height={u(4.6)} chip />
+          <span className="h-1 flex-1 rounded-full" style={{ backgroundColor: C.brand }} aria-hidden="true" />
+        </div>
+        <div className="min-w-0">
+          <h1 className="truncate font-display font-semibold leading-tight tracking-tight" style={fs(wide ? 5 : 4.6)}>
+            {status.room.name}
+          </h1>
+          <p className="truncate font-light" style={{ ...fs(2), color: 'rgba(255,255,255,0.7)' }} data-door-subtitle>
+            {ctl.subtitle}
+          </p>
+        </div>
+        <div className={wide ? '' : 'flex items-end justify-between'} style={{ gap: u(2) }}>
+          <div>
+            <p className="font-display font-extralight leading-none tabular-nums" style={fs(wide ? 10 : 8)}>
+              {ctl.clock}
+            </p>
+            <p className="font-light" style={{ ...fs(2), color: 'rgba(255,255,255,0.7)', marginTop: u(0.6) }}>
+              {ctl.date}
+            </p>
+          </div>
+          <div style={{ marginTop: wide ? u(3) : undefined }}>
+            <p className="flex items-center font-display font-bold uppercase tracking-[0.12em]" style={{ ...fs(3.6), color: accent, gap: u(1.2) }} role="status" aria-live="polite">
+              <span className="rounded-full" style={{ width: u(2), height: u(2), backgroundColor: accent }} aria-hidden="true" />
+              {ctl.word}
+            </p>
+            {ctl.countdown ?? plan.freeLine ? (
+              <p className="font-light" style={{ ...fs(2.2), color: 'rgba(255,255,255,0.85)' }} data-door-countdown>
+                {ctl.countdown ?? plan.freeLine}
+              </p>
+            ) : null}
+          </div>
+        </div>
+        <OfflineBadge ctl={ctl} dark />
+      </section>
+
+      <section aria-label="Today" className="flex min-h-0 min-w-0 flex-1 flex-col" style={{ gap: u(2) }}>
+        <Panel ctl={ctl} label={status.current ? 'Now' : status.state === 'SOON' ? 'Starting soon' : 'Now'} booking={nowBooking} empty="Available — no meeting now" accent={accent} />
+        <Panel ctl={ctl} label="Next" booking={nextBooking} empty="Nothing else today" accent="rgba(255,255,255,0.35)" />
+        {later.length ? (
+          <ul aria-label="Later today" className="flex min-w-0 flex-none flex-wrap" style={{ gap: `${u(0.6)} ${u(2.4)}`, ...fs(1.8), color: 'rgba(255,255,255,0.75)' }}>
+            {later.map((r) => (
+              <li key={r.id} className="min-w-0 truncate">
+                <span className="tabular-nums" style={{ color: '#FFFFFF' }}>
+                  {r.when}
+                </span>{' '}
+                {r.title}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <div className="flex-none">
+          <ActionButtons ctl={ctl} tone="dark" />
+        </div>
+      </section>
+    </div>
+  );
+}
