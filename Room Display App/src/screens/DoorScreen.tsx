@@ -52,6 +52,9 @@ function Door({ origin, status, offset, online, banner, api, onStatus, reload, o
   const [who, setWho] = useState<DoorPerson | null>(null);
   const [qr, setQr] = useState<{ token: string; url: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  // The state panel's gradient is drawn at the panel's measured size: a "100%" SVG kept its first, smaller size on a
+  // tablet and left a lighter rectangle inside the panel (seen on the emulator, 1.28.1).
+  const [panelSize, setPanelSize] = useState<{ width: number; height: number } | null>(null);
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
   const [wokenUntil, setWokenUntil] = useState(0);
   const [unpairing, setUnpairing] = useState(false);
@@ -190,15 +193,21 @@ function Door({ origin, status, offset, online, banner, api, onStatus, reload, o
   }
 
   const statusPanel = (
-    <View style={[styles.statusPanel, wide ? { flex: 54 } : { minHeight: 300 }, { backgroundColor: look.solid }]}>
-      <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none">
+    <View
+      style={[styles.statusPanel, wide ? { flex: 54 } : { minHeight: 300 }, { backgroundColor: look.solid }]}
+      onLayout={(e) => {
+        const { width, height } = e.nativeEvent.layout;
+        setPanelSize((p) => (p && p.width === width && p.height === height ? p : { width, height }));
+      }}
+    >
+      <Svg style={StyleSheet.absoluteFill} width={panelSize?.width ?? '100%'} height={panelSize?.height ?? '100%'} preserveAspectRatio="none">
         <Defs>
           <LinearGradient id="state" x1="0" y1="0" x2="1" y2="1">
             <Stop offset="0" stopColor={look.from} />
             <Stop offset="1" stopColor={look.to} />
           </LinearGradient>
         </Defs>
-        <Rect width="100%" height="100%" fill="url(#state)" />
+        <Rect x="0" y="0" width={panelSize?.width ?? '100%'} height={panelSize?.height ?? '100%'} fill="url(#state)" />
       </Svg>
       <View style={styles.halo} />
       <View>
