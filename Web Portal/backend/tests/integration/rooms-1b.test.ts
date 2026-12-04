@@ -156,6 +156,22 @@ describe('approvals', () => {
     expect(emails.some((n) => n.userId === omar.id && n.title === 'Room booking approved')).toBe(true);
   });
 
+  it('the day view keeps finished bookings: ended early and released ones show until they were freed; cancelled ones don’t', async () => {
+    const r = await room();
+    const ended = await rooms.book(omar, { roomId: r.id, startAt: at('05:00'), endAt: at('06:00'), title: 'Ended early' });
+    const freed = await rooms.book(omar, { roomId: r.id, startAt: at('06:00'), endAt: at('07:00'), title: 'Nobody came' });
+    const gone = await rooms.book(omar, { roomId: r.id, startAt: at('07:00'), endAt: at('08:00'), title: 'Cancelled' });
+    await prisma.roomBooking.update({ where: { id: ended.id }, data: { status: 'ENDED_EARLY', freedAt: at('05:40') } });
+    await prisma.roomBooking.update({ where: { id: freed.id }, data: { status: 'RELEASED', freedAt: at('06:10') } });
+    await prisma.roomBooking.update({ where: { id: gone.id }, data: { status: 'CANCELLED' } });
+    const { bookings } = await rooms.day(omar, { date: '2027-01-12' });
+    expect(bookings.find((b) => b.id === ended.id)).toMatchObject({ status: 'ENDED_EARLY', startAt: at('05:00').toISOString(), endAt: at('05:40').toISOString() });
+    expect(bookings.find((b) => b.id === freed.id)).toMatchObject({ status: 'RELEASED', endAt: at('06:10').toISOString() });
+    expect(bookings.some((b) => b.id === gone.id)).toBe(false);
+    // The freed time is free again.
+    expect((await rooms.book(sara, { roomId: r.id, startAt: at('06:15'), endAt: at('06:45'), title: 'Took the free room' })).status).toBe('CONFIRMED');
+  });
+
   it('Room approvals carry the room’s details, when it was asked for, the organizer’s job title and how many are invited', async () => {
     const r = await room({ needsApproval: true, floor: '3', capacity: 6, equipment: ['Screen', 'Video call'], seatingStyle: 'BOARDROOM' });
     await prisma.user.update({ where: { id: omar.id }, data: { jobTitle: 'Site engineer' } });

@@ -1,12 +1,12 @@
 import { fromLocalInputValue, toLocalInputValue } from './meetingFormat';
 
 /**
- * 1.28 Rooms page: a room's day on a timeline — 7 AM to 8 PM in the room's own time zone, wider when a booking
- * falls outside those hours — and the times a
+ * 1.28 Rooms page: a room's day on a timeline — owner 4 Dec: the whole day, 12 AM to 12 AM, in the room's own
+ * time zone — and the times a
  * booking dialog starts with.
  */
-export const DAY_FROM_HOUR = 7;
-export const DAY_TO_HOUR = 20;
+export const DAY_FROM_HOUR = 0;
+export const DAY_TO_HOUR = 24;
 
 /** Minutes after midnight of `iso` in the time zone. */
 function minutesOfDay(iso: string, timeZone: string): number {

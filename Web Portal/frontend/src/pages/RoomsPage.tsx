@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 import { Link, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
-import { roomsApi, ROOMS_KEY, type DayBooking, type MyBooking, type RoomOption } from '../api/rooms';
+import { roomsApi, ROOMS_KEY, type DayBooking, type MyBooking, type RoomBookingStatus, type RoomOption } from '../api/rooms';
 import { MeetingFormModal } from '../components/MeetingFormModal';
 import { BookRoomDialog } from '../components/rooms/BookRoomDialog';
 import { BookingBlock } from '../components/rooms/BookingBlock';
@@ -42,6 +42,8 @@ const PlusIcon = () => (
 const ROOM_COL = 'w-[11rem] sm:w-[16rem] 2xl:w-[18rem]';
 // 1.29.1: the room's own Book button — brand-tinted, so it reads as the row's action.
 const BOOK = `inline-flex items-center gap-1 rounded-lg border border-brand/30 bg-brand/5 px-2 py-1 sm:px-2.5 text-xs font-semibold text-brand transition-colors hover:bg-brand hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${TOUCH_TALL}`;
+/** Owner 4 Dec: finished bookings stay on the day, faded, saying how they ended. */
+const FINISHED_NOTE: Partial<Record<RoomBookingStatus, string>> = { ENDED_EARLY: 'Ended early', RELEASED: 'Released, nobody checked in' };
 const hourLabel = (h: number) => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
 
 /**
@@ -103,9 +105,9 @@ export function RoomsPage() {
     return () => window.clearInterval(t);
   }, []);
   const rooms = (day.data?.rooms ?? []).filter(
-    (r) => !freeNow || date !== today || !(day.data?.bookings ?? []).some((b) => b.roomId === r.id && Date.parse(b.startAt) <= now && now < Date.parse(b.endAt)),
+    (r) => !freeNow || date !== today || !(day.data?.bookings ?? []).some((b) => b.roomId === r.id && !(b.status in FINISHED_NOTE) && Date.parse(b.startAt) <= now && now < Date.parse(b.endAt)),
   );
-  // QA 1.28: 7 AM–8 PM, wider when a shown booking is earlier or later (else a 10:30 PM booking looked free).
+  // Owner 4 Dec: the whole day, 12 AM to 12 AM.
   const hours = dayRange(
     (day.data?.bookings ?? []).flatMap((b) => {
       const room = rooms.find((r) => r.id === b.roomId);
@@ -284,12 +286,13 @@ export function RoomsPage() {
                   </div>
                   {/* Phones: the room names stay put (sticky) while the hours scroll under them. */}
                   <div ref={scrollRef} className="overflow-x-auto">
-                    <div className="space-y-2" style={{ minWidth: `max(36rem, ${10 + HOURS.length * 2.25}rem)` }}>
+                    <div className="space-y-2" style={{ minWidth: `max(36rem, ${10 + HOURS.length * 1.35}rem)` }}>
                       <div aria-hidden="true" className="flex whitespace-nowrap text-[11px] font-medium tabular-nums text-ink-3">
                         <span className={`${ROOM_COL} sticky start-0 z-10 flex-none bg-surface`} />
                         {HOURS.map((h) => (
-                          <span key={h} className="flex-1 border-s border-line ps-1 pb-0.5">
-                            {hourLabel(h)}
+                          <span key={h} className="min-w-0 flex-1 border-s border-line ps-1 pb-0.5">
+                            {/* Owner 4 Dec: the whole day — every hour named on wide screens, every other one below that. */}
+                            <span className={`relative z-[1] whitespace-nowrap bg-surface pe-1 ${h % 2 ? 'hidden 2xl:inline' : ''}`}>{hourLabel(h)}</span>
                           </span>
                         ))}
                       </div>
@@ -343,7 +346,16 @@ export function RoomsPage() {
                                   const at = blockOf(b, date, r.timeZone, hours);
                                   if (!at) return null;
                                   return (
-                                    <BookingBlock key={b.id} title={b.title ?? 'Booked'} time={timeRange(b.startAt, b.endAt, r.timeZone)} mine={!!b.mine} left={at.left} width={at.width} />
+                                    <BookingBlock
+                                      key={b.id}
+                                      title={b.title ?? 'Booked'}
+                                      time={timeRange(b.startAt, b.endAt, r.timeZone)}
+                                      mine={!!b.mine}
+                                      left={at.left}
+                                      width={at.width}
+                                      note={FINISHED_NOTE[b.status]}
+                                      finished={b.status in FINISHED_NOTE}
+                                    />
                                   );
                                 })}
                               </ul>

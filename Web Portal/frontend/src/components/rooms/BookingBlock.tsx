@@ -8,7 +8,25 @@ import { createPortal } from 'react-dom';
  * away, a second tap or a tap elsewhere hides it. The tooltip is placed in `<body>` with fixed positioning, so the
  * scrolling timeline never cuts it off.
  */
-export function BookingBlock({ title, time, mine, left, width }: { title: string; time: string; mine: boolean; left: number; width: number }) {
+export function BookingBlock({
+  title,
+  time,
+  mine,
+  left,
+  width,
+  note,
+  finished = false,
+}: {
+  title: string;
+  time: string;
+  mine: boolean;
+  left: number;
+  width: number;
+  /** Owner 4 Dec: how a finished booking ended ("Ended early", "Released, nobody checked in"). */
+  note?: string;
+  /** A finished booking: shown faded, so it reads as history (its time is free again). */
+  finished?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -59,10 +77,11 @@ export function BookingBlock({ title, time, mine, left, width }: { title: string
       <button
         ref={button}
         type="button"
-        aria-label={`${title}, ${time}`}
+        aria-label={note ? `${title}, ${time}, ${note}` : `${title}, ${time}`}
+        data-finished={finished ? 'true' : undefined}
         aria-describedby={open ? id : undefined}
         className={`block h-full w-full overflow-hidden rounded-md px-1.5 py-1 text-start text-[11px] leading-tight focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
-          mine ? 'bg-brand text-white' : 'bg-line text-ink'
+          finished ? 'border border-dashed border-ink-3 bg-ink/[0.12] text-ink' : mine ? 'bg-brand text-white' : 'bg-line text-ink'
         }`}
         onPointerDown={(e) => {
           pressKind.current = e.pointerType || 'mouse';
@@ -108,6 +127,7 @@ export function BookingBlock({ title, time, mine, left, width }: { title: string
             >
               <p className="font-semibold">{title}</p>
               <p className="tabular-nums opacity-90">{time}</p>
+              {note ? <p className="mt-0.5 opacity-90">{note}</p> : null}
             </div>,
             document.body,
           )

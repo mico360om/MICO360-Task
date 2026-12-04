@@ -670,9 +670,11 @@ export function createRooms(deps: RoomDeps) {
     });
   }
 
-  async function dayRows(v: RoomViewer, where: Prisma.RoomBookingWhereInput): Promise<DayBooking[]> {
+  /** Owner 4 Dec: the day view also keeps bookings that finished early (ended at the door, or freed for no check-in). */
+  const FINISHED: RoomBookingStatus[] = ['ENDED_EARLY', 'RELEASED'];
+  async function dayRows(v: RoomViewer, where: Prisma.RoomBookingWhereInput, opts: { finished?: boolean } = {}): Promise<DayBooking[]> {
     const rows = await prisma.roomBooking.findMany({
-      where: { status: { in: [...HOLDING] }, ...where },
+      where: { status: { in: [...HOLDING, ...(opts.finished ? FINISHED : [])] }, ...where },
       include: { meeting: { select: { title: true } }, organizer: { select: { firstName: true, lastName: true } } },
       orderBy: { startAt: 'asc' },
     });
@@ -694,7 +696,8 @@ export function createRooms(deps: RoomDeps) {
         title: seen ? title : null,
         organizerName: `${r.organizer.firstName} ${r.organizer.lastName}`.trim(),
         startAt: r.startAt.toISOString(),
-        endAt: r.endAt.toISOString(),
+        // A finished booking holds the room only until it was freed; after that the time is free again.
+        endAt: (FINISHED.includes(r.status) && r.freedAt && r.freedAt > r.startAt && r.freedAt < r.endAt ? r.freedAt : r.endAt).toISOString(),
         status: r.status,
         mine,
         private: r.private,
@@ -710,7 +713,7 @@ export function createRooms(deps: RoomDeps) {
     // Wide enough for any time zone (−14 h … +14 h); each booking is then kept only when it falls on that day
     // in its own room's zone.
     const base = Date.parse(`${q.date}T00:00:00Z`);
-    const rows = await dayRows(v, { roomId: { in: rooms.map((r) => r.id) }, startAt: { lt: new Date(base + 38 * 3600_000) }, endAt: { gt: new Date(base - 14 * 3600_000) } });
+    const rows = await dayRows(v, { roomId: { in: rooms.map((r) => r.id) }, startAt: { lt: new Date(base + 38 * 3600_000) }, endAt: { gt: new Date(base - 14 * 3600_000) } }, { finished: true });
     const tz = new Map(rooms.map((r) => [r.id, tzOf(r)]));
     const dayIn = (iso: string, zone: string) => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
     const bookings = rows.filter((b) => {

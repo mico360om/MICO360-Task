@@ -79,3 +79,9 @@ export function dragTimes(
   if (mode === 'start') return { start: Math.max(bounds.min, Math.min(origin.end - step, snap(origin.start + delta))), end: origin.end };
   return { start: origin.start, end: Math.min(bounds.max, Math.max(origin.start + step, snap(origin.end + delta))) };
 }
+
+/** Owner 4 Dec: which hours carry a label on a timeline of `hours` hours — fewer on a whole day, fewer still on a phone. */
+export function hourLabelStep(hours: number, narrow: boolean): number {
+  if (hours > 14) return narrow ? 6 : 3;
+  return narrow ? 2 : 1;
+}

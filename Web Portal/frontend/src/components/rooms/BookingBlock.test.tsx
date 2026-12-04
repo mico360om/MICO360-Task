@@ -65,4 +65,17 @@ describe('a booking on the Rooms timeline', () => {
     fireEvent.click(b);
     expect(screen.getByRole('tooltip')).toBeTruthy();
   });
+
+  it('owner 4 Dec: a finished booking stays on the timeline, faded, saying how it finished', async () => {
+    render(
+      <ul>
+        <BookingBlock title="Site review" time="9:00 AM – 9:40 AM" mine={false} left={10} width={5} note="Ended early" finished />
+      </ul>,
+    );
+    const b = screen.getByRole('button', { name: 'Site review, 9:00 AM – 9:40 AM, Ended early' });
+    expect(b.getAttribute('data-finished')).toBe('true');
+    await userEvent.tab();
+    expect(screen.getByRole('tooltip').textContent).toContain('Ended early');
+  });
 });
+

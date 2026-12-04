@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bookingStartFor, clockLabel, dragTimes, hhmm, minutesOf, nowMinutes, slotAt } from './room-slot';
+import { hourLabelStep } from './room-slot';
 
 const DAY = { from: 7, to: 20 };
 
@@ -47,5 +48,14 @@ describe('room-slot (1.29.1 click and drag a booking time)', () => {
     expect(dragTimes('start', at, 120, b)).toEqual({ start: 645, end: 660 });
     expect(dragTimes('end', at, 44, b)).toEqual({ start: 600, end: 705 });
     expect(dragTimes('end', at, -120, b)).toEqual({ start: 600, end: 615 });
+  });
+});
+
+describe('owner 4 Dec: hour labels on a whole-day timeline', () => {
+  it('every hour on a short day; every 3 hours on a whole day (every 6 on a phone)', () => {
+    expect(hourLabelStep(13, false)).toBe(1);
+    expect(hourLabelStep(24, false)).toBe(3);
+    expect(hourLabelStep(24, true)).toBe(6);
+    expect(hourLabelStep(13, true)).toBe(2);
   });
 });

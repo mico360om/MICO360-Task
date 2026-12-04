@@ -332,9 +332,9 @@ describe('the booking window (design pass)', () => {
 });
 
 describe('click a time to book (1.29.1)', () => {
-  // The lane is 780px wide for 7 AM–8 PM: one pixel a minute.
+  // The lane is 1440px wide for the whole day (owner 4 Dec): one pixel a minute.
   function sizeLane(lane: HTMLElement) {
-    lane.getBoundingClientRect = () => ({ left: 0, right: 780, width: 780, top: 0, bottom: 64, height: 64, x: 0, y: 0, toJSON: () => ({}) });
+    lane.getBoundingClientRect = () => ({ left: 0, right: 1440, width: 1440, top: 0, bottom: 64, height: 64, x: 0, y: 0, toJSON: () => ({}) });
   }
 
   it('clicking an empty time opens Book for that room at the time, rounded down to 15 minutes', async () => {
@@ -342,10 +342,10 @@ describe('click a time to book (1.29.1)', () => {
     const two = await screen.findByRole('group', { name: 'Room 2 · HQ' });
     const lane = within(two).getByRole('button', { name: /^Book Room 2 · HQ at / });
     sizeLane(lane);
-    // 394px → 1:34 PM → 1:30 PM. The pointer first lights up the slot with its time.
-    fireEvent.pointerMove(lane, { clientX: 394, pointerType: 'mouse' });
+    // 814px → 1:34 PM → 1:30 PM. The pointer first lights up the slot with its time.
+    fireEvent.pointerMove(lane, { clientX: 814, pointerType: 'mouse' });
     expect(within(two).getByText('1:30 PM')).toBeInTheDocument();
-    fireEvent.click(lane, { clientX: 394, detail: 1 });
+    fireEvent.click(lane, { clientX: 814, detail: 1 });
     const dialog = await screen.findByRole('dialog', { name: 'Book Room 2 · HQ' });
     expect(within(dialog).getByLabelText(/Start time/)).toHaveValue('13:30');
     expect(within(dialog).getByLabelText(/Date/)).toHaveValue('2027-01-12');
@@ -384,10 +384,10 @@ describe('drag the booking on the booking window’s timeline (1.29.1)', () => {
     await userEvent.click(within(row).getByRole('button', { name: `Book ${name}` }));
     return screen.findByRole('dialog', { name: `Book ${name}` });
   }
-  // 7 AM–8 PM on a 780px track: one pixel a minute.
+  // The whole day on a 1440px track: one pixel a minute.
   const trackOf = (dialog: HTMLElement) => {
     const track = dialog.querySelector<HTMLElement>('[data-booking-track]')!;
-    track.getBoundingClientRect = () => ({ left: 0, right: 780, width: 780, top: 0, bottom: 56, height: 56, x: 0, y: 0, toJSON: () => ({}) });
+    track.getBoundingClientRect = () => ({ left: 0, right: 1440, width: 1440, top: 0, bottom: 56, height: 56, x: 0, y: 0, toJSON: () => ({}) });
     return track;
   };
   const pressed = (dialog: HTMLElement) => within(dialog).getAllByRole('button', { pressed: true }).map((b) => b.textContent);
@@ -427,21 +427,21 @@ describe('drag the booking on the booking window’s timeline (1.29.1)', () => {
     const track = trackOf(dialog);
     const slider = within(dialog).getByRole('slider', { name: 'Booking time' });
     // Move: 9:00 → +60 px → 10:00 (the length stays 1 h).
-    fireEvent.pointerDown(slider, { clientX: 140, pointerId: 1, pointerType: 'mouse', button: 0 });
-    fireEvent.pointerMove(track, { clientX: 200, pointerId: 1, pointerType: 'mouse' });
-    fireEvent.pointerUp(track, { clientX: 200, pointerId: 1, pointerType: 'mouse' });
+    fireEvent.pointerDown(slider, { clientX: 560, pointerId: 1, pointerType: 'mouse', button: 0 });
+    fireEvent.pointerMove(track, { clientX: 620, pointerId: 1, pointerType: 'mouse' });
+    fireEvent.pointerUp(track, { clientX: 620, pointerId: 1, pointerType: 'mouse' });
     expect(within(dialog).getByLabelText(/Start time/)).toHaveValue('10:00');
     expect(pressed(dialog)).toEqual(['1 h']);
     // The end edge: +30 px → 1 h 30 min (a touch drag).
     const endEdge = slider.querySelector<HTMLElement>('[data-handle="end"]')!;
-    fireEvent.pointerDown(endEdge, { clientX: 240, pointerId: 2, pointerType: 'touch' });
-    fireEvent.pointerMove(track, { clientX: 271, pointerId: 2, pointerType: 'touch' });
-    fireEvent.pointerUp(track, { clientX: 271, pointerId: 2, pointerType: 'touch' });
+    fireEvent.pointerDown(endEdge, { clientX: 660, pointerId: 2, pointerType: 'touch' });
+    fireEvent.pointerMove(track, { clientX: 691, pointerId: 2, pointerType: 'touch' });
+    fireEvent.pointerUp(track, { clientX: 691, pointerId: 2, pointerType: 'touch' });
     expect(pressed(dialog)).toEqual(['1 h 30 min']);
     expect(await within(dialog).findByText('Free 10:00 AM–11:30 AM')).toBeInTheDocument();
     // An empty time (12:10 PM → 12:00 PM): someone's booking is 12–1 PM, so it clashes.
-    fireEvent.pointerDown(track, { clientX: 310, pointerId: 3, pointerType: 'mouse', button: 0 });
-    fireEvent.pointerUp(track, { clientX: 310, pointerId: 3, pointerType: 'mouse' });
+    fireEvent.pointerDown(track, { clientX: 730, pointerId: 3, pointerType: 'mouse', button: 0 });
+    fireEvent.pointerUp(track, { clientX: 730, pointerId: 3, pointerType: 'mouse' });
     expect(within(dialog).getByLabelText(/Start time/)).toHaveValue('12:00');
     expect(await within(dialog).findByText('Clashes with a booking 12:00 PM–1:00 PM — pick another time')).toBeInTheDocument();
     expect(within(dialog).getByRole('slider', { name: 'Booking time' })).toHaveAttribute('aria-invalid', 'true');

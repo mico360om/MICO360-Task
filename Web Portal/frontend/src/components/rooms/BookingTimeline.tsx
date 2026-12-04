@@ -1,6 +1,6 @@
 import { useId, useRef, type KeyboardEvent, type PointerEvent } from 'react';
 import type { DayHours } from '../../lib/room-day';
-import { clockLabel, dragTimes, SLOT_STEP, slotAt, type DragMode } from '../../lib/room-slot';
+import { clockLabel, dragTimes, hourLabelStep, SLOT_STEP, slotAt, type DragMode } from '../../lib/room-slot';
 import { lengthLabel } from '../../lib/room-booking';
 
 const hourWords = (h: number) => (h === 24 || h === 0 ? '12 AM' : `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`);
@@ -103,7 +103,10 @@ export function BookingTimeline({
     emit(next, mode);
   }
 
-  const hourMarks = Array.from({ length: hours.to - hours.from + 1 }, (_, i) => hours.from + i);
+  // Owner 4 Dec: the whole day — a label every few hours so they never run into each other.
+  const wideStep = hourLabelStep(hours.to - hours.from, false);
+  const narrowStep = hourLabelStep(hours.to - hours.from, true);
+  const hourMarks = Array.from({ length: hours.to - hours.from + 1 }, (_, i) => hours.from + i).filter((h) => (h - hours.from) % wideStep === 0 || h === hours.to);
   const words = has ? `${clockLabel(start!)} to ${clockLabel(end!)}, ${lengthLabel(end! - start!)}` : 'No time picked';
 
   return (
@@ -178,7 +181,7 @@ export function BookingTimeline({
           <span
             key={h}
             className={`absolute top-0 whitespace-nowrap ${i === 0 ? '' : i === hourMarks.length - 1 ? '-translate-x-full rtl:translate-x-full' : '-translate-x-1/2 rtl:translate-x-1/2'} ${
-              i !== hourMarks.length - 1 && ((h - hours.from) % 2 || hours.to - h === 1) ? 'max-sm:hidden' : ''
+              i !== hourMarks.length - 1 && ((h - hours.from) % narrowStep || hours.to - h < narrowStep) ? 'max-sm:hidden' : ''
             }`}
             style={{ insetInlineStart: `${((h - hours.from) / (hours.to - hours.from)) * 100}%` }}
           >
