@@ -555,7 +555,9 @@ export function createDoor(deps: DoorDeps) {
         deletedAt: null,
         roles: { none: { role: { name: 'CLIENT' } } },
         AND: [
-          { OR: [{ roles: { some: { role: { name: 'ADMIN' } } } }, { AND: [inCompany, rule] }] },
+          // No company limit and no who-may-book rule: everyone (Prisma drops an empty filter inside OR, which would
+          // leave administrators only).
+          ...(set === 'all' && room.whoMayBook !== 'people' && room.whoMayBook !== 'roles' ? [] : [{ OR: [{ roles: { some: { role: { name: 'ADMIN' } } } }, { AND: [inCompany, rule] }] }]),
           ...words.map((w) => ({ OR: [{ firstName: { contains: w } }, { lastName: { contains: w } }, { username: { contains: w } }] })),
         ],
       },

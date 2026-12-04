@@ -470,6 +470,10 @@ describe('the door', () => {
     await compare('employees');
     await rooms.saveBuilding(admin, { id: r.buildingId, companyId: contoso.id, companies: 'all', name: 'HQ', timeZone: 'Asia/Muscat' });
     await compare('every company');
+    // 1.28.1 e2e: every company AND everyone may book — no restriction at all (an empty filter inside the OR was
+    // dropped by Prisma, so only administrators were listed).
+    await rooms.saveRoom(admin, { id: r.id, buildingId: r.buildingId, name: r.name, whoMayBook: 'everyone' });
+    await compare('every company, everyone');
     expect((await door.staffList(tablet, { q: (await prisma.user.findUnique({ where: { id: nobody.id } }))!.lastName })).people.map((p) => p.id)).toEqual([nobody.id]);
     await prisma.companyMember.deleteMany({ where: { userId: { in: [lina.id, noor.id] } } });
   });
