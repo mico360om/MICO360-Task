@@ -40,6 +40,7 @@ function BookBar({ ctl }: { ctl: DoorController }) {
                 key={`${b.minutes ?? 'until'}`}
                 type="button"
                 aria-pressed={on}
+                disabled={ctl.readOnly}
                 onClick={() => setPick(i)}
                 className="whitespace-nowrap rounded-2xl border-2 px-4 font-bold"
                 style={{ minHeight: `max(64px, ${u(8)})`, minWidth: u(12), ...fs(2.4), touchAction: 'manipulation', ...(on ? { backgroundColor: C.brand, borderColor: C.brand, color: '#FFFFFF' } : { backgroundColor: C.surface, borderColor: C.brand, color: C.brand }) }}

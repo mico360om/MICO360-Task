@@ -5,7 +5,7 @@ import { batch4aWorld } from './batch4a-helpers';
 import { createRooms, type RoomViewer } from '../../src/modules/rooms/rooms';
 import { createDoor } from '../../src/modules/rooms/room-door';
 import { DOOR_TEMPLATE_KEY, createDoorTemplates } from '../../src/modules/rooms/door-templates';
-import { ForbiddenError, ValidationError } from '../../src/lib/http-errors';
+import { ForbiddenError, NotFoundError, ValidationError } from '../../src/lib/http-errors';
 
 // Requires a running MySQL / MariaDB (TEST_DATABASE_URL) with migrations applied.
 // Door screen templates (design 4 Dec 2026): a site default in system_settings and each room's own template
@@ -33,6 +33,9 @@ let admin: RoomViewer;
 let omar: RoomViewer;
 
 async function cleanAll() {
+  await prisma.roomBooking.deleteMany({ where: { room: { company: { code: { startsWith: 'DTP' } } } } });
+  const people = (await prisma.user.findMany({ where: { email: { endsWith: '@dtp.test' } }, select: { id: true } })).map((u) => u.id);
+  await prisma.meeting.deleteMany({ where: { organizerId: { in: people } } });
   await prisma.room.deleteMany({ where: { company: { code: { startsWith: 'DTP' } } } });
   await prisma.building.deleteMany({ where: { company: { code: { startsWith: 'DTP' } } } });
   await prisma.company.deleteMany({ where: { code: { startsWith: 'DTP' } } });
@@ -126,5 +129,35 @@ describe('door screen templates (database)', () => {
     await expect(templates.overview(omar)).rejects.toBeInstanceOf(ForbiddenError);
     await expect(templates.setDefault(omar, 'split')).rejects.toBeInstanceOf(ForbiddenError);
     await expect(templates.setRoom(omar, r.id, 'split')).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  // Owner request (4 Dec): Manage rooms → "View tablet screen" — exactly what the room's tablet shows now, for an
+  // administrator, without a device token, read-only.
+  it('View tablet screen: the same door data the paired tablet gets (private hidden), any company’s room, with or without a tablet', async () => {
+    const r = await room('Room 1', { doorBookNow: true, doorEndEarly: true });
+    await templates.setRoom(admin, r.id, 'split');
+    const { code } = await door.createTablet(admin, { roomId: r.id, name: 'Door 1' });
+    const { tablet } = await door.pair(code.toLowerCase());
+    const mk = (title: string, from: string, to: string, extra: Record<string, unknown> = {}) =>
+      prisma.meeting.create({ data: { title, organizerId: omar.id, createdById: omar.id, status: 'SCHEDULED', startAt: new Date(`2027-01-12T${from}:00Z`), endAt: new Date(`2027-01-12T${to}:00Z`), roomId: r.id, ...extra } });
+    const now = await mk('Site review', '04:45', '05:30');
+    const secret = await mk('Secret merger', '07:00', '08:00', { roomPrivate: true });
+    await rooms.reconcile([now.id, secret.id]);
+    const onTablet = await door.status(tablet);
+    const viewed = await door.preview(admin, r.id);
+    expect(viewed).toEqual(onTablet);
+    expect(viewed).toMatchObject({ template: 'split', state: 'BUSY', current: { title: 'Site review' } });
+    expect(JSON.stringify(viewed)).not.toContain('Secret merger');
+    expect(viewed.today.find((b) => b.private)).toMatchObject({ title: 'Booked', organizerName: null });
+
+    // Another company's room, no tablet paired: still shows what a tablet would.
+    const n = Date.now().toString(36).slice(-4).toUpperCase();
+    const fabrikam = await prisma.company.create({ data: { name: `Fabrikam ${n}`, code: `DTPF${n}` } });
+    const b2 = await rooms.saveBuilding(admin, { companyId: fabrikam.id, name: 'Annex', timeZone: 'Asia/Muscat' });
+    const other = await rooms.saveRoom(admin, { buildingId: b2.id, name: 'Annex room' });
+    expect(await door.preview(admin, other.id)).toMatchObject({ room: { id: other.id, name: 'Annex room' }, state: 'FREE', today: [] });
+
+    await expect(door.preview(omar, r.id)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(door.preview(admin, 'no-such-room')).rejects.toBeInstanceOf(NotFoundError);
   });
 });

@@ -1,7 +1,7 @@
 import type { DoorBooking } from '../../../../api/rooms';
 import logo from '../../../../assets/logo.png';
 import { progressOf, timeRange, type AgendaRow, type StateLook } from '../../door-layout';
-import { CompanyBadge, DOOR_COLOURS as C } from '../parts';
+import { CompanyBadge, DOOR_COLOURS as C, VIEW_ONLY_NOTE } from '../parts';
 import type { TemplateProps } from './common';
 
 /**
@@ -171,10 +171,9 @@ export function ClassicTemplate({ ctl, orientation }: TemplateProps) {
                       key={`${b.action}-${b.minutes ?? ''}`}
                       type="button"
                       disabled={ctl.disabled}
-                      aria-disabled={readOnly || undefined}
                       aria-busy={ctl.busy || undefined}
                       onClick={() => void ctl.start(b)}
-                      className={`min-h-16 min-w-[8rem] flex-1 whitespace-nowrap rounded-2xl px-4 text-xl font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${readOnly ? 'cursor-default' : ''} ${
+                      className={`min-h-16 min-w-[8rem] flex-1 whitespace-nowrap rounded-2xl px-4 text-xl font-bold transition-colors ${readOnly ? 'cursor-default' : 'disabled:cursor-not-allowed disabled:opacity-45'} ${
                         b.primary ? 'text-white shadow-brand enabled:hover:brightness-110' : 'border-2 enabled:hover:bg-[#F5F2F0]'
                       }`}
                       style={b.primary ? { backgroundColor: C.brand, touchAction: 'manipulation' } : { backgroundColor: C.surface, borderColor: b.action === 'END_EARLY' ? '#E8B9B2' : C.line, color: b.action === 'END_EARLY' ? C.danger : C.ink, touchAction: 'manipulation' }}
@@ -186,7 +185,7 @@ export function ClassicTemplate({ ctl, orientation }: TemplateProps) {
               ) : null}
               {readOnly ? (
                 <p className="px-1 text-sm" style={{ color: C.ink2 }}>
-                  Preview: the buttons work on a paired door screen.
+                  {VIEW_ONLY_NOTE}
                 </p>
               ) : null}
             </div>

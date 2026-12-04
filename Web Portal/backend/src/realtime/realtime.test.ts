@@ -388,6 +388,29 @@ describe('realtime and companies', () => {
     expect(await t.nextEvent(ana, 'join:denied')).toEqual({ projectId: 'PB' });
     await t.close();
   }, 15000);
+  // Owner request (4 Dec): Manage rooms → View tablet screen updates by itself on the room's door channel.
+  it('an administrator may listen to a room’s door channel (door:watch); others are refused', async () => {
+    const t = await setup();
+    const adm = await t.connect1('admin');
+    const ana = await t.connect1('ana');
+    adm.emit('door:watch', { roomId: 'r1' });
+    ana.emit('door:watch', { roomId: 'r1' });
+    expect(await t.nextEvent(adm, 'door:watching')).toEqual({ roomId: 'r1' });
+    expect(await t.nextEvent(ana, 'door:denied')).toEqual({ roomId: 'r1' });
+    t.rt.broadcastToDoor('r2', 'door:changed', { roomId: 'r2' });
+    t.rt.broadcastToDoor('r1', 'door:changed', { roomId: 'r1' });
+    expect(await t.nextEvent(adm, 'door:changed')).toEqual({ roomId: 'r1' });
+    await t.roundTrip(ana);
+    await t.roundTrip(adm);
+    expect(t.seen(adm, 'door:changed')).toEqual([{ roomId: 'r1' }]);
+    expect(t.seen(ana, 'door:changed')).toEqual([]);
+    adm.emit('door:unwatch', { roomId: 'r1' });
+    expect(await t.nextEvent(adm, 'door:unwatched')).toEqual({ roomId: 'r1' });
+    t.rt.broadcastToDoor('r1', 'door:changed', { roomId: 'r1' });
+    await t.roundTrip(adm);
+    expect(t.seen(adm, 'door:changed')).toHaveLength(1);
+    await t.close();
+  }, 15000);
 });
 
 describe('realtime: door screens (1.28)', () => {

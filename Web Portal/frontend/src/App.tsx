@@ -62,6 +62,7 @@ const ManagementRoute = lazyPage(() => import('./pages/ManagementPage'), 'Manage
 const PerformancePage = lazyPage(() => import('./pages/PerformancePage'), 'PerformancePage');
 // Door screen templates (Dec 2026): System Settings → Door screens (administrators).
 const DoorScreensSettingsPage = lazyPage(() => import('./pages/DoorScreensSettingsPage'), 'DoorScreensSettingsPage');
+const RoomScreenPage = lazyPage(() => import('./pages/RoomScreenPage'), 'RoomScreenPage');
 const KpiTargetsPage = lazyPage(() => import('./pages/KpiTargetsPage'), 'KpiTargetsPage');
 const MeetingsPage = lazyPage(() => import('./pages/MeetingsPage'), 'MeetingsPage');
 const MeetingDetailPage = lazyPage(() => import('./pages/MeetingDetailPage'), 'MeetingDetailPage');
@@ -219,6 +220,10 @@ export function App() {
           </Route>
           {/* The staff app: a client account is sent to the portal before any of it mounts. */}
           <Route element={<StaffRoute />}>
+          {/* Owner request (4 Dec 2026): a room's tablet screen, live and view only, on a page of its own (administrators). */}
+          <Route element={<AdminSettingsRoute />}>
+            <Route path="/admin/rooms/:id/screen" element={<RoomScreenPage />} />
+          </Route>
           <Route element={<AppShell />}>
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/board" element={<BoardPage />} />

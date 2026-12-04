@@ -6,7 +6,7 @@ import { roomsApi, ROOMS_KEY, type DoorStatus } from '../api/rooms';
 import { PageHeader } from '../components/ui/PageHeader';
 import { LoadError } from '../components/ui/LoadError';
 import { fieldClass } from '../components/ui/Field';
-import { OrientationToggle } from '../components/rooms/DoorPreviewDialog';
+import { OrientationToggle } from '../components/rooms/door/OrientationToggle';
 import { LazyDoorScreen, TabletFrame } from '../components/rooms/door/DoorPreviewFrame';
 import { DOOR_TEMPLATES, DOOR_TEMPLATE_INFO, normalizeTemplate, type DoorTemplate } from '../components/rooms/door/door-templates';
 import { sampleDoorStatus } from '../components/rooms/door/sample-status';

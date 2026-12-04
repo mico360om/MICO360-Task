@@ -68,6 +68,10 @@ describe('meeting rooms stage 1b — the routes', () => {
       expect((await app.inject({ method, url, headers: await auth() })).statusCode, url).toBe(403);
       expect((await app.inject({ method, url })).statusCode, url).toBe(401);
     }
+    // Owner request (4 Dec): View tablet screen — an administrator reads the room's door data, signed in, no device token.
+    const view = await app.inject({ method: 'GET', url: '/api/v1/admin/rooms/r1/door', headers: await auth('a1', ['ADMIN']) });
+    expect(view.statusCode).toBe(200);
+    expect(view.json()).toEqual({ data: { state: 'FREE' } });
     const res = await app.inject({ method: 'POST', url: '/api/v1/admin/room-approvals/decide', headers: await auth('a1', ['ADMIN']), payload: { ids: ['b1'], decision: 'decline', reason: 'Board meeting' } });
     expect(res.statusCode).toBe(200);
     expect(calls).toContainEqual(['decide', { ids: ['b1'], decision: 'decline', reason: 'Board meeting' }]);

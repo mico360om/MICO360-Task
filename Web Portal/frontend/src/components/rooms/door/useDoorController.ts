@@ -240,7 +240,8 @@ export function useDoorController({ status, online, readOnly = false, act, qr, q
     meetingButtons,
     booking: bookButtons.length > 0,
     busy,
-    disabled: !online || busy,
+    // View only (Manage rooms → View tablet screen, Settings previews): every button shown, none works.
+    disabled: readOnly || !online || busy,
     message,
     start,
     // The dialog's state (DoorDialog draws it).

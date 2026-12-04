@@ -225,6 +225,27 @@ export function createRealtime(httpServer: HttpServer, opts: RealtimeOptions) {
       socket.emit('left', { projectId });
     });
 
+    // Owner request (4 Dec 2026): Manage rooms → "View tablet screen" — an administrator listens to a room's door
+    // channel, so the view reads the room again when its door screens do. The channel only says "changed" (the
+    // data itself comes from the admin-only door route); everyone else is refused.
+    socket.on('door:watch', (msg: { roomId?: unknown }) => {
+      const roomId = typeof msg?.roomId === 'string' && msg.roomId.length <= 64 ? msg.roomId : null;
+      if (!roomId) return;
+      const roles = (socket.data.roles as string[] | undefined) ?? [];
+      if (!userId || !roles.includes('ADMIN')) {
+        socket.emit('door:denied', { roomId });
+        return;
+      }
+      void socket.join(doorRoom(roomId));
+      socket.emit('door:watching', { roomId });
+    });
+    socket.on('door:unwatch', (msg: { roomId?: unknown }) => {
+      const roomId = typeof msg?.roomId === 'string' ? msg.roomId : null;
+      if (!roomId) return;
+      void socket.leave(doorRoom(roomId));
+      socket.emit('door:unwatched', { roomId });
+    });
+
     socket.on('disconnect', () => {
       if (expiryTimer) clearTimeout(expiryTimer);
       if (!userId || !counted) return;

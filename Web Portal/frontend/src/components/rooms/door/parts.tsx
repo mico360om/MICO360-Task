@@ -73,10 +73,9 @@ export function DoorButton({ ctl, b, tone, grow = true, labelOverride }: { ctl: 
     <button
       type="button"
       disabled={ctl.disabled}
-      aria-disabled={ctl.readOnly || undefined}
       aria-busy={ctl.busy || undefined}
       onClick={() => void ctl.start(b)}
-      className={`${grow ? 'flex-1' : ''} min-w-0 truncate whitespace-nowrap rounded-2xl px-4 font-bold transition-[filter] disabled:cursor-not-allowed disabled:opacity-45 enabled:hover:brightness-105 enabled:active:brightness-95 ${ctl.readOnly ? 'cursor-default' : ''}`}
+      className={`${grow ? 'flex-1' : ''} min-w-0 truncate whitespace-nowrap rounded-2xl px-4 font-bold transition-[filter] enabled:hover:brightness-105 enabled:active:brightness-95 ${ctl.readOnly ? 'cursor-default' : 'disabled:cursor-not-allowed disabled:opacity-45'}`}
       style={{ ...look, minHeight: `max(64px, ${u(8)})`, fontSize: `max(18px, ${u(2.5)})`, touchAction: 'manipulation' }}
     >
       {labelOverride ?? b.label}
@@ -100,10 +99,13 @@ export function ActionButtons({ ctl, tone = 'light', direction = 'row', only }: 
   );
 }
 
+/** View only (Manage rooms → View tablet screen, Settings previews): under the disabled buttons. */
+export const VIEW_ONLY_NOTE = 'View only — the buttons work on the room’s tablet.';
+
 export function PreviewNote({ tone }: { tone: ButtonTone }) {
   return (
     <p style={{ ...fs(1.6), color: tone === 'light' ? C.ink2 : 'rgba(255,255,255,0.8)' }} className="leading-tight">
-      Preview: the buttons work on a paired door screen.
+      {VIEW_ONLY_NOTE}
     </p>
   );
 }

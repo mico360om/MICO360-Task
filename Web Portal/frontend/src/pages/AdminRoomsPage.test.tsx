@@ -366,6 +366,18 @@ describe('Manage rooms layout (1.29.1)', () => {
     expect(await screen.findByRole('dialog')).toHaveTextContent('Room 1');
   });
 
+  // Owner request (4 Dec): a clear "View tablet screen" on every room card (it was a small "Preview").
+  it('View tablet screen opens what the room’s tablet shows', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const one = await screen.findByRole('listitem', { name: 'Room 1' });
+    expect(within(one).queryByRole('button', { name: /^Preview$/ })).toBeNull();
+    const b = within(one).getByRole('button', { name: 'View tablet screen for Room 1' });
+    expect(b).toHaveTextContent('View tablet screen');
+    await user.click(b);
+    expect(await screen.findByRole('dialog', { name: 'Tablet screen — Room 1' })).toBeTruthy();
+  });
+
   it('a building with no rooms offers “Add a room”, starting in that building', async () => {
     const user = userEvent.setup();
     renderPage();
