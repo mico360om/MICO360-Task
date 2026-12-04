@@ -14,6 +14,10 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Improvements
+- Door screens keep working when the network is down at start-up: a door screen that opens (or restarts) with no Wi-Fi shows the room's own template with the last schedule it had, "Offline · last synced 10:42 AM" and its buttons off, and goes live again by itself when the network is back. Meetings that have ended drop off as the time passes. This works in a tablet's browser too (the website keeps the door page and the last schedule) and in the MICO360 Room Display app. A door screen that loses the network while it runs now also says "Offline · last synced <time>" instead of "Reconnecting…". The saved schedule is only what the door already shows (private bookings stay "Booked") and is removed when the screen is unpaired or turned off, or when meeting rooms are switched off.
+- MICO360 Room Display 1.2.0 (the door tablet app, released separately as a new APK): it follows the tablet's rotation — landscape and portrait, both ways up (Android's rotation lock fixes one way) — and the door uses its portrait layout on an upright tablet; it starts with the last schedule when the tablet restarts with no network; and the screen stays on only during the room's hours (in the building's time zone; 7 AM to 7 PM when the room has none), switches off outside them after the tablet's screen timeout, and switches on again by itself at the start of the hours, also in kiosk mode and after a restart. A tap lights it for a minute. Setup sheet: Room Display App/SETUP.md.
+
 ## [1.31.0] - 2026-12-04
 
 ### New features
