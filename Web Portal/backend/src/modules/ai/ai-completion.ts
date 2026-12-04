@@ -4,6 +4,7 @@ import { isReasoningModel } from './ai-model-catalog';
 import { createSafeFetch, isMico360Provider, micoId, providerFetch, readProviderJson } from './ai-network';
 import { ProviderRefusedError, providerRefusal } from './ai-errors';
 import { collectJob, idempotencyKey, micoMeta } from './mico360-native';
+import { isWebp, micoReadable } from './mico360-webp';
 import { NativeStreamUnavailable, streamChat } from './mico360-stream';
 import { wellFormed } from './ai-text';
 import { fitsSchema } from './ai-schemas';
@@ -192,7 +193,8 @@ async function completeOnce(
   const headers: Record<string, string> = { 'content-type': 'application/json', accept: 'application/json' };
   let url: string;
   let body: unknown;
-  const images = input.images ?? [];
+  // Connect 2.6.31: MICO360 AI gets a WebP as a PNG (2.6.28 refuses WebP); one that can't be converted goes as it came.
+  const images = mico && input.images?.some((img) => isWebp(img.mimeType)) ? await Promise.all(input.images.map((img) => micoReadable(img))) : (input.images ?? []);
   const b64 = (img: { data: Buffer }) => img.data.toString('base64');
 
   switch (model.provider.kind) {

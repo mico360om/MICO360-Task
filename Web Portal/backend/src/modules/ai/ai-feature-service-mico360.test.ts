@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import sharp from 'sharp';
 import { createAiFeatureService, AI_SEARCH_COLD_BUDGET_MS, AI_SEARCH_WARM_BUDGET_MS } from './ai-feature-service';
 import { createMemoryAiConfigRepository } from './ai-config-repository';
 import { applyPlatform, type AiConfig, type AiModel } from './ai-config';
@@ -344,7 +345,19 @@ describe('b4, b8: reading scans and pictures', () => {
     expect(t.calls[1]!.raw).not.toContain('name="language"');
   });
 
-  it('a picture type the platform does not read (WebP) goes to the picture reader directly', async () => {
+  it('a WebP is read whole as a PNG (Connect 2.6.28 refuses WebP; 2.6.31 would convert it itself)', async () => {
+    const webp = await sharp({ create: { width: 6, height: 4, channels: 4, background: { r: 9, g: 9, b: 9, alpha: 0.5 } } }).webp({ lossless: true }).toBuffer();
+    const t = make(micoConfig(), () => json(200, { jobId: 'JOB-W', text: 'webp read whole', pages: 1 }));
+    const pics = vi.fn(async () => [{ data: webp, mimeType: 'image/webp' }]);
+    expect(await t.svc.readDocument({ data: webp, mimeType: 'image/webp', filename: 'site photo.webp' }, { key: 'tasks-ocr-w1', pictures: pics })).toEqual({ text: 'webp read whole', pages: 1, whole: true });
+    expect(t.calls.map((c) => c.path)).toEqual(['/api/v1/ocr']);
+    expect(pics).not.toHaveBeenCalled();
+    const raw = t.calls[0]!.raw;
+    expect(raw).toContain('filename="site photo.png"\r\nContent-Type: image/png\r\n\r\n\x89PNG');
+    expect(raw).not.toContain('image/webp');
+  });
+
+  it('a WebP that cannot be converted goes to the picture reader, as before', async () => {
     const t = make(micoConfig(), () => chatOk('webp text'));
     await t.svc.readDocument({ data: Buffer.from('RIFF....WEBP'), mimeType: 'image/webp', filename: 'a.webp' }, { pictures: async () => [{ data: Buffer.from('w'), mimeType: 'image/webp' }] });
     expect(t.calls.map((c) => c.path)).toEqual(['/v1/chat/completions']);

@@ -2,8 +2,8 @@
 
 MICO360 AI is the AI platform of MICO360 Connect. MICO360 Tasks uses its OpenAI-compatible API (`/v1`)
 and, for what only it offers, its native API (`/api/v1`), as its *API guide* describes them
-(`docs/API-Guide.md` in MICO360 Connect). **Checked against the guide for Connect 2.6.28** (11 November
-2026); the server's own version is at `https://ai.mico360.com:5310/api/status`, and AI Management shows it
+(`docs/API-Guide.md` in MICO360 Connect). **Checked against the guide for Connect 2.6.31** (4 December
+2026; live MICO360 Connect ran 2.6.28 then, and everything below works on 2.6.28 too); the server's own version is at `https://ai.mico360.com:5310/api/status`, and AI Management shows it
 on the provider's card.
 
 ## Connect it
@@ -40,7 +40,7 @@ Vision or Embedding (and what that stops), a note when **scans were read as pict
 
 ## What Tasks does for it
 
-| The guide says (Connect 2.6.28) | Tasks |
+| The guide says (Connect 2.6.28 – 2.6.31) | Tasks |
 |---|---|
 | `https://ai.mico360.com:5310/v1`, HTTPS only since 2.6.17 | The preset's address; an `http://ai.mico360.com…` address is used as https |
 | `/v1`: `Authorization: Bearer <key>`; native `/api/v1`: **only** `X-Mico-Api-Key` | Bearer on `/v1`; `X-Mico-Api-Key` on the native routes; no key to the keyless `GET /api/status` |
@@ -48,7 +48,9 @@ Vision or Embedding (and what that stops), a note when **scans were read as pict
 | `GET /api/v1/models`: `capabilities` is what every connected node can do | Read with the models; the card lists what no node offers (Ocr, Vision, Embedding) |
 | `GET /api/v1/status` and `X-Mico-Concurrency-Limit`: the key's concurrency, shared by every request | One budget for the key, sized from them (4 until known); each model's own "At once" still applies |
 | `POST /api/v1/ocr` (multipart): every page of a PDF or picture, up to 64 MB and 500 pages, upright first, in `language` | Scans and pictures are sent whole while MICO360 AI's model is the OCR model; `language` is ar-SA or en-US when the task's words (else the file name, project and company) are Arabic or English, none when mixed; a language the node can't read, or one that reads almost nothing, is tried again without one (the text with more letters is kept). Scans that could not be read before (no page pictures) are read again, a few a minute, a day apart |
-| `403` (no Ocr), `404` (older server), `503` (no OCR node) | Read as pictures instead (the first 5 pages of a PDF, as before), a note on the card; whole-document reading waits an hour (10 minutes after a 503) before it is tried again. A file it won't take (`415`) or one over its page limits goes to the pictures on its own; WebP pictures (which it doesn't read) always do. One file's reading — every request together — takes at most 5½ minutes; what isn't finished is tried again later and answered from its first reading |
+| `403` (no Ocr), `404` (older server), `503` (no OCR node) | Read as pictures instead (the first 5 pages of a PDF, as before), a note on the card; whole-document reading waits an hour (10 minutes after a 503) before it is tried again. A file it won't take (`415`) or one over its page limits goes to the pictures on its own (a WebP is first made a PNG, see below). One file's reading — every request together — takes at most 5½ minutes; what isn't finished is tried again later and answered from its first reading |
+| WebP is taken from 2.6.31 (OCR, `image_url` pictures) and made a lossless PNG by the server — upright from its EXIF, the first frame of an animated one, transparency kept, at most 50 million pixels and 64 MB as a PNG; 2.6.28 refuses WebP | Tasks makes the PNG itself, the same way, before sending — whole documents and pictures alike — so WebP works on 2.6.28 and later. One it can't convert (damaged, over those limits, or a server where the picture library won't load) is sent as it came, as before (a WebP document then goes to the picture reader). Other providers get WebP as before |
+| A NUL character (U+0000) is refused with `400` (2.6.30) | Removed from every prompt and instruction before sending |
 | GLM-OCR works best asked plainly — `Text Recognition:` | The picture reader on MICO360 AI is asked one picture at a time, with only those words |
 | `response_format: json_schema` holds the answer to a JSON Schema (≤16,000 characters) | Describe a task, Describe a meeting, Suggest priority, Draft agenda, the Final MOM and MICO AI send their schema; the checklist and meeting description ask for any JSON object; the summary is plain text. Tasks still checks every answer as before. **Safety net:** a schema refused with `400` or `422` (on the live stream too), or an answer that doesn't fit it, is asked once more with `json_object` (`format: "json"` on the stream) — an answer cut at its length is not. A refusal is remembered on the provider for 24 hours or until the next model refresh: meanwhile every feature asks with `json_object` at once, and the card says "Strict answer shapes not accepted by this Connect — using JSON mode" |
 | `POST /api/v1/chat/stream`: Server-Sent Events while the model writes; `done` with `completed`, `failed`, `timed_out`, `client_too_slow` or `switched_to_artifact`; `sequence` with no gaps | MICO AI's answers are written live: the words so far show on the page (not an answer's figures before any data is behind them, which MICO AI would send back, and nothing of a try that waits to be tried again). A lost chunk, a stream that ended early or a `timed_out` one: the whole answer is collected from its job; `failed`: the job's error; a repeat still being answered (`409`): that one is collected; Stop ends it at once; a server without the stream: `/v1` as before |
