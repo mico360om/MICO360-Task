@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.28.0] - 2026-12-04
+
 ### New features
 - Import from previous MOM: on a meeting's page, More → "Import from previous MOM…" lets anyone who can edit the meeting search the meetings they can open (the same series' and project's first, newest first), see what one holds, and tick what to bring in: people (the meeting's organizers only) go to the attendee list, agenda items to the agenda, action items to the action items (open ones ticked, finished ones not; each keeps its owner and due date, which can be changed first), and discussion points and decisions to the Final MOM draft. Anything already in the meeting is shown as "Already in this meeting" and left out, everything imported can be edited afterwards, the earlier meeting is never changed, and the meeting's History records the import.
 - A copied action item stays linked to the one it came from: ticking the copy done also marks the earlier one done, and My Action Items (and a series' "Open from earlier meetings") shows only the newest copy.
