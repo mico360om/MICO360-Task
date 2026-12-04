@@ -110,7 +110,7 @@ describe('the door screen', () => {
     expect(document.activeElement).toBe(opener);
   });
 
-  it('owner 4 Dec: In use is red even in a green room, Free green, Starting soon amber (the room’s colour is only a dot)', () => {
+  it('owner 4 Dec: In use is red even in a green room, Free green, Starting soon amber (never the room’s colour)', () => {
     const panel = () => screen.getByRole('region', { name: 'Room status' }) as HTMLElement;
     const { unmount } = render(<DoorScreen status={status({ room: { ...status().room, colour: '#2F6B4F' } })} online />);
     expect(panel().style.backgroundColor).toBe('rgb(139, 30, 30)');
@@ -122,6 +122,12 @@ describe('the door screen', () => {
     render(<DoorScreen status={status({ state: 'SOON', current: null, extend: [], next: { ...status().today[1]!, private: false, title: 'Board', organizerName: 'Sara Nasser', company: contoso } })} online />);
     expect(panel().style.backgroundColor).toBe('rgb(148, 96, 14)');
     expect(screen.getByText('Board')).toBeTruthy();
+  });
+
+  it('1.28.1: the room’s own colour is not shown on the door (no coloured dot next to a red “In use”)', () => {
+    const { container } = render(<DoorScreen status={status({ room: { ...status().room, colour: '#2F6B4F' } })} online />);
+    const used = [...container.querySelectorAll<HTMLElement>('*')].map((el) => el.style.backgroundColor);
+    expect(used).not.toContain('rgb(47, 107, 79)');
   });
 
   it('a private booking now: only “Booked” — no title, name or logo', () => {

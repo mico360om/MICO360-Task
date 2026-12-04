@@ -308,8 +308,7 @@ export function DoorScreen({ status, online, readOnly = false, act, qr, qrState,
         <img src={logo} alt="MICO360" width={409} height={192} className="h-9 w-auto flex-none object-contain sm:h-11 md:h-12" />
         <span aria-hidden="true" className="hidden h-10 w-px flex-none sm:block" style={{ backgroundColor: C.line }} />
         <div className="min-w-0 flex-1">
-          <h1 className="flex items-center gap-2 font-display text-xl font-extrabold leading-tight tracking-tightish md:text-3xl">
-            {status.room.colour && /^#[0-9a-f]{6}$/i.test(status.room.colour) ? <span aria-hidden="true" className="h-3 w-3 flex-none rounded-full" style={{ backgroundColor: status.room.colour }} /> : null}
+          <h1 className="flex items-center gap-2 font-display text-xl font-extrabold leading-tight tracking-tightish md:text-3xl">
             <span className="truncate">{status.room.name}</span>
           </h1>
           {roomSubtitle(status.room) ? <p className="truncate text-sm md:text-base" style={{ color: C.ink2 }}>{roomSubtitle(status.room)}</p> : null}
