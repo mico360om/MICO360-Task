@@ -52,4 +52,17 @@ describe('a booking on the Rooms timeline', () => {
     fireEvent.pointerDown(document.body);
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
+
+  it('a real tap (pointer down, the browser’s stand-in mouse enter, focus, click) leaves it shown', () => {
+    block();
+    const b = screen.getByRole('button');
+    // jsdom has no PointerEvent: a plain event that says it came from a finger.
+    const down = new Event('pointerdown', { bubbles: true });
+    Object.defineProperty(down, 'pointerType', { value: 'touch' });
+    fireEvent(b, down);
+    fireEvent.mouseEnter(b);
+    b.focus();
+    fireEvent.click(b);
+    expect(screen.getByRole('tooltip')).toBeTruthy();
+  });
 });

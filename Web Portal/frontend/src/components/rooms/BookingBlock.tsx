@@ -75,8 +75,13 @@ export function BookingBlock({ title, time, mine, left, width }: { title: string
           pressKind.current = null;
           setOpen(false);
         }}
-        onMouseEnter={() => setOpen(true)}
+        onMouseEnter={() => {
+          // A tap also sends a stand-in mouse enter before its click: leave that one to the click.
+          if (pressKind.current && pressKind.current !== 'mouse') return;
+          setOpen(true);
+        }}
         onMouseLeave={() => {
+          if (pressKind.current && pressKind.current !== 'mouse') return;
           if (document.activeElement !== button.current) setOpen(false);
         }}
         onClick={() => {
