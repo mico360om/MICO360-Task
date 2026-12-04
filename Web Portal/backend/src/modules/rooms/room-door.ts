@@ -4,6 +4,7 @@ import { faceUrlOf } from '../../lib/avatar-face';
 import { ConflictError, ForbiddenError, HttpError, NotFoundError, ValidationError } from '../../lib/http-errors';
 import { HOLDING, checkInWindow, doorState, openHoursOf, overlaps, roomLabel, ruleProblem, wallTime } from './room-rules';
 import { companiesOfRoom, type RoomNotice, type RoomViewer, type Rooms } from './rooms';
+import { effectiveTemplate, readDefaultTemplate, type DoorTemplate } from './door-templates';
 
 /**
  * 1.28 Meeting rooms stage 1b (design 2026-12-03 v2, rules 3, 8 and 9): the door. Personal room PINs (owner change
@@ -106,7 +107,22 @@ export interface DoorPerson {
 
 export interface DoorStatus {
   /** seatingStyle (door redesign Dec 2026): shown in the door's top bar ("HQ · 12 seats · Boardroom"); null: not set. */
-  room: { id: string; name: string; label: string; colour: string | null; timeZone: string; capacity: number | null; seatingStyle: string | null };
+  room: {
+    id: string;
+    name: string;
+    label: string;
+    colour: string | null;
+    timeZone: string;
+    capacity: number | null;
+    seatingStyle: string | null;
+    /** Door screen templates (Dec 2026): the room's facts some templates show — floor, equipment, cover photo, plan. */
+    floor: string | null;
+    equipment: string[];
+    coverUrl: string | null;
+    floorPlanUrl: string | null;
+  };
+  /** Door screen templates (Dec 2026): the layout the screen draws (the room's own, else the site default). */
+  template: DoorTemplate;
   door: { bookNow: boolean; checkIn: boolean; endEarly: boolean; extend: boolean; identify: 'PIN' | 'ANYONE' | 'QR'; checkInGrace: number };
   now: string;
   state: 'FREE' | 'BUSY' | 'SOON';
@@ -484,7 +500,20 @@ export function createDoor(deps: DoorDeps) {
     const identify = room.doorIdentify === 'ANYONE' || room.doorIdentify === 'QR' ? room.doorIdentify : 'PIN';
     const projects = await projectCompanies(rows);
     return {
-      room: { id: room.id, name: room.name, label: roomLabel(room, room.building), colour: room.colour, timeZone: tz, capacity: room.capacity, seatingStyle: room.seatingStyle ?? null },
+      room: {
+        id: room.id,
+        name: room.name,
+        label: roomLabel(room, room.building),
+        colour: room.colour,
+        timeZone: tz,
+        capacity: room.capacity,
+        seatingStyle: room.seatingStyle ?? null,
+        floor: room.floor ?? null,
+        equipment: Array.isArray(room.equipment) ? room.equipment.filter((e): e is string => typeof e === 'string') : [],
+        coverUrl: room.photos?.[0]?.url ?? null,
+        floorPlanUrl: room.floorPlanUrl ?? null,
+      },
+      template: effectiveTemplate(room.doorTemplate, await readDefaultTemplate(prisma)),
       door: { bookNow: room.doorBookNow && !room.needsApproval, checkIn: room.doorCheckIn, endEarly: room.doorEndEarly, extend: room.doorExtend, identify, checkInGrace: grace },
       now: t.toISOString(),
       state,

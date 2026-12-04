@@ -1,0 +1,98 @@
+import { timeRange } from '../../door-layout';
+import { u } from '../door-kit';
+import { ActionButtons, CompanyBadge, MicoLogo, OfflineBadge, fs } from '../parts';
+import { Booker, type TemplateProps } from './common';
+
+/**
+ * Template 3 "Full colour" — the whole screen in the state's colour with one giant word (AVAILABLE / OCCUPIED /
+ * STARTING SOON), the meeting and the time left under it, what comes next, and the buttons along the bottom edge:
+ * readable from across the corridor.
+ */
+export function FullColourTemplate({ ctl, orientation }: TemplateProps) {
+  const { status, look, plan } = ctl;
+  const wide = orientation === 'landscape';
+  const featured = plan.featured;
+  const rest = ctl.upcoming.filter((r) => r.id !== featured?.id);
+  const next = rest.slice(0, wide ? 2 : 3);
+  return (
+    <div
+      className="flex h-full w-full flex-col overflow-hidden text-white"
+      style={{ backgroundImage: `linear-gradient(150deg, ${look.from} 0%, ${look.to} 100%)`, backgroundColor: look.solid, padding: `${u(3)} ${u(3.6)}`, gap: u(2) }}
+    >
+      <header className="flex flex-none items-center" style={{ gap: u(2) }}>
+        <MicoLogo height={u(5)} chip />
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate font-display font-extrabold leading-tight" style={fs(4)}>
+            {status.room.name}
+          </h1>
+          <p className="truncate opacity-90" style={fs(2)} data-door-subtitle>
+            {ctl.subtitle}
+          </p>
+        </div>
+        <div className="flex-none text-right">
+          <p className="font-display font-bold leading-none tabular-nums" style={fs(5)}>
+            {ctl.clock}
+          </p>
+          <p className="opacity-90" style={fs(1.9)}>
+            {ctl.date}
+          </p>
+        </div>
+      </header>
+
+      <section aria-label="Room status" className="flex min-h-0 flex-1 flex-col justify-center" style={{ gap: u(2) }}>
+        <p className="font-display font-black uppercase leading-[0.92] tracking-tight" style={fs(wide ? 15 : 11)} role="status" aria-live="polite">
+          {ctl.word}
+        </p>
+        {featured ? (
+          <div className="flex min-w-0 flex-col" style={{ gap: u(1.4) }} data-door-featured>
+            <p className="line-clamp-2 font-display font-bold leading-tight [overflow-wrap:anywhere]" style={fs(4.4)} data-door-title>
+              {featured.private ? 'Booked' : featured.title}
+            </p>
+            <div className={`flex min-w-0 ${wide ? 'flex-row items-center' : 'flex-col'}`} style={{ gap: u(2.4) }}>
+              <Booker booking={featured} tone="colour" />
+              <p className="font-semibold tabular-nums" style={fs(2.6)}>
+                {timeRange(featured, ctl.tz)}
+              </p>
+            </div>
+          </div>
+        ) : plan.freeLine ? (
+          <p className="font-semibold opacity-95" style={fs(3.6)}>
+            {plan.freeLine}
+          </p>
+        ) : null}
+        {ctl.countdown ? (
+          <p className="w-fit rounded-full font-bold" style={{ ...fs(3), backgroundColor: 'rgba(0,0,0,0.22)', padding: `${u(0.6)} ${u(2)}` }} data-door-countdown>
+            {ctl.countdown}
+          </p>
+        ) : null}
+        <OfflineBadge ctl={ctl} dark />
+      </section>
+
+      {next.length ? (
+        <ul aria-label="Later today" className={`flex min-w-0 flex-none ${wide ? 'flex-row' : 'flex-col'}`} style={{ gap: u(1.2) }}>
+          {next.map((r) => (
+            <li key={r.id} className="flex min-w-0 flex-1 items-center rounded-2xl" style={{ backgroundColor: 'rgba(0,0,0,0.2)', padding: `${u(1)} ${u(1.6)}`, gap: u(1.2) }}>
+              <span className="flex-none font-bold tabular-nums" style={fs(2)}>
+                {r.when}
+              </span>
+              {r.company ? <CompanyBadge company={r.company} size={u(3.6)} /> : null}
+              <span className="truncate" style={fs(2)}>
+                {r.title}
+                {r.organizerName ? ` · ${r.organizerName}` : ''}
+              </span>
+            </li>
+          ))}
+          {rest.length > next.length ? (
+            <li className="flex flex-none items-center font-semibold" style={{ ...fs(2), padding: `0 ${u(1)}` }} data-door-more>
+              +{rest.length - next.length} more
+            </li>
+          ) : null}
+        </ul>
+      ) : null}
+
+      <div className="flex-none">
+        <ActionButtons ctl={ctl} tone="colour" />
+      </div>
+    </div>
+  );
+}

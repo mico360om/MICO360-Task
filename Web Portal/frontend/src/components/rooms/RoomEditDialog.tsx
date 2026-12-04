@@ -6,6 +6,7 @@ import { roomsApi, type AdminRoomFull, type Building, type RoomInput, type RoomP
 import { useDialog } from '../../hooks/useDialog';
 import { companiesWords } from './building-companies';
 import { BookingRulesFields, DEFAULT_ROOM_SETTINGS, DoorScreenFields, OPTION_ROW, SECTION_TITLE, WhoMayBookFields } from './RoomSettingsFields';
+import { DoorTemplateField } from './door/DoorTemplateField';
 import { FacilitiesPicker, addFacility } from './room-facilities';
 import { RoomPhotosPanel, draftPhotosOf, type DraftPhoto, type DraftPlan } from './RoomPhotosPanel';
 import { ROOM_TABS, roomFormProblems, roomSummary, tabsWithProblems, type RoomTab } from './room-form';
@@ -62,6 +63,8 @@ export function RoomEditDialog({
   });
   // 1.29 room details.
   const [style, setStyle] = useState<SeatingStyle | null>(room?.seatingStyle ?? null);
+  // Door screen templates (Dec 2026): the room's own template (null: the site default).
+  const [doorTemplate, setDoorTemplate] = useState<string | null>(room?.doorTemplate ?? null);
   const [photos, setPhotos] = useState<DraftPhoto[]>(() => draftPhotosOf(room?.photos));
   const [plan, setPlan] = useState<DraftPlan>({ kind: 'keep', url: room?.floorPlanUrl ?? null });
   /** What the server holds now (the room's id once saved, its photos and plan), so a second Save carries on. */
@@ -139,6 +142,7 @@ export function RoomEditDialog({
       limitTo: onlySome ? limit : null,
       ...settings,
       seatingStyle: style,
+      doorTemplate,
     };
     let roomSaved = false;
     try {
@@ -333,7 +337,12 @@ export function RoomEditDialog({
               {tab === 'photos' ? <RoomPhotosPanel style={style} onStyle={setStyle} photos={photos} onPhotos={setPhotos} plan={plan} onPlan={setPlan} roomName={name} /> : null}
               {tab === 'who' ? who : null}
               {tab === 'rules' ? <BookingRulesFields value={settings} onChange={setSettings} /> : null}
-              {tab === 'door' ? <DoorScreenFields value={settings} onChange={setSettings} /> : null}
+              {tab === 'door' ? (
+                <>
+                  <DoorTemplateField value={doorTemplate} onChange={setDoorTemplate} />
+                  <DoorScreenFields value={settings} onChange={setSettings} />
+                </>
+              ) : null}
             </div>
             <div className="flex flex-none flex-col gap-2 border-t border-line bg-surface px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:flex-row sm:items-center sm:px-6">
               <p data-room-summary className="min-w-0 flex-1 truncate text-xs text-ink-2 sm:text-sm" title={summary}>

@@ -10,7 +10,7 @@ import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { zoneClock, zoneSummary } from '../lib/zone-labels';
 import { RoomEditDialog } from '../components/rooms/RoomEditDialog';
 import { RoomTabletsDialog } from '../components/rooms/RoomTabletsDialog';
-import { DoorPreviewDialog } from '../components/rooms/DoorPreviewDialog';
+import { RoomScreenDialog } from '../components/rooms/RoomScreenView';
 import { RoomCover } from '../components/rooms/RoomDetailsDialog';
 import { SeatingDrawing, seatingStyleLabel } from '../components/rooms/seating-styles';
 import { FacilityChips } from '../components/rooms/room-facilities';
@@ -249,8 +249,12 @@ export function AdminRoomsPage() {
                               <button type="button" className={ACTION} aria-label={`Door screens for ${r.name}`} onClick={() => setDoor({ kind: 'tablets', room: r })}>
                                 Door screens
                               </button>
-                              <button type="button" className={ACTION} aria-label={`Door screen preview for ${r.name}`} onClick={() => setDoor({ kind: 'preview', room: r })}>
-                                Preview
+                              <button type="button" className={ACTION} aria-label={`View tablet screen for ${r.name}`} onClick={() => setDoor({ kind: 'preview', room: r })}>
+                                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="me-1 inline-block align-[-2px]">
+                                  <rect x="3" y="4" width="18" height="13" rx="2" />
+                                  <path d="M9 21h6M12 17v4" />
+                                </svg>
+                                View tablet screen
                               </button>
                               <button
                                 type="button"
@@ -305,7 +309,7 @@ export function AdminRoomsPage() {
         />
       ) : null}
       {door?.kind === 'tablets' ? <RoomTabletsDialog room={door.room} onClose={() => setDoor(null)} /> : null}
-      {door?.kind === 'preview' ? <DoorPreviewDialog room={door.room} onClose={() => setDoor(null)} /> : null}
+      {door?.kind === 'preview' ? <RoomScreenDialog roomId={door.room.id} roomName={door.room.name} onClose={() => setDoor(null)} /> : null}
       {deleting ? (
         <ConfirmDialog
           title={`Delete ${deleting.name}?`}

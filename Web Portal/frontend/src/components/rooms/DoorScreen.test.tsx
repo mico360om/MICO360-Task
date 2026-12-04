@@ -165,15 +165,16 @@ describe('the door screen', () => {
     await waitFor(() => expect(act).toHaveBeenCalledWith('END_EARLY', null, { userId: 'u2', pin: '1234' }));
   });
 
-  it('the preview: buttons look ready but do nothing', async () => {
+  // Owner request (4 Dec): view only — every button shown but disabled, with a small note.
+  it('view only: the buttons are shown, disabled, and say they work on the room’s tablet', async () => {
     const act = vi.fn();
     render(<DoorScreen status={status()} online readOnly act={act} />);
     const b = screen.getByRole('button', { name: 'End now' }) as HTMLButtonElement;
-    expect(b.disabled).toBe(false);
-    expect(b.getAttribute('aria-disabled')).toBe('true');
+    expect(b.disabled).toBe(true);
     await userEvent.click(b);
+    expect(act).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByText(/Preview: the buttons work on a paired door screen/)).toBeTruthy();
+    expect(screen.getByText('View only — the buttons work on the room’s tablet.')).toBeTruthy();
   });
 
   it('offline: “Reconnecting”, and the buttons wait', () => {

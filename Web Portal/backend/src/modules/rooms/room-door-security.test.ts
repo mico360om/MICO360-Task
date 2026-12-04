@@ -131,6 +131,8 @@ function world(opts: { privateAllowed?: boolean; users?: User[]; bookings?: Book
     project: { async findMany() { return []; } },
     meeting: { async updateMany() { return { count: 1 }; }, async update() { return {}; } },
     auditLog: { async create() { return {}; } },
+    // Door screen templates (Dec 2026): the site default (none stored: Classic).
+    systemSetting: { async findUnique() { return null; } },
     async $transaction(fn: (tx: unknown) => Promise<unknown>) { return fn(prisma); },
   };
   const rooms = {

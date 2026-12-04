@@ -4,6 +4,7 @@ import type { AuthGuard } from '../auth/auth-guard';
 import type { Rooms, RoomViewer } from './rooms';
 import { MAX_ROOM_PHOTOS, SEATING_STYLES, type RoomPictures } from './room-pictures';
 import { ValidationError } from '../../lib/http-errors';
+import { DOOR_TEMPLATES, type DoorTemplates } from './door-templates';
 import { DOOR_ACTIONS, PIN_PATTERN, type Door, type DoorTablet } from './room-door';
 import { ROOM_REPORTS, roomReportPdf, roomReportXlsx, type RoomReportKind, type RoomReports } from './room-reports';
 import { XLSX_CONTENT_TYPE } from '../../lib/xlsx-writer';
@@ -29,6 +30,8 @@ export interface RoomRouteDeps {
   pdfBrand?(req: FastifyRequest): Promise<PdfBrand | null>;
   /** 1.29 room details: a room's photos and floor plan (administrators). */
   pictures?: RoomPictures;
+  /** Door screen templates (Dec 2026): the site default and each room's own (administrators). */
+  doorTemplates?: DoorTemplates;
 }
 
 /** The header a door screen sends its device token in (not a person's sign-in). */
@@ -79,6 +82,8 @@ const roomBody = z
     privateAllowed: z.boolean().optional(),
     // 1.29 room details: how the seats are set out (null: not set).
     seatingStyle: z.enum(SEATING_STYLES).nullable().optional(),
+    // Door screen templates (Dec 2026): the room's own template (null: the site default).
+    doorTemplate: z.enum(DOOR_TEMPLATES).nullable().optional(),
   })
   .strict();
 
@@ -190,6 +195,19 @@ export async function registerRoomRoutes(app: FastifyInstance, deps: RoomRouteDe
       return { data: await pictures.setPlan(viewerOf(req), roomId, await upload(req)) };
     });
     app.delete('/admin/rooms/:id/plan', own, async (req) => ({ data: await pictures.clearPlan(viewerOf(req), idParam.parse(req.params).id) }));
+  }
+
+  // ── Door screen templates (Dec 2026): Settings → Door screens (administrators) ──
+  const { doorTemplates } = deps;
+  if (doorTemplates) {
+    const templateBody = z.object({ template: z.enum(DOOR_TEMPLATES) }).strict();
+    const roomTemplateBody = z.object({ template: z.enum(DOOR_TEMPLATES).nullable() }).strict();
+    app.get('/admin/door-templates', own, async (req) => ({ data: await doorTemplates.overview(viewerOf(req)) }));
+    app.put('/admin/door-templates/default', own, async (req) => ({ data: await doorTemplates.setDefault(viewerOf(req), templateBody.parse(req.body ?? {}).template) }));
+    app.put('/admin/door-templates/rooms/:id', own, async (req) => {
+      const { id: roomId } = idParam.parse(req.params);
+      return { data: await doorTemplates.setRoom(viewerOf(req), roomId, roomTemplateBody.parse(req.body ?? {}).template) };
+    });
   }
 
   // ── 1.28 stage 1b: approvals (administrators) ──────────────────────────────

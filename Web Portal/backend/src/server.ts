@@ -257,6 +257,7 @@ import { createImportService } from './modules/imports/import-service';
 import { createRooms, type RoomNotice } from './modules/rooms/rooms';
 import { createRoomPictures } from './modules/rooms/room-pictures';
 import { createDoor, forgetRoomPin } from './modules/rooms/room-door';
+import { createDoorTemplates } from './modules/rooms/door-templates';
 import { createRoomReports } from './modules/rooms/room-reports';
 import { createRoomsSwitch, ROOMS_SETTING_KEY, whileRoomsOn } from './modules/rooms/rooms-switch';
 import { createPrismaMeetingRepository } from './modules/meetings/prisma-meeting-repository';
@@ -1987,6 +1988,12 @@ async function main(): Promise<void> {
     onTabletRevoked: (id) => closeDoorScreen(id),
   });
   const roomReports = createRoomReports({ prisma, timeZone: companyTz });
+  // Door screen templates (Dec 2026): the site default and each room's own — audited; the room's screens read it again.
+  const doorTemplates = createDoorTemplates({
+    prisma,
+    audit: (e) => auditService.record({ ...e, module: 'rooms' }).then(() => undefined),
+    onRoomChanged: (ids) => roomDoorChanged(ids),
+  });
   // 1.28 stage 1b: every minute, one server — undecided bookings declined at their start, rooms nobody checked in
   // to released, drafts holding a room reminded, quiet door screens reported.
   // Dec 2026: waits while meeting rooms are turned off (no booking is declined or released for that time).
@@ -3051,6 +3058,7 @@ async function main(): Promise<void> {
     rooms, // 1.28 Meeting rooms
     roomDoor, // 1.28 stage 1b: PINs, door screens
     roomReports,
+    doorTemplates,
     roomTimeZone: companyTz,
     // Dec 2026: Meeting rooms on/off (System Settings); a saved change reaches open pages and door screens at once.
     roomsEnabled: () => roomsSwitch.enabled(),

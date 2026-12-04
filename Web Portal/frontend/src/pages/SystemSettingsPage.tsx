@@ -169,6 +169,21 @@ export function SystemSettingsPage() {
           </div>
         </section>
 
+        {/* Door screen templates (Dec 2026): how the meeting room door screens look. */}
+        <section className="card card-pad lg:col-span-2" aria-labelledby="door-screens-heading">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h2 id="door-screens-heading" className="eyebrow mb-1">
+                Door screens
+              </h2>
+              <p className="text-sm text-ink-2">How the meeting room door screens look: 11 templates to preview and choose — for every room, or room by room.</p>
+            </div>
+            <Link to="/admin/settings/door-screens" className="inline-flex items-center rounded-lg border border-line bg-surface px-4 py-2 text-sm font-semibold text-ink transition-colors hover:bg-ground [@media(pointer:coarse)]:!min-h-11">
+              Open Door screens
+            </Link>
+          </div>
+        </section>
+
         {/* Carry-forward */}
         <section className="card card-pad">
           <h2 className="eyebrow mb-1">Task carry-forward</h2>

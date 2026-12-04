@@ -400,6 +400,8 @@ export interface AppDeps extends AuthRouteDeps {
   roomsEnabled?: () => Promise<boolean>;
   /** A system setting was saved (System Settings): the server tells open pages (Meeting rooms on/off). */
   onSettingChanged?: (key: string, value: unknown) => void | Promise<void>;
+  /** Door screen templates (Dec 2026): the site default and each room's own (Settings → Door screens). */
+  doorTemplates?: import('./modules/rooms/door-templates').DoorTemplates;
   meetingService?: MeetingService;
   /** 1.25.3 Duplicate: how many tasks a meeting is linked to (asks what to do with them). */
   meetingLinkedTaskCount?: (meetingId: string) => Promise<number>;
@@ -1274,6 +1276,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           reports: deps.roomReports,
           timeZone: deps.roomTimeZone,
           pictures: deps.roomPictures,
+          doorTemplates: deps.doorTemplates,
           userName: deps.reportNames ? (id) => deps.reportNames!.user(id) : undefined,
           pdfBrand: scopeBrand ? (req) => scopeBrand(req, null) : undefined,
         });

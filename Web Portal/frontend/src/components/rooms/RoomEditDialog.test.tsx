@@ -47,6 +47,7 @@ beforeEach(() => {
       sent.push({ method, path: route, body });
       if (route === '/admin/rooms' && method === 'POST') return json({ data: { ...existing, id: 'r9', photos: [] } }, 201);
       if (route === '/admin/rooms/r1' && method === 'PATCH') return json({ data: existing });
+      if (route === '/admin/door-templates') return json({ data: { default: 'agenda', templates: [], rooms: [] } });
       const ph = /^\/admin\/rooms\/(\w+)\/photos$/.exec(route);
       if (ph && method === 'POST') {
         photos.push({ id: `n${++made}`, url: `/uploads/new${made}.png`, alt: null });
@@ -247,5 +248,18 @@ describe('Add room / Edit room (1.29)', () => {
     expect(within(dialog).queryByLabelText('Minutes to check in after the start')).toBeNull();
     await user.click(within(dialog).getByRole('switch', { name: 'Check in' }));
     expect(within(dialog).getByLabelText('Minutes to check in after the start')).toHaveValue('10');
+  });
+
+  it('door screen templates (Dec 2026): the Door screen tab picks the room’s own template or the default', async () => {
+    const user = userEvent.setup();
+    const { dialog, onSaved } = renderDialog({ ...existing, doorTemplate: 'ribbon' });
+    await user.click(within(dialog).getByRole('tab', { name: 'Door screen' }));
+    const field = within(dialog).getByRole('combobox', { name: 'Screen template' }) as HTMLSelectElement;
+    expect(field.value).toBe('ribbon');
+    await waitFor(() => expect(field.options[0]!.textContent).toBe('Default (Agenda)'));
+    await user.selectOptions(field, '');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(sent.find((r) => r.method === 'PATCH')!.body).toMatchObject({ doorTemplate: null });
   });
 });

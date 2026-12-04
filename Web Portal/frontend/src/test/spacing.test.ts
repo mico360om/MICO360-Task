@@ -33,6 +33,7 @@ const OWN_HEADER: Record<string, string> = {
   'pages/InspectionPage.tsx': 'an inspection’s own header',
   'pages/ChatPage.tsx': 'a window-tall conversation workspace',
   'pages/MicoAiPage.tsx': 'a window-tall conversation workspace',
+  'pages/RoomScreenPage.tsx': 'a window-tall live tablet screen (no app menu)',
 };
 
 describe('one page header layout (1.23.8)', () => {
