@@ -91,6 +91,7 @@ function world(opts: { privateAllowed?: boolean; users?: User[]; bookings?: Book
     }
   };
   const revoked: string[] = [];
+  let txQueue: Promise<unknown> = Promise.resolve();
   const staffQueries: unknown[] = [];
   const prisma = {
     roomTablet: {
@@ -133,7 +134,14 @@ function world(opts: { privateAllowed?: boolean; users?: User[]; bookings?: Book
     auditLog: { async create() { return {}; } },
     // Door screen templates (Dec 2026): the site default (none stored: Classic).
     systemSetting: { async findUnique() { return null; } },
-    async $transaction(fn: (tx: unknown) => Promise<unknown>) { return fn(prisma); },
+    // One transaction at a time, as the screen's row lock (SELECT … FOR UPDATE) makes them on the real database.
+    async $transaction(fn: (tx: unknown) => Promise<unknown>) {
+      const run = txQueue.then(() => fn(prisma));
+      txQueue = run.catch(() => undefined);
+      return run;
+    },
+    // The door's only raw query: the screen's PIN counter and lock, read under the row lock.
+    async $queryRaw() { await tick(); return [{ pinFailures: tablet.pinFailures, pinLockedUntil: tablet.pinLockedUntil }]; },
   };
   const rooms = {
     async loadRoom() { return room; },

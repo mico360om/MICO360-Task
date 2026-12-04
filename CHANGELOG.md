@@ -32,6 +32,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - About MICO360 Tasks uses the full width of the window: the version and its details on the left, the version history on the right. A search box finds any change by its words (all words must appear; they are marked) or a whole release by its number ("1.29"), and buttons show only New features, Improvements, Bug fixes or (administrators) Security. It says how many changes match, and "Clear search" brings everything back.
 - Door screens: the Clock template has a clearer look — the whole screen softly tinted green, red or amber with a status pill (● Available / ● Occupied / ● Starting soon); the ring is a real clock face whose arc runs from now to the meeting's end, the next booking or a meeting's start (a calm full ring when the room is free for the rest of the day); "Right now" and "Up next" in larger type, level with the ring; and a labelled bar along the bottom (Book this room, or This meeting with Extend / End now). Split + Clock uses the same ring.
 
+### Security
+- Door screens: wrong PINs typed at the same moment are always counted, so the lock can't be got around.
+
 ## [1.30.0] - 2026-12-04
 
 ### New features
