@@ -156,7 +156,7 @@ export function ClassicTemplate({ ctl, orientation, size }: TemplateProps) {
 
           {!online ? (
             <p role="alert" className="inline-flex w-fit items-center gap-2 rounded-full px-4 py-2 text-lg font-semibold" style={{ backgroundColor: 'rgba(0,0,0,0.4)' }}>
-              <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-white" aria-hidden="true" /> Reconnecting…
+              <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-white" aria-hidden="true" /> {ctl.offlineWords}
             </p>
           ) : null}
 

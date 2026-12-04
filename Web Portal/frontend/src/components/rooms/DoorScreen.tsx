@@ -87,7 +87,8 @@ export function DoorScreen({ template, orientation, ...props }: DoorScreenProps)
       ref={root}
       className="relative h-full min-h-[420px] w-full overflow-hidden font-sans"
       style={{ '--u': `${unit}px`, overscrollBehavior: 'contain', touchAction: 'manipulation' } as CSSProperties}
-      data-door-state={props.status.state}
+      data-door-state={ctl.status.state}
+      data-door-online={props.online ? 'yes' : 'no'}
       data-door-template={name}
       data-door-orientation={shape}
     >

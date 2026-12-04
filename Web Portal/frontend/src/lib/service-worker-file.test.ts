@@ -198,6 +198,23 @@ describe('the service worker (public/sw.js)', () => {
     expect(await (await w.request('/projects', { mode: 'navigate' }))!.text()).toContain('new');
   });
 
+  // Owner, 5 Dec 2026 (option A): a door screen (a tablet browser or the Room Display App) restarted with no
+  // network opens /door from the last good page and its files; online it always gets the newest page.
+  it('a door screen reopened with no signal: /door from the last good page and its files; online: the newest', async () => {
+    const w = worker({ net: (url) => (url.endsWith('/') || url.endsWith('/door') ? html('<script type="module" src="/assets/index-v1.js"></script>') : js('v1 code')) });
+    await w.lifecycle('install');
+    await w.request('/door', { mode: 'navigate' });
+    await w.request('/assets/index-v1.js');
+    w.setNet(offline);
+    expect(await (await w.request('/door', { mode: 'navigate' }))!.text()).toContain('/assets/index-v1.js');
+    expect(await (await w.request('/assets/index-v1.js'))!.text()).toBe('v1 code');
+    // A new release is live and the network is back: the new page, never the kept one.
+    w.setNet((url) => (url.endsWith('/door') ? html('<script type="module" src="/assets/index-v2.js"></script>') : js('v2 code')));
+    expect(await (await w.request('/door', { mode: 'navigate' }))!.text()).toContain('/assets/index-v2.js');
+    // The door API is never kept (the page keeps its own last schedule).
+    expect(await w.request('/api/v1/door/status')).toBeNull();
+  });
+
   it('without a kept page and without signal, the page load fails as it would without the worker', async () => {
     const w = worker({ net: offline });
     await expect(w.request('/inspections/i1', { mode: 'navigate' })).rejects.toThrow('Failed to fetch');

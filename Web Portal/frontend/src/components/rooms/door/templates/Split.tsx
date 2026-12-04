@@ -185,9 +185,15 @@ export function SplitFooter({ ctl }: { ctl: DoorController }) {
     <footer className="flex flex-none items-center justify-between" style={{ ...fs(1.6), color: C.ink2 }}>
       <span className="flex items-center gap-2">
         <span className="h-2.5 w-2.5 rounded-full" aria-hidden="true" style={{ backgroundColor: ctl.online ? '#256F4B' : C.danger }} />
-        {ctl.online ? 'Connected' : 'Offline'}
-        <span aria-hidden="true">|</span>
-        {ctl.online ? 'Updated just now' : 'Reconnecting…'}
+        {ctl.online ? (
+          <>
+            Connected
+            <span aria-hidden="true">|</span>
+            Updated just now
+          </>
+        ) : (
+          ctl.offlineWords
+        )}
       </span>
       <span>Powered by MICO360 Tasks</span>
     </footer>

@@ -5,6 +5,7 @@ import type { DoorAction, DoorStaff, DoorStatus } from '../api/rooms';
 import { SOCKET_URL } from '../lib/authedSocket';
 import { DoorScreen } from '../components/rooms/DoorScreen';
 import { RoomsOffDoor } from '../components/rooms-switch/RoomsOffDoor';
+import { clearSavedDoorStatus, readSavedDoorStatus, saveDoorStatus } from '../components/rooms/door/door-saved';
 
 /**
  * 1.28 Meeting rooms stage 1b (owner: a web door screen until the tablet app is signed): /door on any tablet's
@@ -157,30 +158,44 @@ export function PairForm({ onPaired }: { onPaired: (token: string) => void }) {
   );
 }
 
+const browserOnline = () => typeof navigator === 'undefined' || navigator.onLine !== false;
+
 export function DoorPage() {
   const [token, setToken] = useState<string | null>(readToken);
-  const [status, setStatus] = useState<DoorStatus | null>(null);
-  const [online, setOnline] = useState(true);
+  // Offline start (owner, 5 Dec 2026): the last schedule this screen had, until the server answers (door-saved.ts).
+  const [saved] = useState(() => readSavedDoorStatus(token));
+  const [status, setStatus] = useState<DoorStatus | null>(() => saved?.status ?? null);
+  const [syncedAt, setSyncedAt] = useState<number | null>(() => saved?.savedAt ?? null);
+  // Until the first answer, a screen started from its saved copy counts as offline (its buttons stay off).
+  const [online, setOnline] = useState(() => !saved && browserOnline());
   const [socketUp, setSocketUp] = useState(false);
+  const [netUp, setNetUp] = useState(browserOnline);
   // Dec 2026: meeting rooms turned off (System Settings) — "not in use"; still paired (the token is kept).
   const [roomsOff, setRoomsOff] = useState(false);
 
   const unpair = useCallback(() => {
     tellAppUnpaired();
+    clearSavedDoorStatus();
     writeToken(null);
     setToken(null);
     setStatus(null);
+    setSyncedAt(null);
   }, []);
 
   const load = useCallback(async () => {
     if (!token) return;
     try {
-      setStatus(await doorFetch<DoorStatus>(token, 'GET', '/door/status'));
+      const s = await doorFetch<DoorStatus>(token, 'GET', '/door/status');
+      const at = Date.now();
+      setStatus(s);
+      setSyncedAt(at);
+      saveDoorStatus(token, s, at);
       setOnline(true);
       setRoomsOff(false);
     } catch (err) {
       if (err instanceof DoorRequestError && err.code === 'DOOR_UNPAIRED') unpair();
       else if (err instanceof DoorRequestError && err.code === 'ROOMS_OFF') {
+        clearSavedDoorStatus();
         setRoomsOff(true);
         setOnline(true);
       } else {
@@ -215,10 +230,23 @@ export function DoorPage() {
     };
     void beat();
     const h = setInterval(() => void beat(), 60_000);
+    // The network is back (or gone): ask at once rather than at the next 30-second check.
+    const up = () => {
+      setNetUp(true);
+      void load();
+    };
+    const down = () => {
+      setNetUp(false);
+      setOnline(false);
+    };
+    window.addEventListener('online', up);
+    window.addEventListener('offline', down);
     return () => {
       clearInterval(t);
       clearInterval(h);
       socket.close();
+      window.removeEventListener('online', up);
+      window.removeEventListener('offline', down);
     };
   }, [token, load, unpair]);
 
@@ -236,10 +264,16 @@ export function DoorPage() {
   if (!status) {
     return <DoorLoading online={online} />;
   }
-  return <PairedDoor token={token} status={status} setStatus={setStatus} live={online && socketUp && (typeof navigator === 'undefined' || navigator.onLine !== false)} load={load} />;
+  const setFresh = (s: DoorStatus) => {
+    const at = Date.now();
+    setStatus(s);
+    setSyncedAt(at);
+    saveDoorStatus(token, s, at);
+  };
+  return <PairedDoor token={token} status={status} setStatus={setFresh} live={online && socketUp && netUp} syncedAt={syncedAt} load={load} />;
 }
 
-function PairedDoor({ token, status, setStatus, live, load }: { token: string; status: DoorStatus; setStatus: (s: DoorStatus) => void; live: boolean; load: () => Promise<void> }) {
+function PairedDoor({ token, status, setStatus, live, syncedAt, load }: { token: string; status: DoorStatus; setStatus: (s: DoorStatus) => void; live: boolean; syncedAt: number | null; load: () => Promise<void> }) {
   // Owner 4 Dec: "Who are you?" for a booking made at the door — the staff who may book the room.
   const staff = useCallback((q: string) => doorFetch<{ people: DoorStaff[]; more: boolean }>(token, 'GET', `/door/people${q ? `?q=${encodeURIComponent(q)}` : ''}`), [token]);
   const onDone = useCallback(() => void load(), [load]);
@@ -248,6 +282,7 @@ function PairedDoor({ token, status, setStatus, live, load }: { token: string; s
       <DoorScreen
         status={status}
         online={live}
+        lastSynced={syncedAt}
         act={(action: DoorAction, minutes, person) => doorFetch<{ message: string; status: DoorStatus }>(token, 'POST', '/door/actions', { action, minutes, ...(person ? { userId: person.userId, pin: person.pin } : {}) }).then((r) => {
           setStatus(r.status);
           return r;

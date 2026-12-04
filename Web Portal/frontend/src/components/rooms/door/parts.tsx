@@ -127,12 +127,12 @@ export function DoorToast({ ctl }: { ctl: DoorController }) {
   );
 }
 
-/** Offline: the last known day stays, with this. */
+/** Offline: the last known day stays, with "Offline · last synced 10:42 AM" (5 Dec 2026), and the buttons are off. */
 export function OfflineBadge({ ctl, dark = false }: { ctl: DoorController; dark?: boolean }) {
   if (ctl.online) return null;
   return (
     <p role="alert" className="inline-flex w-fit items-center gap-2 rounded-full px-4 py-1.5 font-semibold" style={{ ...fs(1.8), backgroundColor: dark ? 'rgba(0,0,0,0.45)' : '#FBEAE7', color: dark ? '#FFFFFF' : C.danger }}>
-      <span className="h-2.5 w-2.5 animate-pulse rounded-full" style={{ backgroundColor: dark ? '#FFFFFF' : C.danger }} aria-hidden="true" /> Reconnecting…
+      <span className="h-2.5 w-2.5 animate-pulse rounded-full" style={{ backgroundColor: dark ? '#FFFFFF' : C.danger }} aria-hidden="true" /> {ctl.offlineWords}
     </p>
   );
 }
