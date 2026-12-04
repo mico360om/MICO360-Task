@@ -128,7 +128,9 @@ describe('Admin › Rooms (1.28)', () => {
     renderPage();
     const hqCard = await screen.findByRole('region', { name: 'HQ' });
     // 1.29: the building's companies by name, and its time zone with its offset (also when it follows the company).
-    expect(within(hqCard).getByText('Contoso, Fabrikam')).toBeInTheDocument();
+    // 1.29.1: as chips.
+    const chips = within(hqCard).getByRole('list', { name: 'Companies' });
+    expect(within(chips).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Contoso', 'Fabrikam']);
     expect(hqCard).toHaveTextContent(/Asia\/Muscat \(GMT\+04:00\), same as the company/);
     const one = within(hqCard).getByRole('listitem', { name: 'Room 1' });
     expect(one).toHaveTextContent('Floor 2');
@@ -307,5 +309,67 @@ describe('Admin › Rooms (1.28)', () => {
     await user.click(within(dialog).getByRole('radio', { name: 'Everyone in this building’s companies' }));
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(sent.find((r) => r.method === 'PATCH' && r.path === '/admin/rooms/r1')?.body).toMatchObject({ limitTo: null }));
+  });
+});
+
+describe('Manage rooms layout (1.29.1)', () => {
+  const tablet = (id: string, roomId: string, state: string) => ({ id, roomId, roomLabel: '', name: id, state, pairedAt: null, lastSeenAt: null, battery: null, appVersion: null, codeExpiresAt: null });
+  beforeEach(() => {
+    const base = (globalThis.fetch as unknown as { getMockImplementation: () => (url: string, init?: RequestInit) => Promise<Response> }).getMockImplementation();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (new URL(String(url), 'http://x').pathname === '/api/v1/admin/room-tablets')
+          return json({ data: [tablet('t1', 'r1', 'ONLINE'), tablet('t2', 'r1', 'OFFLINE'), tablet('t3', 'r1', 'REVOKED')] });
+        return base(url, init);
+      }),
+    );
+  });
+
+  it('totals at the top: buildings, rooms (how many can be booked), door screens (how many online)', async () => {
+    renderPage();
+    const totals = await screen.findByRole('group', { name: 'Totals' });
+    await waitFor(() => expect(totals).toHaveTextContent('2Door screens1 online'));
+    expect(totals).toHaveTextContent('2Buildings');
+    expect(totals).toHaveTextContent('2Rooms1 can be booked');
+  });
+
+  it('each room card says its door screens (turned-off ones left out) and who can book', async () => {
+    renderPage();
+    const one = await screen.findByRole('listitem', { name: 'Room 1' });
+    await waitFor(() => expect(one).toHaveTextContent('2 door screens1 online'));
+    expect(await screen.findByRole('listitem', { name: 'Store room' })).toHaveTextContent('No door screen');
+    expect(screen.getByRole('listitem', { name: 'Store room' })).toHaveTextContent('Everyone in the building’s companies');
+  });
+
+  it('archived rooms show (muted) with Bring back when asked', async () => {
+    rooms[1]!.archived = true;
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('listitem', { name: 'Room 1' });
+    expect(screen.queryByRole('listitem', { name: 'Store room' })).toBeNull();
+    await user.click(screen.getByRole('checkbox', { name: 'Show archived rooms' }));
+    const store = await screen.findByRole('listitem', { name: 'Store room' });
+    expect(store).toHaveAttribute('data-archived', 'true');
+    expect(store.className).toMatch(/opacity-70/);
+    await user.click(within(store).getByRole('button', { name: 'Bring back Store room' }));
+    await waitFor(() => expect(sent.find((r) => r.method === 'PATCH' && r.path === '/admin/rooms/r2')?.body).toEqual({ archived: false }));
+  });
+
+  it('door screens and preview still open for a room', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const one = await screen.findByRole('listitem', { name: 'Room 1' });
+    await user.click(within(one).getByRole('button', { name: 'Door screens for Room 1' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Room 1');
+  });
+
+  it('a building with no rooms offers “Add a room”, starting in that building', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const annexCard = await screen.findByRole('region', { name: 'Annex' });
+    await user.click(within(annexCard).getByRole('button', { name: 'Add a room to Annex' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add room' });
+    expect(within(dialog).getByLabelText(/Building/)).toHaveValue('b2');
   });
 });

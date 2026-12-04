@@ -5,17 +5,18 @@ import { roomsApi, ROOMS_KEY, type RoomOption } from '../../api/rooms';
 import { ApiError } from '../../lib/api-client';
 import { fromLocalInputValue, toLocalInputValue } from '../../lib/meetingFormat';
 import { blockOf, dayRange, timeRange } from '../../lib/room-day';
+import { hhmm, minutesOf, type DragMode } from '../../lib/room-slot';
 import { bookingClash, LENGTHS, lengthLabel, ruleHints, zoneNote } from '../../lib/room-booking';
 import { TOUCH_TALL } from '../../lib/touch';
 import { FieldLabel, fieldClass } from '../ui/Field';
 import { Toggle } from '../ui/Toggle';
+import { BookingTimeline } from './BookingTimeline';
 import { RoomFormDialog } from './RoomFormDialog';
 
 const HOLDING = new Set(['PENDING', 'CONFIRMED', 'CHECKED_IN']);
 const chip = (on: boolean) =>
   `min-h-9 rounded-lg border px-3 text-sm font-medium transition-colors ${TOUCH_TALL} ${on ? 'border-brand bg-brand text-white shadow-brand' : 'border-line bg-surface text-ink-2 hover:border-brand/30 hover:bg-ground hover:text-ink'}`;
 const addMinutes = (iso: string, min: number) => new Date(Date.parse(iso) + min * 60_000).toISOString();
-const clockOf = (h: number) => (h === 24 || h === 0 ? '12 AM' : `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`);
 
 /**
  * 1.28 Rooms page → Book: a room on its own (no meeting) — a title, a day, a start time and a length; it can be
@@ -69,12 +70,27 @@ export function BookRoomDialog({
   const clash = ok ? bookingClash(roomBookings, startAt!, endAt!) : null;
   const hints = ruleHints(room, { startAt, minutes, timeZone: tz });
   const hours = dayRange([...roomBookings, ...(ok ? [{ startAt: startAt!, endAt: endAt! }] : [])].map((b) => ({ ...b, timeZone: tz })), date);
-  const slot = ok ? blockOf({ startAt: startAt!, endAt: endAt! }, date, tz, hours) : null;
+  // 1.29.1: the booking on the timeline, in minutes after midnight (room time), kept on the day.
+  const startMin = minutesOf(time);
+  const endMin = ok && startMin !== null ? Math.min(24 * 60, startMin + minutes!) : null;
 
   const lengths = LENGTHS.includes(room.defaultLength) || room.defaultLength <= 0 ? LENGTHS : [...LENGTHS, room.defaultLength].sort((a, b) => a - b);
   function chooseLength(v: number | 'custom') {
     if (v === 'custom' && length !== 'custom' && endAt) setEndTime(toLocalInputValue(endAt, tz).slice(11, 16));
     setLength(v);
+  }
+  // 1.29.1: the timeline was dragged (or moved with the keys): the Start time and How long follow. Moving keeps
+  // the length; changing an edge picks the matching chip, or Custom with the new end.
+  function fromTimeline(next: { start: number; end: number }, mode: DragMode) {
+    setTime(hhmm(next.start));
+    const len = next.end - next.start;
+    if (mode === 'move') {
+      if (length === 'custom') setEndTime(hhmm(next.end));
+    } else if (lengths.includes(len)) setLength(len);
+    else {
+      setLength('custom');
+      setEndTime(hhmm(next.end));
+    }
   }
   // Custom: moving the start keeps the length (the end moves with it), so the end doesn't fall behind the start.
   function changeTime(next: string) {
@@ -150,104 +166,98 @@ export function BookRoomDialog({
         <input id={`${id}-t`} dir="auto" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} className={fieldClass(false, 'w-full')} />
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <FieldLabel htmlFor={`${id}-d`} required>
-            Date
-          </FieldLabel>
-          <input id={`${id}-d`} type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className={fieldClass(false, 'w-full')} />
-          {hint(hints.ahead)}
-        </div>
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <FieldLabel htmlFor={`${id}-s`} required>
-            Start time
-          </FieldLabel>
-          <input id={`${id}-s`} type="time" step={300} value={time} onChange={(e) => changeTime(e.target.value)} className={fieldClass(false, 'w-full')} />
-          {hint(hints.open)}
-        </div>
-      </div>
-
-      <div className="space-y-1.5">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-          <span id={`${id}-l`} className="text-sm font-medium text-ink">
-            How long
-          </span>
-          {hint(hints.length)}
-        </div>
-        <div role="group" aria-labelledby={`${id}-l`} className="flex flex-wrap gap-1.5">
-          {lengths.map((m) => (
-            <button key={m} type="button" aria-pressed={length === m} className={chip(length === m)} onClick={() => chooseLength(m)}>
-              {lengthLabel(m)}
-            </button>
-          ))}
-          <button type="button" aria-pressed={length === 'custom'} className={chip(length === 'custom')} onClick={() => chooseLength('custom')}>
-            Custom
-          </button>
-        </div>
-        {length === 'custom' ? (
-          <div className="flex flex-col gap-1.5 pt-1 sm:w-1/2 sm:pe-2">
-            <FieldLabel htmlFor={`${id}-e`} required>
-              End time
+      {/* 1.29.1: the when — day, start, length and the room's day to drag the booking on — in one panel. */}
+      <section aria-label="When" className="space-y-4 rounded-xl border border-line p-3 sm:p-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <FieldLabel htmlFor={`${id}-d`} required>
+              Date
             </FieldLabel>
-            <input
-              id={`${id}-e`}
-              type="time"
-              step={300}
-              value={endTime}
-              onChange={(e) => setEndTime(e.target.value)}
-              aria-invalid={endBeforeStart || undefined}
-              aria-describedby={endBeforeStart ? `${id}-ee` : undefined}
-              className={fieldClass(endBeforeStart, 'w-full')}
-            />
-            {endBeforeStart ? (
-              <p id={`${id}-ee`} className="text-xs font-medium text-danger">
-                The end must be after the start.
-              </p>
-            ) : null}
+            <input id={`${id}-d`} type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className={fieldClass(false, 'w-full')} />
+            {hint(hints.ahead)}
           </div>
-        ) : null}
-      </div>
-
-      {/* Is the room free then? From the room's day; the server checks again when you book. */}
-      <div className="space-y-2 rounded-xl border border-line p-3">
-        <p role="status" aria-live="polite" className="flex items-start gap-2 text-sm">
-          {!ok ? (
-            <span className="text-ink-2">Choose a time to see if the room is free.</span>
-          ) : day.isLoading ? (
-            <span className="text-ink-2">Checking the room’s day…</span>
-          ) : clash ? (
-            <>
-              <span aria-hidden="true" className="mt-1.5 h-2 w-2 flex-none rounded-full bg-danger" />
-              <span className="font-medium text-danger">Clashes with a booking {timeRange(clash.startAt, clash.endAt, tz)} — pick another time</span>
-            </>
-          ) : (
-            <>
-              <span aria-hidden="true" className="mt-1.5 h-2 w-2 flex-none rounded-full bg-success" />
-              <span className="font-medium text-success">Free {timeRange(startAt!, endAt!, tz)}</span>
-            </>
-          )}
-        </p>
-        <div aria-hidden="true">
-          <div className="relative h-6 overflow-hidden rounded-md bg-ground">
-            {roomBookings.map((b) => {
-              const at = blockOf(b, date, tz, hours);
-              return at ? <span key={b.id} className="absolute inset-y-0 bg-line" style={{ insetInlineStart: `${at.left}%`, width: `${at.width}%` }} /> : null;
-            })}
-            {slot ? (
-              <span
-                data-slot
-                className={`absolute inset-y-0.5 rounded border-2 ${clash ? 'border-danger bg-danger/25' : 'border-brand bg-brand/25'}`}
-                style={{ insetInlineStart: `${slot.left}%`, width: `max(${slot.width}%, 4px)` }}
-              />
-            ) : null}
-          </div>
-          <div className="mt-1 flex justify-between text-[11px] text-ink-3">
-            <span>{clockOf(hours.from)}</span>
-            <span>{clockOf(Math.round((hours.from + hours.to) / 2))}</span>
-            <span>{clockOf(hours.to)}</span>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <FieldLabel htmlFor={`${id}-s`} required>
+              Start time
+            </FieldLabel>
+            <input id={`${id}-s`} type="time" step={300} value={time} onChange={(e) => changeTime(e.target.value)} className={fieldClass(false, 'w-full')} />
+            {hint(hints.open)}
           </div>
         </div>
-      </div>
+
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+            <span id={`${id}-l`} className="text-sm font-medium text-ink">
+              How long
+            </span>
+            {hint(hints.length)}
+          </div>
+          <div role="group" aria-labelledby={`${id}-l`} className="flex flex-wrap gap-1.5">
+            {lengths.map((m) => (
+              <button key={m} type="button" aria-pressed={length === m} className={chip(length === m)} onClick={() => chooseLength(m)}>
+                {lengthLabel(m)}
+              </button>
+            ))}
+            <button type="button" aria-pressed={length === 'custom'} className={chip(length === 'custom')} onClick={() => chooseLength('custom')}>
+              Custom
+            </button>
+          </div>
+          {length === 'custom' ? (
+            <div className="flex flex-col gap-1.5 pt-1 sm:w-1/2 sm:pe-2">
+              <FieldLabel htmlFor={`${id}-e`} required>
+                End time
+              </FieldLabel>
+              <input
+                id={`${id}-e`}
+                type="time"
+                step={300}
+                value={endTime}
+                onChange={(e) => setEndTime(e.target.value)}
+                aria-invalid={endBeforeStart || undefined}
+                aria-describedby={endBeforeStart ? `${id}-ee` : undefined}
+                className={fieldClass(endBeforeStart, 'w-full')}
+              />
+              {endBeforeStart ? (
+                <p id={`${id}-ee`} className="text-xs font-medium text-danger">
+                  The end must be after the start.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+
+        {/* Is the room free then? From the room's day; the server checks again when you book. */}
+        <div className={`space-y-2 rounded-lg p-3 transition-colors ${ok && !day.isLoading ? (clash ? 'bg-danger-soft' : 'bg-success-soft') : 'bg-ground/70'}`}>
+          <p role="status" aria-live="polite" className="flex items-start gap-2 text-sm">
+            {!ok ? (
+              <span className="text-ink-2">Choose a time to see if the room is free.</span>
+            ) : day.isLoading ? (
+              <span className="text-ink-2">Checking the room’s day…</span>
+            ) : clash ? (
+              <>
+                <span aria-hidden="true" className="mt-1.5 h-2 w-2 flex-none rounded-full bg-danger" />
+                <span className="font-medium text-danger">Clashes with a booking {timeRange(clash.startAt, clash.endAt, tz)} — pick another time</span>
+              </>
+            ) : (
+              <>
+                <span aria-hidden="true" className="mt-1.5 h-2 w-2 flex-none rounded-full bg-success" />
+                <span className="font-medium text-success">Free {timeRange(startAt!, endAt!, tz)}</span>
+              </>
+            )}
+          </p>
+          <BookingTimeline
+            hours={hours}
+            start={ok ? startMin : null}
+            end={endMin}
+            clash={!!clash}
+            others={roomBookings.flatMap((b) => {
+              const at = blockOf(b, date, tz, hours);
+              return at ? [{ id: b.id, ...at, time: timeRange(b.startAt, b.endAt, tz) }] : [];
+            })}
+            onChange={fromTimeline}
+          />
+        </div>
+      </section>
 
       {room.privateAllowed !== false ? (
         <div className="flex items-center justify-between gap-3">

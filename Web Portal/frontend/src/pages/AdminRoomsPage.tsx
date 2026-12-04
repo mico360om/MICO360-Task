@@ -7,10 +7,12 @@ import { COMPANIES_KEY, problemText } from '../components/company/company-admin'
 import { BuildingEditDialog } from '../components/rooms/BuildingEditDialog';
 import { companiesWords } from '../components/rooms/building-companies';
 import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
-import { zoneSummary } from '../lib/zone-labels';
+import { zoneClock, zoneSummary } from '../lib/zone-labels';
 import { RoomEditDialog } from '../components/rooms/RoomEditDialog';
 import { RoomTabletsDialog } from '../components/rooms/RoomTabletsDialog';
 import { DoorPreviewDialog } from '../components/rooms/DoorPreviewDialog';
+import { RoomCover } from '../components/rooms/RoomDetailsDialog';
+import { SeatingDrawing, seatingStyleLabel } from '../components/rooms/seating-styles';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
@@ -18,9 +20,32 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { LoadError } from '../components/ui/LoadError';
 import { PageHeader } from '../components/ui/PageHeader';
 import { TOUCH_TALL } from '../lib/touch';
+import type { TabletRow } from '../api/rooms';
 
 const ACTION = `rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-ink-2 transition-colors hover:border-brand/30 hover:bg-ground hover:text-ink ${TOUCH_TALL}`;
 const ADMIN_KEY = [...ROOMS_KEY, 'admin'] as const;
+// 1.29.1: a room card's main action.
+const EDIT = `rounded-lg border border-brand/30 bg-brand/5 px-3 py-1 text-xs font-semibold text-brand transition-colors hover:bg-brand hover:text-white ${TOUCH_TALL}`;
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const Icon = ({ d }: { d: string }) => (
+  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="flex-none">
+    <path d={d} />
+  </svg>
+);
+const CLOCK = 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z';
+const TABLET = 'M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm4 15h2';
+const PEOPLE = 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm13 9v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8';
+
+/** One number at the top of the page ("2 Buildings"). */
+function Stat({ value, label, note }: { value: number; label: string; note?: string }) {
+  return (
+    <div className="card flex min-w-0 flex-col gap-0.5 px-4 py-3">
+      <span className="font-display text-2xl font-bold tabular-nums text-ink">{value}</span>
+      <span className="text-sm font-medium text-ink-2">{label}</span>
+      {note ? <span className="text-xs text-ink-3">{note}</span> : null}
+    </div>
+  );
+}
 
 /**
  * 1.28 Admin › Rooms (administrators): the buildings and the meeting rooms in them — name, floor, seats,
@@ -31,7 +56,7 @@ export function AdminRoomsPage() {
   const qc = useQueryClient();
   const api = roomsApi(apiClient);
   const [showArchived, setShowArchived] = useState(false);
-  const [editing, setEditing] = useState<{ kind: 'room'; room: AdminRoom | null } | { kind: 'building'; building: Building | null } | null>(null);
+  const [editing, setEditing] = useState<{ kind: 'room'; room: AdminRoom | null; inBuilding?: string } | { kind: 'building'; building: Building | null } | null>(null);
   const [deleting, setDeleting] = useState<Building | null>(null);
   // 1.28 stage 1b: a room's door screens, and the door screen preview.
   const [door, setDoor] = useState<{ kind: 'tablets' | 'preview'; room: AdminRoom } | null>(null);
@@ -39,6 +64,8 @@ export function AdminRoomsPage() {
   const companies = useQuery({ queryKey: COMPANIES_KEY, queryFn: () => companiesApi(apiClient).list() });
   const buildings = useQuery({ queryKey: [...ADMIN_KEY, 'buildings'], queryFn: () => api.admin.buildings() });
   const rooms = useQuery({ queryKey: [...ADMIN_KEY, 'rooms', showArchived], queryFn: () => api.admin.rooms(showArchived) });
+  // 1.29.1: every door screen, for each room's count and the total at the top (a missing list just hides them).
+  const tablets = useQuery({ queryKey: [...ROOMS_KEY, 'tablets', 'all'], queryFn: () => api.admin.tablets(), refetchInterval: 60_000 });
 
   const refresh = () => qc.invalidateQueries({ queryKey: ROOMS_KEY });
   const archive = useMutation({ mutationFn: (r: AdminRoom) => api.admin.archiveRoom(r.id, !r.archived), onSuccess: refresh });
@@ -59,11 +86,28 @@ export function AdminRoomsPage() {
     const zones = [...new Set(companyList.filter((c) => !ids || ids.has(c.id)).map((c) => c.effective.timeZone))];
     return zones.length > 1 ? 'Same as each company' : `${zoneSummary(zones[0] ?? siteZone)}, same as the company`;
   };
+  /** The building's local time now (null when its companies are in different zones). */
+  const zoneOf = (b: Building) => {
+    if (b.timeZone) return b.timeZone;
+    const ids = b.companies === 'all' ? null : new Set(b.companies);
+    const zones = [...new Set(companyList.filter((c) => !ids || ids.has(c.id)).map((c) => c.effective.timeZone))];
+    return zones.length > 1 ? null : (zones[0] ?? siteZone);
+  };
   const failed = buildings.isError || rooms.isError;
   const list = buildings.data ?? [];
+  const allRooms = rooms.data ?? [];
+  const screens = (tablets.data ?? []).filter((t: TabletRow) => t.state !== 'REVOKED');
+  const screensOf = (roomId: string) => screens.filter((t) => t.roomId === roomId);
+  const activeRooms = allRooms.filter((r) => !r.archived);
+  const archivedCount = allRooms.length - activeRooms.length;
+  const companyNames = (set: Building['companies']) => {
+    if (set === 'all') return ['All companies'];
+    const names = set.map((cid) => companyList.find((c) => c.id === cid)?.name).filter((n): n is string => !!n);
+    return names.length ? names : ['No company'];
+  };
 
   return (
-    <div className="mx-auto w-full max-w-5xl">
+    <div className="w-full">
       <PageHeader
         title="Manage rooms"
         subtitle="Meeting rooms people can pick in a meeting or book on their own."
@@ -78,6 +122,22 @@ export function AdminRoomsPage() {
           </>
         }
       />
+      {/* 1.29.1 (owner): the whole page width — totals first, then each building with its rooms as cards. */}
+      {!failed && list.length ? (
+        <div className="mb-3 grid grid-cols-3 gap-3 lg:w-fit lg:grid-cols-[repeat(3,minmax(12rem,auto))]" aria-label="Totals" role="group">
+          <Stat value={list.length} label={list.length === 1 ? 'Building' : 'Buildings'} />
+          <Stat
+            value={activeRooms.length}
+            label={activeRooms.length === 1 ? 'Room' : 'Rooms'}
+            note={`${activeRooms.filter((r) => r.bookable).length} can be booked${showArchived && archivedCount ? ` · ${archivedCount} archived` : ''}`}
+          />
+          <Stat
+            value={screens.length}
+            label={screens.length === 1 ? 'Door screen' : 'Door screens'}
+            note={tablets.isSuccess ? `${screens.filter((t) => t.state === 'ONLINE').length} online` : undefined}
+          />
+        </div>
+      ) : null}
       <label className="mb-4 inline-flex min-h-10 items-center gap-2 text-sm text-ink-2 [@media(pointer:coarse)]:min-h-11">
         <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} className="h-4 w-4 accent-brand" />
         Show archived rooms
@@ -89,19 +149,33 @@ export function AdminRoomsPage() {
       ) : !list.length ? (
         <EmptyState title="No rooms yet" description="Add a building, then the meeting rooms in it." />
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-6">
           {list.map((b) => {
-            const inside = (rooms.data ?? []).filter((r) => r.buildingId === b.id);
+            const inside = allRooms.filter((r) => r.buildingId === b.id);
             const headingId = `building-${b.id}`;
+            const zone = zoneOf(b);
             return (
-              <section key={b.id} aria-labelledby={headingId} className="card card-pad">
-                <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <h2 id={headingId} className="font-display text-lg font-bold text-ink [overflow-wrap:anywhere]">
-                      {b.name}
-                    </h2>
-                    <p className="text-sm text-ink-2 [overflow-wrap:anywhere]">{companiesWords(b.companies, companyList)}</p>
-                    <p className="text-xs text-ink-2">Time zone: {zoneWords(b)}</p>
+              <section key={b.id} aria-labelledby={headingId} className="card overflow-hidden">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line bg-ground/50 px-4 py-3 sm:px-5">
+                  <div className="min-w-0 space-y-1.5">
+                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                      <h2 id={headingId} className="font-display text-lg font-bold text-ink [overflow-wrap:anywhere]">
+                        {b.name}
+                      </h2>
+                      <span className="text-sm text-ink-3">{plural(inside.filter((r) => !r.archived).length, 'room')}</span>
+                    </div>
+                    <ul aria-label="Companies" className="flex flex-wrap gap-1.5">
+                      {companyNames(b.companies).map((n) => (
+                        <li key={n} className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-xs font-medium text-ink-2 [overflow-wrap:anywhere]">
+                          {n}
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-ink-2">
+                      <Icon d={CLOCK} />
+                      <span>Time zone: {zoneWords(b)}</span>
+                      {zone ? <span className="text-ink-3">· {zoneClock(zone)} there now</span> : null}
+                    </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <button type="button" className={ACTION} aria-label={`Edit building ${b.name}`} onClick={() => setEditing({ kind: 'building', building: b })}>
@@ -112,48 +186,94 @@ export function AdminRoomsPage() {
                     </button>
                   </div>
                 </div>
-                {inside.length ? (
-                  <ul className="divide-y divide-line">
-                    {inside.map((r) => (
-                      <li key={r.id} aria-label={r.name} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-                        <div className="min-w-0 flex-1">
-                          <p className="flex flex-wrap items-center gap-2 font-semibold text-ink">
-                            <span className="[overflow-wrap:anywhere]">{r.name}</span>
-                            {!r.bookable ? <Badge tone="warning">Not bookable</Badge> : null}
-                            {r.archived ? <Badge tone="neutral">Archived</Badge> : null}
-                            {r.needsApproval ? <Badge tone="neutral">Needs approval</Badge> : null}
-                          </p>
-                          <p className="text-sm text-ink-2">
-                            {[
-                              r.floor ? `Floor ${r.floor}` : null,
-                              r.capacity ? `${r.capacity} seats` : null,
-                              r.equipment.length ? r.equipment.join(', ') : null,
-                              r.limitTo ? `Only ${companiesWords(r.companies, companyList)} can book` : null,
-                            ]
-                              .filter(Boolean)
-                              .join(' · ') || 'No details yet'}
-                          </p>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          <button type="button" className={ACTION} aria-label={`Edit ${r.name}`} onClick={() => setEditing({ kind: 'room', room: r })}>
-                            Edit
-                          </button>
-                          <button type="button" className={ACTION} aria-label={`Door screens for ${r.name}`} onClick={() => setDoor({ kind: 'tablets', room: r })}>
-                            Door screens
-                          </button>
-                          <button type="button" className={ACTION} aria-label={`Door screen preview for ${r.name}`} onClick={() => setDoor({ kind: 'preview', room: r })}>
-                            Preview
-                          </button>
-                          <button type="button" className={ACTION} aria-label={`${r.archived ? 'Bring back' : 'Archive'} ${r.name}`} disabled={archive.isPending} onClick={() => archive.mutate(r)}>
-                            {r.archived ? 'Bring back' : 'Archive'}
-                          </button>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-sm text-ink-2">No rooms yet.</p>
-                )}
+                <div className="p-3 sm:p-4">
+                  {inside.length ? (
+                    <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                      {inside.map((r) => {
+                        const doors = screensOf(r.id);
+                        const online = doors.filter((t) => t.state === 'ONLINE').length;
+                        const style = seatingStyleLabel(r.seatingStyle);
+                        return (
+                          <li
+                            key={r.id}
+                            aria-label={r.name}
+                            data-archived={r.archived || undefined}
+                            className={`flex min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-surface transition-shadow hover:shadow-lift ${r.archived ? 'border-dashed opacity-70' : ''}`}
+                          >
+                            {r.photos?.length ? (
+                              <RoomCover url={r.photos[0]!.url} className={`h-28 w-full rounded-none border-0 border-b border-line ${r.archived ? 'grayscale' : ''}`} />
+                            ) : (
+                              // No photo yet: the seating drawing (or an empty room), small, on a soft band the same height.
+                              <div aria-hidden="true" data-room-cover="none" className="flex h-28 items-center justify-center gap-3 border-b border-line bg-ground/70 text-ink-3">
+                                <SeatingDrawing style={r.seatingStyle ?? null} className="h-16 w-24" />
+                                <span className="text-xs">No photo yet</span>
+                              </div>
+                            )}
+                            <div className="flex flex-1 flex-col gap-1.5 p-3">
+                              <p className="flex flex-wrap items-center gap-2 font-semibold text-ink">
+                                <span className="[overflow-wrap:anywhere]">{r.name}</span>
+                                {!r.bookable ? <Badge tone="warning">Not bookable</Badge> : null}
+                                {r.archived ? <Badge tone="neutral">Archived</Badge> : null}
+                                {r.needsApproval ? <Badge tone="neutral">Needs approval</Badge> : null}
+                              </p>
+                              <p className="text-sm text-ink-2">
+                                {[r.floor ? `Floor ${r.floor}` : null, r.capacity ? `${r.capacity} seats` : null, style].filter(Boolean).join(' · ') || 'No details yet'}
+                              </p>
+                              {r.equipment.length ? <p className="text-xs text-ink-2 [overflow-wrap:anywhere]">{r.equipment.join(', ')}</p> : null}
+                              <p className="flex items-start gap-1.5 text-xs text-ink-2">
+                                <Icon d={PEOPLE} />
+                                <span className="[overflow-wrap:anywhere]">{r.limitTo ? `Only ${companiesWords(r.companies, companyList)} can book` : 'Everyone in the building’s companies'}</span>
+                              </p>
+                              {tablets.isSuccess ? (
+                                <p className="flex items-center gap-1.5 text-xs text-ink-2">
+                                  <Icon d={TABLET} />
+                                  {doors.length ? (
+                                    <span>
+                                      {plural(doors.length, 'door screen')}
+                                      <span className={`ms-1.5 inline-flex items-center gap-1 ${online ? 'text-success' : 'text-ink-3'}`}>
+                                        <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${online ? 'bg-success' : 'bg-ink-3'}`} />
+                                        {online} online
+                                      </span>
+                                    </span>
+                                  ) : (
+                                    <span className="text-ink-3">No door screen</span>
+                                  )}
+                                </p>
+                              ) : null}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 border-t border-line bg-ground/40 p-2">
+                              <button type="button" className={EDIT} aria-label={`Edit ${r.name}`} onClick={() => setEditing({ kind: 'room', room: r })}>
+                                Edit
+                              </button>
+                              <button type="button" className={ACTION} aria-label={`Door screens for ${r.name}`} onClick={() => setDoor({ kind: 'tablets', room: r })}>
+                                Door screens
+                              </button>
+                              <button type="button" className={ACTION} aria-label={`Door screen preview for ${r.name}`} onClick={() => setDoor({ kind: 'preview', room: r })}>
+                                Preview
+                              </button>
+                              <button
+                                type="button"
+                                className={`${ACTION} ms-auto`}
+                                aria-label={`${r.archived ? 'Bring back' : 'Archive'} ${r.name}`}
+                                disabled={archive.isPending}
+                                onClick={() => archive.mutate(r)}
+                              >
+                                {r.archived ? 'Bring back' : 'Archive'}
+                              </button>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-line px-4 py-5">
+                      <p className="text-sm text-ink-2">No rooms yet. Add the meeting rooms in this building.</p>
+                      <button type="button" className={EDIT} aria-label={`Add a room to ${b.name}`} onClick={() => setEditing({ kind: 'room', room: null, inBuilding: b.id })}>
+                        Add a room
+                      </button>
+                    </div>
+                  )}
+                </div>
               </section>
             );
           })}
@@ -163,6 +283,7 @@ export function AdminRoomsPage() {
         <RoomEditDialog
           room={editing.room}
           buildings={list}
+          startBuilding={editing.inBuilding}
           companies={companies.data ?? []}
           onClose={() => setEditing(null)}
           onSaved={() => {

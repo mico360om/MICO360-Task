@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { RoomsPage } from './RoomsPage';
+import '../test/pointer-events';
 import { useAuthStore } from '../stores/auth-store';
 import type { DayBooking, RoomOption } from '../api/rooms';
 
@@ -327,5 +328,122 @@ describe('the booking window (design pass)', () => {
     await userEvent.clear(start);
     await userEvent.type(start, '10:30');
     expect(await within(dialog).findByText('Clashes with a booking 10:00 AM–11:00 AM — pick another time')).toBeInTheDocument();
+  });
+});
+
+describe('click a time to book (1.29.1)', () => {
+  // The lane is 780px wide for 7 AM–8 PM: one pixel a minute.
+  function sizeLane(lane: HTMLElement) {
+    lane.getBoundingClientRect = () => ({ left: 0, right: 780, width: 780, top: 0, bottom: 64, height: 64, x: 0, y: 0, toJSON: () => ({}) });
+  }
+
+  it('clicking an empty time opens Book for that room at the time, rounded down to 15 minutes', async () => {
+    renderPage();
+    const two = await screen.findByRole('group', { name: 'Room 2 · HQ' });
+    const lane = within(two).getByRole('button', { name: /^Book Room 2 · HQ at / });
+    sizeLane(lane);
+    // 394px → 1:34 PM → 1:30 PM. The pointer first lights up the slot with its time.
+    fireEvent.pointerMove(lane, { clientX: 394, pointerType: 'mouse' });
+    expect(within(two).getByText('1:30 PM')).toBeInTheDocument();
+    fireEvent.click(lane, { clientX: 394, detail: 1 });
+    const dialog = await screen.findByRole('dialog', { name: 'Book Room 2 · HQ' });
+    expect(within(dialog).getByLabelText(/Start time/)).toHaveValue('13:30');
+    expect(within(dialog).getByLabelText(/Date/)).toHaveValue('2027-01-12');
+    expect(await within(dialog).findByText('Free 1:30 PM–2:30 PM')).toBeInTheDocument();
+  });
+
+  it('with the keyboard: arrow keys move the time 15 minutes, Enter books it', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const one = await screen.findByRole('group', { name: 'Room 1 · HQ' });
+    const lane = within(one).getByRole('button', { name: 'Book Room 1 · HQ at 9:00 AM' });
+    lane.focus();
+    await user.keyboard('{ArrowRight}{ArrowRight}');
+    expect(lane).toHaveAccessibleName('Book Room 1 · HQ at 9:30 AM');
+    await user.keyboard('{PageDown}{ArrowLeft}');
+    expect(lane).toHaveAccessibleName('Book Room 1 · HQ at 10:15 AM');
+    await user.keyboard('{Enter}');
+    const dialog = await screen.findByRole('dialog', { name: 'Book Room 1 · HQ' });
+    expect(within(dialog).getByLabelText(/Start time/)).toHaveValue('10:15');
+    // 10:15 is inside "Design review" (10–11 AM): the window says so.
+    expect(await within(dialog).findByText('Clashes with a booking 10:00 AM–11:00 AM — pick another time')).toBeInTheDocument();
+  });
+
+  it('a booking on the lane keeps its own button (it is not a click to book)', async () => {
+    renderPage();
+    const one = await screen.findByRole('group', { name: 'Room 1 · HQ' });
+    await userEvent.click(within(one).getByRole('button', { name: 'Design review, 10:00 AM–11:00 AM' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('drag the booking on the booking window’s timeline (1.29.1)', () => {
+  async function openBook(name = 'Room 2 · HQ') {
+    renderPage();
+    const row = await screen.findByRole('group', { name });
+    await userEvent.click(within(row).getByRole('button', { name: `Book ${name}` }));
+    return screen.findByRole('dialog', { name: `Book ${name}` });
+  }
+  // 7 AM–8 PM on a 780px track: one pixel a minute.
+  const trackOf = (dialog: HTMLElement) => {
+    const track = dialog.querySelector<HTMLElement>('[data-booking-track]')!;
+    track.getBoundingClientRect = () => ({ left: 0, right: 780, width: 780, top: 0, bottom: 56, height: 56, x: 0, y: 0, toJSON: () => ({}) });
+    return track;
+  };
+  const pressed = (dialog: HTMLElement) => within(dialog).getAllByRole('button', { pressed: true }).map((b) => b.textContent);
+
+  it('keys: arrows move it 15 minutes, Shift + arrows change how long — Start time and How long follow', async () => {
+    const user = userEvent.setup();
+    const dialog = await openBook();
+    const slider = within(dialog).getByRole('slider', { name: 'Booking time' });
+    expect(slider).toHaveAttribute('aria-valuetext', '9:00 AM to 10:00 AM, 1 h');
+    slider.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(within(dialog).getByLabelText(/Start time/)).toHaveValue('09:15');
+    expect(pressed(dialog)).toEqual(['1 h']);
+    await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
+    // 1 h 15 min has no chip: Custom, ending 10:30.
+    expect(pressed(dialog)).toEqual(['Custom']);
+    expect(within(dialog).getByLabelText(/End time/)).toHaveValue('10:30');
+    expect(await within(dialog).findByText('Free 9:15 AM–10:30 AM')).toBeInTheDocument();
+    await user.keyboard('{Shift>}{ArrowLeft}{ArrowLeft}{/Shift}');
+    // 45 minutes: its chip.
+    expect(pressed(dialog)).toEqual(['45 min']);
+    await user.keyboard('{ArrowLeft}');
+    expect(within(dialog).getByLabelText(/Start time/)).toHaveValue('09:00');
+    expect(await within(dialog).findByText('Free 9:00 AM–9:45 AM')).toBeInTheDocument();
+  });
+
+  it('typing a start time moves the booking on the timeline', async () => {
+    const dialog = await openBook();
+    const start = within(dialog).getByLabelText(/Start time/);
+    await userEvent.clear(start);
+    await userEvent.type(start, '11:00');
+    expect(within(dialog).getByRole('slider', { name: 'Booking time' })).toHaveAttribute('aria-valuenow', String(11 * 60));
+  });
+
+  it('drag the booking to move it, an edge to change how long, or click an empty time; it turns red on a clash', async () => {
+    const dialog = await openBook();
+    const track = trackOf(dialog);
+    const slider = within(dialog).getByRole('slider', { name: 'Booking time' });
+    // Move: 9:00 → +60 px → 10:00 (the length stays 1 h).
+    fireEvent.pointerDown(slider, { clientX: 140, pointerId: 1, pointerType: 'mouse', button: 0 });
+    fireEvent.pointerMove(track, { clientX: 200, pointerId: 1, pointerType: 'mouse' });
+    fireEvent.pointerUp(track, { clientX: 200, pointerId: 1, pointerType: 'mouse' });
+    expect(within(dialog).getByLabelText(/Start time/)).toHaveValue('10:00');
+    expect(pressed(dialog)).toEqual(['1 h']);
+    // The end edge: +30 px → 1 h 30 min (a touch drag).
+    const endEdge = slider.querySelector<HTMLElement>('[data-handle="end"]')!;
+    fireEvent.pointerDown(endEdge, { clientX: 240, pointerId: 2, pointerType: 'touch' });
+    fireEvent.pointerMove(track, { clientX: 271, pointerId: 2, pointerType: 'touch' });
+    fireEvent.pointerUp(track, { clientX: 271, pointerId: 2, pointerType: 'touch' });
+    expect(pressed(dialog)).toEqual(['1 h 30 min']);
+    expect(await within(dialog).findByText('Free 10:00 AM–11:30 AM')).toBeInTheDocument();
+    // An empty time (12:10 PM → 12:00 PM): someone's booking is 12–1 PM, so it clashes.
+    fireEvent.pointerDown(track, { clientX: 310, pointerId: 3, pointerType: 'mouse', button: 0 });
+    fireEvent.pointerUp(track, { clientX: 310, pointerId: 3, pointerType: 'mouse' });
+    expect(within(dialog).getByLabelText(/Start time/)).toHaveValue('12:00');
+    expect(await within(dialog).findByText('Clashes with a booking 12:00 PM–1:00 PM — pick another time')).toBeInTheDocument();
+    expect(within(dialog).getByRole('slider', { name: 'Booking time' })).toHaveAttribute('aria-invalid', 'true');
   });
 });

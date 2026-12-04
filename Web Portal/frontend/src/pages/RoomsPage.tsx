@@ -7,6 +7,7 @@ import { MeetingFormModal } from '../components/MeetingFormModal';
 import { BookRoomDialog } from '../components/rooms/BookRoomDialog';
 import { BookingBlock } from '../components/rooms/BookingBlock';
 import { RoomPinCard } from '../components/rooms/RoomPinCard';
+import { RoomDayLane } from '../components/rooms/RoomDayLane';
 import { RoomCover, RoomDetailsButton } from '../components/rooms/RoomDetailsDialog';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -16,6 +17,7 @@ import { PageHeader } from '../components/ui/PageHeader';
 import { useAuthStore } from '../stores/auth-store';
 import { shiftDayKey, todayKey } from '../lib/due-date';
 import { blockOf, dayRange, defaultSlot, timeRange } from '../lib/room-day';
+import { bookingStartFor, hhmm, nowMinutes } from '../lib/room-slot';
 import { neighbourId, useFocusAfterRemove } from '../lib/focus-after-remove';
 import { TOUCH_SQUARE, TOUCH_TALL } from '../lib/touch';
 import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
@@ -38,6 +40,8 @@ const PlusIcon = () => (
 );
 // The room column on the timeline (the hour row starts after a spacer as wide).
 const ROOM_COL = 'w-[11rem] sm:w-[16rem] 2xl:w-[18rem]';
+// 1.29.1: the room's own Book button — brand-tinted, so it reads as the row's action.
+const BOOK = `inline-flex items-center gap-1 rounded-lg border border-brand/30 bg-brand/5 px-2 py-1 sm:px-2.5 text-xs font-semibold text-brand transition-colors hover:bg-brand hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${TOUCH_TALL}`;
 const hourLabel = (h: number) => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
 
 /**
@@ -55,7 +59,8 @@ export function RoomsPage() {
   const [buildingId, setBuildingId] = useState('');
   const [freeNow, setFreeNow] = useState(false);
   const [view, setView] = useState<'find' | 'mine'>('find');
-  const [booking, setBooking] = useState<{ room: RoomOption; choices?: RoomOption[] } | null>(null);
+  // 1.29.1: `start` — a clicked time on a room's lane (the form's local value, room time).
+  const [booking, setBooking] = useState<{ room: RoomOption; choices?: RoomOption[]; start?: string } | null>(null);
   const [cancelling, setCancelling] = useState<DayBooking | null>(null);
   const [making, setMaking] = useState<DayBooking | null>(null);
 
@@ -91,7 +96,12 @@ export function RoomsPage() {
   }, [all.data]);
   // QA 1.28: the server names the room (it may no longer be one this person can book).
   const labelOf = (b: MyBooking) => b.roomLabel ?? all.data?.find((r) => r.id === b.roomId)?.label ?? 'Room';
-  const now = Date.now();
+  // The "now" line moves on its own: a tick each minute.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(t);
+  }, []);
   const rooms = (day.data?.rooms ?? []).filter(
     (r) => !freeNow || date !== today || !(day.data?.bookings ?? []).some((b) => b.roomId === r.id && Date.parse(b.startAt) <= now && now < Date.parse(b.endAt)),
   );
@@ -275,22 +285,24 @@ export function RoomsPage() {
                   {/* Phones: the room names stay put (sticky) while the hours scroll under them. */}
                   <div ref={scrollRef} className="overflow-x-auto">
                     <div className="space-y-2" style={{ minWidth: `max(36rem, ${10 + HOURS.length * 2.25}rem)` }}>
-                      <div aria-hidden="true" className="flex whitespace-nowrap text-[11px] text-ink-3">
+                      <div aria-hidden="true" className="flex whitespace-nowrap text-[11px] font-medium tabular-nums text-ink-3">
                         <span className={`${ROOM_COL} sticky start-0 z-10 flex-none bg-surface`} />
                         {HOURS.map((h) => (
-                          <span key={h} className="flex-1 border-s border-line ps-1">
+                          <span key={h} className="flex-1 border-s border-line ps-1 pb-0.5">
                             {hourLabel(h)}
                           </span>
                         ))}
                       </div>
                       {rooms.map((r) => {
                         const mineToday = (day.data?.bookings ?? []).filter((b) => b.roomId === r.id);
+                        const roomToday = todayKey(r.timeZone);
+                        const nowAt = date === roomToday ? nowMinutes(r.timeZone, new Date(now)) : null;
                         return (
                           <div key={r.id} role="group" aria-label={r.label} className="flex items-stretch">
                             <div className={`${ROOM_COL} sticky start-0 z-10 flex flex-none items-center justify-between gap-2 bg-surface pe-3`}>
                               <div className="flex min-w-0 items-center gap-2">
                                 {/* 1.28.1 room details: the cover and name open the room's photos, plan and layout. */}
-                                <RoomDetailsButton room={r} className="flex-none rounded-md">
+                                <RoomDetailsButton room={r} className="flex-none rounded-md max-sm:hidden">
                                   <RoomCover url={r.coverUrl} />
                                 </RoomDetailsButton>
                                 <div className="min-w-0">
@@ -308,14 +320,24 @@ export function RoomsPage() {
                                 </span>
                                 </div>
                               </div>
-                              <button type="button" className={`${ACTION} flex-none`} aria-label={`Book ${r.label}`} onClick={() => setBooking({ room: r })}>
+                              <button type="button" className={`${BOOK} flex-none`} aria-label={`Book ${r.label}`} onClick={() => setBooking({ room: r })}>
+                                {/* Phones: the word only, so the room's name keeps its room. */}
+                                <span className="hidden sm:inline-flex">
+                                  <PlusIcon />
+                                </span>
                                 Book
                               </button>
                             </div>
-                            <div className="relative min-h-14 flex-1 rounded-lg bg-ground">
-                              {HOURS.slice(1).map((h, i) => (
-                                <span key={h} aria-hidden="true" className="absolute inset-y-0 border-s border-line/70" style={{ insetInlineStart: `${((i + 1) / HOURS.length) * 100}%` }} />
-                              ))}
+                            {/* 1.29.1: click (or Enter on) an empty time to book the room then. */}
+                            <RoomDayLane
+                              label={r.label}
+                              hours={hours}
+                              nowAt={nowAt}
+                              firstSlot={nowAt !== null ? bookingStartFor(date, roomToday, 0, nowAt) : 9 * 60}
+                              onPick={(m) =>
+                                setBooking({ room: r, start: `${date}T${hhmm(nowAt !== null ? bookingStartFor(date, roomToday, m, nowAt) : m)}` })
+                              }
+                            >
                               <ul className="contents">
                                 {mineToday.map((b) => {
                                   const at = blockOf(b, date, r.timeZone, hours);
@@ -325,7 +347,7 @@ export function RoomsPage() {
                                   );
                                 })}
                               </ul>
-                            </div>
+                            </RoomDayLane>
                           </div>
                         );
                       })}
@@ -418,6 +440,7 @@ export function RoomsPage() {
           room={booking.room}
           choices={booking.choices}
           {...defaultSlot(date, todayKey(booking.room.timeZone), booking.room.timeZone)}
+          {...(booking.start ? { start: booking.start } : {})}
           onClose={() => setBooking(null)}
           onBooked={() => {
             setBooking(null);
