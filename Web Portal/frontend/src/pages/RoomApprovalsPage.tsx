@@ -46,7 +46,7 @@ export function RoomApprovalsPage() {
   });
   const rows = list.data ?? [];
   return (
-    <div className="mx-auto w-full max-w-5xl">
+    <div className="w-full">
       <PageHeader
         title="Room approvals"
         subtitle="Bookings of rooms that need an administrator’s approval. A waiting booking holds the room; one still waiting at its start is declined."
@@ -64,35 +64,51 @@ export function RoomApprovalsPage() {
       ) : !rows.length ? (
         <EmptyState title="Nothing waiting" description="Bookings of rooms that need approval appear here." />
       ) : (
-        <ul className="card divide-y divide-line">
-          {rows.map((b) => (
-            <li key={b.id} aria-label={`${b.title}, ${b.roomLabel}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4">
-              <div className="min-w-0 flex-1">
-                <p className="flex flex-wrap items-center gap-2 font-semibold text-ink">
-                  {b.meetingId ? (
-                    <Link to={`/meetings/${b.meetingId}`} className="hover:underline [overflow-wrap:anywhere]">
-                      {b.title}
-                    </Link>
-                  ) : (
-                    <span className="[overflow-wrap:anywhere]">{b.title}</span>
-                  )}
-                  {b.repeating ? <Badge tone="neutral">Repeating</Badge> : null}
-                </p>
-                <p className="text-sm text-ink-2">
-                  {b.roomLabel} · {when(b)} · {b.organizerName}
-                </p>
-              </div>
-              <div className="flex gap-2">
-                <Button size="sm" onClick={() => decide.mutate({ ids: [b.id], decision: 'approve' })} disabled={decide.isPending} aria-label={`Approve ${b.title} on ${when(b)}`}>
-                  Approve
-                </Button>
-                <Button size="sm" variant="secondary" onClick={() => { setDeclining([b.id]); setProblem(null); }} disabled={decide.isPending} aria-label={`Decline ${b.title} on ${when(b)}`}>
-                  Decline
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
+        <div className="card overflow-hidden">
+          <div aria-hidden="true" className="hidden border-b border-line bg-surface-2 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-ink-3 lg:grid lg:grid-cols-[minmax(0,2.2fr)_minmax(0,1.4fr)_minmax(0,1.4fr)_minmax(0,1fr)_auto] lg:gap-x-6">
+            <span>Booking</span>
+            <span>Room</span>
+            <span>When</span>
+            <span>Organizer</span>
+            <span className="w-[10.5rem]" />
+          </div>
+          <ul className="divide-y divide-line">
+            {rows.map((b) => (
+              <li
+                key={b.id}
+                aria-label={`${b.title}, ${b.roomLabel}`}
+                className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4 lg:grid lg:grid-cols-[minmax(0,2.2fr)_minmax(0,1.4fr)_minmax(0,1.4fr)_minmax(0,1fr)_auto] lg:gap-x-6"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="flex flex-wrap items-center gap-2 font-semibold text-ink">
+                    {b.meetingId ? (
+                      <Link to={`/meetings/${b.meetingId}`} className="hover:underline [overflow-wrap:anywhere]">
+                        {b.title}
+                      </Link>
+                    ) : (
+                      <span className="[overflow-wrap:anywhere]">{b.title}</span>
+                    )}
+                    {b.repeating ? <Badge tone="neutral">Repeating</Badge> : null}
+                  </p>
+                  <p className="text-sm text-ink-2 lg:hidden">
+                    {b.roomLabel} · {when(b)} · {b.organizerName}
+                  </p>
+                </div>
+                <p className="hidden min-w-0 text-sm text-ink [overflow-wrap:anywhere] lg:block">{b.roomLabel}</p>
+                <p className="hidden min-w-0 text-sm text-ink-2 lg:block">{when(b)}</p>
+                <p className="hidden min-w-0 text-sm text-ink-2 [overflow-wrap:anywhere] lg:block">{b.organizerName}</p>
+                <div className="flex gap-2 lg:w-[10.5rem] lg:justify-end">
+                  <Button size="sm" onClick={() => decide.mutate({ ids: [b.id], decision: 'approve' })} disabled={decide.isPending} aria-label={`Approve ${b.title} on ${when(b)}`}>
+                    Approve
+                  </Button>
+                  <Button size="sm" variant="secondary" onClick={() => { setDeclining([b.id]); setProblem(null); }} disabled={decide.isPending} aria-label={`Decline ${b.title} on ${when(b)}`}>
+                    Decline
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {declining ? (
         <RoomFormDialog

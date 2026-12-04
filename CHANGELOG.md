@@ -15,6 +15,7 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 ## [Unreleased]
 
 ### Improvements
+- Room approvals uses the full width of the window, with columns for the booking, room, time and organizer on wide screens.
 - About MICO360 Tasks uses the full width of the window: the version and its details on the left, the version history on the right. A search box finds any change by its words (all words must appear; they are marked) or a whole release by its number ("1.29"), and buttons show only New features, Improvements, Bug fixes or (administrators) Security. It says how many changes match, and "Clear search" brings everything back.
 
 ## [1.30.0] - 2026-12-04
