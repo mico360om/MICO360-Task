@@ -15,8 +15,11 @@ import { apiCompany, json } from '../test/company-server';
 const contoso = apiCompany({ id: 'c1', name: 'Contoso', code: 'CON' });
 const fabrikam = apiCompany({ id: 'c2', name: 'Fabrikam', code: 'FAB' });
 
-const hq: Building = { id: 'b1', companyId: 'c1', name: 'HQ', timeZone: null, roomCount: 2 };
-const annex: Building = { id: 'b2', companyId: 'c1', name: 'Annex', timeZone: 'Asia/Dubai', roomCount: 0 };
+const northwind = apiCompany({ id: 'c3', name: 'Northwind', code: 'NOR' });
+
+// 1.29: a building is in several companies, or all.
+const hq: Building = { id: 'b1', companyId: 'c1', companies: ['c1', 'c2'], name: 'HQ', timeZone: null, roomCount: 2 };
+const annex: Building = { id: 'b2', companyId: 'c1', companies: 'all', name: 'Annex', timeZone: 'Asia/Dubai', roomCount: 0 };
 const room = (over: Partial<AdminRoom> & Pick<AdminRoom, 'id' | 'name'>): AdminRoom => ({
   companyId: 'c1',
   buildingId: 'b1',
@@ -27,11 +30,12 @@ const room = (over: Partial<AdminRoom> & Pick<AdminRoom, 'id' | 'name'>): AdminR
   bookable: true,
   defaultLength: 60,
   bufferMinutes: 0,
-  sharedWith: null,
+  limitTo: null,
+  companies: ['c1', 'c2'],
   archived: false,
   ...over,
 });
-const r1 = room({ id: 'r1', name: 'Room 1', floor: '2', capacity: 8, equipment: ['Screen', 'Whiteboard'], sharedWith: 'all' });
+const r1 = room({ id: 'r1', name: 'Room 1', floor: '2', capacity: 8, equipment: ['Screen', 'Whiteboard'], limitTo: ['c1'], companies: ['c1'] });
 const store = room({ id: 'r2', name: 'Store room', bookable: false });
 
 interface Sent {
@@ -56,11 +60,12 @@ beforeEach(() => {
       const method = init?.method ?? 'GET';
       const body = typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body;
       sent.push({ method, path: `${route}${u.search}`, body });
-      if (route === '/companies') return json({ data: [contoso, fabrikam] });
+      if (route === '/companies') return json({ data: [contoso, fabrikam, northwind] });
       if (route === '/admin/buildings' && method === 'GET') return json({ data: buildings });
       if (route === '/admin/rooms' && method === 'GET') return json({ data: u.searchParams.get('archived') === '1' ? rooms : rooms.filter((r) => !r.archived) });
       if (route === '/admin/rooms' && method === 'POST') {
-        const made = { ...(body as AdminRoom), id: 'r9', archived: false };
+        // As the server answers: who may book it (the building's companies, narrowed by its limit).
+        const made = { ...(body as AdminRoom), id: 'r9', archived: false, companies: (body as AdminRoom).limitTo ?? ['c1', 'c2'] };
         rooms.push(made);
         return json({ data: made }, 201);
       }
@@ -72,6 +77,11 @@ beforeEach(() => {
         return json({ data: r });
       }
       const oneBuilding = /^\/admin\/buildings\/(\w+)$/.exec(route);
+      if (oneBuilding && method === 'PATCH') {
+        const b = buildings.find((x) => x.id === oneBuilding[1])!;
+        Object.assign(b, body);
+        return json({ data: b });
+      }
       if (oneBuilding && method === 'DELETE') {
         if (rooms.some((r) => r.buildingId === oneBuilding[1])) return json({ error: { code: 'CONFLICT', message: 'Move or remove this building’s rooms first.' } }, 409);
         buildings = buildings.filter((b) => b.id !== oneBuilding[1]);
@@ -109,19 +119,23 @@ const DEFAULTS_1B = {
 };
 
 describe('Admin › Rooms (1.28)', () => {
-  it('lists each building with its rooms: floor, seats, equipment, sharing and a not-bookable badge', async () => {
+  it('lists each building with its companies, time zone and rooms: floor, seats, equipment, who can book, not-bookable', async () => {
     renderPage();
     const hqCard = await screen.findByRole('region', { name: 'HQ' });
-    expect(within(hqCard).getByText('Contoso')).toBeInTheDocument();
+    // 1.29: the building's companies by name, and its time zone with its offset (also when it follows the company).
+    expect(within(hqCard).getByText('Contoso, Fabrikam')).toBeInTheDocument();
+    expect(hqCard).toHaveTextContent(/Asia\/Muscat \(GMT\+04:00\), same as the company/);
     const one = within(hqCard).getByRole('listitem', { name: 'Room 1' });
     expect(one).toHaveTextContent('Floor 2');
     expect(one).toHaveTextContent('8 seats');
     expect(one).toHaveTextContent('Screen, Whiteboard');
-    expect(one).toHaveTextContent('Shared with all companies');
+    expect(one).toHaveTextContent('Only Contoso can book');
     expect(within(hqCard).getByRole('listitem', { name: 'Store room' })).toHaveTextContent('Not bookable');
+    expect(within(hqCard).getByRole('listitem', { name: 'Store room' })).not.toHaveTextContent('can book');
     const annexCard = screen.getByRole('region', { name: 'Annex' });
     expect(annexCard).toHaveTextContent('No rooms yet');
-    expect(annexCard).toHaveTextContent('Asia/Dubai');
+    expect(within(annexCard).getByText('All companies')).toBeInTheDocument();
+    expect(annexCard).toHaveTextContent('Asia/Dubai (GMT+04:00)');
   });
 
   it('adds a room: building, name, seats, equipment, sharing and default length are sent', async () => {
@@ -136,13 +150,16 @@ describe('Admin › Rooms (1.28)', () => {
     await user.type(within(dialog).getByLabelText(/Room name/), 'Room 3');
     await user.type(within(dialog).getByLabelText('Seats'), '10');
     await user.type(within(dialog).getByLabelText('Equipment'), 'Screen{Enter}Video call{Enter}');
-    await user.click(within(dialog).getByRole('radio', { name: 'All companies' }));
+    // 1.29: everyone in the building's companies by default; "Only some of them" lists just the building's.
+    expect(within(dialog).getByRole('radio', { name: 'Everyone in this building’s companies' })).toBeChecked();
+    await user.click(within(dialog).getByRole('radio', { name: 'Only some of them' }));
+    expect(within(dialog).queryByRole('checkbox', { name: 'Northwind' })).toBeNull();
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Fabrikam' }));
     await user.clear(within(dialog).getByLabelText('Default length (minutes)'));
     await user.type(within(dialog).getByLabelText('Default length (minutes)'), '45');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(sent.find((r) => r.method === 'POST' && r.path === '/admin/rooms')).toBeTruthy());
     expect(sent.find((r) => r.method === 'POST' && r.path === '/admin/rooms')!.body).toEqual({
-      companyId: 'c1',
       buildingId: 'b1',
       name: 'Room 3',
       floor: null,
@@ -152,7 +169,7 @@ describe('Admin › Rooms (1.28)', () => {
       bookable: true,
       defaultLength: 45,
       bufferMinutes: 0,
-      sharedWith: 'all',
+      limitTo: ['c2'],
       // 1.28 stage 1b: a new room's rules and door settings (no limits, Display only, PIN).
       ...DEFAULTS_1B,
     });
@@ -219,18 +236,64 @@ describe('Admin › Rooms (1.28)', () => {
     expect(await screen.findByText('Move or remove this building’s rooms first.')).toBeInTheDocument();
   });
 
-  it('adds a building for a company', async () => {
+  it('adds a building for several companies (1.29): at least one company; the time zone says what it is', async () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByRole('region', { name: 'HQ' });
     await user.click(screen.getByRole('button', { name: 'Add building' }));
     const dialog = await screen.findByRole('dialog', { name: 'Add building' });
     await user.type(within(dialog).getByLabelText(/Building name/), 'Tower B');
-    // Review: a time zone is picked from the list (a typed "Muscat" would break every page showing its rooms).
-    const zone = within(dialog).getByRole('combobox', { name: 'Time zone' });
-    expect((zone as HTMLSelectElement).options[0]!.textContent).toBe('The company’s time zone');
-    await user.selectOptions(zone, 'Asia/Dubai');
+    const companies = within(dialog).getByRole('group', { name: /Companies/ });
+    // Nothing ticked: say so.
+    for (const box of within(companies).getAllByRole('checkbox')) if ((box as HTMLInputElement).checked) await user.click(box);
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(sent.find((r) => r.method === 'POST' && r.path === '/admin/buildings')?.body).toEqual({ companyId: 'c1', name: 'Tower B', timeZone: 'Asia/Dubai' }));
+    expect(await within(dialog).findByText('Pick at least one company for the building.')).toBeInTheDocument();
+    await user.click(within(companies).getByRole('checkbox', { name: 'Contoso' }));
+    await user.click(within(companies).getByRole('checkbox', { name: 'Northwind' }));
+    // Review: a time zone is picked from the list (a typed "Muscat" would break every page showing its rooms).
+    const zone = within(dialog).getByRole('combobox', { name: 'Time zone' }) as HTMLSelectElement;
+    expect(zone.options[0]!.textContent).toMatch(/^Same as the company — Asia\/Muscat \(GMT\+04:00\), now \d{1,2}:\d{2} [AP]M$/);
+    expect(dialog).toHaveTextContent(/Rooms in this building will show times in Asia\/Muscat \(GMT\+04:00\) — it is \d{1,2}:\d{2} [AP]M there now\./);
+    expect([...zone.options].find((o) => o.value === 'Asia/Dubai')!.textContent).toBe('(GMT+04:00) Dubai — Asia/Dubai');
+    await user.selectOptions(zone, 'Asia/Dubai');
+    expect(dialog).toHaveTextContent(/Rooms in this building will show times in Asia\/Dubai \(GMT\+04:00\) — it is/);
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent.find((r) => r.method === 'POST' && r.path === '/admin/buildings')?.body).toEqual({ companies: ['c1', 'c3'], name: 'Tower B', timeZone: 'Asia/Dubai' }));
+  });
+
+  it('edits a building’s companies: "All companies" covers every company, also ones added later', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const hqCard = await screen.findByRole('region', { name: 'HQ' });
+    await user.click(within(hqCard).getByRole('button', { name: 'Edit building HQ' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit building' });
+    const companies = within(dialog).getByRole('group', { name: /Companies/ });
+    expect(within(companies).getByRole('checkbox', { name: 'Contoso' })).toBeChecked();
+    expect(within(companies).getByRole('checkbox', { name: 'Fabrikam' })).toBeChecked();
+    expect(within(companies).getByRole('checkbox', { name: 'Northwind' })).not.toBeChecked();
+    await user.click(within(companies).getByRole('checkbox', { name: /All companies/ }));
+    // Every company is covered: the single boxes show ticked and can't be changed.
+    expect(within(companies).getByRole('checkbox', { name: 'Northwind' })).toBeChecked();
+    expect(within(companies).getByRole('checkbox', { name: 'Northwind' })).toBeDisabled();
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent.find((r) => r.method === 'PATCH' && r.path === '/admin/buildings/b1')?.body).toEqual({ companies: 'all', name: 'HQ', timeZone: null }));
+  });
+
+  it('Edit room: "Only some of them" starts from the room’s limit and offers only the building’s companies', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const one = await screen.findByRole('listitem', { name: 'Room 1' });
+    await user.click(within(one).getByRole('button', { name: 'Edit Room 1' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit room' });
+    expect(within(dialog).getByRole('radio', { name: 'Only some of them' })).toBeChecked();
+    expect(within(dialog).getByRole('checkbox', { name: 'Contoso' })).toBeChecked();
+    expect(within(dialog).getByRole('checkbox', { name: 'Fabrikam' })).not.toBeChecked();
+    expect(within(dialog).queryByRole('checkbox', { name: 'Northwind' })).toBeNull();
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Contoso' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(dialog).findByText('Pick at least one of the building’s companies.')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('radio', { name: 'Everyone in this building’s companies' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent.find((r) => r.method === 'PATCH' && r.path === '/admin/rooms/r1')?.body).toMatchObject({ limitTo: null }));
   });
 });

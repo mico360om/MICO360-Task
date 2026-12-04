@@ -51,15 +51,19 @@ export interface MyBooking extends DayBooking {
   timeZone?: string;
 }
 
+/** 1.29: every company (also ones added later), or these companies' ids. */
+export type CompanySet = 'all' | string[];
+
 export interface Building {
   id: string;
+  /** Its home company (the first picked). */
   companyId: string;
+  /** 1.29: the companies whose staff may book its rooms (the home company first). */
+  companies: CompanySet;
   name: string;
   timeZone: string | null;
   roomCount: number;
 }
-
-export type SharedWith = null | 'all' | string[];
 
 export interface AdminRoom {
   id: string;
@@ -73,7 +77,10 @@ export interface AdminRoom {
   bookable: boolean;
   defaultLength: number;
   bufferMinutes: number;
-  sharedWith: SharedWith;
+  /** 1.29: only these of the building's companies may book it (null: everyone in the building's companies). */
+  limitTo: string[] | null;
+  /** Who may book it: the building's companies, narrowed by limitTo. */
+  companies: CompanySet;
   archived: boolean;
 }
 
@@ -101,8 +108,8 @@ export interface RoomSettings {
 }
 export type AdminRoomFull = AdminRoom & Partial<RoomSettings>;
 
-export type RoomInput = Omit<AdminRoom, 'id' | 'archived'> & Partial<RoomSettings>;
-export type BuildingInput = { companyId: string; name: string; timeZone?: string | null };
+export type RoomInput = Omit<AdminRoom, 'id' | 'archived' | 'companyId' | 'companies'> & Partial<RoomSettings>;
+export type BuildingInput = { companies: CompanySet; name: string; timeZone?: string | null };
 
 /** A meeting's room and its booking, as the meeting pages read them. */
 export interface MeetingRoomInfo {

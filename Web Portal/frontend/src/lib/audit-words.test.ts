@@ -27,6 +27,11 @@ describe('auditActionWords (go-live: the Audit log in plain words)', () => {
     expect(auditActionWords('')).toBe('Unknown action');
   });
 
+  it('1.29: a building’s companies', () => {
+    expect(auditActionWords('building.companies')).toBe('Changed building’s companies');
+    expect(auditActionWords('building.create')).toBe('Created building');
+  });
+
   it('QA 1.28: every new 1.28 code reads in plain words', () => {
     expect(auditActionWords('import.undo')).toBe('Undid an import');
     expect(auditActionWords('import.tasks')).toBe('Imported tasks');

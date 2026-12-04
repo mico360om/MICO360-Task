@@ -34,6 +34,7 @@ const KNOWN: Record<string, string> = {
   'project.image.set': 'Changed project picture',
   'project.image.clear': 'Removed project picture',
   'project.companies': 'Changed project companies',
+  'building.companies': 'Changed building’s companies',
   'project.create_from_template': 'Created project from template',
   'ai.default.set': 'Set default AI model',
   'ai.provider.sync': 'Refreshed AI provider models',

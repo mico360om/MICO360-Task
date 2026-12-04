@@ -2,15 +2,13 @@ import { useId, useState, type KeyboardEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import type { ApiCompany } from '../../api/companies';
-import { roomsApi, type AdminRoomFull, type Building, type RoomInput, type RoomSettings, type SharedWith } from '../../api/rooms';
+import { roomsApi, type AdminRoomFull, type Building, type RoomInput, type RoomSettings } from '../../api/rooms';
+import { companiesWords } from './building-companies';
 import { DEFAULT_ROOM_SETTINGS, RoomSettingsFields, settingsProblem } from './RoomSettingsFields';
 import { problemText } from '../company/company-admin';
 import { FieldLabel, fieldClass } from '../ui/Field';
 import { Toggle } from '../ui/Toggle';
 import { RoomFormDialog } from './RoomFormDialog';
-
-type Share = 'own' | 'all' | 'chosen';
-const shareOf = (s: SharedWith): Share => (s === 'all' ? 'all' : Array.isArray(s) ? 'chosen' : 'own');
 
 /** 1.28 Admin › Rooms → Add room / Edit room. */
 export function RoomEditDialog({
@@ -35,8 +33,9 @@ export function RoomEditDialog({
   const [thing, setThing] = useState('');
   const [bookable, setBookable] = useState(room?.bookable ?? true);
   const [length, setLength] = useState(String(room?.defaultLength ?? 60));
-  const [share, setShare] = useState<Share>(shareOf(room?.sharedWith ?? null));
-  const [chosen, setChosen] = useState<string[]>(Array.isArray(room?.sharedWith) ? room!.sharedWith : []);
+  // 1.29 (owner, 4 Dec 2026): rooms follow their building — everyone in its companies, or only some of them.
+  const [onlySome, setOnlySome] = useState(Array.isArray(room?.limitTo));
+  const [chosen, setChosen] = useState<string[]>(room?.limitTo ?? []);
   const [problem, setProblem] = useState<string | null>(null);
   // 1.28 stage 1b: the booking rules and door settings.
   const [settings, setSettings] = useState<RoomSettings>(() => {
@@ -46,6 +45,9 @@ export function RoomEditDialog({
   });
 
   const building = buildings.find((b) => b.id === buildingId) ?? null;
+  // The companies a room in this building can be limited to: the building's own.
+  const inBuilding = building ? companies.filter((c) => (building.companies === 'all' ? c.status !== 'ARCHIVED' || chosen.includes(c.id) : building.companies.includes(c.id))) : [];
+  const limit = inBuilding.filter((c) => chosen.includes(c.id)).map((c) => c.id);
   const save = useMutation({
     mutationFn: (input: RoomInput) => roomsApi(apiClient).admin.saveRoom(input, room?.id),
     onSuccess: onSaved,
@@ -74,14 +76,13 @@ export function RoomEditDialog({
           ? 'Seats must be a whole number.'
           : !Number.isInteger(minutes) || minutes < 5 || minutes > 1440
             ? 'The default length must be between 5 and 1440 minutes.'
-            : share === 'chosen' && chosen.length === 0
-              ? 'Pick the companies the room is shared with.'
+            : onlySome && limit.length === 0
+              ? 'Pick at least one of the building’s companies.'
               : settingsProblem(settings);
     setProblem(why);
     if (why || !building) return;
     const extra = thing.trim() && !equipment.includes(thing.trim()) ? [...equipment, thing.trim()] : equipment;
     save.mutate({
-      companyId: building.companyId,
       buildingId: building.id,
       name: name.trim(),
       floor: floor.trim() || null,
@@ -91,13 +92,11 @@ export function RoomEditDialog({
       bookable,
       defaultLength: minutes,
       bufferMinutes: room?.bufferMinutes ?? 0,
-      sharedWith: share === 'all' ? 'all' : share === 'chosen' ? chosen : null,
+      limitTo: onlySome ? limit : null,
       ...settings,
     });
   }
 
-  const companyName = (cid: string) => companies.find((c) => c.id === cid)?.name ?? '';
-  const others = companies.filter((c) => c.id !== building?.companyId);
   const error = problem ?? (save.isError ? problemText(save.error, 'Couldn’t save the room. Please try again.') : null);
 
   return (
@@ -111,7 +110,7 @@ export function RoomEditDialog({
             <option value="">Pick a building</option>
             {buildings.map((b) => (
               <option key={b.id} value={b.id}>
-                {b.name} — {companyName(b.companyId)}
+                {b.name} — {companiesWords(b.companies, companies)}
               </option>
             ))}
           </select>
@@ -163,25 +162,29 @@ export function RoomEditDialog({
         <legend className="text-sm font-medium text-ink">Who can book it</legend>
         {(
           [
-            ['own', building ? `Only ${companyName(building.companyId) || 'its company'}` : 'Only its company'],
-            ['all', 'All companies'],
-            ['chosen', 'Chosen companies'],
+            [false, 'Everyone in this building’s companies'],
+            [true, 'Only some of them'],
           ] as const
-        ).map(([key, label]) => (
-          <label key={key} className="flex min-h-10 items-center gap-2 text-sm text-ink [@media(pointer:coarse)]:min-h-11">
-            <input type="radio" name={`${id}-share`} checked={share === key} onChange={() => setShare(key)} className="h-4 w-4 accent-brand" />
+        ).map(([some, label]) => (
+          <label key={label} className="flex min-h-10 items-center gap-2 text-sm text-ink [@media(pointer:coarse)]:min-h-11">
+            <input type="radio" name={`${id}-share`} checked={onlySome === some} onChange={() => setOnlySome(some)} className="h-4 w-4 accent-brand" />
             {label}
           </label>
         ))}
-        {share === 'chosen' ? (
-          <div className="ms-6 space-y-1">
-            {others.map((c) => (
-              <label key={c.id} className="flex min-h-10 items-center gap-2 text-sm text-ink [@media(pointer:coarse)]:min-h-11">
-                <input type="checkbox" checked={chosen.includes(c.id)} onChange={(e) => setChosen(e.target.checked ? [...chosen, c.id] : chosen.filter((x) => x !== c.id))} className="h-4 w-4 accent-brand" />
-                {c.name}
-              </label>
-            ))}
-          </div>
+        {!onlySome && building ? <p className="ms-6 text-xs text-ink-2">{companiesWords(building.companies, companies)}</p> : null}
+        {onlySome ? (
+          building ? (
+            <div className="ms-6 space-y-1">
+              {inBuilding.map((c) => (
+                <label key={c.id} className="flex min-h-10 items-center gap-2 text-sm text-ink [@media(pointer:coarse)]:min-h-11">
+                  <input type="checkbox" checked={chosen.includes(c.id)} onChange={(e) => setChosen(e.target.checked ? [...chosen, c.id] : chosen.filter((x) => x !== c.id))} className="h-4 w-4 accent-brand" />
+                  {c.name}
+                </label>
+              ))}
+            </div>
+          ) : (
+            <p className="ms-6 text-xs text-ink-2">Pick the building first.</p>
+          )
         ) : null}
       </fieldset>
       <RoomSettingsFields value={settings} onChange={setSettings} />

@@ -5,6 +5,9 @@ import { companiesApi } from '../api/companies';
 import { roomsApi, ROOMS_KEY, type AdminRoom, type Building } from '../api/rooms';
 import { COMPANIES_KEY, problemText } from '../components/company/company-admin';
 import { BuildingEditDialog } from '../components/rooms/BuildingEditDialog';
+import { companiesWords } from '../components/rooms/building-companies';
+import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
+import { zoneSummary } from '../lib/zone-labels';
 import { RoomEditDialog } from '../components/rooms/RoomEditDialog';
 import { RoomTabletsDialog } from '../components/rooms/RoomTabletsDialog';
 import { DoorPreviewDialog } from '../components/rooms/DoorPreviewDialog';
@@ -47,7 +50,15 @@ export function AdminRoomsPage() {
     },
   });
 
-  const companyName = (id: string) => companies.data?.find((c) => c.id === id)?.name ?? '';
+  const siteZone = useCompanyTimeZone();
+  const companyList = companies.data ?? [];
+  /** 1.29: the building's time zone with its offset — also when it follows its companies'. */
+  const zoneWords = (b: Building) => {
+    if (b.timeZone) return zoneSummary(b.timeZone);
+    const ids = b.companies === 'all' ? null : new Set(b.companies);
+    const zones = [...new Set(companyList.filter((c) => !ids || ids.has(c.id)).map((c) => c.effective.timeZone))];
+    return zones.length > 1 ? 'Same as each company' : `${zoneSummary(zones[0] ?? siteZone)}, same as the company`;
+  };
   const failed = buildings.isError || rooms.isError;
   const list = buildings.data ?? [];
 
@@ -89,10 +100,8 @@ export function AdminRoomsPage() {
                     <h2 id={headingId} className="font-display text-lg font-bold text-ink [overflow-wrap:anywhere]">
                       {b.name}
                     </h2>
-                    <p className="text-sm text-ink-2">
-                      {companyName(b.companyId)}
-                      {b.timeZone ? <> · {b.timeZone}</> : null}
-                    </p>
+                    <p className="text-sm text-ink-2 [overflow-wrap:anywhere]">{companiesWords(b.companies, companyList)}</p>
+                    <p className="text-xs text-ink-2">Time zone: {zoneWords(b)}</p>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <button type="button" className={ACTION} aria-label={`Edit building ${b.name}`} onClick={() => setEditing({ kind: 'building', building: b })}>
@@ -119,7 +128,7 @@ export function AdminRoomsPage() {
                               r.floor ? `Floor ${r.floor}` : null,
                               r.capacity ? `${r.capacity} seats` : null,
                               r.equipment.length ? r.equipment.join(', ') : null,
-                              r.sharedWith === 'all' ? 'Shared with all companies' : Array.isArray(r.sharedWith) ? `Shared with ${r.sharedWith.map(companyName).filter(Boolean).join(', ')}` : null,
+                              r.limitTo ? `Only ${companiesWords(r.companies, companyList)} can book` : null,
                             ]
                               .filter(Boolean)
                               .join(' · ') || 'No details yet'}
