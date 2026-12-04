@@ -28,11 +28,15 @@ const existing: AdminRoomFull = {
 let sent: Array<{ method: string; path: string; body: unknown }>;
 let photos: RoomPhoto[];
 let made: number;
+let goneElsewhere: Set<string>;
+let planFails: boolean;
 
 beforeEach(() => {
   sent = [];
   photos = existing.photos!.map((p) => ({ ...p }));
   made = 0;
+  goneElsewhere = new Set();
+  planFails = false;
   useAuthStore.getState().setSession({ user: { id: 'admin', email: 'a@b.c', username: 'admin', roles: ['ADMIN'] }, accessToken: 'at', refreshToken: 'rt' });
   vi.stubGlobal(
     'fetch',
@@ -55,10 +59,11 @@ beforeEach(() => {
       }
       const one = /^\/admin\/rooms\/\w+\/photos\/(\w+)$/.exec(route);
       if (one && method === 'DELETE') {
+        if (goneElsewhere.has(one[1]!)) return json({ error: { code: 'NOT_FOUND', message: 'That photo was already removed.' } }, 404);
         photos = photos.filter((p) => p.id !== one[1]);
         return json({ data: photos });
       }
-      if (/\/plan$/.test(route) && method === 'POST') return json({ data: { floorPlanUrl: '/uploads/plan.png' } });
+      if (/\/plan$/.test(route) && method === 'POST') return planFails ? json({ error: { code: 'SERVER', message: 'The picture couldn’t be kept.' } }, 500) : json({ data: { floorPlanUrl: '/uploads/plan.png' } });
       return json({ data: [] });
     }),
   );
@@ -68,14 +73,14 @@ afterEach(() => {
   useAuthStore.getState().logout();
 });
 
-function renderDialog(room: AdminRoomFull | null, onSaved = vi.fn()) {
+function renderDialog(room: AdminRoomFull | null, onSaved = vi.fn(), onClose = vi.fn()) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
-      <RoomEditDialog room={room} buildings={[hq]} companies={[contoso, fabrikam]} onClose={() => {}} onSaved={onSaved} />
+      <RoomEditDialog room={room} buildings={[hq]} companies={[contoso, fabrikam]} onClose={onClose} onSaved={onSaved} />
     </QueryClientProvider>,
   );
-  return { dialog: screen.getByRole('dialog'), onSaved };
+  return { dialog: screen.getByRole('dialog'), onSaved, onClose };
 }
 const png = (name: string) => new File(['png'], name, { type: 'image/png' });
 
@@ -179,6 +184,31 @@ describe('Add room / Edit room (1.29)', () => {
     const seq = sent.filter((r) => r.method !== 'GET').map((r) => `${r.method} ${r.path}`);
     expect(seq).toEqual(['PATCH /admin/rooms/r1', 'DELETE /admin/rooms/r1/photos/p1', 'POST /admin/rooms/r1/photos', 'PUT /admin/rooms/r1/photos']);
     expect(sent.find((r) => r.method === 'PUT')!.body).toEqual({ photos: [{ id: 'n1', alt: null }, { id: 'p2', alt: null }] });
+  });
+
+  it('1.28.1 review: a photo already removed elsewhere (404) doesn’t block the save', async () => {
+    const user = userEvent.setup();
+    goneElsewhere.add('p1');
+    const { dialog, onSaved } = renderDialog(existing);
+    await user.click(within(dialog).getByRole('tab', { name: 'Photos & layout' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Remove photo 1' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+  });
+
+  it('1.28.1 review: the room saved but its pictures not — closing still refreshes the list', async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    planFails = true;
+    const { dialog, onSaved, onClose } = renderDialog(existing);
+    await user.click(within(dialog).getByRole('tab', { name: 'Photos & layout' }));
+    await user.upload(within(dialog).getByLabelText('Upload floor plan'), png('plan.png'));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(dialog).findByText(/The room was saved, but its pictures weren’t/)).toBeInTheDocument();
+    expect(onSaved).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(onSaved).toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('door screen: switches with what each does, and three cards for how people say who they are', async () => {

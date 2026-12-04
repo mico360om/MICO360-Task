@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { apiClient } from '../../api/client';
+import { ApiError } from '../../lib/api-client';
 import type { ApiCompany } from '../../api/companies';
 import { roomsApi, type AdminRoomFull, type Building, type RoomInput, type RoomPhoto, type RoomSettings, type SeatingStyle } from '../../api/rooms';
 import { useDialog } from '../../hooks/useDialog';
@@ -65,8 +66,9 @@ export function RoomEditDialog({
   const [tried, setTried] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
-  // A new room saved but its pictures not: closing still refreshes the list.
-  const close = saving ? () => {} : server.current.id && !room ? onSaved : onClose;
+  /** 1.28.1 review: the room was saved in this window (its pictures maybe not) — closing then refreshes the list. */
+  const [savedHere, setSavedHere] = useState(false);
+  const close = saving ? () => {} : savedHere ? onSaved : onClose;
   const dialogRef = useDialog(close);
   // New pictures' previews are let go when the window closes.
   const previews = useRef(new Set<string>());
@@ -150,10 +152,17 @@ export function RoomEditDialog({
       const saved = await api.saveRoom(input, server.current.id ?? undefined);
       server.current.id = saved.id;
       roomSaved = true;
+      setSavedHere(true);
       const roomId = saved.id;
       let list = photos;
       for (const gone of server.current.photos.filter((s) => !list.some((p) => p.id === s.id))) {
-        server.current.photos = await api.removePhoto(roomId, gone.id);
+        try {
+          server.current.photos = await api.removePhoto(roomId, gone.id);
+        } catch (err) {
+          // 1.28.1 review: already removed elsewhere — that's what was wanted.
+          if (!(err instanceof ApiError && err.status === 404)) throw err;
+          server.current.photos = server.current.photos.filter((s) => s.id !== gone.id);
+        }
       }
       for (const p of list.filter((x) => !x.id && x.file)) {
         const known = new Set(server.current.photos.map((s) => s.id));
