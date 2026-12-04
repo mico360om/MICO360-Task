@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.31.0] - 2026-12-04
+
 ### New features
 - Meeting rooms: more seating styles. Add/Edit room → Photos & layout now also offers "L-shape, left", "L-shape, right" (an L-shaped table with chairs around its outside) and "Table and sofa" (a long table with chairs on one side and a sofa on the other), each with its own small drawing. They show on the room cards, the room details, the room picker and the door screen like the others.
 - Meeting rooms: pick a room's facilities from a list. Add/Edit room → Details has tick boxes with icons for LCD / TV screen, Projector, Video conference system, Conference phone, Microphones, Speakers, Whiteboard, Flip chart, Wi-Fi, HDMI / USB-C cable, Power sockets, Air conditioning, Coffee / tea, Water, Wheelchair access and Natural light. Anything else can still be typed in "Add something else". A room's older words that name one of these ("TV", "Screen", "Video call", "Wifi"…) show ticked; anything else is kept. The facilities show with their icons on the Manage rooms cards, in Book a room and in the room details (now called "Facilities").
