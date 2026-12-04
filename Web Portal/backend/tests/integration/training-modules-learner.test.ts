@@ -17,6 +17,7 @@ import { createTrainingManage } from '../../src/modules/training/training-manage
 import { registerTrainingRoutes } from '../../src/modules/training/training-routes';
 import { registerPortalTrainingRoutes } from '../../src/modules/training/portal-training-routes';
 import type { CourseDetail } from '../../src/modules/training/training-types';
+import { ROOMS_SETTING_KEY } from '../../src/modules/rooms/rooms-switch';
 
 // Requires a running MySQL / MariaDB (TEST_DATABASE_URL) with migrations applied.
 // Learning Hub as one course (1.23.30), the learner side: the course page lists the person's modules in order with
@@ -477,6 +478,35 @@ describe('Learn this feature', () => {
     // Over HTTP: the same answer.
     const res = await app.inject({ method: 'GET', url: '/api/v1/training/learn?module=tasks', headers: { 'x-user': hal } });
     expect(JSON.parse(res.body).data).toMatchObject({ courseId: main.id, moduleId: main.m.tasks!.id });
+  });
+});
+
+describe('Meeting rooms (Learning Hub review, Dec 2026)', () => {
+  it('a Meeting rooms module shows while rooms are on; the switch off hides it (staff and administrators), on brings it back', async () => {
+    const before = await prisma.systemSetting.findUnique({ where: { key: ROOMS_SETTING_KEY } });
+    const rooms = await makeModuleCourse('Rooms course', [
+      { key: 'gs', title: 'Getting started', moduleKey: 'general' },
+      { key: 'rooms', title: 'Meeting rooms', moduleKey: 'rooms' },
+    ]);
+    const rita = await newPerson('rooms');
+    await learner.start(rita, 'staff', rooms.id);
+    await learner.start(w.people.admin, 'staff', rooms.id);
+    const titles = async (who: string) => (await learner.course(who, 'staff', rooms.id)).modules!.map((m) => m.title);
+    try {
+      expect(await titles(rita)).toEqual(['Getting started', 'Meeting rooms']);
+      expect(await learner.learn(rita, { module: 'rooms' })).toMatchObject({ courseId: rooms.id, moduleId: rooms.m.rooms!.id });
+      await prisma.systemSetting.upsert({ where: { key: ROOMS_SETTING_KEY }, create: { key: ROOMS_SETTING_KEY, value: false }, update: { value: false } });
+      expect(await titles(rita)).toEqual(['Getting started']);
+      expect(await titles(w.people.admin)).toEqual(['Getting started']);
+      expect((await learner.learn(rita, { module: 'rooms' })).moduleId).toBeNull();
+      // A lesson of the hidden module is refused.
+      expect((await failure(learner.complete(rita, 'staff', rooms.m.rooms!.guides[0]!))).status).toBe(404);
+      await prisma.systemSetting.update({ where: { key: ROOMS_SETTING_KEY }, data: { value: true } });
+      expect(await titles(rita)).toEqual(['Getting started', 'Meeting rooms']);
+    } finally {
+      if (before) await prisma.systemSetting.update({ where: { key: ROOMS_SETTING_KEY }, data: { value: before.value as never } });
+      else await prisma.systemSetting.deleteMany({ where: { key: ROOMS_SETTING_KEY } });
+    }
   });
 });
 
