@@ -141,7 +141,7 @@ describe('the door screen', () => {
 
   it('owner 4 Dec: a booking made at the door — “Who are you?” lists the staff (type to narrow), then the PIN', async () => {
     const act = vi.fn(async () => ({ message: 'The room is free again. Thank you.' }));
-    const staff = vi.fn(async () => ({ people: [{ id: 'u9', name: 'Layla Khan', avatarUrl: null }, { id: 'u2', name: 'Sara Nasser', username: 'snasser', avatarUrl: null }], more: false }));
+    const staff = vi.fn(async () => ({ people: [{ id: 'u9', name: 'Layla Khan', avatarUrl: null }, { id: 'u2', name: 'Sara Nasser', jobTitle: 'Site engineer', avatarUrl: null }], more: false }));
     const atDoor = { ...status().current!, title: 'Booked at the door', company: null, atDoor: true, people: [{ id: 'a1', name: 'Admin Person' }] };
     render(<DoorScreen status={status({ current: atDoor, today: [atDoor] })} online act={act} staff={staff} />);
     await userEvent.click(screen.getByRole('button', { name: 'End now' }));
@@ -150,8 +150,9 @@ describe('the door screen', () => {
     await userEvent.type(screen.getByRole('searchbox', { name: 'Type your name' }), 'sa');
     await waitFor(() => expect(screen.queryByRole('button', { name: /Layla Khan/ })).toBeNull());
     await waitFor(() => expect(staff).toHaveBeenLastCalledWith('sa'));
-    // Owner 4 Dec: the username in small grey text under the name.
-    expect(screen.getByRole('button', { name: /Sara Nasser/ }).querySelector('[data-username]')?.textContent).toBe('snasser');
+    // Owner decision (Dec 2026): the job title in small grey text under the name — never a username; none: no line.
+    expect(screen.getByRole('button', { name: /Sara Nasser/ }).querySelector('[data-job-title]')?.textContent).toBe('Site engineer');
+    expect(document.querySelector('[data-username]')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: /Sara Nasser/ }));
     for (const d of '1234') await userEvent.click(screen.getByRole('button', { name: d }));
     await userEvent.click(screen.getByRole('button', { name: 'OK' }));

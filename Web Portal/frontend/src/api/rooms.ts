@@ -211,8 +211,8 @@ export interface DoorCompany {
 export interface DoorStaff {
   id: string;
   name: string;
-  /** Owner 4 Dec: their username, shown small under the name (absent from an older server). */
-  username?: string | null;
+  /** Owner decision (Dec 2026): their job title, shown small under the name (null or absent: no line). */
+  jobTitle?: string | null;
   avatarUrl: string | null;
 }
 

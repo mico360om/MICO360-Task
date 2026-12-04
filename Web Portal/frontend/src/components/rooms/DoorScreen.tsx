@@ -478,9 +478,9 @@ export function DoorScreen({ status, online, readOnly = false, act, qr, qrState,
                         <PersonFace person={p} />
                         <span className="min-w-0 text-left">
                           <span className="block">{p.name}</span>
-                          {p.username ? (
-                            <span data-username className="block text-sm font-normal" style={{ color: C.ink2 }}>
-                              {p.username}
+                          {p.jobTitle ? (
+                            <span data-job-title className="block text-sm font-normal" style={{ color: C.ink2 }}>
+                              {p.jobTitle}
                             </span>
                           ) : null}
                         </span>

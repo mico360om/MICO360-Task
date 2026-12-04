@@ -49,9 +49,9 @@ describe('door API', () => {
     expect(body(1)).toEqual({ action: 'BOOK_NOW', minutes: 30 });
   });
   it('owner 4 Dec: the staff list for a booking made at the door — its device token, the typed words', async () => {
-    const fetchImpl = vi.fn(() => answer(200, { data: { people: [{ id: 'u1', name: 'Omar Said', username: 'osaid', avatarUrl: null }], more: false } }));
+    const fetchImpl = vi.fn(() => answer(200, { data: { people: [{ id: 'u1', name: 'Omar Said', jobTitle: 'Site engineer', avatarUrl: null }], more: false } }));
     const api = doorApi({ apiBase: 'http://x/api/v1', token: 'rdt_1', fetchImpl: fetchImpl as never });
-    expect((await api.staff('om s')).people[0]).toMatchObject({ name: 'Omar Said', username: 'osaid' });
+    expect((await api.staff('om s')).people[0]).toMatchObject({ name: 'Omar Said', jobTitle: 'Site engineer' });
     await api.staff('');
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('http://x/api/v1/door/people?q=om%20s');

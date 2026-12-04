@@ -531,9 +531,9 @@ function StaffList({ api, origin, onPick }: { api: Api; origin: string; onPick(p
                 <Text style={styles.actionText} numberOfLines={1}>
                   {p.name}
                 </Text>
-                {p.username ? (
+                {p.jobTitle ? (
                   <Text style={[styles.muted, { fontSize: 14 }]} numberOfLines={1}>
-                    {p.username}
+                    {p.jobTitle}
                   </Text>
                 ) : null}
               </View>

@@ -263,11 +263,11 @@ export function logoSource(logoUrl: string | null | undefined, origin: string): 
 
 // ── "Who are you?" for a booking made at the door ───────────────────────────
 /** The staff list narrowed by what was typed (each word matches the start of a name's word), by name. */
-export function filterPeople<P extends { name: string; username?: string | null }>(people: P[], typed: string): P[] {
+export function filterPeople<P extends { name: string; jobTitle?: string | null }>(people: P[], typed: string): P[] {
   const words = typed.toLowerCase().split(/\s+/).filter(Boolean);
   const list = words.length ? people.filter((p) => {
-    // Owner 4 Dec: the username counts too (it is shown under the name).
-    const parts = [...p.name.toLowerCase().split(/\s+/), ...(p.username ? [p.username.toLowerCase()] : [])];
+    // Owner decision (Dec 2026): the job title's words count too (it is shown under the name); never a username.
+    const parts = [...p.name.toLowerCase().split(/\s+/), ...(p.jobTitle ? p.jobTitle.toLowerCase().split(/\s+/) : [])];
     return words.every((w) => parts.some((x) => x.startsWith(w)));
   }) : people;
   return [...list].sort((a, b) => a.name.localeCompare(b.name, 'en'));

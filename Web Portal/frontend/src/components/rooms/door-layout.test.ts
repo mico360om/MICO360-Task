@@ -102,11 +102,12 @@ describe('progress, words and names', () => {
     expect(filterPeople(people, 'nas').map((p) => p.name)).toEqual(['Sara Nasser']);
   });
 
-  it('owner 4 Dec: typed words also match the start of the person’s username', () => {
-    const people = [{ name: 'Sara Nasser', username: 'snasser' }, { name: 'Omar Said', username: 'osaid' }, { name: 'Layla Khan' }];
-    expect(filterPeople(people, 'snas').map((p) => p.name)).toEqual(['Sara Nasser']);
-    expect(filterPeople(people, 'osa').map((p) => p.name)).toEqual(['Omar Said']);
-    expect(filterPeople(people, 'omar osaid').map((p) => p.name)).toEqual(['Omar Said']);
+  it('owner decision (Dec 2026): typed words also match the start of the job title’s words (never a username)', () => {
+    const people = [{ name: 'Sara Nasser', jobTitle: 'Site Engineer' }, { name: 'Omar Said', jobTitle: 'Quantity surveyor' }, { name: 'Layla Khan', jobTitle: null }];
+    expect(filterPeople(people, 'eng').map((p) => p.name)).toEqual(['Sara Nasser']);
+    expect(filterPeople(people, 'surv').map((p) => p.name)).toEqual(['Omar Said']);
+    expect(filterPeople(people, 'omar quantity').map((p) => p.name)).toEqual(['Omar Said']);
+    expect(filterPeople([{ name: 'Sara Nasser', username: 'snasser' }], 'snas')).toEqual([]);
   });
 });
 
