@@ -37,7 +37,7 @@ const PlusIcon = () => (
   </svg>
 );
 // The room column on the timeline (the hour row starts after a spacer as wide).
-const ROOM_COL = 'w-[10rem] sm:w-[13rem] 2xl:w-[16rem]';
+const ROOM_COL = 'w-[11rem] sm:w-[16rem] 2xl:w-[18rem]';
 const hourLabel = (h: number) => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
 
 /**
@@ -191,7 +191,7 @@ export function RoomsPage() {
         }
       />
 
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_18rem] 2xl:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div ref={panelRef} key={view} role="tabpanel" id={`${tabsId}-panel-${view}`} aria-labelledby={`${tabsId}-tab-${view}`} tabIndex={-1} className="min-w-0 outline-none">
           {view === 'find' ? (
             <>
@@ -294,10 +294,10 @@ export function RoomsPage() {
                                   <RoomCover url={r.coverUrl} />
                                 </RoomDetailsButton>
                                 <div className="min-w-0">
-                                <RoomDetailsButton room={r} className="block max-w-full truncate rounded-md text-start font-semibold text-ink hover:text-brand">
+                                <RoomDetailsButton room={r} className="line-clamp-2 max-w-full break-words rounded-md text-start font-semibold leading-snug text-ink hover:text-brand">
                                   {r.name}
                                 </RoomDetailsButton>
-                                <span className="block truncate text-xs text-ink-2">
+                                <span className="line-clamp-2 text-xs text-ink-2">
                                   {r.buildingName}
                                   {r.capacity ? (
                                     <>
@@ -379,7 +379,7 @@ export function RoomsPage() {
         </div>
 
         {/* Design pass: a slim side column on wide screens (under the timeline below 1280px). */}
-        <aside className="grid min-w-0 items-start gap-4 md:grid-cols-2 xl:grid-cols-1" aria-label="Your rooms">
+        <aside className="grid min-w-0 items-start gap-4 md:grid-cols-2 2xl:grid-cols-1" aria-label="Your rooms">
           {view === 'find' && next.length ? (
             <section className="card card-pad" aria-labelledby={`${dayId}-next`}>
               <div className="flex items-center justify-between gap-2">
