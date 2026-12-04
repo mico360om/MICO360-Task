@@ -25,12 +25,15 @@ import { dialogLayer, dialogPanel } from '../ui/dialog-size';
 export function RoomEditDialog({
   room,
   buildings,
+  startBuilding,
   companies,
   onClose,
   onSaved,
 }: {
   room: AdminRoomFull | null;
   buildings: Building[];
+  /** 1.29.1: a new room from a building's own "Add a room" starts in that building. */
+  startBuilding?: string;
   companies: ApiCompany[];
   onClose: () => void;
   onSaved: () => void;
@@ -39,7 +42,7 @@ export function RoomEditDialog({
   const [tab, setTab] = useState<RoomTab>('details');
   const tabButtons = useRef(new Map<RoomTab, HTMLButtonElement>());
   const bodyRef = useRef<HTMLDivElement>(null);
-  const [buildingId, setBuildingId] = useState(room?.buildingId ?? (buildings.length === 1 ? buildings[0]!.id : ''));
+  const [buildingId, setBuildingId] = useState(room?.buildingId ?? startBuilding ?? (buildings.length === 1 ? buildings[0]!.id : ''));
   const [name, setName] = useState(room?.name ?? '');
   const [floor, setFloor] = useState(room?.floor ?? '');
   const [capacity, setCapacity] = useState(room?.capacity != null ? String(room.capacity) : '');
