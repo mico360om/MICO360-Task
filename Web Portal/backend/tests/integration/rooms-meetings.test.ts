@@ -215,10 +215,10 @@ describe('review fixes: room-only bookings, left-behind bookings, saves at the s
     await rooms.attachHold(hold.bookingId, m.id);
     expect((await bookingOf(m.id))!.id).toBe(hold.bookingId);
     expect((await prisma.roomBooking.findUniqueOrThrow({ where: { id: old.id } })).status).toBe('CANCELLED');
-    // A save that failed lets its hold go.
+    // A save that failed lets its hold go (owner, 4 Dec 2026: it never became a booking, so no row is kept).
     const lost = await rooms.holdForMeeting(omar, r.id, at('09:00'), at('10:00'), {});
     await rooms.dropHold(lost.bookingId);
-    expect((await prisma.roomBooking.findUniqueOrThrow({ where: { id: lost.bookingId } })).status).toBe('CANCELLED');
+    expect(await prisma.roomBooking.findUnique({ where: { id: lost.bookingId } })).toBeNull();
   });
 
   it('only the person who booked it may make a booking a meeting (checked before anything is saved)', async () => {

@@ -508,7 +508,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
 
     // 1.28: hold the room under its lock first — a save for it at the same moment is refused (409), nothing saved.
     const roomHold = deps.rooms && fields.roomId ? (await deps.rooms.holdForMeeting(actor(req), fields.roomId, fields.startAt, fields.endAt ?? null, { bookingId: fromBookingId ?? null }, { private: !!fields.roomPrivate })).bookingId : null;
-    const letHoldGo = () => (roomHold && deps.rooms ? deps.rooms.dropHold(roomHold, { actorId: req.user!.id }).catch(() => undefined) : Promise.resolve());
+    const letHoldGo = () => (roomHold && deps.rooms ? deps.rooms.dropHold(roomHold).catch(() => undefined) : Promise.resolve());
     let meeting = await meetingService
       .createMeeting({ ...fields, ...(companyId !== undefined ? { companyId } : {}), ...(seriesId ? { seriesId } : {}), organizerId, createdById: req.user!.id })
       .catch(async (err) => {
@@ -771,7 +771,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
     // One meeting of a series keeps the series' repeat (it changes with scope=series).
     if (seriesId) delete patch.recurrenceRule;
     let meeting = await meetingService.updateMeeting(id, patch).catch(async (err) => {
-      if (roomHold && deps.rooms) await deps.rooms.dropHold(roomHold, { actorId: req.user!.id }).catch(() => undefined);
+      if (roomHold && deps.rooms) await deps.rooms.dropHold(roomHold).catch(() => undefined);
       throw err;
     });
     if (roomHold && deps.rooms) await deps.rooms.attachHold(roomHold, id, { actorId: req.user!.id });

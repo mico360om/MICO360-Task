@@ -19,9 +19,14 @@ const RECORD = {
     { key: 'day', header: 'Date' },
     { key: 'title', header: 'Meeting or booking' },
     { key: 'used', header: 'Used minutes', kind: 'integer' },
+    { key: 'status', header: 'Status' },
+    { key: 'meetingStatus', header: 'Meeting status' },
     { key: 'cancelledBy', header: 'Cancelled by' },
   ],
-  rows: [{ day: '12 Jan 2027', title: 'Fabrikam site visit (Private)', used: 45, cancelledBy: null }],
+  rows: [
+    { day: '12 Jan 2027', title: 'Fabrikam site visit (Private)', used: 45, status: 'Booked', meetingStatus: 'Deleted', cancelledBy: null },
+    { day: '13 Jan 2027', title: 'Catch-up', used: null, status: 'Cancelled', meetingStatus: null, cancelledBy: 'Not recorded' },
+  ],
   summary: [
     { label: 'Bookings', value: '1' },
     { label: 'Hours used', value: '0.8' },
@@ -91,6 +96,18 @@ describe('Reports › Meeting rooms — the bookings record', () => {
     expect(within(table).getByText('Fabrikam site visit (Private)')).toBeInTheDocument();
     const scroller = table.parentElement!;
     expect(scroller.className.split(' ')).toEqual(expect.arrayContaining(['overflow-x-auto', 'max-w-full']));
+  });
+
+  it('owner, 4 Dec 2026: a Meeting status column ("Deleted" for a meeting in the Recycle Bin; a dash for a room booked on its own)', async () => {
+    const user = userEvent.setup();
+    await openBookings(user);
+    const table = await screen.findByRole('table');
+    const headers = within(table).getAllByRole('columnheader').map((h) => h.textContent);
+    expect(headers.slice(headers.indexOf('Status'), headers.indexOf('Status') + 2)).toEqual(['Status', 'Meeting status']);
+    const [, first, second] = within(table).getAllByRole('row');
+    expect(within(first!).getByText('Deleted')).toBeInTheDocument();
+    expect(within(second!).getAllByRole('cell')[headers.indexOf('Meeting status')]).toHaveTextContent('—');
+    expect(within(second!).getByText('Not recorded')).toBeInTheDocument();
   });
 
   it('the person and status filters are only for the bookings record', async () => {

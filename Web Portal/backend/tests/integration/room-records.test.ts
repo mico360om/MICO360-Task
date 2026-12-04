@@ -89,9 +89,36 @@ describe('who cancelled a booking, and when', () => {
     await prisma.meeting.update({ where: { id: m.id }, data: { deletedAt: clock } });
     expect(await rooms.releaseOrphans()).toBe(1);
     expect(await prisma.roomBooking.findUnique({ where: { meetingId: m.id } })).toMatchObject({ status: 'CANCELLED', cancelledById: null, cancelledAt: clock });
+  });
+
+  it('owner, 4 Dec 2026: a hold let go because the meeting save failed never became a booking — it leaves no row', async () => {
+    const r = await room();
     const hold = await rooms.holdForMeeting(omar, r.id, at('08:00'), at('09:00'), {});
-    await rooms.dropHold(hold.bookingId, { actorId: omar.id });
-    expect(await prisma.roomBooking.findUnique({ where: { id: hold.bookingId } })).toMatchObject({ status: 'CANCELLED', cancelledById: omar.id });
+    await rooms.dropHold(hold.bookingId);
+    expect(await prisma.roomBooking.findUnique({ where: { id: hold.bookingId } })).toBeNull();
+    const report = await reports.report('bookings', { from: '2027-01-12', to: '2027-01-12' });
+    expect(report.rows).toHaveLength(0);
+    expect(report.summary?.[0]).toEqual({ label: 'Bookings', value: '0' });
+    // A hold the meeting already took over is the meeting's booking: dropHold leaves it alone.
+    const m = await meeting(omar, null, '10:00', '11:00');
+    const kept = await rooms.holdForMeeting(omar, r.id, at('10:00'), at('11:00'), { meetingId: m.id });
+    await rooms.attachHold(kept.bookingId, m.id, { actorId: omar.id });
+    await rooms.dropHold(kept.bookingId);
+    expect(await prisma.roomBooking.findUnique({ where: { id: kept.bookingId } })).toMatchObject({ status: 'CONFIRMED', meetingId: m.id });
+  });
+
+  it('owner, 4 Dec 2026: a booking cancelled before this update shows "Not recorded" as who cancelled it; a later system cancel shows "The system"', async () => {
+    const r = await room();
+    // Cancelled long ago: the migration gave it the time it was last changed, and nobody.
+    await prisma.roomBooking.create({ data: { roomId: r.id, title: 'Old cancel', organizerId: omar.id, createdById: omar.id, startAt: at('06:00'), endAt: at('07:00'), status: 'CANCELLED', cancelledAt: new Date('2026-11-20T08:00:00Z') } });
+    await prisma.roomBooking.create({ data: { roomId: r.id, title: 'System cancel', organizerId: omar.id, createdById: omar.id, startAt: at('07:00'), endAt: at('08:00'), status: 'CANCELLED', cancelledAt: at('04:00') } });
+    await prisma.roomBooking.create({ data: { roomId: r.id, title: 'Person cancel', organizerId: omar.id, createdById: omar.id, startAt: at('08:00'), endAt: at('09:00'), status: 'CANCELLED', cancelledAt: new Date('2026-11-20T08:00:00Z'), cancelledById: sara.id } });
+    const rows = (await reports.report('bookings', { from: '2027-01-12', to: '2027-01-12' })).rows;
+    expect(rows.map((x) => [x.title, x.cancelledBy])).toEqual([
+      ['Old cancel', 'Not recorded'],
+      ['System cancel', 'The system'],
+      ['Person cancel', names[sara.id]],
+    ]);
   });
 
   it('a meeting moved to another time: its old booking gives way in the name of who moved it', async () => {
@@ -123,6 +150,22 @@ describe('the record is kept for good', () => {
     expect(gone.pictureUrls).toEqual(['/api/v1/files/public/x/room-pictures/a.webp']);
     expect(await prisma.room.count({ where: { id: spare.id } })).toBe(0);
     await expect(rooms.deleteRoom(omar, used.id)).rejects.toThrow();
+  });
+
+  it('owner, 4 Dec 2026: a room with door screens paired to it can’t be deleted, even with no history; unpaired, it can', async () => {
+    const r = await room();
+    const screen = await prisma.roomTablet.create({ data: { roomId: r.id, name: 'Door 1', createdById: admin.id, pairedAt: clock, tokenHash: `t-${r.id}` } });
+    expect((await rooms.listRooms(admin, {})).find((x) => x.id === r.id)).toMatchObject({ hasHistory: false, pairedScreens: 1 });
+    const err = await rooms.deleteRoom(admin, r.id).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConflictError);
+    expect((err as Error).message).toBe('This room has door screens paired to it. Unpair them first (Door screens on the room’s card).');
+    expect(await prisma.room.count({ where: { id: r.id } })).toBe(1);
+    // A screen waiting for its code doesn't count; an unpaired (revoked) one neither.
+    await prisma.roomTablet.create({ data: { roomId: r.id, name: 'Door 2', createdById: admin.id } });
+    await prisma.roomTablet.update({ where: { id: screen.id }, data: { revokedAt: clock } });
+    expect((await rooms.listRooms(admin, {})).find((x) => x.id === r.id)?.pairedScreens).toBe(0);
+    await rooms.deleteRoom(admin, r.id);
+    expect(await prisma.room.count({ where: { id: r.id } })).toBe(0);
   });
 
   it('a room a meeting is planned in can’t be deleted either', async () => {
@@ -171,7 +214,7 @@ describe('the "Room bookings" record', () => {
     const r = await reports.report('bookings', { from: '2027-01-12', to: '2027-01-12' });
     expect(r.columns.map((c) => c.header)).toEqual([
       'Date', 'Start', 'End', 'Planned length (min)', 'Actual end', 'Used minutes', 'Building', 'Room', 'Meeting or booking', 'Organizer', 'Booked by', 'Booked on',
-      'Source', 'People invited', 'Status', 'Checked in at', 'Decided by', 'Decided on', 'Decline reason', 'Cancelled by', 'Cancelled on', 'Notes',
+      'Source', 'People invited', 'Status', 'Meeting status', 'Checked in at', 'Decided by', 'Decided on', 'Decline reason', 'Cancelled by', 'Cancelled on', 'Notes',
     ]);
     expect(r.rows.map((x) => x.title)).toEqual(['Stand-up', 'Catch-up', 'Room booking', 'Budget (Private)', 'Training', 'Interview']);
     const [standUp, web, door, budget, training, interview] = r.rows;
@@ -181,6 +224,21 @@ describe('the "Room bookings" record', () => {
     expect(budget).toMatchObject({ source: 'Meeting', invited: 3, room: 'Room 2', organizer: names[omar.id], bookedBy: names[admin.id], planned: 90, decidedBy: names[admin.id], decidedOn: '12 Jan 2027, 8:00 AM', status: 'Booked' });
     expect(training).toMatchObject({ status: 'Declined', decidedBy: names[admin.id], declineReason: 'Room is closed for cleaning', used: null, actualEnd: null });
     expect(interview).toMatchObject({ status: 'Cancelled', organizer: names[sara.id], bookedBy: names[omar.id], cancelledBy: names[omar.id], cancelledOn: '12 Jan 2027, 8:45 AM', used: null });
+    // Owner, 4 Dec 2026: the meeting's own status for a meeting's booking; nothing for a room booked on its own.
+    expect(budget!.meetingStatus).toBe('Scheduled');
+    for (const x of [standUp, web, door, training, interview]) expect(x!.meetingStatus).toBeNull();
+  });
+
+  it('owner, 4 Dec 2026: meeting status in plain words — "Deleted" for a meeting in the Recycle Bin', async () => {
+    const { m } = await world();
+    clock = new Date('2027-01-12T13:00:00Z');
+    const statusOf = async () => (await reports.report('bookings', { from: '2027-01-12', to: '2027-01-12' })).rows.find((x) => x.title === 'Budget (Private)')!.meetingStatus;
+    for (const [status, word] of [['DRAFT', 'Draft'], ['IN_PROGRESS', 'In progress'], ['COMPLETED', 'Completed'], ['CANCELLED', 'Cancelled']] as const) {
+      await prisma.meeting.update({ where: { id: m.id }, data: { status } });
+      expect(await statusOf(), status).toBe(word);
+    }
+    await prisma.meeting.update({ where: { id: m.id }, data: { status: 'SCHEDULED', deletedAt: clock } });
+    expect(await statusOf()).toBe('Deleted');
   });
 
   it('totals at the top: by status, hours booked and used, no-shows', async () => {

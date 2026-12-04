@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { inspectXlsx } from '../../lib/xlsx-inspect';
 import { inspectPdf } from '../../lib/pdf-inspect';
-import { bookingSource, bookingSummary, roomReportPdf, roomReportXlsx, usedMinutes, type RoomReport } from './room-reports';
+import { bookingSource, bookingSummary, cancelledByWord, meetingStatusWord, roomReportPdf, roomReportXlsx, usedMinutes, type RoomReport } from './room-reports';
 
 // Owner, 4 Dec 2026: "a complete room booking record with complete report" — the parts that need no database
 // (the full record itself has DB tests: tests/integration/room-records.test.ts).
@@ -46,6 +46,46 @@ describe('the room booking record', () => {
       { label: 'Hours used', value: '0' },
       { label: 'No-shows', value: '0' },
     ]);
+  });
+
+  it('owner, 4 Dec 2026: who cancelled — the person; else "Not recorded" for a cancel from before the record began, else "The system"', () => {
+    const since = new Date('2026-12-05T10:00:00Z');
+    expect(cancelledByWord({ cancelledAt: at('09:00'), cancelledBy: { firstName: 'Sara', lastName: 'Ali' } }, since)).toBe('Sara Ali');
+    expect(cancelledByWord({ cancelledAt: new Date('2026-12-05T09:59:00Z'), cancelledBy: null }, since)).toBe('Not recorded');
+    expect(cancelledByWord({ cancelledAt: since, cancelledBy: null }, since)).toBe('Not recorded');
+    expect(cancelledByWord({ cancelledAt: new Date('2026-12-05T10:00:01Z'), cancelledBy: null }, since)).toBe('The system');
+    expect(cancelledByWord({ cancelledAt: null, cancelledBy: null }, since)).toBeNull();
+  });
+
+  it('owner, 4 Dec 2026: the meeting status in plain words; "Deleted" when it is in the Recycle Bin; nothing with no meeting', () => {
+    expect(meetingStatusWord(null)).toBeNull();
+    expect(meetingStatusWord({ status: 'SCHEDULED', deletedAt: null })).toBe('Scheduled');
+    expect(meetingStatusWord({ status: 'DRAFT', deletedAt: null })).toBe('Draft');
+    expect(meetingStatusWord({ status: 'IN_PROGRESS', deletedAt: null })).toBe('In progress');
+    expect(meetingStatusWord({ status: 'COMPLETED', deletedAt: null })).toBe('Completed');
+    expect(meetingStatusWord({ status: 'CANCELLED', deletedAt: null })).toBe('Cancelled');
+    expect(meetingStatusWord({ status: 'COMPLETED', deletedAt: at('09:00') })).toBe('Deleted');
+  });
+
+  it('owner, 4 Dec 2026: the PDF folds the meeting status into "What happened"; Excel has it as its own column', () => {
+    const r: RoomReport = {
+      kind: 'bookings',
+      title: 'Room bookings',
+      from: '2027-01-12',
+      to: '2027-01-12',
+      columns: [
+        { key: 'day', header: 'Date' },
+        { key: 'status', header: 'Status' },
+        { key: 'meetingStatus', header: 'Meeting status' },
+      ],
+      rows: [{ day: '12 Jan 2027', start: '9:00 AM', end: '10:00 AM', title: 'Northwind review', status: 'Cancelled', meetingStatus: 'Deleted' }],
+    };
+    const pdf = inspectPdf(roomReportPdf(r, { generatedAt: now, timeZone: 'Asia/Muscat', generatedBy: 'Acme Admin' })).pages.flat().join(' ');
+    expect(pdf).toContain('Meeting: Deleted');
+    expect(pdf).not.toContain('Meeting status');
+    const text = inspectXlsx(roomReportXlsx(r, now)).text.flat().join(' | ');
+    expect(text).toContain('Status | Meeting status');
+    expect(text).toContain('Cancelled | Deleted');
   });
 
   const wide: RoomReport = {

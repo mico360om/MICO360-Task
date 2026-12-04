@@ -1,4 +1,4 @@
-import type { Prisma, PrismaClient, RoomBookingStatus } from '@prisma/client';
+import type { MeetingStatus, Prisma, PrismaClient, RoomBookingStatus } from '@prisma/client';
 import { ValidationError } from '../../lib/http-errors';
 import { buildXlsx, type XlsxColumn, type XlsxValue } from '../../lib/xlsx-writer';
 import { BRAND, formatDay } from '../../lib/export-format';
@@ -84,6 +84,35 @@ export function usedMinutes(b: UseFacts, now: Date): number | null {
   return minutesBetween(b.startAt, b.endAt < now ? b.endAt : now);
 }
 
+/** Owner, 4 Dec 2026: a meeting's booking shows the meeting's own status ("Deleted" in the Recycle Bin). */
+const MEETING_STATUS_WORD: Record<MeetingStatus, string> = {
+  DRAFT: 'Draft',
+  SCHEDULED: 'Scheduled',
+  IN_PROGRESS: 'In progress',
+  COMPLETED: 'Completed',
+  CANCELLED: 'Cancelled',
+};
+export function meetingStatusWord(m: { status: MeetingStatus; deletedAt: Date | null } | null | undefined): string | null {
+  if (!m) return null;
+  return m.deletedAt ? 'Deleted' : MEETING_STATUS_WORD[m.status];
+}
+
+/**
+ * Owner, 4 Dec 2026: who cancelled a booking. A person when saved; with no person, a cancel from before the record
+ * began (the migration gave older cancels their last-changed time and nobody) is "Not recorded", a later one was
+ * the system's (a sweep, a booking let go with no one behind it).
+ */
+export function cancelledByWord(b: { cancelledAt: Date | null; cancelledBy: { firstName: string; lastName: string } | null }, recordSince: Date): string | null {
+  if (b.cancelledBy) return `${b.cancelledBy.firstName} ${b.cancelledBy.lastName}`.trim();
+  if (!b.cancelledAt) return null;
+  return b.cancelledAt.getTime() <= recordSince.getTime() ? 'Not recorded' : 'The system';
+}
+
+/** The migration that began saving who cancelled a booking and when. */
+const RECORD_MIGRATION = '20261209010000_room_booking_record';
+/** If its run can't be read (no migrations table): the migration's own date. */
+const RECORD_FALLBACK = new Date('2026-12-09T00:00:00Z');
+
 const hoursWord = (minutes: number) => String(Math.round((minutes / 60) * 10) / 10);
 
 /** The record's totals: how many, by status, hours booked (held bookings) and used, no-shows. */
@@ -111,6 +140,19 @@ export function createRoomReports(deps: { prisma: PrismaClient; timeZone: string
   const now = () => deps.now?.() ?? new Date();
   const clock = (d: Date, tz: string) => new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' }).format(d);
   const dayOf = (d: Date, tz: string) => wallTime(d, tz).day;
+  /**
+   * When the record began: the moment the migration finished on this database (Prisma's own list of migrations).
+   * Every cancel before it took its last-changed time; every cancel after it was saved by the app with its actor.
+   */
+  let recordSince: Promise<Date> | null = null;
+  const recordStart = () =>
+    (recordSince ??= prisma
+      .$queryRaw<Array<{ at: Date | null }>>`SELECT finished_at AS at FROM _prisma_migrations WHERE migration_name = ${RECORD_MIGRATION} AND finished_at IS NOT NULL`
+      .then((r) => (r[0]?.at ? new Date(r[0].at) : RECORD_FALLBACK))
+      .catch(() => {
+        recordSince = null; // try again next time
+        return RECORD_FALLBACK;
+      }));
 
   function window(f: RoomReportFilter): { from: Date; to: Date } {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(f.from) || !/^\d{4}-\d{2}-\d{2}$/.test(f.to) || f.from > f.to) throw new ValidationError('Pick a period (from — to).');
@@ -132,7 +174,7 @@ export function createRoomReports(deps: { prisma: PrismaClient; timeZone: string
       },
       include: {
         room: { include: { building: { select: { id: true, name: true, timeZone: true } } } },
-        meeting: { select: { title: true, _count: { select: { attendees: true } } } },
+        meeting: { select: { title: true, status: true, deletedAt: true, _count: { select: { attendees: true } } } },
         organizer: { select: { firstName: true, lastName: true } },
         createdBy: { select: { firstName: true, lastName: true } },
         cancelledBy: { select: { firstName: true, lastName: true } },
@@ -232,6 +274,7 @@ export function createRoomReports(deps: { prisma: PrismaClient; timeZone: string
       deciders.length ? (await prisma.user.findMany({ where: { id: { in: deciders } }, select: { id: true, firstName: true, lastName: true } })).map((u) => [u.id, nameOf(u)] as const) : [],
     );
     const t = now();
+    const since = await recordStart();
     const stamp = (d: Date | null, tz: string) => (d ? `${formatDay(dayOf(d, tz))}, ${clock(d, tz)}` : null);
     return {
       kind: 'bookings',
@@ -254,6 +297,7 @@ export function createRoomReports(deps: { prisma: PrismaClient; timeZone: string
         { key: 'source', header: 'Source' },
         { key: 'invited', header: 'People invited', kind: 'integer' },
         { key: 'status', header: 'Status' },
+        { key: 'meetingStatus', header: 'Meeting status' },
         { key: 'checkedIn', header: 'Checked in at' },
         { key: 'decidedBy', header: 'Decided by' },
         { key: 'decidedOn', header: 'Decided on' },
@@ -282,11 +326,12 @@ export function createRoomReports(deps: { prisma: PrismaClient; timeZone: string
           source: bookingSource(b),
           invited: b.meeting ? b.meeting._count.attendees : null,
           status: STATUS_WORD[b.status],
+          meetingStatus: b.meetingId ? meetingStatusWord(b.meeting) : null,
           checkedIn: b.checkedInAt ? clock(b.checkedInAt, b.tz) : null,
           decidedBy: b.decidedById ? (decidedBy.get(b.decidedById) ?? 'A removed account') : b.decidedAt ? 'Automatic' : null,
           decidedOn: stamp(b.decidedAt, b.tz),
           declineReason: b.declineReason,
-          cancelledBy: b.cancelledBy ? nameOf(b.cancelledBy) : b.cancelledAt ? 'The system' : null,
+          cancelledBy: cancelledByWord(b, since),
           cancelledOn: stamp(b.cancelledAt, b.tz),
           notes: (b.status === 'CLASH' && b.clashNote) || null,
         };
@@ -358,8 +403,8 @@ const cell = (v: string | number | null | undefined) => (v == null || v === '' ?
 const joined = (parts: Array<string | null | false | undefined>) => parts.filter(Boolean).join(' · ') || '—';
 
 /**
- * The bookings record on landscape A4: 22 facts don't fit side by side, so related ones share a column (the time,
- * the room and building, who and when it was booked, the lengths, and what happened after) — Excel has each alone.
+ * The bookings record on landscape A4: 23 facts don't fit side by side, so related ones share a column (the time,
+ * the room and building, who and when it was booked, the lengths, and what happened after, with the meeting's status) — Excel has each alone.
  */
 function bookingsPdfTable(rows: Row[]): { columns: Array<{ header: string; align?: 'right'; nowrap?: boolean }>; cells: string[][] } {
   return {
@@ -388,6 +433,7 @@ function bookingsPdfTable(rows: Row[]): { columns: Array<{ header: string; align
       cell(x.status) ?? '—',
       `${x.planned ?? '—'} · ${x.used ?? '—'}`,
       joined([
+        x.meetingStatus ? `Meeting: ${x.meetingStatus}` : null,
         x.checkedIn ? `Checked in ${x.checkedIn}` : null,
         x.actualEnd ? `Ended ${x.actualEnd}` : null,
         x.decidedBy ? `Decided by ${x.decidedBy}${x.decidedOn ? `, ${x.decidedOn}` : ''}` : null,

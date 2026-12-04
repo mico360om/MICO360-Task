@@ -342,7 +342,8 @@ export function AdminRoomsPage() {
           // A room with a record is archived instead (already archived: nothing to do but keep it).
           confirmLabel={deletingRoom.hasHistory ? 'Archive instead' : 'Delete'}
           tone={deletingRoom.hasHistory ? 'primary' : 'danger'}
-          confirmDisabled={!!deletingRoom.hasHistory && deletingRoom.archived}
+          // Owner, 4 Dec 2026: door screens paired to it are unpaired first (the server refuses too).
+          confirmDisabled={deletingRoom.hasHistory ? deletingRoom.archived : !!deletingRoom.pairedScreens}
           busy={removeRoom.isPending}
           error={removeRoom.isError ? problemText(removeRoom.error, 'Couldn’t delete the room.') : undefined}
           onConfirm={() => removeRoom.mutate(deletingRoom)}
@@ -353,7 +354,9 @@ export function AdminRoomsPage() {
         >
           {deletingRoom.hasHistory
             ? `This room has booking history. Archive it instead to keep the record.${deletingRoom.archived ? ' It is archived already.' : ''}`
-            : 'The room has never been booked. It is removed with its photos, floor plan and door screens. This can’t be undone.'}
+            : deletingRoom.pairedScreens
+              ? 'This room has door screens paired to it. Unpair them first (Door screens on the room’s card).'
+              : 'The room has never been booked. It is removed with its photos and floor plan. This can’t be undone.'}
         </ConfirmDialog>
       ) : null}
     </div>

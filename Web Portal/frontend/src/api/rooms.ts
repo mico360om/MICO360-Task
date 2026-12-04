@@ -122,6 +122,8 @@ export interface AdminRoom {
   photos?: RoomPhoto[];
   /** Owner, 4 Dec 2026: it has bookings or a planned meeting — archive it, it can't be deleted (Admin › Rooms list). */
   hasHistory?: boolean;
+  /** Owner, 4 Dec 2026: door screens paired to it — unpair them first, then it can be deleted (Admin › Rooms list). */
+  pairedScreens?: number;
 }
 
 /** 1.28 stage 1b: a room's booking rules and door settings. */

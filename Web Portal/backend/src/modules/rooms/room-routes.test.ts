@@ -47,6 +47,7 @@ async function makeApp(opts: { taken?: boolean } = {}) {
       adminOnly(v);
       calls.push(['deleteRoom', id]);
       if (id === 'used') throw new ConflictError('This room has booking history. Archive it instead to keep the record.');
+      if (id === 'screens') throw new ConflictError('This room has door screens paired to it. Unpair them first (Door screens on the room’s card).');
       return { pictureUrls: ['/api/v1/files/public/c1/room-pictures/a.webp'] };
     },
   } as unknown as Rooms;
@@ -156,5 +157,10 @@ describe('meeting rooms — the routes (1.28)', () => {
     expect(kept.statusCode).toBe(409);
     expect(kept.json().error.message).toBe('This room has booking history. Archive it instead to keep the record.');
     expect(calls.at(-1)).toEqual(['deleteRoom', 'used']);
+    // Owner, 4 Dec 2026: door screens paired to it — unpair them first (409, nothing deleted).
+    const screens = await app.inject({ method: 'DELETE', url: '/api/v1/admin/rooms/screens', headers: h });
+    expect(screens.statusCode).toBe(409);
+    expect(screens.json().error.message).toBe('This room has door screens paired to it. Unpair them first (Door screens on the room’s card).');
+    expect(calls.at(-1)).toEqual(['deleteRoom', 'screens']);
   });
 });

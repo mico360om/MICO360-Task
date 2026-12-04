@@ -127,6 +127,8 @@ export interface AdminRoom {
   photos: RoomPhoto[];
   /** Owner, 4 Dec 2026: it has bookings (any, ever) or a meeting planned in it — it can be archived, not deleted (Admin › Rooms list only). */
   hasHistory?: boolean;
+  /** Owner, 4 Dec 2026: door screens paired to it — unpaired first, then it can be deleted (Admin › Rooms list only). */
+  pairedScreens?: number;
 }
 export type AdminRoomFull = AdminRoom & RoomSettings;
 
@@ -242,6 +244,10 @@ const homeFirst = (home: string, set: CompanySet): CompanySet => (set === 'all' 
 export const NO_ROOM_PLACE = 'No room booked';
 /** Owner, 4 Dec 2026: why a room with a record can't be deleted. */
 export const KEEP_THE_RECORD = 'This room has booking history. Archive it instead to keep the record.';
+/** Owner, 4 Dec 2026: a room with door screens paired to it isn't deleted (even with no history). */
+export const UNPAIR_FIRST = 'This room has door screens paired to it. Unpair them first (Door screens on the room’s card).';
+/** Door screens that count as paired to a room: paired and not unpaired since. */
+const PAIRED_SCREEN = { revokedAt: null, pairedAt: { not: null } } as const;
 
 /** A clash: the save that lost (or a time someone else already holds). */
 export class RoomTakenError extends ConflictError {
@@ -536,9 +542,9 @@ export function createRooms(deps: RoomDeps) {
     const rows = await prisma.room.findMany({
       where: q.includeArchived ? {} : { archivedAt: null },
       orderBy: [{ name: 'asc' }],
-      include: { building: { select: BUILDING_COMPANIES }, photos: PHOTO_ORDER, _count: { select: { bookings: true, meetings: { where: { deletedAt: null } } } } },
+      include: { building: { select: BUILDING_COMPANIES }, photos: PHOTO_ORDER, _count: { select: { bookings: true, meetings: { where: { deletedAt: null } }, tablets: { where: PAIRED_SCREEN } } } },
     });
-    return rows.map((r) => ({ ...adminRow(r, r.building), hasHistory: r._count.bookings + r._count.meetings > 0 }));
+    return rows.map((r) => ({ ...adminRow(r, r.building), hasHistory: r._count.bookings + r._count.meetings > 0, pairedScreens: r._count.tablets }));
   }
 
   async function saveRoom(v: RoomViewer, input: RoomInput): Promise<AdminRoomFull> {
@@ -637,9 +643,10 @@ export function createRooms(deps: RoomDeps) {
 
   /**
    * Owner, 4 Dec 2026 ("a complete room booking record"): a room is deleted only while it has no booking history and
-   * no meeting planned in it — otherwise it is archived, so its record stays. The database refuses too (a booking's
-   * room is ON DELETE RESTRICT), so a booking made at the same moment is the same plain answer. Its door screens go
-   * with it; its pictures' files are the caller's to delete (returned).
+   * no meeting planned in it — otherwise it is archived, so its record stays — and no door screen paired to it (unpair
+   * them first). The database refuses too (a booking's room is ON DELETE RESTRICT), so a booking made at the same
+   * moment is the same plain answer. Screens never paired or unpaired go with it; its pictures' files are the
+   * caller's to delete (returned).
    */
   async function deleteRoom(v: RoomViewer, id: string): Promise<{ pictureUrls: string[] }> {
     mustBeAdmin(v);
@@ -647,6 +654,7 @@ export function createRooms(deps: RoomDeps) {
     if (!room) throw new NotFoundError('That room no longer exists.');
     const inUse = (await prisma.roomBooking.count({ where: { roomId: id } })) || (await prisma.meeting.count({ where: { roomId: id, deletedAt: null } }));
     if (inUse) throw new ConflictError(KEEP_THE_RECORD);
+    if (await prisma.roomTablet.count({ where: { roomId: id, ...PAIRED_SCREEN } })) throw new ConflictError(UNPAIR_FIRST);
     try {
       await prisma.room.delete({ where: { id } });
     } catch (err) {
@@ -1065,10 +1073,14 @@ export function createRooms(deps: RoomDeps) {
     });
   }
 
-  /** A hold whose meeting save failed: the room is free again. */
-  async function dropHold(bookingId: string, opts: { actorId?: string | null } = {}): Promise<void> {
+  /**
+   * A hold whose meeting save failed: the room is free again. Owner, 4 Dec 2026: it never became a real booking, so it
+   * leaves no row (nor a place in the bookings record or its totals). Nothing points at a booking row (door requests
+   * keep a plain id, never a hold's), and one the meeting already took over is the meeting's booking: left alone.
+   */
+  async function dropHold(bookingId: string): Promise<void> {
     const b = await prisma.roomBooking.findUnique({ where: { id: bookingId }, select: { roomId: true } });
-    await prisma.roomBooking.updateMany({ where: { id: bookingId, meetingId: null }, data: cancelledBy(opts.actorId) });
+    await prisma.roomBooking.deleteMany({ where: { id: bookingId, meetingId: null } });
     if (b) changed([b.roomId]);
   }
 

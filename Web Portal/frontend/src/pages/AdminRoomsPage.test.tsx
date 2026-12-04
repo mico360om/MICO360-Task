@@ -262,6 +262,18 @@ describe('Admin › Rooms (1.28)', () => {
     expect(sent.some((r) => r.method === 'DELETE')).toBe(false);
   });
 
+  it('owner, 4 Dec 2026: a room with door screens paired to it can’t be deleted — unpair them first', async () => {
+    rooms[1]!.pairedScreens = 2;
+    const user = userEvent.setup();
+    renderPage();
+    const one = await screen.findByRole('listitem', { name: 'Store room' });
+    await user.click(within(one).getByRole('button', { name: 'Delete Store room' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete Store room?' });
+    expect(within(dialog).getByText('This room has door screens paired to it. Unpair them first (Door screens on the room’s card).')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Delete' })).toBeDisabled();
+    expect(sent.some((r) => r.method === 'DELETE')).toBe(false);
+  });
+
   it('owner, 4 Dec 2026: a room never booked is deleted after a check', async () => {
     const user = userEvent.setup();
     renderPage();
