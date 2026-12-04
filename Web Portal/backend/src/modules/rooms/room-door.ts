@@ -58,6 +58,8 @@ export interface DoorBooking {
 export interface DoorStaff {
   id: string;
   name: string;
+  /** Owner 4 Dec: their username, shown small under the name (two people with one name can tell themselves apart). */
+  username: string;
   /** Their small profile picture (/uploads/faces/…, public like every photo), or null: initials. */
   avatarUrl: string | null;
 }
@@ -554,14 +556,14 @@ export function createDoor(deps: DoorDeps) {
         roles: { none: { role: { name: 'CLIENT' } } },
         AND: [
           { OR: [{ roles: { some: { role: { name: 'ADMIN' } } } }, { AND: [inCompany, rule] }] },
-          ...words.map((w) => ({ OR: [{ firstName: { contains: w } }, { lastName: { contains: w } }] })),
+          ...words.map((w) => ({ OR: [{ firstName: { contains: w } }, { lastName: { contains: w } }, { username: { contains: w } }] })),
         ],
       },
-      select: { id: true, firstName: true, lastName: true, avatarUrl: true },
+      select: { id: true, firstName: true, lastName: true, username: true, avatarUrl: true },
       orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }, { id: 'asc' }],
       take: DOOR_PEOPLE_MAX + 1,
     });
-    const people = rows.slice(0, DOOR_PEOPLE_MAX).map((u) => ({ id: u.id, name: `${u.firstName} ${u.lastName}`.trim(), avatarUrl: faceUrlOf(u.avatarUrl) }));
+    const people = rows.slice(0, DOOR_PEOPLE_MAX).map((u) => ({ id: u.id, name: `${u.firstName} ${u.lastName}`.trim(), username: u.username, avatarUrl: faceUrlOf(u.avatarUrl) }));
     return { people, more: rows.length > DOOR_PEOPLE_MAX };
   }
 

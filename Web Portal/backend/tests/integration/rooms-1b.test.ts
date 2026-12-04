@@ -427,6 +427,12 @@ describe('the door', () => {
     await prisma.roomTablet.update({ where: { id: tablet.id }, data: { lastSeenAt: old } });
     expect((await door.staffList(tablet, {})).people.map((p) => p.id)).toEqual(expect.arrayContaining([omar.id, sara.id]));
     expect((await prisma.roomTablet.findUnique({ where: { id: tablet.id } }))?.lastSeenAt).toEqual(old);
+    // Owner 4 Dec: each name carries the person's username (shown small under it), and typing it finds them.
+    const handle = `sara${Date.now().toString(36)}`;
+    await prisma.user.update({ where: { id: sara.id }, data: { username: handle } });
+    const all = await door.staffList(tablet, {});
+    expect(all.people.find((p) => p.id === sara.id)).toMatchObject({ username: handle });
+    expect((await door.staffList(tablet, { q: handle })).people).toEqual([expect.objectContaining({ id: sara.id, username: handle })]);
     // A room that doesn't ask for a PIN: no list either.
     await rooms.saveRoom(admin, { id: r.id, buildingId: r.buildingId, name: r.name, doorIdentify: 'ANYONE' });
     await expect(door.staffList(tablet, {})).rejects.toThrow('The list of names is only for a booking made at the door.');

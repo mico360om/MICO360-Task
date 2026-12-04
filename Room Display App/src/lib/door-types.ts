@@ -37,6 +37,8 @@ export interface DoorCompany {
 export interface DoorStaff {
   id: string;
   name: string;
+  /** Owner 4 Dec: their username, shown small under the name (absent from an older server). */
+  username?: string | null;
   avatarUrl: string | null;
 }
 

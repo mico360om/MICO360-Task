@@ -330,7 +330,8 @@ function Door({ origin, status, offset, online, banner, api, onStatus, reload, o
         <Image source={LOGO} style={[styles.logo, !wide && { width: 76, height: 36 }]} resizeMode="contain" accessibilityLabel="MICO360" />
         {wide ? <View style={styles.divider} /> : null}
         <Pressable style={{ flex: 1, minWidth: 0 }} delayLongPress={3000} onLongPress={askUnpair} accessibilityLabel={`${status.room.label}. Hold for 3 seconds to unpair.`}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+
             <Text style={[styles.roomName, !wide && { fontSize: 22 }]} numberOfLines={1}>
               {status.room.name}
             </Text>
@@ -526,9 +527,16 @@ function StaffList({ api, origin, onPick }: { api: Api; origin: string; onPick(p
                   <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>{initialsOf(p.name)}</Text>
                 </View>
               )}
-              <Text style={[styles.actionText, { flex: 1 }]} numberOfLines={1}>
-                {p.name}
-              </Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.actionText} numberOfLines={1}>
+                  {p.name}
+                </Text>
+                {p.username ? (
+                  <Text style={[styles.muted, { fontSize: 14 }]} numberOfLines={1}>
+                    {p.username}
+                  </Text>
+                ) : null}
+              </View>
             </Pressable>
           ))
         ) : (
@@ -624,7 +632,8 @@ const styles = StyleSheet.create({
   loading: { fontSize: 18, color: colors.ink2 },
   topBar: { flexDirection: 'row', alignItems: 'center', gap: 18, paddingHorizontal: 24, paddingVertical: 12, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.line },
   logo: { width: 104, height: 49 },
-  divider: { width: 1, height: 40, backgroundColor: colors.line },
+  divider: { width: 1, height: 40, backgroundColor: colors.line },
+
   roomName: { fontSize: 30, fontWeight: '800', color: colors.ink, flexShrink: 1 },
   subtitle: { fontSize: 16, color: colors.ink2, marginTop: 2 },
   clock: { fontSize: 46, fontWeight: '700', color: colors.ink, fontVariant: ['tabular-nums'], lineHeight: 50 },

@@ -308,7 +308,8 @@ export function DoorScreen({ status, online, readOnly = false, act, qr, qrState,
         <img src={logo} alt="MICO360" width={409} height={192} className="h-9 w-auto flex-none object-contain sm:h-11 md:h-12" />
         <span aria-hidden="true" className="hidden h-10 w-px flex-none sm:block" style={{ backgroundColor: C.line }} />
         <div className="min-w-0 flex-1">
-          <h1 className="flex items-center gap-2 font-display text-xl font-extrabold leading-tight tracking-tightish md:text-3xl">
+          <h1 className="flex items-center gap-2 font-display text-xl font-extrabold leading-tight tracking-tightish md:text-3xl">
+
             <span className="truncate">{status.room.name}</span>
           </h1>
           {roomSubtitle(status.room) ? <p className="truncate text-sm md:text-base" style={{ color: C.ink2 }}>{roomSubtitle(status.room)}</p> : null}
@@ -475,7 +476,14 @@ export function DoorScreen({ status, online, readOnly = false, act, qr, qrState,
                     staffShown.map((p) => (
                       <button key={p.id} type="button" onClick={() => setWho({ id: p.id, name: p.name })} className="flex min-h-14 items-center gap-3 rounded-xl border px-3 text-lg font-semibold hover:bg-[#F5F2F0] [overflow-wrap:anywhere]" style={{ borderColor: C.line }}>
                         <PersonFace person={p} />
-                        {p.name}
+                        <span className="min-w-0 text-left">
+                          <span className="block">{p.name}</span>
+                          {p.username ? (
+                            <span data-username className="block text-sm font-normal" style={{ color: C.ink2 }}>
+                              {p.username}
+                            </span>
+                          ) : null}
+                        </span>
                       </button>
                     ))
                   ) : (
