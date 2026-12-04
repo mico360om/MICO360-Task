@@ -3,6 +3,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '.
 import { isValidTimeZone } from '../meetings/meeting-validation';
 import { PHOTO_ORDER, SEATING_STYLES, type RoomPhoto, type SeatingStyle } from './room-pictures';
 import { HOLDING, beyondBookAhead, bookingEnd, buildingCompanySet, canBookRoom, limitProblem, overlaps, roomCompanySet, roomLabel, ruleProblem, validateSlot, type CompanySet, type RoomRules, type Slot } from './room-rules';
+import { DOOR_TEMPLATE_WORDS, isDoorTemplate, type DoorTemplate } from './door-templates';
 
 /**
  * 1.28 Meeting rooms (stage 1a; design docs/superpowers/specs/2026-12-03-meeting-rooms-design.md): buildings and
@@ -72,6 +73,8 @@ export interface RoomInput extends Partial<RoomSettings> {
   limitTo?: string[] | null;
   /** 1.29 room details: how the seats are set out (null: not set; left out: kept). */
   seatingStyle?: SeatingStyle | null;
+  /** Door screen templates (Dec 2026): the room's own template (null: the site default; left out: kept). */
+  doorTemplate?: string | null;
 }
 
 /** 1.28 stage 1b: a room's booking rules and door settings (Admin › Manage rooms). */
@@ -125,6 +128,8 @@ export interface AdminRoom {
   seatingStyle: SeatingStyle | null;
   floorPlanUrl: string | null;
   photos: RoomPhoto[];
+  /** Door screen templates (Dec 2026): its own template (null: follows the site default). */
+  doorTemplate: DoorTemplate | null;
 }
 export type AdminRoomFull = AdminRoom & RoomSettings;
 
@@ -350,6 +355,7 @@ export function createRooms(deps: RoomDeps) {
       seatingStyle: styleOf(room.seatingStyle),
       floorPlanUrl: room.floorPlanUrl,
       photos: room.photos ?? [],
+      doorTemplate: isDoorTemplate(room.doorTemplate) ? room.doorTemplate : null,
       openFrom: room.openFrom,
       openUntil: room.openUntil,
       openDays: numbers(room.openDays),
@@ -548,7 +554,10 @@ export function createRooms(deps: RoomDeps) {
     }
     const settings = await settingsData(input);
     if (input.seatingStyle != null && !(SEATING_STYLES as readonly string[]).includes(input.seatingStyle)) throw new ValidationError('Pick a seating style from the list.');
+    if (input.doorTemplate != null && !isDoorTemplate(input.doorTemplate)) throw new ValidationError('Pick a door screen template from the list.');
+    const before = input.id && input.doorTemplate !== undefined ? await prisma.room.findUnique({ where: { id: input.id }, select: { doorTemplate: true } }) : null;
     const data = {
+      doorTemplate: input.doorTemplate === undefined ? undefined : input.doorTemplate,
       seatingStyle: input.seatingStyle === undefined ? (creating ? null : undefined) : input.seatingStyle,
       ...settings,
       companyId: building.companyId,
@@ -569,6 +578,13 @@ export function createRooms(deps: RoomDeps) {
         ? await prisma.room.update({ where: { id: input.id }, data, include: withPhotos })
         : await prisma.room.create({ data: data as Prisma.RoomUncheckedCreateInput, include: withPhotos }); // creating: every field set above
       if (input.id) changed([room.id]);
+      // Door screen templates (Dec 2026): a room's template chosen in its Edit dialog is kept in the audit log too.
+      const was = before && isDoorTemplate(before.doorTemplate) ? before.doorTemplate : null;
+      const chosen = isDoorTemplate(room.doorTemplate) ? room.doorTemplate : null;
+      if (before && was !== chosen && deps.audit) {
+        const words = (t: DoorTemplate | null) => (t ? DOOR_TEMPLATE_WORDS[t] : 'Default');
+        await deps.audit({ userId: v.id, action: 'door.template.room', entityId: room.id, oldValue: { room: room.name, template: words(was) }, newValue: { room: room.name, template: words(chosen) } }).catch(() => undefined);
+      }
       return adminRow(room, building);
     } catch (err) {
       if ((err as { code?: string }).code === 'P2002') throw new ConflictError('This building already has a room with that name.');

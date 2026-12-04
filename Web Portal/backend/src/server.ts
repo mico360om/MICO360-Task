@@ -257,6 +257,7 @@ import { createImportService } from './modules/imports/import-service';
 import { createRooms, type RoomNotice } from './modules/rooms/rooms';
 import { createRoomPictures } from './modules/rooms/room-pictures';
 import { createDoor, forgetRoomPin } from './modules/rooms/room-door';
+import { createDoorTemplates } from './modules/rooms/door-templates';
 import { createRoomReports } from './modules/rooms/room-reports';
 import { createPrismaMeetingRepository } from './modules/meetings/prisma-meeting-repository';
 import { createMeetingService } from './modules/meetings/meeting-service';
@@ -1982,6 +1983,12 @@ async function main(): Promise<void> {
     onTabletRevoked: (id) => closeDoorScreen(id),
   });
   const roomReports = createRoomReports({ prisma, timeZone: companyTz });
+  // Door screen templates (Dec 2026): the site default and each room's own — audited; the room's screens read it again.
+  const doorTemplates = createDoorTemplates({
+    prisma,
+    audit: (e) => auditService.record({ ...e, module: 'rooms' }).then(() => undefined),
+    onRoomChanged: (ids) => roomDoorChanged(ids),
+  });
   // 1.28 stage 1b: every minute, one server — undecided bookings declined at their start, rooms nobody checked in
   // to released, drafts holding a room reminded, quiet door screens reported.
   const runRoomSweep = () =>
@@ -3042,6 +3049,7 @@ async function main(): Promise<void> {
     rooms, // 1.28 Meeting rooms
     roomDoor, // 1.28 stage 1b: PINs, door screens
     roomReports,
+    doorTemplates,
     roomTimeZone: companyTz,
     // 1.29 room details: a room's photos and floor plan — made smaller, kept under the room's company's folder.
     roomPictures: createRoomPictures({

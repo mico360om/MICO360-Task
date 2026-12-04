@@ -835,4 +835,8 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'DELETE /admin/rooms/:id/photos/:photoId': 'admin',
   'POST /admin/rooms/:id/plan': 'admin',
   'DELETE /admin/rooms/:id/plan': 'admin',
+  // Door screen templates (Dec 2026): Settings → Door screens (administrators).
+  'GET /admin/door-templates': 'admin',
+  'PUT /admin/door-templates/default': 'admin',
+  'PUT /admin/door-templates/rooms/:id': 'admin',
 };
