@@ -57,36 +57,37 @@ export function Featured({ ctl, booking, tone, titleSize = 4.4, lines = 2 }: { c
   );
 }
 
-/** One upcoming booking as a compact line: its times, logo, title and organizer. */
-export function UpcomingRow({ row, tone = 'light', highlight }: { row: AgendaRow; tone?: Tone; highlight?: string }) {
+/** One upcoming booking as a compact line: its times, logo, title and organizer. big: larger type (Clock's Up next). */
+export function UpcomingRow({ row, tone = 'light', highlight, big = false }: { row: AgendaRow; tone?: Tone; highlight?: string; big?: boolean }) {
   const [from, to] = row.when.split(' – ');
+  const k = big ? 1.25 : 1;
   return (
     <div
       className="flex min-w-0 items-center rounded-2xl"
       style={{
         gap: u(1.4),
-        padding: `${u(1.1)} ${u(1.6)}`,
+        padding: `${u(1.1 * k)} ${u(1.6)}`,
         backgroundColor: tone === 'light' ? (highlight ? highlight : C.surface) : 'rgba(255,255,255,0.06)',
         border: tone === 'light' ? `1px solid ${C.line}` : '1px solid rgba(255,255,255,0.1)',
       }}
     >
-      <div className="flex-none tabular-nums leading-tight" style={{ width: u(11) }}>
-        <p className="font-bold" style={fs(2.1)}>
+      <div className="flex-none tabular-nums leading-tight" style={{ width: u(11 * k) }}>
+        <p className="font-bold" style={fs(2.1 * k)}>
           {from}
         </p>
-        <p style={{ ...fs(1.5), color: sub(tone) }}>to {to}</p>
+        <p style={{ ...fs(1.5 * k), color: sub(tone) }}>to {to}</p>
       </div>
-      {row.company ? <CompanyBadge company={row.company} size={u(4.4)} ring={tone === 'light'} /> : null}
+      {row.company ? <CompanyBadge company={row.company} size={u(4.4 * k)} ring={tone === 'light'} /> : null}
       <div className="min-w-0 flex-1">
-        <p className="truncate font-semibold leading-snug" style={fs(2.1)}>
+        <p className="truncate font-semibold leading-snug" style={fs(2.1 * k)}>
           {row.title}
         </p>
         {row.organizerName ? (
-          <p className="truncate" style={{ ...fs(1.6), color: sub(tone) }}>
+          <p className="truncate" style={{ ...fs(1.6 * k), color: sub(tone) }}>
             {row.organizerName}
           </p>
         ) : row.private ? (
-          <p style={{ ...fs(1.6), color: sub(tone) }}>Private booking</p>
+          <p style={{ ...fs(1.6 * k), color: sub(tone) }}>Private booking</p>
         ) : null}
       </div>
     </div>
@@ -97,8 +98,8 @@ export function UpcomingRow({ row, tone = 'light', highlight }: { row: AgendaRow
  * The rest of today as a list (or a calm empty line): as many rows as fit the space it is given, then "+N more"
  * (owner rule 4 Dec 2026: a door screen never scrolls). `max`: never more than this many.
  */
-export function UpcomingList({ ctl, tone = 'light', max, label = 'Later today', includeNow = false }: { ctl: DoorController; tone?: Tone; max?: number; label?: string; includeNow?: boolean }) {
-  const all = includeNow ? ctl.agenda : ctl.upcoming;
+export function UpcomingList({ ctl, tone = 'light', max, label = 'Later today', includeNow = false, big = false, skip }: { ctl: DoorController; tone?: Tone; max?: number; label?: string; includeNow?: boolean; big?: boolean; skip?: string }) {
+  const all = (includeNow ? ctl.agenda : ctl.upcoming).filter((r) => r.id !== skip);
   const rows = all.slice(0, max ?? 99);
   if (!rows.length) {
     return (
@@ -115,7 +116,7 @@ export function UpcomingList({ ctl, tone = 'light', max, label = 'Later today', 
       className="flex min-h-0 flex-1 flex-col"
       style={{ gap: u(1) }}
       itemProps={(r) => ({ 'data-agenda-row': r.isNow ? 'now' : r.isNext ? 'next' : 'later', 'aria-current': r.isNow ? 'true' : undefined })}
-      render={(r) => <UpcomingRow row={r} tone={tone} highlight={r.isNow ? ctl.look.soft : undefined} />}
+      render={(r) => <UpcomingRow row={r} tone={tone} highlight={r.isNow ? ctl.look.soft : undefined} big={big} />}
       extra={all.length - rows.length}
       more={(n) => <MoreLine n={n} tone={tone} />}
     />

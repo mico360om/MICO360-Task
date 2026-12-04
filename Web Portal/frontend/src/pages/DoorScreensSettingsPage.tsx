@@ -14,7 +14,7 @@ import type { DoorOrientation } from '../components/rooms/door/door-kit';
 import { usePageName } from '../lib/page-meta';
 
 /**
- * System Settings → Door screens (administrators; door screen templates, design 4 Dec 2026): a gallery of the 11
+ * System Settings → Door screens (administrators; door screen templates, design 4 Dec 2026): a gallery of the 12
  * templates as live previews — a sample room (In use or Available) or a chosen room's real day — landscape or
  * portrait; "Use for all rooms" sets the site default. Below it, every room with the template its screen shows:
  * "Default (…)" or its own. Paired screens change within seconds.

@@ -10,7 +10,7 @@ import { Featured, UpcomingList, type TemplateProps } from './common';
  * the bookings (or "No meetings scheduled"); a full-width "Book this room" bar — pick 15 / 30 / 60 min, then Start
  * meeting; a footer "Connected · Updated just now" and "Powered by MICO360 Tasks".
  */
-function CalendarIcon() {
+export function CalendarIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" aria-hidden="true" style={{ width: u(7), height: u(7) }}>
       <rect x="3" y="5" width="18" height="16" rx="2" />
@@ -19,7 +19,8 @@ function CalendarIcon() {
   );
 }
 
-function BookBar({ ctl }: { ctl: DoorController }) {
+/** Split's labelled action bar (also Split + Clock): Book this room + the lengths, or This meeting + its buttons. */
+export function BookBar({ ctl }: { ctl: DoorController }) {
   const offers = ctl.bookButtons;
   const [pick, setPick] = useState<number>(() => Math.min(1, Math.max(0, offers.length - 1)));
   const chosen = offers[Math.min(pick, offers.length - 1)];
@@ -137,43 +138,58 @@ export function SplitTemplate({ ctl, orientation, size }: TemplateProps) {
           ) : null}
         </section>
 
-        <section aria-label="Today’s schedule" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl border" style={{ borderColor: C.line, padding: u(2.6), gap: u(1.6) }}>
-          <div className="flex flex-none items-center justify-between gap-3">
-            <h2 className="font-display font-bold" style={fs(2.8)}>
-              Today’s schedule
-            </h2>
-            <span className="rounded-xl border-2 px-3 py-1 font-bold tracking-wide" style={{ ...fs(1.7), borderColor: C.brand, color: C.brand }}>
-              {dayBadge(ctl.now, ctl.tz)}
-            </span>
-          </div>
-          <DayBar timeline={ctl.timeline} nowColour={look.solid} height={u(5)} />
-          {ctl.agenda.length ? (
-            <UpcomingList ctl={ctl} includeNow label="Bookings today" />
-          ) : (
-            <div className="grid flex-1 place-items-center text-center" style={{ color: C.ink2 }}>
-              <div className="flex flex-col items-center" style={{ gap: u(1) }}>
-                <CalendarIcon />
-                <p className="font-bold" style={{ ...fs(2.4), color: C.ink }}>
-                  No meetings scheduled
-                </p>
-                <p style={fs(1.8)}>This room is available for walk-in bookings.</p>
-              </div>
-            </div>
-          )}
-        </section>
+        <SplitSchedule ctl={ctl} />
       </div>
 
       <BookBar ctl={ctl} />
 
-      <footer className="flex flex-none items-center justify-between" style={{ ...fs(1.6), color: C.ink2 }}>
-        <span className="flex items-center gap-2">
-          <span className="h-2.5 w-2.5 rounded-full" aria-hidden="true" style={{ backgroundColor: ctl.online ? '#256F4B' : C.danger }} />
-          {ctl.online ? 'Connected' : 'Offline'}
-          <span aria-hidden="true">|</span>
-          {ctl.online ? 'Updated just now' : 'Reconnecting…'}
-        </span>
-        <span>Powered by MICO360 Tasks</span>
-      </footer>
+      <SplitFooter ctl={ctl} />
     </div>
+  );
+}
+
+/** "Today’s schedule": the date badge, the day bar and the bookings (Split and Split + Clock). */
+export function SplitSchedule({ ctl }: { ctl: DoorController }) {
+  const { look } = ctl;
+  return (
+    <section aria-label="Today’s schedule" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl border" style={{ borderColor: C.line, padding: u(2.6), gap: u(1.6) }}>
+      <div className="flex flex-none items-center justify-between gap-3">
+        <h2 className="font-display font-bold" style={fs(2.8)}>
+          Today’s schedule
+        </h2>
+        <span className="rounded-xl border-2 px-3 py-1 font-bold tracking-wide" style={{ ...fs(1.7), borderColor: C.brand, color: C.brand }}>
+          {dayBadge(ctl.now, ctl.tz)}
+        </span>
+      </div>
+      <DayBar timeline={ctl.timeline} nowColour={look.solid} height={u(5)} />
+      {ctl.agenda.length ? (
+        <UpcomingList ctl={ctl} includeNow label="Bookings today" />
+      ) : (
+        <div className="grid flex-1 place-items-center text-center" style={{ color: C.ink2 }}>
+          <div className="flex flex-col items-center" style={{ gap: u(1) }}>
+            <CalendarIcon />
+            <p className="font-bold" style={{ ...fs(2.4), color: C.ink }}>
+              No meetings scheduled
+            </p>
+            <p style={fs(1.8)}>This room is available for walk-in bookings.</p>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** "● Connected | Updated just now" and "Powered by MICO360 Tasks" (Split and Split + Clock). */
+export function SplitFooter({ ctl }: { ctl: DoorController }) {
+  return (
+    <footer className="flex flex-none items-center justify-between" style={{ ...fs(1.6), color: C.ink2 }}>
+      <span className="flex items-center gap-2">
+        <span className="h-2.5 w-2.5 rounded-full" aria-hidden="true" style={{ backgroundColor: ctl.online ? '#256F4B' : C.danger }} />
+        {ctl.online ? 'Connected' : 'Offline'}
+        <span aria-hidden="true">|</span>
+        {ctl.online ? 'Updated just now' : 'Reconnecting…'}
+      </span>
+      <span>Powered by MICO360 Tasks</span>
+    </footer>
   );
 }

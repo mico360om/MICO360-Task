@@ -1,7 +1,7 @@
 /**
  * Door screen fit check (owner rule, 4 Dec 2026): every door screen fits the whole screen with no scrollbars at any
  * size. This page draws the real door page parts with a busy day (12 bookings, long titles, private ones) and no
- * server: ?t=<template>&s=busy|free|soon|offline|pin|keypad|staff|qr|pair|loading. Run the check with
+ * server: ?t=<template>&s=busy|free|soon|empty|offline|pin|keypad|staff|qr|pair|loading. Run the check with
  * D:/mico-release/audit-tools/door-fit-check.mjs against `npx vite` serving this folder.
  */
 import '../../src/index.css';
@@ -55,8 +55,8 @@ const booking = (i: number): DoorBooking => {
   };
 };
 const day = slots.map((_, i) => booking(i));
-const current = s === 'free' || s === 'soon' ? null : day[5]!;
-const today = s === 'free' ? day.filter((_, i) => i !== 5 && i !== 6) : s === 'soon' ? day.filter((_, i) => i !== 5) : day;
+const current = s === 'free' || s === 'soon' || s === 'empty' ? null : day[5]!;
+const today = s === 'empty' ? [] : s === 'free' ? day.filter((_, i) => i !== 5 && i !== 6) : s === 'soon' ? day.filter((_, i) => i !== 5) : day;
 const status: DoorStatus = {
   room: {
     id: 'r1', name: 'Executive Boardroom 01 — North Wing', label: 'Executive Boardroom 01 — North Wing · Muscat Headquarters Tower', colour: null,

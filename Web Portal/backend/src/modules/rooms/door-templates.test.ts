@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { ForbiddenError, NotFoundError, ValidationError } from '../../lib/http-errors';
 import { DEFAULT_DOOR_TEMPLATE, DOOR_TEMPLATES, DOOR_TEMPLATE_KEY, createDoorTemplates, effectiveTemplate, normalizeTemplate, readDefaultTemplate } from './door-templates';
 
-// Door screen templates (design 4 Dec 2026): 11 layouts; a site default (stored like the other site settings) and a
+// Door screen templates (design 4 Dec 2026): 12 layouts; a site default (stored like the other site settings) and a
 // per-room choice (null = follow the default). Unknown names fall back to Classic. Admins only, audited, and the
 // door screens are told at once (they read the room again).
 type Row = { id: string; name: string; doorTemplate: string | null; archivedAt: Date | null; building: { name: string } };
@@ -54,8 +54,8 @@ function make(stored?: unknown) {
 }
 
 describe('door templates: names', () => {
-  it('has the 11 approved templates, Classic first and the default', () => {
-    expect(DOOR_TEMPLATES).toEqual(['classic', 'split', 'fullcolour', 'timeline', 'agenda', 'executive', 'clock', 'cards', 'photo', 'infoboard', 'ribbon']);
+  it('has the 12 approved templates, Classic first and the default', () => {
+    expect(DOOR_TEMPLATES).toEqual(['classic', 'split', 'fullcolour', 'timeline', 'agenda', 'executive', 'clock', 'cards', 'photo', 'infoboard', 'ribbon', 'splitclock']);
     expect(DEFAULT_DOOR_TEMPLATE).toBe('classic');
   });
   it('an unknown or missing name falls back to Classic', () => {
@@ -82,7 +82,7 @@ describe('door templates: the admin service', () => {
     const { svc } = make('agenda');
     const o = await svc.overview(admin);
     expect(o.default).toBe('agenda');
-    expect(o.templates).toHaveLength(11);
+    expect(o.templates).toHaveLength(12);
     expect(o.rooms).toEqual([
       { id: 'r3', name: 'Old room', buildingName: 'Annex', doorTemplate: null, effective: 'agenda' },
       { id: 'r1', name: 'Room 1', buildingName: 'HQ', doorTemplate: null, effective: 'agenda' },
