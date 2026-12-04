@@ -74,6 +74,8 @@ export interface DoorStatus {
   extend: number[];
   /** Older servers leave it out: the app then dims at the default night hours. */
   hours?: OpenHours;
+  /** Door screen templates (Dec 2026): the layout the website's door page draws. The app shows that page, so it only carries it along. */
+  template?: string;
 }
 
 export interface QrRequest {

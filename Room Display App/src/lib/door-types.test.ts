@@ -15,6 +15,8 @@ function fields(source: string, name: string): string[] {
   let i = source.indexOf('{', start);
   const out: string[] = [];
   let line = '';
+  // The depth where the line began: a field whose type runs over several lines (room: {…}) still counts.
+  let lineDepth = 1;
   for (; i < source.length; i++) {
     const ch = source[i]!;
     if (ch === '{') depth++;
@@ -22,8 +24,9 @@ function fields(source: string, name: string): string[] {
     if (depth === 0) break;
     if (ch === '\n') {
       const m = /^\s{2}([a-zA-Z]+)\??:/.exec(line);
-      if (m && depth === 1) out.push(m[1]!);
+      if (m && lineDepth === 1) out.push(m[1]!);
       line = '';
+      lineDepth = depth;
     } else line += ch;
   }
   return out.sort();
