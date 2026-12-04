@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.29.0] - 2026-12-04
+
 ### New features
 - Meeting rooms: a building can belong to several companies, or to "All companies" (including companies added later). Admin › Manage rooms → Add building and Edit building have a Companies list with an "All companies" choice, and the building card names its companies. Every room in a building can be booked by staff of all the building's companies; Edit room → "Who can book it" can still limit one room to only some of them (never companies outside the building). Changing a building's companies later changes who can book from then on — bookings already made are kept — and is kept in the audit log. Buildings and rooms made before keep exactly the people who could book them.
 - Add/Edit building: the time zone says what it is — "Same as the company — Asia/Muscat (GMT+04:00), now 6:42 AM", every other zone as "(GMT+04:00) Dubai — Asia/Dubai" sorted by offset, and a line with the time there now. The building card shows its zone with the offset too.
