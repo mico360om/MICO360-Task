@@ -953,9 +953,11 @@ describe('MICO AI page: a card of proposed changes', () => {
     };
     renderPage('/mico-ai?chat=c9');
     await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
-    // On the card, and said once in the page's live region.
-    const said = await screen.findAllByText('Cancelled — nothing was changed.');
-    expect(said.map((el) => (el.closest('[data-proposal-card]') ? 'card' : el.getAttribute('role')))).toEqual(['card', 'status']);
+    // On the card, and said once in the page's live region. The card shows it first; the live region is
+    // filled by the card's effect in a later render, so wait for both rather than the first match.
+    const where = () =>
+      screen.getAllByText('Cancelled — nothing was changed.').map((el) => (el.closest('[data-proposal-card]') ? 'card' : el.getAttribute('role')));
+    await waitFor(() => expect(where()).toEqual(['card', 'status']));
     expect(posted('/messages/a1/cancel')).toHaveLength(1);
   });
 });
