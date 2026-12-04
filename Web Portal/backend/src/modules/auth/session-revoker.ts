@@ -16,10 +16,15 @@ export interface SessionRevokerDeps {
   endCodes: (userId: string) => Promise<void>;
   /** Drop the sign-in check's cached account state (auth-guard `forgetUser`). */
   forgetAccountState: (userId: string) => void;
+  /**
+   * Security review (Dec 2026): turn off the person's calendar feed link — it keeps showing their tasks
+   * and meetings to whoever holds it, so a password reset or "sign out everywhere" ends it too.
+   */
+  endCalendarFeed?: (userId: string) => Promise<void>;
   onError?: (err: unknown, what: string, userId: string) => void;
 }
 
-export function createSessionRevoker({ revokeTokens, endCodes, forgetAccountState, onError }: SessionRevokerDeps) {
+export function createSessionRevoker({ revokeTokens, endCodes, forgetAccountState, endCalendarFeed, onError }: SessionRevokerDeps) {
   return async function revokeSessions(userId: string): Promise<void> {
     try {
       await revokeTokens(userId);
@@ -28,6 +33,14 @@ export function createSessionRevoker({ revokeTokens, endCodes, forgetAccountStat
       } catch (err) {
         // Codes last 10 minutes and need an active account: logged, never undoing the revoke.
         onError?.(err, 'ending the emailed sign-in codes', userId);
+      }
+      if (endCalendarFeed) {
+        try {
+          await endCalendarFeed(userId);
+        } catch (err) {
+          // Logged, never undoing the revoke (the person can turn the link off in Settings).
+          onError?.(err, 'turning off the calendar feed link', userId);
+        }
       }
     } finally {
       // Whatever happened above, the account change itself is saved already: read it again next time.

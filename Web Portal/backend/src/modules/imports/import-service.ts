@@ -331,6 +331,8 @@ export function createImportService(deps: ImportServiceDeps) {
     if (columns.length === 0) throw new ValidationError('This project has no columns to put tasks in.');
     const existing = new Set((await prisma.task.findMany({ where: { projectId: project.id, deletedAt: null }, select: { title: true } })).map((t) => textKey(t.title)));
     const people = f.has('assignees') ? await peopleIndex() : null;
+    const admin = isAdmin(actor.roles);
+    const notOnTeam = (token: string) => `${token} isn’t on this project’s team.`;
 
     // First pass: every row's own checks; the assignees' team check is asked once for the whole file.
     const drafts = input.rows.map((row) => {
@@ -343,7 +345,10 @@ export function createImportService(deps: ImportServiceDeps) {
       const assignees: Array<{ token: string; id: string }> = [];
       for (const token of splitList(f.get(row, 'assignees'))) {
         const r = people!.find(token, 'assignee');
-        if ('problem' in r) problems.push(r.problem);
+        // Security review (Dec 2026): someone who runs a project (not an administrator) isn't told whether
+        // a name, email or username is on the site at all — unknown, inactive and not on the team read alike.
+        if (!admin && ('problem' in r || r.person.status !== 'ACTIVE')) problems.push(notOnTeam(token));
+        else if ('problem' in r) problems.push(r.problem);
         else if (r.person.status !== 'ACTIVE') problems.push(`${token} isn’t an active user.`);
         else if (!assignees.some((a) => a.id === r.person.id)) assignees.push({ token, id: r.person.id });
       }
@@ -378,7 +383,7 @@ export function createImportService(deps: ImportServiceDeps) {
     const rows: Planned<TaskValue>[] = [];
     const seen = new Map<string, number>();
     for (const d of drafts) {
-      for (const a of d.assignees) if (!onTeam.has(a.id)) d.problems.push(`${a.token} isn’t on this project’s team.`);
+      for (const a of d.assignees) if (!onTeam.has(a.id)) d.problems.push(notOnTeam(a.token));
       const value: TaskValue = {
         title: d.title,
         projectId: project.id,
@@ -829,10 +834,10 @@ export function createImportService(deps: ImportServiceDeps) {
             if (!why) await deleteUnusedProject(item.entityId);
           } else {
             if (await prisma.taskExternalContact.count({ where: { guestId: item.entityId } })) why = 'Is on a task.';
-            else {
-              await prisma.guestContact.deleteMany({ where: { mergedIntoId: item.entityId } });
-              await prisma.guestContact.deleteMany({ where: { id: item.entityId } });
-            }
+            // Security review (Dec 2026): other contacts were merged into it since — removing it would lose
+            // them too (they were deleted with it before), so it stays, as a guest on a task does.
+            else if (await prisma.guestContact.count({ where: { mergedIntoId: item.entityId } })) why = 'Has merged contacts.';
+            else await prisma.guestContact.deleteMany({ where: { id: item.entityId } });
           }
         } catch (err) {
           why = err instanceof HttpError ? err.message : 'It couldn’t be removed.';

@@ -2417,9 +2417,13 @@ async function main(): Promise<void> {
   const deviceStore = createPrismaDeviceStore(prisma);
   let onDeviceSessionsEnded: (userId: string, familyIds: string[]) => void = () => {};
   const authGuard = createAuthGuard(tokenService, { userState: userStateLookup, managerView: managerViewLookup, sessionEnded: (sid) => deviceStore.isEnded(sid) });
+  // Security review (Dec 2026): ending every sign-in (or the session version) turns off the calendar feed link.
+  const calendarFeedStore = createPrismaCalendarFeedStore(prisma);
+  const endCalendarFeed = (userId: string) => calendarFeedStore.remove(userId);
   const deviceService = createDeviceService({
     store: deviceStore,
     audit: auditService,
+    endCalendarFeed,
     onEnded: (userId, familyIds) => {
       for (const sid of familyIds) authGuard.forgetSession(sid);
       onDeviceSessionsEnded(userId, familyIds);
@@ -2435,6 +2439,7 @@ async function main(): Promise<void> {
     revokeTokens: (userId) => tokenService.revokeAllForUser(userId),
     endCodes: (userId) => endEveryCode(prisma, userId),
     forgetAccountState: (userId) => authGuard.forgetUser(userId),
+    endCalendarFeed,
     onError: (err, what, userId) => logger.warn(`could not finish ${what}`, { userId, error: err instanceof Error ? err.message : String(err) }),
   });
   revokeSessions = revokeAllSessions;
@@ -2959,7 +2964,7 @@ async function main(): Promise<void> {
     devices: deviceService,
     webPush: webPushService,
     // 1.28 Calendar feed: each person's private iCal link (its secret hashed for lookup, sealed for Settings).
-    calendarFeed: { service: createCalendarFeedService({ store: createPrismaCalendarFeedStore(prisma), box: secretBoxFromEnv(env), appUrl: env.APP_URL }) },
+    calendarFeed: { service: createCalendarFeedService({ store: calendarFeedStore, box: secretBoxFromEnv(env), appUrl: env.APP_URL }) },
     reportService,
     // Task exports (Excel / PDF) read the task with its lists in one go.
     taskExportSource: createPrismaTaskExportSource(prisma, companyTz),

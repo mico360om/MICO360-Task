@@ -122,6 +122,19 @@ describe('device service', () => {
     expect(audit.record).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'auth.device.signed_out_all', newValue: { count: 1, by: 'admin' } }));
   });
 
+  // Security review (Dec 2026): "Sign out of all devices" turns off the person's calendar feed link too.
+  it('signing out all of a person’s devices turns off their calendar feed link (even with no sign-in left)', async () => {
+    const store = memoryStore({ u2: [row('fam-a')], u3: [] });
+    const feedsOff: string[] = [];
+    const svc = createDeviceService({ store, now: () => NOW, endCalendarFeed: async (id) => void feedsOff.push(id) });
+    await svc.signOutAll({ userId: 'u2', actor: { id: 'admin', ip: null, currentSid: 'fam-admin' } });
+    await svc.signOutAll({ userId: 'u3', actor: { id: 'admin', ip: null, currentSid: 'fam-admin' } });
+    expect(feedsOff).toEqual(['u2', 'u3']);
+    // Signing out one device (or the others) leaves the link alone.
+    await svc.signOutOthers({ userId: 'u2', actor: { id: 'u2', ip: null, currentSid: 'fam-a' } });
+    expect(feedsOff).toEqual(['u2', 'u3']);
+  });
+
   it('an audit row that can’t be written never undoes the sign-out', async () => {
     const { svc, store, audit } = make({ u1: [row('fam-me'), row('fam-2')] });
     audit.record.mockRejectedValueOnce(new Error('db'));

@@ -168,7 +168,8 @@ describe('tasks import', () => {
     expect(by.get(3)).toMatchObject({ status: 'skipped', reason: 'Already here — skipped' });
     expect(by.get(4)).toMatchObject({ status: 'problem', problems: ['No title.'] });
     expect(by.get(5)!.problems).toEqual([
-      'Unknown assignee: Nobody Known',
+      // Security review (Dec 2026): a project manager isn't told whether a name or email is on the site.
+      'Nobody Known isn’t on this project’s team.',
       '“31/02/2026” isn’t a real date.',
       '“soon” isn’t a priority. Use Low, Normal, High or Urgent.',
       '“Nowhere” isn’t one of this project’s columns (To do, In progress, Done).',
@@ -178,6 +179,21 @@ describe('tasks import', () => {
     expect(by.get(8)).toMatchObject({ status: 'ready' });
     // Nothing was written by a preview.
     expect(await prisma.task.count({ where: { projectId: proj.p.id } })).toBe(1);
+  });
+
+  it('tells a project manager only “isn’t on this project’s team”, whether the person is unknown, inactive or elsewhere; an administrator gets the detail', async () => {
+    await prisma.user.update({ where: { id: outsider.id }, data: { status: 'INACTIVE' } });
+    const lines = [
+      ['Paint fence', 'nobody@nowhere.test', '', '', '', '', ''],
+      ['Fix gate', outsider.email, '', '', '', '', ''],
+    ];
+    const asManager = await svc.preview(manager, tasksInput(lines));
+    expect(asManager.rows.map((r) => r.problems)).toEqual([
+      ['nobody@nowhere.test isn’t on this project’s team.'],
+      [`${outsider.email} isn’t on this project’s team.`],
+    ]);
+    const asAdmin = await svc.preview(admin, tasksInput(lines));
+    expect(asAdmin.rows.map((r) => r.problems)).toEqual([['Unknown assignee: nobody@nowhere.test'], [`${outsider.email} isn’t an active user.`]]);
   });
 
   it('imports only the ready rows with every field, records the batch and the audit line', async () => {
@@ -375,6 +391,25 @@ describe('guest contacts import (administrators)', () => {
     const out = await svc.undo(admin, res.batch.id);
     expect(out).toMatchObject({ removed: 1, kept: [{ label: 'Lina Haddad', reason: 'Is on a task.' }] });
     await prisma.taskExternalContact.deleteMany({ where: { taskId: t.id } });
+  });
+});
+
+describe('guest contacts import — Undo and merged contacts', () => {
+  it('Undo keeps an imported guest that other contacts were merged into (nothing is lost), with the reason', async () => {
+    const res = await svc.run(admin, {
+      kind: 'guests',
+      companyId: contoso.id,
+      fileName: 'imp-guests.xlsx',
+      headers: ['Name', 'Email'],
+      matches: ['name', 'email'],
+      rows: rowsOf([['Lina Haddad', 'lina@northwind.com'], ['Omar Saleh', 'omar@fabrikam.com']]),
+    });
+    const lina = await prisma.guestContact.findFirstOrThrow({ where: { companyId: contoso.id, email: 'lina@northwind.com' } });
+    const older = await prisma.guestContact.create({ data: { companyId: contoso.id, name: 'L. Haddad', nameKey: 'lhaddad', phone: '+968 9000 0000', mergedIntoId: lina.id } });
+    const out = await svc.undo(admin, res.batch.id);
+    expect(out).toMatchObject({ removed: 1, kept: [{ label: 'Lina Haddad', reason: 'Has merged contacts.' }] });
+    expect(await prisma.guestContact.count({ where: { id: { in: [lina.id, older.id] } } })).toBe(2);
+    expect(await prisma.guestContact.count({ where: { companyId: contoso.id, email: 'omar@fabrikam.com' } })).toBe(0);
   });
 });
 

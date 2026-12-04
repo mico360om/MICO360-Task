@@ -30,6 +30,8 @@ export interface DeviceServiceDeps {
   now?: () => Date;
   /** The sign-ins were ended: forget them in the sign-in check and close their live connections. */
   onEnded?: (userId: string, familyIds: string[]) => void;
+  /** Security review (Dec 2026): "Sign out of all devices" turns off the person's calendar feed link too. */
+  endCalendarFeed?: (userId: string) => Promise<void>;
   audit?: { record(entry: { userId: string | null; ip: string | null; module: string; action: string; entityId: string | null; newValue?: unknown }): Promise<unknown> };
 }
 
@@ -53,7 +55,7 @@ function viewOf(r: SignInRow, currentSid: string | undefined): DeviceView {
  * immediate: its tokens are revoked, its access tokens are refused from the next request (ended_sessions +
  * the token's sid) and its live connections are closed (onEnded). Every sign-out is audit-logged.
  */
-export function createDeviceService({ store, now = () => new Date(), onEnded, audit }: DeviceServiceDeps) {
+export function createDeviceService({ store, now = () => new Date(), onEnded, audit, endCalendarFeed }: DeviceServiceDeps) {
   async function list(userId: string, currentSid?: string): Promise<DeviceView[]> {
     const rows = await store.liveSignIns(userId, now());
     return rows
@@ -99,9 +101,11 @@ export function createDeviceService({ store, now = () => new Date(), onEnded, au
   }
 
   /** An administrator: every sign-in of the person (their own included, if it is them — never the admin's here). */
-  function signOutAll(input: { userId: string; actor: DeviceActor }): Promise<{ signedOut: number }> {
+  async function signOutAll(input: { userId: string; actor: DeviceActor }): Promise<{ signedOut: number }> {
     const keep = input.actor.id === input.userId ? input.actor.currentSid : undefined;
-    return signOutMany(input.userId, input.actor, keep, 'auth.device.signed_out_all');
+    const out = await signOutMany(input.userId, input.actor, keep, 'auth.device.signed_out_all');
+    await endCalendarFeed?.(input.userId);
+    return out;
   }
 
   return { list, signOut, signOutOthers, signOutAll, isEnded: (sid: string) => store.isEnded(sid) };

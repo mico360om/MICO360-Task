@@ -108,6 +108,21 @@ export async function registerActionItemRoutes(app: FastifyInstance, deps: Actio
     return (await canViewMeeting(req, item.meetingId)) && actionItemService.canEditMeeting(req.user!.id, req.user!.roles ?? [], item.meetingId);
   }
 
+  /**
+   * Security review (Dec 2026): "Copied from <meeting>" names the older meeting only to someone with its
+   * full view; for anyone else it is null (one check per older meeting, not per item).
+   */
+  async function hideOtherMeetings<T extends { copiedFrom?: { meetingId: string } | null }>(req: FastifyRequest, items: T[]): Promise<T[]> {
+    const ids = [...new Set(items.map((i) => i.copiedFrom?.meetingId).filter((m): m is string => Boolean(m)))];
+    if (!ids.length) return items;
+    const fullView = async (meetingId: string): Promise<boolean> => {
+      if (deps.viewOf) return (await deps.viewOf(req.user!.id, req.user!.roles ?? [], meetingId)) === 'full';
+      return canViewMeeting(req, meetingId).catch(() => false);
+    };
+    const seen = new Set((await Promise.all(ids.map(async (m) => ((await fullView(m)) ? m : null)))).filter((m): m is string => Boolean(m)));
+    return items.map((i) => (i.copiedFrom && !seen.has(i.copiedFrom.meetingId) ? { ...i, copiedFrom: null } : i));
+  }
+
   // ── Cross-meeting: the caller's own action items ("My Action Items") ──
   app.get('/me/action-items', { preHandler: guard.authenticate }, async (req) => {
     const q = mineQuery.parse(req.query);
@@ -125,7 +140,7 @@ export async function registerActionItemRoutes(app: FastifyInstance, deps: Actio
     const { id } = req.params as { id: string };
     const view = deps.viewOf ? await deps.viewOf(req.user!.id, req.user!.roles ?? [], id) : (await canViewMeeting(req, id)) ? 'full' : null;
     if (!view) return reply.status(404).send(notFound);
-    const items = await actionItemService.listByMeeting(id);
+    const items = await hideOtherMeetings(req, await actionItemService.listByMeeting(id));
     // companies: an invitee from another company sees their own items, without the project's tasks.
     if (view === 'invitee') return { data: items.filter((i) => i.assigneeId === req.user!.id).map((i) => ({ ...i, taskId: null, taskKey: null })) };
     return { data: await withTaskKeys(req, items) };
@@ -148,10 +163,18 @@ export async function registerActionItemRoutes(app: FastifyInstance, deps: Actio
     const body = patchSchema.parse(req.body);
     let rec = item;
     const { status, ...fields } = body;
+    const pick = (a: ActionItemRecord) => ({ description: a.description, assigneeId: a.assigneeId ?? null, dueDate: a.dueDate ? new Date(a.dueDate).toISOString() : null, priority: a.priority ?? null, status: a.status });
     if (Object.keys(fields).length) rec = await actionItemService.updateItem(id, fields);
-    if (status !== undefined) rec = await actionItemService.setStatus(id, status);
+    // Security review (Dec 2026): a copy ticked done closes the items it was copied from only where this
+    // person may change them (the same check as this route), and each older meeting's History says so.
+    if (status !== undefined)
+      rec = await actionItemService.setStatus(id, status, {
+        mayClose: (original) => canUpdateItem(req, original).catch(() => false),
+        onClosed: async (before, after) => {
+          if (before.meetingId) await keep(req, before.meetingId, 'action.changed', { oldValue: pick(before), newValue: pick(after) });
+        },
+      });
     if (item.meetingId) {
-      const pick = (a: ActionItemRecord) => ({ description: a.description, assigneeId: a.assigneeId ?? null, dueDate: a.dueDate ? new Date(a.dueDate).toISOString() : null, priority: a.priority ?? null, status: a.status });
       if (JSON.stringify(pick(item)) !== JSON.stringify(pick(rec))) await keep(req, item.meetingId, 'action.changed', { oldValue: pick(item), newValue: pick(rec) });
     }
     return { data: rec };

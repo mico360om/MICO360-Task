@@ -21,6 +21,8 @@ async function person(name: string, roles: string[], tokenVersion = 3) {
   });
   // A live website session (refresh token) and a fingerprint key.
   await prisma.refreshToken.create({ data: { userId: u.id, tokenHash: randomBytes(16).toString('hex'), expiresAt: new Date(NOW.getTime() + 20 * 86_400_000), familyId: `f-${name}` } });
+  // A calendar feed link (1.28).
+  await prisma.calendarFeed.create({ data: { userId: u.id, tokenHash: randomBytes(32).toString('hex'), tokenEnc: 'sealed' } });
   return u.id;
 }
 const versionOf = async (id: string) => (await prisma.user.findUniqueOrThrow({ where: { id }, select: { tokenVersion: true } })).tokenVersion;
@@ -64,6 +66,9 @@ describe('1.24.0: every administrator signs in again once (two-step sign-in)', (
     expect(await versionOf(adminEmployee)).toBe(1);
     expect(await liveTokens(admin)).toBe(0);
     expect(await liveTokens(adminEmployee)).toBe(0);
+    // Security review (Dec 2026): their calendar feed links stop too; a staff member's stays.
+    expect(await prisma.calendarFeed.count({ where: { userId: { in: [admin, adminEmployee] } } })).toBe(0);
+    expect(await prisma.calendarFeed.count({ where: { userId: employee } })).toBe(1);
     // Staff and clients: same version, session still live.
     expect(await versionOf(employee)).toBe(3);
     expect(await versionOf(client)).toBe(3);
