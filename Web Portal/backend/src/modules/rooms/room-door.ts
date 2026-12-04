@@ -3,7 +3,7 @@ import { Prisma, type PrismaClient, type RoomBookingStatus } from '@prisma/clien
 import { faceUrlOf } from '../../lib/avatar-face';
 import { ConflictError, ForbiddenError, HttpError, NotFoundError, ValidationError } from '../../lib/http-errors';
 import { HOLDING, checkInWindow, doorState, openHoursOf, overlaps, roomLabel, ruleProblem, wallTime } from './room-rules';
-import type { RoomNotice, RoomViewer, Rooms } from './rooms';
+import { companiesOfRoom, type RoomNotice, type RoomViewer, type Rooms } from './rooms';
 
 /**
  * 1.28 Meeting rooms stage 1b (design 2026-12-03 v2, rules 3, 8 and 9): the door. Personal room PINs (owner change
@@ -527,7 +527,7 @@ export function createDoor(deps: DoorDeps) {
 
   /**
    * Owner 4 Dec: the "Who are you?" list for a booking made at the door — active staff who may book the room (its
-   * company and the companies it is shared with, and administrators; the room's own who-may-book rule), by name,
+   * building's companies, narrowed by the room's limit, and administrators; the room's own who-may-book rule), by name,
    * narrowed by `q`; at most DOOR_PEOPLE_MAX (more: type to narrow). Only an id, a name and a public small photo.
    */
   async function staffList(tablet: DoorTablet, input: { q?: string | null }): Promise<{ people: DoorStaff[]; more: boolean }> {
@@ -535,8 +535,10 @@ export function createDoor(deps: DoorDeps) {
     await seen(tablet);
     const q = (input.q ?? '').trim().slice(0, 60);
     const words = q.split(/\s+/).filter(Boolean).slice(0, 3);
-    const shared = room.sharedWith;
-    const companies = shared === 'all' ? null : [room.companyId, ...(Array.isArray(shared) ? shared.filter((c): c is string => typeof c === 'string') : [])];
+    // 1.28.1: the room's companies under the building-companies rule (its building's, narrowed by its own limit) —
+    // a first cut only; every person is then checked with rooms.mayBook.
+    const set = companiesOfRoom(room);
+    const companies = set === 'all' ? null : set;
     const found: DoorStaff[] = [];
     let skip = 0;
     const PAGE = 200;

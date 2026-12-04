@@ -786,7 +786,7 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'GET /web-push/key': 'own',
   'POST /web-push/subscriptions': 'own',
   'POST /web-push/subscriptions/remove': 'own',
-  // 1.28 Meeting rooms: the rooms a person may book (their companies' and shared ones), free/busy, the day and
+  // 1.28 Meeting rooms: the rooms a person may book (their companies' buildings), free/busy, the day and
   // a room booked on its own (checked against the room), their own bookings; Admin › Rooms.
   'GET /rooms': 'list',
   'GET /rooms/availability': 'list',

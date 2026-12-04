@@ -224,7 +224,7 @@ const isAdmin = (v: RoomViewer) => v.roles.includes('ADMIN');
 const textList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 const limitOf = (v: unknown): string[] | null => (Array.isArray(v) ? [...new Set(textList(v))] : null);
 /** 1.29: the companies whose staff may book a room — its building's, narrowed by its own limit. */
-const companiesOfRoom = (room: { companyLimit: unknown; building: { allCompanies: boolean; companies: Array<{ companyId: string }> } }): CompanySet =>
+export const companiesOfRoom = (room: { companyLimit: unknown; building: { allCompanies: boolean; companies: Array<{ companyId: string }> } }): CompanySet =>
   roomCompanySet(buildingCompanySet(room.building), room.companyLimit);
 /** Home company first, then the rest in a steady order. */
 const homeFirst = (home: string, set: CompanySet): CompanySet => (set === 'all' ? 'all' : [...set].sort((a, b) => (a === home ? -1 : b === home ? 1 : a.localeCompare(b))));

@@ -385,6 +385,31 @@ describe('the door', () => {
     await prisma.auditLog.deleteMany({ where: { module: 'rooms', entityId: b!.id } });
   });
 
+  it('1.28.1: a door booking in a building of several companies — staff of its second company are listed and act; others are not', async () => {
+    const n = Date.now().toString(36).slice(-4).toUpperCase();
+    const fabrikam = await prisma.company.create({ data: { name: `Fabrikam ${n}`, code: `RMBF${n}` } });
+    const northwind = await prisma.company.create({ data: { name: `Northwind ${n}`, code: `RMBN${n}` } });
+    const { r, tablet } = await paired();
+    await rooms.saveBuilding(admin, { id: r.buildingId, companyId: contoso.id, companies: [contoso.id, fabrikam.id], name: 'HQ', timeZone: 'Asia/Muscat' });
+    const lina = await w.user(); // Fabrikam (the building's second company)
+    const noor = await w.user(); // Northwind (not one of the building's companies)
+    await prisma.companyMember.createMany({ data: [{ companyId: fabrikam.id, userId: lina.id }, { companyId: northwind.id, userId: noor.id }] });
+    companiesOf.set(lina.id, [fabrikam.id]).set(noor.id, [northwind.id]);
+    await door.act(tablet, { action: 'BOOK_NOW', minutes: 30 });
+
+    const ids = (await door.staffList(tablet, {})).people.map((p) => p.id);
+    expect(ids).toContain(lina.id);
+    expect(ids).not.toContain(noor.id);
+    await expect(door.act(tablet, { action: 'EXTEND', minutes: 15, userId: noor.id, pin: '1234' })).rejects.toThrow('That PIN didn’t work here.');
+    expect((await door.act(tablet, { action: 'END_EARLY', userId: lina.id, pin: '1234' })).message).toBe('The room is free again. Thank you.');
+
+    // The room limited to Contoso: Fabrikam staff drop off the list too.
+    await rooms.saveRoom(admin, { id: r.id, buildingId: r.buildingId, name: r.name, limitTo: [contoso.id] });
+    expect((await door.staffList(tablet, {})).people.map((p) => p.id)).not.toContain(lina.id);
+    await prisma.auditLog.deleteMany({ where: { module: 'rooms', userId: lina.id } });
+    await prisma.companyMember.deleteMany({ where: { userId: { in: [lina.id, noor.id] } } });
+  });
+
   it('owner 4 Dec: a booking made on the website still takes only its own people at the door', async () => {
     const { r, tablet } = await paired();
     const m = await meeting(omar, r.id, '05:00', '06:00');
