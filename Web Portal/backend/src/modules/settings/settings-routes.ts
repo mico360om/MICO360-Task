@@ -12,6 +12,8 @@ export interface SettingsRouteDeps {
   guard: AuthGuard;
   /** Every settings write is recorded to the audit log. */
   audit?: AuditService;
+  /** A setting was saved (after the audit): the server tells open pages at once (Dec 2026: Meeting rooms on/off). */
+  onChange?: (key: string, value: unknown) => void | Promise<void>;
 }
 
 export async function registerSettingsRoutes(app: FastifyInstance, deps: SettingsRouteDeps): Promise<void> {
@@ -35,6 +37,10 @@ export async function registerSettingsRoutes(app: FastifyInstance, deps: Setting
       oldValue: previous ?? null,
       newValue: saved.value,
     });
+    // Saved already: telling open pages is best-effort (the next /config read says it anyway).
+    await Promise.resolve()
+      .then(() => deps.onChange?.(saved.key, saved.value))
+      .catch(() => undefined);
     return { data: saved };
   });
 }

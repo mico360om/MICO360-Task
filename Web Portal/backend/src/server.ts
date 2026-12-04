@@ -258,6 +258,7 @@ import { createRooms, type RoomNotice } from './modules/rooms/rooms';
 import { createRoomPictures } from './modules/rooms/room-pictures';
 import { createDoor, forgetRoomPin } from './modules/rooms/room-door';
 import { createRoomReports } from './modules/rooms/room-reports';
+import { createRoomsSwitch, ROOMS_SETTING_KEY, whileRoomsOn } from './modules/rooms/rooms-switch';
 import { createPrismaMeetingRepository } from './modules/meetings/prisma-meeting-repository';
 import { createMeetingService } from './modules/meetings/meeting-service';
 import { createMeetingHistory } from './modules/meetings/meeting-history';
@@ -1530,6 +1531,10 @@ async function main(): Promise<void> {
 
   const settingsService = createSettingsService({ settings: createPrismaSettingsRepository(prisma) });
   collectSetting = () => settingsService.collectBrowserErrors(); // the Error log's "Collect browser errors"
+  // Dec 2026 System Settings → "Meeting rooms: On/Off" (on by default). Off: rooms addresses answer 404 ROOMS_OFF,
+  // the rooms' jobs wait, nothing is deleted. A change reaches every open page and door screen at once (config:changed).
+  const roomsSwitch = createRoomsSwitch(() => settingsService.roomsEnabled());
+  let configChanged: (payload: { roomsEnabled: boolean }) => void = () => {};
   // companies: System → Companies and each person's companies (GET /me/companies). A company inherits
   // the site's week start, working hours and sender name until it has its own; the site's time zone
   // always. Logos go where uploads go, made at most 512 pixels on their long side.
@@ -1984,17 +1989,21 @@ async function main(): Promise<void> {
   const roomReports = createRoomReports({ prisma, timeZone: companyTz });
   // 1.28 stage 1b: every minute, one server — undecided bookings declined at their start, rooms nobody checked in
   // to released, drafts holding a room reminded, quiet door screens reported.
+  // Dec 2026: waits while meeting rooms are turned off (no booking is declined or released for that time).
   const runRoomSweep = () =>
-    runExclusive(jobLock, 'room-sweep', 55 * 1000, () => new Date(), async () => {
-      await roomDoor.sweep();
-    }).catch(sweepFailed('room-sweep', 'meeting rooms sweep'));
+    whileRoomsOn(roomsSwitch, () =>
+      runExclusive(jobLock, 'room-sweep', 55 * 1000, () => new Date(), async () => {
+        await roomDoor.sweep();
+      }),
+    )().catch(sweepFailed('room-sweep', 'meeting rooms sweep'));
   jobs.every(60 * 1000, runRoomSweep);
   // Keep repeating meetings created ~3 months ahead (one lease-locked instance, every 6 hours).
   const runMeetingSeriesTopUp = () =>
     runExclusive(jobLock, 'meeting-series-top-up', SWEEP_LEASE_MS, () => new Date(), async () => {
       await meetingSeriesService.extendAll((err, rootId) => logger.job('meeting-series-top-up').error('meeting series top-up failed', { err, meetingId: rootId }));
       // 1.28: book the rooms of the meetings just made (dates whose room is taken are told to their organizers).
-      await rooms.reconcileUpcomingWithRooms().catch((err) => logger.job('meeting-series-top-up').error('meeting rooms: booking upcoming meetings failed', { err }));
+      // Dec 2026: not while meeting rooms are turned off (the first run after they are on again catches up).
+      await whileRoomsOn(roomsSwitch, () => rooms.reconcileUpcomingWithRooms())().catch((err) => logger.job('meeting-series-top-up').error('meeting rooms: booking upcoming meetings failed', { err }));
       // 1.23: Teams meetings left behind by cancelled or deleted meetings (every delete try failed) go now.
       await teamsMeetings.sweepLeftovers().catch((err) => logger.job('meeting-series-top-up').error('Microsoft Teams: sweeping left-over Teams meetings failed', { err }));
     }).catch(sweepFailed('meeting-series-top-up', 'meeting series top-up'));
@@ -3043,6 +3052,13 @@ async function main(): Promise<void> {
     roomDoor, // 1.28 stage 1b: PINs, door screens
     roomReports,
     roomTimeZone: companyTz,
+    // Dec 2026: Meeting rooms on/off (System Settings); a saved change reaches open pages and door screens at once.
+    roomsEnabled: () => roomsSwitch.enabled(),
+    onSettingChanged: (key, value) => {
+      if (key !== ROOMS_SETTING_KEY) return;
+      roomsSwitch.changed(value !== false);
+      configChanged({ roomsEnabled: value !== false });
+    },
     // 1.29 room details: a room's photos and floor plan — made smaller, kept under the room's company's folder.
     roomPictures: createRoomPictures({
       prisma,
@@ -3308,6 +3324,8 @@ async function main(): Promise<void> {
     for (const roomId of ids) realtime.broadcastToDoor(roomId, 'door:changed', { roomId });
   };
   closeDoorScreen = realtime.disconnectTablet;
+  // Dec 2026: every live connection (pages and door screens) reads /config again (Meeting rooms on/off).
+  configChanged = (payload) => realtime.io.emit('config:changed', payload);
   broadcastToAudience = realtime.broadcastToAudience;
   broadcastPersonal = realtime.broadcastPersonal;
   // A new notification reaches its person's open pages (the bell refreshes; a meeting reminder pops up).

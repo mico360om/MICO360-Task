@@ -17,6 +17,7 @@ import { BackupSettings } from '../components/admin/BackupSettings';
 import { AccountSettings } from '../components/admin/AccountSettings';
 import { ErrorLogSettings } from '../components/admin/ErrorLogSettings';
 import { TourSettingsCard } from '../components/training/manage/TourSettingsCard';
+import { RoomsSwitchSettings } from '../components/rooms-switch/RoomsSwitchSettings';
 
 const CARRY_STATUSES: { value: string; label: string }[] = [
   { value: 'BACKLOG', label: 'Backlog' },
@@ -63,6 +64,7 @@ const KNOWN_SETTINGS: { key: string; label: string; format: (v: unknown) => stri
   { key: 'meetings.reminders', label: 'Meeting reminders', format: (v) => (isMeetingReminders(v) ? reminderSummary(v) : null) },
   { key: 'accounts.invitationDays', label: 'Invitation links last', format: (v) => (typeof v === 'number' && [1, 3, 7, 14].includes(v) ? (v === 1 ? '1 day' : `${v} days`) : null) },
   { key: 'errorLog.collectBrowserErrors', label: 'Collect browser errors', format: (v) => (typeof v === 'boolean' ? (v ? 'On' : 'Off') : null) },
+  { key: 'rooms.enabled', label: 'Meeting rooms', format: (v) => (typeof v === 'boolean' ? (v ? 'On' : 'Off') : null) },
 ];
 /** The company week (the Management page's weeks and the weekly summary's day). */
 const WEEK_STARTS: { value: 0 | 1 | 6; label: string }[] = [
@@ -282,6 +284,9 @@ export function SystemSettingsPage() {
 
         {/* 1.23.6: how long invitation links (and unused temporary passwords) last. */}
         <AccountSettings />
+
+        {/* Dec 2026: Meeting rooms on or off for everyone (always shown here: the only way back). */}
+        <RoomsSwitchSettings />
 
         {/* 12 Nov: the Learning Hub's first-time tour, on or off per company (moved here from the Learning Hub). */}
         <TourSettingsCard />

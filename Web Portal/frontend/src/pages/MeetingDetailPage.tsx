@@ -30,6 +30,7 @@ import { primaryAction } from '../lib/meeting-flow';
 import { recurrenceSummary } from '../lib/recurrence-summary';
 import type { RecurrenceRule } from '../lib/recurrence';
 import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
+import { useRoomsEnabled } from '../lib/rooms-enabled';
 import { useMeetingRealtime, type MeetingChangeKind } from '../lib/useMeetingRealtime';
 import { useCurrentProject } from '../components/CurrentProject';
 import { usePageName } from '../lib/page-meta';
@@ -71,7 +72,11 @@ export function MeetingDetailPage() {
     // Poll while the meeting is running so status/details changed by others show up.
     refetchInterval: (q) => (q.state.data?.status === 'IN_PROGRESS' ? LIVE_POLL_MS : false),
   });
-  const meeting = meetingQ.data;
+  // Dec 2026: meeting rooms turned off (System Settings) — no room cover, "Room details" or room notice; the place
+  // in words stays. (The server leaves the room out too; this covers a page that was open when they were turned off.)
+  const roomsOn = useRoomsEnabled();
+  const loaded = meetingQ.data;
+  const meeting = useMemo(() => (roomsOn || !loaded ? loaded : { ...loaded, room: null, roomBooking: null }), [roomsOn, loaded]);
   // A project meeting: New task starts in its project.
   useCurrentProject(meeting?.projectId);
   usePageName(meeting?.title);

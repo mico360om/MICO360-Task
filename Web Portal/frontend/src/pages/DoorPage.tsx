@@ -4,6 +4,7 @@ import { apiBaseUrl } from '../api/client';
 import type { DoorAction, DoorStaff, DoorStatus } from '../api/rooms';
 import { SOCKET_URL } from '../lib/authedSocket';
 import { DoorScreen } from '../components/rooms/DoorScreen';
+import { RoomsOffDoor } from '../components/rooms-switch/RoomsOffDoor';
 
 /**
  * 1.28 Meeting rooms stage 1b (owner: a web door screen until the tablet app is signed): /door on any tablet's
@@ -112,6 +113,8 @@ export function DoorPage() {
   const [status, setStatus] = useState<DoorStatus | null>(null);
   const [online, setOnline] = useState(true);
   const [socketUp, setSocketUp] = useState(false);
+  // Dec 2026: meeting rooms turned off (System Settings) — "not in use"; still paired (the token is kept).
+  const [roomsOff, setRoomsOff] = useState(false);
 
   const unpair = useCallback(() => {
     writeToken(null);
@@ -124,9 +127,16 @@ export function DoorPage() {
     try {
       setStatus(await doorFetch<DoorStatus>(token, 'GET', '/door/status'));
       setOnline(true);
+      setRoomsOff(false);
     } catch (err) {
       if (err instanceof DoorRequestError && err.code === 'DOOR_UNPAIRED') unpair();
-      else setOnline(false);
+      else if (err instanceof DoorRequestError && err.code === 'ROOMS_OFF') {
+        setRoomsOff(true);
+        setOnline(true);
+      } else {
+        setRoomsOff(false);
+        setOnline(false);
+      }
     }
   }, [token, unpair]);
 
@@ -142,6 +152,8 @@ export function DoorPage() {
     });
     socket.on('disconnect', () => setSocketUp(false));
     socket.on('door:changed', () => void load());
+    // Dec 2026: an administrator turned meeting rooms on or off — ask again at once (the 30-second check would too).
+    socket.on('config:changed', () => void load());
     socket.on('door:unpaired', unpair);
     // Every minute: still here (battery, version) — an administrator is told when a screen goes quiet.
     const beat = async () => {
@@ -170,6 +182,7 @@ export function DoorPage() {
       />
     );
   }
+  if (roomsOff) return <RoomsOffDoor />;
   if (!status) {
     return <main className="grid min-h-dvh place-items-center bg-ground text-ink-2">{online ? 'Loading the room…' : 'Reconnecting…'}</main>;
   }

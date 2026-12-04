@@ -96,6 +96,8 @@ export const SETTING_SCHEMAS = {
       const times = r.times.filter((t) => (seen.has(t.minutes) ? false : (seen.add(t.minutes), true))).sort((a, b) => b.minutes - a.minutes);
       return { enabled: r.enabled, times };
     }),
+  // Dec 2026 System Settings → "Meeting rooms: On/Off" (on by default; off hides Rooms for everyone, nothing is deleted).
+  'rooms.enabled': z.boolean(),
 } as const;
 
 export type SettingKey = keyof typeof SETTING_SCHEMAS;
@@ -188,6 +190,12 @@ export function createSettingsService({ settings }: SettingsServiceDeps) {
     return parsed.success ? parsed.data : DEFAULT_INVITATION_DAYS;
   }
 
+  /** Dec 2026: meeting rooms are on unless an administrator turned them off (a broken value keeps them on). */
+  async function roomsEnabled(): Promise<boolean> {
+    const parsed = SETTING_SCHEMAS['rooms.enabled'].safeParse(await get('rooms.enabled'));
+    return parsed.success ? parsed.data : true;
+  }
+
   async function companySettings(): Promise<{ weekStart: 0 | 1 | 6; weeklySummaryEnabled: boolean }> {
     const all = await settings.getAll();
     const raw = (key: SettingKey) => all.find((s) => s.key === key)?.value;
@@ -196,7 +204,7 @@ export function createSettingsService({ settings }: SettingsServiceDeps) {
     return { weekStart: week.success ? week.data : DEFAULT_COMPANY_WEEK_START, weeklySummaryEnabled: on.success ? on.data : true };
   }
 
-  return { getAll, get, set, getCarryForward, workingHours, dailyLimit, companyWeekStart, weeklySummaryEnabled, companySettings, meetingReminders, collectBrowserErrors, invitationDays };
+  return { getAll, get, set, getCarryForward, workingHours, dailyLimit, companyWeekStart, weeklySummaryEnabled, companySettings, meetingReminders, collectBrowserErrors, invitationDays, roomsEnabled };
 }
 
 export type SettingsService = ReturnType<typeof createSettingsService>;

@@ -321,3 +321,48 @@ describe('SettingsService: how long invitation links last (1.23.6, System Settin
     expect(await createSettingsService({ settings: inMemory({ 'accounts.invitationDays': 'week' }) }).invitationDays()).toBe(7);
   });
 });
+
+describe('SettingsService: Meeting rooms on/off (Dec 2026, System Settings)', () => {
+  it('on until an administrator turns it off; only true/false are accepted; junk reads as on', async () => {
+    const svc = createSettingsService({ settings: inMemory() });
+    expect(await svc.roomsEnabled()).toBe(true);
+    await svc.set('rooms.enabled', false);
+    expect(await svc.roomsEnabled()).toBe(false);
+    await svc.set('rooms.enabled', true);
+    expect(await svc.roomsEnabled()).toBe(true);
+    for (const bad of ['false', 0, null, 'off']) await expect(svc.set('rooms.enabled', bad)).rejects.toMatchObject({ code: 'VALIDATION' });
+    expect(await createSettingsService({ settings: inMemory({ 'rooms.enabled': 'off' }) }).roomsEnabled()).toBe(true);
+  });
+
+  it('the settings route tells the server about a saved change (to tell open pages at once); audited as usual', async () => {
+    const tokenService = createTokenService({
+      accessSecret: 'rs-access',
+      refreshSecret: 'rs-refresh',
+      accessTtl: 900,
+      refreshTtl: 1000,
+      refreshStore: { async save() {}, async findValid() { return null; }, async revoke() {}, async revokeAllForUser() {} },
+    });
+    const app = Fastify();
+    app.setErrorHandler((err, _req, reply) => (err instanceof HttpError ? reply.status(err.status).send({ error: { code: err.code } }) : reply.status(500).send({})));
+    const audited: unknown[] = [];
+    const changed: Array<[string, unknown]> = [];
+    await registerSettingsRoutes(app, {
+      settingsService: createSettingsService({ settings: inMemory() }),
+      guard: createAuthGuard(tokenService),
+      audit: { async record(e: unknown) { audited.push(e); } } as unknown as AuditService,
+      onChange: (key, value) => void changed.push([key, value]),
+    });
+    const admin = { authorization: `Bearer ${(await tokenService.issueTokens({ id: 'admin1', roles: ['ADMIN'] })).accessToken}` };
+    const res = await app.inject({ method: 'PUT', url: '/system-settings/rooms.enabled', headers: admin, payload: { value: false } });
+    expect(res.statusCode).toBe(200);
+    expect(changed).toEqual([['rooms.enabled', false]]);
+    expect(audited).toEqual([expect.objectContaining({ module: 'settings', action: 'setting.update', entityId: 'rooms.enabled', oldValue: null, newValue: false })]);
+    // A refused value changes nothing and tells no one.
+    expect((await app.inject({ method: 'PUT', url: '/system-settings/rooms.enabled', headers: admin, payload: { value: 'no' } })).statusCode).toBe(400);
+    expect(changed).toHaveLength(1);
+    // Employees can't.
+    const emp = { authorization: `Bearer ${(await tokenService.issueTokens({ id: 'e1', roles: ['EMPLOYEE'] })).accessToken}` };
+    expect((await app.inject({ method: 'PUT', url: '/system-settings/rooms.enabled', headers: emp, payload: { value: true } })).statusCode).toBe(403);
+    await app.close();
+  });
+});
