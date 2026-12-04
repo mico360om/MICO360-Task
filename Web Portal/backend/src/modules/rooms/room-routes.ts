@@ -5,7 +5,7 @@ import type { Rooms, RoomViewer } from './rooms';
 import { MAX_ROOM_PHOTOS, SEATING_STYLES, type RoomPictures } from './room-pictures';
 import { ValidationError } from '../../lib/http-errors';
 import { DOOR_ACTIONS, PIN_PATTERN, type Door, type DoorTablet } from './room-door';
-import { ROOM_REPORTS, roomReportPdf, roomReportXlsx, type RoomReportKind, type RoomReports } from './room-reports';
+import { ROOM_BOOKING_STATUSES, ROOM_REPORTS, roomReportPdf, roomReportXlsx, type RoomReportKind, type RoomReports } from './room-reports';
 import { XLSX_CONTENT_TYPE } from '../../lib/xlsx-writer';
 import { HttpError } from '../../lib/http-errors';
 import { todayKey, shiftDayKey } from '../../lib/due-date';
@@ -161,6 +161,14 @@ export async function registerRoomRoutes(app: FastifyInstance, deps: RoomRouteDe
     return { data: await rooms.saveRoom(viewerOf(req), { ...roomBody.parse(req.body ?? {}), id: roomId }) };
   });
 
+  // Owner, 4 Dec 2026: only a room with no booking history (409 otherwise: archive it, the record stays).
+  app.delete('/admin/rooms/:id', own, async (req, reply) => {
+    const { pictureUrls } = await rooms.deleteRoom(viewerOf(req), idParam.parse(req.params).id);
+    if (pictureUrls.length && deps.pictures) await deps.pictures.dropFiles(pictureUrls).catch(() => undefined);
+    reply.code(204);
+    return null;
+  });
+
   // ── 1.29 room details: photos (up to 6; the first is the cover) and the floor plan ──
   const { pictures } = deps;
   if (pictures) {
@@ -290,9 +298,20 @@ export async function registerRoomRoutes(app: FastifyInstance, deps: RoomRouteDe
   if (reports) {
     const tz = deps.timeZone ?? 'UTC';
     const filterOf = (req: FastifyRequest) => {
-      const q = z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), buildingId: id.optional() }).parse(req.query ?? {});
+      // Owner, 4 Dec 2026: a room, a person (organizer or booker) and a status too; blank = all.
+      const blank = (v: unknown) => (v === '' ? undefined : v);
+      const q = z
+        .object({
+          from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+          to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+          buildingId: z.preprocess(blank, id.optional()),
+          roomId: z.preprocess(blank, id.optional()),
+          personId: z.preprocess(blank, id.optional()),
+          status: z.preprocess(blank, z.enum(ROOM_BOOKING_STATUSES).optional()),
+        })
+        .parse(req.query ?? {});
       const to = q.to ?? todayKey(tz);
-      return { from: q.from ?? shiftDayKey(to, -29), to, buildingId: q.buildingId ?? null };
+      return { from: q.from ?? shiftDayKey(to, -29), to, buildingId: q.buildingId ?? null, roomId: q.roomId ?? null, personId: q.personId ?? null, status: q.status ?? null };
     };
     const adminOnly = { preHandler: guard.requireRoles('ADMIN') };
     for (const kind of Object.keys(ROOM_REPORTS) as RoomReportKind[]) {

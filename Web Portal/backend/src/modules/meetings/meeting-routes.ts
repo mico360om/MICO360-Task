@@ -508,7 +508,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
 
     // 1.28: hold the room under its lock first — a save for it at the same moment is refused (409), nothing saved.
     const roomHold = deps.rooms && fields.roomId ? (await deps.rooms.holdForMeeting(actor(req), fields.roomId, fields.startAt, fields.endAt ?? null, { bookingId: fromBookingId ?? null }, { private: !!fields.roomPrivate })).bookingId : null;
-    const letHoldGo = () => (roomHold && deps.rooms ? deps.rooms.dropHold(roomHold).catch(() => undefined) : Promise.resolve());
+    const letHoldGo = () => (roomHold && deps.rooms ? deps.rooms.dropHold(roomHold, { actorId: req.user!.id }).catch(() => undefined) : Promise.resolve());
     let meeting = await meetingService
       .createMeeting({ ...fields, ...(companyId !== undefined ? { companyId } : {}), ...(seriesId ? { seriesId } : {}), organizerId, createdById: req.user!.id })
       .catch(async (err) => {
@@ -537,7 +537,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
         meeting = await meetingService.getMeeting(meeting.id);
       }
       // 1.28: the hold becomes the meeting's booking.
-      if (deps.rooms && roomHold) await deps.rooms.attachHold(roomHold, meeting.id);
+      if (deps.rooms && roomHold) await deps.rooms.attachHold(roomHold, meeting.id, { actorId: req.user!.id });
     } catch (err) {
       await letHoldGo();
       throw err;
@@ -763,7 +763,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
         }
       }
       // A series cut short (or rescheduled) takes later meetings out of the family: free their rooms now.
-      if (hadRoom && rooms) await rooms.releaseOrphans().catch((err) => deps.logger?.error('meeting rooms: freeing left-behind bookings failed', { err, meetingId: id }));
+      if (hadRoom && rooms) await rooms.releaseOrphans({ actorId: req.user!.id }).catch((err) => deps.logger?.error('meeting rooms: freeing left-behind bookings failed', { err, meetingId: id }));
       const seriesClashes = hadRoom ? await syncRooms(meeting.id, true, req.user!.id) : [];
       const [data] = await withEditFlags(req, [meeting]);
       return { data: { ...(await withSeries(await withRooms(data!, req))), ...clashField(seriesClashes), ...(teams?.notice ? { teamsNotice: teams.notice } : {}) } };
@@ -771,10 +771,10 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
     // One meeting of a series keeps the series' repeat (it changes with scope=series).
     if (seriesId) delete patch.recurrenceRule;
     let meeting = await meetingService.updateMeeting(id, patch).catch(async (err) => {
-      if (roomHold && deps.rooms) await deps.rooms.dropHold(roomHold).catch(() => undefined);
+      if (roomHold && deps.rooms) await deps.rooms.dropHold(roomHold, { actorId: req.user!.id }).catch(() => undefined);
       throw err;
     });
-    if (roomHold && deps.rooms) await deps.rooms.attachHold(roomHold, id);
+    if (roomHold && deps.rooms) await deps.rooms.attachHold(roomHold, id, { actorId: req.user!.id });
     const diff = withRoomChange(detailChanges(before, meeting));
     if (diff) await keep(req, id, 'meeting.updated', diff);
     // A one-off meeting given a repeat becomes the first meeting of a series.

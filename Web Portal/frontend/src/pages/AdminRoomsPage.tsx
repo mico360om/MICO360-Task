@@ -59,6 +59,8 @@ export function AdminRoomsPage() {
   const [showArchived, setShowArchived] = useState(false);
   const [editing, setEditing] = useState<{ kind: 'room'; room: AdminRoom | null; inBuilding?: string } | { kind: 'building'; building: Building | null } | null>(null);
   const [deleting, setDeleting] = useState<Building | null>(null);
+  // Owner, 4 Dec 2026: a room is deleted only when it has no booking history (otherwise it is archived).
+  const [deletingRoom, setDeletingRoom] = useState<AdminRoom | null>(null);
   // 1.28 stage 1b: a room's door screens, and the door screen preview.
   const [door, setDoor] = useState<{ kind: 'tablets' | 'preview'; room: AdminRoom } | null>(null);
 
@@ -70,6 +72,16 @@ export function AdminRoomsPage() {
 
   const refresh = () => qc.invalidateQueries({ queryKey: ROOMS_KEY });
   const archive = useMutation({ mutationFn: (r: AdminRoom) => api.admin.archiveRoom(r.id, !r.archived), onSuccess: refresh });
+  const removeRoom = useMutation({
+    mutationFn: async (r: AdminRoom): Promise<void> => {
+      if (r.hasHistory) await api.admin.archiveRoom(r.id, true);
+      else await api.admin.deleteRoom(r.id);
+    },
+    onSuccess: () => {
+      setDeletingRoom(null);
+      void refresh();
+    },
+  });
   const removeBuilding = useMutation({
     mutationFn: (b: Building) => api.admin.deleteBuilding(b.id),
     onSuccess: () => {
@@ -261,6 +273,9 @@ export function AdminRoomsPage() {
                               >
                                 {r.archived ? 'Bring back' : 'Archive'}
                               </button>
+                              <button type="button" className={ACTION} aria-label={`Delete ${r.name}`} onClick={() => setDeletingRoom(r)}>
+                                Delete
+                              </button>
                             </div>
                           </li>
                         );
@@ -319,6 +334,26 @@ export function AdminRoomsPage() {
           }}
         >
           The building is removed from the list. Its rooms must be moved or removed first.
+        </ConfirmDialog>
+      ) : null}
+      {deletingRoom ? (
+        <ConfirmDialog
+          title={`Delete ${deletingRoom.name}?`}
+          // A room with a record is archived instead (already archived: nothing to do but keep it).
+          confirmLabel={deletingRoom.hasHistory ? 'Archive instead' : 'Delete'}
+          tone={deletingRoom.hasHistory ? 'primary' : 'danger'}
+          confirmDisabled={!!deletingRoom.hasHistory && deletingRoom.archived}
+          busy={removeRoom.isPending}
+          error={removeRoom.isError ? problemText(removeRoom.error, 'Couldn’t delete the room.') : undefined}
+          onConfirm={() => removeRoom.mutate(deletingRoom)}
+          onClose={() => {
+            setDeletingRoom(null);
+            removeRoom.reset();
+          }}
+        >
+          {deletingRoom.hasHistory
+            ? `This room has booking history. Archive it instead to keep the record.${deletingRoom.archived ? ' It is archived already.' : ''}`
+            : 'The room has never been booked. It is removed with its photos, floor plan and door screens. This can’t be undone.'}
         </ConfirmDialog>
       ) : null}
     </div>

@@ -120,6 +120,8 @@ export interface AdminRoom {
   seatingStyle?: SeatingStyle | null;
   floorPlanUrl?: string | null;
   photos?: RoomPhoto[];
+  /** Owner, 4 Dec 2026: it has bookings or a planned meeting — archive it, it can't be deleted (Admin › Rooms list). */
+  hasHistory?: boolean;
 }
 
 /** 1.28 stage 1b: a room's booking rules and door settings. */
@@ -263,7 +265,25 @@ export interface RoomReport {
   to: string | null;
   columns: Array<{ key: string; header: string; kind?: 'text' | 'integer' | 'number' | 'percent' }>;
   rows: Array<Record<string, string | number | null>>;
+  /** Owner, 4 Dec 2026: the bookings record's totals (by status, hours booked and used, no-shows). */
+  summary?: Array<{ label: string; value: string }>;
 }
+
+export type RoomBookingStatusKey = 'PENDING' | 'CONFIRMED' | 'CHECKED_IN' | 'RELEASED' | 'ENDED_EARLY' | 'CANCELLED' | 'DECLINED' | 'CLASH';
+/** The bookings record's filters (blank: all). */
+export interface RoomReportQuery {
+  from?: string;
+  to?: string;
+  buildingId?: string | null;
+  roomId?: string | null;
+  personId?: string | null;
+  status?: RoomBookingStatusKey | null;
+}
+const reportParams = (q: RoomReportQuery) => {
+  const p = new URLSearchParams();
+  for (const k of ['from', 'to', 'buildingId', 'roomId', 'personId', 'status'] as const) if (q[k]) p.set(k, q[k]!);
+  return p;
+};
 
 /** Dates whose room was taken, sent back with a save. */
 export interface RoomClashInfo {
@@ -314,6 +334,8 @@ export function roomsApi(client: ApiClient) {
       },
       clearPlan: (roomId: string) => client.del<{ data: { floorPlanUrl: null } }>(`/admin/rooms/${roomId}/plan`).then((r) => r.data),
       archiveRoom: (id: string, archived: boolean) => client.patch<{ data: AdminRoom }>(`/admin/rooms/${id}`, { archived }).then((r) => r.data),
+      /** Owner, 4 Dec 2026: only a room with no booking history (409 otherwise — archive it). */
+      deleteRoom: (id: string) => client.del<void>(`/admin/rooms/${id}`),
       // 1.28 stage 1b
       approvals: () => client.get<{ data: PendingBooking[] }>('/admin/room-approvals').then((r) => r.data),
       decide: (input: { ids: string[]; decision: 'approve' | 'decline'; reason?: string | null }) =>
@@ -324,20 +346,8 @@ export function roomsApi(client: ApiClient) {
       newCode: (id: string) => client.post<{ data: { code: string; expiresAt: string } }>(`/admin/room-tablets/${id}/code`, {}).then((r) => r.data),
       revokeTablet: (id: string) => client.del<void>(`/admin/room-tablets/${id}`),
       doorPreview: (roomId: string) => client.get<{ data: DoorStatus }>(`/admin/rooms/${roomId}/door`).then((r) => r.data),
-      report: (kind: RoomReportKind, q: { from?: string; to?: string; buildingId?: string | null }) => {
-        const p = new URLSearchParams();
-        if (q.from) p.set('from', q.from);
-        if (q.to) p.set('to', q.to);
-        if (q.buildingId) p.set('buildingId', q.buildingId);
-        return client.get<{ data: RoomReport }>(`/reports/rooms/${kind}?${p}`).then((r) => r.data);
-      },
-      reportFile: (kind: RoomReportKind, format: 'pdf' | 'xlsx', q: { from?: string; to?: string; buildingId?: string | null }) => {
-        const p = new URLSearchParams();
-        if (q.from) p.set('from', q.from);
-        if (q.to) p.set('to', q.to);
-        if (q.buildingId) p.set('buildingId', q.buildingId);
-        return client.getBlob(`/reports/rooms/${kind}.${format}?${p}`);
-      },
+      report: (kind: RoomReportKind, q: RoomReportQuery) => client.get<{ data: RoomReport }>(`/reports/rooms/${kind}?${reportParams(q)}`).then((r) => r.data),
+      reportFile: (kind: RoomReportKind, format: 'pdf' | 'xlsx', q: RoomReportQuery) => client.getBlob(`/reports/rooms/${kind}.${format}?${reportParams(q)}`),
     },
     // 1.28: the person's own room PIN (chosen, 4–6 digits; isDefault = still 1234), and confirming a door screen's QR code on the phone.
     pin: {

@@ -125,6 +125,8 @@ export interface AdminRoom {
   seatingStyle: SeatingStyle | null;
   floorPlanUrl: string | null;
   photos: RoomPhoto[];
+  /** Owner, 4 Dec 2026: it has bookings (any, ever) or a meeting planned in it — it can be archived, not deleted (Admin › Rooms list only). */
+  hasHistory?: boolean;
 }
 export type AdminRoomFull = AdminRoom & RoomSettings;
 
@@ -238,6 +240,8 @@ const homeFirst = (home: string, set: CompanySet): CompanySet => (set === 'all' 
 
 /** The place of a meeting whose room was taken by someone else (until its organizer picks another room). */
 export const NO_ROOM_PLACE = 'No room booked';
+/** Owner, 4 Dec 2026: why a room with a record can't be deleted. */
+export const KEEP_THE_RECORD = 'This room has booking history. Archive it instead to keep the record.';
 
 /** A clash: the save that lost (or a time someone else already holds). */
 export class RoomTakenError extends ConflictError {
@@ -529,8 +533,12 @@ export function createRooms(deps: RoomDeps) {
 
   async function listRooms(v: RoomViewer, q: { includeArchived?: boolean }): Promise<AdminRoomFull[]> {
     mustBeAdmin(v);
-    const rows = await prisma.room.findMany({ where: q.includeArchived ? {} : { archivedAt: null }, orderBy: [{ name: 'asc' }], include: { building: { select: BUILDING_COMPANIES }, photos: PHOTO_ORDER } });
-    return rows.map((r) => adminRow(r, r.building));
+    const rows = await prisma.room.findMany({
+      where: q.includeArchived ? {} : { archivedAt: null },
+      orderBy: [{ name: 'asc' }],
+      include: { building: { select: BUILDING_COMPANIES }, photos: PHOTO_ORDER, _count: { select: { bookings: true, meetings: { where: { deletedAt: null } } } } },
+    });
+    return rows.map((r) => ({ ...adminRow(r, r.building), hasHistory: r._count.bookings + r._count.meetings > 0 }));
   }
 
   async function saveRoom(v: RoomViewer, input: RoomInput): Promise<AdminRoomFull> {
@@ -625,6 +633,29 @@ export function createRooms(deps: RoomDeps) {
       throw new NotFoundError('That room no longer exists.');
     });
     return adminRow(room, room.building);
+  }
+
+  /**
+   * Owner, 4 Dec 2026 ("a complete room booking record"): a room is deleted only while it has no booking history and
+   * no meeting planned in it — otherwise it is archived, so its record stays. The database refuses too (a booking's
+   * room is ON DELETE RESTRICT), so a booking made at the same moment is the same plain answer. Its door screens go
+   * with it; its pictures' files are the caller's to delete (returned).
+   */
+  async function deleteRoom(v: RoomViewer, id: string): Promise<{ pictureUrls: string[] }> {
+    mustBeAdmin(v);
+    const room = await prisma.room.findUnique({ where: { id }, select: { floorPlanUrl: true, photos: { select: { url: true } } } });
+    if (!room) throw new NotFoundError('That room no longer exists.');
+    const inUse = (await prisma.roomBooking.count({ where: { roomId: id } })) || (await prisma.meeting.count({ where: { roomId: id, deletedAt: null } }));
+    if (inUse) throw new ConflictError(KEEP_THE_RECORD);
+    try {
+      await prisma.room.delete({ where: { id } });
+    } catch (err) {
+      const code = (err as { code?: string }).code;
+      if (code === 'P2003') throw new ConflictError(KEEP_THE_RECORD);
+      if (code === 'P2025') throw new NotFoundError('That room no longer exists.');
+      throw err;
+    }
+    return { pictureUrls: [...room.photos.map((p) => p.url), ...(room.floorPlanUrl ? [room.floorPlanUrl] : [])] };
   }
 
   // ── Staff: rooms, free/busy, the day, my bookings ──────────────────────────
@@ -836,7 +867,7 @@ export function createRooms(deps: RoomDeps) {
     if (!b) throw new NotFoundError('That booking no longer exists.');
     if (!isAdmin(v) && b.organizerId !== v.id && b.createdById !== v.id) throw new ForbiddenError('Only the person who booked the room can cancel it.');
     if (b.meetingId) throw new ValidationError('This room is booked for a meeting — change the room in the meeting.');
-    await prisma.roomBooking.update({ where: { id }, data: { status: 'CANCELLED' } });
+    await prisma.roomBooking.update({ where: { id }, data: cancelledBy(v.id) });
     changed([b.roomId]);
   }
 
@@ -855,9 +886,15 @@ export function createRooms(deps: RoomDeps) {
     roomPrivate: true,
   } as const;
 
+  /**
+   * Owner, 4 Dec 2026: a booking becomes CANCELLED with when and by whom (null: the system — a sweep, a hold let go
+   * with no one behind it).
+   */
+  const cancelledBy = (actorId: string | null | undefined) => ({ status: 'CANCELLED' as const, cancelledAt: now(), cancelledById: actorId ?? null });
+
   /** Free the meeting's booking (a no-room, cancelled or deleted meeting). */
-  async function release(bookingId: string) {
-    const b = await prisma.roomBooking.update({ where: { id: bookingId }, data: { status: 'CANCELLED', clashNote: null } });
+  async function release(bookingId: string, actorId: string | null = null) {
+    const b = await prisma.roomBooking.update({ where: { id: bookingId }, data: { ...cancelledBy(actorId), clashNote: null } });
     changed([b.roomId]);
   }
 
@@ -880,7 +917,7 @@ export function createRooms(deps: RoomDeps) {
         if (gone) {
           // A "No room" meeting (taken or declined) keeps its notice until a room is picked; cancelled or deleted, it goes.
           const keepNotice = (booking?.status === 'CLASH' || booking?.status === 'DECLINED') && !m.deletedAt && m.status !== 'CANCELLED';
-          if (booking && (HOLDING.has(booking.status) || booking.status === 'CLASH') && booking.endAt > now() && !keepNotice) await release(booking.id);
+          if (booking && (HOLDING.has(booking.status) || booking.status === 'CLASH') && booking.endAt > now() && !keepNotice) await release(booking.id, opts.actorId);
           continue;
         }
         const room = await loadRoom(m.roomId!).catch(() => null);
@@ -902,7 +939,7 @@ export function createRooms(deps: RoomDeps) {
         }
         // 1.28 stage 1b (rule 6): a date beyond the room's book-ahead limit is booked when it comes within it.
         if (beyondBookAhead(rulesOf(room), slot.startAt, now())) {
-          if (booking && HOLDING.has(booking.status)) await release(booking.id);
+          if (booking && HOLDING.has(booking.status)) await release(booking.id, opts.actorId);
           continue;
         }
         const tz = tzOf(room);
@@ -916,7 +953,7 @@ export function createRooms(deps: RoomDeps) {
             await tx.roomBooking.upsert({
               where: { meetingId: m.id },
               create: { ...base, meetingId: m.id, createdById: m.createdById, status, clashNote: null },
-              update: { ...base, status, clashNote: null, declineReason: null, decidedAt: null, decidedById: null },
+              update: { ...base, status, clashNote: null, declineReason: null, decidedAt: null, decidedById: null, cancelledAt: null, cancelledById: null },
             });
           });
           if (status === 'PENDING') pendingNew.push({ label: roomLabel(room, room.building), startAt: slot.startAt, tz });
@@ -927,7 +964,7 @@ export function createRooms(deps: RoomDeps) {
           await prisma.roomBooking.upsert({
             where: { meetingId: m.id },
             create: { ...base, meetingId: m.id, createdById: m.createdById, status: 'CLASH', clashNote: note },
-            update: { ...base, status: 'CLASH', clashNote: note },
+            update: { ...base, status: 'CLASH', clashNote: note, cancelledAt: null, cancelledById: null },
           });
           // Owner, 3 Dec 2026: the meeting no longer names the room as its place (invitations and reminders would
           // send people there) and doesn't wait for it — its organizer picks another room.
@@ -962,13 +999,13 @@ export function createRooms(deps: RoomDeps) {
    * cut short takes its later meetings out of the family without a save of their own), cancelled, or moved to
    * another room / no room. Returns how many were freed.
    */
-  async function releaseOrphans(): Promise<number> {
+  async function releaseOrphans(opts: { actorId?: string | null } = {}): Promise<number> {
     const rows = await prisma.roomBooking.findMany({
       where: { status: { in: [...HOLDING] }, endAt: { gt: now() }, meetingId: { not: null } },
       select: { id: true, roomId: true, meeting: { select: { deletedAt: true, status: true, roomId: true } } },
     });
     const gone = rows.filter((b) => !b.meeting || !!b.meeting.deletedAt || b.meeting.status === 'CANCELLED' || b.meeting.roomId !== b.roomId);
-    for (const b of gone) await release(b.id);
+    for (const b of gone) await release(b.id, opts.actorId ?? null);
     return gone.length;
   }
 
@@ -1011,14 +1048,14 @@ export function createRooms(deps: RoomDeps) {
   }
 
   /** The meeting takes the hold over; the booking it had before (another time or room) gives way. */
-  async function attachHold(bookingId: string, meetingId: string): Promise<void> {
+  async function attachHold(bookingId: string, meetingId: string, opts: { actorId?: string | null } = {}): Promise<void> {
     await prisma.$transaction(async (tx) => {
       const before = await tx.roomBooking.findUnique({ where: { meetingId }, include: { meeting: { select: { title: true } } } });
       if (before && before.id !== bookingId) {
         // 1.28 stage 1b: a declined, released or ended-early booking stays what it was (the reports), under the
         // meeting's title; anything else gives way.
         const kept = before.status === 'DECLINED' || before.status === 'RELEASED' || before.status === 'ENDED_EARLY';
-        await tx.roomBooking.update({ where: { id: before.id }, data: kept ? { meetingId: null, title: before.meeting?.title?.slice(0, 200) ?? null } : { meetingId: null, status: 'CANCELLED', clashNote: null } });
+        await tx.roomBooking.update({ where: { id: before.id }, data: kept ? { meetingId: null, title: before.meeting?.title?.slice(0, 200) ?? null } : { meetingId: null, ...cancelledBy(opts.actorId), clashNote: null } });
       }
       const held = await tx.roomBooking.update({ where: { id: bookingId }, data: { meetingId, title: null }, select: { roomId: true } });
       return held.roomId;
@@ -1029,9 +1066,9 @@ export function createRooms(deps: RoomDeps) {
   }
 
   /** A hold whose meeting save failed: the room is free again. */
-  async function dropHold(bookingId: string): Promise<void> {
+  async function dropHold(bookingId: string, opts: { actorId?: string | null } = {}): Promise<void> {
     const b = await prisma.roomBooking.findUnique({ where: { id: bookingId }, select: { roomId: true } });
-    await prisma.roomBooking.updateMany({ where: { id: bookingId, meetingId: null }, data: { status: 'CANCELLED' } });
+    await prisma.roomBooking.updateMany({ where: { id: bookingId, meetingId: null }, data: cancelledBy(opts.actorId) });
     if (b) changed([b.roomId]);
   }
 
@@ -1228,6 +1265,7 @@ export function createRooms(deps: RoomDeps) {
     listRooms,
     saveRoom,
     archiveRoom,
+    deleteRoom,
     bookableRooms,
     details,
     availability,

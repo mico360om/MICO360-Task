@@ -161,7 +161,12 @@ export function createRoomPictures(deps: RoomPictureDeps) {
     return { floorPlanUrl: null };
   }
 
-  return { addPhoto, removePhoto, arrangePhotos, setPlan, clearPlan };
+  /** A deleted room's pictures: their files are deleted too (tried again, then logged — never an error). */
+  async function dropFiles(urls: string[]): Promise<void> {
+    for (const url of urls) await drop(url, 'a deleted room’s picture').catch(() => undefined);
+  }
+
+  return { addPhoto, removePhoto, arrangePhotos, setPlan, clearPlan, dropFiles };
 }
 
 export type RoomPictures = ReturnType<typeof createRoomPictures>;

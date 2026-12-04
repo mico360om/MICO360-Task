@@ -2,8 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { buildApp } from '../../app';
 import { createTokenService } from '../auth/token-service';
 import { createAuthService } from '../auth/auth-service';
-import { ForbiddenError } from '../../lib/http-errors';
+import { ConflictError, ForbiddenError } from '../../lib/http-errors';
 import { RoomTakenError, type Rooms } from './rooms';
+import type { RoomPictures } from './room-pictures';
 
 // 1.28 Meeting rooms on the routes: what is accepted and passed on; staff only (the service's own rules —
 // administrators, who may book which room, no double booking — have DB tests: tests/integration/rooms*.test.ts).
@@ -42,8 +43,15 @@ async function makeApp(opts: { taken?: boolean } = {}) {
     async listRooms(v: { roles: string[] }, q: unknown) { adminOnly(v); calls.push(['listRooms', q]); return []; },
     async saveRoom(v: { roles: string[] }, input: unknown) { adminOnly(v); calls.push(['saveRoom', input]); return { id: 'r1' }; },
     async archiveRoom(v: { roles: string[] }, id: string, archived: boolean) { adminOnly(v); calls.push(['archive', id, archived]); return { id }; },
+    async deleteRoom(v: { roles: string[] }, id: string) {
+      adminOnly(v);
+      calls.push(['deleteRoom', id]);
+      if (id === 'used') throw new ConflictError('This room has booking history. Archive it instead to keep the record.');
+      return { pictureUrls: ['/api/v1/files/public/c1/room-pictures/a.webp'] };
+    },
   } as unknown as Rooms;
-  const app = await buildApp({ authService, tokenService, rooms });
+  const pictures = { async dropFiles(urls: string[]) { calls.push(['dropFiles', urls]); } } as unknown as RoomPictures;
+  const app = await buildApp({ authService, tokenService, rooms, roomPictures: pictures });
   return { app, calls };
 }
 
@@ -61,6 +69,7 @@ const URLS = [
   ['GET', '/api/v1/admin/rooms'],
   ['POST', '/api/v1/admin/rooms'],
   ['PATCH', '/api/v1/admin/rooms/r1'],
+  ['DELETE', '/api/v1/admin/rooms/r1'],
 ] as const;
 
 describe('meeting rooms — the routes (1.28)', () => {
@@ -135,5 +144,17 @@ describe('meeting rooms — the routes (1.28)', () => {
     expect(calls.at(-1)).toEqual(['archive', 'r1', true]);
     await app.inject({ method: 'PATCH', url: '/api/v1/admin/rooms/r1', headers: h, payload: { companyId: 'c1', buildingId: 'bd1', name: 'Room 1a' } });
     expect(calls.at(-1)).toEqual(['saveRoom', { companyId: 'c1', buildingId: 'bd1', name: 'Room 1a', id: 'r1' }]);
+  });
+
+  it('owner, 4 Dec 2026: an administrator deletes a room with no booking history (its pictures go too); one with history is 409', async () => {
+    const { app, calls } = await makeApp();
+    expect((await app.inject({ method: 'DELETE', url: '/api/v1/admin/rooms/r1', headers: await auth() })).statusCode).toBe(403);
+    const h = await auth('a1', ['ADMIN']);
+    expect((await app.inject({ method: 'DELETE', url: '/api/v1/admin/rooms/r1', headers: h })).statusCode).toBe(204);
+    expect(calls.slice(-2)).toEqual([['deleteRoom', 'r1'], ['dropFiles', ['/api/v1/files/public/c1/room-pictures/a.webp']]]);
+    const kept = await app.inject({ method: 'DELETE', url: '/api/v1/admin/rooms/used', headers: h });
+    expect(kept.statusCode).toBe(409);
+    expect(kept.json().error.message).toBe('This room has booking history. Archive it instead to keep the record.');
+    expect(calls.at(-1)).toEqual(['deleteRoom', 'used']);
   });
 });
