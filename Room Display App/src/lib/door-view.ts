@@ -1,5 +1,5 @@
 import { clock } from './clock';
-import { progressOf, stateLook, type StateLook } from './door-layout';
+import { bookNowOffers, progressOf, stateLook, type StateLook } from './door-layout';
 import type { DoorAction, DoorPerson, DoorStatus, Identify } from './door-types';
 
 /**
@@ -50,16 +50,21 @@ export const asksForPin = (identify: Identify, action: DoorAction) => identify =
 /** A room PIN is 4 to 6 digits (everyone starts with 1234). */
 export const pinReady = (pin: string) => /^\d{4,6}$/.test(pin);
 
-export function doorButtons(status: DoorStatus, state: { online: boolean; busy: boolean }): DoorButton[] {
+/**
+ * state.now (door redesign, Dec 2026): the screen's time — Book now then offers only the lengths that still end
+ * before the next booking (the clock moves on between two reads of the room). Left out: the server's lengths.
+ */
+export function doorButtons(status: DoorStatus, state: { online: boolean; busy: boolean; now?: Date }): DoorButton[] {
   const enabled = state.online && !state.busy;
   const checkIn = [status.current, status.next].find((b) => b && b.id === status.checkInId) ?? null;
   const nowPeople = status.current?.people ?? [];
   const nowAnyone = !!status.current?.atDoor;
+  const lengths = state.now ? bookNowOffers(status.bookNow, status.current ? null : status.next, state.now) : status.bookNow;
   const list: Omit<DoorButton, 'enabled' | 'key'>[] = [
-    ...status.bookNow.map((m) => ({ action: 'BOOK_NOW' as const, minutes: m, label: `Book ${m} min`, people: [], anyone: false, primary: true })),
+    ...(status.checkInId ? [{ action: 'CHECK_IN' as const, minutes: null, label: 'Check in', people: checkIn?.people ?? [], anyone: !!checkIn?.atDoor, primary: true }] : []),
+    ...lengths.map((m) => ({ action: 'BOOK_NOW' as const, minutes: m, label: `Book ${m} min`, people: [], anyone: false, primary: true })),
     // QA 1.28 #6: less than the shortest length free — the real end, never a length silently cut short.
     ...(status.bookNowUntil ? [{ action: 'BOOK_NOW' as const, minutes: null, label: `Book until ${clock(status.bookNowUntil, status.room.timeZone)}`, people: [], anyone: false, primary: true }] : []),
-    ...(status.checkInId ? [{ action: 'CHECK_IN' as const, minutes: null, label: 'Check in', people: checkIn?.people ?? [], anyone: !!checkIn?.atDoor, primary: true }] : []),
     ...status.extend.map((m) => ({ action: 'EXTEND' as const, minutes: m, label: `Extend +${m}`, people: nowPeople, anyone: nowAnyone, primary: false })),
     ...(status.current && status.door.endEarly ? [{ action: 'END_EARLY' as const, minutes: null, label: 'End now', people: nowPeople, anyone: nowAnyone, primary: false }] : []),
   ];

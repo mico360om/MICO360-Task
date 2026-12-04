@@ -3,7 +3,7 @@ import { assetUrl } from '../../api/client';
 import type { DoorAction, DoorBooking, DoorCompany, DoorPerson, DoorStaff, DoorStatus } from '../../api/rooms';
 import logo from '../../assets/logo.png';
 import { QrCode } from '../training/QrCode';
-import { doorClock, doorDate, doorPlan, filterPeople, initialsColour, initialsOf, progressOf, roomSubtitle, timeRange, timelineOf, type StateLook } from './door-layout';
+import { agendaOf, bookNowOffers, countdownOf, doorClock, doorDate, doorPlan, filterPeople, initialsColour, initialsOf, progressOf, roomSubtitle, timeRange, timelineOf, type AgendaRow, type StateLook } from './door-layout';
 
 /**
  * 1.28 Meeting rooms: the door screen — the same screen on a paired tablet's browser (/door) and as the preview in
@@ -81,50 +81,96 @@ function PersonFace({ person }: { person: DoorStaff }) {
   );
 }
 
-/** The big panel's booking: its title, who booked it and their company, its times and the time used. */
+/** The big panel's booking: its title (or "Booked" when private), who booked it and their company. */
 function FeaturedBooking({ booking }: { booking: DoorBooking }) {
   return (
-    <div className="mt-5 space-y-4 md:mt-6">
-      <p className="font-display text-2xl font-bold leading-tight [overflow-wrap:anywhere] md:text-4xl">{booking.private ? 'Booked' : booking.title}</p>
+    <div className="space-y-4">
+      <p className="line-clamp-2 font-display text-3xl font-bold leading-tight [overflow-wrap:anywhere] md:text-[2.75rem] [@media(max-height:720px)]:text-3xl" data-door-title>
+        {booking.private ? 'Booked' : booking.title}
+      </p>
       {!booking.private && (booking.organizerName || booking.company) ? (
-        <div className="flex items-center gap-3">
-          {booking.company ? <CompanyBadge company={booking.company} size={72} /> : null}
+        <div className="flex items-center gap-4">
+          {booking.company ? <CompanyBadge company={booking.company} size={64} /> : null}
           <div className="min-w-0">
             {booking.organizerName ? <p className="text-xl font-semibold leading-snug md:text-2xl">{booking.organizerName}</p> : null}
             {booking.company ? <p className="text-base leading-snug opacity-90 md:text-lg">{booking.company.name}</p> : null}
           </div>
         </div>
       ) : booking.private ? (
-        <p className="text-base opacity-90">Private booking</p>
+        <p className="text-lg opacity-90">Private booking</p>
       ) : null}
     </div>
   );
 }
 
-/** The panel's foot: the booking's times and a bar of the time used (or when it starts). */
-function BookingTime({ booking, tz, now, look }: { booking: DoorBooking; tz: string; now: Date; look: StateLook }) {
+/** The booking's times and, once it has started, a bar of the time used. */
+function BookingTime({ booking, tz, now }: { booking: DoorBooking; tz: string; now: Date }) {
   const progress = progressOf(booking, now);
   const started = Date.parse(booking.startAt) <= now.getTime();
   return (
-      <div className="relative mt-6 space-y-2.5">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <p className="text-lg font-semibold tabular-nums md:text-xl">{timeRange(booking, tz)}</p>
-          <p className="text-base font-semibold">{progress.words}</p>
+    <div className="space-y-2.5">
+      <p className="text-xl font-semibold tabular-nums md:text-2xl">{timeRange(booking, tz)}</p>
+      {started ? (
+        <div
+          className="h-3.5 overflow-hidden rounded-full"
+          style={{ backgroundColor: 'rgba(0,0,0,0.25)' }}
+          role="progressbar"
+          aria-label="Time used"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(progress.fraction * 100)}
+        >
+          <div className="h-full rounded-full bg-white" style={{ width: `${Math.max(2, progress.fraction * 100)}%` }} />
         </div>
-        {started ? (
-          <div
-            className="h-3 overflow-hidden rounded-full"
-            style={{ backgroundColor: 'rgba(0,0,0,0.22)' }}
-            role="progressbar"
-            aria-label="Time used"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(progress.fraction * 100)}
-          >
-            <div className="h-full rounded-full bg-white" style={{ width: `${Math.max(2, progress.fraction * 100)}%`, boxShadow: `0 0 0 1px ${look.to}` }} />
-          </div>
-        ) : null}
+      ) : null}
+    </div>
+  );
+}
+
+/** Free with a booking later today: what comes next, on a darker band of the panel. */
+function NextPreview({ booking, tz }: { booking: DoorBooking; tz: string }) {
+  return (
+    <div className="flex items-center gap-4 rounded-2xl px-4 py-3.5" style={{ backgroundColor: 'rgba(0,0,0,0.18)' }} data-door-next>
+      {!booking.private && booking.company ? <CompanyBadge company={booking.company} size={52} /> : null}
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-bold uppercase tracking-wider opacity-85">Next</p>
+        <p className="truncate text-2xl font-bold leading-snug">{booking.private ? 'Booked' : booking.title}</p>
+        <p className="truncate text-lg opacity-90">
+          {timeRange(booking, tz)}
+          {!booking.private && booking.organizerName ? ` · ${booking.organizerName}` : ''}
+        </p>
       </div>
+    </div>
+  );
+}
+
+/** One line of the Today list: time, company logo, title and organizer; the booking now highlighted. */
+function AgendaItem({ row, look }: { row: AgendaRow; look: StateLook }) {
+  return (
+    <li
+      className="flex items-center gap-3 rounded-2xl border px-4 py-3"
+      style={row.isNow ? { backgroundColor: look.soft, borderColor: look.solid, boxShadow: `inset 6px 0 0 ${look.solid}` } : { backgroundColor: C.surface, borderColor: C.line }}
+      data-agenda-row={row.isNow ? 'now' : row.isNext ? 'next' : 'later'}
+      aria-current={row.isNow ? 'true' : undefined}
+    >
+      <div className="w-[6.5rem] flex-none tabular-nums leading-tight">
+        <p className="text-lg font-bold">{row.when.split(' – ')[0]}</p>
+        <p className="text-sm" style={{ color: C.ink2 }}>to {row.when.split(' – ')[1]}</p>
+      </div>
+      {row.company ? <CompanyBadge company={row.company} size={40} ring /> : null}
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-lg font-semibold leading-snug">{row.title}</p>
+        {row.organizerName ? <p className="truncate text-base" style={{ color: C.ink2 }}>{row.organizerName}</p> : row.private ? <p className="text-base" style={{ color: C.ink2 }}>Private booking</p> : null}
+      </div>
+      {row.isNow || row.isNext ? (
+        <span
+          className="flex-none rounded-full px-3 py-1 text-sm font-bold uppercase tracking-wide"
+          style={row.isNow ? { backgroundColor: look.solid, color: '#fff' } : { backgroundColor: C.track, color: C.ink }}
+        >
+          {row.isNow ? 'Now' : 'Next'}
+        </span>
+      ) : null}
+    </li>
   );
 }
 
@@ -290,157 +336,153 @@ export function DoorScreen({ status, online, readOnly = false, act, qr, qrState,
   const plan = doorPlan(status, now);
   const look = plan.look;
   const timeline = useMemo(() => timelineOf(status, now), [status, now]);
+  const agenda = agendaOf(status, now);
+  const countdown = countdownOf(status, now);
   const checkInBooking = [current, status.next].find((b) => b && b.id === status.checkInId) ?? null;
+  // Door redesign (Dec 2026): only the Book now lengths that still end before the next booking.
+  const lengths = bookNowOffers(status.bookNow, current ? null : status.next, now);
   const buttons: Pending[] = [
-    ...status.bookNow.map((m) => ({ action: 'BOOK_NOW' as const, minutes: m, label: `Book ${m} min`, people: [], anyone: false, primary: true })),
+    ...(checkInBooking ? [{ action: 'CHECK_IN' as const, minutes: null, label: 'Check in', people: checkInBooking.people, anyone: !!checkInBooking.atDoor, primary: true }] : []),
+    ...lengths.map((m) => ({ action: 'BOOK_NOW' as const, minutes: m, label: `Book ${m} min`, people: [], anyone: false, primary: true })),
     // QA 1.28 #6: less than the shortest length free — the real end, never a length silently cut short.
     ...(status.bookNowUntil ? [{ action: 'BOOK_NOW' as const, minutes: null, label: `Book until ${doorClock(status.bookNowUntil, tz)}`, people: [], anyone: false, primary: true }] : []),
-    ...(checkInBooking ? [{ action: 'CHECK_IN' as const, minutes: null, label: 'Check in', people: checkInBooking.people, anyone: !!checkInBooking.atDoor, primary: true }] : []),
     ...status.extend.map((m) => ({ action: 'EXTEND' as const, minutes: m, label: `Extend +${m}`, people: current?.people ?? [], anyone: !!current?.atDoor, primary: false })),
     ...(current && status.door.endEarly ? [{ action: 'END_EARLY' as const, minutes: null, label: 'End now', people: current.people, anyone: !!current.atDoor, primary: false }] : []),
   ];
+  const booking = buttons.some((b) => b.action === 'BOOK_NOW');
   const disabled = !online || busy;
   const staffShown = found ? filterPeople(found.people, search) : [];
+  const subtitle = roomSubtitle(status.room);
 
   return (
     <div className="relative flex h-full min-h-[420px] w-full flex-col overflow-hidden font-sans" style={{ backgroundColor: C.ground, color: C.ink }} data-door-state={status.state}>
-      <header className="flex flex-none items-center gap-3 border-b px-4 py-3 sm:gap-5 md:px-7" style={{ backgroundColor: C.surface, borderColor: C.line }}>
-        <img src={logo} alt="MICO360" width={409} height={192} className="h-9 w-auto flex-none object-contain sm:h-11 md:h-12" />
-        <span aria-hidden="true" className="hidden h-10 w-px flex-none sm:block" style={{ backgroundColor: C.line }} />
+      <header className="flex flex-none items-center gap-3 border-b px-4 py-3 sm:gap-5 md:px-7 md:py-4" style={{ backgroundColor: C.surface, borderColor: C.line }}>
+        <img src={logo} alt="MICO360" width={409} height={192} className="h-9 w-auto flex-none object-contain sm:h-11 md:h-14" />
+        <span aria-hidden="true" className="hidden h-12 w-px flex-none sm:block" style={{ backgroundColor: C.line }} />
         <div className="min-w-0 flex-1">
-          <h1 className="flex items-center gap-2 font-display text-xl font-extrabold leading-tight tracking-tightish md:text-3xl">
-
-            <span className="truncate">{status.room.name}</span>
-          </h1>
-          {roomSubtitle(status.room) ? <p className="truncate text-sm md:text-base" style={{ color: C.ink2 }}>{roomSubtitle(status.room)}</p> : null}
+          <h1 className="truncate font-display text-2xl font-extrabold leading-tight tracking-tightish md:text-4xl">{status.room.name}</h1>
+          {subtitle ? <p className="truncate text-base font-medium md:text-xl" style={{ color: C.ink2 }} data-door-subtitle>{subtitle}</p> : null}
         </div>
         <div className="flex-none text-right">
-          <p className="font-display text-2xl font-bold leading-none tabular-nums md:text-5xl">{doorClock(now, tz)}</p>
-          <p className="mt-1 text-xs sm:text-sm md:text-base" style={{ color: C.ink2 }}>{doorDate(now, tz)}</p>
+          <p className="font-display text-3xl font-bold leading-none tabular-nums md:text-5xl">{doorClock(now, tz)}</p>
+          <p className="mt-1 text-sm md:text-lg" style={{ color: C.ink2 }}>{doorDate(now, tz)}</p>
         </div>
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3 sm:p-4 md:p-5 md:landscape:flex-row md:landscape:gap-5 md:landscape:overflow-hidden">
         <section
           aria-label="Room status"
-          className="relative flex flex-none flex-col justify-between overflow-hidden rounded-3xl p-6 text-white md:p-9 md:landscape:w-[52%]"
+          className="relative flex flex-none flex-col gap-6 overflow-hidden rounded-3xl p-6 text-white md:p-8 [@media(max-height:720px)]:gap-4 [@media(max-height:720px)]:p-5 md:landscape:min-h-0 md:landscape:w-[56%] md:landscape:overflow-y-auto"
           style={{ backgroundImage: `linear-gradient(140deg, ${look.from} 0%, ${look.to} 100%)`, backgroundColor: look.solid, boxShadow: '0 18px 40px -22px rgba(33,27,26,0.55)' }}
         >
-          <span aria-hidden="true" className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full" style={{ border: '36px solid rgba(255,255,255,0.07)' }} />
-          <div className="relative">
-            <p className="font-display text-5xl font-extrabold leading-none tracking-tightish sm:text-6xl md:text-7xl" role="status" aria-live="polite">
+          <div>
+            <p className="font-display text-6xl font-extrabold leading-none tracking-tightish md:text-[5.5rem] [@media(max-height:720px)]:text-6xl" role="status" aria-live="polite">
               {look.word}
             </p>
-            {plan.featured ? <FeaturedBooking booking={plan.featured} /> : <p className="mt-4 text-2xl font-semibold opacity-95 md:text-3xl">{plan.freeLine}</p>}
+            {plan.freeLine ? <p className="mt-3 text-2xl font-semibold opacity-95 md:text-3xl">{plan.freeLine}</p> : null}
+            {countdown ? (
+              <p className="mt-4 inline-flex w-fit rounded-full px-4 py-1.5 text-xl font-bold md:text-2xl [@media(max-height:720px)]:mt-2 [@media(max-height:720px)]:text-xl" style={{ backgroundColor: 'rgba(0,0,0,0.22)' }} data-door-countdown>
+                {countdown}
+              </p>
+            ) : null}
           </div>
-          {plan.featured ? <BookingTime booking={plan.featured} tz={tz} now={now} look={look} /> : null}
+
+          {!plan.featured && status.next ? <NextPreview booking={status.next} tz={tz} /> : null}
+
+          {plan.featured ? (
+            <div className="space-y-5">
+              <FeaturedBooking booking={plan.featured} />
+              <BookingTime booking={plan.featured} tz={tz} now={now} />
+            </div>
+          ) : null}
+
           {!online ? (
-            <p role="alert" className="relative mt-6 inline-flex w-fit items-center gap-2 rounded-full px-4 py-2 text-base font-semibold" style={{ backgroundColor: 'rgba(0,0,0,0.4)' }}>
+            <p role="alert" className="inline-flex w-fit items-center gap-2 rounded-full px-4 py-2 text-lg font-semibold" style={{ backgroundColor: 'rgba(0,0,0,0.4)' }}>
               <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-white" aria-hidden="true" /> Reconnecting…
             </p>
           ) : null}
+
+          {buttons.length || message || readOnly ? (
+            <div className="sticky bottom-0 mt-auto space-y-3 rounded-2xl p-3 md:p-4" style={{ backgroundColor: C.surface, color: C.ink }} data-door-actions>
+              {booking && !current ? <p className="px-1 text-base font-bold md:text-lg">Book this room now</p> : null}
+              {message ? (
+                <p role="status" className="rounded-xl px-4 py-3 text-lg font-semibold" style={message.ok ? { backgroundColor: '#E3F1E9', color: '#1D5E40' } : { backgroundColor: '#FBEAE7', color: C.danger }}>
+                  {message.text}
+                </p>
+              ) : null}
+              {buttons.length ? (
+                <div className="flex flex-wrap gap-3">
+                  {buttons.map((b) => (
+                    <button
+                      key={`${b.action}-${b.minutes ?? ''}`}
+                      type="button"
+                      disabled={disabled}
+                      aria-disabled={readOnly || undefined}
+                      aria-busy={busy || undefined}
+                      onClick={() => void start(b)}
+                      className={`min-h-16 min-w-[8rem] flex-1 whitespace-nowrap rounded-2xl px-4 text-xl font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${readOnly ? 'cursor-default' : ''} ${
+                        b.primary ? 'text-white shadow-brand enabled:hover:brightness-110' : 'border-2 enabled:hover:bg-[#F5F2F0]'
+                      }`}
+                      style={b.primary ? { backgroundColor: C.brand } : { backgroundColor: C.surface, borderColor: b.action === 'END_EARLY' ? '#E8B9B2' : C.line, color: b.action === 'END_EARLY' ? C.danger : C.ink }}
+                    >
+                      {b.label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              {readOnly ? <p className="px-1 text-sm" style={{ color: C.ink2 }}>Preview: the buttons work on a paired door screen.</p> : null}
+            </div>
+          ) : null}
         </section>
 
-        <section aria-label="Today" className="flex min-h-0 flex-col gap-3 md:gap-4 md:landscape:flex-1">
-          <div className="rounded-2xl border px-4 pb-3 pt-3.5" style={{ backgroundColor: C.surface, borderColor: C.line }}>
-            <div className="flex items-baseline justify-between gap-3">
-              <h2 className="font-display text-lg font-bold">Today</h2>
-              <p className="text-sm" style={{ color: C.ink2 }}>
-                {status.today.length ? `${status.today.length} booking${status.today.length === 1 ? '' : 's'} left` : 'Nothing booked'}
-              </p>
-            </div>
-            <div className="relative mt-2.5 h-12 rounded-xl" style={{ backgroundColor: C.track }} data-door-timeline>
-              {timeline.blocks.map((b) => (
-                <div
-                  key={b.id}
-                  title={`${b.private ? 'Booked' : b.title} · ${b.when}`}
-                  aria-label={`${b.private ? 'Booked' : b.title}, ${b.when}`}
-                  role="img"
-                  className="absolute bottom-1 top-1 grid place-items-center overflow-hidden rounded-lg"
-                  style={{
-                    left: `${b.left}%`,
-                    width: `${b.width}%`,
-                    backgroundColor: b.isNow ? look.solid : b.private ? '#B9AEA9' : '#FFFFFF',
-                    border: b.isNow || b.private ? 'none' : `1.5px solid ${C.line}`,
-                    backgroundImage: b.private && !b.isNow ? 'repeating-linear-gradient(135deg, rgba(255,255,255,0.35) 0 4px, transparent 4px 8px)' : undefined,
-                  }}
-                >
-                  {b.company && b.width >= 5 ? <CompanyBadge company={b.company} size={26} ring /> : null}
-                </div>
-              ))}
-              {timeline.now != null ? (
-                <span aria-hidden="true" className="absolute -bottom-1 -top-1 w-0.5 rounded-full" style={{ left: `${timeline.now}%`, backgroundColor: C.brand }}>
-                  <span className="absolute -left-1 -top-1 h-2.5 w-2.5 rounded-full" style={{ backgroundColor: C.brand }} />
-                </span>
-              ) : null}
-            </div>
-            <div aria-hidden="true" className="relative mt-1 h-4 text-[11px] tabular-nums" style={{ color: C.ink2 }}>
-              {timeline.marks.map((m, i) => (
-                <span key={m.label + i} className="absolute whitespace-nowrap" style={{ left: `${m.left}%`, transform: m.left < 4 ? 'none' : m.left > 96 ? 'translateX(-100%)' : 'translateX(-50%)' }}>
-                  {m.label}
-                </span>
-              ))}
-            </div>
+        <section aria-label="Today" className="flex min-h-0 min-w-0 flex-col rounded-3xl border p-4 md:p-5 md:landscape:flex-1" style={{ backgroundColor: C.surface, borderColor: C.line }}>
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="font-display text-2xl font-bold">Today</h2>
+            <p className="text-base" style={{ color: C.ink2 }}>
+              {agenda.length ? `${agenda.length} booking${agenda.length === 1 ? '' : 's'} left` : 'Nothing booked'}
+            </p>
+          </div>
+          <div className="relative mt-3 h-8 rounded-lg" style={{ backgroundColor: C.track }} data-door-timeline>
+            {timeline.blocks.map((b) => (
+              <div
+                key={b.id}
+                title={`${b.private ? 'Booked' : b.title} · ${b.when}`}
+                aria-hidden="true"
+                className="absolute bottom-1 top-1 rounded-md"
+                style={{
+                  left: `${b.left}%`,
+                  width: `${b.width}%`,
+                  backgroundColor: b.isNow ? look.solid : b.private ? '#B9AEA9' : '#FFFFFF',
+                  border: b.isNow || b.private ? 'none' : `1.5px solid ${C.ink2}`,
+                  backgroundImage: b.private && !b.isNow ? 'repeating-linear-gradient(135deg, rgba(255,255,255,0.35) 0 4px, transparent 4px 8px)' : undefined,
+                }}
+              />
+            ))}
+            {timeline.now != null ? (
+              <span aria-hidden="true" className="absolute -bottom-1 -top-1 w-0.5 rounded-full" style={{ left: `${timeline.now}%`, backgroundColor: C.brand }}>
+                <span className="absolute -left-1 -top-1 h-2.5 w-2.5 rounded-full" style={{ backgroundColor: C.brand }} />
+              </span>
+            ) : null}
+          </div>
+          <div aria-hidden="true" className="relative mt-1 h-5 text-xs tabular-nums" style={{ color: C.ink2 }}>
+            {timeline.marks.map((m, i) => (
+              <span key={m.label + i} className="absolute whitespace-nowrap" style={{ left: `${m.left}%`, transform: m.left < 4 ? 'none' : m.left > 96 ? 'translateX(-100%)' : 'translateX(-50%)' }}>
+                {m.label}
+              </span>
+            ))}
           </div>
 
-          <div className="rounded-2xl border p-4" style={{ backgroundColor: C.surface, borderColor: C.line }}>
-            <p className="text-xs font-bold uppercase tracking-wider" style={{ color: C.ink2 }}>Next up</p>
-            {plan.nextUp ? (
-              <div className="mt-2 flex items-center gap-3">
-                {plan.nextUp.company ? <CompanyBadge company={plan.nextUp.company} size={44} ring /> : null}
-                <div className="min-w-0 flex-1">
-                  <p className="text-lg font-semibold leading-snug [overflow-wrap:anywhere]">{plan.nextUp.title}</p>
-                  <p className="text-sm" style={{ color: C.ink2 }}>
-                    {timeRange(plan.nextUp, tz)}
-                    {plan.nextUp.organizerName ? ` · ${plan.nextUp.organizerName}` : ''}
-                  </p>
-                </div>
-                <p className="flex-none font-display text-2xl font-bold tabular-nums">{doorClock(plan.nextUp.startAt, tz)}</p>
-              </div>
-            ) : (
-              <p className="mt-1 text-base" style={{ color: C.ink2 }}>Nothing else booked today.</p>
-            )}
-          </div>
-
-          {plan.later.length ? (
-            <ul aria-label="Later today" className="min-h-0 flex-1 space-y-1.5 overflow-y-auto">
-              {plan.later.map((b) => (
-                <li key={b.id} className="flex items-center gap-3 rounded-xl px-3 py-2" style={{ backgroundColor: 'rgba(255,255,255,0.6)' }}>
-                  <span className="w-[9.75rem] flex-none whitespace-nowrap text-sm tabular-nums" style={{ color: C.ink2 }}>{timeRange(b, tz)}</span>
-                  {b.company ? <CompanyBadge company={b.company} size={26} ring /> : null}
-                  <span className="min-w-0 truncate text-sm font-medium">{b.title}</span>
-                </li>
+          {agenda.length ? (
+            <ul aria-label="Bookings today" className="mt-3 min-h-0 flex-1 space-y-2.5 overflow-y-auto">
+              {agenda.map((row) => (
+                <AgendaItem key={row.id} row={row} look={look} />
               ))}
             </ul>
           ) : (
-            <div className="hidden flex-1 md:landscape:block" />
-          )}
-
-          {message ? (
-            <p role="status" className="rounded-xl px-4 py-3 text-base font-semibold" style={message.ok ? { backgroundColor: '#E3F1E9', color: '#1D5E40' } : { backgroundColor: '#FBEAE7', color: C.danger }}>
-              {message.text}
-            </p>
-          ) : null}
-          {buttons.length ? (
-            <div className="flex flex-wrap gap-2.5">
-              {buttons.map((b) => (
-                <button
-                  key={`${b.action}-${b.minutes ?? ''}`}
-                  type="button"
-                  disabled={disabled}
-                  aria-disabled={readOnly || undefined}
-                  onClick={() => void start(b)}
-                  className={`min-h-14 min-w-[8.5rem] flex-1 whitespace-nowrap rounded-2xl px-4 text-lg font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${readOnly ? 'cursor-default' : ''} ${
-                    b.primary ? 'text-white shadow-brand enabled:hover:brightness-110' : 'border-2 enabled:hover:bg-[#F5F2F0]'
-                  }`}
-                  style={b.primary ? { backgroundColor: C.brand } : { backgroundColor: C.surface, borderColor: b.action === 'END_EARLY' ? '#E8B9B2' : C.line, color: b.action === 'END_EARLY' ? C.danger : C.ink }}
-                >
-                  {b.label}
-                </button>
-              ))}
+            <div className="mt-3 grid flex-1 place-items-center rounded-2xl border-2 border-dashed px-4 py-8 text-center" style={{ borderColor: C.line }}>
+              <p className="text-xl font-semibold" style={{ color: C.ink2 }}>No more bookings today</p>
             </div>
-          ) : null}
-          {readOnly ? <p className="text-xs" style={{ color: C.ink2 }}>Preview: the buttons work on a paired door screen.</p> : null}
+          )}
         </section>
       </div>
 

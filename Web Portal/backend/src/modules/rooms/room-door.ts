@@ -105,7 +105,8 @@ export interface DoorPerson {
 }
 
 export interface DoorStatus {
-  room: { id: string; name: string; label: string; colour: string | null; timeZone: string; capacity: number | null };
+  /** seatingStyle (door redesign Dec 2026): shown in the door's top bar ("HQ · 12 seats · Boardroom"); null: not set. */
+  room: { id: string; name: string; label: string; colour: string | null; timeZone: string; capacity: number | null; seatingStyle: string | null };
   door: { bookNow: boolean; checkIn: boolean; endEarly: boolean; extend: boolean; identify: 'PIN' | 'ANYONE' | 'QR'; checkInGrace: number };
   now: string;
   state: 'FREE' | 'BUSY' | 'SOON';
@@ -483,7 +484,7 @@ export function createDoor(deps: DoorDeps) {
     const identify = room.doorIdentify === 'ANYONE' || room.doorIdentify === 'QR' ? room.doorIdentify : 'PIN';
     const projects = await projectCompanies(rows);
     return {
-      room: { id: room.id, name: room.name, label: roomLabel(room, room.building), colour: room.colour, timeZone: tz, capacity: room.capacity },
+      room: { id: room.id, name: room.name, label: roomLabel(room, room.building), colour: room.colour, timeZone: tz, capacity: room.capacity, seatingStyle: room.seatingStyle ?? null },
       door: { bookNow: room.doorBookNow && !room.needsApproval, checkIn: room.doorCheckIn, endEarly: room.doorEndEarly, extend: room.doorExtend, identify, checkInGrace: grace },
       now: t.toISOString(),
       state,

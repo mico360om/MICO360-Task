@@ -56,7 +56,8 @@ export interface OpenHours {
 }
 
 export interface DoorStatus {
-  room: { id: string; name: string; label: string; colour: string | null; timeZone: string; capacity: number | null };
+  /** seatingStyle: "BOARDROOM", "U_SHAPE", … (older servers leave it out; null: not set). */
+  room: { id: string; name: string; label: string; colour: string | null; timeZone: string; capacity: number | null; seatingStyle?: string | null };
   door: { bookNow: boolean; checkIn: boolean; endEarly: boolean; extend: boolean; identify: Identify; checkInGrace: number };
   now: string;
   state: 'FREE' | 'BUSY' | 'SOON';

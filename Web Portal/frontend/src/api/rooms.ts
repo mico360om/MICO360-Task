@@ -218,7 +218,7 @@ export interface DoorStaff {
 
 /** What a door screen shows (the tablet, /door, and the preview in Manage rooms). */
 export interface DoorStatus {
-  room: { id: string; name: string; label: string; colour: string | null; timeZone: string; capacity: number | null };
+  room: { id: string; name: string; label: string; colour: string | null; timeZone: string; capacity: number | null; seatingStyle?: SeatingStyle | null };
   door: { bookNow: boolean; checkIn: boolean; endEarly: boolean; extend: boolean; identify: 'PIN' | 'ANYONE' | 'QR'; checkInGrace: number };
   now: string;
   state: 'FREE' | 'BUSY' | 'SOON';

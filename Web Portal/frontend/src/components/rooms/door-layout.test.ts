@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { STATE_LOOK, doorDate, doorPlan, filterPeople, initialsColour, initialsOf, logoSource, progressOf, roomSubtitle, stateLook, timelineOf, type LayoutStatus } from './door-layout';
+import { STATE_LOOK, SEATING_WORDS, agendaOf, bookNowOffers, countdownOf, doorDate, doorPlan, filterPeople, initialsColour, initialsOf, logoSource, progressOf, roomSubtitle, stateLook, timelineOf, type LayoutStatus } from './door-layout';
+import { SEATING_STYLE_OPTIONS } from './seating-styles';
 
 // Door design (4 Dec): the door's state colours, panel, Next up, progress, timeline and initials.
 // 2027-01-12 is a Tuesday; Asia/Muscat is UTC+4, so 06:00Z = 10:00 AM.
@@ -131,5 +132,54 @@ describe('the mini timeline', () => {
     expect(t.from).toBe(6 * 60);
     expect(t.to).toBe(23 * 60);
     expect(t.now).toBeCloseTo(0, 1);
+  });
+});
+
+describe('door redesign (Dec 2026): the countdown, Book now lengths, the Today list and the top bar', () => {
+  it('the countdown under the state word', () => {
+    // Free with a booking later: how long until it.
+    expect(countdownOf(status({ next: b('2', '10:00', '11:00'), today: [b('2', '10:00', '11:00')] }), at('09:42'))).toBe('Next meeting in 18 min');
+    expect(countdownOf(status({ next: b('2', '10:00', '11:00') }), at('08:40'))).toBe('Next meeting in 1 h 20 min');
+    // Free all day: nothing (the line above already says "For the rest of today").
+    expect(countdownOf(status(), at('09:42'))).toBeNull();
+    // In use: when it ends.
+    const now = b('1', '06:00', '07:00');
+    expect(countdownOf(status({ state: 'BUSY', current: now, today: [now] }), at('06:35'))).toBe('Ends in 25 min');
+    // Starting soon: when it starts.
+    expect(countdownOf(status({ state: 'SOON', next: b('2', '06:30', '07:00') }), at('06:22'))).toBe('Starts in 8 min');
+    // Past its start but not yet checked in (still "Starting soon"): no negative time.
+    expect(countdownOf(status({ state: 'SOON', next: b('2', '06:30', '07:00') }), at('06:33'))).toBe('Starting now');
+  });
+
+  it('Book now: only the lengths that end before the next booking starts', () => {
+    expect(bookNowOffers([15, 30, 60], null, at('09:00'))).toEqual([15, 30, 60]);
+    expect(bookNowOffers([15, 30, 60], b('2', '09:40', '10:00'), at('09:00'))).toEqual([15, 30]);
+    expect(bookNowOffers([15, 30, 60], b('2', '09:20', '10:00'), at('09:00'))).toEqual([15]);
+    expect(bookNowOffers([15, 30, 60], b('2', '09:10', '10:00'), at('09:00'))).toEqual([]);
+    // Exactly to the minute fits; a next booking already started is ignored (the server decides).
+    expect(bookNowOffers([15, 30], b('2', '09:30', '10:00'), at('09:00'))).toEqual([15, 30]);
+    expect(bookNowOffers([15], b('2', '08:30', '10:00'), at('09:00'))).toEqual([15]);
+  });
+
+  it('the Today list: what is left of today, the one now marked, the next one marked, private ones as “Booked”', () => {
+    const past = b('0', '04:00', '05:00');
+    const now = b('1', '06:00', '07:00');
+    const secret = b('2', '08:00', '09:00', { private: true, title: 'Secret', organizerName: 'Hidden Person' });
+    const later = b('3', '10:00', '11:00', { organizerName: null, company: null });
+    const rows = agendaOf(status({ state: 'BUSY', current: now, today: [past, now, secret, later] }), at('06:30'));
+    expect(rows.map((r) => r.id)).toEqual(['1', '2', '3']);
+    expect(rows[0]).toMatchObject({ isNow: true, isNext: false, title: 'Meeting 1', organizerName: 'Omar Haddad', company: contoso, when: '10:00 AM – 11:00 AM' });
+    expect(rows[1]).toMatchObject({ isNow: false, isNext: true, title: 'Booked', organizerName: null, company: null });
+    expect(rows[2]).toMatchObject({ isNow: false, isNext: false, organizerName: null, company: null });
+    expect(agendaOf(status(), at('06:30'))).toEqual([]);
+  });
+
+  it('the top bar: building, seats and seating style', () => {
+    expect(roomSubtitle({ name: 'Room 3', label: 'Room 3 · HQ', capacity: 12, seatingStyle: 'BOARDROOM' })).toBe('HQ · 12 seats · Boardroom');
+    expect(roomSubtitle({ name: 'Room 3', label: 'Room 3 · HQ', capacity: null, seatingStyle: 'U_SHAPE' })).toBe('HQ · U-shape');
+    expect(roomSubtitle({ name: 'Room 3', label: 'Room 3 · HQ', capacity: 1, seatingStyle: 'NOT_A_STYLE' })).toBe('HQ · 1 seat');
+    // The same words as the room form's seating styles (door-layout.ts can't import that file: the app has a copy).
+    for (const o of SEATING_STYLE_OPTIONS) if (o.value) expect(SEATING_WORDS[o.value]).toBe(o.label);
+    expect(Object.keys(SEATING_WORDS)).toHaveLength(SEATING_STYLE_OPTIONS.length - 1);
   });
 });

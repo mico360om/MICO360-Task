@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DoorScreen } from './DoorScreen';
 import type { DoorStatus } from '../../api/rooms';
@@ -29,16 +29,19 @@ describe('the door screen', () => {
   it('shows In use with the meeting now (12-hour, building time), who booked it and their company, and the rest of today — private ones as “Booked”', () => {
     render(<DoorScreen status={status()} online />);
     expect(screen.getByRole('status', { name: '' }).textContent).toContain('In use');
-    expect(screen.getByText('Site review')).toBeTruthy();
-    expect(screen.getByText('10:00 AM – 11:00 AM')).toBeTruthy();
-    expect(screen.getByText('Omar Haddad')).toBeTruthy();
-    expect(screen.getByText('Contoso Ltd')).toBeTruthy();
+    const panel = within(screen.getByRole('region', { name: 'Room status' }));
+    expect(panel.getByText('Site review')).toBeTruthy();
+    expect(panel.getByText('10:00 AM – 11:00 AM')).toBeTruthy();
+    expect(panel.getByText('Omar Haddad')).toBeTruthy();
+    expect(panel.getByText('Contoso Ltd')).toBeTruthy();
     // No logo: the company's initials.
     expect(screen.getAllByRole('img', { name: 'Contoso Ltd logo' })[0]!.textContent).toBe('CL');
-    expect(screen.getByText('Booked')).toBeTruthy();
+    const today = within(screen.getByRole('list', { name: 'Bookings today' }));
+    expect(today.getByText('Booked')).toBeTruthy();
     expect(screen.getByRole('img', { name: 'MICO360' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Extend +15' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'End now' })).toBeTruthy();
+    // Door redesign (Dec 2026): the door's buttons are in the status panel.
+    expect(panel.getByRole('button', { name: 'Extend +15' })).toBeTruthy();
+    expect(panel.getByRole('button', { name: 'End now' })).toBeTruthy();
   });
 
   it('a PIN room: the person taps their name from the booking’s people, then types their PIN (4–6 digits) and OK', async () => {
@@ -133,8 +136,11 @@ describe('the door screen', () => {
   it('a private booking now: only “Booked” — no title, name or logo', () => {
     const secret = { ...status().today[1]!, startAt: '2027-01-12T06:00:00.000Z', endAt: '2027-01-12T07:00:00.000Z' };
     render(<DoorScreen status={status({ current: secret, today: [secret] })} online />);
-    expect(screen.getByText('Booked')).toBeTruthy();
-    expect(screen.getByText('Private booking')).toBeTruthy();
+    const panel = within(screen.getByRole('region', { name: 'Room status' }));
+    expect(panel.getByText('Booked')).toBeTruthy();
+    expect(panel.getByText('Private booking')).toBeTruthy();
+    const row = within(screen.getByRole('list', { name: 'Bookings today' }));
+    expect(row.getByText('Booked')).toBeTruthy();
     expect(screen.queryByText('Omar Haddad')).toBeNull();
     expect(screen.queryByRole('img', { name: /logo/ })).toBeNull();
   });
@@ -174,5 +180,52 @@ describe('the door screen', () => {
     render(<DoorScreen status={status()} online={false} />);
     expect(screen.getByRole('alert').textContent).toContain('Reconnecting');
     expect((screen.getByRole('button', { name: 'End now' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  describe('door redesign (Dec 2026)', () => {
+    // 10:12 AM in Muscat; the next booking starts at 10:30 AM.
+    const clockAt = (iso: string) => vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(new Date(iso));
+    afterEach(() => vi.useRealTimers());
+    const interview = { id: 'b5', title: 'Interview', organizerName: 'Sara Nasser', startAt: '2027-01-12T06:30:00.000Z', endAt: '2027-01-12T08:00:00.000Z', status: 'CONFIRMED' as const, private: false, people: [], company: contoso, atDoor: false };
+
+    it('free: “Until”, a countdown to the next meeting, what is next, and only the Book now lengths that fit before it — in the status panel', () => {
+      clockAt('2027-01-12T06:12:00.000Z');
+      render(<DoorScreen status={status({ state: 'FREE', current: null, next: interview, today: [interview], extend: [], bookNow: [15, 30, 60] })} online />);
+      const panel = within(screen.getByRole('region', { name: 'Room status' }));
+      expect(panel.getByText('Until 10:30 AM')).toBeTruthy();
+      expect(panel.getByText('Next meeting in 18 min')).toBeTruthy();
+      expect(panel.getByText('Interview')).toBeTruthy();
+      expect(panel.getByText('Book this room now')).toBeTruthy();
+      expect(panel.getByRole('button', { name: 'Book 15 min' })).toBeTruthy();
+      expect(panel.queryByRole('button', { name: 'Book 30 min' })).toBeNull();
+      expect(panel.queryByRole('button', { name: 'Book 60 min' })).toBeNull();
+    });
+
+    it('in use: “Ends in”, the meeting with a bar of the time used, and the Today list with the meeting now highlighted', () => {
+      clockAt('2027-01-12T06:35:00.000Z');
+      render(<DoorScreen status={status({ checkInId: 'b1', today: [...status().today, interview] })} online />);
+      const panel = within(screen.getByRole('region', { name: 'Room status' }));
+      expect(panel.getByText('Ends in 25 min')).toBeTruthy();
+      expect(panel.getByRole('progressbar', { name: 'Time used' }).getAttribute('aria-valuenow')).toBe('58');
+      expect(panel.getByRole('button', { name: 'Check in' })).toBeTruthy();
+      const rows = screen.getByRole('list', { name: 'Bookings today' }).querySelectorAll('li');
+      expect([...rows].map((r) => r.getAttribute('data-agenda-row'))).toEqual(['now', 'next', 'later']);
+      expect(rows[0]!.getAttribute('aria-current')).toBe('true');
+      expect(within(rows[0]!).getByText('Now')).toBeTruthy();
+      // The private one: only “Booked”.
+      expect(within(rows[1]!).getByText('Booked')).toBeTruthy();
+      expect(within(rows[1]!).getByText('Private booking')).toBeTruthy();
+      expect(screen.getByText('3 bookings left')).toBeTruthy();
+    });
+
+    it('nothing left today: “No more bookings today”; the top bar shows the building, seats and seating style', () => {
+      clockAt('2027-01-12T12:00:00.000Z');
+      render(<DoorScreen status={status({ state: 'FREE', current: null, today: [], extend: [], room: { ...status().room, capacity: 12, seatingStyle: 'BOARDROOM' } })} online />);
+      expect(screen.getByText('No more bookings today')).toBeTruthy();
+      expect(screen.getByText('For the rest of today')).toBeTruthy();
+      expect(screen.queryByText(/Next meeting in/)).toBeNull();
+      expect(screen.getByRole('heading', { level: 1, name: 'Room 3' })).toBeTruthy();
+      expect(screen.getByText('HQ · 12 seats · Boardroom')).toBeTruthy();
+    });
   });
 });

@@ -93,6 +93,19 @@ describe('doorButtons: only the actions the room and the moment allow', () => {
   it('free: Book 15 / 30 / 60', () => {
     expect(doorButtons(status(), { online: true, busy: false }).map((b) => b.label)).toEqual(['Book 15 min', 'Book 30 min', 'Book 60 min']);
   });
+  it('door redesign (Dec 2026): only the Book now lengths that end before the next booking (the clock moved on since the last read), the same as the website', () => {
+    const next = booking({ id: 'b2', startAt: '2027-01-12T05:40:00Z', endAt: '2027-01-12T06:00:00Z' });
+    const s = status({ next, today: [next] });
+    expect(doorButtons(s, { online: true, busy: false, now: new Date('2027-01-12T05:05:00Z') }).map((b) => b.label)).toEqual(['Book 15 min', 'Book 30 min']);
+    expect(doorButtons(s, { online: true, busy: false, now: new Date('2027-01-12T05:20:00Z') }).map((b) => b.label)).toEqual(['Book 15 min']);
+    // Without a time: the server's lengths as they are.
+    expect(doorButtons(s, { online: true, busy: false }).map((b) => b.label)).toEqual(['Book 15 min', 'Book 30 min', 'Book 60 min']);
+  });
+  it('door redesign (Dec 2026): Check in comes first, before Book now (the same order as the website)', () => {
+    const next = booking({ id: 'b2', startAt: '2027-01-12T05:05:00Z', endAt: '2027-01-12T06:00:00Z' });
+    const s = status({ state: 'SOON', next, bookNow: [], bookNowUntil: '2027-01-12T05:04:00Z', checkInId: 'b2' });
+    expect(doorButtons(s, { online: true, busy: false }).map((b) => b.action)).toEqual(['CHECK_IN', 'BOOK_NOW']);
+  });
   it('QA 1.28 #6: less than the shortest length free → "Book until <time>" (no minutes), the same as the website', () => {
     const s = status({ state: 'SOON', bookNow: [], bookNowUntil: '2027-01-12T05:07:00Z' });
     expect(doorButtons(s, { online: true, busy: false }).map((b) => [b.action, b.minutes, b.label])).toEqual([['BOOK_NOW', null, 'Book until 9:07 AM']]);

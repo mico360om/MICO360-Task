@@ -26,7 +26,7 @@ export interface LayoutBooking {
 }
 
 export interface LayoutStatus<B extends LayoutBooking = LayoutBooking> {
-  room: { name: string; label: string; timeZone: string; capacity: number | null };
+  room: { name: string; label: string; timeZone: string; capacity: number | null; seatingStyle?: string | null };
   state: DoorStateName;
   current: B | null;
   next: B | null;
@@ -151,10 +151,78 @@ export function progressOf(b: { startAt: string; endAt: string }, now: Date): { 
 /** "10:00 AM – 11:30 AM". */
 export const timeRange = (b: { startAt: string; endAt: string }, timeZone: string): string => `${doorClock(b.startAt, timeZone)} – ${doorClock(b.endAt, timeZone)}`;
 
-/** "HQ · 8 seats" — the room's label without its own name (the building), and its seats. */
-export function roomSubtitle(room: { name: string; label: string; capacity: number | null }): string {
+/** The room's seating styles in words (the same as the room form's — a website test checks it). */
+export const SEATING_WORDS: Record<string, string> = {
+  BOARDROOM: 'Boardroom',
+  U_SHAPE: 'U-shape',
+  CLASSROOM: 'Classroom',
+  THEATRE: 'Theatre',
+  HOLLOW_SQUARE: 'Hollow square',
+  OPEN_SPACE: 'Open space',
+};
+
+/** "HQ · 12 seats · Boardroom" — the room's label without its own name (the building), its seats and seating style. */
+export function roomSubtitle(room: { name: string; label: string; capacity: number | null; seatingStyle?: string | null }): string {
   const building = room.label.startsWith(`${room.name} · `) ? room.label.slice(room.name.length + 3) : room.label === room.name ? '' : room.label;
-  return [building, room.capacity ? `${room.capacity} seats` : ''].filter(Boolean).join(' · ');
+  const seats = room.capacity ? `${room.capacity} seat${room.capacity === 1 ? '' : 's'}` : '';
+  const style = room.seatingStyle ? (SEATING_WORDS[room.seatingStyle] ?? '') : '';
+  return [building, seats, style].filter(Boolean).join(' · ');
+}
+
+// ── Door redesign (Dec 2026): the countdown, Book now and the Today list ────
+/**
+ * The big line under the state word: "Next meeting in 18 min" (free, a booking later today), "Ends in 25 min"
+ * (in use), "Starts in 8 min" (starting soon). null: free for the rest of today.
+ */
+export function countdownOf(s: LayoutStatus, now: Date): string | null {
+  const t = now.getTime();
+  const minsTo = (iso: string) => Math.ceil((Date.parse(iso) - t) / 60_000);
+  if (s.current) return `Ends in ${duration(minsTo(s.current.endAt))}`;
+  if (!s.next) return null;
+  const m = minsTo(s.next.startAt);
+  if (s.state === 'SOON') return m > 0 ? `Starts in ${duration(m)}` : 'Starting now';
+  return m > 0 ? `Next meeting in ${duration(m)}` : null;
+}
+
+/**
+ * Book now: the server's lengths, less any that would run into the next booking by now (the screen's clock moves
+ * on between two reads of the room). A next booking that already started is left to the server.
+ */
+export function bookNowOffers(lengths: number[], next: { startAt: string } | null, now: Date): number[] {
+  const start = next ? Date.parse(next.startAt) : NaN;
+  if (!next || !(start > now.getTime())) return lengths;
+  return lengths.filter((m) => now.getTime() + m * 60_000 <= start);
+}
+
+/** One line of the Today list: a private booking shows only "Booked" (no organizer, no company). */
+export interface AgendaRow {
+  id: string;
+  when: string;
+  title: string;
+  organizerName: string | null;
+  company: LayoutCompany | null;
+  private: boolean;
+  /** The booking now (highlighted). */
+  isNow: boolean;
+  /** The first booking after now (marked "Next"). */
+  isNext: boolean;
+}
+
+/** What is left of today, in order: bookings already over are left out. */
+export function agendaOf(s: LayoutStatus, now: Date): AgendaRow[] {
+  const tz = s.room.timeZone;
+  const left = s.today.filter((b) => Date.parse(b.endAt) > now.getTime());
+  const nextId = left.find((b) => b.id !== s.current?.id && Date.parse(b.startAt) >= (s.current ? Date.parse(s.current.startAt) : -Infinity))?.id ?? null;
+  return left.map((b) => ({
+    id: b.id,
+    when: timeRange(b, tz),
+    title: b.private ? 'Booked' : b.title,
+    organizerName: b.private ? null : b.organizerName,
+    company: b.private ? null : b.company,
+    private: b.private,
+    isNow: b.id === s.current?.id,
+    isNext: b.id === nextId,
+  }));
 }
 
 // ── The mini timeline of today ──────────────────────────────────────────────

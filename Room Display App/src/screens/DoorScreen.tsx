@@ -4,7 +4,7 @@ import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { unpairWithCode } from '../lib/admin-code';
 import { codeReady, type DoorPersonPin } from '../lib/door-api';
 import { type DoorButton, asksForPin, backPress, doorButtons, doorView, pinReady } from '../lib/door-view';
-import { doorClock, doorDate, doorPlan, filterPeople, initialsColour, initialsOf, logoSource, progressOf, roomSubtitle, timeRange, timelineOf } from '../lib/door-layout';
+import { type AgendaRow, type StateLook, agendaOf, countdownOf, doorDate, doorPlan, filterPeople, initialsColour, initialsOf, logoSource, progressOf, roomSubtitle, timeRange, timelineOf } from '../lib/door-layout';
 import type { DoorBooking, DoorCompany, DoorPerson, DoorStaff, DoorStatus } from '../lib/door-types';
 import { isNight } from '../lib/night';
 import { qrPath } from '../lib/qr';
@@ -168,7 +168,10 @@ function Door({ origin, status, offset, online, banner, api, onStatus, reload, o
   const look = v.look;
   const plan = doorPlan(status, now);
   const timeline = timelineOf(status, now);
-  const buttons = doorButtons(status, { online, busy });
+  const buttons = doorButtons(status, { online, busy, now });
+  const agenda = agendaOf(status, now);
+  const countdown = countdownOf(status, now);
+  const booking = buttons.some((b) => b.action === 'BOOK_NOW') && !status.current;
   const dim = isNight(now, status.room.timeZone, status.hours) && now.getTime() > wokenUntil && !asking && !unpairing;
   const { width, height } = useWindowDimensions();
   const wide = width >= 900 && width > height;
@@ -194,7 +197,7 @@ function Door({ origin, status, offset, online, banner, api, onStatus, reload, o
 
   const statusPanel = (
     <View
-      style={[styles.statusPanel, wide ? { flex: 54 } : { minHeight: 300 }, { backgroundColor: look.solid }]}
+      style={[styles.statusPanel, wide ? { flex: 56 } : null, { backgroundColor: look.solid }]}
       onLayout={(e) => {
         const { width, height } = e.nativeEvent.layout;
         setPanelSize((p) => (p && p.width === width && p.height === height ? p : { width, height }));
@@ -209,118 +212,97 @@ function Door({ origin, status, offset, online, banner, api, onStatus, reload, o
         </Defs>
         <Rect x="0" y="0" width={panelSize?.width ?? '100%'} height={panelSize?.height ?? '100%'} fill="url(#state)" />
       </Svg>
-      <View style={styles.halo} />
       <View>
         <Text style={styles.stateWord} accessibilityRole="header" accessibilityLiveRegion="polite">
           {v.stateWord}
         </Text>
-        {plan.featured ? <Featured booking={plan.featured} tz={tz} now={now} origin={origin} /> : <Text style={styles.freeLine}>{plan.freeLine}</Text>}
+        {plan.freeLine ? <Text style={styles.freeLine}>{plan.freeLine}</Text> : null}
+        {countdown ? (
+          <View style={styles.countdown}>
+            <Text style={styles.countdownText}>{countdown}</Text>
+          </View>
+        ) : null}
       </View>
+      {!plan.featured && status.next ? <NextPreview booking={status.next} tz={tz} origin={origin} /> : null}
+      {plan.featured ? <Featured booking={plan.featured} tz={tz} now={now} origin={origin} /> : null}
       {banner ? (
         <View style={styles.pill} accessibilityRole="alert">
           <View style={styles.dot} />
           <Text style={styles.pillText}>{banner}</Text>
         </View>
       ) : null}
+      {buttons.length || (message && !asking) ? (
+        <View style={styles.tray}>
+          {booking ? <Text style={styles.trayTitle}>Book this room now</Text> : null}
+          {message && !asking ? (
+            <Text accessibilityRole="alert" style={[styles.message, message.ok ? styles.ok : styles.bad]}>
+              {message.text}
+            </Text>
+          ) : null}
+          {buttons.length ? (
+            <View style={styles.buttons}>
+              {buttons.map((b) => (
+                <Pressable
+                  key={b.key}
+                  accessibilityRole="button"
+                  accessibilityLabel={b.label}
+                  accessibilityState={{ disabled: !b.enabled, busy }}
+                  disabled={!b.enabled}
+                  onPress={() => void start(b)}
+                  style={({ pressed }) => [
+                    styles.action,
+                    b.primary ? styles.primary : b.action === 'END_EARLY' ? styles.endEarly : null,
+                    !b.enabled && styles.disabled,
+                    pressed && (b.primary ? { backgroundColor: colors.brandPressed } : { backgroundColor: colors.ground }),
+                  ]}
+                >
+                  <Text style={[styles.actionText, b.primary ? { color: '#fff' } : b.action === 'END_EARLY' ? { color: colors.danger } : null]}>{b.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+        </View>
+      ) : null}
     </View>
   );
 
   const side = (
-    <View style={[styles.side, wide ? { flex: 46 } : null]}>
-      <View style={styles.card}>
-        <View style={styles.cardHead}>
-          <Text style={styles.cardTitle}>Today</Text>
-          <Text style={styles.cardNote}>{status.today.length ? `${status.today.length} booking${status.today.length === 1 ? '' : 's'} left` : 'Nothing booked'}</Text>
-        </View>
-        <View style={styles.track}>
-          {timeline.blocks.map((b) => (
-            <View
-              key={b.id}
-              accessibilityLabel={`${b.private ? 'Booked' : b.title}, ${b.when}`}
-              style={[
-                styles.block,
-                { left: `${b.left}%`, width: `${b.width}%` },
-                b.isNow ? { backgroundColor: look.solid, borderWidth: 0 } : b.private ? { backgroundColor: '#B9AEA9', borderWidth: 0 } : null,
-              ]}
-            >
-              {b.company && b.width >= 4 ? <CompanyBadge company={b.company} size={26} origin={origin} ring /> : null}
-            </View>
-          ))}
-          {timeline.now != null ? <View style={[styles.nowLine, { left: `${timeline.now}%` }]} /> : null}
-        </View>
-        <View style={styles.marks}>
-          {timeline.marks.map((m, i) => (
-            <Text key={m.label + i} style={[styles.mark, { left: `${m.left}%`, transform: [{ translateX: m.left < 4 ? 0 : m.left > 96 ? -36 : -18 }] }]}>
-              {m.label}
-            </Text>
-          ))}
-        </View>
+    <View style={[styles.side, wide ? { flex: 44 } : null]}>
+      <View style={styles.cardHead}>
+        <Text style={styles.cardTitle}>Today</Text>
+        <Text style={styles.cardNote}>{agenda.length ? `${agenda.length} booking${agenda.length === 1 ? '' : 's'} left` : 'Nothing booked'}</Text>
       </View>
-
-      <View style={styles.card}>
-        <Text style={styles.eyebrow}>NEXT UP</Text>
-        {plan.nextUp ? (
-          <View style={styles.nextRow}>
-            {plan.nextUp.company ? <CompanyBadge company={plan.nextUp.company} size={44} origin={origin} ring /> : null}
-            <View style={{ flex: 1 }}>
-              <Text style={styles.nextTitle} numberOfLines={2}>
-                {plan.nextUp.title}
-              </Text>
-              <Text style={styles.cardNote} numberOfLines={1}>
-                {timeRange(plan.nextUp, tz)}
-                {plan.nextUp.organizerName ? ` · ${plan.nextUp.organizerName}` : ''}
-              </Text>
-            </View>
-            <Text style={styles.nextTime}>{doorClock(plan.nextUp.startAt, tz)}</Text>
-          </View>
-        ) : (
-          <Text style={[styles.muted, { marginTop: 4 }]}>Nothing else booked today.</Text>
-        )}
+      <View style={styles.track} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {timeline.blocks.map((b) => (
+          <View
+            key={b.id}
+            style={[
+              styles.block,
+              { left: `${b.left}%`, width: `${b.width}%` },
+              b.isNow ? { backgroundColor: look.solid, borderWidth: 0 } : b.private ? { backgroundColor: '#B9AEA9', borderWidth: 0 } : null,
+            ]}
+          />
+        ))}
+        {timeline.now != null ? <View style={[styles.nowLine, { left: `${timeline.now}%` }]} /> : null}
       </View>
-
-      {plan.later.length ? (
-        <ScrollView style={wide ? { flex: 1 } : { maxHeight: 220 }} contentContainerStyle={{ gap: 6 }}>
-          {plan.later.map((b) => (
-            <View key={b.id} style={styles.laterRow}>
-              <Text style={styles.laterWhen}>{timeRange(b, tz)}</Text>
-              {b.company ? <CompanyBadge company={b.company} size={26} origin={origin} ring /> : null}
-              <Text style={styles.laterTitle} numberOfLines={1}>
-                {b.title}
-              </Text>
-            </View>
+      <View style={styles.marks} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {timeline.marks.map((m, i) => (
+          <Text key={m.label + i} style={[styles.mark, { left: `${m.left}%`, transform: [{ translateX: m.left < 4 ? 0 : m.left > 96 ? -36 : -18 }] }]}>
+            {m.label}
+          </Text>
+        ))}
+      </View>
+      {agenda.length ? (
+        <ScrollView style={wide ? { flex: 1 } : null} contentContainerStyle={{ gap: 10 }}>
+          {agenda.map((row) => (
+            <AgendaItem key={row.id} row={row} look={look} origin={origin} />
           ))}
         </ScrollView>
-      ) : wide ? (
-        <View style={{ flex: 1 }} />
-      ) : null}
-
-      {message && !asking ? (
-        <Text accessibilityRole="alert" style={[styles.message, message.ok ? styles.ok : styles.bad]}>
-          {message.text}
-        </Text>
-      ) : null}
-      {buttons.length ? (
-        <View style={styles.buttons}>
-          {buttons.map((b) => (
-            <Pressable
-              key={b.key}
-              accessibilityRole="button"
-              accessibilityLabel={b.label}
-              accessibilityState={{ disabled: !b.enabled }}
-              disabled={!b.enabled}
-              onPress={() => void start(b)}
-              style={({ pressed }) => [
-                styles.action,
-                b.primary ? styles.primary : b.action === 'END_EARLY' ? styles.endEarly : null,
-                !b.enabled && styles.disabled,
-                pressed && (b.primary ? { backgroundColor: colors.brandPressed } : { backgroundColor: colors.ground }),
-              ]}
-            >
-              <Text style={[styles.actionText, b.primary ? { color: '#fff' } : b.action === 'END_EARLY' ? { color: colors.danger } : null]}>{b.label}</Text>
-            </Pressable>
-          ))}
+      ) : (
+        <View style={[styles.empty, wide ? { flex: 1 } : null]}>
+          <Text style={styles.emptyText}>No more bookings today</Text>
         </View>
-      ) : null}
+      )}
     </View>
   );
 
@@ -330,12 +312,9 @@ function Door({ origin, status, offset, online, banner, api, onStatus, reload, o
         <Image source={LOGO} style={[styles.logo, !wide && { width: 76, height: 36 }]} resizeMode="contain" accessibilityLabel="MICO360" />
         {wide ? <View style={styles.divider} /> : null}
         <Pressable style={{ flex: 1, minWidth: 0 }} delayLongPress={3000} onLongPress={askUnpair} accessibilityLabel={`${status.room.label}. Hold for 3 seconds to unpair.`}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-
-            <Text style={[styles.roomName, !wide && { fontSize: 22 }]} numberOfLines={1}>
-              {status.room.name}
-            </Text>
-          </View>
+          <Text style={[styles.roomName, !wide && { fontSize: 28 }]} numberOfLines={1} accessibilityRole="header">
+            {status.room.name}
+          </Text>
           {subtitle ? (
             <Text style={styles.subtitle} numberOfLines={1}>
               {subtitle}
@@ -343,7 +322,7 @@ function Door({ origin, status, offset, online, banner, api, onStatus, reload, o
           ) : null}
         </Pressable>
         <View style={{ alignItems: 'flex-end' }}>
-          <Text style={[styles.clock, !wide && { fontSize: 28 }]}>{v.timeNow}</Text>
+          <Text style={[styles.clock, !wide && { fontSize: 34, lineHeight: 38 }]}>{v.timeNow}</Text>
           <Text style={styles.date}>{doorDate(now, tz)}</Text>
         </View>
       </View>
@@ -449,18 +428,18 @@ function CompanyBadge({ company, size, origin, ring = false }: { company: DoorCo
   );
 }
 
-/** The big panel's booking: title, who booked it and their company, its times and the time used. */
+/** The big panel's booking: title (or "Booked" when private), who booked it and their company, its times and the time used. */
 function Featured({ booking, tz, now, origin }: { booking: DoorBooking; tz: string; now: Date; origin: string }) {
   const progress = progressOf(booking, now);
   const started = Date.parse(booking.startAt) <= now.getTime();
   return (
-    <View style={{ marginTop: 18, gap: 14 }}>
+    <View style={{ gap: 14 }}>
       <Text style={styles.headline} numberOfLines={2}>
         {booking.private ? 'Booked' : booking.title}
       </Text>
       {!booking.private && (booking.organizerName || booking.company) ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          {booking.company ? <CompanyBadge company={booking.company} size={56} origin={origin} /> : null}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+          {booking.company ? <CompanyBadge company={booking.company} size={60} origin={origin} /> : null}
           <View style={{ flex: 1 }}>
             {booking.organizerName ? <Text style={styles.organizer}>{booking.organizerName}</Text> : null}
             {booking.company ? <Text style={styles.detail}>{booking.company.name}</Text> : null}
@@ -469,17 +448,65 @@ function Featured({ booking, tz, now, origin }: { booking: DoorBooking; tz: stri
       ) : booking.private ? (
         <Text style={styles.detail}>Private booking</Text>
       ) : null}
-      <View style={{ gap: 8 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 8 }}>
-          <Text style={styles.times}>{timeRange(booking, tz)}</Text>
-          <Text style={styles.detailStrong}>{progress.words}</Text>
+      <Text style={styles.times}>{timeRange(booking, tz)}</Text>
+      {started ? (
+        <View style={styles.bar} accessibilityRole="progressbar" accessibilityLabel={`Time used ${Math.round(progress.fraction * 100)} percent`}>
+          <View style={[styles.barFill, { width: `${Math.max(2, progress.fraction * 100)}%` }]} />
         </View>
-        {started ? (
-          <View style={styles.bar} accessibilityLabel={`Time used ${Math.round(progress.fraction * 100)} percent`}>
-            <View style={[styles.barFill, { width: `${Math.max(2, progress.fraction * 100)}%` }]} />
-          </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** Free with a booking later today: what comes next, on a darker band of the panel. */
+function NextPreview({ booking, tz, origin }: { booking: DoorBooking; tz: string; origin: string }) {
+  return (
+    <View style={styles.nextBand}>
+      {!booking.private && booking.company ? <CompanyBadge company={booking.company} size={52} origin={origin} /> : null}
+      <View style={{ flex: 1 }}>
+        <Text style={styles.nextEyebrow}>NEXT</Text>
+        <Text style={styles.nextTitle} numberOfLines={1}>
+          {booking.private ? 'Booked' : booking.title}
+        </Text>
+        <Text style={styles.detail} numberOfLines={1}>
+          {timeRange(booking, tz)}
+          {!booking.private && booking.organizerName ? ` · ${booking.organizerName}` : ''}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+/** One line of the Today list: time, company logo, title and organizer; the booking now highlighted. */
+function AgendaItem({ row, look, origin }: { row: AgendaRow; look: StateLook; origin: string }) {
+  const [from, to] = row.when.split(' – ');
+  return (
+    <View
+      style={[styles.row, row.isNow ? { backgroundColor: look.soft, borderColor: look.solid, borderLeftWidth: 7 } : null]}
+      accessibilityLabel={`${row.isNow ? 'Now: ' : row.isNext ? 'Next: ' : ''}${row.title}, ${row.when}${row.organizerName ? `, ${row.organizerName}` : ''}`}
+    >
+      <View style={{ width: 96 }}>
+        <Text style={styles.rowFrom}>{from}</Text>
+        <Text style={styles.rowTo}>to {to}</Text>
+      </View>
+      {row.company ? <CompanyBadge company={row.company} size={40} origin={origin} ring /> : null}
+      <View style={{ flex: 1 }}>
+        <Text style={styles.rowTitle} numberOfLines={1}>
+          {row.title}
+        </Text>
+        {row.organizerName ? (
+          <Text style={styles.rowWho} numberOfLines={1}>
+            {row.organizerName}
+          </Text>
+        ) : row.private ? (
+          <Text style={styles.rowWho}>Private booking</Text>
         ) : null}
       </View>
+      {row.isNow || row.isNext ? (
+        <View style={[styles.chip, row.isNow ? { backgroundColor: look.solid } : null]}>
+          <Text style={[styles.chipText, row.isNow ? { color: '#fff' } : null]}>{row.isNow ? 'NOW' : 'NEXT'}</Text>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -631,45 +658,50 @@ const styles = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center', gap: 12 },
   loading: { fontSize: 18, color: colors.ink2 },
   topBar: { flexDirection: 'row', alignItems: 'center', gap: 18, paddingHorizontal: 24, paddingVertical: 12, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.line },
-  logo: { width: 104, height: 49 },
-  divider: { width: 1, height: 40, backgroundColor: colors.line },
-
-  roomName: { fontSize: 30, fontWeight: '800', color: colors.ink, flexShrink: 1 },
-  subtitle: { fontSize: 16, color: colors.ink2, marginTop: 2 },
-  clock: { fontSize: 46, fontWeight: '700', color: colors.ink, fontVariant: ['tabular-nums'], lineHeight: 50 },
-  date: { fontSize: 15, color: colors.ink2 },
+  logo: { width: 118, height: 56 },
+  divider: { width: 1, height: 48, backgroundColor: colors.line },
+  roomName: { fontSize: 36, fontWeight: '800', color: colors.ink, flexShrink: 1 },
+  subtitle: { fontSize: 19, fontWeight: '500', color: colors.ink2, marginTop: 2 },
+  clock: { fontSize: 48, fontWeight: '700', color: colors.ink, fontVariant: ['tabular-nums'], lineHeight: 52 },
+  date: { fontSize: 17, color: colors.ink2 },
   body: { flex: 1, flexDirection: 'row', gap: 18, padding: 18 },
-  statusPanel: { borderRadius: 28, padding: 34, justifyContent: 'space-between', overflow: 'hidden' },
-  halo: { position: 'absolute', right: -90, top: -90, width: 280, height: 280, borderRadius: 140, borderWidth: 34, borderColor: 'rgba(255,255,255,0.07)' },
-  stateWord: { color: '#fff', fontSize: 72, fontWeight: '800', lineHeight: 80, letterSpacing: -1 },
-  freeLine: { color: '#fff', fontSize: 28, fontWeight: '600', marginTop: 14, opacity: 0.95 },
-  headline: { color: '#fff', fontSize: 32, fontWeight: '800', lineHeight: 38 },
-  organizer: { color: '#fff', fontSize: 21, fontWeight: '700' },
-  detail: { color: '#fff', fontSize: 17, opacity: 0.92 },
-  detailStrong: { color: '#fff', fontSize: 17, fontWeight: '700' },
-  times: { color: '#fff', fontSize: 21, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  bar: { height: 12, borderRadius: 6, backgroundColor: 'rgba(0,0,0,0.22)', overflow: 'hidden' },
-  barFill: { height: '100%', borderRadius: 6, backgroundColor: '#fff' },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', backgroundColor: 'rgba(0,0,0,0.4)', borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9, marginTop: 18 },
+  statusPanel: { borderRadius: 28, padding: 30, gap: 22, overflow: 'hidden' },
+  stateWord: { color: '#fff', fontSize: 78, fontWeight: '800', lineHeight: 84, letterSpacing: -1 },
+  freeLine: { color: '#fff', fontSize: 30, fontWeight: '600', marginTop: 10, opacity: 0.95 },
+  countdown: { alignSelf: 'flex-start', marginTop: 14, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 6, backgroundColor: 'rgba(0,0,0,0.22)' },
+  countdownText: { color: '#fff', fontSize: 24, fontWeight: '800' },
+  headline: { color: '#fff', fontSize: 40, fontWeight: '800', lineHeight: 46 },
+  organizer: { color: '#fff', fontSize: 24, fontWeight: '700' },
+  detail: { color: '#fff', fontSize: 18, opacity: 0.92 },
+  times: { color: '#fff', fontSize: 24, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  bar: { height: 14, borderRadius: 7, backgroundColor: 'rgba(0,0,0,0.25)', overflow: 'hidden' },
+  barFill: { height: '100%', borderRadius: 7, backgroundColor: '#fff' },
+  nextBand: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 18, paddingHorizontal: 16, paddingVertical: 14, backgroundColor: 'rgba(0,0,0,0.18)' },
+  nextEyebrow: { color: '#fff', fontSize: 14, fontWeight: '800', letterSpacing: 1.2, opacity: 0.85 },
+  nextTitle: { color: '#fff', fontSize: 26, fontWeight: '800' },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', backgroundColor: 'rgba(0,0,0,0.4)', borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9 },
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#fff' },
-  pillText: { color: '#fff', fontSize: 17, fontWeight: '700' },
-  side: { gap: 12 },
-  card: { backgroundColor: colors.surface, borderRadius: 18, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 16, paddingVertical: 14 },
+  pillText: { color: '#fff', fontSize: 18, fontWeight: '700' },
+  tray: { marginTop: 'auto', gap: 12, borderRadius: 20, padding: 14, backgroundColor: colors.surface },
+  trayTitle: { fontSize: 19, fontWeight: '800', color: colors.ink, paddingHorizontal: 4 },
+  side: { gap: 10, backgroundColor: colors.surface, borderRadius: 28, borderWidth: 1, borderColor: colors.line, padding: 18 },
   cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  cardTitle: { fontSize: 19, fontWeight: '800', color: colors.ink },
-  cardNote: { fontSize: 14, color: colors.ink2 },
-  eyebrow: { fontSize: 12, fontWeight: '800', letterSpacing: 1.2, color: colors.ink2 },
-  track: { height: 48, borderRadius: 12, backgroundColor: colors.track, marginTop: 10 },
-  block: { position: 'absolute', top: 4, bottom: 4, borderRadius: 9, backgroundColor: '#fff', borderWidth: 1.5, borderColor: colors.line, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  cardTitle: { fontSize: 26, fontWeight: '800', color: colors.ink },
+  cardNote: { fontSize: 17, color: colors.ink2 },
+  track: { height: 32, borderRadius: 10, backgroundColor: colors.track, marginTop: 4 },
+  block: { position: 'absolute', top: 4, bottom: 4, borderRadius: 7, backgroundColor: '#fff', borderWidth: 1.5, borderColor: colors.ink2 },
   nowLine: { position: 'absolute', top: -4, bottom: -4, width: 3, marginLeft: -1, borderRadius: 2, backgroundColor: colors.brand },
-  marks: { height: 18, marginTop: 4 },
+  marks: { height: 18 },
   mark: { position: 'absolute', fontSize: 12, color: colors.ink2, width: 40 },
-  nextRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 8 },
-  nextTitle: { fontSize: 19, fontWeight: '700', color: colors.ink },
-  nextTime: { fontSize: 26, fontWeight: '800', color: colors.ink, fontVariant: ['tabular-nums'] },
-  laterRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.6)' },
-  laterWhen: { width: 150, fontSize: 15, color: colors.ink2, fontVariant: ['tabular-nums'] },
-  laterTitle: { flex: 1, fontSize: 15, fontWeight: '600', color: colors.ink },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
+  rowFrom: { fontSize: 19, fontWeight: '800', color: colors.ink, fontVariant: ['tabular-nums'] },
+  rowTo: { fontSize: 15, color: colors.ink2, fontVariant: ['tabular-nums'] },
+  rowTitle: { fontSize: 19, fontWeight: '700', color: colors.ink },
+  rowWho: { fontSize: 16, color: colors.ink2 },
+  chip: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5, backgroundColor: colors.track },
+  chipText: { fontSize: 14, fontWeight: '800', letterSpacing: 0.8, color: colors.ink },
+  empty: { minHeight: 140, alignItems: 'center', justifyContent: 'center', borderRadius: 18, borderWidth: 2, borderStyle: 'dashed', borderColor: colors.line, marginTop: 6 },
+  emptyText: { fontSize: 22, fontWeight: '700', color: colors.ink2 },
   logoTile: { backgroundColor: '#fff', borderRadius: 12, overflow: 'hidden' },
   logoRing: { borderWidth: 1, borderColor: 'rgba(0,0,0,0.08)' },
   initials: { alignItems: 'center', justifyContent: 'center' },
@@ -677,11 +709,11 @@ const styles = StyleSheet.create({
   message: { borderRadius: 12, padding: 12, fontSize: 18, fontWeight: '700', overflow: 'hidden' },
   ok: { backgroundColor: colors.successSoft, color: colors.success },
   bad: { backgroundColor: colors.dangerSoft, color: colors.danger },
-  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  action: { flexGrow: 1, flexBasis: '30%', minWidth: 140, minHeight: 62, borderRadius: 16, borderWidth: 2, borderColor: colors.line, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, backgroundColor: colors.surface },
+  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  action: { flexGrow: 1, flexBasis: '22%', minWidth: 136, minHeight: 64, borderRadius: 16, borderWidth: 2, borderColor: colors.line, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, backgroundColor: colors.surface },
   primary: { backgroundColor: colors.brand, borderColor: colors.brand },
   endEarly: { borderColor: '#E8B9B2' },
-  actionText: { fontSize: 20, fontWeight: '700', color: colors.ink },
+  actionText: { fontSize: 21, fontWeight: '700', color: colors.ink },
   disabled: { opacity: 0.45 },
   scrim: { backgroundColor: colors.scrim, alignItems: 'center', justifyContent: 'center', padding: 16 },
   dialog: { width: 420, maxWidth: '100%', backgroundColor: colors.surface, borderRadius: 24, padding: 22, gap: 14 },
