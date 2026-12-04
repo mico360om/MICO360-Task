@@ -97,6 +97,9 @@ describe('seating style', () => {
     expect(r.seatingStyle).toBe('BOARDROOM');
     expect((await rooms.saveRoom(admin, { id: r.id, buildingId: r.buildingId, name: 'Boardroom', seatingStyle: 'U_SHAPE' })).seatingStyle).toBe('U_SHAPE');
     expect((await rooms.saveRoom(admin, { id: r.id, buildingId: r.buildingId, name: 'Boardroom' })).seatingStyle).toBe('U_SHAPE');
+    // Owner, 4 Dec 2026: the new styles are kept and read back.
+    for (const s of ['L_SHAPE_LEFT', 'L_SHAPE_RIGHT', 'TABLE_SOFA'] as const)
+      expect((await rooms.saveRoom(admin, { id: r.id, buildingId: r.buildingId, name: 'Boardroom', seatingStyle: s })).seatingStyle).toBe(s);
     expect((await rooms.saveRoom(admin, { id: r.id, buildingId: r.buildingId, name: 'Boardroom', seatingStyle: null })).seatingStyle).toBeNull();
     await expect(rooms.saveRoom(admin, { id: r.id, buildingId: r.buildingId, name: 'Boardroom', seatingStyle: 'BANQUET' as never })).rejects.toBeInstanceOf(ValidationError);
   });

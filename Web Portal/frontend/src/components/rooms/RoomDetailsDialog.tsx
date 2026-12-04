@@ -7,6 +7,7 @@ import { problemText } from '../company/company-admin';
 import { ModalPortal } from '../ui/ModalPortal';
 import { dialogLayer, dialogPanel } from '../ui/dialog-size';
 import { SeatingDrawing, seatingStyleLabel } from './seating-styles';
+import { FacilityChips } from './room-facilities';
 
 const src = (url: string) => (url.startsWith('/') ? assetUrl(url) : url);
 
@@ -83,7 +84,7 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 
 /**
  * 1.29 room details (Rooms page, the meeting form and the meeting's page): the room's photos, floor plan,
- * seating style, seats, equipment, building and who can book it.
+ * seating style, seats, facilities (with icons), building and who can book it.
  */
 export function RoomDetailsDialog({ roomId, name, onClose }: { roomId: string; name: string; onClose: () => void }) {
   const dialogRef = useDialog(onClose);
@@ -127,7 +128,7 @@ export function RoomDetailsDialog({ roomId, name, onClose }: { roomId: string; n
                     {room.whoCanBook}
                     {room.needsApproval ? ' · needs an administrator’s approval' : ''}
                   </Fact>
-                  <Fact label="Equipment">{room.equipment.length ? room.equipment.join(', ') : 'None listed'}</Fact>
+                  <Fact label="Facilities">{room.equipment.length ? <FacilityChips items={room.equipment} className="mt-1" /> : 'None listed'}</Fact>
                 </dl>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <figure className="space-y-1.5">

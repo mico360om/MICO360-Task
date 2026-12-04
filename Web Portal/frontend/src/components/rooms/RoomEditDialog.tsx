@@ -7,6 +7,7 @@ import { useDialog } from '../../hooks/useDialog';
 import { companiesWords } from './building-companies';
 import { BookingRulesFields, DEFAULT_ROOM_SETTINGS, DoorScreenFields, OPTION_ROW, SECTION_TITLE, WhoMayBookFields } from './RoomSettingsFields';
 import { DoorTemplateField } from './door/DoorTemplateField';
+import { FacilitiesPicker, addFacility } from './room-facilities';
 import { RoomPhotosPanel, draftPhotosOf, type DraftPhoto, type DraftPlan } from './RoomPhotosPanel';
 import { ROOM_TABS, roomFormProblems, roomSummary, tabsWithProblems, type RoomTab } from './room-form';
 import { problemText } from '../company/company-admin';
@@ -96,18 +97,6 @@ export function RoomEditDialog({
   const bookers: string[] | 'all' = !building ? [] : onlySome ? inBuilding.filter((c) => limit.includes(c.id)).map((c) => c.name) : building.companies === 'all' ? 'all' : inBuilding.map((c) => c.name);
   const summary = roomSummary({ name, capacity, seatingStyle: style, companies: bookers, needsApproval: settings.needsApproval });
 
-  const addThing = () => {
-    const t = thing.trim();
-    if (t && !equipment.includes(t)) setEquipment([...equipment, t]);
-    setThing('');
-  };
-  const onThingKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter' || e.key === ',') {
-      e.preventDefault();
-      addThing();
-    }
-  };
-
   function open(next: RoomTab, focusTab = false) {
     setTab(next);
     bodyRef.current?.scrollTo?.({ top: 0 });
@@ -138,7 +127,8 @@ export function RoomEditDialog({
     setProblem(null);
     setSaving(true);
     const api = roomsApi(apiClient).admin;
-    const extra = thing.trim() && !equipment.includes(thing.trim()) ? [...equipment, thing.trim()] : equipment;
+    // A half-typed extra is added on Save (a facility's name ticks it).
+    const extra = addFacility(equipment, thing);
     const input: RoomInput = {
       buildingId: building.id,
       name: name.trim(),
@@ -246,24 +236,8 @@ export function RoomEditDialog({
           </p>
         </div>
       </div>
-      <div className="space-y-1.5">
-        <FieldLabel htmlFor={`${id}-e`}>Equipment</FieldLabel>
-        <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-line bg-surface p-1.5 focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20">
-          {equipment.length ? (
-            <ul className="contents" aria-label="Equipment in the room">
-              {equipment.map((e) => (
-                <li key={e} className="inline-flex items-center gap-1 rounded-full bg-ground py-0.5 pe-0.5 ps-2.5 text-xs font-medium text-ink">
-                  {e}
-                  <button type="button" aria-label={`Remove ${e}`} onClick={() => setEquipment(equipment.filter((x) => x !== e))} className="grid h-6 w-6 place-items-center rounded-full text-ink-2 hover:bg-line hover:text-ink [@media(pointer:coarse)]:h-8 [@media(pointer:coarse)]:w-8">
-                    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <input id={`${id}-e`} value={thing} maxLength={60} onChange={(e) => setThing(e.target.value)} onKeyDown={onThingKey} onBlur={addThing} placeholder="Screen, whiteboard… (Enter to add)" className="min-h-8 min-w-[12rem] flex-1 bg-transparent px-1.5 text-sm text-ink outline-none placeholder:text-ink-3 [@media(pointer:coarse)]:min-h-11" />
-        </div>
-      </div>
+      {/* Owner, 4 Dec 2026: tick the room's facilities from a list (with icons); anything else is typed in. */}
+      <FacilitiesPicker idBase={`${id}-e`} value={equipment} onChange={setEquipment} draft={thing} onDraft={setThing} />
       {/* QA 1.28 / 1.29: the switch with its label beside it, a clear gap between them. */}
       <div className="flex items-center gap-3">
         <Toggle on={bookable} onChange={() => setBookable(!bookable)} label="People can book this room" describedBy={`${id}-bk`} />

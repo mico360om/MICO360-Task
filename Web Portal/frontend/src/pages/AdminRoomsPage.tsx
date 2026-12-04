@@ -13,6 +13,7 @@ import { RoomTabletsDialog } from '../components/rooms/RoomTabletsDialog';
 import { RoomScreenDialog } from '../components/rooms/RoomScreenView';
 import { RoomCover } from '../components/rooms/RoomDetailsDialog';
 import { SeatingDrawing, seatingStyleLabel } from '../components/rooms/seating-styles';
+import { FacilityChips } from '../components/rooms/room-facilities';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
@@ -219,7 +220,7 @@ export function AdminRoomsPage() {
                               <p className="text-sm text-ink-2">
                                 {[r.floor ? `Floor ${r.floor}` : null, r.capacity ? `${r.capacity} seats` : null, style].filter(Boolean).join(' · ') || 'No details yet'}
                               </p>
-                              {r.equipment.length ? <p className="text-xs text-ink-2 [overflow-wrap:anywhere]">{r.equipment.join(', ')}</p> : null}
+                              <FacilityChips items={r.equipment} />
                               <p className="flex items-start gap-1.5 text-xs text-ink-2">
                                 <Icon d={PEOPLE} />
                                 <span className="[overflow-wrap:anywhere]">{r.limitTo ? `Only ${companiesWords(r.companies, companyList)} can book` : 'Everyone in the building’s companies'}</span>
