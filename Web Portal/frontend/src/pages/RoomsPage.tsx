@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
@@ -9,17 +9,33 @@ import { RoomPinCard } from '../components/rooms/RoomPinCard';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EmptyState } from '../components/ui/EmptyState';
 import { LoadError } from '../components/ui/LoadError';
+import { Button, buttonClass } from '../components/ui/Button';
 import { PageHeader } from '../components/ui/PageHeader';
-import { todayKey } from '../lib/due-date';
+import { useAuthStore } from '../stores/auth-store';
+import { shiftDayKey, todayKey } from '../lib/due-date';
 import { blockOf, dayRange, defaultSlot, timeRange } from '../lib/room-day';
 import { neighbourId, useFocusAfterRemove } from '../lib/focus-after-remove';
-import { TOUCH_TALL } from '../lib/touch';
+import { TOUCH_SQUARE, TOUCH_TALL } from '../lib/touch';
 import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 
 const ACTION = `rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-ink-2 transition-colors hover:border-brand/30 hover:bg-ground hover:text-ink ${TOUCH_TALL}`;
 const SELECT = `rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 ${TOUCH_TALL}`;
 const tab = (on: boolean) => `rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${TOUCH_TALL} ${on ? 'bg-brand text-white shadow-brand' : 'text-ink-2 hover:bg-ground hover:text-ink'}`;
 const dayLabel = (iso: string, timeZone: string) => new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(iso)).replace(',', '');
+const NAV = `grid h-10 w-10 flex-none place-items-center rounded-lg border border-line bg-surface text-ink-2 transition-colors hover:border-brand/30 hover:bg-ground hover:text-ink ${TOUCH_SQUARE}`;
+const longDay = (key: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${key}T12:00:00Z`));
+const Chevron = ({ dir }: { dir: 'left' | 'right' }) => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="rtl:-scale-x-100">
+    <path d={dir === 'left' ? 'm15 18-6-6 6-6' : 'm9 18 6-6-6-6'} />
+  </svg>
+);
+const PlusIcon = () => (
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+    <path d="M12 5v14M5 12h14" />
+  </svg>
+);
+// The room column on the timeline (the hour row starts after a spacer as wide).
+const ROOM_COL = 'w-[10rem] sm:w-[13rem] 2xl:w-[16rem]';
 const hourLabel = (h: number) => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
 
 /**
@@ -37,13 +53,13 @@ export function RoomsPage() {
   const [buildingId, setBuildingId] = useState('');
   const [freeNow, setFreeNow] = useState(false);
   const [view, setView] = useState<'find' | 'mine'>('find');
-  const [booking, setBooking] = useState<RoomOption | null>(null);
+  const [booking, setBooking] = useState<{ room: RoomOption; choices?: RoomOption[] } | null>(null);
   const [cancelling, setCancelling] = useState<DayBooking | null>(null);
   const [making, setMaking] = useState<DayBooking | null>(null);
 
   const all = useQuery({ queryKey: [...ROOMS_KEY, 'list'], queryFn: () => api.list() });
   const day = useQuery({ queryKey: [...ROOMS_KEY, 'day', date, buildingId], queryFn: () => api.day(date, buildingId || null), placeholderData: keepPreviousData });
-  const mine = useQuery({ queryKey: [...ROOMS_KEY, 'mine'], queryFn: () => api.mine(), enabled: view === 'mine' });
+  const mine = useQuery({ queryKey: [...ROOMS_KEY, 'mine'], queryFn: () => api.mine() });
   const refresh = () => qc.invalidateQueries({ queryKey: ROOMS_KEY });
   const tabsId = useId();
   const tabRefs = useRef(new Map<'find' | 'mine', HTMLButtonElement>());
@@ -107,172 +123,301 @@ export function RoomsPage() {
     else if (e.key === 'End') go(TABS.length - 1);
   }
 
-  return (
-    <div className="mx-auto w-full max-w-6xl">
-      <PageHeader title="Rooms" subtitle="Find a free meeting room and book it — on its own, or for a meeting." />
-      <div role="tablist" aria-label="Rooms" onKeyDown={onTabKey} className="mb-4 inline-flex gap-1 rounded-xl border border-line bg-surface p-1">
-        {TABS.map((t) => (
-          <button
-            key={t.key}
-            ref={(el) => {
-              if (el) tabRefs.current.set(t.key, el);
-              else tabRefs.current.delete(t.key);
-            }}
-            type="button"
-            role="tab"
-            id={`${tabsId}-tab-${t.key}`}
-            aria-controls={`${tabsId}-panel-${t.key}`}
-            aria-selected={view === t.key}
-            tabIndex={view === t.key ? 0 : -1}
-            className={tab(view === t.key)}
-            onClick={() => show(t.key)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+  const isAdmin = useAuthStore((st) => st.isAdmin());
+  // When the timeline is wider than the screen (phones), start it at the working day (or the hour before now).
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const showing = rooms.length > 0 && view === 'find';
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || el.scrollWidth <= el.clientWidth + 1) return;
+    const nowHour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: companyTz, hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
+    const target = Math.min(hours.to - 1, Math.max(hours.from, date === today ? nowHour - 1 : 7));
+    const col = el.querySelector<HTMLElement>('[role=group] > div')?.offsetWidth ?? 0;
+    el.scrollLeft = ((target - hours.from) / (hours.to - hours.from)) * (el.scrollWidth - col);
+  }, [date, today, hours.from, hours.to, showing, companyTz]);
+  const dayId = useId();
+  const goTo = (d: string) => setParams({ date: d }, { replace: true });
+  // The header's "Book a room": the person picks the room in the dialog (it starts on the first room shown).
+  const firstRoom = rooms[0] ?? all.data?.[0] ?? null;
+  // Design pass: the next 3 of My bookings, beside the timeline.
+  const next = [...(mine.data ?? [])]
+    .filter((b) => Date.parse(b.endAt) > now)
+    .sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt))
+    .slice(0, 3);
+  const tzOf = (b: MyBooking) => b.timeZone ?? all.data?.find((r) => r.id === b.roomId)?.timeZone ?? companyTz;
 
-      <div ref={panelRef} key={view} role="tabpanel" id={`${tabsId}-panel-${view}`} aria-labelledby={`${tabsId}-tab-${view}`} tabIndex={-1} className="outline-none">
-        {view === 'find' ? (
+  return (
+    <div className="w-full">
+      <PageHeader
+        title="Rooms"
+        subtitle="Find a free meeting room and book it — on its own, or for a meeting."
+        actions={
           <>
-            <div className="mb-4 flex flex-wrap items-end gap-3">
-              <label className="flex flex-col gap-1 text-sm font-medium text-ink">
-                Day
-                <input type="date" value={date} onChange={(e) => e.target.value && setParams({ date: e.target.value }, { replace: true })} className={SELECT} />
-              </label>
-              {buildings.length > 1 ? (
-                <label className="flex flex-col gap-1 text-sm font-medium text-ink">
-                  Building
-                  <select value={buildingId} onChange={(e) => setBuildingId(e.target.value)} className={SELECT}>
-                    <option value="">All buildings</option>
-                    {buildings.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : null}
-              {date === today ? (
-                <label className="inline-flex min-h-10 items-center gap-2 text-sm text-ink [@media(pointer:coarse)]:min-h-11">
-                  <input type="checkbox" checked={freeNow} onChange={(e) => setFreeNow(e.target.checked)} className="h-4 w-4 accent-brand" />
-                  Free now
-                </label>
-              ) : null}
+            <div role="tablist" aria-label="Rooms" onKeyDown={onTabKey} className="inline-flex gap-1 rounded-xl border border-line bg-surface p-1">
+              {TABS.map((t) => (
+                <button
+                  key={t.key}
+                  ref={(el) => {
+                    if (el) tabRefs.current.set(t.key, el);
+                    else tabRefs.current.delete(t.key);
+                  }}
+                  type="button"
+                  role="tab"
+                  id={`${tabsId}-tab-${t.key}`}
+                  aria-controls={`${tabsId}-panel-${t.key}`}
+                  aria-selected={view === t.key}
+                  tabIndex={view === t.key ? 0 : -1}
+                  className={tab(view === t.key)}
+                  onClick={() => show(t.key)}
+                >
+                  {t.label}
+                </button>
+              ))}
             </div>
-            {day.isError ? (
-              <LoadError what="the rooms" onRetry={() => void day.refetch()} />
-            ) : day.isLoading ? (
-              <p className="text-sm text-ink-2">Loading rooms…</p>
-            ) : !rooms.length ? (
-              <EmptyState title={freeNow ? 'No room is free right now' : 'No rooms to book'} description={freeNow ? 'Untick “Free now” to see when they free up.' : 'Ask an administrator to add the meeting rooms (Admin › Manage rooms).'} />
-            ) : (
-              <div className="card overflow-x-auto p-3 sm:p-4">
-                <div className="min-w-[44rem] space-y-2">
-                  <div aria-hidden="true" className="ms-[13rem] flex text-[11px] text-ink-3">
-                    {HOURS.map((h) => (
-                      <span key={h} className="flex-1 border-s border-line ps-1">
-                        {hourLabel(h)}
-                      </span>
-                    ))}
-                  </div>
-                  {rooms.map((r) => {
-                    const mineToday = (day.data?.bookings ?? []).filter((b) => b.roomId === r.id);
-                    return (
-                      <div key={r.id} role="group" aria-label={r.label} className="flex items-stretch gap-3">
-                        <div className="flex w-[12.25rem] flex-none flex-col justify-center gap-1">
-                          <span className="truncate font-semibold text-ink" title={r.label}>
-                            {r.label}
-                          </span>
-                          <span className="flex items-center justify-between gap-2 text-xs text-ink-2">
-                            {r.capacity ? <span>{r.capacity} seats</span> : <span />}
-                            <button type="button" className={ACTION} aria-label={`Book ${r.label}`} onClick={() => setBooking(r)}>
-                              Book
-                            </button>
-                          </span>
-                        </div>
-                        <div className="relative min-h-14 flex-1 rounded-lg bg-ground">
-                          {HOURS.slice(1).map((h, i) => (
-                            <span key={h} aria-hidden="true" className="absolute inset-y-0 border-s border-line/70" style={{ insetInlineStart: `${((i + 1) / HOURS.length) * 100}%` }} />
-                          ))}
-                          <ul className="contents">
-                            {mineToday.map((b) => {
-                              const at = blockOf(b, date, r.timeZone, hours);
-                              if (!at) return null;
-                              return (
-                                <li
-                                  key={b.id}
-                                  className={`absolute inset-y-1 overflow-hidden rounded-md px-1.5 py-1 text-[11px] leading-tight ${b.mine ? 'bg-brand text-white' : 'bg-line text-ink'}`}
-                                  style={{ insetInlineStart: `${at.left}%`, width: `${at.width}%` }}
-                                  title={`${b.title ?? 'Booked'} · ${timeRange(b.startAt, b.endAt, r.timeZone)}`}
-                                >
-                                  <span className="block truncate font-semibold">{b.title ?? 'Booked'}</span>
-                                  <span className="block truncate">{timeRange(b.startAt, b.endAt, r.timeZone)}</span>
-                                </li>
-                              );
-                            })}
-                          </ul>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
+            {isAdmin ? (
+              <Link to="/admin/rooms" className={buttonClass('secondary', 'md', TOUCH_TALL)}>
+                Manage rooms
+              </Link>
+            ) : null}
+            {firstRoom ? (
+              <Button type="button" className={TOUCH_TALL} onClick={() => setBooking({ room: firstRoom, choices: all.data ?? [firstRoom] })}>
+                <PlusIcon />
+                Book a room
+              </Button>
+            ) : null}
           </>
-        ) : mine.isError ? (
-          <LoadError what="your bookings" onRetry={() => void mine.refetch()} />
-        ) : mine.isLoading ? (
-          <p className="text-sm text-ink-2">Loading your bookings…</p>
-        ) : !(mine.data ?? []).length ? (
-          <EmptyState title="No bookings" description="Rooms you book, on their own or for your meetings, are listed here." />
-        ) : (
-          <ul ref={listRef} className="card divide-y divide-line">
-            {(mine.data ?? []).map((b) => {
-              const tz = b.timeZone ?? all.data?.find((r) => r.id === b.roomId)?.timeZone ?? companyTz;
-              const name = b.title ?? 'Booked';
-              return (
-                <li key={b.id} data-booking={b.id} aria-label={name} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                  <div className="min-w-0">
-                    <p className="font-semibold text-ink [overflow-wrap:anywhere]">{name}</p>
-                    <p className="text-sm text-ink-2">
-                      {labelOf(b)} · {dayLabel(b.startAt, tz)} · {timeRange(b.startAt, b.endAt, tz)}
-                      {b.meetingId ? ' · Meeting' : ''}
-                      {b.status === 'PENDING' ? ' · Pending approval' : ''}
-                      {b.status === 'CHECKED_IN' ? ' · Checked in' : ''}
-                      {b.private ? ' · Private' : ''}
+        }
+      />
+
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_18rem] 2xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <div ref={panelRef} key={view} role="tabpanel" id={`${tabsId}-panel-${view}`} aria-labelledby={`${tabsId}-tab-${view}`} tabIndex={-1} className="min-w-0 outline-none">
+          {view === 'find' ? (
+            <>
+              <div className="card mb-4 flex flex-wrap items-end gap-x-6 gap-y-3 p-3 sm:px-4">
+                <div className="flex min-w-0 flex-col gap-1">
+                  <label htmlFor={dayId} className="text-xs font-semibold text-ink-2">
+                    Day
+                  </label>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button type="button" aria-label="Previous day" title="Previous day" className={NAV} onClick={() => goTo(shiftDayKey(date, -1))}>
+                      <Chevron dir="left" />
+                    </button>
+                    <input id={dayId} type="date" value={date} onChange={(e) => e.target.value && goTo(e.target.value)} className={SELECT} />
+                    <button type="button" aria-label="Next day" title="Next day" className={NAV} onClick={() => goTo(shiftDayKey(date, 1))}>
+                      <Chevron dir="right" />
+                    </button>
+                    <button type="button" className={`${ACTION} min-h-10 px-3 text-sm`} onClick={() => goTo(today)}>
+                      Today
+                    </button>
+                  </div>
+                </div>
+                {buildings.length > 1 ? (
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <label htmlFor={`${dayId}-b`} className="text-xs font-semibold text-ink-2">
+                      Building
+                    </label>
+                    <select id={`${dayId}-b`} value={buildingId} onChange={(e) => setBuildingId(e.target.value)} className={SELECT}>
+                      <option value="">All buildings</option>
+                      {buildings.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : null}
+                {date === today ? (
+                  <label className={`inline-flex min-h-10 items-center gap-2 text-sm text-ink ${TOUCH_TALL}`}>
+                    <input type="checkbox" checked={freeNow} onChange={(e) => setFreeNow(e.target.checked)} className="h-4 w-4 accent-brand" />
+                    Free now
+                  </label>
+                ) : null}
+              </div>
+              {day.isError ? (
+                <LoadError what="the rooms" onRetry={() => void day.refetch()} />
+              ) : day.isLoading ? (
+                <p className="text-sm text-ink-2">Loading rooms…</p>
+              ) : !rooms.length ? (
+                <EmptyState
+                  compact
+                  title={freeNow ? 'No room is free right now' : 'No rooms to book'}
+                  description={freeNow ? 'Untick “Free now” to see when they free up.' : isAdmin ? 'Add the meeting rooms people can book.' : 'Ask an administrator to add the meeting rooms (Admin › Manage rooms).'}
+                  action={
+                    !freeNow && isAdmin ? (
+                      <Link to="/admin/rooms" className={buttonClass('primary', 'sm', TOUCH_TALL)}>
+                        Add rooms
+                      </Link>
+                    ) : undefined
+                  }
+                />
+              ) : (
+                <section className="card p-3 sm:p-4" aria-labelledby={`${dayId}-h`}>
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                    <h2 id={`${dayId}-h`} className="font-display text-base font-bold text-ink">
+                      {longDay(date)}
+                      <span className="ms-2 text-sm font-normal text-ink-3">
+                        {rooms.length} {rooms.length === 1 ? 'room' : 'rooms'}
+                      </span>
+                    </h2>
+                    <p className="flex items-center gap-3 text-xs text-ink-2">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm bg-brand" />
+                        Your bookings
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm bg-line" />
+                        Booked
+                      </span>
                     </p>
                   </div>
-                  {b.meetingId ? (
-                    <Link to={`/meetings/${b.meetingId}`} className={ACTION}>
-                      Open meeting
-                    </Link>
-                  ) : (
-                    <div className="flex gap-2">
-                      <button type="button" className={ACTION} onClick={() => setMaking(b)}>
-                        Make it a meeting
-                      </button>
-                      <button type="button" className={ACTION} onClick={() => setCancelling(b)}>
-                        Cancel booking
-                      </button>
+                  {/* Phones: the room names stay put (sticky) while the hours scroll under them. */}
+                  <div ref={scrollRef} className="overflow-x-auto">
+                    <div className="space-y-2" style={{ minWidth: `max(36rem, ${10 + HOURS.length * 2.25}rem)` }}>
+                      <div aria-hidden="true" className="flex whitespace-nowrap text-[11px] text-ink-3">
+                        <span className={`${ROOM_COL} sticky start-0 z-10 flex-none bg-surface`} />
+                        {HOURS.map((h) => (
+                          <span key={h} className="flex-1 border-s border-line ps-1">
+                            {hourLabel(h)}
+                          </span>
+                        ))}
+                      </div>
+                      {rooms.map((r) => {
+                        const mineToday = (day.data?.bookings ?? []).filter((b) => b.roomId === r.id);
+                        return (
+                          <div key={r.id} role="group" aria-label={r.label} className="flex items-stretch">
+                            <div className={`${ROOM_COL} sticky start-0 z-10 flex flex-none items-center justify-between gap-2 bg-surface pe-3`}>
+                              <div className="min-w-0">
+                                <span className="block truncate font-semibold text-ink" title={r.label}>
+                                  {r.name}
+                                </span>
+                                <span className="block truncate text-xs text-ink-2">
+                                  {r.buildingName}
+                                  {r.capacity ? (
+                                    <>
+                                      {' · '}
+                                      <span>{r.capacity} seats</span>
+                                    </>
+                                  ) : null}
+                                </span>
+                              </div>
+                              <button type="button" className={`${ACTION} flex-none`} aria-label={`Book ${r.label}`} onClick={() => setBooking({ room: r })}>
+                                Book
+                              </button>
+                            </div>
+                            <div className="relative min-h-14 flex-1 rounded-lg bg-ground">
+                              {HOURS.slice(1).map((h, i) => (
+                                <span key={h} aria-hidden="true" className="absolute inset-y-0 border-s border-line/70" style={{ insetInlineStart: `${((i + 1) / HOURS.length) * 100}%` }} />
+                              ))}
+                              <ul className="contents">
+                                {mineToday.map((b) => {
+                                  const at = blockOf(b, date, r.timeZone, hours);
+                                  if (!at) return null;
+                                  return (
+                                    <li
+                                      key={b.id}
+                                      className={`absolute inset-y-1 overflow-hidden rounded-md px-1.5 py-1 text-[11px] leading-tight ${b.mine ? 'bg-brand text-white' : 'bg-line text-ink'}`}
+                                      style={{ insetInlineStart: `${at.left}%`, width: `${at.width}%` }}
+                                      title={`${b.title ?? 'Booked'} · ${timeRange(b.startAt, b.endAt, r.timeZone)}`}
+                                    >
+                                      <span className="block truncate font-semibold">{b.title ?? 'Booked'}</span>
+                                      <span className="block truncate">{timeRange(b.startAt, b.endAt, r.timeZone)}</span>
+                                    </li>
+                                  );
+                                })}
+                              </ul>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
+                  </div>
+                </section>
+              )}
+            </>
+          ) : mine.isError ? (
+            <LoadError what="your bookings" onRetry={() => void mine.refetch()} />
+          ) : mine.isLoading ? (
+            <p className="text-sm text-ink-2">Loading your bookings…</p>
+          ) : !(mine.data ?? []).length ? (
+            <EmptyState compact title="No bookings" description="Rooms you book, on their own or for your meetings, are listed here." />
+          ) : (
+            <ul ref={listRef} className="card divide-y divide-line">
+              {(mine.data ?? []).map((b) => {
+                const tz = tzOf(b);
+                const name = b.title ?? 'Booked';
+                return (
+                  <li key={b.id} data-booking={b.id} aria-label={name} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-ink [overflow-wrap:anywhere]">{name}</p>
+                      <p className="text-sm text-ink-2">
+                        {labelOf(b)} · {dayLabel(b.startAt, tz)} · {timeRange(b.startAt, b.endAt, tz)}
+                        {b.meetingId ? ' · Meeting' : ''}
+                        {b.status === 'PENDING' ? ' · Pending approval' : ''}
+                        {b.status === 'CHECKED_IN' ? ' · Checked in' : ''}
+                        {b.private ? ' · Private' : ''}
+                      </p>
+                    </div>
+                    {b.meetingId ? (
+                      <Link to={`/meetings/${b.meetingId}`} className={ACTION}>
+                        Open meeting
+                      </Link>
+                    ) : (
+                      <div className="flex gap-2">
+                        <button type="button" className={ACTION} onClick={() => setMaking(b)}>
+                          Make it a meeting
+                        </button>
+                        <button type="button" className={ACTION} onClick={() => setCancelling(b)}>
+                          Cancel booking
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
 
-      {/* 1.28 (owner change 3 Dec): the PIN people type at a room's door screen after tapping their name. */}
-      <div className="mt-4">
-        <RoomPinCard />
+        {/* Design pass: a slim side column on wide screens (under the timeline below 1280px). */}
+        <aside className="grid min-w-0 items-start gap-4 md:grid-cols-2 xl:grid-cols-1" aria-label="Your rooms">
+          {view === 'find' && next.length ? (
+            <section className="card card-pad" aria-labelledby={`${dayId}-next`}>
+              <div className="flex items-center justify-between gap-2">
+                <h2 id={`${dayId}-next`} className="font-display text-base font-bold text-ink">
+                  Your next bookings
+                </h2>
+                <button type="button" className={`rounded-md px-1.5 text-sm font-semibold text-brand hover:underline ${TOUCH_TALL}`} onClick={() => show('mine', true)}>
+                  See all
+                </button>
+              </div>
+              <ul className="mt-2 divide-y divide-line">
+                {next.map((b) => {
+                  const tz = tzOf(b);
+                  return (
+                    <li key={b.id} className="py-2">
+                      <p className="truncate text-sm font-semibold text-ink" title={b.title ?? 'Booked'}>
+                        {b.title ?? 'Booked'}
+                      </p>
+                      <p className="text-xs text-ink-2">
+                        {dayLabel(b.startAt, tz)} · {timeRange(b.startAt, b.endAt, tz)}
+                      </p>
+                      <p className="truncate text-xs text-ink-3">{labelOf(b)}</p>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ) : null}
+          {/* 1.28 (owner change 3 Dec): the PIN people type at a room's door screen after tapping their name. */}
+          <RoomPinCard />
+        </aside>
       </div>
 
       {booking ? (
         <BookRoomDialog
-          room={booking}
-          {...defaultSlot(date, todayKey(booking.timeZone), booking.timeZone)}
+          room={booking.room}
+          choices={booking.choices}
+          {...defaultSlot(date, todayKey(booking.room.timeZone), booking.room.timeZone)}
           onClose={() => setBooking(null)}
           onBooked={() => {
             setBooking(null);

@@ -14,6 +14,8 @@ export interface EmptyStateProps {
    * screen reader then finds it in the page's outline). A plain line by default.
    */
   titleAs?: 'p' | 'h2' | 'h3';
+  /** Less padding: a lighter card for a page that is empty for now (the Rooms page). */
+  compact?: boolean;
 }
 
 const DefaultIcon = (
@@ -24,9 +26,9 @@ const DefaultIcon = (
 );
 
 /** A friendly, consistent empty state: icon, title, optional description and action. */
-export function EmptyState({ icon, title, description, action, bare = false, titleAs: Title = 'p' }: EmptyStateProps) {
+export function EmptyState({ icon, title, description, action, bare = false, titleAs: Title = 'p', compact = false }: EmptyStateProps) {
   return (
-    <div className={`grid place-items-center gap-2 p-10 text-center ${bare ? '' : 'card'}`}>
+    <div className={`grid place-items-center gap-2 ${compact ? 'px-6 py-6' : 'p-10'} text-center ${bare ? '' : 'card'}`}>
       <div className="grid h-12 w-12 place-items-center rounded-2xl bg-brand/10 text-brand">
         {icon ?? DefaultIcon}
       </div>

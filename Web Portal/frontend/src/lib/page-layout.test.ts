@@ -8,11 +8,12 @@ describe('pageLayout (how wide a page is, and whether it is sized to the window)
     }
   });
 
-  it('gives the pages built around a wide grid the full width: board, calendar, timeline, workload, chat, MICO AI', () => {
-    for (const path of ['/board', '/calendar', '/timeline', '/workload', '/chat', '/mico-ai']) {
+  it('gives the pages built around a wide grid the full width: board, calendar, timeline, workload, chat, MICO AI, rooms', () => {
+    for (const path of ['/board', '/calendar', '/timeline', '/workload', '/chat', '/mico-ai', '/rooms']) {
       expect(pageLayout(path).wide, path).toBe(true);
     }
-    expect(FULL_WIDTH_PAGES).toEqual(['/board', '/calendar', '/timeline', '/workload', '/chat', '/mico-ai']);
+    expect(FULL_WIDTH_PAGES).toEqual(['/board', '/calendar', '/timeline', '/workload', '/chat', '/mico-ai', '/rooms']);
+    expect(pageLayout('/admin/rooms').wide).toBe(false);
   });
 
   it('matches a page and what is under it, never a page that merely starts the same way', () => {

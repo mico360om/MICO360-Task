@@ -6,7 +6,7 @@
  * THE OPT-OUT: pages built around a wide grid keep the full width. Add a page here when it is a
  * board, a time grid or a full-height workspace that is better with every pixel.
  */
-export const FULL_WIDTH_PAGES = ['/board', '/calendar', '/timeline', '/workload', '/chat', '/mico-ai'] as const;
+export const FULL_WIDTH_PAGES = ['/board', '/calendar', '/timeline', '/workload', '/chat', '/mico-ai', '/rooms'] as const;
 
 /**
  * Pages sized to the window: their own height already leaves room for the footer under them

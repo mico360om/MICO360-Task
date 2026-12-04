@@ -21,6 +21,15 @@ export interface RoomOption {
   /** 1.28 stage 1b: bookings wait for an administrator; the "Private" tick is offered. */
   needsApproval?: boolean;
   privateAllowed?: boolean;
+  /**
+   * The room's booking rules, when the server sends them (the booking window shows them as hints; the server
+   * is the final check). Minutes after midnight in the room's time; null: no limit.
+   */
+  openFrom?: number | null;
+  openUntil?: number | null;
+  minLength?: number | null;
+  maxLength?: number | null;
+  bookAheadDays?: number | null;
 }
 
 export interface RoomAvailability extends RoomOption {
