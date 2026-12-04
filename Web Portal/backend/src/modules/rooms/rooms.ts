@@ -1,6 +1,7 @@
 import { Prisma, type PrismaClient, type RoomBookingStatus } from '@prisma/client';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../lib/http-errors';
 import { isValidTimeZone } from '../meetings/meeting-validation';
+import { PHOTO_ORDER, SEATING_STYLES, type RoomPhoto, type SeatingStyle } from './room-pictures';
 import { HOLDING, beyondBookAhead, bookingEnd, buildingCompanySet, canBookRoom, limitProblem, overlaps, roomCompanySet, roomLabel, ruleProblem, validateSlot, type CompanySet, type RoomRules, type Slot } from './room-rules';
 
 /**
@@ -69,6 +70,8 @@ export interface RoomInput extends Partial<RoomSettings> {
   bufferMinutes?: number;
   /** 1.29: only these of the building's companies may book it; null = all of the building's companies. */
   limitTo?: string[] | null;
+  /** 1.29 room details: how the seats are set out (null: not set; left out: kept). */
+  seatingStyle?: SeatingStyle | null;
 }
 
 /** 1.28 stage 1b: a room's booking rules and door settings (Admin › Manage rooms). */
@@ -118,6 +121,10 @@ export interface AdminRoom {
   limitTo: string[] | null;
   companies: CompanySet;
   archived: boolean;
+  /** 1.29 room details: the seating style, the floor plan picture and the photos (the first is the cover). */
+  seatingStyle: SeatingStyle | null;
+  floorPlanUrl: string | null;
+  photos: RoomPhoto[];
 }
 export type AdminRoomFull = AdminRoom & RoomSettings;
 
@@ -136,6 +143,26 @@ export interface RoomOption {
   /** 1.28 stage 1b: bookings wait for an administrator; the "Private" tick is offered. */
   needsApproval: boolean;
   privateAllowed: boolean;
+  /** 1.29 room details: the first photo (null: none) and the seating style. */
+  coverUrl: string | null;
+  seatingStyle: SeatingStyle | null;
+  /** 1.29: the room's booking rules, for the booking window's hints (the server is the final check). */
+  openFrom: number | null;
+  openUntil: number | null;
+  openDays: number[] | null;
+  minLength: number | null;
+  maxLength: number | null;
+  bookAheadDays: number | null;
+}
+
+/** 1.29 room details (Rooms page, the meeting form and the meeting's page): everything about one room. */
+export interface RoomDetails extends RoomOption {
+  photos: RoomPhoto[];
+  floorPlanUrl: string | null;
+  bookable: boolean;
+  archived: boolean;
+  /** "Everyone in Contoso and Fabrikam", "Employees in Contoso", "2 chosen people in Fabrikam". */
+  whoCanBook: string;
 }
 
 export interface RoomAvailability extends RoomOption {
@@ -183,7 +210,14 @@ export interface PendingBooking {
 type Tx = Prisma.TransactionClient;
 
 const BUILDING_COMPANIES = { allCompanies: true, companies: { select: { companyId: true } } } as const;
-const ROOM_INCLUDE = { building: { select: { id: true, name: true, timeZone: true, ...BUILDING_COMPANIES } } } as const;
+const ROOM_INCLUDE = {
+  building: { select: { id: true, name: true, timeZone: true, ...BUILDING_COMPANIES } },
+  // 1.29: the cover (the first photo).
+  photos: { ...PHOTO_ORDER, take: 1 },
+} as const;
+const styleOf = (v: string | null): SeatingStyle | null => ((SEATING_STYLES as readonly string[]).includes(v ?? '') ? (v as SeatingStyle) : null);
+/** "A", "A and B", "A, B and C". */
+const andList = (words: string[]) => (words.length < 2 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
 type RoomWithBuilding = Prisma.RoomGetPayload<{ include: typeof ROOM_INCLUDE }>;
 
 const isAdmin = (v: RoomViewer) => v.roles.includes('ADMIN');
@@ -261,6 +295,14 @@ export function createRooms(deps: RoomDeps) {
       timeZone: tzOf(room),
       needsApproval: room.needsApproval,
       privateAllowed: room.privateAllowed,
+      coverUrl: room.photos[0]?.url ?? null,
+      seatingStyle: styleOf(room.seatingStyle),
+      openFrom: room.openFrom,
+      openUntil: room.openUntil,
+      openDays: numbers(room.openDays),
+      minLength: room.minLength,
+      maxLength: room.maxLength,
+      bookAheadDays: room.bookAheadDays,
     };
   }
 
@@ -303,8 +345,11 @@ export function createRooms(deps: RoomDeps) {
     }
   }
 
-  function adminRow(room: Prisma.RoomGetPayload<object>, building: { allCompanies: boolean; companies: Array<{ companyId: string }> }): AdminRoomFull {
+  function adminRow(room: Prisma.RoomGetPayload<object> & { photos?: RoomPhoto[] }, building: { allCompanies: boolean; companies: Array<{ companyId: string }> }): AdminRoomFull {
     return {
+      seatingStyle: styleOf(room.seatingStyle),
+      floorPlanUrl: room.floorPlanUrl,
+      photos: room.photos ?? [],
       openFrom: room.openFrom,
       openUntil: room.openUntil,
       openDays: numbers(room.openDays),
@@ -457,7 +502,7 @@ export function createRooms(deps: RoomDeps) {
 
   async function listRooms(v: RoomViewer, q: { includeArchived?: boolean }): Promise<AdminRoomFull[]> {
     mustBeAdmin(v);
-    const rows = await prisma.room.findMany({ where: q.includeArchived ? {} : { archivedAt: null }, orderBy: [{ name: 'asc' }], include: { building: { select: BUILDING_COMPANIES } } });
+    const rows = await prisma.room.findMany({ where: q.includeArchived ? {} : { archivedAt: null }, orderBy: [{ name: 'asc' }], include: { building: { select: BUILDING_COMPANIES }, photos: PHOTO_ORDER } });
     return rows.map((r) => adminRow(r, r.building));
   }
 
@@ -482,7 +527,9 @@ export function createRooms(deps: RoomDeps) {
       if ((await prisma.company.count({ where: { id: { in: limit } } })) !== limit.length) throw new ValidationError('One of the companies picked no longer exists.');
     }
     const settings = await settingsData(input);
+    if (input.seatingStyle != null && !(SEATING_STYLES as readonly string[]).includes(input.seatingStyle)) throw new ValidationError('Pick a seating style from the list.');
     const data = {
+      seatingStyle: input.seatingStyle === undefined ? (creating ? null : undefined) : input.seatingStyle,
       ...settings,
       companyId: building.companyId,
       buildingId: input.buildingId,
@@ -497,7 +544,10 @@ export function createRooms(deps: RoomDeps) {
       companyLimit: limit === undefined ? (creating ? Prisma.DbNull : undefined) : limit === null ? Prisma.DbNull : (limit as Prisma.InputJsonValue),
     };
     try {
-      const room = input.id ? await prisma.room.update({ where: { id: input.id }, data }) : await prisma.room.create({ data: data as Prisma.RoomUncheckedCreateInput }); // creating: every field set above
+      const withPhotos = { photos: PHOTO_ORDER } as const;
+      const room = input.id
+        ? await prisma.room.update({ where: { id: input.id }, data, include: withPhotos })
+        : await prisma.room.create({ data: data as Prisma.RoomUncheckedCreateInput, include: withPhotos }); // creating: every field set above
       if (input.id) changed([room.id]);
       return adminRow(room, building);
     } catch (err) {
@@ -544,7 +594,7 @@ export function createRooms(deps: RoomDeps) {
 
   async function archiveRoom(v: RoomViewer, id: string, archived: boolean): Promise<AdminRoomFull> {
     mustBeAdmin(v);
-    const room = await prisma.room.update({ where: { id }, data: { archivedAt: archived ? now() : null }, include: { building: { select: BUILDING_COMPANIES } } }).catch(() => {
+    const room = await prisma.room.update({ where: { id }, data: { archivedAt: archived ? now() : null }, include: { building: { select: BUILDING_COMPANIES }, photos: PHOTO_ORDER } }).catch(() => {
       throw new NotFoundError('That room no longer exists.');
     });
     return adminRow(room, room.building);
@@ -651,6 +701,39 @@ export function createRooms(deps: RoomDeps) {
       const room = byId.get(b.roomId);
       return { ...b, roomLabel: room ? roomLabel(room, room.building) : 'Room', timeZone: room ? tzOf(room) : deps.timeZone };
     });
+  }
+
+  /** "Contoso and Fabrikam", or "every company". */
+  async function companyNames(set: CompanySet): Promise<string> {
+    if (set === 'all') return 'every company';
+    const rows = await prisma.company.findMany({ where: { id: { in: set } }, select: { id: true, name: true } });
+    const names = new Map(rows.map((c) => [c.id, c.name]));
+    return andList(set.map((id) => names.get(id)).filter((n): n is string => !!n));
+  }
+
+  /**
+   * 1.29 room details: one room with all its photos, the floor plan and who can book it — for administrators,
+   * and for staff of the room's companies (a meeting's room may be one they can't book themselves).
+   */
+  async function details(v: RoomViewer, roomId: string): Promise<RoomDetails> {
+    const room = await prisma.room.findUnique({ where: { id: roomId }, include: { ...ROOM_INCLUDE, photos: PHOTO_ORDER } });
+    if (!room) throw new NotFoundError('That room no longer exists.');
+    const set = companiesOfRoom(room);
+    if (!isAdmin(v)) {
+      const mine = await deps.companyIdsOf(v.id, v.roles);
+      const seen = mine === null || set === 'all' || set.some((id) => mine.includes(id));
+      if (!seen) throw new NotFoundError('That room no longer exists.');
+    }
+    const where = await companyNames(homeFirst(room.companyId, set));
+    const roles = textList(room.bookerRoles).map((r) => (r === 'ADMIN' ? 'Administrators' : r === 'EMPLOYEE' ? 'Employees' : r));
+    const people = textList(room.bookerIds).length;
+    const whoCanBook =
+      room.whoMayBook === 'roles' && roles.length
+        ? `${andList(roles)} in ${where}`
+        : room.whoMayBook === 'people'
+          ? `${people} chosen ${people === 1 ? 'person' : 'people'} in ${where}`
+          : `Everyone in ${where}`;
+    return { ...option(room), photos: room.photos, floorPlanUrl: room.floorPlanUrl, bookable: room.bookable, archived: !!room.archivedAt, whoCanBook };
   }
 
   // ── The one write: hold a room for a time, under the room's lock ───────────
@@ -928,8 +1011,8 @@ export function createRooms(deps: RoomDeps) {
   }
 
   /** For the meeting pages: each meeting's room (its label) and its booking's state. */
-  async function meetingRooms(meetingIds: string[]): Promise<Map<string, { room: { id: string; label: string; privateAllowed: boolean } | null; roomBooking: MeetingRoomBooking | null }>> {
-    const out = new Map<string, { room: { id: string; label: string; privateAllowed: boolean } | null; roomBooking: MeetingRoomBooking | null }>();
+  async function meetingRooms(meetingIds: string[]): Promise<Map<string, { room: { id: string; label: string; privateAllowed: boolean; coverUrl: string | null } | null; roomBooking: MeetingRoomBooking | null }>> {
+    const out = new Map<string, { room: { id: string; label: string; privateAllowed: boolean; coverUrl: string | null } | null; roomBooking: MeetingRoomBooking | null }>();
     if (!meetingIds.length) return out;
     const rows = await prisma.meeting.findMany({
       where: { id: { in: meetingIds } },
@@ -940,7 +1023,7 @@ export function createRooms(deps: RoomDeps) {
       const noRoom = !r.room && (r.roomBooking?.status === 'CLASH' || r.roomBooking?.status === 'DECLINED');
       const b = r.roomBooking;
       const booking = (own || noRoom) && b ? { status: b.status, clashNote: b.clashNote, declineReason: b.declineReason, private: b.private } : null;
-      out.set(r.id, { room: r.room ? { id: r.room.id, label: roomLabel(r.room, r.room.building), privateAllowed: r.room.privateAllowed } : null, roomBooking: booking });
+      out.set(r.id, { room: r.room ? { id: r.room.id, label: roomLabel(r.room, r.room.building), privateAllowed: r.room.privateAllowed, coverUrl: r.room.photos[0]?.url ?? null } : null, roomBooking: booking });
     }
     return out;
   }
@@ -1084,6 +1167,7 @@ export function createRooms(deps: RoomDeps) {
     saveRoom,
     archiveRoom,
     bookableRooms,
+    details,
     availability,
     day,
     mine,

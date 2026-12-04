@@ -826,4 +826,12 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'POST /door/actions': 'device',
   'POST /door/qr': 'device',
   'GET /door/qr/:token': 'device',
+  // 1.29 room details: one room for staff of its companies (checked by the service); photos and the floor plan
+  // (administrators).
+  'GET /rooms/:id': 'object',
+  'POST /admin/rooms/:id/photos': 'admin',
+  'PUT /admin/rooms/:id/photos': 'admin',
+  'DELETE /admin/rooms/:id/photos/:photoId': 'admin',
+  'POST /admin/rooms/:id/plan': 'admin',
+  'DELETE /admin/rooms/:id/plan': 'admin',
 };

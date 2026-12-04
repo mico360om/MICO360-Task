@@ -8,7 +8,8 @@ import { PROJECT_COMPANY_SELECT } from './upload-places';
  *
  *   protected  a task's or a chat's file (any task_attachments or chat_attachments row keeps its name):
  *              only through a signed link, for someone who can see that task or conversation now
- *   public     the current value of someone's photo, a project's picture or a company's logo (emails and
+ *   public     the current value of someone's photo, a project's picture, a company's logo or (1.29) a room's
+ *              photo or floor plan (emails and
  *              the share-link page show them): served as before, no link asked for
  *   unknown    anything else — a replaced photo, an erased file, an orphan: 404
  *
@@ -228,13 +229,15 @@ export function createPrismaFileRowsStore(prisma: PrismaClient): FileRowsStore {
       };
     },
     async isPublicPicture(url) {
-      // Three small tables, an exact value each: no index needed (design §7.2).
-      const [user, project, company] = await Promise.all([
+      // Small tables, an exact value each: no index needed (design §7.2). 1.29: a room's photos and floor plan.
+      const [user, project, company, photo, plan] = await Promise.all([
         prisma.user.findFirst({ where: { avatarUrl: url }, select: { id: true } }),
         prisma.project.findFirst({ where: { imageUrl: url }, select: { id: true } }),
         prisma.company.findFirst({ where: { logoUrl: url }, select: { id: true } }),
+        prisma.roomPhoto.findFirst({ where: { url }, select: { id: true } }),
+        prisma.room.findFirst({ where: { floorPlanUrl: url }, select: { id: true } }),
       ]);
-      return user !== null || project !== null || company !== null;
+      return user !== null || project !== null || company !== null || photo !== null || plan !== null;
     },
     async aliasOf(storageKey) {
       const row = await prisma.fileKeyAlias.findFirst({ where: { area: 'uploads', oldKey: storageKey }, select: { newKey: true } });

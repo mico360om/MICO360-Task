@@ -255,6 +255,7 @@ import { createSavedSearches } from './modules/search/saved-searches';
 import { createBookmarks } from './modules/bookmarks/bookmarks';
 import { createImportService } from './modules/imports/import-service';
 import { createRooms, type RoomNotice } from './modules/rooms/rooms';
+import { createRoomPictures } from './modules/rooms/room-pictures';
 import { createDoor, forgetRoomPin } from './modules/rooms/room-door';
 import { createRoomReports } from './modules/rooms/room-reports';
 import { createPrismaMeetingRepository } from './modules/meetings/prisma-meeting-repository';
@@ -3012,6 +3013,14 @@ async function main(): Promise<void> {
     roomDoor, // 1.28 stage 1b: PINs, door screens
     roomReports,
     roomTimeZone: companyTz,
+    // 1.29 room details: a room's photos and floor plan — made smaller, kept under the room's company's folder.
+    roomPictures: createRoomPictures({
+      prisma,
+      storage: attachmentStorage,
+      shrink: (content, mimeType) => imageShrinker.shrink(content, mimeType),
+      maxBytes: env.UPLOAD_MAX_BYTES,
+      logger: { warn: (message, context) => logger.warn(message, context) },
+    }),
     meetingSeriesService,
     namedSeriesService,
     projectMeetings: { load: createPrismaProjectMeetingsSource(prisma).load, timeZone: companyTz },

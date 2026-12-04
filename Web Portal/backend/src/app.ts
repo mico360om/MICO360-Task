@@ -389,6 +389,8 @@ export interface AppDeps extends AuthRouteDeps {
   roomDoor?: import('./modules/rooms/room-door').Door;
   roomReports?: import('./modules/rooms/room-reports').RoomReports;
   roomTimeZone?: string;
+  /** 1.29 room details: a room's photos and floor plan (Admin › Manage rooms). */
+  roomPictures?: import('./modules/rooms/room-pictures').RoomPictures;
   meetingService?: MeetingService;
   /** 1.25.3 Duplicate: how many tasks a meeting is linked to (asks what to do with them). */
   meetingLinkedTaskCount?: (meetingId: string) => Promise<number>;
@@ -772,7 +774,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       if (deps.twoStep && deps.signInChallenges) await registerTwoStepRoutes(api, { twoStep: deps.twoStep, guard, audit: deps.auditService, secureCookies: deps.secureCookies });
       if (deps.about) await registerAboutRoutes(api, { release: deps.about.release, guard });
       // Register multipart ONCE for the whole API (task/chat attachments + avatar/project images use req.file()).
-      if (deps.attachmentService || deps.chatService || deps.chatAttachmentStorage || deps.companyService /* companies: logos */ || deps.portal /* 1.23.7: client uploads */ || deps.training /* Training Center files (25 MB per request) */ || deps.imports /* Excel/CSV import files */) {
+      if (deps.attachmentService || deps.chatService || deps.chatAttachmentStorage || deps.companyService /* companies: logos */ || deps.portal /* 1.23.7: client uploads */ || deps.training /* Training Center files (25 MB per request) */ || deps.imports /* Excel/CSV import files */ || deps.roomPictures /* 1.29 room photos */) {
         await api.register(multipart, { limits: { fileSize: deps.attachmentMaxSizeBytes ?? 10 * 1024 * 1024, files: 1 } });
       }
       // Per-project authorization (T2.7). Defaults to admin-only when no manager lookup is wired.
@@ -1257,6 +1259,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           door: deps.roomDoor,
           reports: deps.roomReports,
           timeZone: deps.roomTimeZone,
+          pictures: deps.roomPictures,
           userName: deps.reportNames ? (id) => deps.reportNames!.user(id) : undefined,
           pdfBrand: scopeBrand ? (req) => scopeBrand(req, null) : undefined,
         });

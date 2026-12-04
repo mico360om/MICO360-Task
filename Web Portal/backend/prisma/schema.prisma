@@ -1863,6 +1863,10 @@ model Room {
   doorIdentify  String        @default("PIN") @db.VarChar(8)
   checkInGrace  Int           @default(10)
   privateAllowed Boolean      @default(true)
+  /// 1.29 room details: how the seats are set out (BOARDROOM, U_SHAPE, CLASSROOM, THEATRE, HOLLOW_SQUARE, OPEN_SPACE; null = not set).
+  seatingStyle  String?       @db.VarChar(16)
+  /// 1.29 room details: the floor plan picture (/uploads/…, public like a project's picture; null = none).
+  floorPlanUrl  String?       @db.VarChar(500)
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
   company       Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
@@ -1870,10 +1874,25 @@ model Room {
   bookings      RoomBooking[]
   meetings      Meeting[]
   tablets       RoomTablet[]
+  photos        RoomPhoto[]
 
   @@unique([buildingId, name])
   @@index([companyId])
   @@map("rooms")
+}
+
+/// 1.29 room details: a room's photos (at most 6), in order — the first is its cover. Public like a project's picture.
+model RoomPhoto {
+  id        String   @id @default(cuid())
+  roomId    String
+  url       String   @db.VarChar(500)
+  alt       String?  @db.VarChar(200)
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+  room      Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([roomId, position])
+  @@map("room_photos")
 }
 
 /// One booking of a room: a meeting's (one per meeting) or a room-only booking with its own title.

@@ -2,6 +2,8 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { AuthGuard } from '../auth/auth-guard';
 import type { Rooms, RoomViewer } from './rooms';
+import { MAX_ROOM_PHOTOS, SEATING_STYLES, type RoomPictures } from './room-pictures';
+import { ValidationError } from '../../lib/http-errors';
 import { DOOR_ACTIONS, PIN_PATTERN, type Door, type DoorTablet } from './room-door';
 import { ROOM_REPORTS, roomReportPdf, roomReportXlsx, type RoomReportKind, type RoomReports } from './room-reports';
 import { XLSX_CONTENT_TYPE } from '../../lib/xlsx-writer';
@@ -25,6 +27,8 @@ export interface RoomRouteDeps {
   timeZone?: string;
   userName?(id: string): Promise<string | null>;
   pdfBrand?(req: FastifyRequest): Promise<PdfBrand | null>;
+  /** 1.29 room details: a room's photos and floor plan (administrators). */
+  pictures?: RoomPictures;
 }
 
 /** The header a door screen sends its device token in (not a person's sign-in). */
@@ -73,6 +77,8 @@ const roomBody = z
     doorIdentify: z.enum(['PIN', 'ANYONE', 'QR']).optional(),
     checkInGrace: z.number().int().min(0).max(60).optional(),
     privateAllowed: z.boolean().optional(),
+    // 1.29 room details: how the seats are set out (null: not set).
+    seatingStyle: z.enum(SEATING_STYLES).nullable().optional(),
   })
   .strict();
 
@@ -99,6 +105,9 @@ export async function registerRoomRoutes(app: FastifyInstance, deps: RoomRouteDe
     const q = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), buildingId: id.optional() }).parse(req.query ?? {});
     return { data: await rooms.day(viewerOf(req), q) };
   });
+
+  // 1.29 room details: one room — all its photos, the plan, who can book it (staff of its companies).
+  app.get('/rooms/:id', own, async (req) => ({ data: await rooms.details(viewerOf(req), idParam.parse(req.params).id) }));
 
   app.get('/room-bookings/mine', own, async (req) => ({ data: await rooms.mine(viewerOf(req)) }));
 
@@ -151,6 +160,37 @@ export async function registerRoomRoutes(app: FastifyInstance, deps: RoomRouteDe
     }
     return { data: await rooms.saveRoom(viewerOf(req), { ...roomBody.parse(req.body ?? {}), id: roomId }) };
   });
+
+  // ── 1.29 room details: photos (up to 6; the first is the cover) and the floor plan ──
+  const { pictures } = deps;
+  if (pictures) {
+    const upload = async (req: FastifyRequest) => {
+      const file = await req.file();
+      if (!file) throw new ValidationError('No file uploaded.');
+      return { filename: file.filename, mimeType: file.mimetype, content: await file.toBuffer() };
+    };
+    const photoParam = z.object({ id, photoId: id });
+    app.post('/admin/rooms/:id/photos', own, async (req, reply) => {
+      const { id: roomId } = idParam.parse(req.params);
+      const photos = await pictures.addPhoto(viewerOf(req), roomId, await upload(req));
+      reply.code(201);
+      return { data: photos };
+    });
+    app.put('/admin/rooms/:id/photos', own, async (req) => {
+      const { id: roomId } = idParam.parse(req.params);
+      const body = z.object({ photos: z.array(z.object({ id, alt: z.string().max(200).nullable().optional() }).strict()).max(MAX_ROOM_PHOTOS) }).strict().parse(req.body ?? {});
+      return { data: await pictures.arrangePhotos(viewerOf(req), roomId, body.photos) };
+    });
+    app.delete('/admin/rooms/:id/photos/:photoId', own, async (req) => {
+      const p = photoParam.parse(req.params);
+      return { data: await pictures.removePhoto(viewerOf(req), p.id, p.photoId) };
+    });
+    app.post('/admin/rooms/:id/plan', own, async (req) => {
+      const { id: roomId } = idParam.parse(req.params);
+      return { data: await pictures.setPlan(viewerOf(req), roomId, await upload(req)) };
+    });
+    app.delete('/admin/rooms/:id/plan', own, async (req) => ({ data: await pictures.clearPlan(viewerOf(req), idParam.parse(req.params).id) }));
+  }
 
   // ── 1.28 stage 1b: approvals (administrators) ──────────────────────────────
   app.get('/admin/room-approvals', own, async (req) => ({ data: await rooms.approvals(viewerOf(req)) }));

@@ -26,6 +26,8 @@ export const UPLOAD_TYPES = [
   'project-pictures',
   'company-logos',
   'learning-hub',
+  // 1.29 room details: a room's photos and floor plan.
+  'room-pictures',
 ] as const;
 export type UploadType = (typeof UPLOAD_TYPES)[number];
 
