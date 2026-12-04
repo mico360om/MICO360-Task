@@ -427,12 +427,19 @@ describe('the door', () => {
     await prisma.roomTablet.update({ where: { id: tablet.id }, data: { lastSeenAt: old } });
     expect((await door.staffList(tablet, {})).people.map((p) => p.id)).toEqual(expect.arrayContaining([omar.id, sara.id]));
     expect((await prisma.roomTablet.findUnique({ where: { id: tablet.id } }))?.lastSeenAt).toEqual(old);
-    // Owner 4 Dec: each name carries the person's username (shown small under it), and typing it finds them.
+    // Owner decision (Dec 2026): each name carries the person's job title (shown small under it; null when none),
+    // never their username; typing the job title finds them, typing the username doesn't.
     const handle = `sara${Date.now().toString(36)}`;
-    await prisma.user.update({ where: { id: sara.id }, data: { username: handle } });
+    const title = `Surveyor ${Date.now().toString(36)}`;
+    await prisma.user.update({ where: { id: sara.id }, data: { username: handle, jobTitle: title } });
+    await prisma.user.update({ where: { id: omar.id }, data: { jobTitle: null } });
     const all = await door.staffList(tablet, {});
-    expect(all.people.find((p) => p.id === sara.id)).toMatchObject({ username: handle });
-    expect((await door.staffList(tablet, { q: handle })).people).toEqual([expect.objectContaining({ id: sara.id, username: handle })]);
+    const saraRow = all.people.find((p) => p.id === sara.id)!;
+    expect(Object.keys(saraRow).sort()).toEqual(['avatarUrl', 'id', 'jobTitle', 'name']);
+    expect(saraRow).toMatchObject({ jobTitle: title });
+    expect(all.people.find((p) => p.id === omar.id)).toMatchObject({ jobTitle: null });
+    expect((await door.staffList(tablet, { q: title })).people).toEqual([expect.objectContaining({ id: sara.id, jobTitle: title })]);
+    expect((await door.staffList(tablet, { q: handle })).people).toEqual([]);
     // A room that doesn't ask for a PIN: no list either.
     await rooms.saveRoom(admin, { id: r.id, buildingId: r.buildingId, name: r.name, doorIdentify: 'ANYONE' });
     await expect(door.staffList(tablet, {})).rejects.toThrow('The list of names is only for a booking made at the door.');

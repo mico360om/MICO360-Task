@@ -58,8 +58,11 @@ export interface DoorBooking {
 export interface DoorStaff {
   id: string;
   name: string;
-  /** Owner 4 Dec: their username, shown small under the name (two people with one name can tell themselves apart). */
-  username: string;
+  /**
+   * Owner decision (Dec 2026): their job title, shown small under the name (two people with one name can tell
+   * themselves apart); null: none (no line). Never their username (a login name doesn't belong on a public screen).
+   */
+  jobTitle: string | null;
   /** Their small profile picture (/uploads/faces/…, public like every photo), or null: initials. */
   avatarUrl: string | null;
 }
@@ -540,7 +543,7 @@ export function createDoor(deps: DoorDeps) {
   /**
    * Owner 4 Dec: the "Who are you?" list for a booking made at the door — active staff who may book the room (its
    * building's companies, narrowed by the room's limit, and administrators; the room's own who-may-book rule), by name,
-   * narrowed by `q`; at most DOOR_PEOPLE_MAX (more: type to narrow). Only an id, a name and a public small photo.
+   * narrowed by `q` (first name, last name or job title); at most DOOR_PEOPLE_MAX (more: type to narrow). Only an id, a name, a job title and a public small photo.
    * 1.28.1 review: only while the room asks for a PIN and the booking the door acts on now was made at the door; the
    * whole rule (rooms.mayBook) is in one query; the screen's last-seen is left to its heartbeat (status).
    */
@@ -568,14 +571,14 @@ export function createDoor(deps: DoorDeps) {
           // No company limit and no who-may-book rule: everyone (Prisma drops an empty filter inside OR, which would
           // leave administrators only).
           ...(set === 'all' && room.whoMayBook !== 'people' && room.whoMayBook !== 'roles' ? [] : [{ OR: [{ roles: { some: { role: { name: 'ADMIN' } } } }, { AND: [inCompany, rule] }] }]),
-          ...words.map((w) => ({ OR: [{ firstName: { contains: w } }, { lastName: { contains: w } }, { username: { contains: w } }] })),
+          ...words.map((w) => ({ OR: [{ firstName: { contains: w } }, { lastName: { contains: w } }, { jobTitle: { contains: w } }] })),
         ],
       },
-      select: { id: true, firstName: true, lastName: true, username: true, avatarUrl: true },
+      select: { id: true, firstName: true, lastName: true, jobTitle: true, avatarUrl: true },
       orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }, { id: 'asc' }],
       take: DOOR_PEOPLE_MAX + 1,
     });
-    const people = rows.slice(0, DOOR_PEOPLE_MAX).map((u) => ({ id: u.id, name: `${u.firstName} ${u.lastName}`.trim(), username: u.username, avatarUrl: faceUrlOf(u.avatarUrl) }));
+    const people = rows.slice(0, DOOR_PEOPLE_MAX).map((u) => ({ id: u.id, name: `${u.firstName} ${u.lastName}`.trim(), jobTitle: u.jobTitle?.trim() || null, avatarUrl: faceUrlOf(u.avatarUrl) }));
     return { people, more: rows.length > DOOR_PEOPLE_MAX };
   }
 

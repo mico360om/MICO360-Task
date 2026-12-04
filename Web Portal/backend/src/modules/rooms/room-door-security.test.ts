@@ -11,7 +11,7 @@ import type { Rooms } from './rooms';
 const NOW = new Date('2027-01-12T06:05:00Z');
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
-interface User { id: string; firstName: string; lastName: string; roles: string[]; status?: string }
+interface User { id: string; firstName: string; lastName: string; roles: string[]; status?: string; jobTitle?: string | null }
 interface Booking {
   id: string;
   organizerId: string;
@@ -29,7 +29,7 @@ interface Booking {
 function world(opts: { privateAllowed?: boolean; users?: User[]; bookings?: Booking[] } = {}) {
   const users: User[] = opts.users ?? [
     { id: 'org', firstName: 'Omar', lastName: 'Haddad', roles: ['EMPLOYEE'] },
-    { id: 'sara', firstName: 'Sara', lastName: 'Nasser', roles: ['EMPLOYEE'] },
+    { id: 'sara', firstName: 'Sara', lastName: 'Nasser', roles: ['EMPLOYEE'], jobTitle: 'Site engineer' },
     { id: 'gone', firstName: 'Gina', lastName: 'Declined', roles: ['EMPLOYEE'] },
     { id: 'adm', firstName: 'Ali', lastName: 'Admin', roles: ['ADMIN'] },
     { id: 'eve', firstName: 'Eve', lastName: 'Other', roles: ['EMPLOYEE'] },
@@ -65,7 +65,9 @@ function world(opts: { privateAllowed?: boolean; users?: User[]; bookings?: Book
   const room = {
     id: 'r1',
     name: 'Room 1',
-    building: { name: 'HQ', timeZone: 'UTC' },
+    building: { name: 'HQ', timeZone: 'UTC', allCompanies: true, companies: [] },
+    companyLimit: null,
+    whoMayBook: 'all',
     colour: null,
     capacity: 8,
     checkInGrace: 10,
@@ -89,6 +91,7 @@ function world(opts: { privateAllowed?: boolean; users?: User[]; bookings?: Book
     }
   };
   const revoked: string[] = [];
+  const staffQueries: unknown[] = [];
   const prisma = {
     roomTablet: {
       async findUnique({ where }: { where: { id?: string; pairingCodeHash?: string; tokenHash?: string } }) {
@@ -115,7 +118,14 @@ function world(opts: { privateAllowed?: boolean; users?: User[]; bookings?: Book
       async update({ where, data }: { where: { id: string }; data: Record<string, unknown> }) { await tick(); Object.assign(bookings.find((b) => b.id === where.id)!, data); return {}; },
     },
     user: {
-      async findMany({ where }: { where: { id: { in: string[] } } }) { await tick(); return users.filter((u) => where.id.in.includes(u.id) && (u.status ?? 'ACTIVE') === 'ACTIVE' && !u.roles.includes('CLIENT')); },
+      async findMany(args: { where: { id?: { in: string[] } } }) {
+        await tick();
+        if (!args.where.id) {
+          staffQueries.push(args);
+          return users.map((u) => ({ id: u.id, firstName: u.firstName, lastName: u.lastName, username: `${u.id}-login`, jobTitle: u.jobTitle ?? null, avatarUrl: null }));
+        }
+        return users.filter((u) => args.where.id!.in.includes(u.id) && (u.status ?? 'ACTIVE') === 'ACTIVE' && !u.roles.includes('CLIENT'));
+      },
       async count({ where }: { where: { id: string } }) { await tick(); return users.some((u) => u.id === where.id && (u.status ?? 'ACTIVE') === 'ACTIVE') ? 1 : 0; },
     },
     project: { async findMany() { return []; } },
@@ -134,7 +144,7 @@ function world(opts: { privateAllowed?: boolean; users?: User[]; bookings?: Book
   } as unknown as Rooms;
   const door = createDoor({ prisma: prisma as unknown as PrismaClient, rooms, pinKey: 'k', appUrl: 'https://example.test', now: () => NOW, onTabletRevoked: (id) => revoked.push(id) });
   const t = { id: tablet.id, roomId: tablet.roomId, name: tablet.name, createdById: tablet.createdById };
-  return { door, tablet, t, bookings, meetingBooking, revoked, room };
+  return { door, tablet, t, bookings, meetingBooking, revoked, room, staffQueries };
 }
 
 const codeOf = (p: Promise<unknown>) => p.then(() => 'OK', (e: { code?: string }) => e.code ?? String(e));
@@ -220,5 +230,22 @@ describe('a screen that unpairs itself', () => {
     await w.door.unpairSelf(w.t, 'ABCD-EFGH');
     expect(w.tablet.tokenHash).toBeNull();
     expect(w.revoked).toEqual(['t1']);
+  });
+});
+
+// Owner decision (Dec 2026): "Who are you?" shows each person's job title under the name — never their login name —
+// and typing matches first name, last name and job title only.
+describe('the door staff list: job title, not username', () => {
+  it('returns jobTitle (null when empty) and no username; the search never looks at usernames', async () => {
+    const w = world();
+    Object.assign(w.meetingBooking, { atDoor: true, meetingId: null, meeting: null, title: 'Booked at the door', organizerId: 'adm', createdById: 'adm' });
+    const list = await w.door.staffList(w.t, { q: 'site' });
+    const sara = list.people.find((p) => p.id === 'sara')!;
+    expect(Object.keys(sara).sort()).toEqual(['avatarUrl', 'id', 'jobTitle', 'name']);
+    expect(sara).toMatchObject({ jobTitle: 'Site engineer' });
+    expect(list.people.find((p) => p.id === 'org')).toMatchObject({ jobTitle: null });
+    const query = JSON.stringify(w.staffQueries.at(-1));
+    expect(query).not.toContain('username');
+    expect(query).toContain('"jobTitle":{"contains":"site"}');
   });
 });

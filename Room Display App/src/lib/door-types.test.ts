@@ -38,6 +38,9 @@ describe.skipIf(!existsSync(SERVER))('door types: the same as the server', () =>
   it('DoorBooking has the same fields', () => {
     expect(fields(app, 'DoorBooking')).toEqual(fields(server, 'DoorBooking'));
   });
+  it('DoorStaff ("Who are you?") has the same fields', () => {
+    expect(fields(app, 'DoorStaff')).toEqual(fields(server, 'DoorStaff'));
+  });
   it('the door actions are the same', () => {
     expect(server).toContain("export type DoorAction = 'BOOK_NOW' | 'CHECK_IN' | 'END_EARLY' | 'EXTEND';");
     expect(app).toContain("export type DoorAction = 'BOOK_NOW' | 'CHECK_IN' | 'END_EARLY' | 'EXTEND';");
