@@ -5,6 +5,7 @@ import { apiClient } from '../api/client';
 import { roomsApi, ROOMS_KEY, type DayBooking, type MyBooking, type RoomOption } from '../api/rooms';
 import { MeetingFormModal } from '../components/MeetingFormModal';
 import { BookRoomDialog } from '../components/rooms/BookRoomDialog';
+import { BookingBlock } from '../components/rooms/BookingBlock';
 import { RoomPinCard } from '../components/rooms/RoomPinCard';
 import { RoomCover, RoomDetailsButton } from '../components/rooms/RoomDetailsDialog';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
@@ -320,15 +321,7 @@ export function RoomsPage() {
                                   const at = blockOf(b, date, r.timeZone, hours);
                                   if (!at) return null;
                                   return (
-                                    <li
-                                      key={b.id}
-                                      className={`absolute inset-y-1 overflow-hidden rounded-md px-1.5 py-1 text-[11px] leading-tight ${b.mine ? 'bg-brand text-white' : 'bg-line text-ink'}`}
-                                      style={{ insetInlineStart: `${at.left}%`, width: `${at.width}%` }}
-                                      title={`${b.title ?? 'Booked'} · ${timeRange(b.startAt, b.endAt, r.timeZone)}`}
-                                    >
-                                      <span className="block truncate font-semibold">{b.title ?? 'Booked'}</span>
-                                      <span className="block truncate">{timeRange(b.startAt, b.endAt, r.timeZone)}</span>
-                                    </li>
+                                    <BookingBlock key={b.id} title={b.title ?? 'Booked'} time={timeRange(b.startAt, b.endAt, r.timeZone)} mine={!!b.mine} left={at.left} width={at.width} />
                                   );
                                 })}
                               </ul>
