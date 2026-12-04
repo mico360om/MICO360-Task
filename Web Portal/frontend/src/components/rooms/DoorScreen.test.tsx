@@ -6,16 +6,17 @@ import type { DoorStatus } from '../../api/rooms';
 
 // 1.28 Meeting rooms stage 1b: the door screen — state, the meeting now, the rest of today, the buttons with the
 // room's way of saying who is at the door, and "Reconnecting" while offline.
+const contoso = { id: 'c1', name: 'Contoso Ltd', logoUrl: null };
 const status = (over: Partial<DoorStatus> = {}): DoorStatus => ({
   room: { id: 'r1', name: 'Room 3', label: 'Room 3 · HQ', colour: '#1F6F8B', timeZone: 'Asia/Muscat', capacity: 8 },
   door: { bookNow: true, checkIn: true, endEarly: true, extend: true, identify: 'PIN', checkInGrace: 10 },
   now: '2027-01-12T06:10:00.000Z',
   state: 'BUSY',
-  current: { id: 'b1', title: 'Site review', organizerName: 'Omar Haddad', startAt: '2027-01-12T06:00:00.000Z', endAt: '2027-01-12T07:00:00.000Z', status: 'CHECKED_IN', private: false, people: [{ id: 'u1', name: 'Omar Haddad' }, { id: 'u2', name: 'Sara Nasser' }] },
+  current: { id: 'b1', title: 'Site review', organizerName: 'Omar Haddad', startAt: '2027-01-12T06:00:00.000Z', endAt: '2027-01-12T07:00:00.000Z', status: 'CHECKED_IN', private: false, people: [{ id: 'u1', name: 'Omar Haddad' }, { id: 'u2', name: 'Sara Nasser' }], company: contoso, atDoor: false },
   next: null,
   today: [
-    { id: 'b1', title: 'Site review', organizerName: 'Omar Haddad', startAt: '2027-01-12T06:00:00.000Z', endAt: '2027-01-12T07:00:00.000Z', status: 'CHECKED_IN', private: false, people: [] },
-    { id: 'b2', title: 'Booked', organizerName: null, startAt: '2027-01-12T09:00:00.000Z', endAt: '2027-01-12T10:00:00.000Z', status: 'CONFIRMED', private: true, people: [] },
+    { id: 'b1', title: 'Site review', organizerName: 'Omar Haddad', startAt: '2027-01-12T06:00:00.000Z', endAt: '2027-01-12T07:00:00.000Z', status: 'CHECKED_IN', private: false, people: [], company: contoso, atDoor: false },
+    { id: 'b2', title: 'Booked', organizerName: null, startAt: '2027-01-12T09:00:00.000Z', endAt: '2027-01-12T10:00:00.000Z', status: 'CONFIRMED', private: true, people: [], company: null, atDoor: false },
   ],
   bookNow: [],
   bookNowUntil: null,
@@ -25,12 +26,17 @@ const status = (over: Partial<DoorStatus> = {}): DoorStatus => ({
 });
 
 describe('the door screen', () => {
-  it('shows Busy with the meeting now (12-hour, building time) and the rest of today — private ones as “Booked”', () => {
+  it('shows In use with the meeting now (12-hour, building time), who booked it and their company, and the rest of today — private ones as “Booked”', () => {
     render(<DoorScreen status={status()} online />);
-    expect(screen.getByRole('status', { name: '' }).textContent).toContain('Busy');
+    expect(screen.getByRole('status', { name: '' }).textContent).toContain('In use');
     expect(screen.getByText('Site review')).toBeTruthy();
-    expect(screen.getByText(/10:00 AM – 11:00 AM · Omar Haddad/)).toBeTruthy();
+    expect(screen.getByText('10:00 AM – 11:00 AM')).toBeTruthy();
+    expect(screen.getByText('Omar Haddad')).toBeTruthy();
+    expect(screen.getByText('Contoso Ltd')).toBeTruthy();
+    // No logo: the company's initials.
+    expect(screen.getAllByRole('img', { name: 'Contoso Ltd logo' })[0]!.textContent).toBe('CL');
     expect(screen.getByText('Booked')).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'MICO360' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Extend +15' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'End now' })).toBeTruthy();
   });
@@ -102,6 +108,57 @@ describe('the door screen', () => {
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(opener);
+  });
+
+  it('owner 4 Dec: In use is red even in a green room, Free green, Starting soon amber (the room’s colour is only a dot)', () => {
+    const panel = () => screen.getByRole('region', { name: 'Room status' }) as HTMLElement;
+    const { unmount } = render(<DoorScreen status={status({ room: { ...status().room, colour: '#2F6B4F' } })} online />);
+    expect(panel().style.backgroundColor).toBe('rgb(139, 30, 30)');
+    unmount();
+    const free = render(<DoorScreen status={status({ state: 'FREE', current: null, today: [], extend: [] })} online />);
+    expect(panel().style.backgroundColor).toBe('rgb(37, 111, 75)');
+    expect(screen.getByText('For the rest of today')).toBeTruthy();
+    free.unmount();
+    render(<DoorScreen status={status({ state: 'SOON', current: null, extend: [], next: { ...status().today[1]!, private: false, title: 'Board', organizerName: 'Sara Nasser', company: contoso } })} online />);
+    expect(panel().style.backgroundColor).toBe('rgb(148, 96, 14)');
+    expect(screen.getByText('Board')).toBeTruthy();
+  });
+
+  it('a private booking now: only “Booked” — no title, name or logo', () => {
+    const secret = { ...status().today[1]!, startAt: '2027-01-12T06:00:00.000Z', endAt: '2027-01-12T07:00:00.000Z' };
+    render(<DoorScreen status={status({ current: secret, today: [secret] })} online />);
+    expect(screen.getByText('Booked')).toBeTruthy();
+    expect(screen.getByText('Private booking')).toBeTruthy();
+    expect(screen.queryByText('Omar Haddad')).toBeNull();
+    expect(screen.queryByRole('img', { name: /logo/ })).toBeNull();
+  });
+
+  it('owner 4 Dec: a booking made at the door — “Who are you?” lists the staff (type to narrow), then the PIN', async () => {
+    const act = vi.fn(async () => ({ message: 'The room is free again. Thank you.' }));
+    const staff = vi.fn(async () => ({ people: [{ id: 'u9', name: 'Layla Khan', avatarUrl: null }, { id: 'u2', name: 'Sara Nasser', avatarUrl: null }], more: false }));
+    const atDoor = { ...status().current!, title: 'Booked at the door', company: null, atDoor: true, people: [{ id: 'a1', name: 'Admin Person' }] };
+    render(<DoorScreen status={status({ current: atDoor, today: [atDoor] })} online act={act} staff={staff} />);
+    await userEvent.click(screen.getByRole('button', { name: 'End now' }));
+    expect(await screen.findByRole('button', { name: /Layla Khan/ })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Type your name' }));
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Type your name' }), 'sa');
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Layla Khan/ })).toBeNull());
+    await waitFor(() => expect(staff).toHaveBeenLastCalledWith('sa'));
+    await userEvent.click(screen.getByRole('button', { name: /Sara Nasser/ }));
+    for (const d of '1234') await userEvent.click(screen.getByRole('button', { name: d }));
+    await userEvent.click(screen.getByRole('button', { name: 'OK' }));
+    await waitFor(() => expect(act).toHaveBeenCalledWith('END_EARLY', null, { userId: 'u2', pin: '1234' }));
+  });
+
+  it('the preview: buttons look ready but do nothing', async () => {
+    const act = vi.fn();
+    render(<DoorScreen status={status()} online readOnly act={act} />);
+    const b = screen.getByRole('button', { name: 'End now' }) as HTMLButtonElement;
+    expect(b.disabled).toBe(false);
+    expect(b.getAttribute('aria-disabled')).toBe('true');
+    await userEvent.click(b);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText(/Preview: the buttons work on a paired door screen/)).toBeTruthy();
   });
 
   it('offline: “Reconnecting”, and the buttons wait', () => {

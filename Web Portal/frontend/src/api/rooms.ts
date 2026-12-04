@@ -193,6 +193,24 @@ export interface DoorBooking {
   private: boolean;
   /** The current and next booking only: the organizer + invited people (private: the organizer's first name). */
   people: DoorPerson[];
+  /** Door design (4 Dec): the booker's company — its name and logo (null: private, booked at the door, or none). */
+  company: DoorCompany | null;
+  /** Booked at the door: any staff member who may book the room acts on it (GET /door/people). */
+  atDoor: boolean;
+}
+
+export interface DoorCompany {
+  id: string;
+  name: string;
+  /** /uploads/… or a web address; null: the door shows the name's initials. */
+  logoUrl: string | null;
+}
+
+/** Owner 4 Dec: one person in "Who are you?" for a booking made at the door. */
+export interface DoorStaff {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
 }
 
 /** What a door screen shows (the tablet, /door, and the preview in Manage rooms). */

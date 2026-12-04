@@ -48,6 +48,16 @@ describe('door API', () => {
     expect(body(0)).toEqual({ action: 'CHECK_IN', minutes: null, userId: 'u2', pin: '4321' });
     expect(body(1)).toEqual({ action: 'BOOK_NOW', minutes: 30 });
   });
+  it('owner 4 Dec: the staff list for a booking made at the door — its device token, the typed words', async () => {
+    const fetchImpl = vi.fn(() => answer(200, { data: { people: [{ id: 'u1', name: 'Omar Said', avatarUrl: null }], more: false } }));
+    const api = doorApi({ apiBase: 'http://x/api/v1', token: 'rdt_1', fetchImpl: fetchImpl as never });
+    expect((await api.staff('om s')).people[0]!.name).toBe('Omar Said');
+    await api.staff('');
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('http://x/api/v1/door/people?q=om%20s');
+    expect(init.headers).toMatchObject({ 'X-Door-Token': 'rdt_1' });
+    expect((fetchImpl.mock.calls[1] as unknown as [string])[0]).toBe('http://x/api/v1/door/people');
+  });
   it('codeReady: 8 letters or digits', () => {
     expect(codeReady('K7QM-2XPA')).toBe(true);
     expect(codeReady('K7QM 2XP')).toBe(false);

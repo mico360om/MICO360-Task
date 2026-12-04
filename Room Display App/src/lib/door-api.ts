@@ -1,4 +1,4 @@
-import type { DoorAction, DoorStatus, QrRequest, QrState } from './door-types';
+import type { DoorAction, DoorStaff, DoorStatus, QrRequest, QrState } from './door-types';
 
 /** Who tapped their name, and the PIN they typed (PIN rooms; null: nobody needs to say — Book now, Anyone). */
 export type DoorPersonPin = { userId: string; pin: string } | null;
@@ -59,6 +59,8 @@ export function doorApi(o: Omit<DoorApiOptions, 'token'> & { token: string }) {
       doorFetch<{ message: string; status: DoorStatus }>(o, 'POST', '/door/actions', { action, minutes, ...(person ? { userId: person.userId, pin: person.pin } : {}) }),
     qr: (action: DoorAction, minutes: number | null) => doorFetch<QrRequest>(o, 'POST', '/door/qr', { action, minutes }),
     qrState: (token: string) => doorFetch<QrState>(o, 'GET', `/door/qr/${encodeURIComponent(token)}`),
+    /** Owner 4 Dec: "Who are you?" for a booking made at the door — the staff who may book the room. */
+    staff: (q: string) => doorFetch<{ people: DoorStaff[]; more: boolean }>(o, 'GET', `/door/people${q ? `?q=${encodeURIComponent(q)}` : ''}`),
     /** Unpair this screen with an administrator's code for it (the server then expects no more of it). */
     unpair: (code: string) => doorFetch<{ ok: boolean }>(o, 'POST', '/door/unpair', { code }),
   };

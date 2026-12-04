@@ -52,6 +52,7 @@ async function makeApp() {
     async act(t: { id: string }, input: unknown) { calls.push(['act', t.id, input]); return { message: 'Booked until 10:30 AM.' }; },
     async qrRequest(t: { id: string }, input: unknown) { calls.push(['qr', t.id, input]); return { token: 'x' }; },
     async qrState() { return { done: false }; },
+    async staffList(t: { id: string }, input: unknown) { calls.push(['staffList', t.id, input]); return { people: [{ id: 'u1', name: 'Omar Haddad', avatarUrl: null }], more: false }; },
   } as unknown as Door;
   const reports = {
     async report(kind: string, f: unknown) { calls.push(['report', kind, f]); return { kind, title: 'Room usage', from: '2027-01-01', to: '2027-01-31', columns: [{ key: 'room', header: 'Room' }], rows: [{ room: 'Room 1' }] }; },
@@ -108,6 +109,12 @@ describe('meeting rooms stage 1b — the routes', () => {
     expect((await app.inject({ method: 'POST', url: '/api/v1/door/actions', headers: { 'x-door-token': 'rdt_good' }, payload: { action: 'OPEN_DOOR' } })).statusCode).toBe(400);
     expect((await app.inject({ method: 'POST', url: '/api/v1/door/heartbeat', headers: { 'x-door-token': 'rdt_good' }, payload: { battery: 80, appVersion: 'web 1.28' } })).statusCode).toBe(200);
     expect(calls).toContainEqual(['seen', { battery: 80, appVersion: 'web 1.28' }]);
+    // Owner 4 Dec: the door's staff list for a booking made at the door — its device token only.
+    expect((await app.inject({ method: 'GET', url: '/api/v1/door/people?q=om' })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/door/people?q=om', headers: await auth('a1', ['ADMIN']) })).statusCode).toBe(401);
+    const people = await app.inject({ method: 'GET', url: '/api/v1/door/people?q=om', headers: { 'x-door-token': 'rdt_good' } });
+    expect(people.json().data).toEqual({ people: [{ id: 'u1', name: 'Omar Haddad', avatarUrl: null }], more: false });
+    expect(calls).toContainEqual(['staffList', 't1', { q: 'om' }]);
   });
 
   it('the door screen: an administrator’s code unlocks kiosk mode (no token) or unpairs this screen (its token)', async () => {

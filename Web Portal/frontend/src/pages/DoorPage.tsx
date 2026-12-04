@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { io } from 'socket.io-client';
 import { apiBaseUrl } from '../api/client';
-import type { DoorAction, DoorStatus } from '../api/rooms';
+import type { DoorAction, DoorStaff, DoorStatus } from '../api/rooms';
 import { SOCKET_URL } from '../lib/authedSocket';
 import { DoorScreen } from '../components/rooms/DoorScreen';
 
@@ -173,7 +173,13 @@ export function DoorPage() {
   if (!status) {
     return <main className="grid min-h-dvh place-items-center bg-ground text-ink-2">{online ? 'Loading the room…' : 'Reconnecting…'}</main>;
   }
-  const live = online && socketUp && (typeof navigator === 'undefined' || navigator.onLine !== false);
+  return <PairedDoor token={token} status={status} setStatus={setStatus} live={online && socketUp && (typeof navigator === 'undefined' || navigator.onLine !== false)} load={load} />;
+}
+
+function PairedDoor({ token, status, setStatus, live, load }: { token: string; status: DoorStatus; setStatus: (s: DoorStatus) => void; live: boolean; load: () => Promise<void> }) {
+  // Owner 4 Dec: "Who are you?" for a booking made at the door — the staff who may book the room.
+  const staff = useCallback((q: string) => doorFetch<{ people: DoorStaff[]; more: boolean }>(token, 'GET', `/door/people${q ? `?q=${encodeURIComponent(q)}` : ''}`), [token]);
+  const onDone = useCallback(() => void load(), [load]);
   return (
     <main className="h-dvh w-full">
       <DoorScreen
@@ -185,7 +191,8 @@ export function DoorPage() {
         })}
         qr={(action, minutes) => doorFetch(token, 'POST', '/door/qr', { action, minutes })}
         qrState={(t) => doorFetch(token, 'GET', `/door/qr/${encodeURIComponent(t)}`)}
-        onDone={() => void load()}
+        staff={staff}
+        onDone={onDone}
       />
     </main>
   );

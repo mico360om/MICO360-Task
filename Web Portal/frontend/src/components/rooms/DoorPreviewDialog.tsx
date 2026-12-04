@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import { roomsApi, ROOMS_KEY, type AdminRoom } from '../../api/rooms';
@@ -15,10 +16,34 @@ export function DoorPreviewDialog({ room, onClose }: { room: AdminRoom; onClose:
       ) : !preview.data ? (
         <p className="text-sm text-ink-2">Loading…</p>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-line" style={{ aspectRatio: '16 / 10' }}>
+        <TabletFrame>
           <DoorScreen status={preview.data} online readOnly />
-        </div>
+        </TabletFrame>
       )}
     </RoomViewDialog>
+  );
+}
+
+/** Door design (4 Dec): the preview draws the door at a landscape tablet's size (1280 × 800), scaled to fit. */
+const TABLET = { width: 1280, height: 800 };
+function TabletFrame({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement | null>(null);
+  const [scale, setScale] = useState(0.5);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const fit = () => setScale(Math.max(0.2, el.clientWidth / TABLET.width));
+    fit();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <div ref={box} className="relative w-full overflow-hidden rounded-xl border border-line" style={{ aspectRatio: `${TABLET.width} / ${TABLET.height}` }} data-door-preview>
+      <div className="absolute left-0 top-0 origin-top-left" style={{ width: TABLET.width, height: TABLET.height, transform: `scale(${scale})` }}>
+        {children}
+      </div>
+    </div>
   );
 }
