@@ -1,6 +1,6 @@
 {
   "name": "@mico360/extension",
-  "version": "1.29.0",
+  "version": "1.30.0",
   "private": true,
   "type": "module",
   "description": "MICO360 Tasks Chrome extension (Manifest V3).",

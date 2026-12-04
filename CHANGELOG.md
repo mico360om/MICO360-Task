@@ -14,6 +14,32 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.30.0] - 2026-12-04
+
+### New features
+- Rooms page: click any free time on a room's line to book it from that time (rounded to 15 minutes; a time already passed today starts at the next 15 minutes). The 15 minutes under the pointer light up with their time, and the line works from the keyboard too (arrow keys move 15 minutes, Enter books). Today shows a red "now" line and shades the time already gone.
+- Book a room: the time bar is now a timeline you can drag. Drag the booking to move it, drag its edges to change how long, or click an empty spot to move it there — all in 15-minute steps, with the room's other bookings shown in grey and the booking turning red when it clashes. Keys work too (arrows move it, Shift + arrows change how long). Start time and How long follow the timeline and the other way round.
+
+### Improvements
+- Manage rooms uses the full width of the window: totals at the top (buildings, rooms, door screens online), each building with its companies, time zone and the time there now, and its rooms as cards with their cover photo (or the seating drawing), seats, seating style, equipment, who can book and their door screens. A building with no rooms offers "Add a room". Archived rooms are faded.
+- Door screens have a new look: the big status panel shows how long until the next meeting and what it is, or the meeting now with its organizer, company, times, a bar of the time used and "Ends in 25 min", with Check in, Book now, Extend and End now as large buttons inside it. Book now offers only the lengths that end before the next booking. The right side lists the rest of today's bookings with their times, the one now highlighted and the next marked. The top bar adds the room's seating style. Same on a tablet's browser, the admin Preview and the Room Display app.
+- The door's "Who are you?" list shows each person's job title under their name instead of their username.
+- MICO360 AI: WebP pictures are turned into PNG before they are sent, so photos saved as WebP are read on every MICO360 Connect version (Connect 2.6.31 accepts WebP itself; earlier versions refuse it). Checked against the Connect 2.6.31 API guide.
+- Turning on phone notices on a browser that still gets another signed-in person's notices now says so: "This browser already gets notices for someone who is still signed in here. They need to sign out first."
+
+### Security
+- Review of 1.28–1.29, all fixed:
+  - Ticking an imported (copied) action item done closes the earlier copies only in meetings the person may change, and writes their History; a board task moved to Done follows the same rule. A client finishing one in the Client portal no longer closes the staff meeting's original.
+  - "Copied from" no longer shows the title of a meeting the person can't open.
+  - A project manager's task import gives the same "isn't on this project's team" message whether or not an email has an account elsewhere on the site.
+  - A calendar link stops working when the password is changed or reset, the account is stopped or its role changes, and on "Sign out of all devices".
+  - A browser's phone notices can't be moved to another account while the first person is still signed in on it.
+  - Door screens: only the people on a website booking (not every administrator) can act on it with a PIN; wrong PINs are counted reliably and per person, and one person's correct PIN no longer clears another's; private bookings stay hidden if a room's "private allowed" is switched off later; a screen that unpairs itself closes its live connection; the staff list no longer shows login names.
+- Library updates: the server's ws (via socket.io-adapter 2.5.9) and minimatch 11.0.10, and typescript-eslint 8.74.0; the test-only socket.io client moved to the development tools.
+
+### Bug fixes
+- Undoing a guest import keeps a guest that other contacts were merged into ("Has merged contacts") instead of deleting the merged contacts.
+
 ## [1.29.0] - 2026-12-04
 
 ### New features
