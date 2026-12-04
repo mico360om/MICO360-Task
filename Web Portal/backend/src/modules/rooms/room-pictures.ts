@@ -132,13 +132,22 @@ export function createRoomPictures(deps: RoomPictureDeps) {
     mustBeAdmin(v);
     const room = await roomOf(roomId);
     const saved = await store(v, room.companyId, file);
+    let old: string | null = null;
     try {
-      await prisma.room.update({ where: { id: roomId }, data: { floorPlanUrl: saved.url } });
+      // 1.28.1 review: read the old plan and write the new one under the room's lock — two saves at once each delete
+      // the plan they replaced, so no file is left behind.
+      old = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM rooms WHERE id = ${roomId} FOR UPDATE`;
+        const now = await tx.room.findUnique({ where: { id: roomId }, select: { floorPlanUrl: true } });
+        if (!now) throw new NotFoundError('That room no longer exists.');
+        await tx.room.update({ where: { id: roomId }, data: { floorPlanUrl: saved.url } });
+        return now.floorPlanUrl;
+      });
     } catch (err) {
       await drop(saved.url, 'a floor plan that could not be saved');
       throw err;
     }
-    if (room.floorPlanUrl && room.floorPlanUrl !== saved.url) await drop(room.floorPlanUrl, 'a replaced floor plan');
+    if (old && old !== saved.url) await drop(old, 'a replaced floor plan');
     return { floorPlanUrl: saved.url };
   }
 

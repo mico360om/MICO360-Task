@@ -210,6 +210,14 @@ describe('floor plan', () => {
     expect(removed).toEqual([keyOf(first.floorPlanUrl!), keyOf(second.floorPlanUrl!)]);
     await expect(pictures.setPlan(omar, r.id, photoFile())).rejects.toBeInstanceOf(ForbiddenError);
   });
+
+  it('1.28.1 review: two floor plans saved at once — one is kept and the other’s file is deleted (no orphan)', async () => {
+    const r = await boardroom();
+    const [a, b] = await Promise.all([pictures.setPlan(admin, r.id, photoFile('a.png')), pictures.setPlan(admin, r.id, photoFile('b.png'))]);
+    const kept = (await prisma.room.findUnique({ where: { id: r.id } }))!.floorPlanUrl!;
+    expect([a.floorPlanUrl, b.floorPlanUrl]).toContain(kept);
+    expect([...files.keys()].filter((k) => k.includes('room-pictures'))).toEqual([keyOf(kept)]);
+  });
 });
 
 describe('what staff see', () => {
