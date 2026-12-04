@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- System Settings: "Meeting rooms" on or off for the whole site (on unless an administrator turns it off; turning it off asks first). Off: Rooms, Manage rooms, Room approvals and Reports › Rooms leave the menu and pages for everyone, administrators too; the meeting form has no Room and a meeting page shows its place in words only; opening a rooms address shows "Meeting rooms are turned off"; door screens show "Meeting rooms are not in use right now" and stay paired; room bookings are not released or declined while off. Nothing is deleted: turned on again, buildings, rooms, bookings, photos, door screens and PINs are all as they were. Open pages and door screens follow the change at once.
+
 ## [1.30.0] - 2026-12-04
 
 ### New features

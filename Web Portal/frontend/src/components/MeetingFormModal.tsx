@@ -36,6 +36,7 @@ import { meetingSeriesApi, type SeriesPrefill } from '../api/meeting-series';
 import { TeamsLinkField } from './meeting-form/TeamsLinkField';
 import { TeamsSaveProblem } from './meeting-form/TeamsSaveProblem';
 import { useMicrosoftTeams } from '../lib/useMicrosoftTeams';
+import { useRoomsEnabled } from '../lib/rooms-enabled';
 import type { TeamsNotice } from '../api/microsoft';
 import { ROOMS_KEY, type RoomClashInfo } from '../api/rooms';
 import { RoomPicker } from './meeting/RoomPicker';
@@ -124,6 +125,9 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
   const teamsPending = hadTeams && meeting?.teamsLinkPending === true;
   const [teamsLink, setTeamsLink] = useState(editing ? hadTeams : defaultTeamsLink);
   const { available: teamsAvailable, status: teamsStatus } = useMicrosoftTeams();
+  // Dec 2026: meeting rooms turned off (System Settings) — no Room here; a meeting's room is left as it is.
+  // Until /config has answered, no Room either (it would ask for rooms that may be off).
+  const roomsOn = useRoomsEnabled(false);
   // Saved, but Teams couldn't make the link: the notice and Make Teams link take the form's place.
   const [teamsProblem, setTeamsProblem] = useState<{ id: string; notice: TeamsNotice } | null>(null);
   const changeTeamsLink = (on: boolean) => {
@@ -280,9 +284,9 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
       const link = teamsOn ? (hadTeams ? (meeting?.onlineLink ?? null) : null) : normalizeMeetingLink(onlineLink);
       const payload: NewMeetingInput = {
         title: title.trim(),
-        ...(roomId || meeting?.roomId ? { roomId } : {}),
-        ...(!limited && roomId && (roomPrivate || meeting?.roomPrivate) ? { roomPrivate: roomPrivate && privateAllowed } : {}),
-        ...(!editing && fromBooking && roomId === fromBooking.roomId ? { fromBookingId: fromBooking.id } : {}),
+        ...(roomsOn && (roomId || meeting?.roomId) ? { roomId } : {}),
+        ...(roomsOn && !limited && roomId && (roomPrivate || meeting?.roomPrivate) ? { roomPrivate: roomPrivate && privateAllowed } : {}),
+        ...(roomsOn && !editing && fromBooking && roomId === fromBooking.roomId ? { fromBookingId: fromBooking.id } : {}),
         startAt,
         endAt: fromLocalInputValue(end, timeZone),
         timeZone,
@@ -307,7 +311,7 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
           Object.assign(changes, { startAt: payload.startAt, endAt: payload.endAt, timeZone });
         }
         if (!same(payload.location, was.location)) changes.location = payload.location;
-        if ((roomId ?? null) !== (was.roomId ?? null)) changes.roomId = roomId;
+        if (roomsOn && (roomId ?? null) !== (was.roomId ?? null)) changes.roomId = roomId;
         if (payload.roomPrivate !== undefined && payload.roomPrivate !== !!was.roomPrivate) changes.roomPrivate = payload.roomPrivate;
         if (!same(payload.onlineLink, was.onlineLink)) changes.onlineLink = payload.onlineLink;
         if ((payload.projectId ?? null) !== (was.projectId ?? null)) changes.projectId = payload.projectId;
@@ -392,7 +396,7 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
       return;
     }
     const endAt = fromLocalInputValue(end, timeZone);
-    if (roomId && !endAt) {
+    if (roomsOn && roomId && !endAt) {
       setError('A meeting with a room needs an end time.');
       return;
     }
@@ -550,6 +554,7 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
   );
   const placeFields = (
               <div className="grid gap-3 sm:grid-cols-2">
+                {roomsOn ? (
                 <div className="sm:col-span-2">
                   <RoomPicker
                     value={roomId}
@@ -576,6 +581,7 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
                     </label>
                   ) : null}
                 </div>
+                ) : null}
                 <div className="flex flex-col gap-1.5">
                   <FieldLabel htmlFor="mf-loc">Location</FieldLabel>
                   <input id="mf-loc" dir="auto" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Room 2 / Office" className={fieldClass(false)} />

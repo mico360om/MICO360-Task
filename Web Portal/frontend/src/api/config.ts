@@ -17,6 +17,8 @@ export interface AppConfig {
   weeklySummaryEnabled?: boolean;
   /** 1.23: automatic Teams links are set up on this server (Settings → Microsoft Teams and the meeting form's tick). */
   microsoftTeams?: boolean;
+  /** Dec 2026: System Settings → Meeting rooms on/off (false: Rooms is hidden everywhere). Absent (an older server): on. */
+  roomsEnabled?: boolean;
 }
 
 export function configApi(client: ApiClient) {

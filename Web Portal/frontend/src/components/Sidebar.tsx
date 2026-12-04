@@ -24,6 +24,8 @@ interface NavItem {
   leadsOnly?: boolean;
   /** Training Center: the first-time tour points at it (`data-tour`). */
   tour?: string;
+  /** Dec 2026: a Meeting rooms page — hidden for everyone while an administrator has turned rooms off. */
+  rooms?: boolean;
   /** Owner, 13 Nov: a sub-menu (Third Party): an item that opens to show these links (it has no page of its own). */
   children?: NavItem[];
   /**
@@ -256,7 +258,7 @@ const WORKSPACE: NavItem[] = [
   { label: 'Workload', to: '/workload', icon: I.workload },
   { label: 'Meetings', to: '/meetings', icon: I.meetings },
   // 1.28: find and book a meeting room.
-  { label: 'Rooms', to: '/rooms', icon: ROOMS_ICON },
+  { label: 'Rooms', to: '/rooms', icon: ROOMS_ICON, rooms: true },
   { label: 'My Action Items', to: '/my-action-items', icon: I.actionItems },
   { label: 'Templates', to: '/templates', icon: I.templates },
   { label: 'My performance', to: '/performance', icon: PERFORMANCE_ICON, end: true },
@@ -313,9 +315,9 @@ const ADMIN: NavItem[] = [
     ],
   },
   // 1.28: the buildings and meeting rooms.
-  { label: 'Manage rooms', to: '/admin/rooms', icon: ROOMS_ADMIN_ICON },
+  { label: 'Manage rooms', to: '/admin/rooms', icon: ROOMS_ADMIN_ICON, rooms: true },
   // 1.28 stage 1b: bookings of rooms that need an administrator's approval.
-  { label: 'Room approvals', to: '/admin/room-approvals', icon: ROOM_APPROVALS_ICON },
+  { label: 'Room approvals', to: '/admin/room-approvals', icon: ROOM_APPROVALS_ICON, rooms: true },
   { label: 'AI Management', to: '/admin/ai', icon: I.aiManagement },
   { label: 'System Settings', to: '/admin/settings', icon: I.sliders },
 ];
@@ -394,6 +396,8 @@ export interface SidebarProps {
    * with that page alone.
    */
   appreciations?: boolean;
+  /** Dec 2026 System Settings → Meeting rooms on/off: false hides Rooms, Manage rooms and Room approvals. Default: on. */
+  roomsEnabled?: boolean;
 }
 
 function NavIcon({ children }: { children: ReactNode }) {
@@ -1153,7 +1157,7 @@ function FoldButton({ onTabletOpen, tabletOpen = false }: { onTabletOpen?: () =>
  * each with its name for screen readers and as a tooltip; on a phone it folds away behind the ☰ button
  * (MobileMenu in AppShell).
  */
-export function Sidebar({ isAdmin, adminMenu = isAdmin, chatUnread = 0, canLead = false, trainingOverdue = 0, appreciations = false }: SidebarProps) {
+export function Sidebar({ isAdmin, adminMenu = isAdmin, chatUnread = 0, canLead = false, trainingOverdue = 0, appreciations = false, roomsEnabled = true }: SidebarProps) {
   const nav = useRef<HTMLElement>(null);
   // 1.23.8 A tablet's unfolded menu: over the page, until a page is chosen, a tap outside or Escape.
   const tablet = useMediaQuery(RAIL_WIDTHS);
@@ -1170,14 +1174,14 @@ export function Sidebar({ isAdmin, adminMenu = isAdmin, chatUnread = 0, canLead 
       aria-label="Main"
       className="sticky top-0 hidden h-screen w-16 flex-none flex-col overflow-hidden border-r border-line bg-surface/95 transition-[width] duration-200 ease-out md:flex lg:w-60 rail:w-16 supports-[height:100dvh]:h-dvh"
     >
-      <SidebarBody isAdmin={isAdmin} adminMenu={adminMenu} chatUnread={chatUnread} canLead={canLead} trainingOverdue={trainingOverdue} appreciations={appreciations} rail onTabletOpen={() => setOverlay(true)} tabletOpen={overlay} />
+      <SidebarBody isAdmin={isAdmin} adminMenu={adminMenu} chatUnread={chatUnread} canLead={canLead} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} rail onTabletOpen={() => setOverlay(true)} tabletOpen={overlay} />
       <RailTooltip root={nav} />
     </nav>
     {overlay ? (
       <MenuDrawer className="hidden md:block lg:hidden" onClose={() => setOverlay(false)}>
         {(close) => (
           <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col">
-            <SidebarBody isAdmin={isAdmin} adminMenu={adminMenu} chatUnread={chatUnread} canLead={canLead} trainingOverdue={trainingOverdue} appreciations={appreciations} onNavigate={close} onCollapse={close} />
+            <SidebarBody isAdmin={isAdmin} adminMenu={adminMenu} chatUnread={chatUnread} canLead={canLead} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} onNavigate={close} onCollapse={close} />
           </nav>
         )}
       </MenuDrawer>
@@ -1198,6 +1202,7 @@ export function SidebarBody({
   canLead = false,
   trainingOverdue = 0,
   appreciations = false,
+  roomsEnabled = true,
   rail = false,
   onTabletOpen,
   tabletOpen,
@@ -1249,11 +1254,11 @@ export function SidebarBody({
       {/* The rail hides its scrollbar (it would take a sixth of 64px); the edge shadows still say
           there is more, and the current page's link is scrolled into view (above). */}
       <div ref={list} className={`scroll-shadows flex-1 overflow-y-auto px-3 py-3 ${rail ? 'rail:px-2.5 rail:[scrollbar-width:none] rail:[&::-webkit-scrollbar]:hidden' : ''}`}>
-        <NavGroup label="Workspace" items={WORKSPACE.filter((i) => (isAdmin || !i.adminOnly) && (isAdmin || canLead || !i.leadsOnly))} onNavigate={onNavigate} trainingOverdue={trainingOverdue} rail={rail} first />
+        <NavGroup label="Workspace" items={WORKSPACE.filter((i) => (isAdmin || !i.adminOnly) && (isAdmin || canLead || !i.leadsOnly) && (roomsEnabled || !i.rooms))} onNavigate={onNavigate} trainingOverdue={trainingOverdue} rail={rail} first />
         {withData ? <SavedNav onNavigate={onNavigate} rail={rail} /> : null}
         <NavGroup label="Communication" items={COMMUNICATION} onNavigate={onNavigate} chatUnread={chatUnread} rail={rail} />
         {adminMenu || appreciations ? (
-          <NavGroup label="Admin" items={[...(adminMenu ? ADMIN : []), ...(appreciations ? [APPRECIATIONS_PAGE] : [])]} onNavigate={onNavigate} rail={rail} flyout={ADMIN_GROUP_ICON} />
+          <NavGroup label="Admin" items={[...(adminMenu ? ADMIN.filter((i) => roomsEnabled || !i.rooms) : []), ...(appreciations ? [APPRECIATIONS_PAGE] : [])]} onNavigate={onNavigate} rail={rail} flyout={ADMIN_GROUP_ICON} />
         ) : null}
       </div>
 

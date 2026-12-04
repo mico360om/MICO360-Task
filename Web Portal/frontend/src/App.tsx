@@ -11,6 +11,8 @@ import { usePageMeta } from './lib/page-meta';
 import { useManifestLink } from './lib/manifest-link';
 import { useNoticeOpen } from './lib/notice-open';
 import { loadWithRecovery, pageUpdateWatcher } from './lib/update-recovery';
+// Dec 2026: Meeting rooms on/off (System Settings) — the rooms pages say "Meeting rooms are turned off" while off.
+import { RoomsGate } from './components/rooms-switch/RoomsGate';
 
 // Eager: the auth flow + the landing dashboard (first paint on a slow device should not wait
 // on a second chunk). Everything else is code-split so a low-resource client only downloads
@@ -245,9 +247,9 @@ export function App() {
             <Route path="/bookmarks" element={<BookmarksPage />} />
             <Route path="/import" element={<ImportPage />} />
             {/* 1.28 Meeting rooms: find and book a room (staff). */}
-            <Route path="/rooms" element={<RoomsPage />} />
+            <Route path="/rooms" element={<RoomsGate><RoomsPage /></RoomsGate>} />
             {/* 1.28: a door screen's QR code, confirmed on the signed-in phone. */}
-            <Route path="/door/confirm/:token" element={<DoorConfirmPage />} />
+            <Route path="/door/confirm/:token" element={<RoomsGate><DoorConfirmPage /></RoomsGate>} />
             <Route path="/search" element={<SearchPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
@@ -280,8 +282,8 @@ export function App() {
               <Route path="/admin/users" element={<UsersPage />} />
               <Route path="/admin/companies" element={<CompaniesPage />} />
               <Route path="/admin/guests" element={<GuestContactsPage />} />
-              <Route path="/admin/rooms" element={<AdminRoomsPage />} />
-              <Route path="/admin/room-approvals" element={<RoomApprovalsPage />} />
+              <Route path="/admin/rooms" element={<RoomsGate><AdminRoomsPage /></RoomsGate>} />
+              <Route path="/admin/room-approvals" element={<RoomsGate><RoomApprovalsPage /></RoomsGate>} />
               <Route path="/admin/clients" element={<ClientsPage />} />
             </Route>
           </Route>

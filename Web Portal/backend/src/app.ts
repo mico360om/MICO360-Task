@@ -176,6 +176,7 @@ import type { ProjectHealthService } from './modules/project-health/health-servi
 import type { PrioritiesService } from './modules/dashboard/priorities-service';
 import type { DashboardLayoutStore } from './modules/dashboard/dashboard-layout-store';
 import type { FileLinks, FileViewer } from './modules/files/file-links';
+import { registerRoomsGuard } from './modules/rooms/rooms-switch';
 
 export interface AppDeps extends AuthRouteDeps {
   /** Each person's own date settings (week start, time zone) — GET/PUT /users/me/preferences. */
@@ -392,6 +393,13 @@ export interface AppDeps extends AuthRouteDeps {
   roomTimeZone?: string;
   /** 1.29 room details: a room's photos and floor plan (Admin › Manage rooms). */
   roomPictures?: import('./modules/rooms/room-pictures').RoomPictures;
+  /**
+   * Dec 2026 System Settings → "Meeting rooms: On/Off": off, every rooms address answers 404 ROOMS_OFF and the
+   * meeting routes neither show nor change a meeting's room. Absent: always on.
+   */
+  roomsEnabled?: () => Promise<boolean>;
+  /** A system setting was saved (System Settings): the server tells open pages (Meeting rooms on/off). */
+  onSettingChanged?: (key: string, value: unknown) => void | Promise<void>;
   meetingService?: MeetingService;
   /** 1.25.3 Duplicate: how many tasks a meeting is linked to (asks what to do with them). */
   meetingLinkedTaskCount?: (meetingId: string) => Promise<number>;
@@ -677,6 +685,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return payload;
   });
 
+  // Dec 2026: Meeting rooms turned off — every rooms address answers 404 ROOMS_OFF (administrators too).
+  if (deps.roomsEnabled) registerRoomsGuard(app, deps.roomsEnabled);
+
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof HttpError) {
       return reply.status(err.status).send({
@@ -750,6 +761,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       collectBrowserErrors: deps.errorLog ? await deps.errorLog.collectingNow() : false,
       // 1.23: Teams links are set up here (Settings → Microsoft Teams and the meeting form's tick show then).
       microsoftTeams: deps.appConfig?.microsoftTeams ?? false,
+      // Dec 2026: System Settings → Meeting rooms on/off (the web app and the phone app hide Rooms when false).
+      roomsEnabled: deps.roomsEnabled ? await deps.roomsEnabled().catch(() => true) : true,
       serverTime: new Date().toISOString(),
     },
   }));
@@ -1277,6 +1290,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           // 1.26: every change is kept in the meeting's History (names for its page).
           history: deps.meetingHistory,
           rooms: deps.rooms, // 1.28: a meeting's room and booking
+          roomsOn: deps.roomsEnabled, // Dec 2026: rooms turned off — a meeting's room is neither shown nor changed
           userNames: deps.resolveUserNames,
           projectName: deps.resolveProject ? async (projectId: string) => (await deps.resolveProject!(projectId))?.name ?? null : undefined,
         });
@@ -1405,7 +1419,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         await registerAuditRoutes(api, { auditService: deps.auditService, guard, timeZone: deps.appConfig?.timeZone });
       }
       if (deps.settingsService) {
-        await registerSettingsRoutes(api, { settingsService: deps.settingsService, guard, audit: deps.auditService });
+        await registerSettingsRoutes(api, { settingsService: deps.settingsService, guard, audit: deps.auditService, onChange: deps.onSettingChanged });
       }
       if (deps.aiConfigService) {
         await registerAiRoutes(api, { aiConfigService: deps.aiConfigService, guard });

@@ -51,6 +51,7 @@ import { StaffTour } from './training/Tour';
 import { ManagerViewBadge } from './ManagerViewBadge';
 import { SpecialDayChip, SpecialDayKeeper, SpecialDayRibbon } from './appreciation/SpecialDay';
 import { useEffectiveAdmin, useManagerViewSync } from '../lib/manager-view';
+import { useLiveConfig, useRoomsEnabled } from '../lib/rooms-enabled';
 
 /** The pages that still open when all of someone's companies are archived. */
 const OPEN_WHEN_ARCHIVED = ['/settings', '/profile', '/about'];
@@ -61,7 +62,7 @@ const opensWhenArchived = (path: string) => OPEN_WHEN_ARCHIVED.some((p) => path 
  * and the Close button dismiss it, and focus then returns to the menu button. (It used to be a
  * plain panel: Escape did nothing and Tab went to the page hidden behind it.)
  */
-function MobileMenu({ isAdmin, adminMenu, canLead, chatUnread, trainingOverdue, appreciations, onClose }: { isAdmin: boolean; adminMenu: boolean; canLead: boolean; chatUnread: number; trainingOverdue: number; appreciations: boolean; onClose: () => void }) {
+function MobileMenu({ isAdmin, adminMenu, canLead, chatUnread, trainingOverdue, appreciations, roomsEnabled, onClose }: { isAdmin: boolean; adminMenu: boolean; canLead: boolean; chatUnread: number; trainingOverdue: number; appreciations: boolean; roomsEnabled: boolean; onClose: () => void }) {
   // 1.23.8: it slides in and out (components/MenuDrawer), as a tablet's unfolded menu does.
   return (
     <MenuDrawer className="md:hidden" onClose={onClose}>
@@ -79,7 +80,7 @@ function MobileMenu({ isAdmin, adminMenu, canLead, chatUnread, trainingOverdue, 
             </svg>
           </button>
           <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col">
-            <SidebarBody isAdmin={isAdmin} adminMenu={adminMenu} canLead={canLead} chatUnread={chatUnread} trainingOverdue={trainingOverdue} appreciations={appreciations} onNavigate={close} />
+            <SidebarBody isAdmin={isAdmin} adminMenu={adminMenu} canLead={canLead} chatUnread={chatUnread} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} onNavigate={close} />
           </nav>
           {/* Companies: on the smallest phones the top bar has no room for the picker — it is here. */}
           <CompanyPicker place="menu" />
@@ -176,6 +177,9 @@ export function AppShell() {
 
   // Inspections carried out without signal: their answers, signatures and follow-ups go once back online.
   useInspectionOutboxSync();
+  // Dec 2026: Meeting rooms on/off (System Settings) — the menu follows /config, read again when an administrator changes it.
+  useLiveConfig();
+  const roomsEnabled = useRoomsEnabled();
 
   // Offline sync (Epic C): replay the signed-in user's queued changes — on load, when the browser
   // comes back online and when the tab is shown again — then refresh the task views they changed.
@@ -214,10 +218,10 @@ export function AppShell() {
         Skip to content
       </a>
 
-      <Sidebar isAdmin={isAdmin()} adminMenu={adminMenu} canLead={canLead} chatUnread={chatUnread} trainingOverdue={trainingOverdue} appreciations={appreciations} />
+      <Sidebar isAdmin={isAdmin()} adminMenu={adminMenu} canLead={canLead} chatUnread={chatUnread} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} />
 
       {/* Mobile drawer */}
-      {drawerOpen ? <MobileMenu isAdmin={isAdmin()} adminMenu={adminMenu} canLead={canLead} chatUnread={chatUnread} trainingOverdue={trainingOverdue} appreciations={appreciations} onClose={() => setDrawerOpen(false)} /> : null}
+      {drawerOpen ? <MobileMenu isAdmin={isAdmin()} adminMenu={adminMenu} canLead={canLead} chatUnread={chatUnread} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} onClose={() => setDrawerOpen(false)} /> : null}
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* 56px tall, like the sidebar's logo row beside it: their bottom lines meet as one. Its

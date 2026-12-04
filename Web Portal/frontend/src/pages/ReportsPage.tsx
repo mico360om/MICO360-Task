@@ -12,6 +12,7 @@ import { TOUCH_TALL } from '../lib/touch';
 import { projectsApi } from '../api/projects';
 import { downloadBlob, fileNameOf } from '../lib/download';
 import { RoomReportsSection } from '../components/rooms/RoomReportsSection';
+import { useRoomsEnabled } from '../lib/rooms-enabled';
 import { isBackwards, isWholeDate } from '../lib/date-box';
 import { dayText } from '../lib/day-words';
 import { todayKey as companyTodayKey, shiftDayKey } from '../lib/due-date';
@@ -94,6 +95,8 @@ function PctBar({ pct }: { pct: number }) {
 }
 
 export function ReportsPage() {
+  // Dec 2026: Reports › Rooms is hidden while meeting rooms are turned off (System Settings).
+  const roomsOn = useRoomsEnabled();
   const timeZone = useCompanyTimeZone();
   const todayKey = () => companyTodayKey(timeZone);
 
@@ -553,7 +556,7 @@ export function ReportsPage() {
         </div>
       )}
       {/* 1.28 Meeting rooms: usage, no-shows, bookings, door screens. */}
-      <RoomReportsSection />
+      {roomsOn ? <RoomReportsSection /> : null}
     </div>
   );
 }
