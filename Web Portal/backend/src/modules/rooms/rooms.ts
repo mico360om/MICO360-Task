@@ -678,7 +678,8 @@ export function createRooms(deps: RoomDeps) {
     return rows.map((r) => {
       const mine = r.organizerId === v.id || r.createdById === v.id;
       const title = r.meetingId ? r.meeting?.title ?? null : r.title;
-      const seen = isAdmin(v) || mine || (!!r.meetingId && visible.has(r.meetingId));
+      // Security review (Dec 2026): a private booking's title only for its own people and administrators.
+      const seen = isAdmin(v) || mine || (!r.private && !!r.meetingId && visible.has(r.meetingId));
       return {
         id: r.id,
         roomId: r.roomId,
@@ -880,7 +881,9 @@ export function createRooms(deps: RoomDeps) {
         const slot = { startAt: m.startAt, endAt: bookingEnd(m.startAt, m.endAt, room.defaultLength) };
         if (slot.endAt <= now()) continue;
         const same = booking && booking.roomId === m.roomId && booking.startAt.getTime() === slot.startAt.getTime() && booking.endAt.getTime() === slot.endAt.getTime();
-        const isPrivate = m.roomPrivate && room.privateAllowed;
+        // Security review (Dec 2026): "private allowed" turned off refuses only NEW private bookings — a booking that
+        // is already private in this room stays private (the meeting's own switch still turns it off).
+        const isPrivate = m.roomPrivate && (room.privateAllowed || (!!booking?.private && booking.roomId === m.roomId));
         // Freed at the door (no check-in, or ended early): a later save doesn't take the room back.
         if (same && (booking.status === 'RELEASED' || booking.status === 'ENDED_EARLY')) continue;
         if (same && HOLDING.has(booking.status)) {
@@ -982,10 +985,16 @@ export function createRooms(deps: RoomDeps) {
     // 1.28 stage 1b: the room's hours, days, length and book-ahead; an approval room's booking waits (PENDING, holding).
     assertRules(room, slot);
     const pending = waitsForApproval(room, v.roles);
+    // Security review (Dec 2026): a meeting whose booking in this room is private already stays private when moved
+    // (only a NEW private booking is refused once the room no longer allows them).
+    const wasPrivate =
+      !!opts.private && !room.privateAllowed && !!ignore.meetingId
+        ? !!(await prisma.roomBooking.findFirst({ where: { meetingId: ignore.meetingId, roomId, private: true }, select: { id: true } }))
+        : false;
     const bookingId = await prisma.$transaction(async (tx) => {
       await holdSlot(tx, roomId, slot, ignore);
       const b = await tx.roomBooking.create({
-        data: { roomId, organizerId: v.id, createdById: v.id, startAt: slot.startAt, endAt: slot.endAt, status: pending ? 'PENDING' : 'CONFIRMED', private: !!opts.private && room.privateAllowed },
+        data: { roomId, organizerId: v.id, createdById: v.id, startAt: slot.startAt, endAt: slot.endAt, status: pending ? 'PENDING' : 'CONFIRMED', private: !!opts.private && (room.privateAllowed || wasPrivate) },
       });
       return b.id;
     });

@@ -488,6 +488,60 @@ describe('the door', () => {
     expect((await door.act(tablet, { action: 'END_EARLY', userId: omar.id, pin: '1234' })).message).toBe('The room is free again. Thank you.');
   });
 
+  it('security review: an administrator not on a website booking can’t act on it at the door by PIN', async () => {
+    const { r, tablet } = await paired();
+    const m = await meeting(omar, r.id, '05:00', '06:00');
+    await rooms.reconcile([m.id]);
+    clock = at('05:10');
+    await expect(door.act(tablet, { action: 'END_EARLY', userId: admin.id, pin: '1234' })).rejects.toThrow('That PIN didn’t work here.');
+    expect(await prisma.roomBooking.findUnique({ where: { meetingId: m.id } })).toMatchObject({ status: 'CONFIRMED' });
+  });
+
+  it('security review: wrong PINs are counted atomically (parallel guesses lock) and per person (another’s correct PIN clears nothing)', async () => {
+    const { r, tablet } = await paired();
+    const m = await meeting(omar, r.id, '05:00', '06:00');
+    await prisma.meetingAttendee.create({ data: { meetingId: m.id, userId: sara.id } });
+    await rooms.reconcile([m.id]);
+    clock = at('05:10');
+    for (let i = 0; i < 4; i++) await expect(door.act(tablet, { action: 'EXTEND', minutes: 15, userId: sara.id, pin: '0000' })).rejects.toThrow('That PIN didn’t work here.');
+    await door.act(tablet, { action: 'EXTEND', minutes: 15, userId: omar.id, pin: '1234' });
+    await expect(door.act(tablet, { action: 'EXTEND', minutes: 15, userId: sara.id, pin: '0001' })).rejects.toThrow('Too many wrong PINs. Try again in 5 minutes.');
+    clock = new Date(clock.getTime() + 5 * 60_000 + 1000);
+    const tries = await Promise.allSettled(Array.from({ length: 8 }, () => door.act(tablet, { action: 'END_EARLY', userId: omar.id, pin: '0000' })));
+    const codes = tries.map((x) => (x.status === 'rejected' ? (x.reason as { code?: string }).code : 'OK'));
+    expect(codes.filter((c) => c === 'WRONG_PIN').length).toBeLessThan(5);
+    expect(codes).toContain('PIN_LOCKED');
+    await expect(door.act(tablet, { action: 'END_EARLY', userId: omar.id, pin: '1234' })).rejects.toThrow(/Too many wrong PINs/);
+  });
+
+  it('security review: turning "private allowed" off keeps existing private bookings private (door and day view), refuses new ones', async () => {
+    const { r, tablet } = await paired({ privateAllowed: true });
+    const secret = await meeting(omar, r.id, '05:00', '06:00', '2027-01-12', { roomPrivate: true });
+    await prisma.meetingAttendee.create({ data: { meetingId: secret.id, userId: sara.id } });
+    await rooms.reconcile([secret.id]);
+    await prisma.room.update({ where: { id: r.id }, data: { privateAllowed: false } });
+    await prisma.meeting.update({ where: { id: secret.id }, data: { title: 'Secret renamed' } });
+    await rooms.reconcile([secret.id]);
+    expect(await prisma.roomBooking.findUnique({ where: { meetingId: secret.id } })).toMatchObject({ private: true });
+    clock = at('05:10');
+    const s = await door.status(tablet);
+    expect(s.current).toMatchObject({ title: 'Booked', organizerName: null, private: true });
+    // The day view: others don't see a private booking's title.
+    const day = await rooms.day(sara, { date: '2027-01-12' });
+    expect(day.bookings.find((b) => b.meetingId === secret.id)).toMatchObject({ title: null, private: true });
+    // A new private meeting in this room is not private.
+    const later = await meeting(omar, r.id, '07:00', '08:00', '2027-01-12', { roomPrivate: true });
+    await rooms.reconcile([later.id]);
+    expect(await prisma.roomBooking.findUnique({ where: { meetingId: later.id } })).toMatchObject({ private: false });
+  });
+
+  it('security review: a screen that unpairs itself has its live connection closed', async () => {
+    const { tablet } = await paired();
+    const { code } = await door.newPairingCode(admin, tablet.id);
+    await door.unpairSelf(tablet, code);
+    expect(closedScreens).toEqual([tablet.id]);
+  });
+
   it('PIN: the person taps their name, then their PIN; 5 wrong tries lock that screen for 5 minutes', async () => {
     const { r, tablet } = await paired();
     const m = await meeting(omar, r.id, '05:05', '06:00');
