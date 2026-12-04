@@ -2,8 +2,8 @@
   "expo": {
     "name": "MICO360 Room Display",
     "slug": "mico360-room-display",
-    "version": "1.1.0",
-    "orientation": "landscape",
+    "version": "1.2.0",
+    "orientation": "default",
     "userInterfaceStyle": "light",
     "primaryColor": "#2F6B4F",
     "icon": "./assets/icon.png",
@@ -16,7 +16,7 @@
     "androidNavigationBar": { "visible": "sticky-immersive", "barStyle": "light-content", "backgroundColor": "#00000000" },
     "android": {
       "package": "com.mico360.roomdisplay",
-      "versionCode": 2,
+      "versionCode": 3,
       "backgroundColor": "#2F6B4F",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
@@ -31,6 +31,6 @@
       ],
       "allowBackup": false
     },
-    "plugins": ["expo-secure-store", "./plugins/with-lan-cleartext", "./plugins/with-boot-receiver"]
+    "plugins": ["expo-secure-store", "./plugins/with-lan-cleartext", "./plugins/with-boot-receiver", "./plugins/with-rotation"]
   }
 }

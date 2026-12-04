@@ -1,22 +1,28 @@
 import NetInfo from '@react-native-community/netinfo';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, BackHandler, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, AppState, BackHandler, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes';
+import { doorWake } from '../../modules/door-wake';
 import { unpairWithCode } from '../lib/admin-code';
 import { clock } from '../lib/clock';
 import { appVersion } from '../lib/device';
 import { codeReady, doorApi } from '../lib/door-api';
 import type { DoorStatus } from '../lib/door-types';
-import { INITIAL_WEB, allowNavigation, checkOutcome, doorPageUrl, parseDoorMessage, retryDelay, tokenInjectionScript, webReducer } from '../lib/door-web';
+import { INITIAL_WEB, allowNavigation, checkOutcome, doorPageUrl, forgetPageScript, parseDoorMessage, reloadWhenBack, retryDelay, tokenInjectionScript, webCacheMode, webReducer } from '../lib/door-web';
 import { isNight } from '../lib/night';
+import { keepScreenOn, nextHoursStart, type RoomHours } from '../lib/screen-hours';
 import { serverLabel } from '../lib/server-address';
 import { clockOffset, serverTime } from '../lib/server-clock';
-import type { Session } from '../lib/session';
+import { loadHours, saveHours, type Session } from '../lib/session';
 import { colors } from '../lib/theme';
 
 /** How often the app checks the door API itself (still paired? the room's hours for night dimming). */
 const CHECK_EVERY_MS = 60_000;
+/** A tap (or the power button) outside the room's hours lights the screen this long. */
+const WOKEN_MS = 60_000;
+const KEEP_AWAKE_TAG = 'mico360-door';
 
 const errorText = (err: unknown) => (err instanceof Error && err.message ? err.message : 'That didn’t work. Please try again.');
 
@@ -29,7 +35,15 @@ const errorText = (err: unknown) => (err instanceof Error && err.message ? err.m
  * - back to pairing when the screen was turned off ("mico-door:unpaired" from the page, or the app's own check of
  *   the door API every minute);
  * - the administrator's code: hold the top-left corner for 3 seconds → Unpair (or reload the page);
- * - night dimming outside the room's hours (a tap lights it for a minute); the Android back button does nothing.
+ * - night dimming outside the room's hours (a tap lights it for a minute); the Android back button does nothing;
+ * - screen-on hours (5 Dec 2026): during the room's hours the screen is kept on; outside them the app lets Android
+ *   switch it off (after the tablet's own screen timeout) and an alarm (modules/door-wake) switches it on again at
+ *   the start of the next hours. The hours are kept on the tablet, so a restart with no network still knows them;
+ * - offline start (5 Dec 2026): the website's door page shows its last schedule with "Offline · last synced …"
+ *   (its service worker and saved copy); the WebView's own cache is the safety net for a site without a service
+ *   worker, and a page loaded offline is loaded again once the site answers;
+ * - rotation (5 Dec 2026): the app follows the tablet (plugins/with-rotation.js); the page lays itself out for
+ *   portrait or landscape, and these screens fit both.
  */
 export function DoorWebScreen({ session, onUnpaired }: { session: Session; onUnpaired(): void }) {
   const api = useMemo(() => doorApi({ apiBase: session.apiBase, token: session.token }), [session]);
@@ -48,6 +62,14 @@ export function DoorWebScreen({ session, onUnpaired }: { session: Session; onUnp
   const [code, setCode] = useState('');
   const [adminError, setAdminError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The hours kept from an earlier run (a restart with no network still knows them).
+  const [keptRoom, setKeptRoom] = useState<RoomHours | null>(null);
+  // Offline start: null until NetInfo has said whether there is a network as the page first loads.
+  const [netDown, setNetDown] = useState<boolean | null>(null);
+  const loadedOffline = useRef(false);
+  const netDownRef = useRef(false);
+  const webRef = useRef<WebView | null>(null);
+  const { width } = useWindowDimensions();
 
   const alive = useRef(true);
   useEffect(
@@ -62,7 +84,29 @@ export function DoorWebScreen({ session, onUnpaired }: { session: Session; onUnp
   const leave = useCallback(() => {
     if (left.current || !alive.current) return;
     left.current = true;
-    unpairedRef.current();
+    doorWake.cancel();
+    // Nothing of the room stays on the tablet: the page's token and last schedule go first.
+    try {
+      webRef.current?.injectJavaScript(forgetPageScript(session.origin));
+    } catch {
+      /* the page isn't there */
+    }
+    setTimeout(() => unpairedRef.current(), 400);
+  }, [session.origin]);
+
+  useEffect(() => {
+    void loadHours().then((h) => {
+      if (alive.current && h) setKeptRoom(h);
+    });
+    void NetInfo.fetch()
+      .then((n) => {
+        netDownRef.current = n.isConnected === false;
+        if (alive.current) setNetDown((d) => (d === null ? n.isConnected === false : d));
+      })
+      .catch(() => alive.current && setNetDown((d) => (d === null ? false : d)));
+    // NetInfo never answering must not keep the door blank.
+    const t = setTimeout(() => alive.current && setNetDown((d) => (d === null ? false : d)), 1500);
+    return () => clearTimeout(t);
   }, []);
 
   /** The app's own check of the door API with the token. */
@@ -73,6 +117,11 @@ export function DoorWebScreen({ session, onUnpaired }: { session: Session; onUnp
       if (alive.current && s) {
         setStatus(s);
         setOffset(clockOffset(s));
+        const room: RoomHours = { timeZone: s.room.timeZone, ...(s.hours ? { hours: s.hours } : {}) };
+        setKeptRoom((k) => {
+          if (JSON.stringify(k) !== JSON.stringify(room)) void saveHours(room);
+          return room;
+        });
       }
     } catch (e) {
       err = e;
@@ -87,7 +136,11 @@ export function DoorWebScreen({ session, onUnpaired }: { session: Session; onUnp
     void check();
     const t = setInterval(() => void check(), CHECK_EVERY_MS);
     const app = AppState.addEventListener('change', (st) => {
-      if (st === 'active') void check();
+      if (st !== 'active') return;
+      // Someone switched the screen on (or the alarm did): it stays lit at least a minute.
+      setWokenUntil(Date.now() + WOKEN_MS);
+      setTick(Date.now());
+      void check();
     });
     return () => {
       clearInterval(t);
@@ -107,13 +160,22 @@ export function DoorWebScreen({ session, onUnpaired }: { session: Session; onUnp
     const t = setTimeout(() => void retry(), retryDelay(web.attempt));
     return () => clearTimeout(t);
   }, [web.phase, web.attempt, retry]);
-  // The network is back: try at once.
+  // The network is back: try at once. A page that was loaded offline is loaded again once the site answers.
   useEffect(
     () =>
       NetInfo.addEventListener((s) => {
-        if (s.isConnected !== false && phase.current === 'offline') void retry();
+        netDownRef.current = s.isConnected === false;
+        if (s.isConnected === false) return;
+        if (phase.current === 'offline') void retry();
+        else if (loadedOffline.current)
+          void check().then((out) => {
+            if (alive.current && reloadWhenBack({ loadedOffline: loadedOffline.current, phase: phase.current, check: out })) {
+              loadedOffline.current = false;
+              dispatch({ type: 'reload' });
+            }
+          });
       }),
-    [retry],
+    [retry, check],
   );
 
   // The clock for night dimming.
@@ -163,12 +225,33 @@ export function DoorWebScreen({ session, onUnpaired }: { session: Session; onUnp
   }
 
   const now = serverTime(offset, tick);
-  const dim = !!status && isNight(now, status.room.timeZone, status.hours) && now.getTime() > wokenUntil && !admin && web.phase === 'shown';
+  const room: RoomHours | null = status ? { timeZone: status.room.timeZone, ...(status.hours ? { hours: status.hours } : {}) } : keptRoom;
+  const night = !!room && isNight(now, room.timeZone, room.hours);
+  const dim = night && now.getTime() > wokenUntil && !admin && web.phase !== 'loading';
+  // Screen-on hours: kept on during the room's hours (and a minute after a tap); outside them Android may switch it off.
+  const awake = keepScreenOn({ now, room, wokenUntil, adminOpen: admin });
+  useEffect(() => {
+    if (awake) void activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => undefined);
+    else void deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => undefined);
+  }, [awake]);
+  useEffect(() => () => void deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => undefined), []);
+  // The alarm that switches the screen on at the start of the next hours (worked out again when the hours or
+  // day/night change).
+  const roomKey = room ? JSON.stringify(room) : '';
+  const nextStart = useMemo(() => (room ? nextHoursStart(now, room) : null), [roomKey, night]); // eslint-disable-line react-hooks/exhaustive-deps
+  const nextStartMs = nextStart?.getTime() ?? 0;
+  useEffect(() => {
+    if (nextStartMs) void doorWake.schedule(nextStartMs);
+    else if (roomKey) doorWake.cancel();
+  }, [nextStartMs, roomKey]);
+  const label = status?.room.label ?? '';
 
   return (
     <View style={styles.fill}>
+      {netDown === null ? null : (
       <WebView
         key={web.reloadKey}
+        ref={webRef}
         source={{ uri }}
         style={styles.fill}
         // Our own filter decides (an address outside the whitelist would be handed to Android to open elsewhere).
@@ -183,7 +266,8 @@ export function DoorWebScreen({ session, onUnpaired }: { session: Session; onUnp
         javaScriptEnabled
         domStorageEnabled
         cacheEnabled
-        cacheMode="LOAD_DEFAULT"
+        // Offline start: the WebView's own copy only when there is no network as it loads (the safety net).
+        cacheMode={webCacheMode(netDownRef.current || (netDown ?? false))}
         allowFileAccess={false}
         allowFileAccessFromFileURLs={false}
         allowUniversalAccessFromFileURLs={false}
@@ -197,13 +281,17 @@ export function DoorWebScreen({ session, onUnpaired }: { session: Session; onUnp
         textZoom={100}
         onLoadStart={() => dispatch({ type: 'loadStart' })}
         // onLoad only fires for a page that loaded (a failed load fires onError instead).
-        onLoad={() => dispatch({ type: 'loadEnd' })}
+        onLoad={() => {
+          loadedOffline.current = netDownRef.current;
+          dispatch({ type: 'loadEnd' });
+        }}
         onError={() => dispatch({ type: 'loadFailed' })}
         onHttpError={(e) => {
           if (e.nativeEvent.statusCode >= 500 && e.nativeEvent.url.split('?')[0] === uri) dispatch({ type: 'loadFailed' });
         }}
         onRenderProcessGone={() => dispatch({ type: 'reload' })}
       />
+      )}
 
       {web.phase === 'loading' ? (
         <View style={[StyleSheet.absoluteFill, styles.center, styles.ground]} pointerEvents="none">
@@ -224,9 +312,9 @@ export function DoorWebScreen({ session, onUnpaired }: { session: Session; onUnp
       ) : null}
 
       {dim ? (
-        <Pressable style={[StyleSheet.absoluteFill, styles.night]} onPress={() => setWokenUntil(serverTime(offset).getTime() + 60_000)} accessibilityLabel="Screen dimmed. Tap to light it up.">
-          <Text style={styles.nightText}>{clock(now, status.room.timeZone)}</Text>
-          <Text style={styles.nightSub}>{status.room.label}</Text>
+        <Pressable style={[StyleSheet.absoluteFill, styles.night]} onPress={() => setWokenUntil(serverTime(offset).getTime() + WOKEN_MS)} accessibilityLabel="Screen dimmed. Tap to light it up.">
+          <Text style={[styles.nightText, { fontSize: Math.min(72, Math.round(width / 6)) }]}>{clock(now, room!.timeZone)}</Text>
+          {label ? <Text style={styles.nightSub}>{label}</Text> : null}
         </Pressable>
       ) : null}
 
@@ -235,6 +323,7 @@ export function DoorWebScreen({ session, onUnpaired }: { session: Session; onUnp
 
       {admin ? (
         <View style={[StyleSheet.absoluteFill, styles.scrim]}>
+          <ScrollView style={styles.scrollFill} contentContainerStyle={styles.scrimInner} keyboardShouldPersistTaps="handled">
           <View style={styles.dialog} accessibilityViewIsModal>
             <Text style={styles.dialogTitle}>Administrator</Text>
             <Text style={styles.muted}>To unpair this screen type an administrator’s code for it (Admin › Manage rooms → Door screens → New code). It then stops showing this room.</Text>
@@ -272,6 +361,7 @@ export function DoorWebScreen({ session, onUnpaired }: { session: Session; onUnp
               <Text style={styles.dialogButtonText}>Cancel</Text>
             </Pressable>
           </View>
+          </ScrollView>
         </View>
       ) : null}
     </View>
@@ -288,9 +378,11 @@ const styles = StyleSheet.create({
   buttonText: { color: '#fff', fontSize: 18, fontWeight: '700' },
   night: { backgroundColor: 'rgba(0,0,0,0.88)', alignItems: 'center', justifyContent: 'center', gap: 8 },
   nightText: { color: 'rgba(255,255,255,0.75)', fontSize: 72, fontWeight: '300' },
-  nightSub: { color: 'rgba(255,255,255,0.55)', fontSize: 22 },
+  nightSub: { color: 'rgba(255,255,255,0.55)', fontSize: 22, textAlign: 'center', paddingHorizontal: 16 },
   corner: { position: 'absolute', top: 0, left: 0, width: 88, height: 88 },
-  scrim: { backgroundColor: colors.scrim, alignItems: 'center', justifyContent: 'center', padding: 16 },
+  scrim: { backgroundColor: colors.scrim },
+  scrollFill: { flex: 1 },
+  scrimInner: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 16 },
   dialog: { width: '100%', maxWidth: 480, backgroundColor: colors.surface, borderRadius: 16, padding: 24, gap: 10 },
   dialogTitle: { fontSize: 24, fontWeight: '700', color: colors.ink },
   codeInput: { minHeight: 56, borderWidth: 1, borderColor: colors.line, borderRadius: 10, paddingHorizontal: 12, fontSize: 24, letterSpacing: 4, color: colors.ink },

@@ -1,6 +1,6 @@
 {
   "name": "@mico360/room-display",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "MICO360 Room Display — the door tablet app for meeting rooms (Expo + React Native + TypeScript).",
   "main": "index.ts",
