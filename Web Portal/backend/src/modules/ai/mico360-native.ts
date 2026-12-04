@@ -5,7 +5,7 @@ import { AiCallStoppedError, AiTimeoutError, createSafeFetch, micoId, providerFe
 export { readRefusal };
 
 /**
- * MICO360 AI's native API (its guide, §1 and §5, Connect 2.6.28): the routes beside the OpenAI-compatible
+ * MICO360 AI's native API (its guide, §1 and §5, Connect 2.6.28 – 2.6.31): the routes beside the OpenAI-compatible
  * /v1 that Tasks uses for the (b) bundles — reading whole documents (POST /api/v1/ocr), collecting a job a
  * 504 left running (GET /api/v1/jobs/{jobId}), the fleet's capabilities (GET /api/v1/models), the key's
  * concurrency (GET /api/v1/status), the server's version (GET /api/status, no key) and live text
@@ -219,7 +219,11 @@ export async function keyStatus(provider: NativeProvider, opts: NativeOptions = 
 
 // ── Reading a whole document (b4) ────────────────────────────────────────────────
 
-/** What POST /api/v1/ocr takes (guide §5, §11): these types, up to 64 MB. */
+/**
+ * What POST /api/v1/ocr takes on every server Tasks supports (guide §5, §11): these types, up to 64 MB.
+ * WebP is left out on purpose: 2.6.31 takes it (and turns it into a PNG), but 2.6.28 refuses it — so Tasks
+ * converts a WebP to PNG itself first (mico360-webp.ts) and sends the PNG, which must fit 64 MB too.
+ */
 export const NATIVE_OCR_TYPES: ReadonlySet<string> = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/bmp', 'image/tiff', 'image/gif']);
 export const NATIVE_OCR_MAX_BYTES = 64 * 1024 * 1024;
 

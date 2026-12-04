@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import sharp from 'sharp';
 import { complete, extractText, ProviderRefusedError, type ChatModel } from './ai-completion';
 import { AiCallStoppedError } from './ai-network';
 import { isRetryable } from '../ai-jobs/ai-job-runner';
@@ -306,6 +307,39 @@ describe('complete with pictures (1.23 OCR)', () => {
     const { calls, fetchImpl } = take({ message: { content: 'ok' } });
     await complete({ provider: { kind: 'ollama', apiBaseUrl: 'http://localhost:11434', apiKey: '' }, modelKey: 'llava' }, { prompt: 'Read it', images: [picture] }, fetchImpl, { allowPrivateHosts: true });
     expect((calls[0]!.body.messages as unknown[]).at(-1)).toEqual({ role: 'user', content: 'Read it', images: [picture.data.toString('base64')] });
+  });
+
+  // Connect 2.6.31 converts WebP to PNG itself; 2.6.28 (live) refuses it — Tasks sends MICO360 AI a PNG.
+  const webpPicture = async () => ({ data: await sharp({ create: { width: 3, height: 2, channels: 4, background: { r: 0, g: 0, b: 255, alpha: 0.5 } } }).webp({ lossless: true }).toBuffer(), mimeType: 'image/webp' });
+  const imageUrls = (body: Record<string, unknown>) =>
+    (body.messages as Array<{ content: Array<{ type: string; image_url?: { url: string } }> }>).at(-1)!.content.filter((p) => p.type === 'image_url').map((p) => p.image_url!.url);
+
+  it('MICO360 AI: a WebP picture goes as a PNG data URL (with its transparency)', async () => {
+    const { calls, fetchImpl } = take({ choices: [{ message: { content: 'ok' } }] });
+    const webp = await webpPicture();
+    const model: ChatModel = { provider: { kind: 'custom', apiBaseUrl: 'https://ai.mico360.com:5310/v1', apiKey: 'k', preset: 'mico360' }, modelKey: 'glm-ocr' };
+    await complete(model, { prompt: 'Text Recognition:', images: [webp, picture] }, fetchImpl);
+    const [first, second] = imageUrls(calls[0]!.body);
+    expect(first).toMatch(/^data:image\/png;base64,/);
+    const png = Buffer.from(first!.slice('data:image/png;base64,'.length), 'base64');
+    const meta = await sharp(png).metadata();
+    expect([meta.format, meta.width, meta.height, meta.hasAlpha]).toEqual(['png', 3, 2, true]);
+    expect(second).toBe(`data:image/jpeg;base64,${picture.data.toString('base64')}`);
+  });
+
+  it('MICO360 AI: a WebP that cannot be converted is sent as it came (no crash)', async () => {
+    const { calls, fetchImpl } = take({ choices: [{ message: { content: 'ok' } }] });
+    const broken = { data: Buffer.from('RIFF....WEBP broken'), mimeType: 'image/webp' };
+    const model: ChatModel = { provider: { kind: 'custom', apiBaseUrl: 'https://ai.mico360.com:5310/v1', apiKey: 'k', preset: 'mico360' }, modelKey: 'glm-ocr' };
+    expect(await complete(model, { prompt: 'Text Recognition:', images: [broken] }, fetchImpl)).toBe('ok');
+    expect(imageUrls(calls[0]!.body)).toEqual([`data:image/webp;base64,${broken.data.toString('base64')}`]);
+  });
+
+  it('other providers get a WebP as WebP (unchanged)', async () => {
+    const { calls, fetchImpl } = take({ choices: [{ message: { content: 'ok' } }] });
+    const webp = await webpPicture();
+    await complete({ provider: { kind: 'custom', apiBaseUrl: 'https://api.example.com/v1', apiKey: 'k', preset: 'custom' }, modelKey: 'vision' }, { prompt: 'Read it', images: [webp] }, fetchImpl);
+    expect(imageUrls(calls[0]!.body)).toEqual([`data:image/webp;base64,${webp.data.toString('base64')}`]);
   });
 });
 

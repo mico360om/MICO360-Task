@@ -17,6 +17,7 @@ import {
 import { embedTexts } from './ai-embeddings';
 import { AiTimeoutError, createSafeFetch, isMico360Provider } from './ai-network';
 import { idempotencyKey, nativeOcr, NATIVE_OCR_MAX_BYTES, NATIVE_OCR_TYPES, type OcrDocument } from './mico360-native';
+import { createWebpConverter, isWebp } from './mico360-webp';
 import { AGENDA_SCHEMA, MEETING_SCHEMA, MINUTES_SCHEMA, PRIORITY_SCHEMA, TASK_SCHEMA } from './ai-schemas';
 import { letterCount } from '../../lib/file-text';
 import { cutChars } from './ai-text';
@@ -170,6 +171,8 @@ export function createAiFeatureService({
       // A note must never be what fails.
     }
   };
+  /** Connect 2.6.31: WebP documents go to MICO360 AI as PNG, which must fit what POST /api/v1/ocr takes. */
+  const webp = createWebpConverter({ warn: (message, meta) => warn(message, meta ?? {}), maxBytes: NATIVE_OCR_MAX_BYTES });
 
   /** What a MICO360 AI answer said about itself: the key's budget, a warm model, a stand-in (b5, b11, b13). */
   function noted(f: Found, info: ProviderCallInfo): void {
@@ -507,18 +510,21 @@ export function createAiFeatureService({
    * 404: an older server, 503: no OCR node; 413: too large) the pictures are read instead, as before, the
    * admin is told on the provider's card, and whole-document reading waits a while (no upload each time).
    * A file it won't take (415) or one over its page or pixel limits goes to the pictures alone (review
-   * minor 4). Other providers (and WebP, which the platform doesn't read) read the pictures, as before.
+   * minor 4). A WebP is sent as a PNG (Connect 2.6.31 converts WebP itself, but 2.6.28 — live on 4 Dec
+   * 2026 — refuses it), within the platform's 64 MB and 50-million-pixel limits; one that can't be converted
+   * reads the pictures, as before. Other providers read the pictures, as before.
    * Review I3: everything for one file — the whole read, a second reading, the pictures — stays within
    * one budget, well inside the 10 minutes the file is claimed for.
    */
   async function readDocument(
-    doc: OcrDocument,
+    given: OcrDocument,
     opts: { language?: string | null; key?: string; signal?: AbortSignal; pictures: () => Promise<{ data: Buffer; mimeType: string }[]> },
   ): Promise<{ text: string; pages: number | null; whole: boolean }> {
     const f = resolveFor(await repo.load(), 'ocr');
     if (!f) throw new ValidationError('No OCR model is set up in AI Management.');
     const deadline = Date.now() + ocrFileBudgetMs;
     const at = now().getTime();
+    const doc = isMico360Provider(f.provider) && isWebp(given.mimeType) ? await webp.readable(given) : given;
     if (isMico360Provider(f.provider) && NATIVE_OCR_TYPES.has(doc.mimeType) && doc.data.length <= NATIVE_OCR_MAX_BYTES && (ocrPausedUntil.get(f.provider.id) ?? 0) <= at) {
       try {
         const out = await readWhole(f, doc, { language: opts.language ?? null, key: opts.key, signal: opts.signal, deadline });
