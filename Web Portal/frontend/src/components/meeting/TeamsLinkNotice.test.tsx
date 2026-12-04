@@ -101,4 +101,14 @@ describe('the meeting header', () => {
     render(<MemoryRouter><MeetingHeader meeting={{ ...meeting, onlineMeetingProvider: null, teamsLinkPending: false, onlineLink: 'https://meet.example.com/x' }} {...props} /></MemoryRouter>);
     expect(screen.getByRole('link', { name: 'Join online' })).toBeTruthy();
   });
+
+  it('1.28.1 review: "Room details" only when the meeting answer says this person may open them', () => {
+    const props = { project: null, organizerName: 'Khalid', timeZone: 'Asia/Muscat', live: false, primary: null, onPrimary: () => {}, menu: [] };
+    const room = { id: 'r1', label: 'Room 1 · HQ', coverUrl: null };
+    renderIt(<MeetingHeader meeting={{ ...meeting, teamsLinkPending: false, room: { ...room, canViewDetails: false } }} {...props} />);
+    expect(screen.getByText('Room 1 · HQ')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Room details/ })).toBeNull();
+    renderIt(<MeetingHeader meeting={{ ...meeting, teamsLinkPending: false, room: { ...room, canViewDetails: true } }} {...props} />);
+    expect(screen.getByRole('button', { name: /Room details/ })).toBeTruthy();
+  });
 });

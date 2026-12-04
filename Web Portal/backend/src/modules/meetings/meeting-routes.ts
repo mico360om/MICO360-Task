@@ -167,7 +167,8 @@ export interface MeetingRouteDeps {
   rooms?: Pick<
     Rooms,
     'applyRoomToMeeting' | 'reconcile' | 'reconcileSeriesOf' | 'meetingRooms' | 'holdForMeeting' | 'attachHold' | 'dropHold' | 'checkOwnBooking' | 'cancelBooking' | 'releaseOrphans'
-  >;
+  > &
+    Partial<Pick<Rooms, 'mayViewRoom'>>;
   guard: AuthGuard;
   /** 1.26: the meeting's History — every change kept (who, what, when). Absent: nothing kept. */
   history?: MeetingHistory;
@@ -355,10 +356,12 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
   }
 
   /** 1.28: each meeting's room (its label) and booking state, for the meeting page and the form. */
-  async function withRooms<T extends MeetingRecord>(m: T): Promise<T & { room?: { id: string; label: string } | null; roomBooking?: unknown }> {
+  async function withRooms<T extends MeetingRecord>(m: T, req: FastifyRequest): Promise<T & { room?: { id: string; label: string; canViewDetails?: boolean } | null; roomBooking?: unknown }> {
     if (!deps.rooms) return m;
     const found = (await deps.rooms.meetingRooms([m.id])).get(m.id);
-    return { ...m, room: found?.room ?? null, roomBooking: found?.roomBooking ?? null };
+    // 1.28.1 review: whether this person may open the room's details (the page hides "Room details" when not).
+    const room = found?.room ? { ...found.room, canViewDetails: deps.rooms.mayViewRoom ? await deps.rooms.mayViewRoom(actor(req), found.room.id) : true } : null;
+    return { ...m, room, roomBooking: found?.roomBooking ?? null };
   }
   /** 1.28: after a save, bring the booking(s) in line — never fails the save (the daily job tries again). */
   async function syncRooms(meetingId: string, family: boolean, actorId?: string): Promise<RoomClash[]> {
@@ -536,7 +539,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
     const lists = attendeeService && agendaService ? { attendees: await attendeeService.listAttendees(meeting.id), agendaItems: await agendaService.listAgenda(meeting.id) } : {};
     await keep(req, meeting.id, 'meeting.created', { newValue: { title: meeting.title } });
     return reply.status(201).send({
-      data: { ...(await withSeries(await withRooms({ ...meeting, canEdit: true, canManage: true }))), ...lists, ...clashField(createdClashes), ...(teams?.notice ? { teamsNotice: teams.notice } : {}) },
+      data: { ...(await withSeries(await withRooms({ ...meeting, canEdit: true, canManage: true }, req))), ...lists, ...clashField(createdClashes), ...(teams?.notice ? { teamsNotice: teams.notice } : {}) },
     });
   });
 
@@ -617,7 +620,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
     const [meeting] = await withEditFlags(req, [await meetingService.getMeeting(id)]);
     // An invitee sees the meeting itself: not its transcript, and nothing they could change.
     const shown = view === 'invitee' ? { ...meeting!, transcript: null, canEdit: false, canManage: false } : meeting!;
-    return { data: { ...(await withSeries(await withRooms(shown))), view } };
+    return { data: { ...(await withSeries(await withRooms(shown, req))), view } };
   });
 
   app.put('/meetings/:id', { preHandler: guard.authenticate }, async (req, reply) => {
@@ -742,7 +745,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
       if (hadRoom && deps.rooms) await deps.rooms.releaseOrphans().catch((err) => deps.logger?.error('meeting rooms: freeing left-behind bookings failed', { err, meetingId: id }));
       const seriesClashes = hadRoom ? await syncRooms(meeting.id, true, req.user!.id) : [];
       const [data] = await withEditFlags(req, [meeting]);
-      return { data: { ...(await withSeries(await withRooms(data!))), ...clashField(seriesClashes), ...(teams?.notice ? { teamsNotice: teams.notice } : {}) } };
+      return { data: { ...(await withSeries(await withRooms(data!, req))), ...clashField(seriesClashes), ...(teams?.notice ? { teamsNotice: teams.notice } : {}) } };
     }
     // One meeting of a series keeps the series' repeat (it changes with scope=series).
     if (seriesId) delete patch.recurrenceRule;
@@ -774,7 +777,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
       }
     }
     const [data] = await withEditFlags(req, [meeting]);
-    return { data: { ...(await withSeries(await withRooms(data!))), ...clashField(savedClashes), ...(teams?.notice ? { teamsNotice: teams.notice } : {}) } };
+    return { data: { ...(await withSeries(await withRooms(data!, req))), ...clashField(savedClashes), ...(teams?.notice ? { teamsNotice: teams.notice } : {}) } };
   });
 
   // 1.25.3: what Duplicate would ask — how many board tasks the meeting's notes and action items are linked to.

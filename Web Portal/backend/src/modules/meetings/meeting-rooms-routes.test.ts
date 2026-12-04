@@ -88,6 +88,9 @@ async function makeApp(opts: { taken?: boolean; clash?: boolean; attachFails?: b
       calls.push(['reconcileSeries', id]);
       return { clashes: [] };
     },
+    async mayViewRoom(v: { id: string }) {
+      return v.id !== 'inv';
+    },
     async meetingRooms(ids: string[]) {
       return new Map(ids.map((id) => {
         const roomId = meetings.rows.get(id)?.roomId ?? null;
@@ -253,5 +256,14 @@ describe('meeting routes keep the meeting’s room (1.28)', () => {
     const { app, id } = await makeApp();
     const res = await app.inject({ method: 'GET', url: `/api/v1/meetings/${id}`, headers: await as('boss') });
     expect(res.json().data).toMatchObject({ room: { id: 'r1', label: 'Room 1 · HQ' }, roomBooking: { status: 'CONFIRMED', clashNote: null } });
+  });
+
+  it('1.28.1 review: the meeting answer says whether this person may open the room’s details', async () => {
+    const { app, id } = await makeApp();
+    const boss = await app.inject({ method: 'GET', url: `/api/v1/meetings/${id}`, headers: await as('boss') });
+    expect(boss.json().data.room).toMatchObject({ id: 'r1', canViewDetails: true });
+    const inv = await app.inject({ method: 'GET', url: `/api/v1/meetings/${id}`, headers: await as('inv') });
+    expect(inv.statusCode).toBe(200);
+    expect(inv.json().data.room).toMatchObject({ id: 'r1', canViewDetails: false });
   });
 });

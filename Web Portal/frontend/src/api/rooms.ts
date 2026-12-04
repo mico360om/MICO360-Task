@@ -151,7 +151,8 @@ export type BuildingInput = { companies: CompanySet; name: string; timeZone?: st
 
 /** A meeting's room and its booking, as the meeting pages read them. */
 export interface MeetingRoomInfo {
-  room: { id: string; label: string; privateAllowed?: boolean; coverUrl?: string | null } | null;
+  /** canViewDetails (1.28.1): false — this person can't open the room's details (the page hides "Room details"). */
+  room: { id: string; label: string; privateAllowed?: boolean; coverUrl?: string | null; canViewDetails?: boolean } | null;
   roomBooking: { status: RoomBookingStatus; clashNote: string | null; declineReason?: string | null; private?: boolean } | null;
 }
 

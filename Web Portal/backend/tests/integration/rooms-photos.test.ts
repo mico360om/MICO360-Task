@@ -262,9 +262,32 @@ describe('what staff see', () => {
     expect(d.photos.map((p) => p.alt)).toEqual(['Front', null]);
     expect(d.coverUrl).toBe(d.photos[0]!.url);
     // Lina works in Fabrikam only: not her company's room.
-    await expect(rooms.details(lina, r.id)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(rooms.details(lina, r.id)).rejects.toBeInstanceOf(ForbiddenError);
     await expect(rooms.details(omar, 'no-such-room')).rejects.toBeInstanceOf(NotFoundError);
     expect((await rooms.details(admin, r.id)).id).toBe(r.id);
+  });
+
+  it('1.28.1 review: someone outside the room’s companies sees its details while invited to (or organizing) a meeting there', async () => {
+    const r = await boardroom();
+    const cant = 'You can’t see this room’s details.';
+    await expect(rooms.details(lina, r.id)).rejects.toThrow(cant);
+    expect(await rooms.mayViewRoom(lina, r.id)).toBe(false);
+    const times = { startAt: new Date('2027-02-09T06:00:00Z'), endAt: new Date('2027-02-09T07:00:00Z') };
+    const m = await prisma.meeting.create({ data: { title: 'Joint review', organizerId: omar.id, createdById: omar.id, status: 'SCHEDULED', roomId: r.id, ...times } });
+    await prisma.meetingAttendee.create({ data: { meetingId: m.id, userId: lina.id } });
+    expect((await rooms.details(lina, r.id)).id).toBe(r.id);
+    expect(await rooms.mayViewRoom(lina, r.id)).toBe(true);
+    // A cancelled or deleted meeting doesn't count.
+    await prisma.meeting.update({ where: { id: m.id }, data: { status: 'CANCELLED' } });
+    await expect(rooms.details(lina, r.id)).rejects.toThrow(cant);
+    await prisma.meeting.update({ where: { id: m.id }, data: { status: 'SCHEDULED', deletedAt: new Date() } });
+    expect(await rooms.mayViewRoom(lina, r.id)).toBe(false);
+    // Organizing one there counts too.
+    await prisma.meeting.create({ data: { title: 'Fabrikam visit', organizerId: lina.id, createdById: lina.id, status: 'SCHEDULED', roomId: r.id, ...times } });
+    expect((await rooms.details(lina, r.id)).id).toBe(r.id);
+    // Staff of its companies and administrators always may.
+    expect(await rooms.mayViewRoom(omar, r.id)).toBe(true);
+    expect(await rooms.mayViewRoom(admin, r.id)).toBe(true);
   });
 
   it('who can book, in plain words', async () => {

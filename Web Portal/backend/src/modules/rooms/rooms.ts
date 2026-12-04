@@ -735,15 +735,31 @@ export function createRooms(deps: RoomDeps) {
    * 1.29 room details: one room with all its photos, the floor plan and who can book it — for administrators,
    * and for staff of the room's companies (a meeting's room may be one they can't book themselves).
    */
+  /**
+   * Who may see a room's details: administrators, staff of the room's companies, and (1.28.1 review) anyone invited
+   * to or organizing a meeting there that isn't cancelled or deleted — e.g. a guest from another company.
+   */
+  async function viewable(v: RoomViewer, roomId: string, set: CompanySet): Promise<boolean> {
+    if (isAdmin(v)) return true;
+    const mine = await deps.companyIdsOf(v.id, v.roles);
+    if (mine === null || set === 'all' || set.some((id) => mine.includes(id))) return true;
+    const meetings = await prisma.meeting.count({
+      where: { roomId, deletedAt: null, status: { not: 'CANCELLED' }, OR: [{ organizerId: v.id }, { createdById: v.id }, { attendees: { some: { userId: v.id } } }] },
+    });
+    return meetings > 0;
+  }
+
+  /** For the meeting page's "Room details" link: may this person open the room's details? */
+  async function mayViewRoom(v: RoomViewer, roomId: string): Promise<boolean> {
+    const room = await prisma.room.findUnique({ where: { id: roomId }, include: ROOM_INCLUDE });
+    return !!room && viewable(v, room.id, companiesOfRoom(room));
+  }
+
   async function details(v: RoomViewer, roomId: string): Promise<RoomDetails> {
     const room = await prisma.room.findUnique({ where: { id: roomId }, include: { ...ROOM_INCLUDE, photos: PHOTO_ORDER } });
     if (!room) throw new NotFoundError('That room no longer exists.');
     const set = companiesOfRoom(room);
-    if (!isAdmin(v)) {
-      const mine = await deps.companyIdsOf(v.id, v.roles);
-      const seen = mine === null || set === 'all' || set.some((id) => mine.includes(id));
-      if (!seen) throw new NotFoundError('That room no longer exists.');
-    }
+    if (!(await viewable(v, room.id, set))) throw new ForbiddenError('You can’t see this room’s details.');
     const where = await companyNames(homeFirst(room.companyId, set));
     const roles = textList(room.bookerRoles).map((r) => (r === 'ADMIN' ? 'Administrators' : r === 'EMPLOYEE' ? 'Employees' : r));
     const people = textList(room.bookerIds).length;
@@ -1167,6 +1183,7 @@ export function createRooms(deps: RoomDeps) {
     whenIn,
     adminIds,
     rolesOf,
+    mayViewRoom,
     release,
     reconcile,
     reconcileSeriesOf,

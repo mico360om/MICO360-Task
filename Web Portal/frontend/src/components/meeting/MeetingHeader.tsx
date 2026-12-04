@@ -107,9 +107,11 @@ export function MeetingHeader({
                 <span className="min-w-0 truncate">
                   <bdi>{meeting.location || meeting.room.label}</bdi>
                 </span>
-                <RoomDetailsButton room={meeting.room} className="tap flex-none font-medium text-brand hover:underline">
-                  Room details
-                </RoomDetailsButton>
+                {meeting.room.canViewDetails === false ? null : (
+                  <RoomDetailsButton room={meeting.room} className="tap flex-none font-medium text-brand hover:underline">
+                    Room details
+                  </RoomDetailsButton>
+                )}
               </li>
             ) : meeting.location ? (
               <Fact icon={Icon.pin}><bdi>{meeting.location}</bdi></Fact>
