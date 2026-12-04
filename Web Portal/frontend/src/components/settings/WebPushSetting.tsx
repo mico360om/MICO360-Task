@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
+import { ApiError } from '../../lib/api-client';
 import { webPushApi } from '../../api/web-push';
 import { browserPushWorld, createWebPush, type PushState, type WebPush } from '../../lib/web-push';
 import { useAuthStore } from '../../stores/auth-store';
@@ -45,8 +46,11 @@ export function WebPushSetting({ webPush = pageWebPush() }: { webPush?: WebPush 
     try {
       const next: PushState = on ? (await webPush.turnOff(), 'off') : await webPush.turnOn(userId);
       qc.setQueryData([...WEB_PUSH_STATE_KEY, userId], next);
-    } catch {
-      setProblem(on ? 'Couldn’t turn notices off. Please try again.' : 'Couldn’t turn notices on. Please try again.');
+    } catch (err) {
+      // Security review (Dec 2026): 409 — this browser still gets notices for someone signed in here; the
+      // server's words say what to do (they sign out first). Anything else: try again.
+      if (!on && err instanceof ApiError && err.status === 409) setProblem(err.message);
+      else setProblem(on ? 'Couldn’t turn notices off. Please try again.' : 'Couldn’t turn notices on. Please try again.');
     } finally {
       setBusy(false);
     }

@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { WebPushSetting, WebPushBanner, BANNER_DONE_KEY } from './WebPushSetting';
 import { useAuthStore } from '../../stores/auth-store';
 import type { PushState, WebPush } from '../../lib/web-push';
+import { ApiError } from '../../lib/api-client';
 
 /** 1.28 "Phone notices on this device" (Settings → Notifications) and the installed app's one-time banner. */
 function fake(initial: PushState, onTurnOn: PushState = 'on') {
@@ -64,6 +65,20 @@ describe('Phone notices on this device', () => {
     wrap(<WebPushSetting webPush={wp} />);
     await userEvent.click(await screen.findByRole('switch'));
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t turn notices on. Please try again.');
+    expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
+  });
+
+  // Security review (Dec 2026): a browser that still gets someone else's notices (they are signed in here)
+  // is refused with 409 — the switch says the server's words, not "try again".
+  it('a browser still in use by someone else says why (the server’s words) and stays off', async () => {
+    signIn();
+    const wp = fake('off');
+    const words = 'This browser already gets notices for someone who is still signed in here. They need to sign out first.';
+    wp.turnOn = vi.fn(async () => { throw new ApiError(409, 'CONFLICT', words); });
+    wrap(<WebPushSetting webPush={wp} />);
+    await userEvent.click(await screen.findByRole('switch'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(words);
+    expect(screen.getByRole('alert')).not.toHaveTextContent('Please try again');
     expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
   });
 });
