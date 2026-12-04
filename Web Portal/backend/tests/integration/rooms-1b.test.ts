@@ -156,6 +156,21 @@ describe('approvals', () => {
     expect(emails.some((n) => n.userId === omar.id && n.title === 'Room booking approved')).toBe(true);
   });
 
+  it('Room approvals carry the room’s details, when it was asked for, the organizer’s job title and how many are invited', async () => {
+    const r = await room({ needsApproval: true, floor: '3', capacity: 6, equipment: ['Screen', 'Video call'], seatingStyle: 'BOARDROOM' });
+    await prisma.user.update({ where: { id: omar.id }, data: { jobTitle: 'Site engineer' } });
+    const m = await meeting(omar, r.id, '06:00', '07:00');
+    await prisma.meetingAttendee.createMany({ data: [{ meetingId: m.id, userId: sara.id }, { meetingId: m.id, externalName: 'Guest', externalEmail: 'guest@acme.test' }] });
+    await rooms.reconcile([m.id]);
+    const b = await rooms.book(omar, { roomId: r.id, startAt: at('08:00'), endAt: at('08:30'), title: 'Quick chat', private: true });
+    const list = await rooms.approvals(admin);
+    const forMeeting = list.find((p) => p.meetingId === m.id)!;
+    expect(forMeeting.room).toMatchObject({ id: r.id, floor: '3', capacity: 6, equipment: ['Screen', 'Video call'], seatingStyle: 'BOARDROOM', coverUrl: null });
+    expect(forMeeting).toMatchObject({ organizerJobTitle: 'Site engineer', invited: 2, private: false });
+    expect(Date.parse(forMeeting.requestedAt)).not.toBeNaN();
+    expect(list.find((p) => p.id === b.id)).toMatchObject({ invited: null, private: true, title: 'Quick chat' });
+  });
+
   it('declining needs a reason; a declined meeting shows "No room booked" and the reason; History records it', async () => {
     const r = await room({ needsApproval: true });
     const m = await meeting(omar, r.id, '06:00', '07:00');

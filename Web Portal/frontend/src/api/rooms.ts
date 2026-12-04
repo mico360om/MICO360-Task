@@ -168,6 +168,13 @@ export interface PendingBooking {
   endAt: string;
   timeZone: string;
   repeating: boolean;
+  /** 1.31: the room itself, when it was asked for, the organizer's job title, people invited (null: a plain
+   * booking, not a meeting) and the "Private" tick. */
+  room: RoomOption;
+  requestedAt: string;
+  organizerJobTitle: string | null;
+  invited: number | null;
+  private: boolean;
 }
 
 export type DoorAction = 'BOOK_NOW' | 'CHECK_IN' | 'END_EARLY' | 'EXTEND';

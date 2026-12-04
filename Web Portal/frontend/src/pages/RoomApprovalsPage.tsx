@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
@@ -10,6 +10,8 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { LoadError } from '../components/ui/LoadError';
 import { PageHeader } from '../components/ui/PageHeader';
 import { RoomFormDialog } from '../components/rooms/RoomFormDialog';
+import { RoomCover, RoomDetailsButton } from '../components/rooms/RoomDetailsDialog';
+import { seatingStyleLabel } from '../components/rooms/seating-styles';
 
 const APPROVALS_KEY = [...ROOMS_KEY, 'approvals'] as const;
 const when = (b: PendingBooking) => {
@@ -17,6 +19,119 @@ const when = (b: PendingBooking) => {
   const t = (iso: string) => new Intl.DateTimeFormat('en-US', { timeZone: b.timeZone, hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(iso));
   return `${day}, ${t(b.startAt)} – ${t(b.endAt)}`;
 };
+const dayOf = (b: PendingBooking) =>
+  new Intl.DateTimeFormat('en-GB', { timeZone: b.timeZone, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(b.startAt));
+const timesOf = (b: PendingBooking) => {
+  const t = (iso: string) => new Intl.DateTimeFormat('en-US', { timeZone: b.timeZone, hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(iso));
+  return `${t(b.startAt)} – ${t(b.endAt)}`;
+};
+/** "30 minutes", "1 hour", "1 hour 30 minutes", "2 hours". */
+export function lengthText(startAt: string, endAt: string): string {
+  const mins = Math.max(0, Math.round((Date.parse(endAt) - Date.parse(startAt)) / 60_000));
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  const hours = h ? `${h} hour${h === 1 ? '' : 's'}` : '';
+  const minutes = m || !h ? `${m} minute${m === 1 ? '' : 's'}` : '';
+  return [hours, minutes].filter(Boolean).join(' ');
+}
+const askedOn = (b: PendingBooking) =>
+  new Intl.DateTimeFormat('en-GB', { timeZone: b.timeZone, day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(b.requestedAt));
+const SHOWN_EQUIPMENT = 4;
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs font-medium uppercase tracking-wide text-ink-3">{label}</dt>
+      <dd className="mt-0.5 text-sm text-ink [overflow-wrap:anywhere]">{children}</dd>
+    </div>
+  );
+}
+
+/** 1.31: one waiting booking — the room (cover, building, floor, seats, seating, equipment) beside what was asked for. */
+function ApprovalCard({ booking: b, busy, onApprove, onDecline }: { booking: PendingBooking; busy: boolean; onApprove: () => void; onDecline: () => void }) {
+  const r = b.room;
+  const seating = seatingStyleLabel(r.seatingStyle);
+  const tooMany = b.invited != null && r.capacity != null && b.invited > r.capacity;
+  const facts = [r.floor ? `Floor ${r.floor}` : null, r.capacity ? `${r.capacity} seats` : null, seating ? `${seating} seating` : null].filter(Boolean) as string[];
+  const extra = r.equipment.length - SHOWN_EQUIPMENT;
+  return (
+    <li aria-label={`${b.title}, ${b.roomLabel}`} className="card flex flex-col overflow-hidden">
+      <div className="flex gap-3 border-b border-line bg-surface-2 p-4">
+        <RoomCover url={r.coverUrl} className="h-16 w-24 sm:h-20 sm:w-28" />
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold text-ink [overflow-wrap:anywhere]">{r.name}</p>
+          <p className="text-sm text-ink-2 [overflow-wrap:anywhere]">{r.buildingName}</p>
+          {facts.length ? <p className="mt-0.5 text-xs text-ink-2">{facts.join(' · ')}</p> : null}
+          {r.equipment.length ? (
+            <ul aria-label="Equipment" className="mt-2 flex flex-wrap gap-1.5">
+              {r.equipment.slice(0, SHOWN_EQUIPMENT).map((item) => (
+                <li key={item} className="rounded-full border border-line bg-surface px-2 py-0.5 text-xs text-ink-2">
+                  {item}
+                </li>
+              ))}
+              {extra > 0 ? <li className="rounded-full px-1 py-0.5 text-xs text-ink-3">+{extra} more</li> : null}
+            </ul>
+          ) : null}
+        </div>
+      </div>
+      <div className="flex flex-1 flex-col gap-3 p-4">
+        <p className="flex flex-wrap items-center gap-2 text-base font-semibold text-ink">
+          {b.meetingId ? (
+            <Link to={`/meetings/${b.meetingId}`} className="hover:underline [overflow-wrap:anywhere]">
+              {b.title}
+            </Link>
+          ) : (
+            <span className="[overflow-wrap:anywhere]">{b.title}</span>
+          )}
+          {b.repeating ? <Badge tone="neutral">Repeating</Badge> : null}
+          {b.private ? <Badge tone="info">Private</Badge> : null}
+        </p>
+        <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+          <Fact label="When">
+            {dayOf(b)}
+            <br />
+            <span className="text-ink-2">
+              {timesOf(b)} · {lengthText(b.startAt, b.endAt)}
+            </span>
+          </Fact>
+          <Fact label="Organizer">
+            {b.organizerName}
+            {b.organizerJobTitle ? (
+              <>
+                <br />
+                <span className="text-ink-2">{b.organizerJobTitle}</span>
+              </>
+            ) : null}
+          </Fact>
+          {b.invited != null ? (
+            <Fact label="People">
+              {b.invited === 1 ? '1 person invited' : `${b.invited} people invited`}
+              {tooMany ? (
+                <>
+                  <br />
+                  <span className="font-medium text-warning">More people than seats ({r.capacity})</span>
+                </>
+              ) : null}
+            </Fact>
+          ) : null}
+          <Fact label="Asked for">{askedOn(b)}</Fact>
+        </dl>
+        <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-line pt-3">
+          <Button size="sm" onClick={onApprove} disabled={busy} aria-label={`Approve ${b.title} on ${when(b)}`}>
+            Approve
+          </Button>
+          <Button size="sm" variant="secondary" onClick={onDecline} disabled={busy} aria-label={`Decline ${b.title} on ${when(b)}`}>
+            Decline
+          </Button>
+          <RoomDetailsButton room={{ id: r.id, label: b.roomLabel, coverUrl: r.coverUrl }} className="ms-auto inline-flex min-h-[2.25rem] items-center rounded-lg px-3 text-sm font-medium text-brand hover:bg-brand/10">
+            <span aria-hidden="true">Room details</span>
+            <span className="sr-only">Room details: {b.roomLabel}</span>
+          </RoomDetailsButton>
+        </div>
+      </div>
+    </li>
+  );
+}
 
 /**
  * 1.28 Meeting rooms stage 1b: Admin › Room approvals — bookings of rooms that need an administrator's approval.
@@ -64,51 +179,20 @@ export function RoomApprovalsPage() {
       ) : !rows.length ? (
         <EmptyState title="Nothing waiting" description="Bookings of rooms that need approval appear here." />
       ) : (
-        <div className="card overflow-hidden">
-          <div aria-hidden="true" className="hidden border-b border-line bg-surface-2 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-ink-3 lg:grid lg:grid-cols-[minmax(0,2.2fr)_minmax(0,1.4fr)_minmax(0,1.4fr)_minmax(0,1fr)_auto] lg:gap-x-6">
-            <span>Booking</span>
-            <span>Room</span>
-            <span>When</span>
-            <span>Organizer</span>
-            <span className="w-[10.5rem]" />
-          </div>
-          <ul className="divide-y divide-line">
-            {rows.map((b) => (
-              <li
-                key={b.id}
-                aria-label={`${b.title}, ${b.roomLabel}`}
-                className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4 lg:grid lg:grid-cols-[minmax(0,2.2fr)_minmax(0,1.4fr)_minmax(0,1.4fr)_minmax(0,1fr)_auto] lg:gap-x-6"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-2 font-semibold text-ink">
-                    {b.meetingId ? (
-                      <Link to={`/meetings/${b.meetingId}`} className="hover:underline [overflow-wrap:anywhere]">
-                        {b.title}
-                      </Link>
-                    ) : (
-                      <span className="[overflow-wrap:anywhere]">{b.title}</span>
-                    )}
-                    {b.repeating ? <Badge tone="neutral">Repeating</Badge> : null}
-                  </p>
-                  <p className="text-sm text-ink-2 lg:hidden">
-                    {b.roomLabel} · {when(b)} · {b.organizerName}
-                  </p>
-                </div>
-                <p className="hidden min-w-0 text-sm text-ink [overflow-wrap:anywhere] lg:block">{b.roomLabel}</p>
-                <p className="hidden min-w-0 text-sm text-ink-2 lg:block">{when(b)}</p>
-                <p className="hidden min-w-0 text-sm text-ink-2 [overflow-wrap:anywhere] lg:block">{b.organizerName}</p>
-                <div className="flex gap-2 lg:w-[10.5rem] lg:justify-end">
-                  <Button size="sm" onClick={() => decide.mutate({ ids: [b.id], decision: 'approve' })} disabled={decide.isPending} aria-label={`Approve ${b.title} on ${when(b)}`}>
-                    Approve
-                  </Button>
-                  <Button size="sm" variant="secondary" onClick={() => { setDeclining([b.id]); setProblem(null); }} disabled={decide.isPending} aria-label={`Decline ${b.title} on ${when(b)}`}>
-                    Decline
-                  </Button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
+        <ul className="grid gap-4 xl:grid-cols-2">
+          {rows.map((b) => (
+            <ApprovalCard
+              key={b.id}
+              booking={b}
+              busy={decide.isPending}
+              onApprove={() => decide.mutate({ ids: [b.id], decision: 'approve' })}
+              onDecline={() => {
+                setDeclining([b.id]);
+                setProblem(null);
+              }}
+            />
+          ))}
+        </ul>
       )}
       {declining ? (
         <RoomFormDialog

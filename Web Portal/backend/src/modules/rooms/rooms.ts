@@ -205,6 +205,13 @@ export interface PendingBooking {
   timeZone: string;
   /** Part of a repeating meeting. */
   repeating: boolean;
+  /** 1.31: the room itself (cover, building, floor, seats, seating, equipment), when it was asked for, the
+   * organizer's job title, people invited (null: a plain booking, not a meeting) and the "Private" tick. */
+  room: RoomOption;
+  requestedAt: string;
+  organizerJobTitle: string | null;
+  invited: number | null;
+  private: boolean;
 }
 
 type Tx = Prisma.TransactionClient;
@@ -1116,7 +1123,11 @@ export function createRooms(deps: RoomDeps) {
     mustBeAdmin(v);
     const rows = await prisma.roomBooking.findMany({
       where: { status: 'PENDING', endAt: { gt: now() } },
-      include: { room: { include: ROOM_INCLUDE }, meeting: { select: { title: true, recurrenceRule: true, recurrenceParentId: true } }, organizer: { select: { firstName: true, lastName: true } } },
+      include: {
+        room: { include: ROOM_INCLUDE },
+        meeting: { select: { title: true, recurrenceRule: true, recurrenceParentId: true, _count: { select: { attendees: true } } } },
+        organizer: { select: { firstName: true, lastName: true, jobTitle: true } },
+      },
       orderBy: { startAt: 'asc' },
       take: 500,
     });
@@ -1131,6 +1142,11 @@ export function createRooms(deps: RoomDeps) {
       endAt: b.endAt.toISOString(),
       timeZone: tzOf(b.room),
       repeating: !!(b.meeting?.recurrenceRule || b.meeting?.recurrenceParentId),
+      room: option(b.room),
+      requestedAt: b.createdAt.toISOString(),
+      organizerJobTitle: b.organizer.jobTitle?.trim() || null,
+      invited: b.meetingId ? (b.meeting?._count.attendees ?? 0) : null,
+      private: b.private,
     }));
   }
 
