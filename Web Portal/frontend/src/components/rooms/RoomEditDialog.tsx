@@ -18,7 +18,8 @@ import { dialogLayer, dialogPanel } from '../ui/dialog-size';
  * 1.28 Admin › Rooms → Add room / Edit room; 1.29 redesign (owner, 4 Dec 2026: "Improve the design"): a wide
  * window (full screen on a phone) with five tabs — Details · Photos & layout · Who can book · Booking rules ·
  * Door screen — one scroll area, and Cancel / Save with a one-line summary always in view. A tab with a problem
- * shows a dot, and Save opens the first one. Photos and the floor plan are uploaded after the room is saved.
+ * shows a dot, and Save opens the first one. Photos and the floor plan are uploaded after the room is saved. The
+ * window keeps one height from tab to tab (it doesn't jump).
  */
 export function RoomEditDialog({
   room,
@@ -301,7 +302,7 @@ export function RoomEditDialog({
     <ModalPortal>
       <div className={dialogLayer('wide')}>
         <div className="absolute inset-0 bg-scrim animate-fade-in" onClick={close} aria-hidden="true" />
-        <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={title} className={`keyboard-flow-cramped card relative flex flex-col overflow-hidden shadow-lift animate-scale-in ${dialogPanel('wide')}`}>
+        <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={title} className={`keyboard-flow-cramped card relative flex flex-col overflow-hidden shadow-lift animate-scale-in ${dialogPanel('wide')} sm:min-h-[min(42rem,calc(var(--visible-height)-2rem))]`}>
           <div className="flex flex-none items-center gap-3 px-4 pb-2 pt-4 sm:px-6">
             <h2 className="flex-1 font-display text-xl font-bold text-ink">{title}</h2>
             <button type="button" onClick={close} aria-label="Close" title="Close (Esc)" className="grid h-10 w-10 place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11">

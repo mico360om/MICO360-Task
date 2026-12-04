@@ -167,7 +167,7 @@ export function RoomDetailsButton({ room, className = '', children }: { room: { 
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" className={className}>
+      <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" title={children ? undefined : room.label} className={className}>
         {children ?? (
           <>
             <RoomCover url={room.coverUrl} />
