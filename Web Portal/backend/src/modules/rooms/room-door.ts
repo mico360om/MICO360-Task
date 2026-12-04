@@ -41,6 +41,41 @@ export interface DoorBooking {
    * booking only (the rest of the day: empty). A private booking shows only its organizer, by first name.
    */
   people: DoorPerson[];
+  /**
+   * Door design (4 Dec): the company of whoever booked — its name and logo (bookerCompany). null for a private
+   * booking, one made at the door, or when no company is known; logoUrl null: the door shows the name's initials.
+   */
+  company: DoorCompany | null;
+}
+
+export interface DoorCompany {
+  id: string;
+  name: string;
+  /** A stored logo (/uploads/…, public like every company logo) or a web address; null: none. */
+  logoUrl: string | null;
+}
+
+/** Only our own stored files (/uploads/…) or a web address reach the door as a logo. */
+const doorLogo = (url: string | null | undefined): string | null => (url && (/^\/uploads\/[^\s]+$/.test(url) || /^https?:\/\/[^\s]+$/i.test(url)) ? url : null);
+
+/**
+ * Door design (4 Dec): whose logo the door shows for a booking. A meeting: its project's main company, else the
+ * meeting's own company. Otherwise (a room-only booking, or a meeting with neither): the organizer's main company,
+ * else their only company. Never for a private booking, nor one made at the door (Book now is the screen's
+ * administrator's, not the person standing there).
+ */
+export function bookerCompany(c: {
+  private?: boolean;
+  atDoor?: boolean;
+  projectCompany?: DoorCompany | null;
+  meetingCompany?: DoorCompany | null;
+  organizerPrimary?: DoorCompany | null;
+  organizerCompanies?: DoorCompany[];
+}): DoorCompany | null {
+  if (c.private || c.atDoor) return null;
+  const only = c.organizerCompanies?.length === 1 ? c.organizerCompanies[0] : null;
+  const pick = c.projectCompany ?? c.meetingCompany ?? c.organizerPrimary ?? only ?? null;
+  return pick ? { id: pick.id, name: pick.name, logoUrl: doorLogo(pick.logoUrl) } : null;
 }
 
 export interface DoorPerson {
@@ -314,10 +349,14 @@ export function createDoor(deps: DoorDeps) {
   }
 
   // ── What the door shows ────────────────────────────────────────────────────
+  const COMPANY = { id: true, name: true, logoUrl: true } as const;
   async function roomBookings(roomId: string, from: Date, to: Date) {
     return prisma.roomBooking.findMany({
       where: { roomId, status: { in: [...HOLDING] }, startAt: { lt: to }, endAt: { gt: from } },
-      include: { meeting: { select: { title: true, organizerId: true, createdById: true, attendees: { select: { userId: true, response: true } } } }, organizer: { select: { firstName: true, lastName: true } } },
+      include: {
+        meeting: { select: { title: true, organizerId: true, createdById: true, projectId: true, company: { select: COMPANY }, attendees: { select: { userId: true, response: true } } } },
+        organizer: { select: { firstName: true, lastName: true, primaryCompany: { select: COMPANY }, companies: { select: { company: { select: COMPANY } }, take: 2 } } },
+      },
       orderBy: { startAt: 'asc' },
     });
   }
@@ -345,7 +384,15 @@ export function createDoor(deps: DoorDeps) {
     return [...person(b.organizerId), ...others];
   }
 
-  function shown(b: Row, privateAllowed: boolean, people: DoorPerson[] = []): DoorBooking {
+  /** The bookings' project main companies (a meeting has no project relation: read once per status). */
+  async function projectCompanies(rows: Row[]): Promise<Map<string, DoorCompany | null>> {
+    const ids = [...new Set(rows.map((b) => b.meeting?.projectId).filter((x): x is string => !!x))];
+    if (!ids.length) return new Map();
+    const projects = await prisma.project.findMany({ where: { id: { in: ids } }, select: { id: true, mainCompany: { select: COMPANY } } });
+    return new Map(projects.map((p) => [p.id, p.mainCompany]));
+  }
+
+  function shown(b: Row, privateAllowed: boolean, people: DoorPerson[] = [], projects: Map<string, DoorCompany | null> = new Map()): DoorBooking {
     const hidden = b.private && privateAllowed;
     return {
       id: b.id,
@@ -356,9 +403,17 @@ export function createDoor(deps: DoorDeps) {
       status: b.status,
       private: hidden,
       people,
+      company: bookerCompany({
+        private: hidden,
+        atDoor: b.atDoor,
+        projectCompany: b.meeting?.projectId ? (projects.get(b.meeting.projectId) ?? null) : null,
+        meetingCompany: b.meeting?.company ?? null,
+        organizerPrimary: b.organizer.primaryCompany,
+        organizerCompanies: b.organizer.companies.map((m) => m.company),
+      }),
     };
   }
-  const withPeople = async (b: Row, privateAllowed: boolean) => shown(b, privateAllowed, await doorPeople(b, b.private && privateAllowed));
+  const withPeople = async (b: Row, privateAllowed: boolean, projects: Map<string, DoorCompany | null>) => shown(b, privateAllowed, await doorPeople(b, b.private && privateAllowed), projects);
 
   async function statusOf(roomId: string): Promise<DoorStatus> {
     const room = await rooms.loadRoom(roomId);
@@ -397,14 +452,15 @@ export function createDoor(deps: DoorDeps) {
           })
         : [];
     const identify = room.doorIdentify === 'ANYONE' || room.doorIdentify === 'QR' ? room.doorIdentify : 'PIN';
+    const projects = await projectCompanies(rows);
     return {
       room: { id: room.id, name: room.name, label: roomLabel(room, room.building), colour: room.colour, timeZone: tz, capacity: room.capacity },
       door: { bookNow: room.doorBookNow && !room.needsApproval, checkIn: room.doorCheckIn, endEarly: room.doorEndEarly, extend: room.doorExtend, identify, checkInGrace: grace },
       now: t.toISOString(),
       state,
-      current: current ? await withPeople(current, room.privateAllowed) : null,
-      next: next ? await withPeople(next, room.privateAllowed) : null,
-      today: rest.map((b) => shown(b, room.privateAllowed)),
+      current: current ? await withPeople(current, room.privateAllowed, projects) : null,
+      next: next ? await withPeople(next, room.privateAllowed, projects) : null,
+      today: rest.map((b) => shown(b, room.privateAllowed, [], projects)),
       bookNow: choices.lengths,
       bookNowUntil: choices.until ? choices.until.toISOString() : null,
       checkInId: checkIn?.id ?? null,

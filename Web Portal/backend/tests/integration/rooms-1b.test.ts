@@ -317,6 +317,30 @@ describe('the door', () => {
     expect((await door.status(tablet)).today.every((x) => x.people.length === 0)).toBe(true);
   });
 
+  it('door design: each booking carries the booker’s company (project → meeting → organizer); none when private or booked at the door', async () => {
+    const { r, tablet } = await paired({ privateAllowed: true });
+    await prisma.company.update({ where: { id: contoso.id }, data: { logoUrl: '/uploads/company-logos/contoso.png' } });
+    const fabrikam = await prisma.company.create({ data: { name: `Fabrikam ${contoso.code}`, code: `RMBF${contoso.code.slice(-4)}` } });
+    await prisma.user.update({ where: { id: omar.id }, data: { primaryCompanyId: contoso.id } });
+    await prisma.companyMember.create({ data: { companyId: contoso.id, userId: sara.id } });
+    const { p } = await w.project(omar.id);
+    await prisma.project.update({ where: { id: p.id }, data: { mainCompanyId: fabrikam.id } });
+    const inProject = await meeting(omar, r.id, '05:00', '06:00', '2027-01-12', { projectId: p.id });
+    const own = await meeting(omar, r.id, '06:30', '07:00');
+    const secret = await meeting(omar, r.id, '07:30', '08:00', '2027-01-12', { roomPrivate: true });
+    await rooms.reconcile([inProject.id, own.id, secret.id]);
+    await rooms.book(sara, { roomId: r.id, startAt: at('08:30'), endAt: at('09:00'), title: 'Catch-up' });
+    clock = at('05:10');
+    const s = await door.status(tablet);
+    expect(s.current!.company).toEqual({ id: fabrikam.id, name: fabrikam.name, logoUrl: null });
+    expect(s.next!.company).toEqual({ id: contoso.id, name: contoso.name, logoUrl: '/uploads/company-logos/contoso.png' });
+    expect(s.today.map((b) => b.company?.id ?? null)).toEqual([fabrikam.id, contoso.id, null, contoso.id]);
+    // Booked at the door: the screen's administrator's booking, so no company.
+    clock = at('06:05');
+    await door.act(tablet, { action: 'BOOK_NOW', minutes: 15 });
+    expect((await door.status(tablet)).current).toMatchObject({ title: 'Booked at the door', company: null });
+  });
+
   it('Book now needs no PIN: the booking is the administrator’s who added the screen', async () => {
     const { tablet } = await paired();
     const done = await door.act(tablet, { action: 'BOOK_NOW', minutes: 30 });
