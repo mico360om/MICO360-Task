@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
-import { ForbiddenError, NotFoundError, ValidationError } from '../../lib/http-errors';
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../lib/http-errors';
 import { storeImageUpload, type UploadedImage } from '../../lib/image-upload';
 import { removeStoredFile, storedKeyOf } from '../../lib/stored-files';
 import type { AttachmentStorage } from '../tasks/attachment-repository';
@@ -115,12 +115,16 @@ export function createRoomPictures(deps: RoomPictureDeps) {
   async function arrangePhotos(v: { id: string; roles: string[] }, roomId: string, list: Array<{ id: string; alt?: string | null }>): Promise<RoomPhoto[]> {
     mustBeAdmin(v);
     await roomOf(roomId);
-    const have = (await prisma.roomPhoto.findMany({ where: { roomId }, select: { id: true } })).map((p) => p.id);
     const ids = list.map((p) => p.id);
-    if (new Set(ids).size !== ids.length || ids.length !== have.length || ids.some((id) => !have.includes(id))) {
-      throw new ValidationError('The photos changed — open the room again.');
-    }
-    await prisma.$transaction(list.map((p, position) => prisma.roomPhoto.update({ where: { id: p.id }, data: { position, alt: cleanAlt(p.alt) } })));
+    // 1.28.1 review: under the room's lock (as addPhoto), so a photo removed at the same moment is a plain 409.
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM rooms WHERE id = ${roomId} FOR UPDATE`;
+      const have = (await tx.roomPhoto.findMany({ where: { roomId }, select: { id: true } })).map((p) => p.id);
+      if (new Set(ids).size !== ids.length || ids.length !== have.length || ids.some((id) => !have.includes(id))) {
+        throw new ConflictError('The photos changed — open the room again.');
+      }
+      for (const [position, p] of list.entries()) await tx.roomPhoto.update({ where: { id: p.id }, data: { position, alt: cleanAlt(p.alt) } });
+    });
     return photosOf(roomId);
   }
 

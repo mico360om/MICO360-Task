@@ -7,7 +7,7 @@ import { createRooms, type RoomViewer } from '../../src/modules/rooms/rooms';
 import { createRoomPictures, MAX_ROOM_PHOTOS } from '../../src/modules/rooms/room-pictures';
 import { createPrismaFileRowsStore } from '../../src/modules/files/file-access';
 import { buildUploadKey, uploadUrlOf, type UploadPlace } from '../../src/modules/files/upload-paths';
-import { ForbiddenError, NotFoundError, ValidationError } from '../../src/lib/http-errors';
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../src/lib/http-errors';
 
 // Requires a running MySQL / MariaDB (TEST_DATABASE_URL) with migrations applied.
 // 1.29 room details (owner, 4 Dec 2026): "While adding room can define the room layout also with pictures" —
@@ -144,6 +144,35 @@ describe('photos', () => {
     // The cover is the first photo on the staff lists.
     const staff = (await rooms.bookableRooms(omar)).find((x) => x.id === r.id)!;
     expect(staff.coverUrl).toBe(after[0]!.url);
+  });
+
+  it('1.28.1 review: a photo removed while the new order is being saved — a plain 409, never a 500', async () => {
+    const r = await boardroom();
+    await pictures.addPhoto(admin, r.id, photoFile());
+    const two = await pictures.addPhoto(admin, r.id, photoFile());
+    // Another administrator removes a photo just as this save starts writing.
+    let before: (() => Promise<unknown>) | null = () => pictures.removePhoto(admin, r.id, two[1]!.id);
+    const racing = new Proxy(prisma, {
+      get(target, prop, receiver) {
+        if (prop === '$transaction') {
+          return async (...args: unknown[]) => {
+            if (before) {
+              const f = before;
+              before = null;
+              await f();
+            }
+            return (target.$transaction as (...a: unknown[]) => unknown)(...args);
+          };
+        }
+        const v = Reflect.get(target, prop, receiver);
+        return typeof v === 'function' ? v.bind(target) : v;
+      },
+    });
+    const racer = createRoomPictures({ prisma: racing, storage });
+    const err = await racer.arrangePhotos(admin, r.id, [{ id: two[1]!.id }, { id: two[0]!.id }]).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConflictError);
+    expect((err as Error).message).toBe('The photos changed — open the room again.');
+    expect((await prisma.roomPhoto.findMany({ where: { roomId: r.id } })).map((p) => p.id)).toEqual([two[0]!.id]);
   });
 
   it('removing a photo deletes its file; archiving the room keeps them', async () => {
