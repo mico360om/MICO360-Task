@@ -8,17 +8,24 @@ import type { MeetingRepository, MeetingRecord, CreateMeetingData } from './meet
 import { createTokenService } from '../auth/token-service';
 import { createAuthService } from '../auth/auth-service';
 
-function actionRepo(): ActionItemRepository {
+function actionRepo(meetingOf?: (id: string) => Promise<MeetingRecord | null>): ActionItemRepository {
   const rows = new Map<string, ActionItemRecord>();
   let seq = 0;
   return {
     async create(d: CreateActionItemData) {
       const now = new Date();
-      const rec: ActionItemRecord = { id: `ai${seq++}`, meetingId: d.meetingId ?? null, agendaItemId: d.agendaItemId ?? null, sourceNoteId: d.sourceNoteId ?? null, projectId: d.projectId ?? null, description: d.description, assigneeId: d.assigneeId ?? null, priority: d.priority ?? 'NORMAL', status: d.status ?? 'OPEN', dueDate: d.dueDate ?? null, progress: 0, completedAt: null, taskId: d.taskId ?? null, createdById: d.createdById, createdAt: now, updatedAt: now };
+      const rec: ActionItemRecord = { id: `ai${seq++}`, meetingId: d.meetingId ?? null, agendaItemId: d.agendaItemId ?? null, sourceNoteId: d.sourceNoteId ?? null, projectId: d.projectId ?? null, description: d.description, assigneeId: d.assigneeId ?? null, priority: d.priority ?? 'NORMAL', status: d.status ?? 'OPEN', dueDate: d.dueDate ?? null, progress: 0, completedAt: null, taskId: d.taskId ?? null, createdById: d.createdById, createdAt: now, updatedAt: now, copiedFromId: d.copiedFromId ?? null };
       rows.set(rec.id, rec); return rec;
     },
     async findById(id) { return rows.get(id) ?? null; },
-    async listByMeeting(meetingId) { return [...rows.values()].filter((a) => a.meetingId === meetingId); },
+    async listByMeeting(meetingId) {
+      const list = [...rows.values()].filter((a) => a.meetingId === meetingId);
+      return Promise.all(list.map(async (a) => {
+        const src = a.copiedFromId ? rows.get(a.copiedFromId) : null;
+        const m = src?.meetingId && meetingOf ? await meetingOf(src.meetingId) : null;
+        return { ...a, copiedFrom: m ? { meetingId: m.id, title: m.title, startAt: m.startAt } : null };
+      }));
+    },
     async listByTask(taskId) { return [...rows.values()].filter((a) => a.taskId === taskId); },
     async listForAssignee(userId, filter: AssigneeListFilter = {}) {
       let all = [...rows.values()].filter((a) => a.assigneeId === userId);
@@ -211,5 +218,75 @@ describe('Action item routes', () => {
     const aid = (await app.inject({ method: 'POST', url: `/api/v1/meetings/${id}/action-items`, headers: { authorization: auth }, payload: { description: 'Bye' } })).json().data.id;
     expect((await app.inject({ method: 'DELETE', url: `/api/v1/action-items/${aid}`, headers: { authorization: auth } })).statusCode).toBe(204);
     expect((await app.inject({ method: 'GET', url: `/api/v1/meetings/${id}/action-items`, headers: { authorization: auth } })).json().data).toHaveLength(0);
+  });
+});
+
+// Security review (Dec 2026): ticking an imported copy done closes the items it was copied from only
+// where the person may change them, and writes each changed older meeting's History.
+describe('Action item routes — copied items (another meeting’s originals)', () => {
+  async function chainApp() {
+    const authService = createAuthService({ users: { async findByIdentifier() { return null; }, async findById() { return null; }, async applyFailedAttempt() {}, async resetFailedAttempts() {} }, maxAttempts: 5 });
+    const meetings = meetingRepo();
+    const meetingService = createMeetingService({ meetings });
+    const meetingAccess = createMeetingAccess({ meetings, projectAccess: { async canViewProject() { return false; }, async accessibleProjectIds() { return []; } } });
+    const repo = actionRepo((id) => meetings.findById(id));
+    const actionItemService = createActionItemService({ actionItems: repo });
+    const logged: Array<{ meetingId: string; actorId: string; action: string; oldValue?: unknown; newValue?: unknown }> = [];
+    const meetingHistory = { async record(e: { meetingId: string; actorId: string; action: string; oldValue?: unknown; newValue?: unknown }) { logged.push(e); }, async list() { return { entries: [], next: null }; } };
+    const app = await buildApp({ authService, tokenService, meetingService, meetingAccess, actionItemService, meetingHistory });
+    const meetingOf = async (owner: string, title: string) => (await app.inject({ method: 'POST', url: '/api/v1/meetings', headers: { authorization: `Bearer ${await tokenFor(owner, ['EMPLOYEE'])}` }, payload: { title, startAt: '2026-10-01T09:00:00Z' } })).json().data.id as string;
+    return { app, repo, logged, meetingOf };
+  }
+
+  it('does not close an original in a meeting the person may not change', async () => {
+    const { app, repo, logged, meetingOf } = await chainApp();
+    const secret = await meetingOf('u1', 'Secret board review');
+    const theirs = await meetingOf('u2', 'Weekly');
+    const original = await repo.create({ meetingId: secret, description: 'Order rebar', createdById: 'u1' });
+    const copy = await repo.create({ meetingId: theirs, description: 'Order rebar', createdById: 'u2', copiedFromId: original.id });
+    const res = await app.inject({ method: 'PATCH', url: `/api/v1/action-items/${copy.id}`, headers: { authorization: `Bearer ${await tokenFor('u2', ['EMPLOYEE'])}` }, payload: { status: 'COMPLETED' } });
+    expect(res.statusCode).toBe(200);
+    expect((await repo.findById(copy.id))!.status).toBe('COMPLETED');
+    expect((await repo.findById(original.id))!.status).toBe('OPEN');
+    expect(logged.filter((e) => e.meetingId === secret && e.action === 'action.changed')).toHaveLength(0);
+  });
+
+  it('stops at the first original the person may not change (older ones stay open too)', async () => {
+    const { app, repo, meetingOf } = await chainApp();
+    const oldest = await meetingOf('u2', 'First');
+    const middle = await meetingOf('u1', 'Second');
+    const newest = await meetingOf('u2', 'Third');
+    const a = await repo.create({ meetingId: oldest, description: 'x', createdById: 'u2' });
+    const b = await repo.create({ meetingId: middle, description: 'x', createdById: 'u1', copiedFromId: a.id });
+    const c = await repo.create({ meetingId: newest, description: 'x', createdById: 'u2', copiedFromId: b.id });
+    await app.inject({ method: 'PATCH', url: `/api/v1/action-items/${c.id}`, headers: { authorization: `Bearer ${await tokenFor('u2', ['EMPLOYEE'])}` }, payload: { status: 'COMPLETED' } });
+    expect((await repo.findById(b.id))!.status).toBe('OPEN');
+    expect((await repo.findById(a.id))!.status).toBe('OPEN');
+  });
+
+  it('closes originals the person may change and writes each older meeting’s History', async () => {
+    const { app, repo, logged, meetingOf } = await chainApp();
+    const first = await meetingOf('u1', 'First');
+    const second = await meetingOf('u1', 'Second');
+    const original = await repo.create({ meetingId: first, description: 'Order rebar', createdById: 'u1' });
+    const copy = await repo.create({ meetingId: second, description: 'Order rebar', createdById: 'u1', copiedFromId: original.id });
+    await app.inject({ method: 'PATCH', url: `/api/v1/action-items/${copy.id}`, headers: { authorization: `Bearer ${await tokenFor('u1', ['EMPLOYEE'])}` }, payload: { status: 'COMPLETED' } });
+    expect((await repo.findById(original.id))!.status).toBe('COMPLETED');
+    const entry = logged.find((e) => e.meetingId === first && e.action === 'action.changed');
+    expect(entry).toMatchObject({ actorId: 'u1', action: 'action.changed', oldValue: { status: 'OPEN' }, newValue: { status: 'COMPLETED' } });
+    expect(logged.some((e) => e.meetingId === second && e.action === 'action.changed')).toBe(true);
+  });
+
+  it('names the meeting an item was copied from only to someone who may see that meeting', async () => {
+    const { app, repo, meetingOf } = await chainApp();
+    const secret = await meetingOf('u1', 'Secret board review');
+    const theirs = await meetingOf('u2', 'Weekly');
+    const original = await repo.create({ meetingId: secret, description: 'Order rebar', createdById: 'u1' });
+    await repo.create({ meetingId: theirs, description: 'Order rebar', createdById: 'u2', copiedFromId: original.id });
+    const asU2 = await app.inject({ method: 'GET', url: `/api/v1/meetings/${theirs}/action-items`, headers: { authorization: `Bearer ${await tokenFor('u2', ['EMPLOYEE'])}` } });
+    expect(asU2.json().data[0].copiedFrom).toBeNull();
+    expect(JSON.stringify(asU2.json())).not.toContain('Secret board review');
+    const asAdmin = await app.inject({ method: 'GET', url: `/api/v1/meetings/${theirs}/action-items`, headers: { authorization: `Bearer ${await tokenFor('boss', ['ADMIN'])}` } });
+    expect(asAdmin.json().data[0].copiedFrom).toMatchObject({ meetingId: secret, title: 'Secret board review' });
   });
 });

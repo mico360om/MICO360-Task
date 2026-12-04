@@ -1,4 +1,4 @@
-import { ValidationError } from '../../lib/http-errors';
+import { ConflictError, ValidationError } from '../../lib/http-errors';
 import type { VapidKeys, WebPushOutcome, WebPushSendOptions, WebPushTarget } from '../../lib/web-push';
 import type { PushNotificationInput } from '../device-tokens/push-sender';
 import type { WebPushRepository } from './web-push-repository';
@@ -65,6 +65,13 @@ export function createWebPushService({ repository, keys, transport, extraHosts =
   async function subscribe(input: { userId: string; familyId: string | null; userAgent: string | null; subscription: BrowserSubscription }): Promise<void> {
     const { endpoint, keys: k } = input.subscription;
     if (!isAllowedPushEndpoint(endpoint, extraHosts)) throw new ValidationError('This browser’s notice service isn’t supported.');
+    // Security review (Dec 2026): a browser that gets someone else's notices moves to this person only once
+    // that person's sign-in on it has ended (signing out removes it anyway; this covers a sign-in that ran
+    // out). Knowing another person's browser address is never enough to take their notices away.
+    const owner = await repository.ownerOf(endpoint);
+    if (owner && owner.userId !== input.userId && (await repository.signInLive(owner.userId, owner.familyId))) {
+      throw new ConflictError('This browser already gets notices for someone who is still signed in here. They need to sign out first.');
+    }
     await repository.save({
       userId: input.userId,
       endpoint,

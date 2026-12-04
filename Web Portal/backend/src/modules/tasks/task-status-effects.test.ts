@@ -59,7 +59,7 @@ describe('What a status change does', () => {
     await w.statusChanged(task({ recurrenceRule: { freq: 'WEEKLY', interval: 1 } }), 'doing', 'aisha');
     expect(w.deps.nextCopy).toHaveBeenCalledTimes(1);
     expect(w.deps.announceCopy).toHaveBeenCalledWith('copy1', 'ops');
-    expect(w.deps.followActionItems).toHaveBeenCalledWith('t1', true);
+    expect(w.deps.followActionItems).toHaveBeenCalledWith('t1', true, 'aisha');
     expect(w.deps.recipients).toHaveBeenCalledWith('t1', 'aisha');
     expect(w.deps.notify).toHaveBeenCalledWith({ userId: 'omar', type: 'TASK_STATUS', title: 'Task moved to Finished', body: 'OPS-17 · Inspect the rig', entityType: 'task', entityId: 't1' });
     expect(w.deps.record).toHaveBeenCalledWith({ taskId: 't1', projectId: 'ops', userId: 'aisha', action: 'COMPLETED', meta: { from: 'Doing', to: 'Finished' } });
@@ -71,14 +71,14 @@ describe('What a status change does', () => {
     await expect(w.statusChanged(task({ recurrenceRule: { freq: 'WEEKLY', interval: 1 } }), 'doing', 'aisha')).resolves.toBeUndefined();
     expect(failed).toHaveBeenCalledWith(expect.objectContaining({ message: 'pool timeout' }), 't1');
     expect(w.deps.announceCopy).not.toHaveBeenCalled();
-    expect(w.deps.followActionItems).toHaveBeenCalledWith('t1', true);
+    expect(w.deps.followActionItems).toHaveBeenCalledWith('t1', true, 'aisha');
     expect(w.deps.notify).toHaveBeenCalledWith(expect.objectContaining({ title: 'Task moved to Finished' }));
   });
 
   it('re-opening, and a plain move between open columns', async () => {
     const w = world();
     await w.statusChanged(task({ columnId: 'todo', completedAt: null }), 'done', 'aisha');
-    expect(w.deps.followActionItems).toHaveBeenCalledWith('t1', false);
+    expect(w.deps.followActionItems).toHaveBeenCalledWith('t1', false, 'aisha');
     expect(w.deps.record).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'REOPENED', meta: { from: 'Finished', to: 'To do' } }));
     await w.statusChanged(task({ columnId: 'doing', completedAt: null }), 'todo', 'aisha');
     expect(w.deps.followActionItems).toHaveBeenCalledTimes(1);
@@ -86,12 +86,22 @@ describe('What a status change does', () => {
     expect(w.deps.nextCopy).not.toHaveBeenCalled();
   });
 
+  // Security review (Dec 2026): the person who moved the task is handed on, so the items a tracked action
+  // item was copied from close only where they may change them; with no person (a sweep), none of them do.
+  it('hands the person who moved the task to the action items; none when no one is named', async () => {
+    const w = world();
+    await w.statusChanged(task(), 'doing', 'aisha');
+    expect(w.deps.followActionItems).toHaveBeenLastCalledWith('t1', true, 'aisha');
+    await w.statusChanged(task(), 'doing');
+    expect(w.deps.followActionItems).toHaveBeenLastCalledWith('t1', true, undefined);
+  });
+
   it('quietly (a move to another project, which sends its own one notice): everything but the notice', async () => {
     const w = world();
     await w.statusChanged(task({ recurrenceRule: { freq: 'WEEKLY', interval: 1 } }), 'doing', 'aisha', { notify: false });
     expect(w.deps.notify).not.toHaveBeenCalled();
     expect(w.deps.nextCopy).toHaveBeenCalledTimes(1);
-    expect(w.deps.followActionItems).toHaveBeenCalledWith('t1', true);
+    expect(w.deps.followActionItems).toHaveBeenCalledWith('t1', true, 'aisha');
     expect(w.deps.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'COMPLETED' }));
   });
 

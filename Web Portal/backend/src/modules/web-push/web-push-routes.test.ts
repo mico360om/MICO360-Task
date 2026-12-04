@@ -26,6 +26,8 @@ async function make() {
     async removeEndpoint() {},
     async listForUser(u) { return rows.filter((r) => r.userId === u).map((r, i) => ({ id: `s${i}`, ...r })); },
     async removeForUser() { return 0; },
+    async ownerOf(e) { const r = rows.find((x) => x.endpoint === e); return r ? { userId: r.userId, familyId: r.familyId } : null; },
+    async signInLive() { return false; },
   };
   const webPush = createWebPushService({ repository, keys: async () => ({ publicKey: 'BPublicKey', privateKey: 'secret-private' }), transport: async () => ({ send: async () => 'sent' as const }) });
   const app = await buildApp({ authService, tokenService, webPush });

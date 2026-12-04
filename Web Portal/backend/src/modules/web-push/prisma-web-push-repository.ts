@@ -29,5 +29,12 @@ export function createPrismaWebPushRepository(prisma: PrismaClient): WebPushRepo
     async removeForUser(userId) {
       return (await prisma.webPushSubscription.deleteMany({ where: { userId } })).count;
     },
+    async ownerOf(endpoint) {
+      return prisma.webPushSubscription.findUnique({ where: { endpointHash: hashOf(endpoint) }, select: { userId: true, familyId: true } });
+    },
+    async signInLive(userId, familyId) {
+      const live = await prisma.refreshToken.count({ where: { userId, revokedAt: null, expiresAt: { gt: new Date() }, ...(familyId ? { familyId } : {}) } });
+      return live > 0;
+    },
   };
 }

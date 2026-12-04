@@ -6,11 +6,21 @@ import type { VapidKeys, WebPushOutcome } from '../../lib/web-push';
 const KEYS: VapidKeys = { publicKey: 'BPub', privateKey: 'priv' };
 const EP = (n: string) => `https://fcm.googleapis.com/fcm/send/${n}`;
 
-function memory(): WebPushRepository & { rows: (WebPushSubscriptionRecord & { userAgent: string | null })[] } {
+function memory(): WebPushRepository & { rows: (WebPushSubscriptionRecord & { userAgent: string | null })[]; live: Set<string> } {
   const rows: (WebPushSubscriptionRecord & { userAgent: string | null })[] = [];
+  /** Live sign-ins as "userId/familyId". */
+  const live = new Set<string>();
   let seq = 0;
   return {
     rows,
+    live,
+    async ownerOf(endpoint) {
+      const r = rows.find((x) => x.endpoint === endpoint);
+      return r ? { userId: r.userId, familyId: r.familyId } : null;
+    },
+    async signInLive(userId, familyId) {
+      return familyId ? live.has(`${userId}/${familyId}`) : [...live].some((k) => k.startsWith(`${userId}/`));
+    },
     async save(d) {
       const i = rows.findIndex((r) => r.endpoint === d.endpoint);
       const rec = { id: i >= 0 ? rows[i]!.id : `s${++seq}`, ...d };
@@ -45,12 +55,37 @@ describe('web push service', () => {
     expect(await svc.publicKey()).toBe('BPub');
   });
 
-  it('saves a browser for the person and sign-in, and moves it when someone else signs in there', async () => {
+  it('saves a browser for the person and sign-in, and moves it when someone else signs in there after the first person’s sign-in ended', async () => {
     const { svc, repo } = make();
+    repo.live.add('u1/fam-1');
     await svc.subscribe({ userId: 'u1', familyId: 'fam-1', userAgent: 'Chrome', subscription: sub(EP('a')) });
+    repo.live.delete('u1/fam-1'); // u1 signed out (or their sign-in ran out)
     await svc.subscribe({ userId: 'u2', familyId: 'fam-2', userAgent: 'Chrome', subscription: sub(EP('a')) });
     expect(repo.rows).toHaveLength(1);
     expect(repo.rows[0]).toMatchObject({ userId: 'u2', familyId: 'fam-2' });
+  });
+
+  // Security review (Dec 2026): knowing someone's browser address must not take their notices away.
+  it('refuses (409) to move a browser whose person is still signed in on it, and leaves their row as it was', async () => {
+    const { svc, repo } = make();
+    repo.live.add('u1/fam-1');
+    await svc.subscribe({ userId: 'u1', familyId: 'fam-1', userAgent: 'Chrome', subscription: sub(EP('a')) });
+    await expect(svc.subscribe({ userId: 'u2', familyId: 'fam-2', userAgent: 'Chrome', subscription: sub(EP('a')) })).rejects.toMatchObject({ status: 409 });
+    expect(repo.rows).toHaveLength(1);
+    expect(repo.rows[0]).toMatchObject({ userId: 'u1', familyId: 'fam-1' });
+    // The same person saving again (a new sign-in on the same browser, fresh keys) is always fine.
+    await svc.subscribe({ userId: 'u1', familyId: 'fam-9', userAgent: 'Chrome', subscription: sub(EP('a')) });
+    expect(repo.rows[0]).toMatchObject({ userId: 'u1', familyId: 'fam-9' });
+  });
+
+  it('a row saved without a sign-in moves only once its person has no live sign-in at all', async () => {
+    const { svc, repo } = make();
+    repo.live.add('u1/fam-other');
+    await svc.subscribe({ userId: 'u1', familyId: null, userAgent: null, subscription: sub(EP('a')) });
+    await expect(svc.subscribe({ userId: 'u2', familyId: 'fam-2', userAgent: null, subscription: sub(EP('a')) })).rejects.toMatchObject({ status: 409 });
+    repo.live.clear();
+    await svc.subscribe({ userId: 'u2', familyId: 'fam-2', userAgent: null, subscription: sub(EP('a')) });
+    expect(repo.rows[0]).toMatchObject({ userId: 'u2' });
   });
 
   it('refuses an address that is not a known push service (no requests to other places)', async () => {

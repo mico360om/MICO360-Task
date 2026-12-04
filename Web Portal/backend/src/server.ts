@@ -280,6 +280,7 @@ import { createPrismaNoteRepository } from './modules/meetings/prisma-note-repos
 import { createNoteService } from './modules/meetings/note-service';
 import { createNoteTaskService } from './modules/meetings/note-task-service';
 import { createActionItemService } from './modules/meetings/action-item-service';
+import { actionHistoryValue, createActionItemUpdateRule, createOwnItemOpen } from './modules/meetings/action-item-access';
 import { createPrismaActionItemRepository } from './modules/meetings/prisma-action-item-repository';
 import { createActivityService } from './modules/activity/activity-service';
 import { createPrismaActivityRepository } from './modules/activity/prisma-activity-repository';
@@ -1227,6 +1228,18 @@ async function main(): Promise<void> {
 
   // On a real stage change: the next copy of a repeating task when it is completed, meeting action
   // items following it, a notice to the people following it and the timeline line (task-status-effects).
+  // Security review (Dec 2026): one rule for "may this person change this action item" (the routes use it too).
+  const actionItemUpdateRule = createActionItemUpdateRule({
+    canViewMeeting: (userId, roles, meetingId) => meetingAccess.canViewMeeting(userId, roles, meetingId),
+    ownItemOpen: createOwnItemOpen({
+      viewOf: (userId, roles, meetingId) => meetingAccess.viewOf(userId, roles, meetingId),
+      getMeeting: (meetingId) => meetingService.getMeeting(meetingId) as Promise<{ projectId: string | null; companyId?: string | null }>,
+      companyProjectIds: (viewer, pick) => companyAccess.companyProjectIds(viewer, pick),
+      activeCompanyIds: (userId) => companyAccess.activeCompanyIds(userId),
+    }),
+  });
+  const rolesOf = async (userId: string): Promise<string[]> =>
+    (await prisma.userRole.findMany({ where: { userId }, select: { role: { select: { name: true } } } })).map((r) => r.role.name);
   statusChanged = createStatusChangeEffects({
     column: (id) => prisma.kanbanColumn.findUnique({ where: { id }, select: { name: true, category: true } }),
     nextCopy: (task) =>
@@ -1236,7 +1249,19 @@ async function main(): Promise<void> {
       await taskSearchIndex.taskChanged(copyId);
       broadcast(projectId, 'task:created', await taskService.getTask(copyId));
     },
-    followActionItems: (taskId, done) => actionItemService.followTask(taskId, done).then(() => undefined),
+    // Security review (Dec 2026): the items those action items were copied from close only where the person
+    // who moved the task may change them (as PATCH /action-items/:id), with each meeting's History; with no
+    // person (a sweep), only the tracked items themselves.
+    followActionItems: async (taskId, done, actorId) => {
+      if (!actorId) return actionItemService.followTask(taskId, done);
+      const actor = { id: actorId, roles: await rolesOf(actorId) };
+      await actionItemService.followTask(taskId, done, {
+        mayClose: (original) => actionItemUpdateRule(actor, original).catch(() => false),
+        onClosed: async (before, after) => {
+          if (before.meetingId) await meetingHistory.record({ meetingId: before.meetingId, actorId, action: 'action.changed', oldValue: actionHistoryValue(before), newValue: actionHistoryValue(after) });
+        },
+      });
+    },
     recipients: (taskId, actorId) => taskRecipientIds(taskId, actorId),
     // Approvals: a task starting to wait tells whoever runs its project (else the admins); approved and
     // sent back tell its assignees and whoever finished it — each only while they can open the task.
@@ -2417,9 +2442,13 @@ async function main(): Promise<void> {
   const deviceStore = createPrismaDeviceStore(prisma);
   let onDeviceSessionsEnded: (userId: string, familyIds: string[]) => void = () => {};
   const authGuard = createAuthGuard(tokenService, { userState: userStateLookup, managerView: managerViewLookup, sessionEnded: (sid) => deviceStore.isEnded(sid) });
+  // Security review (Dec 2026): ending every sign-in (or the session version) turns off the calendar feed link.
+  const calendarFeedStore = createPrismaCalendarFeedStore(prisma);
+  const endCalendarFeed = (userId: string) => calendarFeedStore.remove(userId);
   const deviceService = createDeviceService({
     store: deviceStore,
     audit: auditService,
+    endCalendarFeed,
     onEnded: (userId, familyIds) => {
       for (const sid of familyIds) authGuard.forgetSession(sid);
       onDeviceSessionsEnded(userId, familyIds);
@@ -2435,6 +2464,7 @@ async function main(): Promise<void> {
     revokeTokens: (userId) => tokenService.revokeAllForUser(userId),
     endCodes: (userId) => endEveryCode(prisma, userId),
     forgetAccountState: (userId) => authGuard.forgetUser(userId),
+    endCalendarFeed,
     onError: (err, what, userId) => logger.warn(`could not finish ${what}`, { userId, error: err instanceof Error ? err.message : String(err) }),
   });
   revokeSessions = revokeAllSessions;
@@ -2959,7 +2989,7 @@ async function main(): Promise<void> {
     devices: deviceService,
     webPush: webPushService,
     // 1.28 Calendar feed: each person's private iCal link (its secret hashed for lookup, sealed for Settings).
-    calendarFeed: { service: createCalendarFeedService({ store: createPrismaCalendarFeedStore(prisma), box: secretBoxFromEnv(env), appUrl: env.APP_URL }) },
+    calendarFeed: { service: createCalendarFeedService({ store: calendarFeedStore, box: secretBoxFromEnv(env), appUrl: env.APP_URL }) },
     reportService,
     // Task exports (Excel / PDF) read the task with its lists in one go.
     taskExportSource: createPrismaTaskExportSource(prisma, companyTz),

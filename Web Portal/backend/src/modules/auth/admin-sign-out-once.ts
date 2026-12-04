@@ -55,6 +55,8 @@ export function createAdminSignOutOnce(deps: AdminSignOutDeps): { run(): Promise
           if (ids.length) {
             await tx.user.updateMany({ where: { id: { in: ids } }, data: { tokenVersion: { increment: 1 } } });
             await tx.refreshToken.updateMany({ where: { userId: { in: ids }, revokedAt: null }, data: { revokedAt: at } });
+            // Security review (Dec 2026): a session version raised ends their calendar feed links too.
+            await tx.calendarFeed.deleteMany({ where: { userId: { in: ids } } });
           }
           await tx.systemSetting.updateMany({ where: { key: ADMIN_SIGN_OUT_KEY }, data: { value: { at: at.toISOString(), admins: ids.length } as Prisma.InputJsonValue } });
           await tx.auditLog.create({ data: { userId: null, module: 'auth', action: ADMIN_SIGN_OUT_ACTION, entityId: null, newValue: { admins: ids.length } } });

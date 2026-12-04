@@ -54,6 +54,17 @@ export interface ActionItemServiceDeps {
   topicMeetingOf?: (agendaItemId: string) => Promise<string | null>;
 }
 
+/**
+ * Security review (Dec 2026): how ticking a copy done reaches the items it was copied from. The caller
+ * passes the person's own rights: an older item is closed only when `mayClose` says they may change it
+ * (the chain stops at the first one they may not), and `onClosed` writes that meeting's History. With no
+ * `mayClose` (no person known: a client, a sweep), none of the older items are closed.
+ */
+export interface CloseOriginalsOptions {
+  mayClose?: (original: ActionItemRecord) => Promise<boolean>;
+  onClosed?: (before: ActionItemRecord, after: ActionItemRecord) => Promise<void>;
+}
+
 export interface ActionItemService {
   /** May this user manage the given meeting's action items? */
   canEditMeeting: CanEditMeeting;
@@ -62,13 +73,13 @@ export interface ActionItemService {
   listMine(userId: string, filter?: AssigneeListFilter): Promise<ActionItemView[]>;
   addItem(meetingId: string | null, createdById: string, input: AddActionItemInput): Promise<ActionItemRecord>;
   updateItem(id: string, patch: UpdateActionItemInput): Promise<ActionItemRecord>;
-  setStatus(id: string, status: ActionItemStatus): Promise<ActionItemRecord>;
+  setStatus(id: string, status: ActionItemStatus, originals?: CloseOriginalsOptions): Promise<ActionItemRecord>;
   removeItem(id: string): Promise<void>;
   /**
    * The items tracked as a board task follow it: completed when it is done, open again when it is
    * reopened. Cancelled items are left as they are.
    */
-  followTask(taskId: string, done: boolean): Promise<void>;
+  followTask(taskId: string, done: boolean, originals?: CloseOriginalsOptions): Promise<void>;
 }
 
 const trim = (v: string | null | undefined): string | null => {
@@ -154,7 +165,7 @@ export function createActionItemService(deps: ActionItemServiceDeps): ActionItem
       return rec;
     },
 
-    async setStatus(id, status) {
+    async setStatus(id, status, originals) {
       if (!STATUSES.includes(status)) throw new ValidationError('Invalid action item status.');
       const current = await require(id);
       const completed = status === 'COMPLETED';
@@ -167,16 +178,19 @@ export function createActionItemService(deps: ActionItemServiceDeps): ActionItem
       deps.onChanged?.(current.meetingId);
       // Import from previous MOM (owner, 3 Dec 2026): ticking a copy done marks the items it was copied
       // from done too (only that way: reopening a copy, or ticking an older one, changes nothing else).
-      if (completed) {
+      if (completed && originals?.mayClose) {
         const seen = new Set<string>([id]);
         let parentId = current.copiedFromId ?? null;
         while (parentId && !seen.has(parentId) && seen.size <= CHAIN_MAX) {
           seen.add(parentId);
           const parent = await actionItems.findById(parentId);
           if (!parent) break;
+          // Only as far as the person may change the older items: never past one they may not.
+          if (!(await originals.mayClose(parent))) break;
           if (!CLOSED.includes(parent.status)) {
-            await actionItems.update(parent.id, { status: 'COMPLETED', completedAt: at, progress: 100 });
+            const closed = await actionItems.update(parent.id, { status: 'COMPLETED', completedAt: at, progress: 100 });
             deps.onChanged?.(parent.meetingId);
+            await originals?.onClosed?.(parent, closed);
           }
           parentId = parent.copiedFromId ?? null;
         }
@@ -190,10 +204,10 @@ export function createActionItemService(deps: ActionItemServiceDeps): ActionItem
       deps.onChanged?.(current.meetingId);
     },
 
-    async followTask(taskId, done) {
+    async followTask(taskId, done, originals) {
       for (const item of await actionItems.listByTask(taskId)) {
         if (item.status === 'CANCELLED' || (item.status === 'COMPLETED') === done) continue;
-        await service.setStatus(item.id, done ? 'COMPLETED' : 'OPEN');
+        await service.setStatus(item.id, done ? 'COMPLETED' : 'OPEN', originals);
       }
     },
   };

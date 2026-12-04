@@ -41,4 +41,27 @@ describe('createSessionRevoker', () => {
     await expect(revoke('u1')).rejects.toThrow('db down');
     expect(steps).toEqual(['tokens u1', 'forget u1']);
   });
+
+  // Security review (Dec 2026): the private calendar link stops too (it signs nothing in, but shows the
+  // person's tasks and meetings to whoever holds it — a reset or "sign out everywhere" must end it).
+  it('turns off the person’s calendar feed link; a feed that can’t be turned off is logged, never undoes the revoke', async () => {
+    const steps: string[] = [];
+    const errors: string[] = [];
+    let fail = false;
+    const revoke = createSessionRevoker({
+      revokeTokens: async (id) => void steps.push(`tokens ${id}`),
+      endCodes: async (id) => void steps.push(`codes ${id}`),
+      endCalendarFeed: async (id) => {
+        steps.push(`feed ${id}`);
+        if (fail) throw new Error('db down');
+      },
+      forgetAccountState: (id) => void steps.push(`forget ${id}`),
+      onError: (_err, what, id) => void errors.push(`${what} ${id}`),
+    });
+    await revoke('u1');
+    expect(steps).toEqual(['tokens u1', 'codes u1', 'feed u1', 'forget u1']);
+    fail = true;
+    await expect(revoke('u2')).resolves.toBeUndefined();
+    expect(errors).toEqual(['turning off the calendar feed link u2']);
+  });
 });

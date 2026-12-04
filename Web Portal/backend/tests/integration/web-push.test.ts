@@ -38,6 +38,24 @@ describe('Prisma web push repository', () => {
     expect(await repo.listForUser(bob.id)).toEqual([expect.objectContaining({ endpoint: EP('a'), p256dh: 'k2', auth: 'a2', familyId: 'fam-b' })]);
   });
 
+  // Security review (Dec 2026): the service moves a browser to another person only once its person's sign-in ended.
+  it('names a browser’s person and sign-in, and says whether that sign-in is still live', async () => {
+    const ada = await person('ada');
+    expect(await repo.ownerOf(EP('a'))).toBeNull();
+    await repo.save({ userId: ada.id, endpoint: EP('a'), p256dh: 'k', auth: 'a', familyId: 'fam-live', userAgent: null });
+    expect(await repo.ownerOf(EP('a'))).toEqual({ userId: ada.id, familyId: 'fam-live' });
+    const later = new Date(Date.now() + 86_400_000);
+    await prisma.refreshToken.create({ data: { userId: ada.id, tokenHash: `wp-live-${ada.id}`, expiresAt: later, familyId: 'fam-live' } });
+    await prisma.refreshToken.create({ data: { userId: ada.id, tokenHash: `wp-gone-${ada.id}`, expiresAt: later, familyId: 'fam-gone', revokedAt: new Date() } });
+    await prisma.refreshToken.create({ data: { userId: ada.id, tokenHash: `wp-old-${ada.id}`, expiresAt: new Date(Date.now() - 1000), familyId: 'fam-old' } });
+    expect(await repo.signInLive(ada.id, 'fam-live')).toBe(true);
+    expect(await repo.signInLive(ada.id, 'fam-gone')).toBe(false);
+    expect(await repo.signInLive(ada.id, 'fam-old')).toBe(false);
+    expect(await repo.signInLive(ada.id, null)).toBe(true); // some sign-in of theirs is live
+    await prisma.refreshToken.updateMany({ where: { userId: ada.id }, data: { revokedAt: new Date() } });
+    expect(await repo.signInLive(ada.id, null)).toBe(false);
+  });
+
   it('a long endpoint is kept whole (looked up by its hash)', async () => {
     const ada = await person('ada');
     const long = EP('x'.repeat(1500));

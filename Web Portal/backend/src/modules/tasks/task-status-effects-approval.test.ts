@@ -58,7 +58,7 @@ describe('What an approval step does', () => {
     await w.statusChanged(t, 'review', 'omar', { approval: 'APPROVED', requestedById: 'sara' });
     expect(w.deps.record).toHaveBeenCalledWith(expect.objectContaining({ userId: 'omar', action: 'APPROVED', meta: { from: 'Review', to: 'Done' } }));
     expect(w.deps.nextCopy).toHaveBeenCalledTimes(1);
-    expect(w.deps.followActionItems).toHaveBeenCalledWith('t1', true);
+    expect(w.deps.followActionItems).toHaveBeenCalledWith('t1', true, 'omar');
     expect(w.deps.approvalAudience).toHaveBeenCalledWith(t, 'omar', 'sara');
     expect(w.deps.notify.mock.calls.map((c) => c[0])).toEqual([notice('sara', 'Your task was approved'), notice('bilal', 'Your task was approved')]);
   });

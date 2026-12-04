@@ -150,6 +150,8 @@ export function createPrismaFirstPasswordRepo(prisma: PrismaClient): FirstPasswo
         },
       });
       if (count !== 1) return false;
+      // Security review (Dec 2026): a session version raised ends the calendar feed link too.
+      await prisma.calendarFeed.deleteMany({ where: { userId } });
       await prisma.user.updateMany({ where: { id: userId, activatedAt: null }, data: { activatedAt: at } });
       // Links sent earlier must not set a password over the one just chosen.
       await prisma.loginOtp.updateMany({ where: { userId, purpose: { in: ['PASSWORD_RESET', 'WELCOME'] }, consumedAt: null }, data: { consumedAt: at } });

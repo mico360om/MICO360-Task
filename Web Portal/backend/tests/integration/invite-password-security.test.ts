@@ -195,7 +195,10 @@ describe('The forced change on the database', () => {
     await fp.refuseUnusable(sara.id);
     const step = (await fp.gate(sara.id, true))!;
     const before = await row(sara.id);
+    // Security review (Dec 2026): a calendar feed link made before stops with the old sessions.
+    await prisma.calendarFeed.create({ data: { userId: sara.id, tokenHash: `ipw-feed-${sara.id}`.padEnd(64, '0').slice(0, 64), tokenEnc: 'sealed' } });
     expect(await fp.change(step.ticket, 'My-Own-Pass-33')).toBe(sara.id);
+    expect(await prisma.calendarFeed.count({ where: { userId: sara.id } })).toBe(0);
     const r = await row(sara.id);
     expect(r).toMatchObject({ mustChangePassword: false, temporaryPasswordSetAt: null, temporaryPasswordExpiresAt: null, tokenVersion: before.tokenVersion + 1 });
     expect(r.activatedAt).toBeInstanceOf(Date);
