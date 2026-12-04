@@ -125,11 +125,18 @@ describe('changing a building’s companies later', () => {
     const nwOnly = await rooms.saveRoom(admin, { buildingId: hq.id, name: 'Room 3', limitTo: [northwind.id] });
     const kept = await rooms.book(lina, { roomId: open.id, startAt: at('06:00'), endAt: at('07:00'), title: 'Kept' });
 
+    // 1.28.1 review (owner safety): a room whose limit would lose every company is never opened silently — refused.
+    await expect(rooms.saveBuilding(admin, { id: hq.id, companies: [contoso.id, fabrikam.id], name: 'HQ' })).rejects.toThrow(
+      `Room 3 is limited to ${northwind.name} only. Change that room first, or keep ${northwind.name} in this building.`,
+    );
+    expect((await rooms.listRooms(admin, {})).find((r) => r.id === nwOnly.id)).toMatchObject({ limitTo: [northwind.id] });
+    expect((await rooms.saveBuilding(admin, { id: hq.id, name: 'HQ' })).companies).toEqual([contoso.id, fabrikam.id, northwind.id]);
+    await rooms.saveRoom(admin, { id: nwOnly.id, buildingId: hq.id, name: 'Room 3', limitTo: null });
+
     const after = await rooms.saveBuilding(admin, { id: hq.id, companies: [contoso.id, fabrikam.id], name: 'HQ' });
     expect(after.companies).toEqual([contoso.id, fabrikam.id]);
     const list = new Map((await rooms.listRooms(admin, {})).map((r) => [r.id, r]));
     expect(list.get(twoOf.id)).toMatchObject({ limitTo: [fabrikam.id], companies: [fabrikam.id] });
-    // No company left in its limit: it follows the building again.
     expect(list.get(nwOnly.id)).toMatchObject({ limitTo: null, companies: [contoso.id, fabrikam.id] });
     expect(await names(lina)).toEqual([]);
     expect(await names(omar)).toEqual(['Room 1', 'Room 3']);

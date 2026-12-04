@@ -465,8 +465,22 @@ export function createRooms(deps: RoomDeps) {
           const add = links.filter((id) => !have.has(id));
           if (add.length) await tx.buildingCompany.createMany({ data: add.map((companyId) => ({ buildingId: b.id, companyId })) });
           if (wanted !== 'all') {
-            // Rooms follow the building: a limit keeps only the building's companies (none left: follow it).
-            const limited = await tx.room.findMany({ where: { buildingId: b.id, NOT: { companyLimit: { equals: Prisma.DbNull } } }, select: { id: true, companyLimit: true } });
+            // Rooms follow the building: a limit keeps only the building's companies. 1.28.1 review (owner safety): a
+            // room whose limit would lose every company is never opened to the rest silently — the save is refused.
+            const limited = await tx.room.findMany({ where: { buildingId: b.id, NOT: { companyLimit: { equals: Prisma.DbNull } } }, select: { id: true, name: true, companyLimit: true }, orderBy: { name: 'asc' } });
+            const emptied = limited.filter((r) => {
+              const was = limitOf(r.companyLimit) ?? [];
+              return was.length > 0 && !was.some((id) => wanted.includes(id));
+            });
+            if (emptied.length) {
+              const ids = [...new Set(emptied.flatMap((r) => limitOf(r.companyLimit) ?? []))];
+              const named = new Map((await tx.company.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })).map((c) => [c.id, c.name]));
+              const cos = andList(ids.map((id) => named.get(id) ?? 'a removed company'));
+              const one = emptied.length === 1;
+              throw new ConflictError(
+                `${andList(emptied.map((r) => r.name))} ${one ? 'is' : 'are'} limited to ${cos} only. Change ${one ? 'that room' : 'those rooms'} first, or keep ${cos} in this building.`,
+              );
+            }
             for (const r of limited) {
               const was = limitOf(r.companyLimit) ?? [];
               const now = was.filter((id) => wanted.includes(id));
