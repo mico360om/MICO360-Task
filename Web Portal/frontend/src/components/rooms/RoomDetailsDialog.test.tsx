@@ -64,7 +64,8 @@ describe('room details', () => {
     expect(within(dialog).getByRole('img', { name: 'Floor plan of Boardroom' })).toBeInTheDocument();
     expect(dialog).toHaveTextContent('U-shape');
     expect(dialog).toHaveTextContent('12 seats');
-    expect(dialog).toHaveTextContent('Screen, Video call');
+    // Owner, 4 Dec 2026: "Facilities", each with its icon.
+    expect(within(within(dialog).getByRole('list', { name: 'Facilities' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Screen', 'Video call']);
     expect(dialog).toHaveTextContent('HQ, floor 3');
     expect(dialog).toHaveTextContent('Everyone in Contoso and Fabrikam · needs an administrator’s approval');
     await user.keyboard('{Escape}');

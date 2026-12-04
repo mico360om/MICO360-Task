@@ -178,6 +178,8 @@ describe('door redesign (Dec 2026): the countdown, Book now lengths, the Today l
     expect(roomSubtitle({ name: 'Room 3', label: 'Room 3 · HQ', capacity: 12, seatingStyle: 'BOARDROOM' })).toBe('HQ · 12 seats · Boardroom');
     expect(roomSubtitle({ name: 'Room 3', label: 'Room 3 · HQ', capacity: null, seatingStyle: 'U_SHAPE' })).toBe('HQ · U-shape');
     expect(roomSubtitle({ name: 'Room 3', label: 'Room 3 · HQ', capacity: 1, seatingStyle: 'NOT_A_STYLE' })).toBe('HQ · 1 seat');
+    expect(roomSubtitle({ name: 'Room 3', label: 'Room 3 · HQ', capacity: 6, seatingStyle: 'TABLE_SOFA' })).toBe('HQ · 6 seats · Table and sofa');
+    expect(roomSubtitle({ name: 'Room 3', label: 'Room 3 · HQ', capacity: null, seatingStyle: 'L_SHAPE_LEFT' })).toBe('HQ · L-shape, left');
     // The same words as the room form's seating styles (door-layout.ts can't import that file: the app has a copy).
     for (const o of SEATING_STYLE_OPTIONS) if (o.value) expect(SEATING_WORDS[o.value]).toBe(o.label);
     expect(Object.keys(SEATING_WORDS)).toHaveLength(SEATING_STYLE_OPTIONS.length - 1);

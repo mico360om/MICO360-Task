@@ -170,6 +170,29 @@ describe('Add room / Edit room (1.29)', () => {
     expect(sent.find((r) => r.method === 'PUT')!.body).toEqual({ photos: [{ id: 'n1', alt: 'From the back' }, { id: 'n2', alt: null }] });
   });
 
+  it('owner, 4 Dec 2026: facilities are ticked (old words too), extras kept; the new seating styles are offered', async () => {
+    const user = userEvent.setup();
+    const { dialog, onSaved } = renderDialog({ ...existing, equipment: ['TV', 'Ping-pong table'] });
+    const group = within(dialog).getByRole('group', { name: 'Facilities' });
+    expect(within(group).getByRole('checkbox', { name: 'LCD / TV screen' })).toBeChecked();
+    expect(within(dialog).getByRole('list', { name: 'Other facilities' })).toHaveTextContent('Ping-pong table');
+    await user.click(within(group).getByRole('checkbox', { name: 'Video conference system' }));
+    await user.click(within(dialog).getByRole('tab', { name: 'Photos & layout' }));
+    for (const name of ['L-shape, left', 'L-shape, right', 'Table and sofa']) expect(within(dialog).getByRole('radio', { name })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('radio', { name: 'Table and sofa' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(sent.find((r) => r.method === 'PATCH')!.body).toMatchObject({ equipment: ['LCD / TV screen', 'Video conference system', 'Ping-pong table'], seatingStyle: 'TABLE_SOFA' });
+  });
+
+  it('editing without touching the facilities sends the room’s words unchanged', async () => {
+    const user = userEvent.setup();
+    const { dialog, onSaved } = renderDialog({ ...existing, equipment: ['TV', 'Ping-pong table'] });
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(sent.find((r) => r.method === 'PATCH')!.body).toMatchObject({ equipment: ['TV', 'Ping-pong table'] });
+  });
+
   it('editing: removing a photo deletes it; moving one changes the cover', async () => {
     const user = userEvent.setup();
     const { dialog, onSaved } = renderDialog(existing);

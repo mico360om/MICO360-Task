@@ -12,7 +12,7 @@ import type { AttachmentStorage } from '../tasks/attachment-repository';
  * room's company's `room-pictures` folder. A removed or replaced picture's file is deleted (tried again, then
  * logged); archiving a room keeps them (it can be brought back).
  */
-export const SEATING_STYLES = ['BOARDROOM', 'U_SHAPE', 'CLASSROOM', 'THEATRE', 'HOLLOW_SQUARE', 'OPEN_SPACE'] as const;
+export const SEATING_STYLES = ['BOARDROOM', 'U_SHAPE', 'CLASSROOM', 'THEATRE', 'HOLLOW_SQUARE', 'OPEN_SPACE', 'L_SHAPE_LEFT', 'L_SHAPE_RIGHT', 'TABLE_SOFA'] as const;
 export type SeatingStyle = (typeof SEATING_STYLES)[number];
 export const MAX_ROOM_PHOTOS = 6;
 

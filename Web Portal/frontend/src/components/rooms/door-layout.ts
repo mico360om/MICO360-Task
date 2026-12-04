@@ -159,6 +159,9 @@ export const SEATING_WORDS: Record<string, string> = {
   THEATRE: 'Theatre',
   HOLLOW_SQUARE: 'Hollow square',
   OPEN_SPACE: 'Open space',
+  L_SHAPE_LEFT: 'L-shape, left',
+  L_SHAPE_RIGHT: 'L-shape, right',
+  TABLE_SOFA: 'Table and sofa',
 };
 
 /** "HQ · 12 seats · Boardroom" — the room's label without its own name (the building), its seats and seating style. */

@@ -74,7 +74,12 @@ describe('photos', () => {
 
 describe('seating styles', () => {
   it('six styles and Not set, in plain words', () => {
-    expect(SEATING_STYLE_OPTIONS.map((o) => o.label)).toEqual(['Not set', 'Boardroom', 'U-shape', 'Classroom', 'Theatre', 'Hollow square', 'Open space']);
+    expect(SEATING_STYLE_OPTIONS.map((o) => o.label)).toEqual(['Not set', 'Boardroom', 'U-shape', 'Classroom', 'Theatre', 'Hollow square', 'Open space', 'L-shape, left', 'L-shape, right', 'Table and sofa']);
+    // Owner, 4 Dec 2026: L tables (left and right) and a table with a sofa on the other side.
+    expect(seatingStyleLabel('L_SHAPE_LEFT')).toBe('L-shape, left');
+    expect(seatingStyleLabel('L_SHAPE_RIGHT')).toBe('L-shape, right');
+    expect(seatingStyleLabel('TABLE_SOFA')).toBe('Table and sofa');
+    for (const o of SEATING_STYLE_OPTIONS) if (o.value) expect(o.value.length).toBeLessThanOrEqual(16);
     expect(seatingStyleLabel('HOLLOW_SQUARE')).toBe('Hollow square');
     expect(seatingStyleLabel(null)).toBe(null);
   });

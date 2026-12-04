@@ -12,6 +12,7 @@ import { FieldLabel, fieldClass } from '../ui/Field';
 import { Toggle } from '../ui/Toggle';
 import { BookingTimeline } from './BookingTimeline';
 import { RoomFormDialog } from './RoomFormDialog';
+import { FacilityChips } from './room-facilities';
 
 const HOLDING = new Set(['PENDING', 'CONFIRMED', 'CHECKED_IN']);
 const chip = (on: boolean) =>
@@ -150,11 +151,7 @@ export function BookRoomDialog({
           <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-ink-2">
             {room.capacity ? <span className="font-medium text-ink">{room.capacity} seats</span> : null}
             {room.floor ? <span>· Floor {room.floor}</span> : null}
-            {room.equipment.map((e) => (
-              <span key={e} className="rounded-full border border-line bg-surface px-2 py-0.5">
-                {e}
-              </span>
-            ))}
+            <FacilityChips items={room.equipment} />
           </div>
         ) : null}
       </div>
