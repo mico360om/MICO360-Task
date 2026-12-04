@@ -74,7 +74,7 @@ function BookBar({ ctl }: { ctl: DoorController }) {
   );
 }
 
-export function SplitTemplate({ ctl, orientation }: TemplateProps) {
+export function SplitTemplate({ ctl, orientation, size }: TemplateProps) {
   const { status, look } = ctl;
   const wide = orientation === 'landscape';
   const featured = ctl.plan.featured;
@@ -127,12 +127,12 @@ export function SplitTemplate({ ctl, orientation }: TemplateProps) {
           </div>
           {featured ? <Featured ctl={ctl} booking={featured} tone="light" titleSize={3.4} /> : drawing}
           <OfflineBadge ctl={ctl} />
-          {status.room.equipment?.length ? (
+          {status.room.equipment?.length && (!featured || !size || Math.min(size.w, size.h) >= 500) ? (
             <div className="mt-auto flex-none border-t" style={{ borderColor: `${look.solid}26`, paddingTop: u(1.6) }}>
               <p className="font-bold" style={{ ...fs(1.9), marginBottom: u(1) }}>
                 Room facilities
               </p>
-              <EquipmentList items={status.room.equipment} max={wide ? 4 : 6} colour={look.solid} />
+              <EquipmentList items={status.room.equipment} rows={1} colour={look.solid} />
             </div>
           ) : null}
         </section>

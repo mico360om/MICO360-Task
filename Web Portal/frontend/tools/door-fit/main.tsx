@@ -1,0 +1,96 @@
+/**
+ * Door screen fit check (owner rule, 4 Dec 2026): every door screen fits the whole screen with no scrollbars at any
+ * size. This page draws the real door page parts with a busy day (12 bookings, long titles, private ones) and no
+ * server: ?t=<template>&s=busy|free|soon|offline|pin|keypad|staff|qr|pair|loading. Run the check with
+ * D:/mico-release/audit-tools/door-fit-check.mjs against `npx vite` serving this folder.
+ */
+import '../../src/index.css';
+import { createRoot } from 'react-dom/client';
+import { DoorScreen } from '../../src/components/rooms/DoorScreen';
+import { DoorLoading, DoorRoot, PairForm } from '../../src/pages/DoorPage';
+import type { DoorBooking, DoorStaff, DoorStatus } from '../../src/api/rooms';
+
+const p = new URLSearchParams(location.search);
+const template = p.get('t') ?? 'classic';
+const s = p.get('s') ?? 'busy';
+const NOW = new Date('2026-12-04T07:12:00.000Z'); // 11:12 AM in Muscat
+const at = (hhmm: string) => new Date(`2026-12-04T${hhmm}:00+04:00`).toISOString();
+const companies = [
+  { id: 'c1', name: 'Contoso Ltd', logoUrl: null },
+  { id: 'c2', name: 'Fabrikam Engineering and Construction Services', logoUrl: null },
+  { id: 'c3', name: 'Northwind Traders', logoUrl: null },
+];
+const names = ['Omar Haddad', 'Sara Nasser', 'Khalid Al Balushi', 'Mariam Al Hinai', 'Yusuf Rahman', 'Layla Hassan', 'Ahmed Al Farsi', 'Noor Saleh'];
+const titles = [
+  'Weekly site progress meeting with the main contractor and the design consultants',
+  'Interview with the shortlisted structural engineering candidates for the new tower project',
+  'Budget call',
+  'Quarterly project review and steering committee decisions on the phase two scope',
+  'Design coordination',
+  'Safety walk-through briefing',
+  'Procurement plan for long-lead mechanical and electrical equipment packages',
+  'Client presentation rehearsal',
+  'Commissioning workshop',
+  'Lessons learned',
+];
+const people = names.map((name, i) => ({ id: `p${i}`, name }));
+const slots: Array<[string, string]> = [
+  ['07:00', '07:45'], ['08:00', '08:30'], ['08:30', '09:30'], ['09:30', '10:15'], ['10:30', '10:55'], ['11:00', '12:00'],
+  ['12:15', '13:00'], ['13:00', '13:45'], ['14:00', '15:00'], ['15:00', '16:30'], ['16:30', '17:15'], ['17:30', '18:30'], ['18:30', '19:30'],
+];
+const booking = (i: number): DoorBooking => {
+  const priv = i === 7 || i === 10;
+  const [from, to] = slots[i]!;
+  return {
+    id: `b${i}`,
+    title: priv ? 'Booked' : titles[i % titles.length]!,
+    organizerName: priv ? null : names[i % names.length]!,
+    startAt: at(from),
+    endAt: at(to),
+    status: i === 5 ? 'CHECKED_IN' : 'CONFIRMED',
+    private: priv,
+    people: priv ? [] : s === 'pin' || s === 'keypad' ? people : people.slice(0, 2),
+    company: priv ? null : companies[i % companies.length]!,
+    atDoor: s === 'staff' && i === 5,
+  };
+};
+const day = slots.map((_, i) => booking(i));
+const current = s === 'free' || s === 'soon' ? null : day[5]!;
+const today = s === 'free' ? day.filter((_, i) => i !== 5 && i !== 6) : s === 'soon' ? day.filter((_, i) => i !== 5) : day;
+const status: DoorStatus = {
+  room: {
+    id: 'r1', name: 'Executive Boardroom 01 — North Wing', label: 'Executive Boardroom 01 — North Wing · Muscat Headquarters Tower', colour: null,
+    timeZone: 'Asia/Muscat', capacity: 14, seatingStyle: 'BOARDROOM', floor: '12', equipment: ['Display', 'Video call', 'Wi-Fi', 'Whiteboard', 'Speakerphone'], coverUrl: null, floorPlanUrl: null,
+  },
+  door: { bookNow: true, checkIn: true, endEarly: true, extend: true, identify: s === 'qr' ? 'QR' : 'PIN', checkInGrace: 10 },
+  now: NOW.toISOString(),
+  state: current ? 'BUSY' : s === 'soon' ? 'SOON' : 'FREE',
+  current,
+  next: today.find((b) => new Date(b.startAt) > NOW) ?? null,
+  today,
+  bookNow: current ? [] : [15, 30, 60],
+  bookNowUntil: null,
+  checkInId: s === 'soon' ? 'b6' : null,
+  extend: current ? [15, 30] : [],
+  template,
+};
+const staff: DoorStaff[] = Array.from({ length: 40 }, (_, i) => ({ id: `s${i}`, name: `${names[i % names.length]} ${i + 1}`, avatarUrl: null, jobTitle: i % 3 ? 'Senior Project Engineer — Mechanical' : null }));
+
+function App() {
+  if (s === 'pair') return <PairForm onPaired={() => {}} />;
+  if (s === 'loading') return <DoorLoading online={false} />;
+  return (
+    <DoorRoot>
+      <DoorScreen
+        status={status}
+        online={s !== 'offline'}
+        fixedNow={NOW}
+        act={() => new Promise(() => {})}
+        qr={async () => ({ token: 'qr1', url: 'https://example.invalid/door/confirm/qr1', expiresAt: at('11:30') })}
+        qrState={async () => ({ done: false, expired: false, result: null })}
+        staff={async () => ({ people: staff, more: true })}
+      />
+    </DoorRoot>
+  );
+}
+createRoot(document.getElementById('root')!).render(<App />);

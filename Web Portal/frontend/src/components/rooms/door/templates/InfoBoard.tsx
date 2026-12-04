@@ -84,7 +84,7 @@ export function InfoBoardTemplate({ ctl, orientation }: TemplateProps) {
                 ))}
               </dl>
             </div>
-            <EquipmentList items={room.equipment ?? []} max={wide ? 4 : 6} colour={C.brand} />
+            <EquipmentList items={room.equipment ?? []} rows={wide ? 1 : 2} colour={C.brand} />
           </section>
           <section aria-label="Today" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl border" style={{ backgroundColor: C.surface, borderColor: C.line, padding: u(2.4), gap: u(1.2) }}>
             <h2 className="flex-none font-display font-bold" style={fs(2.4)}>

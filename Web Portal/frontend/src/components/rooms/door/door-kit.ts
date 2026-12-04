@@ -28,22 +28,6 @@ export function roomFacts(room: { name: string; label: string; capacity: number 
   return [buildingOf(room), seatsOf(room.capacity)].filter(Boolean).join(' • ');
 }
 
-export type EquipmentKind = 'display' | 'video' | 'wifi' | 'whiteboard' | 'audio' | 'projector' | 'climate' | 'power' | 'other';
-
-/** Which icon a room's equipment item gets (the words are the admin's own, so matched loosely). */
-export function equipmentKind(name: string): EquipmentKind {
-  const n = name.toLowerCase();
-  if (/video|camera|teams|zoom|webex|conference call/.test(n)) return 'video';
-  if (/wi-?fi|wireless|internet|network/.test(n)) return 'wifi';
-  if (/projector/.test(n)) return 'projector';
-  if (/display|screen|tv|monitor|television/.test(n)) return 'display';
-  if (/white ?board|flip ?chart|board/.test(n)) return 'whiteboard';
-  if (/phone|speaker|audio|mic|sound/.test(n)) return 'audio';
-  if (/air|a\/c|\bac\b|climate|heat/.test(n)) return 'climate';
-  if (/power|socket|charg|plug/.test(n)) return 'power';
-  return 'other';
-}
-
 /**
  * The Clock template's ring: in use — the part of the meeting still to run; free with a booking later — how much
  * of the next hour is still free before it (full: an hour or more); free all day — full.

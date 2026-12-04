@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { io } from 'socket.io-client';
 import { apiBaseUrl } from '../api/client';
 import type { DoorAction, DoorStaff, DoorStatus } from '../api/rooms';
@@ -79,7 +79,37 @@ async function batteryLevel(): Promise<number | null> {
   }
 }
 
-function PairForm({ onPaired }: { onPaired: (token: string) => void }) {
+/**
+ * Owner rule (4 Dec 2026): a door screen fits the whole screen with no scrollbars at any size — the page itself
+ * (html, body, #root) never scrolls while a door page is shown, and every door state sits in this full-window box.
+ */
+export function DoorRoot({ children, className = '' }: { children: ReactNode; className?: string }) {
+  useLayoutEffect(() => {
+    const els = [document.documentElement, document.body, document.getElementById('root')].filter((e): e is HTMLElement => !!e);
+    const before = els.map((e) => [e.style.overflow, e.style.height, e.style.overscrollBehavior] as const);
+    for (const e of els) {
+      e.style.overflow = 'hidden';
+      e.style.height = '100dvh';
+      e.style.overscrollBehavior = 'none';
+    }
+    return () =>
+      els.forEach((e, i) => {
+        [e.style.overflow, e.style.height, e.style.overscrollBehavior] = before[i]!;
+      });
+  }, []);
+  return (
+    <main className={`h-dvh w-full overflow-hidden ${className}`} data-door-root>
+      {children}
+    </main>
+  );
+}
+
+/** Before the room's day has arrived (or while the server can't be reached). */
+export function DoorLoading({ online }: { online: boolean }) {
+  return <DoorRoot className="grid place-items-center bg-ground text-ink-2">{online ? 'Loading the room…' : 'Reconnecting…'}</DoorRoot>;
+}
+
+export function PairForm({ onPaired }: { onPaired: (token: string) => void }) {
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -97,8 +127,8 @@ function PairForm({ onPaired }: { onPaired: (token: string) => void }) {
     }
   }
   return (
-    <main className="grid min-h-dvh place-items-center bg-ground p-4 text-ink">
-      <form onSubmit={submit} className="card w-full max-w-md space-y-4 p-6">
+    <DoorRoot className="grid place-items-center bg-ground p-4 text-ink">
+      <form onSubmit={submit} className="card w-full max-w-md space-y-4 p-6 [@media(max-height:480px)]:space-y-2 [@media(max-height:480px)]:p-4">
         <h1 className="font-display text-2xl font-bold">Set up this door screen</h1>
         <p className="text-sm text-ink-2">An administrator adds the screen in Admin › Manage rooms → Door screens and gives you a code. It lasts 15 minutes.</p>
         <label className="flex flex-col gap-1.5 text-sm font-medium">
@@ -122,7 +152,7 @@ function PairForm({ onPaired }: { onPaired: (token: string) => void }) {
           {busy ? 'Pairing…' : 'Pair this screen'}
         </button>
       </form>
-    </main>
+    </DoorRoot>
   );
 }
 
@@ -191,7 +221,7 @@ export function DoorPage() {
     );
   }
   if (!status) {
-    return <main className="grid min-h-dvh place-items-center bg-ground text-ink-2">{online ? 'Loading the room…' : 'Reconnecting…'}</main>;
+    return <DoorLoading online={online} />;
   }
   return <PairedDoor token={token} status={status} setStatus={setStatus} live={online && socketUp && (typeof navigator === 'undefined' || navigator.onLine !== false)} load={load} />;
 }
@@ -201,7 +231,7 @@ function PairedDoor({ token, status, setStatus, live, load }: { token: string; s
   const staff = useCallback((q: string) => doorFetch<{ people: DoorStaff[]; more: boolean }>(token, 'GET', `/door/people${q ? `?q=${encodeURIComponent(q)}` : ''}`), [token]);
   const onDone = useCallback(() => void load(), [load]);
   return (
-    <main className="h-dvh w-full">
+    <DoorRoot>
       <DoorScreen
         status={status}
         online={live}
@@ -214,6 +244,6 @@ function PairedDoor({ token, status, setStatus, live, load }: { token: string; s
         staff={staff}
         onDone={onDone}
       />
-    </main>
+    </DoorRoot>
   );
 }

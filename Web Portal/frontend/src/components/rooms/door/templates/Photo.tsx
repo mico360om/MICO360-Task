@@ -93,6 +93,11 @@ export function PhotoTemplate({ ctl, orientation }: TemplateProps) {
                     </span>
                   </li>
                 ))}
+                {ctl.upcoming.length > 3 ? (
+                  <li className="truncate font-semibold opacity-85" style={fs(1.8)} data-door-more>
+                    +{ctl.upcoming.length - 3} more later today
+                  </li>
+                ) : null}
               </ul>
             ) : (
               <p style={fs(2)}>No more bookings today</p>

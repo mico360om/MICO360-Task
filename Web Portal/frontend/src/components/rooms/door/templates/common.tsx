@@ -3,11 +3,14 @@ import type { AgendaRow } from '../../door-layout';
 import { timeRange } from '../../door-layout';
 import { u, type DoorOrientation } from '../door-kit';
 import { CompanyBadge, DOOR_COLOURS as C, MeetingTitle, fs } from '../parts';
+import { FitList } from '../fit';
 import type { DoorController } from '../useDoorController';
 
 export interface TemplateProps {
   ctl: DoorController;
   orientation: DoorOrientation;
+  /** The screen's measured size (px; null before the first measure) — Classic's compact tier on short screens. */
+  size?: { w: number; h: number } | null;
 }
 
 type Tone = 'light' | 'dark' | 'colour';
@@ -58,7 +61,7 @@ export function Featured({ ctl, booking, tone, titleSize = 4.4, lines = 2 }: { c
 export function UpcomingRow({ row, tone = 'light', highlight }: { row: AgendaRow; tone?: Tone; highlight?: string }) {
   const [from, to] = row.when.split(' – ');
   return (
-    <li
+    <div
       className="flex min-w-0 items-center rounded-2xl"
       style={{
         gap: u(1.4),
@@ -66,8 +69,6 @@ export function UpcomingRow({ row, tone = 'light', highlight }: { row: AgendaRow
         backgroundColor: tone === 'light' ? (highlight ? highlight : C.surface) : 'rgba(255,255,255,0.06)',
         border: tone === 'light' ? `1px solid ${C.line}` : '1px solid rgba(255,255,255,0.1)',
       }}
-      data-agenda-row={row.isNow ? 'now' : row.isNext ? 'next' : 'later'}
-      aria-current={row.isNow ? 'true' : undefined}
     >
       <div className="flex-none tabular-nums leading-tight" style={{ width: u(11) }}>
         <p className="font-bold" style={fs(2.1)}>
@@ -88,13 +89,17 @@ export function UpcomingRow({ row, tone = 'light', highlight }: { row: AgendaRow
           <p style={{ ...fs(1.6), color: sub(tone) }}>Private booking</p>
         ) : null}
       </div>
-    </li>
+    </div>
   );
 }
 
-/** The rest of today as a list (or a calm empty line). */
+/**
+ * The rest of today as a list (or a calm empty line): as many rows as fit the space it is given, then "+N more"
+ * (owner rule 4 Dec 2026: a door screen never scrolls). `max`: never more than this many.
+ */
 export function UpcomingList({ ctl, tone = 'light', max, label = 'Later today', includeNow = false }: { ctl: DoorController; tone?: Tone; max?: number; label?: string; includeNow?: boolean }) {
-  const rows = (includeNow ? ctl.agenda : ctl.upcoming).slice(0, max ?? 99);
+  const all = includeNow ? ctl.agenda : ctl.upcoming;
+  const rows = all.slice(0, max ?? 99);
   if (!rows.length) {
     return (
       <p className="font-semibold" style={{ ...fs(2), color: sub(tone) }}>
@@ -103,10 +108,25 @@ export function UpcomingList({ ctl, tone = 'light', max, label = 'Later today', 
     );
   }
   return (
-    <ul aria-label={label} className="flex min-h-0 flex-col overflow-hidden" style={{ gap: u(1) }}>
-      {rows.map((r) => (
-        <UpcomingRow key={r.id} row={r} tone={tone} highlight={r.isNow ? ctl.look.soft : undefined} />
-      ))}
-    </ul>
+    <FitList
+      items={rows}
+      keyOf={(r) => r.id}
+      label={label}
+      className="flex min-h-0 flex-1 flex-col"
+      style={{ gap: u(1) }}
+      itemProps={(r) => ({ 'data-agenda-row': r.isNow ? 'now' : r.isNext ? 'next' : 'later', 'aria-current': r.isNow ? 'true' : undefined })}
+      render={(r) => <UpcomingRow row={r} tone={tone} highlight={r.isNow ? ctl.look.soft : undefined} />}
+      extra={all.length - rows.length}
+      more={(n) => <MoreLine n={n} tone={tone} />}
+    />
+  );
+}
+
+/** "+3 more later today" — the last line of a list that didn't fit. */
+export function MoreLine({ n, tone = 'light', what = 'later today' }: { n: number; tone?: Tone; what?: string }) {
+  return (
+    <p className="truncate font-semibold" style={{ ...fs(1.8), color: sub(tone) }} data-door-more>
+      +{n} more {what}
+    </p>
   );
 }

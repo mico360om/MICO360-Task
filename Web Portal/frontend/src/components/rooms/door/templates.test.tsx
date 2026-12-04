@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { DoorScreen } from '../DoorScreen';
 import type { DoorBooking, DoorStatus } from '../../../api/rooms';
 import { DOOR_TEMPLATES, normalizeTemplate } from './door-templates';
-import { equipmentKind, ringOf, roomFacts } from './door-kit';
+import { ringOf, roomFacts } from './door-kit';
 
 // Door screen templates (design 4 Dec 2026): every template, landscape and portrait, shows the same facts — room,
 // building, seats, clock and date, the state in words, the meeting (title or Booked, organizer, company logo, time
@@ -126,16 +126,15 @@ describe('door templates: choosing and helpers', () => {
     for (const template of ['infoboard', 'split']) {
       const { container, unmount } = render(<DoorScreen status={free()} online template={template} fixedNow={NOW} />);
       expect(container.querySelector('[data-room-drawing]'), template).toBeTruthy();
-      expect(within(screen.getByRole('list', { name: 'Room facilities' })).getByText('Wi-Fi')).toBeTruthy();
+      const facilities = screen.getByRole('list', { name: 'Room facilities' });
+      expect(within(facilities).getByText('Wi-Fi')).toBeTruthy();
+      // The shared facilities icons (Manage rooms' list): Wi-Fi's own, a plain tag for anything else.
+      expect(facilities.querySelector('[data-facility-icon="Wi-Fi"]'), template).toBeTruthy();
       unmount();
     }
   });
 
-  it('helpers: equipment icons, the clock ring and the room line', () => {
-    expect(equipmentKind('Smart TV')).toBe('display');
-    expect(equipmentKind('Teams camera')).toBe('video');
-    expect(equipmentKind('WiFi')).toBe('wifi');
-    expect(equipmentKind('Coffee machine')).toBe('other');
+  it('helpers: the clock ring and the room line', () => {
     expect(ringOf(status(), NOW)).toBeCloseTo(50 / 60);
     expect(ringOf(free(), NOW)).toBe(1); // 2 h 50 min free: a full ring
     expect(ringOf(free({ next: null }), NOW)).toBe(1);

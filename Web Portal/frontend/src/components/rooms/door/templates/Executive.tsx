@@ -45,7 +45,8 @@ export function ExecutiveTemplate({ ctl, orientation }: TemplateProps) {
   const accent = ACCENT[status.state] ?? ACCENT.FREE;
   const nowBooking = status.current ?? (status.state === 'SOON' ? status.next : null);
   const nextBooking = ctl.upcoming.find((r) => r.id !== nowBooking?.id) ? status.today.find((b) => b.id === ctl.upcoming.find((r) => r.id !== nowBooking?.id)!.id) ?? null : null;
-  const later = ctl.upcoming.filter((r) => r.id !== nowBooking?.id && r.id !== nextBooking?.id).slice(0, 3);
+  const rest = ctl.upcoming.filter((r) => r.id !== nowBooking?.id && r.id !== nextBooking?.id);
+  const later = rest.slice(0, 3);
   return (
     <div className={`flex h-full w-full overflow-hidden ${wide ? 'flex-row' : 'flex-col'}`} style={{ backgroundColor: C.charcoal, color: '#FFFFFF', padding: u(3.4), gap: u(3) }}>
       <section aria-label="Room status" className="flex min-h-0 flex-none flex-col" style={{ width: wide ? '38%' : undefined, gap: u(wide ? 2.4 : 1.6) }}>
@@ -98,6 +99,11 @@ export function ExecutiveTemplate({ ctl, orientation }: TemplateProps) {
                 {r.title}
               </li>
             ))}
+            {rest.length > later.length ? (
+              <li className="min-w-0 truncate font-semibold" data-door-more>
+                +{rest.length - later.length} more later today
+              </li>
+            ) : null}
           </ul>
         ) : null}
         <div className="flex-none">

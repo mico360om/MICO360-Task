@@ -12,7 +12,8 @@ export function FullColourTemplate({ ctl, orientation }: TemplateProps) {
   const { status, look, plan } = ctl;
   const wide = orientation === 'landscape';
   const featured = plan.featured;
-  const next = ctl.upcoming.filter((r) => r.id !== featured?.id).slice(0, wide ? 2 : 3);
+  const rest = ctl.upcoming.filter((r) => r.id !== featured?.id);
+  const next = rest.slice(0, wide ? 2 : 3);
   return (
     <div
       className="flex h-full w-full flex-col overflow-hidden text-white"
@@ -81,6 +82,11 @@ export function FullColourTemplate({ ctl, orientation }: TemplateProps) {
               </span>
             </li>
           ))}
+          {rest.length > next.length ? (
+            <li className="flex flex-none items-center font-semibold" style={{ ...fs(2), padding: `0 ${u(1)}` }} data-door-more>
+              +{rest.length - next.length} more
+            </li>
+          ) : null}
         </ul>
       ) : null}
 

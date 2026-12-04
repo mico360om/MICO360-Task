@@ -4,7 +4,9 @@ import type { DoorCompany, SeatingStyle } from '../../../api/rooms';
 import logo from '../../../assets/logo.png';
 import { initialsColour, initialsOf, type Timeline } from '../door-layout';
 import { SeatingDrawing, seatingStyleLabel } from '../seating-styles';
-import { equipmentKind, u, type EquipmentKind } from './door-kit';
+import { u } from './door-kit';
+import { FacilityIcon } from '../room-facilities';
+import { FitList } from './fit';
 import type { DoorController, Pending } from './useDoorController';
 
 /**
@@ -222,71 +224,45 @@ export function RoomDrawing({ ctl, className = '', preferPlan = false, style }: 
   );
 }
 
-const ICON_PATHS: Record<EquipmentKind, ReactNode> = {
-  display: (
-    <>
-      <rect x="3" y="4" width="18" height="12" rx="2" />
-      <path d="M8 20h8M12 16v4" />
-    </>
-  ),
-  video: (
-    <>
-      <rect x="3" y="6" width="13" height="12" rx="2" />
-      <path d="M16 10l5-3v10l-5-3z" />
-    </>
-  ),
-  wifi: (
-    <>
-      <path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.5 16a5 5 0 0 1 7 0" />
-      <circle cx="12" cy="19" r="1" />
-    </>
-  ),
-  whiteboard: (
-    <>
-      <rect x="3" y="4" width="18" height="12" rx="1.5" />
-      <path d="M7 20l3-4M17 20l-3-4M7 9h6M7 12h9" />
-    </>
-  ),
-  audio: (
-    <>
-      <path d="M4 10v4h4l5 4V6L8 10z" />
-      <path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11" />
-    </>
-  ),
-  projector: (
-    <>
-      <rect x="2" y="8" width="20" height="9" rx="2" />
-      <circle cx="16" cy="12.5" r="2.5" />
-      <path d="M6 12h4" />
-    </>
-  ),
-  climate: <path d="M12 2v20M4 6l16 12M20 6L4 18M9 3l3 3 3-3M9 21l3-3 3 3" />,
-  power: <path d="M13 2L4 14h7l-1 8 9-12h-7z" />,
-  other: <path d="M5 12.5l4.5 4.5L19 7.5" />,
-};
-
+/** A facility's icon (the shared Manage rooms list: 16 facilities, a plain tag for anything else). */
 export function EquipmentIcon({ name, size }: { name: string; size: string }) {
   return (
-    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" style={{ width: size, height: size, flex: 'none' }}>
-      {ICON_PATHS[equipmentKind(name)]}
-    </svg>
+    <span className="grid flex-none place-items-center" style={{ width: size, height: size }}>
+      <FacilityIcon item={name} className="h-full w-full" />
+    </span>
   );
 }
 
-/** The room's equipment: an icon and its name each (up to `max`). */
-export function EquipmentList({ items, max = 6, colour, dark = false, column = false }: { items: string[]; max?: number; colour?: string; dark?: boolean; column?: boolean }) {
+/**
+ * The room's facilities: an icon and its name each, as many as fit `rows` lines (owner rule 4 Dec: no scrolling,
+ * no clipping) and "+N more" for the rest.
+ */
+export function EquipmentList({ items, rows = 1, colour, dark = false, column = false }: { items: string[]; rows?: number; colour?: string; dark?: boolean; column?: boolean }) {
   if (!items.length) return null;
+  const chip = 5;
+  const gap = 1.4;
   return (
-    <ul aria-label="Room facilities" className={`flex min-w-0 ${column ? 'flex-col' : 'flex-wrap'}`} style={{ gap: u(1.4) }}>
-      {items.slice(0, max).map((e) => (
-        <li key={e} className="flex min-w-0 items-center gap-2 font-medium" style={{ ...fs(1.8), color: dark ? 'rgba(255,255,255,0.85)' : C.ink }}>
-          <span className="grid flex-none place-items-center rounded-xl" style={{ width: u(5), height: u(5), backgroundColor: dark ? 'rgba(255,255,255,0.08)' : C.track, color: colour ?? C.brand }}>
+    <FitList
+      items={items}
+      keyOf={(e) => e}
+      inline={!column}
+      label="Room facilities"
+      className={`flex min-w-0 flex-none ${column ? 'flex-col' : 'flex-wrap'} items-start`}
+      style={{ gap: u(gap), height: `calc(var(--u, 8px) * ${chip * rows + gap * (rows - 1)})` }}
+      render={(e) => (
+        <span className="flex min-w-0 items-center gap-2 font-medium" style={{ ...fs(1.8), color: dark ? 'rgba(255,255,255,0.85)' : C.ink, height: u(chip) }}>
+          <span className="grid flex-none place-items-center rounded-xl" style={{ width: u(chip), height: u(chip), backgroundColor: dark ? 'rgba(255,255,255,0.08)' : C.track, color: colour ?? C.brand }}>
             <EquipmentIcon name={e} size={u(3)} />
           </span>
           <span className="truncate">{e}</span>
-        </li>
-      ))}
-    </ul>
+        </span>
+      )}
+      more={(n) => (
+        <span className="flex items-center font-semibold" style={{ ...fs(1.8), height: u(chip), color: dark ? 'rgba(255,255,255,0.75)' : C.ink2 }}>
+          +{n} more
+        </span>
+      )}
+    />
   );
 }
 

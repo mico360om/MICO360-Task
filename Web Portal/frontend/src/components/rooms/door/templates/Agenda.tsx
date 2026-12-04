@@ -1,7 +1,8 @@
 import { timeRange } from '../../door-layout';
 import { u } from '../door-kit';
 import { ActionButtons, CompanyBadge, DOOR_COLOURS as C, MicoLogo, OfflineBadge, fs } from '../parts';
-import type { TemplateProps } from './common';
+import { MoreLine, type TemplateProps } from './common';
+import { FitList } from '../fit';
 
 /**
  * Template 5 "Agenda" — a narrow status column (the state's colour: the word, the meeting now in short, the time left
@@ -78,16 +79,21 @@ export function AgendaTemplate({ ctl, orientation }: TemplateProps) {
           ) : null}
         </div>
         {ctl.agenda.length ? (
-          <ol aria-label="Bookings today" className="flex min-h-0 flex-col overflow-hidden" style={{ gap: u(1.2) }}>
-            {ctl.agenda.map((r) => {
+          <FitList
+            as="ol"
+            items={ctl.agenda}
+            keyOf={(r) => r.id}
+            label="Bookings today"
+            className="flex min-h-0 flex-1 flex-col"
+            style={{ gap: u(1.2) }}
+            more={(n) => <MoreLine n={n} what="later today" />}
+            itemProps={(r) => ({ 'data-agenda-row': r.isNow ? 'now' : r.isNext ? 'next' : 'later', 'aria-current': r.isNow ? 'true' : undefined })}
+            render={(r) => {
               const [from, to] = r.when.split(' – ');
               return (
-                <li
-                  key={r.id}
+                <div
                   className="flex min-w-0 flex-none items-center rounded-2xl"
                   style={{ gap: u(2), padding: `${u(1.6)} ${u(2)}`, ...(r.isNow ? { backgroundColor: look.soft, boxShadow: `inset ${u(0.8)} 0 0 ${look.solid}` } : { backgroundColor: C.ground }) }}
-                  data-agenda-row={r.isNow ? 'now' : r.isNext ? 'next' : 'later'}
-                  aria-current={r.isNow ? 'true' : undefined}
                 >
                   <div className="flex-none tabular-nums leading-tight" style={{ width: u(14) }}>
                     <p className="font-display font-bold" style={fs(2.8)}>
@@ -109,10 +115,10 @@ export function AgendaTemplate({ ctl, orientation }: TemplateProps) {
                       {r.isNow ? 'Now' : 'Next'}
                     </span>
                   ) : null}
-                </li>
+                </div>
               );
-            })}
-          </ol>
+            }}
+          />
         ) : (
           <div className="grid flex-1 place-items-center rounded-3xl border-2 border-dashed text-center" style={{ borderColor: C.line }}>
             <p className="font-semibold" style={{ ...fs(2.6), color: C.ink2 }}>

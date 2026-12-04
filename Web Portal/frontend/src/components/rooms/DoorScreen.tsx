@@ -89,7 +89,7 @@ export function DoorScreen({ template, orientation, ...props }: DoorScreenProps)
       data-door-template={name}
       data-door-orientation={shape}
     >
-      <Template ctl={ctl} orientation={shape} />
+      <Template ctl={ctl} orientation={shape} size={size} />
       {name !== 'classic' ? <DoorToast ctl={ctl} /> : null}
       <DoorDialog ctl={ctl} />
     </div>
