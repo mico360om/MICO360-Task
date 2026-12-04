@@ -18,6 +18,7 @@ APK yet). Changes from v1 are marked **(v2)**.
 | Door actions | **All configurable by an admin per room**: Book now · Check in + auto-release · End early / Extend · or Display only |
 | Who taps | **Configurable per room**: personal PIN · anyone at the door · QR scanned with the signed-in phone |
 | Room ownership | **Each room belongs to one company** (+ building/floor), **can be shared** with chosen companies or all |
+| Building companies (1.29, owner 4 Dec) | **A building is in several companies, or "All companies"** (also ones added later), editable. **Rooms follow the building**: staff of any of its companies may book; Edit room can limit one room to some of the building's companies (never others). `building_companies` + `buildings.allCompanies`; `rooms.companyLimit` (null = follow); `buildings.companyId` = home company; `rooms.sharedWith` kept unread. Migration 20261206010000 keeps exactly who could book each room. |
 | Rules (per room) | **Hours & length limits** · **buffer between meetings** · **who may book** · **approval needed** |
 | Bookings | **Both**: the room picked in the meeting form (the booking follows the meeting) and **room-only bookings** from a Rooms page / "Book now" (can become a meeting later) |
 | Tablet privacy | **Title + organizer + times + rest of today; a "Private" tick shows only "Booked"** |
