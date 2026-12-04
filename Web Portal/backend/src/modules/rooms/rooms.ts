@@ -435,8 +435,14 @@ export function createRooms(deps: RoomDeps) {
     if (zone && !isValidTimeZone(zone)) throw new ValidationError('Pick a time zone from the list (for example Asia/Muscat).');
     const before = input.id ? await prisma.building.findUnique({ where: { id: input.id }, include: { companies: { select: { companyId: true } } } }) : null;
     if (input.id && !before) throw new NotFoundError('That building no longer exists.');
-    const wanted: CompanySet | undefined =
-      input.companies === 'all' ? 'all' : Array.isArray(input.companies) ? [...new Set(input.companies)] : input.companyId ? [input.companyId] : before ? undefined : [];
+    // 1.28.1 review: a change without `companies` (an older page sends only companyId, name and time zone) keeps the
+    // building's companies — companyId then only picks a new home among them.
+    let wanted: CompanySet | undefined =
+      input.companies === 'all' ? 'all' : Array.isArray(input.companies) ? [...new Set(input.companies)] : before ? undefined : input.companyId ? [input.companyId] : [];
+    if (before && wanted === undefined && input.companyId && input.companyId !== before.companyId) {
+      if (before.allCompanies) wanted = 'all';
+      else if (!before.companies.some((l) => l.companyId === input.companyId)) throw new ValidationError('That company isn’t one of this building’s companies. Add it to the building first.');
+    }
     if (Array.isArray(wanted)) {
       if (!wanted.length) throw new ValidationError('Pick at least one company for the building.');
       if ((await prisma.company.count({ where: { id: { in: wanted } } })) !== wanted.length) throw new ValidationError('One of the companies picked no longer exists.');

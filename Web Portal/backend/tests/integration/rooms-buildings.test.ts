@@ -137,6 +137,22 @@ describe('changing a building’s companies later', () => {
     expect(await prisma.roomBooking.findUnique({ where: { id: kept.id } })).toMatchObject({ status: 'CONFIRMED' });
   });
 
+  it('1.28.1 review: an old browser tab’s save ({companyId, name, timeZone}) keeps the building’s companies and room limits', async () => {
+    const hq = await rooms.saveBuilding(admin, { companies: [contoso.id, fabrikam.id, northwind.id], companyId: contoso.id, name: 'HQ' });
+    const r = await rooms.saveRoom(admin, { buildingId: hq.id, name: 'Room 2', limitTo: [fabrikam.id, northwind.id] });
+    const renamed = await rooms.saveBuilding(admin, { id: hq.id, companyId: contoso.id, name: 'HQ North', timeZone: 'Asia/Dubai' });
+    expect(renamed).toMatchObject({ name: 'HQ North', timeZone: 'Asia/Dubai', companyId: contoso.id, companies: [contoso.id, fabrikam.id, northwind.id] });
+    expect((await rooms.listRooms(admin, {})).find((x) => x.id === r.id)).toMatchObject({ limitTo: [fabrikam.id, northwind.id] });
+    // companyId alone: a new home among the building's companies…
+    expect(await rooms.saveBuilding(admin, { id: hq.id, companyId: fabrikam.id, name: 'HQ North' })).toMatchObject({ companyId: fabrikam.id, companies: [fabrikam.id, contoso.id, northwind.id] });
+    // …never a company outside it.
+    const other = await prisma.company.create({ data: { name: `Acme ${Date.now().toString(36)}`, code: `RBCA${Date.now().toString(36).slice(-4).toUpperCase()}` } });
+    await expect(rooms.saveBuilding(admin, { id: hq.id, companyId: other.id, name: 'HQ North' })).rejects.toThrow('That company isn’t one of this building’s companies. Add it to the building first.');
+    // An "All companies" building: the old save keeps it so.
+    await rooms.saveBuilding(admin, { id: hq.id, companies: 'all', name: 'HQ North' });
+    expect(await rooms.saveBuilding(admin, { id: hq.id, companyId: other.id, name: 'HQ North' })).toMatchObject({ companyId: other.id, companies: 'all' });
+  });
+
   it('removing the home company moves the building (and its rooms) to the first one left', async () => {
     const hq = await rooms.saveBuilding(admin, { companies: [contoso.id, fabrikam.id], name: 'HQ' });
     const r = await rooms.saveRoom(admin, { buildingId: hq.id, name: 'Room 1' });
