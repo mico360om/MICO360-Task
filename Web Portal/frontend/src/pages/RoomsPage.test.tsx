@@ -119,7 +119,8 @@ describe('the Rooms page (1.28)', () => {
     await waitFor(() => expect(sent.find((r) => r.method === 'POST' && r.path === '/room-bookings')).toBeTruthy());
     const body = sent.find((r) => r.method === 'POST' && r.path === '/room-bookings')!.body as Record<string, string>;
     expect(body).toMatchObject({ roomId: 'r2', title: 'Quick catch-up' });
-    expect(Date.parse(body.endAt!) - Date.parse(body.startAt!)).toBe(30 * 60_000);
+    // Design pass: the length starts on the room's default length (60 min here).
+    expect(Date.parse(body.endAt!) - Date.parse(body.startAt!)).toBe(60 * 60_000);
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Book Room 2 · HQ' })).toBeNull());
   });
 
@@ -202,9 +203,129 @@ describe('the Rooms page (1.28)', () => {
     expect(document.activeElement).toBe(find);
   });
 
-  it('QA: the empty state points to Admin › Manage rooms', async () => {
+  it('QA: the empty state points to Admin › Manage rooms (no Add rooms button for staff)', async () => {
     emptyDay = true;
     renderPage();
     expect(await screen.findByText('Ask an administrator to add the meeting rooms (Admin › Manage rooms).')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Add rooms' })).toBeNull();
+  });
+});
+
+const asAdmin = () => useAuthStore.getState().setSession({ user: { id: 'u9', email: 'a@contoso.test', username: 'admin', roles: ['ADMIN'] }, accessToken: 'at', refreshToken: 'rt' });
+
+describe('the Rooms page layout (design pass)', () => {
+  it('Book a room (header) opens the booking with a room to choose; the booking goes to the chosen room', async () => {
+    renderPage();
+    await screen.findByRole('group', { name: 'Room 1 · HQ' });
+    await userEvent.click(screen.getByRole('button', { name: 'Book a room' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Book a room' });
+    const pick = within(dialog).getByLabelText(/^Room/);
+    expect(pick).toHaveValue('r1');
+    await userEvent.selectOptions(pick, 'r2');
+    await userEvent.type(within(dialog).getByLabelText(/Title/), 'Stand-up');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Book' }));
+    await waitFor(() => expect(sent.find((r) => r.method === 'POST' && r.path === '/room-bookings')).toBeTruthy());
+    expect(sent.find((r) => r.method === 'POST' && r.path === '/room-bookings')!.body).toMatchObject({ roomId: 'r2', title: 'Stand-up' });
+  });
+
+  it('Manage rooms is for administrators only', async () => {
+    renderPage();
+    await screen.findByRole('group', { name: 'Room 1 · HQ' });
+    expect(screen.queryByRole('link', { name: 'Manage rooms' })).toBeNull();
+  });
+
+  it('an administrator sees Manage rooms, and Add rooms on the empty page', async () => {
+    asAdmin();
+    emptyDay = true;
+    renderPage();
+    expect(await screen.findByRole('link', { name: 'Add rooms' })).toHaveAttribute('href', '/admin/rooms');
+    expect(screen.getByRole('link', { name: 'Manage rooms' })).toHaveAttribute('href', '/admin/rooms');
+  });
+
+  it('the day buttons move a day back or forward', async () => {
+    renderPage();
+    await screen.findByRole('group', { name: 'Room 1 · HQ' });
+    await userEvent.click(screen.getByRole('button', { name: 'Next day' }));
+    await waitFor(() => expect(screen.getByLabelText('Day')).toHaveValue('2027-01-13'));
+    expect(sent.some((r) => r.path.startsWith('/rooms/day?date=2027-01-13'))).toBe(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Previous day' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Previous day' }));
+    await waitFor(() => expect(screen.getByLabelText('Day')).toHaveValue('2027-01-11'));
+    await userEvent.click(screen.getByRole('button', { name: 'Today' }));
+    await waitFor(() => expect(screen.getByLabelText('Day')).not.toHaveValue('2027-01-11'));
+  });
+
+  it('Your next bookings: the next 3, and See all opens My bookings', async () => {
+    const at = (d: number, title: string, id: string): DayBooking => ({ ...mine, id, title, startAt: `2027-01-${d}T06:00:00.000Z`, endAt: `2027-01-${d}T07:00:00.000Z` });
+    myBookings = [at(15, 'Fourth', 'n4'), at(12, 'First', 'n1'), at(13, 'Second', 'n2'), at(14, 'Third', 'n3')];
+    renderPage();
+    const box = await screen.findByRole('region', { name: 'Your next bookings' });
+    await within(box).findByText('First');
+    expect(within(box).getAllByRole('listitem').map((li) => li.textContent)).toEqual([expect.stringContaining('First'), expect.stringContaining('Second'), expect.stringContaining('Third')]);
+    expect(within(box).queryByText('Fourth')).toBeNull();
+    await userEvent.click(within(box).getByRole('button', { name: 'See all' }));
+    expect(screen.getByRole('tab', { name: 'My bookings' })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('listitem', { name: 'Fourth' })).toBeInTheDocument();
+  });
+
+  it('Your next bookings is hidden when there are none', async () => {
+    myBookings = [];
+    renderPage();
+    await screen.findByRole('group', { name: 'Room 1 · HQ' });
+    await waitFor(() => expect(sent.some((r) => r.path === '/room-bookings/mine')).toBe(true));
+    expect(screen.queryByRole('region', { name: 'Your next bookings' })).toBeNull();
+  });
+});
+
+describe('the booking window (design pass)', () => {
+  const posted = () => sent.find((r) => r.method === 'POST' && r.path === '/room-bookings')?.body as Record<string, string> | undefined;
+  async function openBook(name = 'Room 2 · HQ') {
+    renderPage();
+    const row = await screen.findByRole('group', { name });
+    await userEvent.click(within(row).getByRole('button', { name: `Book ${name}` }));
+    return screen.findByRole('dialog', { name: `Book ${name}` });
+  }
+
+  it('starts on the room’s default length (9:00 AM for 60 min on another day) and shows the room', async () => {
+    const dialog = await openBook();
+    expect(within(dialog).getByRole('button', { name: '1 h' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(dialog).getByLabelText(/Start time/)).toHaveValue('09:00');
+    expect(within(dialog).getByText('20 seats')).toBeInTheDocument();
+    expect(await within(dialog).findByText('Free 9:00 AM–10:00 AM')).toBeInTheDocument();
+    expect(within(dialog).getByText(/Times are Oman time \(Asia\/Muscat, GMT\+4\)/)).toBeInTheDocument();
+  });
+
+  it('a length chip sets the end', async () => {
+    const dialog = await openBook();
+    await userEvent.click(within(dialog).getByRole('button', { name: '1 h 30 min' }));
+    expect(within(dialog).getByRole('button', { name: '1 h 30 min' })).toHaveAttribute('aria-pressed', 'true');
+    expect(await within(dialog).findByText('Free 9:00 AM–10:30 AM')).toBeInTheDocument();
+    await userEvent.type(within(dialog).getByLabelText(/Title/), 'Long one');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Book' }));
+    await waitFor(() => expect(posted()).toBeTruthy());
+    expect(Date.parse(posted()!.endAt!) - Date.parse(posted()!.startAt!)).toBe(90 * 60_000);
+  });
+
+  it('an end before the start is caught at once, under End time, and nothing is sent', async () => {
+    const dialog = await openBook();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Custom' }));
+    const end = within(dialog).getByLabelText(/End time/);
+    expect(end).toHaveValue('10:00');
+    await userEvent.clear(end);
+    await userEvent.type(end, '08:15');
+    expect(await within(dialog).findByText('The end must be after the start.')).toBeInTheDocument();
+    expect(end).toHaveAttribute('aria-invalid', 'true');
+    await userEvent.type(within(dialog).getByLabelText(/Title/), 'Backwards');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Book' }));
+    expect(await within(dialog).findByText('The end time must be after the start time.')).toBeInTheDocument();
+    expect(posted()).toBeUndefined();
+  });
+
+  it('says when the time clashes with a booking in the room', async () => {
+    const dialog = await openBook('Room 1 · HQ');
+    const start = within(dialog).getByLabelText(/Start time/);
+    await userEvent.clear(start);
+    await userEvent.type(start, '10:30');
+    expect(await within(dialog).findByText('Clashes with a booking 10:00 AM–11:00 AM — pick another time')).toBeInTheDocument();
   });
 });
