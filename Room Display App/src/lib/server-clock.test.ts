@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import type { DoorStatus } from './door-types';
-import { doorView } from './door-view';
 import { isNight } from './night';
 import { clockOffset, serverTime } from './server-clock';
 
@@ -19,7 +18,7 @@ const status = (now: string, over: Partial<DoorStatus> = {}): DoorStatus => ({
 });
 
 describe('the server’s clock, not the tablet’s', () => {
-  it('a tablet 20 minutes slow shows the server’s time and minutes left', () => {
+  it('a tablet 20 minutes slow shows the server’s time', () => {
     const local = Date.parse('2027-01-12T05:10:00Z'); // the tablet thinks 9:10
     const s = status('2027-01-12T05:30:00Z'); // the server says 9:30
     const offset = clockOffset(s, local);
@@ -27,9 +26,6 @@ describe('the server’s clock, not the tablet’s', () => {
     // 15 seconds later on the tablet.
     const now = serverTime(offset, local + 15_000);
     expect(now.toISOString()).toBe('2027-01-12T05:30:15.000Z');
-    const v = doorView(s, now);
-    expect(v.timeNow).toBe('9:30 AM');
-    expect(v.timeLeft).toBe('30 min left');
   });
   it('night dimming follows the server’s time (tablet says 6:50 PM, server 7:05 PM)', () => {
     const local = Date.parse('2027-01-12T14:50:00Z');

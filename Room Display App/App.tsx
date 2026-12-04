@@ -6,7 +6,7 @@ import { ActivityIndicator, AppState, View } from 'react-native';
 import { kioskLock } from './modules/kiosk-lock';
 import { forgetToken, lastServer, loadSession, saveSession, type Session } from './src/lib/session';
 import { colors } from './src/lib/theme';
-import { DoorScreen } from './src/screens/DoorScreen';
+import { DoorWebScreen } from './src/screens/DoorWebScreen';
 import { PairScreen } from './src/screens/PairScreen';
 
 /** Kiosk basics on every start and every return to the front: bars hidden, pinned when set up as device owner. */
@@ -56,7 +56,7 @@ export default function App() {
           <ActivityIndicator size="large" color={colors.brand} />
         </View>
       ) : session ? (
-        <DoorScreen key={session.token} session={session} onUnpaired={unpair} />
+        <DoorWebScreen key={session.token} session={session} onUnpaired={unpair} />
       ) : (
         <PairScreen
           initialServer={server}

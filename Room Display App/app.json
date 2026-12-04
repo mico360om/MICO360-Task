@@ -2,7 +2,7 @@
   "expo": {
     "name": "MICO360 Room Display",
     "slug": "mico360-room-display",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "landscape",
     "userInterfaceStyle": "light",
     "primaryColor": "#2F6B4F",
@@ -16,7 +16,7 @@
     "androidNavigationBar": { "visible": "sticky-immersive", "barStyle": "light-content", "backgroundColor": "#00000000" },
     "android": {
       "package": "com.mico360.roomdisplay",
-      "versionCode": 1,
+      "versionCode": 2,
       "backgroundColor": "#2F6B4F",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
