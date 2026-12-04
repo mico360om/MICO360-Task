@@ -13,6 +13,10 @@ export const SEATING_STYLE_OPTIONS: ReadonlyArray<{ value: SeatingStyle | null; 
   { value: 'THEATRE', label: 'Theatre', hint: 'Rows of chairs, no tables' },
   { value: 'HOLLOW_SQUARE', label: 'Hollow square', hint: 'Tables in a closed square' },
   { value: 'OPEN_SPACE', label: 'Open space', hint: 'Small round tables' },
+  // Owner, 4 Dec 2026: "right L table or left L table; Table with sofa on other side".
+  { value: 'L_SHAPE_LEFT', label: 'L-shape, left', hint: 'An L-shaped table, the long side on the left' },
+  { value: 'L_SHAPE_RIGHT', label: 'L-shape, right', hint: 'An L-shaped table, the long side on the right' },
+  { value: 'TABLE_SOFA', label: 'Table and sofa', hint: 'A table with chairs on one side and a sofa on the other' },
 ];
 
 export function seatingStyleLabel(style: SeatingStyle | null | undefined): string | null {
@@ -24,8 +28,35 @@ const table = (x: number, y: number, w: number, h: number, key: string) => <rect
 const row = (n: number, x0: number, dx: number, y: number, key: string) => Array.from({ length: n }, (_, i) => chair(x0 + i * dx, y, `${key}${i}`));
 const col = (n: number, x: number, y0: number, dy: number, key: string) => Array.from({ length: n }, (_, i) => chair(x, y0 + i * dy, `${key}${i}`));
 
+/** An L-shaped table along the left wall and the back, chairs on its outer edges (L_SHAPE_RIGHT is its mirror). */
+const lShapeLeft = (): ReactNode[] => [
+  table(28, 18, 12, 46, 'lv'),
+  table(40, 52, 54, 12, 'lh'),
+  ...col(4, 22, 23, 11, 'cl'),
+  ...row(5, 36, 13, 70, 'cb'),
+  chair(100, 58, 'ce'),
+];
+
 function shapes(style: SeatingStyle): ReactNode[] {
   switch (style) {
+    case 'L_SHAPE_LEFT':
+      return lShapeLeft();
+    case 'L_SHAPE_RIGHT':
+      return [
+        <g key="m" transform="translate(120 0) scale(-1 1)">
+          {lShapeLeft()}
+        </g>,
+      ];
+    case 'TABLE_SOFA':
+      return [
+        table(24, 30, 72, 14, 't'),
+        ...row(5, 34, 13, 23, 'c'),
+        // The sofa along the other side: its frame, the back cushion and two arms.
+        <rect key="sf" x={22} y={52} width={76} height={18} rx={4} className="fill-none stroke-current" strokeWidth={2} />,
+        <rect key="sb" x={29} y={63} width={62} height={4} rx={1.5} className="fill-current opacity-60" />,
+        <rect key="sl" x={24} y={54} width={4} height={14} rx={1.5} className="fill-current opacity-60" />,
+        <rect key="sr" x={92} y={54} width={4} height={14} rx={1.5} className="fill-current opacity-60" />,
+      ];
     case 'BOARDROOM':
       return [table(30, 30, 60, 22, 't'), ...row(5, 36, 12, 24, 'a'), ...row(5, 36, 12, 58, 'b'), chair(24, 41, 'l'), chair(96, 41, 'r')];
     case 'U_SHAPE':

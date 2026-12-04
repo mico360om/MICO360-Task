@@ -110,12 +110,15 @@ describe('room details — the routes (1.29)', () => {
     expect(calls).toEqual([['removePhoto', 'r1', 'p1'], ['setPlan', 'r1', 'plan.png'], ['clearPlan', 'r1']]);
   });
 
-  it('the seating style is one of the six (or none)', async () => {
+  it('the seating style is one of the nine (or none)', async () => {
     const { app, calls } = await makeApp();
     const room = { buildingId: 'bd1', name: 'Room 1', seatingStyle: 'U_SHAPE' };
     expect((await app.inject({ method: 'POST', url: '/api/v1/admin/rooms', headers: await admin(), payload: room })).statusCode).toBe(201);
     expect(calls.at(-1)).toEqual(['saveRoom', room]);
     expect((await app.inject({ method: 'POST', url: '/api/v1/admin/rooms', headers: await admin(), payload: { ...room, seatingStyle: null } })).statusCode).toBe(201);
     expect((await app.inject({ method: 'POST', url: '/api/v1/admin/rooms', headers: await admin(), payload: { ...room, seatingStyle: 'BANQUET' } })).statusCode).toBe(400);
+    // Owner, 4 Dec 2026: L tables (left, right) and a table with a sofa.
+    for (const s of ['L_SHAPE_LEFT', 'L_SHAPE_RIGHT', 'TABLE_SOFA', 'BOARDROOM', 'OPEN_SPACE'])
+      expect((await app.inject({ method: 'POST', url: '/api/v1/admin/rooms', headers: await admin(), payload: { ...room, seatingStyle: s } })).statusCode).toBe(201);
   });
 });

@@ -14,6 +14,10 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- Meeting rooms: more seating styles. Add/Edit room → Photos & layout now also offers "L-shape, left", "L-shape, right" (an L-shaped table with chairs around its outside) and "Table and sofa" (a long table with chairs on one side and a sofa on the other), each with its own small drawing. They show on the room cards, the room details, the room picker and the door screen like the others.
+- Meeting rooms: pick a room's facilities from a list. Add/Edit room → Details has tick boxes with icons for LCD / TV screen, Projector, Video conference system, Conference phone, Microphones, Speakers, Whiteboard, Flip chart, Wi-Fi, HDMI / USB-C cable, Power sockets, Air conditioning, Coffee / tea, Water, Wheelchair access and Natural light. Anything else can still be typed in "Add something else". A room's older words that name one of these ("TV", "Screen", "Video call", "Wifi"…) show ticked; anything else is kept. The facilities show with their icons on the Manage rooms cards, in Book a room and in the room details (now called "Facilities").
+
 ### Improvements
 - Room approvals uses the full width of the window and shows each booking as a card with the room's details: its picture, building, floor, seats, seating and equipment, plus how long the booking is, the organizer's job title, how many people are invited (with a warning when they don't fit the room), whether it is private and when it was asked for. "Room details" opens the room's photos and plan.
 - About MICO360 Tasks uses the full width of the window: the version and its details on the left, the version history on the right. A search box finds any change by its words (all words must appear; they are marked) or a whole release by its number ("1.29"), and buttons show only New features, Improvements, Bug fixes or (administrators) Security. It says how many changes match, and "Clear search" brings everything back.

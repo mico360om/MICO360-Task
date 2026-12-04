@@ -1863,7 +1863,7 @@ model Room {
   doorIdentify  String        @default("PIN") @db.VarChar(8)
   checkInGrace  Int           @default(10)
   privateAllowed Boolean      @default(true)
-  /// 1.29 room details: how the seats are set out (BOARDROOM, U_SHAPE, CLASSROOM, THEATRE, HOLLOW_SQUARE, OPEN_SPACE; null = not set).
+  /// 1.29 room details: how the seats are set out (BOARDROOM, U_SHAPE, CLASSROOM, THEATRE, HOLLOW_SQUARE, OPEN_SPACE, L_SHAPE_LEFT, L_SHAPE_RIGHT, TABLE_SOFA; null = not set).
   seatingStyle  String?       @db.VarChar(16)
   /// 1.29 room details: the floor plan picture (/uploads/…, public like a project's picture; null = none).
   floorPlanUrl  String?       @db.VarChar(500)

@@ -135,7 +135,8 @@ describe('Admin › Rooms (1.28)', () => {
     const one = within(hqCard).getByRole('listitem', { name: 'Room 1' });
     expect(one).toHaveTextContent('Floor 2');
     expect(one).toHaveTextContent('8 seats');
-    expect(one).toHaveTextContent('Screen, Whiteboard');
+    // Owner, 4 Dec 2026: the room's facilities as chips with icons (its words as they are).
+    expect(within(within(one).getByRole('list', { name: 'Facilities' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Screen', 'Whiteboard']);
     expect(one).toHaveTextContent('Only Contoso can book');
     expect(within(hqCard).getByRole('listitem', { name: 'Store room' })).toHaveTextContent('Not bookable');
     expect(within(hqCard).getByRole('listitem', { name: 'Store room' })).not.toHaveTextContent('can book');
@@ -156,7 +157,9 @@ describe('Admin › Rooms (1.28)', () => {
     await user.selectOptions(within(dialog).getByLabelText(/Building/), 'b1');
     await user.type(within(dialog).getByLabelText(/Room name/), 'Room 3');
     await user.type(within(dialog).getByLabelText('Seats'), '10');
-    await user.type(within(dialog).getByLabelText('Equipment'), 'Screen{Enter}Video call{Enter}');
+    // Owner, 4 Dec 2026: tick facilities from the list; typed words that name one tick it.
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Whiteboard' }));
+    await user.type(within(dialog).getByLabelText('Add something else'), 'Screen{Enter}Ping-pong table{Enter}');
     await user.clear(within(dialog).getByLabelText('Default length (minutes)'));
     await user.type(within(dialog).getByLabelText('Default length (minutes)'), '45');
     // 1.29: everyone in the building's companies by default; "Only some of them" lists just the building's.
@@ -172,7 +175,7 @@ describe('Admin › Rooms (1.28)', () => {
       name: 'Room 3',
       floor: null,
       capacity: 10,
-      equipment: ['Screen', 'Video call'],
+      equipment: ['LCD / TV screen', 'Whiteboard', 'Ping-pong table'],
       colour: null,
       bookable: true,
       defaultLength: 45,

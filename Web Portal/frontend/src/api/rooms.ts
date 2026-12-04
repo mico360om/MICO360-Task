@@ -37,7 +37,7 @@ export interface RoomOption {
 }
 
 /** 1.29 room details: how the seats are set out. */
-export type SeatingStyle = 'BOARDROOM' | 'U_SHAPE' | 'CLASSROOM' | 'THEATRE' | 'HOLLOW_SQUARE' | 'OPEN_SPACE';
+export type SeatingStyle = 'BOARDROOM' | 'U_SHAPE' | 'CLASSROOM' | 'THEATRE' | 'HOLLOW_SQUARE' | 'OPEN_SPACE' | 'L_SHAPE_LEFT' | 'L_SHAPE_RIGHT' | 'TABLE_SOFA';
 
 /** 1.29 room details: one photo (the first is the room's cover). */
 export interface RoomPhoto {
