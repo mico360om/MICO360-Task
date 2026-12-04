@@ -1,14 +1,19 @@
-/** The door's colours and sizes (the website's door screen look: a light surface, ink text, brand green). */
+/**
+ * The door's colours (door design 4 Dec: the website's MICO360 look — warm light ground, ink text, the MICO360
+ * red as the brand). The state colours (Free / Starting soon / In use) are in door-layout.ts.
+ */
 export const colors = {
   surface: '#FFFFFF',
-  ground: '#F4F5F2',
-  ink: '#1B1F1D',
-  ink2: '#5B635F',
-  line: '#DCE0DC',
-  brand: '#2F6B4F',
+  ground: '#F5F2F0',
+  track: '#F1ECE9',
+  ink: '#211B1A',
+  ink2: '#6C625F',
+  line: '#E6DFDC',
+  brand: '#8B1E1E',
+  brandPressed: '#6E1717',
   danger: '#B42318',
-  dangerSoft: '#FDECEA',
-  success: '#1E7B4A',
-  successSoft: '#E6F4EC',
+  dangerSoft: '#FBEAE7',
+  success: '#1D5E40',
+  successSoft: '#E3F1E9',
   scrim: 'rgba(0,0,0,0.55)',
 } as const;

@@ -1,50 +1,31 @@
 import { clock } from './clock';
+import { progressOf, stateLook, type StateLook } from './door-layout';
 import type { DoorAction, DoorPerson, DoorStatus, Identify } from './door-types';
 
 /**
  * The door screen's words and buttons from the server's status — the same rules as the website's door screen
  * (Web Portal/frontend/src/components/rooms/DoorScreen.tsx), as plain TypeScript so they are tested.
  */
-export const FALLBACK_COLOUR = '#2F6B4F';
-const STATE_WORD = { FREE: 'Free', BUSY: 'Busy', SOON: 'Starting soon' } as const;
-
+/**
+ * Door design (4 Dec): the big panel's state word and colours come from door-layout.ts (the website's copy):
+ * Free green, Starting soon amber, In use the MICO360 red — never the room's own colour (owner: "Busy" was shown
+ * on a green room).
+ */
 export interface DoorView {
   stateWord: string;
-  colour: string;
-  /** Busy: the panel gets a dark layer over the room's colour. */
-  dark: boolean;
+  look: StateLook;
   timeNow: string;
-  /** "9:00 AM · 8 seats" */
-  subtitle: string;
-  /** The meeting in the room now ("Booked" when private), or null. */
-  headline: string | null;
-  /** Busy: "8:30 AM – 9:40 AM · Omar Said"; otherwise the "Next: …" line or "Nothing else booked today." */
-  detail: string;
+  /** The booking now: "35 min left"; otherwise null. */
   timeLeft: string | null;
-  later: { id: string; title: string; when: string }[];
 }
 
 export function doorView(status: DoorStatus, now: Date): DoorView {
-  const tz = status.room.timeZone;
-  const colour = status.room.colour && /^#[0-9a-f]{6}$/i.test(status.room.colour) ? status.room.colour : FALLBACK_COLOUR;
-  const current = status.current;
-  const timeNow = clock(now, tz);
-  const subtitle = `${timeNow}${status.room.capacity ? ` · ${status.room.capacity} seats` : ''}`;
-  let detail: string;
-  if (current) detail = `${clock(current.startAt, tz)} – ${clock(current.endAt, tz)}${current.organizerName ? ` · ${current.organizerName}` : ''}`;
-  else if (status.next) detail = `Next: ${status.next.title} at ${clock(status.next.startAt, tz)}`;
-  else detail = 'Nothing else booked today.';
-  const minutesLeft = current ? Math.max(0, Math.round((Date.parse(current.endAt) - now.getTime()) / 60_000)) : 0;
+  const look = stateLook(status.state);
   return {
-    stateWord: STATE_WORD[status.state],
-    colour,
-    dark: status.state === 'BUSY',
-    timeNow,
-    subtitle,
-    headline: current ? current.title : null,
-    detail,
-    timeLeft: current ? `${minutesLeft} min left` : null,
-    later: status.today.filter((b) => b.id !== current?.id).map((b) => ({ id: b.id, title: b.title, when: `${clock(b.startAt, tz)} – ${clock(b.endAt, tz)}` })),
+    stateWord: look.word,
+    look,
+    timeNow: clock(now, status.room.timeZone),
+    timeLeft: status.current ? progressOf(status.current, now).words : null,
   };
 }
 
@@ -57,6 +38,10 @@ export interface DoorButton {
   enabled: boolean;
   /** PIN rooms: the names to tap (the booking's people); none for Book now. */
   people: DoorPerson[];
+  /** Owner 4 Dec: a booking made at the door — any staff member who may book the room (the search list). */
+  anyone: boolean;
+  /** Book now and Check in: the filled brand button; Extend and End now: outlined. */
+  primary: boolean;
 }
 
 /** Owner change 3 Dec: in a PIN room the person taps their name, then types their PIN — except Book now (no PIN). */
@@ -67,15 +52,16 @@ export const pinReady = (pin: string) => /^\d{4,6}$/.test(pin);
 
 export function doorButtons(status: DoorStatus, state: { online: boolean; busy: boolean }): DoorButton[] {
   const enabled = state.online && !state.busy;
-  const checkInPeople = [status.current, status.next].find((b) => b && b.id === status.checkInId)?.people ?? [];
+  const checkIn = [status.current, status.next].find((b) => b && b.id === status.checkInId) ?? null;
   const nowPeople = status.current?.people ?? [];
+  const nowAnyone = !!status.current?.atDoor;
   const list: Omit<DoorButton, 'enabled' | 'key'>[] = [
-    ...status.bookNow.map((m) => ({ action: 'BOOK_NOW' as const, minutes: m, label: `Book ${m} min`, people: [] })),
+    ...status.bookNow.map((m) => ({ action: 'BOOK_NOW' as const, minutes: m, label: `Book ${m} min`, people: [], anyone: false, primary: true })),
     // QA 1.28 #6: less than the shortest length free — the real end, never a length silently cut short.
-    ...(status.bookNowUntil ? [{ action: 'BOOK_NOW' as const, minutes: null, label: `Book until ${clock(status.bookNowUntil, status.room.timeZone)}`, people: [] }] : []),
-    ...(status.checkInId ? [{ action: 'CHECK_IN' as const, minutes: null, label: 'Check in', people: checkInPeople }] : []),
-    ...status.extend.map((m) => ({ action: 'EXTEND' as const, minutes: m, label: `Extend +${m}`, people: nowPeople })),
-    ...(status.current && status.door.endEarly ? [{ action: 'END_EARLY' as const, minutes: null, label: 'End now', people: nowPeople }] : []),
+    ...(status.bookNowUntil ? [{ action: 'BOOK_NOW' as const, minutes: null, label: `Book until ${clock(status.bookNowUntil, status.room.timeZone)}`, people: [], anyone: false, primary: true }] : []),
+    ...(status.checkInId ? [{ action: 'CHECK_IN' as const, minutes: null, label: 'Check in', people: checkIn?.people ?? [], anyone: !!checkIn?.atDoor, primary: true }] : []),
+    ...status.extend.map((m) => ({ action: 'EXTEND' as const, minutes: m, label: `Extend +${m}`, people: nowPeople, anyone: nowAnyone, primary: false })),
+    ...(status.current && status.door.endEarly ? [{ action: 'END_EARLY' as const, minutes: null, label: 'End now', people: nowPeople, anyone: nowAnyone, primary: false }] : []),
   ];
   return list.map((b) => ({ ...b, key: `${b.action}-${b.minutes ?? ''}`, enabled }));
 }

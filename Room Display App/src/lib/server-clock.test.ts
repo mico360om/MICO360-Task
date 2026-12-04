@@ -9,7 +9,7 @@ const status = (now: string, over: Partial<DoorStatus> = {}): DoorStatus => ({
   door: { bookNow: true, checkIn: true, endEarly: true, extend: true, identify: 'PIN', checkInGrace: 10 },
   now,
   state: 'BUSY',
-  current: { id: 'b1', title: 'Review', organizerName: null, startAt: '2027-01-12T05:00:00Z', endAt: '2027-01-12T06:00:00Z', status: 'CHECKED_IN', private: false, people: [] },
+  current: { id: 'b1', title: 'Review', organizerName: null, startAt: '2027-01-12T05:00:00Z', endAt: '2027-01-12T06:00:00Z', status: 'CHECKED_IN', private: false, people: [], company: null, atDoor: false },
   next: null,
   today: [],
   bookNow: [],
