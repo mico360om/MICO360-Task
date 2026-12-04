@@ -218,6 +218,11 @@ export async function registerRoomRoutes(app: FastifyInstance, deps: RoomRouteDe
       return { data: { ok: true } };
     });
     app.get('/door/status', screen, async (req) => ({ data: await door.status(req.doorTablet!) }));
+    // Owner 4 Dec: "Who are you?" for a booking made at the door — staff who may book the room (id, name, small photo).
+    app.get('/door/people', { ...screen, config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req) => {
+      const q = z.object({ q: z.string().max(60).optional() }).parse(req.query ?? {});
+      return { data: await door.staffList(req.doorTablet!, { q: q.q ?? null }) };
+    });
     app.post('/door/heartbeat', screen, async (req) => {
       const body = z.object({ battery: z.number().min(0).max(100).nullable().optional(), appVersion: z.string().trim().max(40).nullable().optional() }).strict().parse(req.body ?? {});
       await door.seen(req.doorTablet!, body);

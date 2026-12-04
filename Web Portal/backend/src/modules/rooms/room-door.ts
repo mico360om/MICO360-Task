@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
-import type { PrismaClient, RoomBookingStatus } from '@prisma/client';
+import { Prisma, type PrismaClient, type RoomBookingStatus } from '@prisma/client';
+import { faceUrlOf } from '../../lib/avatar-face';
 import { ConflictError, ForbiddenError, HttpError, NotFoundError, ValidationError } from '../../lib/http-errors';
 import { HOLDING, checkInWindow, doorState, openHoursOf, overlaps, roomLabel, ruleProblem, wallTime } from './room-rules';
 import type { RoomNotice, RoomViewer, Rooms } from './rooms';
@@ -46,7 +47,22 @@ export interface DoorBooking {
    * booking, one made at the door, or when no company is known; logoUrl null: the door shows the name's initials.
    */
   company: DoorCompany | null;
+  /**
+   * Owner 4 Dec: booked at the door (Book now). Its "Who are you?" lists every active staff member who may book
+   * the room (GET /door/people), not only the booking's people.
+   */
+  atDoor: boolean;
 }
+
+/** Owner 4 Dec: one person in the door's "Who are you?" list for a booking made at the door. */
+export interface DoorStaff {
+  id: string;
+  name: string;
+  /** Their small profile picture (/uploads/faces/…, public like every photo), or null: initials. */
+  avatarUrl: string | null;
+}
+/** The most names one list answer carries (type to narrow it). */
+export const DOOR_PEOPLE_MAX = 60;
 
 export interface DoorCompany {
   id: string;
@@ -402,6 +418,7 @@ export function createDoor(deps: DoorDeps) {
       endAt: b.endAt.toISOString(),
       status: b.status,
       private: hidden,
+      atDoor: b.atDoor,
       people,
       company: bookerCompany({
         private: hidden,
@@ -500,6 +517,53 @@ export function createDoor(deps: DoorDeps) {
     return (await prisma.user.count({ where: { id: userId, status: 'ACTIVE', deletedAt: null } })) > 0;
   }
 
+  /** A working staff account (never a client's) that may book the room. */
+  async function staffWhoMayBook(userId: string, room: Awaited<ReturnType<Rooms['loadRoom']>>): Promise<boolean> {
+    const roles = await rooms.rolesOf(userId);
+    if (roles.includes('CLIENT')) return false;
+    return rooms.mayBook({ id: userId, roles }, room);
+  }
+
+  /**
+   * Owner 4 Dec: the "Who are you?" list for a booking made at the door — active staff who may book the room (its
+   * company and the companies it is shared with, and administrators; the room's own who-may-book rule), by name,
+   * narrowed by `q`; at most DOOR_PEOPLE_MAX (more: type to narrow). Only an id, a name and a public small photo.
+   */
+  async function staffList(tablet: DoorTablet, input: { q?: string | null }): Promise<{ people: DoorStaff[]; more: boolean }> {
+    const room = await rooms.loadRoom(tablet.roomId);
+    await seen(tablet);
+    const q = (input.q ?? '').trim().slice(0, 60);
+    const words = q.split(/\s+/).filter(Boolean).slice(0, 3);
+    const shared = room.sharedWith;
+    const companies = shared === 'all' ? null : [room.companyId, ...(Array.isArray(shared) ? shared.filter((c): c is string => typeof c === 'string') : [])];
+    const found: DoorStaff[] = [];
+    let skip = 0;
+    const PAGE = 200;
+    // Read in pages (big companies): the room's rule is checked per person, until the list is full.
+    for (;;) {
+      const rows = await prisma.user.findMany({
+        where: {
+          status: 'ACTIVE',
+          deletedAt: null,
+          roles: { none: { role: { name: 'CLIENT' } } },
+          ...(companies ? { OR: [{ companies: { some: { companyId: { in: companies } } } }, { roles: { some: { role: { name: 'ADMIN' } } } }] } : {}),
+          AND: words.map((w) => ({ OR: [{ firstName: { contains: w } }, { lastName: { contains: w } }] })),
+        },
+        select: { id: true, firstName: true, lastName: true, avatarUrl: true },
+        orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }, { id: 'asc' }],
+        skip,
+        take: PAGE,
+      });
+      for (const u of rows) {
+        if (!(await staffWhoMayBook(u.id, room))) continue;
+        if (found.length === DOOR_PEOPLE_MAX) return { people: found, more: true };
+        found.push({ id: u.id, name: `${u.firstName} ${u.lastName}`.trim(), avatarUrl: faceUrlOf(u.avatarUrl) });
+      }
+      if (rows.length < PAGE) return { people: found, more: false };
+      skip += PAGE;
+    }
+  }
+
   async function perform(tablet: DoorTablet, input: { action: DoorAction; minutes?: number | null }, identifyAny: Identify): Promise<{ message: string }> {
     const identify: Identify = (allowed) => identifyAny(async (userId) => (await activeAccount(userId)) && allowed(userId));
     const room = await rooms.loadRoom(tablet.roomId);
@@ -509,9 +573,19 @@ export function createDoor(deps: DoorDeps) {
     const label = roomLabel(room, room.building);
     const rows = await roomBookings(room.id, new Date(t.getTime() - 24 * 3600_000), new Date(t.getTime() + 26 * 3600_000));
     const byId = (id: string | null | undefined) => rows.find((b) => b.id === id) ?? null;
-    const bookingPeople = (b: Row): Allowed => async (userId) => (await peopleOf(b)).has(userId) || (await rooms.rolesOf(userId)).includes('ADMIN');
-    const keep = async (meetingId: string | null, actorId: string | null, action: string, newValue: unknown) => {
-      if (meetingId && deps.history) await deps.history({ meetingId, actorId, action, newValue }).catch(() => undefined);
+    // Owner 4 Dec: a booking made at the door belongs to no one there — any staff member who may book the room acts
+    // on it (their own PIN). A booking made on the website: its own people (and administrators) only.
+    const bookingPeople = (b: Row): Allowed =>
+      b.atDoor
+        ? async (userId) => staffWhoMayBook(userId, room)
+        : async (userId) => (await peopleOf(b)).has(userId) || (await rooms.rolesOf(userId)).includes('ADMIN');
+    // A meeting's History; a booking without a meeting (made at the door, or room-only): the audit log, with who did it.
+    const keep = async (b: Row, actorId: string | null, action: string, newValue: unknown) => {
+      if (b.meetingId) {
+        if (deps.history) await deps.history({ meetingId: b.meetingId, actorId, action, newValue }).catch(() => undefined);
+      } else {
+        await prisma.auditLog.create({ data: { userId: actorId, action, module: 'rooms', entityId: b.id, newValue: newValue as Prisma.InputJsonValue } }).catch(() => undefined);
+      }
     };
 
     if (input.action === 'BOOK_NOW') {
@@ -542,10 +616,8 @@ export function createDoor(deps: DoorDeps) {
       const who = await identify(bookingPeople(b));
       const done = await prisma.roomBooking.updateMany({ where: { id: b.id, status: 'CONFIRMED' }, data: { status: 'CHECKED_IN', checkedInAt: t } });
       if (!done.count) throw new ConflictError('There is nothing to check in to now.', 'NOTHING_TO_CHECK_IN');
-      if (b.meetingId) {
-        await prisma.meeting.updateMany({ where: { id: b.meetingId, status: 'SCHEDULED' }, data: { status: 'IN_PROGRESS' } });
-        await keep(b.meetingId, who, 'room.checked_in', { room: label, at: t.toISOString(), atDoor: true });
-      }
+      if (b.meetingId) await prisma.meeting.updateMany({ where: { id: b.meetingId, status: 'SCHEDULED' }, data: { status: 'IN_PROGRESS' } });
+      await keep(b, who, 'room.checked_in', { room: label, at: t.toISOString(), atDoor: true });
       rooms.changed([room.id]);
       return { message: 'Checked in. Have a good meeting.' };
     }
@@ -558,7 +630,7 @@ export function createDoor(deps: DoorDeps) {
       const who = await identify(bookingPeople(current));
       await prisma.roomBooking.update({ where: { id: current.id }, data: { status: 'ENDED_EARLY', freedAt: t } });
       // The meeting's own times stay as they are; History notes when the room was freed.
-      await keep(current.meetingId, who, 'room.ended_early', { room: label, at: t.toISOString() });
+      await keep(current, who, 'room.ended_early', { room: label, at: t.toISOString() });
       rooms.changed([room.id]);
       return { message: 'The room is free again. Thank you.' };
     }
@@ -575,7 +647,7 @@ export function createDoor(deps: DoorDeps) {
       // Both ends move, so calendars stay right.
       if (current.meetingId) await tx.meeting.update({ where: { id: current.meetingId }, data: { endAt } });
     });
-    await keep(current.meetingId, who, 'room.extended', { room: label, from: current.endAt.toISOString(), to: endAt.toISOString() });
+    await keep(current, who, 'room.extended', { room: label, from: current.endAt.toISOString(), to: endAt.toISOString() });
     rooms.changed([room.id]);
     return { message: `Extended until ${clock(endAt, tz)}.` };
   }
@@ -768,6 +840,7 @@ export function createDoor(deps: DoorDeps) {
 
   return {
     pinStatus,
+    staffList,
     setPin,
     resetPin,
     listTablets,

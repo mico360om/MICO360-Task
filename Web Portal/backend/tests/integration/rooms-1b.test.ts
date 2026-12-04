@@ -348,6 +348,53 @@ describe('the door', () => {
     expect(await prisma.roomBooking.findFirst({ where: { roomId: tablet.roomId, atDoor: true } })).toMatchObject({ organizerId: admin.id, title: 'Booked at the door', status: 'CHECKED_IN' });
   });
 
+  it('owner 4 Dec: a booking made at the door — any active staff member who may book the room acts with their own PIN (logged); not a client, not a stopped account', async () => {
+    const { r, tablet } = await paired();
+    await prisma.companyMember.createMany({ data: [{ companyId: contoso.id, userId: omar.id }, { companyId: contoso.id, userId: sara.id }] });
+    const clientRole = await prisma.role.upsert({ where: { name: 'CLIENT' }, update: {}, create: { name: 'CLIENT' } });
+    const client = await w.user();
+    await prisma.userRole.create({ data: { userId: client.id, roleId: clientRole.id } });
+    await prisma.companyMember.create({ data: { companyId: contoso.id, userId: client.id } });
+    companiesOf.set(client.id, [contoso.id]);
+    const gone = await w.user();
+    await prisma.user.update({ where: { id: gone.id }, data: { status: 'SUSPENDED' } });
+    await prisma.companyMember.create({ data: { companyId: contoso.id, userId: gone.id } });
+    companiesOf.set(gone.id, [contoso.id]);
+    await door.act(tablet, { action: 'BOOK_NOW', minutes: 30 });
+    const s = await door.status(tablet);
+    expect(s.current).toMatchObject({ atDoor: true, title: 'Booked at the door' });
+
+    // The list: staff who may book the room (search by name), never a client or a stopped account.
+    const list = await door.staffList(tablet, {});
+    const ids = list.people.map((p) => p.id);
+    expect(ids).toEqual(expect.arrayContaining([omar.id, sara.id]));
+    expect(ids).not.toContain(client.id);
+    expect(ids).not.toContain(gone.id);
+    const sName = (await prisma.user.findUnique({ where: { id: sara.id } }))!.lastName;
+    expect((await door.staffList(tablet, { q: `Test ${sName}` })).people.map((p) => p.id)).toEqual([sara.id]);
+
+    // Sara was not on the booking: her PIN works for a door booking; a wrong PIN, a client or a stopped account don't.
+    await expect(door.act(tablet, { action: 'EXTEND', minutes: 15, userId: sara.id, pin: '0000' })).rejects.toThrow('That PIN didn’t work here.');
+    await expect(door.act(tablet, { action: 'EXTEND', minutes: 15, userId: client.id, pin: '1234' })).rejects.toThrow('That PIN didn’t work here.');
+    await expect(door.act(tablet, { action: 'EXTEND', minutes: 15, userId: gone.id, pin: '1234' })).rejects.toThrow('That PIN didn’t work here.');
+    const done = await door.act(tablet, { action: 'END_EARLY', userId: sara.id, pin: '1234' });
+    expect(done.message).toBe('The room is free again. Thank you.');
+    const b = await prisma.roomBooking.findFirst({ where: { roomId: r.id, atDoor: true } });
+    expect(b?.status).toBe('ENDED_EARLY');
+    expect(await prisma.auditLog.findFirst({ where: { module: 'rooms', entityId: b!.id, action: 'room.ended_early' } })).toMatchObject({ userId: sara.id });
+    await prisma.auditLog.deleteMany({ where: { module: 'rooms', entityId: b!.id } });
+  });
+
+  it('owner 4 Dec: a booking made on the website still takes only its own people at the door', async () => {
+    const { r, tablet } = await paired();
+    const m = await meeting(omar, r.id, '05:00', '06:00');
+    await rooms.reconcile([m.id]);
+    clock = at('05:10');
+    expect((await door.status(tablet)).current).toMatchObject({ atDoor: false });
+    await expect(door.act(tablet, { action: 'END_EARLY', userId: sara.id, pin: '1234' })).rejects.toThrow('That PIN didn’t work here.');
+    expect((await door.act(tablet, { action: 'END_EARLY', userId: omar.id, pin: '1234' })).message).toBe('The room is free again. Thank you.');
+  });
+
   it('PIN: the person taps their name, then their PIN; 5 wrong tries lock that screen for 5 minutes', async () => {
     const { r, tablet } = await paired();
     const m = await meeting(omar, r.id, '05:05', '06:00');

@@ -822,6 +822,7 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'POST /door/unlock': 'device',
   'POST /door/unpair': 'device',
   'GET /door/status': 'device',
+  'GET /door/people': 'device', // owner 4 Dec: "Who are you?" for a booking made at the door
   'POST /door/heartbeat': 'device',
   'POST /door/actions': 'device',
   'POST /door/qr': 'device',
