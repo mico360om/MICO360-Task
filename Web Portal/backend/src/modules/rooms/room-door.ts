@@ -705,7 +705,8 @@ export function createDoor(deps: DoorDeps) {
 
   /**
    * Security review (Dec 2026): wrong PINs per screen and tapped person (in memory, one server). Cleared by that
-   * person's correct PIN or a lock; forgotten after PIN_LOCK_MS with no new try.
+   * person's correct PIN or when the screen's lock ends; forgotten after PIN_LOCK_MS with no new try. Only changed
+   * while the screen's row is locked (see `countTry`), so a screen's tries are counted one at a time.
    */
   const personFailures = new Map<string, { count: number; at: number }>();
   const personKey = (tabletId: string, userId: string) => `${tabletId}:${userId}`;
@@ -719,6 +720,36 @@ export function createDoor(deps: DoorDeps) {
       for (const [k, v] of personFailures) if (t.getTime() - v.at >= PIN_LOCK_MS) personFailures.delete(k);
     }
     return count;
+  }
+  const lockedMessage = (until: Date, t: Date) => {
+    const mins = Math.max(1, Math.ceil((until.getTime() - t.getTime()) / 60_000));
+    return new DoorError(`Too many wrong PINs. Try again in ${mins} minute${mins === 1 ? '' : 's'}.`, 'PIN_LOCKED', 429);
+  };
+
+  /**
+   * PIN race fix (Dec 2026): checking the lock and counting the try are one step, under a row lock on the screen
+   * (SELECT … FOR UPDATE), so parallel guesses are counted one after another. A lock never resets the counts — a
+   * try that was already on its way when the lock was set is still counted (and so refused as locked) instead of
+   * starting a fresh count; the counts start again only once the lock has ended (or a correct PIN clears them).
+   */
+  async function countTry(tabletId: string, userId: string, t: Date): Promise<{ locked: Date } | { pickName: true } | { onScreen: number; forPerson: number; over: boolean }> {
+    return prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<Array<{ pinFailures: number | bigint; pinLockedUntil: Date | null }>>`SELECT pinFailures, pinLockedUntil FROM room_tablets WHERE id = ${tabletId} FOR UPDATE`;
+      const row = rows[0];
+      const until = row?.pinLockedUntil ? new Date(row.pinLockedUntil) : null;
+      if (until && until.getTime() > t.getTime()) return { locked: until };
+      if (!userId) return { pickName: true as const };
+      const ended = until !== null; // the last lock is over: every count on this screen starts again
+      if (ended) for (const k of [...personFailures.keys()]) if (k.startsWith(`${tabletId}:`)) personFailures.delete(k);
+      const onScreen = (ended ? 0 : Number(row?.pinFailures ?? 0)) + 1;
+      const forPerson = personTry(tabletId, userId, t);
+      const over = onScreen > PIN_TRIES || forPerson > PIN_TRIES;
+      await tx.roomTablet.update({
+        where: { id: tabletId },
+        data: { pinFailures: onScreen, ...(over ? { pinLockedUntil: new Date(t.getTime() + PIN_LOCK_MS) } : ended ? { pinLockedUntil: null } : {}) },
+      });
+      return { onScreen, forPerson, over };
+    });
   }
 
   /**
@@ -734,32 +765,27 @@ export function createDoor(deps: DoorDeps) {
     else if (room.doorIdentify === 'ANYONE' || input.action === 'BOOK_NOW') identify = async () => null;
     else {
       identify = async (allowed, offered) => {
-        const fresh = await prisma.roomTablet.findUnique({ where: { id: tablet.id }, select: { pinLockedUntil: true } });
         const t = now();
-        if (fresh?.pinLockedUntil && fresh.pinLockedUntil.getTime() > t.getTime()) {
-          const mins = Math.max(1, Math.ceil((fresh.pinLockedUntil.getTime() - t.getTime()) / 60_000));
-          throw new DoorError(`Too many wrong PINs. Try again in ${mins} minute${mins === 1 ? '' : 's'}.`, 'PIN_LOCKED', 429);
-        }
         const userId = input.userId ?? '';
-        if (!userId) throw new DoorError('Tap your name first.', 'PICK_NAME', 400);
         const pin = (input.pin ?? '').trim();
-        // Security review (Dec 2026): every try is counted before the PIN is checked — atomically on the screen
-        // (parallel guesses can't all read "0 so far") and against the person whose name was tapped (another
-        // person's correct PIN doesn't clear it). A try past the limit is refused unchecked.
-        const onScreen = (await prisma.roomTablet.update({ where: { id: tablet.id }, data: { pinFailures: { increment: 1 } }, select: { pinFailures: true } })).pinFailures;
-        const forPerson = personTry(tablet.id, userId, t);
-        const lock = async (): Promise<never> => {
-          await prisma.roomTablet.update({ where: { id: tablet.id }, data: { pinFailures: 0, pinLockedUntil: new Date(t.getTime() + PIN_LOCK_MS) } });
-          personFailures.delete(personKey(tablet.id, userId));
-          throw new DoorError('Too many wrong PINs. Try again in 5 minutes.', 'PIN_LOCKED', 429);
-        };
-        if (onScreen > PIN_TRIES || forPerson > PIN_TRIES) return lock();
+        // Security review (Dec 2026): every try is counted before the PIN is checked — on the screen and against the
+        // person whose name was tapped (another person's correct PIN doesn't clear it). A try that arrives while the
+        // screen is locked, or past the limit, is refused unchecked.
+        const tried = await countTry(tablet.id, userId, t);
+        if ('locked' in tried) throw lockedMessage(tried.locked, t);
+        if ('pickName' in tried) throw new DoorError('Tap your name first.', 'PICK_NAME', 400);
+        const tooMany = () => new DoorError('Too many wrong PINs. Try again in 5 minutes.', 'PIN_LOCKED', 429);
+        if (tried.over) throw tooMany();
         if ((!offered || offered.has(userId)) && (await allowed(userId)) && (await pinMatches(userId, pin))) {
           await prisma.roomTablet.update({ where: { id: tablet.id }, data: { pinFailures: 0 } });
           personFailures.delete(personKey(tablet.id, userId));
           return userId;
         }
-        if (onScreen >= PIN_TRIES || forPerson >= PIN_TRIES) return lock();
+        if (tried.onScreen >= PIN_TRIES || tried.forPerson >= PIN_TRIES) {
+          // The last allowed wrong try locks the screen. The counts stay as they are until the lock ends.
+          await prisma.roomTablet.update({ where: { id: tablet.id }, data: { pinLockedUntil: new Date(t.getTime() + PIN_LOCK_MS) } });
+          throw tooMany();
+        }
         throw wrongPin();
       };
     }
