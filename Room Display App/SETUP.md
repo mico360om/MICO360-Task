@@ -30,6 +30,7 @@ APK later needs the same uninstall the other way. Uninstalling clears the pairin
 
 ## What you need
 - An Android tablet, Android 9 or newer (Android 12+ recommended), on the office Wi-Fi, plugged in to power.
+- **Android System WebView (or Chrome) kept up to date** from the Play Store. The room page needs version 107 or newer; a tablet that never updated (for example an Android 9 tablet still on its 2018 WebView) shows only the logo. Check in Settings › Apps › Android System WebView.
 - A computer with **adb** (Android platform-tools) and a USB cable, for the one-time lock (step 3).
 - An administrator account on MICO360 Tasks.
 
@@ -112,6 +113,7 @@ pressing the power button does the same.
 | **Can't reach task.mico360.com. Trying again…** | The page could not be loaded (Wi-Fi or server down). The app tries again by itself (after 2, 4, 8 … seconds, at most every minute, at once when the Wi-Fi comes back) and shows the room when the site answers. **Try now** tries at once. Check the Wi-Fi. |
 | **Offline · last synced 10:42 AM** (on the room page) | The tablet can't reach the server. It shows the last schedule it had (meetings that have ended drop off as the time passes); the buttons are off until it is back (nothing is booked while offline). It comes back by itself. **Reconnecting…** means the same before anything was ever loaded. |
 | Black screen outside the room's hours | Normal since 1.2.0: the screen switches off outside the hours and on again at the start. Tap it or press the power button to see it now. |
+| Only the MICO360 logo, the room page never appears | The tablet's Android System WebView is too old. Update **Android System WebView** and **Chrome** in the Play Store, then restart the app. |
 | The room page looks stuck or old | Hold the top-left corner 3 seconds → **Reload the page** (no code needed). |
 | Back on the pairing screen | The door screen was turned off or replaced in Admin › Manage rooms. Pair it again with a new code. |
 | "That code didn't work" | Codes last 15 minutes and work once. Ask for a new one. |
