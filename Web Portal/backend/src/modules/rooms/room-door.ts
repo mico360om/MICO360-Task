@@ -529,42 +529,40 @@ export function createDoor(deps: DoorDeps) {
    * Owner 4 Dec: the "Who are you?" list for a booking made at the door — active staff who may book the room (its
    * building's companies, narrowed by the room's limit, and administrators; the room's own who-may-book rule), by name,
    * narrowed by `q`; at most DOOR_PEOPLE_MAX (more: type to narrow). Only an id, a name and a public small photo.
+   * 1.28.1 review: only while the room asks for a PIN and the booking the door acts on now was made at the door; the
+   * whole rule (rooms.mayBook) is in one query; the screen's last-seen is left to its heartbeat (status).
    */
   async function staffList(tablet: DoorTablet, input: { q?: string | null }): Promise<{ people: DoorStaff[]; more: boolean }> {
     const room = await rooms.loadRoom(tablet.roomId);
-    await seen(tablet);
+    const s = await statusOf(room.id);
+    const target = s.current ?? s.next;
+    if (s.door.identify !== 'PIN' || !target?.atDoor) throw new ConflictError('The list of names is only for a booking made at the door.', 'NOT_AT_DOOR');
+    if (!room.bookable || room.archivedAt) return { people: [], more: false };
     const q = (input.q ?? '').trim().slice(0, 60);
     const words = q.split(/\s+/).filter(Boolean).slice(0, 3);
-    // 1.28.1: the room's companies under the building-companies rule (its building's, narrowed by its own limit) —
-    // a first cut only; every person is then checked with rooms.mayBook.
+    const texts = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+    // The same rule as rooms.mayBook: administrators always; others in one of the room's (active) companies — its
+    // building's, narrowed by its limit — and allowed by the room's who-may-book rule.
     const set = companiesOfRoom(room);
-    const companies = set === 'all' ? null : set;
-    const found: DoorStaff[] = [];
-    let skip = 0;
-    const PAGE = 200;
-    // Read in pages (big companies): the room's rule is checked per person, until the list is full.
-    for (;;) {
-      const rows = await prisma.user.findMany({
-        where: {
-          status: 'ACTIVE',
-          deletedAt: null,
-          roles: { none: { role: { name: 'CLIENT' } } },
-          ...(companies ? { OR: [{ companies: { some: { companyId: { in: companies } } } }, { roles: { some: { role: { name: 'ADMIN' } } } }] } : {}),
-          AND: words.map((w) => ({ OR: [{ firstName: { contains: w } }, { lastName: { contains: w } }] })),
-        },
-        select: { id: true, firstName: true, lastName: true, avatarUrl: true },
-        orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }, { id: 'asc' }],
-        skip,
-        take: PAGE,
-      });
-      for (const u of rows) {
-        if (!(await staffWhoMayBook(u.id, room))) continue;
-        if (found.length === DOOR_PEOPLE_MAX) return { people: found, more: true };
-        found.push({ id: u.id, name: `${u.firstName} ${u.lastName}`.trim(), avatarUrl: faceUrlOf(u.avatarUrl) });
-      }
-      if (rows.length < PAGE) return { people: found, more: false };
-      skip += PAGE;
-    }
+    const inCompany: Prisma.UserWhereInput = set === 'all' ? {} : { companies: { some: { companyId: { in: set }, company: { status: 'ACTIVE' } } } };
+    const rule: Prisma.UserWhereInput =
+      room.whoMayBook === 'people' ? { id: { in: texts(room.bookerIds) } } : room.whoMayBook === 'roles' ? { roles: { some: { role: { name: { in: texts(room.bookerRoles) } } } } } : {};
+    const rows = await prisma.user.findMany({
+      where: {
+        status: 'ACTIVE',
+        deletedAt: null,
+        roles: { none: { role: { name: 'CLIENT' } } },
+        AND: [
+          { OR: [{ roles: { some: { role: { name: 'ADMIN' } } } }, { AND: [inCompany, rule] }] },
+          ...words.map((w) => ({ OR: [{ firstName: { contains: w } }, { lastName: { contains: w } }] })),
+        ],
+      },
+      select: { id: true, firstName: true, lastName: true, avatarUrl: true },
+      orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }, { id: 'asc' }],
+      take: DOOR_PEOPLE_MAX + 1,
+    });
+    const people = rows.slice(0, DOOR_PEOPLE_MAX).map((u) => ({ id: u.id, name: `${u.firstName} ${u.lastName}`.trim(), avatarUrl: faceUrlOf(u.avatarUrl) }));
+    return { people, more: rows.length > DOOR_PEOPLE_MAX };
   }
 
   async function perform(tablet: DoorTablet, input: { action: DoorAction; minutes?: number | null }, identifyAny: Identify): Promise<{ message: string }> {

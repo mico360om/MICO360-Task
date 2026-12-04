@@ -405,8 +405,66 @@ describe('the door', () => {
 
     // The room limited to Contoso: Fabrikam staff drop off the list too.
     await rooms.saveRoom(admin, { id: r.id, buildingId: r.buildingId, name: r.name, limitTo: [contoso.id] });
+    await door.act(tablet, { action: 'BOOK_NOW', minutes: 30 }); // the list is only for a booking made at the door
     expect((await door.staffList(tablet, {})).people.map((p) => p.id)).not.toContain(lina.id);
     await prisma.auditLog.deleteMany({ where: { module: 'rooms', userId: lina.id } });
+    await prisma.companyMember.deleteMany({ where: { userId: { in: [lina.id, noor.id] } } });
+  });
+
+  it('1.28.1 review: the "Who are you?" list answers only for a PIN room whose booking now was made at the door — never writes the screen’s last-seen', async () => {
+    const { r, tablet } = await paired();
+    await prisma.companyMember.createMany({ data: [{ companyId: contoso.id, userId: omar.id }, { companyId: contoso.id, userId: sara.id }] });
+    // Nothing booked, or a booking made on the website: no list.
+    await expect(door.staffList(tablet, {})).rejects.toThrow('The list of names is only for a booking made at the door.');
+    const m = await meeting(omar, r.id, '05:00', '06:00');
+    await rooms.reconcile([m.id]);
+    await expect(door.staffList(tablet, {})).rejects.toThrow('The list of names is only for a booking made at the door.');
+    await prisma.meeting.delete({ where: { id: m.id } });
+    await prisma.roomBooking.deleteMany({ where: { roomId: r.id } });
+    // Booked at the door: the list.
+    await door.act(tablet, { action: 'BOOK_NOW', minutes: 30 });
+    const old = new Date('2027-01-01T00:00:00Z');
+    await prisma.roomTablet.update({ where: { id: tablet.id }, data: { lastSeenAt: old } });
+    expect((await door.staffList(tablet, {})).people.map((p) => p.id)).toEqual(expect.arrayContaining([omar.id, sara.id]));
+    expect((await prisma.roomTablet.findUnique({ where: { id: tablet.id } }))?.lastSeenAt).toEqual(old);
+    // A room that doesn't ask for a PIN: no list either.
+    await rooms.saveRoom(admin, { id: r.id, buildingId: r.buildingId, name: r.name, doorIdentify: 'ANYONE' });
+    await expect(door.staffList(tablet, {})).rejects.toThrow('The list of names is only for a booking made at the door.');
+  });
+
+  it('1.28.1 review: the door list is exactly the people rooms.mayBook allows (companies, limit, chosen people, roles)', async () => {
+    const n = Date.now().toString(36).slice(-4).toUpperCase();
+    const fabrikam = await prisma.company.create({ data: { name: `Fabrikam ${n}`, code: `RMBF${n}` } });
+    const northwind = await prisma.company.create({ data: { name: `Northwind ${n}`, code: `RMBN${n}` } });
+    const { r, tablet } = await paired();
+    await rooms.saveBuilding(admin, { id: r.buildingId, companyId: contoso.id, companies: [contoso.id, fabrikam.id], name: 'HQ', timeZone: 'Asia/Muscat' });
+    const lina = await w.user();
+    const noor = await w.user();
+    const boss = await w.user(true);
+    const nobody = await w.user(); // no company at all
+    await prisma.companyMember.createMany({ data: [{ companyId: contoso.id, userId: omar.id }, { companyId: contoso.id, userId: sara.id }, { companyId: fabrikam.id, userId: lina.id }, { companyId: northwind.id, userId: noor.id }] });
+    companiesOf.set(lina.id, [fabrikam.id]).set(noor.id, [northwind.id]).set(boss.id, null);
+    await door.act(tablet, { action: 'BOOK_NOW', minutes: 30 });
+    const people = [omar.id, sara.id, lina.id, noor.id, boss.id, nobody.id, admin.id];
+    const compare = async (label: string) => {
+      const room = await rooms.loadRoom(r.id);
+      for (const id of people) {
+        const u = (await prisma.user.findUnique({ where: { id } }))!;
+        const listed = (await door.staffList(tablet, { q: u.lastName })).people.some((p) => p.id === id);
+        const roles = (await prisma.userRole.findMany({ where: { userId: id }, select: { role: { select: { name: true } } } })).map((x) => x.role.name);
+        expect({ label, id, listed }).toEqual({ label, id, listed: await rooms.mayBook({ id, roles }, room) });
+      }
+    };
+    await compare('everyone in the building');
+    await rooms.saveRoom(admin, { id: r.id, buildingId: r.buildingId, name: r.name, limitTo: [fabrikam.id] });
+    await compare('limited to Fabrikam');
+    await rooms.saveRoom(admin, { id: r.id, buildingId: r.buildingId, name: r.name, limitTo: null, whoMayBook: 'people', bookerIds: [sara.id, noor.id] });
+    await compare('chosen people');
+    await rooms.saveRoom(admin, { id: r.id, buildingId: r.buildingId, name: r.name, whoMayBook: 'roles', bookerRoles: ['EMPLOYEE'] });
+    await compare('employees');
+    await rooms.saveBuilding(admin, { id: r.buildingId, companyId: contoso.id, companies: 'all', name: 'HQ', timeZone: 'Asia/Muscat' });
+    await compare('every company');
+    expect((await door.staffList(tablet, { q: (await prisma.user.findUnique({ where: { id: nobody.id } }))!.lastName })).people.map((p) => p.id)).toEqual([nobody.id]);
     await prisma.companyMember.deleteMany({ where: { userId: { in: [lina.id, noor.id] } } });
   });
 
