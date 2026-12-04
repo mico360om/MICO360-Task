@@ -1,7 +1,4 @@
-import type { DoorAction, DoorStaff, DoorStatus, QrRequest, QrState } from './door-types';
-
-/** Who tapped their name, and the PIN they typed (PIN rooms; null: nobody needs to say — Book now, Anyone). */
-export type DoorPersonPin = { userId: string; pin: string } | null;
+import type { DoorStatus } from './door-types';
 
 /**
  * The door's calls to the server: its own device token in the X-Door-Token header (never a person's sign-in),
@@ -51,16 +48,14 @@ export async function doorFetch<T>(o: DoorApiOptions, method: 'GET' | 'POST', pa
 
 export const isUnpaired = (err: unknown) => err instanceof DoorRequestError && err.code === 'DOOR_UNPAIRED';
 
+/**
+ * Door templates (4 Dec): the door itself is the website's page in a WebView (door-web.ts), which makes its own
+ * calls. The app only needs the status (its native check: still paired? site reachable? the room's hours for night
+ * dimming) and Unpair.
+ */
 export function doorApi(o: Omit<DoorApiOptions, 'token'> & { token: string }) {
   return {
     status: () => doorFetch<DoorStatus>(o, 'GET', '/door/status'),
-    heartbeat: (battery: number | null, appVersion: string) => doorFetch<{ ok: boolean }>(o, 'POST', '/door/heartbeat', { battery, appVersion }),
-    act: (action: DoorAction, minutes: number | null, person: DoorPersonPin) =>
-      doorFetch<{ message: string; status: DoorStatus }>(o, 'POST', '/door/actions', { action, minutes, ...(person ? { userId: person.userId, pin: person.pin } : {}) }),
-    qr: (action: DoorAction, minutes: number | null) => doorFetch<QrRequest>(o, 'POST', '/door/qr', { action, minutes }),
-    qrState: (token: string) => doorFetch<QrState>(o, 'GET', `/door/qr/${encodeURIComponent(token)}`),
-    /** Owner 4 Dec: "Who are you?" for a booking made at the door — the staff who may book the room. */
-    staff: (q: string) => doorFetch<{ people: DoorStaff[]; more: boolean }>(o, 'GET', `/door/people${q ? `?q=${encodeURIComponent(q)}` : ''}`),
     /** Unpair this screen with an administrator's code for it (the server then expects no more of it). */
     unpair: (code: string) => doorFetch<{ ok: boolean }>(o, 'POST', '/door/unpair', { code }),
   };

@@ -1,6 +1,6 @@
 /**
- * The door's colours (door design 4 Dec: the website's MICO360 look — warm light ground, ink text, the MICO360
- * red as the brand). The state colours (Free / Starting soon / In use) are in door-layout.ts.
+ * The app's own screens' colours (pairing, "Can't reach", the administrator's box): the website's MICO360 look —
+ * warm light ground, ink text, the MICO360 red as the brand. The door itself is the website's page (door-web.ts).
  */
 export const colors = {
   surface: '#FFFFFF',
