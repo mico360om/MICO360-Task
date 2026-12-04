@@ -21,6 +21,40 @@ export interface RoomOption {
   /** 1.28 stage 1b: bookings wait for an administrator; the "Private" tick is offered. */
   needsApproval?: boolean;
   privateAllowed?: boolean;
+  /** 1.29 room details: the first photo (null: none) and how the seats are set out. */
+  coverUrl?: string | null;
+  seatingStyle?: SeatingStyle | null;
+  /**
+   * The room's booking rules, when the server sends them (the booking window shows them as hints; the server
+   * is the final check). Minutes after midnight in the room's time; null: no limit.
+   */
+  openFrom?: number | null;
+  openUntil?: number | null;
+  openDays?: number[] | null;
+  minLength?: number | null;
+  maxLength?: number | null;
+  bookAheadDays?: number | null;
+}
+
+/** 1.29 room details: how the seats are set out. */
+export type SeatingStyle = 'BOARDROOM' | 'U_SHAPE' | 'CLASSROOM' | 'THEATRE' | 'HOLLOW_SQUARE' | 'OPEN_SPACE';
+
+/** 1.29 room details: one photo (the first is the room's cover). */
+export interface RoomPhoto {
+  id: string;
+  url: string;
+  /** What it shows, for screen readers (null: not given). */
+  alt: string | null;
+}
+
+/** 1.29 room details: everything about one room (GET /rooms/:id). */
+export interface RoomDetails extends RoomOption {
+  photos: RoomPhoto[];
+  floorPlanUrl: string | null;
+  bookable: boolean;
+  archived: boolean;
+  /** "Everyone in Contoso and Fabrikam". */
+  whoCanBook: string;
 }
 
 export interface RoomAvailability extends RoomOption {
@@ -82,6 +116,10 @@ export interface AdminRoom {
   /** Who may book it: the building's companies, narrowed by limitTo. */
   companies: CompanySet;
   archived: boolean;
+  /** 1.29 room details (sent by servers from 1.29). */
+  seatingStyle?: SeatingStyle | null;
+  floorPlanUrl?: string | null;
+  photos?: RoomPhoto[];
 }
 
 /** 1.28 stage 1b: a room's booking rules and door settings. */
@@ -108,12 +146,12 @@ export interface RoomSettings {
 }
 export type AdminRoomFull = AdminRoom & Partial<RoomSettings>;
 
-export type RoomInput = Omit<AdminRoom, 'id' | 'archived' | 'companyId' | 'companies'> & Partial<RoomSettings>;
+export type RoomInput = Omit<AdminRoom, 'id' | 'archived' | 'companyId' | 'companies' | 'floorPlanUrl' | 'photos'> & Partial<RoomSettings>;
 export type BuildingInput = { companies: CompanySet; name: string; timeZone?: string | null };
 
 /** A meeting's room and its booking, as the meeting pages read them. */
 export interface MeetingRoomInfo {
-  room: { id: string; label: string; privateAllowed?: boolean } | null;
+  room: { id: string; label: string; privateAllowed?: boolean; coverUrl?: string | null } | null;
   roomBooking: { status: RoomBookingStatus; clashNote: string | null; declineReason?: string | null; private?: boolean } | null;
 }
 
@@ -219,6 +257,8 @@ export function roomsApi(client: ApiClient) {
     },
     day: (date: string, buildingId?: string | null) =>
       client.get<{ data: { rooms: RoomOption[]; bookings: DayBooking[] } }>(`/rooms/day?date=${date}${buildingId ? `&buildingId=${encodeURIComponent(buildingId)}` : ''}`).then((r) => r.data),
+    /** 1.29 room details: one room's photos, plan, style and who can book it. */
+    details: (id: string) => client.get<{ data: RoomDetails }>(`/rooms/${encodeURIComponent(id)}`).then((r) => r.data),
     mine: () => client.get<{ data: MyBooking[] }>('/room-bookings/mine').then((r) => r.data),
     book: (input: { roomId: string; startAt: string; endAt: string; title: string; private?: boolean }) => client.post<{ data: DayBooking }>('/room-bookings', input).then((r) => r.data),
     cancel: (id: string) => client.del<void>(`/room-bookings/${id}`),
@@ -230,6 +270,21 @@ export function roomsApi(client: ApiClient) {
       rooms: (includeArchived = false) => client.get<{ data: AdminRoomFull[] }>(`/admin/rooms${includeArchived ? '?archived=1' : ''}`).then((r) => r.data),
       saveRoom: (input: RoomInput, id?: string) =>
         (id ? client.patch<{ data: AdminRoom }>(`/admin/rooms/${id}`, input) : client.post<{ data: AdminRoom }>('/admin/rooms', input)).then((r) => r.data),
+      // 1.29 room details: photos (up to 6; the first is the cover) and the floor plan.
+      addPhoto: (roomId: string, file: File) => {
+        const form = new FormData();
+        form.append('file', file);
+        return client.upload<{ data: RoomPhoto[] }>(`/admin/rooms/${roomId}/photos`, form).then((r) => r.data);
+      },
+      arrangePhotos: (roomId: string, photos: Array<{ id: string; alt: string | null }>) =>
+        client.put<{ data: RoomPhoto[] }>(`/admin/rooms/${roomId}/photos`, { photos }).then((r) => r.data),
+      removePhoto: (roomId: string, photoId: string) => client.del<{ data: RoomPhoto[] }>(`/admin/rooms/${roomId}/photos/${photoId}`).then((r) => r.data),
+      setPlan: (roomId: string, file: File) => {
+        const form = new FormData();
+        form.append('file', file);
+        return client.upload<{ data: { floorPlanUrl: string | null } }>(`/admin/rooms/${roomId}/plan`, form).then((r) => r.data);
+      },
+      clearPlan: (roomId: string) => client.del<{ data: { floorPlanUrl: null } }>(`/admin/rooms/${roomId}/plan`).then((r) => r.data),
       archiveRoom: (id: string, archived: boolean) => client.patch<{ data: AdminRoom }>(`/admin/rooms/${id}`, { archived }).then((r) => r.data),
       // 1.28 stage 1b
       approvals: () => client.get<{ data: PendingBooking[] }>('/admin/room-approvals').then((r) => r.data),

@@ -112,6 +112,11 @@ function renderPage() {
   );
 }
 
+/** 1.29: the room window's parts are tabs. */
+async function openTab(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement, name: string) {
+  await user.click(within(dialog).getByRole('tab', { name: new RegExp(`^${name}`) }));
+}
+
 const DEFAULTS_1B = {
   openFrom: null, openUntil: null, openDays: null, minLength: null, maxLength: null, bookAheadDays: null,
   whoMayBook: 'everyone', bookerIds: [], bookerRoles: [], needsApproval: false,
@@ -150,13 +155,14 @@ describe('Admin › Rooms (1.28)', () => {
     await user.type(within(dialog).getByLabelText(/Room name/), 'Room 3');
     await user.type(within(dialog).getByLabelText('Seats'), '10');
     await user.type(within(dialog).getByLabelText('Equipment'), 'Screen{Enter}Video call{Enter}');
+    await user.clear(within(dialog).getByLabelText('Default length (minutes)'));
+    await user.type(within(dialog).getByLabelText('Default length (minutes)'), '45');
     // 1.29: everyone in the building's companies by default; "Only some of them" lists just the building's.
+    await openTab(user, dialog, 'Who can book');
     expect(within(dialog).getByRole('radio', { name: 'Everyone in this building’s companies' })).toBeChecked();
     await user.click(within(dialog).getByRole('radio', { name: 'Only some of them' }));
     expect(within(dialog).queryByRole('checkbox', { name: 'Northwind' })).toBeNull();
     await user.click(within(dialog).getByRole('checkbox', { name: 'Fabrikam' }));
-    await user.clear(within(dialog).getByLabelText('Default length (minutes)'));
-    await user.type(within(dialog).getByLabelText('Default length (minutes)'), '45');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(sent.find((r) => r.method === 'POST' && r.path === '/admin/rooms')).toBeTruthy());
     expect(sent.find((r) => r.method === 'POST' && r.path === '/admin/rooms')!.body).toEqual({
@@ -172,6 +178,8 @@ describe('Admin › Rooms (1.28)', () => {
       limitTo: ['c2'],
       // 1.28 stage 1b: a new room's rules and door settings (no limits, Display only, PIN).
       ...DEFAULTS_1B,
+      // 1.29: no seating style picked.
+      seatingStyle: null,
     });
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add room' })).toBeNull());
   });
@@ -184,13 +192,16 @@ describe('Admin › Rooms (1.28)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Add room' });
     await user.selectOptions(within(dialog).getByLabelText(/Building/), 'b1');
     await user.type(within(dialog).getByLabelText(/Room name/), 'Boardroom');
+    await openTab(user, dialog, 'Booking rules');
     await user.click(within(dialog).getByRole('checkbox', { name: 'Only during set hours' }));
     await user.click(within(dialog).getByRole('button', { name: 'Friday' }));
     await user.click(within(dialog).getByRole('button', { name: 'Saturday' }));
     await user.type(within(dialog).getByLabelText('Longest booking (minutes)'), '120');
     await user.type(within(dialog).getByLabelText('Book up to (days ahead)'), '30');
+    await openTab(user, dialog, 'Who can book');
     await user.click(within(dialog).getByRole('switch', { name: 'Bookings need an administrator’s approval' }));
-    await user.click(within(dialog).getByRole('checkbox', { name: /^Check in/ }));
+    await openTab(user, dialog, 'Door screen');
+    await user.click(within(dialog).getByRole('switch', { name: 'Check in' }));
     await user.click(within(dialog).getByRole('radio', { name: /QR code/ }));
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(sent.find((r) => r.method === 'POST' && r.path === '/admin/rooms')).toBeTruthy());
@@ -207,7 +218,7 @@ describe('Admin › Rooms (1.28)', () => {
     });
   });
 
-  it('QA: the Bookable switch sits in its own row with a gap from its label', async () => {
+  it('QA: the Bookable switch has its label beside it, with a gap', async () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByRole('region', { name: 'HQ' });
@@ -215,7 +226,7 @@ describe('Admin › Rooms (1.28)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Add room' });
     const sw = within(dialog).getByRole('switch', { name: 'People can book this room' });
     expect(sw.parentElement).toContainElement(within(dialog).getByText('Bookable'));
-    expect(sw.parentElement!.className.split(' ')).toEqual(expect.arrayContaining(['flex', 'gap-1.5']));
+    expect(sw.parentElement!.className.split(' ')).toEqual(expect.arrayContaining(['flex', 'items-center', 'gap-3']));
   });
 
   it('archives a room (it leaves the list)', async () => {
@@ -285,6 +296,7 @@ describe('Admin › Rooms (1.28)', () => {
     const one = await screen.findByRole('listitem', { name: 'Room 1' });
     await user.click(within(one).getByRole('button', { name: 'Edit Room 1' }));
     const dialog = await screen.findByRole('dialog', { name: 'Edit room' });
+    await openTab(user, dialog, 'Who can book');
     expect(within(dialog).getByRole('radio', { name: 'Only some of them' })).toBeChecked();
     expect(within(dialog).getByRole('checkbox', { name: 'Contoso' })).toBeChecked();
     expect(within(dialog).getByRole('checkbox', { name: 'Fabrikam' })).not.toBeChecked();
