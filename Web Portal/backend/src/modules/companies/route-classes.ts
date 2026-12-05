@@ -816,6 +816,8 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'POST /admin/rooms/:id/door-actions': 'admin',
   'GET /reports/rooms/${kind}': 'admin',
   'GET /reports/rooms/${kind}.${format}': 'admin',
+  // 1.34.0: one booking's history (Reports › Meeting rooms › Bookings list).
+  'GET /reports/rooms/bookings/:id/history': 'admin',
   'GET /users/me/room-pin': 'own',
   'POST /users/me/room-pin': 'own',
   'DELETE /users/me/room-pin': 'own',

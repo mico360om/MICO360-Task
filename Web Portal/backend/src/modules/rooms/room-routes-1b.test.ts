@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { buildApp } from '../../app';
 import { createTokenService } from '../auth/token-service';
 import { createAuthService } from '../auth/auth-service';
-import { ForbiddenError } from '../../lib/http-errors';
+import { ForbiddenError, NotFoundError } from '../../lib/http-errors';
 import type { Rooms } from './rooms';
 import type { Door } from './room-door';
 import type { RoomReports } from './room-reports';
@@ -57,7 +57,8 @@ async function makeApp() {
     async staffList(t: { id: string }, input: unknown) { calls.push(['staffList', t.id, input]); return { people: [{ id: 'u1', name: 'Omar Haddad', avatarUrl: null }], more: false }; },
   } as unknown as Door;
   const reports = {
-    async report(kind: string, f: unknown) { calls.push(['report', kind, f]); return { kind, title: 'Room usage', from: '2027-01-01', to: '2027-01-31', columns: [{ key: 'room', header: 'Room' }], rows: [{ room: 'Room 1' }] }; },
+    async history(id: string) { calls.push(['history', id]); if (id === 'gone') throw new NotFoundError('That booking no longer exists.'); return { id, title: 'Catch-up', steps: [] }; },
+    async report(kind: string, f: unknown, opts?: unknown) { calls.push(['report', kind, f, ...(opts ? [opts] : [])]); return { kind, title: 'Room usage', from: '2027-01-01', to: '2027-01-31', columns: [{ key: 'room', header: 'Room' }], rows: [{ room: 'Room 1' }] }; },
   } as unknown as RoomReports;
   const app = await buildApp({ authService, tokenService, rooms, roomDoor: door, roomReports: reports, roomTimeZone: 'Asia/Muscat' });
   return { app, calls };
@@ -155,7 +156,7 @@ describe('meeting rooms stage 1b — the routes', () => {
     expect((await app.inject({ method: 'GET', url: '/api/v1/reports/rooms/usage', headers: await auth() })).statusCode).toBe(403);
     const json = await app.inject({ method: 'GET', url: '/api/v1/reports/rooms/usage?from=2027-01-01&to=2027-01-31', headers: await auth('a1', ['ADMIN']) });
     expect(json.json().data.rows).toEqual([{ room: 'Room 1' }]);
-    expect(calls).toContainEqual(['report', 'usage', { from: '2027-01-01', to: '2027-01-31', buildingId: null, roomId: null, personId: null, status: null }]);
+    expect(calls).toContainEqual(['report', 'usage', { from: '2027-01-01', to: '2027-01-31', buildingId: null, roomId: null, personId: null, status: null, companyId: null, projectId: null }]);
     const pdf = await app.inject({ method: 'GET', url: '/api/v1/reports/rooms/usage.pdf?from=2027-01-01&to=2027-01-31', headers: await auth('a1', ['ADMIN']) });
     expect(pdf.headers['content-type']).toBe('application/pdf');
     expect(pdf.headers['content-disposition']).toContain('room-usage-2027-01-01-to-2027-01-31.pdf');
@@ -169,12 +170,35 @@ describe('meeting rooms stage 1b — the routes', () => {
     const h = await auth('a1', ['ADMIN']);
     const res = await app.inject({ method: 'GET', url: '/api/v1/reports/rooms/bookings?from=2027-01-01&to=2027-01-31&buildingId=bd1&roomId=r1&personId=u2&status=CANCELLED', headers: h });
     expect(res.statusCode).toBe(200);
-    expect(calls.at(-1)).toEqual(['report', 'bookings', { from: '2027-01-01', to: '2027-01-31', buildingId: 'bd1', roomId: 'r1', personId: 'u2', status: 'CANCELLED' }]);
+    expect(calls.at(-1)).toEqual(['report', 'bookings', { from: '2027-01-01', to: '2027-01-31', buildingId: 'bd1', roomId: 'r1', personId: 'u2', status: 'CANCELLED', companyId: null, projectId: null }]);
     await app.inject({ method: 'GET', url: '/api/v1/reports/rooms/bookings?from=2027-01-01&to=2027-01-31&roomId=&personId=&status=', headers: h });
-    expect(calls.at(-1)).toEqual(['report', 'bookings', { from: '2027-01-01', to: '2027-01-31', buildingId: null, roomId: null, personId: null, status: null }]);
+    expect(calls.at(-1)).toEqual(['report', 'bookings', { from: '2027-01-01', to: '2027-01-31', buildingId: null, roomId: null, personId: null, status: null, companyId: null, projectId: null }]);
     expect((await app.inject({ method: 'GET', url: '/api/v1/reports/rooms/bookings?status=LOST', headers: h })).statusCode).toBe(400);
     const xlsx = await app.inject({ method: 'GET', url: '/api/v1/reports/rooms/bookings.xlsx?status=DECLINED', headers: h });
     expect(xlsx.statusCode).toBe(200);
-    expect(calls.at(-1)).toMatchObject(['report', 'bookings', { status: 'DECLINED' }]);
+    expect(calls.at(-1)).toMatchObject(['report', 'bookings', { status: 'DECLINED' }, { history: true }]);
+  });
+
+  it('1.34.0: company and project filters (blank: all); Excel asks for every booking’s history, the screen and PDF don’t', async () => {
+    const { app, calls } = await makeApp();
+    const h = await auth('a1', ['ADMIN']);
+    await app.inject({ method: 'GET', url: '/api/v1/reports/rooms/bookings?from=2027-01-01&to=2027-01-31&companyId=c1&projectId=p1', headers: h });
+    expect(calls.at(-1)).toEqual(['report', 'bookings', expect.objectContaining({ companyId: 'c1', projectId: 'p1' })]);
+    await app.inject({ method: 'GET', url: '/api/v1/reports/rooms/bookings?companyId=&projectId=', headers: h });
+    expect(calls.at(-1)).toEqual(['report', 'bookings', expect.objectContaining({ companyId: null, projectId: null })]);
+    await app.inject({ method: 'GET', url: '/api/v1/reports/rooms/bookings.xlsx', headers: h });
+    expect(calls.at(-1)).toEqual(['report', 'bookings', expect.any(Object), { history: true }]);
+    await app.inject({ method: 'GET', url: '/api/v1/reports/rooms/bookings.pdf', headers: h });
+    expect(calls.at(-1)).toHaveLength(3);
+  });
+
+  it('1.34.0: a booking’s history — administrators only; a booking that’s gone is 404', async () => {
+    const { app, calls } = await makeApp();
+    expect((await app.inject({ method: 'GET', url: '/api/v1/reports/rooms/bookings/b1/history', headers: await auth() })).statusCode).toBe(403);
+    const res = await app.inject({ method: 'GET', url: '/api/v1/reports/rooms/bookings/b1/history', headers: await auth('a1', ['ADMIN']) });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toMatchObject({ id: 'b1', title: 'Catch-up' });
+    expect(calls.at(-1)).toEqual(['history', 'b1']);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/reports/rooms/bookings/gone/history', headers: await auth('a1', ['ADMIN']) })).statusCode).toBe(404);
   });
 });

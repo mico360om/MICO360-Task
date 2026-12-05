@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { inspectXlsx } from '../../lib/xlsx-inspect';
 import { inspectPdf } from '../../lib/pdf-inspect';
+import { bookingInsights } from './room-report-insights';
 import { bookingSource, bookingSummary, cancelledByWord, meetingStatusWord, roomReportPdf, roomReportXlsx, usedMinutes, type RoomReport } from './room-reports';
 
 // Owner, 4 Dec 2026: "a complete room booking record with complete report" — the parts that need no database
@@ -116,5 +117,50 @@ describe('the room booking record', () => {
     expect(text).toContain('Bookings: 1 · No-shows: 0');
     expect(text).toContain('Planned length (min)');
     expect(text).toContain('Fabrikam site visit (Private)');
+  });
+
+  // 1.34.0 (owner, 6 Dec 2026): the summaries and charts, and every booking's history in Excel.
+  const insights = bookingInsights(
+    [
+      { id: 'a', status: 'CHECKED_IN', startAt: at('05:00'), endAt: at('06:00'), freedAt: null, tz: 'Asia/Muscat', room: 'Room 1 · HQ', company: 'Contoso', project: 'Northwind tower', organizer: 'Omar Said', way: 'Website', changed: true },
+      { id: 'b', status: 'RELEASED', startAt: at('07:00'), endAt: at('07:30'), freedAt: at('07:10'), tz: 'Asia/Muscat', room: 'Room 2 · HQ', company: null, project: null, organizer: 'Sara Ali', way: 'Door screen', changed: false },
+    ],
+    { from: '2027-01-12', to: '2027-01-12' },
+    now,
+  );
+  const full: RoomReport = {
+    ...wide,
+    insights,
+    history: [
+      {
+        day: '12 Jan 2027', time: '9:00 AM–10:00 AM', room: 'Room 1 · HQ', title: 'Fabrikam site visit (Private)',
+        steps: [{ at: at('03:00').toISOString(), when: '12 Jan 2027, 7:00 AM', what: 'Changed', details: ['Room: Room 2 · HQ → Room 1 · HQ'], who: 'Omar Said', where: 'Website' }],
+        note: 'Changes before 6 Dec 2026 weren’t recorded.',
+      },
+    ],
+  };
+
+  it('1.34.0 Excel: the bookings sheet, then a Summary sheet (the totals tables) and a History sheet (one row per step)', () => {
+    const x = inspectXlsx(roomReportXlsx(full, now));
+    expect(x.sheets).toEqual(['Room bookings', 'Summary', 'History']);
+    const text = x.text.flat().join(' | ');
+    expect(text).toContain('Totals by | Name | Bookings | Hours booked | Hours used | No-shows');
+    // (numbers are number cells: the text shows the words)
+    expect(text).toContain('All | All bookings | Room | Room 1 · HQ | Room | Room 2 · HQ | Company | Contoso | Company | No company');
+    expect(text).toContain('Project | Northwind tower | Project | No project | Organizer | Omar Said | Organizer | Sara Ali');
+    expect(text).toContain('What happened | Details | Who | Where | When');
+    expect(text).toContain('Changed | Room: Room 2 · HQ → Room 1 · HQ | Omar Said | Website | 12 Jan 2027, 7:00 AM');
+    expect(text).toContain('Changes before 6 Dec 2026 weren’t recorded.');
+  });
+
+  it('1.34.0 PDF: summaries and charts first (with words and numbers, not colour alone), then the bookings list', () => {
+    const pages = inspectPdf(roomReportPdf(full, { generatedAt: now, timeZone: 'Asia/Muscat', generatedBy: 'Acme Admin' })).pages.map((p) => p.join(' '));
+    const all = pages.join(' ');
+    for (const words of ['Totals by room', 'Totals by company', 'Totals by project', 'Totals by organizer', 'Busiest days', 'Busiest hours', 'Bookings over time', 'How bookings were made', 'Changed 1', 'Released for no check-in 1', 'Tuesday'])
+      expect(all, words).toContain(words);
+    const list = pages.findIndex((p) => p.includes('Fabrikam site visit (Private)'));
+    const charts = pages.findIndex((p) => p.includes('How bookings were made'));
+    expect(list).toBeGreaterThan(charts);
+    expect(all).not.toContain('Room: Room 2 · HQ → Room 1 · HQ'); // no per-booking history in the PDF
   });
 });

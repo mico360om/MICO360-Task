@@ -348,18 +348,33 @@ export async function registerRoomRoutes(app: FastifyInstance, deps: RoomRouteDe
           roomId: z.preprocess(blank, id.optional()),
           personId: z.preprocess(blank, id.optional()),
           status: z.preprocess(blank, z.enum(ROOM_BOOKING_STATUSES).optional()),
+          // 1.34.0: who the booking is for.
+          companyId: z.preprocess(blank, id.optional()),
+          projectId: z.preprocess(blank, id.optional()),
         })
         .parse(req.query ?? {});
       const to = q.to ?? todayKey(tz);
-      return { from: q.from ?? shiftDayKey(to, -29), to, buildingId: q.buildingId ?? null, roomId: q.roomId ?? null, personId: q.personId ?? null, status: q.status ?? null };
+      return {
+        from: q.from ?? shiftDayKey(to, -29),
+        to,
+        buildingId: q.buildingId ?? null,
+        roomId: q.roomId ?? null,
+        personId: q.personId ?? null,
+        status: q.status ?? null,
+        companyId: q.companyId ?? null,
+        projectId: q.projectId ?? null,
+      };
     };
     const adminOnly = { preHandler: guard.requireRoles('ADMIN') };
+    // 1.34.0 (owner, 6 Dec 2026): one booking's history — the History panel of the bookings list.
+    app.get('/reports/rooms/bookings/:id/history', adminOnly, async (req) => ({ data: await reports.history(z.object({ id }).parse(req.params).id) }));
     for (const kind of Object.keys(ROOM_REPORTS) as RoomReportKind[]) {
       app.get(`/reports/rooms/${kind}`, adminOnly, async (req) => ({ data: await reports.report(kind, filterOf(req)) }));
       for (const format of ['pdf', 'xlsx'] as const) {
         app.get(`/reports/rooms/${kind}.${format}`, adminOnly, async (req, reply) => {
           const f = filterOf(req);
-          const r = await reports.report(kind, f);
+          // 1.34.0: Excel's History sheet has every booking's steps (the PDF has none).
+          const r = format === 'xlsx' && kind === 'bookings' ? await reports.report(kind, f, { history: true }) : await reports.report(kind, f);
           const at = new Date();
           const body =
             format === 'xlsx'

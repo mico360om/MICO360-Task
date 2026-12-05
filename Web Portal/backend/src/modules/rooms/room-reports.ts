@@ -1,10 +1,14 @@
 import type { MeetingStatus, Prisma, PrismaClient, RoomBookingStatus } from '@prisma/client';
-import { ValidationError } from '../../lib/http-errors';
-import { buildXlsx, type XlsxColumn, type XlsxValue } from '../../lib/xlsx-writer';
+import { NotFoundError, ValidationError } from '../../lib/http-errors';
+import { buildXlsx, type XlsxColumn, type XlsxSheet, type XlsxValue } from '../../lib/xlsx-writer';
 import { BRAND, formatDay } from '../../lib/export-format';
-import { pagePdf, type PdfMeta } from '../page-pdfs/page-pdf-kit';
+import { BRAND as PDF_BRAND, INK, MUTED, SOFT, pagePdf, type PdfMeta } from '../page-pdfs/page-pdf-kit';
+import type { PdfDocument } from '../../lib/pdf-document';
 import { ONLINE_WITHIN_MS } from './room-door';
 import { roomLabel, wallTime } from './room-rules';
+import { HELD, bookingInsights, bookingTimeline, minutesBetween, usedMinutes, type AuditFact, type BookingStep, type InsightBooking, type RoomBookingInsights, type TotalsRow } from './room-report-insights';
+
+export { usedMinutes };
 
 /**
  * 1.28 Meeting rooms stage 1b: Admin › Reports › Rooms — room usage, no-shows and releases, the bookings list
@@ -33,6 +37,29 @@ export interface RoomReport {
   rows: Array<Record<string, string | number | null>>;
   /** Owner, 4 Dec 2026: totals shown above the table (the bookings record). */
   summary?: Array<{ label: string; value: string }>;
+  /** 1.34.0 (owner, 6 Dec 2026): the bookings list's summaries and charts (the same filters). */
+  insights?: RoomBookingInsights;
+  /** 1.34.0: every booking's history — for Excel only (on screen, one booking at a time). */
+  history?: BookingHistoryRow[];
+}
+
+/** One booking's history, as the History sheet lists it. */
+export interface BookingHistoryRow {
+  day: string;
+  time: string;
+  room: string;
+  title: string;
+  steps: BookingStep[];
+  note: string | null;
+}
+
+/** 1.34.0: the History panel of one booking (Reports › Meeting rooms › Bookings list). */
+export interface RoomBookingHistory extends BookingHistoryRow {
+  id: string;
+  status: string;
+  organizer: string;
+  company: string | null;
+  project: string | null;
 }
 
 export const ROOM_BOOKING_STATUSES = ['PENDING', 'CONFIRMED', 'CHECKED_IN', 'RELEASED', 'ENDED_EARLY', 'CANCELLED', 'DECLINED', 'CLASH'] as const satisfies readonly RoomBookingStatus[];
@@ -45,6 +72,9 @@ export interface RoomReportFilter {
   roomId?: string | null;
   personId?: string | null;
   status?: RoomBookingStatus | null;
+  /** 1.34.0: who the booking is for — a company, a project (blank: all). */
+  companyId?: string | null;
+  projectId?: string | null;
 }
 
 const STATUS_WORD: Record<RoomBookingStatus, string> = {
@@ -60,8 +90,6 @@ const STATUS_WORD: Record<RoomBookingStatus, string> = {
 
 /** The totals' order: what happened to a held room first, then what never held it. */
 const SUMMARY_ORDER: RoomBookingStatus[] = ['CONFIRMED', 'CHECKED_IN', 'RELEASED', 'ENDED_EARLY', 'CANCELLED', 'DECLINED', 'PENDING', 'CLASH'];
-/** Bookings that held the room at their time (counted as booked hours). */
-const HELD: ReadonlySet<RoomBookingStatus> = new Set(['CONFIRMED', 'CHECKED_IN', 'ENDED_EARLY', 'RELEASED']);
 
 /** How a booking was made: at a door screen, for a meeting, or on the website (a room booked on its own). */
 export function bookingSource(b: { atDoor: boolean; meetingId: string | null }): 'Door screen' | 'Meeting' | 'Website' {
@@ -69,20 +97,6 @@ export function bookingSource(b: { atDoor: boolean; meetingId: string | null }):
 }
 
 type UseFacts = { status: RoomBookingStatus | string; startAt: Date; endAt: Date; freedAt: Date | null };
-const minutesBetween = (a: Date, b: Date) => Math.max(0, Math.round((b.getTime() - a.getTime()) / 60_000));
-
-/**
- * Minutes the room was in use: a held booking up to its end (or now, while it runs); ended early, until it was
- * freed; released for no check-in, none. Null when it never held the room (cancelled, declined, waiting, taken) or
- * hasn't started yet.
- */
-export function usedMinutes(b: UseFacts, now: Date): number | null {
-  if (b.status === 'RELEASED') return 0;
-  if (b.status === 'ENDED_EARLY') return minutesBetween(b.startAt, b.freedAt ?? b.endAt);
-  if (b.status !== 'CONFIRMED' && b.status !== 'CHECKED_IN') return null;
-  if (b.startAt > now) return null;
-  return minutesBetween(b.startAt, b.endAt < now ? b.endAt : now);
-}
 
 /** Owner, 4 Dec 2026: a meeting's booking shows the meeting's own status ("Deleted" in the Recycle Bin). */
 const MEETING_STATUS_WORD: Record<MeetingStatus, string> = {
@@ -120,7 +134,7 @@ export function bookingSummary(list: UseFacts[], now: Date): Array<{ label: stri
   const count = new Map<string, number>();
   for (const b of list) count.set(b.status, (count.get(b.status) ?? 0) + 1);
   const byStatus = SUMMARY_ORDER.filter((st) => count.get(st)).map((st) => `${STATUS_WORD[st]} ${count.get(st)}`);
-  const booked = list.filter((b) => HELD.has(b.status as RoomBookingStatus)).reduce((n, b) => n + minutesBetween(b.startAt, b.endAt), 0);
+  const booked = list.filter((b) => HELD.has(b.status)).reduce((n, b) => n + minutesBetween(b.startAt, b.endAt), 0);
   const used = list.reduce((n, b) => n + (usedMinutes(b, now) ?? 0), 0);
   return [
     { label: 'Bookings', value: String(list.length) },
@@ -178,6 +192,8 @@ export function createRoomReports(deps: { prisma: PrismaClient; timeZone: string
         organizer: { select: { firstName: true, lastName: true } },
         createdBy: { select: { firstName: true, lastName: true } },
         cancelledBy: { select: { firstName: true, lastName: true } },
+        company: { select: { name: true } },
+        project: { select: { name: true } },
       },
       orderBy: [{ startAt: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
     });
@@ -259,15 +275,81 @@ export function createRoomReports(deps: { prisma: PrismaClient; timeZone: string
     };
   }
 
+  /** When booking on the website began to be recorded: the first `room.booked` entry (kept once found). */
+  let recordedFrom: Date | null = null;
+  async function changesRecordedFrom(): Promise<Date> {
+    if (recordedFrom) return recordedFrom;
+    const first = await prisma.auditLog.findFirst({ where: { module: 'rooms', action: 'room.booked' }, orderBy: { createdAt: 'asc' }, select: { createdAt: true } });
+    if (first) recordedFrom = first.createdAt;
+    return first?.createdAt ?? now();
+  }
+
+  /** A meeting's History entries that belong to its booking (the room's steps, and the meeting's own changes). */
+  const MEETING_ACTIONS = ['room.approved', 'room.declined', 'room.checked_in', 'room.ended_early', 'room.extended', 'room.released', 'meeting.updated'];
+  const CHUNK = 500;
+  const chunks = <T>(list: T[]) => Array.from({ length: Math.ceil(list.length / CHUNK) }, (_, i) => list.slice(i * CHUNK, (i + 1) * CHUNK));
+
+  /** Each booking's audit entries: its own (module 'rooms'), and its meeting's from when the booking was made. */
+  async function factsFor(list: Array<{ id: string; meetingId: string | null; createdAt: Date }>): Promise<Map<string, AuditFact[]>> {
+    const out = new Map<string, AuditFact[]>(list.map((b) => [b.id, []]));
+    const select = { action: true, createdAt: true, userId: true, oldValue: true, newValue: true, module: true, entityId: true } as const;
+    const fact = (r: { action: string; createdAt: Date; userId: string | null; oldValue: unknown; newValue: unknown; module: string }): AuditFact => ({ action: r.action, at: r.createdAt, userId: r.userId, oldValue: r.oldValue, newValue: r.newValue, module: r.module });
+    for (const ids of chunks(list.map((b) => b.id))) {
+      const rows = await prisma.auditLog.findMany({ where: { module: 'rooms', entityId: { in: ids } }, select, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
+      for (const r of rows) out.get(r.entityId!)?.push(fact(r));
+    }
+    const byMeeting = new Map(list.filter((b) => b.meetingId).map((b) => [b.meetingId!, b] as const));
+    for (const ids of chunks([...byMeeting.keys()])) {
+      const rows = await prisma.auditLog.findMany({ where: { module: 'meetings', entityId: { in: ids }, action: { in: MEETING_ACTIONS } }, select, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
+      for (const r of rows) {
+        const b = byMeeting.get(r.entityId!);
+        if (b && r.createdAt.getTime() >= b.createdAt.getTime() - 2_000) out.get(b.id)!.push(fact(r));
+      }
+    }
+    return out;
+  }
+
+  async function namesOf(ids: Iterable<string | null | undefined>): Promise<Map<string, string>> {
+    const wanted = [...new Set([...ids].filter((x): x is string => !!x))];
+    const out = new Map<string, string>();
+    for (const part of chunks(wanted)) for (const u of await prisma.user.findMany({ where: { id: { in: part } }, select: { id: true, firstName: true, lastName: true } })) out.set(u.id, nameOf(u));
+    return out;
+  }
+
+  type Listed = Awaited<ReturnType<typeof bookingsIn>>[number];
+  /** The booking's history and how it was made. */
+  async function timelines(list: Listed[]) {
+    const facts = await factsFor(list);
+    const names = await namesOf([...list.flatMap((b) => [b.createdById, b.organizerId, b.decidedById, b.cancelledById]), ...[...facts.values()].flat().map((f) => f.userId)]);
+    const opts = { cancelRecordSince: await recordStart(), changesRecordedFrom: await changesRecordedFrom() };
+    return new Map(
+      list.map((b) => [
+        b.id,
+        bookingTimeline(
+          { ...b, room: roomLabel(b.room, b.room.building), title: titleOf(b), company: b.company?.name ?? null, project: b.project?.name ?? null },
+          facts.get(b.id) ?? [],
+          names,
+          opts,
+        ),
+      ]),
+    );
+  }
+
+  const slotWords = (b: { startAt: Date; endAt: Date; tz: string }) => ({ day: formatDay(dayOf(b.startAt, b.tz)), time: `${clock(b.startAt, b.tz)}–${clock(b.endAt, b.tz)}` });
+
   /**
    * Owner, 4 Dec 2026 ("a complete room booking record with complete report"): every booking of the period — kept
    * for good, whatever happened to it — with when, where, who, how it was made, what became of it and who decided
    * or cancelled it; the totals above. Administrators only, so private titles are shown, marked "(Private)".
+   * 1.34.0 (owner, 6 Dec 2026): also who it is for (company, project; filters too), the summaries and charts, and —
+   * for Excel — every booking's history.
    */
-  async function bookings(f: RoomReportFilter): Promise<RoomReport> {
+  async function bookings(f: RoomReportFilter, opts: { history?: boolean } = {}): Promise<RoomReport> {
     const list = await bookingsIn(f, {
       ...(f.personId ? { OR: [{ organizerId: f.personId }, { createdById: f.personId }] } : {}),
       ...(f.status ? { status: f.status } : {}),
+      ...(f.companyId ? { companyId: f.companyId } : {}),
+      ...(f.projectId ? { projectId: f.projectId } : {}),
     });
     const deciders = [...new Set(list.map((b) => b.decidedById).filter((x): x is string => !!x))];
     const decidedBy = new Map(
@@ -275,7 +357,22 @@ export function createRoomReports(deps: { prisma: PrismaClient; timeZone: string
     );
     const t = now();
     const since = await recordStart();
+    const lines = await timelines(list);
     const stamp = (d: Date | null, tz: string) => (d ? `${formatDay(dayOf(d, tz))}, ${clock(d, tz)}` : null);
+    const facts: InsightBooking[] = list.map((b) => ({
+      id: b.id,
+      status: b.status,
+      startAt: b.startAt,
+      endAt: b.endAt,
+      freedAt: b.freedAt,
+      tz: b.tz,
+      room: roomLabel(b.room, b.room.building),
+      company: b.company?.name ?? null,
+      project: b.project?.name ?? null,
+      organizer: nameOf(b.organizer),
+      way: lines.get(b.id)!.way,
+      changed: lines.get(b.id)!.changed,
+    }));
     return {
       kind: 'bookings',
       title: ROOM_REPORTS.bookings.title,
@@ -291,6 +388,8 @@ export function createRoomReports(deps: { prisma: PrismaClient; timeZone: string
         { key: 'building', header: 'Building' },
         { key: 'room', header: 'Room' },
         { key: 'title', header: 'Meeting or booking' },
+        { key: 'company', header: 'Company' },
+        { key: 'project', header: 'Project' },
         { key: 'organizer', header: 'Organizer' },
         { key: 'bookedBy', header: 'Booked by' },
         { key: 'bookedOn', header: 'Booked on' },
@@ -311,6 +410,8 @@ export function createRoomReports(deps: { prisma: PrismaClient; timeZone: string
         const ended = (b.status === 'CONFIRMED' || b.status === 'CHECKED_IN') && b.endAt <= t ? b.endAt : null;
         const actualEnd = freed ?? ended ?? (b.status === 'ENDED_EARLY' ? b.endAt : null);
         return {
+          // The History panel opens the booking by its id (not a column).
+          id: b.id,
           day: formatDay(dayOf(b.startAt, b.tz)),
           start: clock(b.startAt, b.tz),
           end: clock(b.endAt, b.tz),
@@ -320,10 +421,12 @@ export function createRoomReports(deps: { prisma: PrismaClient; timeZone: string
           building: b.room.building.name,
           room: b.room.name,
           title: `${titleOf(b)}${b.private ? ' (Private)' : ''}`,
+          company: b.company?.name ?? null,
+          project: b.project?.name ?? null,
           organizer: nameOf(b.organizer),
           bookedBy: nameOf(b.createdBy),
           bookedOn: stamp(b.createdAt, b.tz),
-          source: bookingSource(b),
+          source: lines.get(b.id)!.way,
           invited: b.meeting ? b.meeting._count.attendees : null,
           status: STATUS_WORD[b.status],
           meetingStatus: b.meetingId ? meetingStatusWord(b.meeting) : null,
@@ -337,6 +440,49 @@ export function createRoomReports(deps: { prisma: PrismaClient; timeZone: string
         };
       }),
       summary: bookingSummary(list, t),
+      insights: bookingInsights(facts, f, t),
+      ...(opts.history
+        ? {
+            history: list.map((b) => ({
+              ...slotWords(b),
+              room: roomLabel(b.room, b.room.building),
+              title: `${titleOf(b)}${b.private ? ' (Private)' : ''}`,
+              steps: lines.get(b.id)!.steps,
+              note: lines.get(b.id)!.note,
+            })),
+          }
+        : {}),
+    };
+  }
+
+  /** 1.34.0: one booking's history (any booking — administrators only, so a private title is shown). */
+  async function history(bookingId: string): Promise<RoomBookingHistory> {
+    const b = await prisma.roomBooking.findUnique({
+      where: { id: bookingId },
+      include: {
+        room: { include: { building: { select: { id: true, name: true, timeZone: true } } } },
+        meeting: { select: { title: true, status: true, deletedAt: true, _count: { select: { attendees: true } } } },
+        organizer: { select: { firstName: true, lastName: true } },
+        createdBy: { select: { firstName: true, lastName: true } },
+        cancelledBy: { select: { firstName: true, lastName: true } },
+        company: { select: { name: true } },
+        project: { select: { name: true } },
+      },
+    });
+    if (!b) throw new NotFoundError('That booking no longer exists.');
+    const row = { ...b, tz: b.room.building.timeZone || deps.timeZone };
+    const line = (await timelines([row])).get(b.id)!;
+    return {
+      id: b.id,
+      ...slotWords(row),
+      room: roomLabel(b.room, b.room.building),
+      title: `${titleOf(b)}${b.private ? ' (Private)' : ''}`,
+      status: STATUS_WORD[b.status],
+      organizer: nameOf(b.organizer),
+      company: b.company?.name ?? null,
+      project: b.project?.name ?? null,
+      steps: line.steps,
+      note: line.note,
     };
   }
 
@@ -374,14 +520,15 @@ export function createRoomReports(deps: { prisma: PrismaClient; timeZone: string
     };
   }
 
-  async function report(kind: RoomReportKind, f: RoomReportFilter): Promise<RoomReport> {
+  /** `history`: the bookings list carries every booking's history too (for Excel). */
+  async function report(kind: RoomReportKind, f: RoomReportFilter, opts: { history?: boolean } = {}): Promise<RoomReport> {
     if (kind === 'usage') return usage(f);
     if (kind === 'no-shows') return noShows(f);
-    if (kind === 'bookings') return bookings(f);
+    if (kind === 'bookings') return bookings(f, opts);
     return tablets(f);
   }
 
-  return { report, usage, noShows, bookings, tablets };
+  return { report, usage, noShows, bookings, tablets, history };
 }
 
 export type RoomReports = ReturnType<typeof createRoomReports>;
@@ -395,7 +542,63 @@ export function roomReportXlsx(r: RoomReport, generatedAt: Date): Buffer {
   const columns: XlsxColumn[] = r.columns.map((c) => ({ header: c.header, kind: c.kind ?? 'text', wrap: wide.has(c.key) }));
   const rows: XlsxValue[][] = r.rows.map((row) => r.columns.map((c) => row[c.key] ?? null));
   const totals = summaryLine(r);
-  return buildXlsx([{ name: r.title.slice(0, 31), title: r.title, notes: [periodWords(r), ...(totals ? [totals] : [])], columns, rows }], { title: r.title, brand: BRAND }, generatedAt);
+  const sheets: XlsxSheet[] = [{ name: r.title.slice(0, 31), title: r.title, notes: [periodWords(r), ...(totals ? [totals] : [])], columns, rows }];
+  if (r.insights) sheets.push(summarySheet(r, r.insights));
+  if (r.history) sheets.push(historySheet(r, r.history));
+  return buildXlsx(sheets, { title: r.title, brand: BRAND }, generatedAt);
+}
+
+/** The totals tables, as the PDF and the screen show them: by what, and each group's rows. */
+export function totalsTables(x: RoomBookingInsights): Array<{ by: string; title: string; rows: TotalsRow[] }> {
+  return [
+    { by: 'Room', title: 'Totals by room', rows: x.byRoom },
+    { by: 'Company', title: 'Totals by company', rows: x.byCompany },
+    { by: 'Project', title: 'Totals by project', rows: x.byProject },
+    { by: 'Organizer', title: 'Totals by organizer', rows: x.byOrganizer },
+  ];
+}
+
+/** 1.34.0 Excel "Summary": the totals tables in one table (the first column says which). */
+function summarySheet(r: RoomReport, x: RoomBookingInsights): XlsxSheet {
+  const line = (by: string, t: TotalsRow): XlsxValue[] => [by, t.name, t.bookings, t.hoursBooked, t.hoursUsed, t.noShows];
+  return {
+    name: 'Summary',
+    title: `${r.title}: summary`,
+    notes: [periodWords(r), 'Hours booked: bookings that held the room. Hours used: until they ended or were freed. No-shows: released because nobody checked in.'],
+    columns: [
+      { header: 'Totals by' },
+      { header: 'Name', wrap: true },
+      { header: 'Bookings', kind: 'integer' },
+      { header: 'Hours booked', kind: 'number' },
+      { header: 'Hours used', kind: 'number' },
+      { header: 'No-shows', kind: 'integer' },
+    ],
+    rows: [line('All', x.totals), ...totalsTables(x).flatMap((t) => t.rows.map((row) => line(t.by, row)))],
+  };
+}
+
+/** 1.34.0 Excel "History": one row per step of every booking (and a note where its changes weren't recorded). */
+function historySheet(r: RoomReport, list: BookingHistoryRow[]): XlsxSheet {
+  return {
+    name: 'History',
+    title: `${r.title}: history`,
+    notes: [periodWords(r), 'Times are in each building’s time zone.'],
+    columns: [
+      { header: 'Date' },
+      { header: 'Time' },
+      { header: 'Room' },
+      { header: 'Meeting or booking', wrap: true },
+      { header: 'What happened' },
+      { header: 'Details', wrap: true },
+      { header: 'Who' },
+      { header: 'Where' },
+      { header: 'When' },
+    ],
+    rows: list.flatMap((h) => [
+      ...h.steps.map((st): XlsxValue[] => [h.day, h.time, h.room, h.title, st.what, st.details.join('; ') || null, st.who, st.where, st.when]),
+      ...(h.note ? [[h.day, h.time, h.room, h.title, 'Note', h.note, null, null, null] as XlsxValue[]] : []),
+    ]),
+  };
 }
 
 type Row = RoomReport['rows'][number];
@@ -445,10 +648,86 @@ function bookingsPdfTable(rows: Row[]): { columns: Array<{ header: string; align
   };
 }
 
+/**
+ * 1.34.0: the PDF's first part — the summaries and charts. Every chart has its numbers written beside it (bars with
+ * their values, the heat map's cells with their counts), so nothing is told by colour alone.
+ */
+function insightsPdf(doc: PdfDocument, x: RoomBookingInsights): void {
+  doc.statTiles([
+    { label: 'Bookings', value: String(x.totals.bookings) },
+    { label: 'Hours booked', value: String(x.totals.hoursBooked) },
+    { label: 'Hours used', value: String(x.totals.hoursUsed) },
+    { label: 'No-shows', value: String(x.totals.noShows), tone: x.totals.noShows ? 'warning' : 'muted' },
+  ]);
+  const num = (n: number) => String(n);
+  for (const t of totalsTables(x)) {
+    if (!t.rows.length) continue;
+    doc.subheading(t.title, { keepWith: 40 });
+    doc.table(
+      [{ header: t.by }, { header: 'Bookings', align: 'right', nowrap: true }, { header: 'Hours booked', align: 'right', nowrap: true }, { header: 'Hours used', align: 'right', nowrap: true }, { header: 'No-shows', align: 'right', nowrap: true }],
+      t.rows.map((row) => [row.name, num(row.bookings), num(row.hoursBooked), num(row.hoursUsed), num(row.noShows)]),
+      { wide: 0 },
+    );
+  }
+  doc.subheading('Busiest days', { keepWith: 110 });
+  doc.barList(x.weekdays.map((d) => ({ label: d.day, value: d.bookings })));
+  doc.subheading('Busiest hours (bookings in the room during each hour)', { keepWith: 140 });
+  heatMapPdf(doc, x.heat);
+  doc.subheading(`Bookings over time (per ${x.overTime.unit})`, { keepWith: 150 });
+  if (x.overTime.points.length > 1)
+    doc.lineChart({
+      labels: x.overTime.points.map((p) => p.label),
+      series: [
+        { name: 'Bookings', values: x.overTime.points.map((p) => p.bookings) },
+        { name: 'Hours booked', values: x.overTime.points.map((p) => p.hours), color: MUTED },
+      ],
+    });
+  else doc.barList(x.overTime.points.flatMap((p) => [{ label: `${p.label}: bookings`, value: p.bookings }, { label: `${p.label}: hours booked`, value: p.hours }]));
+  doc.subheading('How bookings were made', { keepWith: 80 });
+  doc.barList(x.ways.map((w) => ({ label: w.way, value: w.bookings })));
+  doc.text(
+    `Changed ${x.outcomes.changed} · Cancelled ${x.outcomes.cancelled} · Declined ${x.outcomes.declined} · Released for no check-in ${x.outcomes.released}`,
+    { gap: 6 },
+  );
+}
+
+/** The weekday × hour grid: each cell has its number; a darker cell is busier (the number says how busy). */
+function heatMapPdf(doc: PdfDocument, heat: RoomBookingInsights['heat']): void {
+  const rowH = 13;
+  const labelW = 62;
+  const height = rowH * (heat.rows.length + 1) + 4;
+  doc.canvas(height, (p) => {
+    const cellW = Math.min(34, (p.width - labelW) / Math.max(1, heat.hours.length));
+    heat.hours.forEach((h, i) => p.text(labelW + i * cellW, 2, hourWord(h), { size: 6.5, color: MUTED, align: 'center', maxWidth: cellW }));
+    heat.rows.forEach((row, r) => {
+      const y = rowH * (r + 1);
+      p.text(0, y + 2, row.day, { size: 7.5, maxWidth: labelW - 4 });
+      row.counts.forEach((n, i) => {
+        const x = labelW + i * cellW;
+        const k = heat.max ? n / heat.max : 0;
+        p.rect(x + 0.5, y + 0.5, cellW - 1, rowH - 1, n ? mixHex(SOFT, PDF_BRAND, 0.15 + 0.75 * k) : SOFT);
+        if (n) p.text(x, y + 2.5, String(n), { size: 7, bold: true, color: k > 0.5 ? '#FFFFFF' : INK, align: 'center', maxWidth: cellW });
+      });
+    });
+  });
+}
+
+const hourWord = (h: number) => (h === 0 ? '12a' : h < 12 ? `${h}a` : h === 12 ? '12p' : `${h - 12}p`);
+function mixHex(a: string, b: string, k: number): string {
+  const pa = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16));
+  const pb = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16));
+  return `#${pa.map((v, i) => Math.round(v + (pb[i]! - v) * k).toString(16).padStart(2, '0')).join('')}`;
+}
+
 export function roomReportPdf(r: RoomReport, meta: PdfMeta): Buffer {
   const doc = pagePdf(r.title, meta, { subtitle: 'Meeting rooms', filters: [periodWords(r)] });
   const totals = summaryLine(r);
   if (totals) doc.text(totals, { gap: 6 });
+  if (r.insights && r.rows.length) {
+    insightsPdf(doc, r.insights);
+    doc.pageBreak();
+    doc.subheading('Bookings');
+  }
   if (!r.rows.length) doc.text('Nothing for this period.', {});
   else if (r.kind === 'bookings') {
     const t = bookingsPdfTable(r.rows);

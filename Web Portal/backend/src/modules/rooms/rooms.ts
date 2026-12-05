@@ -944,6 +944,34 @@ export function createRooms(deps: RoomDeps) {
     return room;
   }
 
+  /**
+   * 1.34.0 (owner, 6 Dec 2026: the booking report's history): a room-only booking's own steps — booked, changed,
+   * approved or declined — kept in the audit log (module 'rooms', entityId = the booking). Best-effort: a booking is
+   * never refused because its record couldn't be written. A meeting's booking is in the meeting's History instead.
+   */
+  async function keepStep(bookingId: string, actorId: string | null, action: string, oldValue: Record<string, unknown> | null, newValue: Record<string, unknown>) {
+    await prisma.auditLog
+      .create({ data: { userId: actorId, action, module: 'rooms', entityId: bookingId, createdAt: now(), ...(oldValue ? { oldValue: oldValue as Prisma.InputJsonValue } : {}), newValue: newValue as Prisma.InputJsonValue } })
+      .catch(() => undefined);
+  }
+  /** A booking's details in the words the history shows: the room's label, the times, the company and project names. */
+  async function stepValues(b: { roomId: string; startAt: Date; endAt: Date; title: string | null; private: boolean; companyId: string | null; projectId: string | null }) {
+    const [room, company, project] = await Promise.all([
+      loadRoom(b.roomId),
+      b.companyId ? prisma.company.findUnique({ where: { id: b.companyId }, select: { name: true } }) : null,
+      b.projectId ? prisma.project.findUnique({ where: { id: b.projectId }, select: { name: true } }) : null,
+    ]);
+    return {
+      room: roomLabel(room, room.building),
+      startAt: b.startAt.toISOString(),
+      endAt: b.endAt.toISOString(),
+      title: b.title,
+      private: b.private,
+      company: company?.name ?? null,
+      project: project?.name ?? null,
+    };
+  }
+
   async function book(v: RoomViewer, input: { roomId: string; startAt: Date; endAt: Date; title: string; private?: boolean } & BookingFor): Promise<DayBooking> {
     const title = input.title.trim();
     if (!title) throw new ValidationError('Give the booking a title.');
@@ -955,7 +983,7 @@ export function createRooms(deps: RoomDeps) {
     assertRules(room, input);
     const whom = await forWhom(v, room, input);
     const pending = waitsForApproval(room, v.roles);
-    const id = await prisma.$transaction(async (tx) => {
+    const made = await prisma.$transaction(async (tx) => {
       await holdSlot(tx, input.roomId, input, {}, v.id);
       const b = await tx.roomBooking.create({
         data: {
@@ -963,11 +991,12 @@ export function createRooms(deps: RoomDeps) {
           status: pending ? 'PENDING' : 'CONFIRMED', private: !!input.private && room.privateAllowed, ...whom,
         },
       });
-      return b.id;
+      return b;
     });
+    await keepStep(made.id, v.id, 'room.booked', null, { ...(await stepValues(made)), status: made.status });
     changed([input.roomId]);
     if (pending) await tellAdminsPending([{ label: roomLabel(room, room.building), startAt: input.startAt, tz: tzOf(room) }]);
-    const [row] = await dayRows(v, { id });
+    const [row] = await dayRows(v, { id: made.id });
     return row!;
   }
 
@@ -1004,9 +1033,9 @@ export function createRooms(deps: RoomDeps) {
     const whom = await forWhom(v, room, input, b);
     // Who the booking is for decides approval (an administrator editing someone's booking doesn't need it).
     const pending = moved ? waitsForApproval(room, v.roles) : b.status === 'PENDING';
-    await prisma.$transaction(async (tx) => {
+    const after = await prisma.$transaction(async (tx) => {
       if (moved) await holdSlot(tx, input.roomId, input, { bookingId: id }, v.id);
-      await tx.roomBooking.update({
+      return tx.roomBooking.update({
         where: { id },
         data: {
           roomId: input.roomId, startAt: input.startAt, endAt: input.endAt, title, private: !!input.private && room.privateAllowed, ...whom,
@@ -1014,6 +1043,13 @@ export function createRooms(deps: RoomDeps) {
         },
       });
     });
+    // 1.34.0: what changed, old → new (only the parts that did), and whether it went back for approval.
+    const [was, now_] = await Promise.all([stepValues(b), stepValues(after)]);
+    const diff = (Object.keys(was) as Array<keyof typeof was>).filter((k) => was[k] !== now_[k]);
+    if (diff.length) {
+      const pick = (o: typeof was) => Object.fromEntries(diff.map((k) => [k, o[k]]));
+      await keepStep(id, v.id, 'room.changed', pick(was), { ...pick(now_), ...(moved ? { status: after.status } : {}) });
+    }
     changed([...new Set([b.roomId, input.roomId])]);
     if (moved && pending) await tellAdminsPending([{ label: roomLabel(room, room.building), startAt: input.startAt, tz: tzOf(room) }]);
     const [row] = await dayRows(v, { id });
@@ -1360,9 +1396,10 @@ export function createRooms(deps: RoomDeps) {
       });
       if (!done.count) continue;
       if (decision === 'decline' && b.meetingId) await prisma.meeting.updateMany({ where: { id: b.meetingId, roomId: b.roomId }, data: { roomId: null, location: NO_ROOM_PLACE } });
+      const decided = { room: roomLabel(b.room, b.room.building), ...(reason ? { reason } : {}) };
       if (b.meetingId && deps.history) {
-        await deps.history({ meetingId: b.meetingId, actorId: deciderId, action: decision === 'approve' ? 'room.approved' : 'room.declined', newValue: { room: roomLabel(b.room, b.room.building), ...(reason ? { reason } : {}) } }).catch(() => undefined);
-      }
+        await deps.history({ meetingId: b.meetingId, actorId: deciderId, action: decision === 'approve' ? 'room.approved' : 'room.declined', newValue: decided }).catch(() => undefined);
+      } else if (!b.meetingId) await keepStep(b.id, deciderId, decision === 'approve' ? 'room.approved' : 'room.declined', null, decided);
       byOrganizer.set(b.organizerId, [...(byOrganizer.get(b.organizerId) ?? []), b]);
     }
     for (const [userId, list] of byOrganizer) {
