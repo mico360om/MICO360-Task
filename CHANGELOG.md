@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.34.0] - 2026-12-06
+
 ### New features
 - Reports → Meeting rooms → Bookings list: a complete booking report for administrators. The list has Company and Project columns and filters (a meeting's booking counts for its meeting's project). Above the list: totals by room, company, project and organizer (bookings, hours booked, hours used, no-shows); the busiest days and a weekday-by-hour chart; bookings and hours over time (per week for periods over 62 days); and how bookings were made (website, door screen, meeting, from the desk) with how many were changed, cancelled, declined or released for no check-in. Click a booking to see its history: each step with who did it, when and where. Booking and changing a booking on the website are now recorded. Excel adds a Summary sheet and a History sheet; the PDF starts with the summaries and charts; both say which filters were used.
 
