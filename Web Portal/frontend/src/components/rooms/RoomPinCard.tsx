@@ -53,27 +53,47 @@ export function RoomPinCard() {
   const field = fieldClass(false, 'mt-1 block w-full');
   return (
     <section className="card card-pad" aria-labelledby="room-pin-title">
-      <h2 id="room-pin-title" className="font-display text-base font-bold text-ink">
-        Your room PIN
-      </h2>
+      {/* 1.34.0 tidy: a key mark, the state as a tinted line, the two short fields side by side, the problem by the fields. */}
+      <div className="flex items-center gap-2">
+        <span className="grid h-8 w-8 flex-none place-items-center rounded-lg bg-brand/10 text-brand" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="7.5" cy="15.5" r="4.5" />
+            <path d="m10.7 12.3 9.3-9.3M17 6l3 3M14.5 8.5l2 2" />
+          </svg>
+        </span>
+        <h2 id="room-pin-title" className="font-display text-base font-bold text-ink">
+          Your room PIN
+        </h2>
+      </div>
       <p className="mt-1 text-xs text-ink-2">At a room’s door screen, tap your name, then type this PIN to check in, end early or extend.</p>
-      <p className="mt-3 rounded-lg bg-ground px-3 py-2 text-sm text-ink" role="status">
+      <p className={`mt-3 rounded-lg px-3 py-2 text-sm ${!status.isLoading && !isDefault ? 'bg-success-soft text-success' : 'bg-ground text-ink'}`} role="status">
         {status.isLoading ? 'Loading…' : isDefault ? 'You’re using the starting PIN 1234.' : 'You chose your own PIN.'}
         {saved ? ' Saved.' : ''}
       </p>
       <form onSubmit={submit} className="mt-3 space-y-3" noValidate>
-        <label className="block text-sm font-medium text-ink">
-          New PIN
-          <input type={shown ? 'text' : 'password'} inputMode="numeric" autoComplete="off" value={pin} onChange={(e) => setPin(digits(e.target.value))} className={field} />
-        </label>
-        <label className="block text-sm font-medium text-ink">
-          Type it again
-          <input type={shown ? 'text' : 'password'} inputMode="numeric" autoComplete="off" value={again} onChange={(e) => setAgain(digits(e.target.value))} className={field} />
-        </label>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block text-sm font-medium text-ink">
+            New PIN
+            <input type={shown ? 'text' : 'password'} inputMode="numeric" autoComplete="off" value={pin} onChange={(e) => setPin(digits(e.target.value))} className={field} />
+          </label>
+          <label className="block text-sm font-medium text-ink">
+            Type it again
+            <input type={shown ? 'text' : 'password'} inputMode="numeric" autoComplete="off" value={again} onChange={(e) => setAgain(digits(e.target.value))} className={field} />
+          </label>
+        </div>
         <label className={`flex min-h-10 items-center gap-2 text-sm text-ink-2 ${TOUCH_TALL}`}>
           <input type="checkbox" checked={shown} onChange={(e) => setShown(e.target.checked)} className="h-4 w-4 accent-brand" />
           Show the digits
         </label>
+        {problem ? (
+          <p role="alert" className="text-sm text-danger">
+            {problem}
+          </p>
+        ) : save.isError || reset.isError ? (
+          <p role="alert" className="text-sm text-danger">
+            Couldn’t change your room PIN. Please try again.
+          </p>
+        ) : null}
         <div className="flex flex-wrap gap-2">
           <Button size="sm" type="submit" loading={save.isPending} className={TOUCH_TALL}>
             Save PIN
@@ -85,15 +105,6 @@ export function RoomPinCard() {
           ) : null}
         </div>
       </form>
-      {problem ? (
-        <p role="alert" className="mt-2 text-sm text-danger">
-          {problem}
-        </p>
-      ) : save.isError || reset.isError ? (
-        <p role="alert" className="mt-2 text-sm text-danger">
-          Couldn’t change your room PIN. Please try again.
-        </p>
-      ) : null}
     </section>
   );
 }

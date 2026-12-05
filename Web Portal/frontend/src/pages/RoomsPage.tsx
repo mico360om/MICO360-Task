@@ -6,6 +6,7 @@ import { roomsApi, ROOMS_KEY, type DayBooking, type MyBooking, type RoomBookingS
 import { MeetingFormModal } from '../components/MeetingFormModal';
 import { BookRoomDialog } from '../components/rooms/BookRoomDialog';
 import { BookingBlock } from '../components/rooms/BookingBlock';
+import { MyBookingsList } from '../components/rooms/MyBookingsList';
 import { RoomPinCard } from '../components/rooms/RoomPinCard';
 import { RoomDayLane } from '../components/rooms/RoomDayLane';
 import { RoomCover, RoomDetailsButton } from '../components/rooms/RoomDetailsDialog';
@@ -73,7 +74,7 @@ export function RoomsPage() {
   const tabsId = useId();
   const tabRefs = useRef(new Map<'find' | 'mine', HTMLButtonElement>());
   const panelRef = useRef<HTMLDivElement>(null);
-  const listRef = useRef<HTMLUListElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   // QA 1.28: after cancelling, focus goes to the next booking's first button (else the panel), not the page body.
   const focusLater = useFocusAfterRemove(cancelling !== null);
   const cancel = useMutation({
@@ -379,48 +380,17 @@ export function RoomsPage() {
           ) : !(mine.data ?? []).length ? (
             <EmptyState compact title="No bookings" description="Rooms you book, on their own or for your meetings, are listed here." />
           ) : (
-            <ul ref={listRef} className="card divide-y divide-line">
-              {(mine.data ?? []).map((b) => {
-                const tz = tzOf(b);
-                const name = b.title ?? 'Booked';
-                return (
-                  <li key={b.id} data-booking={b.id} aria-label={name} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                    <div className="min-w-0">
-                      <p className="font-semibold text-ink [overflow-wrap:anywhere]">{name}</p>
-                      <p className="text-sm text-ink-2">
-                        {labelOf(b)} · {dayLabel(b.startAt, tz)} · {timeRange(b.startAt, b.endAt, tz)}
-                        {b.meetingId ? ' · Meeting' : ''}
-                        {b.status === 'PENDING' ? ' · Pending approval' : ''}
-                        {b.status === 'CHECKED_IN' ? ' · Checked in' : ''}
-                        {b.private ? ' · Private' : ''}
-                      </p>
-                      {b.projectName || b.companyName ? (
-                        <p className="text-xs text-ink-3 [overflow-wrap:anywhere]">{[b.projectName, b.companyName].filter(Boolean).join(' · ')}</p>
-                      ) : null}
-                    </div>
-                    {b.meetingId ? (
-                      <Link to={`/meetings/${b.meetingId}`} className={ACTION}>
-                        Open meeting
-                      </Link>
-                    ) : (
-                      <div className="flex flex-wrap gap-2">
-                        {changeable(b) ? (
-                          <button type="button" className={ACTION} onClick={() => setBooking({ room: changeable(b)!, editing: b })}>
-                            Change
-                          </button>
-                        ) : null}
-                        <button type="button" className={ACTION} onClick={() => setMaking(b)}>
-                          Make it a meeting
-                        </button>
-                        <button type="button" className={ACTION} onClick={() => setCancelling(b)}>
-                          Cancel booking
-                        </button>
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+            <MyBookingsList
+              listRef={listRef}
+              bookings={mine.data ?? []}
+              now={now}
+              tzOf={tzOf}
+              labelOf={labelOf}
+              canChange={(b) => !!changeable(b)}
+              onChange={(b) => setBooking({ room: changeable(b)!, editing: b })}
+              onMakeMeeting={setMaking}
+              onCancel={setCancelling}
+            />
           )}
         </div>
 
