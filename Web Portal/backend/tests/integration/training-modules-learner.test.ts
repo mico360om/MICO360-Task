@@ -70,6 +70,8 @@ interface ModSpec {
   title: string;
   moduleKey: string;
   lessons?: (LessonKind | LessonSpec)[];
+  /** Staff groups it is for (none: everyone). */
+  roleKeys?: string[];
 }
 interface MadeModule {
   id: string;
@@ -116,7 +118,7 @@ async function makeModuleCourse(title: string, mods: ModSpec[], o: Record<string
   courseIds.push(course.id);
   const made: MadeCourse = { id: course.id, m: {}, loose: [], right: new Map() };
   for (const [i, spec] of mods.entries()) {
-    const mod = await prisma.trainingModule.create({ data: { courseId: course.id, position: i + 1, title: spec.title, moduleKey: spec.moduleKey } });
+    const mod = await prisma.trainingModule.create({ data: { courseId: course.id, position: i + 1, title: spec.title, moduleKey: spec.moduleKey, ...(spec.roleKeys ? { roleKeys: spec.roleKeys } : {}) } });
     const mm: MadeModule = { id: mod.id, title: spec.title, lessons: [], guides: [], quiz: null, picture: null, video: null };
     for (const [n, raw] of (spec.lessons ?? ['GUIDE', 'QUIZ']).entries()) {
       const ls = typeof raw === 'string' ? { kind: raw } : raw;
@@ -482,11 +484,12 @@ describe('Learn this feature', () => {
 });
 
 describe('Meeting rooms (Learning Hub review, Dec 2026)', () => {
-  it('a Meeting rooms module shows while rooms are on; the switch off hides it (staff and administrators), on brings it back', async () => {
+  it('the Meeting rooms modules show while rooms are on; the switch off hides both (staff and administrators), on brings them back', async () => {
     const before = await prisma.systemSetting.findUnique({ where: { key: ROOMS_SETTING_KEY } });
     const rooms = await makeModuleCourse('Rooms course', [
       { key: 'gs', title: 'Getting started', moduleKey: 'general' },
       { key: 'rooms', title: 'Meeting rooms', moduleKey: 'rooms' },
+      { key: 'roomsAdmin', title: 'Meeting rooms for administrators', moduleKey: 'rooms', roleKeys: ['admins'] },
     ]);
     const rita = await newPerson('rooms');
     await learner.start(rita, 'staff', rooms.id);
@@ -494,6 +497,7 @@ describe('Meeting rooms (Learning Hub review, Dec 2026)', () => {
     const titles = async (who: string) => (await learner.course(who, 'staff', rooms.id)).modules!.map((m) => m.title);
     try {
       expect(await titles(rita)).toEqual(['Getting started', 'Meeting rooms']);
+      expect(await titles(w.people.admin)).toEqual(['Getting started', 'Meeting rooms', 'Meeting rooms for administrators']);
       expect(await learner.learn(rita, { module: 'rooms' })).toMatchObject({ courseId: rooms.id, moduleId: rooms.m.rooms!.id });
       await prisma.systemSetting.upsert({ where: { key: ROOMS_SETTING_KEY }, create: { key: ROOMS_SETTING_KEY, value: false }, update: { value: false } });
       expect(await titles(rita)).toEqual(['Getting started']);
@@ -503,6 +507,41 @@ describe('Meeting rooms (Learning Hub review, Dec 2026)', () => {
       expect((await failure(learner.complete(rita, 'staff', rooms.m.rooms!.guides[0]!))).status).toBe(404);
       await prisma.systemSetting.update({ where: { key: ROOMS_SETTING_KEY }, data: { value: true } });
       expect(await titles(rita)).toEqual(['Getting started', 'Meeting rooms']);
+      expect(await titles(w.people.admin)).toEqual(['Getting started', 'Meeting rooms', 'Meeting rooms for administrators']);
+    } finally {
+      // Out of the way of the next test's Learn this feature (it would be picked: started, in progress).
+      await prisma.trainingCourse.update({ where: { id: rooms.id }, data: { status: 'ARCHIVED' } });
+      if (before) await prisma.systemSetting.update({ where: { key: ROOMS_SETTING_KEY }, data: { value: before.value as never } });
+      else await prisma.systemSetting.deleteMany({ where: { key: ROOMS_SETTING_KEY } });
+    }
+  });
+});
+
+describe('Learn this feature on an administrators’ page (owner, Dec 2026)', () => {
+  it('for=admins opens the feature’s administrators’ module when the person sees it; else the feature’s first module; rooms off: none', async () => {
+    const before = await prisma.systemSetting.findUnique({ where: { key: ROOMS_SETTING_KEY } });
+    const rooms = await makeModuleCourse('Rooms learn', [
+      { key: 'gs', title: 'Getting started', moduleKey: 'general' },
+      { key: 'rooms', title: 'Meeting rooms', moduleKey: 'rooms' },
+      { key: 'roomsAdmin', title: 'Meeting rooms for administrators', moduleKey: 'rooms', roleKeys: ['admins'] },
+    ]);
+    const sam = await newPerson('roomlearn');
+    try {
+      // The Rooms page (no for): the general module, for everyone.
+      expect(await learner.learn(w.people.admin, { module: 'rooms' })).toMatchObject({ courseId: rooms.id, moduleId: rooms.m.rooms!.id });
+      // Manage rooms / Room approvals (for=admins): the administrators' module.
+      expect(await learner.learn(w.people.admin, { module: 'rooms', for: 'admins' })).toMatchObject({ courseId: rooms.id, moduleId: rooms.m.roomsAdmin!.id });
+      // Someone who doesn't see it: the module they do see.
+      expect(await learner.learn(sam, { module: 'rooms', for: 'admins' })).toMatchObject({ courseId: rooms.id, moduleId: rooms.m.rooms!.id });
+      // Over HTTP.
+      const res = await app.inject({ method: 'GET', url: '/api/v1/training/learn?module=rooms&for=admins', headers: { 'x-user': w.people.admin } });
+      expect(JSON.parse(res.body).data).toMatchObject({ courseId: rooms.id, moduleId: rooms.m.roomsAdmin!.id });
+      // An unknown group is refused like any bad query.
+      await failure(learner.learn(w.people.admin, { module: 'rooms', for: 'everyone' }));
+      // Meeting rooms off: neither module is found.
+      await prisma.systemSetting.upsert({ where: { key: ROOMS_SETTING_KEY }, create: { key: ROOMS_SETTING_KEY, value: false }, update: { value: false } });
+      const off = await learner.learn(w.people.admin, { module: 'rooms', for: 'admins' });
+      expect(off.moduleId === rooms.m.rooms!.id || off.moduleId === rooms.m.roomsAdmin!.id).toBe(false);
     } finally {
       if (before) await prisma.systemSetting.update({ where: { key: ROOMS_SETTING_KEY }, data: { value: before.value as never } });
       else await prisma.systemSetting.deleteMany({ where: { key: ROOMS_SETTING_KEY } });

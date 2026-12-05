@@ -1,6 +1,6 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
-import { trainingApi, type CatalogueFilters, type CourseDetail, type TrainingModule } from '../../api/training';
+import { trainingApi, type CatalogueFilters, type CourseDetail, type RoleKey, type TrainingModule } from '../../api/training';
 import { useLearner, type LearnerSide } from './learner';
 
 /** The staff side's reads (My training, the catalogue, the badge, Learn this feature). */
@@ -11,7 +11,7 @@ export const trainingKeys = {
   access: ['training', 'access'] as const,
   me: ['training', 'me'] as const,
   catalogue: (f: CatalogueFilters) => ['training', 'catalogue', f.module ?? '', f.difficulty ?? '', f.q ?? ''] as const,
-  learn: (module: TrainingModule) => ['training', 'learn', module] as const,
+  learn: (module: TrainingModule, forGroup?: RoleKey) => (forGroup ? (['training', 'learn', module, forGroup] as const) : (['training', 'learn', module] as const)),
 };
 
 /** A course and a lesson on either side (staff or the portal). */
@@ -39,8 +39,8 @@ export function useCatalogue(f: CatalogueFilters, enabled = true) {
 }
 
 /** Learn this feature: is there a course for this module (one cached read per module, 5 minutes). */
-export function useLearn(module: TrainingModule) {
-  return useQuery({ queryKey: trainingKeys.learn(module), queryFn: () => staff.learn(module), staleTime: 5 * 60_000, retry: false });
+export function useLearn(module: TrainingModule, forGroup?: RoleKey) {
+  return useQuery({ queryKey: trainingKeys.learn(module, forGroup), queryFn: () => (forGroup ? staff.learn(module, forGroup) : staff.learn(module)), staleTime: 5 * 60_000, retry: false });
 }
 
 export function useCourse(id: string) {

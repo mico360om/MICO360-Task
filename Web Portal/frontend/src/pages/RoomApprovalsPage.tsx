@@ -167,6 +167,7 @@ export function RoomApprovalsPage() {
       <PageHeader
         title="Room approvals"
         learn="rooms"
+        learnFor="admins"
         subtitle="Bookings of rooms that need an administrator’s approval. A waiting booking holds the room; one still waiting at its start is declined."
         actions={rows.length > 1 ? <Button onClick={() => decide.mutate({ ids: rows.map((r) => r.id), decision: 'approve' })} loading={decide.isPending && !declining}>Approve all {rows.length}</Button> : undefined}
       />

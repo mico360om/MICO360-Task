@@ -856,8 +856,9 @@ export function trainingApi(client: ApiClient) {
     me: () => data(client.get<{ data: MyTraining }>('/training/me')),
     catalogue: (f: CatalogueFilters = {}) =>
       data(client.get<{ data: { courses: CourseCard[] } }>(`/training/catalogue${qs({ module: f.module, difficulty: f.difficulty, q: f.q })}`)),
-    learn: (module: TrainingModule) =>
-      data(client.get<{ data: { courseId: string | null; moduleId: string | null; module: TrainingModule; count: number } }>(`/training/learn${qs({ module })}`)),
+    /** `forGroup` (owner, Dec 2026): an administrators' page asks for the feature's module made for that group. */
+    learn: (module: TrainingModule, forGroup?: RoleKey) =>
+      data(client.get<{ data: { courseId: string | null; moduleId: string | null; module: TrainingModule; count: number } }>(`/training/learn${qs({ module, for: forGroup })}`)),
     course: (id: string) => data(client.get<{ data: CourseDetail }>(`/training/courses/${enc(id)}`)),
     start: (id: string) => data(client.post<{ data: CourseDetail }>(`/training/courses/${enc(id)}/start`)),
     lesson: (id: string) => data(client.get<{ data: LessonView }>(`/training/lessons/${enc(id)}`)),

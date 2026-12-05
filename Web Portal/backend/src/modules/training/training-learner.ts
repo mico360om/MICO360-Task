@@ -21,6 +21,7 @@ import {
   LIMITS,
   ONE_COURSE_KEY,
   TRAINING_MODULES,
+  ROLE_KEYS,
   type AttemptPaper,
   type AttemptResult,
   type Audience,
@@ -199,7 +200,9 @@ const catalogueQuery = z.object({
   difficulty: z.enum(DIFFICULTIES).or(z.literal('')).optional(),
   q: z.string().max(LIMITS.search, `Search with at most ${LIMITS.search} characters.`).optional(),
 });
-const learnQuery = z.object({ module: z.enum(TRAINING_MODULES) });
+// `for` (owner, Dec 2026): an administrators' page (Manage rooms, Room approvals) asks for the feature's module made
+// for that staff group; someone who doesn't see one gets the feature's module they do see.
+const learnQuery = z.object({ module: z.enum(TRAINING_MODULES), for: z.enum(ROLE_KEYS).optional() });
 
 // ── The service ───────────────────────────────────────────────────────────────────────────────────
 
@@ -552,7 +555,7 @@ export function createTrainingLearner(ctx: TrainingContext, sync: TrainingSync, 
   async function catalogueStates(
     p: PersonRecord,
     mode: LearnerMode,
-    filters: { module?: string; difficulty?: string; q?: string },
+    filters: { module?: string; difficulty?: string; q?: string; forGroup?: string },
   ): Promise<{ courses: CourseRow[]; states: Map<string, PairState>; moduleOf: Map<string, string> }> {
     const q = filters.q?.trim();
     const and: Prisma.TrainingCourseWhereInput[] = [];
@@ -582,7 +585,9 @@ export function createTrainingLearner(ctx: TrainingContext, sync: TrainingSync, 
     const mine = takeable.filter((c) => {
       const s = states.get(pairKey(p.id, c.id))!;
       const keyOf = new Map(s.modules.map((m) => [m.id, m.moduleKey]));
-      const unit = s.units.find((u) => keyOf.get(u.unitId) === filters.module);
+      const groupsOf = new Map(s.modules.map((m) => [m.id, m.roleKeys]));
+      const ofFeature = s.units.filter((u) => keyOf.get(u.unitId) === filters.module);
+      const unit = (filters.forGroup ? ofFeature.find((u) => groupsOf.get(u.unitId)?.includes(filters.forGroup!)) : undefined) ?? ofFeature[0];
       if (unit) moduleOf.set(c.id, unit.unitId);
       return c.moduleKey === filters.module || !!unit;
     });
@@ -970,8 +975,8 @@ export function createTrainingLearner(ctx: TrainingContext, sync: TrainingSync, 
     /** Learn this feature: the course for it (1.23.30: a course with a module of it they see counts, `moduleId` names it). */
     async learn(userId: string, query: unknown): Promise<{ courseId: string | null; moduleId: string | null; module: TrainingModule; count: number }> {
       const p = await who(userId, 'staff');
-      const { module } = learnQuery.parse(query ?? {});
-      const { courses: rows, states, moduleOf } = await catalogueStates(p, 'staff', { module });
+      const { module, for: forGroup } = learnQuery.parse(query ?? {});
+      const { courses: rows, states, moduleOf } = await catalogueStates(p, 'staff', { module, ...(forGroup ? { forGroup } : {}) });
       const cards = await cardsFor(p, rows, states);
       const courses = rows.map((c) => cards.get(c.id)!);
       const pick = courses.find((c) => c.mine.assigned && c.mine.status !== 'COMPLETED') ?? courses.find((c) => c.mine.status === 'IN_PROGRESS' || c.mine.status === 'REVIEW' || c.mine.status === 'RETAKE') ?? courses[0];

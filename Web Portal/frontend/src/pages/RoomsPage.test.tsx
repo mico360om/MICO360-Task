@@ -447,3 +447,19 @@ describe('drag the booking on the booking window’s timeline (1.29.1)', () => {
     expect(within(dialog).getByRole('slider', { name: 'Booking time' })).toHaveAttribute('aria-invalid', 'true');
   });
 });
+
+/** Learn this feature (owner, Dec 2026): which module the page's link asks for. */
+const learnAsked = () =>
+  vi
+    .mocked(fetch)
+    .mock.calls.map(([u]) => new URL(String(u), 'http://x'))
+    .filter((u) => u.pathname.endsWith('/training/learn'));
+
+describe('Learn this feature (owner, Dec 2026)', () => {
+  it('asks for the general Meeting rooms module', async () => {
+    renderPage();
+    await waitFor(() => expect(learnAsked().length).toBeGreaterThan(0));
+    expect(learnAsked()[0]!.searchParams.get('module')).toBe('rooms');
+    expect(learnAsked()[0]!.searchParams.get('for')).toBe(null);
+  });
+});

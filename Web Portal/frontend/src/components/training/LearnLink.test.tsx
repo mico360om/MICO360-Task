@@ -42,6 +42,26 @@ describe('Learn this feature', () => {
     expect(await screen.findByRole('link', { name: 'Learn this feature' })).toHaveAttribute('href', '/training/courses/u1?module=tasks&moduleId=tk');
   });
 
+  it('an administrators’ page (learnFor="admins"): asks for the administrators’ module and opens it (owner, Dec 2026)', async () => {
+    staff.learn.mockResolvedValue({ courseId: 'u1', moduleId: 'ra', module: 'rooms', count: 1 });
+    renderHeader(<PageHeader eyebrow="Admin" title="Manage rooms" learn="rooms" learnFor="admins" />);
+    expect(await screen.findByRole('link', { name: 'Learn this feature' })).toHaveAttribute('href', '/training/courses/u1?module=rooms&moduleId=ra');
+    expect(staff.learn).toHaveBeenCalledWith('rooms', 'admins');
+  });
+
+  it('the same feature with and without learnFor are asked separately (not one cached answer)', async () => {
+    staff.learn.mockImplementation(async (_m: string, forGroup?: string) => ({ courseId: 'u1', moduleId: forGroup ? 'ra' : 'r', module: 'rooms', count: 1 }));
+    renderHeader(
+      <>
+        <PageHeader title="Rooms" learn="rooms" />
+        <PageHeader title="Manage rooms" learn="rooms" learnFor="admins" />
+      </>,
+    );
+    await waitFor(() => expect(screen.getAllByRole('link', { name: 'Learn this feature' })).toHaveLength(2));
+    expect(screen.getAllByRole('link', { name: 'Learn this feature' }).map((l) => l.getAttribute('href'))).toEqual(['/training/courses/u1?module=rooms&moduleId=r', '/training/courses/u1?module=rooms&moduleId=ra']);
+    expect(staff.learn).toHaveBeenCalledWith('rooms');
+  });
+
   it('several: the catalogue filtered to the module', async () => {
     staff.learn.mockResolvedValue({ courseId: 'c1', module: 'meetings', count: 3 });
     renderHeader(<PageTitle eyebrow="Workspace" title="Meetings" learn="meetings" />);
