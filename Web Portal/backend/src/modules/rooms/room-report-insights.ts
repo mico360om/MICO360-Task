@@ -115,8 +115,19 @@ export function bookingInsights(list: InsightBooking[], period: { from: string; 
   for (const b of active) {
     const start = wallTime(b.startAt, b.tz);
     weekdays[start.weekday]!.bookings++;
-    const endMin = Math.min(24 * 60, start.minutes + minutesBetween(b.startAt, b.endAt));
-    for (let h = Math.floor(start.minutes / 60); h * 60 < endMin && h < 24; h++) counts[start.weekday]![h]!++;
+    // Review 1.34.0: walk the booking in real time, an hour slot at a time, reading each slot's wall clock — past
+    // midnight it counts on the next weekday, and across a DST change it follows the clock (at most 8 days).
+    const seen = new Set<string>();
+    const end = Math.min(b.endAt.getTime(), b.startAt.getTime() + 8 * DAY_MS);
+    for (let t = b.startAt.getTime(); t < end; ) {
+      const w = wallTime(new Date(t), b.tz);
+      const slot = `${w.weekday}:${Math.floor(w.minutes / 60)}`;
+      if (!seen.has(slot)) {
+        seen.add(slot);
+        counts[w.weekday]![Math.floor(w.minutes / 60)]!++;
+      }
+      t += (60 - (w.minutes % 60)) * 60_000 - (t % 60_000);
+    }
   }
   const used = counts.flatMap((row) => row.map((n, h) => (n ? h : -1))).filter((h) => h >= 0);
   const first = Math.min(7, ...used);

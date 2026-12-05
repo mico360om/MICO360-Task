@@ -14,7 +14,7 @@ interface Timed {
 }
 
 export interface BookingDay<T> {
-  /** YYYY-MM-DD. */
+  /** YYYY-MM-DD, with "-today" / "-tomorrow" when it is that in its building (unique per group). */
   key: string;
   label: string;
   items: T[];
@@ -31,13 +31,17 @@ export function groupMyBookings<T extends Timed>(bookings: T[], tzOf: (b: T) => 
     const tz = tzOf(b);
     const today = dayKey(now, tz);
     const start = dayKey(Date.parse(b.startAt), tz);
-    const key = start < today ? today : start;
-    const label = key === today ? 'Today' : key === nextKey(today) ? 'Tomorrow' : longDay(key);
+    const date = start < today ? today : start;
+    const label = date === today ? 'Today' : date === nextKey(today) ? 'Tomorrow' : longDay(date);
+    // Review 1.34.0: buildings in other time zones may be on another date right now — the same date can be Today in
+    // one and Tomorrow in another, so a group is the date and its name together.
+    const key = label === 'Today' ? `${date}-today` : label === 'Tomorrow' ? `${date}-tomorrow` : date;
     const day = days.get(key) ?? { key, label, items: [] };
     day.items.push(b);
     days.set(key, day);
   }
-  return [...days.values()].sort((a, z) => (a.key < z.key ? -1 : 1));
+  const rank = (d: BookingDay<T>) => (d.label === 'Today' ? 0 : d.label === 'Tomorrow' ? 1 : 2);
+  return [...days.values()].sort((a, z) => (a.key.slice(0, 10) < z.key.slice(0, 10) ? -1 : a.key.slice(0, 10) > z.key.slice(0, 10) ? 1 : 0) || rank(a) - rank(z));
 }
 
 /** "1 h 30 min". */

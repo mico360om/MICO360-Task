@@ -993,7 +993,10 @@ export function createRooms(deps: RoomDeps) {
       });
       return b;
     });
-    await keepStep(made.id, v.id, 'room.booked', null, { ...(await stepValues(made)), status: made.status });
+    // Review 1.34.0: the record is best-effort — reading its names must not fail a booking that is already saved.
+    await stepValues(made)
+      .then((values) => keepStep(made.id, v.id, 'room.booked', null, { ...values, status: made.status }))
+      .catch(() => undefined);
     changed([input.roomId]);
     if (pending) await tellAdminsPending([{ label: roomLabel(room, room.building), startAt: input.startAt, tz: tzOf(room) }]);
     const [row] = await dayRows(v, { id: made.id });
@@ -1044,12 +1047,15 @@ export function createRooms(deps: RoomDeps) {
       });
     });
     // 1.34.0: what changed, old → new (only the parts that did), and whether it went back for approval.
-    const [was, now_] = await Promise.all([stepValues(b), stepValues(after)]);
-    const diff = (Object.keys(was) as Array<keyof typeof was>).filter((k) => was[k] !== now_[k]);
-    if (diff.length) {
-      const pick = (o: typeof was) => Object.fromEntries(diff.map((k) => [k, o[k]]));
-      await keepStep(id, v.id, 'room.changed', pick(was), { ...pick(now_), ...(moved ? { status: after.status } : {}) });
-    }
+    // Review 1.34.0: best-effort, like the booking's own record — the change is already saved.
+    await Promise.all([stepValues(b), stepValues(after)])
+      .then(async ([was, now_]) => {
+        const diff = (Object.keys(was) as Array<keyof typeof was>).filter((k) => was[k] !== now_[k]);
+        if (!diff.length) return;
+        const pick = (o: typeof was) => Object.fromEntries(diff.map((k) => [k, o[k]]));
+        await keepStep(id, v.id, 'room.changed', pick(was), { ...pick(now_), ...(moved ? { status: after.status } : {}) });
+      })
+      .catch(() => undefined);
     changed([...new Set([b.roomId, input.roomId])]);
     if (moved && pending) await tellAdminsPending([{ label: roomLabel(room, room.building), startAt: input.startAt, tz: tzOf(room) }]);
     const [row] = await dayRows(v, { id });

@@ -54,6 +54,25 @@ describe('summaries and charts', () => {
     expect(x.heat.max).toBe(1);
   });
 
+  it('review 1.34.0: a booking past midnight counts its hours on the next weekday too', () => {
+    // Tue 10:30 PM – Wed 1:30 AM Muscat.
+    const x = bookingInsights([ib({ startAt: at('18:30'), endAt: at('21:30') })], { from: '2027-01-12', to: '2027-01-13' }, now);
+    const row = (day: string) => x.heat.rows.find((r) => r.day === day)!;
+    const h = (day: string, hour: number) => row(day).counts[x.heat.hours.indexOf(hour)];
+    expect([h('Tuesday', 22), h('Tuesday', 23), h('Wednesday', 0), h('Wednesday', 1)]).toEqual([1, 1, 1, 1]);
+    expect(h('Wednesday', 2)).toBe(0);
+    expect(x.weekdays.map((d) => d.bookings)).toEqual([0, 0, 1, 0, 0, 0, 0]);
+  });
+
+  it('review 1.34.0: hours follow the wall clock across a DST change', () => {
+    // Sun 29 Mar 2026 in London: clocks go 1:00 → 2:00 AM. 00:30–02:30 local is 23:30Z–01:30Z (one real hour short).
+    const x = bookingInsights([ib({ tz: 'Europe/London', startAt: new Date('2026-03-29T00:30:00Z'), endAt: new Date('2026-03-29T01:30:00Z') })], { from: '2026-03-29', to: '2026-03-29' }, now);
+    const sun = x.heat.rows.find((r) => r.day === 'Sunday')!;
+    const h = (hour: number) => sun.counts[x.heat.hours.indexOf(hour)];
+    // 00:30Z = 00:30 GMT; 01:30Z = 02:30 BST: hours 0 and 2 (1:00–2:00 never happened).
+    expect([h(0), h(1), h(2), h(3)]).toEqual([1, 0, 1, 0]);
+  });
+
   it('over time: per day up to 62 days, per week beyond (weeks from the first day of the period)', () => {
     const list = [ib({ id: 'a', startAt: at('05:00'), endAt: at('07:00') }), ib({ id: 'b', status: 'CANCELLED' })];
     const days = bookingInsights(list, { from: '2027-01-11', to: '2027-01-13' }, now).overTime;

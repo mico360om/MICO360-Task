@@ -120,6 +120,74 @@ describe('the bookings list: company and project', () => {
   });
 });
 
+describe('review 1.34.0: a downloaded file says which filters were used', () => {
+  it('the report names its filters, and Excel writes them under the title', async () => {
+    const { r1, tower } = await setup();
+    await rooms.book(admin, { roomId: r1.id, startAt: at('05:00'), endAt: at('06:00'), title: 'For the tower', companyId: contoso.id, projectId: tower.id });
+    const r = await reports.report('bookings', { from: '2027-01-12', to: '2027-01-12', roomId: r1.id, companyId: contoso.id, projectId: tower.id, status: 'CONFIRMED', personId: admin.id });
+    expect(r.filters).toEqual(['Room: Room 1 · HQ', `Person: ${names[admin.id]}`, 'Status: Booked', `Company: ${contoso.name}`, 'Project: Northwind tower']);
+    expect((await reports.report('bookings', { from: '2027-01-12', to: '2027-01-12' })).filters).toEqual([]);
+    const x = inspectXlsx(roomReportXlsx(r, clock));
+    expect(x.text.flat().join(' | ')).toContain(`Company: ${contoso.name}`);
+  });
+});
+
+describe('review 1.34.0: the record is best-effort', () => {
+  it('a booking or a change is saved and returned even when reading its record’s names fails', async () => {
+    const { r1, tower } = await setup();
+    // Reading project names for the record fails (a database blip); the booking itself must still succeed.
+    const flaky = new Proxy(prisma, {
+      get(target, key, recv) {
+        if (key === 'project') return new Proxy(target.project, { get: (p, k) => (k === 'findUnique' ? (args: { select?: object }) => (args?.select && Object.keys(args.select).join() === 'name' ? Promise.reject(new Error('blip')) : target.project.findUnique(args as never)) : Reflect.get(p, k)) });
+        return Reflect.get(target, key, recv);
+      },
+    });
+    const shaky = createRooms({ prisma: flaky, timeZone: 'Asia/Muscat', companyIdsOf: async () => null, now: () => clock });
+    const b = await shaky.book(admin, { roomId: r1.id, startAt: at('05:00'), endAt: at('06:00'), title: 'Still booked', projectId: tower.id });
+    expect(b.title).toBe('Still booked');
+    const c = await shaky.editBooking(admin, b.id, { roomId: r1.id, startAt: at('05:00'), endAt: at('06:00'), title: 'Still changed', projectId: tower.id });
+    expect(c.title).toBe('Still changed');
+  });
+});
+
+describe('review 1.34.0: a meeting’s booking is for its meeting’s project (and that project’s company)', () => {
+  it('the list shows them, the Company and Project filters find it, the totals count it, and its history names them', async () => {
+    const { r1, tower } = await setup();
+    const m = await prisma.meeting.create({ data: { title: 'Tower progress', organizerId: omar.id, createdById: omar.id, status: 'SCHEDULED', startAt: at('05:00'), endAt: at('06:00'), roomId: r1.id, projectId: tower.id } });
+    await rooms.reconcile([m.id]);
+    const solo = await prisma.meeting.create({ data: { title: 'Fabrikam sync', organizerId: omar.id, createdById: omar.id, status: 'SCHEDULED', startAt: at('07:00'), endAt: at('08:00'), roomId: r1.id, companyId: fabrikam.id } });
+    await rooms.reconcile([solo.id]);
+    const day = { from: '2027-01-12', to: '2027-01-12' };
+    const all = await reports.report('bookings', day);
+    expect(all.rows.map((x) => [x.title, x.company, x.project])).toEqual([
+      ['Tower progress', contoso.name, 'Northwind tower'],
+      ['Fabrikam sync', fabrikam.name, null],
+    ]);
+    expect((await reports.report('bookings', { ...day, projectId: tower.id })).rows.map((x) => x.title)).toEqual(['Tower progress']);
+    expect((await reports.report('bookings', { ...day, companyId: contoso.id })).rows.map((x) => x.title)).toEqual(['Tower progress']);
+    expect((await reports.report('bookings', { ...day, companyId: fabrikam.id })).rows.map((x) => x.title)).toEqual(['Fabrikam sync']);
+    expect(all.insights!.byProject.map((r) => [r.name, r.bookings])).toContainEqual(['Northwind tower', 1]);
+    const b = await prisma.roomBooking.findUniqueOrThrow({ where: { meetingId: m.id } });
+    expect(await reports.history(b.id)).toMatchObject({ company: contoso.name, project: 'Northwind tower' });
+  });
+
+  it('after its booking is cancelled, the meeting’s later changes aren’t added to the booking’s history', async () => {
+    const { r1 } = await setup();
+    const m = await prisma.meeting.create({ data: { title: 'Weekly', organizerId: omar.id, createdById: omar.id, status: 'SCHEDULED', startAt: at('05:00'), endAt: at('06:00'), roomId: r1.id } });
+    await rooms.reconcile([m.id]);
+    const b = await prisma.roomBooking.findUniqueOrThrow({ where: { meetingId: m.id } });
+    clock = new Date('2027-01-12T03:10:00Z');
+    await prisma.meeting.update({ where: { id: m.id }, data: { roomId: null } });
+    await rooms.reconcile([m.id]);
+    clock = new Date('2027-01-12T03:20:00Z');
+    await prisma.auditLog.create({ data: { userId: omar.id, action: 'meeting.updated', module: 'meetings', entityId: m.id, createdAt: new Date('2027-01-12T03:20:00Z'), oldValue: { title: 'Weekly' }, newValue: { title: 'Weekly (moved online)' } } });
+    const h = await reports.history(b.id);
+    const last = h.steps[h.steps.length - 1]!;
+    expect(last.what).toMatch(/Cancelled/);
+    expect(h.steps.some((s) => /Meeting changed/.test(s.what))).toBe(false);
+  });
+});
+
 describe('a booking’s history', () => {
   it('booked, changed (old → new), sent for approval, declined, cancelled — who, where, and when in the building’s time', async () => {
     const { r1, r2 } = await setup();

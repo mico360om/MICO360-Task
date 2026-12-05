@@ -27,12 +27,27 @@ describe('groupMyBookings', () => {
 
   it('a booking still running that started on an earlier day is under Today', () => {
     const groups = groupMyBookings([b('x', '2027-01-11T18:00:00Z', '2027-01-12T06:00:00Z')], () => tz, now);
-    expect(groups[0]).toMatchObject({ label: 'Today', key: '2027-01-12' });
+    expect(groups[0]).toMatchObject({ label: 'Today', key: '2027-01-12-today' });
   });
 
   it('uses each booking’s building time: 11 PM UTC is already tomorrow in Muscat', () => {
     const groups = groupMyBookings([b('late', '2027-01-12T21:00:00Z', '2027-01-12T22:00:00Z')], () => tz, now);
     expect(groups[0]!.label).toBe('Tomorrow');
+  });
+});
+
+describe('review 1.34.0: buildings on different dates right now', () => {
+  it('a date that is Today in one building and Tomorrow in another stays two groups, each rightly named', () => {
+    // 21:00 UTC on 12 Jan: 13 Jan 01:00 in Muscat (UTC+4), 12 Jan 16:00 in New York (UTC-5).
+    const late = Date.parse('2027-01-12T21:00:00Z');
+    const muscat = { ...b('m', '2027-01-13T05:00:00Z', '2027-01-13T06:00:00Z'), tz: 'Asia/Muscat' };
+    const ny = { ...b('n', '2027-01-13T15:00:00Z', '2027-01-13T16:00:00Z'), tz: 'America/New_York' };
+    const groups = groupMyBookings([muscat, ny], (x) => x.tz, late);
+    expect(groups.map((g) => [g.label, g.items.map((x) => x.id)])).toEqual([
+      ['Today', ['m']],
+      ['Tomorrow', ['n']],
+    ]);
+    expect(new Set(groups.map((g) => g.key)).size).toBe(2);
   });
 });
 

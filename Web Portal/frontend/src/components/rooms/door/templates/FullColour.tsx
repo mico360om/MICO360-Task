@@ -22,14 +22,15 @@ export function FullColourTemplate({ ctl, orientation }: TemplateProps) {
       <header className="flex flex-none items-center" style={{ gap: u(2) }}>
         <BrandMark ctl={ctl} height={u(5)} chip />
         <div className="min-w-0 flex-1">
-          <h1 className="truncate font-display font-extrabold leading-tight" style={fs(4)}>
+          {/* Review 1.34.0: upright, the company logo leaves less room — the name may take two lines. */}
+          <h1 className={`${wide ? 'truncate' : 'line-clamp-2 [overflow-wrap:anywhere]'} font-display font-extrabold leading-tight`} style={fs(4)}>
             {status.room.name}
           </h1>
           <p className="truncate opacity-90" style={fs(2)} data-door-subtitle>
             {ctl.subtitle}
           </p>
         </div>
-        <WeekButton ctl={ctl} tone="colour" />
+        <WeekButton ctl={ctl} tone="colour" iconOnly={!wide} />
         <div className="flex-none text-right">
           <p className="font-display font-bold leading-none tabular-nums" style={fs(5)}>
             {ctl.clock}

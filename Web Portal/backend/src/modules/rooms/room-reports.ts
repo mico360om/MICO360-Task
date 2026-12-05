@@ -41,6 +41,8 @@ export interface RoomReport {
   insights?: RoomBookingInsights;
   /** 1.34.0: every booking's history — for Excel only (on screen, one booking at a time). */
   history?: BookingHistoryRow[];
+  /** Review 1.34.0: the filters used besides the dates, in words ("Company: Contoso") — for the downloaded files. */
+  filters?: string[];
 }
 
 /** One booking's history, as the History sheet lists it. */
@@ -188,7 +190,7 @@ export function createRoomReports(deps: { prisma: PrismaClient; timeZone: string
       },
       include: {
         room: { include: { building: { select: { id: true, name: true, timeZone: true } } } },
-        meeting: { select: { title: true, status: true, deletedAt: true, _count: { select: { attendees: true } } } },
+        meeting: { select: { title: true, status: true, deletedAt: true, projectId: true, companyId: true, company: { select: { name: true } }, _count: { select: { attendees: true } } } },
         organizer: { select: { firstName: true, lastName: true } },
         createdBy: { select: { firstName: true, lastName: true } },
         cancelledBy: { select: { firstName: true, lastName: true } },
@@ -206,6 +208,27 @@ export function createRoomReports(deps: { prisma: PrismaClient; timeZone: string
   }
   const titleOf = (b: { meetingId: string | null; meeting: { title: string } | null; title: string | null }) => (b.meetingId ? b.meeting?.title : b.title) ?? 'Room booking';
   const nameOf = (u: { firstName: string; lastName: string }) => `${u.firstName} ${u.lastName}`.trim();
+
+  /**
+   * Review 1.34.0: who a booking is for. Its own company and project; a meeting's booking has none of its own, so
+   * its meeting's project (and that project's main company), else the meeting's company — as the door shows it.
+   */
+  type ForWhom = { companyId: string | null; company: { name: string } | null; projectId: string | null; project: { name: string } | null };
+  async function forWhom<T extends ForWhom & { meeting: { projectId: string | null; companyId: string | null; company: { name: string } | null } | null }>(list: T[]): Promise<T[]> {
+    const ids = [...new Set(list.filter((b) => !b.projectId && b.meeting?.projectId).map((b) => b.meeting!.projectId!))];
+    const projects = new Map(
+      ids.length
+        ? (await prisma.project.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, mainCompanyId: true, mainCompany: { select: { name: true } } } })).map((p) => [p.id, p] as const)
+        : [],
+    );
+    return list.map((b) => {
+      if (!b.meeting || b.companyId || b.projectId) return b;
+      const p = b.meeting.projectId ? projects.get(b.meeting.projectId) : undefined;
+      const companyId = p?.mainCompanyId ?? b.meeting.companyId ?? null;
+      const company = p ? (p.mainCompany ? { name: p.mainCompany.name } : null) : (b.meeting.company ?? null);
+      return { ...b, companyId, company, projectId: p?.id ?? null, project: p ? { name: p.name } : null };
+    });
+  }
 
   async function usage(f: RoomReportFilter): Promise<RoomReport> {
     const list = await bookingsIn(f);
@@ -290,7 +313,7 @@ export function createRoomReports(deps: { prisma: PrismaClient; timeZone: string
   const chunks = <T>(list: T[]) => Array.from({ length: Math.ceil(list.length / CHUNK) }, (_, i) => list.slice(i * CHUNK, (i + 1) * CHUNK));
 
   /** Each booking's audit entries: its own (module 'rooms'), and its meeting's from when the booking was made. */
-  async function factsFor(list: Array<{ id: string; meetingId: string | null; createdAt: Date }>): Promise<Map<string, AuditFact[]>> {
+  async function factsFor(list: Array<{ id: string; meetingId: string | null; createdAt: Date; cancelledAt: Date | null }>): Promise<Map<string, AuditFact[]>> {
     const out = new Map<string, AuditFact[]>(list.map((b) => [b.id, []]));
     const select = { action: true, createdAt: true, userId: true, oldValue: true, newValue: true, module: true, entityId: true } as const;
     const fact = (r: { action: string; createdAt: Date; userId: string | null; oldValue: unknown; newValue: unknown; module: string }): AuditFact => ({ action: r.action, at: r.createdAt, userId: r.userId, oldValue: r.oldValue, newValue: r.newValue, module: r.module });
@@ -303,7 +326,8 @@ export function createRoomReports(deps: { prisma: PrismaClient; timeZone: string
       const rows = await prisma.auditLog.findMany({ where: { module: 'meetings', entityId: { in: ids }, action: { in: MEETING_ACTIONS } }, select, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
       for (const r of rows) {
         const b = byMeeting.get(r.entityId!);
-        if (b && r.createdAt.getTime() >= b.createdAt.getTime() - 2_000) out.get(b.id)!.push(fact(r));
+        // Review 1.34.0: from when the booking was made until it was cancelled (later meeting changes aren't its own).
+        if (b && r.createdAt.getTime() >= b.createdAt.getTime() - 2_000 && (!b.cancelledAt || r.createdAt.getTime() <= b.cancelledAt.getTime())) out.get(b.id)!.push(fact(r));
       }
     }
     return out;
@@ -348,9 +372,9 @@ export function createRoomReports(deps: { prisma: PrismaClient; timeZone: string
     const list = await bookingsIn(f, {
       ...(f.personId ? { OR: [{ organizerId: f.personId }, { createdById: f.personId }] } : {}),
       ...(f.status ? { status: f.status } : {}),
-      ...(f.companyId ? { companyId: f.companyId } : {}),
-      ...(f.projectId ? { projectId: f.projectId } : {}),
-    });
+    }).then(forWhom)
+      // Filtered after forWhom: a meeting's booking is for its meeting's project and company.
+      .then((all) => all.filter((b) => (!f.companyId || b.companyId === f.companyId) && (!f.projectId || b.projectId === f.projectId)));
     const deciders = [...new Set(list.map((b) => b.decidedById).filter((x): x is string => !!x))];
     const decidedBy = new Map(
       deciders.length ? (await prisma.user.findMany({ where: { id: { in: deciders } }, select: { id: true, firstName: true, lastName: true } })).map((u) => [u.id, nameOf(u)] as const) : [],
@@ -461,7 +485,7 @@ export function createRoomReports(deps: { prisma: PrismaClient; timeZone: string
       where: { id: bookingId },
       include: {
         room: { include: { building: { select: { id: true, name: true, timeZone: true } } } },
-        meeting: { select: { title: true, status: true, deletedAt: true, _count: { select: { attendees: true } } } },
+        meeting: { select: { title: true, status: true, deletedAt: true, projectId: true, companyId: true, company: { select: { name: true } }, _count: { select: { attendees: true } } } },
         organizer: { select: { firstName: true, lastName: true } },
         createdBy: { select: { firstName: true, lastName: true } },
         cancelledBy: { select: { firstName: true, lastName: true } },
@@ -470,17 +494,17 @@ export function createRoomReports(deps: { prisma: PrismaClient; timeZone: string
       },
     });
     if (!b) throw new NotFoundError('That booking no longer exists.');
-    const row = { ...b, tz: b.room.building.timeZone || deps.timeZone };
-    const line = (await timelines([row])).get(b.id)!;
+    const [row] = await forWhom([{ ...b, tz: b.room.building.timeZone || deps.timeZone }]);
+    const line = (await timelines([row!])).get(b.id)!;
     return {
       id: b.id,
-      ...slotWords(row),
+      ...slotWords(row!),
       room: roomLabel(b.room, b.room.building),
       title: `${titleOf(b)}${b.private ? ' (Private)' : ''}`,
       status: STATUS_WORD[b.status],
       organizer: nameOf(b.organizer),
-      company: b.company?.name ?? null,
-      project: b.project?.name ?? null,
+      company: row!.company?.name ?? null,
+      project: row!.project?.name ?? null,
       steps: line.steps,
       note: line.note,
     };
@@ -522,10 +546,37 @@ export function createRoomReports(deps: { prisma: PrismaClient; timeZone: string
 
   /** `history`: the bookings list carries every booking's history too (for Excel). */
   async function report(kind: RoomReportKind, f: RoomReportFilter, opts: { history?: boolean } = {}): Promise<RoomReport> {
-    if (kind === 'usage') return usage(f);
-    if (kind === 'no-shows') return noShows(f);
-    if (kind === 'bookings') return bookings(f, opts);
-    return tablets(f);
+    const r = kind === 'usage' ? await usage(f) : kind === 'no-shows' ? await noShows(f) : kind === 'bookings' ? await bookings(f, opts) : await tablets(f);
+    return { ...r, filters: await filterWords(kind, f) };
+  }
+
+  /** Review 1.34.0: the filters a report used, named — so a downloaded file says what it holds. */
+  async function filterWords(kind: RoomReportKind, f: RoomReportFilter): Promise<string[]> {
+    const out: string[] = [];
+    if (f.buildingId && !f.roomId) {
+      const b = await prisma.building.findUnique({ where: { id: f.buildingId }, select: { name: true } });
+      if (b) out.push(`Building: ${b.name}`);
+    }
+    if (kind === 'tablets') return out;
+    if (f.roomId) {
+      const r = await prisma.room.findUnique({ where: { id: f.roomId }, include: { building: { select: { name: true } } } });
+      if (r) out.push(`Room: ${roomLabel(r, r.building)}`);
+    }
+    if (kind !== 'bookings') return out;
+    if (f.personId) {
+      const u = await prisma.user.findUnique({ where: { id: f.personId }, select: { firstName: true, lastName: true } });
+      if (u) out.push(`Person: ${nameOf(u)}`);
+    }
+    if (f.status) out.push(`Status: ${STATUS_WORD[f.status]}`);
+    if (f.companyId) {
+      const c = await prisma.company.findUnique({ where: { id: f.companyId }, select: { name: true } });
+      if (c) out.push(`Company: ${c.name}`);
+    }
+    if (f.projectId) {
+      const p = await prisma.project.findUnique({ where: { id: f.projectId }, select: { name: true } });
+      if (p) out.push(`Project: ${p.name}`);
+    }
+    return out;
   }
 
   return { report, usage, noShows, bookings, tablets, history };
@@ -533,7 +584,7 @@ export function createRoomReports(deps: { prisma: PrismaClient; timeZone: string
 
 export type RoomReports = ReturnType<typeof createRoomReports>;
 
-const periodWords = (r: RoomReport) => (r.from && r.to ? `${formatDay(r.from)} – ${formatDay(r.to)}` : 'Now');
+const periodWords = (r: RoomReport) => [r.from && r.to ? `${formatDay(r.from)} – ${formatDay(r.to)}` : 'Now', ...(r.filters ?? [])].join(' · ');
 
 const summaryLine = (r: RoomReport) => (r.summary?.length ? r.summary.map((x) => `${x.label}: ${x.value}`).join(' · ') : null);
 
@@ -616,6 +667,7 @@ function bookingsPdfTable(rows: Row[]): { columns: Array<{ header: string; align
       { header: 'Time', nowrap: true },
       { header: 'Room' },
       { header: 'Meeting or booking' },
+      { header: 'For' },
       { header: 'Organizer' },
       { header: 'Booked' },
       { header: 'Source' },
@@ -629,6 +681,7 @@ function bookingsPdfTable(rows: Row[]): { columns: Array<{ header: string; align
       `${x.start}–${x.end}`,
       joined([cell(x.room), cell(x.building)]),
       cell(x.title) ?? '—',
+      joined([cell(x.company), cell(x.project)]),
       cell(x.organizer) ?? '—',
       joined([x.bookedBy !== x.organizer && cell(x.bookedBy) ? `by ${x.bookedBy}` : null, cell(x.bookedOn)]),
       cell(x.source) ?? '—',
