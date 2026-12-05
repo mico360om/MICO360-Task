@@ -178,7 +178,7 @@ describe('the door screen', () => {
   });
 
   it('offline: “Reconnecting”, and the buttons wait', () => {
-    render(<DoorScreen status={status()} online={false} />);
+    render(<DoorScreen status={status()} online={false} fixedNow={new Date(status().now)} />);
     expect(screen.getByRole('alert').textContent).toContain('Reconnecting');
     expect((screen.getByRole('button', { name: 'End now' }) as HTMLButtonElement).disabled).toBe(true);
   });

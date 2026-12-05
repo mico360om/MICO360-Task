@@ -10,11 +10,27 @@ tablet straight away — no new app needed. The app keeps the pairing, the admin
 kiosk lock, start on boot and night dimming. **This needs ONE new signed APK** (1.1.0, versionCode 2 — the version with the website door);
 after that, door changes come from the website.
 
+**1.2.0 (versionCode 3, 5 Dec 2026)** adds three things that need the new APK:
+- **Portrait and landscape.** The app follows the tablet's rotation, both ways up. The door page uses its portrait
+  layout when the tablet stands upright. To fix one way (a wall mount), turn on **Auto-rotate off / Rotation lock**
+  in the tablet's quick settings with the tablet held the way you want, *before* the kiosk lock (step 3).
+- **Starts offline with the last schedule.** If the tablet (or the app) starts while the Wi-Fi is down, the door
+  shows the room's own template with the last schedule it had, **"Offline · last synced 10:42 AM"**, and its
+  buttons off. It goes live again by itself when the network is back. (The same works for a door screen opened in a
+  tablet's Chrome — the website keeps the page and the last schedule.)
+- **Screen on during the room's hours only.** See "Screen at night" below.
+
 **Before real tablets:** the app has to be built and **signed with the release key** first. The test APK
-(`MICO360-Room-Display-test.apk`) is signed with a debug key and is only for the emulator and trials.
+(`MICO360-Room-Display-1.2.0-test.apk`) is signed with a debug key and is only for the emulator and trials.
+
+### Installing the test APK (emulator or a trial tablet)
+`adb install -r MICO360-Room-Display-1.2.0-test.apk` (from `D:/mico-release/apk-test/`). A tablet that has the
+signed app must uninstall it first (`adb uninstall com.mico360.roomdisplay`) — the keys differ — and the signed
+APK later needs the same uninstall the other way. Uninstalling clears the pairing.
 
 ## What you need
 - An Android tablet, Android 9 or newer (Android 12+ recommended), on the office Wi-Fi, plugged in to power.
+- **Android System WebView (or Chrome) kept up to date** from the Play Store. The room page needs version 107 or newer; a tablet that never updated (for example an Android 9 tablet still on its 2018 WebView) shows only the logo. Check in Settings › Apps › Android System WebView.
 - A computer with **adb** (Android platform-tools) and a USB cable, for the one-time lock (step 3).
 - An administrator account on MICO360 Tasks.
 
@@ -64,9 +80,21 @@ The app opens by itself when the tablet starts. In device owner mode (above) thi
 Settings → Apps → MICO360 Room Display → Display over other apps → On, or from the computer:
 `adb shell appops set com.mico360.roomdisplay SYSTEM_ALERT_WINDOW allow`
 
-### Screen at night
-The screen dims outside the room's opening hours (set in the room's rules; a room without hours dims from
-7 PM to 7 AM). A tap lights it up for a minute. The screen never switches fully off, so keep the tablet charging.
+### Screen on during the room's hours (1.2.0)
+During the room's opening hours (the room's rules on the website, in the building's time zone) the screen stays on
+and bright. A room without hours counts as 7 AM to 7 PM; a room with open days but no times is on all day on those
+days. Outside the hours the screen dims and the app lets Android switch it off after the tablet's own **screen
+timeout** (Settings → Display → Screen timeout — 1 or 2 minutes is a good choice; the app keeps the screen on
+during the hours whatever it says). At the start of the next hours the app switches the screen on again by itself
+(an Android alarm — it also survives a restart of the tablet). A tap on the dimmed screen lights it for a minute;
+pressing the power button does the same.
+
+- Set **Screen lock** to **None** (Settings → Security) so the door shows straight away; the app also shows above
+  the lock screen when it wakes the tablet.
+- Android 13 and newer allow the exact wake-up alarm automatically. Android 12 asks for "Alarms & reminders"
+  (Settings → Apps → MICO360 Room Display → Alarms & reminders → Allow); without it the screen comes on a few
+  minutes late.
+- Keep the tablet charging; a screen that is off for the night uses much less power than before.
 
 ## Undo the lock
 - **From the tablet (keeps the app):** on the door screen hold the top-left corner 3 seconds, type an administrator's
@@ -83,7 +111,9 @@ The screen dims outside the room's opening hours (set in the room's rules; a roo
 | The screen says | What to do |
 |---|---|
 | **Can't reach task.mico360.com. Trying again…** | The page could not be loaded (Wi-Fi or server down). The app tries again by itself (after 2, 4, 8 … seconds, at most every minute, at once when the Wi-Fi comes back) and shows the room when the site answers. **Try now** tries at once. Check the Wi-Fi. |
-| **Reconnecting…** (on the room page) | The page is loaded but lost the server for a moment. It keeps showing the last known day; the buttons wait until it is back (nothing is booked while offline). |
+| **Offline · last synced 10:42 AM** (on the room page) | The tablet can't reach the server. It shows the last schedule it had (meetings that have ended drop off as the time passes); the buttons are off until it is back (nothing is booked while offline). It comes back by itself. **Reconnecting…** means the same before anything was ever loaded. |
+| Black screen outside the room's hours | Normal since 1.2.0: the screen switches off outside the hours and on again at the start. Tap it or press the power button to see it now. |
+| Only the MICO360 logo, the room page never appears | The tablet's Android System WebView is too old. Update **Android System WebView** and **Chrome** in the Play Store, then restart the app. |
 | The room page looks stuck or old | Hold the top-left corner 3 seconds → **Reload the page** (no code needed). |
 | Back on the pairing screen | The door screen was turned off or replaced in Admin › Manage rooms. Pair it again with a new code. |
 | "That code didn't work" | Codes last 15 minutes and work once. Ask for a new one. |
@@ -114,6 +144,27 @@ The screen dims outside the room's opening hours (set in the room's rules; a roo
   page sends its heartbeat with `appVersion: "web"` today; a one-line website change can send this version instead.
 - The app's own door screen (native layout, PIN/QR dialogs, live updates, heartbeat) was removed; the website's
   page does all of that now. `door-layout.ts` (the copy of the website's file) and its copy test went with it.
+
+## For developers: 1.2.0 (rotation, offline start, screen-on hours)
+- **Rotation:** `plugins/with-rotation.js` sets MainActivity's `android:screenOrientation="fullUser"` (all four
+  ways, respecting Android's rotation lock) and handles rotation in place (no restart). `app.json` says
+  `"orientation": "default"`. The website's door page picks its portrait or landscape layout from its own size.
+- **Offline start:** the website does it, so a browser door gets it too. `DoorPage.tsx` keeps the last door status
+  in `localStorage["mico360-door-last"]` (with the time and a fingerprint of the token, never the token —
+  `components/rooms/door/door-saved.ts`) and starts from it when the server can't be reached; the site's service
+  worker (`public/sw.js`, network first for pages) gives the page and its files with no network. The app adds a
+  safety net for servers without a service worker (plain http office servers): the WebView loads from its own cache
+  (`LOAD_CACHE_ELSE_NETWORK`) only when NetInfo says there is no network, and a page loaded that way is loaded
+  again once the site answers (`webCacheMode`, `reloadWhenBack` in `door-web.ts`). On unpair the app runs
+  `forgetPageScript` in the page, which removes the saved schedule and the token from the WebView.
+- **Screen-on hours:** `src/lib/screen-hours.ts` (`keepScreenOn`, `nextHoursStart`) decides; `DoorWebScreen`
+  turns expo-keep-awake on and off and keeps the hours in secure storage (`mico360.door.hours`, removed on unpair) so
+  a restart with no network still knows them. `modules/door-wake` is a small Expo module: an exact
+  `AlarmManager.setExactAndAllowWhileIdle` alarm (inexact when Android allows no exact alarms) to a receiver that
+  takes a screen wake lock (`ACQUIRE_CAUSES_WAKEUP`) and brings the app to the front; the time is kept in
+  SharedPreferences and set again after a restart (`BOOT_COMPLETED`) or an update; the activity uses
+  `setShowWhenLocked` / `setTurnScreenOn`. Permissions: `USE_EXACT_ALARM` (Android 13+), `SCHEDULE_EXACT_ALARM`
+  (up to Android 12L), `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`.
 
 ## For developers: a test APK
 `npm ci`, then `npx expo prebuild --platform android --clean` and, in `android/`, `./gradlew :app:assembleRelease`

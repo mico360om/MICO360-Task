@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { kioskLock } from '../../modules/kiosk-lock';
 import { leaveKioskWithCode } from '../lib/admin-code';
 import { appVersion } from '../lib/device';
@@ -67,8 +67,10 @@ export function PairScreen({ initialServer, onPaired }: { initialServer: string 
   }
 
   const ready = codeReady(code) && !busy;
+  // Portrait or landscape (5 Dec 2026): the card scrolls when the keyboard leaves too little room (a 7" tablet on its side).
   return (
-    <View style={styles.page}>
+    // The window itself resizes for the keyboard (Android adjustResize); the scroll keeps the button reachable.
+    <ScrollView style={styles.fill} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
       <View style={styles.card}>
         <Text style={styles.title} accessibilityRole="header">
           Set up this door screen
@@ -110,12 +112,13 @@ export function PairScreen({ initialServer, onPaired }: { initialServer: string 
           </Pressable>
         ) : null}
       </View>
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.ground, alignItems: 'center', justifyContent: 'center', padding: 16 },
+  fill: { flex: 1, backgroundColor: colors.ground },
+  page: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 16 },
   card: { width: '100%', maxWidth: 480, backgroundColor: colors.surface, borderRadius: 16, padding: 24, borderWidth: 1, borderColor: colors.line, gap: 8 },
   title: { fontSize: 26, fontWeight: '700', color: colors.ink },
   help: { fontSize: 15, color: colors.ink2, marginBottom: 8 },

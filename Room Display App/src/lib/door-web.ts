@@ -17,6 +17,28 @@ import { DoorRequestError, NETWORK } from './door-api';
 export const DOOR_TOKEN_KEY = 'mico360-door-token';
 
 /**
+ * The website's key for the door's last schedule (Web Portal/frontend/src/components/rooms/door/door-saved.ts,
+ * DOOR_SAVED_KEY): a door screen restarted with no network shows it with "Offline · last synced …" (5 Dec 2026).
+ */
+export const DOOR_SAVED_KEY = 'mico360-door-last';
+
+/**
+ * Unpaired (5 Dec 2026): the page's copy of the token and of the last schedule are removed from the WebView's
+ * storage — only on the paired site's own page — so nothing of the room stays on the tablet.
+ */
+export function forgetPageScript(site: string): string {
+  const origin = siteOrigin(site) ?? 'null';
+  return `(function () {
+  try {
+    if (window.location.origin !== ${jsString(origin)}) return;
+    window.localStorage.removeItem(${jsString(DOOR_SAVED_KEY)});
+    window.localStorage.removeItem(${jsString(DOOR_TOKEN_KEY)});
+  } catch (e) {}
+})();
+true;`;
+}
+
+/**
  * The postMessage contract, page → app: `window.ReactNativeWebView.postMessage(JSON.stringify({ type:
  * 'mico-door:unpaired' }))` (the bare string 'mico-door:unpaired' is accepted too). It means "this screen's token is
  * gone — show the app's pairing screen". The app checks the token with the server before it forgets it.
@@ -178,4 +200,21 @@ export function webReducer(s: WebState, e: WebEvent): WebState {
     case 'reload':
       return { ...s, phase: 'loading', reloadKey: s.reloadKey + 1 };
   }
+}
+
+/**
+ * Offline start, the app's safety net (5 Dec 2026). The website's service worker keeps the door page and its files
+ * (https sites and localhost); an office server on plain http has no service worker, so when the tablet has no
+ * network as the page loads the WebView takes the page from its own cache. Online it always asks the site first
+ * (never a stale page after a new website release); a page loaded from the cache is loaded again once the site
+ * answers.
+ */
+export type WebCacheMode = 'LOAD_DEFAULT' | 'LOAD_CACHE_ELSE_NETWORK';
+export function webCacheMode(offline: boolean): WebCacheMode {
+  return offline ? 'LOAD_CACHE_ELSE_NETWORK' : 'LOAD_DEFAULT';
+}
+
+/** The network is back: should the page (loaded while offline) be loaded again? Only once the site answers. */
+export function reloadWhenBack(o: { loadedOffline: boolean; phase: WebState['phase']; check: CheckOutcome }): boolean {
+  return o.loadedOffline && o.phase === 'shown' && o.check === 'ok';
 }

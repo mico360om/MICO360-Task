@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  DOOR_SAVED_KEY,
   DOOR_TOKEN_KEY,
+  forgetPageScript,
+  reloadWhenBack,
+  webCacheMode,
   UNPAIRED_MESSAGE,
   INITIAL_WEB,
   allowNavigation,
@@ -222,5 +226,32 @@ describe('a spy never leaks the token', () => {
     runInPage(tokenInjectionScript({ token: 'rdt_abc', origin: 'https://task.mico360.com', appVersion: '1' }), 'https://task.mico360.com');
     expect(log).not.toHaveBeenCalled();
     log.mockRestore();
+  });
+});
+
+describe('offline start (5 Dec 2026)', () => {
+  it('unpaired: the page’s token and last schedule are removed, only on the paired site', () => {
+    const js = forgetPageScript('https://task.mico360.com');
+    expect(js).toContain('"https://task.mico360.com"');
+    expect(js).toContain(`removeItem("${DOOR_SAVED_KEY}")`);
+    expect(js).toContain(`removeItem("${DOOR_TOKEN_KEY}")`);
+    expect(DOOR_SAVED_KEY).toBe('mico360-door-last');
+    const store = new Map<string, string>([[DOOR_SAVED_KEY, 'x'], [DOOR_TOKEN_KEY, 't'], ['other', 'y']]);
+    const run = (origin: string) =>
+      new Function('window', js)({ location: { origin }, localStorage: { removeItem: (k: string) => store.delete(k) } });
+    run('https://elsewhere.example');
+    expect(store.size).toBe(3);
+    run('https://task.mico360.com');
+    expect([...store.keys()]).toEqual(['other']);
+  });
+  it('the WebView’s cache: only with no network; online the site is always asked first', () => {
+    expect(webCacheMode(true)).toBe('LOAD_CACHE_ELSE_NETWORK');
+    expect(webCacheMode(false)).toBe('LOAD_DEFAULT');
+  });
+  it('a page loaded offline is loaded again once the site answers (not before, not twice)', () => {
+    expect(reloadWhenBack({ loadedOffline: true, phase: 'shown', check: 'ok' })).toBe(true);
+    expect(reloadWhenBack({ loadedOffline: true, phase: 'shown', check: 'unreachable' })).toBe(false);
+    expect(reloadWhenBack({ loadedOffline: false, phase: 'shown', check: 'ok' })).toBe(false);
+    expect(reloadWhenBack({ loadedOffline: true, phase: 'loading', check: 'ok' })).toBe(false);
   });
 });

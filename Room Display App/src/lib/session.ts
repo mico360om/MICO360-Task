@@ -1,4 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
+import { parseRoomHours, type RoomHours } from './screen-hours';
 import { parseServer } from './server-address';
 
 /**
@@ -13,6 +14,8 @@ export interface Session {
 
 const TOKEN_KEY = 'mico360.door.token';
 const SERVER_KEY = 'mico360.door.server';
+/** Screen-on hours (5 Dec 2026): the room's hours and time zone, so a restart with no network still knows them. */
+const HOURS_KEY = 'mico360.door.hours';
 
 export async function loadSession(): Promise<Session | null> {
   try {
@@ -39,6 +42,20 @@ export async function saveSession(s: Session): Promise<void> {
   await SecureStore.setItemAsync(TOKEN_KEY, s.token);
 }
 
+/** Unpaired: the token and the room's hours go (the server's address stays for pairing again). */
 export async function forgetToken(): Promise<void> {
   await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => undefined);
+  await SecureStore.deleteItemAsync(HOURS_KEY).catch(() => undefined);
+}
+
+export async function loadHours(): Promise<RoomHours | null> {
+  try {
+    return parseRoomHours(await SecureStore.getItemAsync(HOURS_KEY));
+  } catch {
+    return null;
+  }
+}
+
+export async function saveHours(h: RoomHours): Promise<void> {
+  await SecureStore.setItemAsync(HOURS_KEY, JSON.stringify(h)).catch(() => undefined);
 }

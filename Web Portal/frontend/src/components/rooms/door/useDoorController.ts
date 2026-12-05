@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { DoorAction, DoorPerson, DoorStaff, DoorStatus } from '../../../api/rooms';
 import { agendaOf, bookNowOffers, countdownOf, doorClock, doorDate, doorPlan, filterPeople, roomSubtitle, timelineOf, type AgendaRow } from '../door-layout';
 import { buildingOf, stateWord } from './door-kit';
+import { ageDoorStatus, offlineWords } from './door-saved';
 
 /**
  * Door screen templates (Dec 2026): the ONE behaviour every template shares — the clock, what the room is doing,
@@ -11,8 +12,10 @@ import { buildingOf, stateWord } from './door-kit';
  */
 export interface DoorScreenProps {
   status: DoorStatus;
-  /** false: the connection dropped — the last known day is shown with "Reconnecting". */
+  /** false: the connection dropped — the last known day is shown with "Offline · last synced …" (or "Reconnecting…"). */
   online: boolean;
+  /** When the shown status was fetched (ms): the offline badge says it. null/absent: not known. */
+  lastSynced?: number | null;
   /** The preview: buttons shown, not usable. */
   readOnly?: boolean;
   /** person: who tapped their name and the PIN they typed (null: nobody needs to say). */
@@ -35,10 +38,12 @@ export type Pending = { action: DoorAction; minutes: number | null; label: strin
 
 const errorText = (err: unknown) => (err instanceof Error && err.message ? err.message : 'That didn’t work. Please try again.');
 
-export function useDoorController({ status, online, readOnly = false, act, qr, qrState, staff, onDone, fixedNow }: DoorScreenProps) {
-  const tz = status.room.timeZone;
+export function useDoorController({ status: given, online, lastSynced = null, readOnly = false, act, qr, qrState, staff, onDone, fixedNow }: DoorScreenProps) {
+  const tz = given.room.timeZone;
   const [ticking, setNow] = useState(() => new Date());
   const now = fixedNow ?? ticking;
+  // Offline (5 Dec 2026): the last known day follows the clock — meetings that ended drop off (door-saved.ts).
+  const status = useMemo(() => (online ? given : ageDoorStatus(given, now)), [given, online, now]);
   const [asking, setAsking] = useState<Pending | null>(null);
   const [pin, setPin] = useState('');
   const [who, setWho] = useState<DoorPerson | null>(null);
@@ -218,6 +223,8 @@ export function useDoorController({ status, online, readOnly = false, act, qr, q
   return {
     status,
     online,
+    /** The offline badge's words: "Offline · last synced 10:42 AM" (or "Reconnecting…" when it isn't known). */
+    offlineWords: offlineWords(lastSynced, now, tz),
     readOnly,
     tz,
     now,
