@@ -1,7 +1,7 @@
 import type { DoorBooking } from '../../../../api/rooms';
 import { timeRange } from '../../door-layout';
 import { u } from '../door-kit';
-import { ActionButtons, DOOR_COLOURS as C, MicoLogo, OfflineBadge, fs, WeekButton } from '../parts';
+import { ActionButtons, DOOR_COLOURS as C, BrandMark, OfflineBadge, fs, WeekButton } from '../parts';
 import type { DoorController } from '../useDoorController';
 import { Booker, type TemplateProps } from './common';
 
@@ -14,13 +14,13 @@ const ACCENT = { FREE: '#5CC08C', SOON: '#F0B35A', BUSY: '#E0574A' } as const;
 
 function Panel({ ctl, label, booking, empty, accent }: { ctl: DoorController; label: string; booking: DoorBooking | null; empty: string; accent: string }) {
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col justify-center overflow-hidden rounded-3xl" style={{ backgroundColor: C.charcoal2, borderLeft: `${u(0.8)} solid ${accent}`, padding: `${u(2.4)} ${u(3)}`, gap: u(1.2) }} data-panel={label.toLowerCase()}>
-      <p className="font-bold uppercase tracking-[0.2em]" style={{ ...fs(1.6), color: accent }}>
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col justify-center overflow-hidden rounded-3xl" style={{ backgroundColor: C.charcoal2, boxShadow: `inset ${u(0.8)} 0 0 ${accent}, 0 18px 40px -24px rgba(0,0,0,0.8)`, padding: `${u(2.4)} ${u(3)} ${u(2.4)} ${u(3.8)}`, gap: u(1.2) }} data-panel={label.toLowerCase()}>
+      <p className="font-bold uppercase tracking-[0.2em]" style={{ ...fs(1.8), color: accent }}>
         {label}
       </p>
       {booking ? (
         <>
-          <p className="line-clamp-2 font-display font-semibold leading-tight [overflow-wrap:anywhere]" style={fs(3.8)} data-door-title>
+          <p className="line-clamp-2 font-display font-bold leading-tight [overflow-wrap:anywhere]" style={fs(4.2)} data-door-title>
             {booking.private ? 'Booked' : booking.title}
           </p>
           <div className="flex min-w-0 flex-wrap items-center justify-between" style={{ gap: u(2) }}>
@@ -51,7 +51,7 @@ export function ExecutiveTemplate({ ctl, orientation }: TemplateProps) {
     <div className={`flex h-full w-full overflow-hidden ${wide ? 'flex-row' : 'flex-col'}`} style={{ backgroundColor: C.charcoal, color: '#FFFFFF', padding: u(3.4), gap: u(3) }}>
       <section aria-label="Room status" className="flex min-h-0 flex-none flex-col" style={{ width: wide ? '38%' : undefined, gap: u(wide ? 2.4 : 1.6) }}>
         <div className="flex items-center justify-between" style={{ gap: u(2) }}>
-          <MicoLogo height={u(4.6)} chip />
+          <BrandMark ctl={ctl} height={u(4.6)} chip />
           <span className="h-1 flex-1 rounded-full" style={{ backgroundColor: C.brand }} aria-hidden="true" />
           <WeekButton ctl={ctl} tone="dark" />
         </div>
@@ -65,7 +65,7 @@ export function ExecutiveTemplate({ ctl, orientation }: TemplateProps) {
         </div>
         <div className={wide ? '' : 'flex items-end justify-between'} style={{ gap: u(2) }}>
           <div>
-            <p className="font-display font-extralight leading-none tabular-nums" style={fs(wide ? 10 : 8)}>
+            <p className="font-display font-extralight leading-none tabular-nums" style={fs(wide ? 8.6 : 7)}>
               {ctl.clock}
             </p>
             <p className="font-light" style={{ ...fs(2), color: 'rgba(255,255,255,0.7)', marginTop: u(0.6) }}>
@@ -73,12 +73,12 @@ export function ExecutiveTemplate({ ctl, orientation }: TemplateProps) {
             </p>
           </div>
           <div style={{ marginTop: wide ? u(3) : undefined }}>
-            <p className="flex items-center font-display font-bold uppercase tracking-[0.12em]" style={{ ...fs(3.6), color: accent, gap: u(1.2) }} role="status" aria-live="polite">
+            <p className="flex items-center font-display font-extrabold uppercase tracking-[0.08em]" style={{ ...fs(status.state === 'SOON' ? 3.8 : wide ? 5 : 4.6), color: accent, gap: u(1.2) }} role="status" aria-live="polite">
               <span className="rounded-full" style={{ width: u(2), height: u(2), backgroundColor: accent }} aria-hidden="true" />
               {ctl.word}
             </p>
             {ctl.countdown ?? plan.freeLine ? (
-              <p className="font-light" style={{ ...fs(2.2), color: 'rgba(255,255,255,0.85)' }} data-door-countdown>
+              <p className="font-normal" style={{ ...fs(2.5), color: 'rgba(255,255,255,0.9)' }} data-door-countdown>
                 {ctl.countdown ?? plan.freeLine}
               </p>
             ) : null}

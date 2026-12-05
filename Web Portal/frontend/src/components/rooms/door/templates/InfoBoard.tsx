@@ -1,6 +1,6 @@
 import { SEATING_WORDS } from '../../door-layout';
 import { buildingOf, seatsOf, u } from '../door-kit';
-import { ActionButtons, DOOR_COLOURS as C, EquipmentList, MicoLogo, OfflineBadge, RoomDrawing, fs, WeekButton } from '../parts';
+import { ActionButtons, DOOR_COLOURS as C, EquipmentList, BrandMark, OfflineBadge, RoomDrawing, SOFT_CARD, fs, WeekButton } from '../parts';
 import { Featured, UpcomingList, type TemplateProps } from './common';
 
 /**
@@ -22,7 +22,7 @@ export function InfoBoardTemplate({ ctl, orientation }: TemplateProps) {
   return (
     <div className="flex h-full w-full flex-col overflow-hidden" style={{ backgroundColor: C.ground, color: C.ink, padding: u(2.6), gap: u(2) }}>
       <header className="flex flex-none items-center" style={{ gap: u(2) }}>
-        <MicoLogo height={u(5)} />
+        <BrandMark ctl={ctl} height={u(5)} />
         <div className="min-w-0 flex-1">
           <h1 className="truncate font-display font-extrabold leading-tight" style={fs(4)}>
             {room.name}
@@ -42,11 +42,11 @@ export function InfoBoardTemplate({ ctl, orientation }: TemplateProps) {
 
       <div className={`grid min-h-0 flex-1 ${wide ? 'grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] grid-rows-[minmax(0,1fr)]' : 'grid-cols-1 grid-rows-[auto_minmax(0,1fr)]'}`} style={{ gap: u(2) }}>
         <section aria-label="Room status" className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-3xl text-white" style={{ backgroundImage: `linear-gradient(150deg, ${look.from}, ${look.to})`, backgroundColor: look.solid, padding: u(2.6), gap: u(1.6) }}>
-          <p className="font-display font-black leading-none" style={fs(6.4)} role="status" aria-live="polite">
+          <p className="font-display font-black leading-none tracking-tight" style={fs(status.state === 'SOON' ? 6 : 7.6)} role="status" aria-live="polite">
             {ctl.word}
           </p>
           {featured ? (
-            <Featured ctl={ctl} booking={featured} tone="colour" titleSize={3} />
+            <Featured ctl={ctl} booking={featured} tone="colour" titleSize={3.4} />
           ) : (
             <>
               {plan.freeLine ? (
@@ -68,7 +68,7 @@ export function InfoBoardTemplate({ ctl, orientation }: TemplateProps) {
         </section>
 
         <div className={`flex min-h-0 min-w-0 ${wide ? 'flex-col' : 'flex-row'}`} style={{ gap: u(2) }}>
-          <section aria-label="About this room" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl border" style={{ backgroundColor: C.surface, borderColor: C.line, padding: u(2.4), gap: u(1.4) }}>
+          <section aria-label="About this room" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl" style={{ ...SOFT_CARD, padding: u(2.4), gap: u(1.4) }}>
             <h2 className="font-display font-bold" style={fs(2.4)}>
               About this room
             </h2>
@@ -87,7 +87,7 @@ export function InfoBoardTemplate({ ctl, orientation }: TemplateProps) {
             </div>
             <EquipmentList items={room.equipment ?? []} rows={wide ? 1 : 2} colour={C.brand} />
           </section>
-          <section aria-label="Today" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl border" style={{ backgroundColor: C.surface, borderColor: C.line, padding: u(2.4), gap: u(1.2) }}>
+          <section aria-label="Today" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl" style={{ ...SOFT_CARD, padding: u(2.4), gap: u(1.2) }}>
             <h2 className="flex-none font-display font-bold" style={fs(2.4)}>
               Today
             </h2>

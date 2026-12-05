@@ -1,5 +1,5 @@
 import { u } from '../door-kit';
-import { ActionButtons, DOOR_COLOURS as C, MicoLogo, OfflineBadge, fs, WeekButton } from '../parts';
+import { ActionButtons, DOOR_COLOURS as C, BrandMark, OfflineBadge, fs, WeekButton } from '../parts';
 import { Featured, UpcomingList, type TemplateProps } from './common';
 
 /**
@@ -21,7 +21,7 @@ export function RibbonTemplate({ ctl, orientation }: TemplateProps) {
         <span className="rounded-full bg-white" style={{ width: u(2.4), height: u(2.4) }} aria-hidden="true" />
         <p
           className="whitespace-nowrap font-display font-black uppercase leading-none tracking-[0.08em]"
-          style={{ ...fs(wide ? 9 : 8.4), writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}
+          style={{ ...fs(status.state === 'SOON' ? (wide ? 8.6 : 8) : wide ? 10 : 9.2), writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}
           role="status"
           aria-live="polite"
         >
@@ -53,10 +53,10 @@ export function RibbonTemplate({ ctl, orientation }: TemplateProps) {
           </span>
           <div className="flex-none">
             {featured ? (
-              <Featured ctl={ctl} booking={featured} tone="light" titleSize={4.2} />
+              <Featured ctl={ctl} booking={featured} tone="light" titleSize={4.8} />
             ) : (
               <div style={{ gap: u(0.8) }} className="flex flex-col">
-                <p className="font-display font-bold" style={{ ...fs(4.2), color: look.solid }}>
+                <p className="font-display font-extrabold" style={{ ...fs(4.8), color: look.solid }}>
                   {plan.freeLine === 'For the rest of today' ? 'Free for the rest of today' : `Free ${plan.freeLine?.toLowerCase() ?? ''}`}
                 </p>
                 {ctl.countdown ? (
@@ -75,7 +75,7 @@ export function RibbonTemplate({ ctl, orientation }: TemplateProps) {
             <UpcomingList ctl={ctl} max={wide ? 3 : 4} label="Bookings later today" />
           </section>
           <div className="flex flex-none items-center justify-between" style={{ gap: u(2) }}>
-            <MicoLogo height={u(4)} />
+            <BrandMark ctl={ctl} height={u(4)} />
             <WeekButton ctl={ctl} />
             <span style={{ ...fs(1.5), color: C.ink2 }}>Powered by MICO360 Tasks</span>
           </div>
