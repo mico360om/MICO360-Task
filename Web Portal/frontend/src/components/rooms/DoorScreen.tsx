@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type ComponentType, type CSSProperti
 import { normalizeTemplate, type DoorTemplate } from './door/door-templates';
 import type { DoorOrientation } from './door/door-kit';
 import { DoorDialog } from './door/DoorDialog';
+import { DoorWeekView } from './door/DoorWeekView';
 import { DoorToast } from './door/parts';
 import { useDoorController, type DoorScreenProps as ControllerProps } from './door/useDoorController';
 import type { TemplateProps } from './door/templates/common';
@@ -95,6 +96,7 @@ export function DoorScreen({ template, orientation, ...props }: DoorScreenProps)
       <Template ctl={ctl} orientation={shape} size={size} />
       {name !== 'classic' ? <DoorToast ctl={ctl} /> : null}
       <DoorDialog ctl={ctl} />
+      <DoorWeekView ctl={ctl} narrow={!!size && size.w < 640} />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { roomFacts, u } from '../door-kit';
-import { DOOR_COLOURS as C, EquipmentList, MicoLogo, OfflineBadge, fs } from '../parts';
+import { DOOR_COLOURS as C, EquipmentList, MicoLogo, OfflineBadge, fs, WeekButton } from '../parts';
 import { Featured, type TemplateProps } from './common';
 import { DoorRing } from './ring';
 import { BookBar, SplitFooter, SplitSchedule } from './Split';
@@ -23,7 +23,7 @@ export function SplitClockTemplate({ ctl, orientation, size }: TemplateProps) {
         {status.current ? 'In this room now' : featured ? 'Starting soon' : 'Right now'}
       </p>
       {featured ? (
-        <Featured ctl={ctl} booking={featured} tone="light" titleSize={wide ? 3 : 2.8} />
+        <Featured ctl={ctl} booking={featured} tone="light" titleSize={wide ? 3 : 2.8} countdown={false} />
       ) : (
         <p className="font-display font-bold leading-tight" style={fs(3.2)}>
           {freeLine}
@@ -45,6 +45,7 @@ export function SplitClockTemplate({ ctl, orientation, size }: TemplateProps) {
             {roomFacts(status.room)}
           </p>
         </div>
+        <WeekButton ctl={ctl} />
         <p className="flex-none text-right font-medium" style={{ ...fs(1.9), color: C.ink2 }}>
           {ctl.date}
         </p>
@@ -72,7 +73,7 @@ export function SplitClockTemplate({ ctl, orientation, size }: TemplateProps) {
               <p className="font-bold" style={{ ...fs(1.9), marginBottom: u(1) }}>
                 Room facilities
               </p>
-              <EquipmentList items={status.room.equipment!} rows={1} colour={look.solid} />
+              <EquipmentList items={status.room.equipment!} colour={look.solid} iconsOnly />
             </div>
           ) : null}
         </section>

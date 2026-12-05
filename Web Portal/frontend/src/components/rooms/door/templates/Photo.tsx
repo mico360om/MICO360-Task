@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { assetUrl } from '../../../../api/client';
 import { u } from '../door-kit';
-import { ActionButtons, MicoLogo, OfflineBadge, RoomDrawing, fs } from '../parts';
+import { ActionButtons, MicoLogo, OfflineBadge, RoomDrawing, fs, WeekButton } from '../parts';
 import { Featured, type TemplateProps } from './common';
 
 /**
@@ -39,6 +39,9 @@ export function PhotoTemplate({ ctl, orientation }: TemplateProps) {
               <p className="truncate opacity-85" style={fs(1.7)} data-door-subtitle>
                 {ctl.subtitle}
               </p>
+            </div>
+            <div className="ml-auto flex-none">
+              <WeekButton ctl={ctl} tone="dark" />
             </div>
           </div>
           <p className="flex w-fit items-center font-display font-black leading-none" style={{ ...fs(wide ? 6.4 : 7), gap: u(1.4) }} role="status" aria-live="polite">

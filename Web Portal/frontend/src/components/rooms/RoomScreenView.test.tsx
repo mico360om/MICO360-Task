@@ -39,9 +39,11 @@ const nowIso = new Date().toISOString();
 const inMin = (m: number) => new Date(Date.now() + m * 60_000).toISOString();
 let reads = 0;
 let doorData: DoorStatus;
+let acted: Array<{ path: string; body: unknown }>;
 
 beforeEach(() => {
   reads = 0;
+  acted = [];
   live.emitted.length = 0;
   live.listeners.clear();
   live.closed = 0;
@@ -65,8 +67,12 @@ beforeEach(() => {
   useAuthStore.getState().setSession({ user: { id: 'admin', email: 'a@b.c', username: 'admin', roles: ['ADMIN'] }, accessToken: 'at', refreshToken: 'rt' });
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (url: string) => {
+    vi.fn(async (url: string, init?: RequestInit) => {
       const route = new URL(String(url), 'http://x').pathname.replace(/^\/api\/v1/, '');
+      if (route === '/admin/rooms/r1/door-actions') {
+        acted.push({ path: route, body: JSON.parse(String(init?.body)) });
+        return json({ data: { message: 'Extended until 11:15 AM.', status: doorData } });
+      }
       if (route === '/admin/rooms/r1/door') {
         reads++;
         return json({ data: doorData });
@@ -91,7 +97,7 @@ function wrap(ui: React.ReactNode, at = '/admin/rooms') {
 const screenEl = () => document.querySelector('[data-door-template]') as HTMLElement | null;
 
 describe('Manage rooms → View tablet screen', () => {
-  it('shows the room’s template with its real day, view only, private hidden', async () => {
+  it('shows the room’s template with its real day, private hidden; the buttons work (owner, 5 Dec 2026)', async () => {
     wrap(<RoomScreenDialog roomId="r1" roomName="Room 1" onClose={() => {}} />);
     const dialog = await screen.findByRole('dialog', { name: 'Tablet screen — Room 1' });
     await waitFor(() => expect(screenEl()?.dataset.doorTemplate).toBe('agenda'));
@@ -99,10 +105,15 @@ describe('Manage rooms → View tablet screen', () => {
     expect(screenEl()!.textContent).toContain('Site review');
     expect(screenEl()!.textContent).toContain('Booked');
     const end = screen.getByRole('button', { name: 'End now' }) as HTMLButtonElement;
-    expect(end.disabled).toBe(true);
-    expect(screen.getAllByText('View only — the buttons work on the room’s tablet.').length).toBeGreaterThan(0);
+    expect(end.disabled).toBe(false);
+    expect(screen.queryByText('View only — the buttons work on the room’s tablet.')).toBeNull();
+    expect(dialog).toHaveTextContent('The buttons work: they change the real room, as you.');
     expect(screen.getByRole('link', { name: /Open in new tab/ })).toHaveAttribute('href', '/admin/rooms/r1/screen');
     expect(screen.getByRole('link', { name: /Open in new tab/ })).toHaveAttribute('target', '_blank');
+    // Seen 5 Dec: a hidden frame scrolled when a button inside took focus — the frame clips and can't scroll.
+    const frame = document.querySelector('[data-screen-frame]') as HTMLElement;
+    expect(frame.className).toContain('overflow-clip');
+    expect(frame.className).not.toContain('overflow-hidden');
   });
 
   it('updates by itself: listens on the room’s door channel and reads it again when it changes', async () => {
@@ -141,8 +152,37 @@ describe('Manage rooms → View tablet screen', () => {
     );
     await waitFor(() => expect(screenEl()?.dataset.doorTemplate).toBe('agenda'));
     expect(screen.getByRole('heading', { name: 'Tablet screen — Room 1' })).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'End now' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'End now' }) as HTMLButtonElement).disabled).toBe(false);
     expect(screen.queryByRole('link', { name: /Open in new tab/ })).toBeNull();
     expect(reads).toBeGreaterThan(0);
+  });
+});
+
+// Owner, 5 Dec 2026: View tablet screen's buttons work — as the signed-in administrator (no name or PIN); End now
+// asks first.
+describe('View tablet screen: the buttons work', () => {
+  it('Extend goes straight to the room as me — no "Who are you?" or PIN — and says what happened', async () => {
+    wrap(<RoomScreenDialog roomId="r1" roomName="Room 1" onClose={() => {}} />);
+    await waitFor(() => expect(screenEl()?.textContent).toContain('Site review'));
+    const before = reads;
+    await userEvent.click(screen.getByRole('button', { name: 'Extend +15' }));
+    await waitFor(() => expect(acted).toEqual([{ path: '/admin/rooms/r1/door-actions', body: { action: 'EXTEND', minutes: 15 } }]));
+    expect(screen.queryByText('Who are you?')).toBeNull();
+    expect(await screen.findByText('Extended until 11:15 AM.')).toBeTruthy();
+    await waitFor(() => expect(reads).toBeGreaterThan(before));
+  });
+
+  it('End now asks first; Keep it does nothing', async () => {
+    wrap(<RoomScreenDialog roomId="r1" roomName="Room 1" onClose={() => {}} />);
+    await waitFor(() => expect(screenEl()?.textContent).toContain('Site review'));
+    await userEvent.click(screen.getByRole('button', { name: 'End now' }));
+    const ask = await screen.findByRole('alertdialog', { name: 'End “Site review” now?' });
+    expect(ask).toHaveTextContent('The room is freed at once');
+    await userEvent.click(screen.getByRole('button', { name: 'Keep it' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(acted).toEqual([]);
+    await userEvent.click(screen.getByRole('button', { name: 'End now' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Yes, end it now' }));
+    await waitFor(() => expect(acted).toEqual([{ path: '/admin/rooms/r1/door-actions', body: { action: 'END_EARLY', minutes: null } }]));
   });
 });

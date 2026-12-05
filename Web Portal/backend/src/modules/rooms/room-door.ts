@@ -49,6 +49,11 @@ export interface DoorBooking {
    */
   company: DoorCompany | null;
   /**
+   * Owner, 5 Dec 2026: the project the booking is for (its name) — the booking's own, else its meeting's. null: none,
+   * a private booking, or one made at the door.
+   */
+  project: string | null;
+  /**
    * Owner 4 Dec: booked at the door (Book now). Its "Who are you?" lists every active staff member who may book
    * the room (GET /door/people), not only the booking's people.
    */
@@ -89,6 +94,8 @@ const doorLogo = (url: string | null | undefined): string | null => (url && (/^\
 export function bookerCompany(c: {
   private?: boolean;
   atDoor?: boolean;
+  /** Owner, 5 Dec 2026: the company a room booking was made for (chosen in Book a room) — before the organizer's. */
+  bookingCompany?: DoorCompany | null;
   projectCompany?: DoorCompany | null;
   meetingCompany?: DoorCompany | null;
   organizerPrimary?: DoorCompany | null;
@@ -96,14 +103,27 @@ export function bookerCompany(c: {
 }): DoorCompany | null {
   if (c.private || c.atDoor) return null;
   const only = c.organizerCompanies?.length === 1 ? c.organizerCompanies[0] : null;
-  const pick = c.projectCompany ?? c.meetingCompany ?? c.organizerPrimary ?? only ?? null;
+  const pick = c.bookingCompany ?? c.projectCompany ?? c.meetingCompany ?? c.organizerPrimary ?? only ?? null;
   return pick ? { id: pick.id, name: pick.name, logoUrl: doorLogo(pick.logoUrl) } : null;
+}
+
+/** Owner, 5 Dec 2026: the project name the door shows for a booking (see DoorBooking.project). */
+export function doorProject(c: { private?: boolean; atDoor?: boolean; bookingProject?: string | null; meetingProject?: string | null }): string | null {
+  if (c.private || c.atDoor) return null;
+  return c.bookingProject?.trim() || c.meetingProject?.trim() || null;
 }
 
 export interface DoorPerson {
   id: string;
   name: string;
 }
+
+/** Owner, 5 Dec 2026: the door's "Next 7 days" list (look only). day: YYYY-MM-DD in the building's time. */
+export interface DoorWeek {
+  timeZone: string;
+  days: Array<{ day: string; bookings: DoorBooking[] }>;
+}
+const WEEK_DAYS = 7;
 
 export interface DoorStatus {
   /** seatingStyle (door redesign Dec 2026): shown in the door's top bar ("HQ · 12 seats · Boardroom"); null: not set. */
@@ -184,7 +204,8 @@ export const QR_MS = 2 * 60_000;
 export const OFFLINE_AFTER_MS = 10 * 60_000;
 /** A screen heard from within this time shows as Online. */
 export const ONLINE_WITHIN_MS = 3 * 60_000;
-const BOOK_NOW_MINUTES = [15, 30, 60];
+/** Owner, 5 Dec 2026: 15 min, 30 min, 45 min, 1 hour, 1.5 hours and 2 hours (only the ones that fit are offered). */
+const BOOK_NOW_MINUTES = [15, 30, 45, 60, 90, 120];
 /** A door booking is at least this long (or the room's own shortest booking, when longer). */
 const BOOK_NOW_MIN = 5;
 
@@ -396,6 +417,8 @@ export function createDoor(deps: DoorDeps) {
       include: {
         meeting: { select: { title: true, organizerId: true, createdById: true, projectId: true, company: { select: COMPANY }, attendees: { select: { userId: true, response: true } } } },
         organizer: { select: { firstName: true, lastName: true, primaryCompany: { select: COMPANY }, companies: { select: { company: { select: COMPANY } }, take: 2 } } },
+        company: { select: COMPANY },
+        project: { select: { name: true } },
       },
       orderBy: { startAt: 'asc' },
     });
@@ -425,19 +448,21 @@ export function createDoor(deps: DoorDeps) {
   }
 
   /** The bookings' project main companies (a meeting has no project relation: read once per status). */
-  async function projectCompanies(rows: Row[]): Promise<Map<string, DoorCompany | null>> {
+  async function projectCompanies(rows: Row[]): Promise<Map<string, MeetingProject>> {
     const ids = [...new Set(rows.map((b) => b.meeting?.projectId).filter((x): x is string => !!x))];
     if (!ids.length) return new Map();
-    const projects = await prisma.project.findMany({ where: { id: { in: ids } }, select: { id: true, mainCompany: { select: COMPANY } } });
-    return new Map(projects.map((p) => [p.id, p.mainCompany]));
+    const projects = await prisma.project.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, mainCompany: { select: COMPANY } } });
+    return new Map(projects.map((p) => [p.id, { company: p.mainCompany, name: p.name }]));
   }
+  type MeetingProject = { company: DoorCompany | null; name: string };
 
   /**
    * Security review (Dec 2026): a private booking is hidden on its own flag — never on the room's "private allowed"
    * (turning that off only refuses new private bookings; it must not show existing ones on the door).
    */
-  function shown(b: Row, people: DoorPerson[] = [], projects: Map<string, DoorCompany | null> = new Map()): DoorBooking {
+  function shown(b: Row, people: DoorPerson[] = [], projects: Map<string, MeetingProject> = new Map()): DoorBooking {
     const hidden = b.private;
+    const meetingProject = b.meeting?.projectId ? projects.get(b.meeting.projectId) : undefined;
     return {
       id: b.id,
       title: hidden ? 'Booked' : ((b.meetingId ? b.meeting?.title : b.title) ?? 'Booked'),
@@ -452,14 +477,16 @@ export function createDoor(deps: DoorDeps) {
       company: bookerCompany({
         private: hidden,
         atDoor: b.atDoor,
-        projectCompany: b.meeting?.projectId ? (projects.get(b.meeting.projectId) ?? null) : null,
+        bookingCompany: b.company,
+        projectCompany: meetingProject?.company ?? null,
         meetingCompany: b.meeting?.company ?? null,
         organizerPrimary: b.organizer.primaryCompany,
         organizerCompanies: b.organizer.companies.map((m) => m.company),
       }),
+      project: doorProject({ private: hidden, atDoor: b.atDoor, bookingProject: b.project?.name, meetingProject: meetingProject?.name }),
     };
   }
-  const withPeople = async (b: Row, projects: Map<string, DoorCompany | null>) => shown(b, await doorPeople(b, b.private), projects);
+  const withPeople = async (b: Row, projects: Map<string, MeetingProject>) => shown(b, await doorPeople(b, b.private), projects);
 
   async function statusOf(roomId: string): Promise<DoorStatus> {
     const room = await rooms.loadRoom(roomId);
@@ -531,6 +558,40 @@ export function createDoor(deps: DoorDeps) {
   async function status(tablet: DoorTablet): Promise<DoorStatus> {
     await seen(tablet);
     return statusOf(tablet.roomId);
+  }
+
+  /**
+   * Owner, 5 Dec 2026: the door's "Next 7 days" list — today (from now) and the next six days in the building's time,
+   * each booking as the door shows it (time, title, who, company, project; private: "Booked" only). Look only.
+   */
+  async function weekOf(roomId: string): Promise<DoorWeek> {
+    const room = await rooms.loadRoom(roomId);
+    const tz = rooms.tzOf(room);
+    const t = now();
+    const days: string[] = [];
+    for (let h = 0; days.length < WEEK_DAYS && h <= 24 * (WEEK_DAYS + 1); h += 6) {
+      const d = wallTime(new Date(t.getTime() + h * 3600_000), tz).day;
+      if (!days.includes(d)) days.push(d);
+    }
+    const rows = await roomBookings(roomId, t, new Date(t.getTime() + 24 * (WEEK_DAYS + 1) * 3600_000));
+    const projects = await projectCompanies(rows);
+    const byDay = new Map(days.map((d) => [d, [] as DoorBooking[]]));
+    for (const b of rows) byDay.get(wallTime(b.startAt, tz).day)?.push(shown(b, [], projects));
+    // A booking that began before now and is still on (it started on an earlier day) belongs to today.
+    for (const b of rows) {
+      const d = wallTime(b.startAt, tz).day;
+      if (d < days[0]! && !byDay.get(days[0]!)!.some((x) => x.id === b.id)) byDay.get(days[0]!)!.unshift(shown(b, [], projects));
+    }
+    return { timeZone: tz, days: days.map((day) => ({ day, bookings: byDay.get(day)! })) };
+  }
+
+  async function week(tablet: DoorTablet): Promise<DoorWeek> {
+    return weekOf(tablet.roomId);
+  }
+
+  async function previewWeek(v: RoomViewer, roomId: string): Promise<DoorWeek> {
+    mustBeAdmin(v);
+    return weekOf(roomId);
   }
 
   /** Admin › Manage rooms → Door screen preview: the same screen, read-only. */
@@ -612,7 +673,12 @@ export function createDoor(deps: DoorDeps) {
     return { people, more: rows.length > DOOR_PEOPLE_MAX };
   }
 
-  async function perform(tablet: DoorTablet, input: { action: DoorAction; minutes?: number | null }, identifyAny: Identify): Promise<{ message: string }> {
+  /**
+   * `fromDesk` (owner, 5 Dec 2026): pressed by an administrator in Manage rooms → View tablet screen — the booking
+   * made by Book now is theirs (not "at the door"), and the record says it came from the desk.
+   */
+  async function perform(tablet: DoorTablet, input: { action: DoorAction; minutes?: number | null; fromDesk?: boolean }, identifyAny: Identify): Promise<{ message: string }> {
+    const desk = input.fromDesk ? { fromDesk: true } : {};
     const identify: Identify = (allowed, offered) => identifyAny(async (userId) => (await activeAccount(userId)) && allowed(userId), offered);
     const room = await rooms.loadRoom(tablet.roomId);
     const s = await statusOf(room.id);
@@ -631,7 +697,8 @@ export function createDoor(deps: DoorDeps) {
     // door lists for it — its own people as shown on screen (a private one: its organizer) — not any administrator.
     const offeredFor = async (b: Row): Promise<Set<string> | null> => (b.atDoor ? null : new Set((await doorPeople(b, b.private)).map((p) => p.id)));
     // A meeting's History; a booking without a meeting (made at the door, or room-only): the audit log, with who did it.
-    const keep = async (b: Row, actorId: string | null, action: string, newValue: unknown) => {
+    const keep = async (b: Pick<Row, 'id' | 'meetingId'>, actorId: string | null, action: string, value: Record<string, unknown>) => {
+      const newValue = { ...value, ...desk };
       if (b.meetingId) {
         if (deps.history) await deps.history({ meetingId: b.meetingId, actorId, action, newValue }).catch(() => undefined);
       } else {
@@ -650,12 +717,16 @@ export function createDoor(deps: DoorDeps) {
       else throw new ConflictError(s.current ? 'The room is in use.' : 'The room can’t be booked for that long now.', 'ROOM_TAKEN');
       const who = await identify(async (userId) => rooms.mayBook({ id: userId, roles: await rooms.rolesOf(userId) }, room));
       const organizerId = who ?? tablet.createdById;
-      await prisma.$transaction(async (tx) => {
+      const made = await prisma.$transaction(async (tx) => {
         await rooms.holdSlot(tx, room.id, { startAt: start, endAt: end });
-        await tx.roomBooking.create({
-          data: { roomId: room.id, title: 'Booked at the door', organizerId, createdById: organizerId, startAt: start, endAt: end, status: 'CHECKED_IN', checkedInAt: t, atDoor: true },
+        return tx.roomBooking.create({
+          data: {
+            roomId: room.id, title: input.fromDesk ? 'Booked now' : 'Booked at the door', organizerId, createdById: organizerId,
+            startAt: start, endAt: end, status: 'CHECKED_IN', checkedInAt: t, atDoor: !input.fromDesk,
+          },
         });
       });
+      if (input.fromDesk) await keep(made, organizerId, 'room.booked_now', { room: label, from: start.toISOString(), to: end.toISOString() });
       rooms.changed([room.id]);
       return { message: `Booked until ${clock(end, tz)}.` };
     }
@@ -668,7 +739,7 @@ export function createDoor(deps: DoorDeps) {
       const done = await prisma.roomBooking.updateMany({ where: { id: b.id, status: 'CONFIRMED' }, data: { status: 'CHECKED_IN', checkedInAt: t } });
       if (!done.count) throw new ConflictError('There is nothing to check in to now.', 'NOTHING_TO_CHECK_IN');
       if (b.meetingId) await prisma.meeting.updateMany({ where: { id: b.meetingId, status: 'SCHEDULED' }, data: { status: 'IN_PROGRESS' } });
-      await keep(b, who, 'room.checked_in', { room: label, at: t.toISOString(), atDoor: true });
+      await keep(b, who, 'room.checked_in', { room: label, at: t.toISOString(), atDoor: !input.fromDesk });
       rooms.changed([room.id]);
       return { message: 'Checked in. Have a good meeting.' };
     }
@@ -791,6 +862,22 @@ export function createDoor(deps: DoorDeps) {
     }
     const { message } = await perform(tablet, input, identify);
     return { message, status: await statusOf(tablet.roomId) };
+  }
+
+  /**
+   * Owner, 5 Dec 2026: View tablet screen's buttons work. An administrator presses them at their desk: the action is
+   * theirs (signed in — no name or PIN, whatever the room's way of saying who you are), the room's own switches and
+   * rules still apply, and the record says it came from the desk.
+   */
+  async function previewAct(v: RoomViewer, roomId: string, input: { action: DoorAction; minutes?: number | null }): Promise<{ message: string; status: DoorStatus }> {
+    mustBeAdmin(v);
+    const room = await rooms.loadRoom(roomId);
+    const asDesk: DoorTablet = { id: '', roomId: room.id, name: 'View tablet screen', createdById: v.id };
+    const { message } = await perform(asDesk, { ...input, fromDesk: true }, async (allowed) => {
+      if (!(await allowed(v.id))) throw new ForbiddenError('You can’t do this for this room.');
+      return v.id;
+    });
+    return { message, status: await statusOf(room.id) };
   }
 
   // ── QR: the action confirmed on a signed-in phone ─────────────────────────
@@ -956,6 +1043,9 @@ export function createDoor(deps: DoorDeps) {
     status,
     statusOf,
     preview,
+    previewAct,
+    week,
+    previewWeek,
     act,
     qrRequest,
     qrState,

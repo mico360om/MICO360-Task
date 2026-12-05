@@ -1,7 +1,7 @@
 import type { DoorBooking } from '../../../../api/rooms';
 import logo from '../../../../assets/logo.png';
 import { progressOf, timeRange, type AgendaRow, type StateLook } from '../../door-layout';
-import { CompanyBadge, DOOR_COLOURS as C, VIEW_ONLY_NOTE } from '../parts';
+import { CompanyBadge, DOOR_COLOURS as C, ProjectTag, VIEW_ONLY_NOTE, WeekButton } from '../parts';
 import { FitList } from '../fit';
 import type { TemplateProps } from './common';
 
@@ -17,6 +17,11 @@ function FeaturedBooking({ booking, short }: { booking: DoorBooking; short: bool
       <p className={`${short ? 'line-clamp-1 text-2xl' : 'line-clamp-2 text-3xl md:text-[2.75rem]'} font-display font-bold leading-tight [overflow-wrap:anywhere]`} data-door-title>
         {booking.private ? 'Booked' : booking.title}
       </p>
+      {!booking.private && booking.project ? (
+        <div className={short ? 'text-base' : 'text-lg md:text-xl'}>
+          <ProjectTag name={booking.project} color="#FFFFFF" size={short ? 1.9 : 2.2} />
+        </div>
+      ) : null}
       {!booking.private && (booking.organizerName || booking.company) ? (
         <div className={`flex items-center ${short ? 'gap-3' : 'gap-4'}`}>
           {booking.company ? <CompanyBadge company={booking.company} size={short ? 44 : 64} /> : null}
@@ -119,6 +124,7 @@ export function ClassicTemplate({ ctl, orientation, size }: TemplateProps) {
             </p>
           ) : null}
         </div>
+        <WeekButton ctl={ctl} />
         <div className="flex-none text-right">
           <p className="font-display text-3xl font-bold leading-none tabular-nums md:text-5xl">{ctl.clock}</p>
           <p className="mt-1 text-sm md:text-lg" style={{ color: C.ink2 }}>

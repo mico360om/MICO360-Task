@@ -185,3 +185,11 @@ describe('door redesign (Dec 2026): the countdown, Book now lengths, the Today l
     expect(Object.keys(SEATING_WORDS)).toHaveLength(SEATING_STYLE_OPTIONS.length - 1);
   });
 });
+
+// Owner, 5 Dec 2026: Book now lengths read 15 min, 30 min, 45 min, 1 hour, 1.5 hours, 2 hours.
+describe('bookNowLabel', () => {
+  it('names each length the way the owner wrote them', async () => {
+    const { bookNowLabel } = await import('./door-layout');
+    expect([15, 30, 45, 60, 90, 120].map(bookNowLabel)).toEqual(['15 min', '30 min', '45 min', '1 hour', '1.5 hours', '2 hours']);
+  });
+});

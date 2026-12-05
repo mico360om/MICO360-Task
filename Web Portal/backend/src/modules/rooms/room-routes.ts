@@ -114,12 +114,26 @@ export async function registerRoomRoutes(app: FastifyInstance, deps: RoomRouteDe
   // 1.29 room details: one room — all its photos, the plan, who can book it (staff of its companies).
   app.get('/rooms/:id', own, async (req) => ({ data: await rooms.details(viewerOf(req), idParam.parse(req.params).id) }));
 
+  // Owner, 5 Dec 2026: who it is for — a company and, optionally, a project (null: none; left out: none / kept).
+  const bookingBody = z
+    .object({
+      roomId: id, startAt: when, endAt: when, title: z.string().trim().min(1).max(200), private: z.boolean().optional(),
+      companyId: id.nullable().optional(), projectId: id.nullable().optional(),
+    })
+    .strict();
+
   app.get('/room-bookings/mine', own, async (req) => ({ data: await rooms.mine(viewerOf(req)) }));
 
   app.post('/room-bookings', own, async (req, reply) => {
-    const body = z.object({ roomId: id, startAt: when, endAt: when, title: z.string().trim().min(1).max(200), private: z.boolean().optional() }).strict().parse(req.body ?? {});
+    const body = bookingBody.parse(req.body ?? {});
     reply.code(201);
     return { data: await rooms.book(viewerOf(req), body) };
+  });
+
+  // Owner, 5 Dec 2026: change a booking (room, time, title, Private) while the new room is free.
+  app.patch('/room-bookings/:id', own, async (req) => {
+    const body = bookingBody.parse(req.body ?? {});
+    return { data: await rooms.editBooking(viewerOf(req), idParam.parse(req.params).id, body) };
   });
 
   app.delete('/room-bookings/:id', own, async (req, reply) => {
@@ -263,6 +277,12 @@ export async function registerRoomRoutes(app: FastifyInstance, deps: RoomRouteDe
       return null;
     });
     app.get('/admin/rooms/:id/door', own, async (req) => ({ data: await door.preview(viewerOf(req), idParam.parse(req.params).id) }));
+    app.get('/admin/rooms/:id/door-week', own, async (req) => ({ data: await door.previewWeek(viewerOf(req), idParam.parse(req.params).id) }));
+    // Owner, 5 Dec 2026: View tablet screen's buttons work — as the signed-in administrator (no PIN).
+    app.post('/admin/rooms/:id/door-actions', { ...own, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
+      const body = z.object({ action: z.enum(DOOR_ACTIONS as [string, ...string[]]), minutes: z.number().int().min(5).max(120).nullable().optional() }).strict().parse(req.body ?? {});
+      return { data: await door.previewAct(viewerOf(req), idParam.parse(req.params).id, { action: body.action as never, minutes: body.minutes ?? null }) };
+    });
 
     // ── The door screen itself: its own device token, never a person's sign-in ──
     const unpaired = () => new HttpError('This screen isn’t paired (or was turned off). Ask an administrator for a pairing code.', 'DOOR_UNPAIRED', 401);
@@ -290,6 +310,8 @@ export async function registerRoomRoutes(app: FastifyInstance, deps: RoomRouteDe
       return { data: { ok: true } };
     });
     app.get('/door/status', screen, async (req) => ({ data: await door.status(req.doorTablet!) }));
+    // Owner, 5 Dec 2026: the door's "Next 7 days" list (look only).
+    app.get('/door/week', { ...screen, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => ({ data: await door.week(req.doorTablet!) }));
     // Owner 4 Dec: "Who are you?" for a booking made at the door — staff who may book the room (id, name, small photo).
     app.get('/door/people', { ...screen, config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req) => {
       const q = z.object({ q: z.string().max(60).optional() }).parse(req.query ?? {});

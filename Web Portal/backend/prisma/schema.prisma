@@ -297,6 +297,7 @@ model Company {
   /// 1.24: the company's reusable guest list (people outside the company named on tasks).
   guests             GuestContact[]
   buildings          Building[]
+  roomBookings       RoomBooking[]
   /// 1.29: the buildings this company is one of the companies of (a building can be in several).
   buildingLinks      BuildingCompany[]
   rooms              Room[]
@@ -402,6 +403,8 @@ model Project {
   customKpis     ProjectKpi[]
   /// 1.24: its own task categories (name + colour), in order.
   categories     ProjectCategory[]
+  /// Owner, 5 Dec 2026: room bookings made for this project.
+  roomBookings   RoomBooking[]
 
   @@index([status])
   @@index([managerId])
@@ -1926,6 +1929,11 @@ model RoomBooking {
   /// the system — a sweep, a hold let go — or a person whose account is gone).
   cancelledAt   DateTime?
   cancelledById String?
+  /// Owner, 5 Dec 2026: who the booking is for — one of the booker's companies the room serves — and, optionally, a
+  /// project of that company (the door shows its name). null: not chosen (older bookings; the door then shows the
+  /// organizer's company). Removing a company or project for good leaves the booking (SET NULL).
+  companyId     String?
+  projectId     String?
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
   /// The record is kept for good: a room or person with bookings can't be removed from the database (rooms are
@@ -1935,6 +1943,8 @@ model RoomBooking {
   organizer   User              @relation("RoomBookingOrganizer", fields: [organizerId], references: [id], onDelete: Restrict)
   createdBy   User              @relation("RoomBookingCreator", fields: [createdById], references: [id], onDelete: Restrict)
   cancelledBy User?             @relation("RoomBookingCanceller", fields: [cancelledById], references: [id], onDelete: SetNull)
+  company     Company?          @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  project     Project?          @relation(fields: [projectId], references: [id], onDelete: SetNull)
 
   @@index([roomId, startAt, endAt])
   @@index([organizerId, startAt])

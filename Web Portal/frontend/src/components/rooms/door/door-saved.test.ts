@@ -65,7 +65,7 @@ describe('the last day moved on to now (offline)', () => {
     const busy = sampleDoorStatus('BUSY', NOW);
     expect(ageDoorStatus(busy, NOW).extend).toEqual([15, 30]);
     const free = sampleDoorStatus('FREE', NOW);
-    expect(ageDoorStatus(free, NOW).bookNow).toEqual([15, 30, 60]);
+    expect(ageDoorStatus(free, NOW).bookNow).toEqual([15, 30, 45, 60, 90, 120]);
   });
 
   it('a booking about to start: Starting soon; when its time comes: In use', () => {

@@ -1956,6 +1956,8 @@ async function main(): Promise<void> {
     history: roomHistory,
     // 1.29: a building's companies changed (Admin › Manage rooms) — kept in the audit log in plain words.
     audit: (e) => auditService.record({ ...e, module: 'rooms' }).then(() => undefined),
+    // Owner, 5 Dec 2026: a room booking made for a project — one the person may open.
+    canViewProject: (userId, roles, projectId) => projectAccess.canViewProject(userId, roles, projectId),
     // 1.28 stage 1b: the day view's titles — which of these meetings the person may open, read at once (their
     // own, invited to, or in a project they can see; administrators all).
     visibleMeetingIds: async (userId, roles, ids) => {

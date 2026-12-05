@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { io } from 'socket.io-client';
 import { apiBaseUrl } from '../api/client';
-import type { DoorAction, DoorStaff, DoorStatus } from '../api/rooms';
+import type { DoorAction, DoorStaff, DoorStatus, DoorWeek } from '../api/rooms';
 import { SOCKET_URL } from '../lib/authedSocket';
 import { DoorScreen } from '../components/rooms/DoorScreen';
 import { RoomsOffDoor } from '../components/rooms-switch/RoomsOffDoor';
@@ -277,6 +277,8 @@ function PairedDoor({ token, status, setStatus, live, syncedAt, load }: { token:
   // Owner 4 Dec: "Who are you?" for a booking made at the door — the staff who may book the room.
   const staff = useCallback((q: string) => doorFetch<{ people: DoorStaff[]; more: boolean }>(token, 'GET', `/door/people${q ? `?q=${encodeURIComponent(q)}` : ''}`), [token]);
   const onDone = useCallback(() => void load(), [load]);
+  // Owner, 5 Dec 2026: the Next 7 days list (look only).
+  const week = useCallback(() => doorFetch<DoorWeek>(token, 'GET', '/door/week'), [token]);
   return (
     <DoorRoot>
       <DoorScreen
@@ -290,6 +292,7 @@ function PairedDoor({ token, status, setStatus, live, syncedAt, load }: { token:
         qr={(action, minutes) => doorFetch(token, 'POST', '/door/qr', { action, minutes })}
         qrState={(t) => doorFetch(token, 'GET', `/door/qr/${encodeURIComponent(t)}`)}
         staff={staff}
+        week={week}
         onDone={onDone}
       />
     </DoorRoot>

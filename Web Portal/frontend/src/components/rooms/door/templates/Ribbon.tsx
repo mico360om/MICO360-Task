@@ -1,5 +1,5 @@
 import { u } from '../door-kit';
-import { ActionButtons, DOOR_COLOURS as C, MicoLogo, OfflineBadge, fs } from '../parts';
+import { ActionButtons, DOOR_COLOURS as C, MicoLogo, OfflineBadge, fs, WeekButton } from '../parts';
 import { Featured, UpcomingList, type TemplateProps } from './common';
 
 /**
@@ -76,6 +76,7 @@ export function RibbonTemplate({ ctl, orientation }: TemplateProps) {
           </section>
           <div className="flex flex-none items-center justify-between" style={{ gap: u(2) }}>
             <MicoLogo height={u(4)} />
+            <WeekButton ctl={ctl} />
             <span style={{ ...fs(1.5), color: C.ink2 }}>Powered by MICO360 Tasks</span>
           </div>
         </div>

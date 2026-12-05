@@ -22,6 +22,8 @@ export interface LayoutBooking {
   endAt: string;
   private: boolean;
   company: LayoutCompany | null;
+  /** Owner, 5 Dec 2026: the project it is for (missing from an older server). */
+  project?: string | null;
 }
 
 export interface LayoutStatus<B extends LayoutBooking = LayoutBooking> {
@@ -186,6 +188,13 @@ export function countdownOf(s: LayoutStatus, now: Date): string | null {
   return m > 0 ? `Next meeting in ${duration(m)}` : null;
 }
 
+/** Owner, 5 Dec 2026: a Book now length in words — "15 min", "1 hour", "1.5 hours", "2 hours". */
+export function bookNowLabel(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`;
+  const h = Math.round((minutes / 60) * 100) / 100;
+  return `${h} ${h === 1 ? 'hour' : 'hours'}`;
+}
+
 /**
  * Book now: the server's lengths, less any that would run into the next booking by now (the screen's clock moves
  * on between two reads of the room). A next booking that already started is left to the server.
@@ -203,6 +212,8 @@ export interface AgendaRow {
   title: string;
   organizerName: string | null;
   company: LayoutCompany | null;
+  /** Owner, 5 Dec 2026: the project it is for (null: none, or private). */
+  project: string | null;
   private: boolean;
   /** The booking now (highlighted). */
   isNow: boolean;
@@ -221,6 +232,7 @@ export function agendaOf(s: LayoutStatus, now: Date): AgendaRow[] {
     title: b.private ? 'Booked' : b.title,
     organizerName: b.private ? null : b.organizerName,
     company: b.private ? null : b.company,
+    project: b.private ? null : (b.project ?? null),
     private: b.private,
     isNow: b.id === s.current?.id,
     isNext: b.id === nextId,

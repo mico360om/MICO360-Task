@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { bookNowChoices, bookerCompany } from './room-door';
+import { bookNowChoices, bookerCompany, doorProject } from './room-door';
 
 // QA 1.28 #6: the door offers only Book now lengths that fit (never one silently cut short); with less than the
 // shortest option free it offers "Book until <time>" with the real end, or nothing under the shortest booking.
@@ -7,12 +7,15 @@ const start = new Date('2027-01-12T05:00:00Z');
 const freeFor = (minutes: number) => (end: Date) => end.getTime() - start.getTime() <= minutes * 60_000;
 
 describe('bookNowChoices', () => {
-  it('a free hour or more: 15, 30 and 60', () => {
-    expect(bookNowChoices(start, () => true)).toEqual({ lengths: [15, 30, 60], until: null });
+  // Owner, 5 Dec 2026: 15 min, 30 min, 45 min, 1 hour, 1.5 hours and 2 hours.
+  it('two free hours or more: all six lengths', () => {
+    expect(bookNowChoices(start, () => true)).toEqual({ lengths: [15, 30, 45, 60, 90, 120], until: null });
+    expect(bookNowChoices(start, freeFor(100))).toEqual({ lengths: [15, 30, 45, 60, 90], until: null });
   });
 
   it('only the lengths that fit', () => {
-    expect(bookNowChoices(start, freeFor(45))).toEqual({ lengths: [15, 30], until: null });
+    expect(bookNowChoices(start, freeFor(45))).toEqual({ lengths: [15, 30, 45], until: null });
+    expect(bookNowChoices(start, freeFor(40))).toEqual({ lengths: [15, 30], until: null });
     expect(bookNowChoices(start, freeFor(20))).toEqual({ lengths: [15], until: null });
   });
 
@@ -26,7 +29,7 @@ describe('bookNowChoices', () => {
   });
 
   it('the room’s shortest booking drops the shorter lengths; "until" only when no length is left', () => {
-    expect(bookNowChoices(start, () => true, 30)).toEqual({ lengths: [30, 60], until: null });
+    expect(bookNowChoices(start, () => true, 30)).toEqual({ lengths: [30, 45, 60, 90, 120], until: null });
     expect(bookNowChoices(start, freeFor(25), 20)).toEqual({ lengths: [], until: new Date('2027-01-12T05:25:00Z') });
   });
 });
@@ -48,6 +51,11 @@ describe('bookerCompany', () => {
     expect(bookerCompany({ organizerCompanies: [contoso, fabrikam] })).toBeNull();
   });
 
+  it('a room booking made for a company (owner, 5 Dec 2026): that company, before the organizer’s', () => {
+    expect(bookerCompany({ bookingCompany: fabrikam, organizerPrimary: northwind })).toEqual(fabrikam);
+    expect(bookerCompany({ private: true, bookingCompany: fabrikam })).toBeNull();
+  });
+
   it('none for a private booking or one made at the door', () => {
     expect(bookerCompany({ private: true, projectCompany: contoso })).toBeNull();
     expect(bookerCompany({ atDoor: true, organizerPrimary: contoso })).toBeNull();
@@ -57,5 +65,19 @@ describe('bookerCompany', () => {
     expect(bookerCompany({ organizerPrimary: { id: 'x', name: 'X', logoUrl: 'javascript:alert(1)' } })).toEqual({ id: 'x', name: 'X', logoUrl: null });
     expect(bookerCompany({ organizerPrimary: { id: 'x', name: 'X', logoUrl: '/etc/passwd' } })).toEqual({ id: 'x', name: 'X', logoUrl: null });
     expect(bookerCompany({ organizerPrimary: northwind })).toEqual(northwind);
+  });
+});
+
+// Owner, 5 Dec 2026: "If project is selected that show on Room Screen also" — the booking's project, else its
+// meeting's; never for a private booking or one made at the door.
+describe('doorProject', () => {
+  it('the booking’s project, else the meeting’s, else none', () => {
+    expect(doorProject({ bookingProject: 'Harbour fit-out', meetingProject: 'Other' })).toBe('Harbour fit-out');
+    expect(doorProject({ bookingProject: null, meetingProject: 'Plant upgrade' })).toBe('Plant upgrade');
+    expect(doorProject({})).toBeNull();
+  });
+  it('hidden for a private booking or one made at the door', () => {
+    expect(doorProject({ private: true, bookingProject: 'Harbour fit-out' })).toBeNull();
+    expect(doorProject({ atDoor: true, bookingProject: 'Harbour fit-out' })).toBeNull();
   });
 });

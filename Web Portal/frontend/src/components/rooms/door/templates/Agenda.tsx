@@ -1,6 +1,6 @@
 import { timeRange } from '../../door-layout';
 import { u } from '../door-kit';
-import { ActionButtons, CompanyBadge, DOOR_COLOURS as C, MicoLogo, OfflineBadge, fs } from '../parts';
+import { ActionButtons, CompanyBadge, DOOR_COLOURS as C, MicoLogo, OfflineBadge, ProjectTag, fs, WeekButton } from '../parts';
 import { MoreLine, type TemplateProps } from './common';
 import { FitList } from '../fit';
 
@@ -22,6 +22,7 @@ export function AgendaTemplate({ ctl, orientation }: TemplateProps) {
       >
         <div className="flex items-center justify-between" style={{ gap: u(1.4) }}>
           <MicoLogo height={u(4.4)} chip />
+          <WeekButton ctl={ctl} tone="colour" />
           {!wide ? (
             <p className="font-display font-bold tabular-nums" style={fs(4)}>
               {ctl.clock}
@@ -47,6 +48,11 @@ export function AgendaTemplate({ ctl, orientation }: TemplateProps) {
                 {timeRange(featured, ctl.tz)}
               </span>
             </p>
+          ) : null}
+          {featured && !featured.private && featured.project ? (
+            <div className="mt-1.5">
+              <ProjectTag name={featured.project} color="#FFFFFF" size={1.9} />
+            </div>
           ) : plan.freeLine ? (
             <p className="mt-2 font-semibold opacity-95" style={fs(2.2)}>
               {plan.freeLine}

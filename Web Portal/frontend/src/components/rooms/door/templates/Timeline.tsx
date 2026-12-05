@@ -1,6 +1,6 @@
 import type { Timeline } from '../../door-layout';
 import { u } from '../door-kit';
-import { ActionButtons, DOOR_COLOURS as C, DayBar, MicoLogo, OfflineBadge, fs } from '../parts';
+import { ActionButtons, DOOR_COLOURS as C, DayBar, MicoLogo, OfflineBadge, fs, WeekButton } from '../parts';
 import { Featured, type TemplateProps } from './common';
 
 /**
@@ -53,7 +53,7 @@ function VerticalDay({ timeline, nowColour }: { timeline: Timeline; nowColour: s
   );
 }
 
-export function TimelineTemplate({ ctl, orientation }: TemplateProps) {
+export function TimelineTemplate({ ctl, orientation, size }: TemplateProps) {
   const { status, look, plan } = ctl;
   const wide = orientation === 'landscape';
   const featured = plan.featured ?? status.next;
@@ -69,6 +69,8 @@ export function TimelineTemplate({ ctl, orientation }: TemplateProps) {
             {ctl.subtitle}
           </p>
         </div>
+        {/* A small phone held upright: the button's words would push the state off the screen — its icon only. */}
+        <WeekButton ctl={ctl} tone="colour" iconOnly={!!size && size.w < 560} />
         <div className="flex-none text-right">
           <p className="font-display font-black uppercase leading-none" style={fs(4.2)} role="status" aria-live="polite">
             {ctl.word}

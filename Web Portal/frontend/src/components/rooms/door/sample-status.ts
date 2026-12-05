@@ -14,7 +14,7 @@ export function sampleDoorStatus(state: 'FREE' | 'BUSY', now = new Date(), timeZ
   const contoso = { id: 'sample-contoso', name: 'Contoso Ltd', logoUrl: null };
   const fabrikam = { id: 'sample-fabrikam', name: 'Fabrikam', logoUrl: null };
   const b = (over: Partial<DoorBooking> & Pick<DoorBooking, 'id' | 'title' | 'startAt' | 'endAt'>): DoorBooking => ({ organizerName: null, status: 'CONFIRMED', private: false, people: [], company: null, atDoor: false, ...over });
-  const meeting = b({ id: 's1', title: 'Quarterly project review', organizerName: 'Omar Haddad', startAt: at(now, -20), endAt: at(now, 40), status: 'CHECKED_IN', company: contoso, people: [{ id: 'p1', name: 'Omar Haddad' }] });
+  const meeting = b({ id: 's1', title: 'Quarterly project review', project: 'Harbour fit-out', organizerName: 'Omar Haddad', startAt: at(now, -20), endAt: at(now, 40), status: 'CHECKED_IN', company: contoso, people: [{ id: 'p1', name: 'Omar Haddad' }] });
   const later = b({ id: 's2', title: 'Design coordination', organizerName: 'Sara Nasser', startAt: at(now, 120), endAt: at(now, 180), company: fabrikam });
   const priv = b({ id: 's3', title: 'Booked', startAt: at(now, 240), endAt: at(now, 300), private: true });
   const busy = state === 'BUSY';
@@ -26,7 +26,7 @@ export function sampleDoorStatus(state: 'FREE' | 'BUSY', now = new Date(), timeZ
     current: busy ? meeting : null,
     next: later,
     today: busy ? [meeting, later, priv] : [later, priv],
-    bookNow: busy ? [] : [15, 30, 60],
+    bookNow: busy ? [] : [15, 30, 45, 60, 90, 120],
     bookNowUntil: null,
     checkInId: null,
     extend: busy ? [15, 30] : [],

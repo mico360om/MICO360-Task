@@ -793,6 +793,7 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'GET /rooms/day': 'list',
   'GET /room-bookings/mine': 'own',
   'POST /room-bookings': 'own', // not a project's: the room is checked by the service
+  'PATCH /room-bookings/:id': 'own',
   'DELETE /room-bookings/:id': 'own',
   'GET /admin/buildings': 'admin',
   'POST /admin/buildings': 'admin',
@@ -811,6 +812,8 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'POST /admin/room-tablets/:id/code': 'admin',
   'DELETE /admin/room-tablets/:id': 'admin',
   'GET /admin/rooms/:id/door': 'admin',
+  'GET /admin/rooms/:id/door-week': 'admin',
+  'POST /admin/rooms/:id/door-actions': 'admin',
   'GET /reports/rooms/${kind}': 'admin',
   'GET /reports/rooms/${kind}.${format}': 'admin',
   'GET /users/me/room-pin': 'own',
@@ -823,6 +826,7 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'POST /door/unlock': 'device',
   'POST /door/unpair': 'device',
   'GET /door/status': 'device',
+  'GET /door/week': 'device', // owner 5 Dec: the door's Next 7 days list
   'GET /door/people': 'device', // owner 4 Dec: "Who are you?" for a booking made at the door
   'POST /door/heartbeat': 'device',
   'POST /door/actions': 'device',

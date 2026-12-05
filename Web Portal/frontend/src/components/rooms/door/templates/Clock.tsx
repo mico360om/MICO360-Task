@@ -1,7 +1,7 @@
 import type { DoorBooking } from '../../../../api/rooms';
 import { SEATING_WORDS, progressOf, timeRange } from '../../door-layout';
 import { roomFacts, u } from '../door-kit';
-import { ActionButtons, DOOR_COLOURS as C, MeetingTitle, MicoLogo, OfflineBadge, fs } from '../parts';
+import { ActionButtons, DOOR_COLOURS as C, MeetingTitle, MicoLogo, OfflineBadge, fs, WeekButton } from '../parts';
 import type { DoorController } from '../useDoorController';
 import { Booker, UpcomingList, type TemplateProps } from './common';
 import { DoorRing } from './ring';
@@ -133,6 +133,7 @@ export function ClockTemplate({ ctl, orientation, size }: TemplateProps) {
             {facts}
           </p>
         </div>
+        <WeekButton ctl={ctl} />
       </header>
 
       {wide ? (

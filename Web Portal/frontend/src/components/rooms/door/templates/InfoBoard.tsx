@@ -1,6 +1,6 @@
 import { SEATING_WORDS } from '../../door-layout';
 import { buildingOf, seatsOf, u } from '../door-kit';
-import { ActionButtons, DOOR_COLOURS as C, EquipmentList, MicoLogo, OfflineBadge, RoomDrawing, fs } from '../parts';
+import { ActionButtons, DOOR_COLOURS as C, EquipmentList, MicoLogo, OfflineBadge, RoomDrawing, fs, WeekButton } from '../parts';
 import { Featured, UpcomingList, type TemplateProps } from './common';
 
 /**
@@ -31,6 +31,7 @@ export function InfoBoardTemplate({ ctl, orientation }: TemplateProps) {
             {ctl.subtitle}
           </p>
         </div>
+        <WeekButton ctl={ctl} />
         <div className="flex-none text-right">
           <p className="font-display font-bold leading-none tabular-nums" style={fs(4.6)}>
             {ctl.clock}

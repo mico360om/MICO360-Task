@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
-import { roomsApi, ROOMS_KEY, type DoorStatus } from '../../api/rooms';
+import { roomsApi, ROOMS_KEY, type DoorAction, type DoorStatus, type DoorWeek } from '../../api/rooms';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
+import type { Pending } from './door/useDoorController';
 import { openAuthedSocket } from '../../lib/authedSocket';
 import { useDialog } from '../../hooks/useDialog';
 import { LoadError } from '../ui/LoadError';
@@ -17,7 +19,8 @@ import type { DoorOrientation } from './door/door-kit';
  * template (its own, else the site default), its real bookings for today (the admin-only door route: the same data
  * the paired screen gets, no device token), private bookings hidden as on the tablet. It updates by itself — it
  * listens on the room's door channel (`door:watch`, administrators only) and reads it again every 30 seconds too.
- * View only: every button is shown, disabled. A room with no tablet shows what a tablet would show.
+ * Owner, 5 Dec 2026: the buttons work — pressed as the signed-in administrator (no name or PIN), straight on the real
+ * room; End now asks first. A room with no tablet shows what a tablet would show.
  */
 export function useLiveDoorView(roomId: string) {
   const q = useQuery({
@@ -43,7 +46,14 @@ export function useLiveDoorView(roomId: string) {
 }
 
 /** The tablet's screen at its real size (1280 × 800 or 800 × 1280), scaled to fit its box — width and height. */
-function ScaledScreen({ status, orientation }: { status: DoorStatus; orientation: DoorOrientation }) {
+type DeskActions = {
+  act(action: DoorAction, minutes: number | null): Promise<{ message: string }>;
+  confirm(p: Pending): Promise<boolean>;
+  week(): Promise<DoorWeek>;
+  onDone(): void;
+};
+
+function ScaledScreen({ status, orientation, desk }: { status: DoorStatus; orientation: DoorOrientation; desk: DeskActions }) {
   const size = TABLET_SIZES[orientation];
   const box = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState(0.5);
@@ -63,9 +73,11 @@ function ScaledScreen({ status, orientation }: { status: DoorStatus; orientation
   }, [size.width, size.height]);
   return (
     <div ref={box} className="relative grid h-full w-full place-items-center overflow-hidden">
-      <div className="overflow-hidden rounded-xl shadow-lift ring-1 ring-black/10" style={{ width: size.width * scale, height: size.height * scale }}>
+      {/* overflow: clip, not hidden (5 Dec 2026): the screen inside is scaled down, so its full size still overflows this
+          box — a hidden box can still be scrolled, and focusing a button inside (End now, Next 7 days' Close) shifted it. */}
+      <div className="overflow-clip rounded-xl shadow-lift ring-1 ring-black/10" style={{ width: size.width * scale, height: size.height * scale }} data-screen-frame>
         <div className="origin-top-left" style={{ width: size.width, height: size.height, transform: `scale(${scale})` }}>
-          <LazyDoorScreen status={status} online readOnly orientation={orientation} />
+          <LazyDoorScreen status={status} online orientation={orientation} desk={{ confirm: desk.confirm }} act={(a, m) => desk.act(a, m)} week={desk.week} onDone={desk.onDone} />
         </div>
       </div>
     </div>
@@ -81,6 +93,24 @@ export function RoomScreenView({ roomId, newTab = true }: { roomId: string; newT
   const [orientation, setOrientation] = useState<DoorOrientation>('landscape');
   const [full, setFull] = useState(false);
   const fullRef = useRef<HTMLDivElement | null>(null);
+  // End now asks first (owner, 5 Dec 2026): the answer settles the waiting button press.
+  const [asking, setAsking] = useState<{ title: string; answer: (yes: boolean) => void } | null>(null);
+  const desk: DeskActions = {
+    act: async (action, minutes) => {
+      const r = await roomsApi(apiClient).admin.doorAct(roomId, action, minutes);
+      return { message: r.message };
+    },
+    confirm: (p) =>
+      p.action !== 'END_EARLY'
+        ? Promise.resolve(true)
+        : new Promise<boolean>((resolve) => setAsking({ title: q.data?.current?.private ? 'Booked' : (q.data?.current?.title ?? 'this booking'), answer: resolve })),
+    week: () => roomsApi(apiClient).admin.doorWeek(roomId),
+    onDone: () => void q.refetch(),
+  };
+  const answer = (yes: boolean) => {
+    asking?.answer(yes);
+    setAsking(null);
+  };
 
   // Full screen: over the whole window (and the browser's own full screen where it is allowed); Escape leaves it
   // (and only it — not the window behind).
@@ -107,7 +137,8 @@ export function RoomScreenView({ roomId, newTab = true }: { roomId: string; newT
   }, [full]);
 
   if (q.isError) return <LoadError what="the room’s tablet screen" onRetry={() => void q.refetch()} />;
-  if (!q.data) return <p className="text-sm text-ink-2">Loading…</p>;
+  // A status without its room (an old or partial answer) waits like loading, never crashes the door.
+  if (!q.data?.room) return <p className="text-sm text-ink-2">Loading…</p>;
   const updated = q.dataUpdatedAt ? new Date(q.dataUpdatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' }) : null;
 
   return (
@@ -121,6 +152,7 @@ export function RoomScreenView({ roomId, newTab = true }: { roomId: string; newT
             <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-success" />
             Live — updates by itself{updated ? ` · ${updated}` : ''}
           </p>
+          <p className="text-xs font-medium text-warning">The buttons work: they change the real room, as you.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <OrientationToggle value={orientation} onChange={setOrientation} />
@@ -142,12 +174,12 @@ export function RoomScreenView({ roomId, newTab = true }: { roomId: string; newT
         </div>
       </div>
       <div className="min-h-[16rem] flex-1 rounded-xl bg-ground p-2" data-room-screen-stage data-full-screen="false">
-        {full ? <p className="grid h-full place-items-center text-sm text-ink-2">Shown full screen</p> : <ScaledScreen status={q.data} orientation={orientation} />}
+        {full ? <p className="grid h-full place-items-center text-sm text-ink-2">Shown full screen</p> : <ScaledScreen status={q.data} orientation={orientation} desk={desk} />}
       </div>
       {full ? (
         <ModalPortal>
           <div ref={fullRef} className="fixed inset-0 z-[70] bg-[#1C1917] p-3" data-room-screen-stage data-full-screen="true" aria-label="Tablet screen, full screen" role="region">
-            <ScaledScreen status={q.data} orientation={orientation} />
+            <ScaledScreen status={q.data} orientation={orientation} desk={desk} />
             <button type="button" onClick={() => setFull(false)} className="absolute right-3 top-3 inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-black/60 px-3 text-sm font-semibold text-white hover:bg-black/75">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                 <path d="M18 6 6 18M6 6l12 12" />
@@ -156,6 +188,11 @@ export function RoomScreenView({ roomId, newTab = true }: { roomId: string; newT
             </button>
           </div>
         </ModalPortal>
+      ) : null}
+      {asking ? (
+        <ConfirmDialog title={`End “${asking.title}” now?`} confirmLabel="Yes, end it now" onConfirm={() => answer(true)} onClose={() => answer(false)}>
+          The room is freed at once and can’t be given back to this booking.
+        </ConfirmDialog>
       ) : null}
     </div>
   );

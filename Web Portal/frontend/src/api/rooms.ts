@@ -7,6 +7,11 @@ import type { ApiClient } from '../lib/api-client';
 export interface RoomOption {
   id: string;
   name: string;
+  /**
+   * Owner, 5 Dec 2026: the companies I may book this room for (mine that the room serves), A–Z. Missing from an older
+   * server (no Company field then).
+   */
+  companies?: Array<{ id: string; name: string }>;
   /** "Room 3 · HQ" */
   label: string;
   buildingId: string;
@@ -77,6 +82,22 @@ export interface DayBooking {
   status: RoomBookingStatus;
   mine: boolean;
   private?: boolean;
+  /** Owner, 5 Dec 2026: who it is for (null: not chosen). projectName: null where the title is hidden. */
+  companyId?: string | null;
+  companyName?: string | null;
+  projectId?: string | null;
+  projectName?: string | null;
+}
+
+/** Owner, 5 Dec 2026: a room booking to make or change. companyId / projectId null: none. */
+export interface RoomBookingInput {
+  roomId: string;
+  startAt: string;
+  endAt: string;
+  title: string;
+  private?: boolean;
+  companyId?: string | null;
+  projectId?: string | null;
 }
 
 /** QA 1.28: My bookings — the server names the room and its time zone (it may no longer be one I can book). */
@@ -216,6 +237,8 @@ export interface DoorBooking {
   people: DoorPerson[];
   /** Door design (4 Dec): the booker's company — its name and logo (null: private, booked at the door, or none). */
   company: DoorCompany | null;
+  /** Owner, 5 Dec 2026: the project it is for (null: none, private, or booked at the door). Missing from an older server. */
+  project?: string | null;
   /** Booked at the door: any staff member who may book the room acts on it (GET /door/people). */
   atDoor: boolean;
 }
@@ -234,6 +257,12 @@ export interface DoorStaff {
   /** Owner decision (Dec 2026): their job title, shown small under the name (null or absent: no line). */
   jobTitle?: string | null;
   avatarUrl: string | null;
+}
+
+/** Owner, 5 Dec 2026: the door's "Next 7 days" list (look only). day: YYYY-MM-DD in the building's time. */
+export interface DoorWeek {
+  timeZone: string;
+  days: Array<{ day: string; bookings: DoorBooking[] }>;
 }
 
 /** What a door screen shows (the tablet, /door, and the preview in Manage rooms). */
@@ -334,7 +363,9 @@ export function roomsApi(client: ApiClient) {
     /** 1.29 room details: one room's photos, plan, style and who can book it. */
     details: (id: string) => client.get<{ data: RoomDetails }>(`/rooms/${encodeURIComponent(id)}`).then((r) => r.data),
     mine: () => client.get<{ data: MyBooking[] }>('/room-bookings/mine').then((r) => r.data),
-    book: (input: { roomId: string; startAt: string; endAt: string; title: string; private?: boolean }) => client.post<{ data: DayBooking }>('/room-bookings', input).then((r) => r.data),
+    book: (input: RoomBookingInput) => client.post<{ data: DayBooking }>('/room-bookings', input).then((r) => r.data),
+    /** Owner, 5 Dec 2026: change a booking (room, time, title, Private, company, project) while the new room is free. */
+    edit: (id: string, input: RoomBookingInput) => client.patch<{ data: DayBooking }>(`/room-bookings/${id}`, input).then((r) => r.data),
     cancel: (id: string) => client.del<void>(`/room-bookings/${id}`),
     admin: {
       buildings: () => client.get<{ data: Building[] }>('/admin/buildings').then((r) => r.data),
@@ -377,6 +408,10 @@ export function roomsApi(client: ApiClient) {
       setRoomDoorTemplate: (roomId: string, template: string | null) =>
         client.put<{ data: { id: string; doorTemplate: string | null; effective: string } }>(`/admin/door-templates/rooms/${encodeURIComponent(roomId)}`, { template }).then((r) => r.data),
       doorPreview: (roomId: string) => client.get<{ data: DoorStatus }>(`/admin/rooms/${roomId}/door`).then((r) => r.data),
+      doorWeek: (roomId: string) => client.get<{ data: DoorWeek }>(`/admin/rooms/${roomId}/door-week`).then((r) => r.data),
+      /** Owner, 5 Dec 2026: View tablet screen's buttons — done as the signed-in administrator (no name or PIN). */
+      doorAct: (roomId: string, action: DoorAction, minutes: number | null) =>
+        client.post<{ data: { message: string; status: DoorStatus } }>(`/admin/rooms/${roomId}/door-actions`, { action, minutes }).then((r) => r.data),
       report: (kind: RoomReportKind, q: RoomReportQuery) => client.get<{ data: RoomReport }>(`/reports/rooms/${kind}?${reportParams(q)}`).then((r) => r.data),
       reportFile: (kind: RoomReportKind, format: 'pdf' | 'xlsx', q: RoomReportQuery) => client.getBlob(`/reports/rooms/${kind}.${format}?${reportParams(q)}`),
     },

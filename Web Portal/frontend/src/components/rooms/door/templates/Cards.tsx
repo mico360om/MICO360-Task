@@ -1,5 +1,5 @@
 import { u } from '../door-kit';
-import { ActionButtons, CompanyBadge, DOOR_COLOURS as C, MicoLogo, OfflineBadge, fs } from '../parts';
+import { ActionButtons, CompanyBadge, DOOR_COLOURS as C, MicoLogo, OfflineBadge, ProjectTag, fs, WeekButton } from '../parts';
 import type { TemplateProps } from './common';
 
 /**
@@ -23,6 +23,7 @@ export function CardsTemplate({ ctl, orientation }: TemplateProps) {
               {ctl.subtitle}
             </p>
           </div>
+          <WeekButton ctl={ctl} tone="colour" />
           <div className="flex-none text-right">
             <p className="font-display font-bold leading-none tabular-nums" style={fs(4.6)}>
               {ctl.clock}
@@ -77,6 +78,7 @@ export function CardsTemplate({ ctl, orientation }: TemplateProps) {
                   <p className={`${wide ? 'line-clamp-3' : 'line-clamp-2'} font-bold leading-tight [overflow-wrap:anywhere]`} style={fs(2.8)} data-door-title>
                     {r.title}
                   </p>
+                  {r.project ? <ProjectTag name={r.project} color={C.ink} size={1.8} /> : null}
                   <div className="mt-auto flex min-w-0 items-center" style={{ gap: u(1.2) }}>
                     {r.company ? <CompanyBadge company={r.company} size={u(5)} ring /> : null}
                     <div className="min-w-0">

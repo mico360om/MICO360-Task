@@ -14,6 +14,21 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- Door screens: a "Next 7 days" button on every door template opens a full-screen list of the room's bookings for today and the next six days: each day with its bookings (time, title, who booked it, company and project), "No bookings" on a free day, and a private booking only as "Booked". It is look only: Close goes back, and the door screen comes back by itself after a minute without a touch. It works on the room's tablet and in Manage rooms → View tablet screen.
+- Meeting rooms: book a room for a company and, if you like, a project. Book a room has "Company" (the companies you belong to that use the room; administrators can pick any) and "Project" (optional, that company's projects). A project shows on the room's door screen with its company; a private booking still shows only "Booked". My bookings shows the project and company of each booking.
+- Meeting rooms: change a booking. My bookings has a "Change" button on your own bookings that haven't started (not a meeting's room): it opens the booking with its title, day, time, length, Private, company and project filled in, and Save moves or changes it.
+- Manage rooms → View tablet screen: the door buttons now work there. The administrator can Book now, Check in, Extend and End now from their desk, as themselves (no name or PIN asked), straight on the real room; End now asks first. Each is kept in the room's booking record with who did it.
+
+### Improvements
+- Add/Edit room → Door screen and System Settings → Door screens: every template is a picture card with a small live preview; the chosen one has a tick.
+- Door screens: the Clock templates show the seconds; facilities show with their icons; Split and Split + Clock have a cleaner layout.
+- Book a room and the door's Book now: lengths of 15, 30 and 45 minutes, 1 hour, 1.5 hours and 2 hours.
+- Book a room: the small day timeline can be zoomed in (6 hours, 2 hours) and moved Earlier / Later, so a short booking is easy to place by dragging.
+
+### Bug fixes
+- Manage rooms → View tablet screen: the tablet screen no longer jumps or gets cut off when a button on it is pressed.
+
 ## [1.32.0] - 2026-12-05
 
 ### New features

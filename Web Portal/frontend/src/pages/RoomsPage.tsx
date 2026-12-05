@@ -62,7 +62,7 @@ export function RoomsPage() {
   const [freeNow, setFreeNow] = useState(false);
   const [view, setView] = useState<'find' | 'mine'>('find');
   // 1.29.1: `start` — a clicked time on a room's lane (the form's local value, room time).
-  const [booking, setBooking] = useState<{ room: RoomOption; choices?: RoomOption[]; start?: string } | null>(null);
+  const [booking, setBooking] = useState<{ room: RoomOption; choices?: RoomOption[]; start?: string; editing?: DayBooking } | null>(null);
   const [cancelling, setCancelling] = useState<DayBooking | null>(null);
   const [making, setMaking] = useState<DayBooking | null>(null);
 
@@ -97,6 +97,9 @@ export function RoomsPage() {
     return [...seen].map(([id, name]) => ({ id, name }));
   }, [all.data]);
   // QA 1.28: the server names the room (it may no longer be one this person can book).
+  // Owner, 5 Dec 2026: a booking of mine can be changed before it starts, in a room I may still book.
+  const changeable = (b: MyBooking): RoomOption | null =>
+    !b.meetingId && b.status !== 'CHECKED_IN' && Date.parse(b.startAt) > Date.now() ? (all.data?.find((r) => r.id === b.roomId) ?? null) : null;
   const labelOf = (b: MyBooking) => b.roomLabel ?? all.data?.find((r) => r.id === b.roomId)?.label ?? 'Room';
   // The "now" line moves on its own: a tick each minute.
   const [now, setNow] = useState(() => Date.now());
@@ -391,13 +394,21 @@ export function RoomsPage() {
                         {b.status === 'CHECKED_IN' ? ' · Checked in' : ''}
                         {b.private ? ' · Private' : ''}
                       </p>
+                      {b.projectName || b.companyName ? (
+                        <p className="text-xs text-ink-3 [overflow-wrap:anywhere]">{[b.projectName, b.companyName].filter(Boolean).join(' · ')}</p>
+                      ) : null}
                     </div>
                     {b.meetingId ? (
                       <Link to={`/meetings/${b.meetingId}`} className={ACTION}>
                         Open meeting
                       </Link>
                     ) : (
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-2">
+                        {changeable(b) ? (
+                          <button type="button" className={ACTION} onClick={() => setBooking({ room: changeable(b)!, editing: b })}>
+                            Change
+                          </button>
+                        ) : null}
                         <button type="button" className={ACTION} onClick={() => setMaking(b)}>
                           Make it a meeting
                         </button>
@@ -452,6 +463,7 @@ export function RoomsPage() {
         <BookRoomDialog
           room={booking.room}
           choices={booking.choices}
+          {...(booking.editing ? { editing: booking.editing } : {})}
           {...defaultSlot(date, todayKey(booking.room.timeZone), booking.room.timeZone)}
           {...(booking.start ? { start: booking.start } : {})}
           onClose={() => setBooking(null)}

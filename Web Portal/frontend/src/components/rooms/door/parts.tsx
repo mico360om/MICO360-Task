@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { assetUrl } from '../../../api/client';
 import type { DoorCompany, SeatingStyle } from '../../../api/rooms';
 import logo from '../../../assets/logo.png';
@@ -237,8 +237,9 @@ export function EquipmentIcon({ name, size }: { name: string; size: string }) {
  * The room's facilities: an icon and its name each, as many as fit `rows` lines (owner rule 4 Dec: no scrolling,
  * no clipping) and "+N more" for the rest.
  */
-export function EquipmentList({ items, rows = 1, colour, dark = false, column = false }: { items: string[]; rows?: number; colour?: string; dark?: boolean; column?: boolean }) {
+export function EquipmentList({ items, rows = 1, colour, dark = false, column = false, iconsOnly = false }: { items: string[]; rows?: number; colour?: string; dark?: boolean; column?: boolean; iconsOnly?: boolean }) {
   if (!items.length) return null;
+  if (iconsOnly) return <EquipmentIcons items={items} colour={colour} dark={dark} />;
   const chip = 5;
   const gap = 1.4;
   return (
@@ -266,11 +267,80 @@ export function EquipmentList({ items, rows = 1, colour, dark = false, column = 
   );
 }
 
+/**
+ * Owner, 5 Dec 2026 ("show room facilities as small icons"): one small icon tile per facility, wrapping onto more
+ * lines when needed (never "+N more" hiding all of them); each tile's name is its tooltip and what a screen reader
+ * says.
+ */
+function EquipmentIcons({ items, colour, dark }: { items: string[]; colour?: string; dark: boolean }) {
+  return (
+    <ul className="flex flex-wrap" style={{ gap: u(1) }} aria-label="Room facilities" data-door-facility-icons>
+      {items.map((e) => (
+        <li
+          key={e}
+          title={e}
+          aria-label={e}
+          className="grid flex-none place-items-center rounded-xl"
+          style={{ width: u(4.6), height: u(4.6), backgroundColor: dark ? 'rgba(255,255,255,0.1)' : '#FFFFFF', color: colour ?? C.brand, boxShadow: dark ? undefined : `0 0 0 1px ${C.line}` }}
+          data-door-facility={e}
+        >
+          <EquipmentIcon name={e} size={u(2.8)} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** The meeting's title (or "Booked" when private), one or two lines ending with "…". */
 export function MeetingTitle({ title, priv, size, lines = 2, className = '' }: { title: string; priv: boolean; size: number; lines?: 1 | 2; className?: string }) {
   return (
     <p className={`${lines === 1 ? 'truncate' : 'line-clamp-2'} font-display font-bold leading-tight [overflow-wrap:anywhere] ${className}`} style={fs(size)} data-door-title>
       {priv ? 'Booked' : title}
     </p>
+  );
+}
+
+/**
+ * Owner, 5 Dec 2026 ("If project is selected that show on Room Screen also"): the project a booking is for — a small
+ * folder mark and its name (a screen reader hears "Project: …"). Never drawn for a private booking (no name comes).
+ */
+export function ProjectTag({ name, color, size = 1.8 }: { name: string; color: string; size?: number }) {
+  return (
+    <p className="flex min-w-0 items-center font-medium leading-snug" style={{ ...fs(size), gap: u(0.7), color }} data-door-project>
+      <svg viewBox="0 0 24 24" aria-hidden="true" className="flex-none" style={{ width: u(size * 1.05), height: u(size * 1.05) }} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z" />
+      </svg>
+      <span className="sr-only">Project: </span>
+      <span className="truncate">{name}</span>
+    </p>
+  );
+}
+
+/**
+ * Owner, 5 Dec 2026 ("from the room screen use can check the next 7 days booking also"): the button that opens the
+ * Next 7 days list — on every template, beside the room's name or clock. Look only, so no name or PIN is asked.
+ */
+export function WeekButton({ ctl, tone = 'light', iconOnly = false }: { ctl: DoorController; tone?: ButtonTone; iconOnly?: boolean }) {
+  const look: CSSProperties =
+    tone === 'light'
+      ? { backgroundColor: C.surface, color: C.ink, border: `2px solid ${C.line}` }
+      : { backgroundColor: 'rgba(0,0,0,0.22)', color: '#FFFFFF', border: '2px solid rgba(255,255,255,0.55)' };
+  return (
+    <button
+      type="button"
+      onClick={ctl.week.open}
+      disabled={ctl.week.disabled}
+      data-door-week-button
+      className={`inline-flex flex-none items-center whitespace-nowrap rounded-full font-semibold transition-[filter] enabled:hover:brightness-105 enabled:active:brightness-95 ${ctl.readOnly ? 'cursor-default' : 'disabled:cursor-not-allowed disabled:opacity-45'}`}
+      aria-label={iconOnly ? 'Next 7 days' : undefined}
+      title={iconOnly ? 'Next 7 days' : undefined}
+      style={{ ...look, minHeight: `max(48px, ${u(5.6)})`, minWidth: iconOnly ? 48 : undefined, justifyContent: 'center', padding: iconOnly ? 0 : `0 ${u(1.8)}`, gap: u(0.8), fontSize: `max(15px, ${u(1.9)})`, touchAction: 'manipulation' }}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true" className="flex-none" style={{ width: `max(18px, ${u(2.2)})`, height: `max(18px, ${u(2.2)})` }} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+        <rect x="3.5" y="5" width="17" height="15" rx="2" />
+        <path d="M3.5 9.5h17M8 3v4M16 3v4" />
+      </svg>
+      {iconOnly ? null : 'Next 7 days'}
+    </button>
   );
 }

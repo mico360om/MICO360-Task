@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DoorScreen } from '../DoorScreen';
-import type { DoorBooking, DoorStatus } from '../../../api/rooms';
+import type { DoorBooking, DoorStatus, DoorWeek } from '../../../api/rooms';
 import { DOOR_TEMPLATES, normalizeTemplate } from './door-templates';
 import { ringArc, roomFacts } from './door-kit';
 
@@ -32,6 +32,16 @@ const status = (over: Partial<DoorStatus> = {}): DoorStatus => ({
 });
 const free = (over: Partial<DoorStatus> = {}) => status({ state: 'FREE', current: null, next: later, today: [later, secret], extend: [], bookNow: [15, 30, 60], ...over });
 
+const projectCall = booking({ id: 'b4', title: 'Harbour handover', organizerName: 'Omar Haddad', startAt: '2027-01-13T05:00:00.000Z', endAt: '2027-01-13T06:30:00.000Z', company: contoso, project: 'Harbour fit-out' });
+const weekData: DoorWeek = {
+  timeZone: 'Asia/Muscat',
+  days: [
+    { day: '2027-01-12', bookings: [meetingNow, later, booking({ ...secret, title: 'Booked', organizerName: null })] },
+    { day: '2027-01-13', bookings: [projectCall] },
+    ...['2027-01-14', '2027-01-15', '2027-01-16', '2027-01-17', '2027-01-18'].map((day) => ({ day, bookings: [] })),
+  ],
+};
+
 const cases = DOOR_TEMPLATES.flatMap((t) => (['landscape', 'portrait'] as const).map((o) => [t, o] as const));
 
 describe.each(cases)('the %s template (%s)', (template, orientation) => {
@@ -53,6 +63,19 @@ describe.each(cases)('the %s template (%s)', (template, orientation) => {
     expect(text).not.toContain('Secret board');
     expect(text).not.toContain('Hidden Person');
     expect(container.innerHTML).not.toContain('Secret board');
+  });
+
+  // Owner, 5 Dec 2026: "If project is selected that show on Room Screen also".
+  it('the meeting now shows its project, labelled; a private one never does', () => {
+    const withProject = booking({ ...meetingNow, project: 'Harbour fit-out' });
+    const { container, unmount } = render(<DoorScreen status={status({ current: withProject, today: [withProject, later] })} online template={template} orientation={orientation} fixedNow={NOW} />);
+    const tag = container.querySelector('[data-door-project]') as HTMLElement;
+    expect(tag?.textContent).toContain('Harbour fit-out');
+    expect(within(tag).getByText('Project:', { exact: false })).toBeTruthy();
+    unmount();
+    const priv = booking({ ...meetingNow, title: 'Secret merger', private: true, company: null, project: null });
+    const hidden = render(<DoorScreen status={status({ current: priv, today: [priv, later] })} online template={template} orientation={orientation} fixedNow={NOW} />);
+    expect(hidden.container.querySelector('[data-door-project]')).toBeNull();
   });
 
   it('a private booking now: "Booked", no title, organizer or company', () => {
@@ -86,6 +109,16 @@ describe.each(cases)('the %s template (%s)', (template, orientation) => {
     const dialog = screen.getByRole('dialog', { name: 'End now' });
     expect(within(dialog).getByText('Who are you?')).toBeTruthy();
     expect(within(dialog).getByRole('button', { name: 'Omar Haddad' })).toBeTruthy();
+  });
+
+  // Owner, 5 Dec 2026: "from the room screen use can check the next 7 days booking also".
+  it('Next 7 days opens the full-screen list from any template', async () => {
+    const week = vi.fn(async (): Promise<DoorWeek> => weekData);
+    render(<DoorScreen status={status()} online week={week} template={template} orientation={orientation} fixedNow={NOW} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Next 7 days' }));
+    const list = await screen.findByRole('dialog', { name: 'Next 7 days' });
+    expect(week).toHaveBeenCalledTimes(1);
+    expect(within(list).getByText('Budget call')).toBeTruthy();
   });
 
   it('view only (Manage rooms → View tablet screen): every button shown but disabled, with the note', () => {
@@ -131,12 +164,17 @@ describe('door templates: choosing and helpers', () => {
     expect(container.querySelector('[data-door-now]')?.textContent).toMatch(/Right now.*Free until/);
     expect(container.querySelector('[data-room-drawing]')).toBeNull(); // the ring takes the drawing's place
     expect(screen.getByRole('region', { name: 'Today’s schedule' })).toBeTruthy();
-    expect(within(screen.getByRole('list', { name: 'Room facilities' })).getByText('Wi-Fi')).toBeTruthy();
+    // Owner, 5 Dec 2026: facilities as small icons — each named (tooltip + screen reader), all shown.
+    expect(within(screen.getByRole('list', { name: 'Room facilities' })).getByRole('listitem', { name: 'Wi-Fi' })).toHaveAttribute('title', 'Wi-Fi');
+    // ... and the ring's clock shows seconds (a fixed preview time stands still).
+    expect(ring.querySelector('[data-door-ring-seconds]')?.textContent).toMatch(/^:\d\d$/);
     unmount();
     render(<DoorScreen status={status()} online template="splitclock" fixedNow={NOW} />);
     const now = document.querySelector('[data-door-now]') as HTMLElement;
     expect(now.textContent).toContain('In this room now');
-    expect(within(now).getByText(/^Ends in/)).toBeTruthy();
+    // The countdown is in the ring only (5 Dec 2026: not twice).
+    expect(within(now).queryByText(/^Ends in/)).toBeNull();
+    expect(document.querySelector('[data-door-ring] [data-door-countdown]')?.textContent).toMatch(/^Ends in/);
     expect(screen.getByRole('region', { name: 'This meeting' })).toBeTruthy();
   });
 
@@ -199,7 +237,8 @@ describe('door templates: choosing and helpers', () => {
       const { container, unmount } = render(<DoorScreen status={free()} online template={template} fixedNow={NOW} />);
       expect(container.querySelector('[data-room-drawing]'), template).toBeTruthy();
       const facilities = screen.getByRole('list', { name: 'Room facilities' });
-      expect(within(facilities).getByText('Wi-Fi')).toBeTruthy();
+      if (template === 'split') expect(within(facilities).getByRole('listitem', { name: 'Wi-Fi' })).toBeTruthy();
+      else expect(within(facilities).getByText('Wi-Fi')).toBeTruthy();
       // The shared facilities icons (Manage rooms' list): Wi-Fi's own, a plain tag for anything else.
       expect(facilities.querySelector('[data-facility-icon="Wi-Fi"]'), template).toBeTruthy();
       unmount();
@@ -219,5 +258,82 @@ describe('door templates: choosing and helpers', () => {
     // Nothing later today: a calm full ring.
     expect(ringArc(free({ next: null }), NOW, 'Asia/Muscat')).toEqual({ kind: 'day', start: 0, sweep: 1 });
     expect(roomFacts(status().room)).toBe('Muscat HQ • 12 seats');
+  });
+});
+
+// Owner, 5 Dec 2026: the door's Next 7 days list — each day with its bookings (time, title, who, company, project;
+// private only "Booked"), Close, and back by itself after 60 seconds. Look only.
+describe('the door’s Next 7 days list', () => {
+  it('each day by name, its bookings with time, title, who, company and project; private only “Booked”; empty days say so', async () => {
+    render(<DoorScreen status={status()} online week={async () => weekData} fixedNow={NOW} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Next 7 days' }));
+    const list = await screen.findByRole('dialog', { name: 'Next 7 days' });
+    const days = within(list).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    expect(days).toEqual(['Today', 'Tomorrow', 'Thursday, 14 January', 'Friday, 15 January', 'Saturday, 16 January', 'Sunday, 17 January', 'Monday, 18 January']);
+    const tomorrow = within(within(list).getByRole('list', { name: 'Tomorrow' }));
+    expect(tomorrow.getByText('9:00 AM – 10:30 AM')).toBeTruthy();
+    expect(tomorrow.getByText('Harbour handover')).toBeTruthy();
+    expect(tomorrow.getByText('Omar Haddad')).toBeTruthy();
+    expect(tomorrow.getByText('Contoso Ltd')).toBeTruthy();
+    expect(tomorrow.getByText('Harbour fit-out')).toBeTruthy();
+    const today = within(within(list).getByRole('list', { name: 'Today' }));
+    expect(today.getByText('Booked')).toBeTruthy();
+    expect(within(list).queryByText('Secret board')).toBeNull();
+    expect(within(list).queryByText('Hidden Person')).toBeNull();
+    expect(within(list).getAllByText('No bookings')).toHaveLength(5);
+    // Look only: no buttons but Close.
+    expect(within(list).getAllByRole('button').map((b) => b.textContent)).toEqual(['Close']);
+  });
+
+  // Seen on View tablet screen (5 Dec): focusing Close scrolled the scaled preview's frame sideways — never scroll.
+  it('opening moves to Close without scrolling the screen', async () => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    try {
+      render(<DoorScreen status={status()} online week={async () => weekData} fixedNow={NOW} />);
+      await userEvent.click(screen.getByRole('button', { name: 'Next 7 days' }));
+      await screen.findByRole('dialog', { name: 'Next 7 days' });
+      expect(document.activeElement?.textContent).toBe('Close');
+      expect(focus.mock.calls.some((c) => (c[0] as FocusOptions | undefined)?.preventScroll === true)).toBe(true);
+      expect(focus.mock.calls.every((c) => (c[0] as FocusOptions | undefined)?.preventScroll !== false)).toBe(true);
+    } finally {
+      focus.mockRestore();
+    }
+  });
+
+  it('Close goes back to the door screen', async () => {
+    render(<DoorScreen status={status()} online week={async () => weekData} fixedNow={NOW} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Next 7 days' }));
+    await screen.findByRole('dialog', { name: 'Next 7 days' });
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog', { name: 'Next 7 days' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Next 7 days' })).toBeTruthy();
+  });
+
+  it('goes back by itself after 60 seconds', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      render(<DoorScreen status={status()} online week={async () => weekData} fixedNow={NOW} />);
+      act(() => screen.getByRole('button', { name: 'Next 7 days' }).click());
+      await act(async () => {});
+      expect(screen.getByText('Budget call', { selector: '[data-week-title]' })).toBeTruthy();
+      act(() => vi.advanceTimersByTime(59_000));
+      expect(screen.queryByRole('dialog', { name: 'Next 7 days' })).not.toBeNull();
+      act(() => vi.advanceTimersByTime(1_500));
+      expect(screen.queryByRole('dialog', { name: 'Next 7 days' })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('can’t load: says so plainly, with Close', async () => {
+    render(<DoorScreen status={status()} online week={async () => Promise.reject(new Error('offline'))} fixedNow={NOW} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Next 7 days' }));
+    expect(await screen.findByText('The next 7 days couldn’t be loaded. Please try again.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+  });
+
+  it('offline: the button waits, like the others', () => {
+    render(<DoorScreen status={status()} online={false} week={async () => weekData} fixedNow={NOW} />);
+    expect((screen.getByRole('button', { name: 'Next 7 days' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

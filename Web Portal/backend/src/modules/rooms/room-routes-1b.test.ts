@@ -49,6 +49,8 @@ async function makeApp() {
     async authenticate(token: string | undefined) { return token === 'rdt_good' ? tablet : null; },
     async seen(t: unknown, info: unknown) { calls.push(['seen', info]); },
     async status(t: { id: string }) { calls.push(['status', t.id]); return { state: 'FREE' }; },
+    async week(t: { id: string }) { calls.push(['week', t.id]); return { timeZone: 'Asia/Muscat', days: [] }; },
+    async previewWeek(v: { roles: string[] }, roomId: string) { adminOnly(v); calls.push(['previewWeek', roomId]); return { timeZone: 'Asia/Muscat', days: [] }; },
     async act(t: { id: string }, input: unknown) { calls.push(['act', t.id, input]); return { message: 'Booked until 10:30 AM.' }; },
     async qrRequest(t: { id: string }, input: unknown) { calls.push(['qr', t.id, input]); return { token: 'x' }; },
     async qrState() { return { done: false }; },
@@ -119,6 +121,21 @@ describe('meeting rooms stage 1b — the routes', () => {
     const people = await app.inject({ method: 'GET', url: '/api/v1/door/people?q=om', headers: { 'x-door-token': 'rdt_good' } });
     expect(people.json().data).toEqual({ people: [{ id: 'u1', name: 'Omar Haddad', avatarUrl: null }], more: false });
     expect(calls).toContainEqual(['staffList', 't1', { q: 'om' }]);
+  });
+
+  // Owner, 5 Dec 2026: the door's "Next 7 days" list — the screen's device token, or an administrator's preview.
+  it('Next 7 days: the door screen with its token; View tablet screen for administrators', async () => {
+    const { app, calls } = await makeApp();
+    expect((await app.inject({ method: 'GET', url: '/api/v1/door/week' })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/door/week', headers: await auth('a1', ['ADMIN']) })).statusCode).toBe(401);
+    const week = await app.inject({ method: 'GET', url: '/api/v1/door/week', headers: { 'x-door-token': 'rdt_good' } });
+    expect(week.statusCode).toBe(200);
+    expect(week.json()).toEqual({ data: { timeZone: 'Asia/Muscat', days: [] } });
+    expect(calls).toContainEqual(['week', 't1']);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/admin/rooms/r1/door-week' })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/admin/rooms/r1/door-week', headers: await auth() })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/admin/rooms/r1/door-week', headers: await auth('a1', ['ADMIN']) })).statusCode).toBe(200);
+    expect(calls).toContainEqual(['previewWeek', 'r1']);
   });
 
   it('the door screen: an administrator’s code unlocks kiosk mode (no token) or unpairs this screen (its token)', async () => {

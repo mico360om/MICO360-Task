@@ -240,7 +240,7 @@ describe('Add room / Edit room (1.29)', () => {
     const { dialog } = renderDialog(existing);
     await user.click(within(dialog).getByRole('tab', { name: 'Door screen' }));
     for (const name of ['Book now', 'Check in', 'End early', 'Extend']) expect(within(dialog).getByRole('switch', { name })).toHaveAccessibleDescription(/\w/);
-    expect(within(dialog).getAllByRole('radio').map((r) => (r as HTMLInputElement).closest('label')!.textContent)).toEqual([
+    expect(within(within(dialog).getByRole('group', { name: 'How people say who they are at the door' })).getAllByRole('radio').map((r) => (r as HTMLInputElement).closest('label')!.textContent)).toEqual([
       expect.stringMatching(/^Name and PIN/),
       expect.stringMatching(/^QR code/),
       expect.stringMatching(/^Anyone/),
@@ -254,10 +254,15 @@ describe('Add room / Edit room (1.29)', () => {
     const user = userEvent.setup();
     const { dialog, onSaved } = renderDialog({ ...existing, doorTemplate: 'ribbon' });
     await user.click(within(dialog).getByRole('tab', { name: 'Door screen' }));
-    const field = within(dialog).getByRole('combobox', { name: 'Screen template' }) as HTMLSelectElement;
-    expect(field.value).toBe('ribbon');
-    await waitFor(() => expect(field.options[0]!.textContent).toBe('Default (Agenda)'));
-    await user.selectOptions(field, '');
+    const group = within(dialog).getByRole('radiogroup', { name: 'Screen template' });
+    // Picture cards (5 Dec 2026, owner): Default + the 12 templates, each a radio with a preview.
+    expect(within(group).getAllByRole('radio')).toHaveLength(13);
+    expect(within(group).getByRole('radio', { name: /^Ribbon/ })).toBeChecked();
+    expect(within(group).getByRole('img', { name: 'Ribbon preview' })).toBeTruthy();
+    await waitFor(() => expect(within(group).getByRole('radio', { name: /^Default \(Agenda\)/ })).toBeTruthy());
+    await user.click(within(group).getByRole('radio', { name: /^Default \(Agenda\)/ }));
+    expect(within(group).getByRole('radio', { name: /^Default \(Agenda\)/ })).toBeChecked();
+    expect(within(group).getByRole('radio', { name: /^Ribbon/ })).not.toBeChecked();
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     expect(sent.find((r) => r.method === 'PATCH')!.body).toMatchObject({ doorTemplate: null });

@@ -1,7 +1,16 @@
-import { useId, useRef, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { DayHours } from '../../lib/room-day';
-import { clockLabel, dragTimes, hourLabelStep, SLOT_STEP, slotAt, type DragMode } from '../../lib/room-slot';
+import { clockLabel, dragTimes, hourLabelStep, SLOT_STEP, type DragMode } from '../../lib/room-slot';
 import { lengthLabel } from '../../lib/room-booking';
+
+/** Owner, 5 Dec 2026 ("drag can be zoomed"): the views — the whole day, 6 hours, 2 hours (minutes; null = all). */
+const ZOOMS: Array<{ span: number | null; label: string }> = [
+  { span: null, label: 'Whole day' },
+  { span: 360, label: '6 hours' },
+  { span: 120, label: '2 hours' },
+];
+
+const ZBTN = 'inline-grid min-h-9 min-w-9 place-items-center rounded-lg border border-line bg-surface px-2 text-sm font-semibold text-ink hover:bg-ground disabled:cursor-default disabled:opacity-40 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11';
 
 const hourWords = (h: number) => (h === 24 || h === 0 ? '12 AM' : `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`);
 
@@ -40,7 +49,31 @@ export function BookingTimeline({
   const span = (hours.to - hours.from) * 60;
   const bounds = { min: from, max: from + span };
   const has = start !== null && end !== null && end > start;
-  const pct = (m: number) => ((m - from) / span) * 100;
+  // The view: the whole day, or a zoomed window that keeps the booking in sight (moved with Earlier / Later).
+  const [zoom, setZoom] = useState(0);
+  const [viewStart, setViewStart] = useState<number | null>(null);
+  const vs = Math.min(span, ZOOMS[zoom]!.span ?? span);
+  const clampView = (x: number) => Math.max(from, Math.min(from + span - vs, Math.round(x / SLOT_STEP) * SLOT_STEP));
+  const centred = () => clampView(has ? (start! + end!) / 2 - vs / 2 : from);
+  const vf = vs >= span ? from : clampView(viewStart ?? centred());
+  // When the booking itself changes (typed times, keys, a drag past the edge) and leaves the view, the view follows
+  // it; Earlier / Later alone may look away from it.
+  useEffect(() => {
+    if (vs >= span || start === null || end === null || end <= start) return;
+    if (start < vf) setViewStart(clampView(start));
+    else if (end > vf + vs) setViewStart(clampView(end - vs));
+    // Only a change of the booking moves the view (not Earlier / Later).
+  }, [start, end]);
+  const pct = (m: number) => ((m - vf) / vs) * 100;
+  const setZoomTo = (z: number) => {
+    const nextSpan = Math.min(span, ZOOMS[z]!.span ?? span);
+    setZoom(z);
+    setViewStart(Math.max(from, Math.min(from + span - nextSpan, Math.round(((has ? (start! + end!) / 2 : from + span / 2) - nextSpan / 2) / SLOT_STEP) * SLOT_STEP)));
+  };
+  const minuteAt = (fraction: number) => {
+    const f = Number.isFinite(fraction) ? Math.max(0, Math.min(1, fraction)) : 0;
+    return Math.max(from, Math.min(from + span - SLOT_STEP, Math.floor((vf + f * vs) / SLOT_STEP) * SLOT_STEP));
+  };
 
   const rtlOf = (el: HTMLElement) => getComputedStyle(el).direction === 'rtl';
   const emit = (next: { start: number; end: number }, mode: DragMode) => {
@@ -59,7 +92,7 @@ export function BookingTimeline({
     let mode: DragMode = handle ?? 'move';
     if (!handle && !target.closest('[data-slot]')) {
       // An empty time: the booking moves there (its length kept), and can be dragged on from there.
-      const at = slotAt(r.width ? (rtl ? r.right - e.clientX : e.clientX - r.left) / r.width : 0, hours);
+      const at = minuteAt(r.width ? (rtl ? r.right - e.clientX : e.clientX - r.left) / r.width : 0);
       const len = origin ? origin.end - origin.start : 30;
       const next = dragTimes('move', { start: at, end: at + len }, 0, bounds);
       emit(next, 'move');
@@ -75,7 +108,7 @@ export function BookingTimeline({
   function onMove(e: PointerEvent<HTMLDivElement>) {
     const d = drag.current;
     if (!d) return;
-    const delta = ((e.clientX - d.x0) / d.width) * span * (d.rtl ? -1 : 1);
+    const delta = ((e.clientX - d.x0) / d.width) * vs * (d.rtl ? -1 : 1);
     emit(dragTimes(d.mode, d.origin, delta, bounds), d.mode);
   }
   function onUp(e: PointerEvent<HTMLDivElement>) {
@@ -107,10 +140,50 @@ export function BookingTimeline({
   const wideStep = hourLabelStep(hours.to - hours.from, false);
   const narrowStep = hourLabelStep(hours.to - hours.from, true);
   const hourMarks = Array.from({ length: hours.to - hours.from + 1 }, (_, i) => hours.from + i).filter((h) => (h - hours.from) % wideStep === 0 || h === hours.to);
+  const zoomed = vs < span;
+  // Zoomed: a label every hour (6 hours) or half hour (2 hours), lines every half hour / quarter hour.
+  const markStep = vs > 180 ? 60 : 30;
+  const lineStep = vs > 180 ? 30 : 15;
+  const zoomMarks = zoomed ? Array.from({ length: Math.floor(vs / markStep) + 1 }, (_, i) => Math.ceil(vf / markStep) * markStep + i * markStep).filter((m) => m <= vf + vs) : [];
+  const lines = zoomed
+    ? Array.from({ length: Math.ceil(vs / lineStep) + 1 }, (_, i) => Math.ceil(vf / lineStep) * lineStep + i * lineStep).filter((m) => m > vf && m < vf + vs)
+    : Array.from({ length: (hours.to - hours.from) * 2 - 1 }, (_, i) => from + (i + 1) * 30);
+  const shownOthers = others.flatMap((b) => {
+    const s0 = from + (b.left / 100) * span;
+    const e0 = s0 + (b.width / 100) * span;
+    const s1 = Math.max(s0, vf);
+    const e1 = Math.min(e0, vf + vs);
+    return e1 > s1 ? [{ ...b, left: pct(s1), width: ((e1 - s1) / vs) * 100 }] : [];
+  });
+  const markWords = (m: number) => (m % 60 === 0 ? hourWords(m / 60) : clockLabel(m));
   const words = has ? `${clockLabel(start!)} to ${clockLabel(end!)}, ${lengthLabel(end! - start!)}` : 'No time picked';
 
   return (
     <div>
+      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2" data-timeline-zoom>
+        <p className="text-xs tabular-nums text-ink-2" aria-live="polite">
+          {zoomed ? `${clockLabel(vf)} – ${clockLabel(vf + vs)}` : null}
+        </p>
+        <div className="flex items-center gap-1.5">
+          {zoomed ? (
+            <>
+              <button type="button" className={ZBTN} aria-label="Earlier" title="Earlier" disabled={vf <= from} onClick={() => setViewStart(clampView(vf - vs / 2))}>
+                ‹
+              </button>
+              <button type="button" className={ZBTN} aria-label="Later" title="Later" disabled={vf + vs >= from + span} onClick={() => setViewStart(clampView(vf + vs / 2))}>
+                ›
+              </button>
+            </>
+          ) : null}
+          <button type="button" className={ZBTN} aria-label="Zoom out" title="Zoom out" disabled={zoom === 0} onClick={() => setZoomTo(zoom - 1)}>
+            −
+          </button>
+          <span className="min-w-[4.5rem] text-center text-xs font-semibold text-ink">{ZOOMS[zoom]!.label}</span>
+          <button type="button" className={ZBTN} aria-label="Zoom in" title="Zoom in" disabled={zoom === ZOOMS.length - 1 || Math.min(span, ZOOMS[zoom + 1]!.span ?? span) >= vs} onClick={() => setZoomTo(zoom + 1)}>
+            +
+          </button>
+        </div>
+      </div>
       <div
         ref={track}
         data-booking-track
@@ -121,15 +194,15 @@ export function BookingTimeline({
         onPointerCancel={onUp}
       >
         {/* Hour lines, and faint half-hour lines. */}
-        {Array.from({ length: (hours.to - hours.from) * 2 - 1 }, (_, i) => (
+        {lines.map((m) => (
           <span
-            key={i}
+            key={m}
             aria-hidden="true"
-            className={`pointer-events-none absolute inset-y-0 border-s ${i % 2 ? 'border-line' : 'border-dashed border-line/50'}`}
-            style={{ insetInlineStart: `${((i + 1) / ((hours.to - hours.from) * 2)) * 100}%` }}
+            className={`pointer-events-none absolute inset-y-0 border-s ${m % 60 === 0 ? 'border-line' : 'border-dashed border-line/50'}`}
+            style={{ insetInlineStart: `${pct(m)}%` }}
           />
         ))}
-        {others.map((b) => (
+        {shownOthers.map((b) => (
           <span
             key={b.id}
             aria-hidden="true"
@@ -155,7 +228,7 @@ export function BookingTimeline({
             className={`absolute inset-y-1 cursor-grab touch-none rounded-md border-2 shadow-sm outline-none transition-colors active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-offset-2 ${
               clash ? 'border-danger bg-danger/20 focus-visible:ring-danger' : 'border-brand bg-brand/20 focus-visible:ring-brand'
             }`}
-            style={{ insetInlineStart: `${pct(start!)}%`, width: `max(${((end! - start!) / span) * 100}%, 10px)` }}
+            style={{ insetInlineStart: `${pct(start!)}%`, width: `max(${((end! - start!) / vs) * 100}%, 10px)` }}
             onKeyDown={onKey}
           >
             {(['start', 'end'] as const).map((edge) => (
@@ -177,17 +250,27 @@ export function BookingTimeline({
         ) : null}
       </div>
       <div aria-hidden="true" className="relative mt-1 h-4 text-[11px] tabular-nums text-ink-3">
-        {hourMarks.map((h, i) => (
-          <span
-            key={h}
-            className={`absolute top-0 whitespace-nowrap ${i === 0 ? '' : i === hourMarks.length - 1 ? '-translate-x-full rtl:translate-x-full' : '-translate-x-1/2 rtl:translate-x-1/2'} ${
-              i !== hourMarks.length - 1 && ((h - hours.from) % narrowStep || hours.to - h < narrowStep) ? 'max-sm:hidden' : ''
-            }`}
-            style={{ insetInlineStart: `${((h - hours.from) / (hours.to - hours.from)) * 100}%` }}
-          >
-            {hourWords(h)}
-          </span>
-        ))}
+        {zoomed
+          ? zoomMarks.map((m, i) => (
+              <span
+                key={m}
+                className={`absolute top-0 whitespace-nowrap ${m === vf ? '' : m === vf + vs ? '-translate-x-full rtl:translate-x-full' : '-translate-x-1/2 rtl:translate-x-1/2'} ${markStep === 30 && i % 2 && m !== vf + vs ? 'max-sm:hidden' : ''}`}
+                style={{ insetInlineStart: `${pct(m)}%` }}
+              >
+                {markWords(m)}
+              </span>
+            ))
+          : hourMarks.map((h, i) => (
+              <span
+                key={h}
+                className={`absolute top-0 whitespace-nowrap ${i === 0 ? '' : i === hourMarks.length - 1 ? '-translate-x-full rtl:translate-x-full' : '-translate-x-1/2 rtl:translate-x-1/2'} ${
+                  i !== hourMarks.length - 1 && ((h - hours.from) % narrowStep || hours.to - h < narrowStep) ? 'max-sm:hidden' : ''
+                }`}
+                style={{ insetInlineStart: `${((h - hours.from) / (hours.to - hours.from)) * 100}%` }}
+              >
+                {hourWords(h)}
+              </span>
+            ))}
       </div>
       <p id={hintId} className="mt-1.5 text-xs text-ink-3">
         Drag the booking to move it, or drag its edges to change how long. Keys: arrows move it 15 minutes, Shift + arrows change how long.

@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { bookNowLabel } from '../../door-layout';
 import { dayBadge, roomFacts, u } from '../door-kit';
-import { ActionButtons, DOOR_COLOURS as C, DayBar, DoorButton, EquipmentList, MicoLogo, OfflineBadge, PreviewNote, RoomDrawing, fs } from '../parts';
+import { ActionButtons, DOOR_COLOURS as C, DayBar, DoorButton, EquipmentList, MicoLogo, OfflineBadge, PreviewNote, RoomDrawing, fs, WeekButton } from '../parts';
 import type { DoorController } from '../useDoorController';
 import { Featured, UpcomingList, type TemplateProps } from './common';
 
@@ -43,10 +44,10 @@ export function BookBar({ ctl }: { ctl: DoorController }) {
                 aria-pressed={on}
                 disabled={ctl.readOnly}
                 onClick={() => setPick(i)}
-                className="whitespace-nowrap rounded-2xl border-2 px-4 font-bold"
-                style={{ minHeight: `max(64px, ${u(8)})`, minWidth: u(12), ...fs(2.4), touchAction: 'manipulation', ...(on ? { backgroundColor: C.brand, borderColor: C.brand, color: '#FFFFFF' } : { backgroundColor: C.surface, borderColor: C.brand, color: C.brand }) }}
+                className="whitespace-nowrap rounded-2xl border-2 px-3 font-bold"
+                style={{ minHeight: `max(56px, ${u(offers.length > 3 ? 7 : 8)})`, minWidth: u(offers.length > 3 ? 9.5 : 12), ...fs(offers.length > 3 ? 2 : 2.4), touchAction: 'manipulation', ...(on ? { backgroundColor: C.brand, borderColor: C.brand, color: '#FFFFFF' } : { backgroundColor: C.surface, borderColor: C.brand, color: C.brand }) }}
               >
-                {b.minutes ? `${b.minutes} min` : b.label.replace('Book until', 'Until')}
+                {b.minutes ? bookNowLabel(b.minutes) : b.label.replace('Book until', 'Until')}
               </button>
             );
           })}
@@ -94,6 +95,7 @@ export function SplitTemplate({ ctl, orientation, size }: TemplateProps) {
             {roomFacts(status.room)}
           </p>
         </div>
+        <WeekButton ctl={ctl} />
         <div className="flex-none text-right">
           <p className="font-display font-bold leading-none tabular-nums" style={fs(5)}>
             {ctl.clock}
@@ -133,7 +135,7 @@ export function SplitTemplate({ ctl, orientation, size }: TemplateProps) {
               <p className="font-bold" style={{ ...fs(1.9), marginBottom: u(1) }}>
                 Room facilities
               </p>
-              <EquipmentList items={status.room.equipment} rows={1} colour={look.solid} />
+              <EquipmentList items={status.room.equipment} colour={look.solid} iconsOnly />
             </div>
           ) : null}
         </section>

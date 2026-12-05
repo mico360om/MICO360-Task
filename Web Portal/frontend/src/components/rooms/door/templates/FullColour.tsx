@@ -1,6 +1,6 @@
 import { timeRange } from '../../door-layout';
 import { u } from '../door-kit';
-import { ActionButtons, CompanyBadge, MicoLogo, OfflineBadge, fs } from '../parts';
+import { ActionButtons, CompanyBadge, MicoLogo, OfflineBadge, fs, WeekButton } from '../parts';
 import { Booker, type TemplateProps } from './common';
 
 /**
@@ -29,6 +29,7 @@ export function FullColourTemplate({ ctl, orientation }: TemplateProps) {
             {ctl.subtitle}
           </p>
         </div>
+        <WeekButton ctl={ctl} tone="colour" />
         <div className="flex-none text-right">
           <p className="font-display font-bold leading-none tabular-nums" style={fs(5)}>
             {ctl.clock}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import type { DoorAction, DoorPerson, DoorStaff, DoorStatus } from '../../../api/rooms';
-import { agendaOf, bookNowOffers, countdownOf, doorClock, doorDate, doorPlan, filterPeople, roomSubtitle, timelineOf, type AgendaRow } from '../door-layout';
+import type { DoorAction, DoorPerson, DoorStaff, DoorStatus, DoorWeek } from '../../../api/rooms';
+import { agendaOf, bookNowLabel, bookNowOffers, countdownOf, doorClock, doorDate, doorPlan, filterPeople, roomSubtitle, timelineOf, type AgendaRow } from '../door-layout';
 import { buildingOf, stateWord } from './door-kit';
 import { ageDoorStatus, offlineWords } from './door-saved';
 
@@ -18,12 +18,19 @@ export interface DoorScreenProps {
   lastSynced?: number | null;
   /** The preview: buttons shown, not usable. */
   readOnly?: boolean;
+  /**
+   * Owner, 5 Dec 2026: Manage rooms → View tablet screen — the signed-in administrator presses the buttons at their
+   * desk: no name, PIN or QR (the server knows who they are). `confirm`: asked first (End now); false: nothing done.
+   */
+  desk?: { confirm?(p: Pending): Promise<boolean> };
   /** person: who tapped their name and the PIN they typed (null: nobody needs to say). */
   act?(action: DoorAction, minutes: number | null, person: { userId: string; pin: string } | null): Promise<{ message: string }>;
   qr?(action: DoorAction, minutes: number | null): Promise<{ token: string; url: string; expiresAt: string }>;
   qrState?(token: string): Promise<{ done: boolean; expired: boolean; result: string | null }>;
   /** A booking made at the door: the staff who may act on it (typed words narrow it). */
   staff?(q: string): Promise<{ people: DoorStaff[]; more: boolean }>;
+  /** Owner, 5 Dec 2026: the "Next 7 days" list (look only). Left out (the template gallery): the button waits. */
+  week?(): Promise<DoorWeek>;
   /** After an action: read the room again. */
   onDone?(): void;
   /** For tests and previews: a fixed "now" (the clock doesn't move). */
@@ -38,7 +45,7 @@ export type Pending = { action: DoorAction; minutes: number | null; label: strin
 
 const errorText = (err: unknown) => (err instanceof Error && err.message ? err.message : 'That didn’t work. Please try again.');
 
-export function useDoorController({ status: given, online, lastSynced = null, readOnly = false, act, qr, qrState, staff, onDone, fixedNow }: DoorScreenProps) {
+export function useDoorController({ status: given, online, lastSynced = null, readOnly = false, desk, act, qr, qrState, staff, week, onDone, fixedNow }: DoorScreenProps) {
   const tz = given.room.timeZone;
   const [ticking, setNow] = useState(() => new Date());
   const now = fixedNow ?? ticking;
@@ -136,7 +143,6 @@ export function useDoorController({ status: given, online, lastSynced = null, re
       stop = true;
       clearTimeout(t);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `found` only picks the first read's delay
   }, [anyone, search, staff]);
 
   async function run(p: Pending, person: { userId: string; pin: string } | null) {
@@ -159,6 +165,10 @@ export function useDoorController({ status: given, online, lastSynced = null, re
   async function start(p: Pending) {
     if (readOnly || !online || busy) return;
     setMessage(null);
+    if (desk) {
+      if (desk.confirm && !(await desk.confirm(p))) return;
+      return run(p, null);
+    }
     if (status.door.identify === 'ANYONE') return run(p, null);
     if (status.door.identify === 'PIN') return p.action === 'BOOK_NOW' ? run(p, null) : open(p);
     if (!qr) return;
@@ -200,6 +210,25 @@ export function useDoorController({ status: given, online, lastSynced = null, re
     };
   }, [qrCode, qrState, onDone]);
 
+  // Owner, 5 Dec 2026: Next 7 days — a full-screen list over the door; Close, or back by itself after a minute.
+  const [weekView, setWeekView] = useState<{ data: DoorWeek | null; failed: boolean } | null>(null);
+  const weekAsk = useRef(0);
+  const closeWeek = () => {
+    weekAsk.current++;
+    setWeekView(null);
+  };
+  async function openWeek() {
+    if (!week || !online) return;
+    const ask = ++weekAsk.current;
+    setWeekView({ data: null, failed: false });
+    try {
+      const data = await week();
+      if (weekAsk.current === ask) setWeekView({ data, failed: false });
+    } catch {
+      if (weekAsk.current === ask) setWeekView({ data: null, failed: true });
+    }
+  }
+
   const current = status.current;
   const plan = doorPlan(status, now);
   const timeline = useMemo(() => timelineOf(status, now), [status, now]);
@@ -209,7 +238,7 @@ export function useDoorController({ status: given, online, lastSynced = null, re
   // Door redesign (Dec 2026): only the Book now lengths that still end before the next booking.
   const lengths = bookNowOffers(status.bookNow, current ? null : status.next, now);
   const bookButtons: Pending[] = [
-    ...lengths.map((m) => ({ action: 'BOOK_NOW' as const, minutes: m, label: `Book ${m} min`, people: [], anyone: false, primary: true })),
+    ...lengths.map((m) => ({ action: 'BOOK_NOW' as const, minutes: m, label: `Book ${bookNowLabel(m)}`, people: [], anyone: false, primary: true })),
     // QA 1.28 #6: less than the shortest length free — the real end, never a length silently cut short.
     ...(status.bookNowUntil ? [{ action: 'BOOK_NOW' as const, minutes: null, label: `Book until ${doorClock(status.bookNowUntil, tz)}`, people: [], anyone: false, primary: true }] : []),
   ];
@@ -251,6 +280,8 @@ export function useDoorController({ status: given, online, lastSynced = null, re
     disabled: readOnly || !online || busy,
     message,
     start,
+    /** Next 7 days: the list (null: closed; data null: loading), open and close; the button waits offline or without the list. */
+    week: { view: weekView, open: () => void openWeek(), close: closeWeek, disabled: !week || !online },
     // The dialog's state (DoorDialog draws it).
     dialog: {
       asking,

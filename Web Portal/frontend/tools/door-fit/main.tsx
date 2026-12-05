@@ -1,7 +1,7 @@
 /**
  * Door screen fit check (owner rule, 4 Dec 2026): every door screen fits the whole screen with no scrollbars at any
  * size. This page draws the real door page parts with a busy day (12 bookings, long titles, private ones) and no
- * server: ?t=<template>&s=busy|free|soon|empty|offline|pin|keypad|staff|qr|pair|loading. Run the check with
+ * server: ?t=<template>&s=busy|free|soon|empty|offline|pin|keypad|staff|qr|week|pair|loading. Run the check with
  * D:/mico-release/audit-tools/door-fit-check.mjs against `npx vite` serving this folder.
  */
 import '../../src/index.css';
@@ -89,6 +89,14 @@ function App() {
         qr={async () => ({ token: 'qr1', url: 'https://example.invalid/door/confirm/qr1', expiresAt: at('11:30') })}
         qrState={async () => ({ done: false, expired: false, result: null })}
         staff={async () => ({ people: staff, more: true })}
+        // Owner, 5 Dec 2026: the Next 7 days list (?s=week opens it) — the busy day, then six more with some free.
+        week={async () => ({
+          timeZone: 'Asia/Muscat',
+          days: ['2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10'].map((day, i) => ({
+            day,
+            bookings: i % 3 === 2 ? [] : status.today.slice(0, i === 0 ? 6 : 2).map((b) => ({ ...b, id: `${day}-${b.id}` })),
+          })),
+        })}
       />
     </DoorRoot>
   );

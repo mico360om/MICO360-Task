@@ -1,7 +1,7 @@
 import type { DoorBooking } from '../../../../api/rooms';
 import { timeRange } from '../../door-layout';
 import { u } from '../door-kit';
-import { ActionButtons, DOOR_COLOURS as C, MicoLogo, OfflineBadge, fs } from '../parts';
+import { ActionButtons, DOOR_COLOURS as C, MicoLogo, OfflineBadge, fs, WeekButton } from '../parts';
 import type { DoorController } from '../useDoorController';
 import { Booker, type TemplateProps } from './common';
 
@@ -53,6 +53,7 @@ export function ExecutiveTemplate({ ctl, orientation }: TemplateProps) {
         <div className="flex items-center justify-between" style={{ gap: u(2) }}>
           <MicoLogo height={u(4.6)} chip />
           <span className="h-1 flex-1 rounded-full" style={{ backgroundColor: C.brand }} aria-hidden="true" />
+          <WeekButton ctl={ctl} tone="dark" />
         </div>
         <div className="min-w-0">
           <h1 className="truncate font-display font-semibold leading-tight tracking-tight" style={fs(wide ? 5 : 4.6)}>

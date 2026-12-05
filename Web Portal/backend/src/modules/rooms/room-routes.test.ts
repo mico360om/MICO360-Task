@@ -114,6 +114,15 @@ describe('meeting rooms — the routes (1.28)', () => {
     expect(clash.json().error).toMatchObject({ code: 'ROOM_TAKEN', message: 'Room 1 · HQ was just booked by someone else — pick another time or room.' });
   });
 
+  it('a booking carries its company and project (owner, 5 Dec 2026); a bad id is 400', async () => {
+    const { app, calls } = await makeApp();
+    const payload = { roomId: 'r1', startAt: '2027-01-12T06:00:00Z', endAt: '2027-01-12T07:00:00Z', title: 'Review', companyId: 'c1', projectId: null };
+    expect((await app.inject({ method: 'POST', url: '/api/v1/room-bookings', headers: await auth(), payload })).statusCode).toBe(201);
+    expect(calls[0]).toEqual(['book', 'u1', expect.objectContaining({ companyId: 'c1', projectId: null })]);
+    const bad = await app.inject({ method: 'POST', url: '/api/v1/room-bookings', headers: await auth(), payload: { ...payload, projectId: 5 } });
+    expect(bad.statusCode).toBe(400);
+  });
+
   it('an employee is refused Admin › Rooms (403); an administrator saves a room', async () => {
     const { app, calls } = await makeApp();
     expect((await app.inject({ method: 'GET', url: '/api/v1/admin/rooms', headers: await auth() })).statusCode).toBe(403);

@@ -1,7 +1,11 @@
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
-import { roomsApi, ROOMS_KEY, type RoomOption } from '../../api/rooms';
+import { roomsApi, ROOMS_KEY, type DayBooking, type RoomOption } from '../../api/rooms';
+import { useMyCompanies } from '../../hooks/useMyCompanies';
+import { useProjectsWith } from '../../lib/useProjectsWith';
+import { projectOption } from '../project-option';
+import { SearchableSelect } from '../ui/SearchableSelect';
 import { ApiError } from '../../lib/api-client';
 import { fromLocalInputValue, toLocalInputValue } from '../../lib/meetingFormat';
 import { blockOf, dayRange, timeRange } from '../../lib/room-day';
@@ -28,6 +32,10 @@ const addMinutes = (iso: string, min: number) => new Date(Date.parse(iso) + min 
  * starting on the room's default length) — the end is always after the start. Under the times, a live line says
  * whether the room is free then (from the room's day, the same list the page shows), with a slim timeline of the
  * room's day. The server stays the final check (its rules and a booking made a moment ago).
+ *
+ * Owner, 5 Dec 2026: who the booking is for — a Company (the room's companies that are mine; my current company
+ * first) and, optionally, one of its open projects (shown on the door). `editing`: the same window changes a booking
+ * of mine ("Change booking"), filled in from it; its own time doesn't count as a clash.
  */
 export function BookRoomDialog({
   room: firstRoom,
@@ -35,8 +43,11 @@ export function BookRoomDialog({
   start: firstStart,
   onClose,
   onBooked,
+  editing,
 }: {
   room: RoomOption;
+  /** Owner, 5 Dec 2026: change this booking instead of making a new one. */
+  editing?: DayBooking;
   choices?: RoomOption[];
   /** The form's local value ("YYYY-MM-DDTHH:MM", room time) the booking starts at. */
   start: string;
@@ -49,13 +60,35 @@ export function BookRoomDialog({
   const [roomId, setRoomId] = useState(firstRoom.id);
   const room = choices?.find((r) => r.id === roomId) ?? firstRoom;
   const tz = room.timeZone;
-  const [title, setTitle] = useState('');
-  const [date, setDate] = useState(firstStart.slice(0, 10));
-  const [time, setTime] = useState(firstStart.slice(11, 16));
-  const [length, setLength] = useState<number | 'custom'>(firstRoom.defaultLength > 0 ? firstRoom.defaultLength : 30);
-  const [endTime, setEndTime] = useState('');
+  // Changing a booking: its own day, time and length (a length without a chip: Custom with its end).
+  const was = editing ? { start: toLocalInputValue(editing.startAt, tz), end: toLocalInputValue(editing.endAt, tz), minutes: Math.round((Date.parse(editing.endAt) - Date.parse(editing.startAt)) / 60_000) } : null;
+  const firstLengths = LENGTHS.includes(firstRoom.defaultLength) || firstRoom.defaultLength <= 0 ? LENGTHS : [...LENGTHS, firstRoom.defaultLength];
+  const [title, setTitle] = useState(editing?.title ?? '');
+  const [date, setDate] = useState((was?.start ?? firstStart).slice(0, 10));
+  const [time, setTime] = useState((was?.start ?? firstStart).slice(11, 16));
+  const [length, setLength] = useState<number | 'custom'>(
+    was ? (firstLengths.includes(was.minutes) ? was.minutes : 'custom') : firstRoom.defaultLength > 0 ? firstRoom.defaultLength : 30,
+  );
+  const [endTime, setEndTime] = useState(was && !firstLengths.includes(was.minutes) ? was.end.slice(11, 16) : '');
   const [problem, setProblem] = useState<string | null>(null);
-  const [isPrivate, setPrivate] = useState(false);
+  const [isPrivate, setPrivate] = useState(!!editing?.private);
+
+  // Owner, 5 Dec 2026: the company (the room's, that are mine) and an optional project of it.
+  const myCompanies = useMyCompanies();
+  const companyChoices = room.companies ?? [];
+  const [companyPick, setCompanyPick] = useState<string | null>(editing ? (editing.companyId ?? null) : null);
+  const fallbackCompany =
+    companyChoices.find((c) => c.id === myCompanies.effective?.id)?.id ?? companyChoices.find((c) => c.id === myCompanies.data?.primaryCompanyId)?.id ?? companyChoices[0]?.id ?? null;
+  const companyId = companyPick && companyChoices.some((c) => c.id === companyPick) ? companyPick : fallbackCompany;
+  const [projectPick, setProjectPick] = useState(editing?.projectId ?? '');
+  const { projects: projectList } = useProjectsWith(editing?.projectId ?? null);
+  const companyProjects = useMemo(
+    () => projectList.filter((p) => (p.id === editing?.projectId || !p.archived) && (!companyId || (p.companies ?? []).some((c) => c.id === companyId))),
+    [projectList, companyId, editing?.projectId],
+  );
+  // A project not in the chosen company is dropped (picking another company clears it).
+  const projectId = projectPick && companyProjects.some((p) => p.id === projectPick) ? projectPick : '';
+  const projectOptions = [{ value: '', label: 'No project' }, ...companyProjects.map(projectOption)];
 
   const startAt = date && time ? fromLocalInputValue(`${date}T${time}`, tz) : null;
   const customEndAt = length === 'custom' && date && endTime ? fromLocalInputValue(`${date}T${endTime}`, tz) : null;
@@ -67,7 +100,7 @@ export function BookRoomDialog({
   // The room's day: the same query (and cache) as the Rooms page's timeline.
   const api = roomsApi(apiClient);
   const day = useQuery({ queryKey: [...ROOMS_KEY, 'day', date, ''], queryFn: () => api.day(date, null), enabled: /^\d{4}-\d{2}-\d{2}$/.test(date) });
-  const roomBookings = (day.data?.bookings ?? []).filter((b) => b.roomId === room.id && HOLDING.has(b.status));
+  const roomBookings = (day.data?.bookings ?? []).filter((b) => b.roomId === room.id && HOLDING.has(b.status) && b.id !== editing?.id);
   const clash = ok ? bookingClash(roomBookings, startAt!, endAt!) : null;
   const hints = ruleHints(room, { startAt, minutes, timeZone: tz });
   const hours = dayRange([...roomBookings, ...(ok ? [{ startAt: startAt!, endAt: endAt! }] : [])].map((b) => ({ ...b, timeZone: tz })), date);
@@ -106,7 +139,16 @@ export function BookRoomDialog({
   }
 
   const book = useMutation({
-    mutationFn: (input: { startAt: string; endAt: string; title: string }) => api.book({ roomId: room.id, ...input, ...(isPrivate ? { private: true } : {}) }),
+    mutationFn: (input: { startAt: string; endAt: string; title: string }) => {
+      const body = {
+        roomId: room.id,
+        ...input,
+        ...(isPrivate || editing ? { private: isPrivate } : {}),
+        // An older server lists no companies for the room: nothing to send.
+        ...(room.companies ? { companyId, projectId: projectId || null } : {}),
+      };
+      return editing ? api.edit(editing.id, body) : api.book(body);
+    },
     onSuccess: onBooked,
   });
   function submit() {
@@ -120,12 +162,24 @@ export function BookRoomDialog({
     setProblem(why);
     if (!why) book.mutate({ startAt: startAt!, endAt: endAt!, title: title.trim() });
   }
-  const serverWords = book.error instanceof ApiError && book.error.message && !/^Request failed/.test(book.error.message) ? book.error.message : 'Couldn’t book the room. Please try again.';
+  const serverWords =
+    book.error instanceof ApiError && book.error.message && !/^Request failed/.test(book.error.message)
+      ? book.error.message
+      : editing
+        ? 'Couldn’t change the booking. Please try again.'
+        : 'Couldn’t book the room. Please try again.';
   const error = problem ?? (book.isError ? serverWords : null);
   const hint = (h: { text: string | null; broken: boolean }) => (h.text ? <span className={`text-xs ${h.broken ? 'font-medium text-warning' : 'text-ink-3'}`}>{h.text}</span> : null);
 
   return (
-    <RoomFormDialog title={choices ? 'Book a room' : `Book ${room.label}`} saving={book.isPending} error={error} saveLabel="Book" onSubmit={submit} onClose={onClose}>
+    <RoomFormDialog
+      title={editing ? 'Change booking' : choices ? 'Book a room' : `Book ${room.label}`}
+      saving={book.isPending}
+      error={error}
+      saveLabel={editing ? 'Save' : 'Book'}
+      onSubmit={submit}
+      onClose={onClose}
+    >
       {/* The room: name · building, seats, equipment (and which room, from "Book a room"). */}
       <div className="rounded-xl border border-line bg-ground/60 p-3">
         {choices ? (
@@ -162,6 +216,42 @@ export function BookRoomDialog({
         </FieldLabel>
         <input id={`${id}-t`} dir="auto" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} className={fieldClass(false, 'w-full')} />
       </div>
+
+      {/* Owner, 5 Dec 2026: who it is for — the company, and optionally a project (its name shows on the door). */}
+      {room.companies && companyChoices.length ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            {companyChoices.length > 1 ? (
+              <>
+                <FieldLabel htmlFor={`${id}-c`} required>
+                  Company
+                </FieldLabel>
+                <select id={`${id}-c`} value={companyId ?? ''} onChange={(e) => setCompanyPick(e.target.value)} className={fieldClass(false, 'w-full')}>
+                  {companyChoices.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </>
+            ) : (
+              <>
+                <span className="text-sm font-medium text-ink">Company</span>
+                <p className={`${fieldClass(false, 'w-full')} flex items-center bg-ground/60 text-ink-2`}>For {companyChoices[0]!.name}</p>
+              </>
+            )}
+          </div>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <span id={`${id}-pl`} className="text-sm font-medium text-ink">
+              Project <span className="font-normal text-ink-3">(optional)</span>
+            </span>
+            <SearchableSelect ariaLabel="Project" placeholder="No project" options={projectOptions} value={projectId} onChange={setProjectPick} describedBy={`${id}-ph`} />
+            <p id={`${id}-ph`} className="text-xs text-ink-2">
+              Shown on the room’s door screen.
+            </p>
+          </div>
+        </div>
+      ) : null}
 
       {/* 1.29.1: the when — day, start, length and the room's day to drag the booking on — in one panel. */}
       <section aria-label="When" className="space-y-4 rounded-xl border border-line p-3 sm:p-4">
@@ -272,7 +362,10 @@ export function BookRoomDialog({
           This room needs an administrator’s approval. The booking holds the room until then.
         </p>
       ) : null}
-      <p className="text-xs text-ink-2">{zoneNote(tz)} You can make this booking a meeting later (My bookings → Make it a meeting).</p>
+      <p className="text-xs text-ink-2">
+        {zoneNote(tz)}
+        {editing ? '' : ' You can make this booking a meeting later (My bookings → Make it a meeting).'}
+      </p>
     </RoomFormDialog>
   );
 }

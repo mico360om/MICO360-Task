@@ -2,7 +2,7 @@ import type { DoorBooking } from '../../../../api/rooms';
 import type { AgendaRow } from '../../door-layout';
 import { timeRange } from '../../door-layout';
 import { u, type DoorOrientation } from '../door-kit';
-import { CompanyBadge, DOOR_COLOURS as C, MeetingTitle, fs } from '../parts';
+import { CompanyBadge, DOOR_COLOURS as C, MeetingTitle, ProjectTag, fs } from '../parts';
 import { FitList } from '../fit';
 import type { DoorController } from '../useDoorController';
 
@@ -19,8 +19,10 @@ const sub = (tone: Tone) => (tone === 'light' ? C.ink2 : 'rgba(255,255,255,0.85)
 /** Who booked it: the company logo, the organizer and the company's name (nothing for a private booking). */
 export function Booker({ booking, tone, size = 5.5 }: { booking: DoorBooking; tone: Tone; size?: number }) {
   if (booking.private) return <p style={{ ...fs(1.9), color: sub(tone) }}>Private booking</p>;
-  if (!booking.organizerName && !booking.company) return null;
+  if (!booking.organizerName && !booking.company && !booking.project) return null;
   return (
+    <div className="flex min-w-0 flex-col" style={{ gap: u(0.9) }}>
+      {booking.project ? <ProjectTag name={booking.project} color={tone === 'light' ? C.ink : '#FFFFFF'} size={2} /> : null}
     <div className="flex min-w-0 items-center" style={{ gap: u(1.4) }}>
       {booking.company ? <CompanyBadge company={booking.company} size={u(size)} ring={tone === 'light'} /> : null}
       <div className="min-w-0">
@@ -36,18 +38,19 @@ export function Booker({ booking, tone, size = 5.5 }: { booking: DoorBooking; to
         ) : null}
       </div>
     </div>
+    </div>
   );
 }
 
 /** The featured booking: title (or Booked), who, its times and the time left. */
-export function Featured({ ctl, booking, tone, titleSize = 4.4, lines = 2 }: { ctl: DoorController; booking: DoorBooking; tone: Tone; titleSize?: number; lines?: 1 | 2 }) {
+export function Featured({ ctl, booking, tone, titleSize = 4.4, lines = 2, countdown = true }: { ctl: DoorController; booking: DoorBooking; tone: Tone; titleSize?: number; lines?: 1 | 2; countdown?: boolean }) {
   return (
     <div className="flex min-w-0 flex-col" style={{ gap: u(1.4) }} data-door-featured>
       <MeetingTitle title={booking.title} priv={booking.private} size={titleSize} lines={lines} />
       <Booker booking={booking} tone={tone} />
       <p className="font-semibold tabular-nums" style={fs(2.3)}>
         {timeRange(booking, ctl.tz)}
-        {ctl.countdown ? (
+        {countdown && ctl.countdown ? (
           <span className="ms-3 inline-block rounded-full px-3 py-0.5 align-middle" style={{ ...fs(1.9), backgroundColor: tone === 'light' ? ctl.look.soft : 'rgba(0,0,0,0.22)', color: tone === 'light' ? ctl.look.solid : '#FFFFFF' }} data-door-countdown>
             {ctl.countdown}
           </span>

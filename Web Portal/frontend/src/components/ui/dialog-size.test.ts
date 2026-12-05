@@ -41,6 +41,8 @@ const NOT_ON_THE_SCALE = new Set([
   // 1.28: the door screen's PIN pad / QR code over its own full-screen view (a tablet at a door, not a window).
   // Door screen templates (Dec 2026): that PIN pad / QR window, now shared by every template.
   'components/rooms/door/DoorDialog.tsx',
+  // Owner, 5 Dec 2026: the door's Next 7 days list, over the door screen's whole view (a tablet at a door).
+  'components/rooms/door/DoorWeekView.tsx',
   // Owner request (4 Dec 2026): View tablet screen — a large window that scales a whole 1280 × 800 tablet screen to fit.
   'components/rooms/RoomScreenView.tsx',
   'components/AppShell.tsx',

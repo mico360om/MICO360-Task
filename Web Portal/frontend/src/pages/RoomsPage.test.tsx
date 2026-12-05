@@ -37,12 +37,18 @@ let bookReply: { status: number; body: unknown };
 let myBookings: Array<DayBooking & { roomLabel?: string; timeZone?: string }>;
 let dayExtra: DayBooking[];
 let emptyDay: boolean;
+let rooms3: RoomOption[];
+let myCompanies: unknown;
+let projects: unknown[];
 
 beforeEach(() => {
   sent = [];
   myBookings = [mine];
   dayExtra = [];
   emptyDay = false;
+  rooms3 = [r1, r2, r3];
+  myCompanies = { companies: [], primaryCompanyId: null, allArchived: false, siteCompanyCount: 1 };
+  projects = [];
   bookReply = { status: 201, body: { data: { ...mine, id: 'k3' } } };
   useAuthStore.getState().setSession({ user: { id: 'u1', email: 'o@contoso.test', username: 'omar', roles: ['EMPLOYEE'] }, accessToken: 'at', refreshToken: 'rt' });
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
@@ -51,11 +57,14 @@ beforeEach(() => {
     const method = init?.method ?? 'GET';
     sent.push({ method, path: `${route}${u.search}`, body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined });
     if (route === '/config') return json({ data: { timeZone: 'Asia/Muscat' } });
-    if (route === '/rooms') return json({ data: [r1, r2, r3] });
+    if (route === '/rooms') return json({ data: rooms3 });
+    if (route === '/me/companies') return json({ data: myCompanies });
+    if (route === '/projects') return json({ data: projects });
+    if (route.startsWith('/room-bookings/') && method === 'PATCH') return json({ data: { ...mine, ...(typeof init?.body === 'string' ? JSON.parse(init.body) : {}) } });
     if (route === '/rooms/day') {
       if (emptyDay) return json({ data: { rooms: [], bookings: [] } });
       const b = u.searchParams.get('buildingId');
-      const rooms = [r1, r2, r3].filter((r) => !b || r.buildingId === b);
+      const rooms = rooms3.filter((r) => !b || r.buildingId === b);
       return json({ data: { rooms, bookings: [mine, theirs, ...dayExtra].filter((x) => rooms.some((r) => r.id === x.roomId)) } });
     }
     if (route === '/room-bookings/mine') return json({ data: myBookings });
@@ -178,7 +187,8 @@ describe('the Rooms page (1.28)', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Yes, cancel it' }));
     await waitFor(() => expect(screen.queryByRole('listitem', { name: 'Design review' })).toBeNull());
     const next = screen.getByRole('listitem', { name: 'Second one' });
-    await waitFor(() => expect(document.activeElement).toBe(within(next).getByRole('button', { name: 'Make it a meeting' })));
+    // Its first button (5 Dec 2026: Change, for a booking that hasn't started).
+    await waitFor(() => expect(document.activeElement).toBe(within(next).getByRole('button', { name: 'Change' })));
     await userEvent.click(within(next).getByRole('button', { name: 'Cancel booking' }));
     myBookings = [];
     await userEvent.click(await screen.findByRole('button', { name: 'Yes, cancel it' }));
@@ -461,5 +471,90 @@ describe('Learn this feature (owner, Dec 2026)', () => {
     await waitFor(() => expect(learnAsked().length).toBeGreaterThan(0));
     expect(learnAsked()[0]!.searchParams.get('module')).toBe('rooms');
     expect(learnAsked()[0]!.searchParams.get('for')).toBe(null);
+  });
+});
+
+// Owner, 5 Dec 2026: "No option to select the company to book for that company. Give an option to select the project
+// also, project is optional. If project is selected that show on Room Screen also." And: change a booking.
+describe('who a booking is for, and changing a booking (owner, 5 Dec 2026)', () => {
+  const contoso = { id: 'c1', name: 'Contoso' };
+  const fabrikam = { id: 'c2', name: 'Fabrikam' };
+  const project = (id: string, name: string, companyId: string, extra: Record<string, unknown> = {}) => ({
+    id, name, code: id.toUpperCase(), status: 'ACTIVE', color: null, icon: null, imageUrl: null, createdAt: '', updatedAt: '',
+    companies: [{ id: companyId, name: companyId, code: companyId, logoUrl: null, isMain: true, timeZone: 'Asia/Muscat', weekStart: 0 }], mainCompanyId: companyId, ...extra,
+  });
+  beforeEach(() => {
+    const both = { ...r2, companies: [contoso, fabrikam] };
+    rooms3 = [{ ...r1, companies: [contoso] }, both, r3];
+    myCompanies = { companies: [{ ...contoso, code: 'CON' }, { ...fabrikam, code: 'FAB' }], primaryCompanyId: 'c1', allArchived: false, siteCompanyCount: 2 };
+    projects = [project('p1', 'Harbour fit-out', 'c2'), project('p2', 'Plant upgrade', 'c1'), project('p3', 'Old works', 'c1', { archived: true })];
+  });
+
+  it('Book: choose the company (mine first) and, optionally, one of its projects; both are sent', async () => {
+    renderPage();
+    const two = await screen.findByRole('group', { name: 'Room 2 · HQ' });
+    await userEvent.click(within(two).getByRole('button', { name: 'Book Room 2 · HQ' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Book Room 2 · HQ' });
+    const company = within(dialog).getByLabelText(/^Company/);
+    await waitFor(() => expect(company).toHaveValue('c1'));
+    // Only Contoso's open projects; the project is optional.
+    const pick = within(dialog).getByRole('button', { name: 'Project' });
+    expect(pick).toHaveTextContent('No project');
+    await userEvent.click(pick);
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').map((o) => o.textContent)).toEqual([expect.stringContaining('No project'), expect.stringContaining('Plant upgrade')]);
+    await userEvent.keyboard('{Escape}');
+    // Fabrikam: its project instead.
+    await userEvent.selectOptions(company, 'c2');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Project' }));
+    await userEvent.click(screen.getByRole('option', { name: /Harbour fit-out/ }));
+    await userEvent.type(within(dialog).getByLabelText(/Title/), 'Site review');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Book' }));
+    await waitFor(() => expect(sent.find((r) => r.method === 'POST' && r.path === '/room-bookings')).toBeTruthy());
+    expect(sent.find((r) => r.method === 'POST' && r.path === '/room-bookings')!.body).toMatchObject({ roomId: 'r2', title: 'Site review', companyId: 'c2', projectId: 'p1' });
+  });
+
+  it('a room for one company says so instead of a list; no project sends null', async () => {
+    renderPage();
+    const one = await screen.findByRole('group', { name: 'Room 1 · HQ' });
+    await userEvent.click(within(one).getByRole('button', { name: 'Book Room 1 · HQ' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Book Room 1 · HQ' });
+    expect(within(dialog).queryByLabelText(/^Company/)).toBeNull();
+    expect(within(dialog).getByText('For Contoso')).toBeInTheDocument();
+    await userEvent.type(within(dialog).getByLabelText(/Title/), 'Stand-up');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Book' }));
+    await waitFor(() => expect(sent.find((r) => r.method === 'POST' && r.path === '/room-bookings')).toBeTruthy());
+    expect(sent.find((r) => r.method === 'POST' && r.path === '/room-bookings')!.body).toMatchObject({ companyId: 'c1', projectId: null });
+  });
+
+  it('My bookings: shows the project, and Change opens the booking filled in; saving sends the change', async () => {
+    myBookings = [{ ...mine, roomId: 'r2', startAt: '2099-01-12T06:00:00.000Z', endAt: '2099-01-12T07:30:00.000Z', companyId: 'c1', companyName: 'Contoso', projectId: 'p2', projectName: 'Plant upgrade', roomLabel: 'Room 2 · HQ', timeZone: 'Asia/Muscat' }];
+    renderPage();
+    await userEvent.click(await screen.findByRole('tab', { name: 'My bookings' }));
+    const row = await screen.findByRole('listitem', { name: 'Design review' });
+    expect(within(row).getByText(/Plant upgrade/)).toBeInTheDocument();
+    await userEvent.click(within(row).getByRole('button', { name: 'Change' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Change booking' });
+    expect(within(dialog).getByLabelText(/Title/)).toHaveValue('Design review');
+    expect(within(dialog).getByLabelText(/^Date/)).toHaveValue('2099-01-12');
+    expect(within(dialog).getByLabelText(/^Start time/)).toHaveValue('10:00');
+    expect(within(dialog).getByRole('button', { name: '1 h 30 min' })).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect(within(dialog).getByLabelText(/^Company/)).toHaveValue('c1'));
+    expect(within(dialog).getByRole('button', { name: 'Project' })).toHaveTextContent('Plant upgrade');
+    await userEvent.clear(within(dialog).getByLabelText(/Title/));
+    await userEvent.type(within(dialog).getByLabelText(/Title/), 'Design review 2');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent.find((r) => r.method === 'PATCH')).toBeTruthy());
+    expect(sent.find((r) => r.method === 'PATCH')).toMatchObject({ path: '/room-bookings/k1', body: { roomId: 'r2', title: 'Design review 2', startAt: '2099-01-12T06:00:00.000Z', endAt: '2099-01-12T07:30:00.000Z', companyId: 'c1', projectId: 'p2' } });
+  });
+
+  it('no Change for a meeting’s booking, one that has started, or a room I can no longer book', async () => {
+    myBookings = [
+      { ...mine, id: 'a', title: 'Started', startAt: '2020-01-12T06:00:00.000Z', endAt: '2099-01-12T07:00:00.000Z' },
+      { ...mine, id: 'b', title: 'Gone room', roomId: 'r404', startAt: '2099-01-12T06:00:00.000Z', endAt: '2099-01-12T07:00:00.000Z' },
+      { ...mine, id: 'c', title: 'Meeting', meetingId: 'm1', startAt: '2099-01-12T06:00:00.000Z', endAt: '2099-01-12T07:00:00.000Z' },
+    ];
+    renderPage();
+    await userEvent.click(await screen.findByRole('tab', { name: 'My bookings' }));
+    for (const name of ['Started', 'Gone room', 'Meeting']) expect(within(await screen.findByRole('listitem', { name })).queryByRole('button', { name: 'Change' })).toBeNull();
   });
 });

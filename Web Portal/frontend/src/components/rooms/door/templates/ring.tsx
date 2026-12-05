@@ -1,4 +1,5 @@
-import type { CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
+import { doorClock } from '../../door-layout';
 import { clockParts, ringArc } from '../door-kit';
 import { DOOR_COLOURS as C } from '../parts';
 import type { DoorController } from '../useDoorController';
@@ -22,12 +23,30 @@ const TICKS = Array.from({ length: 60 }, (_, i) => {
  * it ends; free with nothing later today, a calm full ring. Its size comes from `style` (width = height); the words
  * inside scale with the ring itself (container units), so a small ring in a card and a big one on its own both read.
  */
+/**
+ * Owner, 5 Dec 2026 ("include seconds"): the ring's clock ticks every second. Only the ring re-draws each second
+ * (its own timer); the rest of the door keeps its 15-second beat. A preview or test with a fixed "now" (far from the
+ * real time) keeps that time, standing still.
+ */
+function useRingTime(now: Date): Date {
+  const fixed = Math.abs(now.getTime() - Date.now()) > 30_000;
+  const [tick, setTick] = useState(() => new Date());
+  useEffect(() => {
+    if (fixed) return;
+    const t = setInterval(() => setTick(new Date()), 1000);
+    return () => clearInterval(t);
+  }, [fixed]);
+  return fixed ? now : tick;
+}
+
 export function DoorRing({ ctl, style, className = '' }: { ctl: DoorController; style: CSSProperties; className?: string }) {
   const { status, look } = ctl;
   const arc = ringArc(status, ctl.now, ctl.tz);
   const calm = arc.kind === 'day';
   const end = at(arc.start + arc.sweep, R);
-  const { time, half } = clockParts(ctl.clock);
+  const shown = useRingTime(ctl.now);
+  const { time, half } = clockParts(doorClock(shown, ctl.tz));
+  const seconds = String(shown.getUTCSeconds()).padStart(2, '0');
   const cq = (n: number): CSSProperties => ({ fontSize: `${n}cqmin` });
   const line = calm ? 'Free for the rest of the day' : ctl.countdown;
   return (
@@ -61,9 +80,12 @@ export function DoorRing({ ctl, style, className = '' }: { ctl: DoorController; 
         {!calm && arc.sweep > 0 ? <circle cx={end.x} cy={end.y} r="4.2" fill={C.surface} stroke={look.solid} strokeWidth="2.4" data-door-arc-end /> : null}
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center" style={{ padding: '17cqmin' }}>
-        <p className="font-display font-bold leading-none tabular-nums" style={cq(17)}>
+        <p className="whitespace-nowrap font-display font-bold leading-none tabular-nums" style={cq(time.length > 4 ? 13 : 14.5)} data-door-ring-time>
           {time}
-          <span className="ms-1 align-top font-semibold" style={cq(6)}>
+          <span className="font-semibold" style={{ ...cq(7), color: C.ink2 }} data-door-ring-seconds>
+            :{seconds}
+          </span>
+          <span className="ms-1 align-top font-semibold" style={cq(5.5)}>
             {half}
           </span>
         </p>
@@ -74,7 +96,7 @@ export function DoorRing({ ctl, style, className = '' }: { ctl: DoorController; 
           {ctl.word}
         </p>
         {line ? (
-          <p className="font-semibold leading-tight [text-wrap:balance]" style={{ ...cq(5.4), color: C.ink, marginTop: '1cqmin' }} data-door-countdown>
+          <p className="font-semibold leading-tight [text-wrap:balance]" style={{ ...cq(4.6), color: C.ink, marginTop: '1.5cqmin', maxWidth: '52cqmin' }} data-door-countdown>
             {line}
           </p>
         ) : null}

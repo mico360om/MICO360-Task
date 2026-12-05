@@ -36,6 +36,7 @@ async function cleanAll() {
   await prisma.roomBooking.deleteMany({ where: { room: { company: { code: { startsWith: 'DTP' } } } } });
   const people = (await prisma.user.findMany({ where: { email: { endsWith: '@dtp.test' } }, select: { id: true } })).map((u) => u.id);
   await prisma.meeting.deleteMany({ where: { organizerId: { in: people } } });
+  await prisma.projectCompany.deleteMany({ where: { company: { code: { startsWith: 'DTP' } } } });
   await prisma.room.deleteMany({ where: { company: { code: { startsWith: 'DTP' } } } });
   await prisma.building.deleteMany({ where: { company: { code: { startsWith: 'DTP' } } } });
   await prisma.company.deleteMany({ where: { code: { startsWith: 'DTP' } } });
@@ -159,5 +160,88 @@ describe('door screen templates (database)', () => {
 
     await expect(door.preview(omar, r.id)).rejects.toBeInstanceOf(ForbiddenError);
     await expect(door.preview(admin, 'no-such-room')).rejects.toBeInstanceOf(NotFoundError);
+  });
+});
+
+// Owner, 5 Dec 2026: "If project is selected that show on Room Screen also".
+describe('a booking made for a company and project (database)', () => {
+  it('the door shows the booking’s project and company; private hides both', async () => {
+    const r = await room('Room 1');
+    const { p: made } = await w.project(admin.id);
+    const p = await prisma.project.update({ where: { id: made.id }, data: { status: 'ACTIVE', mainCompanyId: contoso.id, companies: { create: [{ companyId: contoso.id }] } } });
+    await rooms.book(admin, { roomId: r.id, startAt: new Date('2027-01-12T04:45:00Z'), endAt: new Date('2027-01-12T06:00:00Z'), title: 'Site review', companyId: contoso.id, projectId: p.id });
+    await rooms.book(admin, { roomId: r.id, startAt: new Date('2027-01-12T07:00:00Z'), endAt: new Date('2027-01-12T08:00:00Z'), title: 'Quiet one', companyId: contoso.id, projectId: p.id, private: true });
+    const s = await door.preview(admin, r.id);
+    expect(s.current).toMatchObject({ title: 'Site review', project: p.name, company: { id: contoso.id, name: contoso.name } });
+    expect(s.today.find((b) => b.private)).toMatchObject({ title: 'Booked', project: null, company: null });
+  });
+});
+
+// Owner, 5 Dec 2026: View tablet screen's buttons work — as the signed-in administrator, no PIN, kept in the record.
+describe('door buttons from the desk preview (database)', () => {
+  it('an administrator books now, extends and ends a booking from the preview; each is kept with who did it', async () => {
+    const r = await room('Room 1', { doorBookNow: true, doorEndEarly: true, doorExtend: true, doorCheckIn: true, doorIdentify: 'PIN' });
+    const booked = await door.previewAct(admin, r.id, { action: 'BOOK_NOW', minutes: 30 });
+    expect(booked.message).toMatch(/^Booked until /);
+    expect(booked.status).toMatchObject({ state: 'BUSY', current: { organizerName: expect.any(String) } });
+    const row = await prisma.roomBooking.findFirstOrThrow({ where: { roomId: r.id } });
+    expect(row).toMatchObject({ organizerId: admin.id, atDoor: false, status: 'CHECKED_IN' });
+    const ext = await door.previewAct(admin, r.id, { action: 'EXTEND', minutes: 15 });
+    expect(ext.message).toMatch(/^Extended until /);
+    const ended = await door.previewAct(admin, r.id, { action: 'END_EARLY' });
+    expect(ended.status.state).toBe('FREE');
+    const log = await prisma.auditLog.findMany({ where: { entityId: row.id }, orderBy: { createdAt: 'asc' } });
+    expect(log.map((l) => l.action)).toEqual(['room.booked_now', 'room.extended', 'room.ended_early']);
+    expect(log.every((l) => l.userId === admin.id && (l.newValue as { fromDesk?: boolean }).fromDesk === true)).toBe(true);
+  });
+
+  it('checks in someone else’s booking from the preview; only administrators', async () => {
+    const r = await room('Room 2', { doorCheckIn: true, doorIdentify: 'PIN' });
+    companiesOf.set(omar.id, [contoso.id]);
+    const b = await rooms.book(omar, { roomId: r.id, startAt: new Date('2027-01-12T05:00:00Z'), endAt: new Date('2027-01-12T06:00:00Z'), title: 'Stand-up' });
+    await expect(door.previewAct(omar, r.id, { action: 'CHECK_IN' })).rejects.toBeInstanceOf(ForbiddenError);
+    const done = await door.previewAct(admin, r.id, { action: 'CHECK_IN' });
+    expect(done.message).toBe('Checked in. Have a good meeting.');
+    expect(await prisma.roomBooking.findUniqueOrThrow({ where: { id: b.id } })).toMatchObject({ status: 'CHECKED_IN' });
+  });
+
+  it('a QR room’s buttons work from the preview too; a button the room has off is still refused', async () => {
+    const r = await room('Room 3', { doorBookNow: false, doorIdentify: 'QR' });
+    await expect(door.previewAct(admin, r.id, { action: 'BOOK_NOW', minutes: 30 })).rejects.toThrow('Book now isn’t turned on for this room.');
+  });
+});
+
+// Owner, 5 Dec 2026: "from the room screen use can check the next 7 days booking also" — a look-only list of today
+// and the next six days, each booking with its time, title, who, company and project; private shows only "Booked".
+describe('the door’s Next 7 days list (database)', () => {
+  it('today (from now) and the next six days, by the building’s day; private hidden; cancelled and past left out', async () => {
+    const r = await room('Room 1');
+    const { code } = await door.createTablet(admin, { roomId: r.id, name: 'Door 1' });
+    const { tablet } = await door.pair(code.toLowerCase());
+    const { p: made } = await w.project(admin.id);
+    const p = await prisma.project.update({ where: { id: made.id }, data: { status: 'ACTIVE', mainCompanyId: contoso.id, companies: { create: [{ companyId: contoso.id }] } } });
+    const mk = (title: string, from: string, to: string, extra: Record<string, unknown> = {}) =>
+      prisma.roomBooking.create({ data: { roomId: r.id, title, organizerId: omar.id, createdById: omar.id, startAt: new Date(from), endAt: new Date(to), ...extra } });
+    // The clock: Tue 12 Jan 2027, 09:00 in Muscat (05:00 UTC).
+    await mk('Earlier today', '2027-01-12T03:00:00Z', '2027-01-12T04:00:00Z');
+    await mk('Site review', '2027-01-12T06:00:00Z', '2027-01-12T07:00:00Z', { companyId: contoso.id, projectId: p.id });
+    await mk('Cancelled one', '2027-01-13T06:00:00Z', '2027-01-13T07:00:00Z', { status: 'CANCELLED' });
+    await mk('Quiet one', '2027-01-13T08:00:00Z', '2027-01-13T09:00:00Z', { private: true, companyId: contoso.id, projectId: p.id });
+    // 11 PM Muscat on Monday 18 Jan = the 7th day; Tuesday 19 Jan is past the list.
+    await mk('Late Monday', '2027-01-18T19:00:00Z', '2027-01-18T19:30:00Z');
+    await mk('Next Tuesday', '2027-01-19T05:00:00Z', '2027-01-19T06:00:00Z');
+
+    const week = await door.week(tablet);
+    expect(week.timeZone).toBe('Asia/Muscat');
+    expect(week.days.map((d) => d.day)).toEqual(['2027-01-12', '2027-01-13', '2027-01-14', '2027-01-15', '2027-01-16', '2027-01-17', '2027-01-18']);
+    const titles = week.days.map((d) => d.bookings.map((b) => b.title));
+    expect(titles).toEqual([['Site review'], ['Booked'], [], [], [], [], ['Late Monday']]);
+    expect(week.days[0]!.bookings[0]).toMatchObject({ organizerName: expect.stringMatching(/\S/), project: p.name, company: { id: contoso.id } });
+    expect(week.days[1]!.bookings[0]).toMatchObject({ private: true, organizerName: null, project: null, company: null, people: [] });
+    expect(JSON.stringify(week)).not.toContain('Quiet one');
+
+    // View tablet screen: the same list for an administrator; nobody else.
+    expect(await door.previewWeek(admin, r.id)).toEqual(week);
+    await expect(door.previewWeek(omar, r.id)).rejects.toBeInstanceOf(ForbiddenError);
   });
 });
