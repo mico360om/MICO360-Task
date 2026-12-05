@@ -123,6 +123,8 @@ export function AdminRoomsPage() {
     <div className="w-full">
       <PageHeader
         title="Manage rooms"
+        learn="rooms"
+        learnFor="admins"
         subtitle="Meeting rooms people can pick in a meeting or book on their own."
         actions={
           <>

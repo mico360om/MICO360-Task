@@ -20,18 +20,23 @@ const ASSETS = resolve(__dirname, '../../../../assets/training/starter');
 
 const KEYS = ['starter:user-training', 'starter:portal'];
 
-/** The ten modules in the owner's order: key, title, feature, staff groups, the 1.23.27 short course it replaces. */
-const MODULES: [string, string, string, string[], string][] = [
+/**
+ * The modules in the owner's order: key, title, feature, staff groups, the 1.23.27 short course it replaces (none: a
+ * module added later — revision 7's two Meeting rooms modules).
+ */
+const MODULES: [string, string, string, string[], string | undefined][] = [
   ['module:getting-started', 'Getting started', 'general', [], 'starter:getting-started'],
   ['module:tasks', 'Tasks', 'tasks', [], 'starter:tasks'],
   ['module:board', 'Kanban board', 'board', [], 'starter:board'],
   ['module:projects', 'Projects', 'projects', [], 'starter:projects'],
   ['module:calendar', 'Calendar', 'calendar', [], 'starter:calendar'],
   ['module:meetings', 'Meetings & minutes', 'meetings', [], 'starter:meetings'],
+  ['module:rooms', 'Meeting rooms', 'rooms', [], undefined],
   ['module:chat', 'Chat', 'chat', [], 'starter:chat'],
   ['module:mico-ai', 'MICO AI', 'mico-ai', [], 'starter:mico-ai'],
   ['module:reports', 'Reports', 'reports', ['admins'], 'starter:reports'],
   ['module:admin', 'Admin settings', 'admin', ['admins'], 'starter:admin'],
+  ['module:rooms-admin', 'Meeting rooms for administrators', 'rooms', ['admins'], undefined],
 ];
 
 /**
@@ -89,9 +94,9 @@ const plain = (lessons: readonly StarterLesson[], extra: string[] = []): string 
     .replace(/&amp;/g, '&');
 const courseText = (c: StarterCourse) => plain(c.lessons, [c.title, c.summary, ...(c.modules ?? []).map((m) => m.title)]);
 
-describe('starter content (revision 3, 4, 5, 6): the two built-in courses', () => {
+describe('starter content (revision 3–7): the two built-in courses', () => {
   it('revision 3: the combined staff course first (position -1), then the client guide; stable unique keys', () => {
-    expect(STARTER_REVISION).toBe(6);
+    expect(STARTER_REVISION).toBe(7);
     expect(USER_TRAINING_KEY).toBe('starter:user-training');
     expect(STARTER_COURSES.map((c) => c.key)).toEqual(KEYS);
     expect(training().position).toBe(-1);
@@ -132,7 +137,7 @@ describe('starter content (revision 3, 4, 5, 6): the two built-in courses', () =
     expect(JSON.stringify(portal())).not.toMatch(/temporary password|6-digit code|Set my password/);
   });
 
-  it('ten modules in the owner’s order, each with its feature, its staff groups and the short course it replaces', () => {
+  it('the modules in the owner’s order (ten, and the two Meeting rooms modules of revision 7), each with its feature, its staff groups and the short course it replaces', () => {
     expect((training().modules ?? []).map((m) => [m.key, m.title, m.moduleKey, m.roleKeys ?? [], m.from])).toEqual(MODULES);
     for (const m of training().modules ?? []) expect(MODULE_LABELS[m.moduleKey], m.key).toBeTruthy();
   });
@@ -149,16 +154,17 @@ describe('starter content (revision 3, 4, 5, 6): the two built-in courses', () =
     expect(runs).toEqual(keys);
   });
 
-  it('every 1.23.27 lesson keeps its title, in its module (so a moved lesson keeps its id); titles are unique in the course', () => {
+  it('every 1.23.27 lesson keeps its title, in its module and in its order (so a moved lesson keeps its id); titles are unique in the course', () => {
     for (const [courseKey, titles] of REVISION_2) {
       const module = SHORT_COURSE_MODULES.find((s) => s.courseKey === courseKey)!.module;
-      expect(lessonsOf(module).map((l) => l.title), module).toEqual(titles);
+      // Revision 7 adds lessons beside them (before the quiz): the old ones are all still there, in the old order.
+      expect(lessonsOf(module).map((l) => l.title).filter((t) => titles.includes(t)), module).toEqual(titles);
     }
     const all = training().lessons.map((l) => l.title);
     expect(new Set(all).size).toBe(all.length);
   });
 
-  it('each module: its video first (“Video: …”, no link yet, no words), one or two guides of 4–7 steps with pictures, then one quiz', () => {
+  it('each module: its video first (“Video: …”, no link yet, no words), one to three guides of 4–7 steps with pictures, then one quiz', () => {
     for (const [key] of MODULES) {
       const lessons = lessonsOf(key);
       const kinds = lessons.map((l) => l.kind);
@@ -174,7 +180,9 @@ describe('starter content (revision 3, 4, 5, 6): the two built-in courses', () =
       expect(kinds.filter((k) => k === 'QUIZ'), key).toHaveLength(1);
       const guides = lessons.filter((l) => l.kind === 'GUIDE');
       expect(guides.length, key).toBeGreaterThanOrEqual(1);
-      expect(guides.length, key).toBeLessThanOrEqual(2);
+      // Revision 7: a third guide where a module gained a new feature (Projects: import; Meetings: working together;
+      // Admin settings: appreciations).
+      expect(guides.length, key).toBeLessThanOrEqual(3);
       expect(kinds.length, key).toBe(guides.length + 2);
       for (const g of guides) {
         if (g.kind !== 'GUIDE') continue;
@@ -189,7 +197,7 @@ describe('starter content (revision 3, 4, 5, 6): the two built-in courses', () =
     }
   });
 
-  it('the owner’s ten module videos plus the client one; Meetings start to finish is the long one', () => {
+  it('the owner’s ten module videos, the two Meeting rooms slots (revision 7) and the client one; Meetings start to finish is the long one', () => {
     expect(STARTER_COURSES.flatMap((c) => c.lessons.filter((l) => l.kind === 'VIDEO').map((l) => l.title))).toEqual([
       'Video: Getting started',
       'Video: Tasks',
@@ -197,10 +205,12 @@ describe('starter content (revision 3, 4, 5, 6): the two built-in courses', () =
       'Video: Projects',
       'Video: Calendar',
       'Video: Meetings start to finish',
+      'Video: Meeting rooms',
       'Video: Chat',
       'Video: MICO AI',
       'Video: Reports and KPIs',
       'Video: Admin setup',
+      'Video: Meeting rooms for administrators',
       'Video: Client portal',
     ]);
     expect(lessonsOf('module:meetings')[0]!.minutes).toBe(12);
@@ -213,8 +223,20 @@ describe('starter content (revision 3, 4, 5, 6): the two built-in courses', () =
 });
 
 describe('starter content revision 3: what the modules say', () => {
-  it('Getting started: sign in, the Dashboard, the menu, search, notifications, settings and the Learning Hub', () => {
-    expect(guideSteps(lessonsOf('module:getting-started')).map((s) => s.title)).toEqual(['Sign in', 'Your Dashboard', 'The side menu', 'Search', 'Notifications', 'Your settings', 'The Learning Hub']);
+  it('Getting started: sign in, the Dashboard, the menu, search, notifications, settings and the Learning Hub; then (revision 7) notices, your calendar app and your devices', () => {
+    expect(guideSteps(lessonsOf('module:getting-started')).map((s) => s.title)).toEqual([
+      'Sign in',
+      'Your Dashboard',
+      'The side menu',
+      'Search',
+      'Notifications',
+      'Your settings',
+      'The Learning Hub',
+      'Notices on your phone',
+      'Pause or quiet hours',
+      'Your own calendar app',
+      'Your devices',
+    ]);
   });
 
   it('Getting started → The Learning Hub: the one course, the modules for your role, Continue, a certificate with a QR code; the tour', () => {
@@ -443,8 +465,8 @@ describe('starter content (revision 3, 4, 5): files', () => {
     for (const f of referenced) expect(filesInFolder, f).toContain(f);
   });
 
-  it('the folder holds the 67 pictures (48, and 19 more in revision 5), every one used, and nothing else (no PDFs, videos, audio or slides)', () => {
-    expect(filesInFolder).toHaveLength(67);
+  it('the folder holds the 89 pictures (48, 19 more in revision 5 and 22 more in revision 7), every one used, and nothing else (no PDFs, videos, audio or slides)', () => {
+    expect(filesInFolder).toHaveLength(89);
     for (const f of filesInFolder) {
       expect(referenced.has(f), `${f} is not used by any starter course`).toBe(true);
       expect(extname(f), f).toBe('.webp');
@@ -540,6 +562,20 @@ describe('starter content revision 5: pictures for the steps that had none', () 
     'Changes only when you confirm',
     'Find your chats again',
     'Choose how they get in',
+    // Revision 7: words only — a setting with no screen of its own, the door screen's buttons (only on the room's
+    // tablet), a dialog step already shown, or a step in another person's view.
+    'Pause or quiet hours',
+    'Start the import',
+    'Changed your mind?',
+    'Co-organizers',
+    'Sign someone out',
+    'Send one in three steps',
+    'Appreciation managers',
+    'What the person sees',
+    'A room for a meeting',
+    'End early or extend',
+    'Book at the door',
+    'Reports and the on/off switch',
   ];
   const all = () => STARTER_COURSES.flatMap((c) => steps(c));
 

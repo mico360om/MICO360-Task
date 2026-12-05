@@ -16,6 +16,11 @@ export interface LearnerFacts {
   runsProject: boolean;
   /** Staff: their ACTIVE companies. Clients: the main companies of their granted live projects. */
   companyIds: readonly string[];
+  /**
+   * Dec 2026: an administrator turned Meeting rooms off (System Settings → Meeting rooms, `rooms.enabled`): the
+   * Meeting rooms lessons are hidden like the Rooms pages are. Left out: rooms are on.
+   */
+  roomsOff?: boolean;
 }
 
 export interface CourseFacts {
@@ -35,6 +40,7 @@ export function moduleVisible(moduleKey: string, p: LearnerFacts): boolean {
   if (p.client) return false;
   if (moduleKey === 'reports' || moduleKey === 'admin') return p.admin;
   if (moduleKey === 'management') return p.admin || p.runsProject;
+  if (moduleKey === 'rooms') return !p.roomsOff;
   return EVERY_STAFF_MODULE.has(moduleKey);
 }
 

@@ -164,6 +164,7 @@ export function RoomsPage() {
     <div className="w-full">
       <PageHeader
         title="Rooms"
+        learn="rooms"
         subtitle="Find a free meeting room and book it — on its own, or for a meeting."
         actions={
           <>

@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import { archivedOf } from '../companies/project-archive';
 import { CLIENT_ROLE } from '../clients/client-kind';
+import { ROOMS_SETTING_KEY } from '../rooms/rooms-switch';
 import type { PersonFacts } from './training-targets';
 
 /**
@@ -56,6 +57,8 @@ export async function loadPeople(prisma: PrismaClient, ids?: readonly string[]):
   const isClient = (u: (typeof users)[number]) => u.roles.some((r) => r.role.name === CLIENT_ROLE);
   const staffIds = users.filter((u) => !isClient(u)).map((u) => u.id);
   const clientIds = users.filter(isClient).map((u) => u.id);
+  // Dec 2026: Meeting rooms turned off (System Settings, `rooms.enabled` false) hides the Meeting rooms lessons too.
+  const roomsOff = staffIds.length > 0 && (await prisma.systemSetting.findUnique({ where: { key: ROOMS_SETTING_KEY }, select: { value: true } }))?.value === false;
 
   const projects = staffIds.length
     ? (
@@ -117,6 +120,7 @@ export async function loadPeople(prisma: PrismaClient, ids?: readonly string[]):
       admin: !client && roles.includes('ADMIN'),
       trainingManager: !client && u.trainingManager,
       runsProject: runProjectIds.length > 0,
+      ...(roomsOff && !client ? { roomsOff: true } : {}),
       companyIds,
       active: u.status === 'ACTIVE',
       departmentId: client ? null : u.departmentId,

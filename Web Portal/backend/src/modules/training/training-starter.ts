@@ -498,7 +498,7 @@ export function createTrainingStarter(deps: TrainingStarterDeps): { run(): Promi
 
   /** A course whose modules replace short courses this site has loaded (the one-course conversion builds it). */
   async function replacesLoaded(course: StarterCourse): Promise<boolean> {
-    const from = [...new Set((course.modules ?? []).map((m) => m.from))];
+    const from = [...new Set((course.modules ?? []).map((m) => m.from).filter((k): k is string => !!k))];
     if (from.length === 0 || (await prisma.trainingCourse.count({ where: { starterKey: course.key } })) > 0) return false;
     return (await prisma.trainingCourse.count({ where: { starterKey: { in: from } } })) > 0;
   }

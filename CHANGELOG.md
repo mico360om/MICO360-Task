@@ -14,6 +14,13 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- Learning Hub: two new modules in MICO360 Tasks User Training. "Meeting rooms" (everyone): find and book a room, a room for a meeting, My bookings, your room PIN, and checking in, ending early, extending and booking at the room's door, with a short quiz. "Meeting rooms for administrators": buildings and rooms, approving bookings, door screens and their looks, room reports and the on/off switch, with a short quiz. Each has a place for its video. When an administrator turns Meeting rooms off, both modules are hidden too (and come back when it is turned on). Rooms, Manage rooms and Room approvals now have "Learn this feature".
+- Learning Hub: new lessons for what came in recent versions: "Notices, your calendar and your devices" (phone notices, pause and quiet hours, your own calendar link, signing out a device), "Import from Excel or CSV", "Work on a meeting together" (co-organizers, More meeting actions, import from a previous meeting, the meeting's History) and "Appreciations" (for administrators), plus new steps for bookmarks, room reports, two-step sign-in and signing someone out.
+
+### Improvements
+- Learning Hub: lessons brought up to date with today's screens and words: the side menu (Bookmarks, Rooms), sign-in for administrators (the emailed code and Trust this browser), My appreciations in Settings, the grouped My Priorities on the Dashboard, picking a free room when scheduling a meeting, the co-organizer switch, who may change a meeting, and every card in System Settings. Eight pictures were retaken and 22 added. Four quiz questions were replaced so each quiz asks about something current. The course updates by itself on the next start: everyone's progress, finished modules, quiz results, certificates and assignments are kept, and a course an administrator has changed is left as it is.
+
 ## [1.31.0] - 2026-12-04
 
 ### New features

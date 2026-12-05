@@ -236,7 +236,7 @@ const ROOM_APPROVALS_ICON = (
 );
 
 /** 1.28 Meeting rooms: a door. */
-const ROOMS_ICON = (
+export const ROOMS_ICON = (
   <>
     <path d="M4 21h16M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17" />
     <circle cx="14.5" cy="12" r="1" />

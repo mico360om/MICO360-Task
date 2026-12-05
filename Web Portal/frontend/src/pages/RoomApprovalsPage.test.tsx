@@ -122,3 +122,19 @@ describe('Room approvals', () => {
     expect(screen.getByRole('link', { name: 'Site review' }).getAttribute('href')).toBe('/meetings/m1');
   });
 });
+
+/** Learn this feature (owner, Dec 2026): which module the page's link asks for. */
+const learnAsked = () =>
+  vi
+    .mocked(fetch)
+    .mock.calls.map(([u]) => new URL(String(u), 'http://x'))
+    .filter((u) => u.pathname.endsWith('/training/learn'));
+
+describe('Learn this feature (owner, Dec 2026)', () => {
+  it('asks for the administrators’ module', async () => {
+    renderPage();
+    await waitFor(() => expect(learnAsked().length).toBeGreaterThan(0));
+    expect(learnAsked()[0]!.searchParams.get('module')).toBe('rooms');
+    expect(learnAsked()[0]!.searchParams.get('for')).toBe('admins');
+  });
+});

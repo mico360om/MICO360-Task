@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import type { TrainingModule } from '../../api/training';
+import type { RoleKey, TrainingModule } from '../../api/training';
 import { coursePath } from './learner';
 import { useLearn } from './training-queries';
 import { BookIcon } from './training-ui';
@@ -38,8 +38,8 @@ export function LearnLinkView({ to, compact = false }: { to: string; compact?: b
  * for the module exists for this person (one read per module, kept 5 minutes); nothing while it is asked or when
  * there is none.
  */
-export function LearnLink({ module, compact = false }: { module: TrainingModule; compact?: boolean }) {
-  const q = useLearn(module);
+export function LearnLink({ module, forGroup, compact = false }: { module: TrainingModule; forGroup?: RoleKey; compact?: boolean }) {
+  const q = useLearn(module, forGroup);
   const d = q.data;
   const to = d && typeof d.count === 'number' ? learnTarget('/training', module, d) : null;
   return to ? <LearnLinkView to={to} compact={compact} /> : null;

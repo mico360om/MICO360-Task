@@ -20,8 +20,13 @@ import type { StarterCourse, StarterLesson, StarterModule, StarterQuestion } fro
  * pictures retaken with sample names only, and the words checked against the site of 1.23.32.
  * 5 (1.23.36): pictures for the steps that had none (where a real screen exists).
  * 6 (1.24.5): "Change the columns" retaken on the compact Manage columns table (1.23.37).
+ * 7 (Learning Hub review, Dec 2026, after 1.31.0): the words and pictures checked against the site of 1.31.0, and
+ * short lessons for what came since — meeting rooms (a new module for all staff and one for administrators, both
+ * hidden while rooms are turned off), bookmarks, Excel/CSV import, phone notices, the calendar link and Your devices,
+ * working on a meeting together (co-organizers, history, Import from previous MOM), appreciations and two-step
+ * sign-in. Every lesson that was there keeps its title, so everyone's progress stays.
  */
-export const STARTER_REVISION = 6;
+export const STARTER_REVISION = 7;
 
 /** 1.23.30: the one staff course, "MICO360 Tasks User Training" (its starter key). */
 export const USER_TRAINING_KEY = 'starter:user-training';
@@ -98,21 +103,21 @@ const gettingStarted: StarterLesson[] = [
     steps: [
       {
         title: 'Sign in',
-        body: '<p>Type your email or username and your password, then click <strong>Sign in</strong>. The first time, you may be asked for a 6-digit code from your email and to choose your own password.</p>',
+        body: '<p>Type your email or username and your password, then click <strong>Sign in</strong>. The first time, you may be asked for a 6-digit code from your email and to choose your own password.</p><p>Administrators also type an emailed code on a new browser; <strong>Trust this browser for 30 days</strong> skips it for a month.</p>',
         image: 'start-sign-in.webp',
         alt: 'The sign-in page: the Email or username and Password boxes and the Sign in button.',
       },
       {
         title: 'Your Dashboard',
-        body: '<p>You start on the <strong>Dashboard</strong>. <strong>My Priorities Today</strong> lists what needs you first, and why. <strong>Customize dashboard</strong> chooses what the page shows.</p>',
+        body: '<p>You start on the <strong>Dashboard</strong>. <strong>My Priorities Today</strong> lists what needs you first, in groups: Today, Overdue, Approvals, Blocked and Upcoming. The <strong>⋯</strong> beside a task has quick actions. <strong>Customize dashboard</strong> chooses what the page shows.</p>',
         image: 'start-dashboard.webp',
-        alt: 'The Dashboard with My Priorities Today: tasks due today and overdue, each with the reason it is listed.',
+        alt: 'The Dashboard’s My Priorities Today: the Today and Overdue groups, each task with its project, when it is due, its people and a ⋯ menu, and Move all to today.',
       },
       {
         title: 'The side menu',
-        body: '<p>The menu on the left has the main parts of the site, in groups: <strong>Workspace</strong> (Dashboard, My Tasks, Kanban Board, Projects, Calendar, Meetings, Learning Hub and more) and <strong>Communication</strong> (Chat, MICO AI, Notifications, Activity). Administrators also see <strong>Admin</strong>. On a phone, open it with the ☰ button.</p>',
+        body: '<p>The menu on the left has the main parts of the site, in groups: <strong>Workspace</strong> (Dashboard, My Tasks, Bookmarks, Kanban Board, Projects, Calendar, Meetings, Rooms, Learning Hub and more) and <strong>Communication</strong> (Chat, MICO AI, Notifications, Activity). Administrators also see <strong>Admin</strong>. On a phone, open it with the ☰ button.</p>',
         image: 'start-menu.webp',
-        alt: 'The side menu: Workspace (Dashboard, My Tasks, Kanban Board, Projects, Calendar, Meetings, Learning Hub and more) and Communication (Chat, MICO AI, Notifications, Activity).',
+        alt: 'The side menu: Workspace (Dashboard, My Tasks, Bookmarks, Kanban Board, Projects, Calendar, Timeline, Workload, Meetings, Rooms and more) and Communication (Chat, MICO AI, Notifications, Activity).',
       },
       {
         title: 'Search',
@@ -128,15 +133,45 @@ const gettingStarted: StarterLesson[] = [
       },
       {
         title: 'Your settings',
-        body: '<p>Click your picture at the top right to open the account menu. <strong>Your profile</strong> has your details and your password. <strong>Settings</strong> has your notifications and how the site looks; under <strong>Calendar &amp; dates</strong> you choose the day your week starts on and your time zone.</p>',
+        body: '<p>Click your picture at the top right to open the account menu. <strong>Your profile</strong> has your details and your password. <strong>Settings</strong> has your notifications and how the site looks; under <strong>Calendar &amp; dates</strong> you choose the day your week starts on and your time zone. <strong>My appreciations</strong> keeps the thank-yous your company sends you.</p>',
         image: 'start-settings.webp',
-        alt: 'The account menu open under the person’s picture, with Your profile, Settings, Keyboard shortcuts, Tour of the site, About and version history and Log out.',
+        alt: 'The account menu open under the person’s picture, with Your profile, Settings, My appreciations, Keyboard shortcuts, Tour of the site, About and version history and Log out.',
       },
       {
         title: 'The Learning Hub',
         body: '<p>The <strong>Learning Hub</strong> has <strong>MICO360 Tasks User Training</strong> and any other courses your company adds. You see the modules for your role; <strong>Continue</strong> picks up where you stopped. Finish them all for a certificate with a QR code. <strong>Tour of the site</strong>, in the account menu, shows you around again.</p>',
         image: 'start-learning-hub.webp',
         alt: 'My learning in the Learning Hub: Up next with the Continue button, your modules with what is done, how many modules are done and what is left for the certificate.',
+      },
+    ],
+  },
+  {
+    kind: 'GUIDE',
+    title: 'Notices, your calendar and your devices',
+    minutes: 4,
+    body: '<p>Three settings of your own, all in <strong>Settings</strong> (click your picture at the top right).</p>',
+    steps: [
+      {
+        title: 'Notices on your phone',
+        body: '<p>Under <strong>Notifications</strong>, turn on <strong>Phone notices on this device</strong>. Notices from the <strong>Phone</strong> column then come to this phone or computer, even when the site is closed. On a phone, install the website first (<strong>Install app</strong> in the account menu).</p>',
+        image: 'start-notices.webp',
+        alt: 'Settings → Notifications: the Phone notices on this device switch, and Pause everything except required with 1 hour, Rest of today and Until Sunday.',
+      },
+      {
+        title: 'Pause or quiet hours',
+        body: '<p>Need some peace? <strong>Pause everything except required</strong> stops notices for an hour, the rest of the day or longer. <strong>Quiet hours</strong> hold phone notices and emails until the morning; the bell still fills.</p>',
+      },
+      {
+        title: 'Your own calendar app',
+        body: '<p>Under <strong>Calendar &amp; dates</strong>, click <strong>Make my calendar link</strong>, then <strong>Copy link</strong> and add it to Outlook, Google Calendar or your phone. Your tasks with a due date and your meetings show there. Anyone with the link sees them, so keep it to yourself; <strong>Reset link</strong> makes a new one.</p>',
+        image: 'start-calendar-link.webp',
+        alt: 'Settings → Calendar & dates → Calendar feed: your calendar link with Copy link, the warning to keep it to yourself, and Reset link and Turn off.',
+      },
+      {
+        title: 'Your devices',
+        body: '<p>Under <strong>Security &amp; session</strong>, <strong>Your devices</strong> lists where you are signed in. Lost a phone, or signed in on a shared computer? Click <strong>Sign out</strong> beside it, or <strong>Sign out all other devices</strong>. It takes effect at once.</p>',
+        image: 'start-devices.webp',
+        alt: 'Settings → Your devices: this device and another browser, each with when it was signed in and last used, a Sign out button, and Sign out all other devices.',
       },
     ],
   },
@@ -183,6 +218,16 @@ const gettingStarted: StarterLesson[] = [
           wrong('My Tasks', 'Look in Settings → Calendar & dates.'),
         ],
         'Your week start and time zone are in Settings → Calendar & dates.',
+      ),
+      single(
+        'You think you left yourself signed in on a shared computer. What do you do?',
+        [
+          right('Settings → Security & session → Your devices, then Sign out beside it', 'Yes — it takes effect at once.'),
+          wrong('Change your profile picture', 'That doesn’t sign anyone out.'),
+          wrong('Nothing: it signs out by itself the same minute', 'Sign it out yourself in Your devices.'),
+          wrong('Turn off your calendar link', 'The calendar link is something else. Use Your devices.'),
+        ],
+        'Your devices, in Settings → Security & session, signs out one device or all the others at once.',
       ),
     ],
   ),
@@ -260,6 +305,18 @@ const tasks: StarterLesson[] = [
         title: 'Finish the task',
         body: '<p>When the work is done, set the <strong>Status</strong> to the project’s last column — <strong>Completed</strong> or <strong>Done</strong>, depending on the project. A task marked <strong>Needs approval</strong> waits for a project manager to approve it before it counts as done.</p>',
       },
+      {
+        title: 'Bookmark it',
+        body: '<p>To come back to a task later, click <strong>Bookmark</strong> at the top of its details; under a comment, click <strong>Bookmark</strong> beside Reply. Only you see your bookmarks.</p>',
+        image: 'tasks-bookmark.webp',
+        alt: 'The top of a task’s details panel with the Bookmarked button highlighted.',
+      },
+      {
+        title: 'Find your bookmarks',
+        body: '<p>Click <strong>Bookmarks</strong> in the side menu and click one to open it. <strong>Edit note</strong> adds a short note to remind you why you saved it; <strong>Remove</strong> takes it off the list.</p>',
+        image: 'tasks-bookmarks-page.webp',
+        alt: 'The Bookmarks page: the search box, the filters for type and status, and a bookmarked task with its note, Edit note and Remove.',
+      },
     ],
   },
   quiz('Quiz: Tasks', [
@@ -294,16 +351,6 @@ const tasks: StarterLesson[] = [
       'The details panel holds the status, checklists and comments of the task.',
     ),
     single(
-      'How do you add a task from any page?',
-      [
-        right('Click New Task at the top (or press N)', 'Yes — the New task window opens.'),
-        wrong('Open Settings', 'Settings are your own preferences.'),
-        wrong('Send a chat message', 'Chat doesn’t make tasks.'),
-        wrong('Open the Calendar first', 'You can, but New Task works on every page.'),
-      ],
-      'New Task is at the top of every page; N opens it on most pages too.',
-    ),
-    single(
       'How do you mention a colleague in a comment?',
       [
         right('Type @ and then their name', 'Yes — type @ and pick the person.'),
@@ -312,6 +359,16 @@ const tasks: StarterLesson[] = [
         wrong('Send them a chat message', 'Chat is separate. In a comment, type @ and the name.'),
       ],
       'Type @ followed by the person’s name in the comment box.',
+    ),
+    single(
+      'Who sees the tasks and comments you bookmark?',
+      [
+        right('Only you', 'Yes — your Bookmarks page is yours alone.'),
+        wrong('Everyone on the project', 'Bookmarks are private to you.'),
+        wrong('Your manager', 'Bookmarks are private to you.'),
+        wrong('Administrators', 'Bookmarks are private to you.'),
+      ],
+      'Bookmarks are personal: only you see them, on the Bookmarks page.',
     ),
   ]),
 ];
@@ -457,15 +514,15 @@ const meetings: StarterLesson[] = [
       },
       {
         title: 'Schedule a meeting',
-        body: '<p>Click <strong>+ New meeting</strong>. In <strong>Schedule a meeting</strong>, type a <strong>Title</strong>, pick when it <strong>Starts</strong> and <strong>Ends</strong> (in company time), the <strong>Project</strong>, and the <strong>Location</strong> or an <strong>Online link</strong>. <strong>Repeat</strong> makes it a series.</p>',
+        body: '<p>Click <strong>+ New meeting</strong>. In <strong>Schedule a meeting</strong>, type a <strong>Title</strong>, pick when it <strong>Starts</strong> and <strong>Ends</strong> (in company time), the <strong>Project</strong>, and the <strong>Location</strong> or an <strong>Online link</strong>. Pick a free <strong>Room</strong> to book it too. <strong>Repeat</strong> makes it a series.</p>',
         image: 'meetings-new.webp',
         alt: 'The Schedule a meeting window: Title, Starts, Ends, Repeat, Project, Location and Status on the left; Describe the meeting, Free times, People and Agenda on the right.',
       },
       {
         title: 'Add people and an agenda',
-        body: '<p>Under <strong>People</strong>, add team members, or a guest by email. Under <strong>Agenda</strong>, add the topics. <strong>Free times</strong> suggests times that suit everyone. Then click <strong>Schedule meeting</strong>.</p>',
+        body: '<p>Under <strong>People</strong>, add team members, or a guest by email. Mark a team member as <strong>Co-organizer</strong> to run the meeting with you. Under <strong>Agenda</strong>, add the topics. <strong>Free times</strong> suggests times that suit everyone. Then click <strong>Schedule meeting</strong>.</p>',
         image: 'meetings-people.webp',
-        alt: 'The People and Agenda parts of the Schedule a meeting window: two team members added, the boxes for a guest, and two agenda topics, with Add item and Draft agenda.',
+        alt: 'The People and Agenda parts of the Schedule a meeting window: two team members added (one as co-organizer), the boxes for a guest, and two agenda topics, with Add item and Draft agenda.',
       },
       {
         title: 'Send the invitations',
@@ -479,7 +536,7 @@ const meetings: StarterLesson[] = [
     kind: 'GUIDE',
     title: 'Run the meeting and send the minutes',
     minutes: 6,
-    body: '<p>The organizer, project managers and administrators run the meeting and send the minutes.</p>',
+    body: '<p>Everyone invited (who hasn’t declined) can add notes, agenda topics and action items, and help with the Final MOM draft. The organizer and co-organizers, the project manager and administrators send the invitations and the minutes.</p>',
     steps: [
       {
         title: 'Take notes as you go',
@@ -519,6 +576,35 @@ const meetings: StarterLesson[] = [
       },
     ],
   },
+  {
+    kind: 'GUIDE',
+    title: 'Work on a meeting together',
+    minutes: 4,
+    steps: [
+      {
+        title: 'Co-organizers',
+        body: '<p>A co-organizer runs the meeting with the organizer: they can invite people, email the minutes and mark them final. In the meeting form, click <strong>Co-organizer</strong> beside a team member; on the meeting’s page, open the <strong>⋯</strong> menu beside them under People and choose <strong>Make co-organizer</strong>.</p>',
+      },
+      {
+        title: 'More meeting actions',
+        body: '<p>The <strong>⋯</strong> button at the top of a meeting’s page has more: <strong>Edit details</strong>, <strong>Duplicate</strong> (a copy of the meeting, to plan the next one) and <strong>Import from previous MOM…</strong>.</p>',
+        image: 'meetings-more.webp',
+        alt: 'The meeting’s More meeting actions menu open: Edit details, Export minutes (PDF), Duplicate, Import from previous MOM and more.',
+      },
+      {
+        title: 'Import from a previous meeting',
+        body: '<p><strong>Import from previous MOM…</strong> finds an earlier meeting. Tick what to bring in — its people, agenda items and open action items — then click <strong>Import</strong>. You can change everything afterwards; the earlier meeting stays as it was.</p>',
+        image: 'meetings-import.webp',
+        alt: 'Import from previous MOM, from Weekly project sync: its people (already here), three agenda items and three open action items ticked, and the Import 9 items button.',
+      },
+      {
+        title: 'See who changed what',
+        body: '<p>At the bottom of a meeting’s page, click <strong>Show history</strong> to see every change to the meeting — who made it and when.</p>',
+        image: 'meetings-history.webp',
+        alt: 'The meeting’s History: Omar Ahmed made Sara Ahmed a co-organizer, changed the place, added an agenda topic and created the meeting, each with the date and time.',
+      },
+    ],
+  },
   quiz('Quiz: Meetings & minutes', [
     single(
       'When are the meeting invitations sent?',
@@ -529,16 +615,6 @@ const meetings: StarterLesson[] = [
         wrong('Never — people have to check the calendar', 'You send them from the meeting’s page.'),
       ],
       'Invitations go out only when you send them from the meeting’s page.',
-    ),
-    single(
-      'Which kinds of live notes can you add?',
-      [
-        right('Discussion, Decision, Action Item, Issue, Question or Information', 'Yes — pick the kind before you write the note.'),
-        wrong('Only Discussion', 'There are six kinds: Discussion, Decision, Action Item, Issue, Question and Information.'),
-        wrong('Decision or Invoice', 'There is no Invoice note.'),
-        wrong('Only Action Items', 'Action Items are one of six kinds.'),
-      ],
-      'Live notes can be a Discussion, Decision, Action Item, Issue, Question or Information.',
     ),
     order(
       'Put the steps of a meeting in order.',
@@ -564,6 +640,16 @@ const meetings: StarterLesson[] = [
         wrong('It marks the note as a key point', 'That is the Mark as a key point box.'),
       ],
       'Make it a task turns the action into a real task, linked to the meeting.',
+    ),
+    single(
+      'What can a co-organizer do?',
+      [
+        right('Run the meeting with the organizer: invite people and send the minutes', 'Yes — they have the organizer’s rights for that meeting.'),
+        wrong('Only read the minutes', 'Everyone invited can do more than read; a co-organizer runs the meeting.'),
+        wrong('Delete the project', 'A co-organizer’s rights are for the meeting only.'),
+        wrong('Change other people’s passwords', 'A co-organizer’s rights are for the meeting only.'),
+      ],
+      'A co-organizer runs the meeting with the organizer.',
     ),
   ]),
 ];
@@ -711,6 +797,34 @@ const projects: StarterLesson[] = [
       },
     ],
   },
+  {
+    kind: 'GUIDE',
+    title: 'Import from Excel or CSV',
+    minutes: 4,
+    body: '<p>Add many tasks at once from a spreadsheet. The people who run a project import its tasks; administrators can also import projects, users and guest contacts.</p>',
+    steps: [
+      {
+        title: 'Start the import',
+        body: '<p>On a project’s page, click <strong>Import tasks</strong>. (Administrators: <strong>Import projects</strong> is on the Projects page, <strong>Import users</strong> in User Management and <strong>Import guests</strong> in Guest contacts.) Choose your file, or start from the <strong>Excel template</strong> or <strong>CSV template</strong>.</p>',
+      },
+      {
+        title: 'Match the columns',
+        body: '<p>Under <strong>Match the columns</strong>, check what each column of your file <strong>Imports as</strong>. Pick <strong>Don’t import</strong> for a column you don’t need, then click <strong>Preview</strong>.</p>',
+        image: 'projects-import-match.webp',
+        alt: 'Match the columns: each column of the file (Title, Due date, Priority, Assignee) with its first value and what it imports as, and the Preview button.',
+      },
+      {
+        title: 'Check the preview and import',
+        body: '<p>The preview shows the rows that are <strong>Ready</strong>, the ones <strong>Already here</strong> (they are skipped, never doubled) and the rows with problems, each with the reason. <strong>Download the rows with problems</strong> to fix them. Then click the <strong>Import</strong> button (for example <strong>Import 2 tasks</strong>).</p>',
+        image: 'projects-import.webp',
+        alt: 'The import preview: how many rows are ready, already here or have problems, the list of rows with the result of each, and the Import button.',
+      },
+      {
+        title: 'Changed your mind?',
+        body: '<p><strong>Undo this import</strong> removes what it added, for 24 hours. <strong>Recent imports</strong>, at the bottom of the page, lists your imports of the last 30 days.</p>',
+      },
+    ],
+  },
   quiz('Quiz: Projects', [
     single(
       'Which of these does a project card show?',
@@ -743,16 +857,6 @@ const projects: StarterLesson[] = [
       'Task numbers are made from the code, so it stays the same.',
     ),
     single(
-      'You aren’t an administrator and you create a project. What happens?',
-      [
-        right('You join its team as a manager', 'Yes — so you can keep running it.'),
-        wrong('It waits for an administrator to approve it', 'It is created at once.'),
-        wrong('It is hidden from you', 'You join its team as a manager.'),
-        wrong('Nothing: only administrators can create projects', 'Anyone can start a project.'),
-      ],
-      'If you aren’t an administrator, you join the new project’s team as a manager.',
-    ),
-    single(
       'Where do you add someone to a project’s team?',
       [
         right('The project’s Team tab', 'Yes — use Add a member.'),
@@ -761,6 +865,16 @@ const projects: StarterLesson[] = [
         wrong('Calendar', 'Use the project’s Team tab.'),
       ],
       'The owner, managers and administrators add people on the Team tab.',
+    ),
+    single(
+      'You imported tasks from a spreadsheet by mistake. What can you do?',
+      [
+        right('Click Undo this import, within 24 hours', 'Yes — it removes what the import added.'),
+        wrong('Nothing: an import can’t be undone', 'Undo this import works for 24 hours.'),
+        wrong('Import the same file again', 'Rows already there are skipped; it doesn’t undo anything.'),
+        wrong('Delete the project', 'There’s no need: Undo this import removes what it added.'),
+      ],
+      'Undo this import removes what an import added, for 24 hours.',
     ),
   ]),
 ];
@@ -809,6 +923,12 @@ const reports: StarterLesson[] = [
         body: '<p>At the top, choose what to export under <strong>Export</strong> — the full report or one section — and click <strong>Excel</strong>, <strong>PDF</strong> or <strong>CSV</strong>. CSV works for one section at a time.</p>',
         image: 'reports-export.webp',
         alt: 'The top of Reports with the Export list open (the full report or one section) beside the Excel, PDF and CSV buttons.',
+      },
+      {
+        title: 'Meeting room reports',
+        body: '<p>When meeting rooms are in use, click <strong>Show room reports</strong> at the bottom of Reports: <strong>Room usage</strong>, <strong>No-shows and releases</strong>, the <strong>Bookings list</strong> and <strong>Door screen health</strong>, by building and room.</p>',
+        image: 'reports-rooms.webp',
+        alt: 'Reports → Meeting rooms: the Report, From, To, Building and Room choices, PDF and Excel, and room usage for three rooms.',
       },
     ],
   },
@@ -1086,6 +1206,16 @@ const admin: StarterLesson[] = [
         image: 'admin-deactivate.webp',
         alt: 'Choosing Inactive asks first: “Deactivate Nadia Ahmed?”, what happens (signed out everywhere; tasks and history stay), an optional reason and Deactivate.',
       },
+      {
+        title: 'Two-step sign-in',
+        body: '<p>When email is set up, administrators type a code we email them on each new browser; a trusted browser asks again after 30 days. Lost a laptop? <strong>Settings → Security &amp; session → Forget all trusted browsers</strong>.</p>',
+        image: 'admin-two-step.webp',
+        alt: 'Settings → Security & session for an administrator: Two-step sign-in is on (code by email), how many browsers are trusted, and the Forget all trusted browsers button.',
+      },
+      {
+        title: 'Sign someone out',
+        body: '<p>Click <strong>Edit</strong> on a person’s row: <strong>Devices</strong> lists where they are signed in. Sign out one device, or all of them.</p>',
+      },
     ],
   },
   {
@@ -1095,9 +1225,9 @@ const admin: StarterLesson[] = [
     steps: [
       {
         title: 'System Settings',
-        body: '<p>Click <strong>System Settings</strong> in the Admin group for the company-wide settings: Notification &amp; Scheduling (working days, holidays, reminders), KPI targets, <strong>Companies</strong>, Task carry-forward, the Weekly management summary, Accounts, the Learning Hub tour, the Daily email, Backups and the Error log.</p>',
+        body: '<p>Click <strong>System Settings</strong> in the Admin group for the company-wide settings: Notification &amp; Scheduling (working days, holidays, reminders), KPI targets, <strong>Companies</strong>, Door screens, Task carry-forward, the Weekly management summary, Accounts, Meeting rooms, the Learning Hub, Meeting hours, Meeting reminders, the Daily email, Backups and the Error log.</p>',
         image: 'admin-settings.webp',
-        alt: 'The System Settings page with the Notification & Scheduling, KPI targets, Companies, Task carry-forward and Current settings cards.',
+        alt: 'The System Settings page with the Notification & Scheduling, KPI targets, Companies, Door screens, Task carry-forward and Current settings cards.',
       },
       {
         title: 'Third Party and Companies',
@@ -1116,6 +1246,32 @@ const admin: StarterLesson[] = [
         body: '<p>Click your picture at the top right: the account menu under your name has <strong>Audit Logs</strong>, who did what and when; <strong>Error Log</strong>, problems in people’s browsers and on the server, kept for 30 days; and the <strong>Recycle Bin</strong>, deleted tasks kept for 60 days, which you can restore.</p>',
         image: 'admin-logs.webp',
         alt: 'The administrator’s account menu under their picture: Your profile, Settings, Recycle Bin, Error Log, Audit Logs and more.',
+      },
+    ],
+  },
+  {
+    kind: 'GUIDE',
+    title: 'Appreciations',
+    minutes: 4,
+    body: '<p>Thank people on a day you choose. Administrators and people with the <strong>Appreciation manager</strong> permission send them.</p>',
+    steps: [
+      {
+        title: 'Open Appreciations',
+        body: '<p>Click <strong>Appreciations</strong> in the Admin group. <strong>Send</strong> makes a new one, <strong>Scheduled &amp; history</strong> lists the ones waiting for their day and the ones sent, and <strong>Templates</strong> keeps your ready-made messages and looks.</p>',
+        image: 'admin-appreciations.webp',
+        alt: 'The Appreciations page: the Send, Scheduled & history and Templates tabs, step 1 People with the list of people, and the Preview on the right.',
+      },
+      {
+        title: 'Send one in three steps',
+        body: '<p><strong>1. People</strong>: choose who to thank. <strong>2. Template</strong>: pick a look. <strong>3. Message &amp; day</strong>: write the message and pick the day. Check the <strong>Preview</strong>, then send it.</p>',
+      },
+      {
+        title: 'Appreciation managers',
+        body: '<p>To let someone else send appreciations, open User Management, click <strong>Edit</strong> on their row and turn on <strong>Appreciation manager</strong>, under Training. It gives no other administrator powers.</p>',
+      },
+      {
+        title: 'What the person sees',
+        body: '<p>On the day, the person sees it on their Dashboard and accepts it, with a note if they like. It stays in <strong>My appreciations</strong>, in their account menu. Only they see the special-day look.</p>',
       },
     ],
   },
@@ -1140,16 +1296,6 @@ const admin: StarterLesson[] = [
       ],
       'Their tasks, comments and history stay; they just can’t sign in.',
     ),
-    single(
-      'Where do you set working days, holidays and reminders?',
-      [
-        right('System Settings → Notification & Scheduling', 'Yes — for each company.'),
-        wrong('User Management', 'User Management is for accounts.'),
-        wrong('Reports', 'Reports only show figures.'),
-        wrong('Chat', 'Look in System Settings → Notification & Scheduling.'),
-      ],
-      'Notification & Scheduling is opened from System Settings.',
-    ),
     order(
       'Put the steps for adding a person in order.',
       ['Click + New user', 'Type the name, username and email', 'Choose how they get in', 'Click Create user'],
@@ -1164,6 +1310,194 @@ const admin: StarterLesson[] = [
         wrong('My Tasks', 'Look in Audit Logs, in the account menu.'),
       ],
       'Audit Logs, in the account menu under your name, list who did what, from where, and what changed.',
+    ),
+    single(
+      'Who can send appreciations?',
+      [
+        right('Administrators and people with the Appreciation manager permission', 'Yes — give the permission in User Management → Edit.'),
+        wrong('Everyone', 'Only administrators and Appreciation managers send them.'),
+        wrong('Only the person’s project manager', 'Only administrators and Appreciation managers send them.'),
+        wrong('Clients', 'Only administrators and Appreciation managers send them.'),
+      ],
+      'Administrators and Appreciation managers send appreciations from Admin → Appreciations.',
+    ),
+  ]),
+];
+
+// ── Module: Meeting rooms (all staff; hidden while rooms are turned off) ─────────────────────────
+
+const rooms: StarterLesson[] = [
+  video('Video: Meeting rooms', 2),
+  {
+    kind: 'GUIDE',
+    title: 'Book a meeting room',
+    minutes: 4,
+    steps: [
+      {
+        title: 'Open Rooms',
+        body: '<p>Click <strong>Rooms</strong> in the side menu. <strong>Find a room</strong> shows each room’s day on a timeline: the free times and the bookings (yours in colour). The arrows and <strong>Today</strong> change the day.</p>',
+        image: 'rooms-find.webp',
+        alt: 'The Rooms page on Find a room: the day’s timeline for three rooms with their bookings, a Book button beside each room, and the Book a room button at the top.',
+      },
+      {
+        title: 'Book it',
+        body: '<p>Click a free time on the timeline, or <strong>Book a room</strong>. Pick the <strong>Room</strong>, type a <strong>Title</strong>, the <strong>Date</strong> and <strong>Start time</strong>, choose how long, and click <strong>Book</strong>. Turn on <strong>Private</strong> and the room’s door screen shows only “Booked”.</p>',
+        image: 'rooms-book.webp',
+        alt: 'The Book a room window: Room, Title, Date, Start time, the lengths from 15 min to 1 h 30 min, the free time on a small timeline, the Private switch, the approval notice and the Book button.',
+      },
+      {
+        title: 'A room for a meeting',
+        body: '<p>When you schedule a meeting, pick its <strong>Room</strong> in the meeting form: the room is booked with the meeting and moves with it.</p>',
+      },
+      {
+        title: 'My bookings',
+        body: '<p><strong>My bookings</strong> lists your bookings. <strong>Make it a meeting</strong> turns a booking into a meeting (to invite people); <strong>Cancel booking</strong> frees the room.</p><p>Some rooms need an administrator’s approval: your booking says <strong>Pending approval</strong> and holds the room until then. One still waiting at its start is declined.</p>',
+        image: 'rooms-mine.webp',
+        alt: 'My bookings: a booking of Meeting room 1 tomorrow, with Make it a meeting and Cancel booking.',
+      },
+    ],
+  },
+  {
+    kind: 'GUIDE',
+    title: 'At the room’s door',
+    minutes: 3,
+    body: '<p>Many rooms have a tablet at the door — the door screen — showing who has the room and when it is free.</p>',
+    steps: [
+      {
+        title: 'Your room PIN',
+        body: '<p>On the Rooms page, set <strong>Your room PIN</strong>: type a <strong>New PIN</strong>, type it again and click <strong>Save PIN</strong>. At a door screen you tap your name, then type this PIN.</p>',
+        image: 'rooms-pin.webp',
+        alt: 'Your room PIN: the New PIN and Type it again boxes, Show the digits and the Save PIN button.',
+      },
+      {
+        title: 'Check in',
+        body: '<p>When your booking starts, check in at the door screen. If nobody checks in soon after the start, the room is released so others can use it.</p>',
+        image: 'rooms-door.webp',
+        alt: 'A room’s door screen: In use, Design review by Sara Ahmed until 3:00, ends in 57 minutes, and today’s bookings on the right.',
+      },
+      {
+        title: 'End early or extend',
+        body: '<p>Finished early? Tap <strong>End early</strong> to free the room. Need more time? <strong>Extend</strong> adds 15 or 30 minutes when the room is free after you.</p>',
+      },
+      {
+        title: 'Book at the door',
+        body: '<p>A free room can be booked right at its door with <strong>Book now</strong>, for 15, 30 or 60 minutes. Which buttons a door screen shows depends on the room.</p>',
+      },
+    ],
+  },
+  quiz('Quiz: Meeting rooms', [
+    single(
+      'How do you book a meeting room on its own (without a meeting)?',
+      [
+        right('On the Rooms page: click a free time, or Book a room', 'Yes — then pick the room, the time and the length.'),
+        wrong('Send a chat message to an administrator', 'Book it yourself on the Rooms page.'),
+        wrong('Add a task with the room’s name', 'Tasks don’t book rooms.'),
+        wrong('Only from the Calendar', 'Use the Rooms page, or pick a Room in a meeting form.'),
+      ],
+      'Rooms → click a free time or Book a room.',
+    ),
+    single(
+      'What happens if nobody checks in at the door screen after the booking starts?',
+      [
+        right('The room is released so others can use it', 'Yes — check in when you arrive.'),
+        wrong('The meeting is cancelled for everyone', 'Only the room is freed.'),
+        wrong('Nothing', 'An empty room is released.'),
+        wrong('You are charged for the room', 'The room is simply released.'),
+      ],
+      'In a room with check-in, a booking nobody checks in to is released.',
+    ),
+    single(
+      'You booked a room that needs approval. What does your booking say until an administrator approves it?',
+      [
+        right('Pending approval — it holds the room until then', 'Yes — one still waiting at its start is declined.'),
+        wrong('Cancelled', 'It waits for approval and holds the room.'),
+        wrong('Private', 'Private only changes what the door screen shows.'),
+        wrong('Checked in', 'You check in at the door when the booking starts.'),
+      ],
+      'A booking that needs approval is Pending approval and holds the room.',
+    ),
+    single(
+      'What does Private do on a booking?',
+      [
+        right('The room’s door screen shows only “Booked”', 'Yes — the title and the name are not shown.'),
+        wrong('It hides the room from everyone', 'Others still see the room is taken.'),
+        wrong('It locks the door', 'It only changes what the door screen shows.'),
+        wrong('It removes the booking from My bookings', 'It stays in your bookings.'),
+      ],
+      'A private booking shows only “Booked” on the door screen.',
+    ),
+  ]),
+];
+
+// ── Module: Meeting rooms for administrators (admins; hidden while rooms are turned off) ──────────
+
+const roomsAdmin: StarterLesson[] = [
+  video('Video: Meeting rooms for administrators', 2),
+  {
+    kind: 'GUIDE',
+    title: 'Set up meeting rooms',
+    minutes: 5,
+    steps: [
+      {
+        title: 'Buildings and rooms',
+        body: '<p>Click <strong>Manage rooms</strong> in the Admin group. <strong>Add building</strong> first (and the companies that use it), then <strong>Add room</strong>: its name, floor, seats, equipment and photos, and its rules — for example whether bookings need approval. Each room has <strong>Edit</strong>, <strong>Archive</strong> and <strong>Delete</strong>.</p>',
+        image: 'rooms-admin.webp',
+        alt: 'Manage rooms: Add building and Add room, the counts, and the building Contoso HQ with three room cards, each with Edit, Door screens, View tablet screen, Archive and Delete.',
+      },
+      {
+        title: 'Approve bookings',
+        body: '<p>Bookings of a room that needs approval wait in <strong>Room approvals</strong>, in the Admin group. Click <strong>Approve</strong> or <strong>Decline</strong>. A waiting booking holds the room; one still waiting at its start is declined.</p>',
+        image: 'rooms-approvals.webp',
+        alt: 'Room approvals: a waiting booking of the Board room, “Quarterly review with Northwind”, with when, the organizer and the Approve, Decline and Room details buttons.',
+      },
+      {
+        title: 'Door screens',
+        body: '<p>On a room’s card, click <strong>Door screens</strong>, type a name for the tablet and click <strong>Add and get a code</strong>. Open the website’s <strong>/door</strong> page on the tablet and type the code within 15 minutes. <strong>View tablet screen</strong> shows what the door shows.</p>',
+        image: 'rooms-admin-door.webp',
+        alt: 'The Door screens window of the Board room: the pairing code for Lobby door, the New door screen box with Add and get a code, and Lobby door waiting to be paired.',
+      },
+      {
+        title: 'How the door screens look',
+        body: '<p>In <strong>System Settings</strong>, open <strong>Door screens</strong> to choose a template for every room, or one room at a time. The door screens change within seconds.</p>',
+        image: 'rooms-door-look.webp',
+        alt: 'The Door screens page: the templates (Classic, Split, Full colour and more) shown with a sample room, each with Use for all rooms.',
+      },
+      {
+        title: 'Reports and the on/off switch',
+        body: '<p><strong>Reports → Show room reports</strong> shows room usage, no-shows and releases, every booking and door screen health. Not using rooms? In System Settings, turn <strong>Meeting rooms</strong> off: Rooms is hidden for everyone (these lessons too) and nothing is deleted.</p>',
+      },
+    ],
+  },
+  quiz('Quiz: Meeting rooms for administrators', [
+    single(
+      'Where do you approve a booking of a room that needs approval?',
+      [
+        right('Room approvals, in the Admin group', 'Yes — click Approve or Decline.'),
+        wrong('In Chat', 'Use Room approvals.'),
+        wrong('On the door screen', 'Approvals are given in Room approvals.'),
+        wrong('In Audit Logs', 'Audit Logs only list what happened.'),
+      ],
+      'Room approvals, in the Admin group, lists the waiting bookings.',
+    ),
+    single(
+      'How do you connect a tablet as a room’s door screen?',
+      [
+        right('Door screens on the room’s card → Add and get a code, then type the code on the tablet’s /door page', 'Yes — the code works for 15 minutes.'),
+        wrong('Sign in on the tablet with your own password', 'Never: a door screen uses a one-time code.'),
+        wrong('Email the room’s name to the tablet', 'Use Add and get a code.'),
+        wrong('Turn on Meeting rooms twice', 'Use Door screens on the room’s card.'),
+      ],
+      'Add and get a code gives a one-time code to type on the tablet’s /door page.',
+    ),
+    single(
+      'What happens when you turn Meeting rooms off in System Settings?',
+      [
+        right('Rooms is hidden for everyone, and nothing is deleted', 'Yes — turn it on again and everything is as it was.'),
+        wrong('Every room and booking is deleted', 'Nothing is deleted.'),
+        wrong('Only employees stop seeing Rooms', 'It is hidden for everyone, administrators too.'),
+        wrong('Meetings can’t be scheduled', 'Meetings carry on; only rooms are hidden.'),
+      ],
+      'Off hides Rooms for everyone; nothing is deleted.',
     ),
   ]),
 ];
@@ -1279,7 +1613,10 @@ const portal: StarterCourse = {
 
 // ── MICO360 Tasks User Training (1.23.30): the modules, in the owner's order ────────────────────────────
 
-/** Reports and Admin settings are for administrators (as their pages are); the rest for all staff. */
+/**
+ * Reports, Admin settings and Meeting rooms for administrators are for administrators (as their pages are); the rest
+ * for all staff. Both Meeting rooms modules are hidden while an administrator has turned rooms off (training-access).
+ */
 const MODULES: StarterModule[] = [
   { key: 'module:getting-started', title: 'Getting started', moduleKey: 'general', from: 'starter:getting-started' },
   { key: 'module:tasks', title: 'Tasks', moduleKey: 'tasks', from: 'starter:tasks' },
@@ -1287,10 +1624,13 @@ const MODULES: StarterModule[] = [
   { key: 'module:projects', title: 'Projects', moduleKey: 'projects', from: 'starter:projects' },
   { key: 'module:calendar', title: 'Calendar', moduleKey: 'calendar', from: 'starter:calendar' },
   { key: 'module:meetings', title: 'Meetings & minutes', moduleKey: 'meetings', from: 'starter:meetings' },
+  // Revision 7 (Dec 2026): new modules, no short course before them.
+  { key: 'module:rooms', title: 'Meeting rooms', moduleKey: 'rooms' },
   { key: 'module:chat', title: 'Chat', moduleKey: 'chat', from: 'starter:chat' },
   { key: 'module:mico-ai', title: 'MICO AI', moduleKey: 'mico-ai', from: 'starter:mico-ai' },
   { key: 'module:reports', title: 'Reports', moduleKey: 'reports', roleKeys: ['admins'], from: 'starter:reports' },
   { key: 'module:admin', title: 'Admin settings', moduleKey: 'admin', roleKeys: ['admins'], from: 'starter:admin' },
+  { key: 'module:rooms-admin', title: 'Meeting rooms for administrators', moduleKey: 'rooms', roleKeys: ['admins'] },
 ];
 
 const LESSONS_OF: Readonly<Record<string, StarterLesson[]>> = {
@@ -1300,10 +1640,12 @@ const LESSONS_OF: Readonly<Record<string, StarterLesson[]>> = {
   'module:projects': projects,
   'module:calendar': calendar,
   'module:meetings': meetings,
+  'module:rooms': rooms,
   'module:chat': chat,
   'module:mico-ai': micoAi,
   'module:reports': reports,
   'module:admin': admin,
+  'module:rooms-admin': roomsAdmin,
 };
 
 /** Revision 2's short courses, in the old order: their key → the module key (the one-course conversion's map). */
