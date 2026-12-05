@@ -2,7 +2,7 @@ import type { MeetingStatus, Prisma, PrismaClient, RoomBookingStatus } from '@pr
 import { NotFoundError, ValidationError } from '../../lib/http-errors';
 import { buildXlsx, type XlsxColumn, type XlsxSheet, type XlsxValue } from '../../lib/xlsx-writer';
 import { BRAND, formatDay } from '../../lib/export-format';
-import { BRAND as PDF_BRAND, INK, MUTED, SOFT, pagePdf, type PdfMeta } from '../page-pdfs/page-pdf-kit';
+import { BRAND as PDF_BRAND, INK, MUTED, SOFT, note, pagePdf, type PdfMeta } from '../page-pdfs/page-pdf-kit';
 import type { PdfDocument } from '../../lib/pdf-document';
 import { ONLINE_WITHIN_MS } from './room-door';
 import { roomLabel, wallTime } from './room-rules';
@@ -671,6 +671,12 @@ function insightsPdf(doc: PdfDocument, x: RoomBookingInsights): void {
   }
   doc.subheading('Busiest days', { keepWith: 110 });
   doc.barList(x.weekdays.map((d) => ({ label: d.day, value: d.bookings })));
+  doc.subheading('How bookings were made', { keepWith: 80 });
+  doc.barList(x.ways.map((w) => ({ label: w.way, value: w.bookings })));
+  doc.text(
+    `Changed ${x.outcomes.changed} · Cancelled ${x.outcomes.cancelled} · Declined ${x.outcomes.declined} · Released for no check-in ${x.outcomes.released}`,
+    { gap: 6 },
+  );
   doc.subheading('Busiest hours (bookings in the room during each hour)', { keepWith: 140 });
   heatMapPdf(doc, x.heat);
   doc.subheading(`Bookings over time (per ${x.overTime.unit})`, { keepWith: 150 });
@@ -678,17 +684,16 @@ function insightsPdf(doc: PdfDocument, x: RoomBookingInsights): void {
     doc.lineChart({
       labels: x.overTime.points.map((p) => p.label),
       series: [
-        { name: 'Bookings', values: x.overTime.points.map((p) => p.bookings) },
+        { name: 'Bookings', values: x.overTime.points.map((p) => p.bookings), color: PDF_BRAND },
         { name: 'Hours booked', values: x.overTime.points.map((p) => p.hours), color: MUTED },
       ],
+      height: 100,
     });
   else doc.barList(x.overTime.points.flatMap((p) => [{ label: `${p.label}: bookings`, value: p.bookings }, { label: `${p.label}: hours booked`, value: p.hours }]));
-  doc.subheading('How bookings were made', { keepWith: 80 });
-  doc.barList(x.ways.map((w) => ({ label: w.way, value: w.bookings })));
-  doc.text(
-    `Changed ${x.outcomes.changed} · Cancelled ${x.outcomes.cancelled} · Declined ${x.outcomes.declined} · Released for no check-in ${x.outcomes.released}`,
-    { gap: 6 },
-  );
+  // The chart's numbers in words too: the busiest day (or week) by bookings and by hours.
+  const top = (k: 'bookings' | 'hours') => x.overTime.points.reduce((m, p) => (p[k] > m[k] ? p : m), x.overTime.points[0]!);
+  if (x.overTime.points.length > 1 && top('bookings').bookings > 0)
+    note(doc, `Most bookings: ${top('bookings').label} (${top('bookings').bookings}). Most hours booked: ${top('hours').label} (${top('hours').hours}).`);
 }
 
 /** The weekday × hour grid: each cell has its number; a darker cell is busier (the number says how busy). */

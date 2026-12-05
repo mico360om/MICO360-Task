@@ -322,6 +322,56 @@ export interface RoomReport {
   rows: Array<Record<string, string | number | null>>;
   /** Owner, 4 Dec 2026: the bookings record's totals (by status, hours booked and used, no-shows). */
   summary?: Array<{ label: string; value: string }>;
+  /** 1.34.0: the bookings list's summaries and charts (the same filters). */
+  insights?: RoomBookingInsights;
+}
+
+/** 1.34.0: how a booking was made, and where a step of its history was done. */
+export type RoomBookingWay = 'Website' | 'Door screen' | 'Meeting' | 'From the desk';
+export type RoomStepWhere = RoomBookingWay | 'By itself';
+export interface RoomTotalsRow {
+  name: string;
+  bookings: number;
+  hoursBooked: number;
+  hoursUsed: number;
+  noShows: number;
+}
+export interface RoomBookingInsights {
+  totals: RoomTotalsRow;
+  byRoom: RoomTotalsRow[];
+  byCompany: RoomTotalsRow[];
+  byProject: RoomTotalsRow[];
+  byOrganizer: RoomTotalsRow[];
+  /** Sunday first. */
+  weekdays: Array<{ day: string; bookings: number }>;
+  /** Bookings in the room during each hour (0–23), per weekday. */
+  heat: { hours: number[]; rows: Array<{ day: string; counts: number[] }>; max: number };
+  overTime: { unit: 'day' | 'week'; points: Array<{ key: string; label: string; bookings: number; hours: number }> };
+  ways: Array<{ way: RoomBookingWay; bookings: number }>;
+  outcomes: { changed: number; cancelled: number; declined: number; released: number };
+}
+/** One step of a booking's history: what happened, who did it, where, and when (building time). */
+export interface RoomBookingStep {
+  at: string;
+  when: string;
+  what: string;
+  details: string[];
+  who: string | null;
+  where: RoomStepWhere | null;
+}
+export interface RoomBookingHistory {
+  id: string;
+  day: string;
+  time: string;
+  room: string;
+  title: string;
+  status: string;
+  organizer: string;
+  company: string | null;
+  project: string | null;
+  steps: RoomBookingStep[];
+  /** "Changes before 6 Dec 2026 weren’t recorded." when that applies. */
+  note: string | null;
 }
 
 export type RoomBookingStatusKey = 'PENDING' | 'CONFIRMED' | 'CHECKED_IN' | 'RELEASED' | 'ENDED_EARLY' | 'CANCELLED' | 'DECLINED' | 'CLASH';
@@ -333,10 +383,13 @@ export interface RoomReportQuery {
   roomId?: string | null;
   personId?: string | null;
   status?: RoomBookingStatusKey | null;
+  /** 1.34.0: who the booking is for. */
+  companyId?: string | null;
+  projectId?: string | null;
 }
 const reportParams = (q: RoomReportQuery) => {
   const p = new URLSearchParams();
-  for (const k of ['from', 'to', 'buildingId', 'roomId', 'personId', 'status'] as const) if (q[k]) p.set(k, q[k]!);
+  for (const k of ['from', 'to', 'buildingId', 'roomId', 'personId', 'status', 'companyId', 'projectId'] as const) if (q[k]) p.set(k, q[k]!);
   return p;
 };
 
@@ -414,6 +467,7 @@ export function roomsApi(client: ApiClient) {
         client.post<{ data: { message: string; status: DoorStatus } }>(`/admin/rooms/${roomId}/door-actions`, { action, minutes }).then((r) => r.data),
       report: (kind: RoomReportKind, q: RoomReportQuery) => client.get<{ data: RoomReport }>(`/reports/rooms/${kind}?${reportParams(q)}`).then((r) => r.data),
       reportFile: (kind: RoomReportKind, format: 'pdf' | 'xlsx', q: RoomReportQuery) => client.getBlob(`/reports/rooms/${kind}.${format}?${reportParams(q)}`),
+      bookingHistory: (id: string) => client.get<{ data: RoomBookingHistory }>(`/reports/rooms/bookings/${encodeURIComponent(id)}/history`).then((r) => r.data),
     },
     // 1.28: the person's own room PIN (chosen, 4–6 digits; isDefault = still 1234), and confirming a door screen's QR code on the phone.
     pin: {

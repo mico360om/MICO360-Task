@@ -1,6 +1,9 @@
-import { useId, useState } from 'react';
+import { lazy, Suspense, useId, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
+import { companiesApi } from '../../api/companies';
+import { COMPANIES_KEY } from '../company/company-admin';
+import { projectsApi } from '../../api/projects';
 import { roomsApi, ROOMS_KEY, type RoomBookingStatusKey, type RoomReportKind } from '../../api/rooms';
 import { usersApi } from '../../api/users';
 import { downloadBlob, fileNameOf } from '../../lib/download';
@@ -9,6 +12,10 @@ import { useCompanyTimeZone } from '../../lib/useCompanyTimeZone';
 import { Button } from '../ui/Button';
 import { fieldClass } from '../ui/Field';
 import { LoadError } from '../ui/LoadError';
+
+// 1.34.0: the summaries and charts, and a booking's history — their own chunk, loaded with the bookings list.
+const RoomBookingInsights = lazy(() => import('./RoomBookingInsights'));
+const RoomBookingHistoryPanel = lazy(() => import('./RoomBookingHistoryPanel'));
 
 const KINDS: Array<[RoomReportKind, string]> = [
   ['usage', 'Room usage'],
@@ -46,6 +53,9 @@ export function RoomReportsSection() {
   const [roomId, setRoomId] = useState('');
   const [personId, setPersonId] = useState('');
   const [status, setStatus] = useState<RoomBookingStatusKey | ''>('');
+  const [companyId, setCompanyId] = useState('');
+  const [projectId, setProjectId] = useState('');
+  const [historyOf, setHistoryOf] = useState<string | null>(null);
   const [busy, setBusy] = useState<'pdf' | 'xlsx' | null>(null);
   const [failed, setFailed] = useState(false);
   // Opened on demand: the task reports above load first, the rooms' only when asked for.
@@ -67,6 +77,13 @@ export function RoomReportsSection() {
     staleTime: 60_000,
     enabled: open && record,
   });
+  // 1.34.0: who a booking is for — a company, and a project (of that company when one is picked).
+  const companies = useQuery({ queryKey: COMPANIES_KEY, queryFn: () => companiesApi(apiClient).list(), enabled: open && record });
+  const projects = useQuery({ queryKey: ['projects'], queryFn: () => projectsApi(apiClient).list(), enabled: open && record });
+  const companiesShown = (Array.isArray(companies.data) ? companies.data : []).slice().sort((a, b) => a.name.localeCompare(b.name, 'en'));
+  const projectsShown = (Array.isArray(projects.data) ? projects.data : [])
+    .filter((p) => !companyId || p.mainCompanyId === companyId || (p.companies ?? []).some((c) => c.id === companyId))
+    .sort((a, b) => a.name.localeCompare(b.name, 'en'));
   const roomsShown = (Array.isArray(roomList.data) ? roomList.data : []).filter((x) => !buildingId || x.buildingId === buildingId).sort((a, b) => a.name.localeCompare(b.name, 'en'));
   const peopleShown = (Array.isArray(people.data) ? people.data : [])
     .map((u) => ({
@@ -81,6 +98,8 @@ export function RoomReportsSection() {
     roomId: kind !== 'tablets' ? roomId || null : null,
     personId: record ? personId || null : null,
     status: record ? status || null : null,
+    companyId: record ? companyId || null : null,
+    projectId: record ? projectId || null : null,
   };
   const report = useQuery({
     queryKey: [...ROOMS_KEY, 'report', kind, q],
@@ -209,10 +228,39 @@ export function RoomReportsSection() {
                 ))}
               </select>
             </label>
+            <label className="flex flex-col gap-1 text-sm font-medium text-ink">
+              Company
+              <select
+                value={companyId}
+                onChange={(e) => {
+                  setCompanyId(e.target.value);
+                  setProjectId('');
+                }}
+                className={fieldClass(false)}
+              >
+                <option value="">All companies</option>
+                {companiesShown.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-sm font-medium text-ink">
+              Project
+              <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className={fieldClass(false)}>
+                <option value="">All projects</option>
+                {projectsShown.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
           </>
         ) : null}
       </div>
-      {record ? <p className="mb-3 text-xs text-ink-3">Person: bookings they organized or booked for someone else.</p> : null}
+      {record ? <p className="mb-3 text-xs text-ink-3">Person: bookings they organized or booked for someone else. Pick a booking to see its history.</p> : null}
       {failed ? (
         <p role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
           Couldn’t export the report. Please try again.
@@ -233,11 +281,16 @@ export function RoomReportsSection() {
               ))}
             </ul>
           ) : null}
+          {record && r.insights && r.rows.length ? (
+            <Suspense fallback={<p className="mb-3 text-sm text-ink-2">Loading the charts…</p>}>
+              <RoomBookingInsights insights={r.insights} />
+            </Suspense>
+          ) : null}
           {!r.rows.length ? (
             <p className="text-sm text-ink-2">Nothing for this period.</p>
           ) : (
             <div className="max-w-full overflow-x-auto" tabIndex={0} aria-label={r.title}>
-              <table className="w-full text-sm">
+              <table className="w-full text-sm" aria-label={r.title}>
                 <thead>
                   <tr className="border-b border-line text-left text-xs text-ink-2">
                     {r.columns.map((c) => (
@@ -248,24 +301,54 @@ export function RoomReportsSection() {
                   </tr>
                 </thead>
                 <tbody>
-                  {r.rows.map((row, i) => (
-                    <tr key={i} className="border-b border-line/60 last:border-0">
-                      {r.columns.map((c) => (
-                        <td
-                          key={c.key}
-                          className={`p-2 align-top ${record && (c.key === 'title' || c.key === 'declineReason' || c.key === 'notes') ? 'min-w-[12rem]' : ''} ${c.kind && c.kind !== 'text' ? 'text-right tabular-nums' : ''}`}
-                        >
-                          {row[c.key] == null || row[c.key] === '' ? '—' : c.kind === 'percent' ? `${row[c.key]}%` : String(row[c.key])}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
+                  {r.rows.map((row, i) => {
+                    // 1.34.0: a booking opens its history (the whole row by pointer; its title is the button).
+                    const bookingId = record && typeof row.id === 'string' ? row.id : null;
+                    return (
+                      <tr
+                        key={bookingId ?? i}
+                        className={`border-b border-line/60 last:border-0 ${bookingId ? 'cursor-pointer hover:bg-ground/60' : ''}`}
+                        onClick={bookingId ? () => setHistoryOf(bookingId) : undefined}
+                      >
+                        {r.columns.map((c) => {
+                          const text = row[c.key] == null || row[c.key] === '' ? '—' : c.kind === 'percent' ? `${row[c.key]}%` : String(row[c.key]);
+                          return (
+                            <td
+                              key={c.key}
+                              className={`p-2 align-top ${record && (c.key === 'title' || c.key === 'declineReason' || c.key === 'notes') ? 'min-w-[12rem]' : ''} ${c.kind && c.kind !== 'text' ? 'text-right tabular-nums' : ''}`}
+                            >
+                              {bookingId && c.key === 'title' ? (
+                                <button
+                                  type="button"
+                                  className="text-left font-medium text-brand underline-offset-2 hover:underline focus-visible:underline"
+                                  aria-label={`${text}: history`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setHistoryOf(bookingId);
+                                  }}
+                                >
+                                  {text}
+                                </button>
+                              ) : (
+                                text
+                              )}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           )}
         </>
       )}
+      {historyOf ? (
+        <Suspense fallback={null}>
+          <RoomBookingHistoryPanel bookingId={historyOf} onClose={() => setHistoryOf(null)} />
+        </Suspense>
+      ) : null}
     </section>
   );
 }
