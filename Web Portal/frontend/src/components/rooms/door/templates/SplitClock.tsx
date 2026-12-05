@@ -1,5 +1,5 @@
 import { roomFacts, u } from '../door-kit';
-import { DOOR_COLOURS as C, EquipmentList, MicoLogo, OfflineBadge, fs, WeekButton } from '../parts';
+import { DOOR_COLOURS as C, EquipmentList, BrandMark, OfflineBadge, fs, WeekButton } from '../parts';
 import { Featured, type TemplateProps } from './common';
 import { DoorRing } from './ring';
 import { BookBar, SplitFooter, SplitSchedule } from './Split';
@@ -19,13 +19,13 @@ export function SplitClockTemplate({ ctl, orientation, size }: TemplateProps) {
   const showFacilities = !!status.room.equipment?.length && (!featured || !small);
   const now = (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col justify-center" style={{ gap: u(1.2) }} data-door-now>
-      <p className="font-bold uppercase tracking-wider" style={{ ...fs(1.6), color: look.solid }}>
+      <p className="font-bold uppercase tracking-wider" style={{ ...fs(1.8), color: look.solid }}>
         {status.current ? 'In this room now' : featured ? 'Starting soon' : 'Right now'}
       </p>
       {featured ? (
-        <Featured ctl={ctl} booking={featured} tone="light" titleSize={wide ? 3 : 2.8} countdown={false} />
+        <Featured ctl={ctl} booking={featured} tone="light" titleSize={wide ? 3.4 : 3.1} countdown={false} />
       ) : (
-        <p className="font-display font-bold leading-tight" style={fs(3.2)}>
+        <p className="font-display font-extrabold leading-tight" style={fs(3.6)}>
           {freeLine}
         </p>
       )}
@@ -33,9 +33,9 @@ export function SplitClockTemplate({ ctl, orientation, size }: TemplateProps) {
     </div>
   );
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden" style={{ backgroundColor: '#FFFFFF', color: C.ink, padding: `${u(2.4)} ${u(3)}`, gap: u(2) }}>
+    <div className="flex h-full w-full flex-col overflow-hidden" style={{ backgroundColor: C.ground, color: C.ink, padding: `${u(2.4)} ${u(3)}`, gap: u(2) }}>
       <header className="flex flex-none items-center" style={{ gap: u(2.4) }}>
-        <MicoLogo height={u(6)} />
+        <BrandMark ctl={ctl} height={u(6)} />
         <span aria-hidden="true" className="w-px self-stretch" style={{ backgroundColor: C.line }} />
         <div className="min-w-0 flex-1">
           <h1 className="truncate font-display font-extrabold leading-tight" style={fs(4.2)}>
@@ -54,8 +54,8 @@ export function SplitClockTemplate({ ctl, orientation, size }: TemplateProps) {
       <div className={`flex min-h-0 flex-1 ${wide ? 'flex-row' : 'flex-col'}`} style={{ gap: u(2) }}>
         <section
           aria-label="Room status"
-          className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-3xl border"
-          style={{ flex: wide ? '0 0 50%' : '1 1 0', backgroundColor: look.soft, borderColor: `${look.solid}33`, padding: u(2.6), gap: u(1.6) }}
+          className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-3xl"
+          style={{ flex: wide ? '0 0 50%' : '1 1 0', backgroundColor: look.soft, boxShadow: `inset 0 0 0 1px ${look.solid}22`, padding: u(2.6), gap: u(1.6) }}
         >
           <p className="flex flex-none items-center gap-2 font-bold uppercase tracking-wider" style={{ ...fs(1.6), color: look.solid }}>
             <span className="h-3 w-3 rounded-full" style={{ backgroundColor: look.solid }} aria-hidden="true" /> Room status

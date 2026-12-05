@@ -1,6 +1,6 @@
 import { timeRange } from '../../door-layout';
 import { u } from '../door-kit';
-import { ActionButtons, CompanyBadge, MicoLogo, OfflineBadge, fs, WeekButton } from '../parts';
+import { ActionButtons, CompanyBadge, BrandMark, OfflineBadge, fs, WeekButton } from '../parts';
 import { Booker, type TemplateProps } from './common';
 
 /**
@@ -20,7 +20,7 @@ export function FullColourTemplate({ ctl, orientation }: TemplateProps) {
       style={{ backgroundImage: `linear-gradient(150deg, ${look.from} 0%, ${look.to} 100%)`, backgroundColor: look.solid, padding: `${u(3)} ${u(3.6)}`, gap: u(2) }}
     >
       <header className="flex flex-none items-center" style={{ gap: u(2) }}>
-        <MicoLogo height={u(5)} chip />
+        <BrandMark ctl={ctl} height={u(5)} chip />
         <div className="min-w-0 flex-1">
           <h1 className="truncate font-display font-extrabold leading-tight" style={fs(4)}>
             {status.room.name}
@@ -41,12 +41,12 @@ export function FullColourTemplate({ ctl, orientation }: TemplateProps) {
       </header>
 
       <section aria-label="Room status" className="flex min-h-0 flex-1 flex-col justify-center" style={{ gap: u(2) }}>
-        <p className="font-display font-black uppercase leading-[0.92] tracking-tight" style={fs(wide ? 15 : 11)} role="status" aria-live="polite">
+        <p className="font-display font-black uppercase leading-[0.9] tracking-tight" style={fs(wide ? (status.state === 'SOON' ? 13 : 17) : status.state === 'SOON' ? 10 : 12)} role="status" aria-live="polite">
           {ctl.word}
         </p>
         {featured ? (
           <div className="flex min-w-0 flex-col" style={{ gap: u(1.4) }} data-door-featured>
-            <p className="line-clamp-2 font-display font-bold leading-tight [overflow-wrap:anywhere]" style={fs(4.4)} data-door-title>
+            <p className="line-clamp-2 font-display font-bold leading-tight [overflow-wrap:anywhere]" style={fs(5)} data-door-title>
               {featured.private ? 'Booked' : featured.title}
             </p>
             <div className={`flex min-w-0 ${wide ? 'flex-row items-center' : 'flex-col'}`} style={{ gap: u(2.4) }}>
@@ -72,7 +72,7 @@ export function FullColourTemplate({ ctl, orientation }: TemplateProps) {
       {next.length ? (
         <ul aria-label="Later today" className={`flex min-w-0 flex-none ${wide ? 'flex-row' : 'flex-col'}`} style={{ gap: u(1.2) }}>
           {next.map((r) => (
-            <li key={r.id} className="flex min-w-0 flex-1 items-center rounded-2xl" style={{ backgroundColor: 'rgba(0,0,0,0.2)', padding: `${u(1)} ${u(1.6)}`, gap: u(1.2) }}>
+            <li key={r.id} className="flex min-w-0 flex-1 items-center rounded-[1.25rem]" style={{ backgroundColor: 'rgba(0,0,0,0.18)', padding: `${u(1.2)} ${u(1.8)}`, gap: u(1.2) }}>
               <span className="flex-none font-bold tabular-nums" style={fs(2)}>
                 {r.when}
               </span>

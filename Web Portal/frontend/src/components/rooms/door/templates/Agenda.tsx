@@ -1,6 +1,6 @@
 import { timeRange } from '../../door-layout';
 import { u } from '../door-kit';
-import { ActionButtons, CompanyBadge, DOOR_COLOURS as C, MicoLogo, OfflineBadge, ProjectTag, fs, WeekButton } from '../parts';
+import { ActionButtons, CompanyBadge, DOOR_COLOURS as C, BrandMark, OfflineBadge, ProjectTag, SOFT_CARD, fs, WeekButton } from '../parts';
 import { MoreLine, type TemplateProps } from './common';
 import { FitList } from '../fit';
 
@@ -14,14 +14,14 @@ export function AgendaTemplate({ ctl, orientation }: TemplateProps) {
   const wide = orientation === 'landscape';
   const featured = plan.featured;
   return (
-    <div className={`flex h-full w-full overflow-hidden ${wide ? 'flex-row' : 'flex-col'}`} style={{ backgroundColor: C.surface, color: C.ink }}>
+    <div className={`flex h-full w-full overflow-hidden ${wide ? 'flex-row' : 'flex-col'}`} style={{ backgroundColor: C.ground, color: C.ink }}>
       <section
         aria-label="Room status"
         className="flex min-h-0 flex-none flex-col text-white"
         style={{ width: wide ? '34%' : undefined, backgroundImage: `linear-gradient(170deg, ${look.from}, ${look.to})`, backgroundColor: look.solid, padding: u(3), gap: u(1.8) }}
       >
         <div className="flex items-center justify-between" style={{ gap: u(1.4) }}>
-          <MicoLogo height={u(4.4)} chip />
+          <BrandMark ctl={ctl} height={u(4.4)} chip />
           <WeekButton ctl={ctl} tone="colour" />
           {!wide ? (
             <p className="font-display font-bold tabular-nums" style={fs(4)}>
@@ -38,13 +38,13 @@ export function AgendaTemplate({ ctl, orientation }: TemplateProps) {
           </p>
         </div>
         <div>
-          <p className="font-display font-black leading-none" style={fs(wide ? 6.4 : 7)} role="status" aria-live="polite">
+          <p className="font-display font-black leading-none tracking-tight" style={fs(wide ? (status.state === 'SOON' ? 6 : 7.6) : 8)} role="status" aria-live="polite">
             {ctl.word}
           </p>
           {featured ? (
-            <p className="mt-2 line-clamp-2 font-semibold leading-snug [overflow-wrap:anywhere]" style={fs(2.2)} data-door-title>
+            <p className="mt-2 line-clamp-2 font-bold leading-snug [overflow-wrap:anywhere]" style={fs(2.7)} data-door-title>
               {featured.private ? 'Booked' : featured.title}
-              <span className="block font-normal opacity-90 tabular-nums" style={fs(1.9)}>
+              <span className="block font-semibold opacity-95 tabular-nums" style={fs(2.1)}>
                 {timeRange(featured, ctl.tz)}
               </span>
             </p>
@@ -99,7 +99,7 @@ export function AgendaTemplate({ ctl, orientation }: TemplateProps) {
               return (
                 <div
                   className="flex min-w-0 flex-none items-center rounded-2xl"
-                  style={{ gap: u(2), padding: `${u(1.6)} ${u(2)}`, ...(r.isNow ? { backgroundColor: look.soft, boxShadow: `inset ${u(0.8)} 0 0 ${look.solid}` } : { backgroundColor: C.ground }) }}
+                  style={{ gap: u(2), padding: `${u(1.6)} ${u(2)}`, ...(r.isNow ? { backgroundColor: look.soft, boxShadow: `inset ${u(0.8)} 0 0 ${look.solid}` } : SOFT_CARD) }}
                 >
                   <div className="flex-none tabular-nums leading-tight" style={{ width: u(14) }}>
                     <p className="font-display font-bold" style={fs(2.8)}>
@@ -126,7 +126,7 @@ export function AgendaTemplate({ ctl, orientation }: TemplateProps) {
             }}
           />
         ) : (
-          <div className="grid flex-1 place-items-center rounded-3xl border-2 border-dashed text-center" style={{ borderColor: C.line }}>
+          <div className="grid flex-1 place-items-center rounded-3xl text-center" style={SOFT_CARD}>
             <p className="font-semibold" style={{ ...fs(2.6), color: C.ink2 }}>
               No more bookings today
             </p>

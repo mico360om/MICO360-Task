@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { apiClient } from '../../api/client';
 import { ApiError } from '../../lib/api-client';
 import type { ApiCompany } from '../../api/companies';
@@ -89,6 +89,9 @@ export function RoomEditDialog({
   }, []);
 
   const building = buildings.find((b) => b.id === buildingId) ?? null;
+  // 1.34.0: the building's home company — its logo is the brand on the room's door screens (and the previews).
+  const home = building ? companies.find((c) => c.id === building.companyId) : undefined;
+  const homeCompany = useMemo(() => (home ? { id: home.id, name: home.name, logoUrl: home.logoUrl } : null), [home]);
   // The companies a room in this building can be limited to: the building's own.
   const inBuilding = building ? companies.filter((c) => (building.companies === 'all' ? c.status !== 'ARCHIVED' || chosen.includes(c.id) : building.companies.includes(c.id))) : [];
   const limit = inBuilding.filter((c) => chosen.includes(c.id)).map((c) => c.id);
@@ -339,7 +342,7 @@ export function RoomEditDialog({
               {tab === 'rules' ? <BookingRulesFields value={settings} onChange={setSettings} /> : null}
               {tab === 'door' ? (
                 <>
-                  <DoorTemplateField value={doorTemplate} onChange={setDoorTemplate} />
+                  <DoorTemplateField value={doorTemplate} onChange={setDoorTemplate} brand={homeCompany} />
                   <DoorScreenFields value={settings} onChange={setSettings} />
                 </>
               ) : null}

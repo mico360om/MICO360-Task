@@ -1,7 +1,7 @@
 import type { DoorBooking } from '../../../../api/rooms';
 import { SEATING_WORDS, progressOf, timeRange } from '../../door-layout';
 import { roomFacts, u } from '../door-kit';
-import { ActionButtons, DOOR_COLOURS as C, MeetingTitle, MicoLogo, OfflineBadge, fs, WeekButton } from '../parts';
+import { ActionButtons, DOOR_COLOURS as C, MeetingTitle, BrandMark, OfflineBadge, SOFT_CARD, fs, WeekButton } from '../parts';
 import type { DoorController } from '../useDoorController';
 import { Booker, UpcomingList, type TemplateProps } from './common';
 import { DoorRing } from './ring';
@@ -16,8 +16,8 @@ import { BookBar } from './Split';
  */
 function Pill({ ctl }: { ctl: DoorController }) {
   return (
-    <span className="inline-flex w-fit flex-none items-center rounded-full font-bold" style={{ ...fs(2.2), gap: u(1), padding: `${u(0.7)} ${u(2)}`, backgroundColor: ctl.look.solid, color: '#FFFFFF' }} data-door-pill>
-      <span className="rounded-full" style={{ width: u(1.4), height: u(1.4), backgroundColor: '#FFFFFF' }} aria-hidden="true" />
+    <span className="inline-flex w-fit flex-none items-center rounded-full font-extrabold" style={{ ...fs(2.8), gap: u(1.2), padding: `${u(0.8)} ${u(2.4)}`, backgroundColor: ctl.look.solid, color: '#FFFFFF' }} data-door-pill>
+      <span className="rounded-full" style={{ width: u(1.6), height: u(1.6), backgroundColor: '#FFFFFF' }} aria-hidden="true" />
       {ctl.word}
     </span>
   );
@@ -25,7 +25,7 @@ function Pill({ ctl }: { ctl: DoorController }) {
 
 function Eyebrow({ children, colour }: { children: string; colour: string }) {
   return (
-    <p className="flex-none font-bold uppercase tracking-wider" style={{ ...fs(1.7), color: colour }}>
+    <p className="flex-none font-bold uppercase tracking-wider" style={{ ...fs(1.9), color: colour }}>
       {children}
     </p>
   );
@@ -37,7 +37,7 @@ function MeetingNow({ ctl, booking, compact = false }: { ctl: DoorController; bo
   const used = ctl.status.current ? progressOf(booking, ctl.now).fraction : null;
   return (
     <div className="flex min-w-0 flex-col" style={{ gap: u(1.4) }} data-door-featured>
-      <MeetingTitle title={booking.title} priv={booking.private} size={3.8} lines={compact ? 1 : 2} />
+      <MeetingTitle title={booking.title} priv={booking.private} size={4.2} lines={compact ? 1 : 2} />
       {compact && !ctl.status.current ? null : <Booker booking={booking} tone="light" />}
       <div className="flex flex-wrap items-center" style={{ gap: `${u(0.8)} ${u(1.4)}` }}>
         <p className="font-semibold tabular-nums" style={fs(2.4)}>
@@ -68,12 +68,12 @@ export function ClockTemplate({ ctl, orientation, size }: TemplateProps) {
   const facts = [roomFacts(status.room), seating].filter(Boolean).join(' • ');
   const freeUntil = plan.freeLine && plan.freeLine !== 'For the rest of today' ? plan.freeLine.replace(/^Until /, '') : null;
   const next = !featured ? plan.nextUp : null;
-  const card = { backgroundColor: C.surface, borderColor: `${look.solid}2E`, padding: u(2.6), gap: u(1.6) };
+  const card = { ...SOFT_CARD, padding: u(2.6), gap: u(1.6) };
 
   const rightNow = (
     <section
       aria-label="Right now"
-      className={`flex min-h-0 min-w-0 flex-col overflow-hidden rounded-3xl border ${wide ? 'justify-center' : 'flex-none'}`}
+      className={`flex min-h-0 min-w-0 flex-col overflow-hidden rounded-3xl ${wide ? 'justify-center' : 'flex-none'}`}
       style={{ ...card, ...(wide ? { contain: 'size' } : null) }}
       data-door-now
     >
@@ -87,7 +87,7 @@ export function ClockTemplate({ ctl, orientation, size }: TemplateProps) {
         </>
       ) : (
         <div className="flex min-w-0 flex-col" style={{ gap: u(1.2) }}>
-          <p className="font-display font-extrabold leading-tight" style={fs(4.2)}>
+          <p className="font-display font-extrabold leading-tight" style={fs(4.6)}>
             {freeUntil ? (
               <>
                 Free until <span className="whitespace-nowrap">{freeUntil}</span>
@@ -114,7 +114,7 @@ export function ClockTemplate({ ctl, orientation, size }: TemplateProps) {
   );
 
   const upNext = (
-    <section aria-label="Up next" className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-3xl border" style={{ ...card, ...(wide ? { contain: 'size' } : { flex: '1 1 0', minHeight: u(16) }) }}>
+    <section aria-label="Up next" className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-3xl" style={{ ...card, ...(wide ? { contain: 'size' } : { flex: '1 1 0', minHeight: u(16) }) }}>
       <Eyebrow colour={C.ink2}>Up next</Eyebrow>
       <UpcomingList ctl={ctl} label="Bookings later today" big skip={featured?.id} />
     </section>
@@ -123,7 +123,7 @@ export function ClockTemplate({ ctl, orientation, size }: TemplateProps) {
   return (
     <div className="flex h-full w-full flex-col overflow-hidden" style={{ backgroundColor: look.soft, color: C.ink, padding: `${u(2.4)} ${u(3)}`, gap: u(2) }}>
       <header className="flex flex-none items-center" style={{ gap: u(2.4) }}>
-        <MicoLogo height={u(6)} />
+        <BrandMark ctl={ctl} height={u(6)} />
         <span aria-hidden="true" className="w-px self-stretch" style={{ backgroundColor: `${look.solid}33` }} />
         <div className="min-w-0 flex-1">
           <h1 className="truncate font-display font-extrabold leading-tight" style={fs(4.2)}>

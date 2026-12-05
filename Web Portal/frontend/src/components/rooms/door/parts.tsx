@@ -14,8 +14,14 @@ import type { DoorController, Pending } from './useDoorController';
  * MICO360 logo, a booker's company logo, the buttons (one look per background), the message, "Reconnecting…", the day
  * bar, the room's layout drawing and its equipment icons.
  */
-export const DOOR_COLOURS = { ground: '#F5F2F0', surface: '#FFFFFF', ink: '#211B1A', ink2: '#6C625F', line: '#E6DFDC', track: '#F1ECE9', brand: '#8B1E1E', brandHover: '#761818', danger: '#B42318', charcoal: '#1F1B1A', charcoal2: '#2B2523' };
+export const DOOR_COLOURS = { ground: '#F5F2F0', surface: '#FFFFFF', ink: '#211B1A', ink2: '#5B524F', line: '#E6DFDC', track: '#F1ECE9', brand: '#8B1E1E', brandHover: '#761818', danger: '#B42318', charcoal: '#1F1B1A', charcoal2: '#2B2523' };
 const C = DOOR_COLOURS;
+
+/**
+ * 1.34.0 design refresh: a soft card — white, no hard outline, a faint edge and a gentle shadow (less clutter than
+ * the old 1-px borders). For light grounds.
+ */
+export const SOFT_CARD: CSSProperties = { backgroundColor: '#FFFFFF', boxShadow: '0 0 0 1px rgba(33,27,26,0.06), 0 12px 32px -18px rgba(33,27,26,0.28)' };
 
 /** Font size that scales with the screen. */
 export const fs = (n: number): CSSProperties => ({ fontSize: u(n) });
@@ -30,9 +36,43 @@ export function MicoLogo({ height, chip = false }: { height: string; chip?: bool
   );
 }
 
+/** A logo's address: a web address as it is, a stored file (/uploads/…) from the server that keeps the files. */
+export const logoSrc = (url: string | null | undefined): string | undefined => (url ? (/^https?:\/\//i.test(url) ? url : assetUrl(url)) : undefined);
+
+/**
+ * 1.34.0 (owner): the door's brand — the building's home company logo in place of the MICO360 mark; the MICO360 logo
+ * when the company has none or its logo won't load. chip: on a white tile (coloured and dark grounds).
+ */
+export function BrandMark({ ctl, height, chip = false, className = '' }: { ctl: Pick<DoorController, 'status'>; height?: string; chip?: boolean; className?: string }) {
+  const home = ctl.status.homeCompany ?? null;
+  const src = logoSrc(home?.logoUrl);
+  const [failed, setFailed] = useState<string | null>(null);
+  if (home && src && failed !== src) {
+    return (
+      <span className={`inline-flex flex-none items-center ${chip ? 'rounded-xl bg-white' : ''}`} style={chip ? { padding: `${u(0.6)} ${u(1)}`, boxShadow: '0 1px 2px rgba(0,0,0,0.12)' } : undefined} data-door-brand="company">
+        <img src={src} alt={`${home.name} logo`} onError={() => setFailed(src)} className={`block w-auto flex-none object-contain ${className}`} style={{ height, maxWidth: u(26) }} />
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex flex-none" data-door-brand="mico360">
+      {chip ? (
+        <span className="inline-flex flex-none rounded-xl bg-white" style={{ padding: u(0.8) }}>
+          <MicoImg height={height} className={className} />
+        </span>
+      ) : (
+        <MicoImg height={height} className={className} />
+      )}
+    </span>
+  );
+}
+const MicoImg = ({ height, className = '' }: { height?: string; className?: string }) => (
+  <img src={logo} alt="MICO360" width={409} height={192} className={`block w-auto flex-none object-contain ${className}`} style={height ? { height } : undefined} />
+);
+
 /** A company's logo on a white tile, or its initials in a coloured circle. */
 export function CompanyBadge({ company, size, ring = false }: { company: DoorCompany; size: number | string; ring?: boolean }) {
-  const src = company.logoUrl ? assetUrl(company.logoUrl) : undefined;
+  const src = logoSrc(company.logoUrl);
   const [failed, setFailed] = useState<string | null>(null);
   const box: CSSProperties = { width: size, height: size, flex: 'none' };
   if (src && failed !== src) {
@@ -77,8 +117,8 @@ export function DoorButton({ ctl, b, tone, grow = true, labelOverride }: { ctl: 
       disabled={ctl.disabled}
       aria-busy={ctl.busy || undefined}
       onClick={() => void ctl.start(b)}
-      className={`${grow ? 'flex-1' : ''} min-w-0 truncate whitespace-nowrap rounded-2xl px-4 font-bold transition-[filter] enabled:hover:brightness-105 enabled:active:brightness-95 ${ctl.readOnly ? 'cursor-default' : 'disabled:cursor-not-allowed disabled:opacity-45'}`}
-      style={{ ...look, minHeight: `max(64px, ${u(8)})`, fontSize: `max(18px, ${u(2.5)})`, touchAction: 'manipulation' }}
+      className={`${grow ? 'flex-1' : ''} min-w-0 truncate whitespace-nowrap rounded-[1.25rem] px-4 font-bold transition-[filter] enabled:hover:brightness-105 enabled:active:brightness-95 ${ctl.readOnly ? 'cursor-default' : 'disabled:cursor-not-allowed disabled:opacity-45'}`}
+      style={{ ...look, ...(b.primary && tone !== 'colour' ? { boxShadow: '0 10px 22px -12px rgba(139,30,30,0.7)' } : null), minHeight: `max(64px, ${u(8)})`, fontSize: `max(18px, ${u(2.6)})`, touchAction: 'manipulation' }}
     >
       {labelOverride ?? b.label}
     </button>
@@ -142,7 +182,7 @@ export function StatePill({ ctl, solid = false }: { ctl: DoorController; solid?:
   return (
     <span
       className="inline-flex w-fit items-center gap-2 rounded-full px-3 py-1 font-bold uppercase tracking-wide"
-      style={{ ...fs(1.6), ...(solid ? { backgroundColor: ctl.look.solid, color: '#FFFFFF' } : { backgroundColor: ctl.look.soft, color: ctl.look.solid }) }}
+      style={{ ...fs(1.8), ...(solid ? { backgroundColor: ctl.look.solid, color: '#FFFFFF' } : { backgroundColor: ctl.look.soft, color: ctl.look.solid }) }}
     >
       <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: solid ? '#FFFFFF' : ctl.look.solid }} aria-hidden="true" />
       {ctl.word}

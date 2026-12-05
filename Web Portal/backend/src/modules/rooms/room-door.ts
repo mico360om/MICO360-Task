@@ -107,6 +107,14 @@ export function bookerCompany(c: {
   return pick ? { id: pick.id, name: pick.name, logoUrl: doorLogo(pick.logoUrl) } : null;
 }
 
+/**
+ * 1.34.0 door design: the building's home company — the brand the door shows (its logo beside the MICO360 mark;
+ * none: the MICO360 logo alone). The same logo rule as a booker's company.
+ */
+export function doorHomeCompany(c: DoorCompany | null | undefined): DoorCompany | null {
+  return c ? { id: c.id, name: c.name, logoUrl: doorLogo(c.logoUrl) } : null;
+}
+
 /** Owner, 5 Dec 2026: the project name the door shows for a booking (see DoorBooking.project). */
 export function doorProject(c: { private?: boolean; atDoor?: boolean; bookingProject?: string | null; meetingProject?: string | null }): string | null {
   if (c.private || c.atDoor) return null;
@@ -143,6 +151,8 @@ export interface DoorStatus {
   };
   /** Door screen templates (Dec 2026): the layout the screen draws (the room's own, else the site default). */
   template: DoorTemplate;
+  /** 1.34.0: the building's home company (its name and logo) — the door's brand; null: the MICO360 logo only. */
+  homeCompany: DoorCompany | null;
   door: { bookNow: boolean; checkIn: boolean; endEarly: boolean; extend: boolean; identify: 'PIN' | 'ANYONE' | 'QR'; checkInGrace: number };
   now: string;
   state: 'FREE' | 'BUSY' | 'SOON';
@@ -526,6 +536,7 @@ export function createDoor(deps: DoorDeps) {
         : [];
     const identify = room.doorIdentify === 'ANYONE' || room.doorIdentify === 'QR' ? room.doorIdentify : 'PIN';
     const projects = await projectCompanies(rows);
+    const home = await prisma.company.findUnique({ where: { id: room.companyId }, select: COMPANY });
     return {
       room: {
         id: room.id,
@@ -541,6 +552,7 @@ export function createDoor(deps: DoorDeps) {
         floorPlanUrl: room.floorPlanUrl ?? null,
       },
       template: effectiveTemplate(room.doorTemplate, await readDefaultTemplate(prisma)),
+      homeCompany: doorHomeCompany(home),
       door: { bookNow: room.doorBookNow && !room.needsApproval, checkIn: room.doorCheckIn, endEarly: room.doorEndEarly, extend: room.doorExtend, identify, checkInGrace: grace },
       now: t.toISOString(),
       state,

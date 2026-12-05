@@ -1,6 +1,6 @@
 import type { Timeline } from '../../door-layout';
 import { u } from '../door-kit';
-import { ActionButtons, DOOR_COLOURS as C, DayBar, MicoLogo, OfflineBadge, fs, WeekButton } from '../parts';
+import { ActionButtons, DOOR_COLOURS as C, DayBar, BrandMark, OfflineBadge, fs, WeekButton } from '../parts';
 import { Featured, type TemplateProps } from './common';
 
 /**
@@ -60,7 +60,7 @@ export function TimelineTemplate({ ctl, orientation, size }: TemplateProps) {
   return (
     <div className="flex h-full w-full flex-col overflow-hidden" style={{ backgroundColor: C.ground, color: C.ink }}>
       <header className="flex flex-none items-center text-white" style={{ backgroundColor: look.solid, padding: `${u(1.8)} ${u(3)}`, gap: u(2.4) }}>
-        <MicoLogo height={u(4.6)} chip />
+        <BrandMark ctl={ctl} height={u(4.6)} chip />
         <div className="min-w-0 flex-1">
           <h1 className="truncate font-display font-extrabold leading-tight" style={fs(3.6)}>
             {status.room.name}
@@ -72,7 +72,7 @@ export function TimelineTemplate({ ctl, orientation, size }: TemplateProps) {
         {/* A small phone held upright: the button's words would push the state off the screen — its icon only. */}
         <WeekButton ctl={ctl} tone="colour" iconOnly={!!size && size.w < 560} />
         <div className="flex-none text-right">
-          <p className="font-display font-black uppercase leading-none" style={fs(4.2)} role="status" aria-live="polite">
+          <p className="font-display font-black uppercase leading-none" style={fs(status.state === 'SOON' ? 4.2 : 5)} role="status" aria-live="polite">
             {ctl.word}
           </p>
           {ctl.countdown ?? plan.freeLine ? (
@@ -82,7 +82,7 @@ export function TimelineTemplate({ ctl, orientation, size }: TemplateProps) {
           ) : null}
         </div>
         <div className="flex-none border-l text-right" style={{ borderColor: 'rgba(255,255,255,0.35)', paddingLeft: u(2.4) }}>
-          <p className="font-display font-bold leading-none tabular-nums" style={fs(4.2)}>
+          <p className="font-display font-extrabold leading-none tabular-nums" style={fs(4.6)}>
             {ctl.clock}
           </p>
           <p className="opacity-90" style={fs(1.6)}>
@@ -93,7 +93,7 @@ export function TimelineTemplate({ ctl, orientation, size }: TemplateProps) {
 
       <section aria-label="Today" className="flex min-h-0 flex-1 flex-col" style={{ padding: `${u(2.4)} ${u(3)} ${u(1)}`, gap: u(1.2) }}>
         <div className="flex flex-none items-baseline justify-between">
-          <h2 className="font-display font-bold" style={fs(2.6)}>
+          <h2 className="font-display font-extrabold" style={fs(3)}>
             Today
           </h2>
           <p style={{ ...fs(1.8), color: C.ink2 }}>{ctl.agenda.length ? `${ctl.agenda.length} booking${ctl.agenda.length === 1 ? '' : 's'} left` : 'Nothing booked'}</p>
@@ -105,13 +105,13 @@ export function TimelineTemplate({ ctl, orientation, size }: TemplateProps) {
         <div className="min-w-0 flex-1">
           {featured ? (
             <>
-              <p className="font-bold uppercase tracking-wider" style={{ ...fs(1.5), color: look.solid }}>
+              <p className="font-bold uppercase tracking-wider" style={{ ...fs(1.8), color: look.solid }}>
                 {plan.featured ? (status.current ? 'Now' : 'Starting soon') : 'Next'}
               </p>
-              <Featured ctl={ctl} booking={featured} tone="light" titleSize={3.2} lines={1} />
+              <Featured ctl={ctl} booking={featured} tone="light" titleSize={3.8} lines={1} />
             </>
           ) : (
-            <p className="font-display font-bold" style={{ ...fs(3), color: look.solid }}>
+            <p className="font-display font-extrabold" style={{ ...fs(3.6), color: look.solid }}>
               Free for the rest of today
             </p>
           )}

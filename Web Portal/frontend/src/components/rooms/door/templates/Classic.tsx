@@ -1,7 +1,6 @@
 import type { DoorBooking } from '../../../../api/rooms';
-import logo from '../../../../assets/logo.png';
 import { progressOf, timeRange, type AgendaRow, type StateLook } from '../../door-layout';
-import { CompanyBadge, DOOR_COLOURS as C, ProjectTag, VIEW_ONLY_NOTE, WeekButton } from '../parts';
+import { BrandMark, CompanyBadge, DOOR_COLOURS as C, ProjectTag, SOFT_CARD, VIEW_ONLY_NOTE, WeekButton } from '../parts';
 import { FitList } from '../fit';
 import type { TemplateProps } from './common';
 
@@ -14,7 +13,7 @@ import type { TemplateProps } from './common';
 function FeaturedBooking({ booking, short }: { booking: DoorBooking; short: boolean }) {
   return (
     <div className={short ? 'space-y-2' : 'space-y-4'}>
-      <p className={`${short ? 'line-clamp-1 text-2xl' : 'line-clamp-2 text-3xl md:text-[2.75rem]'} font-display font-bold leading-tight [overflow-wrap:anywhere]`} data-door-title>
+      <p className={`${short ? 'line-clamp-1 text-[1.7rem]' : 'line-clamp-2 text-4xl md:text-[2.9rem]'} font-display font-bold leading-tight [overflow-wrap:anywhere]`} data-door-title>
         {booking.private ? 'Booked' : booking.title}
       </p>
       {!booking.private && booking.project ? (
@@ -71,8 +70,8 @@ function NextPreview({ booking, tz, short }: { booking: DoorBooking; tz: string;
 function AgendaItem({ row, look, short = false }: { row: AgendaRow; look: StateLook; short?: boolean }) {
   return (
     <div
-      className={`flex items-center gap-3 rounded-2xl border ${short ? 'px-3 py-1.5' : 'px-4 py-3'}`}
-      style={row.isNow ? { backgroundColor: look.soft, borderColor: look.solid, boxShadow: `inset 6px 0 0 ${look.solid}` } : { backgroundColor: C.surface, borderColor: C.line }}
+      className={`flex items-center gap-3 rounded-2xl ${short ? 'px-3 py-1.5' : 'px-4 py-3'}`}
+      style={row.isNow ? { backgroundColor: look.soft, boxShadow: `inset 6px 0 0 ${look.solid}` } : SOFT_CARD}
     >
       <div className="w-[6.5rem] flex-none tabular-nums leading-tight">
         <p className="text-lg font-bold">{row.when.split(' – ')[0]}</p>
@@ -82,7 +81,7 @@ function AgendaItem({ row, look, short = false }: { row: AgendaRow; look: StateL
       </div>
       {row.company ? <CompanyBadge company={row.company} size={40} ring /> : null}
       <div className="min-w-0 flex-1">
-        <p className="truncate text-lg font-semibold leading-snug">{row.title}</p>
+        <p className="truncate text-lg font-bold leading-snug">{row.title}</p>
         {row.organizerName ? (
           <p className="truncate text-base" style={{ color: C.ink2 }}>
             {row.organizerName}
@@ -113,8 +112,8 @@ export function ClassicTemplate({ ctl, orientation, size }: TemplateProps) {
   const current = status.current;
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden font-sans" style={{ backgroundColor: C.ground, color: C.ink }}>
-      <header className="flex flex-none items-center gap-3 border-b px-4 py-3 sm:gap-5 md:px-7 md:py-4" style={{ backgroundColor: C.surface, borderColor: C.line }}>
-        <img src={logo} alt="MICO360" width={409} height={192} className="h-9 w-auto flex-none object-contain sm:h-11 md:h-14" />
+      <header className="flex flex-none items-center gap-3 px-4 py-3 sm:gap-5 md:px-7 md:py-4" style={{ backgroundColor: C.surface, boxShadow: '0 1px 0 rgba(33,27,26,0.06), 0 8px 24px -20px rgba(33,27,26,0.4)' }}>
+        <BrandMark ctl={ctl} className="h-9 sm:h-11 md:h-14" />
         <span aria-hidden="true" className="hidden h-12 w-px flex-none sm:block" style={{ backgroundColor: C.line }} />
         <div className="min-w-0 flex-1">
           <h1 className="truncate font-display text-2xl font-extrabold leading-tight tracking-tightish md:text-4xl">{status.room.name}</h1>
@@ -126,7 +125,7 @@ export function ClassicTemplate({ ctl, orientation, size }: TemplateProps) {
         </div>
         <WeekButton ctl={ctl} />
         <div className="flex-none text-right">
-          <p className="font-display text-3xl font-bold leading-none tabular-nums md:text-5xl">{ctl.clock}</p>
+          <p className={`font-display text-3xl font-extrabold leading-none tabular-nums ${short ? 'md:text-[2.6rem]' : 'md:text-[3.4rem]'}`}>{ctl.clock}</p>
           <p className="mt-1 text-sm md:text-lg" style={{ color: C.ink2 }}>
             {ctl.date}
           </p>
@@ -140,7 +139,7 @@ export function ClassicTemplate({ ctl, orientation, size }: TemplateProps) {
           style={{ backgroundImage: `linear-gradient(140deg, ${look.from} 0%, ${look.to} 100%)`, backgroundColor: look.solid, boxShadow: '0 18px 40px -22px rgba(33,27,26,0.55)' }}
         >
           <div>
-            <p className={`font-display font-extrabold leading-none tracking-tightish ${tiny ? 'text-4xl' : short ? 'text-5xl' : 'text-6xl md:text-[5.5rem]'}`} role="status" aria-live="polite">
+            <p className={`font-display font-extrabold leading-none tracking-tightish ${tiny ? 'text-[2.6rem]' : short ? 'text-[3.4rem]' : status.state === 'SOON' ? 'text-6xl md:text-[4.6rem]' : 'text-7xl md:text-[6rem]'}`} role="status" aria-live="polite">
               {look.word}
             </p>
             {plan.freeLine ? <p className={`font-semibold opacity-95 ${short ? 'mt-1.5 text-xl' : 'mt-3 text-2xl md:text-3xl'}`}>{plan.freeLine}</p> : null}
@@ -202,16 +201,16 @@ export function ClassicTemplate({ ctl, orientation, size }: TemplateProps) {
           ) : null}
         </section>
 
-        <section aria-label="Today" className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl border ${short ? 'p-3' : 'p-4 md:p-5'}`} style={{ backgroundColor: C.surface, borderColor: C.line }}>
+        <section aria-label="Today" className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl ${short ? 'p-3' : 'p-4 md:p-5'}`} style={{ backgroundColor: C.track }}>
           <div className="flex items-baseline justify-between gap-3">
-            <h2 className="font-display text-2xl font-bold">Today</h2>
+            <h2 className="font-display text-2xl font-extrabold md:text-3xl">Today</h2>
             <p className="text-base" style={{ color: C.ink2 }}>
               {agenda.length ? `${agenda.length} booking${agenda.length === 1 ? '' : 's'} left` : 'Nothing booked'}
             </p>
           </div>
           {tiny ? null : (
           <>
-          <div className="relative mt-3 h-8 flex-none rounded-lg" style={{ backgroundColor: C.track }} data-door-timeline>
+          <div className="relative mt-3 h-8 flex-none rounded-lg" style={{ backgroundColor: C.surface }} data-door-timeline>
             {timeline.blocks.map((b) => (
               <div
                 key={b.id}
@@ -258,7 +257,7 @@ export function ClassicTemplate({ ctl, orientation, size }: TemplateProps) {
               )}
             />
           ) : (
-            <div className="mt-3 grid flex-1 place-items-center rounded-2xl border-2 border-dashed px-4 py-8 text-center" style={{ borderColor: C.line }}>
+            <div className="mt-3 grid flex-1 place-items-center rounded-2xl px-4 py-8 text-center" style={SOFT_CARD}>
               <p className="text-xl font-semibold" style={{ color: C.ink2 }}>
                 No more bookings today
               </p>

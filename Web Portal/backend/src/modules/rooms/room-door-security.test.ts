@@ -64,6 +64,7 @@ function world(opts: { privateAllowed?: boolean; users?: User[]; bookings?: Book
   };
   const room = {
     id: 'r1',
+    companyId: 'home',
     name: 'Room 1',
     building: { name: 'HQ', timeZone: 'UTC', allCompanies: true, companies: [] },
     companyLimit: null,
@@ -130,6 +131,8 @@ function world(opts: { privateAllowed?: boolean; users?: User[]; bookings?: Book
       async count({ where }: { where: { id: string } }) { await tick(); return users.some((u) => u.id === where.id && (u.status ?? 'ACTIVE') === 'ACTIVE') ? 1 : 0; },
     },
     project: { async findMany() { return []; } },
+    // 1.34.0: the building's home company (the door's brand).
+    company: { async findUnique({ where }: { where: { id: string } }) { return where.id === 'home' ? { id: 'home', name: 'Contoso', logoUrl: '/uploads/company-logos/home.png' } : null; } },
     meeting: { async updateMany() { return { count: 1 }; }, async update() { return {}; } },
     auditLog: { async create() { return {}; } },
     // Door screen templates (Dec 2026): the site default (none stored: Classic).
@@ -229,6 +232,14 @@ describe('private bookings stay hidden at the door when "private allowed" is tur
     expect(s.current).toMatchObject({ title: 'Booked', organizerName: null, private: true, company: null });
     expect(s.current!.people).toEqual([{ id: 'org', name: 'Omar' }]);
     expect(s.today[0]).toMatchObject({ title: 'Booked', organizerName: null, private: true });
+  });
+});
+
+describe('the door shows its building’s home company (1.34.0)', () => {
+  it('status carries the home company’s name and logo', async () => {
+    const w = world();
+    const s = await w.door.status(w.t);
+    expect(s.homeCompany).toEqual({ id: 'home', name: 'Contoso', logoUrl: '/uploads/company-logos/home.png' });
   });
 });
 

@@ -1,5 +1,5 @@
 import { u } from '../door-kit';
-import { ActionButtons, CompanyBadge, DOOR_COLOURS as C, MicoLogo, OfflineBadge, ProjectTag, fs, WeekButton } from '../parts';
+import { ActionButtons, CompanyBadge, DOOR_COLOURS as C, BrandMark, OfflineBadge, ProjectTag, SOFT_CARD, fs, WeekButton } from '../parts';
 import type { TemplateProps } from './common';
 
 /**
@@ -14,7 +14,7 @@ export function CardsTemplate({ ctl, orientation }: TemplateProps) {
     <div className="flex h-full w-full flex-col overflow-hidden" style={{ backgroundColor: C.ground, color: C.ink }}>
       <section aria-label="Room status" className="flex flex-none flex-col text-white" style={{ backgroundImage: `linear-gradient(120deg, ${look.from}, ${look.to})`, backgroundColor: look.solid, padding: `${u(2.4)} ${u(3.4)}`, gap: u(1.6) }}>
         <div className="flex items-center" style={{ gap: u(2) }}>
-          <MicoLogo height={u(4.6)} chip />
+          <BrandMark ctl={ctl} height={u(4.6)} chip />
           <div className="min-w-0 flex-1">
             <h1 className="truncate font-display font-extrabold leading-tight" style={fs(3.6)}>
               {status.room.name}
@@ -34,11 +34,11 @@ export function CardsTemplate({ ctl, orientation }: TemplateProps) {
           </div>
         </div>
         <div className="flex flex-wrap items-baseline" style={{ gap: `${u(0.6)} ${u(3)}` }}>
-          <p className="font-display font-black leading-none" style={fs(wide ? 8 : 8.4)} role="status" aria-live="polite">
+          <p className="font-display font-black leading-none tracking-tight" style={fs(status.state === 'SOON' ? (wide ? 7.6 : 7.4) : wide ? 9.4 : 9)} role="status" aria-live="polite">
             {ctl.word}
           </p>
           {ctl.countdown ?? plan.freeLine ? (
-            <p className="font-semibold" style={fs(2.8)} data-door-countdown>
+            <p className="font-bold" style={fs(3)} data-door-countdown>
               {ctl.countdown ?? plan.freeLine}
             </p>
           ) : null}
@@ -47,7 +47,7 @@ export function CardsTemplate({ ctl, orientation }: TemplateProps) {
       </section>
 
       <section aria-label="Today" className="flex min-h-0 flex-1 flex-col" style={{ padding: `${u(2.4)} ${u(3.4)}`, gap: u(1.6) }}>
-        <h2 className="flex-none font-display font-bold" style={fs(2.6)}>
+        <h2 className="flex-none font-display font-extrabold" style={fs(2.8)}>
           {cards.length ? 'Coming up today' : 'Today'}
         </h2>
         {cards.length ? (
@@ -57,8 +57,8 @@ export function CardsTemplate({ ctl, orientation }: TemplateProps) {
               return (
                 <li
                   key={r.id}
-                  className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-3xl border"
-                  style={{ backgroundColor: C.surface, borderColor: r.isNow ? look.solid : C.line, borderWidth: r.isNow ? 3 : 1, padding: u(2.4), gap: u(1.2) }}
+                  className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-3xl"
+                  style={{ ...SOFT_CARD, ...(r.isNow ? { boxShadow: `inset 0 0 0 3px ${look.solid}, 0 12px 32px -18px rgba(33,27,26,0.28)` } : null), padding: u(2.4), gap: u(1.2) }}
                   data-agenda-row={r.isNow ? 'now' : r.isNext ? 'next' : 'later'}
                   aria-current={r.isNow ? 'true' : undefined}
                 >
@@ -75,7 +75,7 @@ export function CardsTemplate({ ctl, orientation }: TemplateProps) {
                   <p className="tabular-nums" style={{ ...fs(1.8), color: C.ink2 }}>
                     {r.when}
                   </p>
-                  <p className={`${wide ? 'line-clamp-3' : 'line-clamp-2'} font-bold leading-tight [overflow-wrap:anywhere]`} style={fs(2.8)} data-door-title>
+                  <p className={`${wide ? 'line-clamp-3' : 'line-clamp-2'} font-bold leading-tight [overflow-wrap:anywhere]`} style={fs(3)} data-door-title>
                     {r.title}
                   </p>
                   {r.project ? <ProjectTag name={r.project} color={C.ink} size={1.8} /> : null}
@@ -97,7 +97,7 @@ export function CardsTemplate({ ctl, orientation }: TemplateProps) {
             })}
           </ol>
         ) : (
-          <div className="grid flex-1 place-items-center rounded-3xl border-2 border-dashed text-center" style={{ borderColor: C.line }}>
+          <div className="grid flex-1 place-items-center rounded-3xl text-center" style={SOFT_CARD}>
             <p className="font-semibold" style={{ ...fs(2.8), color: C.ink2 }}>
               No more bookings today
             </p>

@@ -33,7 +33,7 @@ export function TabletFrame({ children, orientation = 'landscape', className = '
     return () => ro.disconnect();
   }, [size.width]);
   return (
-    <div ref={box} className={`relative w-full overflow-hidden rounded-xl border border-line bg-ground ${className}`} style={{ aspectRatio: `${size.width} / ${size.height}` }} data-door-preview={orientation} aria-label={label} role={label ? 'img' : undefined}>
+    <div ref={box} className={`relative w-full overflow-clip rounded-xl border border-line bg-ground ${className}`} style={{ aspectRatio: `${size.width} / ${size.height}` }} data-door-preview={orientation} aria-label={label} role={label ? 'img' : undefined}>
       <div className="absolute left-0 top-0 origin-top-left" style={{ width: size.width, height: size.height, transform: `scale(${scale})` }} aria-hidden={label ? true : undefined}>
         {children}
       </div>

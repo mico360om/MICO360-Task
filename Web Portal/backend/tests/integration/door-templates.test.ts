@@ -75,6 +75,13 @@ describe('door screen templates (database)', () => {
     expect(s.room).toMatchObject({ floor: '2', capacity: 6, equipment: ['Display', 'Wi-Fi'], seatingStyle: 'BOARDROOM', coverUrl: null, floorPlanUrl: null });
   });
 
+  it('1.34.0: the door data carries the building’s home company — its name and logo (none: null logo)', async () => {
+    const r = await room('Room 1');
+    expect((await door.preview(admin, r.id)).homeCompany).toEqual({ id: contoso.id, name: contoso.name, logoUrl: null });
+    await prisma.company.update({ where: { id: contoso.id }, data: { logoUrl: '/uploads/company-logos/contoso.png' } });
+    expect((await door.preview(admin, r.id)).homeCompany).toEqual({ id: contoso.id, name: contoso.name, logoUrl: '/uploads/company-logos/contoso.png' });
+  });
+
   it('Use for all rooms: stored in system_settings, every room’s screen shows it, audited, screens told', async () => {
     const r1 = await room('Room 1');
     const r2 = await room('Room 2');

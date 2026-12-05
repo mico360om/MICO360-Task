@@ -1,7 +1,8 @@
 /**
  * Door screen fit check (owner rule, 4 Dec 2026): every door screen fits the whole screen with no scrollbars at any
  * size. This page draws the real door page parts with a busy day (12 bookings, long titles, private ones) and no
- * server: ?t=<template>&s=busy|free|soon|empty|offline|pin|keypad|staff|qr|week|pair|loading. Run the check with
+ * server: ?t=<template>&s=busy|free|soon|empty|offline|pin|keypad|staff|qr|week|pair|loading. 1.34.0: &brand=1 —
+ * the building's home company has a (wide, demo) logo. Run the check with
  * D:/mico-release/audit-tools/door-fit-check.mjs against `npx vite` serving this folder.
  */
 import '../../src/index.css';
@@ -73,6 +74,7 @@ const status: DoorStatus = {
   checkInId: s === 'soon' ? 'b6' : null,
   extend: current ? [15, 30] : [],
   template,
+  homeCompany: p.get('brand') ? { id: 'h1', name: 'Northwind Traders', logoUrl: `${location.origin}/tools/door-fit/brand-logo.svg` } : null,
 };
 const staff: DoorStaff[] = Array.from({ length: 40 }, (_, i) => ({ id: `s${i}`, name: `${names[i % names.length]} ${i + 1}`, avatarUrl: null, jobTitle: i % 3 ? 'Senior Project Engineer — Mechanical' : null }));
 

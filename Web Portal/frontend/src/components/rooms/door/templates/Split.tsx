@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { bookNowLabel } from '../../door-layout';
 import { dayBadge, roomFacts, u } from '../door-kit';
-import { ActionButtons, DOOR_COLOURS as C, DayBar, DoorButton, EquipmentList, MicoLogo, OfflineBadge, PreviewNote, RoomDrawing, fs, WeekButton } from '../parts';
+import { ActionButtons, DOOR_COLOURS as C, DayBar, DoorButton, EquipmentList, BrandMark, OfflineBadge, PreviewNote, RoomDrawing, SOFT_CARD, fs, WeekButton } from '../parts';
 import type { DoorController } from '../useDoorController';
 import { Featured, UpcomingList, type TemplateProps } from './common';
 
@@ -27,7 +27,7 @@ export function BookBar({ ctl }: { ctl: DoorController }) {
   const chosen = offers[Math.min(pick, offers.length - 1)];
   if (offers.length && chosen) {
     return (
-      <section aria-label="Book this room" className="flex flex-none flex-wrap items-center rounded-3xl border" style={{ backgroundColor: C.surface, borderColor: C.line, padding: u(2.2), gap: u(2) }}>
+      <section aria-label="Book this room" className="flex flex-none flex-wrap items-center rounded-3xl" style={{ ...SOFT_CARD, padding: u(2.2), gap: u(2) }}>
         <div className="min-w-0 flex-1" style={{ minWidth: u(24) }}>
           <h2 className="font-display font-bold" style={fs(2.8)}>
             Book this room
@@ -62,7 +62,7 @@ export function BookBar({ ctl }: { ctl: DoorController }) {
   const others = [...ctl.checkIn, ...ctl.meetingButtons];
   if (!others.length) return ctl.readOnly ? <PreviewNote tone="light" /> : null;
   return (
-    <section aria-label="This meeting" className="flex flex-none flex-wrap items-center rounded-3xl border" style={{ backgroundColor: C.surface, borderColor: C.line, padding: u(2.2), gap: u(2) }}>
+    <section aria-label="This meeting" className="flex flex-none flex-wrap items-center rounded-3xl" style={{ ...SOFT_CARD, padding: u(2.2), gap: u(2) }}>
       <div className="min-w-0" style={{ minWidth: u(20) }}>
         <h2 className="font-display font-bold" style={fs(2.8)}>
           {ctl.checkIn.length ? 'Your meeting' : 'This meeting'}
@@ -83,9 +83,9 @@ export function SplitTemplate({ ctl, orientation, size }: TemplateProps) {
   const statusLine = featured ? null : ctl.plan.freeLine === 'For the rest of today' ? 'Free for the rest of today' : ctl.plan.freeLine ? `Free ${ctl.plan.freeLine.toLowerCase()}` : null;
   const drawing = <RoomDrawing ctl={ctl} className="min-h-0 w-full flex-1" style={{ color: C.ink2, maxHeight: u(wide ? 22 : 18) }} />;
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden" style={{ backgroundColor: '#FFFFFF', color: C.ink, padding: `${u(2.4)} ${u(3)}`, gap: u(2) }}>
+    <div className="flex h-full w-full flex-col overflow-hidden" style={{ backgroundColor: C.ground, color: C.ink, padding: `${u(2.4)} ${u(3)}`, gap: u(2) }}>
       <header className="flex flex-none items-center" style={{ gap: u(2.4) }}>
-        <MicoLogo height={u(6)} />
+        <BrandMark ctl={ctl} height={u(6)} />
         <span aria-hidden="true" className="w-px self-stretch" style={{ backgroundColor: C.line }} />
         <div className="min-w-0 flex-1">
           <h1 className="truncate font-display font-extrabold leading-tight" style={fs(4.2)}>
@@ -107,18 +107,18 @@ export function SplitTemplate({ ctl, orientation, size }: TemplateProps) {
       <div className={`flex min-h-0 flex-1 ${wide ? 'flex-row' : 'flex-col'}`} style={{ gap: u(2) }}>
         <section
           aria-label="Room status"
-          className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-3xl border"
-          style={{ flex: wide ? '0 0 44%' : '1 1 0', backgroundColor: look.soft, borderColor: `${look.solid}33`, padding: u(2.6), gap: u(1.6) }}
+          className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-3xl"
+          style={{ flex: wide ? '0 0 44%' : '1 1 0', backgroundColor: look.soft, boxShadow: `inset 0 0 0 1px ${look.solid}22`, padding: u(2.6), gap: u(1.6) }}
         >
           <p className="flex items-center gap-2 font-bold uppercase tracking-wider" style={{ ...fs(1.6), color: look.solid }}>
             <span className="h-3 w-3 rounded-full" style={{ backgroundColor: look.solid }} aria-hidden="true" /> Room status
           </p>
           <div>
-            <p className="font-display font-extrabold leading-none" style={{ ...fs(7), color: look.solid }} role="status" aria-live="polite">
+            <p className="font-display font-black leading-none tracking-tight" style={{ ...fs(ctl.status.state === 'SOON' ? 6.6 : 8.4), color: look.solid }} role="status" aria-live="polite">
               {ctl.word}
             </p>
             {statusLine ? (
-              <p className="font-medium" style={{ ...fs(2.2), color: C.ink2, marginTop: u(0.8) }}>
+              <p className="font-semibold" style={{ ...fs(2.6), color: C.ink, marginTop: u(0.8) }}>
                 {statusLine}
               </p>
             ) : null}
@@ -154,9 +154,9 @@ export function SplitTemplate({ ctl, orientation, size }: TemplateProps) {
 export function SplitSchedule({ ctl }: { ctl: DoorController }) {
   const { look } = ctl;
   return (
-    <section aria-label="Today’s schedule" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl border" style={{ borderColor: C.line, padding: u(2.6), gap: u(1.6) }}>
+    <section aria-label="Today’s schedule" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl" style={{ ...SOFT_CARD, padding: u(2.6), gap: u(1.6) }}>
       <div className="flex flex-none items-center justify-between gap-3">
-        <h2 className="font-display font-bold" style={fs(2.8)}>
+        <h2 className="font-display font-extrabold" style={fs(3)}>
           Today’s schedule
         </h2>
         <span className="rounded-xl border-2 px-3 py-1 font-bold tracking-wide" style={{ ...fs(1.7), borderColor: C.brand, color: C.brand }}>

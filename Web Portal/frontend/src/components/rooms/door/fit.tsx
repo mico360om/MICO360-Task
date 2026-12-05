@@ -52,6 +52,21 @@ export function useFitCount(total: number, signature: string, inline = false, ex
     setFit(n);
   });
 
+  // The screen's fonts arrive after the first draw (wider or narrower words, same box): measure again (1.34.0).
+  useLayoutEffect(() => {
+    const fonts = typeof document !== 'undefined' ? (document as Document & { fonts?: FontFaceSet }).fonts : undefined;
+    if (!fonts) return;
+    let live = true;
+    const again = () => {
+      if (live) setFit(null);
+    };
+    void fonts.ready?.then(again);
+    fonts.addEventListener?.('loadingdone', again);
+    return () => {
+      live = false;
+      fonts.removeEventListener?.('loadingdone', again);
+    };
+  }, []);
   // Another size: measure again.
   useLayoutEffect(() => {
     const el = ref.current;

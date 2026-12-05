@@ -283,6 +283,8 @@ export interface DoorStatus {
   };
   /** Door screen templates (Dec 2026): the layout to draw (the room's own, else the site default; absent: Classic). */
   template?: string;
+  /** 1.34.0: the building's home company — the door's brand (its logo; none: the MICO360 logo). Absent: older server. */
+  homeCompany?: DoorCompany | null;
   door: { bookNow: boolean; checkIn: boolean; endEarly: boolean; extend: boolean; identify: 'PIN' | 'ANYONE' | 'QR'; checkInGrace: number };
   now: string;
   state: 'FREE' | 'BUSY' | 'SOON';

@@ -2,7 +2,7 @@ import type { DoorBooking } from '../../../../api/rooms';
 import type { AgendaRow } from '../../door-layout';
 import { timeRange } from '../../door-layout';
 import { u, type DoorOrientation } from '../door-kit';
-import { CompanyBadge, DOOR_COLOURS as C, MeetingTitle, ProjectTag, fs } from '../parts';
+import { CompanyBadge, DOOR_COLOURS as C, MeetingTitle, ProjectTag, SOFT_CARD, fs } from '../parts';
 import { FitList } from '../fit';
 import type { DoorController } from '../useDoorController';
 
@@ -27,7 +27,7 @@ export function Booker({ booking, tone, size = 5.5 }: { booking: DoorBooking; to
       {booking.company ? <CompanyBadge company={booking.company} size={u(size)} ring={tone === 'light'} /> : null}
       <div className="min-w-0">
         {booking.organizerName ? (
-          <p className="truncate font-semibold leading-snug" style={fs(2.3)}>
+          <p className="truncate font-semibold leading-snug" style={fs(2.5)}>
             {booking.organizerName}
           </p>
         ) : null}
@@ -43,12 +43,12 @@ export function Booker({ booking, tone, size = 5.5 }: { booking: DoorBooking; to
 }
 
 /** The featured booking: title (or Booked), who, its times and the time left. */
-export function Featured({ ctl, booking, tone, titleSize = 4.4, lines = 2, countdown = true }: { ctl: DoorController; booking: DoorBooking; tone: Tone; titleSize?: number; lines?: 1 | 2; countdown?: boolean }) {
+export function Featured({ ctl, booking, tone, titleSize = 5, lines = 2, countdown = true }: { ctl: DoorController; booking: DoorBooking; tone: Tone; titleSize?: number; lines?: 1 | 2; countdown?: boolean }) {
   return (
     <div className="flex min-w-0 flex-col" style={{ gap: u(1.4) }} data-door-featured>
       <MeetingTitle title={booking.title} priv={booking.private} size={titleSize} lines={lines} />
       <Booker booking={booking} tone={tone} />
-      <p className="font-semibold tabular-nums" style={fs(2.3)}>
+      <p className="font-semibold tabular-nums" style={fs(2.6)}>
         {timeRange(booking, ctl.tz)}
         {countdown && ctl.countdown ? (
           <span className="ms-3 inline-block rounded-full px-3 py-0.5 align-middle" style={{ ...fs(1.9), backgroundColor: tone === 'light' ? ctl.look.soft : 'rgba(0,0,0,0.22)', color: tone === 'light' ? ctl.look.solid : '#FFFFFF' }} data-door-countdown>
@@ -70,19 +70,18 @@ export function UpcomingRow({ row, tone = 'light', highlight, big = false }: { r
       style={{
         gap: u(1.4),
         padding: `${u(1.1 * k)} ${u(1.6)}`,
-        backgroundColor: tone === 'light' ? (highlight ? highlight : C.surface) : 'rgba(255,255,255,0.06)',
-        border: tone === 'light' ? `1px solid ${C.line}` : '1px solid rgba(255,255,255,0.1)',
+        ...(tone === 'light' ? { ...SOFT_CARD, ...(highlight ? { backgroundColor: highlight, boxShadow: 'none' } : null) } : { backgroundColor: 'rgba(255,255,255,0.07)' }),
       }}
     >
       <div className="flex-none tabular-nums leading-tight" style={{ width: u(11 * k) }}>
-        <p className="font-bold" style={fs(2.1 * k)}>
+        <p className="font-bold" style={fs(2.3 * k)}>
           {from}
         </p>
         <p style={{ ...fs(1.5 * k), color: sub(tone) }}>to {to}</p>
       </div>
       {row.company ? <CompanyBadge company={row.company} size={u(4.4 * k)} ring={tone === 'light'} /> : null}
       <div className="min-w-0 flex-1">
-        <p className="truncate font-semibold leading-snug" style={fs(2.1 * k)}>
+        <p className="truncate font-bold leading-snug" style={fs(2.3 * k)}>
           {row.title}
         </p>
         {row.organizerName ? (

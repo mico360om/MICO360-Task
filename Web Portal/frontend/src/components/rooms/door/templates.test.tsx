@@ -78,6 +78,28 @@ describe.each(cases)('the %s template (%s)', (template, orientation) => {
     expect(hidden.container.querySelector('[data-door-project]')).toBeNull();
   });
 
+  // 1.34.0 (owner): the brand look — the building's home company logo in place of the MICO360 mark; the MICO360
+  // logo when the company has none, or its logo won't load.
+  it('shows the building’s home company logo as its brand; none (or a broken one): the MICO360 logo', async () => {
+    const northwind = { id: 'h1', name: 'Northwind Traders', logoUrl: '/uploads/company-logos/northwind.png' };
+    const withLogo = render(<DoorScreen status={status({ homeCompany: northwind })} online template={template} orientation={orientation} fixedNow={NOW} />);
+    const brand = withLogo.container.querySelector('[data-door-brand]') as HTMLElement;
+    expect(brand?.dataset.doorBrand).toBe('company');
+    const img = within(brand).getByRole('img', { name: 'Northwind Traders logo' }) as HTMLImageElement;
+    expect(img.getAttribute('src')).toContain('/uploads/company-logos/northwind.png');
+    expect(withLogo.queryByRole('img', { name: 'MICO360' })).toBeNull();
+    // The logo won't load: back to the MICO360 logo.
+    await act(async () => {
+      img.dispatchEvent(new Event('error'));
+    });
+    expect((withLogo.container.querySelector('[data-door-brand]') as HTMLElement).dataset.doorBrand).toBe('mico360');
+    expect(withLogo.getByRole('img', { name: 'MICO360' })).toBeTruthy();
+    withLogo.unmount();
+    const noLogo = render(<DoorScreen status={status({ homeCompany: { ...northwind, logoUrl: null } })} online template={template} orientation={orientation} fixedNow={NOW} />);
+    expect((noLogo.container.querySelector('[data-door-brand]') as HTMLElement).dataset.doorBrand).toBe('mico360');
+    expect(noLogo.getByRole('img', { name: 'MICO360' })).toBeTruthy();
+  });
+
   it('a private booking now: "Booked", no title, organizer or company', () => {
     const priv = booking({ ...meetingNow, title: 'Secret merger', organizerName: 'Hidden Person', private: true, company: null });
     const { container } = render(<DoorScreen status={status({ current: priv, today: [priv, later] })} online template={template} orientation={orientation} fixedNow={NOW} />);

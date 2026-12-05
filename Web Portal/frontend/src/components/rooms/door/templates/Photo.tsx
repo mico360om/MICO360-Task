@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { assetUrl } from '../../../../api/client';
 import { u } from '../door-kit';
-import { ActionButtons, MicoLogo, OfflineBadge, RoomDrawing, fs, WeekButton } from '../parts';
+import { ActionButtons, BrandMark, OfflineBadge, RoomDrawing, fs, WeekButton } from '../parts';
 import { Featured, type TemplateProps } from './common';
 
 /**
@@ -31,7 +31,7 @@ export function PhotoTemplate({ ctl, orientation }: TemplateProps) {
       <div className={`relative flex h-full w-full ${wide ? 'flex-row' : 'flex-col-reverse'}`} style={{ padding: u(3), gap: u(2.4) }}>
         <section aria-label="Room status" className={`flex min-h-0 min-w-0 flex-col rounded-3xl ${wide ? 'w-[50%]' : ''}`} style={{ ...frost, padding: u(3), gap: u(1.8) }}>
           <div className="flex items-center" style={{ gap: u(1.6) }}>
-            <MicoLogo height={u(4.2)} chip />
+            <BrandMark ctl={ctl} height={u(4.2)} chip />
             <div className="min-w-0">
               <h1 className="truncate font-display font-extrabold leading-tight" style={fs(3.4)}>
                 {status.room.name}
@@ -44,16 +44,16 @@ export function PhotoTemplate({ ctl, orientation }: TemplateProps) {
               <WeekButton ctl={ctl} tone="dark" />
             </div>
           </div>
-          <p className="flex w-fit items-center font-display font-black leading-none" style={{ ...fs(wide ? 6.4 : 7), gap: u(1.4) }} role="status" aria-live="polite">
+          <p className="flex w-fit items-center font-display font-black leading-none tracking-tight" style={{ ...fs(status.state === 'SOON' ? (wide ? 6 : 6.6) : wide ? 7.6 : 8), gap: u(1.4) }} role="status" aria-live="polite">
             <span className="rounded-full" style={{ width: u(2.6), height: u(2.6), backgroundColor: look.from, boxShadow: '0 0 0 4px rgba(255,255,255,0.85)' }} aria-hidden="true" />
             {ctl.word}
           </p>
           {featured ? (
-            <Featured ctl={ctl} booking={featured} tone="dark" titleSize={3.2} />
+            <Featured ctl={ctl} booking={featured} tone="dark" titleSize={3.6} />
           ) : (
             <>
               {plan.freeLine ? (
-                <p className="font-semibold" style={fs(2.6)}>
+                <p className="font-semibold" style={fs(3)}>
                   {plan.freeLine}
                 </p>
               ) : null}

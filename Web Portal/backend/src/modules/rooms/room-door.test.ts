@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { bookNowChoices, bookerCompany, doorProject } from './room-door';
+import { bookNowChoices, bookerCompany, doorHomeCompany, doorProject } from './room-door';
 
 // QA 1.28 #6: the door offers only Book now lengths that fit (never one silently cut short); with less than the
 // shortest option free it offers "Book until <time>" with the real end, or nothing under the shortest booking.
@@ -79,5 +79,19 @@ describe('doorProject', () => {
   it('hidden for a private booking or one made at the door', () => {
     expect(doorProject({ private: true, bookingProject: 'Harbour fit-out' })).toBeNull();
     expect(doorProject({ atDoor: true, bookingProject: 'Harbour fit-out' })).toBeNull();
+  });
+});
+
+// 1.34.0 door design: the building's home company (its name and logo) is the door's brand; none: the MICO360 logo.
+describe('doorHomeCompany', () => {
+  it('the company with a stored logo or a web address', () => {
+    expect(doorHomeCompany({ id: 'c1', name: 'Contoso', logoUrl: '/uploads/company-logos/c1.png' })).toEqual({ id: 'c1', name: 'Contoso', logoUrl: '/uploads/company-logos/c1.png' });
+    expect(doorHomeCompany({ id: 'c3', name: 'Northwind', logoUrl: 'https://cdn.example.com/n.png' })).toEqual({ id: 'c3', name: 'Northwind', logoUrl: 'https://cdn.example.com/n.png' });
+  });
+
+  it('any other logo address is dropped; no company: null', () => {
+    expect(doorHomeCompany({ id: 'x', name: 'Acme', logoUrl: 'javascript:alert(1)' })).toEqual({ id: 'x', name: 'Acme', logoUrl: null });
+    expect(doorHomeCompany({ id: 'x', name: 'Acme', logoUrl: null })).toEqual({ id: 'x', name: 'Acme', logoUrl: null });
+    expect(doorHomeCompany(null)).toBeNull();
   });
 });

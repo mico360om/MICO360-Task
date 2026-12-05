@@ -8,7 +8,9 @@ import { LoadError } from '../components/ui/LoadError';
 import { fieldClass } from '../components/ui/Field';
 import { OrientationToggle } from '../components/rooms/door/OrientationToggle';
 import { LazyDoorScreen, TabletFrame } from '../components/rooms/door/DoorPreviewFrame';
-import { DOOR_TEMPLATES, DOOR_TEMPLATE_INFO, normalizeTemplate, type DoorTemplate } from '../components/rooms/door/door-templates';
+import { DOOR_TEMPLATES, DOOR_TEMPLATE_INFO, DOOR_USES, DOOR_USE_LABEL, galleryOrder, normalizeTemplate, type DoorTemplate, type DoorUse } from '../components/rooms/door/door-templates';
+import { PreviewStateSwitch, type PreviewState } from '../components/rooms/door/PreviewStateSwitch';
+import { useMyCompanies } from '../hooks/useMyCompanies';
 import { sampleDoorStatus } from '../components/rooms/door/sample-status';
 import type { DoorOrientation } from '../components/rooms/door/door-kit';
 import { usePageName } from '../lib/page-meta';
@@ -18,6 +20,10 @@ import { usePageName } from '../lib/page-meta';
  * templates as live previews — a sample room (In use or Available) or a chosen room's real day — landscape or
  * portrait; "Use for all rooms" sets the site default. Below it, every room with the template its screen shows:
  * "Default (…)" or its own. Paired screens change within seconds.
+ *
+ * 1.34.0 (owner): larger previews (the default first and biggest), filters by what each template is best for ("Big
+ * and simple", "Shows the day", …), an In use / Free switch for the sample room, the previews wearing the admin's
+ * company logo; the rooms list says what each room shows now, with a quick change.
  */
 export const DOOR_TEMPLATES_KEY = [...ROOMS_KEY, 'door-templates'] as const;
 
@@ -27,11 +33,17 @@ export function DoorScreensSettingsPage() {
   const api = roomsApi(apiClient).admin;
   const q = useQuery({ queryKey: DOOR_TEMPLATES_KEY, queryFn: () => api.doorTemplates() });
   const [orientation, setOrientation] = useState<DoorOrientation>('landscape');
-  const [source, setSource] = useState<string>('sample-busy');
+  const [source, setSource] = useState<string>('sample');
+  const [sampleState, setSampleState] = useState<PreviewState>('BUSY');
+  const [use, setUse] = useState<DoorUse | null>(null);
+  const brand = useMyCompanies().effective;
   const [problem, setProblem] = useState<string | null>(null);
-  const roomId = source.startsWith('sample') ? null : source;
+  const roomId = source === 'sample' ? null : source;
   const real = useQuery({ queryKey: [...ROOMS_KEY, 'door-preview', roomId], queryFn: () => api.doorPreview(roomId!), enabled: !!roomId, refetchInterval: 30_000 });
-  const sample = useMemo(() => sampleDoorStatus(source === 'sample-free' ? 'FREE' : 'BUSY'), [source]);
+  const sample = useMemo(
+    () => sampleDoorStatus(sampleState, new Date(), 'Asia/Muscat', brand ? { id: brand.id, name: brand.name, logoUrl: brand.logoUrl } : null),
+    [sampleState, brand],
+  );
   const shown: DoorStatus | null = roomId ? (real.data ?? null) : sample;
   const done = () => {
     setProblem(null);
@@ -43,6 +55,8 @@ export function DoorScreensSettingsPage() {
   const setRoom = useMutation({ mutationFn: (v: { roomId: string; template: string | null }) => api.setRoomDoorTemplate(v.roomId, v.template), onSuccess: done, onError: failed });
   const data = q.data;
   const def = normalizeTemplate(data?.default);
+  const shownTemplates = galleryOrder(def, use);
+  const portrait = orientation === 'portrait';
 
   return (
     <div data-page="door-screens">
@@ -77,8 +91,7 @@ export function DoorScreensSettingsPage() {
                 <label className="flex items-center gap-2 text-sm font-medium text-ink">
                   Preview with
                   <select value={source} onChange={(e) => setSource(e.target.value)} className={fieldClass(false, 'min-h-9 py-1')} aria-label="Preview with">
-                    <option value="sample-busy">Sample room — in use</option>
-                    <option value="sample-free">Sample room — available</option>
+                    <option value="sample">Sample room</option>
                     {data.rooms.length ? (
                       <optgroup label="A room’s real day">
                         {data.rooms.map((r) => (
@@ -90,17 +103,34 @@ export function DoorScreensSettingsPage() {
                     ) : null}
                   </select>
                 </label>
+                {roomId ? null : <PreviewStateSwitch value={sampleState} onChange={setSampleState} />}
                 <OrientationToggle value={orientation} onChange={setOrientation} />
               </div>
             </div>
+            <div role="group" aria-label="Best for" className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-medium text-ink-2">Best for</span>
+              {([null, ...DOOR_USES] as const).map((k) => (
+                <button
+                  key={k ?? 'all'}
+                  type="button"
+                  aria-pressed={use === k}
+                  onClick={() => setUse(k)}
+                  className={`min-h-9 rounded-full border px-3.5 text-sm font-semibold transition-colors [@media(pointer:coarse)]:min-h-11 ${use === k ? 'border-brand bg-brand text-white' : 'border-line bg-surface text-ink hover:bg-ground'}`}
+                >
+                  {k ? DOOR_USE_LABEL[k] : 'All'}
+                </button>
+              ))}
+            </div>
             {roomId && real.isError ? <LoadError what="the room’s day" onRetry={() => void real.refetch()} /> : null}
-            <ul className={`grid gap-4 ${orientation === 'portrait' ? 'grid-cols-2 sm:grid-cols-3 xl:grid-cols-4' : 'sm:grid-cols-2 xl:grid-cols-3'}`} aria-label="Door screen templates">
-              {DOOR_TEMPLATES.map((t) => {
+            <ul className={`grid gap-5 ${portrait ? 'grid-cols-2 lg:grid-cols-3' : 'sm:grid-cols-2'}`} aria-label="Door screen templates">
+              {shownTemplates.map((t, i) => {
                 const isDefault = t === def;
+                // The default leads, twice the size (landscape, when it is first).
+                const hero = isDefault && i === 0 && !portrait;
                 return (
-                  <li key={t} className={`flex flex-col gap-2 rounded-2xl border p-3 ${isDefault ? 'border-brand ring-2 ring-brand/20' : 'border-line'}`} data-template-card={t}>
+                  <li key={t} className={`flex flex-col gap-2.5 rounded-2xl p-3 ${hero ? 'sm:col-span-2' : ''} ${isDefault ? 'bg-brand/5 ring-[3px] ring-brand' : 'bg-surface ring-1 ring-line'}`} data-template-card={t}>
                     {shown ? (
-                      <TabletFrame orientation={orientation} label={`${DOOR_TEMPLATE_INFO[t].label} preview`}>
+                      <TabletFrame orientation={orientation} label={`${DOOR_TEMPLATE_INFO[t].label} preview`} className={hero ? 'mx-auto max-w-4xl' : ''}>
                         <LazyDoorScreen status={shown} online readOnly template={t} orientation={orientation} />
                       </TabletFrame>
                     ) : (
@@ -113,6 +143,14 @@ export function DoorScreensSettingsPage() {
                           {isDefault ? <span className="ms-2 rounded-full bg-brand/10 px-2 py-0.5 text-xs font-bold text-brand">Default</span> : null}
                         </p>
                         <p className="text-xs text-ink-2">{DOOR_TEMPLATE_INFO[t].hint}</p>
+                        <p className="mt-1.5 flex flex-wrap gap-1.5">
+                          <span className="sr-only">Best for: </span>
+                          {DOOR_TEMPLATE_INFO[t].bestFor.map((k) => (
+                            <span key={k} className="rounded-full bg-ground px-2 py-0.5 text-xs font-medium text-ink">
+                              {DOOR_USE_LABEL[k]}
+                            </span>
+                          ))}
+                        </p>
                       </div>
                     </div>
                     <button
@@ -139,12 +177,13 @@ export function DoorScreensSettingsPage() {
             </div>
             {data.rooms.length ? (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[32rem] text-sm">
+                <table className="w-full min-w-[40rem] text-sm">
                   <thead>
                     <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-ink-2">
                       <th scope="col" className="py-2 pr-3 font-semibold">Building</th>
                       <th scope="col" className="py-2 pr-3 font-semibold">Room</th>
-                      <th scope="col" className="py-2 font-semibold">Template</th>
+                      <th scope="col" className="py-2 pr-3 font-semibold">Shows now</th>
+                      <th scope="col" className="py-2 font-semibold">Change</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -152,6 +191,10 @@ export function DoorScreensSettingsPage() {
                       <tr key={r.id} className="border-b border-line last:border-0" data-room-row={r.id}>
                         <td className="py-2 pr-3 text-ink-2">{r.buildingName}</td>
                         <td className="py-2 pr-3 font-medium text-ink">{r.name}</td>
+                        <td className="py-2 pr-3 text-ink">
+                          <span data-room-shows>{DOOR_TEMPLATE_INFO[normalizeTemplate(r.doorTemplate ?? def)].label}</span>
+                          {r.doorTemplate ? null : <span className="text-ink-2"> (default)</span>}
+                        </td>
                         <td className="py-2">
                           <select
                             aria-label={`Template for ${r.name}`}

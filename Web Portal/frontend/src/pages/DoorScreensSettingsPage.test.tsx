@@ -108,4 +108,42 @@ describe('System Settings → Door screens', () => {
     await user.selectOptions(await screen.findByRole('combobox', { name: 'Preview with' }), 'r1');
     await waitFor(() => expect(document.querySelector('[data-door-template="classic"]')?.textContent).toContain('Room 1'));
   });
+
+  // 1.34.0 (owner): a gallery filterable by what each template is best for, the default first.
+  it('the default first; filters by what each template is best for', async () => {
+    overview = { ...overview, default: 'timeline' };
+    const user = userEvent.setup();
+    renderPage();
+    const gallery = await screen.findByRole('list', { name: 'Door screen templates' });
+    const order = () => within(gallery).getAllByRole('listitem').map((c) => c.getAttribute('data-template-card'));
+    expect(order()).toEqual(['timeline', 'classic', 'split', 'fullcolour', 'agenda', 'executive', 'clock', 'cards', 'photo', 'infoboard', 'ribbon', 'splitclock']);
+    const filters = screen.getByRole('group', { name: 'Best for' });
+    expect(within(filters).getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('true');
+    await user.click(within(filters).getByRole('button', { name: 'Big and simple' }));
+    expect(within(filters).getByRole('button', { name: 'Big and simple' }).getAttribute('aria-pressed')).toBe('true');
+    expect(order()).toEqual(['fullcolour', 'executive', 'clock', 'cards', 'ribbon']);
+    await user.click(within(filters).getByRole('button', { name: 'Shows the day' }));
+    expect(order()).toEqual(['timeline', 'classic', 'split', 'agenda', 'cards', 'splitclock']);
+    // Each card says what it is best for, in words.
+    expect(within(gallery).getAllByRole('listitem')[0]!.textContent).toContain('Shows the day');
+    await user.click(within(filters).getByRole('button', { name: 'All' }));
+    expect(order()).toHaveLength(12);
+  });
+
+  it('In use / Free switch for the sample previews', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('list', { name: 'Door screen templates' });
+    await waitFor(() => expect(document.querySelectorAll('[data-door-state="BUSY"]').length).toBe(12));
+    await user.click(within(screen.getByRole('group', { name: 'Preview the screen' })).getByRole('button', { name: 'Free' }));
+    await waitFor(() => expect(document.querySelectorAll('[data-door-state="FREE"]').length).toBe(12));
+  });
+
+  it('the rooms list says what each room shows now', async () => {
+    renderPage();
+    const row1 = (await screen.findByRole('combobox', { name: 'Template for Room 1' })).closest('tr')!;
+    expect(row1.textContent).toContain('Classic (default)');
+    const row2 = screen.getByRole('combobox', { name: 'Template for Boardroom' }).closest('tr')!;
+    expect(within(row2).getByText('Split', { selector: '[data-room-shows]' })).toBeTruthy();
+  });
 });
