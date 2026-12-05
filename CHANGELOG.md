@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.33.0] - 2026-12-06
+
 ### New features
 - Door screens: a "Next 7 days" button on every door template opens a full-screen list of the room's bookings for today and the next six days: each day with its bookings (time, title, who booked it, company and project), "No bookings" on a free day, and a private booking only as "Booked". It is look only: Close goes back, and the door screen comes back by itself after a minute without a touch. It works on the room's tablet and in Manage rooms → View tablet screen.
 - Meeting rooms: book a room for a company and, if you like, a project. Book a room has "Company" (the companies you belong to that use the room; administrators can pick any) and "Project" (optional, that company's projects). A project shows on the room's door screen with its company; a private booking still shows only "Booked". My bookings shows the project and company of each booking.
