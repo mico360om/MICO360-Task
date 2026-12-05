@@ -557,4 +557,33 @@ describe('who a booking is for, and changing a booking (owner, 5 Dec 2026)', () 
     await userEvent.click(await screen.findByRole('tab', { name: 'My bookings' }));
     for (const name of ['Started', 'Gone room', 'Meeting']) expect(within(await screen.findByRole('listitem', { name })).queryByRole('button', { name: 'Change' })).toBeNull();
   });
+
+  it('1.34: My bookings grouped by day with counts; time on the left; status badges; Cancel styled as a danger action', async () => {
+    const at = (min: number) => new Date(Date.now() + min * 60_000).toISOString();
+    myBookings = [
+      { ...mine, id: 'n1', title: 'Running now', status: 'CHECKED_IN', startAt: at(-30), endAt: at(25), roomLabel: 'Room 1 · HQ', timeZone: 'UTC' },
+      { ...mine, id: 'n2', title: 'Needs a yes', status: 'PENDING', private: true, startAt: at(60 * 24 * 3), endAt: at(60 * 24 * 3 + 90), roomLabel: 'Room 2 · HQ', timeZone: 'UTC', projectName: 'Plant upgrade', companyName: 'Contoso' },
+      { ...mine, id: 'n3', title: 'Team meeting', meetingId: 'm1', startAt: at(60 * 24 * 3 + 120), endAt: at(60 * 24 * 3 + 180), roomLabel: 'Room 1 · HQ', timeZone: 'UTC' },
+    ];
+    renderPage();
+    await userEvent.click(await screen.findByRole('tab', { name: 'My bookings' }));
+    const today = await screen.findByRole('region', { name: /^Today/ });
+    expect(within(today).getByText('1 booking')).toBeInTheDocument();
+    const running = within(today).getByRole('listitem', { name: 'Running now' });
+    expect(running).toHaveAttribute('data-in-use', 'true');
+    expect(within(running).getByText(/In use · ends in 2[45] min/)).toBeInTheDocument();
+    expect(within(running).getByText('Checked in')).toBeInTheDocument();
+    expect(within(running).getByText('55 min')).toBeInTheDocument();
+    const later = screen.getAllByRole('region').find((r) => r.querySelector('[data-booking="n2"]'))!;
+    expect(within(later).getByText('2 bookings')).toBeInTheDocument();
+    const pending = within(later).getByRole('listitem', { name: 'Needs a yes' });
+    expect(within(pending).getByText('Waiting for approval')).toBeInTheDocument();
+    expect(within(pending).getByText('Private')).toBeInTheDocument();
+    expect(within(pending).getByText('Plant upgrade')).toBeInTheDocument();
+    expect(within(pending).getByText('Contoso')).toBeInTheDocument();
+    expect(within(pending).getByRole('button', { name: 'Cancel booking' })).toHaveAttribute('data-tone', 'danger');
+    const meeting = within(later).getByRole('listitem', { name: 'Team meeting' });
+    expect(within(meeting).getByText('Meeting')).toBeInTheDocument();
+    expect(within(meeting).getByRole('link', { name: 'Open meeting' })).toHaveAttribute('href', '/meetings/m1');
+  });
 });
