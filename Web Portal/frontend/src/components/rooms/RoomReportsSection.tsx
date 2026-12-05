@@ -80,10 +80,12 @@ export function RoomReportsSection() {
   // 1.34.0: who a booking is for — a company, and a project (of that company when one is picked).
   const companies = useQuery({ queryKey: COMPANIES_KEY, queryFn: () => companiesApi(apiClient).list(), enabled: open && record });
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => projectsApi(apiClient).list(), enabled: open && record });
-  const companiesShown = (Array.isArray(companies.data) ? companies.data : []).slice().sort((a, b) => a.name.localeCompare(b.name, 'en'));
+  // (The lists are shared with other pages' caches: anything without a name is left out.)
+  const byName = (x: { name?: string | null }, y: { name?: string | null }) => (x.name ?? '').localeCompare(y.name ?? '', 'en');
+  const companiesShown = (Array.isArray(companies.data) ? companies.data : []).filter((c) => !!c?.name).sort(byName);
   const projectsShown = (Array.isArray(projects.data) ? projects.data : [])
-    .filter((p) => !companyId || p.mainCompanyId === companyId || (p.companies ?? []).some((c) => c.id === companyId))
-    .sort((a, b) => a.name.localeCompare(b.name, 'en'));
+    .filter((p) => !!p?.name && (!companyId || p.mainCompanyId === companyId || (p.companies ?? []).some((c) => c.id === companyId)))
+    .sort(byName);
   const roomsShown = (Array.isArray(roomList.data) ? roomList.data : []).filter((x) => !buildingId || x.buildingId === buildingId).sort((a, b) => a.name.localeCompare(b.name, 'en'));
   const peopleShown = (Array.isArray(people.data) ? people.data : [])
     .map((u) => ({

@@ -213,7 +213,7 @@ describe('the "Room bookings" record', () => {
     clock = new Date('2027-01-12T13:00:00Z');
     const r = await reports.report('bookings', { from: '2027-01-12', to: '2027-01-12' });
     expect(r.columns.map((c) => c.header)).toEqual([
-      'Date', 'Start', 'End', 'Planned length (min)', 'Actual end', 'Used minutes', 'Building', 'Room', 'Meeting or booking', 'Organizer', 'Booked by', 'Booked on',
+      'Date', 'Start', 'End', 'Planned length (min)', 'Actual end', 'Used minutes', 'Building', 'Room', 'Meeting or booking', 'Company', 'Project', 'Organizer', 'Booked by', 'Booked on',
       'Source', 'People invited', 'Status', 'Meeting status', 'Checked in at', 'Decided by', 'Decided on', 'Decline reason', 'Cancelled by', 'Cancelled on', 'Notes',
     ]);
     expect(r.rows.map((x) => x.title)).toEqual(['Stand-up', 'Catch-up', 'Room booking', 'Budget (Private)', 'Training', 'Interview']);

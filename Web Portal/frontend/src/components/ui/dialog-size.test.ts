@@ -52,6 +52,8 @@ const NOT_ON_THE_SCALE = new Set([
   'components/management/ItemsSheet.tsx',
   // Project KPIs: the list behind a KPI's number, a side sheet like the Management page's.
   'components/kpis/KpiItemsSheet.tsx',
+  // 1.34.0 Room booking report: a booking's history, a side panel from the right like the KPI sheet.
+  'components/rooms/RoomBookingHistoryPanel.tsx',
   'components/task-drawer/attachments.tsx',
   'components/TaskDrawer.tsx',
   'components/TaskDrawerContainer.tsx',
