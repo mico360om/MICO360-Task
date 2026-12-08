@@ -161,6 +161,24 @@ export function checkInWindow(b: Slot, graceMinutes: number): { opens: Date; clo
   return { opens: new Date(b.startAt.getTime() - CHECK_IN_EARLY_MS), closes: new Date(b.startAt.getTime() + graceMinutes * 60_000) };
 }
 
+/**
+ * 1.34.1 (review 7 Dec 2026): what a meeting's new booking keeps from the one it replaces in the same room, when the
+ * new time is still running or about to start. Checked in → still checked in; approved and started → approved (never
+ * waiting again). Null: the new booking starts fresh (another room, another day, or a booking that held nothing).
+ */
+export function inUseState(
+  before: { roomId: string; status: RoomBookingStatus; startAt: Date; checkedInAt: Date | null } | null,
+  roomId: string,
+  slot: Slot,
+  now: Date,
+): { status: 'CHECKED_IN' | 'CONFIRMED'; checkedInAt: Date | null } | null {
+  if (!before || before.roomId !== roomId || slot.endAt.getTime() <= now.getTime()) return null;
+  if (before.status === 'CHECKED_IN' && slot.startAt.getTime() - CHECK_IN_EARLY_MS <= now.getTime()) return { status: 'CHECKED_IN', checkedInAt: before.checkedInAt ?? now };
+  const started = before.startAt.getTime() <= now.getTime() && slot.startAt.getTime() <= now.getTime();
+  if ((before.status === 'CONFIRMED' || before.status === 'CHECKED_IN') && started) return { status: 'CONFIRMED', checkedInAt: null };
+  return null;
+}
+
 /** A booking always has an end: the meeting's, else start + the room's default length (minutes). */
 export function bookingEnd(startAt: Date, endAt: Date | null, defaultLength: number): Date {
   return endAt ?? new Date(startAt.getTime() + defaultLength * 60_000);

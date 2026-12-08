@@ -182,10 +182,12 @@ describe('Meeting rooms on/off (Dec 2026)', () => {
     expect((await app.inject({ method: 'GET', url: '/api/v1/door/status', headers: { [DOOR_TOKEN_HEADER]: doorToken } })).statusCode).toBe(200);
     expect((await app.inject({ method: 'GET', url: '/api/v1/users/me/room-pin', headers: await as(omar) })).json().data).toMatchObject({ isDefault: false });
 
-    // And the sweep runs again (from now on, as usual).
+    // And the sweep runs again (from now on, as usual). 1.34.1: the 06:00 meeting's check-in time ended at 06:10,
+    // while the rooms were off and the door answered 404 — nobody could check in, so its booking is not released.
     await whileRoomsOn(roomsSwitch, () => door.sweep())();
+    expect((await door.sweep()).released).toBe(0);
     const meetingBooking = (await prisma.roomBooking.findMany({ where: { roomId, meetingId: { not: null } } }))[0];
-    expect(meetingBooking?.status).toBe('RELEASED');
+    expect(meetingBooking?.status).toBe('CONFIRMED');
     await app.close();
   });
 });

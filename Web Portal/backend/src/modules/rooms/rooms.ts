@@ -2,7 +2,7 @@ import { Prisma, type PrismaClient, type RoomBookingStatus } from '@prisma/clien
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../lib/http-errors';
 import { isValidTimeZone } from '../meetings/meeting-validation';
 import { PHOTO_ORDER, SEATING_STYLES, type RoomPhoto, type SeatingStyle } from './room-pictures';
-import { HOLDING, beyondBookAhead, bookingEnd, buildingCompanySet, canBookRoom, limitProblem, overlaps, roomCompanySet, roomLabel, ruleProblem, validateSlot, type CompanySet, type RoomRules, type Slot } from './room-rules';
+import { HOLDING, beyondBookAhead, bookingEnd, buildingCompanySet, canBookRoom, inUseState, limitProblem, overlaps, roomCompanySet, roomLabel, ruleProblem, validateSlot, type CompanySet, type RoomRules, type Slot } from './room-rules';
 import { DOOR_TEMPLATE_WORDS, isDoorTemplate, type DoorTemplate } from './door-templates';
 
 /**
@@ -1226,16 +1226,22 @@ export function createRooms(deps: RoomDeps) {
       !!opts.private && !room.privateAllowed && !!ignore.meetingId
         ? !!(await prisma.roomBooking.findFirst({ where: { meetingId: ignore.meetingId, roomId, private: true }, select: { id: true } }))
         : false;
-    const bookingId = await prisma.$transaction(async (tx) => {
+    const held = await prisma.$transaction(async (tx) => {
       await holdSlot(tx, roomId, slot, ignore);
+      // 1.34.1 (review 7 Dec 2026): a meeting changed while its room is in use keeps what its booking had — checked
+      // in stays checked in (the sweep would release a fresh booking: "Nobody checked in"), and a booking that was
+      // approved and has started doesn't wait for approval again (the sweep would decline it at once).
+      const before = ignore.meetingId ? await tx.roomBooking.findUnique({ where: { meetingId: ignore.meetingId } }) : null;
+      const kept = inUseState(before, roomId, slot, now());
+      const status = kept?.status ?? (pending ? 'PENDING' : 'CONFIRMED');
       const b = await tx.roomBooking.create({
-        data: { roomId, organizerId: v.id, createdById: v.id, startAt: slot.startAt, endAt: slot.endAt, status: pending ? 'PENDING' : 'CONFIRMED', private: !!opts.private && (room.privateAllowed || wasPrivate) },
+        data: { roomId, organizerId: v.id, createdById: v.id, startAt: slot.startAt, endAt: slot.endAt, status, checkedInAt: kept?.checkedInAt ?? null, private: !!opts.private && (room.privateAllowed || wasPrivate) },
       });
-      return b.id;
+      return { id: b.id, status };
     });
     changed([roomId]);
-    if (pending) await tellAdminsPending([{ label: roomLabel(room, room.building), startAt: slot.startAt, tz: tzOf(room) }]);
-    return { bookingId, endAt: slot.endAt };
+    if (held.status === 'PENDING') await tellAdminsPending([{ label: roomLabel(room, room.building), startAt: slot.startAt, tz: tzOf(room) }]);
+    return { bookingId: held.id, endAt: slot.endAt };
   }
 
   /** The meeting takes the hold over; the booking it had before (another time or room) gives way. */

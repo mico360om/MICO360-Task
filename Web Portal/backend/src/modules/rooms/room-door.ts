@@ -214,6 +214,8 @@ export const QR_MS = 2 * 60_000;
 export const OFFLINE_AFTER_MS = 10 * 60_000;
 /** A screen heard from within this time shows as Online. */
 export const ONLINE_WITHIN_MS = 3 * 60_000;
+/** 1.34.1: the sweep releases an unchecked booking only this soon after its check-in time ended. */
+export const RELEASE_WITHIN_MS = 5 * 60_000;
 /** Owner, 5 Dec 2026: 15 min, 30 min, 45 min, 1 hour, 1.5 hours and 2 hours (only the ones that fit are offered). */
 const BOOK_NOW_MINUTES = [15, 30, 45, 60, 90, 120];
 /** A door booking is at least this long (or the room's own shortest booking, when longer). */
@@ -970,12 +972,20 @@ export function createDoor(deps: DoorDeps) {
         endAt: { gt: t },
         room: { doorCheckIn: true, tablets: { some: { pairedAt: { not: null }, revokedAt: null } } },
       },
-      include: { room: { include: { building: { select: { id: true, name: true, timeZone: true } } } }, meeting: { select: { title: true } } },
+      include: {
+        room: { include: { building: { select: { id: true, name: true, timeZone: true } }, tablets: { where: { pairedAt: { not: null }, revokedAt: null }, select: { lastSeenAt: true } } } },
+        meeting: { select: { title: true } },
+      },
     });
     let released = 0;
     for (const b of unchecked) {
       const closes = checkInWindow(b, b.room.checkInGrace).closes;
       if (closes.getTime() > t.getTime()) continue;
+      // 1.34.1 (review 7 Dec 2026): check-in happens only at the door screen. A screen that was out of touch as the
+      // check-in time ended (flat battery, no Wi-Fi) gave nobody the chance — the booking stays. And only just after
+      // that time: a screen back later (or rooms turned on again) can't offer Check in any more.
+      if (t.getTime() - closes.getTime() > RELEASE_WITHIN_MS) continue;
+      if (!b.room.tablets.some((s) => s.lastSeenAt && s.lastSeenAt.getTime() >= closes.getTime() - ONLINE_WITHIN_MS)) continue;
       const done = await prisma.roomBooking.updateMany({ where: { id: b.id, status: 'CONFIRMED' }, data: { status: 'RELEASED', freedAt: t } });
       if (!done.count) continue;
       released++;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { HOLDING, bookingEnd, buildingCompanySet, canBookRoom, limitProblem, overlaps, roomCompanySet, roomLabel, validateSlot, type CompanySet } from './room-rules';
+import { HOLDING, inUseState, bookingEnd, buildingCompanySet, canBookRoom, limitProblem, overlaps, roomCompanySet, roomLabel, validateSlot, type CompanySet } from './room-rules';
 
 // 1.28 Meeting rooms: the rules every booking follows (design v2, "Booking rules").
 const at = (hhmm: string) => new Date(`2026-12-10T${hhmm}:00Z`);
@@ -85,5 +85,28 @@ describe('bookingEnd, roomLabel, validateSlot', () => {
   });
   it('only pending, confirmed and checked-in bookings hold a room', () => {
     expect([...HOLDING].sort()).toEqual(['CHECKED_IN', 'CONFIRMED', 'PENDING']);
+  });
+});
+
+// 1.34.1 (review 7 Dec 2026): a meeting changed while its room is in use.
+describe('inUseState', () => {
+  const now = new Date('2027-01-12T06:40:00Z');
+  const d = (hhmm: string, day = '2027-01-12') => new Date(`${day}T${hhmm}:00Z`);
+  const checkedIn = { roomId: 'r1', status: 'CHECKED_IN' as const, startAt: d('06:00'), checkedInAt: d('05:55') };
+  const approved = { roomId: 'r1', status: 'CONFIRMED' as const, startAt: d('06:00'), checkedInAt: null };
+
+  it('checked in stays checked in while the new time is running or about to start', () => {
+    expect(inUseState(checkedIn, 'r1', { startAt: d('06:00'), endAt: d('07:30') }, now)).toEqual({ status: 'CHECKED_IN', checkedInAt: d('05:55') });
+    expect(inUseState(checkedIn, 'r1', { startAt: d('06:45'), endAt: d('07:30') }, now)).toEqual({ status: 'CHECKED_IN', checkedInAt: d('05:55') });
+  });
+  it('approved and started stays approved; nothing is kept for another room, a later time, a time already over, or a booking that held nothing', () => {
+    expect(inUseState(approved, 'r1', { startAt: d('06:00'), endAt: d('07:30') }, now)).toEqual({ status: 'CONFIRMED', checkedInAt: null });
+    expect(inUseState(checkedIn, 'r2', { startAt: d('06:00'), endAt: d('07:30') }, now)).toBeNull();
+    expect(inUseState(checkedIn, 'r1', { startAt: d('06:00', '2027-01-13'), endAt: d('07:00', '2027-01-13') }, now)).toBeNull();
+    expect(inUseState(approved, 'r1', { startAt: d('08:00'), endAt: d('09:00') }, now)).toBeNull();
+    expect(inUseState(checkedIn, 'r1', { startAt: d('05:00'), endAt: d('06:30') }, now)).toBeNull();
+    expect(inUseState({ ...approved, status: 'PENDING' }, 'r1', { startAt: d('06:00'), endAt: d('07:30') }, now)).toBeNull();
+    expect(inUseState({ ...approved, startAt: d('08:00') }, 'r1', { startAt: d('06:30'), endAt: d('07:30') }, now)).toBeNull();
+    expect(inUseState(null, 'r1', { startAt: d('06:00'), endAt: d('07:30') }, now)).toBeNull();
   });
 });
