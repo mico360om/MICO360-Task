@@ -45,24 +45,30 @@ export function isLeaving(): boolean {
 
 /** A Server-Timing duration: a plain number of milliseconds (at most 1e9, what the server takes). */
 const DURATION = /^\d+(\.\d+)?$/;
+/** The Server-Timing metrics read: the server's time, the database's, and (1.34.2) the time it was stuck. */
+const TIMED_METRICS = new Set(['app', 'db', 'busy', 'stall']);
 
 /**
  * 1.23.3 — the server's own time on a request and its time in the database, from the answer's
  * Server-Timing header (`app;dur=9912.3, db;dur=9700.1`; a proxy may add metrics of its own). Null
- * without the server's time.
+ * without the server's time. 1.34.2: and how long the server was stuck on other work while the request ran
+ * (`busy`) and just before it could read it (`stall`) — said only when it was (the server's event-loop watch).
  */
-export function serverTimingOf(header: string | null | undefined): { serverMs: number; dbMs: number | null } | null {
+export function serverTimingOf(header: string | null | undefined): { serverMs: number; dbMs: number | null; busyMs?: number; stallMs?: number } | null {
   const durations = new Map<string, number>();
   for (const metric of String(header ?? '').split(',')) {
     const [name = '', ...params] = metric.split(';').map((p) => p.trim());
     const key = name.toLowerCase();
-    if ((key !== 'app' && key !== 'db') || durations.has(key)) continue;
+    if (!TIMED_METRICS.has(key) || durations.has(key)) continue;
     const dur = params.map((p) => /^dur\s*=\s*"?([^"]*)"?$/i.exec(p)?.[1]?.trim()).find((v) => v !== undefined);
     const ms = dur && DURATION.test(dur) ? Number(dur) : NaN;
     if (Number.isFinite(ms) && ms <= 1e9) durations.set(key, ms);
   }
   const serverMs = durations.get('app');
-  return serverMs === undefined ? null : { serverMs, dbMs: durations.get('db') ?? null };
+  if (serverMs === undefined) return null;
+  const busyMs = durations.get('busy');
+  const stallMs = durations.get('stall');
+  return { serverMs, dbMs: durations.get('db') ?? null, ...(busyMs ? { busyMs } : {}), ...(stallMs ? { stallMs } : {}) };
 }
 
 /** 1.23.23: a failed read's tries, as its report's value (the Error log says "Tried 3 times"); nothing for one try. */
@@ -89,6 +95,9 @@ export function requestReport(info: RequestDone, ctx: { online: boolean; leaving
     if (timing) {
       report.serverMs = timing.serverMs;
       if (timing.dbMs !== null) report.dbMs = timing.dbMs;
+      // 1.34.2: how long the server was stuck on other work.
+      if (timing.busyMs) report.busyMs = timing.busyMs;
+      if (timing.stallMs) report.stallMs = timing.stallMs;
     }
     return report;
   }

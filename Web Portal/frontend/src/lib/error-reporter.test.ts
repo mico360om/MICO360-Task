@@ -270,6 +270,17 @@ describe('the error reporter', () => {
     ]);
   });
 
+  it('1.34.2: a slow request sends how long the server was stuck on other work — only with the server’s time', async () => {
+    const r = createErrorReporter(w.world);
+    r.report({ kind: 'SLOW', detail: 'api', value: 12_000, resource: 'GET /api/v1/version', serverMs: 300, dbMs: 20, busyMs: 150, stallMs: 9800 });
+    r.report({ kind: 'SLOW', detail: 'api', value: 12_000, resource: 'GET /api/v1/projects', busyMs: 150, stallMs: -4 });
+    await w.advance(10_000);
+    const [version, projects] = w.sent[0]!.body.reports as Record<string, unknown>[];
+    expect(version).toMatchObject({ serverMs: 300, busyMs: 150, stallMs: 9800 });
+    expect(projects).not.toHaveProperty('busyMs');
+    expect(projects).not.toHaveProperty('stallMs');
+  });
+
   it('1.24.7: a slow request sends its protocol and the one before it; nonsense is left out', async () => {
     const r = createErrorReporter(w.world);
     r.report({ kind: 'SLOW', detail: 'api', value: 10_800, resource: 'GET /api/v1/version', protocol: 'h2', priorProtocol: 'h3' });

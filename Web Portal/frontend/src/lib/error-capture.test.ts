@@ -211,6 +211,16 @@ describe('serverTimingOf: the server’s time and its time in the database, from
   });
 });
 
+// 1.34.2 (live Error log, 10 Dec 2026): the server says how long it was stuck on other work (busy: while the request
+// ran; stall: just before it could read it) — the Error log names it instead of blaming the network.
+describe('serverTimingOf: the time the server was stuck on other work (1.34.2)', () => {
+  it('reads busy and stall beside app and db; absent when not said', () => {
+    expect(serverTimingOf('app;dur=11300, db;dur=1300, busy;dur=9800, stall;dur=4200, up;dur=1')).toEqual({ serverMs: 11_300, dbMs: 1300, busyMs: 9800, stallMs: 4200 });
+    expect(serverTimingOf('app;dur=300, db;dur=20, stall;dur=9800')).toEqual({ serverMs: 300, dbMs: 20, stallMs: 9800 });
+    expect(serverTimingOf('busy;dur=9800')).toBeNull();
+  });
+});
+
 describe('layoutShiftScore: how much the layout jumped (the largest session of shifts)', () => {
   it('adds shifts less than a second apart, at most five seconds long; shifts right after input do not count', () => {
     expect(layoutShiftScore([])).toBe(0);

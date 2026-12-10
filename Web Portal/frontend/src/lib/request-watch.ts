@@ -65,6 +65,12 @@ const KEEP_MS = 4 * 60_000;
 const MAX_KEPT = 60;
 /** A failed request: the server is asked at once, then after these waits (about two minutes in all). */
 export const PROBE_DELAYS_MS: readonly number[] = [0, 5_000, 10_000, 15_000, 30_000, 60_000];
+/**
+ * 1.34.2 (live Error log, 10 Dec 2026: 96 "blocked on the way", some "Tried 3 times"): the page tries a failed read
+ * again about 4 s after the API client's own tries (queryRetry). A request that never reached the server is told
+ * only this long after it failed, and not at all when the same request got an answer meanwhile: it got through.
+ */
+export const RECOVERY_MS = 8_000;
 /** /health says its uptime in whole seconds: a server started this little before the request still counts as after. */
 const RESTART_SLACK_MS = 2000;
 /** Server-Timing's `up` is exact: a server started this little before the request still counts as after. */
@@ -144,7 +150,9 @@ export function createRequestWatch(world: RequestWatchWorld) {
   const protocols: { end: number; protocol: string }[] = [];
   const PROTOCOL = /^[a-z0-9./-]{1,16}$/i;
   const protocolOf = (e: ResourceTimingLike | null) => (e && typeof e.nextHopProtocol === 'string' && PROTOCOL.test(e.nextHopProtocol) ? e.nextHopProtocol : null);
-  let probing: RequestDone[] | null = null;
+  let probing: { info: RequestDone; failedAt: number }[] | null = null;
+  /** 1.34.2: when each request (method and path) last got an answer from the server (the page's clock). */
+  const answered = new Map<string, number>();
 
   const resourceOf = (info: RequestDone) => `${info.method.toUpperCase()} /api/v1${info.path}`;
 
@@ -177,6 +185,9 @@ export function createRequestWatch(world: RequestWatchWorld) {
     if (timing) {
       report.serverMs = timing.serverMs;
       if (timing.dbMs !== null) report.dbMs = timing.dbMs;
+      // 1.34.2: how long the server was stuck on other work while it ran and just before it could read it.
+      if (timing.busyMs) report.busyMs = timing.busyMs;
+      if (timing.stallMs) report.stallMs = timing.stallMs;
     }
     if (b && b.waitMs !== undefined) {
       report.queueMs = b.queueMs;
@@ -225,20 +236,35 @@ export function createRequestWatch(world: RequestWatchWorld) {
 
   /** A failed request on a page that stayed on screen: was the server up all along, or did it restart? */
   function probeServer(info: RequestDone): void {
+    const failed = { info, failedAt: world.mono() };
     if (probing) {
-      probing.push(info);
+      probing.push(failed);
       return;
     }
-    const waiting = [info];
+    const waiting = [failed];
     probing = waiting;
     const left = () => (world.gone ? world.gone() : world.leaving());
     const settle = (serverStartedAt: number | null) => {
       probing = null;
       if (left() || !world.online()) return;
-      for (const i of waiting) {
+      for (const { info: i, failedAt } of waiting) {
         const restarted = serverStartedAt !== null && i.wallStart !== undefined && serverStartedAt > i.wallStart - RESTART_SLACK_MS;
         // 1.23.23: one report for the whole request, saying how many tries the API client gave it.
-        world.report({ kind: restarted ? 'UPDATE' : 'NETWORK', detail: 'api', resource: resourceOf(i), ...triesOf(i) });
+        const report: ErrorReport = { kind: restarted ? 'UPDATE' : 'NETWORK', detail: 'api', resource: resourceOf(i), ...triesOf(i) };
+        if (restarted) {
+          world.report(report);
+          continue;
+        }
+        // 1.34.2: "blocked on the way" only if the page's next try didn't get through either.
+        const tell = () => {
+          if (left() || !world.online()) return;
+          const got = answered.get(report.resource!);
+          if (got !== undefined && got >= failedAt) return;
+          world.report(report);
+        };
+        const wait = failedAt + RECOVERY_MS - world.mono();
+        if (wait > 0) world.setTimeout(tell, wait);
+        else tell();
       }
     };
     const attempt = (n: number) => {
@@ -272,9 +298,20 @@ export function createRequestWatch(world: RequestWatchWorld) {
           if (r) world.report(r);
           return;
         }
+        // 1.34.2: an answer from the server (any status) — a failure of the same request before it got through after all.
+        if (info.status > 0) {
+          const key = resourceOf(info);
+          answered.delete(key);
+          answered.set(key, world.mono());
+          if (answered.size > 200) answered.delete(answered.keys().next().value!);
+        }
         if (interrupted(info)) return;
         if (info.status === 0) {
           if (info.aborted || !world.online()) return;
+          // 1.34.2 (live Error log, 10 Dec 2026: 96 "blocked on the way", mostly a page's first requests): sent just
+          // after the page came back from a long time away, or the network came back — the device's network was
+          // still reconnecting (as 1.26.1 already rules for a slow one), not the way to the site being blocked.
+          if (world.lifecycle.justBack?.(info.startedAt)) return;
           probeServer(info);
           return;
         }
@@ -327,7 +364,7 @@ export function createRequestWatch(world: RequestWatchWorld) {
   };
 }
 
-function serverTimingOfEntry(e: ResourceTimingLike | null): { serverMs: number; dbMs: number | null } | null {
+function serverTimingOfEntry(e: ResourceTimingLike | null): ReturnType<typeof serverTimingOf> {
   const list = e?.serverTiming;
   if (!list?.length) return null;
   return serverTimingOf(list.map((m) => `${m.name};dur=${m.duration}`).join(', '));

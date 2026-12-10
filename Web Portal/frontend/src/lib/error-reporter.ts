@@ -42,6 +42,12 @@ export interface ErrorReport {
   /** 1.24.7, a slow request: the protocol it went over, and the one the page's request before it used. */
   protocol?: string | null;
   priorProtocol?: string | null;
+  /**
+   * 1.34.2, a slow request with the server's time: how long the server was stuck on other work while it ran
+   * (busy) and just before it could read it (stall), from its Server-Timing (ms).
+   */
+  busyMs?: number | null;
+  stallMs?: number | null;
 }
 
 /** What the reporter needs from the page (a test gives it a fake one). */
@@ -165,6 +171,11 @@ export function createErrorReporter(world: ReporterWorld) {
       if (serverMs !== null) {
         out.serverMs = serverMs;
         if (dbMs !== null) out.dbMs = dbMs;
+        // 1.34.2: the server stuck on other work, only with the server's own time.
+        const busyMs = ms(r.busyMs);
+        const stallMs = ms(r.stallMs);
+        if (busyMs) out.busyMs = busyMs;
+        if (stallMs) out.stallMs = stallMs;
       }
       // 1.23.14: and where its time went (all four, or none).
       const parts = [ms(r.queueMs), ms(r.connectMs), ms(r.waitMs), ms(r.downloadMs)];

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { breakdownOf, createRequestWatch, PROBE_DELAYS_MS, serverUpMs, type ResourceTimingLike } from './request-watch';
+import { breakdownOf, createRequestWatch, PROBE_DELAYS_MS, RECOVERY_MS, serverUpMs, type ResourceTimingLike } from './request-watch';
 import { createPageLifecycle, type PageLifecycle } from './page-lifecycle';
 import type { RequestDone } from './api-client';
 import type { ErrorReport } from './error-reporter';
@@ -303,6 +303,7 @@ describe('a request that never reached the server (status 0)', () => {
     watch.requestDone(request({ path: '/dashboard/priorities' }).done(80, { status: 0 }));
     await advance(10);
     expect(probes).toBe(1);
+    await advance(RECOVERY_MS); // 1.34.2: once the page's next try had its chance
     expect(reports).toEqual([{ kind: 'NETWORK', detail: 'api', resource: 'GET /api/v1/dashboard/priorities' }]);
   });
 
@@ -397,6 +398,7 @@ describe('review fixes', () => {
     setVisibility('hidden');
     document.dispatchEvent(new Event('visibilitychange'));
     await advance(PROBE_DELAYS_MS[1]! + 10);
+    await advance(RECOVERY_MS); // 1.34.2: once the page's next try had its chance
     expect(reports).toEqual([{ kind: 'NETWORK', detail: 'api', resource: 'GET /api/v1/tasks' }]);
   });
 
@@ -462,7 +464,7 @@ describe('a dropped read tried again (1.23.23)', () => {
   it('failed every try, the server up all along: “blocked on the way” once, saying it was tried 3 times', async () => {
     uptimes = [3_600_000];
     watch.requestDone(request({ path: '/projects/p1/next-actions' }).done(1_700, { status: 0, tries: 3 }));
-    await advance(10);
+    await advance(RECOVERY_MS + 10); // 1.34.2: once the page's next try had its chance
     expect(reports).toEqual([{ kind: 'NETWORK', detail: 'api', resource: 'GET /api/v1/projects/p1/next-actions', value: 3 }]);
   });
 
@@ -476,6 +478,59 @@ describe('a dropped read tried again (1.23.23)', () => {
   it('older callers too: a failure says how many tries it took', () => {
     watch.requestDone({ method: 'GET', path: '/x', status: 0, ms: 1_700, tries: 3 });
     expect(reports).toEqual([{ kind: 'NETWORK', detail: 'api', resource: 'GET /api/v1/x', value: 3 }]);
+  });
+});
+
+// 1.34.2 (live Error log, 10 Dec 2026)
+describe('the server stuck on other work, and failures just after coming back (1.34.2)', () => {
+  it('a slow request carries how long the server was stuck (busy, stall) from its answer', () => {
+    const r = request();
+    const e = entry(r.started.startedAt, { wait: 12_000 });
+    watch.resources([e]);
+    watch.requestDone(r.done(12_050, { serverTiming: 'app;dur=300, db;dur=20, stall;dur=9800, up;dur=3600000' }));
+    expect(reports).toMatchObject([{ kind: 'SLOW', serverMs: 300, dbMs: 20, stallMs: 9800 }]);
+    expect(reports[0]).not.toHaveProperty('busyMs');
+  });
+
+  it('a request that failed just after the page came back from a long time away: the device reconnecting, not reported', async () => {
+    uptimes = [3_600_000];
+    setVisibility('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await advance(8 * 3600_000);
+    setVisibility('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await advance(100);
+    watch.requestDone(request({ path: '/notifications/unread-count' }).done(80, { status: 0, tries: 3 }));
+    await advance(180_000);
+    expect(reports).toEqual([]);
+  });
+
+  it('a failed read that got an answer on its next round (the page tries it again about 4 s later): not reported', async () => {
+    uptimes = [3_600_000];
+    watch.requestDone(request({ path: '/version' }).done(1_700, { status: 0, tries: 3 }));
+    await advance(4_000);
+    watch.requestDone(request({ path: '/version' }).done(200));
+    await advance(180_000);
+    expect(reports).toEqual([]);
+  });
+
+  it('…one that stayed failed is reported once the next round had its chance', async () => {
+    uptimes = [3_600_000];
+    watch.requestDone(request({ path: '/version' }).done(1_700, { status: 0, tries: 3 }));
+    watch.requestDone(request({ path: '/projects' }).done(200)); // another request getting through says nothing about this one
+    await advance(RECOVERY_MS - 400);
+    expect(reports).toEqual([]);
+    await advance(300);
+    expect(reports).toEqual([{ kind: 'NETWORK', detail: 'api', resource: 'GET /api/v1/version', value: 3 }]);
+  });
+
+  it('…or just after the network came back', async () => {
+    uptimes = [3_600_000];
+    window.dispatchEvent(new Event('online'));
+    await advance(500);
+    watch.requestDone(request({ path: '/users/me' }).done(80, { status: 0 }));
+    await advance(180_000);
+    expect(reports).toEqual([]);
   });
 });
 
