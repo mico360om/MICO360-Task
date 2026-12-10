@@ -28,6 +28,12 @@ describe('shutdown: jobs stop before the database client disconnects', () => {
     expect(order).toEqual(['jobs', 'timers', 'server', 'error log', 'database', 'exit 0']);
   });
 
+  it('1.34.1 (row 57): a stop after an uncaught exception ends with the code it was given', async () => {
+    const { order, shutdown } = steps();
+    await shutdown('uncaughtException', 1);
+    expect(order).toEqual(['jobs', 'timers', 'server', 'error log', 'database', 'exit 1']);
+  });
+
   // 1.23.14: from the first moment of a stop, a database blip is the update's (the Error log's update window).
   it('says it is stopping before anything else, once', async () => {
     const marked: string[] = [];

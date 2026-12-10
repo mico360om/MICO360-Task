@@ -157,6 +157,7 @@ import { assignedNoticeTitle, createPrismaStartingTasksSource, createStartDayRem
 import { createJobGate } from './lib/job-gate';
 import { databaseConnectionCode } from './lib/db-connection';
 import { createShutdown } from './lib/shutdown';
+import { installProcessSafetyNet } from './lib/process-safety-net';
 import { createDatabaseHealth } from './lib/database-health';
 import { pruneSignInRecords } from './modules/auth/sign-in-retention';
 import { createUpdateWindow } from './lib/update-window';
@@ -395,6 +396,10 @@ async function main(): Promise<void> {
     updateWindow: () => updateWindow.phase(),
   });
   const logger = withErrorLog(baseLogger, (message, ctx) => errorLog.recordServer(message, ctx));
+  // 1.34.1 (review 7 Dec 2026, row 57): an error nobody caught goes to the Error log; a rejection never stops the
+  // server, an uncaught exception stops it gracefully (code 1, the host starts it again) — lib/process-safety-net.
+  let stopServer: ((reason: string, exitCode: number) => unknown) | null = null;
+  installProcessSafetyNet(process, { log: (message, meta) => logger.error(message, meta), stop: () => stopServer, exit: (code) => process.exit(code) });
   // 1.23.1 (lib/job-gate): background jobs start once the database first answered (a deploy restart
   // recorded "Can't reach database server" for the every-minute jobs), try a blip once more, and stop
   // before the database client disconnects (the shutdown below).
@@ -3543,6 +3548,7 @@ async function main(): Promise<void> {
     exit: (code) => process.exit(code),
     log: (message, meta) => baseLogger.info(message, meta),
   });
+  stopServer = shutdown;
   for (const signal of ['SIGTERM', 'SIGINT'] as const) process.once(signal, () => void shutdown(signal));
 }
 

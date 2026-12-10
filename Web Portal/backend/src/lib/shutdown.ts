@@ -22,9 +22,10 @@ export interface ShutdownSteps {
 
 export const SHUTDOWN_DEADLINE_MS = 15_000;
 
-export function createShutdown(steps: ShutdownSteps): (signal: string) => Promise<void> {
+export function createShutdown(steps: ShutdownSteps): (signal: string, exitCode?: number) => Promise<void> {
   let stopping: Promise<void> | null = null;
-  return (signal: string) => {
+  // 1.34.1 (review 7 Dec 2026, row 57): an uncaught exception stops the same way, ending with code 1 (lib/process-safety-net).
+  return (signal: string, exitCode = 0) => {
     if (stopping) return stopping;
     try {
       steps.markStopping?.();
@@ -36,7 +37,7 @@ export function createShutdown(steps: ShutdownSteps): (signal: string) => Promis
       const exit = () => {
         if (exited) return;
         exited = true;
-        steps.exit(0);
+        steps.exit(exitCode);
       };
       const deadline = setTimeout(exit, steps.deadlineMs ?? SHUTDOWN_DEADLINE_MS);
       deadline.unref?.();
