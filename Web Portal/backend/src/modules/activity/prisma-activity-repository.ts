@@ -1,6 +1,7 @@
 import type { PrismaClient, Prisma } from '@prisma/client';
 import type { ActivityRecord, ActivityRepository, ActivityScope, CreateActivityData } from './activity-repository';
 import { PERSON_SUMMARY_SELECT, photoOf } from '../../lib/person-summary';
+import { TASK_PAGE } from './activity-repository';
 
 // Join the actor + task + project so the feed reads as "who did what to which task" (no N+1).
 const withContext = {
@@ -58,8 +59,13 @@ export function createPrismaActivityRepository(prisma: PrismaClient): ActivityRe
       });
       return { id: a.id, taskId: a.taskId, projectId: a.projectId, userId: a.userId, action: a.action, meta: a.meta, createdAt: a.createdAt };
     },
-    async listForTask(taskId) {
-      const rows = await prisma.activity.findMany({ where: { taskId }, orderBy: { createdAt: 'desc' }, take: 100, include: withContext });
+    async listForTask(taskId, page = {}) {
+      // 1.34.1 (review 7 Dec 2026, row 50): a page at a time, carrying on after the last line shown (`before`):
+      // older, or as old with a smaller id — a stable order, so "Show older" never skips or repeats a line.
+      const last = page.before ? await prisma.activity.findFirst({ where: { id: page.before, taskId }, select: { id: true, createdAt: true } }) : null;
+      if (page.before && !last) return [];
+      const after: Prisma.ActivityWhereInput = last ? { OR: [{ createdAt: { lt: last.createdAt } }, { createdAt: last.createdAt, id: { lt: last.id } }] } : {};
+      const rows = await prisma.activity.findMany({ where: { AND: [{ taskId }, after] }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: page.limit ?? TASK_PAGE, include: withContext });
       return rows.map(toRecord);
     },
     async listRecent(limit, projectIds) {

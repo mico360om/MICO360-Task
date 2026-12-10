@@ -5,6 +5,8 @@ import { createPrismaTaskRepository } from '../../src/modules/tasks/prisma-task-
 import { createPrismaRecurrencePort } from '../../src/modules/tasks/prisma-recurrence-port';
 import { createCategoryService } from '../../src/modules/categories/category-service';
 import { createBookmarks } from '../../src/modules/bookmarks/bookmarks';
+import { createActivityService } from '../../src/modules/activity/activity-service';
+import { createPrismaActivityRepository } from '../../src/modules/activity/prisma-activity-repository';
 
 // Requires a running MySQL / MariaDB (TEST_DATABASE_URL) with migrations applied.
 // 1.34.1 (review 7 Dec 2026): the tasks lane's database fixes — one block per review row.
@@ -120,6 +122,31 @@ describe('rows 51 and 54: bookmarks', () => {
     await prisma.projectMember.deleteMany({ where: { projectId: A.p.id, userId: member.id } });
     await expect(marks.setNote(viewer(), made.row.id, 'after')).rejects.toMatchObject({ status: 404 });
     expect((await prisma.bookmark.findUniqueOrThrow({ where: { id: made.row.id } })).note).toBe('before');
+  });
+});
+
+describe('row 50: a task’s whole history can be read, a page at a time', () => {
+  it('"Show older" carries on after the newest 100 lines, never skipping or repeating one (ties on time too)', async () => {
+    const t = await w.task(A.p.id, A.p.code, A.todo.id, owner.id);
+    const base = Date.parse('2026-11-01T08:00:00.000Z');
+    // 105 lines: CREATED first, then pairs written in the same millisecond.
+    await prisma.activity.createMany({
+      data: Array.from({ length: 105 }, (_, i) => ({ taskId: t.id, projectId: A.p.id, userId: owner.id, action: i === 0 ? 'CREATED' : 'UPDATED', createdAt: new Date(base + Math.ceil(i / 2) * 1000) })),
+    });
+    const svc = createActivityService({ activities: createPrismaActivityRepository(prisma) });
+    const first = await svc.pageForTask(t.id);
+    expect(first.rows).toHaveLength(100);
+    expect(first.next).toBe(first.rows[99]!.id);
+    const older = await svc.pageForTask(t.id, first.next);
+    expect(older.rows).toHaveLength(5);
+    expect(older.next).toBeNull();
+    const all = [...first.rows, ...older.rows];
+    expect(new Set(all.map((r) => r.id)).size).toBe(105);
+    expect(all[104]!.action).toBe('CREATED');
+    for (let i = 1; i < all.length; i++) expect(all[i]!.createdAt.getTime()).toBeLessThanOrEqual(all[i - 1]!.createdAt.getTime());
+    // A line of another task is no place to start from.
+    const other = await w.task(A.p.id, A.p.code, A.todo.id, owner.id);
+    expect((await svc.pageForTask(other.id, first.next)).rows).toEqual([]);
   });
 });
 

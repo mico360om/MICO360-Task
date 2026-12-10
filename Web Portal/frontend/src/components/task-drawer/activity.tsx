@@ -1,5 +1,7 @@
 import { dateTimeText } from '../../lib/day-words';
 import { useMemo, useState } from 'react';
+import { apiClient } from '../../api/client';
+import { activityApi, TASK_ACTIVITY_PAGE, type ApiActivity } from '../../api/activity';
 import { type FeedEntry, type TimelineKind } from '../../lib/activity-feed';
 import { buildTaskTimeline } from '../../lib/task-history-extra';
 import { relativeTime } from './comments';
@@ -26,6 +28,17 @@ const DOT: Record<TimelineKind, string> = {
   other: 'bg-ink-3',
 };
 
+/** An older page of a task's history, as the panel shows its lines. */
+export type OlderActivityPage = { rows: DrawerActivity[]; next: string | null };
+
+const asDrawerLine = (a: ApiActivity): DrawerActivity => ({ id: a.id, action: a.action, actorName: a.actor?.name ?? 'Someone', createdAt: a.createdAt, meta: a.meta ?? null });
+
+/** 1.34.1 (review 7 Dec 2026, row 50): the lines before `before` (the last one shown), from the server. */
+async function fetchOlderLines(taskId: string, before: string): Promise<OlderActivityPage> {
+  const page = await activityApi(apiClient).forTaskPage(taskId, before);
+  return { rows: page.data.map(asDrawerLine), next: page.next };
+}
+
 /** "Restore “Wiring” and its 3 sub-items", "Restore the checklist “Plumbing”" — from the line's own words. */
 const restoreName = (text: string) => `Restore ${text.replace(/^deleted /, '').replace(/ \(\d+ items?\)$/, '')}`;
 
@@ -34,21 +47,54 @@ const restoreName = (text: string) => `Restore ${text.replace(/^deleted /, '').r
  * `fromKeys` (1.23.1): history lines that came with a task merged into this one, by id — labelled "from MICO-14".
  * `restorable` + `onRestore` (1.23.3): a deleted checklist item or checklist has Restore while it can
  * still be restored (30 days).
+ * `taskId` (1.34.1, review 7 Dec 2026, row 50): the server sends the newest 100 lines; with a full page, "Show older"
+ * reads the ones before, a page at a time, down to "created". `fetchOlder` replaces the server call (tests).
  */
 export function ActivityTimeline({
   activity,
   fromKeys,
   restorable,
   onRestore,
+  taskId,
+  fetchOlder = fetchOlderLines,
 }: {
   activity: DrawerActivity[];
   fromKeys?: Record<string, string>;
   restorable?: ReadonlySet<string>;
   onRestore?: (batchId: string) => Promise<void> | void;
+  taskId?: string;
+  fetchOlder?: (taskId: string, before: string) => Promise<OlderActivityPage>;
 }) {
+  // 1.34.1 (row 50): older pages read with "Show older" — kept for this task only.
+  const [older, setOlder] = useState<{ taskId: string; rows: DrawerActivity[]; next: string | null } | null>(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [olderProblem, setOlderProblem] = useState<string | null>(null);
+  const olderHere = older && older.taskId === taskId ? older : null;
+  const lines = useMemo(() => {
+    if (!olderHere) return activity;
+    const have = new Set(activity.map((a) => a.id));
+    return [...activity, ...olderHere.rows.filter((a) => !have.has(a.id))];
+  }, [activity, olderHere]);
   // 1.24: the shared timeline plus the guest ("assigned guest Ahmed (Acme)") and category lines.
-  const items = useMemo(() => buildTaskTimeline(activity), [activity]);
+  const items = useMemo(() => buildTaskTimeline(lines), [lines]);
   const [shown, setShown] = useState(FIRST);
+  // A full first page may have older lines behind it; after that, the server says (`next`).
+  const olderCursor = !taskId ? null : olderHere ? olderHere.next : activity.length >= TASK_ACTIVITY_PAGE ? (activity[activity.length - 1]?.id ?? null) : null;
+  async function showOlder() {
+    if (!taskId || !olderCursor || loadingOlder) return;
+    setLoadingOlder(true);
+    setOlderProblem(null);
+    try {
+      const page = await fetchOlder(taskId, olderCursor);
+      // The first page as it was is kept too: a new line pushing one out of the newest 100 leaves no gap.
+      setOlder({ taskId, rows: [...(olderHere?.rows ?? activity), ...page.rows], next: page.next });
+      setShown((n) => n + MORE);
+    } catch {
+      setOlderProblem('Couldn’t load older history. Please try again.');
+    } finally {
+      setLoadingOlder(false);
+    }
+  }
   const [restoring, setRestoring] = useState<string | null>(null);
   const [problem, setProblem] = useState<{ batchId: string; text: string } | null>(null);
   async function restore(batchId: string) {
@@ -126,6 +172,15 @@ export function ActivityTimeline({
         <button type="button" onClick={() => setShown((n) => n + MORE)} className="mt-2 h-9 rounded-lg px-2 text-xs font-semibold text-brand hover:bg-ground sm:h-8 [@media(pointer:coarse)]:h-11">
           Load more
         </button>
+      ) : olderCursor ? (
+        <button type="button" onClick={() => void showOlder()} disabled={loadingOlder} className="mt-2 h-9 rounded-lg px-2 text-xs font-semibold text-brand hover:bg-ground disabled:opacity-50 sm:h-8 [@media(pointer:coarse)]:h-11">
+          {loadingOlder ? 'Loading…' : 'Show older'}
+        </button>
+      ) : null}
+      {olderProblem ? (
+        <p role="alert" className="mt-1 text-xs font-medium text-danger">
+          {olderProblem}
+        </p>
       ) : null}
     </section>
   );
