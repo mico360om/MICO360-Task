@@ -1275,7 +1275,13 @@ export function createRooms(deps: RoomDeps) {
       // 1.34.1 (review 7 Dec 2026): a meeting changed while its room is in use keeps what its booking had — checked
       // in stays checked in (the sweep would release a fresh booking: "Nobody checked in"), and a booking that was
       // approved and has started doesn't wait for approval again (the sweep would decline it at once).
-      const before = ignore.meetingId ? await tx.roomBooking.findUnique({ where: { meetingId: ignore.meetingId } }) : null;
+      // 1.34.1 (final review, 10 Dec 2026): "Make it a meeting" (no meeting yet, ignore.bookingId) reads the room-only
+      // booking it comes from the same way — in use, the hold keeps its check-in (and isn't sent for approval again).
+      const before = ignore.meetingId
+        ? await tx.roomBooking.findUnique({ where: { meetingId: ignore.meetingId } })
+        : ignore.bookingId
+          ? await tx.roomBooking.findFirst({ where: { id: ignore.bookingId, meetingId: null } })
+          : null;
       // Second review (8 Dec 2026): a room released because nobody checked in isn't taken back by changing the
       // meeting to a time that has already started (that booking could never be released again).
       if (before?.status === 'RELEASED' && before.roomId === roomId && slot.startAt.getTime() <= now().getTime())
@@ -1296,12 +1302,28 @@ export function createRooms(deps: RoomDeps) {
   }
 
   /** The meeting takes the hold over; the booking it had before (another time or room) gives way. */
-  async function attachHold(bookingId: string, meetingId: string, opts: { actorId?: string | null } = {}): Promise<void> {
+  async function attachHold(bookingId: string, meetingId: string, opts: { actorId?: string | null; fromBookingId?: string | null } = {}): Promise<{ converted: boolean }> {
+    let converted = false;
     await prisma.$transaction(async (tx) => {
       const hold = await tx.roomBooking.findUnique({ where: { id: bookingId } });
       // Under the room's lock (as every write holding it): the booking below is read and changed in one step.
       if (hold) await tx.$queryRaw`SELECT id FROM rooms WHERE id = ${hold.roomId} FOR UPDATE`;
       const before = await tx.roomBooking.findUnique({ where: { meetingId }, include: { meeting: { select: { title: true } } } });
+      // 1.34.1 (final review, 10 Dec 2026): "Make it a meeting" from a room-only booking whose room is in use (checked
+      // in, or approved and started): that booking becomes the meeting's own, in place — its check-in and approval
+      // stay, and no "Cancelled" booking is left that was in fact used (as R2-7 for a meeting's change). Otherwise
+      // the hold is the meeting's booking and the caller closes the original, as before.
+      const from = !before && hold && opts.fromBookingId && opts.fromBookingId !== bookingId ? await tx.roomBooking.findFirst({ where: { id: opts.fromBookingId, meetingId: null } }) : null;
+      const fromKept = hold && from && HOLDING.has(from.status) ? inUseState(from, hold.roomId, hold, now()) : null;
+      if (hold && from && fromKept) {
+        await tx.roomBooking.delete({ where: { id: hold.id } });
+        await tx.roomBooking.update({
+          where: { id: from.id },
+          data: { meetingId, title: null, startAt: hold.startAt, endAt: hold.endAt, private: hold.private, status: fromKept.status, checkedInAt: fromKept.checkedInAt },
+        });
+        converted = true;
+        return hold.roomId;
+      }
       // 1.34.1 second review (8 Dec 2026). The meeting's booking is read again here, so a check-in at the door after
       // the hold was made isn't lost (R2-4). And when the room is in use (inUseState: checked in, or approved and
       // started) the meeting keeps its ONE booking (R2-7): that booking takes the new time in place — its check-in
@@ -1328,6 +1350,7 @@ export function createRooms(deps: RoomDeps) {
       // The door screens heard about the hold before it had a meeting (they showed "Booked"): now its title.
       changed([roomId]);
     });
+    return { converted };
   }
 
   /**

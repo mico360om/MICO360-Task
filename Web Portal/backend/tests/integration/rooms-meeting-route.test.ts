@@ -88,3 +88,39 @@ describe('PUT /meetings/:id while the meeting’s room is in use (1.34.1)', () =
     expect((await prisma.meeting.findUnique({ where: { id: m.id } }))?.status).toBe('SCHEDULED');
   });
 });
+
+// 1.34.1 (final review, 10 Dec 2026): "Make it a meeting" from a room-only booking whose room is in use — the booking
+// becomes the meeting's own (its check-in and approval kept), instead of a fresh hold plus a cancelled original
+// (the sweep would then release an occupied room: "Nobody checked in").
+describe('POST /meetings "Make it a meeting" while the booking’s room is in use (1.34.1)', () => {
+  async function checkedInBooking() {
+    const hq = await rooms.saveBuilding(admin, { companyId: contoso.id, name: 'HQ', timeZone: 'Asia/Muscat' });
+    const r = await rooms.saveRoom(admin, { companyId: contoso.id, buildingId: hq.id, name: 'Room 1', doorCheckIn: true, checkInGrace: 10 });
+    const b = await rooms.book(admin, { roomId: r.id, startAt: at('06:00'), endAt: at('07:00'), title: 'Catch-up' });
+    const checkedInAt = at('05:55');
+    await prisma.roomBooking.update({ where: { id: b.id }, data: { status: 'CHECKED_IN', checkedInAt, decidedAt: at('05:30'), decidedById: admin.id } });
+    return { r, b, checkedInAt };
+  }
+
+  it('same room and time: the booking itself becomes the meeting’s, still checked in; nothing cancelled', async () => {
+    const { r, b, checkedInAt } = await checkedInBooking();
+    clock = at('06:20');
+    const res = await h.post(admin, '/meetings', { title: 'Catch-up', companyId: contoso.id, startAt: at('06:00').toISOString(), endAt: at('07:00').toISOString(), roomId: r.id, fromBookingId: b.id });
+    expect(res.status, JSON.stringify(res.error)).toBe(201);
+    const id = (res.data as { id: string }).id;
+    expect(await prisma.roomBooking.findUnique({ where: { meetingId: id } })).toMatchObject({ id: b.id, status: 'CHECKED_IN', checkedInAt, decidedById: admin.id, title: null });
+    expect(await prisma.roomBooking.count({ where: { roomId: r.id } })).toBe(1);
+    expect(await prisma.roomBooking.count({ where: { roomId: r.id, status: 'CANCELLED' } })).toBe(0);
+  });
+
+  it('a booking not started yet: as before — a fresh booking for the meeting, the original closed', async () => {
+    const hq = await rooms.saveBuilding(admin, { companyId: contoso.id, name: 'HQ', timeZone: 'Asia/Muscat' });
+    const r = await rooms.saveRoom(admin, { companyId: contoso.id, buildingId: hq.id, name: 'Room 1' });
+    const b = await rooms.book(admin, { roomId: r.id, startAt: at('08:00'), endAt: at('09:00'), title: 'Later' });
+    const res = await h.post(admin, '/meetings', { title: 'Later', companyId: contoso.id, startAt: at('08:00').toISOString(), endAt: at('09:00').toISOString(), roomId: r.id, fromBookingId: b.id });
+    expect(res.status, JSON.stringify(res.error)).toBe(201);
+    const id = (res.data as { id: string }).id;
+    expect((await prisma.roomBooking.findUnique({ where: { meetingId: id } }))?.id).not.toBe(b.id);
+    expect((await prisma.roomBooking.findUnique({ where: { id: b.id } }))?.status).toBe('CANCELLED');
+  });
+});

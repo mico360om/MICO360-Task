@@ -531,19 +531,21 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
     // A repeating meeting is the first of its series: the next meetings are created now (with its people).
     // Until the hold is the meeting's booking, any failure lets it go (a hold with no meeting would keep the
     // room taken for good).
+    // 1.34.1 (final review, 10 Dec 2026): "Make it a meeting" from a booking in use made that booking the meeting's own.
+    let convertedBooking = false;
     try {
       if (deps.series && meeting.recurrenceRule && !meeting.recurrenceRule.paused) {
         await deps.series.start(meeting);
         meeting = await meetingService.getMeeting(meeting.id);
       }
       // 1.28: the hold becomes the meeting's booking.
-      if (deps.rooms && roomHold) await deps.rooms.attachHold(roomHold, meeting.id, { actorId: req.user!.id });
+      if (deps.rooms && roomHold) convertedBooking = (await deps.rooms.attachHold(roomHold, meeting.id, { actorId: req.user!.id, fromBookingId: fromBookingId ?? null }))?.converted === true;
     } catch (err) {
       await letHoldGo();
       throw err;
     }
-    // "Make it a meeting": the booking it came from is done with.
-    if (deps.rooms && roomHold) {
+    // "Make it a meeting": the booking it came from is done with (unless it became the meeting's own).
+    if (deps.rooms && roomHold && !convertedBooking) {
       if (fromBookingId) await deps.rooms.cancelBooking(actor(req), fromBookingId).catch((err) => deps.logger?.warn?.('make it a meeting: the old booking could not be closed', { err: err instanceof Error ? err.message : String(err), meetingId: meeting.id }));
     }
     // 1.28: book the room (each repeat too; dates whose room is taken come back to the form).
