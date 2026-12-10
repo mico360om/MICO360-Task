@@ -292,8 +292,10 @@ function Where() {
 }
 
 /** Render on a side (staff by default) at an address, with the given routes. */
-export function renderOnSide(ui: ReactElement, { api, path = '/', route = '*', portal = false, state }: { api: LearnerApi; path?: string; route?: string; portal?: boolean; state?: unknown }) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+export function renderOnSide(
+  ui: ReactElement,
+  { api, path = '/', route = '*', portal = false, state, qc = new QueryClient({ defaultOptions: { queries: { retry: false } } }) }: { api: LearnerApi; path?: string; route?: string; portal?: boolean; state?: unknown; qc?: QueryClient },
+) {
   const side: LearnerSide = portal ? { api, base: '/portal/training', portal: true, keyRoot: ['portal', 'training'] } : { api, base: '/training', portal: false, keyRoot: ['training'] };
   return {
     qc,
