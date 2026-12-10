@@ -370,6 +370,12 @@
       width: 1.5rem;
       height: 1.5rem;
     }
+    /* Design pass (10 Dec 2026): a tick box or radio button with its words in one label — the whole label
+       is the target, at least 44px tall (an inline label is not stretched: min-height doesn't apply). */
+    label:has(> input[type='checkbox']:not(.sr-only)),
+    label:has(> input[type='radio']:not(.sr-only)) {
+      min-height: 2.75rem;
+    }
     .tap {
       display: inline-flex;
       align-items: center;

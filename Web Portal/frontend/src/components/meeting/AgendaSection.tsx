@@ -174,7 +174,7 @@ export function AgendaSection({
               <li key={item.id} className="flex items-start gap-1.5 py-2 compact:py-1">
                 <span className="mt-2.5 w-5 shrink-0 text-right text-xs tabular-nums text-ink-3 compact:mt-1.5">{index + 1}</span>
                 {/* The tick box's label is the finger-sized target around it (the box itself stays 16px). */}
-                <label className={`-my-0.5 grid h-10 w-8 shrink-0 place-items-center compact:h-8 ${canEdit ? 'cursor-pointer' : ''} [@media(pointer:coarse)]:w-11`}>
+                <label className={`-my-0.5 grid h-10 w-8 shrink-0 place-items-center compact:h-8 ${canEdit ? 'cursor-pointer' : ''} [@media(pointer:coarse)]:!h-11 [@media(pointer:coarse)]:w-11`}>
                   <input
                     type="checkbox"
                     checked={item.completed}

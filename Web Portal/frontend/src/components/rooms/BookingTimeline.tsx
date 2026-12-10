@@ -249,7 +249,8 @@ export function BookingTimeline({
           </div>
         ) : null}
       </div>
-      <div aria-hidden="true" className="relative mt-1 h-4 text-[11px] tabular-nums text-ink-3">
+      {/* Design pass (10 Dec 2026): ink-2, not ink-3 — the hour marks were 4.3:1 over a dark free band. */}
+      <div aria-hidden="true" className="relative mt-1 h-4 text-[11px] tabular-nums text-ink-2">
         {zoomed
           ? zoomMarks.map((m, i) => (
               <span

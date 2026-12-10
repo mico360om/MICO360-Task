@@ -10,7 +10,8 @@ import { Booker, type TemplateProps } from './common';
  * state on one side; the meeting now and the next one as two stacked panels on the other; the rest of today in a
  * thin line; the buttons under the panels.
  */
-const ACCENT = { FREE: '#5CC08C', SOON: '#F0B35A', BUSY: '#E0574A' } as const;
+// Design pass (10 Dec 2026): BUSY a touch lighter (#E0574A was 4.0:1 on the charcoal panel; this is 4.9:1).
+const ACCENT = { FREE: '#5CC08C', SOON: '#F0B35A', BUSY: '#EC6B5E' } as const;
 
 function Panel({ ctl, label, booking, empty, accent }: { ctl: DoorController; label: string; booking: DoorBooking | null; empty: string; accent: string }) {
   return (
@@ -89,7 +90,7 @@ export function ExecutiveTemplate({ ctl, orientation }: TemplateProps) {
 
       <section aria-label="Today" className="flex min-h-0 min-w-0 flex-1 flex-col" style={{ gap: u(2) }}>
         <Panel ctl={ctl} label={status.current ? 'Now' : status.state === 'SOON' ? 'Starting soon' : 'Now'} booking={nowBooking} empty="Available — no meeting now" accent={accent} />
-        <Panel ctl={ctl} label="Next" booking={nextBooking} empty="Nothing else today" accent="rgba(255,255,255,0.35)" />
+        <Panel ctl={ctl} label="Next" booking={nextBooking} empty="Nothing else today" accent="rgba(255,255,255,0.6)" />
         {later.length ? (
           <ul aria-label="Later today" className="flex min-w-0 flex-none flex-wrap" style={{ gap: `${u(0.6)} ${u(2.4)}`, ...fs(1.8), color: 'rgba(255,255,255,0.75)' }}>
             {later.map((r) => (

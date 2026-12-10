@@ -83,7 +83,7 @@ export function DoorScreensSettingsPage() {
                   Every room uses <span className="font-semibold text-ink">{DOOR_TEMPLATE_INFO[def].label}</span> unless it has its own below.
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
                 <label className="flex min-w-0 max-w-full items-center gap-2 text-sm font-medium text-ink">
                   Preview with
                   {/* Design pass (10 Dec 2026): a long room name no longer pushes the box past a phone's edge. */}

@@ -289,6 +289,8 @@ function MonthWeek({ p, week, last, rowHeight, open, onToggle }: { p: MonthGridP
                 type="button"
                 onClick={onToggle}
                 aria-expanded={open}
+                // Design pass (10 Dec 2026): a lane's fixed height like the chips (the 44px touch floor pushed it out of the last row).
+                data-touch-dense
                 aria-label={open ? `Show fewer on ${dayLabel(day)}` : `${more} more ${moreNoun} on ${dayLabel(day)}`}
                 className="absolute z-10 flex h-6 items-center rounded px-1.5 text-[11px] font-semibold text-brand hover:bg-brand/[0.06] hover:underline [@media(pointer:coarse)]:h-[28px]"
                 style={{ top: HEAD + lanesOn(col) * pitch, insetInlineStart: 2 }}
