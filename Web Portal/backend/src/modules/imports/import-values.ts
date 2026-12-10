@@ -28,9 +28,10 @@ export function parseDay(input: string): DayResult {
   if (!raw) return { ok: true, day: null };
   let m = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ][\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(raw);
   if (m) return build(raw, Number(m[1]), Number(m[2]), Number(m[3]));
-  m = /^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})$/.exec(raw);
+  // 1.34.1 (review 7 Dec 2026, row 65): no needless escapes in these patterns (a - last in [...] is itself); same matches.
+  m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(raw);
   if (m) return build(raw, Number(m[3]), Number(m[2]), Number(m[1]));
-  m = /^(\d{1,2})[\s\-]+([A-Za-z]{3,9})\.?[\s\-,]+(\d{4})$/.exec(raw);
+  m = /^(\d{1,2})[\s-]+([A-Za-z]{3,9})\.?[\s,-]+(\d{4})$/.exec(raw);
   if (m && monthOf(m[2]!)) return build(raw, Number(m[3]), monthOf(m[2]!), Number(m[1]));
   m = /^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})$/.exec(raw);
   if (m && monthOf(m[1]!)) return build(raw, Number(m[3]), monthOf(m[1]!), Number(m[2]));

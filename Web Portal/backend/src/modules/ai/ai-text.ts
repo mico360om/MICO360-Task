@@ -19,5 +19,6 @@ export function cutChars(text: string, max: number): string {
  * 2.6.30; before, the request failed later).
  */
 export function wellFormed(text: string): string {
-  return text.replace(/\u0000/g, '').replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '�');
+  // 1.34.1 (review 7 Dec 2026, row 65): the NUL characters go by plain text, not a pattern (lint: no control characters in patterns).
+  return text.replaceAll('\u0000', '').replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '�');
 }

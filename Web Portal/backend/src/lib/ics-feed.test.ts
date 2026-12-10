@@ -22,7 +22,7 @@ describe('buildIcsFeed', () => {
     const ics = buildIcsFeed({
       name: 'x',
       stamp: STAMP,
-      events: [{ kind: 'all-day', uid: 'task-t1@mico360', day: '2026-12-05', summary: 'NW-12 Pour slab\, level 2', description: 'Northwind tower', url: 'https://task.example/my-tasks?task=t1' }],
+      events: [{ kind: 'all-day', uid: 'task-t1@mico360', day: '2026-12-05', summary: 'NW-12 Pour slab, level 2', description: 'Northwind tower', url: 'https://task.example/my-tasks?task=t1' }],
     });
     const lines = unfold(ics).split('\r\n');
     expect(lines).toEqual(
@@ -57,7 +57,7 @@ describe('buildIcsFeed', () => {
           start: new Date('2026-12-07T05:00:00Z'),
           end: new Date('2026-12-07T06:00:00Z'),
           summary: 'Contoso site review',
-          location: 'Fabrikam office\; room 2',
+          location: 'Fabrikam office; room 2',
           onlineLink: 'https://teams.microsoft.com/l/meetup-join/abc',
           onlineMeetingProvider: 'TEAMS',
           url: 'https://task.example/meetings/m1',
