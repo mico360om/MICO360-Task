@@ -100,6 +100,16 @@ describe('Import from previous MOM (integration)', () => {
     ]);
   });
 
+  // 1.34.1 (review 7 Dec 2026, row 17): the routes offer a draft Final MOM only to an editor — the store says which it is.
+  it('says whether the earlier meeting’s Final MOM is a draft or final', async () => {
+    expect((await store.contents(ids.src!))!.finalMinutesStatus).toBeUndefined();
+    const content = JSON.stringify({ summary: 'Agreed', discussion: [], decisions: ['Use Northwind rebar'], risks: [], nextSteps: [] });
+    await prisma.meetingMinutes.create({ data: { meetingId: ids.src!, content, status: 'SENT' } });
+    expect((await store.contents(ids.src!))!.finalMinutesStatus).toBe('DRAFT');
+    await prisma.meetingMinutes.update({ where: { meetingId: ids.src! }, data: { status: 'APPROVED' } });
+    expect((await store.contents(ids.src!))!).toMatchObject({ finalMinutesStatus: 'APPROVED', finalMinutes: { decisions: ['Use Northwind rebar'] } });
+  });
+
   it('imports everything chosen in one go; the copies are editable rows of this meeting, linked to the originals', async () => {
     const counts = await importAll();
     expect(counts).toEqual({ attendees: 2, agendaItems: 1, actionItems: 2, discussion: 1, decisions: 1, skipped: 1 });

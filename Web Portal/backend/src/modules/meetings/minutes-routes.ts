@@ -13,7 +13,7 @@ import { dueDayKey } from '../../lib/due-date';
 import { readProjectPicture } from '../../lib/pdf-image';
 import { shownMeetingStatus } from './meeting-end';
 import { ConflictError, NotFoundError, ValidationError } from '../../lib/http-errors';
-import { draftFromNotes, minutesFacts, normalizeFinalMinutes, type FinalMinutesContent } from './final-minutes';
+import { draftFromNotes, finalMinutesShown, minutesFacts, normalizeFinalMinutes, type FinalMinutesContent } from './final-minutes';
 import type { FinalMinutesRecord, FinalMinutesRepository } from './final-minutes-repository';
 import type { PdfBrand } from '../companies/company-branding';
 import type { AuditService } from '../audit/audit-service';
@@ -617,7 +617,7 @@ export async function registerMinutesRoutes(app: FastifyInstance, deps: MinutesR
      * final. 1.22: an editor also sees the AI's work on them (`aiDraft`), when it runs in the background.
      */
     const view = async (rec: FinalMinutesRecord | null, editor: boolean, req?: FastifyRequest, meetingId?: string) => {
-      const shown = rec && (editor || rec.status === 'APPROVED') ? rec : null;
+      const shown = rec && finalMinutesShown(rec.status, editor) ? rec : null;
       const approver = shown?.approvedById ?? null;
       const approverName = approver ? ((await deps.resolveUserNames([approver])).get(approver) ?? null) : null;
       return {

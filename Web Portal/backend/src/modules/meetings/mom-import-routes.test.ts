@@ -33,7 +33,13 @@ function contentsOf(id: string, title: string): MeetingContents {
   };
 }
 
-async function makeApp(opts: { invitable?: string[]; status?: string } = {}) {
+/** The source with a Final MOM (draft or final) whose decision differs from the notes'. */
+function withMinutes(c: MeetingContents, status?: 'DRAFT' | 'APPROVED'): MeetingContents {
+  if (!status) return c;
+  return { ...c, finalMinutes: { summary: '', discussion: [], decisions: ['Draft: switch to Fabrikam'], risks: [], nextSteps: [] }, finalMinutesStatus: status };
+}
+
+async function makeApp(opts: { invitable?: string[]; status?: string; minutes?: 'DRAFT' | 'APPROVED' } = {}) {
   const authService = createAuthService({
     users: { async findByIdentifier() { return null; }, async findById() { return null; }, async applyFailedAttempt() {}, async resetFailedAttempts() {} },
     maxAttempts: 5,
@@ -54,8 +60,8 @@ async function makeApp(opts: { invitable?: string[]; status?: string } = {}) {
   const target = await meetingService.createMeeting({ title: 'Site review 2', organizerId: 'boss', createdById: 'boss', startAt: new Date('2026-12-08T06:00:00Z'), status: (opts.status ?? 'SCHEDULED') as 'SCHEDULED' });
   const src = await meetingService.createMeeting({ title: 'Site review 1', organizerId: 'boss', createdById: 'boss', startAt: new Date('2026-12-01T06:00:00Z') });
   const other = await meetingService.createMeeting({ title: 'Private call', organizerId: 'stranger', createdById: 'stranger', startAt: new Date('2026-12-02T06:00:00Z') });
-  people.set(target.id, { attendeeUserIds: ['inv'], activeAttendeeUserIds: ['inv'] });
-  people.set(src.id, { attendeeUserIds: ['inv'], activeAttendeeUserIds: ['inv'] });
+  people.set(target.id, { attendeeUserIds: ['inv', 'dec'], activeAttendeeUserIds: ['inv', 'dec'] });
+  people.set(src.id, { attendeeUserIds: ['inv', 'dec'], activeAttendeeUserIds: ['inv'] });
 
   const state: TargetState = { meeting: { id: target.id, title: 'Site review 2', status: opts.status ?? 'SCHEDULED', projectId: null, organizerId: 'boss' }, attendees: [], agenda: [], actionItems: [], finalMinutes: null };
   const store: MomImportStore = {
@@ -63,7 +69,7 @@ async function makeApp(opts: { invitable?: string[]; status?: string } = {}) {
       { id: src.id, title: 'Site review 1', startAt: '2026-12-01T06:00:00.000Z', status: 'COMPLETED', projectId: null, projectName: null, related: 'series' as const },
       { id: other.id, title: 'Private call', startAt: '2026-12-02T06:00:00.000Z', status: 'COMPLETED', projectId: null, projectName: null, related: null },
     ]),
-    contents: vi.fn(async (id: string) => (id === src.id ? contentsOf(src.id, 'Site review 1') : id === other.id ? contentsOf(other.id, 'Private call') : null)),
+    contents: vi.fn(async (id: string) => (id === src.id ? withMinutes(contentsOf(src.id, 'Site review 1'), opts.minutes) : id === other.id ? contentsOf(other.id, 'Private call') : null)),
     targetState: vi.fn(async (id: string) => (id === target.id ? state : null)),
     apply: vi.fn(async (_id, plan) => ({ attendees: plan.attendees.length, agendaItems: plan.agenda.length, actionItems: plan.actionItems.length, discussion: plan.discussion.length, decisions: plan.decisions.length, skipped: plan.skipped })),
   };
@@ -120,6 +126,25 @@ describe('Import from previous MOM routes', () => {
     expect(entries.map((e) => [e.action, e.userId])).toContainEqual(['meeting.imported', 'inv']);
     expect(entries.find((e) => e.action === 'meeting.imported')!.newValue).toMatchObject({ fromId: src, fromTitle: 'Site review 1', fromStartAt: '2026-12-01T06:00:00.000Z', agendaItems: 1, actionItems: 1, decisions: 1 });
     expect(onMeetingImported).toHaveBeenCalledWith(target, expect.objectContaining({ actionItems: 1 }));
+  });
+
+  // 1.34.1 (review 7 Dec 2026, row 17): 'dec' declined the source (sees it in full, can't edit it) and edits the target.
+  it('row 17: a draft Final MOM is offered only to someone who may edit the source; otherwise its notes are', async () => {
+    const { app, target, src, store } = await makeApp({ minutes: 'DRAFT' });
+    const dec = await app.inject({ method: 'GET', url: `/api/v1/meetings/${target}/import-sources/${src}`, headers: await as('dec') });
+    expect(dec.statusCode).toBe(200);
+    expect(dec.json().data.decisions).toEqual([{ index: 0, text: 'Use Northwind', already: false }]);
+    const inv = await app.inject({ method: 'GET', url: `/api/v1/meetings/${target}/import-sources/${src}`, headers: await as('inv') });
+    expect(inv.json().data.decisions).toEqual([{ index: 0, text: 'Draft: switch to Fabrikam', already: false }]);
+    const res = await app.inject({ method: 'POST', url: `/api/v1/meetings/${target}/import`, headers: await as('dec'), payload: { sourceId: src, decisions: [0] } });
+    expect(res.statusCode).toBe(200);
+    expect(vi.mocked(store.apply).mock.calls[0]![1].decisions).toEqual(['Use Northwind']);
+  });
+
+  it('row 17: final minutes are offered to anyone who sees the source in full', async () => {
+    const { app, target, src } = await makeApp({ minutes: 'APPROVED' });
+    const dec = await app.inject({ method: 'GET', url: `/api/v1/meetings/${target}/import-sources/${src}`, headers: await as('dec') });
+    expect(dec.json().data.decisions).toEqual([{ index: 0, text: 'Draft: switch to Fabrikam', already: false }]);
   });
 
   it('people: refused for an invited employee (403), taken from an organizer', async () => {

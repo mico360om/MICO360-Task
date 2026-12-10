@@ -125,7 +125,7 @@ export function createPrismaMomImportStore(prisma: PrismaClient, now: () => Date
             select: { id: true, description: true, assigneeId: true, dueDate: true, priority: true, status: true, progress: true, completedAt: true, taskId: true, agendaItemId: true, copiedFromId: true },
           },
           notes: { where: { deletedAt: null }, orderBy: { createdAt: 'asc' }, select: { type: true, body: true, bodyFormat: true, agendaItem: { select: { title: true } } } },
-          minutes: { select: { content: true } },
+          minutes: { select: { content: true, status: true } },
         },
       });
       if (!m) return null;
@@ -135,6 +135,8 @@ export function createPrismaMomImportStore(prisma: PrismaClient, now: () => Date
         agenda: m.agendaItems,
         actionItems: m.actionItems,
         finalMinutes: m.minutes ? readContent(m.minutes.content) : null,
+        // 1.34.1 (review 7 Dec 2026, row 17): the routes offer a draft only to an editor of this meeting.
+        ...(m.minutes ? { finalMinutesStatus: m.minutes.status === 'APPROVED' ? ('APPROVED' as const) : ('DRAFT' as const) } : {}),
         notes: m.notes.map((n) => ({ type: n.type, text: noteText({ body: n.body, bodyFormat: n.bodyFormat }), agendaTitle: n.agendaItem?.title ?? null })),
       };
     },

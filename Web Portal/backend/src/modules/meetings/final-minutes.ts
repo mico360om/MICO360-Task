@@ -20,6 +20,13 @@ export interface FinalMinutesContent {
   nextSteps: string[];
 }
 
+/**
+ * Who may see a meeting's final minutes: an editor of the meeting sees a draft too; everyone else sees
+ * them only once they are final (APPROVED). The one rule for the Final MOM panel, Duplicate and Import.
+ * 1.34.1 (review 7 Dec 2026, row 17): shared so a copy never shows a draft to someone the panel hides it from.
+ */
+export const finalMinutesShown = (status: string, editor: boolean): boolean => editor || status === 'APPROVED';
+
 const SUMMARY_MAX = 4000;
 const TOPIC_MAX = 200;
 const TEXT_MAX = 4000;

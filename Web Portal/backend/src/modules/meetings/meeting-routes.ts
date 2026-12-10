@@ -813,7 +813,16 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
     const { id } = req.params as { id: string };
     if (!(await canView(req, id))) return reply.status(403).send(forbidden);
     const tasks = duplicateSchema.parse(req.body)?.tasks ?? 'none';
-    const { taskNotes, ...copy } = await meetingService.duplicateMeeting(id, req.user!.id, tasks);
+    // 1.34.1 (review 7 Dec 2026, row 35): the copy is filed under the same project, so the person copying
+    // must be able to use that project — the check New meeting makes (a project meeting needs its project).
+    const source = await meetingService.getMeeting(id);
+    if (source.projectId && !(await canUseProject(req, source.projectId))) {
+      return reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'You can’t copy this meeting: you are not on its project.' } });
+    }
+    // 1.34.1 (review 7 Dec 2026, row 17): a draft Final MOM comes along only for someone who may edit the
+    // original — everyone else sees the minutes only once they are final (the Final MOM panel's rule).
+    const draftMinutes = await canEdit(req, id);
+    const { taskNotes, ...copy } = await meetingService.duplicateMeeting(id, req.user!.id, tasks, { draftMinutes });
     // 'new': each copied note that had a task gets a new one, as "Create task" makes it (with its action item).
     // The copy is already saved: a task that can't be made is counted, never undoes the copy.
     let tasksMade = 0;
