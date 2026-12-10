@@ -122,6 +122,13 @@ describe('parseClientBatch: 1.23.14 where the time went, and update restarts', (
     expect(load).not.toHaveProperty('protocol');
   });
 
+  it('1.34.2: a slow request keeps how long the server was stuck on other work (busy, stall) — only with the server’s time', () => {
+    expect(parseClientBatch({ reports: [{ ...slow, ...parts, serverMs: 11_300, dbMs: 1300, busyMs: 9800, stallMs: 4200 }] })[0]).toMatchObject({ busyMs: 9800, stallMs: 4200 });
+    const [noServer] = parseClientBatch({ reports: [{ ...slow, ...parts, busyMs: 9800 }] });
+    expect(noServer).not.toHaveProperty('busyMs');
+    expect(parseClientBatch({ reports: [{ ...slow, serverMs: 10, busyMs: -1 }] })).toEqual([]);
+  });
+
   it('an update restart: a request cut (api) or held up (slow, with its times); nothing else', () => {
     expect(parseClientBatch({ reports: [{ kind: 'UPDATE', detail: 'api', page: '/dashboard', resource: 'GET /api/v1/conversations' }] })[0]).toMatchObject({ kind: 'UPDATE', detail: 'api', resource: 'GET /api/v1/conversations' });
     expect(parseClientBatch({ reports: [{ kind: 'UPDATE', detail: 'slow', value: 29_750, page: '/board', resource: 'GET /api/v1/tasks/:id', serverMs: 35, ...parts }] })[0]).toMatchObject({ kind: 'UPDATE', detail: 'slow', value: 29_750, serverMs: 35, ...parts });

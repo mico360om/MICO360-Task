@@ -44,6 +44,12 @@ export interface ClientReport {
    */
   protocol?: string;
   priorProtocol?: string;
+  /**
+   * 1.34.2, a slow request with the server's time: how long the server was stuck on other work while it ran
+   * (busy) and just before it could read it (stall) — its answer's Server-Timing (lib/event-loop-watch).
+   */
+  busyMs?: number;
+  stallMs?: number;
 }
 
 /** Reports a batch may carry, and the most the CSP endpoint takes from one body. */
@@ -82,10 +88,12 @@ const reportSchema = z.object({
   downloadMs: ms,
   protocol: z.string().max(64).optional().nullable(),
   priorProtocol: z.string().max(64).optional().nullable(),
+  busyMs: ms,
+  stallMs: ms,
 });
 
-type Timed = { kind: string; detail: string; serverMs?: number | null; dbMs?: number | null; queueMs?: number | null; connectMs?: number | null; waitMs?: number | null; downloadMs?: number | null; protocol?: string | null; priorProtocol?: string | null };
-type TimingFields = 'serverMs' | 'dbMs' | 'queueMs' | 'connectMs' | 'waitMs' | 'downloadMs' | 'protocol' | 'priorProtocol';
+type Timed = { kind: string; detail: string; serverMs?: number | null; dbMs?: number | null; queueMs?: number | null; connectMs?: number | null; waitMs?: number | null; downloadMs?: number | null; protocol?: string | null; priorProtocol?: string | null; busyMs?: number | null; stallMs?: number | null };
+type TimingFields = 'serverMs' | 'dbMs' | 'queueMs' | 'connectMs' | 'waitMs' | 'downloadMs' | 'protocol' | 'priorProtocol' | 'busyMs' | 'stallMs';
 const PROTOCOL = /^[a-z0-9./-]{1,16}$/i;
 
 /**
@@ -99,6 +107,9 @@ function timingOf(r: Timed): Pick<ClientReport, TimingFields> {
   if (r.serverMs != null) {
     out.serverMs = r.serverMs;
     out.dbMs = r.dbMs == null ? null : Math.min(r.dbMs, r.serverMs);
+    // 1.34.2: the server stuck on other work, said only with the server's own time.
+    if (r.busyMs != null && r.busyMs > 0) out.busyMs = r.busyMs;
+    if (r.stallMs != null && r.stallMs > 0) out.stallMs = r.stallMs;
   }
   const { queueMs, connectMs, waitMs, downloadMs } = r;
   if (queueMs != null && connectMs != null && waitMs != null && downloadMs != null) Object.assign(out, { queueMs, connectMs, waitMs, downloadMs });

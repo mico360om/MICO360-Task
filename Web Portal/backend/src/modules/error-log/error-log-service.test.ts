@@ -637,6 +637,13 @@ describe('a slow request: where the time went, from the browser (1.23.14)', () =
     expect(d!.events[0]!.timing).toMatchObject({ protocol: 'h2', priorProtocol: 'h3' });
   });
 
+  it('1.34.2: an occurrence keeps how long the server was stuck on other work (busy while it ran, stall before)', async () => {
+    service.acceptClientBatch({ body: batch(slow({ ...parts, serverMs: 300, dbMs: 20, busyMs: 150, stallMs: 9800 })), ip: '1', userAgent: CHROME, userId: 'u1' });
+    await service.settled();
+    const [row] = (await service.list({ kind: 'slow', range: '30d', q: null, status: 'open', before: null })).groups;
+    expect(row!.timing).toEqual({ totalMs: 10_550, serverMs: 300, dbMs: 20, busyMs: 150, stallMs: 9800, ...parts });
+  });
+
   it('the parts without the server’s time (an answer from the hosting’s front door): the server’s time unknown', async () => {
     service.acceptClientBatch({ body: batch(slow(parts)), ip: '1', userAgent: CHROME, userId: 'u1' });
     await service.settled();

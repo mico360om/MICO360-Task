@@ -56,6 +56,9 @@ export interface SlowTiming {
   /** 1.24.7: the protocol it went over, and the one the page's request before it used (absent: not said). */
   protocol?: string;
   priorProtocol?: string;
+  /** 1.34.2: how long the server was stuck on other work while it ran (busy) and just before it arrived (stall). */
+  busyMs?: number;
+  stallMs?: number;
 }
 
 /**
@@ -68,14 +71,18 @@ const TIMING = /^Server-Timing: app;dur=(\d+(?:\.\d+)?)(?:, db;dur=(\d+(?:\.\d+)
 const PARTS = /^Request-Timing: queue;dur=(\d+(?:\.\d+)?), connect;dur=(\d+(?:\.\d+)?), wait;dur=(\d+(?:\.\d+)?), download;dur=(\d+(?:\.\d+)?)$/m;
 /** 1.24.7: "Request-Protocol: h2; before=h3" (the part after the protocol may be missing). */
 const PROTOCOL_LINE = /^Request-Protocol: ([a-z0-9./-]{1,16})(?:; before=([a-z0-9./-]{1,16}))?$/m;
+/** 1.34.2: "Server-Stuck: busy;dur=150, stall;dur=9800" (either part may be missing). */
+const STUCK_LINE = /^Server-Stuck: (?:busy;dur=(\d+(?:\.\d+)?))?(?:, )?(?:stall;dur=(\d+(?:\.\d+)?))?$/m;
 const tenth = (ms: number) => Math.round(ms * 10) / 10;
-function timingText(r: Pick<ClientReport, 'serverMs' | 'dbMs' | 'queueMs' | 'connectMs' | 'waitMs' | 'downloadMs' | 'protocol' | 'priorProtocol'>): string | null {
+function timingText(r: Pick<ClientReport, 'serverMs' | 'dbMs' | 'queueMs' | 'connectMs' | 'waitMs' | 'downloadMs' | 'protocol' | 'priorProtocol' | 'busyMs' | 'stallMs'>): string | null {
   const lines: string[] = [];
   if (r.serverMs != null) lines.push(`Server-Timing: app;dur=${tenth(r.serverMs)}${r.dbMs == null ? '' : `, db;dur=${tenth(r.dbMs)}`}`);
   if (r.queueMs != null && r.connectMs != null && r.waitMs != null && r.downloadMs != null) {
     lines.push(`Request-Timing: queue;dur=${tenth(r.queueMs)}, connect;dur=${tenth(r.connectMs)}, wait;dur=${tenth(r.waitMs)}, download;dur=${tenth(r.downloadMs)}`);
   }
   if (r.protocol) lines.push(`Request-Protocol: ${r.protocol}${r.priorProtocol ? `; before=${r.priorProtocol}` : ''}`);
+  const stuck = [r.busyMs ? `busy;dur=${tenth(r.busyMs)}` : '', r.stallMs ? `stall;dur=${tenth(r.stallMs)}` : ''].filter(Boolean);
+  if (stuck.length) lines.push(`Server-Stuck: ${stuck.join(', ')}`);
   return lines.length ? lines.join('\n') : null;
 }
 /** A request that can say where its time went: a slow one, or one held up by an update restart (1.23.14). */
@@ -93,6 +100,9 @@ function slowTiming(e: Pick<ErrorEventRow, 'kind' | 'value' | 'stack'> & { detai
     timing.protocol = proto[1]!;
     if (proto[2]) timing.priorProtocol = proto[2];
   }
+  const stuck = STUCK_LINE.exec(text);
+  if (stuck?.[1]) timing.busyMs = Number(stuck[1]);
+  if (stuck?.[2]) timing.stallMs = Number(stuck[2]);
   return timing;
 }
 /** 1.23.14: an update restart the server saw itself (its resource is the database's diagnosis, like a Server error's). */
