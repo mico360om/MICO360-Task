@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { kioskLock } from '../../modules/kiosk-lock';
-import { leaveKioskWithCode } from '../lib/admin-code';
+import { leaveKioskAtPairedServer } from '../lib/admin-code';
 import { appVersion } from '../lib/device';
 import { codeReady, pair } from '../lib/door-api';
 import { DEFAULT_SERVER, parseServer } from '../lib/server-address';
-import type { Session } from '../lib/session';
+import { lastServer, type Session } from '../lib/session';
 import { colors } from '../lib/theme';
 
 /**
@@ -50,13 +50,10 @@ export function PairScreen({ initialServer, onPaired }: { initialServer: string 
     setBusy(true);
     setError(null);
     try {
-      const s = parseServer(server);
-      if (!s.ok) {
-        setError(s.error);
-        return;
-      }
       // The code is only checked (never pairs this tablet, so no screen is left "paired" and then reported offline).
-      await leaveKioskWithCode({ apiBase: s.apiBase }, code, () => kioskLock.leave());
+      // 1.34.1 (review 7 Dec 2026, row 6): asked of the server the tablet was paired with (or the built-in one) — the
+      // Server field above only says where to pair, so a typed address can't say yes for the kiosk lock.
+      await leaveKioskAtPairedServer({ stored: await lastServer() }, code, () => kioskLock.leave());
       setNote('Kiosk mode is off. This tablet is a normal Android tablet again. Pair it again whenever you like.');
       setCode('');
     } catch (err) {
