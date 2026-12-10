@@ -37,7 +37,8 @@ describe('Audit page: a task’s entries name the task', () => {
     await svc.record({ module: 'atr-tasks', action: 'task.purge', entityId: 'gone-for-good' });
     await svc.record({ module: 'atr-projects', action: 'project.update', entityId: p.id });
     await prisma.task.update({ where: { id: live.id }, data: { key: 'ATRA-70' } }); // its number now
-    const mine = (await svc.list({ limit: 200 })).filter((r) => r.module.startsWith('atr-'));
+    // Asked by area: other test files leave entries (some dated ahead), so a plain newest-200 page may not reach these.
+    const mine = [...(await svc.list({ module: 'atr-tasks' })), ...(await svc.list({ module: 'atr-projects' }))];
     const byAction = Object.fromEntries(mine.map((r) => [r.action, r.task]));
     expect(byAction).toEqual({
       'task.approve': { key: 'ATRA-70', title: 'Fix the pump' },

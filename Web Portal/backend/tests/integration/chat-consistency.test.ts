@@ -163,6 +163,9 @@ describe('the same person reading a chat in several tabs at once (MariaDB 1020)'
     await repo.setLastRead(conv.id, a, new Date());
     await prisma.conversationParticipant.updateMany({ where: { conversationId: conv.id, userId: a }, data: { lastReadAt: new Date(Date.now() + 4 * 3_600_000) } });
     await service().postMessage(conv.id, b, { body: 'Fabrikam delivery at noon' });
+    // A tick later: the message's time is stored to the millisecond (rounded), so reading in the same millisecond could
+    // leave it looking newer than the read marker.
+    await new Promise((r) => setTimeout(r, 5));
     const now = new Date();
     await repo.setLastRead(conv.id, a, now);
     const row = await prisma.conversationParticipant.findUnique({ where: { conversationId_userId: { conversationId: conv.id, userId: a } } });
