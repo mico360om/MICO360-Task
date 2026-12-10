@@ -339,7 +339,9 @@ describe('Board columns and deleting tasks follow the same rule', () => {
   });
 
   it('lets the owner and the named manager delete a task they created; not a plain member or an outsider', async () => {
-    for (const who of ['member', 'outsider']) expect((await call(who, 'DELETE', '/tasks/t1')).statusCode, who).toBe(403);
+    expect((await call('member', 'DELETE', '/tasks/t1')).statusCode).toBe(403);
+    // 1.34.1 (review 7 Dec 2026, row 56): an outsider can't see the project — the task answers as one that doesn't exist.
+    expect((await call('outsider', 'DELETE', '/tasks/t1')).statusCode).toBe(404);
     expect(deletedTasks).toEqual([]);
     // Running the project isn't enough on its own: someone else's task (not theirs alone) stays.
     const refused = await call('named', 'DELETE', '/tasks/t1');
