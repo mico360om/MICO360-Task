@@ -14,7 +14,7 @@ import { INITIAL_WEB, allowNavigation, checkOutcome, doorPageUrl, forgetPageScri
 import { isNight } from '../lib/night';
 import { keepScreenOn, nextHoursStart, type RoomHours } from '../lib/screen-hours';
 import { serverLabel } from '../lib/server-address';
-import { clockOffset, serverTime } from '../lib/server-clock';
+import { alarmAtLocal, clockOffset, serverTime, wokenUntil as wokenUntilAt } from '../lib/server-clock';
 import { loadHours, saveHours, type Session } from '../lib/session';
 import { colors } from '../lib/theme';
 
@@ -56,6 +56,9 @@ export function DoorWebScreen({ session, onUnpaired }: { session: Session; onUnp
   phase.current = web.phase;
   const [status, setStatus] = useState<DoorStatus | null>(null);
   const [offset, setOffset] = useState(0);
+  // 1.34.1 (review 7 Dec 2026, row 45): the latest difference for the AppState listener (set up once per check).
+  const offsetRef = useRef(0);
+  offsetRef.current = offset;
   const [tick, setTick] = useState(() => Date.now());
   const [wokenUntil, setWokenUntil] = useState(0);
   const [admin, setAdmin] = useState(false);
@@ -140,7 +143,8 @@ export function DoorWebScreen({ session, onUnpaired }: { session: Session; onUnp
     const app = AppState.addEventListener('change', (st) => {
       if (st !== 'active') return;
       // Someone switched the screen on (or the alarm did): it stays lit at least a minute.
-      setWokenUntil(Date.now() + WOKEN_MS);
+      // 1.34.1 (review 7 Dec 2026, row 45): in server time, like the time it is compared with.
+      setWokenUntil(wokenUntilAt(offsetRef.current, WOKEN_MS));
       setTick(Date.now());
       void check();
     });
@@ -245,10 +249,13 @@ export function DoorWebScreen({ session, onUnpaired }: { session: Session; onUnp
   const roomKey = room ? JSON.stringify(room) : '';
   const nextStart = useMemo(() => (room ? nextHoursStart(now, room) : null), [roomKey, night]); // eslint-disable-line react-hooks/exhaustive-deps
   const nextStartMs = nextStart?.getTime() ?? 0;
+  // 1.34.1 (review 7 Dec 2026, row 45): the start is in server time, the alarm rings by the tablet's clock — set it
+  // at start − difference (set again when the difference moves by a minute or more, not on every small change).
+  const offsetMinutes = Math.round(offset / 60_000);
   useEffect(() => {
-    if (nextStartMs) void doorWake.schedule(nextStartMs);
+    if (nextStartMs) void doorWake.schedule(alarmAtLocal(nextStartMs, offsetRef.current));
     else if (roomKey) doorWake.cancel();
-  }, [nextStartMs, roomKey]);
+  }, [nextStartMs, roomKey, offsetMinutes]);
   const label = status?.room.label ?? '';
 
   return (
@@ -317,7 +324,7 @@ export function DoorWebScreen({ session, onUnpaired }: { session: Session; onUnp
       ) : null}
 
       {dim ? (
-        <Pressable style={[StyleSheet.absoluteFill, styles.night]} onPress={() => setWokenUntil(serverTime(offset).getTime() + WOKEN_MS)} accessibilityLabel="Screen dimmed. Tap to light it up.">
+        <Pressable style={[StyleSheet.absoluteFill, styles.night]} onPress={() => setWokenUntil(wokenUntilAt(offset, WOKEN_MS))} accessibilityLabel="Screen dimmed. Tap to light it up.">
           <Text style={[styles.nightText, { fontSize: Math.min(72, Math.round(width / 6)) }]}>{clock(now, room!.timeZone)}</Text>
           {label ? <Text style={styles.nightSub}>{label}</Text> : null}
         </Pressable>
