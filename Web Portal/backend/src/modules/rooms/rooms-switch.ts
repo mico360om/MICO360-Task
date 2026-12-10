@@ -29,6 +29,22 @@ export function isRoomsPath(url: string): boolean {
   return ROOMS_PATH.test(url);
 }
 
+/**
+ * 1.34.1 (review 7 Dec 2026, row 43): what still works while rooms are off, so a door tablet can be taken out of
+ * use — "Leave kiosk mode" and "Unpair" at the screen (an administrator's code), and on the website the door screens'
+ * list, a new code for one, and turning one off. Nothing that books or shows a room.
+ */
+const STILL_OPEN_WHEN_OFF: Array<{ method: string; path: RegExp }> = [
+  { method: 'POST', path: /^\/api\/v1\/door\/(?:unlock|unpair)(?:[/?]|$)/ },
+  { method: 'GET', path: /^\/api\/v1\/admin\/room-tablets(?:\?|$)/ },
+  { method: 'POST', path: /^\/api\/v1\/admin\/room-tablets\/[^/?]+\/code(?:\?|$)/ },
+  { method: 'DELETE', path: /^\/api\/v1\/admin\/room-tablets\/[^/?]+(?:\?|$)/ },
+];
+
+export function isOpenWhenRoomsOff(method: string, url: string): boolean {
+  return STILL_OPEN_WHEN_OFF.some((r) => r.method === method.toUpperCase() && r.path.test(url));
+}
+
 export interface RoomsSwitch {
   /** Are meeting rooms on? Read from the setting, kept for a few seconds. */
   enabled(): Promise<boolean>;
@@ -74,13 +90,13 @@ export function whileRoomsOn(sw: Pick<RoomsSwitch, 'enabled'>, job: () => Promis
 }
 
 /**
- * Every rooms address answers 404 ROOMS_OFF while rooms are off — before sign-in is checked, so administrators,
+ * Every rooms address (but the few that take a door tablet out of use) answers 404 ROOMS_OFF while rooms are off — before sign-in is checked, so administrators,
  * staff, door screens and signed-out callers all get the same answer. System Settings itself is never a rooms
  * address (the switch is the only way back).
  */
 export function registerRoomsGuard(app: FastifyInstance, enabled: () => Promise<boolean>): void {
   app.addHook('onRequest', async (req) => {
-    if (!isRoomsPath(req.url)) return;
+    if (!isRoomsPath(req.url) || isOpenWhenRoomsOff(req.method, req.url)) return;
     if (!(await enabled())) throw new RoomsOffError();
   });
 }

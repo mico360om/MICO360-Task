@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createRoomsSwitch, isRoomsPath, RoomsOffError, ROOMS_OFF_CODE, ROOMS_OFF_MESSAGE, whileRoomsOn } from './rooms-switch';
+import { createRoomsSwitch, isOpenWhenRoomsOff, isRoomsPath, RoomsOffError, ROOMS_OFF_CODE, ROOMS_OFF_MESSAGE, whileRoomsOn } from './rooms-switch';
 
 // Owner, Dec 2026: System Settings → "Meeting rooms: On/Off". When off, every rooms address answers
 // 404 ROOMS_OFF (administrators too); the switch's own settings address never does.
@@ -53,6 +53,28 @@ describe('rooms switch — which addresses are rooms addresses', () => {
   ];
   it.each(rooms)('%s is a rooms address', (url) => expect(isRoomsPath(url)).toBe(true));
   it.each(others)('%s is not', (url) => expect(isRoomsPath(url)).toBe(false));
+});
+
+// 1.34.1 (review 7 Dec 2026, row 43): taking a door tablet out of use works while rooms are off.
+describe('rooms switch — what still works while off', () => {
+  it.each([
+    ['POST', '/api/v1/door/unlock'],
+    ['POST', '/api/v1/door/unpair'],
+    ['GET', '/api/v1/admin/room-tablets'],
+    ['GET', '/api/v1/admin/room-tablets?roomId=r1'],
+    ['POST', '/api/v1/admin/room-tablets/t1/code'],
+    ['DELETE', '/api/v1/admin/room-tablets/t1'],
+  ])('%s %s', (method, url) => expect(isOpenWhenRoomsOff(method, url)).toBe(true));
+  it.each([
+    ['GET', '/api/v1/door/unpair'],
+    ['POST', '/api/v1/door/pair'],
+    ['GET', '/api/v1/door/status'],
+    ['POST', '/api/v1/door/actions'],
+    ['POST', '/api/v1/admin/room-tablets'],
+    ['DELETE', '/api/v1/admin/room-tablets/t1/code'],
+    ['GET', '/api/v1/admin/room-tablets/t1/code'],
+    ['DELETE', '/api/v1/room-bookings/b1'],
+  ])('not %s %s', (method, url) => expect(isOpenWhenRoomsOff(method, url)).toBe(false));
 });
 
 describe('rooms switch — the error', () => {

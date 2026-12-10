@@ -235,3 +235,23 @@ describe('a booking’s history', () => {
     expect((await reports.report('bookings', { from: '2027-01-12', to: '2027-01-12' })).history).toBeUndefined();
   });
 });
+
+// 1.34.1 (review 7 Dec 2026, row 38): the Room usage report and the Bookings list count hours by one rule.
+describe('hours booked and used: one rule in both reports', () => {
+  it('Room usage’s "Hours booked" matches the Bookings list (no-shows included, full time); "Hours used" too', async () => {
+    const { r1 } = await setup();
+    const held = await rooms.book(admin, { roomId: r1.id, startAt: at('05:00'), endAt: at('06:00'), title: 'Held' });
+    const noShow = await rooms.book(admin, { roomId: r1.id, startAt: at('07:00'), endAt: at('08:00'), title: 'No-show' });
+    const early = await rooms.book(admin, { roomId: r1.id, startAt: at('09:00'), endAt: at('10:00'), title: 'Ended early' });
+    await prisma.roomBooking.update({ where: { id: noShow.id }, data: { status: 'RELEASED', freedAt: at('07:11') } });
+    await prisma.roomBooking.update({ where: { id: early.id }, data: { status: 'ENDED_EARLY', freedAt: at('09:30') } });
+    void held;
+    clock = at('11:00');
+    const day = { from: '2027-01-12', to: '2027-01-12', roomId: r1.id };
+    const totals = (await reports.report('bookings', day)).insights!.totals;
+    expect(totals).toMatchObject({ hoursBooked: 3, hoursUsed: 1.5 });
+    const usage = await reports.report('usage', day);
+    expect(usage.columns.map((c) => c.header)).toContain('Hours used');
+    expect(usage.rows[0]).toMatchObject({ room: 'Room 1', hours: totals.hoursBooked, hoursUsed: totals.hoursUsed, noShows: 1, endedEarly: 1 });
+  });
+});
