@@ -310,9 +310,10 @@ paths:
   /health:
     get:
       security: []
-      summary: Liveness probe (status + uptime)
+      summary: Health check — status, database ('ok' | 'down', asked at most every 10 s), uptime
       responses:
         '200': { description: OK }
+        '503': { description: The database does not answer (database 'down') }
   /metrics:
     get:
       summary: Process metrics (uptime, memory) — administrators only

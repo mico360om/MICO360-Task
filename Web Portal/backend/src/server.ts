@@ -157,6 +157,7 @@ import { assignedNoticeTitle, createPrismaStartingTasksSource, createStartDayRem
 import { createJobGate } from './lib/job-gate';
 import { databaseConnectionCode } from './lib/db-connection';
 import { createShutdown } from './lib/shutdown';
+import { createDatabaseHealth } from './lib/database-health';
 import { pruneSignInRecords } from './modules/auth/sign-in-retention';
 import { createUpdateWindow } from './lib/update-window';
 import { createDatabaseCheck, prismaDatabaseReads } from './modules/error-log/database-check';
@@ -2994,6 +2995,8 @@ async function main(): Promise<void> {
     attachmentMaxSizeBytes: env.UPLOAD_MAX_BYTES,
     shrinkImage: imageShrinker.shrink,
     pictureShrinking: imageShrinker.status,
+    // 1.34.1 (review 7 Dec 2026, row 59): /health asks the database (SELECT 1, cached 10 s, 2 s limit).
+    databaseHealth: createDatabaseHealth({ ping: () => prisma.$queryRaw`SELECT 1` }),
     dependencyService,
     userService,
     welcomeService,

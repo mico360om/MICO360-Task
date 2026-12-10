@@ -23,6 +23,18 @@ describe('health + metrics', () => {
     expect(d.pictureShrinking).toBeNull(); // nothing has checked
   });
 
+  it('1.34.1 (row 59): answers 503 with database "down" when the database does not answer', async () => {
+    const up = await buildApp({ authService, tokenService, databaseHealth: async () => 'ok' });
+    const ok = await up.inject({ method: 'GET', url: '/api/v1/health' });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().data).toMatchObject({ status: 'ok', database: 'ok' });
+    const down = await buildApp({ authService, tokenService, databaseHealth: async () => 'down' });
+    const res = await down.inject({ method: 'GET', url: '/api/v1/health' });
+    expect(res.statusCode).toBe(503);
+    expect(res.json().data).toMatchObject({ status: 'down', database: 'down' });
+    expect(typeof res.json().data.uptimeSeconds).toBe('number');
+  });
+
   it('says whether attached pictures are made smaller on this server', async () => {
     for (const on of [true, false]) {
       const app = await buildApp({ authService, tokenService, pictureShrinking: () => on });

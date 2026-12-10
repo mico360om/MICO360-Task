@@ -320,6 +320,8 @@ export interface AppDeps extends AuthRouteDeps {
   uploadPlaces?: import('./modules/files/upload-places').UploadPlaces;
   /** Whether pictures are made smaller on this server (null until checked), shown on /health. */
   pictureShrinking?: () => boolean | null;
+  /** 1.34.1 (review 7 Dec 2026, row 59): whether the database answers (lib/database-health: cached 10 s, 2 s limit), on /health. */
+  databaseHealth?: () => Promise<'ok' | 'down'>;
   dependencyService?: DependencyService;
   userService?: UserService;
   /** Welcome emails from User Management (a "Set your password" link); administrators only. */
@@ -726,16 +728,23 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
 
   const startedAt = Date.now();
-  app.get('/api/v1/health', async () => ({
-    data: {
-      status: 'ok',
-      uptimeSeconds: Math.round((Date.now() - startedAt) / 1000),
-      timestamp: new Date().toISOString(),
-      // Whether attached pictures are stored smaller here: false means the picture library
-      // couldn't load on this server, so they are kept at full size.
-      pictureShrinking: deps.pictureShrinking?.() ?? null,
-    },
-  }));
+  // 1.34.1 (review 7 Dec 2026, row 59): it said "ok" with the database down. Now it asks the database (cached
+  // 10 s, 2 s limit) and answers 503 with database "down" when it doesn't answer; without a check (tests) "ok".
+  app.get('/api/v1/health', async (_req, reply) => {
+    const database = deps.databaseHealth ? await deps.databaseHealth() : 'ok';
+    if (database === 'down') reply.status(503).header('Retry-After', '5');
+    return {
+      data: {
+        status: database === 'ok' ? 'ok' : 'down',
+        database,
+        uptimeSeconds: Math.round((Date.now() - startedAt) / 1000),
+        timestamp: new Date().toISOString(),
+        // Whether attached pictures are stored smaller here: false means the picture library
+        // couldn't load on this server, so they are kept at full size.
+        pictureShrinking: deps.pictureShrinking?.() ?? null,
+      },
+    };
+  });
 
   // Public client config — the single source of truth for the company time zone
   // (readable by every role) plus the current server time to anchor the clock.
