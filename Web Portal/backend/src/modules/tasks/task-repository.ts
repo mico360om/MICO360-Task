@@ -238,6 +238,20 @@ export interface TaskListFilter {
 }
 
 /**
+ * 1.34.1 (review 7 Dec 2026, row 18): one page of a list, sorted and cut in the database. Ties keep the list's
+ * own order (position, then when made, then id), as the in-memory sort (a stable sort of that order) does.
+ * `archivedAt` = newest archived first (a project's "Archived tasks"); a due date's missing ones come last
+ * going up and first going down, as the in-memory sort puts them.
+ */
+export interface TaskListPage {
+  sort?: 'createdAt' | 'updatedAt' | 'position' | 'dueDate' | 'priority' | 'archivedAt';
+  order?: 'asc' | 'desc';
+  skip: number;
+  /** At most this many (all from `skip` when left out). */
+  take?: number;
+}
+
+/**
  * Recycle Bin: what a delete records on the task — who deleted it (null: not known), when, when it will be
  * erased (bin-rules binExpiryOf), and the delete it went with (a series deleted as a whole; null alone).
  */
@@ -265,6 +279,11 @@ export interface TaskRepository {
   create(data: CreateTaskData): Promise<TaskRecord>;
   findById(id: string): Promise<TaskRecord | null>;
   list(filter: TaskListFilter): Promise<TaskRecord[]>;
+  /**
+   * 1.34.1 (review 7 Dec 2026, row 18): one sorted page of `list(filter)` and how many there are in all, read in
+   * the database (not every task, then cut). Absent: the routes sort and cut the whole list.
+   */
+  listPage?(filter: TaskListFilter, page: TaskListPage): Promise<{ rows: TaskRecord[]; total: number }>;
   /**
    * Save a change. With `expectedVersion` it is saved only if the task is still at that version, in
    * the same statement (two edits from one copy can't both win): TaskVersionConflictError otherwise.

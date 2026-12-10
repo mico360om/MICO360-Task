@@ -494,6 +494,31 @@ describe('Task routes', () => {
     expect(res.json().meta).toEqual({ total: 3, offset: 1, limit: 2 });
   });
 
+  // 1.34.1 (review 7 Dec 2026, row 18): a page of the plain list is read in the database, never the whole list.
+  it('a page with only database filters is sorted, cut and counted by the repository; memory-only filters still read the list', async () => {
+    const mem = inMemory();
+    const pages: unknown[] = [];
+    let lists = 0;
+    const tasks: TaskRepository = {
+      ...mem.tasks,
+      async list(filter) { lists++; return mem.tasks.list(filter); },
+      async listPage(filter, page) { pages.push({ filter, page }); return { rows: [], total: 42 }; },
+    };
+    const paged = await buildApp({ authService, tokenService, taskService: createTaskService({ ...mem, tasks }) });
+    const headers = { authorization: `Bearer ${await token(['EMPLOYEE'])}` };
+    const res = await paged.inject({ method: 'GET', url: '/api/v1/tasks?projectId=p1&category=TODO&sort=dueDate&order=asc&limit=20&offset=40', headers });
+    expect(res.json()).toEqual({ data: [], meta: { total: 42, offset: 40, limit: 20 } });
+    expect(pages).toEqual([{ filter: expect.objectContaining({ projectId: 'p1', categories: ['TODO'] }), page: { sort: 'dueDate', order: 'asc', skip: 40, take: 20 } }]);
+    expect(lists).toBe(0);
+    // Keyword, overdue and a title sort are judged in memory: the list is read as before.
+    for (const q of ['q=pump', 'overdue=true', 'sort=title']) await paged.inject({ method: 'GET', url: `/api/v1/tasks?${q}&limit=5`, headers });
+    expect(lists).toBe(3);
+    expect(pages).toHaveLength(1);
+    // No paging asked for: the whole list, as before.
+    await paged.inject({ method: 'GET', url: '/api/v1/tasks?projectId=p1', headers });
+    expect(lists).toBe(4);
+  });
+
   it('filters by keyword across Arabic spelling variants', async () => {
     const headers = { authorization: `Bearer ${await token(['EMPLOYEE'])}` };
     await app.inject({ method: 'POST', url: '/api/v1/tasks', headers, payload: { title: 'إدارة المشروع', projectId: 'p1', columnId: 'c1' } });

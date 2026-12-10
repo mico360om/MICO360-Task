@@ -3,6 +3,7 @@ import { testPrisma } from './test-prisma';
 import { batch4aWorld } from './batch4a-helpers';
 import { createPrismaTaskRepository } from '../../src/modules/tasks/prisma-task-repository';
 import { createPrismaRecurrencePort } from '../../src/modules/tasks/prisma-recurrence-port';
+import { filterAndSortTasks } from '../../src/modules/tasks/task-filter';
 import { createCategoryService } from '../../src/modules/categories/category-service';
 import { createBookmarks } from '../../src/modules/bookmarks/bookmarks';
 import { createActivityService } from '../../src/modules/activity/activity-service';
@@ -147,6 +148,37 @@ describe('row 50: a task’s whole history can be read, a page at a time', () =>
     // A line of another task is no place to start from.
     const other = await w.task(A.p.id, A.p.code, A.todo.id, owner.id);
     expect((await svc.pageForTask(other.id, first.next)).rows).toEqual([]);
+  });
+});
+
+describe('row 18: a page of the plain list is sorted and cut in the database', () => {
+  it('gives exactly the rows, order and total the in-memory sort gave — every sort, both ways, ties and missing due dates', async () => {
+    const day = (d: number | null) => (d === null ? null : new Date(Date.UTC(2026, 11, d)));
+    const specs: Array<[number | null, 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT', number]> = [
+      [5, 'HIGH', 0], [null, 'LOW', 0], [5, 'URGENT', 1], [2, 'NORMAL', 1], [null, 'HIGH', 2], [9, 'LOW', 0],
+      [2, 'NORMAL', 0], [7, 'URGENT', 3], [null, 'NORMAL', 1], [1, 'HIGH', 2], [9, 'NORMAL', 2], [3, 'LOW', 1],
+    ];
+    const t0 = Date.parse('2026-11-20T08:00:00.000Z');
+    for (const [i, [due, priority, position]] of specs.entries()) {
+      // Some made in the same second (a tie on createdAt as well as on position).
+      await w.task(A.p.id, A.p.code, A.todo.id, owner.id, { dueDate: day(due), priority, position, createdAt: new Date(t0 + Math.floor(i / 2) * 1000), archivedAt: i % 4 === 0 ? new Date(t0 + (12 - i) * 60_000) : null });
+    }
+    const filter = { projectIds: [A.p.id, B.p.id] };
+    const all = await repo.list(filter);
+    for (const sort of [undefined, 'createdAt', 'updatedAt', 'position', 'dueDate', 'priority'] as const) {
+      for (const order of ['asc', 'desc'] as const) {
+        const expected = filterAndSortTasks(all, { sort, order }).map((t) => t.id);
+        for (const [skip, take] of [[0, 4], [3, 5], [8, undefined]] as const) {
+          const page = await repo.listPage!(filter, { sort, order, skip, take });
+          expect(page.total).toBe(expected.length);
+          expect(page.rows.map((t) => t.id), `${sort} ${order} ${skip}`).toEqual(expected.slice(skip, take === undefined ? undefined : skip + take));
+        }
+      }
+    }
+    // A project's "Archived tasks": newest archived first.
+    const archived = await repo.list({ projectId: A.p.id, archived: 'only' });
+    const newestFirst = [...archived].sort((a, b) => (b.archivedAt?.getTime() ?? 0) - (a.archivedAt?.getTime() ?? 0)).map((t) => t.id);
+    expect((await repo.listPage!({ projectId: A.p.id, archived: 'only' }, { sort: 'archivedAt', skip: 1, take: 2 })).rows.map((t) => t.id)).toEqual(newestFirst.slice(1, 3));
   });
 });
 

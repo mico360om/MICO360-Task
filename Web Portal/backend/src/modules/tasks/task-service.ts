@@ -29,6 +29,7 @@ import {
   type Priority,
   type ProjectLookup,
   type TaskListFilter,
+  type TaskListPage,
   type TaskRecord,
   type TaskRepository,
   type UpdateTaskData,
@@ -315,6 +316,11 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
 
   async function listTasks(filter: TaskListFilter = {}): Promise<TaskRecord[]> {
     return tasks.list(filter);
+  }
+
+  /** 1.34.1 (review 7 Dec 2026, row 18): one sorted page and the total, from the database; null when it can't. */
+  async function listTasksPage(filter: TaskListFilter, page: TaskListPage): Promise<{ rows: TaskRecord[]; total: number } | null> {
+    return tasks.listPage ? tasks.listPage(filter, page) : null;
   }
 
   async function getTask(id: string): Promise<TaskRecord> {
@@ -614,7 +620,7 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
     await tasks.reorderInColumn(columnId, orderedIds);
   }
 
-  return { createTask, listTasks, getTask, getColumn, updateTask, moveTask, approveTask, sendBackTask, withdrawApproval, deleteTask, reorderColumn, timeZone };
+  return { createTask, listTasks, listTasksPage, getTask, getColumn, updateTask, moveTask, approveTask, sendBackTask, withdrawApproval, deleteTask, reorderColumn, timeZone };
 }
 
 export type TaskService = ReturnType<typeof createTaskService>;

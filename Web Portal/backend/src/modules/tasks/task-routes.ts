@@ -14,7 +14,7 @@ import { calendarDay, dateInput, hours, idString, inspectionPlace, longText, que
 import { projectOccurrences } from './calendar-projection';
 import { shownBySpan } from '../calendar/calendar-span';
 import { dueDayKey, shiftDayKey, todayKey } from '../../lib/due-date';
-import type { TaskRecord } from './task-repository';
+import type { TaskListFilter, TaskListPage, TaskRecord } from './task-repository';
 import type { ApprovalViewer, TaskApprovalDetails } from './task-approval-routes';
 import { createNewTask, type NewTaskPipeline } from './task-create';
 import { externalContactSchema } from './external-contact-routes';
@@ -325,9 +325,7 @@ export async function registerTaskRoutes(app: FastifyInstance, deps: TaskRouteDe
     };
     // Month view: the database narrows to the month's window, the month rule decides (board-month.ts).
     const monthClock = params.month ? { timeZone: taskService.timeZone, today: todayKey(taskService.timeZone) } : null;
-    // Scope and the simple filters run in the database; keyword (Arabic-aware) and overdue
-    // (company calendar day) run in memory on the already-narrowed rows.
-    const tasks = await taskService.listTasks({
+    const filter: TaskListFilter = {
       projectId: params.projectId,
       ...(allowedIds ? { projectIds: allowedIds } : {}),
       columnId: params.columnId,
@@ -340,7 +338,22 @@ export async function registerTaskRoutes(app: FastifyInstance, deps: TaskRouteDe
       dueAfter: criteria.dueAfter,
       ...(params.month && monthClock ? { month: monthWindow(params.month, monthClock) } : {}),
       ...(archivedOnly ? { archived: 'only' as const } : {}),
-    });
+    };
+    // 1.34.1 (review 7 Dec 2026, row 18): a page asked for (limit/offset) with nothing only memory can judge —
+    // keyword, overdue, guests, task categories, contacts' company, the month rule, a title sort — is sorted,
+    // cut and counted in the database, never read whole. Same rows, same order, same answer as below.
+    const memoryOnly =
+      Boolean(params.q) || params.overdue === true || Boolean(params.externalCompany?.trim()) || Boolean(criteria.guestIds?.length) ||
+      Boolean(params.guestCompany?.trim()) || Boolean(criteria.categoryIds?.length) || Boolean(params.month) || params.sort === 'title';
+    if ((params.limit !== undefined || params.offset !== undefined) && !memoryOnly) {
+      const offset = params.offset ?? 0;
+      const sort = params.sort ?? (archivedOnly ? ('archivedAt' as const) : undefined);
+      const page = await taskService.listTasksPage(filter, { sort: sort as TaskListPage['sort'], order: params.order, skip: offset, take: params.limit });
+      if (page) return { data: page.rows, meta: { total: page.total, offset, limit: params.limit ?? page.total } };
+    }
+    // Scope and the simple filters run in the database; keyword (Arabic-aware) and overdue
+    // (company calendar day) run in memory on the already-narrowed rows.
+    const tasks = await taskService.listTasks(filter);
     const scoped = allowedIds ? tasks.filter((t) => allowedIds.includes(t.projectId)) : tasks;
     const sorted = filterAndSortTasks(scoped, criteria);
     // The Archived tasks list: newest archived first unless a sort was asked for.
