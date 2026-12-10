@@ -219,4 +219,12 @@ describe('MeetingService: a meeting In progress moved to a later start is schedu
     expect((await svc.updateMeeting(id, { endAt: new Date('2026-10-21T10:30:00Z') })).status).toBe('IN_PROGRESS');
     expect((await svc.updateMeeting(id, { startAt: new Date('2026-10-21T08:50:00Z') })).status).toBe('IN_PROGRESS');
   });
+
+  // 1.34.1 (final review, 10 Dec 2026): moved a little later while its room stays checked in — the people are in the
+  // room: still In progress. Its booking starting fresh (or no room at all): Scheduled again, as before.
+  it('moved a little later with its room still checked in: stays In progress', async () => {
+    const { svc, id } = await checkedInEarly();
+    expect((await svc.updateMeeting(id, { startAt: new Date('2026-10-21T09:05:00Z') }, { roomCheckedIn: true })).status).toBe('IN_PROGRESS');
+    expect((await svc.updateMeeting(id, { startAt: new Date('2026-10-21T09:10:00Z') }, { roomCheckedIn: false })).status).toBe('SCHEDULED');
+  });
 });

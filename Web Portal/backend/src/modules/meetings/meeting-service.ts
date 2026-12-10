@@ -81,7 +81,11 @@ export function createMeetingService({ meetings, onChanged, access, defaultTimeZ
     return withZone(created);
   }
 
-  async function updateMeeting(id: string, patch: UpdateMeetingData): Promise<MeetingRecord> {
+  /**
+   * `opts.roomCheckedIn` (1.34.1 final review, 10 Dec 2026): the meeting's room booking is checked in after this
+   * change (the caller held the room for the new time and it kept its check-in). Left out: no room, the old rule.
+   */
+  async function updateMeeting(id: string, patch: UpdateMeetingData, opts: { roomCheckedIn?: boolean } = {}): Promise<MeetingRecord> {
     const current = await load(id);
     if (patch.status && !VALID_STATUS.includes(patch.status)) throw new ValidationError('Invalid meeting status.');
     if (patch.title !== undefined && !patch.title.trim()) throw new ValidationError('A meeting title is required.');
@@ -94,7 +98,10 @@ export function createMeetingService({ meetings, onChanged, access, defaultTimeZ
     const timeMoved = patch.startAt !== undefined || patch.endAt !== undefined;
     // 1.34.1 (review 7 Dec 2026, row 39): so is one marked In progress (checked in at the door) and then moved to a
     // start still to come — otherwise it gets no reminders for its new time.
-    const started = current.status === 'IN_PROGRESS' && patch.status === undefined && start.getTime() !== current.startAt.getTime() && start.getTime() > now().getTime();
+    // 1.34.1 (final review, 10 Dec 2026): not while its room stays checked in (moved a little later, the people are in
+    // the room) — it is still In progress.
+    const started =
+      current.status === 'IN_PROGRESS' && patch.status === undefined && start.getTime() !== current.startAt.getTime() && start.getTime() > now().getTime() && opts.roomCheckedIn !== true;
     const reopen = (current.status === 'COMPLETED' && patch.status === undefined && timeMoved && !meetingHasEnded({ startAt: start, endAt: end }, now())) || started;
     let updated = await meetings.update(id, {
       ...patch,

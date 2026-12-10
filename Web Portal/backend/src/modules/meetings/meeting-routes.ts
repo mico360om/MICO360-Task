@@ -717,6 +717,8 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
     // (a series change books what it can and lists the dates whose room is taken).
     let roomChange: { oldValue: { room: string | null }; newValue: { room: string | null } } | null = null;
     let roomHold: string | null = null;
+    // 1.34.1 (final review, 10 Dec 2026): the held booking keeps its check-in — an In progress meeting stays so.
+    let roomCheckedIn: boolean | undefined;
     if (rooms) {
       const roomNow = patch.roomId !== undefined ? patch.roomId : (before.roomId ?? null);
       const startAt = patch.startAt ?? before.startAt;
@@ -728,7 +730,11 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
         patch.endAt = applied.endAt;
         if (roomChanged && applied.location) patch.location = applied.location;
         // A single meeting's new time (or room) is held first: taken → 409, nothing saved.
-        if (scope !== 'series') roomHold = (await rooms.holdForMeeting(actor(req), roomNow, startAt, applied.endAt, { meetingId: id }, { private: patch.roomPrivate ?? !!before.roomPrivate })).bookingId;
+        if (scope !== 'series') {
+          const held = await rooms.holdForMeeting(actor(req), roomNow, startAt, applied.endAt, { meetingId: id }, { private: patch.roomPrivate ?? !!before.roomPrivate });
+          roomHold = held.bookingId;
+          roomCheckedIn = held.checkedIn === true;
+        }
         if (roomChanged) roomChange = { oldValue: { room: null }, newValue: { room: applied.location ?? null } };
       } else if (roomChanged) roomChange = { oldValue: { room: null }, newValue: { room: null } };
       // History names the rooms (old → new), not their ids.
@@ -770,7 +776,7 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
     }
     // One meeting of a series keeps the series' repeat (it changes with scope=series).
     if (seriesId) delete patch.recurrenceRule;
-    let meeting = await meetingService.updateMeeting(id, patch).catch(async (err) => {
+    let meeting = await meetingService.updateMeeting(id, patch, { roomCheckedIn }).catch(async (err) => {
       if (roomHold && deps.rooms) await deps.rooms.dropHold(roomHold).catch(() => undefined);
       throw err;
     });

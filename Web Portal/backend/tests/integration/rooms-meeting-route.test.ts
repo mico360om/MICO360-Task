@@ -74,6 +74,8 @@ describe('PUT /meetings/:id while the meeting’s room is in use (1.34.1)', () =
     expect(res.status, JSON.stringify(res.error)).toBe(200);
     expect(await prisma.roomBooking.findUnique({ where: { meetingId: m.id } })).toMatchObject({ id: booking.id, status: 'CHECKED_IN', checkedInAt, startAt: at('06:45') });
     expect(await prisma.roomBooking.count({ where: { roomId: r.id } })).toBe(1);
+    // 1.34.1 (final review, 10 Dec 2026): its room is still checked in — the meeting stays In progress.
+    expect((await prisma.meeting.findUnique({ where: { id: m.id } }))?.status).toBe('IN_PROGRESS');
   });
 
   it('moved to another day: a fresh booking for that day (not checked in); the old one gives way', async () => {

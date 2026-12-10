@@ -1246,7 +1246,7 @@ export function createRooms(deps: RoomDeps) {
     endAt: Date | null,
     ignore: { meetingId?: string | null; bookingId?: string | null },
     opts: { private?: boolean } = {},
-  ): Promise<{ bookingId: string | null; endAt: Date }> {
+  ): Promise<{ bookingId: string | null; endAt: Date; checkedIn?: boolean }> {
     // Taken already? Say so plainly; the lock below catches a save at the very same moment.
     await checkMeetingSlot({ id: ignore.meetingId ?? '', roomId }, startAt, endAt, ignore.bookingId);
     const room = await loadRoom(roomId);
@@ -1290,7 +1290,9 @@ export function createRooms(deps: RoomDeps) {
     });
     changed([roomId]);
     if (held.status === 'PENDING') await tellAdminsPending([{ label: roomLabel(room, room.building), startAt: slot.startAt, tz: tzOf(room) }]);
-    return { bookingId: held.id, endAt: slot.endAt };
+    // 1.34.1 (final review, 10 Dec 2026): checkedIn — the meeting's booking keeps its check-in at the new time (the
+    // meeting then stays In progress: meeting-service).
+    return { bookingId: held.id, endAt: slot.endAt, checkedIn: held.status === 'CHECKED_IN' };
   }
 
   /** The meeting takes the hold over; the booking it had before (another time or room) gives way. */
