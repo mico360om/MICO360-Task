@@ -18,9 +18,21 @@ process.env.WEB_ROOT ||= path.join(root, 'Web Portal', 'frontend', 'dist');
 
 // Apply any pending database migrations (none on most starts) before serving.
 const prismaCli = createRequire(path.join(backend, 'package.json')).resolve('prisma/build/index.js');
-const migrate = spawnSync(process.execPath, [prismaCli, 'migrate', 'deploy'], { stdio: 'inherit' });
+// 1.34.1 (review 7 Dec 2026, row 15): the output is read as well as shown, so an update that stopped halfway
+// (Prisma P3009 / P3018) gets plain recovery steps. The server still refuses to start on a half-applied database.
+const migrate = spawnSync(process.execPath, [prismaCli, 'migrate', 'deploy'], { stdio: ['inherit', 'pipe', 'pipe'], encoding: 'utf8' });
+if (migrate.stdout) process.stdout.write(migrate.stdout);
+if (migrate.stderr) process.stderr.write(migrate.stderr);
 if (migrate.status !== 0) {
   console.error('The database could not be brought up to date, so the server was not started.');
+  let steps = null;
+  try {
+    const { migrateRecoverySteps } = await import(pathToFileURL(path.join(backend, 'dist', 'src', 'lib', 'migrate-recovery.js')).href);
+    steps = migrateRecoverySteps(`${migrate.stdout ?? ''}\n${migrate.stderr ?? ''}`);
+  } catch {
+    // Not built yet: the plain message above (and Prisma's own) stand.
+  }
+  if (steps) console.error(steps);
   process.exit(migrate.status ?? 1);
 }
 
