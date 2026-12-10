@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.35.0] - 2026-12-11
+
 ### New features
 - New role: Manager. A Manager sees and runs every project of their companies. They can create and edit projects, add people from their companies to a team and assign them, approve tasks, and use Management, Reports, Workload and KPIs for their companies. They also approve room bookings for their companies' buildings. The admin pages (Users, Companies, System Settings, AI, Error Log, Audit Logs, Clients and others) stay for administrators. Choose the role in User Management (New user or Edit user), or put "Manager" in the Role column when importing users.
 
@@ -22,7 +24,12 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - On a phone, typing in a box no longer zooms the page in (every box uses 16 px text).
 - Tables that are wider than the screen scroll inside their own box, with a soft shadow at the edge that still has more. The Management page's KPI table no longer runs off the side of a laptop screen.
 - The System Settings pages all lead back the same way: the "System Settings" link before the page title.
+- Every page uses the full width of the screen, and project cards line up in rows. The menu's logo is centred.
+- Error Log: when the server is held up by other work, it says so and for how long, in one "Server was stuck" line that names what was running. Short network blips right after coming back online, and requests that went through on the next try, are no longer reported. The live connection only counts time while the page is on screen.
 - The tablet menu's icons are a little wider to tap. Door screens: a private booking's block and the Executive screen's "busy" colour are easier to read. The "Preview with" box fits a phone.
+
+### Bug fixes
+- Chat and MICO AI fit the window again when a notice appears above the page after it has opened (no more page scrolling under the message box).
 
 ## [1.34.1] - 2026-12-10
 
