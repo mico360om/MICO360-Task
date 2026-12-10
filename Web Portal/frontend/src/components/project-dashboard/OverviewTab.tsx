@@ -109,8 +109,8 @@ export function OverviewTab(p: OverviewProps) {
   const lastHeld = focus ? null : [...(p.meetings?.meetings ?? [])].filter((m) => m.phase === 'completed').sort((a, b) => Date.parse(b.startAt) - Date.parse(a.startAt))[0] ?? null;
 
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
-      <div className="min-w-0 space-y-4 lg:col-span-2">
+    <div data-overview-grid className="grid gap-4 lg:grid-cols-3 2xl:grid-cols-4">
+      <div className="min-w-0 space-y-4 lg:col-span-2 2xl:col-span-3">
         <SectionCard id="pd-about" title="Project details">
           <p dir="auto" className="text-start text-sm text-ink-2">{project.description || 'No description yet.'}</p>
           <dl className="mt-4 grid gap-x-6 sm:grid-cols-3 sm:gap-y-4">
@@ -169,7 +169,7 @@ export function OverviewTab(p: OverviewProps) {
         </SectionCard>
 
         {/* 1.23.5: health with every reason, and the automatic risks with who is accountable. */}
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] items-start gap-4">
+        <div data-health-row className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] gap-4">
           <HealthCard projectId={project.id} completion={p.statsReady ? (p.completion ?? null) : null} />
           <RisksCard projectId={project.id} onOpenTask={p.onOpenTask} />
         </div>

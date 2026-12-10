@@ -4,9 +4,11 @@
  * lines and cards stay a readable size instead of stretching to 2,400px.
  *
  * THE OPT-OUT: pages built around a wide grid keep the full width. Add a page here when it is a
- * board, a time grid or a full-height workspace that is better with every pixel.
+ * board, a time grid or a full-height workspace that is better with every pixel. Projects (the card
+ * list and each project’s page) joined on the owner’s request (10 Dec 2026). Projects (the card
+ * list and each project’s page) joined on the owner’s request (10 Dec 2026).
  */
-export const FULL_WIDTH_PAGES = ['/board', '/calendar', '/timeline', '/workload', '/chat', '/mico-ai', '/rooms'] as const;
+export const FULL_WIDTH_PAGES = ['/board', '/calendar', '/timeline', '/workload', '/chat', '/mico-ai', '/rooms', '/projects'] as const;
 
 /**
  * Pages sized to the window: their own height already leaves room for the footer under them
@@ -15,11 +17,14 @@ export const FULL_WIDTH_PAGES = ['/board', '/calendar', '/timeline', '/workload'
  */
 export const WINDOW_FIT_PAGES = ['/chat', '/mico-ai', '/calendar', '/board', '/timeline'] as const;
 
+/** Full width for the page itself only, not the pages under it (the Meetings list, not a meeting). */
+export const FULL_WIDTH_EXACT = ['/meetings'] as const;
+
 const under = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`);
 
 export function pageLayout(pathname: string): { wide: boolean; fitsWindow: boolean } {
   return {
-    wide: FULL_WIDTH_PAGES.some((base) => under(pathname, base)),
+    wide: FULL_WIDTH_PAGES.some((base) => under(pathname, base)) || FULL_WIDTH_EXACT.some((p) => pathname === p || pathname === p + '/'),
     fitsWindow: WINDOW_FIT_PAGES.some((base) => under(pathname, base)),
   };
 }

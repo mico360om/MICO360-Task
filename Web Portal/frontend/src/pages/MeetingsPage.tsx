@@ -26,7 +26,7 @@ import { useShortcut } from '../components/shortcuts/ShortcutProvider';
  * 1600px) — never four or five small ones, so two or three meetings fill a row instead of sitting
  * in a corner, and each card has room for its title, place, project and people.
  */
-const GRID = 'grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 min-[100em]:grid-cols-3';
+const GRID = 'grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 min-[100em]:grid-cols-3 min-[140em]:grid-cols-4';
 type Scope = 'all' | 'mine';
 /** How many of each group show before "Show more" (Today always shows in full); rows of 3 or 4 cards. */
 const PAGE: Record<GroupKey, number> = { today: Infinity, next7: 12, later: 12, drafts: 12, past: 12 };

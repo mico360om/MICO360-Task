@@ -422,14 +422,25 @@
   .cat-swatch {
     background-color: var(--cat-light-fill);
   }
-  /* The Projects page's cards: as many columns of at least 19rem as fit, but never more than three
-     (a narrower column stays a full card) — four only on a very wide screen. */
+  /* The Projects page's cards: as many columns of at least 21rem as fit the full width (owner,
+     10 Dec 2026). Where subgrid works, each card's four parts (name, progress, figures, people)
+     line up with the cards beside it, so a two-line name or a missing risk line doesn't push one
+     card's figures out of step with its row. */
   .project-grid {
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(19rem, calc((100% - 2rem) / 3))), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
   }
-  @media (min-width: 2200px) {
+  @supports (grid-template-rows: subgrid) {
     .project-grid {
-      grid-template-columns: repeat(auto-fill, minmax(min(100%, max(19rem, calc((100% - 3rem) / 4))), 1fr));
+      row-gap: 0;
+    }
+    .project-grid > * {
+      margin-bottom: 1rem;
+    }
+    .project-grid > [data-project-card] {
+      display: grid;
+      grid-row: span 4;
+      grid-template-rows: subgrid;
+      row-gap: 0;
     }
   }
   /* 1.23.8 Dashboard: the widgets of a row end level (each card as tall as the row). */
