@@ -130,7 +130,7 @@ function LoginRoute() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const user = useAuthStore((s) => s.user);
   const location = useLocation();
-  return isAuthenticated ? <Navigate to={landingPathFor(user, returnPathFrom(location.state))} replace /> : <LoginPage />;
+  return isAuthenticated ? <Navigate to={landingPathFor(user, returnPathFrom(location.state, user?.id))} replace /> : <LoginPage />;
 }
 
 /**

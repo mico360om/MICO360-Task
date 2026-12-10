@@ -43,6 +43,11 @@ interface AuthState {
   remember: boolean;
   /** How the last session ended (null while signed in / never signed in) — an explicit log out forgets the page. */
   endedBy: LogoutReason | null;
+  /**
+   * 1.34.1 (review 7 Dec 2026, row 30): whose session that was. The page it ended on is offered again only to
+   * the same person, so on a shared PC the next one doesn't land on the last person's page and search words.
+   */
+  endedUserId: string | null;
   setSession: (session: Session, opts?: SetSessionOptions) => void;
   /**
    * The signed-in person's own details changed (11 Nov: a new photo, their name): take them, save only
@@ -175,6 +180,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   isAuthenticated: Boolean(initial?.accessToken),
   remember: initial?.remember ?? true,
   endedBy: null,
+  endedUserId: null,
 
   setUser: (user) => {
     const { user: current, isAuthenticated, remember } = get();
@@ -230,7 +236,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       removeOutbox(user.id);
     }
     if (reason !== 'remote' && isAuthenticated) broadcast({ type: 'logout', userId: user?.id ?? null });
-    set({ user: null, accessToken: null, refreshToken: null, isAuthenticated: false, endedBy: isAuthenticated ? reason : get().endedBy });
+    set({
+      user: null,
+      accessToken: null,
+      refreshToken: null,
+      isAuthenticated: false,
+      endedBy: isAuthenticated ? reason : get().endedBy,
+      endedUserId: isAuthenticated ? (user?.id ?? null) : get().endedUserId,
+    });
   },
 
   isAdmin: () => (get().user?.roles ?? []).includes('ADMIN'),
