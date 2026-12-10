@@ -65,11 +65,18 @@ export function buildTimeline(messages: ShownMessage[], opts: { myId: string; un
   const unreadAt = opts.unreadAfter ? new Date(opts.unreadAfter).getTime() : 0;
   const sameGroup = (a: ShownMessage | undefined, b: ShownMessage | undefined) =>
     !!a && !!b && a.userId === b.userId && dayKey(a.createdAt, opts.timeZone) === dayKey(b.createdAt, opts.timeZone) && Math.abs(new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()) <= GROUP_WINDOW_MS;
+  // 1.34.1 (review 7 Dec 2026, row 22): a day is known by its date, not by its first message. Loading older
+  // messages changes a day's first message; the day was then drawn afresh and a message being edited in it
+  // lost what was typed. (A date seen twice — a stand-in's clock behind the server's — gets its own key.)
+  const dayKeys = new Set<string>();
   messages.forEach((m, i) => {
     const prev = messages[i - 1];
     const next = messages[i + 1];
-    if (!prev || dayKey(prev.createdAt, opts.timeZone) !== dayKey(m.createdAt, opts.timeZone)) {
-      items.push({ type: 'day', key: `day-${m.id}`, label: dayLabel(m.createdAt, opts.now, opts.timeZone) });
+    const day = dayKey(m.createdAt, opts.timeZone);
+    if (!prev || dayKey(prev.createdAt, opts.timeZone) !== day) {
+      const key = dayKeys.has(day) ? `day-${day}-${m.id}` : `day-${day}`;
+      dayKeys.add(day);
+      items.push({ type: 'day', key, label: dayLabel(m.createdAt, opts.now, opts.timeZone) });
     }
     if (!unreadPlaced && m.userId !== opts.myId && !m.pending && new Date(m.createdAt).getTime() > unreadAt) {
       items.push({ type: 'unread', key: `unread-${m.id}` });

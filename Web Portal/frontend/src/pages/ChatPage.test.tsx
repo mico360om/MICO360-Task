@@ -858,6 +858,101 @@ describe('ChatPage messages', () => {
     expect(loads()).toBe(before);
   });
 
+  // 1.34.1 (review 7 Dec 2026, rows 9, 22, 24 and 67 items 3–4).
+  describe('1.34.1 review fixes', () => {
+    const base = Date.parse('2026-09-20T08:00:00Z');
+    const fullPage = (mine?: string) =>
+      Array.from({ length: CHAT_PAGE_SIZE }, (_, i) =>
+        message({ id: `n${i}`, body: i === 10 && mine ? mine : `recent ${i}`, userId: i === 10 && mine ? 'me' : 'u1', createdAt: new Date(base + (100 + i) * 60_000).toISOString() }),
+      );
+    const olderPage = [message({ id: 'old1', body: 'the very first message', createdAt: new Date(base).toISOString() })];
+    /** The older page waits until let go. */
+    function holdOlder(newest: ReturnType<typeof message>[]) {
+      let release: () => void = () => {};
+      const held = new Promise<void>((r) => { release = r; });
+      override = (u, method) => {
+        if (!u.includes('/conversations/c1/messages') || method !== 'GET') return undefined;
+        return u.includes('before=') ? held.then(() => json({ data: olderPage })) : json({ data: newest });
+      };
+      return () => act(async () => { release(); });
+    }
+
+    it('row 9: a message that arrives while older messages load stays on screen', async () => {
+      const release = holdOlder(fullPage());
+      await openChannelWith('recent 0');
+      await userEvent.click(screen.getByRole('button', { name: /load older messages/i }));
+      const live = message({ id: 'live9', body: 'arrived meanwhile', createdAt: new Date(base + 200 * 60_000).toISOString() });
+      await act(async () => { handlers['chat:message']?.({ conversationId: 'c1', message: live }); });
+      expect(await screen.findByText('arrived meanwhile')).toBeInTheDocument();
+      await release();
+      await screen.findByText('the very first message');
+      expect(screen.getByText('arrived meanwhile')).toBeInTheDocument();
+    });
+
+    it('row 9: my message sent while older messages load stays on screen', async () => {
+      const release = holdOlder(fullPage());
+      await openChannelWith('recent 0');
+      await userEvent.click(screen.getByRole('button', { name: /load older messages/i }));
+      await userEvent.type(screen.getByLabelText('Message'), 'sent meanwhile{Enter}');
+      await waitFor(() => expect(sends()).toHaveLength(1));
+      await waitFor(() => expect(rowOf('sent meanwhile').getAttribute('data-message-id')).toMatch(/^srv-/));
+      await release();
+      await screen.findByText('the very first message');
+      // The stand-in has gone by now: the saved copy must still be there.
+      await new Promise((r) => setTimeout(r, 1600));
+      expect(screen.getByText('sent meanwhile')).toBeInTheDocument();
+    });
+
+    it('row 22: loading older messages keeps a message being edited (and what was typed)', async () => {
+      const release = holdOlder(fullPage('my own words'));
+      await openChannelWith('my own words');
+      await messageAction('my own words', /^edit$/i);
+      await userEvent.type(screen.getByLabelText(/edit message/i), ' plus more');
+      await userEvent.click(screen.getByRole('button', { name: /load older messages/i }));
+      await release();
+      await screen.findByText('the very first message');
+      expect(screen.getByLabelText(/edit message/i)).toHaveValue('my own words plus more');
+    });
+
+    it('row 24: a channel slow to open doesn’t take over a chat opened after it', async () => {
+      inbox = [dmSummary()];
+      let answer: () => void = () => {};
+      const slow = new Promise<void>((r) => { answer = r; });
+      override = (u) => (u.endsWith('/projects/p1/chat') ? slow.then(() => json({ data: { conversation: { id: 'c1', kind: 'PROJECT', projectId: 'p1', createdAt: '' }, messages: [] } })) : undefined);
+      renderWithQuery(<ChatPage />);
+      await userEvent.click(await screen.findByText('Mobile App'));
+      await userEvent.click(screen.getByRole('button', { name: /^ada lovelace/i }));
+      expect(await screen.findByRole('heading', { name: 'Ada Lovelace' })).toBeInTheDocument();
+      await act(async () => { answer(); });
+      await new Promise((r) => setTimeout(r, 50));
+      expect(screen.getByRole('heading', { name: 'Ada Lovelace' })).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Mobile App' })).not.toBeInTheDocument();
+    });
+
+    it('row 67.3: Edit on a message not sent keeps what was typed in the box meanwhile', async () => {
+      override = (u, method) => (u.includes('/conversations/c1/messages') && method === 'POST' ? json({ error: { code: 'VALIDATION', message: 'Nope.' } }, 400) : undefined);
+      await openMobileChannel();
+      await userEvent.type(screen.getByLabelText('Message'), 'fix me{Enter}');
+      await screen.findByText(/not sent/i);
+      await userEvent.type(screen.getByLabelText('Message'), 'typed meanwhile');
+      await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+      const value = (screen.getByLabelText('Message') as HTMLTextAreaElement).value;
+      expect(value).toContain('fix me');
+      expect(value).toContain('typed meanwhile');
+    });
+
+    it('row 67.4: a short chat reaching 50 messages offers no “Load older messages”', async () => {
+      c1Messages = Array.from({ length: CHAT_PAGE_SIZE - 1 }, (_, i) => message({ id: `s${i}`, body: `short ${i}`, createdAt: new Date(base + i * 60_000).toISOString() }));
+      await openChannelWith('short 0');
+      expect(screen.getByText('This is the beginning of the conversation.')).toBeInTheDocument();
+      const live = message({ id: 'live50', body: 'the fiftieth', createdAt: new Date(base + 500 * 60_000).toISOString() });
+      await act(async () => { handlers['chat:message']?.({ conversationId: 'c1', message: live }); });
+      await screen.findByText('the fiftieth');
+      expect(screen.queryByRole('button', { name: /load older messages/i })).not.toBeInTheDocument();
+      expect(screen.getByText('This is the beginning of the conversation.')).toBeInTheDocument();
+    });
+  });
+
   it('applies live edits, deletions and reactions in place', async () => {
     await openMobileChannel();
     await act(async () => { handlers['chat:message:edited']?.({ conversationId: 'c1', message: message({ body: 'hello everyone', editedAt: new Date().toISOString() }) }); });
