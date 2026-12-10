@@ -2,7 +2,7 @@ import { Prisma, type PrismaClient, type RoomBookingStatus } from '@prisma/clien
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../lib/http-errors';
 import { isValidTimeZone } from '../meetings/meeting-validation';
 import { PHOTO_ORDER, SEATING_STYLES, type RoomPhoto, type SeatingStyle } from './room-pictures';
-import { HOLDING, beyondBookAhead, bookingEnd, buildingCompanySet, canBookRoom, inUseState, limitProblem, overlaps, roomCompanySet, roomLabel, ruleProblem, validateSlot, type CompanySet, type RoomRules, type Slot } from './room-rules';
+import { HOLDING, NO_ROOM_PLACE, beyondBookAhead, bookingEnd, buildingCompanySet, canBookRoom, inUseState, limitProblem, overlaps, roomCompanySet, roomLabel, ruleProblem, validateSlot, type CompanySet, type RoomRules, type Slot } from './room-rules';
 import { DOOR_TEMPLATE_WORDS, isDoorTemplate, type DoorTemplate } from './door-templates';
 
 /**
@@ -265,7 +265,9 @@ export const companiesOfRoom = (room: { companyLimit: unknown; building: { allCo
 const homeFirst = (home: string, set: CompanySet): CompanySet => (set === 'all' ? 'all' : [...set].sort((a, b) => (a === home ? -1 : b === home ? 1 : a.localeCompare(b))));
 
 /** The place of a meeting whose room was taken by someone else (until its organizer picks another room). */
-export const NO_ROOM_PLACE = 'No room booked';
+export { NO_ROOM_PLACE };
+/** 1.34.1 (review 7 Dec 2026, row 42): a meeting's hold older than this was left behind (see dropStaleHolds). */
+export const STALE_HOLD_MS = 10 * 60_000;
 /** Owner, 4 Dec 2026: why a room with a record can't be deleted. */
 export const KEEP_THE_RECORD = 'This room has booking history. Archive it instead to keep the record.';
 /** Owner, 4 Dec 2026: a room with door screens paired to it isn't deleted (even with no history). */
@@ -989,6 +991,7 @@ export function createRooms(deps: RoomDeps) {
         data: {
           roomId: input.roomId, title, organizerId: v.id, createdById: v.id, startAt: input.startAt, endAt: input.endAt,
           status: pending ? 'PENDING' : 'CONFIRMED', private: !!input.private && room.privateAllowed, ...whom,
+          createdAt: now(), // 1.34.1 (row 4): the check-in time counts from it when booked after the start
         },
       });
       return b;
@@ -1008,7 +1011,13 @@ export function createRooms(deps: RoomDeps) {
     if (!b) throw new NotFoundError('That booking no longer exists.');
     if (!isAdmin(v) && b.organizerId !== v.id && b.createdById !== v.id) throw new ForbiddenError('Only the person who booked the room can cancel it.');
     if (b.meetingId) throw new ValidationError('This room is booked for a meeting — change the room in the meeting.');
-    await prisma.roomBooking.update({ where: { id }, data: cancelledBy(v.id) });
+    // 1.34.1 (review 7 Dec 2026, row 33): only a booking still holding the room and not yet over can be cancelled —
+    // a finished one (a no-show, one ended early) stays what it was in the record and the reports. Checked again in
+    // the write, so a booking that ends or changes state at that moment isn't cancelled after all.
+    if (!HOLDING.has(b.status)) throw new NotFoundError('That booking no longer exists.');
+    if (b.endAt.getTime() <= now().getTime()) throw new ValidationError('This booking has already ended — it can’t be cancelled.');
+    const done = await prisma.roomBooking.updateMany({ where: { id, status: { in: [...HOLDING] }, endAt: { gt: now() } }, data: cancelledBy(v.id) });
+    if (!done.count) throw new NotFoundError('That booking no longer exists.');
     changed([b.roomId]);
   }
 
@@ -1031,20 +1040,26 @@ export function createRooms(deps: RoomDeps) {
     if (input.startAt.getTime() <= now().getTime()) throw new ValidationError('That time has already passed.');
     const room = await loadRoom(input.roomId);
     const moved = input.roomId !== b.roomId || input.startAt.getTime() !== b.startAt.getTime() || input.endAt.getTime() !== b.endAt.getTime();
-    if (input.roomId !== b.roomId && !(await mayBook(v, room))) throw new ForbiddenError('You can’t book this room.');
+    // 1.34.1 (review 7 Dec 2026, row 34): a new time or room is a new booking — the right to book the room (switched
+    // off, archived, the person no longer among who may book it) is checked again, not only for another room.
+    if (moved && !(await mayBook(v, room))) throw new ForbiddenError('You can’t book this room.');
     if (moved) assertRules(room, input);
     const whom = await forWhom(v, room, input, b);
     // Who the booking is for decides approval (an administrator editing someone's booking doesn't need it).
     const pending = moved ? waitsForApproval(room, v.roles) : b.status === 'PENDING';
     const after = await prisma.$transaction(async (tx) => {
       if (moved) await holdSlot(tx, input.roomId, input, { bookingId: id }, v.id);
-      return tx.roomBooking.update({
-        where: { id },
+      // 1.34.1 (review 7 Dec 2026, row 40): written only while it still holds the room and hasn't started — a cancel
+      // (or a check-in) at the same moment wins, and the change doesn't bring the booking back.
+      const done = await tx.roomBooking.updateMany({
+        where: { id, status: { in: [...HOLDING] }, checkedInAt: null, startAt: { gt: now() } },
         data: {
           roomId: input.roomId, startAt: input.startAt, endAt: input.endAt, title, private: !!input.private && room.privateAllowed, ...whom,
           ...(moved ? { status: pending ? 'PENDING' : 'CONFIRMED', decidedAt: null, decidedById: null, declineReason: null, remindedAt: null } : {}),
         },
       });
+      if (!done.count) throw new NotFoundError('That booking no longer exists.');
+      return tx.roomBooking.findUniqueOrThrow({ where: { id } });
     });
     // 1.34.0: what changed, old → new (only the parts that did), and whether it went back for approval.
     // Review 1.34.0: best-effort, like the booking's own record — the change is already saved.
@@ -1134,7 +1149,11 @@ export function createRooms(deps: RoomDeps) {
           continue;
         }
         const tz = tzOf(room);
-        const status: RoomBookingStatus = waitsForApproval(room, await rolesOf(m.organizerId)) ? 'PENDING' : 'CONFIRMED';
+        // 1.34.1 second review (8 Dec 2026, R2-8): a series change of a meeting whose room is in use keeps what its
+        // booking had (as a single meeting's change does): checked in stays checked in, approved and started stays
+        // approved. Otherwise it starts fresh — no check-in carried to another time.
+        const kept = inUseState(booking ?? null, m.roomId!, slot, now());
+        const status: RoomBookingStatus = kept?.status ?? (waitsForApproval(room, await rolesOf(m.organizerId)) ? 'PENDING' : 'CONFIRMED');
         const base = { roomId: m.roomId!, startAt: slot.startAt, endAt: slot.endAt, organizerId: m.organizerId, private: isPrivate };
         touched.add(room.id);
         try {
@@ -1143,8 +1162,11 @@ export function createRooms(deps: RoomDeps) {
             await holdSlot(tx, m.roomId!, slot, { meetingId: m.id });
             await tx.roomBooking.upsert({
               where: { meetingId: m.id },
-              create: { ...base, meetingId: m.id, createdById: m.createdById, status, clashNote: null },
-              update: { ...base, status, clashNote: null, declineReason: null, decidedAt: null, decidedById: null, cancelledAt: null, cancelledById: null },
+              create: { ...base, meetingId: m.id, createdById: m.createdById, status, clashNote: null, createdAt: now() },
+              update: {
+                ...base, status, checkedInAt: kept?.checkedInAt ?? null, clashNote: null, declineReason: null, cancelledAt: null, cancelledById: null,
+                ...(kept ? {} : { decidedAt: null, decidedById: null }),
+              },
             });
           });
           if (status === 'PENDING') pendingNew.push({ label: roomLabel(room, room.building), startAt: slot.startAt, tz });
@@ -1212,11 +1234,21 @@ export function createRooms(deps: RoomDeps) {
     endAt: Date | null,
     ignore: { meetingId?: string | null; bookingId?: string | null },
     opts: { private?: boolean } = {},
-  ): Promise<{ bookingId: string; endAt: Date }> {
+  ): Promise<{ bookingId: string | null; endAt: Date }> {
     // Taken already? Say so plainly; the lock below catches a save at the very same moment.
     await checkMeetingSlot({ id: ignore.meetingId ?? '', roomId }, startAt, endAt, ignore.bookingId);
     const room = await loadRoom(roomId);
     const slot = { startAt, endAt: bookingEnd(startAt, endAt, room.defaultLength) };
+    // 1.34.1 (review 7 Dec 2026, row 36): a meeting already in this room, moved to a date beyond the room's
+    // book-ahead limit (a repeat far ahead), is booked when that date comes within the limit — like its series'
+    // dates (reconcile) — instead of being refused. No hold now (null); reconcile frees the booking it had.
+    if (ignore.meetingId && beyondBookAhead(rulesOf(room), slot.startAt, now())) {
+      const current = await prisma.meeting.findUnique({ where: { id: ignore.meetingId }, select: { roomId: true } });
+      if (current?.roomId === roomId) {
+        assertRules(room, slot, { ignoreAhead: true });
+        return { bookingId: null, endAt: slot.endAt };
+      }
+    }
     // 1.28 stage 1b: the room's hours, days, length and book-ahead; an approval room's booking waits (PENDING, holding).
     assertRules(room, slot);
     const pending = waitsForApproval(room, v.roles);
@@ -1239,7 +1271,8 @@ export function createRooms(deps: RoomDeps) {
       const kept = inUseState(before, roomId, slot, now());
       const status = kept?.status ?? (pending ? 'PENDING' : 'CONFIRMED');
       const b = await tx.roomBooking.create({
-        data: { roomId, organizerId: v.id, createdById: v.id, startAt: slot.startAt, endAt: slot.endAt, status, checkedInAt: kept?.checkedInAt ?? null, private: !!opts.private && (room.privateAllowed || wasPrivate) },
+        // createdAt: when it was held, on the service's clock (dropStaleHolds and the check-in time count from it).
+        data: { roomId, organizerId: v.id, createdById: v.id, startAt: slot.startAt, endAt: slot.endAt, status, checkedInAt: kept?.checkedInAt ?? null, private: !!opts.private && (room.privateAllowed || wasPrivate), createdAt: now() },
       });
       return { id: b.id, status };
     });
@@ -1251,7 +1284,24 @@ export function createRooms(deps: RoomDeps) {
   /** The meeting takes the hold over; the booking it had before (another time or room) gives way. */
   async function attachHold(bookingId: string, meetingId: string, opts: { actorId?: string | null } = {}): Promise<void> {
     await prisma.$transaction(async (tx) => {
+      const hold = await tx.roomBooking.findUnique({ where: { id: bookingId } });
+      // Under the room's lock (as every write holding it): the booking below is read and changed in one step.
+      if (hold) await tx.$queryRaw`SELECT id FROM rooms WHERE id = ${hold.roomId} FOR UPDATE`;
       const before = await tx.roomBooking.findUnique({ where: { meetingId }, include: { meeting: { select: { title: true } } } });
+      // 1.34.1 second review (8 Dec 2026). The meeting's booking is read again here, so a check-in at the door after
+      // the hold was made isn't lost (R2-4). And when the room is in use (inUseState: checked in, or approved and
+      // started) the meeting keeps its ONE booking (R2-7): that booking takes the new time in place — its check-in
+      // and the administrator's approval (decidedAt/decidedById) stay, and the record shows no "Cancelled" booking
+      // that was in fact used. The hold, only a placeholder, leaves no row (as dropHold).
+      const kept = hold && before && before.id !== bookingId ? inUseState(before, hold.roomId, hold, now()) : null;
+      if (hold && before && kept) {
+        await tx.roomBooking.delete({ where: { id: hold.id } });
+        await tx.roomBooking.update({
+          where: { id: before.id },
+          data: { startAt: hold.startAt, endAt: hold.endAt, private: hold.private, status: kept.status, checkedInAt: kept.checkedInAt },
+        });
+        return hold.roomId;
+      }
       if (before && before.id !== bookingId) {
         // 1.28 stage 1b: a declined, released or ended-early booking stays what it was (the reports), under the
         // meeting's title; anything else gives way.
@@ -1275,6 +1325,24 @@ export function createRooms(deps: RoomDeps) {
     const b = await prisma.roomBooking.findUnique({ where: { id: bookingId }, select: { roomId: true } });
     await prisma.roomBooking.deleteMany({ where: { id: bookingId, meetingId: null } });
     if (b) changed([b.roomId]);
+  }
+
+  /**
+   * 1.34.1 (review 7 Dec 2026, row 42): holds left behind — the server stopped between holdForMeeting and
+   * attachHold/dropHold — would keep the room from the very meeting they were made for (its booking then shows
+   * "taken"). A hold is a booking with no meeting, no title and not made at the door (room-only and door bookings
+   * always have a title; a meeting's booking has its meeting); a meeting save takes seconds, so one older than
+   * STALE_HOLD_MS is let go, leaving no row (as dropHold). Returns how many.
+   */
+  async function dropStaleHolds(): Promise<number> {
+    const rows = await prisma.roomBooking.findMany({
+      where: { meetingId: null, title: null, atDoor: false, status: { in: [...HOLDING] }, createdAt: { lt: new Date(now().getTime() - STALE_HOLD_MS) } },
+      select: { id: true, roomId: true },
+    });
+    if (!rows.length) return 0;
+    const done = await prisma.roomBooking.deleteMany({ where: { id: { in: rows.map((r) => r.id) }, meetingId: null, title: null } });
+    changed([...new Set(rows.map((r) => r.roomId))]);
+    return done.count;
   }
 
   /** "Make it a meeting": the booking must be the person's own (or an administrator's to hand on) and still holding. */
@@ -1461,6 +1529,7 @@ export function createRooms(deps: RoomDeps) {
     applyRoomToMeeting,
     adoptBooking,
     releaseOrphans,
+    dropStaleHolds,
     holdForMeeting,
     attachHold,
     dropHold,

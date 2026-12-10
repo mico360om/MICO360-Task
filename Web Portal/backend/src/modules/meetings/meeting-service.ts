@@ -92,7 +92,10 @@ export function createMeetingService({ meetings, onChanged, access, defaultTimeZ
     // A meeting closed because its time had passed (it may never have happened), moved to a time
     // still to come, is scheduled again.
     const timeMoved = patch.startAt !== undefined || patch.endAt !== undefined;
-    const reopen = current.status === 'COMPLETED' && patch.status === undefined && timeMoved && !meetingHasEnded({ startAt: start, endAt: end }, now());
+    // 1.34.1 (review 7 Dec 2026, row 39): so is one marked In progress (checked in at the door) and then moved to a
+    // start still to come — otherwise it gets no reminders for its new time.
+    const started = current.status === 'IN_PROGRESS' && patch.status === undefined && start.getTime() !== current.startAt.getTime() && start.getTime() > now().getTime();
+    const reopen = (current.status === 'COMPLETED' && patch.status === undefined && timeMoved && !meetingHasEnded({ startAt: start, endAt: end }, now())) || started;
     let updated = await meetings.update(id, {
       ...patch,
       ...(patch.title !== undefined ? { title: patch.title.trim() } : {}),

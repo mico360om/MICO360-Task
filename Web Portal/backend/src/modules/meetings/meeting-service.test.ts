@@ -198,3 +198,25 @@ describe('MeetingService: a finished meeting moved to a later time is scheduled 
     expect(moved.status).toBe('COMPLETED');
   });
 });
+
+// 1.34.1 (review 7 Dec 2026, row 39): checked in early at the door (In progress), then moved to another day.
+describe('MeetingService: a meeting In progress moved to a later start is scheduled again', () => {
+  const NOW = new Date('2026-10-21T08:55:00Z');
+  async function checkedInEarly() {
+    const svc = createMeetingService({ meetings: inMemory(), now: () => NOW });
+    const m = await svc.createMeeting({ title: 'Site walk', organizerId: 'u1', createdById: 'u1', startAt: new Date('2026-10-21T09:00:00Z'), endAt: new Date('2026-10-21T10:00:00Z'), status: 'SCHEDULED' });
+    await svc.updateMeeting(m.id, { status: 'IN_PROGRESS' }); // the door's check-in
+    return { svc, id: m.id };
+  }
+
+  it('moved to another day: Scheduled again (so its reminders go out)', async () => {
+    const { svc, id } = await checkedInEarly();
+    expect((await svc.updateMeeting(id, { startAt: new Date('2026-10-22T09:00:00Z'), endAt: new Date('2026-10-22T10:00:00Z') })).status).toBe('SCHEDULED');
+  });
+
+  it('made longer, or its start moved to a time already started: stays In progress', async () => {
+    const { svc, id } = await checkedInEarly();
+    expect((await svc.updateMeeting(id, { endAt: new Date('2026-10-21T10:30:00Z') })).status).toBe('IN_PROGRESS');
+    expect((await svc.updateMeeting(id, { startAt: new Date('2026-10-21T08:50:00Z') })).status).toBe('IN_PROGRESS');
+  });
+});

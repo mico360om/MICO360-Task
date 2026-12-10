@@ -11,6 +11,7 @@ import type { AttendeeRepository } from './attendee-repository';
 import type { MeetingRecord, MeetingRepository, MeetingSeriesStore, RecurrenceRule, UpdateMeetingData } from './meeting-repository';
 import type { MeetingChangeKind } from './meeting-service';
 import { isValidTimeZone } from './meeting-validation';
+import { NO_ROOM_PLACE } from '../rooms/room-rules';
 import { alignToRule, horizonEnd, instantOf, seriesRule, seriesStarts, shiftRuleDays, SERIES_MAX_UPCOMING, untilBefore, wallOf } from './meeting-series';
 
 export interface MeetingSeriesDeps {
@@ -127,8 +128,22 @@ export function createMeetingSeriesService(deps: MeetingSeriesDeps) {
     return live.find((r) => r.startAt.getTime() === placeOf(r).getTime()) ?? live[0] ?? byPlace[0] ?? root;
   }
 
+  /**
+   * 1.34.1 (review 7 Dec 2026, row 3): the room new dates are in. A template whose own room was taken or declined
+   * (the rooms set its place to NO_ROOM_PLACE and took the room off that one date) doesn't stop every later date
+   * having the series' room: the latest upcoming date that still has a room gives it. A room removed on purpose
+   * (no NO_ROOM_PLACE, or no upcoming date with a room) stays removed.
+   */
+  function roomOf(template: MeetingRecord, alive: MeetingRecord[]): Pick<MeetingRecord, 'roomId' | 'roomPrivate' | 'location'> {
+    if (template.roomId || template.location !== NO_ROOM_PLACE) return template;
+    const at = now().getTime();
+    const latest = alive.filter((r) => !!r.roomId && r.status !== 'CANCELLED' && r.startAt.getTime() >= at).sort((a, b) => placeOf(b).getTime() - placeOf(a).getTime())[0];
+    return latest ?? template;
+  }
+
   /** Create the series' meeting at `start`, copying the template's details and attendees. */
-  async function createAt(rootId: string, template: MeetingRecord, start: Date, duration: number | null, timeZone: string): Promise<MeetingRecord | null> {
+  async function createAt(rootId: string, template: MeetingRecord, start: Date, duration: number | null, timeZone: string, alive: MeetingRecord[] = []): Promise<MeetingRecord | null> {
+    const room = roomOf(template, alive);
     let created: MeetingRecord;
     try {
       created = await meetings.create({
@@ -139,9 +154,9 @@ export function createMeetingSeriesService(deps: MeetingSeriesDeps) {
         projectId: template.projectId,
         companyId: template.companyId ?? null, // companies: a standalone series keeps its company
         organizerId: template.organizerId,
-        location: template.location,
-        roomId: template.roomId ?? null, // 1.28: the series' room (rooms.reconcile books each date)
-        roomPrivate: template.roomPrivate ?? false,
+        location: room.location,
+        roomId: room.roomId ?? null, // 1.28: the series' room (rooms.reconcile books each date)
+        roomPrivate: room.roomPrivate ?? false,
         onlineLink: template.onlineLink,
         // 1.23: one Teams link for the whole family (the Teams service links the new meeting to it).
         onlineMeetingProvider: template.onlineMeetingProvider ?? null,
@@ -205,7 +220,7 @@ export function createMeetingSeriesService(deps: MeetingSeriesDeps) {
     if (!template.seriesId && deps.ensureSeries) template = { ...template, seriesId: await deps.ensureSeries(template) };
     const created: MeetingRecord[] = [];
     for (const start of due) {
-      const m = await createAt(rootId, template, start, durationOf(template), tz);
+      const m = await createAt(rootId, template, start, durationOf(template), tz, alive);
       if (m) created.push(m);
     }
     await changed(created, 'created');
@@ -408,7 +423,7 @@ export function createMeetingSeriesService(deps: MeetingSeriesDeps) {
       .slice(0, Math.max(0, room));
     const template = templateOf(result.changed, result.changed[0] ?? m);
     for (const start of more) {
-      const created = await createAt(newRootId, template, start, duration, tz);
+      const created = await createAt(newRootId, template, start, duration, tz, result.changed);
       if (created) result.created.push(created);
     }
     // The edited meeting — or, when the new schedule has no place for it, the series' next one.
