@@ -1206,6 +1206,8 @@ model Notification {
   @@index([userId, projectId])
   /// 1.23.1: the notices about one task (a merge re-points them to the main task, Undo back).
   @@index([entityId])
+  /// 1.34.1 (review 7 Dec 2026, row 61): the Notifications list (a person's newest first).
+  @@index([userId, createdAt])
   @@map("notifications")
 }
 
@@ -2161,6 +2163,8 @@ model MeetingNote {
   @@index([meetingId])
   @@index([agendaItemId])
   @@index([type])
+  /// 1.34.1 (review 7 Dec 2026, row 58): the notes converted to a task (merge, Recycle Bin erase).
+  @@index([taskId])
   @@map("meeting_notes")
 }
 
@@ -2232,6 +2236,8 @@ model ActionItem {
   @@index([assigneeId])
   @@index([status])
   @@index([copiedFromId])
+  /// 1.34.1 (review 7 Dec 2026, row 58): the items converted to a task (listByTask, merge, Recycle Bin erase).
+  @@index([taskId])
   @@map("action_items")
 }
 
