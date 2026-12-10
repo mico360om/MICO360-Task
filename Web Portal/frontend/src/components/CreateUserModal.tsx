@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
+import { MANAGER_HINT } from '../lib/roles';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
 import { configApi } from '../api/config';
@@ -33,7 +34,8 @@ export interface CreateUserModalProps {
 
 type FieldName = keyof AccountDetails;
 
-type Role = 'EMPLOYEE' | 'ADMIN' | 'CLIENT';
+// Manager role (10 Dec 2026): MANAGER — leads every project of their companies (lib/roles.ts).
+type Role = 'EMPLOYEE' | 'MANAGER' | 'ADMIN' | 'CLIENT';
 
 /** Why the server refused the new account, in words that point at the detail to fix. */
 function createFailure(e: unknown): string {
@@ -201,8 +203,8 @@ export function CreateUserModal({ onClose, onCreated, clientOnly = false, onOpen
       setError(found.email ? 'That email address is already used by another account.' : 'That username is taken. Choose another.');
       return;
     }
-    // An employee needs a company (administrators see every company anyway). The server's words.
-    if (!isClient && companyChoices.show && role === 'EMPLOYEE' && companyIds.length === 0) {
+    // An employee or a Manager needs a company (administrators see every company anyway). The server's words.
+    if (!isClient && companyChoices.show && (role === 'EMPLOYEE' || role === 'MANAGER') && companyIds.length === 0) {
       setError('Choose at least one company.');
       return;
     }
@@ -340,14 +342,16 @@ export function CreateUserModal({ onClose, onCreated, clientOnly = false, onOpen
             setRole(e.target.value as Role);
             setError(null);
           }}
-          aria-describedby={isClient ? 'nu-role-hint' : undefined}
+          aria-describedby={isClient || role === 'MANAGER' ? 'nu-role-hint' : undefined}
           className={fieldClass(false)}
         >
           <option value="EMPLOYEE">Employee</option>
+          <option value="MANAGER">Manager</option>
           <option value="ADMIN">Administrator</option>
           <option value="CLIENT">Client</option>
         </select>
         {isClient ? <p id="nu-role-hint" className="text-xs text-ink-2">Someone outside the company: they sign in to the Client portal and see only the projects you give them.</p> : null}
+        {role === 'MANAGER' ? <p id="nu-role-hint" className="text-xs text-ink-2">{MANAGER_HINT}</p> : null}
       </div>
     </div>
   );

@@ -1292,7 +1292,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       }
       if (deps.reportService) {
         // companies: every report and export follows the pick; its PDFs carry the scope's brand.
-        await registerReportRoutes(api, { reportService: deps.reportService, guard, names: deps.reportNames, pickOf, accessibleProjectIds, companyPeople, pdfBrand: scopeBrand, myProjectsOnly });
+        await registerReportRoutes(api, { reportService: deps.reportService, guard, names: deps.reportNames, pickOf, accessibleProjectIds, companyPeople, pdfBrand: scopeBrand, myProjectsOnly, ...(companies ? { isColleague: (v: { id: string; roles: string[] }, other: string) => companies.isColleague(v, other) } : {}) });
       }
       if (deps.searchService) {
         // companies: both searches follow the pick; people are colleagues (with a pick, that company's).

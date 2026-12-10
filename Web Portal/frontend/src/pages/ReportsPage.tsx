@@ -13,6 +13,7 @@ import { projectsApi } from '../api/projects';
 import { downloadBlob, fileNameOf } from '../lib/download';
 import { RoomReportsSection } from '../components/rooms/RoomReportsSection';
 import { useRoomsEnabled } from '../lib/rooms-enabled';
+import { useAuthStore } from '../stores/auth-store';
 import { isBackwards, isWholeDate } from '../lib/date-box';
 import { dayText } from '../lib/day-words';
 import { todayKey as companyTodayKey, shiftDayKey } from '../lib/due-date';
@@ -96,7 +97,9 @@ function PctBar({ pct }: { pct: number }) {
 
 export function ReportsPage() {
   // Dec 2026: Reports › Rooms is hidden while meeting rooms are turned off (System Settings).
-  const roomsOn = useRoomsEnabled();
+  // Manager role (10 Dec 2026): the rooms reports cover every building — administrators only.
+  const companyManager = useAuthStore((st) => st.isCompanyManager());
+  const roomsOn = useRoomsEnabled() && !companyManager;
   const timeZone = useCompanyTimeZone();
   const todayKey = () => companyTodayKey(timeZone);
 

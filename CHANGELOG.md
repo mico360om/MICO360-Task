@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- New role: Manager. A Manager sees and runs every project of their companies. They can create and edit projects, add people from their companies to a team and assign them, approve tasks, and use Management, Reports, Workload and KPIs for their companies. They also approve room bookings for their companies' buildings. The admin pages (Users, Companies, System Settings, AI, Error Log, Audit Logs, Clients and others) stay for administrators. Choose the role in User Management (New user or Edit user), or put "Manager" in the Role column when importing users.
+
 ## [1.34.1] - 2026-12-10
 
 ### Improvements

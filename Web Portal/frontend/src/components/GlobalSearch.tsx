@@ -61,6 +61,8 @@ export function GlobalSearch({ debounceMs = 250 }: { debounceMs?: number }) {
   const [, setSearchParams] = useSearchParams();
   const qc = useQueryClient();
   const isAdmin = useAuthStore((s) => s.isAdmin());
+  // Manager role (10 Dec 2026): a company Manager may go to Reports too.
+  const companyManager = useAuthStore((s) => s.isCompanyManager());
   // Manager View (owner, 10 Nov): no way to the Admin menu's pages while it is on (Reports stays).
   const settingsAdmin = useEffectiveAdmin();
   const settingsOk = (to: string) => settingsAdmin || !to.startsWith('/admin/');
@@ -108,7 +110,7 @@ export function GlobalSearch({ debounceMs = 250 }: { debounceMs?: number }) {
   // 1.22.3 review: "open" and a loosely typed number ("open mico 142", "open phase 2") is offered once a
   // search for that number finds the task (the search for the whole text wouldn't); until then — or
   // with no such task — it is a plain search. (A number typed alone is looked up by the search itself.)
-  const settled = searchEnabled ? parseCommand(debounced, isAdmin, canLead) : null;
+  const settled = searchEnabled ? parseCommand(debounced, isAdmin, canLead, companyManager) : null;
   const lookupKey = settled?.type === 'open' && settled.onlyIfFound && OPEN_VERB.test(debounced.trim()) ? settled.taskKey : null;
   const lookupQ = useQuery({
     queryKey: ['search', lookupKey],
@@ -236,7 +238,7 @@ export function GlobalSearch({ debounceMs = 250 }: { debounceMs?: number }) {
         });
       }
     }
-    const parsed = raw ? parseCommand(raw, isAdmin, canLead) : null;
+    const parsed = raw ? parseCommand(raw, isAdmin, canLead, companyManager) : null;
     // 1.22.3: a number typed loosely ("mico 142", "MICO142", "open mico 142") is offered once the search
     // finds that task, now or by an old number (null: not found — "phase 2" stays a plain search). Of a
     // run-together one it is the task found ("Open HR2-14" for "open hr214"), never a guess.
@@ -264,7 +266,7 @@ export function GlobalSearch({ debounceMs = 250 }: { debounceMs?: number }) {
       });
     }
 
-    for (const nav of matchNavCommands(raw, isAdmin, canLead).filter((c) => settingsOk(c.to)).slice(0, raw ? 6 : 5)) {
+    for (const nav of matchNavCommands(raw, isAdmin, canLead, companyManager).filter((c) => settingsOk(c.to)).slice(0, raw ? 6 : 5)) {
       out.push({ id: `nav-${nav.id}`, group: 'Go to', primary: nav.label, run: () => { navigate(nav.to); reset(); } });
     }
 
@@ -302,7 +304,7 @@ export function GlobalSearch({ debounceMs = 250 }: { debounceMs?: number }) {
       out.push({ id: 'ask-mico-ai', group: 'MICO AI', primary: <>Ask MICO AI: “<span dir="auto">{raw}</span>”</>, run: () => { navigate('/mico-ai', { state: { ask: raw } }); reset(); } });
     }
     return out;
-  }, [raw, isAdmin, settingsAdmin, canLead, myId, q.data, lookupQ.data, searchEnabled, projectsQ.data, aiReady, debounced, savedQ.all, savedQ.pinned, savedCounts.data]);
+  }, [raw, isAdmin, companyManager, settingsAdmin, canLead, myId, q.data, lookupQ.data, searchEnabled, projectsQ.data, aiReady, debounced, savedQ.all, savedQ.pinned, savedCounts.data]);
 
   useEffect(() => { setActive(0); }, [items.length]);
 

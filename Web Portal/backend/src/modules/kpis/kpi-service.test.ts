@@ -38,6 +38,16 @@ describe('user KPIs — who may see whose (owner 2)', () => {
     await expect(service.personItems(v('bob'), 'ann', 'onTime', { kind: 'month' })).rejects.toMatchObject({ status: 403 });
   });
 
+  it('Manager role (10 Dec 2026): a company Manager opens a colleague’s page in their company, not another company’s', async () => {
+    const { service } = setup(world);
+    const lead = { id: 'lead', roles: ['MANAGER'] };
+    const k = await service.personKpis(lead, 'ann', { kind: 'month' });
+    expect(k.scope).toBe('manager');
+    await expect(service.personKpis(lead, 'bob', { kind: 'month' })).rejects.toMatchObject({ status: 403 });
+    // An employee with the same answer from leadsPerson is still refused: the role counts.
+    await expect(service.personKpis({ id: 'lead', roles: ['EMPLOYEE'] }, 'ann', { kind: 'month' })).rejects.toMatchObject({ status: 403 });
+  });
+
   it('someone who isn’t a staff person (a client, a deleted account) is not found', async () => {
     const { service } = setup(world);
     await expect(service.personKpis(v('boss', true), 'client-1', { kind: 'month' })).rejects.toMatchObject({ status: 404 });

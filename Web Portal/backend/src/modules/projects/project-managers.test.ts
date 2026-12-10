@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { ledByCompanyManagerWhere } from '../auth/company-manager';
 import { managedProjectsWhere, managesProject } from './project-managers';
 
 describe('Who manages a project', () => {
@@ -14,6 +15,7 @@ describe('Who manages a project', () => {
   });
 
   it('the same rule as a database filter', () => {
-    expect(managedProjectsWhere('u1')).toEqual({ OR: [{ ownerId: 'u1' }, { managerId: 'u1' }, { members: { some: { userId: 'u1', role: 'MANAGER' } } }] });
+    // Manager role (10 Dec 2026): plus a company Manager of one of the project's companies (database only).
+    expect(managedProjectsWhere('u1')).toEqual({ OR: [{ ownerId: 'u1' }, { managerId: 'u1' }, { members: { some: { userId: 'u1', role: 'MANAGER' } } }, ledByCompanyManagerWhere('u1')] });
   });
 });

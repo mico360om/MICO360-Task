@@ -50,15 +50,15 @@ describe('UsersPage: client accounts (1.23)', () => {
     await waitFor(() => expect(within(rowOf('huda')).getByText('Owner Group')).toBeInTheDocument());
     expect(server.requests('GET', '/clients')).toHaveLength(1);
     // Staff keep their roles as before.
-    expect(rowOf('omar')).toHaveTextContent('EMPLOYEE');
+    expect(rowOf('omar')).toHaveTextContent('Employee');
     expect(within(rowOf('omar')).queryByText('Client')).toBeNull();
   });
 
-  it('filters by role: All roles, Administrator, Employee, Client', async () => {
+  it('filters by role: All roles, Administrator, Manager, Employee, Client', async () => {
     renderPage();
     await screen.findByText('huda');
     const role = screen.getByLabelText('Role');
-    expect(within(role).getAllByRole('option').map((o) => o.textContent)).toEqual(['All roles', 'Administrator', 'Employee', 'Client']);
+    expect(within(role).getAllByRole('option').map((o) => o.textContent)).toEqual(['All roles', 'Administrator', 'Manager', 'Employee', 'Client']);
     expect(shownUsernames()).toEqual(['omar', 'ada', 'huda']);
     await userEvent.selectOptions(role, 'CLIENT');
     expect(shownUsernames()).toEqual(['huda']);
@@ -66,6 +66,9 @@ describe('UsersPage: client accounts (1.23)', () => {
     expect(shownUsernames()).toEqual(['omar']);
     await userEvent.selectOptions(role, 'ADMIN');
     expect(shownUsernames()).toEqual(['ada']);
+    // Manager role (10 Dec 2026): no Manager here yet — it says how to make one.
+    await userEvent.selectOptions(role, 'MANAGER');
+    expect(screen.getByText('No one is a manager. Give someone the Manager role in Edit user.')).toBeInTheDocument();
   });
 
   it('Client with no clients says so', async () => {

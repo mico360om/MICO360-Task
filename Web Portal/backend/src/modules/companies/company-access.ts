@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { CompanyNotAvailableError } from './company-pick';
+import { COMPANY_MANAGER_USER_WHERE, ledByCompanyManagerWhere } from '../auth/company-manager';
 
 /**
  * Companies: the query pieces every project and people query is built from, and the access service.
@@ -20,9 +21,12 @@ export interface Viewer {
 
 export const isAdminRoles = (roles: readonly string[]): boolean => roles.includes('ADMIN');
 
-/** Today's team rule: the owner, the named manager, or a team member. */
+/**
+ * Today's team rule: the owner, the named manager, or a team member — and (Manager role, 10 Dec 2026) a company
+ * Manager of one of the project's active companies, who sees every project of their companies.
+ */
 export function teamWhere(userId: string): Prisma.ProjectWhereInput {
-  return { OR: [{ ownerId: userId }, { managerId: userId }, { members: { some: { userId } } }] };
+  return { OR: [{ ownerId: userId }, { managerId: userId }, { members: { some: { userId } } }, ledByCompanyManagerWhere(userId)] };
 }
 
 /** The project belongs to an active company the person belongs to. */
@@ -248,11 +252,13 @@ export function createCompanyAccess(prisma: PrismaClient): CompanyAccess {
     });
     if (!project) return new Set(); // a deleted project notifies no one
     const team = new Set([project.ownerId, project.managerId, ...project.members.map((m) => m.userId)].filter((id): id is string => !!id && ids.includes(id)));
-    const [admins, sharing] = await Promise.all([
+    const [admins, sharing, leads] = await Promise.all([
       prisma.user.findMany({ where: { id: { in: ids }, status: 'ACTIVE', deletedAt: null, roles: { some: { role: { name: 'ADMIN' } } } }, select: { id: true } }),
       team.size ? prisma.user.findMany({ where: { id: { in: [...team] }, ...sharesProjectCompanyWhere(projectId) }, select: { id: true } }) : Promise.resolve([] as { id: string }[]),
+      // Manager role (10 Dec 2026): a company Manager of one of its active companies sees it without being on its team.
+      prisma.user.findMany({ where: { id: { in: ids }, AND: [COMPANY_MANAGER_USER_WHERE, sharesProjectCompanyWhere(projectId)] }, select: { id: true } }),
     ]);
-    return new Set([...admins.map((u) => u.id), ...sharing.map((u) => u.id)]);
+    return new Set([...admins.map((u) => u.id), ...sharing.map((u) => u.id), ...leads.map((u) => u.id)]);
   }
 
   async function isColleague(viewer: Viewer, otherId: string): Promise<boolean> {

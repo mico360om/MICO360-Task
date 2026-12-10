@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import { managedVisibleWhere } from '../projects/project-managers';
 import { STAFF_ONLY_WHERE } from '../clients/client-kind';
+import { COMPANY_MANAGER_USER_WHERE } from '../auth/company-manager';
 import { onlyActiveCompanyId } from '../companies/company-access';
 import type { ProjectAccess } from '../projects/project-access';
 import type { ProjectAuthz } from '../projects/project-authz';
@@ -52,6 +53,13 @@ export function createPrismaKpiAccess(prisma: PrismaClient, deps: { projectAcces
       // Targets: their primary company's, else their first company's, else (one company on the site) that one's.
       const companyId = u.primaryCompanyId ?? u.companies[0]?.companyId ?? (await onlyActiveCompanyId(prisma));
       return { id: u.id, name: nameOf(u), avatarUrl: u.avatarUrl, companyId, active: u.status === 'ACTIVE' };
+    },
+    async leadsPerson(viewerId, userId) {
+      // Manager role (10 Dec 2026): the viewer holds the Manager role and shares an active company with the person.
+      const n = await prisma.company.count({
+        where: { status: 'ACTIVE', AND: [{ members: { some: { userId: viewerId, user: COMPANY_MANAGER_USER_WHERE } } }, { members: { some: { userId } } }] },
+      });
+      return n > 0;
     },
   };
 }

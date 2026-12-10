@@ -4,6 +4,7 @@ import { isValidTimeZone } from '../meetings/meeting-validation';
 import { PHOTO_ORDER, SEATING_STYLES, type RoomPhoto, type SeatingStyle } from './room-pictures';
 import { HOLDING, NO_ROOM_PLACE, beyondBookAhead, bookingEnd, buildingCompanySet, canBookRoom, inUseState, limitProblem, overlaps, roomCompanySet, roomLabel, ruleProblem, validateSlot, type CompanySet, type RoomRules, type Slot } from './room-rules';
 import { DOOR_TEMPLATE_WORDS, isDoorTemplate, type DoorTemplate } from './door-templates';
+import { isCompanyManagerRoles } from '../auth/company-manager';
 
 /**
  * 1.28 Meeting rooms (stage 1a; design docs/superpowers/specs/2026-12-03-meeting-rooms-design.md): buildings and
@@ -1466,10 +1467,22 @@ export function createRooms(deps: RoomDeps) {
   }
 
   // ── 1.28 stage 1b: approvals (administrators) ─────────────────────────────
+  /**
+   * Manager role (owner, 10 Dec 2026): whose waiting bookings this person decides — administrators every room's, a
+   * company Manager the rooms in their companies' buildings (a building for every company counts as theirs too);
+   * anyone else is refused.
+   */
+  async function approvalScope(v: RoomViewer): Promise<Prisma.RoomBookingWhereInput> {
+    if (isAdmin(v)) return {};
+    if (!isCompanyManagerRoles(v.roles)) throw new ForbiddenError('Only administrators and managers decide room bookings.');
+    const mine = (await deps.companyIdsOf(v.id, v.roles)) ?? [];
+    return { room: { building: { OR: [{ allCompanies: true }, { companies: { some: { companyId: { in: mine } } } }] } } };
+  }
+
   async function approvals(v: RoomViewer): Promise<PendingBooking[]> {
-    mustBeAdmin(v);
+    const scope = await approvalScope(v);
     const rows = await prisma.roomBooking.findMany({
-      where: { status: 'PENDING', endAt: { gt: now() } },
+      where: { status: 'PENDING', endAt: { gt: now() }, ...scope },
       include: {
         room: { include: ROOM_INCLUDE },
         meeting: { select: { title: true, recurrenceRule: true, recurrenceParentId: true, _count: { select: { attendees: true } } } },
@@ -1537,11 +1550,17 @@ export function createRooms(deps: RoomDeps) {
   }
 
   async function decide(v: RoomViewer, input: { ids: string[]; decision: 'approve' | 'decline'; reason?: string | null }): Promise<{ decided: number }> {
-    mustBeAdmin(v);
+    const scope = await approvalScope(v);
     const reason = input.reason?.trim() || null;
     if (input.decision === 'decline' && (!reason || reason.length < 3)) throw new ValidationError('Say why the booking is declined.');
     if (!input.ids.length) throw new ValidationError('Pick the bookings to decide.');
-    return { decided: await settle(input.ids, input.decision, reason ? reason.slice(0, 300) : null, v.id) };
+    // Manager role: a company Manager decides only their companies' rooms — any other booking named is refused (403).
+    const ids = [...new Set(input.ids)];
+    if (!isAdmin(v)) {
+      const theirs = await prisma.roomBooking.count({ where: { id: { in: ids }, ...scope } });
+      if (theirs !== (await prisma.roomBooking.count({ where: { id: { in: ids } } }))) throw new ForbiddenError('You can only decide bookings for rooms in your companies.');
+    }
+    return { decided: await settle(ids, input.decision, reason ? reason.slice(0, 300) : null, v.id) };
   }
 
   return {

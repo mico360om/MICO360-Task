@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { COMPANY_MANAGER_ROLE } from '../auth/company-manager';
 import type { PrismaClient } from '@prisma/client';
 import { ConflictError, ForbiddenError, HttpError, NotFoundError, ValidationError } from '../../lib/http-errors';
 import { emailKey, emailProblem, nameProblem } from '../../lib/account-rules';
@@ -433,8 +434,10 @@ export function createImportService(deps: ImportServiceDeps) {
       let role = 'EMPLOYEE';
       let roleProblem: string | null = null;
       if (['admin', 'administrator', 'admins'].includes(roleCell)) role = 'ADMIN';
+      // Manager role (owner, 10 Dec 2026): the role column takes Manager (the company-wide role, not a project's).
+      else if (['manager', 'managers'].includes(roleCell)) role = COMPANY_MANAGER_ROLE;
       else if (roleCell === 'client') roleProblem = 'Client accounts are made on the Clients page.';
-      else if (roleCell && !['employee', 'staff', 'member', 'user'].includes(roleCell)) roleProblem = `“${f.get(row, 'role')}” isn’t a role. Use Administrator or Employee.`;
+      else if (roleCell && !['employee', 'staff', 'member', 'user'].includes(roleCell)) roleProblem = `“${f.get(row, 'role')}” isn’t a role. Use Administrator, Manager or Employee.`;
       const named = companies.findAll(f.get(row, 'company'));
       problems.push(...named.problems);
       if (roleProblem) problems.push(roleProblem);

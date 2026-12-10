@@ -205,6 +205,14 @@ describe('ProjectService — membership-based visibility', () => {
   });
 });
 
+describe('ProjectService — Manager role (10 Dec 2026)', () => {
+  it('a company Manager may name a project’s manager; an employee may not', async () => {
+    const made = await svc.createProject({ code: 'LED', name: 'Led', createdById: 'lead', managerId: 'emp1' }, { id: 'lead', roles: ['MANAGER'] });
+    expect(made.managerId).toBe('emp1');
+    await expect(svc.createProject({ code: 'EMP', name: 'Emp', createdById: 'emp2', managerId: 'emp1' }, { id: 'emp2', roles: ['EMPLOYEE'] })).rejects.toMatchObject({ details: { field: 'managerId' } });
+  });
+});
+
 describe('newProjectTeam — who is on a new project’s team', () => {
   it('puts an employee creator on as a MANAGER, the owner and the picked people as members, each once', () => {
     expect(newProjectTeam({ creatorId: 'omar', creatorIsAdmin: false, ownerId: 'sara', memberIds: ['ali', 'sara', 'omar', 'ali'] })).toEqual([

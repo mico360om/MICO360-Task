@@ -41,7 +41,7 @@ export const IMPORT_FIELDS: Record<ImportKind, ImportField[]> = {
     { key: 'email', label: 'Email', required: true, aliases: ['e mail', 'email address', 'mail'], hint: 'Required. People already here (same email) are skipped.', example: 'amal.haddad@contoso.com' },
     { key: 'jobTitle', label: 'Job title', aliases: ['title', 'position', 'designation', 'role title'], hint: 'Optional.', example: 'Site Engineer' },
     { key: 'company', label: 'Company', aliases: ['companies', 'organisation', 'organization'], hint: 'A company on this site, by name or code. Several: separate with semicolons. Empty: the usual company.', example: 'Contoso' },
-    { key: 'role', label: 'Role', aliases: ['access', 'user role', 'type'], hint: 'Administrator or Employee. Empty: Employee.', example: 'Employee' },
+    { key: 'role', label: 'Role', aliases: ['access', 'user role', 'type'], hint: 'Administrator, Manager or Employee. Empty: Employee.', example: 'Employee' },
     { key: 'name', label: 'Full name', aliases: ['full name', 'person', 'employee', 'employee name', 'user'], hint: 'Instead of First name and Last name.', example: '' },
   ],
   guests: [

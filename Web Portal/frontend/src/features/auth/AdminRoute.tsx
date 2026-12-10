@@ -4,10 +4,25 @@ import { useManagerView } from '../../lib/manager-view';
 import { ManagerViewBlocked } from '../../components/ManagerViewBlocked';
 import { AdminOnlyPage } from '../../components/AdminOnlyPage';
 
-/** Gates a route subtree behind the ADMIN role (Reports); anyone else gets "This page is for administrators" (go-live). */
+/**
+ * Gates a route subtree behind the ADMIN role, and — Manager role (10 Dec 2026) — a company Manager (Reports: their
+ * companies' only; the server decides). Anyone else gets "This page is for administrators" (go-live).
+ */
 export function AdminRoute() {
+  const allowed = useAuthStore((s) => s.isAdmin() || s.isCompanyManager());
+  return allowed ? <Outlet /> : <AdminOnlyPage />;
+}
+
+/**
+ * Manager role (10 Dec 2026): Room approvals — administrators (closed while Manager View is on, like the Admin menu)
+ * and company Managers (their companies' rooms only; the server decides).
+ */
+export function RoomApprovalsRoute() {
   const isAdmin = useAuthStore((s) => s.isAdmin());
-  return isAdmin ? <Outlet /> : <AdminOnlyPage />;
+  const manager = useAuthStore((s) => s.isCompanyManager());
+  const { on } = useManagerView();
+  if (isAdmin) return on ? <ManagerViewBlocked /> : <Outlet />;
+  return manager ? <Outlet /> : <AdminOnlyPage />;
 }
 
 /**

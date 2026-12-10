@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
+import { roleLabel } from '../lib/roles';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient, assetUrl } from '../api/client';
@@ -188,7 +189,7 @@ export function ProfilePage() {
             <h2 dir="auto" className="font-display text-xl font-bold text-ink">{fullName}</h2>
             <p className="text-sm text-ink-2">@{user?.username}</p>
           </div>
-          <Badge tone={isAdmin ? 'brand' : 'neutral'}>{isAdmin ? 'Administrator' : 'Employee'}</Badge>
+          <Badge tone={isAdmin ? 'brand' : 'neutral'}>{roleLabel(user?.roles)}</Badge>
           <div className="flex items-center gap-3 text-xs">
             <button type="button" onClick={() => avatarRef.current?.click()} disabled={busy} className="font-semibold text-brand hover:underline disabled:opacity-50">
               {busy ? 'Uploading…' : user?.avatarUrl ? 'Change photo' : 'Upload photo'}
@@ -210,7 +211,7 @@ export function ProfilePage() {
               <Row label="Full name" value={fullName} />
               <Row label="Username" value={user?.username ?? '—'} />
               <Row label="Email" value={user?.email ?? '—'} />
-              <Row label="Role" value={isAdmin ? 'Administrator' : 'Employee'} />
+              <Row label="Role" value={roleLabel(user?.roles)} />
             </dl>
           </section>
 

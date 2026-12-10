@@ -6,6 +6,7 @@ import { CLIENT_WORDS, isClientRoles } from '../clients/client-kind';
 import { clientMayCall, routeKeyOf, staffMayCall } from '../clients/client-route-table';
 import { assertManagerView, inManagerView, type ManagerViewLookup } from './manager-view';
 import { requestTimingStorage } from '../../lib/request-timing';
+import { assertCompanyManagerMayCall } from './company-manager';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -79,6 +80,9 @@ function assertRouteFor(req: FastifyRequest, roles: readonly string[]): void {
   } else if (!staffMayCall(key)) {
     throw new HttpError(CLIENT_WORDS.clientsOnly, 'CLIENTS_ONLY', 403);
   }
+  // Manager role (owner, 10 Dec 2026): a company Manager is refused every administrator-only route unless it is
+  // reviewed open to them (company-manager.ts COMPANY_MANAGER_OPEN) — one central check, from the CURRENT roles.
+  assertCompanyManagerMayCall(key, roles);
 }
 
 /** Route guards for JWT auth (T2.2) and role-based access control (T2.4). */

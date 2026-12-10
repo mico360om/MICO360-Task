@@ -25,8 +25,9 @@ import type { StarterCourse, StarterLesson, StarterModule, StarterQuestion } fro
  * hidden while rooms are turned off), bookmarks, Excel/CSV import, phone notices, the calendar link and Your devices,
  * working on a meeting together (co-organizers, history, Import from previous MOM), appreciations and two-step
  * sign-in. Every lesson that was there keeps its title, so everyone's progress stays.
+ * 8 (Manager role, 10 Dec 2026): the people lessons name the new Manager role.
  */
-export const STARTER_REVISION = 7;
+export const STARTER_REVISION = 8;
 
 /** 1.23.30: the one staff course, "MICO360 Tasks User Training" (its starter key). */
 export const USER_TRAINING_KEY = 'starter:user-training';
@@ -1186,7 +1187,7 @@ const admin: StarterLesson[] = [
       },
       {
         title: 'Add a person',
-        body: '<p>Click <strong>+ New user</strong>. Type the first and last name, a <strong>Username</strong> and an <strong>Email</strong>, and pick the <strong>Role</strong>: Employee, Administrator or Client.</p>',
+        body: '<p>Click <strong>+ New user</strong>. Type the first and last name, a <strong>Username</strong> and an <strong>Email</strong>, and pick the <strong>Role</strong>: Employee, Manager, Administrator or Client. A <strong>Manager</strong> sees and runs every project of their companies, with Management and Reports, but not the admin pages.</p>',
         image: 'admin-new-user.webp',
         alt: 'The New user window: First name, Last name, Username and Email, the “How will they get in?” choice, and the Role.',
       },
@@ -1196,7 +1197,7 @@ const admin: StarterLesson[] = [
       },
       {
         title: 'Change an account',
-        body: '<p>Click <strong>Edit</strong> on a person’s row. Under <strong>Roles &amp; permissions</strong> tick Administrator or Employee, and under <strong>Account status</strong> choose Active, Inactive or Suspended. Under <strong>Training</strong>, <strong>Training manager</strong> lets someone run the Learning Hub without other administrator powers. Click <strong>Save changes</strong>.</p>',
+        body: '<p>Click <strong>Edit</strong> on a person’s row. Under <strong>Roles &amp; permissions</strong> tick Administrator, Manager or Employee, and under <strong>Account status</strong> choose Active, Inactive or Suspended. Under <strong>Training</strong>, <strong>Training manager</strong> lets someone run the Learning Hub without other administrator powers. Click <strong>Save changes</strong>.</p>',
         image: 'admin-edit-user.webp',
         alt: 'The Manage account window: the person’s profile on the left; Account status, Roles & permissions and Training on the right.',
       },

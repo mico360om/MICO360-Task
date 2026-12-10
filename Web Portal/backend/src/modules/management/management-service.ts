@@ -8,6 +8,7 @@
  * Every read below is asked only about those projects.
  */
 import { ForbiddenError, NotFoundError, ValidationError } from '../../lib/http-errors';
+import { isCompanyManagerRoles } from '../auth/company-manager';
 import { workingDaysLate, type WorkCalendar } from '../../lib/working-days';
 import type { ProjectCalendars } from '../project-health/health-extras-loader';
 import { formatDay } from '../../lib/export-format';
@@ -328,6 +329,9 @@ export function createManagementService(deps: ManagementServiceDeps) {
 
   async function access(viewer: ManagementViewer): Promise<{ allowed: boolean; scope: ManagementScope | null }> {
     if (isAdmin(viewer)) return { allowed: true, scope: 'ALL' };
+    // Manager role (owner, 10 Dec 2026): a company Manager always has the page — their companies' projects (they run
+    // every one: project-managers managedProjectsWhere), even before the first project is made.
+    if (isCompanyManagerRoles(viewer.roles)) return { allowed: true, scope: 'RUN' };
     return (await source.runCount(viewer.id)) > 0 ? { allowed: true, scope: 'RUN' } : { allowed: false, scope: null };
   }
 
@@ -340,7 +344,7 @@ export function createManagementService(deps: ManagementServiceDeps) {
     const admin = isAdmin(viewer);
     const teamOf = admin && opts.page && deps.myProjectsOnly && (await deps.myProjectsOnly(viewer)) ? viewer.id : null;
     const runnable = await source.projects(admin ? null : viewer.id, pick, teamOf ? { teamOf } : undefined);
-    if (!admin && runnable.length === 0 && (!pick || (await source.runCount(viewer.id)) === 0)) {
+    if (!admin && !isCompanyManagerRoles(viewer.roles) && runnable.length === 0 && (!pick || (await source.runCount(viewer.id)) === 0)) {
       throw new ForbiddenError('Only administrators and the people who run a project can see the Management page.');
     }
     const known = new Set(runnable.map((p) => p.id));

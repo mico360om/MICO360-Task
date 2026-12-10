@@ -1,4 +1,5 @@
 import type { RoomBookingStatus } from '@prisma/client';
+import { impliedRoles } from '../auth/company-manager';
 
 /**
  * 1.28 Meeting rooms: the rules every booking follows (design 2026-12-03, v2 "Booking rules"). Pure — the
@@ -73,7 +74,8 @@ export function canBookRoom(room: BookableRoom, viewer: { id?: string; roles: st
   })();
   if (!inCompany) return false;
   if (room.whoMayBook === 'people') return !!viewer.id && strings(room.bookerIds).includes(viewer.id);
-  if (room.whoMayBook === 'roles') return strings(room.bookerRoles).some((r) => viewer.roles.includes(r));
+  // Manager role (10 Dec 2026): a Manager counts as an employee too (they can do everything an employee can).
+  if (room.whoMayBook === 'roles') return strings(room.bookerRoles).some((r) => impliedRoles(viewer.roles).includes(r));
   return true;
 }
 
