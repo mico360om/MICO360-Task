@@ -273,7 +273,7 @@ export function BookingTimeline({
               </span>
             ))}
       </div>
-      <p id={hintId} className="mt-1.5 text-xs text-ink-3">
+      <p id={hintId} className="mt-1.5 text-xs text-ink-2">
         Drag the booking to move it, or drag its edges to change how long. Keys: arrows move it 15 minutes, Shift + arrows change how long.
       </p>
       <p id={othersId} className="sr-only">

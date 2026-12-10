@@ -51,7 +51,20 @@ critical problems (at 390 and 1440). `design-triage.mjs` groups the findings.
    hover, keyboard focus, long press). The audit lists cut words without a `title`; these are covered
    by that tooltip and are not counted as faults.
 
+## Browsers and devices checked
+
+Chromium 153 (all widths, light and dark, all roles), Microsoft Edge 158, Firefox 159 and WebKit 26.6
+(Safari's engine) at 390, 768 and 1440 px, plus Pixel 7 (Chromium), iPhone 15 and iPad (WebKit) with
+their screen, user agent and touch. Every route: no sideways page scroll, nothing cut, no controls on
+top of each other, no text fields under 16 px on phones.
+
 ## Left as they are (with the reason)
+
+- The day timeline in Book a room draws a booking as wide as its time: a short booking on a phone can
+  be narrower than 24 px (axe "target size" in Firefox at 390 px). The same booking is also in the
+  list under the timeline, at full size.
+- The Room Display's "Next 7 days" button on a phone-sized window: the door screen is made for a
+  wall tablet and scales with the screen.
 
 - Timeline bars and the calendar's chips are 28–38 px tall on a touch screen: they are lanes of fixed
   height (the day or row opens a bigger panel). Making them 44 px would show fewer items.
