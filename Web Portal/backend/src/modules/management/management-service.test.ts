@@ -109,6 +109,9 @@ describe('who may see the Management page', () => {
     expect(await svc.access(ADMIN)).toEqual({ allowed: true, scope: 'ALL' });
     expect(await svc.access(SARA)).toEqual({ allowed: true, scope: 'RUN' });
     expect(await svc.access(NADIA)).toEqual({ allowed: false, scope: null });
+    // Manager role (10 Dec 2026): a company Manager always has the page (their companies' projects, even none yet).
+    expect(await svc.access({ id: 'nadia', roles: ['MANAGER'] })).toEqual({ allowed: true, scope: 'RUN' });
+    expect((await svc.overview({ id: 'nadia', roles: ['MANAGER'] }, filters())).projects).toEqual([]);
     expect(await status(svc.overview(NADIA, filters()))).toBe(403);
     expect(await status(svc.items(NADIA, filters(), { metric: 'late-tasks' }))).toBe(403);
   });

@@ -56,6 +56,8 @@ export function setup(world: Partial<MemoryKpiWorld> = {}, nowDay = '2026-11-11'
     runProjectIds: async (u) => RUNS[u] ?? [],
     personProjectIds: async (u) => ON[u] ?? [],
     person: async (u) => (ON[u] ? { id: u, name: u.toUpperCase(), avatarUrl: null, companyId: 'c1', active: true } : null),
+    // Manager role (10 Dec 2026): 'lead' is a company Manager of ann's company (not bob's).
+    leadsPerson: async (viewer, u) => viewer === 'lead' && u === 'ann',
   };
   const mgmt = (p: string): MgmtProject => ({ id: p, code: p.toUpperCase(), name: `Project ${p}`, status: 'ACTIVE', color: '#000', icon: null, imageUrl: null, ownerId: null, updatedAt: new Date() }) as MgmtProject;
   const targets = createMemoryTargetStore();

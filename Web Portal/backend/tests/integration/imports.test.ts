@@ -320,6 +320,13 @@ describe('users import (administrators)', () => {
     expect(welcomes).toEqual([]);
   });
 
+  it('Manager role (10 Dec 2026): the role column takes Manager (the company-wide role)', async () => {
+    const res = await svc.run(admin, usersInput([['Rania Saeed', `rania.${tag}@imp.test`, 'Operations Manager', `IMP Contoso ${tag}`, 'Manager']], false));
+    expect(res.batch).toMatchObject({ added: 1 });
+    const rania = await prisma.user.findFirstOrThrow({ where: { email: `rania.${tag}@imp.test` }, include: { roles: { include: { role: true } } } });
+    expect(rania.roles.map((r) => r.role.name)).toEqual(['MANAGER']);
+  });
+
   it('refuses “Send welcome emails now” when email isn’t set up (nothing is made)', async () => {
     emailReady = false;
     expect((await svc.preview(admin, usersInput([]))).welcome).toEqual({ available: false });
