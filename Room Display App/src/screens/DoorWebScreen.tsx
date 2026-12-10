@@ -10,7 +10,7 @@ import { clock } from '../lib/clock';
 import { appVersion } from '../lib/device';
 import { codeReady, doorApi } from '../lib/door-api';
 import type { DoorStatus } from '../lib/door-types';
-import { INITIAL_WEB, allowNavigation, checkOutcome, doorPageUrl, forgetPageScript, parseDoorMessage, reloadWhenBack, retryDelay, tokenInjectionScript, webCacheMode, webReducer } from '../lib/door-web';
+import { INITIAL_WEB, allowNavigation, checkOutcome, doorPageUrl, forgetPageScript, parseDoorMessage, pageCacheMode, reloadWhenBack, retryDelay, tokenInjectionScript, webReducer } from '../lib/door-web';
 import { isNight } from '../lib/night';
 import { keepScreenOn, nextHoursStart, type RoomHours } from '../lib/screen-hours';
 import { serverLabel } from '../lib/server-address';
@@ -67,7 +67,8 @@ export function DoorWebScreen({ session, onUnpaired }: { session: Session; onUnp
   // Offline start: null until NetInfo has said whether there is a network as the page first loads.
   const [netDown, setNetDown] = useState<boolean | null>(null);
   const loadedOffline = useRef(false);
-  const netDownRef = useRef(false);
+  // 1.34.1 (review 7 Dec 2026, row 44): the network as NetInfo last said (null until it has said anything).
+  const netDownRef = useRef<boolean | null>(null);
   const webRef = useRef<WebView | null>(null);
   const { width } = useWindowDimensions();
 
@@ -100,7 +101,8 @@ export function DoorWebScreen({ session, onUnpaired }: { session: Session; onUnp
     });
     void NetInfo.fetch()
       .then((n) => {
-        netDownRef.current = n.isConnected === false;
+        // The listener may have answered first (and newer): it wins.
+        if (netDownRef.current === null) netDownRef.current = n.isConnected === false;
         if (alive.current) setNetDown((d) => (d === null ? n.isConnected === false : d));
       })
       .catch(() => alive.current && setNetDown((d) => (d === null ? false : d)));
@@ -165,6 +167,9 @@ export function DoorWebScreen({ session, onUnpaired }: { session: Session; onUnp
     () =>
       NetInfo.addEventListener((s) => {
         netDownRef.current = s.isConnected === false;
+        // 1.34.1 (review 7 Dec 2026, row 44): the state follows too, so the WebView's cache mode is redone now —
+        // not stuck on the start's "offline" (an old cached page after a website release).
+        if (alive.current) setNetDown(s.isConnected === false);
         if (s.isConnected === false) return;
         if (phase.current === 'offline') void retry();
         else if (loadedOffline.current)
@@ -267,7 +272,7 @@ export function DoorWebScreen({ session, onUnpaired }: { session: Session; onUnp
         domStorageEnabled
         cacheEnabled
         // Offline start: the WebView's own copy only when there is no network as it loads (the safety net).
-        cacheMode={webCacheMode(netDownRef.current || (netDown ?? false))}
+        cacheMode={pageCacheMode(netDownRef.current, netDown)}
         allowFileAccess={false}
         allowFileAccessFromFileURLs={false}
         allowUniversalAccessFromFileURLs={false}
@@ -282,7 +287,7 @@ export function DoorWebScreen({ session, onUnpaired }: { session: Session; onUnp
         onLoadStart={() => dispatch({ type: 'loadStart' })}
         // onLoad only fires for a page that loaded (a failed load fires onError instead).
         onLoad={() => {
-          loadedOffline.current = netDownRef.current;
+          loadedOffline.current = netDownRef.current ?? netDown ?? false;
           dispatch({ type: 'loadEnd' });
         }}
         onError={() => dispatch({ type: 'loadFailed' })}

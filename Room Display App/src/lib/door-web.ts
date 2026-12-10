@@ -218,3 +218,13 @@ export function webCacheMode(offline: boolean): WebCacheMode {
 export function reloadWhenBack(o: { loadedOffline: boolean; phase: WebState['phase']; check: CheckOutcome }): boolean {
   return o.loadedOffline && o.phase === 'shown' && o.check === 'ok';
 }
+
+/**
+ * 1.34.1 (review 7 Dec 2026, row 44): the cache mode as the page is (re)loaded — the network as NetInfo last said
+ * (`downNow`, kept up to date by its listener), the start's answer only until NetInfo has said anything. Before, the
+ * start's "offline" stuck for the whole run, so a tablet started without a network kept loading its cached (old)
+ * page after a website release.
+ */
+export function pageCacheMode(downNow: boolean | null, downAtStart: boolean | null): WebCacheMode {
+  return webCacheMode(downNow ?? downAtStart ?? false);
+}
