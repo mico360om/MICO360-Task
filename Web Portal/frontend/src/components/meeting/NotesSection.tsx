@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { meetingsApi, NOTE_TYPE_LABELS, type MeetingNote, type MeetingNoteType } from '../../api/meetings';
@@ -130,20 +130,29 @@ export function NotesSection({
     onError: (err) => setOpError(meetingFailure(err, 'Couldn’t restore the note.')),
   });
 
+  // 1.34.1 (review 7 Dec 2026, row 19): one save at a time. Ctrl+Enter pressed twice (or held) on a slow connection
+  // added the same note again: the key reaches here directly, before "Saving…" has disabled the button.
+  const adding = useRef(false);
   async function submitAdd(e?: FormEvent) {
     e?.preventDefault();
+    if (adding.current) return;
     if (!body) {
       compose.fail('Write the note first.');
       return;
     }
     // The text stays until the server has it, so a failed save loses nothing.
-    const ok = await compose.run(() =>
-      meetingsApi(apiClient)
-        .addNote(meetingId, { body, format: 'RICH', type, highlighted: highlight })
-        .catch((err) => {
-          throw new Error(meetingFailure(err, 'Couldn’t save the note — it’s still here, so you can try again.'));
-        }),
-    );
+    adding.current = true;
+    const ok = await compose
+      .run(() =>
+        meetingsApi(apiClient)
+          .addNote(meetingId, { body, format: 'RICH', type, highlighted: highlight })
+          .catch((err) => {
+            throw new Error(meetingFailure(err, 'Couldn’t save the note — it’s still here, so you can try again.'));
+          }),
+      )
+      .finally(() => {
+        adding.current = false;
+      });
     if (ok) {
       setBody('');
       setHighlight(false);
