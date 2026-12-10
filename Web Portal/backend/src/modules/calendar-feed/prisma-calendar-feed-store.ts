@@ -1,10 +1,12 @@
 import type { PrismaClient } from '@prisma/client';
 import { CLIENT_ROLE } from '../clients/client-kind';
+import { hasActiveCompany, visibleProjectWhere } from '../companies/company-access';
 import { NOT_ARCHIVED } from '../tasks/task-archive-where';
 import type { CalendarFeedStore } from './calendar-feed-store';
 
 /** 1.28 Calendar feed on Prisma. */
 export function createPrismaCalendarFeedStore(prisma: PrismaClient): CalendarFeedStore {
+  const isAdmin = async (userId: string) => (await prisma.userRole.count({ where: { userId, role: { name: 'ADMIN' } } })) > 0;
   return {
     async get(userId) {
       return prisma.calendarFeed.findUnique({ where: { userId }, select: { tokenHash: true, tokenEnc: true } });
@@ -46,6 +48,10 @@ export function createPrismaCalendarFeedStore(prisma: PrismaClient): CalendarFee
     },
 
     async tasks(userId, from, to) {
+      // 1.34.1 (review 7 Dec 2026, row 37): My Tasks' scope (projectAccess.ownProjectIds, no company picked):
+      // an administrator's every project; anyone else's only those they can still open (owner, manager or
+      // team, inside one of their active companies) — being assigned is not a way in.
+      const admin = await isAdmin(userId);
       const rows = await prisma.task.findMany({
         where: {
           assignees: { some: { userId } },
@@ -53,7 +59,7 @@ export function createPrismaCalendarFeedStore(prisma: PrismaClient): CalendarFee
           completedAt: null,
           deletedAt: null,
           ...NOT_ARCHIVED,
-          project: { is: { deletedAt: null } },
+          project: { is: admin ? { deletedAt: null } : visibleProjectWhere(userId) },
         },
         select: { id: true, key: true, title: true, dueDate: true, project: { select: { name: true } } },
         orderBy: [{ dueDate: 'asc' }, { key: 'asc' }],
@@ -63,6 +69,9 @@ export function createPrismaCalendarFeedStore(prisma: PrismaClient): CalendarFee
     },
 
     async meetings(userId, from, to) {
+      // 1.34.1 (review 7 Dec 2026, row 37): archived means no access (company-access meetingView) — with no
+      // active company of their own, an administrator aside, a person opens no meeting, so the feed lists none.
+      if (!(await isAdmin(userId)) && !(await hasActiveCompany(prisma, userId))) return [];
       const rows = await prisma.meeting.findMany({
         where: {
           deletedAt: null,
