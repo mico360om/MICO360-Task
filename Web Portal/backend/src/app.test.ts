@@ -35,6 +35,14 @@ describe('health + metrics', () => {
     expect(typeof res.json().data.uptimeSeconds).toBe('number');
   });
 
+  // 1.34.1 (final review, 10 Dec 2026): a busy pool is not the database down — 200, with database "busy".
+  it('answers 200 with database "busy" when no connection was free in time', async () => {
+    const busy = await buildApp({ authService, tokenService, databaseHealth: async () => 'busy' });
+    const res = await busy.inject({ method: 'GET', url: '/api/v1/health' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toMatchObject({ status: 'ok', database: 'busy' });
+  });
+
   it('says whether attached pictures are made smaller on this server', async () => {
     for (const on of [true, false]) {
       const app = await buildApp({ authService, tokenService, pictureShrinking: () => on });

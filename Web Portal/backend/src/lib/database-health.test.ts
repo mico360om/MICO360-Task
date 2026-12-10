@@ -22,15 +22,24 @@ describe('createDatabaseHealth', () => {
     expect(ping).toHaveBeenCalledTimes(2);
   });
 
-  it('counts a database that takes over 2 seconds as down', async () => {
+  // 1.34.1 (final review, 10 Dec 2026): a busy pool (no free connection within 2 s) is not a database that is down.
+  it('counts a database that takes over 2 seconds as busy, not down', async () => {
     vi.useFakeTimers();
     try {
       const check = createDatabaseHealth({ ping: () => new Promise(() => {}) });
       const answer = check();
       await vi.advanceTimersByTimeAsync(2_000);
-      expect(await answer).toBe('down');
+      expect(await answer).toBe('busy');
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('a pool timeout (Prisma P2024) is busy; a connection failure (P1001, P1002, P1017, sign-in refused) is down', async () => {
+    const failing = (code: string) => createDatabaseHealth({ ping: async () => { throw Object.assign(new Error(code), { code }); } })();
+    expect(await failing('P2024')).toBe('busy');
+    for (const code of ['P1001', 'P1002', 'P1017', 'P1000']) expect(await failing(code)).toBe('down');
+    // Prisma's start-up error carries its code as errorCode.
+    expect(await createDatabaseHealth({ ping: async () => { throw Object.assign(new Error('auth'), { errorCode: 'P1000' }); } })()).toBe('down');
   });
 });

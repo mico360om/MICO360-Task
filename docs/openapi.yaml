@@ -310,10 +310,10 @@ paths:
   /health:
     get:
       security: []
-      summary: Health check — status, database ('ok' | 'down', asked at most every 10 s), uptime
+      summary: Health check — status, database ('ok' | 'busy' | 'down', asked at most every 10 s), uptime
       responses:
-        '200': { description: OK }
-        '503': { description: The database does not answer (database 'down') }
+        '200': { description: "OK. database 'busy': no free connection within 2 s (a pool timeout) — the database is up, just busy" }
+        '503': { description: "The database can't be reached (database 'down': no connection, sign-in refused, connection closed)" }
   /metrics:
     get:
       summary: Process metrics (uptime, memory) — administrators only

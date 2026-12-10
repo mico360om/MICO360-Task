@@ -1,16 +1,28 @@
 /**
  * 1.34.1 (review 7 Dec 2026, row 59): /api/v1/health said "ok" even with the database down. It now asks the
  * database (`SELECT 1`) — at most once per `ttlMs` (10 s), so the check stays fast and cheap however often it
- * is called; callers at the same moment share one question, and one that takes over `timeoutMs` (2 s)
- * counts as down. Never throws.
+ * is called; callers at the same moment share one question. Never throws.
+ *
+ * 1.34.1 (final review, 10 Dec 2026): a busy pool is not a database that is down. No answer within `timeoutMs`
+ * (2 s) — every connection in use — or Prisma's own pool timeout (P2024) is 'busy'; only a failure to reach the
+ * database (it can't be reached, refuses the sign-in, closed the connection: P1001, P1002, P1017, …) is 'down'.
  */
-export type DatabaseState = 'ok' | 'down';
+export type DatabaseState = 'ok' | 'busy' | 'down';
 
 export interface DatabaseHealthOptions {
   ping: () => Promise<unknown>;
   ttlMs?: number;
   timeoutMs?: number;
   now?: () => number;
+}
+
+/** Prisma: "Timed out fetching a new connection from the connection pool". */
+const POOL_TIMEOUT = 'P2024';
+
+/** What a failed ping says: a pool timeout is busy; anything else (no connection at all) is down. */
+function stateOfFailure(err: unknown): DatabaseState {
+  const e = err as { code?: unknown; errorCode?: unknown } | null;
+  return e?.code === POOL_TIMEOUT || e?.errorCode === POOL_TIMEOUT ? 'busy' : 'down';
 }
 
 export function createDatabaseHealth(opts: DatabaseHealthOptions): () => Promise<DatabaseState> {
@@ -24,10 +36,10 @@ export function createDatabaseHealth(opts: DatabaseHealthOptions): () => Promise
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const late = new Promise<DatabaseState>((resolve) => {
-        timer = setTimeout(() => resolve('down'), timeoutMs);
+        timer = setTimeout(() => resolve('busy'), timeoutMs);
         timer.unref?.();
       });
-      return await Promise.race([Promise.resolve().then(opts.ping).then((): DatabaseState => 'ok', (): DatabaseState => 'down'), late]);
+      return await Promise.race([Promise.resolve().then(opts.ping).then((): DatabaseState => 'ok', stateOfFailure), late]);
     } finally {
       clearTimeout(timer);
     }

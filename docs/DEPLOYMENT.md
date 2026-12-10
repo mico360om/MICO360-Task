@@ -103,7 +103,7 @@ point it at the API with `VITE_API_URL` at build time.
 
 ## 5. Operations
 
-- **Health/monitoring**: `GET /api/v1/health` (status, uptime, and whether the database answers — 503 when it doesn't) and `GET /api/v1/metrics`
+- **Health/monitoring**: `GET /api/v1/health` (status, uptime, and whether the database answers — 503 when it can't be reached; 200 with database "busy" when no connection was free within 2 s) and `GET /api/v1/metrics`
   (uptime, memory) — wire these into your uptime monitor.
 - **Logs**: the server emits structured JSON log lines (one per event) — ship them to your
   aggregator (CloudWatch, Loki, Datadog, …).
