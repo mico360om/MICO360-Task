@@ -13,6 +13,8 @@ import { needsDeliveryAck } from '../lib/chat-model';
 
 /** How long after a message the bell is refreshed: time for the server to store its notification, and one refresh for a burst. */
 const BELL_REFRESH_DELAY_MS = 1200;
+/** How long a channel message's chime may wait for the conversation list to count it (row 20). */
+const CHIME_WAIT_MS = 10_000;
 
 /**
  * App-wide chat sound notifier (renders nothing). Subscribes to chat realtime events and plays
@@ -34,6 +36,8 @@ export function ChatSoundNotifier() {
   // Defensive: never let an unexpected projects payload crash the app shell.
   const projectIds = Array.isArray(projectsQ.data) ? projectsQ.data.map((p) => p.id) : [];
   const inboxQ = useQuery({ ...chatInboxQuery, enabled: !!myId });
+  /** Row 20: messages in a channel whose chime waits for the list to count them (by message id). */
+  const waitingChimes = useRef(new Map<string, { conversationId: string; until: number }>());
 
   // Report each newly received direct message once (a failed report is tried again next time).
   const acked = useRef(new Set<string>());
@@ -105,9 +109,37 @@ export function ChatSoundNotifier() {
       viewing: viewingConversation(),
       pageVisible: typeof document === 'undefined' || document.visibilityState !== 'hidden',
     });
+    if (!chime) return;
+    const messageId = message?.id ?? `${payload.conversationId}:${Date.now()}`;
+    // 1.34.1 (review 7 Dec 2026, row 20): only for a conversation that counts as unread for this person (the
+    // Chat badge's own rule). An administrator gets every project channel's messages, but one whose team they
+    // aren't on never counts (its unread stays 0). A direct chat always counts; a channel already showing
+    // unread counts now; one not listed yet (new to this person) chimes as before. Any other channel waits for
+    // the list being read again above, and chimes once it counts the message.
+    const summary = (Array.isArray(inbox) ? inbox : []).find((s) => s.conversation.id === payload.conversationId);
+    if (summary && summary.conversation.kind === 'PROJECT' && !(summary.unread > 0)) {
+      waitingChimes.current.set(messageId, { conversationId: summary.conversation.id, until: Date.now() + CHIME_WAIT_MS });
+      return;
+    }
     // One chime per message: a repeated event, or the same message in another tab, stays quiet.
-    if (chime && claimChime(message?.id ?? `${payload.conversationId}:${Date.now()}`)) playChime();
+    if (claimChime(messageId)) playChime();
   }, refreshInbox); // after a dropped connection: messages may have arrived meanwhile
+
+  // Row 20: the channels waiting to be counted, once the list has been read again.
+  useEffect(() => {
+    const list = Array.isArray(inboxQ.data) ? inboxQ.data : [];
+    const now = Date.now();
+    for (const [messageId, w] of waitingChimes.current) {
+      const s = list.find((x) => x.conversation.id === w.conversationId);
+      if (s && s.unread > 0) {
+        waitingChimes.current.delete(messageId);
+        const quiet = isChatMuted() || s.prefs?.muted || (w.conversationId === viewingConversation() && document.visibilityState !== 'hidden');
+        if (!quiet && claimChime(messageId)) playChime();
+      } else if (now > w.until) {
+        waitingChimes.current.delete(messageId);
+      }
+    }
+  }, [inboxQ.data]);
 
   return null;
 }
