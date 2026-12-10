@@ -510,6 +510,32 @@ describe('projects import (administrators)', () => {
     expect(await prisma.project.count({ where: { id: { in: Array.from({ length: 11 }, (_, i) => id(i + 1)) } } })).toBe(11);
   });
 
+  // 1.34.1 (review 7 Dec 2026, row 49): a room booking or a saved search names the project without holding it
+  // (SET NULL), and an old task number points into it — Undo used to delete it from under them.
+  it('Undo keeps a project a room booking, a saved search or an old task number uses', async () => {
+    const code = (i: number) => `IMPR${tag}${i}`;
+    const res = await svc.run(admin, projectsInput([0, 1, 2].map((i) => [`Kept ${i}`, code(i), `IMP Contoso ${tag}`, '', '', ''])));
+    expect(res.batch.added).toBe(3);
+    const id = async (i: number) => (await prisma.project.findUniqueOrThrow({ where: { code: code(i) } })).id;
+    const building = await prisma.building.create({ data: { companyId: contoso.id, name: `IMP HQ ${tag}` } });
+    const room = await prisma.room.create({ data: { companyId: contoso.id, buildingId: building.id, name: 'Board room', equipment: [] } as never });
+    const at = new Date('2027-01-05T06:00:00.000Z');
+    await prisma.roomBooking.create({ data: { roomId: room.id, organizerId: admin.id, createdById: admin.id, startAt: at, endAt: new Date(at.getTime() + 3600_000), projectId: await id(0) } });
+    await prisma.savedSearch.create({ data: { ownerId: admin.id, name: 'Pumps', q: 'pump', projectId: await id(1) } });
+    await prisma.taskKeyAlias.create({ data: { key: `${code(2)}-1`, projectId: await id(2), taskId: (await w.task(proj.p.id, proj.p.code, proj.todo.id, admin.id)).id } });
+    try {
+      const out = await svc.undo(admin, res.batch.id);
+      const reasons = Object.fromEntries(out.kept.map((k) => [k.label, k.reason]));
+      expect(reasons).toEqual({ [`Kept 0 (${code(0)})`]: 'Has room bookings.', [`Kept 1 (${code(1)})`]: 'Has saved searches.', [`Kept 2 (${code(2)})`]: 'Has tasks.' });
+      expect(await prisma.project.count({ where: { code: { in: [code(0), code(1), code(2)] } } })).toBe(3);
+    } finally {
+      await prisma.roomBooking.deleteMany({ where: { roomId: room.id } });
+      await prisma.room.delete({ where: { id: room.id } });
+      await prisma.building.delete({ where: { id: building.id } });
+      await prisma.savedSearch.deleteMany({ where: { ownerId: admin.id } });
+    }
+  });
+
   it('refuses more than 1,000 rows', async () => {
     const many = Array.from({ length: 1001 }, (_, i) => [`P${i}`, `IMPX${i}`, '', '', '', '']);
     await expect(svc.preview(admin, projectsInput(many))).rejects.toBeInstanceOf(ValidationError);

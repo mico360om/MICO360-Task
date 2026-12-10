@@ -775,6 +775,11 @@ export function createImportService(deps: ImportServiceDeps) {
     if ((await prisma.clientShare.count({ where })) || (await prisma.clientProjectGrant.count({ where }))) return 'Is shared with a client.';
     if (await prisma.projectKpi.count({ where })) return 'Has KPIs.';
     if (await prisma.projectCategory.count({ where })) return 'Has task categories.';
+    // 1.34.1 (review 7 Dec 2026, row 49): rows that would lose the project quietly (SET NULL), or its old
+    // task numbers (a task made here and moved on) — they use it too.
+    if (await prisma.roomBooking.count({ where })) return 'Has room bookings.';
+    if (await prisma.savedSearch.count({ where })) return 'Has saved searches.';
+    if (await prisma.taskKeyAlias.count({ where })) return 'Has tasks.';
     const importTeam = [p.ownerId, p.managerId].filter((u): u is string => !!u);
     if (await prisma.projectMember.count({ where: { projectId: id, userId: { notIn: importTeam } } })) return 'Has people added to its team.';
     if (await prisma.activity.count({ where })) return 'Has activity.';
