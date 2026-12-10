@@ -135,7 +135,7 @@ export function ManagementKpiTable({ filters, today }: { filters: ManagementFilt
             ))}
           </ul>
           {/* Design pass (10 Dec 2026): with many KPIs the table is wider than a 1280px screen — it scrolls in its own box
-              (a shadow at the edge says more is there) instead of being cut off at the page's edge. */}
+              (a shadow at the edge says more is there) instead of being cut off at the page's edge. A long project name is\n              cut at 16rem (tooltip) and each KPI column keeps 7.5rem, so figures don't wrap word by word. */}
           <div role="region" aria-label="Project KPIs table" tabIndex={0} className="table-scroll hidden overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-brand/40 xl:block">
             <table className="w-full text-sm">
               <caption className="sr-only">Each project’s KPIs for {data.period.label}, with their lights</caption>
@@ -147,7 +147,7 @@ export function ManagementKpiTable({ filters, today }: { filters: ManagementFilt
                     </button>
                   </th>
                   {data.metrics.map((m) => (
-                    <th key={m.metric} scope="col" aria-sort={ariaSort(m.metric)} className="py-2 pe-3 text-right align-bottom">
+                    <th key={m.metric} scope="col" aria-sort={ariaSort(m.metric)} className="min-w-[7.5rem] py-2 pe-3 text-right align-bottom">
                       <button type="button" onClick={() => sortBy(m.metric)} className={`text-right font-semibold hover:text-ink ${TOUCH_SQUARE}`}>
                         {m.label}
                       </button>
@@ -158,14 +158,14 @@ export function ManagementKpiTable({ filters, today }: { filters: ManagementFilt
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.project.id} className="border-b border-line/70">
-                    <th scope="row" className="py-2 pe-3 text-left font-medium">
-                      <Link to={`/projects/${encodeURIComponent(r.project.id)}?tab=kpis`} className={`inline-flex min-w-0 items-center gap-2 text-ink hover:text-brand ${TOUCH_TALL}`}>
+                    <th scope="row" className="max-w-[16rem] py-2 pe-3 text-left font-medium">
+                      <Link to={`/projects/${encodeURIComponent(r.project.id)}?tab=kpis`} className={`flex min-w-0 max-w-full items-center gap-2 text-ink hover:text-brand ${TOUCH_TALL}`} title={r.project.name}>
                         <ProjectAvatar project={r.project} size="xs" />
                         <bdi className="truncate">{r.project.name}</bdi>
                       </Link>
                     </th>
                     {data.metrics.map((m) => (
-                      <td key={m.metric} className="py-2 pe-3 text-right tabular-nums">
+                      <td key={m.metric} className="min-w-[7.5rem] py-2 pe-3 text-right tabular-nums">
                         <Figure f={r.figures[m.metric]!} metric={m.metric} unit={m.unit} align="end" />
                       </td>
                     ))}

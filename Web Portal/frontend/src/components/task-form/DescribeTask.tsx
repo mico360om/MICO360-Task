@@ -160,7 +160,8 @@ export function DescribeTask({ onParse, current, initial, onApply, projects, pro
         onChange={(e) => { setText(e.target.value); if (problem) setProblem(null); }}
         onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void read(); } }}
         placeholder="e.g. “Send the RIG1 site report to Omar every Monday, with the inspection photos”"
-        className="mt-2 block min-h-[4.5rem] w-full resize-y rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm leading-relaxed text-ink outline-none transition-colors placeholder:text-ink-3 focus:border-brand focus:ring-2 focus:ring-brand/20"
+        // Design pass (10 Dec 2026): 16px text on phones makes the example three lines — room for all three.
+        className="mt-2 block min-h-[4.5rem] max-md:min-h-[6.25rem] w-full resize-y rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm leading-relaxed text-ink outline-none transition-colors placeholder:text-ink-3 focus:border-brand focus:ring-2 focus:ring-brand/20"
       />
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <span id={`${id}-detail`} className="text-xs font-semibold text-ink-2">Detail</span>
