@@ -352,15 +352,18 @@
     select,
     summary {
       min-height: 2.75rem;
-      min-width: 2rem;
+      /* Design pass (10 Dec 2026): 44px wide too (it was 32px), so an icon button is a full finger's
+         square. Words in a button make it wider than this anyway. */
+      min-width: 2.75rem;
     }
     [data-touch-dense] {
       min-height: 2rem;
       min-width: 2rem;
     }
-    input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='hidden']),
+    /* Design pass (10 Dec 2026): a text field is 44px tall on a touch screen as well (it was 32px). */
+    input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='hidden']):not([type='color']),
     textarea {
-      min-height: 2rem;
+      min-height: 2.75rem;
     }
     input[type='checkbox']:not(.sr-only),
     input[type='radio']:not(.sr-only) {
@@ -381,6 +384,18 @@
       justify-content: center;
       min-width: 2.75rem;
       min-height: 2.75rem;
+    }
+  }
+  /* Design pass (10 Dec 2026): on a phone every text field, list box and note box is written at 16px.
+     A phone browser (iPhone Safari above all) zooms the whole page in when a field under 16px gets the
+     focus, and leaves it zoomed and scrolled sideways after. The line height stays the field's own, so
+     no field grows taller. `!important` because fields carry their own text size (text-sm). */
+  @media (max-width: 47.9375em) {
+    input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='color']):not([type='button']):not([type='submit']):not([type='reset']):not([type='image']),
+    select,
+    textarea,
+    [contenteditable='true'] {
+      font-size: max(1rem, 16px) !important;
     }
   }
   /* Keyboard focus only — never on mouse click. A solid 2px ring in the brand colour (theme-aware),
@@ -645,6 +660,19 @@
     .scroll-row::-webkit-scrollbar {
       display: none;
     }
+  }
+  /* Design pass (10 Dec 2026): a table (or any wide box) that scrolls sideways inside its own box
+     shows a soft shadow at the edge where more is hidden, so on a phone it is plain that the rest is a
+     swipe away. Pure CSS like .scroll-shadows: the two surface-coloured covers scroll with the content
+     and hide the shadow once that end is reached. Keeps the box's own surface colour. */
+  .table-scroll {
+    background:
+      linear-gradient(to right, rgb(var(--c-surface)) 30%, rgb(var(--c-surface) / 0)) left center / 2.5rem 100% no-repeat local,
+      linear-gradient(to left, rgb(var(--c-surface)) 30%, rgb(var(--c-surface) / 0)) right center / 2.5rem 100% no-repeat local,
+      linear-gradient(to right, rgb(var(--c-ink) / 0.16), rgb(var(--c-ink) / 0)) left center / 0.75rem 100% no-repeat scroll,
+      linear-gradient(to left, rgb(var(--c-ink) / 0.16), rgb(var(--c-ink) / 0)) right center / 0.75rem 100% no-repeat scroll,
+      rgb(var(--c-surface));
+    overscroll-behavior-x: contain;
   }
   /* Frosted top bar (theme-aware). */
   .glass {

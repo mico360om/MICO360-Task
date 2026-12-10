@@ -170,7 +170,7 @@ export function DataTable<Row>({
         <>
           {/* `relative`: words for screen readers (absolutely placed) are held inside the box; else,
               far along a scrolled row, they reached past it and widened the page on a phone. */}
-          <div role="region" aria-label={label} tabIndex={0} className="card relative overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-brand/40 md:max-h-[calc(100dvh-7.5rem)] md:overflow-y-auto">
+          <div role="region" aria-label={label} tabIndex={0} className="card relative table-scroll overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-brand/40 md:max-h-[calc(100dvh-7.5rem)] md:overflow-y-auto">
             <table className={`w-full border-separate border-spacing-0 text-sm ${DENSE_TEXT}`}>
               <caption className="sr-only">{label}</caption>
               <thead>

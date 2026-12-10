@@ -1262,7 +1262,8 @@ export function SidebarBody({
 
       {/* The rail hides its scrollbar (it would take a sixth of 64px); the edge shadows still say
           there is more, and the current page's link is scrolled into view (above). */}
-      <div ref={list} className={`scroll-shadows flex-1 overflow-y-auto px-3 py-3 ${rail ? 'rail:px-2.5 rail:[scrollbar-width:none] rail:[&::-webkit-scrollbar]:hidden' : ''}`}>
+      {/* Design pass (10 Dec 2026): 8px sides on the rail, so its links are a full 44px wide (they were 43). */}
+      <div ref={list} className={`scroll-shadows flex-1 overflow-y-auto px-3 py-3 ${rail ? 'rail:px-2 rail:[scrollbar-width:none] rail:[&::-webkit-scrollbar]:hidden' : ''}`}>
         <NavGroup label="Workspace" items={WORKSPACE.filter((i) => (isAdmin || !i.adminOnly) && (isAdmin || companyManager || !i.companyLeads) && (companyManager || !i.managersOnly) && (isAdmin || canLead || companyManager || !i.leadsOnly) && (roomsEnabled || !i.rooms))} onNavigate={onNavigate} trainingOverdue={trainingOverdue} rail={rail} first />
         {withData ? <SavedNav onNavigate={onNavigate} rail={rail} /> : null}
         <NavGroup label="Communication" items={COMMUNICATION} onNavigate={onNavigate} chatUnread={chatUnread} rail={rail} />
@@ -1271,7 +1272,7 @@ export function SidebarBody({
         ) : null}
       </div>
 
-      <div className={`border-t border-line px-3 py-2 ${rail ? 'rail:px-2.5' : ''}`}>
+      <div className={`border-t border-line px-3 py-2 ${rail ? 'rail:px-2' : ''}`}>
         <NavLink to="/settings" className={linkClass(rail)} onClick={onNavigate} data-rail-label="Settings">
           <NavIcon>{I.settings}</NavIcon>
           <span className={labelClass(rail)}>Settings</span>
