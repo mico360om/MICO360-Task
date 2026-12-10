@@ -168,6 +168,48 @@ describe('a live connection that can’t connect', () => {
   });
 });
 
+// 1.34.2 (live Error log, 10 Dec 2026: "The live connection couldn’t connect for over a minute", 35 times, mostly on a
+// board left open): the minute counted time the page was hidden or the device asleep — socket.io tries again every
+// half minute at most, so a longer gap between two failures means the page was frozen or asleep, and the first
+// failure after it is the start of a new count. Time while the page is hidden doesn't count either.
+describe('a live connection that can’t connect: only time on screen counts (1.34.2)', () => {
+  const setVisibility = (state: 'visible' | 'hidden') => Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+  afterEach(() => setVisibility('visible'));
+
+  it('a long gap between two failures (a frozen tab, a sleeping laptop) starts the count again', () => {
+    let now = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    socketTrouble.mockClear();
+    openAuthedSocket();
+    handlers['connect_error']!(new Error('xhr poll error'));
+    now += 10 * 60_000; // asleep for ten minutes
+    handlers['connect_error']!(new Error('xhr poll error'));
+    expect(socketTrouble).not.toHaveBeenCalled();
+    for (let i = 0; i < 3; i++) {
+      now += 25_000;
+      handlers['connect_error']!(new Error('xhr poll error'));
+    }
+    expect(socketTrouble).toHaveBeenCalledTimes(1); // 75 s of trying on screen
+  });
+
+  it('failures while the page is hidden don’t count', () => {
+    let now = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    socketTrouble.mockClear();
+    openAuthedSocket();
+    setVisibility('hidden');
+    for (let i = 0; i < 4; i++) {
+      handlers['connect_error']!(new Error('xhr poll error'));
+      now += 25_000;
+    }
+    setVisibility('visible');
+    handlers['connect_error']!(new Error('xhr poll error'));
+    now += 25_000;
+    handlers['connect_error']!(new Error('xhr poll error'));
+    expect(socketTrouble).not.toHaveBeenCalled();
+  });
+});
+
 // 1.24.5 (the Error log: "waited 20–34 s before sending it (no free connection)"): every part of a page
 // that listens live (the chat badge, the bell's reminders, the board, a project, a meeting…) opened its
 // own connection, and on long-polling each one holds one of the browser's ~6 connections to the site.

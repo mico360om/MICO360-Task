@@ -14,6 +14,8 @@ const REVOKED_WITHIN_MS = 30_000;
 const MAX_SERVER_RECONNECTS_PER_MIN = 3;
 /** 1.22.4: a live connection that can't connect for this long (while online) is told to the Error log. */
 export const SOCKET_TROUBLE_AFTER_MS = 60_000;
+/** 1.34.2: socket.io tries again at least this often while it can't connect (20 s timeout, at most ~7.5 s between). */
+const SOCKET_RETRY_GAP_MS = 45_000;
 
 /**
  * Companies: `companies:changed` — the server says the signed-in person's companies changed (added
@@ -278,6 +280,7 @@ function openSocket(c: Core): void {
   let lastRefreshAt = 0;
   let serverDisconnects: number[] = [];
   let failingSince: number | null = null;
+  let lastFailureAt: number | null = null;
   let conn: string | null = null;
   const isMine = () => core === c && c.socket === socket;
   const tellState = () => post(c, { t: 'state', from: c.tab, connected: !!conn, conn, presence: c.presence ? [...c.presence] : null });
@@ -300,8 +303,13 @@ function openSocket(c: Core): void {
     if (!/unauthori[sz]ed/i.test(err?.message ?? '')) {
       // Network trouble: socket.io retries itself. Still failing after a minute: blocked on the way?
       const now = Date.now();
-      if (failingSince === null) failingSince = now;
+      // 1.34.2 (live Error log, 10 Dec 2026): only a minute on screen counts — a failure while the page is hidden,
+      // or the first after a long gap (socket.io tries again at least every ~30 s: the tab was frozen or the
+      // device asleep), starts the count again.
+      const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+      if (hidden || failingSince === null || lastFailureAt === null || now - lastFailureAt > SOCKET_RETRY_GAP_MS) failingSince = hidden ? null : now;
       else if (now - failingSince > SOCKET_TROUBLE_AFTER_MS) noteSocketTrouble();
+      lastFailureAt = now;
       return;
     }
     if (refreshing) return;
