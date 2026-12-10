@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { roleLabel } from '../lib/roles';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useAuthStore } from '../stores/auth-store';
@@ -103,7 +104,7 @@ export function SettingsPage() {
             )}
             <div className="min-w-0">
               <div className="text-lg font-semibold text-ink">{user?.username ?? '—'}</div>
-              <div className="text-sm text-ink-2">{user?.roles?.includes('ADMIN') ? 'Administrator' : 'Employee'}</div>
+              <div className="text-sm text-ink-2">{roleLabel(user?.roles)}</div>
               <div className="mt-1 flex items-center gap-3">
                 <input ref={avatarRef} type="file" accept="image/*" hidden onChange={onAvatarPick} />
                 <button
@@ -134,7 +135,7 @@ export function SettingsPage() {
             </div>
             <div className="flex items-center justify-between border-t border-line pt-3">
               <dt className="text-ink-2">Role</dt>
-              <dd className="font-medium text-ink">{user?.roles?.includes('ADMIN') ? 'Administrator' : 'Employee'}</dd>
+              <dd className="font-medium text-ink">{roleLabel(user?.roles)}</dd>
             </div>
           </dl>
         </section>

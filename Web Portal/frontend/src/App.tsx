@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, type ComponentType } from 'react';
 import { Routes, Route, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { ProtectedRoute, returnPathFrom } from './features/auth/ProtectedRoute';
-import { AdminRoute, AdminSettingsRoute } from './features/auth/AdminRoute';
+import { AdminRoute, AdminSettingsRoute, RoomApprovalsRoute } from './features/auth/AdminRoute';
 import { ClientRoute, HomeRedirect, StaffRoute } from './features/auth/RoleRoutes';
 import { landingPathFor } from './features/auth/client-routes';
 import { AppShell } from './components/AppShell';
@@ -278,6 +278,10 @@ export function App() {
             <Route element={<AdminRoute />}>
               <Route path="/reports" element={<ReportsPage />} />
             </Route>
+            {/* Manager role (10 Dec 2026): administrators and company Managers (their companies' rooms). */}
+            <Route element={<RoomApprovalsRoute />}>
+              <Route path="/admin/room-approvals" element={<RoomsGate><RoomApprovalsPage /></RoomsGate>} />
+            </Route>
             {/* The Admin menu's pages — closed while Manager View is on (it says so, with Turn off). */}
             <Route element={<AdminSettingsRoute />}>
               <Route path="/admin/settings" element={<SystemSettingsPage />} />
@@ -291,7 +295,6 @@ export function App() {
               <Route path="/admin/companies" element={<CompaniesPage />} />
               <Route path="/admin/guests" element={<GuestContactsPage />} />
               <Route path="/admin/rooms" element={<RoomsGate><AdminRoomsPage /></RoomsGate>} />
-              <Route path="/admin/room-approvals" element={<RoomsGate><RoomApprovalsPage /></RoomsGate>} />
               <Route path="/admin/clients" element={<ClientsPage />} />
             </Route>
           </Route>

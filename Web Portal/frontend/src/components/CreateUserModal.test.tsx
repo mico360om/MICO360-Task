@@ -336,6 +336,22 @@ describe('CreateUserModal: companies', () => {
     expect(server.lastBody('POST', '/users')).toMatchObject({ roleNames: ['ADMIN'], companyIds: [], primaryCompanyId: null });
   });
 
+  it('Manager role (10 Dec 2026): a Manager needs a company too, says what the role does, and is sent as MANAGER', async () => {
+    const server = companyServer({ companies: [alpha, beta] });
+    renderModal();
+    await screen.findByRole('checkbox', { name: 'Alpha Co' });
+    await basics();
+    await userEvent.selectOptions(screen.getByLabelText('Role'), 'MANAGER');
+    expect(screen.getByLabelText('Role')).toHaveAccessibleDescription(/every project of their companies/);
+    await create();
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose at least one company.');
+    expect(server.requests('POST', '/users')).toHaveLength(0);
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Alpha Co' }));
+    await create();
+    await waitFor(() => expect(server.requests('POST', '/users')).toHaveLength(1));
+    expect(server.lastBody('POST', '/users')).toMatchObject({ roleNames: ['MANAGER'], companyIds: ['ca'] });
+  });
+
   it('a refused company shows the server’s words', async () => {
     const server = companyServer({ companies: [alpha, beta] });
     server.refuseNext(400, 'VALIDATION', 'Company not found.', { method: 'POST', path: /^\/users$/ });
@@ -440,11 +456,11 @@ describe('CreateUserModal: Role "Client" (1.23)', () => {
   const create = () => userEvent.click(screen.getByRole('button', { name: /create/i }));
   const NO_ACTIONS = { comment: false, signOff: false, respond: false, download: false, upload: false, notify: false };
 
-  it('offers Employee, Administrator and Client', async () => {
+  it('offers Employee, Manager, Administrator and Client', async () => {
     clientServer();
     renderModal();
     const role = screen.getByLabelText('Role');
-    expect(within(role).getAllByRole('option').map((o) => o.textContent)).toEqual(['Employee', 'Administrator', 'Client']);
+    expect(within(role).getAllByRole('option').map((o) => o.textContent)).toEqual(['Employee', 'Manager', 'Administrator', 'Client']);
   });
 
   it('choosing Client asks for the organisation and phone, and shows project access instead of companies', async () => {

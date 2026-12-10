@@ -62,7 +62,7 @@ const opensWhenArchived = (path: string) => OPEN_WHEN_ARCHIVED.some((p) => path 
  * and the Close button dismiss it, and focus then returns to the menu button. (It used to be a
  * plain panel: Escape did nothing and Tab went to the page hidden behind it.)
  */
-function MobileMenu({ isAdmin, adminMenu, canLead, chatUnread, trainingOverdue, appreciations, roomsEnabled, onClose }: { isAdmin: boolean; adminMenu: boolean; canLead: boolean; chatUnread: number; trainingOverdue: number; appreciations: boolean; roomsEnabled: boolean; onClose: () => void }) {
+function MobileMenu({ isAdmin, adminMenu, canLead, companyManager, chatUnread, trainingOverdue, appreciations, roomsEnabled, onClose }: { isAdmin: boolean; adminMenu: boolean; canLead: boolean; companyManager: boolean; chatUnread: number; trainingOverdue: number; appreciations: boolean; roomsEnabled: boolean; onClose: () => void }) {
   // 1.23.8: it slides in and out (components/MenuDrawer), as a tablet's unfolded menu does.
   return (
     <MenuDrawer className="md:hidden" onClose={onClose}>
@@ -80,7 +80,7 @@ function MobileMenu({ isAdmin, adminMenu, canLead, chatUnread, trainingOverdue, 
             </svg>
           </button>
           <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col">
-            <SidebarBody isAdmin={isAdmin} adminMenu={adminMenu} canLead={canLead} chatUnread={chatUnread} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} onNavigate={close} />
+            <SidebarBody isAdmin={isAdmin} adminMenu={adminMenu} canLead={canLead} companyManager={companyManager} chatUnread={chatUnread} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} onNavigate={close} />
           </nav>
           {/* Companies: on the smallest phones the top bar has no room for the picker — it is here. */}
           <CompanyPicker place="menu" />
@@ -126,6 +126,8 @@ export function AppShell() {
   // The Management page's link: administrators and the people who run a project (until the server
   // answers, what it said last time — the link no longer pops in and shifts the menu).
   const canLead = useManagementLink();
+  // Manager role (10 Dec 2026): a company Manager has Reports and Room approvals in the menu (their companies').
+  const companyManager = useAuthStore((s) => s.isCompanyManager());
   // Training Center: overdue courses, a red count on the menu's Training (the server's number; none until it answers).
   const overdue = useTrainingAccess().data?.overdue;
   const trainingOverdue = typeof overdue === 'number' ? overdue : 0;
@@ -218,10 +220,10 @@ export function AppShell() {
         Skip to content
       </a>
 
-      <Sidebar isAdmin={isAdmin()} adminMenu={adminMenu} canLead={canLead} chatUnread={chatUnread} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} />
+      <Sidebar isAdmin={isAdmin()} adminMenu={adminMenu} canLead={canLead} companyManager={companyManager} chatUnread={chatUnread} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} />
 
       {/* Mobile drawer */}
-      {drawerOpen ? <MobileMenu isAdmin={isAdmin()} adminMenu={adminMenu} canLead={canLead} chatUnread={chatUnread} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} onClose={() => setDrawerOpen(false)} /> : null}
+      {drawerOpen ? <MobileMenu isAdmin={isAdmin()} adminMenu={adminMenu} canLead={canLead} companyManager={companyManager} chatUnread={chatUnread} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} onClose={() => setDrawerOpen(false)} /> : null}
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* 56px tall, like the sidebar's logo row beside it: their bottom lines meet as one. Its

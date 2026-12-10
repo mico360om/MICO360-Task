@@ -248,13 +248,14 @@ describe('UsersPage on a phone (below 768px): one card per person', () => {
     expect(within(omar).getByText('Omar A').tagName).toBe('BDI');
     expect(omar).toHaveTextContent('Omar A@omar');
     expect(omar).toHaveTextContent('omar@x.co');
-    expect(omar).toHaveTextContent('EMPLOYEE');
+    // Manager role (10 Dec 2026): the role in words, not its code.
+    expect(omar).toHaveTextContent('Employee');
     // Onboarding: one status for everyone, and whether the email is verified.
     expect(omar).toHaveTextContent('Active');
     expect(omar).toHaveTextContent('Not verified');
     expect(omar).toHaveTextContent('24 Oct 2026');
     const sara = cards[1]!;
-    expect(sara).toHaveTextContent('EMPLOYEE, MANAGER');
+    expect(sara).toHaveTextContent('Employee, Manager');
     expect(sara).toHaveTextContent('Deactivated');
     expect(sara).toHaveTextContent('Never signed in');
   });

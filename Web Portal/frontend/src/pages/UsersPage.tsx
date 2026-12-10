@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ROLE_LABELS } from '../lib/roles';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -96,15 +97,18 @@ function CompanyNames({ user, archived }: { user: ApiUser; archived: ReadonlySet
 const NOT_SET_UP_ID = 'users-email-not-set-up';
 
 /** The Role filter (1.23): everyone, or the people with one role. */
-type RoleFilter = '' | 'ADMIN' | 'EMPLOYEE' | 'CLIENT';
+type RoleFilter = '' | 'ADMIN' | 'MANAGER' | 'EMPLOYEE' | 'CLIENT';
 const ROLE_FILTERS: { value: RoleFilter; label: string }[] = [
   { value: '', label: 'All roles' },
   { value: 'ADMIN', label: 'Administrator' },
+  // Manager role (10 Dec 2026).
+  { value: 'MANAGER', label: 'Manager' },
   { value: 'EMPLOYEE', label: 'Employee' },
   { value: 'CLIENT', label: 'Client' },
 ];
 const NO_ONE_WITH_ROLE: Record<Exclude<RoleFilter, ''>, string> = {
   ADMIN: 'No one is an administrator.',
+  MANAGER: 'No one is a manager. Give someone the Manager role in Edit user.',
   EMPLOYEE: 'No one is an employee.',
   CLIENT: 'No client accounts yet. Make one with New user and Role “Client”.',
 };
@@ -354,7 +358,8 @@ export function UsersPage() {
   /** Their roles: a client's "Client" badge (and organisation), staff as before (and Training manager, the permission). */
   const roleWords = (u: ApiUser) => {
     if (!isClientRoles(u.roles)) {
-      const roles = u.roles.join(', ') || '—';
+      // Manager role (10 Dec 2026): the roles in words (Administrator, Manager, Employee), not their codes.
+      const roles = u.roles.map((r) => ROLE_LABELS[r] ?? r).join(', ') || '—';
       return u.trainingManager ? (
         <span className="flex flex-col items-start gap-0.5">
           <span>{roles}</span>

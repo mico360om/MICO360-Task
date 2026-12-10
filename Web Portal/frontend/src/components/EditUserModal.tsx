@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react';
+import { MANAGER_HINT } from '../lib/roles';
 import { ME_KEY } from '../lib/own-user';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
@@ -40,6 +41,8 @@ export interface EditUserModalProps {
 
 const ROLE_OPTIONS: { value: string; label: string; hint: string }[] = [
   { value: 'ADMIN', label: 'Administrator', hint: 'Full access — manage users, settings and every project.' },
+  // Manager role (10 Dec 2026): between Employee and Administrator, for their companies only.
+  { value: 'MANAGER', label: 'Manager', hint: MANAGER_HINT },
   { value: 'EMPLOYEE', label: 'Employee', hint: 'Works on assigned tasks and projects.' },
 ];
 

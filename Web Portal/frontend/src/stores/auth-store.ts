@@ -1,4 +1,5 @@
 import { forgetOnSignOut } from '../lib/web-push';
+import { isCompanyManager } from '../lib/roles';
 import { create } from 'zustand';
 import { clearUserStorage } from '../lib/user-storage';
 import { localStorageQueueStore, removeOwnerItems } from '../lib/offline-queue';
@@ -63,6 +64,8 @@ interface AuthState {
   isAdmin: () => boolean;
   /** 1.23: a client account (roles ['CLIENT']) — it only ever sees the Client portal (/portal). */
   isClient: () => boolean;
+  /** Manager role (10 Dec 2026): a company Manager (the role MANAGER, not an administrator) — lib/roles.ts. */
+  isCompanyManager: () => boolean;
 }
 
 const KEYS = { access: 'mico360.accessToken', refresh: 'mico360.refreshToken', user: 'mico360.user' } as const;
@@ -248,6 +251,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   isAdmin: () => (get().user?.roles ?? []).includes('ADMIN'),
   isClient: () => (get().user?.roles ?? []).includes('CLIENT'),
+  isCompanyManager: () => isCompanyManager(get().user?.roles),
 }));
 
 /** Take over a session another tab created or rotated, without writing it back or re-broadcasting. */

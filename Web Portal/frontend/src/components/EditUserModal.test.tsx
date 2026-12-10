@@ -417,7 +417,7 @@ describe('EditUserModal: staff stay staff (1.23)', () => {
     companyServer({ companies: [alpha] });
     open(apiUser({ ...sam, companies: [ref(alpha)], primaryCompanyId: 'ca' }));
     const group = screen.getByText('Roles & permissions').parentElement!;
-    expect(within(group).getAllByRole('checkbox').map((c) => c.getAttribute('aria-label'))).toEqual(['Administrator', 'Employee']);
+    expect(within(group).getAllByRole('checkbox').map((c) => c.getAttribute('aria-label'))).toEqual(['Administrator', 'Manager', 'Employee']);
     expect(screen.queryByRole('group', { name: 'Project access' })).toBeNull();
   });
 });

@@ -22,6 +22,10 @@ interface NavItem {
   adminOnly?: boolean;
   /** Only shown to admins and the people who run a project (the Management page). */
   leadsOnly?: boolean;
+  /** Manager role (10 Dec 2026): shown to admins and company Managers (Reports: their companies' only). */
+  companyLeads?: boolean;
+  /** Manager role: shown to company Managers only (Room approvals — an administrator has it in the Admin group). */
+  managersOnly?: boolean;
   /** Training Center: the first-time tour points at it (`data-tour`). */
   tour?: string;
   /** Dec 2026: a Meeting rooms page — hidden for everyone while an administrator has turned rooms off. */
@@ -265,7 +269,9 @@ const WORKSPACE: NavItem[] = [
   // The Learning Hub (the owner's name for the Training Center, 11 Nov).
   { label: 'Learning Hub', to: '/training', icon: TRAINING_ICON, tour: 'training' },
   { label: 'Management', to: '/management', icon: I.management, leadsOnly: true },
-  { label: 'Reports', to: '/reports', icon: I.reports, adminOnly: true },
+  { label: 'Reports', to: '/reports', icon: I.reports, companyLeads: true },
+  // Manager role (owner, 10 Dec 2026): a company Manager decides their companies' room bookings (not in an Admin group).
+  { label: 'Room approvals', to: '/admin/room-approvals', icon: ROOM_APPROVALS_ICON, rooms: true, managersOnly: true },
   // Owner, 13 Nov: the Recycle Bin moved to the account menu (ProfileMenu), with the same people.
 ];
 const COMMUNICATION: NavItem[] = [
@@ -386,6 +392,8 @@ export interface SidebarProps {
   adminMenu?: boolean;
   /** Runs a project (or is an admin): the Management page is theirs to see. */
   canLead?: boolean;
+  /** Manager role (10 Dec 2026): a company Manager (not an administrator) — Reports and Room approvals in Workspace. */
+  companyManager?: boolean;
   /** Unread chat messages, shown on the Chat icon (none at 0). */
   chatUnread?: number;
   /** Training Center: courses past their due day, a red count on Training (none at 0). */
@@ -1157,7 +1165,7 @@ function FoldButton({ onTabletOpen, tabletOpen = false }: { onTabletOpen?: () =>
  * each with its name for screen readers and as a tooltip; on a phone it folds away behind the ☰ button
  * (MobileMenu in AppShell).
  */
-export function Sidebar({ isAdmin, adminMenu = isAdmin, chatUnread = 0, canLead = false, trainingOverdue = 0, appreciations = false, roomsEnabled = true }: SidebarProps) {
+export function Sidebar({ isAdmin, adminMenu = isAdmin, chatUnread = 0, canLead = false, companyManager = false, trainingOverdue = 0, appreciations = false, roomsEnabled = true }: SidebarProps) {
   const nav = useRef<HTMLElement>(null);
   // 1.23.8 A tablet's unfolded menu: over the page, until a page is chosen, a tap outside or Escape.
   const tablet = useMediaQuery(RAIL_WIDTHS);
@@ -1174,14 +1182,14 @@ export function Sidebar({ isAdmin, adminMenu = isAdmin, chatUnread = 0, canLead 
       aria-label="Main"
       className="sticky top-0 hidden h-screen w-16 flex-none flex-col overflow-hidden border-r border-line bg-surface/95 transition-[width] duration-200 ease-out md:flex lg:w-60 rail:w-16 supports-[height:100dvh]:h-dvh"
     >
-      <SidebarBody isAdmin={isAdmin} adminMenu={adminMenu} chatUnread={chatUnread} canLead={canLead} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} rail onTabletOpen={() => setOverlay(true)} tabletOpen={overlay} />
+      <SidebarBody isAdmin={isAdmin} adminMenu={adminMenu} chatUnread={chatUnread} canLead={canLead} companyManager={companyManager} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} rail onTabletOpen={() => setOverlay(true)} tabletOpen={overlay} />
       <RailTooltip root={nav} />
     </nav>
     {overlay ? (
       <MenuDrawer className="hidden md:block lg:hidden" onClose={() => setOverlay(false)}>
         {(close) => (
           <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col">
-            <SidebarBody isAdmin={isAdmin} adminMenu={adminMenu} chatUnread={chatUnread} canLead={canLead} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} onNavigate={close} onCollapse={close} />
+            <SidebarBody isAdmin={isAdmin} adminMenu={adminMenu} chatUnread={chatUnread} canLead={canLead} companyManager={companyManager} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} onNavigate={close} onCollapse={close} />
           </nav>
         )}
       </MenuDrawer>
@@ -1200,6 +1208,7 @@ export function SidebarBody({
   onNavigate,
   chatUnread = 0,
   canLead = false,
+  companyManager = false,
   trainingOverdue = 0,
   appreciations = false,
   roomsEnabled = true,
@@ -1254,7 +1263,7 @@ export function SidebarBody({
       {/* The rail hides its scrollbar (it would take a sixth of 64px); the edge shadows still say
           there is more, and the current page's link is scrolled into view (above). */}
       <div ref={list} className={`scroll-shadows flex-1 overflow-y-auto px-3 py-3 ${rail ? 'rail:px-2.5 rail:[scrollbar-width:none] rail:[&::-webkit-scrollbar]:hidden' : ''}`}>
-        <NavGroup label="Workspace" items={WORKSPACE.filter((i) => (isAdmin || !i.adminOnly) && (isAdmin || canLead || !i.leadsOnly) && (roomsEnabled || !i.rooms))} onNavigate={onNavigate} trainingOverdue={trainingOverdue} rail={rail} first />
+        <NavGroup label="Workspace" items={WORKSPACE.filter((i) => (isAdmin || !i.adminOnly) && (isAdmin || companyManager || !i.companyLeads) && (companyManager || !i.managersOnly) && (isAdmin || canLead || companyManager || !i.leadsOnly) && (roomsEnabled || !i.rooms))} onNavigate={onNavigate} trainingOverdue={trainingOverdue} rail={rail} first />
         {withData ? <SavedNav onNavigate={onNavigate} rail={rail} /> : null}
         <NavGroup label="Communication" items={COMMUNICATION} onNavigate={onNavigate} chatUnread={chatUnread} rail={rail} />
         {adminMenu || appreciations ? (
