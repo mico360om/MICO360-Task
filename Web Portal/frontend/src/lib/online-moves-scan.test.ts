@@ -14,7 +14,8 @@ const files = (dir: string): string[] =>
   );
 // A task API's move: tasksApi(...).move( — also over a line break — or the usual names it is kept under.
 const TASK_MOVE = /(?:\btasksApi\([^()]*\)|\b(?:api|tasks))\s*\.move\(/g;
-const OWN_RULE = new Set(['components/board/Board.tsx', 'lib/offline-replay.ts']);
+// 1.34.1 (review 7 Dec 2026, row 29): the Board's column move is sent by board-move.ts (the Board's mutation forgets).
+const OWN_RULE = new Set(['components/board/Board.tsx', 'components/board/board-move.ts', 'lib/offline-replay.ts']);
 
 const movesIn = (f: string) => [...readFileSync(f, 'utf8').matchAll(TASK_MOVE)].length;
 
@@ -27,7 +28,7 @@ describe('online task moves and the offline queue', () => {
   });
 
   it('the scan finds the moves it is about (the Board’s two, the replay’s one)', () => {
-    expect(movesIn(join(src, 'components/board/Board.tsx'))).toBe(2);
+    expect(movesIn(join(src, 'components/board/Board.tsx')) + movesIn(join(src, 'components/board/board-move.ts'))).toBe(2);
     expect(movesIn(join(src, 'lib/offline-replay.ts'))).toBeGreaterThanOrEqual(1);
   });
 });
