@@ -5,6 +5,7 @@ import { ConflictError, ForbiddenError, HttpError, NotFoundError, ValidationErro
 import { HOLDING, checkInWindow, doorState, openHoursOf, overlaps, roomLabel, ruleProblem, wallTime } from './room-rules';
 import { companiesOfRoom, type RoomNotice, type RoomViewer, type Rooms } from './rooms';
 import { effectiveTemplate, readDefaultTemplate, type DoorTemplate } from './door-templates';
+import { rolesSatisfying } from '../auth/company-manager';
 
 /**
  * 1.28 Meeting rooms stage 1b (design 2026-12-03 v2, rules 3, 8 and 9): the door. Personal room PINs (owner change
@@ -669,7 +670,7 @@ export function createDoor(deps: DoorDeps) {
     const set = companiesOfRoom(room);
     const inCompany: Prisma.UserWhereInput = set === 'all' ? {} : { companies: { some: { companyId: { in: set }, company: { status: 'ACTIVE' } } } };
     const rule: Prisma.UserWhereInput =
-      room.whoMayBook === 'people' ? { id: { in: texts(room.bookerIds) } } : room.whoMayBook === 'roles' ? { roles: { some: { role: { name: { in: texts(room.bookerRoles) } } } } } : {};
+      room.whoMayBook === 'people' ? { id: { in: texts(room.bookerIds) } } : room.whoMayBook === 'roles' ? { roles: { some: { role: { name: { in: rolesSatisfying(texts(room.bookerRoles)) } } } } } : {};
     const rows = await prisma.user.findMany({
       where: {
         status: 'ACTIVE',

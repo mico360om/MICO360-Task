@@ -1,4 +1,5 @@
 import { shiftDayKey, zonedDayKey } from '../../lib/due-date';
+import { isCompanyManagerRoles } from '../auth/company-manager';
 import type { Holiday } from '../../lib/working-days';
 import { instantOf } from '../meetings/meeting-series';
 import type { EmailContent, TemplateOptions } from '../email/email-templates';
@@ -74,8 +75,8 @@ function validZone(tz: string | null, fallback: string): string {
   }
 }
 
-/** Administrators and the people who run a project can see the Management page. */
-const canSee = (p: WeeklyRecipient) => p.roles.includes('ADMIN') || p.runsProjects;
+/** Administrators, company Managers (Manager role, 10 Dec 2026) and the people who run a project can see the Management page. */
+const canSee = (p: WeeklyRecipient) => p.roles.includes('ADMIN') || isCompanyManagerRoles(p.roles) || p.runsProjects;
 
 /**
  * The weekly management summary. Every minute the sweep sends what is due: on the first working day

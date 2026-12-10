@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import type { AssigneeRepository, TaskLookup } from './assignee-repository';
 import { sharesProjectCompanyWhere } from '../companies/company-access';
+import { COMPANY_MANAGER_USER_WHERE } from '../auth/company-manager';
 import { ConflictError, NotFoundError } from '../../lib/http-errors';
 import { withRowLock } from '../../lib/sentinel-lock';
 
@@ -11,7 +12,7 @@ type Db = Pick<PrismaClient, 'project' | 'user'>;
 
 /**
  * Active users among `userIds` (or everyone, when omitted) who can see the project: its owner,
- * named manager and team who share one of its active companies, and admins. Empty when the project
+ * named manager and team who share one of its active companies, admins, and company Managers of its companies. Empty when the project
  * is missing or deleted.
  */
 export async function projectAudienceIds(db: Db, projectId: string, userIds?: string[]): Promise<string[]> {
@@ -28,7 +29,12 @@ export async function projectAudienceIds(db: Db, projectId: string, userIds?: st
       deletedAt: null,
       status: 'ACTIVE',
       ...(userIds ? { id: { in: userIds } } : {}),
-      OR: [{ id: { in: direct }, ...sharesProjectCompanyWhere(projectId) }, { roles: { some: { role: { name: 'ADMIN' } } } }],
+      OR: [
+        { id: { in: direct }, ...sharesProjectCompanyWhere(projectId) },
+        { roles: { some: { role: { name: 'ADMIN' } } } },
+        // Manager role (10 Dec 2026): a company Manager of one of its active companies sees it too.
+        { AND: [COMPANY_MANAGER_USER_WHERE, sharesProjectCompanyWhere(projectId)] },
+      ],
     },
     select: { id: true },
   });

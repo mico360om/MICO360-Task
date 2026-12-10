@@ -14,6 +14,7 @@
  * Who may see a project is checked by the routes (404) before a project's answer is asked for here.
  */
 import { ForbiddenError, NotFoundError, ValidationError } from '../../lib/http-errors';
+import { isCompanyManagerRoles } from '../auth/company-manager';
 import { todayKey, zonedStartOfDay, shiftDayKey } from '../../lib/due-date';
 import { isWorkingDay, shiftDay, type WorkCalendar, type WorkHours } from '../../lib/working-days';
 import { DEFAULT_STATUSES, type ProjectStatus } from '../management/management-rules';
@@ -69,6 +70,11 @@ export interface KpiAccess {
   personProjectIds(userId: string): Promise<string[]>;
   /** A staff person (not a client account, not deleted). */
   person(userId: string): Promise<{ id: string; name: string; avatarUrl: string | null; companyId: string | null; active: boolean } | null>;
+  /**
+   * Manager role (10 Dec 2026): is the viewer a company Manager of one of this person's active companies? Absent:
+   * never (a Manager then sees a person's KPIs only through the projects they run, like a project's manager).
+   */
+  leadsPerson?(viewerId: string, userId: string): Promise<boolean>;
 }
 
 export interface KpiServiceDeps {
@@ -497,7 +503,7 @@ export function createKpiService(deps: KpiServiceDeps) {
     const admin = isAdmin(viewer);
     const teamOf = admin && deps.myProjectsOnly && (await deps.myProjectsOnly(viewer)) ? viewer.id : null;
     const runnable = await deps.management.projects(admin ? null : viewer.id, pick, teamOf ? { teamOf } : undefined);
-    if (!admin && runnable.length === 0 && (!pick || (await deps.management.runCount(viewer.id)) === 0)) {
+    if (!admin && !isCompanyManagerRoles(viewer.roles) && runnable.length === 0 && (!pick || (await deps.management.runCount(viewer.id)) === 0)) {
       throw new ForbiddenError('Only administrators and the people who run a project can see the Management page.');
     }
     const known = new Set(runnable.map((p) => p.id));
@@ -564,6 +570,11 @@ export function createKpiService(deps: KpiServiceDeps) {
     if (isAdmin(viewer)) return { scope: 'admin', projectIds: theirs, unprojected: true, person };
     const run = new Set(await deps.access.runProjectIds(viewer.id));
     const shared = theirs.filter((id) => run.has(id));
+    // Manager role (owner, 10 Dec 2026): a company Manager sees the KPIs of their companies' people — their work in
+    // those companies' projects only (every one of which they run).
+    if (shared.length === 0 && isCompanyManagerRoles(viewer.roles) && deps.access.leadsPerson && (await deps.access.leadsPerson(viewer.id, userId))) {
+      return { scope: 'manager', projectIds: [], unprojected: false, person };
+    }
     if (shared.length === 0) throw new ForbiddenError('Only the person, the managers of their projects and administrators can see someone’s performance.');
     return { scope: 'manager', projectIds: shared, unprojected: false, person };
   }

@@ -67,6 +67,10 @@ async function main() {
   const employeeRole = await prisma.role.create({ data: { name: 'EMPLOYEE', description: 'Assigned work only' } });
   // 1.23 Client accounts (no demo clients: the role must exist, as the migrations make it).
   await prisma.role.create({ data: { id: 'role_builtin_client', name: 'CLIENT', description: 'Client portal only' } });
+  // Manager role (10 Dec 2026): the company-wide Manager, as the migration makes it.
+  const managerRole = await prisma.role.create({
+    data: { id: 'role_builtin_manager', name: 'MANAGER', description: 'Leads their companies: every project there, Management and Reports' },
+  });
 
   // Departments
   const deptNames = ['Engineering', 'Operations', 'Finance', 'Sales', 'Support'];
@@ -114,6 +118,24 @@ async function main() {
     });
     employees.push(emp);
   }
+
+  // Manager role (10 Dec 2026): one demo Manager of the demo company — on no project's team, so what she sees and
+  // runs comes from the role alone. Not one of the employees above (their order picks the demo teams).
+  await prisma.user.create({
+    data: {
+      email: 'hana@mico360.test',
+      username: 'hana',
+      passwordHash,
+      emailVerifiedAt,
+      firstName: 'Hana',
+      lastName: 'Ahmed',
+      jobTitle: 'Operations Manager',
+      status: UserStatus.ACTIVE,
+      departmentId: departments[1]!.id,
+      roles: { create: { roleId: managerRole.id } },
+      ...inCompany,
+    },
+  });
 
   // Tags
   const tagNames = ['bug', 'feature', 'urgent', 'client', 'internal', 'docs'];
@@ -225,7 +247,7 @@ async function main() {
     }
   }
 
-  console.log(`Seeded: 1 admin, ${employees.length} employees, ${projectDefs.length} projects, ${taskCounter} tasks.`);
+  console.log(`Seeded: 1 admin, 1 manager (hana), ${employees.length} employees, ${projectDefs.length} projects, ${taskCounter} tasks.`);
   console.log(`Login with admin@mico360.test / ${DEV_PASSWORD} (or any employee username, e.g. "omar").`);
 }
 

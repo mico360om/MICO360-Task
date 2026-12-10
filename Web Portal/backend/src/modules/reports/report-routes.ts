@@ -6,7 +6,8 @@ import { toCsv } from '../../lib/csv';
 import { toSpreadsheetXml } from '../../lib/xlsx';
 import { buildXlsx, XLSX_CONTENT_TYPE } from '../../lib/xlsx-writer';
 import { BRAND } from '../../lib/export-format';
-import { ValidationError } from '../../lib/http-errors';
+import { NotFoundError, ValidationError } from '../../lib/http-errors';
+import { isCompanyManagerRoles } from '../auth/company-manager';
 import { ALL_SECTIONS, loadReportBundle, reportFileName, reportPdf, reportSheets, type ReportMeta, type ReportSection } from './report-export';
 import { shiftDayKey, todayKey } from '../../lib/due-date';
 import { calendarDay, idString, queryBoolean } from '../tasks/validation';
@@ -37,6 +38,11 @@ export interface ReportRouteDeps {
    * company, else the reader's primary company; absent: the site's.
    */
   pdfBrand?: (req: FastifyRequest, projectId: string | null) => Promise<PdfBrand>;
+  /**
+   * Manager role (10 Dec 2026): do they share an active company (a company Manager's ?userId= must be one of their
+   * companies' people). Absent: a company Manager's ?userId= is refused.
+   */
+  isColleague?: (viewer: { id: string; roles: string[] }, otherId: string) => Promise<boolean>;
 }
 
 interface ReportDef {
@@ -136,9 +142,22 @@ function download(reply: FastifyReply, contentType: string, filename: string, bo
 
 export async function registerReportRoutes(app: FastifyInstance, deps: ReportRouteDeps): Promise<void> {
   const { reportService, guard } = deps;
-  const adminOnly = { preHandler: guard.requireRoles('ADMIN') };
+  // Manager role (owner, 10 Dec 2026): administrators and company Managers — a Manager's every report is their
+  // companies' projects only (pickScopeOf: their visible projects; a project or person outside them answers 404).
+  const adminOnly = { preHandler: guard.requireRoles('ADMIN', 'MANAGER') };
   const timeZone = reportService.timeZone ?? defaultCompanyTimeZone();
   const names = deps.names;
+
+  /** A company Manager's ?projectId= / ?userId= must be theirs to see: otherwise 404, as for any project they can't open. */
+  async function assertNamedInScope(req: FastifyRequest, scope: Pick<ReportFilter, 'projectIds'>): Promise<void> {
+    const viewer = { id: req.user!.id, roles: req.user!.roles ?? [] };
+    if (!isCompanyManagerRoles(viewer.roles)) return;
+    const q = (req.query ?? {}) as { projectId?: unknown; userId?: unknown };
+    if (typeof q.projectId === 'string' && q.projectId && !(scope.projectIds ?? []).includes(q.projectId)) throw new NotFoundError('Project not found.');
+    if (typeof q.userId === 'string' && q.userId && q.userId !== viewer.id && !(deps.isColleague && (await deps.isColleague(viewer, q.userId)))) {
+      throw new NotFoundError('User not found.');
+    }
+  }
 
   /**
    * companies: what a picked company limits every report to — its projects' tasks, and on the
@@ -147,7 +166,14 @@ export async function registerReportRoutes(app: FastifyInstance, deps: ReportRou
    * people with tasks there (a list call: the pick named, null).
    */
   async function pickScopeOf(req: FastifyRequest): Promise<Pick<ReportFilter, 'projectIds' | 'peopleIds'>> {
+    const scope = await pickScopeOnly(req);
+    await assertNamedInScope(req, scope);
+    return scope;
+  }
+  async function pickScopeOnly(req: FastifyRequest): Promise<Pick<ReportFilter, 'projectIds' | 'peopleIds'>> {
     const pick = await (deps.pickOf ?? NO_PICK)(req);
+    // Manager role: never "everything" — without the access lookup, nothing (fails closed).
+    if (isCompanyManagerRoles(req.user!.roles) && !deps.accessibleProjectIds) return { projectIds: [], peopleIds: [] };
     if (!pick) {
       const mine = deps.accessibleProjectIds ? await deps.accessibleProjectIds(req.user!.id, req.user!.roles ?? [], null) : null;
       return mine ? { projectIds: mine, peopleIds: [] } : {};

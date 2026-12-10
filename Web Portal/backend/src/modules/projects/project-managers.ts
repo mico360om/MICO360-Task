@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { sharedCompanyWhere } from '../companies/company-access';
+import { ledByCompanyManagerWhere } from '../auth/company-manager';
 
 /**
  * Who manages a project: its owner, its named manager, or a MANAGER member of its team.
@@ -16,9 +17,13 @@ export function managesProject(project: ProjectManagers, userId: string): boolea
   return project.ownerId === userId || project.managerId === userId || project.members.some((m) => m.userId === userId && m.role === 'MANAGER');
 }
 
-/** The same rule as a Prisma filter on projects. */
-export function managedProjectsWhere(userId: string) {
-  return { OR: [{ ownerId: userId }, { managerId: userId }, { members: { some: { userId, role: 'MANAGER' as const } } }] };
+/**
+ * The same rule as a Prisma filter on projects — plus (Manager role, 10 Dec 2026) a company Manager runs every
+ * project of their active companies (auth/company-manager.ts). That leg is read from the database, so the in-memory
+ * managesProject above can't know it: access checks use this filter.
+ */
+export function managedProjectsWhere(userId: string): Prisma.ProjectWhereInput {
+  return { OR: [{ ownerId: userId }, { managerId: userId }, { members: { some: { userId, role: 'MANAGER' as const } } }, ledByCompanyManagerWhere(userId)] };
 }
 
 /**

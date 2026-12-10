@@ -1,4 +1,5 @@
 import { ConflictError, NotFoundError, ValidationError } from '../../lib/http-errors';
+import { isCompanyManagerRoles } from '../auth/company-manager';
 import type { CreateProjectData, NewProjectMember, PeopleLookup, ProjectRecord, ProjectRepository, UpdateProjectData } from './project-repository';
 import { CODE_PATTERN, normalizeCode, suggestFreeCode } from './project-icons';
 import { PROJECT_TASK_DEFAULTS } from './project-task-settings';
@@ -81,10 +82,12 @@ export function createProjectService({ projects, people, companies, myProjectsOn
     const { memberIds: picked = [], companyIds: askedCompanies, ...data } = input;
     const memberIds = [...new Set(picked)];
     const byAdmin = actor ? isAdmin(actor.roles) : true;
+    // Manager role (owner, 10 Dec 2026): a company Manager may name a project's manager too (their companies' only).
+    const namesManagers = byAdmin || (actor ? isCompanyManagerRoles(actor.roles) : false);
     if (!byAdmin) {
-      // Naming a project's manager is an administrator's; an employee naming nobody or themselves is ignored.
-      if (data.managerId && data.managerId !== data.createdById) throw new ValidationError(MANAGER_IS_ADMINS, { field: 'managerId' });
-      delete data.managerId;
+      // Naming a project's manager is an administrator's (and a company Manager's); an employee naming nobody or themselves is ignored.
+      if (!namesManagers && data.managerId && data.managerId !== data.createdById) throw new ValidationError(MANAGER_IS_ADMINS, { field: 'managerId' });
+      if (!namesManagers || data.managerId === data.createdById) delete data.managerId;
       if (memberIds.length > NEW_TEAM_LIMIT) {
         throw new ValidationError(`A new project’s team can have at most ${NEW_TEAM_LIMIT} people to begin with. Add the others on its Team tab afterwards.`, { field: 'memberIds' });
       }
@@ -182,7 +185,7 @@ export function createProjectService({ projects, people, companies, myProjectsOn
   ): Promise<{ project: ProjectRecord; keptAsManagers: string[]; companies: CompanyChangePlan | null }> {
     const before = await getProject(id);
     const { companyIds: askedCompanies, ...patch } = input;
-    if (patch.managerId !== undefined && !isAdmin(actor.roles)) {
+    if (patch.managerId !== undefined && !isAdmin(actor.roles) && !isCompanyManagerRoles(actor.roles)) {
       if (patch.managerId !== before.managerId) throw new ValidationError(MANAGER_IS_ADMINS, { field: 'managerId' });
       delete patch.managerId;
     }

@@ -38,10 +38,12 @@ const ROUTE = /\b(?:app|api)\.(get|post|put|patch|delete)\(\s*(['`])([^'`]+)\2([
 /** Every route the server registers, and whether its own guard is `requireRoles('ADMIN')` (directly or by a named const). */
 const found = FILES.flatMap((file) => {
   const text = readFileSync(file, 'utf8');
-  const adminConsts = [...text.matchAll(/const (\w+) = \{ preHandler: (?:deps\.)?guard\.requireRoles\('ADMIN'\) \}/g)].map((m) => m[1]!);
+  // Manager role (10 Dec 2026): a guard that admits administrators AND company Managers (requireRoles('ADMIN', 'MANAGER')) is admin-only
+  // for Manager View all the same (an administrator in Manager View isn't a Manager).
+  const adminConsts = [...text.matchAll(/const (\w+) = \{ preHandler: (?:deps\.)?guard\.requireRoles\('ADMIN'(?:, 'MANAGER')?\) \}/g)].map((m) => m[1]!);
   return [...text.matchAll(ROUTE)].map((m) => {
     const opts = m[4] ?? '';
-    const adminGuard = opts.includes("requireRoles('ADMIN')") || adminConsts.some((c) => new RegExp(`\\b${c}\\b`).test(opts));
+    const adminGuard = opts.includes("requireRoles('ADMIN')") || opts.includes("requireRoles('ADMIN', 'MANAGER')") || adminConsts.some((c) => new RegExp(`\\b${c}\\b`).test(opts));
     return { key: `${m[1]!.toUpperCase()} ${m[3]}`, file: relative(SRC, file).split(sep).join('/'), adminGuard };
   });
 });
