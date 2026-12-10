@@ -22,6 +22,8 @@ export interface DoorBooking {
   people: DoorPerson[];
   /** Door design (4 Dec): the booker's company, its name and logo (null: private, booked at the door, or none). */
   company: DoorCompany | null;
+  /** Owner, 5 Dec 2026: the project the booking is for; older servers leave it out (null: none). */
+  project?: string | null;
   /** Booked at the door: any staff member who may book the room acts on it (GET /door/people). */
   atDoor: boolean;
 }
@@ -76,6 +78,8 @@ export interface DoorStatus {
   hours?: OpenHours;
   /** Door screen templates (Dec 2026): the layout the website's door page draws. The app shows that page, so it only carries it along. */
   template?: string;
+  /** 1.34.0: the building's home company (name and logo); older servers leave it out. The app only carries it along. */
+  homeCompany?: DoorCompany | null;
 }
 
 export interface QrRequest {
