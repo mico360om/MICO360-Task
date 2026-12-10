@@ -5,6 +5,7 @@ import { HttpError } from '../../lib/http-errors';
 import { CLIENT_WORDS, isClientRoles } from '../clients/client-kind';
 import { clientMayCall, routeKeyOf, staffMayCall } from '../clients/client-route-table';
 import { assertManagerView, inManagerView, type ManagerViewLookup } from './manager-view';
+import { requestTimingStorage } from '../../lib/request-timing';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -54,6 +55,17 @@ export interface AuthGuardOptions {
 }
 
 const MAX_CACHE_ENTRIES = 10_000;
+
+/**
+ * 1.34.2 (live Error log, 10 Dec 2026): the account reads are shared by the requests that arrive together (one
+ * read for a page's burst), so only the request that started a read had its wait counted as the database's
+ * ("the server took 11.3 s · in the database 1.3 s" for the others). Each request waiting on one counts it now
+ * (a request's database time counts overlapping waits once: lib/request-timing).
+ */
+function asDatabaseTime<T>(work: Promise<T>): Promise<T> {
+  const end = requestTimingStorage.getStore()?.dbCall();
+  return end ? work.finally(end) : work;
+}
 
 /**
  * 1.23 Client accounts, deny by default: a client's session may be used only on the Client portal and
@@ -157,14 +169,14 @@ export function createAuthGuard(tokenService: TokenService, opts: AuthGuardOptio
     const ver = typeof claims.ver === 'number' ? claims.ver : 0;
     const sid = sidOf(claims);
     // 1.28 Your devices: a sign-in ended from the devices list is refused at once, not when its token expires.
-    if (await sessionIsEnded(sid)) throw new UnauthorizedError('You were signed out on this device. Please sign in again.');
+    if (await asDatabaseTime(sessionIsEnded(sid))) throw new UnauthorizedError('You were signed out on this device. Please sign in again.');
     if (!userState) {
       req.user = { id: claims.sub, roles: tokenRoles, ver, ...(sid ? { sid } : {}) };
       assertRouteFor(req, tokenRoles);
       return;
     }
 
-    const state = await currentState(claims.sub, ver);
+    const state = await asDatabaseTime(currentState(claims.sub, ver));
     if (!state) {
       throw new UnauthorizedError('Your session has ended. Please sign in again.');
     }
