@@ -10,11 +10,11 @@ import { clock } from '../lib/clock';
 import { appVersion } from '../lib/device';
 import { codeReady, doorApi } from '../lib/door-api';
 import type { DoorStatus } from '../lib/door-types';
-import { INITIAL_WEB, allowNavigation, checkOutcome, doorPageUrl, forgetPageScript, parseDoorMessage, reloadWhenBack, retryDelay, tokenInjectionScript, webCacheMode, webReducer } from '../lib/door-web';
+import { INITIAL_WEB, allowNavigation, checkOutcome, doorPageUrl, forgetPageScript, parseDoorMessage, pageCacheMode, reloadWhenBack, retryDelay, tokenInjectionScript, webReducer } from '../lib/door-web';
 import { isNight } from '../lib/night';
 import { keepScreenOn, nextHoursStart, type RoomHours } from '../lib/screen-hours';
 import { serverLabel } from '../lib/server-address';
-import { clockOffset, serverTime } from '../lib/server-clock';
+import { alarmAtLocal, clockOffset, serverTime, wokenUntil as wokenUntilAt } from '../lib/server-clock';
 import { loadHours, saveHours, type Session } from '../lib/session';
 import { colors } from '../lib/theme';
 
@@ -56,6 +56,9 @@ export function DoorWebScreen({ session, onUnpaired }: { session: Session; onUnp
   phase.current = web.phase;
   const [status, setStatus] = useState<DoorStatus | null>(null);
   const [offset, setOffset] = useState(0);
+  // 1.34.1 (review 7 Dec 2026, row 45): the latest difference for the AppState listener (set up once per check).
+  const offsetRef = useRef(0);
+  offsetRef.current = offset;
   const [tick, setTick] = useState(() => Date.now());
   const [wokenUntil, setWokenUntil] = useState(0);
   const [admin, setAdmin] = useState(false);
@@ -67,7 +70,8 @@ export function DoorWebScreen({ session, onUnpaired }: { session: Session; onUnp
   // Offline start: null until NetInfo has said whether there is a network as the page first loads.
   const [netDown, setNetDown] = useState<boolean | null>(null);
   const loadedOffline = useRef(false);
-  const netDownRef = useRef(false);
+  // 1.34.1 (review 7 Dec 2026, row 44): the network as NetInfo last said (null until it has said anything).
+  const netDownRef = useRef<boolean | null>(null);
   const webRef = useRef<WebView | null>(null);
   const { width } = useWindowDimensions();
 
@@ -100,7 +104,8 @@ export function DoorWebScreen({ session, onUnpaired }: { session: Session; onUnp
     });
     void NetInfo.fetch()
       .then((n) => {
-        netDownRef.current = n.isConnected === false;
+        // The listener may have answered first (and newer): it wins.
+        if (netDownRef.current === null) netDownRef.current = n.isConnected === false;
         if (alive.current) setNetDown((d) => (d === null ? n.isConnected === false : d));
       })
       .catch(() => alive.current && setNetDown((d) => (d === null ? false : d)));
@@ -138,7 +143,8 @@ export function DoorWebScreen({ session, onUnpaired }: { session: Session; onUnp
     const app = AppState.addEventListener('change', (st) => {
       if (st !== 'active') return;
       // Someone switched the screen on (or the alarm did): it stays lit at least a minute.
-      setWokenUntil(Date.now() + WOKEN_MS);
+      // 1.34.1 (review 7 Dec 2026, row 45): in server time, like the time it is compared with.
+      setWokenUntil(wokenUntilAt(offsetRef.current, WOKEN_MS));
       setTick(Date.now());
       void check();
     });
@@ -165,6 +171,9 @@ export function DoorWebScreen({ session, onUnpaired }: { session: Session; onUnp
     () =>
       NetInfo.addEventListener((s) => {
         netDownRef.current = s.isConnected === false;
+        // 1.34.1 (review 7 Dec 2026, row 44): the state follows too, so the WebView's cache mode is redone now —
+        // not stuck on the start's "offline" (an old cached page after a website release).
+        if (alive.current) setNetDown(s.isConnected === false);
         if (s.isConnected === false) return;
         if (phase.current === 'offline') void retry();
         else if (loadedOffline.current)
@@ -240,10 +249,13 @@ export function DoorWebScreen({ session, onUnpaired }: { session: Session; onUnp
   const roomKey = room ? JSON.stringify(room) : '';
   const nextStart = useMemo(() => (room ? nextHoursStart(now, room) : null), [roomKey, night]); // eslint-disable-line react-hooks/exhaustive-deps
   const nextStartMs = nextStart?.getTime() ?? 0;
+  // 1.34.1 (review 7 Dec 2026, row 45): the start is in server time, the alarm rings by the tablet's clock — set it
+  // at start − difference (set again when the difference moves by a minute or more, not on every small change).
+  const offsetMinutes = Math.round(offset / 60_000);
   useEffect(() => {
-    if (nextStartMs) void doorWake.schedule(nextStartMs);
+    if (nextStartMs) void doorWake.schedule(alarmAtLocal(nextStartMs, offsetRef.current));
     else if (roomKey) doorWake.cancel();
-  }, [nextStartMs, roomKey]);
+  }, [nextStartMs, roomKey, offsetMinutes]);
   const label = status?.room.label ?? '';
 
   return (
@@ -267,7 +279,7 @@ export function DoorWebScreen({ session, onUnpaired }: { session: Session; onUnp
         domStorageEnabled
         cacheEnabled
         // Offline start: the WebView's own copy only when there is no network as it loads (the safety net).
-        cacheMode={webCacheMode(netDownRef.current || (netDown ?? false))}
+        cacheMode={pageCacheMode(netDownRef.current, netDown)}
         allowFileAccess={false}
         allowFileAccessFromFileURLs={false}
         allowUniversalAccessFromFileURLs={false}
@@ -282,7 +294,7 @@ export function DoorWebScreen({ session, onUnpaired }: { session: Session; onUnp
         onLoadStart={() => dispatch({ type: 'loadStart' })}
         // onLoad only fires for a page that loaded (a failed load fires onError instead).
         onLoad={() => {
-          loadedOffline.current = netDownRef.current;
+          loadedOffline.current = netDownRef.current ?? netDown ?? false;
           dispatch({ type: 'loadEnd' });
         }}
         onError={() => dispatch({ type: 'loadFailed' })}
@@ -312,7 +324,7 @@ export function DoorWebScreen({ session, onUnpaired }: { session: Session; onUnp
       ) : null}
 
       {dim ? (
-        <Pressable style={[StyleSheet.absoluteFill, styles.night]} onPress={() => setWokenUntil(serverTime(offset).getTime() + WOKEN_MS)} accessibilityLabel="Screen dimmed. Tap to light it up.">
+        <Pressable style={[StyleSheet.absoluteFill, styles.night]} onPress={() => setWokenUntil(wokenUntilAt(offset, WOKEN_MS))} accessibilityLabel="Screen dimmed. Tap to light it up.">
           <Text style={[styles.nightText, { fontSize: Math.min(72, Math.round(width / 6)) }]}>{clock(now, room!.timeZone)}</Text>
           {label ? <Text style={styles.nightSub}>{label}</Text> : null}
         </Pressable>

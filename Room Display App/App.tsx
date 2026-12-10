@@ -2,9 +2,10 @@ import { useKeepAwake } from 'expo-keep-awake';
 import * as NavigationBar from 'expo-navigation-bar';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, AppState, View } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, Text, View } from 'react-native';
 import { doorWake } from './modules/door-wake';
 import { kioskLock } from './modules/kiosk-lock';
+import { keepPairing } from './src/lib/pairing';
 import { forgetToken, lastServer, loadSession, saveSession, type Session } from './src/lib/session';
 import { colors } from './src/lib/theme';
 import { DoorWebScreen } from './src/screens/DoorWebScreen';
@@ -33,6 +34,7 @@ export default function App() {
   const [loaded, setLoaded] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [server, setServer] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     void kiosk();
@@ -71,10 +73,25 @@ export default function App() {
         <PairScreen
           initialServer={server}
           onPaired={(s) => {
-            void saveSession(s).then(() => setSession(s));
+            // 1.34.1 (review 7 Dec 2026, row 46): a save that fails still shows the door for this run, with a message.
+            void keepPairing(s, saveSession).then((r) => {
+              setNotice(r.warning);
+              setSession(r.session);
+            });
           }}
         />
       )}
+      {session && notice ? (
+        <Pressable
+          accessibilityRole="alert"
+          accessibilityLabel={`${notice} Tap to close.`}
+          onPress={() => setNotice(null)}
+          style={{ position: 'absolute', left: 16, right: 16, bottom: 16, backgroundColor: colors.dangerSoft, borderRadius: 12, padding: 14 }}
+        >
+          <Text style={{ color: colors.danger, fontSize: 16, textAlign: 'center' }}>{notice}</Text>
+          <Text style={{ color: colors.ink2, fontSize: 14, textAlign: 'center', marginTop: 4 }}>Tap to close.</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }

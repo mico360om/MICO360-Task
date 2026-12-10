@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { doorApi } from './door-api';
-import { leaveKioskWithCode, unpairWithCode } from './admin-code';
+import { kioskUnlockServer, leaveKioskAtPairedServer, leaveKioskWithCode, unpairWithCode } from './admin-code';
+import { DEFAULT_SERVER } from './server-address';
 
 const answer = (status: number, body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
 const wrongCode = () => answer(400, { error: { code: 'PAIRING_CODE', message: 'That code didn’t work.' } });
@@ -40,5 +41,30 @@ describe('an administrator’s code at the screen', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
     await expect(unpairWithCode(doorApi({ apiBase: 'http://x', token: 'rdt_1', fetchImpl: fetchImpl as never }), 'AAAA-AAAA', onUnpaired)).rejects.toThrow('That code didn’t work.');
     expect(onUnpaired).not.toHaveBeenCalled();
+  });
+});
+
+describe('Leave kiosk mode asks only the paired server (1.34.1, review 7 Dec 2026, row 6)', () => {
+  const ok = () => vi.fn(() => answer(200, { data: { ok: true } }));
+  it('a tablet that was paired asks the server it was paired with', async () => {
+    const fetchImpl = ok();
+    const leave = vi.fn(async () => undefined);
+    await leaveKioskAtPairedServer({ stored: 'https://office.example.com', fetchImpl: fetchImpl as never }, 'K7QM-2XPA', leave);
+    expect(call(fetchImpl)[0]).toBe('https://office.example.com/api/v1/door/unlock');
+    expect(leave).toHaveBeenCalledTimes(1);
+  });
+  it('a tablet never paired asks the built-in server', async () => {
+    const fetchImpl = ok();
+    await leaveKioskAtPairedServer({ stored: null, fetchImpl: fetchImpl as never }, 'K7QM-2XPA', async () => undefined);
+    expect(call(fetchImpl)[0]).toBe(`${DEFAULT_SERVER}/api/v1/door/unlock`);
+  });
+  it('a stored address that is not valid falls back to the built-in server (never a typed one)', async () => {
+    const fetchImpl = ok();
+    await leaveKioskAtPairedServer({ stored: 'http://203.0.113.9', fetchImpl: fetchImpl as never }, 'K7QM-2XPA', async () => undefined);
+    expect(call(fetchImpl)[0]).toBe(`${DEFAULT_SERVER}/api/v1/door/unlock`);
+  });
+  it('the Server field plays no part: there is nothing to pass it in', () => {
+    expect(kioskUnlockServer('https://office.example.com')).toEqual({ apiBase: 'https://office.example.com/api/v1' });
+    expect(kioskUnlockServer(null)).toEqual({ apiBase: `${DEFAULT_SERVER}/api/v1` });
   });
 });

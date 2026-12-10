@@ -5,6 +5,7 @@ import {
   forgetPageScript,
   reloadWhenBack,
   webCacheMode,
+  pageCacheMode,
   UNPAIRED_MESSAGE,
   INITIAL_WEB,
   allowNavigation,
@@ -253,5 +254,19 @@ describe('offline start (5 Dec 2026)', () => {
     expect(reloadWhenBack({ loadedOffline: true, phase: 'shown', check: 'unreachable' })).toBe(false);
     expect(reloadWhenBack({ loadedOffline: false, phase: 'shown', check: 'ok' })).toBe(false);
     expect(reloadWhenBack({ loadedOffline: true, phase: 'loading', check: 'ok' })).toBe(false);
+  });
+});
+
+describe('the WebView cache follows the network (1.34.1, review 7 Dec 2026, row 44)', () => {
+  it('started offline, network back: the page is asked of the site again (no stale page after a release)', () => {
+    expect(pageCacheMode(false, true)).toBe('LOAD_DEFAULT');
+  });
+  it('online at start, network gone: the cached copy', () => {
+    expect(pageCacheMode(true, false)).toBe('LOAD_CACHE_ELSE_NETWORK');
+  });
+  it('nothing heard since the start: the start decides', () => {
+    expect(pageCacheMode(null, true)).toBe('LOAD_CACHE_ELSE_NETWORK');
+    expect(pageCacheMode(null, false)).toBe('LOAD_DEFAULT');
+    expect(pageCacheMode(null, null)).toBe('LOAD_DEFAULT');
   });
 });
