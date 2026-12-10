@@ -395,6 +395,11 @@ export interface AttemptPaper {
   courseId: string;
   startedAt: string;
   deadlineAt: string | null;
+  /**
+   * 1.34.1 (review 7 Dec 2026, row 13): the time left by the server's clock (whole seconds; null: no time limit).
+   * The page counts down from this, never from its own clock against `deadlineAt`.
+   */
+  secondsLeft: number | null;
   questions: PaperQuestion[];
   /** The draft saved so far. */
   answers: Record<string, string[]>;
@@ -868,8 +873,9 @@ export function trainingApi(client: ApiClient) {
     startAttempt: (lessonId: string) => data(client.post<{ data: AttemptPaper }>(`/training/lessons/${enc(lessonId)}/attempts`)),
     saveAnswers: (attemptId: string, answers: Record<string, string[]>) =>
       data(client.put<{ data: { savedAt: string } }>(`/training/attempts/${enc(attemptId)}`, { answers })),
-    submit: (attemptId: string, answers?: Record<string, string[]>) =>
-      data(client.post<{ data: AttemptResult }>(`/training/attempts/${enc(attemptId)}/submit`, answers ? { answers } : {})),
+    /** `timeUp`: handed in by the quiz's countdown (1.34.1, row 13: refused while time is left — 409 TIME_NOT_UP). */
+    submit: (attemptId: string, answers?: Record<string, string[]>, timeUp?: boolean) =>
+      data(client.post<{ data: AttemptResult }>(`/training/attempts/${enc(attemptId)}/submit`, { ...(answers ? { answers } : {}), ...(timeUp ? { timeUp: true } : {}) })),
     result: (attemptId: string) => data(client.get<{ data: AttemptResult }>(`/training/attempts/${enc(attemptId)}`)),
     file: (fileId: string) => client.getBlob(trainingFilePath(fileId)),
     certificatePdf: (certificateId: string) => client.getBlob(`/training/certificates/${enc(certificateId)}/pdf`),

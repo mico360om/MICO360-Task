@@ -62,7 +62,19 @@ const STAND_IN_GRACE_MS = 3000;
 /** Messages still on their way, oldest first. */
 const oldestFirst = (a: PendingMessage, b: PendingMessage) => (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0);
 
-type Pages = InfiniteData<ApiMessage[], string | undefined>;
+/**
+ * One page of history as the server sent it, with where the next older page starts.
+ * 1.34.1 (review 7 Dec 2026, row 67.4): worked out when the page arrives. Messages added later (live, or
+ * sent from here) go into the newest page; counting them made a short chat that reached 50 messages offer
+ * "Load older messages" when there was nothing older.
+ */
+interface HistoryPage {
+  messages: ApiMessage[];
+  older?: MessagesCursor;
+}
+type Pages = InfiniteData<HistoryPage, MessagesCursor | undefined>;
+type PagesFix = (pages: ApiMessage[][]) => ApiMessage[][];
+const messagesOf = (pg: HistoryPage | undefined): ApiMessage[] => (pg && Array.isArray(pg.messages) ? pg.messages : []);
 
 interface ActiveConversation {
   id: string;
@@ -210,14 +222,14 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
   // ── Messages: paged history, newest page first ──
   const messagesQ = useInfiniteQuery({
     queryKey: ['chat', 'messages', active?.id],
-    queryFn: async ({ pageParam }) => {
+    queryFn: async ({ pageParam }): Promise<HistoryPage> => {
       const page = await chatApi(apiClient).messages(active!.id, pageParam, CHAT_PAGE_SIZE);
       noteAuthors(page.authors);
-      return page.messages;
+      // Review fix #20: the oldest loaded message's time and id, so one sent in that same millisecond isn't skipped.
+      return { messages: page.messages, older: olderPageCursor(page.messages, CHAT_PAGE_SIZE) };
     },
     initialPageParam: undefined as MessagesCursor | undefined,
-    // Review fix #20: the oldest loaded message's time and id, so one sent in that same millisecond isn't skipped.
-    getNextPageParam: (lastPage: ApiMessage[]) => olderPageCursor(lastPage, CHAT_PAGE_SIZE),
+    getNextPageParam: (lastPage: HistoryPage) => lastPage?.older,
     enabled: !!active,
   });
 
@@ -236,7 +248,7 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
   const [finished] = useState(() => new Set<string>());
   const activePending = useMemo(() => pending.filter((p) => p.conversationId === active?.id), [pending, active?.id]);
   const shown = useMemo(
-    () => mergeMessages((messagesQ.data?.pages ?? []).map((pg) => (Array.isArray(pg) ? pg : [])), activePending, myId),
+    () => mergeMessages((messagesQ.data?.pages ?? []).map(messagesOf), activePending, myId),
     [messagesQ.data, activePending, myId],
   );
   const timeline = useMemo(() => buildTimeline(shown, { myId, unreadAfter }), [shown, myId, unreadAfter]);
@@ -253,9 +265,35 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
     active?.kind !== 'DIRECT' ? null : sticky && (!activeSummary || sticky.at >= inboxQ.dataUpdatedAt) ? sticky.note : (activeSummary?.readOnly ?? null);
 
   // ── Cache edits (live events and our own changes land here without reloading the history) ──
-  const patchPages = useCallback((conversationId: string, fn: (pages: ApiMessage[][]) => ApiMessage[][]) => {
-    qc.setQueryData<Pages>(['chat', 'messages', conversationId], (old) => (old ? { ...old, pages: fn(old.pages.map((p) => (Array.isArray(p) ? p : []))) } : old));
+  const applyFix = useCallback((conversationId: string, fn: PagesFix) => {
+    qc.setQueryData<Pages>(['chat', 'messages', conversationId], (old) => {
+      if (!old) return old;
+      const fixed = fn(old.pages.map(messagesOf));
+      return { ...old, pages: old.pages.map((pg, i) => ({ ...pg, messages: fixed[i] ?? [] })) };
+    });
   }, [qc]);
+  // 1.34.1 (review 7 Dec 2026, row 9): a load that is under way (older messages, or a reload) ends by writing
+  // the pages as they were when it started, so a change made meanwhile (a message that arrived or was sent, an
+  // edit, a reaction) was lost — a sent message vanished and its sender might send it again. Such changes are
+  // kept here and made again once the load has finished.
+  const heldFixes = useRef(new Map<string, PagesFix[]>());
+  const patchPages = useCallback((conversationId: string, fn: PagesFix) => {
+    applyFix(conversationId, fn);
+    if (qc.getQueryState(['chat', 'messages', conversationId])?.fetchStatus !== 'fetching') return;
+    heldFixes.current.set(conversationId, [...(heldFixes.current.get(conversationId) ?? []), fn]);
+  }, [qc, applyFix]);
+  useEffect(() => qc.getQueryCache().subscribe((event) => {
+    // A load's own end (a change written here is "manual").
+    if (event.type !== 'updated' || (event.action.type !== 'success' && event.action.type !== 'error')) return;
+    if (event.action.type === 'success' && event.action.manual) return;
+    const [a, b, conversationId] = event.query.queryKey as unknown[];
+    if (a !== 'chat' || b !== 'messages' || typeof conversationId !== 'string') return;
+    const held = heldFixes.current.get(conversationId);
+    if (!held) return;
+    heldFixes.current.delete(conversationId);
+    // A failed load wrote nothing: the changes are still there.
+    if (event.action.type === 'success') for (const fn of held) applyFix(conversationId, fn);
+  }), [qc, applyFix]);
   const upsertMessage = useCallback((conversationId: string, msg: ApiMessage) => {
     patchPages(conversationId, (pages) => {
       let found = false;
@@ -331,7 +369,12 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
   }, [active?.id, activeUnread, pageVisible, lastId]);
 
   // ── Opening conversations ──
+  // 1.34.1 (review 7 Dec 2026, row 24): each opening (or going back to the list) is counted. A channel or
+  // direct chat that is slow to answer opens only if nothing else was opened meanwhile — it no longer takes
+  // over the chat the person moved on to.
+  const openCount = useRef(0);
   function switchTo(next: ActiveConversation, summary?: ConversationSummary) {
+    openCount.current += 1;
     const s = summary ?? inbox.find((x) => x.conversation.id === next.id);
     const mine = s?.participants.find((p) => p.userId === myId);
     setUnreadAfter(s && s.unread > 0 ? mine?.lastReadAt ?? new Date(0).toISOString() : null);
@@ -344,6 +387,7 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
     setDmOpen(false);
   }
   function backToList() {
+    openCount.current += 1;
     setActive(null);
     setOpenError(null);
     setEditingId(null);
@@ -355,13 +399,17 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
     const title = projects.find((p) => p.id === projectId)?.name ?? 'this channel';
     setOpenError(null);
     setOpeningKey(`p-${projectId}`);
+    const mine = (openCount.current += 1);
+    const latest = () => openCount.current === mine;
     try {
       const { conversation, authors: writers } = await chatApi(apiClient).openProjectChannel(projectId);
       noteAuthors(writers);
+      if (!latest()) return null;
       switchTo({ id: conversation.id, kind: 'PROJECT', projectId });
       markRead(conversation.id);
       return conversation.id;
     } catch (err) {
+      if (!latest()) return null;
       setActive(null);
       setOpenError(
         err instanceof ApiError && err.status === 403
@@ -370,13 +418,15 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
       );
       return null;
     } finally {
-      setOpeningKey(null);
+      setOpeningKey((k) => (k === `p-${projectId}` ? null : k));
     }
   }
   async function openDirect(userId: string) {
+    const mine = (openCount.current += 1);
     try {
       const conv = await chatApi(apiClient).startDirect(userId);
       if (conv.readOnly?.message) markReadOnly(conv.id, conv.readOnly);
+      if (openCount.current !== mine) return;
       switchTo({ id: conv.id, kind: 'DIRECT', partnerId: userId });
       void qc.invalidateQueries({ queryKey: ['chat', 'conversations'] });
       markRead(conv.id);
@@ -578,7 +628,7 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
 
   // Sent messages whose saved copy has arrived in the history: their stand-ins are done.
   useEffect(() => {
-    const confirmed = new Set((messagesQ.data?.pages ?? []).flatMap((pg) => (Array.isArray(pg) ? pg : [])).map((m) => m.clientId).filter(Boolean));
+    const confirmed = new Set((messagesQ.data?.pages ?? []).flatMap(messagesOf).map((m) => m.clientId).filter(Boolean));
     for (const p of pendingRef.current) if (confirmed.has(p.clientId) && !inFlight.current.has(p.clientId)) dropPending(p.clientId);
   }, [messagesQ.data, dropPending]);
 

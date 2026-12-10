@@ -112,7 +112,10 @@ export function LessonPlayer({ courseId, lessonId, renderTitle }: { courseId: st
   const moduleOutline = lessonModule ? course.data?.modules.find((u) => u.id === lessonModule.id) : undefined;
   if (moduleOutline && q.data && moduleAtStart?.lessonId !== q.data.id) setModuleAtStart({ lessonId: q.data.id, done: moduleOutline.status === 'DONE' });
 
-  if (q.isPending || redirect) {
+  // 1.34.1 (review 7 Dec 2026, row 12): the lesson starts only from this opening's own read. A copy kept from an
+  // earlier visit (0 % watched) started the video player, which kept it: the rest of the video then counted as
+  // only part, the lesson never reached "done" and an in-order course stayed blocked.
+  if (q.isPending || redirect || (!q.isFetchedAfterMount && !q.isError)) {
     return (
       <p role="status" className="py-12 text-center text-sm text-ink-2">
         <span className="animate-pulse motion-reduce:animate-none">Loading the lesson…</span>

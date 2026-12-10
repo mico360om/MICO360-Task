@@ -591,6 +591,40 @@ describe('a quiz-only course (QUIZZES rule): a question bank and a time limit', 
       clockAt = null;
     }
   });
+
+  // 1.34.1 (review 7 Dec 2026, row 13): the countdown runs on the server's clock, and a hand-in made by the
+  // countdown itself (a device clock ahead) before the time is really up is refused: the attempt stays open.
+  it('1.34.1: the paper says the seconds left by the server’s clock; an automatic hand-in before the time is up is refused, nothing lost', async () => {
+    const q = quizOnly.lessons[1]!.id;
+    const start = new Date();
+    clockAt = start;
+    try {
+      const p = await data<AttemptPaper & { secondsLeft: number | null }>(call('ben', 'POST', `/training/lessons/${q}/attempts`));
+      expect(p.secondsLeft).toBe(600);
+      const first = p.questions[0]!;
+      const trueId = first.options.find((o) => o.text === 'True')!.id;
+      await data(call('ben', 'PUT', `/training/attempts/${p.id}`, { answers: { [first.id]: [trueId] } }));
+      clockAt = new Date(start.getTime() + 4 * 60_000);
+      const again = await data<AttemptPaper & { secondsLeft: number | null }>(call('ben', 'POST', `/training/lessons/${q}/attempts`));
+      expect(again.id).toBe(p.id);
+      expect(again.secondsLeft).toBe(360);
+      // The page's own clock said 0 (it runs 6 minutes fast): refused, with the time really left.
+      const early = await call('ben', 'POST', `/training/attempts/${p.id}/submit`, { answers: {}, timeUp: true });
+      expect(early.status).toBe(409);
+      expect(early.body.error?.code).toBe('TIME_NOT_UP');
+      expect((early.body.error as { details?: { secondsLeft?: number } }).details?.secondsLeft).toBe(360);
+      const row = await prisma.trainingAttempt.findUniqueOrThrow({ where: { id: p.id } });
+      expect(row.submittedAt).toBeNull();
+      expect(row.answers).toEqual({ [first.id]: [trueId] });
+      // At the real end (within the grace time) the countdown's hand-in counts, with what was sent.
+      clockAt = new Date(start.getTime() + 10 * 60_000 + 5_000);
+      const answers = Object.fromEntries(p.questions.map((x) => [x.id, [x.options.find((o) => o.text === 'True')!.id]]));
+      const done = await data<AttemptResult>(call('ben', 'POST', `/training/attempts/${p.id}/submit`, { answers, timeUp: true }));
+      expect(done).toMatchObject({ passed: true, scorePct: 100, timedOut: false });
+    } finally {
+      clockAt = null;
+    }
+  });
 });
 
 describe('assigned training in My training', () => {

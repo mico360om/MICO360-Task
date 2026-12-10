@@ -571,11 +571,14 @@ function useTrainingFields(user: ApiUser) {
 
 /** A client account: loads their details and project access (GET /clients/:id), then the form. */
 function ClientAccountDialog({ user, onClose }: EditUserModalProps) {
-  const q = useQuery({ queryKey: clientKey(user.id), queryFn: () => clientsApi(apiClient).get(user.id) });
+  // 1.34.1 (review 7 Dec 2026, row 8): always load afresh, and fill the form only from this opening's answer. A copy
+  // kept from an earlier opening could hold an old status or project access, and Save would put it back.
+  const q = useQuery({ queryKey: clientKey(user.id), queryFn: () => clientsApi(apiClient).get(user.id), refetchOnMount: 'always' });
+  const fresh = q.isFetchedAfterMount && !q.isError ? q.data : undefined;
   return (
     <AccountDialog user={user} onClose={onClose}>
-      {q.data ? (
-        <ClientAccountForm key={q.data.id} client={q.data} onClose={onClose} />
+      {fresh ? (
+        <ClientAccountForm key={fresh.id} client={fresh} onClose={onClose} />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="flex-1 px-4 py-4 sm:px-6 sm:py-5">

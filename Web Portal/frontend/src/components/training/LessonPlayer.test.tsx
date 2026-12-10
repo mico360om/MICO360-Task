@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ApiError } from '../../lib/api-client';
@@ -88,6 +89,39 @@ describe('the lesson page’s header (1.23.36)', () => {
     // The header's one bar, and the video's own slim “Watched” bar under the player.
     expect(screen.getAllByRole('progressbar').map((b) => b.getAttribute('aria-label'))).toEqual(['Tasks basics: 1 of 4 lessons done', 'Watched']);
     expect(screen.getByText('Watch to the end to finish this lesson')).toBeInTheDocument();
+  });
+});
+
+// 1.34.1 (review 7 Dec 2026, rows 12 and 23): a video lesson starts from what the server has now, and once.
+describe('a video lesson’s saved place (1.34.1)', () => {
+  const at = (seconds: number, pct: number, done = false) => lesson({ kind: 'VIDEO', video: YT, progress: { done, videoSeconds: seconds, watchedPct: pct, stepIndex: 0 } });
+  const frame = () => document.querySelector<HTMLIFrameElement>('iframe[data-video-frame]')!;
+  const startOf = () => new URL(frame().src).searchParams.get('start');
+
+  it('row 12: reopened with an old copy kept, the player waits for the lesson read afresh', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    qc.setQueryData(['training', 'lesson', 'l2'], at(0, 0));
+    const api = fakeLearner({ lesson: vi.fn(async () => at(50, 50)) });
+    renderOnSide(<LessonPlayer courseId="c1" lessonId="l2" renderTitle={(t) => <h1>{t}</h1>} />, { api, qc, path: '/training/courses/c1/lessons/l2', route: '/training/courses/:courseId/lessons/:lessonId' });
+    await waitFor(() => expect(api.lesson).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByRole('progressbar', { name: 'Watched' })).toHaveAttribute('aria-valuenow', '50'));
+    expect(startOf()).toBe('50');
+  });
+
+  it('row 23: reaching 90 % doesn’t send a resumed video back to 0:00 (the lesson read again says done)', async () => {
+    let reads = 0;
+    const api = fakeLearner({ lesson: vi.fn(async () => (++reads === 1 ? at(10, 10) : at(92, 92, true))) });
+    player(api);
+    await waitFor(() => expect(frame()).toBeTruthy());
+    expect(startOf()).toBe('10');
+    const src = frame().src;
+    const send = (data: unknown) => act(() => void window.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(data), origin: 'https://www.youtube-nocookie.com', source: frame().contentWindow })));
+    send({ event: 'infoDelivery', info: { currentTime: 10, duration: 100, playerState: 1 } });
+    for (let t = 11; t <= 92; t++) send({ event: 'infoDelivery', info: { currentTime: t } });
+    await waitFor(() => expect(api.complete).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(reads).toBeGreaterThanOrEqual(2));
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(frame().src).toBe(src);
   });
 });
 

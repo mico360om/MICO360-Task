@@ -15,10 +15,13 @@ const note = (over: Record<string, unknown>) => ({
 let notes: unknown[];
 let calls: { url: string; method: string; body?: unknown }[];
 let failAdd: boolean;
+/** While set, adding a note waits for it (a slow connection). */
+let addGate: Promise<void> | null;
 
 beforeEach(() => {
   calls = [];
   failAdd = false;
+  addGate = null;
   notes = [
     note({ id: 'plain', body: 'Plain <b>as typed</b>' }),
     note({ id: 'rich', type: 'DECISION', bodyFormat: 'RICH', body: '<p><strong>Pour</strong> on Monday</p><ul><li><p>Trucks booked</p></li></ul>' }),
@@ -31,6 +34,7 @@ beforeEach(() => {
     calls.push({ url: u, method, body });
     if (u.endsWith('/meetings/m1/notes') && method === 'GET') return json({ data: notes });
     if (u.endsWith('/meetings/m1/notes') && method === 'POST') {
+      if (addGate) await addGate;
       if (failAdd) return json({ error: { code: 'X', message: 'down' } }, 500);
       const created = note({ id: 'new', ...body, bodyFormat: body.format });
       notes = [...notes, created];
@@ -98,6 +102,21 @@ describe('NotesSection — formatted notes', () => {
     await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
     expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ body: '<p><strong>Book the venue</strong></p>', format: 'RICH', type: 'DISCUSSION', highlighted: false });
     await waitFor(() => expect(composer()).toHaveTextContent(''));
+  });
+
+  // 1.34.1 (review 7 Dec 2026, row 19).
+  it('1.34.1: Ctrl+Enter pressed twice on a slow connection adds the note once', async () => {
+    let release: () => void = () => {};
+    addGate = new Promise<void>((r) => { release = r; });
+    renderSection();
+    await screen.findByText('Pour');
+    await userEvent.click(composer());
+    await userEvent.type(composer(), 'Only once');
+    await userEvent.keyboard('{Control>}{Enter}{/Control}');
+    await userEvent.keyboard('{Control>}{Enter}{/Control}');
+    release();
+    await waitFor(() => expect(composer()).toHaveTextContent(''));
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
   });
 
   it('keeps what was written when the save fails', async () => {

@@ -153,6 +153,49 @@ describe('SystemSettingsPage', () => {
     expect(value).not.toHaveClass('truncate');
   });
 
+  // 1.34.1 (review 7 Dec 2026, row 27).
+  it('1.34.1: while a chip’s change is saving, the chips wait — a second quick click can’t undo the first', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    let stored = ['TODO', 'IN_PROGRESS'];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      calls.push({ url: String(url), method });
+      if (method === 'PUT') {
+        await gate;
+        stored = (JSON.parse(String(init!.body)) as { value: string[] }).value;
+        return json({ data: { key: 'carryForward.statuses', value: stored } });
+      }
+      return json({ data: [{ key: 'carryForward.statuses', value: stored }] });
+    }));
+    renderPage();
+    const backlog = await screen.findByRole('checkbox', { name: 'Backlog' });
+    await waitFor(() => expect(backlog).toBeEnabled());
+    await userEvent.click(backlog);
+    expect(screen.getByRole('checkbox', { name: 'Blocked' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Blocked' }));
+    release();
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Blocked' })).toBeEnabled());
+    expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1);
+    expect(stored).toEqual(['TODO', 'IN_PROGRESS', 'BACKLOG']);
+  });
+
+  it('1.34.1: settings that failed to load can’t be saved over with the defaults (chips and switch wait)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url: String(url), method: init?.method ?? 'GET' });
+      if (String(url).endsWith('/system-settings')) return new Response(JSON.stringify({ error: { code: 'X', message: 'down' } }), { status: 500, headers: { 'content-type': 'application/json' } });
+      return json({ data: [] });
+    }));
+    renderPage();
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('/system-settings'))).toBe(true));
+    const backlog = await screen.findByRole('checkbox', { name: 'Backlog' });
+    await new Promise((r) => setTimeout(r, 50));
+    await userEvent.click(backlog);
+    await userEvent.click(screen.getByRole('switch', { name: /automatic carry-forward/i }));
+    expect(backlog).toBeDisabled();
+    expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(0);
+  });
+
   it('shows keyboard focus on a status chip (the real checkbox is visually hidden)', async () => {
     renderPage();
     const chip = (await screen.findByRole('checkbox', { name: 'Backlog' })).closest('label')!;

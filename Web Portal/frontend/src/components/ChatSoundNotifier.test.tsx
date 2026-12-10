@@ -69,6 +69,41 @@ describe('ChatSoundNotifier chimes once, and only when it should', () => {
     act(() => handlers['chat:message']?.({ conversationId: 'c4', message: { id: 'm4', userId: 'u2' } }));
     expect(sound.playChime).toHaveBeenCalledTimes(1);
   });
+
+  // 1.34.1 (review 7 Dec 2026, row 20): the sound follows the unread count. An administrator can open every
+  // project's channel, but one whose team they aren't on never counts as unread for them — and stays quiet.
+  const channel = (unread: number) => ({ conversation: { id: 'c1', kind: 'PROJECT', projectId: 'p1', createdAt: '' }, participants: [], unread, lastMessage: null, prefs: { favorite: false, archived: false, muted: false } });
+
+  it('1.34.1: stays quiet for a project channel that doesn’t count as unread for you (an admin not on its team)', async () => {
+    sound.off = false;
+    inbox = [channel(0)];
+    mount();
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    act(() => handlers['chat:message']?.({ conversationId: 'c1', message: { id: 'm5', userId: 'u2' } }));
+    // The list is read again and still counts nothing there.
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(sound.playChime).not.toHaveBeenCalled();
+  });
+
+  it('1.34.1: chimes for a project channel of your team once the list counts the new message as unread', async () => {
+    sound.off = false;
+    inbox = [channel(0)];
+    mount();
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    inbox = [channel(1)];
+    act(() => handlers['chat:message']?.({ conversationId: 'c1', message: { id: 'm6', userId: 'u2' } }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(INBOX_REFRESH_DEBOUNCE_MS + 50); });
+    expect(sound.playChime).toHaveBeenCalledTimes(1);
+  });
+
+  it('1.34.1: chimes at once for a channel already showing unread messages', async () => {
+    sound.off = false;
+    inbox = [channel(2)];
+    mount();
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    act(() => handlers['chat:message']?.({ conversationId: 'c1', message: { id: 'm7', userId: 'u2' } }));
+    expect(sound.playChime).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('ChatSoundNotifier confirms delivery', () => {

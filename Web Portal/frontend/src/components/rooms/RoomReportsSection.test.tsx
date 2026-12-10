@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RoomReportsSection } from './RoomReportsSection';
 import { useAuthStore } from '../../stores/auth-store';
@@ -132,6 +132,21 @@ describe('Reports › Meeting rooms — the bookings record', () => {
     expect(within(first!).getByText('Deleted')).toBeInTheDocument();
     expect(within(second!).getAllByRole('cell')[headers.indexOf('Meeting status')]).toHaveTextContent('—');
     expect(within(second!).getByText('Not recorded')).toBeInTheDocument();
+  });
+
+  // 1.34.1 (review 7 Dec 2026, row 67 item 6).
+  it('1.34.1: a From day after the To day says so — no old table, and nothing to export until it is fixed', async () => {
+    const user = userEvent.setup();
+    await openBookings(user);
+    await screen.findByRole('table', { name: 'Room bookings' });
+    const to = (screen.getByLabelText('To') as HTMLInputElement).value;
+    const later = new Date(`${to}T00:00:00Z`);
+    later.setUTCDate(later.getUTCDate() + 3);
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: later.toISOString().slice(0, 10) } });
+    expect(await screen.findByText('The From day is after the To day. Pick a From day on or before the To day.')).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Room bookings' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'PDF' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Excel' })).toBeDisabled();
   });
 
   it('the person and status filters are only for the bookings record', async () => {

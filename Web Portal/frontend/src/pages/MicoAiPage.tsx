@@ -146,6 +146,9 @@ export function MicoAiPage({ pollMs = 1000, draftPollMs = 400, searchDebounceMs 
   const urlChat = params.get('chat');
   const [chatId, setChatId] = useState<string | null>(urlChat);
   useEffect(() => setChatId(urlChat), [urlChat]);
+  /** The chat open now (a question still on its way reads it when it ends: row 67.5 below). */
+  const chatIdRef = useRef(chatId);
+  chatIdRef.current = chatId;
   const goTo = useCallback(
     (id: string | null) => {
       setChatId(id);
@@ -457,7 +460,9 @@ export function MicoAiPage({ pollMs = 1000, draftPollMs = 400, searchDebounceMs 
         if (created && id) {
           await api.remove(id).catch(() => {});
           qc.removeQueries({ queryKey: micoAiChatKey(id) });
-          goTo(null);
+          // 1.34.1 (review 7 Dec 2026, row 67 item 5): back to a new chat only while that chat is still the one open —
+          // another chat opened meanwhile stays open.
+          if (chatIdRef.current === id) goTo(null);
         }
         refreshList();
       } finally {

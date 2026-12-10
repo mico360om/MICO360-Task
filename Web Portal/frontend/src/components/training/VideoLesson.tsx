@@ -34,7 +34,9 @@ export function VideoLesson({ lesson, onDone }: { lesson: LessonView; onDone: (d
   const lastSaved = useRef(0);
   const completing = useRef(false);
   // A finished lesson watched again starts at the beginning; an unfinished one where it stopped.
-  const resumeAt = lesson.progress.done ? 0 : lesson.progress.videoSeconds;
+  // 1.34.1 (review 7 Dec 2026, row 23): fixed once, when the lesson opens. The lesson read again once it is done
+  // (or with a later saved place) changed the YouTube address, and the frame reloaded the video at 0:00.
+  const [resumeAt] = useState(() => (lesson.progress.done ? 0 : lesson.progress.videoSeconds));
 
   const complete = async () => {
     if (doneRef.current || completing.current) return;

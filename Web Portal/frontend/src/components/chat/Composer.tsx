@@ -85,7 +85,9 @@ export function Composer({ conversationId, placeholder, people, replyTo, onCance
   useEffect(() => {
     if (!restore || restore.n === restored.current) return;
     restored.current = restore.n;
-    setDraft(restore.text);
+    // 1.34.1 (review 7 Dec 2026, row 67.3): text already typed in the box stays — the message handed back goes
+    // first (it was written first), on its own line.
+    setDraft(draft.trim() ? `${restore.text}\n${draft}` : restore.text);
     boxRef.current?.focus();
   }, [restore?.n]);
 

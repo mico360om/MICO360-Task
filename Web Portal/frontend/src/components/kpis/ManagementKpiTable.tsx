@@ -37,7 +37,11 @@ export function ManagementKpiTable({ filters, today }: { filters: ManagementFilt
     else {
       const fa = a.figures[sort.key];
       const fb = b.figures[sort.key];
-      d = LIGHT_RANK[fa?.light ?? 'nodata'] - LIGHT_RANK[fb?.light ?? 'nodata'] || (fa?.value ?? Infinity) - (fb?.value ?? Infinity);
+      // 1.34.1 (review 7 Dec 2026, row 26): within a light, the furthest off target first by the KPI's direction —
+      // the lowest where higher is better (on time), the highest where lower is better (days late). No figure last.
+      const lower = data?.metrics.find((m) => m.metric === sort.key)?.direction === 'lower';
+      const worse = (v: number | null | undefined) => (typeof v !== 'number' ? Infinity : lower ? -v : v);
+      d = LIGHT_RANK[fa?.light ?? 'nodata'] - LIGHT_RANK[fb?.light ?? 'nodata'] || worse(fa?.value) - worse(fb?.value) || 0;
     }
     return sort.desc ? -d : d;
   });

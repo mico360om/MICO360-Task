@@ -109,7 +109,12 @@ export function RoomReportsSection() {
     placeholderData: keepPreviousData,
     enabled: open && from <= to,
   });
+  // 1.34.1 (review 7 Dec 2026, row 67 item 6): a From day typed after the To day (the date box's max doesn't stop
+  // typing) stopped the report but left the last period's table on screen, and the export failed. Now it says so,
+  // shows no table and offers no export until the days are put right. (The door screens report has no period.)
+  const badRange = kind !== 'tablets' && from > to;
   async function download(format: 'pdf' | 'xlsx') {
+    if (badRange) return;
     setBusy(format);
     setFailed(false);
     try {
@@ -144,10 +149,10 @@ export function RoomReportsSection() {
           Meeting rooms
         </h2>
         <div className="flex gap-2">
-          <Button size="sm" variant="secondary" onClick={() => void download('pdf')} loading={busy === 'pdf'} disabled={busy !== null}>
+          <Button size="sm" variant="secondary" onClick={() => void download('pdf')} loading={busy === 'pdf'} disabled={busy !== null || badRange}>
             PDF
           </Button>
-          <Button size="sm" variant="secondary" onClick={() => void download('xlsx')} loading={busy === 'xlsx'} disabled={busy !== null}>
+          <Button size="sm" variant="secondary" onClick={() => void download('xlsx')} loading={busy === 'xlsx'} disabled={busy !== null || badRange}>
             Excel
           </Button>
         </div>
@@ -268,7 +273,11 @@ export function RoomReportsSection() {
           Couldn’t export the report. Please try again.
         </p>
       ) : null}
-      {report.isError ? (
+      {badRange ? (
+        <p role="alert" className="text-sm text-danger">
+          The From day is after the To day. Pick a From day on or before the To day.
+        </p>
+      ) : report.isError ? (
         <LoadError what="the room report" onRetry={() => void report.refetch()} />
       ) : !r ? (
         <p className="text-sm text-ink-2">Loading…</p>
