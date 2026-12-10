@@ -269,8 +269,8 @@ export function portalApi(client: ApiClient) {
     trainingStartAttempt: (lessonId: string) => client.post<Data<AttemptPaper>>(`/portal/training/lessons/${seg(lessonId)}/attempts`).then((r) => r.data),
     trainingSaveAnswers: (attemptId: string, answers: Record<string, string[]>) =>
       client.put<Data<{ savedAt: string }>>(`/portal/training/attempts/${seg(attemptId)}`, { answers }).then((r) => r.data),
-    trainingSubmit: (attemptId: string, answers?: Record<string, string[]>) =>
-      client.post<Data<AttemptResult>>(`/portal/training/attempts/${seg(attemptId)}/submit`, answers ? { answers } : {}).then((r) => r.data),
+    trainingSubmit: (attemptId: string, answers?: Record<string, string[]>, timeUp?: boolean) =>
+      client.post<Data<AttemptResult>>(`/portal/training/attempts/${seg(attemptId)}/submit`, { ...(answers ? { answers } : {}), ...(timeUp ? { timeUp: true } : {}) }).then((r) => r.data),
     trainingResult: (attemptId: string) => client.get<Data<AttemptResult>>(`/portal/training/attempts/${seg(attemptId)}`).then((r) => r.data),
     /** A course's picture, document or download (the server checks it is a client course). */
     trainingFile: (fileId: string) => client.getBlob(`/portal/training/files/${seg(fileId)}`),

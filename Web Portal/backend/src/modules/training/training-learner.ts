@@ -213,6 +213,8 @@ const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 const fileRef = (f: FileRow): FileRef => ({ id: f.id, name: f.name, mimeType: f.mimeType, sizeBytes: f.sizeBytes, kind: f.kind as FileKind });
 const isUnique = (err: unknown) => err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
 const AUDIENCE: Record<LearnerMode, Audience> = { staff: 'STAFF', client: 'CLIENTS' };
+/** 1.34.1 (row 13): how early the page's countdown may hand in (its last second, a slow answer). */
+const EARLY_HAND_IN_MS = 5_000;
 const LAUNCHED_KEY = 'training.launchedAt';
 const TOUR_KEY = 'training.tour';
 const DUMMY_CODE = 'TC-2222-2222-2222';
@@ -791,8 +793,19 @@ export function createTrainingLearner(ctx: TrainingContext, sync: TrainingSync, 
   const savedOf = (a: AttemptRow): Record<string, string[]> => (a.answers && typeof a.answers === 'object' && !Array.isArray(a.answers) ? (a.answers as Record<string, string[]>) : {});
 
   function attemptPaper(a: AttemptRow): AttemptPaper {
-    return { id: a.id, lessonId: a.lessonId, courseId: a.courseId, startedAt: a.startedAt.toISOString(), deadlineAt: iso(a.deadlineAt), questions: paperForBrowser(paperOf(a)), answers: savedOf(a) };
+    return {
+      id: a.id,
+      lessonId: a.lessonId,
+      courseId: a.courseId,
+      startedAt: a.startedAt.toISOString(),
+      deadlineAt: iso(a.deadlineAt),
+      secondsLeft: secondsLeftOf(a),
+      questions: paperForBrowser(paperOf(a)),
+      answers: savedOf(a),
+    };
   }
+  /** 1.34.1 (review 7 Dec 2026, row 13): the time left by this server's clock (a learner's PC clock may be wrong). */
+  const secondsLeftOf = (a: AttemptRow): number | null => (a.deadlineAt ? Math.max(0, Math.floor((a.deadlineAt.getTime() - ctx.clock().getTime()) / 1000)) : null);
 
   /** `extra`: what the hand-in just finished (the course, its certificate, the module); absent: read back later. */
   async function resultOf(p: PersonRecord, a: AttemptRow, extra?: Pick<LessonDone, 'courseCompleted' | 'certificateId' | 'moduleDone'>): Promise<AttemptResult> {
@@ -1115,6 +1128,12 @@ export function createTrainingLearner(ctx: TrainingContext, sync: TrainingSync, 
       const p = await who(userId, mode);
       const a = await attemptFor(p, attemptId, mode);
       if (a.submittedAt) return resultOf(p, a);
+      // 1.34.1 (review 7 Dec 2026, row 13): a hand-in made by the page's countdown ("timeUp") before the time is up
+      // by this server's clock is refused, with the time really left: a PC clock running fast no longer hands in
+      // an attempt early (or empty) and uses it up. A hand-in the person chose (no "timeUp") is taken as before.
+      if ((body as { timeUp?: unknown } | null)?.timeUp === true && a.deadlineAt && ctx.clock().getTime() < a.deadlineAt.getTime() - EARLY_HAND_IN_MS) {
+        throw new HttpError('There is still time left on this quiz.', 'TIME_NOT_UP', 409, { secondsLeft: secondsLeftOf(a) });
+      }
       const sent = (body as { answers?: unknown } | null)?.answers;
       const answers = timeIsUp(a.deadlineAt, ctx.clock()) ? savedOf(a) : sent !== undefined ? cleanAnswers(paperOf(a), sent) : savedOf(a);
       return handIn(p, a, answers);

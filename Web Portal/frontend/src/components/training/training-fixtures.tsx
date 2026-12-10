@@ -211,6 +211,7 @@ export const paper = (over: Partial<AttemptPaper> = {}): AttemptPaper => ({
   courseId: 'c1',
   startedAt: '2026-11-11T08:00:00.000Z',
   deadlineAt: null,
+  secondsLeft: null,
   questions: [
     { id: 'qs', kind: 'SINGLE', prompt: 'Where is New task?', options: [{ id: 'o1', text: 'Top bar' }, { id: 'o2', text: 'Footer' }] },
     { id: 'qm', kind: 'MULTIPLE', prompt: 'Which can a task have?', options: [{ id: 'o3', text: 'Assignees' }, { id: 'o4', text: 'Due day' }, { id: 'o5', text: 'A song' }] },

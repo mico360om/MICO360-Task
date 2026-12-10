@@ -16,7 +16,8 @@ export interface LearnerApi {
   complete(id: string): Promise<LessonDone>;
   startAttempt(lessonId: string): Promise<AttemptPaper>;
   saveAnswers(attemptId: string, answers: Record<string, string[]>): Promise<{ savedAt: string }>;
-  submit(attemptId: string, answers?: Record<string, string[]>): Promise<AttemptResult>;
+  /** `timeUp`: handed in by the quiz's countdown (1.34.1, row 13). */
+  submit(attemptId: string, answers?: Record<string, string[]>, timeUp?: boolean): Promise<AttemptResult>;
   result(attemptId: string): Promise<AttemptResult>;
   file(fileId: string): Promise<Blob>;
   certificatePdf(certificateId: string): Promise<Blob>;
@@ -34,7 +35,7 @@ export function portalLearner(api: PortalApi): LearnerApi {
     complete: (id) => api.trainingComplete(id),
     startAttempt: (lessonId) => api.trainingStartAttempt(lessonId),
     saveAnswers: (attemptId, answers) => api.trainingSaveAnswers(attemptId, answers),
-    submit: (attemptId, answers) => api.trainingSubmit(attemptId, answers),
+    submit: (attemptId, answers, timeUp) => api.trainingSubmit(attemptId, answers, timeUp),
     result: (attemptId) => api.trainingResult(attemptId),
     file: (fileId) => api.trainingFile(fileId),
     certificatePdf: (id) => api.trainingCertificatePdf(id),

@@ -272,7 +272,54 @@ describe('a quiz lesson (12 Nov §5)', () => {
       await Promise.resolve();
     });
     expect(api.submit).toHaveBeenCalledTimes(1);
-    expect(api.submit).toHaveBeenCalledWith('a1', expect.objectContaining({ qs: ['o2'] }));
+    // 1.34.1 (row 13): handed in by the countdown, and it says so (the server checks the time by its clock).
+    expect(api.submit).toHaveBeenCalledWith('a1', expect.objectContaining({ qs: ['o2'] }), true);
+  });
+
+  // 1.34.1 (review 7 Dec 2026, row 13): the countdown runs from the server's seconds left, never this PC's clock.
+  it('1.34.1: a PC clock running 9 minutes fast doesn’t hand the quiz in at once — the countdown uses the server’s seconds left', async () => {
+    vi.useFakeTimers();
+    const now = Date.now();
+    // By this PC's clock the deadline passed a minute ago; the server says 8 minutes are left.
+    const api = fakeLearner({ startAttempt: vi.fn(async () => paper({ deadlineAt: new Date(now - 60_000).toISOString(), secondsLeft: 480 })) });
+    take(api, vi.fn(), { timeLimitMinutes: 10 });
+    fireEvent.click(screen.getByRole('button', { name: 'Start quiz' }));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(3_000);
+      await Promise.resolve();
+    });
+    expect(api.submit).not.toHaveBeenCalled();
+    expect(screen.getByText('7:57')).toBeInTheDocument();
+  });
+
+  it('1.34.1: the countdown’s own hand-in says so; refused while time is left, the quiz goes on with the server’s time', async () => {
+    vi.useFakeTimers();
+    const submit = vi.fn(async () => Promise.reject(new ApiError(409, 'TIME_NOT_UP', 'There is still time left on this quiz.', { secondsLeft: 120 })));
+    const api = fakeLearner({ startAttempt: vi.fn(async () => paper({ deadlineAt: new Date(Date.now() + 2_000).toISOString(), secondsLeft: 2 })), submit });
+    take(api, vi.fn(), { timeLimitMinutes: 10 });
+    fireEvent.click(screen.getByRole('button', { name: 'Start quiz' }));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(3_000);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(submit).toHaveBeenCalledWith('a1', expect.any(Object), true);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.getByText('2:00')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('radio', { name: 'Footer' })).toBeInTheDocument(); // still the paper
   });
 
   it('handed in already by the server (time up): its result is shown', async () => {

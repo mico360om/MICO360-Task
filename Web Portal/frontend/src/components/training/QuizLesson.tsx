@@ -17,6 +17,8 @@ import { clockLeft, quizFacts } from './training-words';
 export const ANSWERS_SAVE_MS = 1_500;
 /** The countdown says so when this much time is left. */
 const LAST_MINUTE_MS = 60_000;
+/** 1.34.1 (row 13): refused as early with no time given, the countdown tries again this much later. */
+const EARLY_RETRY_MS = 5_000;
 
 type Answers = Record<string, string[]>;
 
@@ -205,7 +207,12 @@ function QuizPaper({ paper, onResult }: { paper: AttemptPaper; onResult: (r: Att
   const lastMinuteSaid = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
-  const deadline = paper.deadlineAt ? Date.parse(paper.deadlineAt) : null;
+  // 1.34.1 (review 7 Dec 2026, row 13): the countdown runs from the server's seconds left, on this page's clock from
+  // when the paper arrived. Set against this PC's clock, `deadlineAt` handed the quiz in at once (often empty) when
+  // the PC's clock ran fast, and used up an attempt. (An older server sends no seconds left: its deadline then.)
+  const [deadline, setDeadline] = useState<number | null>(() =>
+    typeof paper.secondsLeft === 'number' ? Date.now() + paper.secondsLeft * 1000 : paper.deadlineAt ? Date.parse(paper.deadlineAt) : null,
+  );
   const left = deadline === null ? null : deadline - now;
 
   const saveNow = async () => {
@@ -243,15 +250,26 @@ function QuizPaper({ paper, onResult }: { paper: AttemptPaper; onResult: (r: Att
     return () => window.clearTimeout(t);
   }, [answers]);
 
-  const handIn = async () => {
+  /** `timeUp`: handed in by the countdown (the server refuses it while time is left by its clock). */
+  const handIn = async (timeUp = false) => {
     if (handingIn.current) return;
     handingIn.current = true;
     setConfirming(false);
     setBusy(true);
     setError(null);
     try {
-      onResult(await api.submit(paper.id, answersRef.current));
+      onResult(await (timeUp ? api.submit(paper.id, answersRef.current, true) : api.submit(paper.id, answersRef.current)));
     } catch (err) {
+      // Row 13: this PC's clock ran fast — time is left by the server's: the quiz goes on, counting from its time.
+      if (timeUp && err instanceof ApiError && err.status === 409 && err.code === 'TIME_NOT_UP') {
+        const s = (err.details as { secondsLeft?: unknown } | undefined)?.secondsLeft;
+        const at = Date.now();
+        setDeadline(at + (typeof s === 'number' && s > 0 ? s * 1000 : EARLY_RETRY_MS));
+        setNow(at);
+        setSaid('');
+        handingIn.current = false;
+        return;
+      }
       // Handed in already (by the server, when the time ran out): its result.
       if (err instanceof ApiError && err.status === 409 && (err.code === 'TIME_UP' || err.code === 'SUBMITTED')) {
         try {
@@ -284,7 +302,7 @@ function QuizPaper({ paper, onResult }: { paper: AttemptPaper; onResult: (r: Att
     }
     if (left <= 0 && !handingIn.current) {
       setSaid('Time is up. Your answers are being handed in.');
-      void handInRef.current();
+      void handInRef.current(true);
     }
   }, [left]);
 

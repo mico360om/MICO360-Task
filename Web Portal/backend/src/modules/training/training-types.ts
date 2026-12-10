@@ -395,6 +395,11 @@ export interface AttemptPaper {
   courseId: string;
   startedAt: string;
   deadlineAt: string | null;
+  /**
+   * 1.34.1 (review 7 Dec 2026, row 13): the time left by the server's clock (whole seconds; null: no time limit).
+   * The page counts down from this, never from its own clock against `deadlineAt`.
+   */
+  secondsLeft: number | null;
   questions: PaperQuestion[];
   /** The draft saved so far. */
   answers: Record<string, string[]>;
