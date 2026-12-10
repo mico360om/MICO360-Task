@@ -393,7 +393,8 @@ export function createPrismaTaskRepository(prisma: PrismaClient): TaskRepository
           ...withColumn,
           assignees: { select: { user: { select: PERSON_SUMMARY_SELECT } } },
           checklist: { where: { deletedAt: null }, select: { id: true, parentId: true, done: true } },
-          _count: { select: { comments: true, attachments: true } },
+          // 1.34.1 (review 7 Dec 2026, row 48): a deleted comment is kept (deletedAt) — the card counts live ones only.
+          _count: { select: { comments: { where: { deletedAt: null } }, attachments: true } },
         },
         orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
       });
@@ -436,15 +437,19 @@ export function createPrismaTaskRepository(prisma: PrismaClient): TaskRepository
         where: {
           deletedAt: null,
           OR: [{ id: seriesId }, { recurrenceParentId: seriesId }],
+          // 1.34.1 (review 7 Dec 2026, row 5): a copy moved to another project belongs to that project now.
+          ...(opts.projectId ? { projectId: opts.projectId } : {}),
           ...(opts.excludeId ? { id: { not: opts.excludeId } } : {}),
           ...(opts.openOnly ? { completedAt: null, column: { category: { not: 'DONE' } } } : {}),
         },
         data,
       });
     },
-    async softDeleteSeries(seriesId, mark) {
+    async softDeleteSeries(seriesId, mark, opts = {}) {
       // One statement over every live member (a copy made meanwhile goes too); its batch says which went.
-      await prisma.task.updateMany({ where: { deletedAt: null, OR: [{ id: seriesId }, { recurrenceParentId: seriesId }] }, data: binData(mark) });
+      // 1.34.1 (review 7 Dec 2026, row 5): only those still in the project asked for (a moved copy is another board's).
+      const inProject = opts.projectId ? { projectId: opts.projectId } : {};
+      await prisma.task.updateMany({ where: { deletedAt: null, ...inProject, OR: [{ id: seriesId }, { recurrenceParentId: seriesId }] }, data: binData(mark) });
       if (!mark?.batchId) return [];
       return (await prisma.task.findMany({ where: { deleteBatchId: mark.batchId }, select: { id: true } })).map((t) => t.id);
     },

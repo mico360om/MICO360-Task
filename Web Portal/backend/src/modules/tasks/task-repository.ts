@@ -253,6 +253,11 @@ export interface SeriesUpdateOptions {
   excludeId?: string;
   /** Only touch open occurrences — never completed ones. */
   openOnly?: boolean;
+  /**
+   * 1.34.1 (review 7 Dec 2026, row 5): only members in this project. A copy moved to another project keeps
+   * its series link (its next copies are made there), but "entire series" from one board never reaches it.
+   */
+  projectId?: string;
 }
 
 export interface TaskRepository {
@@ -278,7 +283,7 @@ export interface TaskRepository {
    */
   updateSeries(seriesId: string, patch: UpdateTaskData, opts?: SeriesUpdateOptions): Promise<void>;
   /** Soft-delete every live member of a recurring series (to the Recycle Bin, one batch); the ids deleted. */
-  softDeleteSeries(seriesId: string, mark?: BinMark): Promise<string[] | void>;
+  softDeleteSeries(seriesId: string, mark?: BinMark, opts?: { projectId?: string }): Promise<string[] | void>;
   /** A column's project and category, or null when it doesn't exist. */
   findColumn(columnId: string): Promise<ColumnInfo | null>;
   /**

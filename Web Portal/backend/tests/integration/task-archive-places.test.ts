@@ -289,11 +289,12 @@ describe('other places keep to the rules (integration)', () => {
     expect((await prisma.task.findUniqueOrThrow({ where: { id: T.open } })).columnId).toBe(todo);
   });
 
-  it('an archived repeating task keeps making copies, and a new copy is never archived', async () => {
+  // 1.34.1 (review 7 Dec 2026, row 47; owner's ruling): archiving the newest copy pauses its repeat.
+  it('an archived repeating task makes no copies on schedule (paused), and a copy made from it is never archived', async () => {
     const rule = { freq: 'WEEKLY' as const, interval: 1 };
     const head = await prisma.task.create({ data: { key: `ARC${w.tag.toUpperCase()}-20`, title: 'Weekly walk-round', projectId: PA, columnId: todo, createdById: w.people.ana, dueDate: day('2026-03-02'), recurrenceRule: rule, archivedAt: new Date(), archivedById: w.people.admin } });
     const port = createPrismaRecurrencePort(prisma, { timeZone: TZ });
-    expect((await port.listSeriesHeads()).some((h) => h.id === head.id)).toBe(true);
+    expect((await port.listSeriesHeads()).some((h) => h.id === head.id)).toBe(false);
     const copy = await port.spawnNext(head.id, day('2026-03-09'), rule);
     expect(copy).not.toBeNull();
     expect((await prisma.task.findUniqueOrThrow({ where: { id: copy!.id } })).archivedAt).toBeNull();
@@ -312,7 +313,8 @@ describe('other places keep to the rules (integration)', () => {
     expect(await countWaitingTasksIn(prisma, todo)).toBe(1); // T.waiting: archived, still waiting
   });
 
-  it('an archived newest copy keeps its series alive: projected on the calendar, its schedule on the Inspections tab — never listed itself', async () => {
+  // 1.34.1 (review 7 Dec 2026, row 47): paused while archived — no days projected on the calendar.
+  it('an archived newest copy pauses its series: nothing projected on the calendar, its schedule still on the Inspections tab — never listed itself', async () => {
     const form = await prisma.inspectionForm.create({ data: { title: `Deck check ${w.tag}`, sections: [], createdById: w.people.admin } });
     formIds.push(form.id);
     const today = todayKey(TZ);
@@ -324,8 +326,8 @@ describe('other places keep to the rules (integration)', () => {
     });
     const to = shiftDayKey(today, 27);
     const cal = (await api.get(w.as.ana, `/calendar?from=${today}&to=${to}`)) as { tasks: { id: string }[]; occurrences: { taskId: string }[]; series: { id: string }[] };
-    expect(cal.occurrences.filter((o) => o.taskId === head.id).length).toBeGreaterThanOrEqual(3);
-    expect(cal.series.map((s) => s.id)).toContain(head.id);
+    expect(cal.occurrences.filter((o) => o.taskId === head.id)).toEqual([]);
+    expect(cal.series.map((s) => s.id)).not.toContain(head.id);
     expect(cal.tasks.map((t) => t.id)).not.toContain(head.id);
     const source = createPrismaInspectionScheduleSource(prisma, { workingDays: async () => [0, 1, 2, 3, 4] });
     expect((await source.schedules(PA)).map((s) => s.id)).toContain(head.id);

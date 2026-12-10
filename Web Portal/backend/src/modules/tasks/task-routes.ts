@@ -386,9 +386,9 @@ export async function registerTaskRoutes(app: FastifyInstance, deps: TaskRouteDe
     const today = todayKey(tz);
     const occurrences: { taskId: string; seriesId: string; date: string }[] = [];
     const series = [];
-    // Task archive (lead's ruling, 11 Nov): archiving a copy doesn't stop its series — an archived newest copy
-    // still projects the series' days (it is in `series`, never in `tasks`).
-    for (const head of visible(await taskService.listTasks({ ...scope, recurring: true, archived: 'include' }))) {
+    // 1.34.1 (review 7 Dec 2026, row 47; owner's ruling, replacing the lead's of 11 Nov): archiving the newest
+    // copy pauses its repeat — no copies are made while it is archived, so no days are projected for it.
+    for (const head of visible(await taskService.listTasks({ ...scope, recurring: true }))) {
       if (!head.recurrenceRule) continue;
       const seriesId = head.recurrenceParentId ?? head.id;
       const existing = head.recurrenceRule.count != null && deps.countSeries ? await deps.countSeries(seriesId) : 1;

@@ -68,12 +68,14 @@ function inMemory(projectCodes: Record<string, string>, dueTodayProjects: Set<st
       for (const [mid, row] of rows) {
         if (row.id !== seriesId && row.recurrenceParentId !== seriesId) continue;
         if (opts.excludeId === row.id) continue;
+        if (opts.projectId && row.projectId !== opts.projectId) continue;
         if (opts.openOnly && (row.completedAt || COLUMNS[row.columnId]?.category === 'DONE')) continue;
         rows.set(mid, { ...row, ...patch, version: row.version + 1, updatedAt: new Date() });
       }
     },
-    async softDeleteSeries(seriesId) {
+    async softDeleteSeries(seriesId, _mark, opts = {}) {
       for (const [mid, row] of [...rows]) {
+        if (opts.projectId && row.projectId !== opts.projectId) continue;
         if (row.id === seriesId || row.recurrenceParentId === seriesId) rows.delete(mid);
       }
     },
@@ -163,6 +165,20 @@ describe('TaskService', () => {
     await expect(svc.getTask(inst2.id)).rejects.toThrow();
     await expect(svc.getTask(inst3.id)).rejects.toThrow();
     expect((await svc.getTask(other.id)).id).toBe(other.id);
+  });
+
+  // 1.34.1 (review 7 Dec 2026, row 5): a copy moved to another project is that project's — "entire series"
+  // from the first board never renames or deletes it.
+  it('entire-series edits and deletes stay in the task’s own project', async () => {
+    const origin = await svc.createTask({ ...base, recurrenceRule: { freq: 'DAILY', interval: 1 } });
+    const here = await svc.createTask({ ...base, recurrenceParentId: origin.id });
+    const moved = await svc.createTask({ ...base, projectId: 'p2', columnId: 'x1', recurrenceParentId: origin.id });
+    await svc.updateTask(here.id, { title: 'Renamed' }, undefined, 'series');
+    expect((await svc.getTask(origin.id)).title).toBe('Renamed');
+    expect((await svc.getTask(moved.id)).title).toBe('Prepare report');
+    await svc.deleteTask(here.id, 'series');
+    await expect(svc.getTask(origin.id)).rejects.toThrow();
+    expect((await svc.getTask(moved.id)).id).toBe(moved.id);
   });
 
   it('refuses a repeat on an earlier copy of a series (it would start a second, parallel series)', async () => {
