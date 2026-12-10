@@ -1059,6 +1059,40 @@ describe('1.34.1 review fixes', () => {
     expect(await bookingOf(m.id)).toMatchObject({ status: 'CONFIRMED', checkedInAt: null, decidedById: null, startAt: at('06:00', '2027-01-13') });
   });
 
+  // 1.34.1 (final review, 10 Dec 2026): as holdForMeeting's ROOM_RELEASED rule — a series change doesn't take back a
+  // room released because nobody checked in, at a time that has already started (it could never be released again).
+  it('a series change of a meeting whose room was released, to a time already started: no room (the released booking stays)', async () => {
+    const r = await room();
+    const m = await meeting(omar, r.id, '06:00', '07:00');
+    await rooms.reconcile([m.id]);
+    const released = (await bookingOf(m.id))!;
+    await prisma.roomBooking.update({ where: { id: released.id }, data: { status: 'RELEASED', freedAt: at('06:11') } });
+    clock = at('06:20');
+    await prisma.meeting.update({ where: { id: m.id }, data: { endAt: at('07:30') } }); // what a series change writes
+    const { clashes } = await rooms.reconcile([m.id]);
+    expect(clashes.map((c) => c.meetingId)).toEqual([m.id]);
+    expect(await bookingOf(m.id)).toMatchObject({ id: released.id, status: 'RELEASED', endAt: at('07:00') });
+    expect(await prisma.meeting.findUnique({ where: { id: m.id } })).toMatchObject({ roomId: null, location: 'No room booked' });
+    // Moved to a time still to come, it may take the room again (as a single meeting's change may).
+    const m2 = await meeting(omar, r.id, '08:00', '09:00');
+    await rooms.reconcile([m2.id]);
+    await prisma.roomBooking.update({ where: { meetingId: m2.id }, data: { status: 'RELEASED' } });
+    await prisma.meeting.update({ where: { id: m2.id }, data: { startAt: at('10:00'), endAt: at('11:00') } });
+    expect((await rooms.reconcile([m2.id])).clashes).toEqual([]);
+    expect(await bookingOf(m2.id)).toMatchObject({ status: 'CONFIRMED', startAt: at('10:00') });
+  });
+
+  it('a series change to a time already started, room not in use: the booking counts its check-in time from now', async () => {
+    const r = await room();
+    const m = await meeting(omar, r.id, '06:30', '07:30');
+    await rooms.reconcile([m.id]);
+    // Its own time not started yet (nothing in use): moved earlier, to a time already started.
+    clock = at('06:20');
+    await prisma.meeting.update({ where: { id: m.id }, data: { startAt: at('06:15'), endAt: at('07:15') } });
+    await rooms.reconcile([m.id]);
+    expect(await bookingOf(m.id)).toMatchObject({ status: 'CONFIRMED', startAt: at('06:15'), createdAt: at('06:20') });
+  });
+
   describe('R2-9: the release rule at its edges', () => {
     // Check-in time 06:00–06:10 (10 minutes' grace): closes at 06:10.
     const closes = () => at('06:10');

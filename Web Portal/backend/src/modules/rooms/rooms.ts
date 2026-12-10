@@ -301,6 +301,8 @@ export interface RoomClash {
 
 /** 1.28 stage 1b: a time the room's own rules don't allow (hours, days, length). */
 class RuleBrokenError extends ValidationError {}
+/** 1.34.1 (final review, 10 Dec 2026): reconcile only — the room was released and the new time has started. */
+class RoomReleasedError extends Error {}
 
 const numbers = (v: unknown): number[] | null => (Array.isArray(v) ? v.filter((x): x is number => typeof x === 'number') : null);
 const SETTING_DEFAULTS: RoomSettings = {
@@ -1157,6 +1159,12 @@ export function createRooms(deps: RoomDeps) {
         const base = { roomId: m.roomId!, startAt: slot.startAt, endAt: slot.endAt, organizerId: m.organizerId, private: isPrivate };
         touched.add(room.id);
         try {
+          // 1.34.1 (final review, 10 Dec 2026): as holdForMeeting's ROOM_RELEASED rule — a room released because
+          // nobody checked in isn't taken back by a change to a time that has already started (that booking could
+          // never be released again). The meeting loses the room for this date, as on a clash; the released
+          // booking stays as it was (the reports).
+          if (booking?.status === 'RELEASED' && booking.roomId === m.roomId && slot.startAt.getTime() <= now().getTime())
+            throw new RoomReleasedError(`${roomLabel(room, room.building)} was released because nobody checked in.`);
           assertRules(room, slot, { ignoreAhead: true });
           await prisma.$transaction(async (tx) => {
             await holdSlot(tx, m.roomId!, slot, { meetingId: m.id });
@@ -1165,20 +1173,24 @@ export function createRooms(deps: RoomDeps) {
               create: { ...base, meetingId: m.id, createdById: m.createdById, status, clashNote: null, createdAt: now() },
               update: {
                 ...base, status, checkedInAt: kept?.checkedInAt ?? null, clashNote: null, declineReason: null, cancelledAt: null, cancelledById: null,
-                ...(kept ? {} : { decidedAt: null, decidedById: null }),
+                // 1.34.1 (final review, 10 Dec 2026): starting fresh, its check-in time counts from now (row 4), as a
+                // new booking's — not from when the old one was made.
+                ...(kept ? {} : { decidedAt: null, decidedById: null, createdAt: now() }),
               },
             });
           });
           if (status === 'PENDING') pendingNew.push({ label: roomLabel(room, room.building), startAt: slot.startAt, tz });
         } catch (err) {
-          if (!(err instanceof RoomTakenError) && !(err instanceof RuleBrokenError)) throw err;
+          if (!(err instanceof RoomTakenError) && !(err instanceof RuleBrokenError) && !(err instanceof RoomReleasedError)) throw err;
           const label = roomLabel(room, room.building);
           const note = err instanceof RuleBrokenError ? err.message : `${label} was booked by someone else for this time.`;
-          await prisma.roomBooking.upsert({
-            where: { meetingId: m.id },
-            create: { ...base, meetingId: m.id, createdById: m.createdById, status: 'CLASH', clashNote: note },
-            update: { ...base, status: 'CLASH', clashNote: note, cancelledAt: null, cancelledById: null },
-          });
+          if (!(err instanceof RoomReleasedError)) {
+            await prisma.roomBooking.upsert({
+              where: { meetingId: m.id },
+              create: { ...base, meetingId: m.id, createdById: m.createdById, status: 'CLASH', clashNote: note },
+              update: { ...base, status: 'CLASH', clashNote: note, cancelledAt: null, cancelledById: null },
+            });
+          }
           // Owner, 3 Dec 2026: the meeting no longer names the room as its place (invitations and reminders would
           // send people there) and doesn't wait for it — its organizer picks another room.
           await prisma.meeting.update({ where: { id: m.id }, data: { roomId: null, location: NO_ROOM_PLACE } });
