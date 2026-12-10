@@ -239,6 +239,31 @@ describe('MICO AI page', () => {
     vi.stubGlobal('fetch', real);
   });
 
+  // 1.34.1 (review 7 Dec 2026, row 67 item 5).
+  it('1.34.1: a first question that fails doesn’t close another chat opened meanwhile', async () => {
+    chats = [{ id: 'c9', title: 'Rig', lastMessageAt: now, messages: [] }];
+    renderPage();
+    await waitFor(() => expect(box()).not.toBeDisabled());
+    const real = globalThis.fetch;
+    let fail: () => void = () => {};
+    vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
+      if (init?.method === 'POST' && /\/mico-ai\/chats\/c1\/messages$/.test(String(input))) {
+        await new Promise<void>((r) => { fail = r; });
+        throw new TypeError('Failed to fetch');
+      }
+      return real(input, init);
+    }));
+    await userEvent.type(box(), 'Which tasks are overdue?{Enter}');
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('?chat=c1'));
+    await userEvent.click(await screen.findByRole('button', { name: /^Rig/ }));
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('?chat=c9'));
+    await act(async () => { fail(); });
+    await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url.endsWith('/mico-ai/chats/c1'))).toBe(true));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByTestId('where')).toHaveTextContent('?chat=c9');
+    vi.stubGlobal('fetch', real);
+  });
+
   it('Enter sends, Shift+Enter adds a new line; it shows its progress with Stop, then the answer with its table, sources and downloads', async () => {
     renderPage();
     await screen.findByRole('heading', { name: 'How can I help, Khurram?' });
