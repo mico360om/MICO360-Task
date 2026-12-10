@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.34.1] - 2026-12-10
+
 ### Improvements
 - Task panel: Escape, the dimmed area and Close now ask "Discard your changes?" when something typed hasn't been saved (also while a comment is still sending). The dimmed area closes the panel only when the press started on it.
 - Task history: "Show older" reads past the newest 100 lines.
