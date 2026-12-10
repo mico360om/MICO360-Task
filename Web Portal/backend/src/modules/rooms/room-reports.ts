@@ -239,6 +239,11 @@ export function createRoomReports(deps: { prisma: PrismaClient; timeZone: string
       const mine = list.filter((b) => b.roomId === r.id);
       const used = mine.filter((b) => b.status === 'CONFIRMED' || b.status === 'CHECKED_IN' || b.status === 'ENDED_EARLY');
       const minutes = used.reduce((n, b) => n + ((b.status === 'ENDED_EARLY' && b.freedAt ? b.freedAt : b.endAt).getTime() - b.startAt.getTime()) / 60_000, 0);
+      // 1.34.1 (review 7 Dec 2026, row 38): "Hours booked" and "Hours used" by the same rule as the Bookings list
+      // (bookingSummary): booked = every booking that held the room, its full time; used = until it ended or was
+      // freed (none for a no-show). Occupancy stays the time the room was taken (no-shows out, ended early cut).
+      const booked = mine.filter((b) => HELD.has(b.status)).reduce((n, b) => n + minutesBetween(b.startAt, b.endAt), 0);
+      const usedNow = mine.reduce((n, b) => n + (usedMinutes(b, now()) ?? 0), 0);
       const openDays = Array.isArray(r.openDays) ? (r.openDays as unknown[]) : null;
       const perDay = r.openFrom != null || r.openUntil != null ? (r.openUntil ?? 1440) - (r.openFrom ?? 0) : DEFAULT_OPEN_MINUTES;
       const open = days.filter((d) => !openDays || openDays.includes(d)).length * perDay;
@@ -246,7 +251,8 @@ export function createRoomReports(deps: { prisma: PrismaClient; timeZone: string
         room: r.name,
         building: r.building.name,
         bookings: used.length,
-        hours: Math.round((minutes / 60) * 10) / 10,
+        hours: Math.round((booked / 60) * 10) / 10,
+        hoursUsed: Math.round((usedNow / 60) * 10) / 10,
         occupancy: open ? Math.min(100, Math.round((minutes / open) * 100)) : 0,
         noShows: mine.filter((b) => b.status === 'RELEASED').length,
         endedEarly: mine.filter((b) => b.status === 'ENDED_EARLY').length,
@@ -263,6 +269,7 @@ export function createRoomReports(deps: { prisma: PrismaClient; timeZone: string
         { key: 'building', header: 'Building' },
         { key: 'bookings', header: 'Bookings', kind: 'integer' },
         { key: 'hours', header: 'Hours booked', kind: 'number' },
+        { key: 'hoursUsed', header: 'Hours used', kind: 'number' },
         { key: 'occupancy', header: 'Occupancy %', kind: 'percent' },
         { key: 'noShows', header: 'No-shows', kind: 'integer' },
         { key: 'endedEarly', header: 'Ended early', kind: 'integer' },

@@ -94,17 +94,17 @@ describe('who cancelled a booking, and when', () => {
   it('owner, 4 Dec 2026: a hold let go because the meeting save failed never became a booking — it leaves no row', async () => {
     const r = await room();
     const hold = await rooms.holdForMeeting(omar, r.id, at('08:00'), at('09:00'), {});
-    await rooms.dropHold(hold.bookingId);
-    expect(await prisma.roomBooking.findUnique({ where: { id: hold.bookingId } })).toBeNull();
+    await rooms.dropHold(hold.bookingId!);
+    expect(await prisma.roomBooking.findUnique({ where: { id: hold.bookingId! } })).toBeNull();
     const report = await reports.report('bookings', { from: '2027-01-12', to: '2027-01-12' });
     expect(report.rows).toHaveLength(0);
     expect(report.summary?.[0]).toEqual({ label: 'Bookings', value: '0' });
     // A hold the meeting already took over is the meeting's booking: dropHold leaves it alone.
     const m = await meeting(omar, null, '10:00', '11:00');
     const kept = await rooms.holdForMeeting(omar, r.id, at('10:00'), at('11:00'), { meetingId: m.id });
-    await rooms.attachHold(kept.bookingId, m.id, { actorId: omar.id });
-    await rooms.dropHold(kept.bookingId);
-    expect(await prisma.roomBooking.findUnique({ where: { id: kept.bookingId } })).toMatchObject({ status: 'CONFIRMED', meetingId: m.id });
+    await rooms.attachHold(kept.bookingId!, m.id, { actorId: omar.id });
+    await rooms.dropHold(kept.bookingId!);
+    expect(await prisma.roomBooking.findUnique({ where: { id: kept.bookingId! } })).toMatchObject({ status: 'CONFIRMED', meetingId: m.id });
   });
 
   it('owner, 4 Dec 2026: a booking cancelled before this update shows "Not recorded" as who cancelled it; a later system cancel shows "The system"', async () => {
@@ -127,7 +127,7 @@ describe('who cancelled a booking, and when', () => {
     await rooms.reconcile([m.id]);
     const old = await prisma.roomBooking.findUniqueOrThrow({ where: { meetingId: m.id } });
     const hold = await rooms.holdForMeeting(omar, r.id, at('08:00'), at('09:00'), { meetingId: m.id });
-    await rooms.attachHold(hold.bookingId, m.id, { actorId: sara.id });
+    await rooms.attachHold(hold.bookingId!, m.id, { actorId: sara.id });
     expect(await prisma.roomBooking.findUnique({ where: { id: old.id } })).toMatchObject({ status: 'CANCELLED', cancelledById: sara.id, meetingId: null });
   });
 });

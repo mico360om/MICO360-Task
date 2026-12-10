@@ -371,10 +371,13 @@ export function createDoor(deps: DoorDeps) {
       throw new DoorError('That code didn’t work. Ask an administrator for a new one (codes last 15 minutes).', 'PAIRING_CODE', 400);
     }
     const token = `rdt_${randomBytes(32).toString('base64url')}`;
-    await prisma.roomTablet.update({
-      where: { id: t.id },
+    // 1.34.1 (review 7 Dec 2026, row 41): the code is claimed in one step — two screens typing it at the same moment:
+    // the first pairs, the second is told the code didn't work (before, the second's token replaced the first's).
+    const claimed = await prisma.roomTablet.updateMany({
+      where: { id: t.id, pairingCodeHash: t.pairingCodeHash, revokedAt: null },
       data: { tokenHash: sha256(token), pairedAt: now(), lastSeenAt: now(), pairingCodeHash: null, pairingExpiresAt: null, offlineAlertedAt: null, appVersion: info.appVersion?.slice(0, 40) ?? t.appVersion },
     });
+    if (!claimed.count) throw new DoorError('That code didn’t work. Ask an administrator for a new one (codes last 15 minutes).', 'PAIRING_CODE', 400);
     // Pairing again replaces the old token: the old device's live connection ends now (it goes back to pairing).
     if (t.tokenHash) deps.onTabletRevoked?.(t.id);
     return { token, tablet: { id: t.id, roomId: t.roomId, name: t.name, createdById: t.createdById } };
@@ -958,8 +961,10 @@ export function createDoor(deps: DoorDeps) {
   }
 
   // ── The sweep (every minute, one server at a time) ────────────────────────
-  async function sweep(): Promise<{ declined: number; released: number; reminded: number; offline: number }> {
+  async function sweep(): Promise<{ declined: number; released: number; reminded: number; offline: number; holds: number }> {
     const t = now();
+    // 1.34.1 (review 7 Dec 2026, row 42): holds a stopped server left behind free the room again.
+    const holds = await rooms.dropStaleHolds();
     // Undecided at the start time → declined.
     const late = await prisma.roomBooking.findMany({ where: { status: 'PENDING', startAt: { lte: t } }, select: { id: true } });
     const declined = late.length ? await rooms.settle(late.map((b) => b.id), 'decline', 'No administrator decided before the start time.', null) : 0;
@@ -1045,7 +1050,7 @@ export function createDoor(deps: DoorDeps) {
           .catch(() => undefined);
       }
     }
-    return { declined, released, reminded: drafts.length, offline };
+    return { declined, released, reminded: drafts.length, offline, holds };
   }
 
   return {

@@ -101,8 +101,9 @@ const ROOM_URLS: Array<[string, string, unknown?]> = [
   ['PATCH', '/api/v1/admin/rooms/r1', { archived: true }],
   ['GET', '/api/v1/admin/room-approvals'],
   ['GET', '/api/v1/users/me/room-pin'],
-  ['GET', '/api/v1/admin/room-tablets'],
   ['GET', '/api/v1/admin/rooms/r1/door'],
+  ['POST', '/api/v1/admin/room-tablets', { roomId: 'r1', name: 'Door' }],
+  ['GET', '/api/v1/door/week'],
   ['GET', '/api/v1/door-requests/aaaaaaaaaaaaaaaaaaaaaaaa'],
   ['GET', '/api/v1/door/status'],
   ['POST', '/api/v1/door/pair', { code: 'ABCD-1234', appVersion: 'web' }],
@@ -131,6 +132,29 @@ describe('Meeting rooms off — the API (Dec 2026)', () => {
       }
     }
     expect(calls).toEqual([]);
+  });
+
+  // 1.34.1 (review 7 Dec 2026, row 43): a door tablet can still be taken out of use while rooms are off.
+  it('off: Leave kiosk mode and Unpair at the screen, and the website’s door screens (list, new code, turn off) still work', async () => {
+    const { app, calls, setRooms } = await makeApp();
+    await setRooms(false);
+    calls.length = 0;
+    const admin = await as('a1', ['ADMIN']);
+    const open: Array<[string, string, Record<string, string>, unknown?]> = [
+      ['POST', '/api/v1/door/unlock', {}, { code: 'ABCD-1234' }],
+      ['POST', '/api/v1/door/unpair', { 'x-door-token': 'tok' }, { code: 'ABCD-1234' }],
+      ['GET', '/api/v1/admin/room-tablets', admin],
+      ['GET', '/api/v1/admin/room-tablets?roomId=r1', admin],
+      ['POST', '/api/v1/admin/room-tablets/t1/code', admin],
+      ['DELETE', '/api/v1/admin/room-tablets/t1', admin],
+    ];
+    for (const [method, url, headers, payload] of open) {
+      const res = await app.inject({ method: method as 'GET', url, headers, ...(payload ? { payload: payload as object } : {}) });
+      expect(res.statusCode, `${method} ${url}`).toBeLessThan(300);
+    }
+    expect(calls).toEqual(['door.checkAdminCode', 'door.unpairSelf', 'door.listTablets', 'door.listTablets', 'door.newPairingCode', 'door.revokeTablet']);
+    // Adding a screen, or anything else of the door screens, stays off.
+    expect((await app.inject({ method: 'POST', url: '/api/v1/admin/room-tablets', headers: admin, payload: { roomId: 'r1', name: 'Door' } })).statusCode).toBe(404);
   });
 
   it('on again: the same addresses work', async () => {

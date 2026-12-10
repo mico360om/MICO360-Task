@@ -153,12 +153,10 @@ describe('Meeting rooms on/off (Dec 2026)', () => {
       ['GET', '/api/v1/admin/rooms', await as(admin)],
       ['PATCH', `/api/v1/admin/rooms/${roomId}`, await as(admin), { archived: true }],
       ['GET', '/api/v1/admin/room-approvals', await as(admin)],
-      ['GET', `/api/v1/admin/room-tablets?roomId=${roomId}`, await as(admin)],
       ['GET', '/api/v1/users/me/room-pin', await as(omar)],
       ['DELETE', '/api/v1/users/me/room-pin', await as(omar)],
       ['GET', '/api/v1/reports/rooms/usage', await as(admin)],
       ['GET', '/api/v1/door/status', { [DOOR_TOKEN_HEADER]: doorToken }],
-      ['POST', '/api/v1/door/unpair', { [DOOR_TOKEN_HEADER]: doorToken }],
       ['POST', '/api/v1/door/actions', { [DOOR_TOKEN_HEADER]: doorToken }, { action: 'BOOK_NOW', minutes: 30 }],
     ];
     for (const [method, url, headers, payload] of urls) {
@@ -166,6 +164,13 @@ describe('Meeting rooms on/off (Dec 2026)', () => {
       expect(res.statusCode, `${method} ${url}`).toBe(404);
       expect(res.json().error, `${method} ${url}`).toEqual({ code: 'ROOMS_OFF', message: 'Meeting rooms are turned off.' });
     }
+    // 1.34.1 (review 7 Dec 2026, row 43): the door screens' list still answers (to unpair or turn one off); a wrong
+    // code at the screen is checked (not ROOMS_OFF) and changes nothing.
+    const screens = await app.inject({ method: 'GET', url: `/api/v1/admin/room-tablets?roomId=${roomId}`, headers: await as(admin) });
+    expect(screens.statusCode).toBe(200);
+    expect(screens.json().data).toHaveLength(1);
+    const wrong = await app.inject({ method: 'POST', url: '/api/v1/door/unpair', headers: { [DOOR_TOKEN_HEADER]: doorToken }, payload: { code: 'ZZZZ-9999' } });
+    expect(wrong.json().error?.code).toBe('PAIRING_CODE');
 
     // The minute sweep waits: nobody checked in to the 06:00 meeting by 06:11, but no booking is released while off.
     clock = at('06:30');

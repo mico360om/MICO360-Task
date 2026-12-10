@@ -76,6 +76,13 @@ describe('doorState and the check-in window', () => {
     expect(w.opens).toEqual(utc('05:50'));
     expect(w.closes).toEqual(utc('06:10'));
   });
+  // 1.34.1 (review 7 Dec 2026, row 4).
+  it('a booking made after its start: the grace time counts from when it was made', () => {
+    const w = checkInWindow({ ...b('06:00', '07:00'), createdAt: utc('06:12') }, 10);
+    expect(w.opens).toEqual(utc('05:50'));
+    expect(w.closes).toEqual(utc('06:22'));
+    expect(checkInWindow({ ...b('06:00', '07:00'), createdAt: utc('05:00') }, 10).closes).toEqual(utc('06:10'));
+  });
 });
 
 describe('openHoursOf: the hours the door app dims outside (stage 2)', () => {

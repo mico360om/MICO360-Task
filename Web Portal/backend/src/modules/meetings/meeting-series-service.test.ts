@@ -58,6 +58,30 @@ describe('meeting series: creating the meetings', () => {
     for (const m of list) expect(m.roomId).toBe('room-2');
   });
 
+  // 1.34.1 (review 7 Dec 2026, row 3): the furthest date lost its room (taken or declined: the rooms took the room
+  // off that one date and set its place to "No room booked") — new dates still get the series' room.
+  it('1.34.1: a new date takes the room of the latest date that still has one when the last date lost its room', async () => {
+    const t = setup(WEEKLY, { roomId: 'room-2', location: 'Room 2 · HQ', roomPrivate: true });
+    const root = await t.begin();
+    const last = t.alive(root.id).at(-1)!;
+    await t.meetings.update(last.id, { roomId: null, location: 'No room booked' });
+    t.clock.now = new Date(NOW.getTime() + 7 * DAY);
+    const added = await t.series.extend(root.id);
+    expect(added.length).toBeGreaterThan(0);
+    for (const m of added) expect(m).toMatchObject({ roomId: 'room-2', location: 'Room 2 · HQ', roomPrivate: true });
+  });
+
+  it('1.34.1: a room removed on purpose from the series stays removed for new dates', async () => {
+    const t = setup(WEEKLY, { roomId: 'room-2', location: 'Room 2 · HQ' });
+    const root = await t.begin();
+    const second = t.alive(root.id)[1]!;
+    await t.series.updateSeries(second.id, { roomId: null, location: 'Site office' });
+    t.clock.now = new Date(NOW.getTime() + 7 * DAY);
+    const added = await t.series.extend(root.id);
+    expect(added.length).toBeGreaterThan(0);
+    for (const m of added) expect(m).toMatchObject({ roomId: null, location: 'Site office' });
+  });
+
   it('1.28: changing the room for every upcoming meeting moves them all', async () => {
     const t = setup(WEEKLY, { roomId: 'room-2' });
     const root = await t.begin();

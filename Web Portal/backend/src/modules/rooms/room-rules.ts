@@ -10,6 +10,9 @@ export const HOLDING: ReadonlySet<RoomBookingStatus> = new Set<RoomBookingStatus
 
 export const MAX_BOOKING_MS = 24 * 3600_000;
 
+/** The place of a meeting whose room was taken by someone else (until its organizer picks another room). */
+export const NO_ROOM_PLACE = 'No room booked';
+
 export interface Slot {
   startAt: Date;
   endAt: Date;
@@ -157,8 +160,11 @@ export function doorState<T extends Slot & { status: string }>(bookings: T[], no
   return { state, current, next };
 }
 
-export function checkInWindow(b: Slot, graceMinutes: number): { opens: Date; closes: Date } {
-  return { opens: new Date(b.startAt.getTime() - CHECK_IN_EARLY_MS), closes: new Date(b.startAt.getTime() + graceMinutes * 60_000) };
+// 1.34.1 (review 7 Dec 2026, row 4): a booking made after its start time (10:12 for 10:00–11:00) gets the whole
+// grace time from when it was made — counted from the start, it was released within a minute.
+export function checkInWindow(b: Slot & { createdAt?: Date | null }, graceMinutes: number): { opens: Date; closes: Date } {
+  const from = Math.max(b.startAt.getTime(), b.createdAt?.getTime() ?? 0);
+  return { opens: new Date(b.startAt.getTime() - CHECK_IN_EARLY_MS), closes: new Date(from + graceMinutes * 60_000) };
 }
 
 /**
