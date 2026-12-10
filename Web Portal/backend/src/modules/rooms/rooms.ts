@@ -1232,6 +1232,10 @@ export function createRooms(deps: RoomDeps) {
       // in stays checked in (the sweep would release a fresh booking: "Nobody checked in"), and a booking that was
       // approved and has started doesn't wait for approval again (the sweep would decline it at once).
       const before = ignore.meetingId ? await tx.roomBooking.findUnique({ where: { meetingId: ignore.meetingId } }) : null;
+      // Second review (8 Dec 2026): a room released because nobody checked in isn't taken back by changing the
+      // meeting to a time that has already started (that booking could never be released again).
+      if (before?.status === 'RELEASED' && before.roomId === roomId && slot.startAt.getTime() <= now().getTime())
+        throw new ConflictError(`${roomLabel(room, room.building)} was released because nobody checked in. Pick a time that hasn’t started yet, or remove the room from the meeting.`, 'ROOM_RELEASED');
       const kept = inUseState(before, roomId, slot, now());
       const status = kept?.status ?? (pending ? 'PENDING' : 'CONFIRMED');
       const b = await tx.roomBooking.create({

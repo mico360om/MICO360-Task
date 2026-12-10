@@ -844,4 +844,57 @@ describe('a meeting changed while its room is in use', () => {
     const hold = await rooms.holdForMeeting(omar, r.id, at('06:00', '2027-01-13'), at('07:00', '2027-01-13'), { meetingId: m.id });
     expect((await prisma.roomBooking.findUnique({ where: { id: hold.bookingId } }))?.status).toBe('PENDING');
   });
+
+  // 1.34.1 second review (8 Dec 2026).
+  it('a checked-in meeting that has finished, moved to a time starting now in the same room, starts fresh (not checked in)', async () => {
+    const { r } = await screen();
+    const m = await meeting(omar, r.id, '06:00', '07:00');
+    await rooms.reconcile([m.id]);
+    await prisma.roomBooking.update({ where: { meetingId: m.id }, data: { status: 'CHECKED_IN', checkedInAt: at('05:55') } });
+    clock = at('09:55');
+    const hold = await rooms.holdForMeeting(omar, r.id, at('10:00'), at('11:00'), { meetingId: m.id });
+    await rooms.attachHold(hold.bookingId, m.id, { actorId: omar.id });
+    expect(await bookingOf(m.id)).toMatchObject({ status: 'CONFIRMED', checkedInAt: null });
+  });
+
+  it('an approval room: a finished, approved meeting moved to a time already started waits for approval (nothing carried over)', async () => {
+    const r = await room({ needsApproval: true });
+    const m = await meeting(omar, r.id, '06:00', '07:00');
+    await rooms.reconcile([m.id]);
+    await prisma.roomBooking.update({ where: { meetingId: m.id }, data: { status: 'CONFIRMED' } });
+    clock = at('10:05');
+    const hold = await rooms.holdForMeeting(omar, r.id, at('10:00'), at('11:00'), { meetingId: m.id });
+    expect((await prisma.roomBooking.findUnique({ where: { id: hold.bookingId } }))?.status).toBe('PENDING');
+  });
+
+  it('an approval room: checked in and running, start moved more than 10 minutes later the same day — still checked in, never waiting, not declined', async () => {
+    const r = await room({ needsApproval: true, doorCheckIn: true, checkInGrace: 10 });
+    const m = await meeting(omar, r.id, '06:00', '07:00');
+    await rooms.reconcile([m.id]);
+    const checkedInAt = at('05:55');
+    await prisma.roomBooking.update({ where: { meetingId: m.id }, data: { status: 'CHECKED_IN', checkedInAt } });
+    clock = at('06:20');
+    const hold = await rooms.holdForMeeting(omar, r.id, at('06:45'), at('07:30'), { meetingId: m.id });
+    await rooms.attachHold(hold.bookingId, m.id, { actorId: omar.id });
+    expect(await bookingOf(m.id)).toMatchObject({ status: 'CHECKED_IN', checkedInAt });
+    clock = at('06:46');
+    expect(await door.sweep()).toMatchObject({ declined: 0, released: 0 });
+    expect((await prisma.meeting.findUnique({ where: { id: m.id } }))?.roomId).toBe(r.id);
+  });
+
+  it('released for no check-in: a time change that has already started is refused (the room isn’t taken back); a later time books it fresh', async () => {
+    const { r } = await screen();
+    const m = await meeting(omar, r.id, '06:00', '07:00');
+    await rooms.reconcile([m.id]);
+    await prisma.roomBooking.update({ where: { meetingId: m.id }, data: { status: 'RELEASED', freedAt: at('06:11') } });
+    clock = at('06:20');
+    await expect(rooms.holdForMeeting(omar, r.id, at('06:00'), at('07:30'), { meetingId: m.id })).rejects.toThrow(
+      'Room 1 · HQ was released because nobody checked in. Pick a time that hasn’t started yet, or remove the room from the meeting.',
+    );
+    expect((await bookingOf(m.id))?.status).toBe('RELEASED');
+    expect(await prisma.roomBooking.count({ where: { roomId: r.id } })).toBe(1);
+    const later = await rooms.holdForMeeting(omar, r.id, at('08:00'), at('09:00'), { meetingId: m.id });
+    expect((await prisma.roomBooking.findUnique({ where: { id: later.bookingId } }))?.status).toBe('CONFIRMED');
+  });
 });
+

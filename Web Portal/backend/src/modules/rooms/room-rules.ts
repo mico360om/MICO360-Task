@@ -162,19 +162,24 @@ export function checkInWindow(b: Slot, graceMinutes: number): { opens: Date; clo
 }
 
 /**
- * 1.34.1 (review 7 Dec 2026): what a meeting's new booking keeps from the one it replaces in the same room, when the
- * new time is still running or about to start. Checked in → still checked in; approved and started → approved (never
- * waiting again). Null: the new booking starts fresh (another room, another day, or a booking that held nothing).
+ * 1.34.1 (review 7 Dec 2026): what a meeting's new booking keeps from the one it replaces in the same room.
+ * - Nothing from a booking that has already ended (moved to a later time: it starts fresh).
+ * - Checked in and still running → still checked in, when the new time touches the running booking or is about to
+ *   start (second review, 8 Dec: also when its start moved more than 10 minutes later the same day).
+ * - Approved and started, still running → approved (never waiting for approval again).
+ * Null: the new booking starts fresh (another room, another day, or a booking that held nothing).
  */
 export function inUseState(
-  before: { roomId: string; status: RoomBookingStatus; startAt: Date; checkedInAt: Date | null } | null,
+  before: { roomId: string; status: RoomBookingStatus; startAt: Date; endAt: Date; checkedInAt: Date | null } | null,
   roomId: string,
   slot: Slot,
   now: Date,
 ): { status: 'CHECKED_IN' | 'CONFIRMED'; checkedInAt: Date | null } | null {
-  if (!before || before.roomId !== roomId || slot.endAt.getTime() <= now.getTime()) return null;
-  if (before.status === 'CHECKED_IN' && slot.startAt.getTime() - CHECK_IN_EARLY_MS <= now.getTime()) return { status: 'CHECKED_IN', checkedInAt: before.checkedInAt ?? now };
-  const started = before.startAt.getTime() <= now.getTime() && slot.startAt.getTime() <= now.getTime();
+  const t = now.getTime();
+  if (!before || before.roomId !== roomId || slot.endAt.getTime() <= t || before.endAt.getTime() <= t) return null;
+  const touches = slot.startAt.getTime() <= before.endAt.getTime() && slot.endAt.getTime() >= before.startAt.getTime();
+  if (before.status === 'CHECKED_IN' && (touches || slot.startAt.getTime() - CHECK_IN_EARLY_MS <= t)) return { status: 'CHECKED_IN', checkedInAt: before.checkedInAt ?? now };
+  const started = before.startAt.getTime() <= t && slot.startAt.getTime() <= t;
   if ((before.status === 'CONFIRMED' || before.status === 'CHECKED_IN') && started) return { status: 'CONFIRMED', checkedInAt: null };
   return null;
 }
