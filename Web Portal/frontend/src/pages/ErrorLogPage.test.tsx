@@ -256,6 +256,7 @@ describe('Error log — update restarts, page times and where the time went (1.2
     row('l1', 'SLOW', 'Slow to show the page'),
     row('r1', 'SLOW', 'Slow request: GET /api/v1/notifications/unread-count', { totalMs: 10_550, serverMs: 48, dbMs: 12, queueMs: 0, connectMs: 30, waitMs: 10_400, downloadMs: 120 }),
     row('i1', 'SLOW', 'Slow to answer a click or key'),
+    row('n1', 'NETWORK', 'A request didn’t reach the server (blocked on the way?)'),
   ];
   const ev = (over: Record<string, unknown>) => ({ id: 'x', at: '2026-11-11T00:41:00.000Z', kind: 'SLOW', detail: 'api', message: '', stack: null, page: '/board', job: null, resource: null, value: 10_550, count: 1, version: '1.23.14', browser: 'Chrome 142', system: 'Windows', screen: null, signedIn: true, person: { id: 'u1', name: 'Sara Ali' }, timing: null, ...over });
   const DETAILS: Record<string, unknown> = {
@@ -296,6 +297,14 @@ describe('Error log — update restarts, page times and where the time went (1.2
     const lcp = (await screen.findByText('Slow to show the page')).closest('li')!;
     expect(within(lcp).getByRole('note')).toHaveTextContent('Counted only while the page is on screen');
     expect(within(screen.getByText(ROWS[2]!.title).closest('li')!).queryByRole('note')).toBeNull();
+  });
+
+  // 1.34.2 (live Error log, 10 Dec 2026): a Network row says plainly it is outside the site and was tried again.
+  it('a Network row says the requests never reached the site, and that the site tried them again', async () => {
+    renderPage();
+    const net = (await screen.findByText(ROWS[4]!.title)).closest('li')!;
+    expect(within(net).getByRole('note')).toHaveTextContent('These requests never reached the site');
+    expect(within(net).getByRole('note')).toHaveTextContent('The site tried each one again by itself.');
   });
 
   it('a slow request: the row says the hold-up; its occurrence says each part', async () => {

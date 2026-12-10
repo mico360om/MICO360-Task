@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { browserText, detailText, interactionWords, triesText, isNewSince, KIND_FILTERS, KIND_WORDS, lastTimeText, pageTimeNote, partsText, peopleText, personText, placeText, slowTimingText, timesText, topFrameText } from './error-log-words';
+import { browserText, detailText, groupNote, interactionWords, triesText, isNewSince, KIND_FILTERS, KIND_WORDS, lastTimeText, pageTimeNote, partsText, peopleText, personText, placeText, slowTimingText, timesText, topFrameText } from './error-log-words';
 
 // 1.23.3 — where a slow request's time went: the server's own time, the database's part of it when the
 // server's part matters (a second or more), and the network when the server's part is under half the whole.
@@ -72,7 +72,8 @@ describe('Error log words: where the time went, from the browser (1.23.14)', () 
   const t = (over: Record<string, number | null>) => ({ totalMs: 10_550, serverMs: 48, dbMs: 12, queueMs: 0, connectMs: 30, waitMs: 10_400, downloadMs: 120, ...over });
 
   it('waiting for the first byte while the server itself was quick: the hold-up was on the way', () => {
-    expect(slowTimingText(t({}))).toBe('waited 10.4 s before the server started answering; the server itself took under 0.1 s — the hold-up was between the browser and the server (the hosting’s front door or the connection)');
+    // 1.34.2: said plainly to be outside the site's own work.
+    expect(slowTimingText(t({}))).toBe('waited 10.4 s before the server started answering; the server itself took under 0.1 s — the hold-up was on the way between the browser and the server (the person’s connection or the hosting’s front door), not the site’s own work');
     expect(slowTimingText(t({ serverMs: null, dbMs: null }))).toBe('waited 10.4 s before the server started answering (the server didn’t say its own time)');
   });
 
@@ -81,14 +82,14 @@ describe('Error log words: where the time went, from the browser (1.23.14)', () 
     expect(slowTimingText(t({ waitMs: 400, downloadMs: 10_100 }))).toBe('downloading the answer took 10.1 s');
     expect(slowTimingText(t({ waitMs: 300, connectMs: 10_200 }))).toBe('connecting to the server took 10.2 s (a slow or changing connection)');
     // 1.24.7: the site answers over HTTP/2 and HTTP/3 — one connection for every request, so it was never "no free connection".
-    expect(slowTimingText(t({ waitMs: 300, queueMs: 10_200 }))).toBe('the browser waited 10.2 s before sending it (getting a connection ready)');
+    expect(slowTimingText(t({ waitMs: 300, queueMs: 10_200 }))).toBe('the browser waited 10.2 s before sending it (getting a connection to the site ready: the person’s network or the way to the hosting, not the site’s own work)');
   });
 
   // 1.24.7: an HTTP/3 connection that stopped answering: a long wait, then the request went over HTTP/2.
   const p = (over: Record<string, unknown>) => ({ ...t({ waitMs: 200, connectMs: 400, queueMs: 10_100 }), ...over });
   it('the protocol: an HTTP/3 connection that stopped answering, said in plain words', () => {
     expect(slowTimingText(p({ protocol: 'h2', priorProtocol: 'h3' }))).toBe('the browser waited 10.1 s before sending it (its HTTP/3 connection had stopped answering, so it went over HTTP/2 instead)');
-    expect(slowTimingText(p({ protocol: 'h3', priorProtocol: 'h3' }))).toBe('the browser waited 10.1 s before sending it (getting a connection ready)');
+    expect(slowTimingText(p({ protocol: 'h3', priorProtocol: 'h3' }))).toBe('the browser waited 10.1 s before sending it (getting a connection to the site ready: the person’s network or the way to the hosting, not the site’s own work)');
     expect(partsText(p({ protocol: 'h2', priorProtocol: 'h3' }))).toBe('Waiting for a connection 10.1 s · connecting 0.4 s · waiting for the first byte 0.2 s · downloading 0.1 s · over HTTP/2 (the request before it: HTTP/3)');
     expect(partsText(p({ protocol: 'http/1.1' }))).toMatch(/ · over HTTP\/1\.1$/);
   });
@@ -97,6 +98,42 @@ describe('Error log words: where the time went, from the browser (1.23.14)', () 
     expect(lastTimeText(t({ waitMs: 400, downloadMs: 10_100 }))).toBe('Last time 10.6 s: downloading the answer took 10.1 s');
     expect(partsText(t({}))).toBe('Waiting for a connection under 0.1 s · connecting under 0.1 s · waiting for the first byte 10.4 s · downloading 0.1 s');
     expect(partsText({ totalMs: 10_200, serverMs: 9900, dbMs: 9700 })).toBe(''); // an older report: no parts
+  });
+});
+
+// 1.34.2 (live Error log, 10 Dec 2026): the server stuck on other work is named (it is the site's to fix); a wait on the
+// way says it is outside the site; HTTP/1.1 (an antivirus or proxy) says why requests queued; Network rows say what they mean.
+describe('Error log words: the server stuck on other work, and waits outside the site (1.34.2)', () => {
+  const t = (over: Record<string, unknown>) => ({ totalMs: 12_100, serverMs: 300, dbMs: 20, queueMs: 0, connectMs: 30, waitMs: 12_000, downloadMs: 70, ...over });
+
+  it('a request that waited behind other work on the server says so', () => {
+    expect(slowTimingText(t({ stallMs: 9800 }))).toBe('waited 12.0 s before the server started answering: the server was busy with other work for 9.8 s before it could read it (see “The server was stuck on other work” in this log)');
+    // A short stretch doesn't explain the wait: the network words stay.
+    expect(slowTimingText(t({ stallMs: 400 }))).toMatch(/the hold-up was on the way/);
+  });
+
+  it('a server time made long by other work says how much of it', () => {
+    expect(slowTimingText(t({ waitMs: 11_400, serverMs: 11_300, dbMs: 1300, busyMs: 9800 }))).toBe('the server took 11.3 s · in the database 1.3 s · busy with other work 9.8 s');
+    expect(slowTimingText({ totalMs: 11_600, serverMs: 11_300, dbMs: 1300, busyMs: 9800 })).toBe('server 11.3 s · in the database 1.3 s · busy with other work 9.8 s');
+    expect(slowTimingText({ totalMs: 11_600, serverMs: 11_300, dbMs: 1300, busyMs: 300 })).toBe('server 11.3 s · in the database 1.3 s');
+  });
+
+  it('waiting to send over HTTP/1.1: only 6 requests at a time (an antivirus or a proxy)', () => {
+    expect(slowTimingText(t({ waitMs: 200, queueMs: 11_900, protocol: 'http/1.1' }))).toBe('the browser waited 11.9 s before sending it: it was using HTTP/1.1, which sends only 6 requests at a time (an antivirus or a company proxy usually causes this)');
+  });
+
+  it('Network rows and the live connection say what they mean, and that the site tries again', () => {
+    expect(groupNote({ kind: 'NETWORK', title: 'A request didn’t reach the server (blocked on the way?)' })).toBe(
+      'These requests never reached the site: something between the person’s device and the hosting stopped them (their Wi-Fi or mobile data, a VPN, an antivirus or firewall, or the hosting’s front door). The site tried each one again by itself. Only failures seen on screen, with the device online, are counted.',
+    );
+    expect(groupNote({ kind: 'NETWORK', title: 'The live connection couldn’t connect for over a minute' })).toBe(
+      'Live updates couldn’t connect for over a minute while the page was on screen. The pages still work; changes from others show when the person refreshes. Usually the person’s network, a VPN or a firewall.',
+    );
+    expect(groupNote({ kind: 'SLOW', title: 'Slow to show the page' })).toBe(pageTimeNote({ kind: 'SLOW', title: 'Slow to show the page' }));
+    expect(groupNote({ kind: 'ERROR', title: 'TypeError: x' })).toBe('');
+    expect(groupNote({ kind: 'SERVER', title: 'The server was stuck on other work for 10.2 s and answered no one meanwhile' })).toBe(
+      'The server answers everyone on one line of work: while one job holds it, every other request waits. “Running then” in each time below names what was running, longest first: the first is usually the cause.',
+    );
   });
 });
 

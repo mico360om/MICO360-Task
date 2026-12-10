@@ -14,7 +14,7 @@ import { relativeTime } from '../lib/relative-time';
 import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { TOUCH_SQUARE, TOUCH_TALL } from '../lib/touch';
 import { DatabaseCheckLine } from '../components/admin/DatabaseCheckLine';
-import { KIND_FILTERS, KIND_WORDS, RANGES, browserText, databaseText, detailText, interactionWords, isNewSince, lastTimeText, pageTimeNote, partsText, peopleText, personText, placeText, slowTimingText, timesText, topFrameText, triesText } from '../components/admin/error-log-words';
+import { KIND_FILTERS, KIND_WORDS, RANGES, browserText, databaseText, detailText, interactionWords, isNewSince, lastTimeText, groupNote, partsText, peopleText, personText, placeText, slowTimingText, timesText, topFrameText, triesText } from '../components/admin/error-log-words';
 
 const segment = (active: boolean) =>
   `rounded-lg px-3 py-1 text-sm font-medium transition-colors ${TOUCH_SQUARE} ${active ? 'bg-brand text-white shadow-brand' : 'text-ink-2 hover:bg-ground hover:text-ink'}`;
@@ -193,8 +193,9 @@ export function ErrorLogPage() {
 function ErrorRow({ group: g, open, isNew, timeZone, onToggle, onChanged }: { group: ErrorGroup; open: boolean; isNew: boolean; timeZone: string; onToggle: () => void; onChanged: () => void }) {
   const words = KIND_WORDS[g.kind] ?? KIND_WORDS.ERROR;
   const panelId = `error-row-${g.id}`;
-  // 1.23.14: a page-show row says its times count only while the page is on screen.
-  const note = pageTimeNote(g);
+  // 1.23.14: a page-show row says its times count only while the page is on screen. 1.34.2: a Network row and the
+  // server-stuck row say what they mean (groupNote).
+  const note = groupNote(g);
   return (
     <li>
       <button

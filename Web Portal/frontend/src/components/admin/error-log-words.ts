@@ -117,6 +117,8 @@ export function slowTimingText(t: SlowTiming | null | undefined, kind?: ErrorKin
   if (t.serverMs === null) return '';
   const parts = [`server ${secondsText(t.serverMs)}`];
   if (t.dbMs !== null && (t.serverMs >= 1000 || t.dbMs >= 1000)) parts.push(`in the database ${secondsText(t.dbMs)}`);
+  // 1.34.2: the server stuck on other work (its one thread busy) — the site's to fix, so said by name.
+  if ((t.busyMs ?? 0) >= STUCK_SAID_MS) parts.push(`busy with other work ${secondsText(t.busyMs!)}`);
   if (t.totalMs !== null && t.serverMs < t.totalMs / 2) parts.push('the rest was the network');
   return parts.join(' · ');
 }
@@ -136,16 +138,26 @@ function breakdownText(t: SlowTiming): string {
     if (t.serverMs === null) return `waited ${secondsText(wait)} before the server started answering (the server didn’t say its own time)`;
     if (t.serverMs >= wait - t.serverMs) {
       const db = t.dbMs !== null && (t.serverMs >= 1000 || t.dbMs >= 1000) ? ` · in the database ${secondsText(t.dbMs)}` : '';
-      return `the server took ${secondsText(t.serverMs)}${db}`;
+      const busy = (t.busyMs ?? 0) >= STUCK_SAID_MS ? ` · busy with other work ${secondsText(t.busyMs!)}` : '';
+      return `the server took ${secondsText(t.serverMs)}${db}${busy}`;
     }
-    return `waited ${secondsText(wait)} before the server started answering; the server itself took ${secondsText(t.serverMs)} — the hold-up was between the browser and the server (the hosting’s front door or the connection)`;
+    // 1.34.2: the request waited behind other work on the server before the server could even read it.
+    if ((t.stallMs ?? 0) >= STUCK_SAID_MS) {
+      return `waited ${secondsText(wait)} before the server started answering: the server was busy with other work for ${secondsText(t.stallMs!)} before it could read it (see “The server was stuck on other work” in this log)`;
+    }
+    return `waited ${secondsText(wait)} before the server started answering; the server itself took ${secondsText(t.serverMs)} — the hold-up was on the way between the browser and the server (the person’s connection or the hosting’s front door), not the site’s own work`;
   }
   if (biggest === download) return `downloading the answer took ${secondsText(download)}`;
   if (biggest === connect) return `connecting to the server took ${secondsText(connect)} (a slow or changing connection)`;
   // 1.24.7: the site answers over HTTP/2 and HTTP/3 (one connection for every request): never "no free connection".
   const fellBack = t.priorProtocol && /^h3/.test(t.priorProtocol) && t.protocol && !/^h3/.test(t.protocol);
   if (fellBack) return `the browser waited ${secondsText(queue)} before sending it (its HTTP/3 connection had stopped answering, so it went over ${protocolName(t.protocol!)} instead)`;
-  return `the browser waited ${secondsText(queue)} before sending it (getting a connection ready)`;
+  // 1.34.2: over HTTP/1.1 a browser sends only 6 requests to a site at a time; the site answers over HTTP/2, so
+  // something in the way (an antivirus that reads secure pages, a company proxy) made it HTTP/1.1.
+  if (t.protocol && /^http\/1/i.test(t.protocol)) {
+    return `the browser waited ${secondsText(queue)} before sending it: it was using HTTP/1.1, which sends only 6 requests at a time (an antivirus or a company proxy usually causes this)`;
+  }
+  return `the browser waited ${secondsText(queue)} before sending it (getting a connection to the site ready: the person’s network or the way to the hosting, not the site’s own work)`;
 }
 
 /** "h3" → "HTTP/3", "h2" → "HTTP/2", "http/1.1" → "HTTP/1.1". */
@@ -165,6 +177,27 @@ export function partsText(t: SlowTiming | null | undefined): string {
     `downloading ${secondsText(t.downloadMs ?? 0)}`,
     ...(t.protocol ? [`over ${protocolName(t.protocol)}${t.priorProtocol ? ` (the request before it: ${protocolName(t.priorProtocol)})` : ''}`] : []),
   ].join(' · ');
+}
+
+/** 1.34.2: the server stuck on other work this long or more is said by name (shorter is everyday jitter). */
+const STUCK_SAID_MS = 1000;
+
+/**
+ * 1.34.2 (live Error log, 10 Dec 2026) — a row's note under its title: what a Network row means (outside the site,
+ * already tried again), what the live connection's row means, what the server-stuck row's details say, and the
+ * page-show rows' counting rule (pageTimeNote). '' for any other row.
+ */
+export function groupNote(g: Pick<ErrorGroup, 'kind' | 'title'>): string {
+  if (g.kind === 'NETWORK') {
+    if (/live connection/i.test(g.title)) {
+      return 'Live updates couldn’t connect for over a minute while the page was on screen. The pages still work; changes from others show when the person refreshes. Usually the person’s network, a VPN or a firewall.';
+    }
+    return 'These requests never reached the site: something between the person’s device and the hosting stopped them (their Wi-Fi or mobile data, a VPN, an antivirus or firewall, or the hosting’s front door). The site tried each one again by itself. Only failures seen on screen, with the device online, are counted.';
+  }
+  if (g.kind === 'SERVER' && /^The server was stuck on other work\b/.test(g.title)) {
+    return 'The server answers everyone on one line of work: while one job holds it, every other request waits. “Running then” in each time below names what was running, longest first: the first is usually the cause.';
+  }
+  return pageTimeNote(g);
 }
 
 /**

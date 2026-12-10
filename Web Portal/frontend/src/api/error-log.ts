@@ -26,6 +26,9 @@ export interface SlowTiming {
   /** 1.24.7: the protocol it went over ("h3", "h2", "http/1.1"), and the one the page's request before it used. */
   protocol?: string;
   priorProtocol?: string;
+  /** 1.34.2: how long the server was stuck on other work while it ran (busy) and just before it could read it (stall). */
+  busyMs?: number;
+  stallMs?: number;
 }
 
 export interface ErrorGroup {
