@@ -9,6 +9,7 @@ import { windowWidth } from '../test/window-width';
 import { MICO, access, apiClientAccount, clientServer } from './clients/test-server';
 import { MyProjectsSettings } from './settings/MyProjectsSettings';
 import type { ClientPreviewDialogProps } from './portal/ClientPreviewDialog';
+import { clientKey } from '../api/clients';
 
 // 1.23.7 The portal lane builds the real preview: here, only what it is asked to show.
 const preview = vi.hoisted(() => ({ spec: null as unknown }));
@@ -365,6 +366,24 @@ describe('EditUserModal: a client account (1.23)', () => {
     await save();
     expect(await screen.findByRole('alert')).toHaveTextContent('That username is already taken.');
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  // 1.34.1 (review 7 Dec 2026, row 8): a copy kept from an earlier opening (another admin has since switched the
+  // client off) must never fill the form — saving it would switch them back on.
+  it('1.34.1: reopened with an old copy kept — the form waits for the fresh one (status stays Inactive)', async () => {
+    const server = clientServer({ clients: [{ ...huda, status: 'INACTIVE' }] });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 5 * 60_000 } } });
+    qc.setQueryData(clientKey('c-huda'), { ...huda, status: 'ACTIVE' });
+    render(
+      <QueryClientProvider client={qc}>
+        <EditUserModal user={listed} onClose={onClose} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(server.requests('GET', '/clients/c-huda')).toHaveLength(1));
+    expect(await screen.findByLabelText('Account status')).toHaveValue('INACTIVE');
+    await save();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(server.requests('PATCH', '/users/c-huda/status')).toHaveLength(0);
   });
 
   it('when the client can’t be loaded, says so with Retry', async () => {
