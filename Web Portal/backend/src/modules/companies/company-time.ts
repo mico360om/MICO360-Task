@@ -36,6 +36,8 @@ export interface HoursTarget {
 
 export interface CompanyTime {
   hoursFor(target: HoursTarget): Promise<WorkingHours>;
+  /** 1.34.1 (review 7 Dec 2026, row 52): the company whose hours hoursFor gives (null: the site's) — its holidays go with them. */
+  companyFor?(target: HoursTarget): Promise<string | null>;
   weekStartOfScope(viewer: Viewer, pick: string | null): Promise<WeekStart>;
   /** A person's own week: their primary company's (else the site's). */
   calendarOf(userId: string): Promise<CompanyCalendar>;
@@ -75,6 +77,7 @@ export function createCompanyTime(branding: CompanyBranding, prisma?: Pick<Prism
 
   return {
     hoursFor: async (t) => (await brandFor(t)).workingHours,
+    companyFor: async (t) => (await brandFor(t)).companyId,
     weekStartOfScope: async (viewer, pick) => (await branding.forScope(viewer, pick)).weekStart,
     calendarOf: async (userId) => calendarOfBrand(await branding.forPerson(userId)),
     async calendars() {

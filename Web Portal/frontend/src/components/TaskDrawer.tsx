@@ -775,7 +775,8 @@ export function TaskDrawer({
           {phone ? <div className="flex min-w-0 flex-col gap-5">{sideParts}</div> : null}
           {activity.length > 0 ? (
             <div className="min-w-0 lg:col-start-1 lg:row-start-4">
-              <ActivityTimeline activity={activity} fromKeys={activityFromKeys} restorable={checklistRestorable} onRestore={checklistActions?.restore} />
+              {/* 1.34.1 (review 7 Dec 2026, row 50): taskId — "Show older" reads history past the newest 100 lines. */}
+              <ActivityTimeline taskId={task.id} activity={activity} fromKeys={activityFromKeys} restorable={checklistRestorable} onRestore={checklistActions?.restore} />
             </div>
           ) : null}
         </div>

@@ -28,9 +28,16 @@ export interface ActivityScope {
   actions?: string[] | null;
 }
 
+/** 1.34.1 (review 7 Dec 2026, row 50): how many of a task's history lines come at a time (newest first). */
+export const TASK_PAGE = 100;
+
 export interface ActivityRepository {
   create(data: CreateActivityData): Promise<ActivityRecord>;
-  listForTask(taskId: string): Promise<ActivityRecord[]>;
+  /**
+   * A task's history, newest first, `limit` lines (default TASK_PAGE) at a time; `before` = the last line of the
+   * page before (1.34.1, row 50: older lines were never reachable). Ordered by time, then id.
+   */
+  listForTask(taskId: string, page?: { limit?: number; before?: string | null }): Promise<ActivityRecord[]>;
   /**
    * The newest activity, newest first. With `projectIds`, only activity in those projects — the
    * filter runs in the query, before the limit, so quiet projects still fill their feed.

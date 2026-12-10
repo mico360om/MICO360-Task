@@ -1,5 +1,6 @@
 import { dueDayKey, shiftDayKey, todayKey } from '../../lib/due-date';
 import { plannedMinutesByDay } from '../calendar/work-blocks';
+import { isWorkingDay, type Holiday } from '../../lib/working-days';
 
 export type Priority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
 
@@ -129,7 +130,6 @@ export interface WorkloadData {
 /** How far after the week (or today) a lighter day is looked for. */
 export const MOVE_LOOKAHEAD_DAYS = 21;
 
-const weekdayOf = (key: string) => new Date(`${key}T12:00:00.000Z`).getUTCDay();
 const later = (a: string, b: string) => (a > b ? a : b);
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 const RANK: Record<Priority, number> = { LOW: 0, NORMAL: 1, HIGH: 2, URGENT: 3 };
@@ -177,6 +177,8 @@ export function buildWorkload(
     now?: Date;
     limit: number;
     workingDays: number[];
+    /** 1.34.1 (review 7 Dec 2026, row 52): the company's holidays — days off like the weekend. */
+    holidays?: readonly Holiday[];
     viewerId: string;
     scope: WorkloadScope;
     projectId?: string | null;
@@ -187,8 +189,9 @@ export function buildWorkload(
   const today = todayKey(timeZone, opts.now ?? new Date());
   const days = Array.from({ length: 7 }, (_, i) => shiftDayKey(week, i));
   const weekEnd = days[6]!;
-  const working = new Set(opts.workingDays);
-  const isWorking = (day: string) => working.has(weekdayOf(day));
+  // 1.34.1 (review 7 Dec 2026, row 52): the one working-day rule (KPIs, reminders): a holiday is a day off too.
+  const calendar = { workingDays: opts.workingDays, holidays: opts.holidays ?? [] };
+  const isWorking = (day: string) => isWorkingDay(day, calendar);
   const { searchUntil } = workloadWindows(week, today);
   const projectId = opts.projectId && rows.projects.some((p) => p.id === opts.projectId) ? opts.projectId : null;
   const shown = new Set(rows.people.map((p) => p.id));

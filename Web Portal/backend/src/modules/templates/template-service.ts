@@ -6,6 +6,7 @@ import { newTaskBoardDay } from '../tasks/scheduled-start';
 import { dueDateOnEntry } from '../projects/project-task-settings';
 import { DEFAULT_COLUMNS, type PeopleLookup, type StartingContent } from '../projects/project-repository';
 import { planTemplateTasks, offsetBetween, startColumnIndex, type PlannedTask } from './template-plan';
+import type { Holiday } from '../../lib/working-days';
 import type {
   ProjectTemplateInput,
   ProjectTemplateRecord,
@@ -46,6 +47,8 @@ export interface TemplateServiceDeps {
   people?: PeopleLookup;
   /** The company's working days (0 = Sunday … 6 = Saturday): the meeting hours in System Settings. */
   workingDays: () => Promise<number[]>;
+  /** 1.34.1 (review 7 Dec 2026, row 52): the company's holidays — a due day on one moves on too. Absent: none. */
+  holidays?: () => Promise<readonly Holiday[]>;
   /** The company's time zone: "today", and the day a project was created on. */
   timeZone: string;
   now?: () => Date;
@@ -110,6 +113,7 @@ function usableColumns(columns: TemplateColumn[]): TemplateColumn[] {
 export function createTemplateService(deps: TemplateServiceDeps) {
   const { repo, timeZone } = deps;
   const now = deps.now ?? (() => new Date());
+  const holidaysNow = async (): Promise<readonly Holiday[]> => (deps.holidays ? deps.holidays() : []);
   const namesOf = async (ids: (string | null)[]) => {
     const wanted = [...new Set(ids.filter((id): id is string => !!id))];
     return deps.names && wanted.length ? deps.names(wanted) : new Map<string, string>();
@@ -269,7 +273,7 @@ export function createTemplateService(deps: TemplateServiceDeps) {
   async function planProject(id: string, startKey: string) {
     const t = await projectTemplateOrThrow(id);
     const workingDays = await deps.workingDays();
-    const tasks = planTemplateTasks(t, { startKey, workingDays, fillers: {} });
+    const tasks = planTemplateTasks(t, { startKey, workingDays, holidays: await holidaysNow(), fillers: {} });
     const today = todayKey(timeZone, now());
     return {
       template: { id: t.id, name: t.name, description: t.description, columns: t.columns, roles: t.roles, updatedAt: t.updatedAt },
@@ -335,7 +339,7 @@ export function createTemplateService(deps: TemplateServiceDeps) {
     const at = now();
     const today = todayKey(timeZone, at);
     const boardDate = boardDateFromKey(today);
-    const planned = planTemplateTasks(template, { startKey, workingDays: await deps.workingDays(), fillers: Object.fromEntries(filled.map((f) => [f.roleId, f.userId])) });
+    const planned = planTemplateTasks(template, { startKey, workingDays: await deps.workingDays(), holidays: await holidaysNow(), fillers: Object.fromEntries(filled.map((f) => [f.roleId, f.userId])) });
     const day = (key: string) => new Date(`${key}T00:00:00.000Z`);
     const startWith: StartingContent = {
       columns: template.columns.map((c) => ({ ...c })),

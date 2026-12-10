@@ -9,6 +9,7 @@ import { NotFoundError, ValidationError } from '../../lib/http-errors';
 import { shiftDayKey, todayKey, zonedStartOfDay } from '../../lib/due-date';
 import { MAX_TIMELINE_WEEKS, MILESTONE_HORIZON_DAYS, buildTimeline, buildTimelineTasks, daysBetween, timelineRange, weekOf, type TimelineSource, type WeekStart } from './timeline';
 import { buildWorkload, resolveWorkloadScope } from './workload';
+import type { Holiday } from '../../lib/working-days';
 import { loadWorkload, type WorkloadStore } from './workload-service';
 import { projectArchived } from '../companies/project-archive';
 import { NO_PICK, type PickOf } from '../companies/company-pick';
@@ -27,6 +28,11 @@ export interface PlanningRouteDeps {
    * company's, else the reader's primary company's. Absent: the settings' (the site's).
    */
   workingHoursFor?: (req: FastifyRequest, projectId: string | null) => Promise<WorkingHours>;
+  /**
+   * 1.34.1 (review 7 Dec 2026, row 52): the holidays of that same company (the Notification & Scheduling
+   * centre's): the Workload treats them as days off. Absent: none.
+   */
+  holidaysFor?: (req: FastifyRequest, projectId: string | null) => Promise<readonly Holiday[]>;
   /** Company time zone: "today", due days and meeting days are read in it. */
   timeZone: string;
   /** The time now (tests pin it). */
@@ -151,8 +157,10 @@ export async function registerPlanningRoutes(app: FastifyInstance, deps: Plannin
       const { rows, projectId } = await loadWorkload(store, { scope, viewerId: viewer.id, projectId: asked, week, today, timeZone });
       // companies: the days off of the shown project's company (only one the reader may see), else of their company.
       const days = deps.workingHoursFor ? (await deps.workingHoursFor(req, projectId)).days : hours.days;
+      // 1.34.1 (review 7 Dec 2026, row 52): and its holidays, as KPIs and reminders count them.
+      const holidays = deps.holidaysFor ? await deps.holidaysFor(req, projectId) : [];
       return {
-        data: buildWorkload(rows, { week, timeZone, now: at, limit, workingDays: days, viewerId: viewer.id, scope, projectId, canChangeLimit: isEffectiveAdmin(req.user!) }),
+        data: buildWorkload(rows, { week, timeZone, now: at, limit, workingDays: days, holidays, viewerId: viewer.id, scope, projectId, canChangeLimit: isEffectiveAdmin(req.user!) }),
       };
     });
   }

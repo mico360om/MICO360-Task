@@ -223,10 +223,20 @@ describe('POST /tasks/move-to-project (many)', () => {
     expect(repo.state.tasks.find((t) => t.id === 'secret')!.projectId).toBe('adm');
   });
 
-  it('a destination the person can’t move tasks into refuses the whole request', async () => {
-    const res = await app.inject({ method: 'POST', url: '/api/v1/tasks/move-to-project', headers: await bearer('aisha'), payload: { taskIds: ['t1'], projectId: 'adm' } });
-    expect(res.statusCode).toBe(403);
-    expect(res.json().error.message).toBe('You need to manage Admin to move tasks into it.');
+  // 1.34.1 (review 7 Dec 2026, row 56): a destination the person can't even see is "not found" — the refusal
+  // used to name it ("You need to manage Admin…").
+  it('a destination the person can’t see refuses the whole request as not found, never naming it', async () => {
+    const missing = await app.inject({ method: 'POST', url: '/api/v1/tasks/move-to-project', headers: await bearer('aisha'), payload: { taskIds: ['t1'], projectId: 'nowhere' } });
+    expect(missing.statusCode).toBe(404);
+    for (const [url, payload] of [
+      ['/api/v1/tasks/move-to-project', { taskIds: ['t1'], projectId: 'adm' }],
+      ['/api/v1/tasks/t1/move-to-project', { projectId: 'adm' }],
+      ['/api/v1/tasks/move-preview', { taskIds: ['t1'], projectId: 'adm' }],
+    ] as const) {
+      const res = await app.inject({ method: 'POST', url, headers: await bearer('aisha'), payload });
+      expect(res.statusCode, url).toBe(404);
+      expect(res.json(), url).toEqual(missing.json());
+    }
   });
 });
 

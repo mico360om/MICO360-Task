@@ -53,3 +53,44 @@ describe('ActivityTimeline: guests and categories (1.24)', () => {
     expect(screen.queryByText(/external contact/)).toBeNull();
   });
 });
+
+// 1.34.1 (review 7 Dec 2026, row 50): only the newest 100 lines come with the task — "Show older" reads the rest.
+describe('ActivityTimeline: Show older (row 50)', () => {
+  const page = (from: number, count: number): DrawerActivity[] =>
+    Array.from({ length: count }, (_, i) => ({ id: `a${from + i}`, action: 'UPDATED', actorName: `Person ${from + i}`, createdAt: at(10 + from + i), meta: { title: { from: 'x', to: `y${from + i}` } } }));
+
+  it('offers it after a full first page, reads older pages until the server says there are none', async () => {
+    const fetchOlder = vi.fn(async (_taskId: string, before: string) =>
+      before === 'a99' ? { rows: page(100, 100), next: 'a199' } : { rows: [{ id: 'a200', action: 'CREATED', actorName: 'Omar', createdAt: at(500), meta: null }], next: null },
+    );
+    render(<ActivityTimeline taskId="t1" activity={page(0, 100)} fetchOlder={fetchOlder} />);
+    // "Load more" first, until every loaded line is shown.
+    while (screen.queryByRole('button', { name: 'Load more' })) await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Show older' }));
+    expect(fetchOlder).toHaveBeenLastCalledWith('t1', 'a99');
+    while (screen.queryByRole('button', { name: 'Load more' })) await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Show older' }));
+    expect(fetchOlder).toHaveBeenLastCalledWith('t1', 'a199');
+    while (screen.queryByRole('button', { name: 'Load more' })) await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    expect(screen.getByText('Omar')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Show older' })).toBeNull();
+  });
+
+  it('is not offered when the first page isn’t full, or without a task', () => {
+    const { unmount } = render(<ActivityTimeline taskId="t1" activity={page(0, 3)} />);
+    expect(screen.queryByRole('button', { name: 'Show older' })).toBeNull();
+    unmount();
+    render(<ActivityTimeline activity={page(0, 3)} />);
+    expect(screen.queryByRole('button', { name: /Show older|Load more/ })).toBeNull();
+  });
+
+  it('says when older lines could not be read', async () => {
+    const fetchOlder = vi.fn(async () => {
+      throw new Error('offline');
+    });
+    render(<ActivityTimeline taskId="t1" activity={page(0, 5).concat(page(5, 95))} fetchOlder={fetchOlder} />);
+    while (screen.queryByRole('button', { name: 'Load more' })) await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Show older' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load older history. Please try again.'));
+  });
+});

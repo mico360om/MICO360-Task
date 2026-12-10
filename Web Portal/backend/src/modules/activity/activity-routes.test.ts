@@ -52,6 +52,30 @@ async function makeApp() {
 }
 const tokenFor = async (id: string, roles: string[]) => ({ authorization: `Bearer ${(await tokenService.issueTokens({ id, roles })).accessToken}` });
 
+// 1.34.1 (review 7 Dec 2026, row 50): a task's history a page at a time — `next` says where older lines start.
+describe('GET /tasks/:id/activity pages', () => {
+  it('sends `next` with the newest page and reads older ones with ?before=', async () => {
+    const seen: unknown[] = [];
+    const many: ActivityRecord[] = Array.from({ length: 101 }, (_, i) => ({ id: `h${i}`, taskId: 't9', projectId: 'p1', userId: 'u1', action: 'UPDATED', meta: null, createdAt: new Date(Date.UTC(2026, 10, 1) - i * 1000) }));
+    const paged: ActivityRepository = {
+      ...activities,
+      async listForTask(taskId, page) {
+        seen.push(page);
+        const from = page?.before ? many.findIndex((r) => r.id === page.before) + 1 : 0;
+        return many.filter((r) => r.taskId === taskId).slice(from, from + (page?.limit ?? 100));
+      },
+    };
+    const app = await buildApp({ authService: createAuthService({ users: { async findByIdentifier() { return null; }, async findById() { return null; }, async applyFailedAttempt() {}, async resetFailedAttempts() {} }, maxAttempts: 5 }), tokenService, activityService: createActivityService({ activities: paged }), projectAccess });
+    const headers = await tokenFor('u1', ['EMPLOYEE']);
+    const first = (await app.inject({ method: 'GET', url: '/api/v1/tasks/t9/activity', headers })).json();
+    expect(first.data).toHaveLength(100);
+    expect(first.next).toBe('h99');
+    const older = (await app.inject({ method: 'GET', url: '/api/v1/tasks/t9/activity?before=h99', headers })).json();
+    expect(older).toMatchObject({ data: [{ id: 'h100' }], next: null });
+    expect(seen).toEqual([{ limit: 101, before: null }, { limit: 101, before: 'h99' }]);
+  });
+});
+
 describe('Activity routes — object-level scope', () => {
   it('scopes the global feed to the employee’s projects', async () => {
     const app = await makeApp();

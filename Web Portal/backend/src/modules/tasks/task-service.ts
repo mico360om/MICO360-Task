@@ -29,6 +29,7 @@ import {
   type Priority,
   type ProjectLookup,
   type TaskListFilter,
+  type TaskListPage,
   type TaskRecord,
   type TaskRepository,
   type UpdateTaskData,
@@ -317,6 +318,11 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
     return tasks.list(filter);
   }
 
+  /** 1.34.1 (review 7 Dec 2026, row 18): one sorted page and the total, from the database; null when it can't. */
+  async function listTasksPage(filter: TaskListFilter, page: TaskListPage): Promise<{ rows: TaskRecord[]; total: number } | null> {
+    return tasks.listPage ? tasks.listPage(filter, page) : null;
+  }
+
   async function getTask(id: string): Promise<TaskRecord> {
     const task = await tasks.findById(id);
     if (!task) throw new NotFoundError('Task not found.');
@@ -449,7 +455,8 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
         if (next[field] !== undefined) Object.assign(shared, { [field]: next[field] });
       }
       if (Object.keys(shared).length > 0) {
-        await tasks.updateSeries(current.recurrenceParentId ?? current.id, shared, { excludeId: id, openOnly: true });
+        // 1.34.1 (review 7 Dec 2026, row 5): this task's own project only — a copy moved elsewhere is that board's.
+        await tasks.updateSeries(current.recurrenceParentId ?? current.id, shared, { excludeId: id, openOnly: true, projectId: current.projectId });
       }
     }
 
@@ -596,7 +603,8 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
     if (scope === 'series' && recurs) {
       const seriesId = task.recurrenceParentId ?? task.id;
       const batchId = randomUUID();
-      const ids = await tasks.softDeleteSeries(seriesId, mark(batchId));
+      // 1.34.1 (review 7 Dec 2026, row 5): this task's own project only (the route refreshes that board).
+      const ids = await tasks.softDeleteSeries(seriesId, mark(batchId), { projectId: task.projectId });
       return { ids: ids ?? [], batchId };
     }
     await onDeleting?.(task);
@@ -612,7 +620,7 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
     await tasks.reorderInColumn(columnId, orderedIds);
   }
 
-  return { createTask, listTasks, getTask, getColumn, updateTask, moveTask, approveTask, sendBackTask, withdrawApproval, deleteTask, reorderColumn, timeZone };
+  return { createTask, listTasks, listTasksPage, getTask, getColumn, updateTask, moveTask, approveTask, sendBackTask, withdrawApproval, deleteTask, reorderColumn, timeZone };
 }
 
 export type TaskService = ReturnType<typeof createTaskService>;

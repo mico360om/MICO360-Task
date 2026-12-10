@@ -6,6 +6,10 @@ import type { AuthGuard } from '../auth/auth-guard';
 import { NO_PICK, type PickOf } from '../companies/company-pick';
 import { actionsOfKind, dayQuery, daysQuery } from './activity-days';
 import { ValidationError } from '../../lib/http-errors';
+import { z } from 'zod';
+
+/** 1.34.1 (row 50): a task's history, older than `before` (the last line already shown). */
+const taskPageQuery = z.object({ before: z.string().trim().min(1).max(64).optional() });
 
 export interface ActivityRouteDeps {
   activityService: ActivityService;
@@ -32,7 +36,11 @@ export async function registerActivityRoutes(app: FastifyInstance, deps: Activit
     if (deps.canViewTask && !(await deps.canViewTask(req.user!.id, req.user!.roles ?? [], id))) {
       return reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'You do not have access to this task.' } });
     }
-    return { data: await asSeenBy(await activityService.listForTask(id), req.user!) };
+    // 1.34.1 (review 7 Dec 2026, row 50): 100 lines at a time, newest first; `?before=` = the `next` of the page
+    // before ("Show older"). `next` is additive: readers of `data` alone get the newest page, as before.
+    const { before } = taskPageQuery.parse(req.query ?? {});
+    const { rows, next } = await activityService.pageForTask(id, before ?? null);
+    return { data: await asSeenBy(rows, req.user!), next };
   });
 
   app.get('/activity', { preHandler: guard.authenticate }, async (req) => {

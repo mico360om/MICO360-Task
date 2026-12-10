@@ -72,7 +72,7 @@ function Legend() {
       <li className="inline-flex items-center gap-1.5"><span aria-hidden="true" className={`${mini} ${TONE.below}`}>3</span>below the limit</li>
       <li className="inline-flex items-center gap-1.5"><span aria-hidden="true" className={`${mini} ${TONE.at}`}>5</span>at the limit</li>
       <li className="inline-flex items-center gap-1.5"><span aria-hidden="true" className={`${mini} ${TONE.over}`}>7</span>! over the limit</li>
-      <li className="inline-flex items-center gap-1.5"><span aria-hidden="true" className={`${mini} hatch-off text-ink-3`}>Off</span>not a working day (Meeting hours)</li>
+      <li className="inline-flex items-center gap-1.5"><span aria-hidden="true" className={`${mini} hatch-off text-ink-3`}>Off</span>not a working day (Meeting hours) or a holiday</li>
       <li className="inline-flex items-center gap-1.5"><span aria-hidden="true" className={`${mini} ${TONE.offdue}`}>2</span>due on a day off</li>
       <li className="ms-auto">Click a number to see the tasks and rebalance.</li>
     </ul>
@@ -284,7 +284,10 @@ export function WorkloadPage() {
                 <caption className="sr-only">Open tasks due each day, per person — {weekLabel(week, today)}</caption>
                 <thead>
                   <tr className="bg-surface-2 text-[11.5px] font-bold uppercase tracking-wide text-ink-2">
-                    <th scope="col" className="sticky start-0 z-[2] w-36 border-b border-e border-line bg-surface-2 px-3 py-2.5 text-start font-bold sm:w-72 sm:border-e-0 sm:px-4">Person · this week</th>
+                    <th scope="col" className="sticky start-0 z-[2] w-36 border-b border-e border-line bg-surface-2 px-3 py-2.5 text-start font-bold sm:w-72 sm:border-e-0 sm:px-4">
+                      {/* 1.34.1 (review 7 Dec 2026, row 67 item 7): another week is "that week", as the summary says. */}
+                      Person · {week === thisWeek ? 'this week' : 'that week'}
+                    </th>
                     <th scope="col" className="border-b border-line px-1 py-2.5 text-center font-bold">Overdue</th>
                     {days.map((d) => (
                       <th key={d.date} scope="col" className={`border-b border-line px-1 py-2.5 text-center font-bold ${d.date === today ? 'bg-brand/[0.05] text-brand' : ''}`}>
@@ -376,7 +379,7 @@ export function WorkloadPage() {
                   {shown.length === 0 ? (
                     <tr>
                       <td colSpan={2 + days.length} className="px-4 py-8 text-center text-ink-2">
-                        {q.trim() ? `Nobody matches “${q.trim()}”.` : 'Nobody to show for this week.'}
+                        {q.trim() ? `Nobody matches “${q.trim()}”.` : `Nobody to show for ${week === thisWeek ? 'this week' : 'that week'}.`}
                       </td>
                     </tr>
                   ) : null}

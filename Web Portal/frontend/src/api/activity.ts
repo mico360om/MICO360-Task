@@ -17,6 +17,9 @@ export interface ApiActivity {
   project?: { id: string; name: string } | null;
 }
 
+/** 1.34.1 (row 50): how many of a task's history lines the server sends at a time (its TASK_PAGE). */
+export const TASK_ACTIVITY_PAGE = 100;
+
 /** The Activity filters the server applies too (Completed also takes in reopenings and approvals). */
 export type ActivityKind = 'CREATED' | 'MOVED' | 'COMPLETED' | 'ASSIGNED';
 
@@ -49,7 +52,13 @@ export function activityApi(client: ApiClient) {
       if (opts.before) params.set('before', opts.before);
       return client.get<ActivityDayPage>(`/activity?${params}`);
     },
-    /** Activity history for a single task (newest first). */
+    /** Activity history for a single task (newest first) — its newest TASK_ACTIVITY_PAGE lines. */
     forTask: (taskId: string) => client.get<{ data: ApiActivity[] }>(`/tasks/${taskId}/activity`).then((r) => r.data),
+    /**
+     * 1.34.1 (review 7 Dec 2026, row 50): an older page of a task's history ("Show older"): the lines before
+     * `before` (the last one shown); `next` = where the page after starts (null: that was all).
+     */
+    forTaskPage: (taskId: string, before: string) =>
+      client.get<ActivityDayPage>(`/tasks/${taskId}/activity?${new URLSearchParams({ before })}`),
   };
 }

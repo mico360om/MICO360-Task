@@ -219,6 +219,9 @@ export function createPrismaRecurrencePort(prisma: PrismaClient, opts: PrismaRec
         // An archived or completed project makes no more copies on schedule.
         where: {
           deletedAt: null,
+          // 1.34.1 (review 7 Dec 2026, row 47; owner's ruling): archiving the newest copy pauses its repeat — no
+          // copies while it is archived; unarchived, the next sweep carries on from today (missed days are not made).
+          archivedAt: null,
           // companies: archived by its own status or by all its companies (liveProjectWhere).
           project: { is: liveProjectWhere({ deletedAt: null, status: { not: 'COMPLETED' } }) },
           NOT: [{ recurrenceRule: { equals: Prisma.DbNull } }],

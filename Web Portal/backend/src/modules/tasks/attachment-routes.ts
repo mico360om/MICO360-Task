@@ -96,6 +96,9 @@ export async function registerAttachmentRoutes(app: FastifyInstance, deps: Attac
   app.delete('/attachments/:attachmentId', { preHandler: guard.authenticate }, async (req, reply) => {
     const { attachmentId } = req.params as { attachmentId: string };
     const isAdmin = (req.user!.roles ?? []).includes('ADMIN');
+    // 1.34.1 (review 7 Dec 2026, row 55): only on a task the person can still see — an uploader taken off the
+    // project no longer deletes its files (as the other file routes check).
+    if (!(await canView(req, (await attachmentService.get(attachmentId)).taskId))) return reply.status(403).send(denied);
     const removed = await attachmentService.remove(attachmentId, req.user!.id, isAdmin);
     await noteActivity(deps.recordActivity, { taskId: removed.taskId, userId: req.user!.id, action: 'ATTACHMENT_REMOVED', meta: { filename: removed.filename } });
     return reply.status(204).send();

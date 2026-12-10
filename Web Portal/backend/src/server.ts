@@ -3203,6 +3203,8 @@ async function main(): Promise<void> {
       canManageProject: (userId, roles, projectId) => projectAuthz.canManageProject(userId, roles, projectId),
       people: peopleLookup,
       workingDays: async () => (await settingsService.workingHours()).days,
+      // 1.34.1 (review 7 Dec 2026, row 52): the site's holidays (Notification & Scheduling centre) are days off too.
+      holidays: async () => (await notifyPolicy.rules(null)).calendar.holidays,
       timeZone: companyTz,
       names: resolveUserNames,
     }),

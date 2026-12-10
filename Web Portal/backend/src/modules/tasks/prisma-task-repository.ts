@@ -5,6 +5,8 @@ import {
   type BinMark,
   type CreateTaskData,
   type ProjectLookup,
+  type TaskListFilter,
+  type TaskListPage,
   type TaskRecord,
   type TaskRepository,
   type UpdateTaskData,
@@ -220,6 +222,51 @@ const listScalars = {
   archivedAt: true, archivedById: true,
 } as const;
 
+/** The rows `list(filter)` reads — scope and the simple filters, in the database. */
+function listWhere(filter: TaskListFilter): Prisma.TaskWhereInput {
+  const and: Prisma.TaskWhereInput[] = [];
+  if (filter.projectId) and.push({ projectId: filter.projectId });
+  if (filter.projectIds) and.push({ projectId: { in: filter.projectIds } });
+  if (filter.columnId) and.push({ columnId: filter.columnId });
+  if (filter.assigneeId) and.push({ assignees: { some: { userId: filter.assigneeId } } });
+  if (filter.boardDate) and.push({ boardDate: filter.boardDate });
+  if (filter.priorities?.length) and.push({ priority: { in: filter.priorities as Task['priority'][] } });
+  if (filter.categories?.length) and.push({ column: { category: { in: filter.categories as ColumnCategory[] } } });
+  if (filter.tagIds?.length) and.push({ tags: { some: { tagId: { in: filter.tagIds } } } });
+  if (filter.dueBefore) and.push({ dueDate: { lte: filter.dueBefore } });
+  if (filter.dueAfter) and.push({ dueDate: { gte: filter.dueAfter } });
+  if (filter.startBefore) and.push({ startDate: { lte: filter.startBefore } });
+  if (filter.startAfter) and.push({ startDate: { gte: filter.startAfter } });
+  if (filter.recurring) and.push({ recurrenceRule: { not: Prisma.DbNull } });
+  if (filter.awaitingApproval) and.push({ approvalRequestedAt: { not: null } });
+  if (filter.month) and.push(monthWindowWhere(filter.month));
+  // Task archive: none by default (every view), only them (a project's "Archived tasks"), or counted (figures).
+  and.push(archivedWhere(filter.archived));
+  return { ...liveTaskWhere, AND: and };
+}
+
+/** A list's own order: board position, then when made — then id (1.34.1, row 18: a page never splits a tie). */
+const LIST_ORDER: Prisma.TaskOrderByWithRelationInput[] = [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }];
+
+/**
+ * 1.34.1 (review 7 Dec 2026, row 18): a page's order — as the in-memory sort (task-filter filterAndSortTasks, a
+ * stable sort of the list's own order) puts them: the field first, ties in the list's order. A missing due date
+ * counts as the latest one (last going up, first going down); priorities rank as the enum (LOW … URGENT).
+ */
+function pageOrder(page: TaskListPage): Prisma.TaskOrderByWithRelationInput[] {
+  const order = page.order === 'desc' ? 'desc' : 'asc';
+  switch (page.sort) {
+    case undefined:
+      return LIST_ORDER;
+    case 'dueDate':
+      return [{ dueDate: { sort: order, nulls: order === 'asc' ? 'last' : 'first' } }, ...LIST_ORDER];
+    case 'archivedAt':
+      return [{ archivedAt: 'desc' }, ...LIST_ORDER];
+    default:
+      return [{ [page.sort]: order }, ...LIST_ORDER];
+  }
+}
+
 /**
  * 1.24: a new task's guests — guests picked on the website (already checked: its company's, not retired), and
  * contacts sent the old way (the Android app, the extension), each linked to the company's guest with those
@@ -271,6 +318,16 @@ export function createPrismaTaskRepository(prisma: PrismaClient): TaskRepository
     categories: { select: { category: { select: { id: true, name: true, color: true, retiredAt: true, position: true } } } },
   } as const;
   const contactsInFull = { orderBy: { position: 'asc' }, include: { guest: { select: { retiredAt: true } } } } as const;
+  // Enrich list rows for card display: assignees + lightweight aggregate counts. `_count`
+  // + a `select`-only checklist keep this a single query (no N+1) with minimal payload.
+  const listSelect = {
+    ...listScalars,
+    ...withColumn,
+    assignees: { select: { user: { select: PERSON_SUMMARY_SELECT } } },
+    checklist: { where: { deletedAt: null }, select: { id: true, parentId: true, done: true } },
+    // 1.34.1 (review 7 Dec 2026, row 48): a deleted comment is kept (deletedAt) — the card counts live ones only.
+    _count: { select: { comments: { where: { deletedAt: null } }, attachments: true } },
+  } as const;
   return {
     async create(data: CreateTaskData) {
       const tagNames = data.tagNames ?? [];
@@ -366,38 +423,17 @@ export function createPrismaTaskRepository(prisma: PrismaClient): TaskRepository
       };
     },
     async list(filter) {
-      const and: Prisma.TaskWhereInput[] = [];
-      if (filter.projectId) and.push({ projectId: filter.projectId });
-      if (filter.projectIds) and.push({ projectId: { in: filter.projectIds } });
-      if (filter.columnId) and.push({ columnId: filter.columnId });
-      if (filter.assigneeId) and.push({ assignees: { some: { userId: filter.assigneeId } } });
-      if (filter.boardDate) and.push({ boardDate: filter.boardDate });
-      if (filter.priorities?.length) and.push({ priority: { in: filter.priorities as Task['priority'][] } });
-      if (filter.categories?.length) and.push({ column: { category: { in: filter.categories as ColumnCategory[] } } });
-      if (filter.tagIds?.length) and.push({ tags: { some: { tagId: { in: filter.tagIds } } } });
-      if (filter.dueBefore) and.push({ dueDate: { lte: filter.dueBefore } });
-      if (filter.dueAfter) and.push({ dueDate: { gte: filter.dueAfter } });
-      if (filter.startBefore) and.push({ startDate: { lte: filter.startBefore } });
-      if (filter.startAfter) and.push({ startDate: { gte: filter.startAfter } });
-      if (filter.recurring) and.push({ recurrenceRule: { not: Prisma.DbNull } });
-      if (filter.awaitingApproval) and.push({ approvalRequestedAt: { not: null } });
-      if (filter.month) and.push(monthWindowWhere(filter.month));
-      // Task archive: none by default (every view), only them (a project's "Archived tasks"), or counted (figures).
-      and.push(archivedWhere(filter.archived));
-      const ts = await prisma.task.findMany({
-        where: { ...liveTaskWhere, AND: and },
-        // Enrich list rows for card display: assignees + lightweight aggregate counts. `_count`
-        // + a `select`-only checklist keep this a single query (no N+1) with minimal payload.
-        select: {
-          ...listScalars,
-          ...withColumn,
-          assignees: { select: { user: { select: PERSON_SUMMARY_SELECT } } },
-          checklist: { where: { deletedAt: null }, select: { id: true, parentId: true, done: true } },
-          _count: { select: { comments: true, attachments: true } },
-        },
-        orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
-      });
+      const ts = await prisma.task.findMany({ where: listWhere(filter), select: listSelect, orderBy: LIST_ORDER });
       return ts.map(toRecord);
+    },
+    async listPage(filter, page) {
+      // 1.34.1 (review 7 Dec 2026, row 18): the page and the count in the database — never every task, then cut.
+      const where = listWhere(filter);
+      const [ts, total] = await Promise.all([
+        prisma.task.findMany({ where, select: listSelect, orderBy: pageOrder(page), skip: page.skip, ...(page.take !== undefined ? { take: page.take } : {}) }),
+        prisma.task.count({ where }),
+      ]);
+      return { rows: ts.map(toRecord), total };
     },
     async update(id, patch: UpdateTaskData, opts) {
       const { recurrenceRule, carryForwardLog, ...rest } = patch;
@@ -436,15 +472,19 @@ export function createPrismaTaskRepository(prisma: PrismaClient): TaskRepository
         where: {
           deletedAt: null,
           OR: [{ id: seriesId }, { recurrenceParentId: seriesId }],
+          // 1.34.1 (review 7 Dec 2026, row 5): a copy moved to another project belongs to that project now.
+          ...(opts.projectId ? { projectId: opts.projectId } : {}),
           ...(opts.excludeId ? { id: { not: opts.excludeId } } : {}),
           ...(opts.openOnly ? { completedAt: null, column: { category: { not: 'DONE' } } } : {}),
         },
         data,
       });
     },
-    async softDeleteSeries(seriesId, mark) {
+    async softDeleteSeries(seriesId, mark, opts = {}) {
       // One statement over every live member (a copy made meanwhile goes too); its batch says which went.
-      await prisma.task.updateMany({ where: { deletedAt: null, OR: [{ id: seriesId }, { recurrenceParentId: seriesId }] }, data: binData(mark) });
+      // 1.34.1 (review 7 Dec 2026, row 5): only those still in the project asked for (a moved copy is another board's).
+      const inProject = opts.projectId ? { projectId: opts.projectId } : {};
+      await prisma.task.updateMany({ where: { deletedAt: null, ...inProject, OR: [{ id: seriesId }, { recurrenceParentId: seriesId }] }, data: binData(mark) });
       if (!mark?.batchId) return [];
       return (await prisma.task.findMany({ where: { deleteBatchId: mark.batchId }, select: { id: true } })).map((t) => t.id);
     },

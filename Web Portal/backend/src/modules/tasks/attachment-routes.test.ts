@@ -120,6 +120,25 @@ describe('Attachment routes', () => {
     expect(res.statusCode).toBe(400);
   });
 
+  // 1.34.1 (review 7 Dec 2026, row 55): someone taken off the project can no longer delete the files they uploaded to it.
+  it('refuses to delete a file of a task the person can no longer see (403), and keeps it', async () => {
+    let canView = true;
+    const a = await makeApp({ projectAccess: { canViewTask: async () => canView, canViewProject: async () => canView, accessibleProjectIds: async () => null } as never });
+    const headers = { authorization: `Bearer ${await token('u1')}` };
+    const up = await a.inject({
+      method: 'POST',
+      url: '/api/v1/tasks/t1/attachments',
+      headers: { ...headers, 'content-type': `multipart/form-data; boundary=${BOUNDARY}` },
+      payload: filePayload('mine.txt', 'text/plain', 'hello'),
+    });
+    expect(up.statusCode).toBe(201);
+    canView = false;
+    const res = await a.inject({ method: 'DELETE', url: `/api/v1/attachments/${up.json().data.id}`, headers });
+    expect(res.statusCode).toBe(403);
+    canView = true;
+    expect((await a.inject({ method: 'GET', url: '/api/v1/tasks/t1/attachments', headers })).json().data).toHaveLength(1);
+  });
+
   it('rejects unauthenticated upload (401)', async () => {
     const res = await app.inject({
       method: 'POST',

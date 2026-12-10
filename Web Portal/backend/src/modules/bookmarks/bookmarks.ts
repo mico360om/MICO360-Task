@@ -67,6 +67,8 @@ const TASK = {
     dueDate: true,
     completedAt: true,
     deletedAt: true,
+    // 1.34.1 (review 7 Dec 2026, row 51): a task merged into another — its bookmark shows the main task.
+    mergedIntoId: true,
     projectId: true,
     column: { select: { category: true } },
     project: { select: { id: true, name: true, code: true, icon: true } },
@@ -92,8 +94,29 @@ const SELECT = {
   },
 } as const;
 type Raw = Prisma.BookmarkGetPayload<{ select: typeof SELECT }>;
+type TaskRow = Raw['task'];
 /** The task a bookmark shows and is checked by: a comment's current task (it moves on a merge), else its own. */
 const taskOf = (r: Raw) => r.comment?.task ?? r.task;
+/** 1.34.1 (row 51): how many merges a task bookmark follows (a main task may be merged again later). */
+const MERGE_HOPS = 5;
+/** A merged task: hidden like a deleted one, its record pointing at the task it was merged into. */
+const mergedAway = (t: Pick<TaskRow, 'deletedAt' | 'mergedIntoId'>) => t.deletedAt !== null && t.mergedIntoId !== null;
+
+/**
+ * 1.34.1 (review 7 Dec 2026, row 51): a task bookmark whose task was merged into another, with the main task one
+ * listed once — the person's own bookmark of the main task, else the newest that leads there.
+ */
+function onePerTask(rows: Raw[]): Raw[] {
+  const own = new Set(rows.filter((r) => !r.commentId && r.taskId === r.task.id).map((r) => r.task.id));
+  const seen = new Set<string>();
+  return rows.filter((r) => {
+    if (r.commentId) return true;
+    if (r.taskId !== r.task.id && own.has(r.task.id)) return false;
+    if (seen.has(r.task.id)) return false;
+    seen.add(r.task.id);
+    return true;
+  });
+}
 
 const taskTarget = (taskId: string) => `task:${taskId}`;
 const notAvailable = (what: 'task' | 'comment') => new NotFoundError(`That ${what} is not available.`);
@@ -151,8 +174,46 @@ const visible = (r: Raw, allowed: Set<string> | null) => {
 export function createBookmarks(deps: BookmarkDeps) {
   const { prisma } = deps;
 
+  /**
+   * 1.34.1 (review 7 Dec 2026, row 51): a task bookmark whose task was merged into another shows (and is checked
+   * by) the main task, as a comment bookmark follows its comment. Read, not written: "Undo merge" brings the
+   * task back and the bookmark is its own again.
+   */
+  async function followMerges(rows: Raw[]): Promise<Raw[]> {
+    const away = rows.filter((r) => !r.commentId && mergedAway(r.task));
+    if (away.length === 0) return rows;
+    const mains = new Map<string, TaskRow>();
+    let ids = [...new Set(away.map((r) => r.task.mergedIntoId!))];
+    for (let hop = 0; hop < MERGE_HOPS && ids.length; hop++) {
+      const found = await prisma.task.findMany({ where: { id: { in: ids } }, select: TASK.select });
+      for (const t of found) mains.set(t.id, t);
+      ids = [...new Set(found.filter((t) => mergedAway(t) && !mains.has(t.mergedIntoId!)).map((t) => t.mergedIntoId!))];
+    }
+    const mainOf = (t: TaskRow): TaskRow => {
+      let at = t;
+      for (let hop = 0; hop < MERGE_HOPS && mergedAway(at); hop++) {
+        const next = mains.get(at.mergedIntoId!);
+        if (!next) break;
+        at = next;
+      }
+      return at;
+    };
+    return rows.map((r) => (r.commentId || !mergedAway(r.task) ? r : { ...r, task: mainOf(r.task) }));
+  }
+
   async function rowsOf(userId: string): Promise<Raw[]> {
-    return prisma.bookmark.findMany({ where: { userId }, select: SELECT, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] });
+    return onePerTask(await followMerges(await prisma.bookmark.findMany({ where: { userId }, select: SELECT, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })));
+  }
+
+  /** 1.34.1 (row 51): the tasks merged into this one (and into those), a few merges deep. */
+  async function mergedInto(taskId: string): Promise<string[]> {
+    const all: string[] = [];
+    let frontier = [taskId];
+    for (let hop = 0; hop < MERGE_HOPS && frontier.length; hop++) {
+      frontier = (await prisma.task.findMany({ where: { mergedIntoId: { in: frontier }, deletedAt: { not: null } }, select: { id: true } })).map((t) => t.id).filter((id) => !all.includes(id));
+      all.push(...frontier);
+    }
+    return all;
   }
 
   const allowedSet = (ids: string[] | null) => (ids ? new Set(ids) : null);
@@ -196,15 +257,21 @@ export function createBookmarks(deps: BookmarkDeps) {
     const none = { task: null, comments: {} };
     const task = await prisma.task.findUnique({ where: { id: taskId }, select: { deletedAt: true } });
     if (!task || task.deletedAt || !(await deps.canViewTask(v.id, v.roles, taskId))) return none;
+    // 1.34.1 (review 7 Dec 2026, row 51): a bookmark of a task merged into this one counts as this task's
+    // (its own bookmark first). Newest first, as the list.
+    const merged = await mergedInto(taskId);
     const rows = await prisma.bookmark.findMany({
       // The task's own bookmark, and bookmarks on the comments it has now (some may have come with a merge).
-      where: { userId: v.id, OR: [{ taskId, commentId: null }, { comment: { taskId } }] },
-      select: { id: true, commentId: true, comment: { select: { deletedAt: true } } },
+      where: { userId: v.id, OR: [{ taskId: { in: [taskId, ...merged] }, commentId: null }, { comment: { taskId } }] },
+      select: { id: true, taskId: true, commentId: true, comment: { select: { deletedAt: true } } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
     const out: { task: string | null; comments: Record<string, string> } = { task: null, comments: {} };
     for (const r of rows) {
-      if (!r.commentId) out.task = r.id;
-      else if (r.comment && !r.comment.deletedAt) out.comments[r.commentId] = r.id;
+      if (!r.commentId) {
+        if (r.taskId === taskId) out.task = r.id;
+        else out.task ??= r.id;
+      } else if (r.comment && !r.comment.deletedAt) out.comments[r.commentId] = r.id;
     }
     return out;
   }
@@ -260,7 +327,12 @@ export function createBookmarks(deps: BookmarkDeps) {
   async function setNote(v: BookmarkViewer, id: string, note: string | null): Promise<BookmarkRow> {
     const clean = cleanNote(note);
     await own(v, id);
-    return view(await prisma.bookmark.update({ where: { id }, data: { note: clean }, select: SELECT }));
+    // 1.34.1 (review 7 Dec 2026, row 54): the answer carries the task's details — only for a bookmark the list
+    // would show now (the same check, every company the person is in); a hidden one is left as it is.
+    const [before] = await followMerges([await prisma.bookmark.findUniqueOrThrow({ where: { id }, select: SELECT })]);
+    if (!visible(before!, allowedSet(await deps.accessibleProjectIds(v.id, v.roles, null)))) throw notAvailable(before!.commentId ? 'comment' : 'task');
+    const [after] = await followMerges([await prisma.bookmark.update({ where: { id }, data: { note: clean }, select: SELECT })]);
+    return view(after!);
   }
 
   async function remove(v: BookmarkViewer, id: string): Promise<void> {

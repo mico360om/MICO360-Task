@@ -37,7 +37,7 @@ const ROWS: TaskRecord[] = [
   row('Archived first', { archivedAt: new Date('2026-11-01T08:00:00Z'), archivedById: 'u9' }),
   row('Archived later', { archivedAt: new Date('2026-11-09T08:00:00Z'), archivedById: 'u9' }),
   row('Other project archived', { projectId: 'p2', archivedAt: new Date('2026-11-05T08:00:00Z') }),
-  // A weekly series whose newest copy (it carries the repeat) is archived: the series goes on.
+  // A weekly series whose newest copy (it carries the repeat) is archived: the series is paused (row 47).
   row('Archived weekly head', { archivedAt: new Date('2026-11-10T08:00:00Z'), dueDate: new Date('2026-11-10T00:00:00Z'), recurrenceRule: { freq: 'WEEKLY', interval: 1 } as never }),
 ];
 
@@ -105,24 +105,17 @@ describe('GET /tasks and archived tasks', () => {
 });
 
 describe('GET /calendar and an archived series head', () => {
-  it('archiving the newest copy doesn’t stop its series: its days are still projected; the copy itself isn’t listed', async () => {
-    // Date-relative (the days are projected from today): a three-week window from today.
+  // 1.34.1 (review 7 Dec 2026, row 47; owner’s ruling): archiving the newest copy pauses its repeat — no copies
+  // are made while it is archived, so the calendar projects none either.
+  it('archiving the newest copy pauses its series: no days are projected; the copy itself isn’t listed', async () => {
     const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
     const from = day(Date.now());
     const to = day(Date.now() + 21 * 86_400_000);
     const res = await get(`/calendar?from=${from}&to=${to}`);
     expect(res.statusCode).toBe(200);
     const data = res.json().data as { tasks: { title: string }[]; occurrences: { taskId: string; date: string }[]; series: { title: string }[] };
-    expect(data.series.map((s) => s.title)).toEqual(['Archived weekly head']);
-    // Weekly from its Tuesday 10 Nov 2026: every projected day is a week apart, on that cadence, inside the window.
-    const dates = data.occurrences.map((o) => o.date);
-    expect(dates.length).toBeGreaterThanOrEqual(2);
-    const weekday = Date.parse('2026-11-10T00:00:00Z');
-    for (const d of dates) {
-      expect((Date.parse(`${d}T00:00:00Z`) - weekday) % (7 * 86_400_000), d).toBe(0);
-      expect(d > '2026-11-10' && d >= day(Date.now() - 86_400_000) && d <= to, d).toBe(true);
-    }
-    for (let i = 1; i < dates.length; i++) expect(Date.parse(dates[i]!) - Date.parse(dates[i - 1]!)).toBe(7 * 86_400_000);
+    expect(data.series).toEqual([]);
+    expect(data.occurrences).toEqual([]);
     expect(data.tasks.map((t) => t.title)).not.toContain('Archived weekly head');
   });
 });
