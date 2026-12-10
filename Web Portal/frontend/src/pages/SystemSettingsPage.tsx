@@ -128,7 +128,12 @@ export function SystemSettingsPage() {
     onError: () => setRanMsg('Couldn’t run carry-forward.'),
   });
 
+  // 1.34.1 (review 7 Dec 2026, row 27): the carry-forward controls wait for the stored settings. A change is worked
+  // out from the settings on screen: a second quick click (before the first was saved and read back) undid the first,
+  // and a click while they had failed to load saved the defaults over what was stored.
+  const carryLocked = !q.isSuccess || q.isFetching || setMut.isPending;
   function toggleStatus(value: string) {
+    if (carryLocked) return;
     const next = statuses.includes(value) ? statuses.filter((s) => s !== value) : [...statuses, value];
     setMut.mutate({ key: 'carryForward.statuses', value: next });
   }
@@ -197,7 +202,7 @@ export function SystemSettingsPage() {
               <div className="text-sm font-medium text-ink">Automatic carry-forward</div>
               <div className="text-xs text-ink-2">Runs nightly in the company time zone.</div>
             </div>
-            <Toggle on={enabled} onChange={() => setMut.mutate({ key: 'carryForward.enabled', value: !enabled })} label="Automatic carry-forward" />
+            <Toggle on={enabled} onChange={() => setMut.mutate({ key: 'carryForward.enabled', value: !enabled })} label="Automatic carry-forward" disabled={carryLocked} />
           </div>
 
           <div className="border-t border-line py-3">
@@ -210,9 +215,9 @@ export function SystemSettingsPage() {
                     key={s.value}
                     className={`flex cursor-pointer select-none items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[rgb(var(--c-brand-text))] ${
                       on ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-surface text-ink-2 hover:border-brand/30'
-                    } ${enabled ? '' : 'pointer-events-none opacity-50'}`}
+                    } ${enabled && !carryLocked ? '' : 'pointer-events-none opacity-50'}`}
                   >
-                    <input type="checkbox" className="sr-only" checked={on} onChange={() => toggleStatus(s.value)} disabled={!enabled} />
+                    <input type="checkbox" className="sr-only" checked={on} onChange={() => toggleStatus(s.value)} disabled={!enabled || carryLocked} />
                     {s.label}
                   </label>
                 );
