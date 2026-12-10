@@ -310,7 +310,7 @@ export function RoomsPage() {
                             <div className={`${ROOM_COL} sticky start-0 z-10 flex flex-none items-center justify-between gap-2 bg-surface pe-3`}>
                               <div className="flex min-w-0 items-center gap-2">
                                 {/* 1.28.1 room details: the cover and name open the room's photos, plan and layout. */}
-                                <RoomDetailsButton room={r} className="flex-none rounded-md max-sm:hidden">
+                                <RoomDetailsButton room={r} label={`${r.name}: photos and details`} className="flex-none rounded-md max-sm:hidden">
                                   <RoomCover url={r.coverUrl} />
                                 </RoomDetailsButton>
                                 <div className="min-w-0">

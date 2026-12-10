@@ -70,12 +70,8 @@ export function NotificationSchedulingPage() {
 
   return (
     <div>
-      <PageHeader eyebrow="Admin" title="Notification & Scheduling" subtitle="Working days, holidays, reminders, escalations, quiet hours and channels — each person fine-tunes their own in Settings." />
-      <p className="mb-3 text-sm">
-        <Link to="/admin/settings" className="font-semibold text-brand hover:underline">
-          ← System Settings
-        </Link>
-      </p>
+      {/* Design pass (10 Dec 2026): the way back is the "System Settings /" link before the title, as on every System Settings page. */}
+      <PageHeader eyebrow={<Link to="/admin/settings" className="tap hover:text-ink hover:underline">System Settings</Link>} title="Notification & Scheduling" subtitle="Working days, holidays, reminders, escalations, quiet hours and channels — each person fine-tunes their own in Settings." />
       {companies.length > 1 ? (
         <label className="mb-4 flex max-w-sm flex-col gap-1 text-xs font-medium text-ink-2">
           Company

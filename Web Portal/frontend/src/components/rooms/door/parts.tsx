@@ -14,6 +14,8 @@ import type { DoorController, Pending } from './useDoorController';
  * MICO360 logo, a booker's company logo, the buttons (one look per background), the message, "Reconnecting…", the day
  * bar, the room's layout drawing and its equipment icons.
  */
+/** Design pass (10 Dec 2026): a private booking's block — dark enough for its white words to read (4.5:1; the old #B9AEA9 was 2.2:1). */
+export const PRIVATE_BLOCK = '#6F6360';
 export const DOOR_COLOURS = { ground: '#F5F2F0', surface: '#FFFFFF', ink: '#211B1A', ink2: '#5B524F', line: '#E6DFDC', track: '#F1ECE9', brand: '#8B1E1E', brandHover: '#761818', danger: '#B42318', charcoal: '#1F1B1A', charcoal2: '#2B2523' };
 const C = DOOR_COLOURS;
 
@@ -212,7 +214,7 @@ export function DayBar({ timeline, nowColour, tall = false, dark = false, height
               top: tall ? '12%' : '14%',
               bottom: tall ? '12%' : '14%',
               padding: tall ? `0 ${u(0.8)}` : undefined,
-              backgroundColor: b.isNow ? nowColour : b.private ? '#B9AEA9' : dark ? '#3A3331' : '#FFFFFF',
+              backgroundColor: b.isNow ? nowColour : b.private ? PRIVATE_BLOCK : dark ? '#3A3331' : '#FFFFFF',
               color: b.isNow || b.private || dark ? '#FFFFFF' : C.ink,
               border: b.isNow || b.private ? 'none' : `1.5px solid ${dark ? 'rgba(255,255,255,0.3)' : C.ink2}`,
             }}

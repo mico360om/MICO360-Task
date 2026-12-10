@@ -239,7 +239,7 @@ export function CustomKpisSection({ projectId, custom, canManage }: { projectId:
       {custom.length === 0 ? (
         <p className="text-sm text-ink-2">{canManage ? 'None yet. Add one to track something tasks don’t show, like safety incidents or budget used.' : 'None yet.'}</p>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="table-scroll overflow-x-auto">
           <table className="w-full min-w-[40rem] text-sm">
             <caption className="sr-only">The project’s own KPIs by month</caption>
             <thead>

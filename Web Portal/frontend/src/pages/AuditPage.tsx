@@ -191,7 +191,7 @@ export function AuditPage() {
         ) : null}
       </div>
 
-      <div className="card overflow-x-auto" tabIndex={0} role="region" aria-label="Audit log entries">
+      <div className="card table-scroll overflow-x-auto" tabIndex={0} role="region" aria-label="Audit log entries">
         {backwards ? (
           <p role="alert" className="p-4 text-sm text-danger">The start date must be on or before the end date.</p>
         ) : q.isLoading ? (

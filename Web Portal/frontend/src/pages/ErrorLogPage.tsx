@@ -80,7 +80,7 @@ export function ErrorLogPage() {
   return (
     <div>
       <PageHeader
-        eyebrow={<Link to="/admin/settings" className="hover:text-ink hover:underline">System Settings</Link>}
+        eyebrow={<Link to="/admin/settings" className="tap hover:text-ink hover:underline">System Settings</Link>}
         title="Error Log"
         subtitle="What went wrong in people’s browsers and on the server — kept 30 days."
       />

@@ -275,7 +275,7 @@ export function GuestContactsPage() {
 
       {listQ.isError && listQ.data ? <LoadError className="mb-3" what="the guest list" onRetry={() => void listQ.refetch()} /> : null}
 
-      <div className={phone ? '' : 'card overflow-x-auto'}>
+      <div className={phone ? '' : 'card table-scroll overflow-x-auto'}>
         {listQ.isLoading ? (
           <p className="p-4 text-ink-2">Loading…</p>
         ) : listQ.isError && !listQ.data ? (

@@ -192,7 +192,7 @@ function MatchStep({ file, matches, onChange, onBack, onPreview, busy, error }: 
           {file.fileName}: {file.rows.length.toLocaleString('en-US')} {file.rows.length === 1 ? 'row' : 'rows'}. Each column was matched by its name — change any that are wrong, or choose “Don’t import”.
         </p>
       </div>
-      <div className="overflow-x-auto rounded-lg border border-line">
+      <div className="table-scroll overflow-x-auto rounded-lg border border-line">
         <table className="w-full min-w-[32rem] text-sm">
           <thead className="bg-surface-2 text-left text-xs font-semibold uppercase tracking-wide text-ink-2">
             <tr>

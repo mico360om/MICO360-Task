@@ -104,7 +104,7 @@ export function CompaniesPage() {
     <div>
       <PageHeader
         // Owner, 13 Nov: Companies is inside System Settings (no longer in the left menu): its breadcrumb says so.
-        eyebrow={<Link to="/admin/settings" className="hover:text-ink hover:underline">System Settings</Link>}
+        eyebrow={<Link to="/admin/settings" className="tap hover:text-ink hover:underline">System Settings</Link>}
         title="Companies"
         learn="admin"
         subtitle="Each company’s name, logo, week and working hours, its people and its projects."
@@ -118,7 +118,7 @@ export function CompaniesPage() {
         </div>
       ) : null}
 
-      <div className={phone ? '' : 'card overflow-x-auto'} tabIndex={phone ? undefined : 0} role={phone ? undefined : 'region'} aria-label={phone ? undefined : 'Companies'}>
+      <div className={phone ? '' : 'card table-scroll overflow-x-auto'} tabIndex={phone ? undefined : 0} role={phone ? undefined : 'region'} aria-label={phone ? undefined : 'Companies'}>
         {q.isLoading ? (
           <p className="p-4 text-ink-2">Loading…</p>
         ) : q.isError ? (

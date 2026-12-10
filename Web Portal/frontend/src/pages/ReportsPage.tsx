@@ -481,7 +481,7 @@ export function ReportsPage() {
           </section>
 
           {/* Project progress */}
-          <section className="card overflow-x-auto" tabIndex={0} aria-label="Project progress">
+          <section className="card table-scroll overflow-x-auto" tabIndex={0} aria-label="Project progress">
             <h2 className="eyebrow p-4 pb-0">Project progress</h2>
             {rows.length === 0 ? (
               <p className="p-4 text-sm text-ink-2">No projects yet. Each project’s progress shows here once it has tasks.</p>
@@ -517,7 +517,7 @@ export function ReportsPage() {
           </section>
 
           {/* Employee workload */}
-          <section className="card overflow-x-auto" tabIndex={0} aria-label="Employee workload">
+          <section className="card table-scroll overflow-x-auto" tabIndex={0} aria-label="Employee workload">
             <h2 className="eyebrow p-4 pb-0">Employee workload {teamFilter ? `· ${teamLabel(teamFilter)}` : ''}</h2>
             {workloadQ.isError && workload.length === 0 ? (
               <p role="alert" className="p-4 text-sm text-danger">

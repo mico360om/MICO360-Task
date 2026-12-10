@@ -262,7 +262,7 @@ export function ClientAccessEditor({ value, onChange, idPrefix, showErrors = fal
   ) : null;
 
   const matrixTable = (
-    <div className="min-w-0 overflow-x-auto rounded-xl border border-line bg-surface">
+    <div className="min-w-0 table-scroll overflow-x-auto rounded-xl border border-line bg-surface">
       <table className="w-full min-w-[46rem] border-collapse text-sm">
         <caption className="sr-only">Permissions for each project</caption>
         <thead className="bg-ground/60 text-ink-2">

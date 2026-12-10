@@ -337,7 +337,7 @@ export function RecycleBinPage() {
             {total === 1 ? '1 deleted task' : `${total} deleted tasks`}
           </p>
           {/* Desktop and tablet: a table. */}
-          <div className="card relative hidden overflow-x-auto md:block">
+          <div className="card relative hidden table-scroll overflow-x-auto md:block">
             <table className="w-full text-sm">
               <caption className="sr-only">Deleted tasks</caption>
               <thead>

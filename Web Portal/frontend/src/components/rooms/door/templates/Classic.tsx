@@ -1,6 +1,6 @@
 import type { DoorBooking } from '../../../../api/rooms';
 import { progressOf, timeRange, type AgendaRow, type StateLook } from '../../door-layout';
-import { BrandMark, CompanyBadge, DOOR_COLOURS as C, ProjectTag, SOFT_CARD, VIEW_ONLY_NOTE, WeekButton } from '../parts';
+import { BrandMark, CompanyBadge, DOOR_COLOURS as C, PRIVATE_BLOCK, ProjectTag, SOFT_CARD, VIEW_ONLY_NOTE, WeekButton } from '../parts';
 import { FitList } from '../fit';
 import type { TemplateProps } from './common';
 
@@ -220,7 +220,7 @@ export function ClassicTemplate({ ctl, orientation, size }: TemplateProps) {
                 style={{
                   left: `${b.left}%`,
                   width: `${b.width}%`,
-                  backgroundColor: b.isNow ? look.solid : b.private ? '#B9AEA9' : '#FFFFFF',
+                  backgroundColor: b.isNow ? look.solid : b.private ? PRIVATE_BLOCK : '#FFFFFF',
                   border: b.isNow || b.private ? 'none' : `1.5px solid ${C.ink2}`,
                   backgroundImage: b.private && !b.isNow ? 'repeating-linear-gradient(135deg, rgba(255,255,255,0.35) 0 4px, transparent 4px 8px)' : undefined,
                 }}

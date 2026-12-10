@@ -134,7 +134,9 @@ export function ManagementKpiTable({ filters, today }: { filters: ManagementFilt
               </li>
             ))}
           </ul>
-          <div className="hidden xl:block">
+          {/* Design pass (10 Dec 2026): with many KPIs the table is wider than a 1280px screen — it scrolls in its own box
+              (a shadow at the edge says more is there) instead of being cut off at the page's edge. */}
+          <div role="region" aria-label="Project KPIs table" tabIndex={0} className="table-scroll hidden overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-brand/40 xl:block">
             <table className="w-full text-sm">
               <caption className="sr-only">Each project’s KPIs for {data.period.label}, with their lights</caption>
               <thead>

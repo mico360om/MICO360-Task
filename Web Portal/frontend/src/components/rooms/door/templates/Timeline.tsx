@@ -1,6 +1,6 @@
 import type { Timeline } from '../../door-layout';
 import { u } from '../door-kit';
-import { ActionButtons, DOOR_COLOURS as C, DayBar, BrandMark, OfflineBadge, fs, WeekButton } from '../parts';
+import { ActionButtons, DOOR_COLOURS as C, PRIVATE_BLOCK, DayBar, BrandMark, OfflineBadge, fs, WeekButton } from '../parts';
 import { Featured, type TemplateProps } from './common';
 
 /**
@@ -30,7 +30,7 @@ function VerticalDay({ timeline, nowColour }: { timeline: Timeline; nowColour: s
             right: '4%',
             minHeight: u(4.5),
             padding: `0 ${u(1.4)}`,
-            backgroundColor: b.isNow ? nowColour : b.private ? '#B9AEA9' : '#FFFFFF',
+            backgroundColor: b.isNow ? nowColour : b.private ? PRIVATE_BLOCK : '#FFFFFF',
             color: b.isNow || b.private ? '#FFFFFF' : C.ink,
             border: b.isNow || b.private ? 'none' : `1.5px solid ${C.ink2}`,
           }}

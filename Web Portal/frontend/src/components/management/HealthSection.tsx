@@ -186,7 +186,7 @@ export function HealthSection({
         />
       ) : (
         <>
-          <div className="hidden overflow-x-auto xl:block">
+          <div className="hidden table-scroll overflow-x-auto xl:block">
             <table className="w-full text-sm">
               <caption className="sr-only">Project health, {SORTS.find((s) => s.value === sort)!.label.toLowerCase()}</caption>
               <thead>

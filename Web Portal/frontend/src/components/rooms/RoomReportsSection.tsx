@@ -300,7 +300,7 @@ export function RoomReportsSection() {
           {!r.rows.length ? (
             <p className="text-sm text-ink-2">Nothing for this period.</p>
           ) : (
-            <div className="max-w-full overflow-x-auto" tabIndex={0} aria-label={r.title}>
+            <div className="max-w-full table-scroll overflow-x-auto" tabIndex={0} aria-label={r.title}>
               <table className="w-full text-sm" aria-label={r.title}>
                 <thead>
                   <tr className="border-b border-line text-left text-xs text-ink-2">

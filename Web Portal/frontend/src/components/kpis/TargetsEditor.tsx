@@ -65,7 +65,7 @@ export function TargetsEditor({ metrics, level, busy, error, onSave, onCancel }:
           ? 'Every project uses these unless whoever runs it sets its own. Leave a target empty for no target (no light). The amber band is how far off still counts as close (empty: 10% of the target).'
           : 'This project’s own targets replace the company’s. Leave a target empty for no target here; “Use the company’s” goes back to the company default.'}
       </p>
-      <div className="overflow-x-auto">
+      <div className="table-scroll overflow-x-auto">
         <table className="w-full min-w-[36rem] text-sm">
           <thead>
             <tr className="border-b border-line text-left text-xs font-semibold uppercase tracking-wide text-ink-3">

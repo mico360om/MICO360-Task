@@ -164,11 +164,12 @@ export function RoomDetailsDialog({ roomId, name, onClose }: { roomId: string; n
 }
 
 /** The room's cover and name as one button that opens its details (Rooms page, the meeting's page). */
-export function RoomDetailsButton({ room, className = '', children }: { room: { id: string; label: string; coverUrl?: string | null }; className?: string; children?: React.ReactNode }) {
+// Design pass (10 Dec 2026): `label` names a button that shows only the room's picture (it had no name for a screen reader).
+export function RoomDetailsButton({ room, className = '', children, label }: { room: { id: string; label: string; coverUrl?: string | null }; className?: string; children?: React.ReactNode; label?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" title={children ? undefined : room.label} className={className}>
+      <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label={label} title={children ? undefined : room.label} className={className}>
         {children ?? (
           <>
             <RoomCover url={room.coverUrl} />

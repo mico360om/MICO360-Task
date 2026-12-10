@@ -60,12 +60,8 @@ export function DoorScreensSettingsPage() {
 
   return (
     <div data-page="door-screens">
-      <PageHeader eyebrow="Admin" title="Door screens" subtitle="Choose how the meeting room door screens look — for every room, or room by room." />
-      <p className="mb-3 text-sm">
-        <Link to="/admin/settings" className="font-semibold text-brand hover:underline">
-          ← System Settings
-        </Link>
-      </p>
+      {/* Design pass (10 Dec 2026): the way back is the "System Settings /" link before the title, as on every System Settings page. */}
+      <PageHeader eyebrow={<Link to="/admin/settings" className="tap hover:text-ink hover:underline">System Settings</Link>} title="Door screens" subtitle="Choose how the meeting room door screens look — for every room, or room by room." />
       {q.isError ? (
         <LoadError what="the door screen templates" onRetry={() => void q.refetch()} />
       ) : !data ? (
@@ -88,9 +84,10 @@ export function DoorScreensSettingsPage() {
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <label className="flex items-center gap-2 text-sm font-medium text-ink">
+                <label className="flex min-w-0 max-w-full items-center gap-2 text-sm font-medium text-ink">
                   Preview with
-                  <select value={source} onChange={(e) => setSource(e.target.value)} className={fieldClass(false, 'min-h-9 py-1')} aria-label="Preview with">
+                  {/* Design pass (10 Dec 2026): a long room name no longer pushes the box past a phone's edge. */}
+                  <select value={source} onChange={(e) => setSource(e.target.value)} className={fieldClass(false, 'min-h-9 min-w-0 max-w-full flex-1 py-1')} aria-label="Preview with">
                     <option value="sample">Sample room</option>
                     {data.rooms.length ? (
                       <optgroup label="A room’s real day">
@@ -176,7 +173,7 @@ export function DoorScreensSettingsPage() {
               <p className="text-sm text-ink-2">A room follows the default, or has its own template. Its door screens change within seconds.</p>
             </div>
             {data.rooms.length ? (
-              <div className="overflow-x-auto">
+              <div className="table-scroll overflow-x-auto">
                 <table className="w-full min-w-[40rem] text-sm">
                   <thead>
                     <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-ink-2">

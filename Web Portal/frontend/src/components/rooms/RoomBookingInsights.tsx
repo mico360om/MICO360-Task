@@ -161,7 +161,7 @@ function HeatMap({ heat }: { heat: Insights['heat'] }) {
       <figcaption id={id} className="mb-1 text-sm font-semibold text-ink">
         Busiest hours <span className="font-normal text-ink-2">— bookings in the room during each hour (building time; blank: none)</span>
       </figcaption>
-      <div className="max-w-full overflow-x-auto" tabIndex={0} aria-labelledby={id}>
+      <div className="max-w-full table-scroll overflow-x-auto" tabIndex={0} aria-labelledby={id}>
         <table className="w-full border-separate border-spacing-0.5 text-xs" aria-labelledby={id}>
           <thead>
             <tr>

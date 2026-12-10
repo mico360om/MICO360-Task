@@ -45,7 +45,7 @@ export function PeopleSection({ people, week, limit, onOpen }: { people: PersonR
         <EmptyState bare title="Nobody is behind" description="Nobody has late work, an overloaded day or open action items in these projects." />
       ) : (
         <>
-          <div className="hidden overflow-x-auto lg:block">
+          <div className="hidden table-scroll overflow-x-auto lg:block">
             <table className="w-full text-sm">
               <caption className="sr-only">People with late work, overloaded days or open action items</caption>
               <thead>

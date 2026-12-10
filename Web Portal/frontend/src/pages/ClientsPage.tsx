@@ -339,7 +339,7 @@ export function ClientsPage() {
         </ul>
       ) : (
         // A safety net only (review): the table fits from 1440 px; a row that still can't scrolls inside the card, never the page.
-        <div className="card overflow-x-auto" tabIndex={0} role="region" aria-label="Clients">
+        <div className="card table-scroll overflow-x-auto" tabIndex={0} role="region" aria-label="Clients">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-ink-2">

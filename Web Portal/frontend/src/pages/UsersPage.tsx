@@ -633,7 +633,7 @@ export function UsersPage() {
       {/* From 768px to xl (a tablet, a small laptop) the table is wider than the page: the names stay put
           while the rest scrolls. Below 768px (a phone) each person is a card instead. */}
       {phone ? null : <p className={`mb-2 text-xs text-ink-2 ${sticky.hint}`}>Swipe the table sideways to see status, last sign-in and actions.</p>}
-      <div className={phone ? '' : 'card overflow-x-auto'} tabIndex={phone ? undefined : 0} role={phone ? undefined : 'region'} aria-label={phone ? undefined : 'Users'}>
+      <div className={phone ? '' : 'card table-scroll overflow-x-auto'} tabIndex={phone ? undefined : 0} role={phone ? undefined : 'region'} aria-label={phone ? undefined : 'Users'}>
         {q.isLoading ? (
           <p className="p-4 text-ink-2">Loading…</p>
         ) : q.isError ? (

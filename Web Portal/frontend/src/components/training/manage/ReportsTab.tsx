@@ -51,7 +51,7 @@ const COLUMNS: { key: keyof ReportRow; label: string; show: (r: ReportRow) => st
  * `relative`: a hidden, absolutely placed header (sr-only, such as Quiz results' "Details") is clipped by the region too — without it, it widened the page. */
 function ScrollRegion({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div role="region" tabIndex={0} aria-label={label} className="relative -mx-1 overflow-x-auto rounded-md px-1 outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
+    <div role="region" tabIndex={0} aria-label={label} className="relative -mx-1 table-scroll overflow-x-auto rounded-md px-1 outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
       {children}
     </div>
   );
