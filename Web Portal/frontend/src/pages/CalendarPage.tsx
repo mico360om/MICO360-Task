@@ -18,7 +18,7 @@ import { shiftMonth, visibleRange, weekDays, type CalendarView } from '../lib/ca
 import { applyFilters, buildItems, filtersFromParams, filtersToParams, activeFilterCount, DEFAULT_FILTERS, type CalendarFilters, type CalItem } from '../lib/calendar-model';
 import { buildSpanItems, type SpanItem } from '../lib/calendar-span';
 import { canReschedule, needsSeriesChoice, type MoveScope } from '../lib/calendar-reschedule';
-import { blockMovePlan, blockResizePlan, canDragMeeting, meetingMovePlan, planDatesUndo, planEdge, planShift, waitWords, type DatesPayload } from '../lib/calendar-plan';
+import { blockMovePlan, blockResizePlan, canDragMeeting, meetingMovePlan, planDateChange, planDatesUndo, planEdge, planShift, waitWords, type DatesPayload } from '../lib/calendar-plan';
 import { instantAt, minutesAt, timeLabel } from '../lib/calendar-hours';
 import type { DragPayload } from '../lib/calendar-dnd';
 import { useDateSettings } from '../lib/useDatePrefs';
@@ -356,6 +356,8 @@ export function CalendarPage() {
   /** "Moved RIG-12 to Fri 20 Nov – Tue 24 Nov." (+ "It will wait until …" for a task nobody has started — call 6). */
   const movedWords = (item: SpanItem, payload: DatesPayload, scope: MoveScope) => {
     const nextStart = payload.startDate !== undefined ? (payload.startDate ? dayOfValue(payload.startDate, timeZone) : null) : item.start;
+    // 1.34.1 (review 7 Dec 2026, row 21): a cleared due date is said as cleared.
+    if (payload.dueDate === null) return `${item.task.key} has no due date now${nextStart ? ` (it starts ${dayLabel(nextStart)})` : ''}.`;
     const nextDue = payload.dueDate ? dayOfValue(payload.dueDate, timeZone) : item.due;
     const where = nextStart && nextDue && nextStart !== nextDue ? `${dayLabel(nextStart)} – ${dayLabel(nextDue)}` : nextDue ? dayLabel(nextDue) : nextStart ? `start ${dayLabel(nextStart)}` : '';
     const rep = item.task.recurrenceRule && payload.recurrenceRule ? (scope === 'series' ? ' (and the occurrences after it)' : ' (this occurrence only)') : '';
@@ -985,13 +987,9 @@ export function CalendarPage() {
           }}
           onMoveDates={(startDay, dueDay, scope) => {
             setPreviewKey(null);
-            if (startDay && dueDay && startDay > dueDay) return fail('The start can’t be after the due date.');
-            const duePart = dueDay && dueDay !== preview.due ? planEdge({ ...preview.task, startDate: null }, 'due', dueDay, timeZone, scope) : null;
-            const payload: DatesPayload = {
-              ...(startDay !== preview.start ? { startDate: startDay } : {}),
-              ...(duePart ?? {}),
-              ...(preview.task.version !== undefined ? { expectedVersion: preview.task.version } : {}),
-            };
+            // 1.34.1 (review 7 Dec 2026, rows 21 + 25): one planner, tested in calendar-plan.test.ts.
+            const payload = planDateChange(preview, startDay, dueDay, timeZone, scope);
+            if (!payload) return fail('The start can’t be after the due date.');
             void saveDates(preview.task, payload, { done: movedWords(preview, payload, scope), back: backWords(preview) });
           }}
           waitNote={(startDay) => waitWords(preview.task, startDay, today)}
