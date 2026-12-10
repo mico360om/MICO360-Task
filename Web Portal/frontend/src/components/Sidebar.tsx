@@ -1239,7 +1239,7 @@ export function SidebarBody({
     <>
       {/* As tall as the top bar (h-14), so their bottom lines meet as one. The logo: one per theme,
           lazy — the hidden one is never downloaded. */}
-      <div className={`flex h-14 flex-none items-center border-b border-line px-5 ${rail ? 'rail:justify-center rail:px-0' : ''}`}>
+      <div data-sidebar-brand className={`flex h-14 flex-none items-center justify-center border-b border-line px-5 ${rail ? 'rail:justify-center rail:px-0' : ''}`}>
         <span data-rail-wordmark className={`flex ${rail ? 'rail:hidden' : ''}`}>
           <BrandLogo lazy className="h-9" />
         </span>
