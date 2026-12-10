@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { CSP_REPORT_PATH, reportingHeaders, webAppCsp } from './web-app';
+import { LIMITS as TRAINING_LIMITS } from '../modules/training/training-types';
 
 // The web server configs in deploy/ (nginx, Hostinger's .htaccess) must send the same page headers as
 // the backend's own web server (lib/web-app.ts): a client page's address is its private link, so it
@@ -87,5 +88,14 @@ describe.skipIf(!existsSync(resolve(repo, NGINX_SITE)))('deploy configs: the ins
     const h = read(HTACCESS);
     expect(h).toContain('AddType application/manifest+json .webmanifest');
     expect(h).toMatch(/<FilesMatch "\^\(manifest\\.webmanifest\|offline\\.html\)\$">\s*Header set Cache-Control "no-cache"\s*<\/FilesMatch>/);
+  });
+});
+
+// 1.34.1 (review 7 Dec 2026, row 64): the sample nginx site refused uploads over 12 MB; the Training Center takes 25 MB.
+describe.skipIf(!existsSync(resolve(repo, NGINX_SITE)))('deploy configs: upload size', () => {
+  it('nginx lets the largest upload (a Training Center file) through, with room for the multipart wrapping', () => {
+    const m = /client_max_body_size (\d+)m;/.exec(read(NGINX_SITE));
+    expect(m).not.toBeNull();
+    expect(Number(m![1]) * 1024 * 1024).toBeGreaterThan(TRAINING_LIMITS.documentBytes + 1024 * 1024);
   });
 });

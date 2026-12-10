@@ -157,6 +157,9 @@ import { assignedNoticeTitle, createPrismaStartingTasksSource, createStartDayRem
 import { createJobGate } from './lib/job-gate';
 import { databaseConnectionCode } from './lib/db-connection';
 import { createShutdown } from './lib/shutdown';
+import { installProcessSafetyNet } from './lib/process-safety-net';
+import { createDatabaseHealth } from './lib/database-health';
+import { pruneSignInRecords } from './modules/auth/sign-in-retention';
 import { createUpdateWindow } from './lib/update-window';
 import { createDatabaseCheck, prismaDatabaseReads } from './modules/error-log/database-check';
 import { databaseProbes } from './modules/error-log/database-probes';
@@ -393,6 +396,10 @@ async function main(): Promise<void> {
     updateWindow: () => updateWindow.phase(),
   });
   const logger = withErrorLog(baseLogger, (message, ctx) => errorLog.recordServer(message, ctx));
+  // 1.34.1 (review 7 Dec 2026, row 57): an error nobody caught goes to the Error log; a rejection never stops the
+  // server, an uncaught exception stops it gracefully (code 1, the host starts it again) — lib/process-safety-net.
+  let stopServer: ((reason: string, exitCode: number) => unknown) | null = null;
+  installProcessSafetyNet(process, { log: (message, meta) => logger.error(message, meta), stop: () => stopServer, exit: (code) => process.exit(code) });
   // 1.23.1 (lib/job-gate): background jobs start once the database first answered (a deploy restart
   // recorded "Can't reach database server" for the every-minute jobs), try a blip once more, and stop
   // before the database client disconnects (the shutdown below).
@@ -2993,6 +3000,8 @@ async function main(): Promise<void> {
     attachmentMaxSizeBytes: env.UPLOAD_MAX_BYTES,
     shrinkImage: imageShrinker.shrink,
     pictureShrinking: imageShrinker.status,
+    // 1.34.1 (review 7 Dec 2026, row 59): /health asks the database (SELECT 1, cached 10 s, 2 s limit).
+    databaseHealth: createDatabaseHealth({ ping: () => prisma.$queryRaw`SELECT 1` }),
     dependencyService,
     userService,
     welcomeService,
@@ -3444,6 +3453,15 @@ async function main(): Promise<void> {
     }).catch(sweepFailed('error-log-retention', 'error log clean-up'));
   jobs.every(24 * 60 * 60 * 1000, runErrorLogRetention);
 
+  // 1.34.1 (review 7 Dec 2026, row 14): sign-in records (refresh tokens, one-time codes, sign-in challenges)
+  // that ended more than 7 days ago go once a day (and at start-up), on one instance (auth/sign-in-retention).
+  const runSignInRetention = () =>
+    runExclusive(jobLock, 'sign-in-retention', SWEEP_LEASE_MS, () => new Date(), async () => {
+      const gone = await pruneSignInRecords(prisma);
+      if (gone.refreshTokens || gone.codes || gone.challenges) logger.info('Sign-in records: old entries removed', { ...gone });
+    }).catch(sweepFailed('sign-in-retention', 'sign-in records clean-up'));
+  jobs.every(24 * 60 * 60 * 1000, runSignInRetention);
+
   // 1.24 Guests: today's external contacts (and any an older server added after a rollback) become guests of
   // their task's company list — once the database answers, then every minute (nothing to do on most runs).
   const runGuestConversionJob = () =>
@@ -3532,6 +3550,7 @@ async function main(): Promise<void> {
     exit: (code) => process.exit(code),
     log: (message, meta) => baseLogger.info(message, meta),
   });
+  stopServer = shutdown;
   for (const signal of ['SIGTERM', 'SIGINT'] as const) process.once(signal, () => void shutdown(signal));
 }
 

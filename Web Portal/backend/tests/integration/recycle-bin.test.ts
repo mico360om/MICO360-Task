@@ -285,6 +285,25 @@ describe('the nightly erase', () => {
     expect(removed).toEqual([]);
   });
 
+  it('1.34.1 (row 58): erasing a task clears the meeting action items and notes that were converted to it', async () => {
+    const t = await make('From a meeting');
+    const keep = await make('Still here');
+    const meeting = await prisma.meeting.create({ data: { title: 'Bin row 58', organizerId: ids.manager!, createdById: ids.manager!, startAt: clock } });
+    try {
+      const item = await prisma.actionItem.create({ data: { meetingId: meeting.id, description: 'Order the valves', taskId: t.id, createdById: ids.manager! } });
+      const other = await prisma.actionItem.create({ data: { meetingId: meeting.id, description: 'Book the crane', taskId: keep.id, createdById: ids.manager! } });
+      const note = await prisma.meetingNote.create({ data: { meetingId: meeting.id, authorId: ids.manager!, type: 'ACTION', body: 'Order the valves', taskId: t.id, actionItemId: item.id } });
+      await del(t.id, 'one', ids.manager!);
+      await bin.erase(admin, [t.id]);
+      expect((await prisma.actionItem.findUniqueOrThrow({ where: { id: item.id } })).taskId).toBeNull();
+      expect((await prisma.meetingNote.findUniqueOrThrow({ where: { id: note.id } })).taskId).toBeNull();
+      expect((await prisma.actionItem.findUniqueOrThrow({ where: { id: other.id } })).taskId).toBe(keep.id);
+    } finally {
+      await prisma.meeting.delete({ where: { id: meeting.id } });
+      await prisma.actionItem.deleteMany({ where: { meetingId: null, description: { in: ['Order the valves', 'Book the crane'] }, createdById: ids.manager! } });
+    }
+  });
+
   it('erasing the newest task never frees its number', async () => {
     const t1 = await make('One');
     const t2 = await make('Two');

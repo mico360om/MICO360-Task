@@ -252,6 +252,10 @@ export function createPrismaBinStore(prisma: PrismaClient): BinStore {
         // follow-up whose task is gone is free to get a new one.
         for (const r of rows) await tx.inspection.updateMany({ where: { taskId: r.id }, data: { erasedTask: erasedTaskLabel(r) } });
         await tx.inspectionFollowUp.deleteMany({ where: { taskId: { in: all } } });
+        // 1.34.1 (review 7 Dec 2026, row 58): meeting action items and notes converted to it kept pointing at it
+        // (no foreign key) and still showed "converted to a task": the link goes, the item and note stay.
+        await tx.actionItem.updateMany({ where: { taskId: { in: all } }, data: { taskId: null } });
+        await tx.meetingNote.updateMany({ where: { taskId: { in: all } }, data: { taskId: null } });
         // Notices that pointed to it, and what search had made of it (its own entry goes with the row).
         await tx.notification.deleteMany({ where: { entityType: 'task', entityId: { in: all } } });
         await tx.clientNotice.deleteMany({ where: { taskId: { in: all } } });
