@@ -1,4 +1,5 @@
-import { clockText, dateTimeText, instantDayText } from '../lib/day-words';
+import { clockText, dateTimeText } from '../lib/day-words';
+import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
@@ -17,7 +18,7 @@ import { ACTIVITY_VIEW_PREF } from '../lib/activity-calendar';
 import { readUserValue, writeUserValue } from '../lib/user-storage';
 import { useAuthStore } from '../stores/auth-store';
 import { DENSE_TEXT } from '../lib/density-tokens';
-import { ACTION_DOT, ACTION_TONE, ACTION_VERB, PROJECT_LINES, detailOf, titleOf } from '../lib/activity-lines';
+import { ACTION_DOT, ACTION_TONE, ACTION_VERB, PROJECT_LINES, activityDayHeader, detailOf, titleOf } from '../lib/activity-lines';
 
 const FILTERS: { value: ActivityKind | ''; label: string }[] = [
   { value: '', label: 'All' },
@@ -34,14 +35,6 @@ const VIEWS: { value: View; label: string }[] = [
 ];
 
 
-function dayHeader(iso: string): string {
-  const d = new Date(iso);
-  const key = d.toDateString();
-  if (key === new Date().toDateString()) return 'Today';
-  if (key === new Date(Date.now() - 864e5).toDateString()) return 'Yesterday';
-  return instantDayText(d, undefined, { weekday: 'long', month: 'long' });
-}
-
 export function ActivityPage() {
   // List (the newest 50, as ever) or Calendar (1.22): remembered for this person on this browser.
   const userId = useAuthStore((s) => s.user?.id);
@@ -53,6 +46,8 @@ export function ActivityPage() {
   const q = useQuery({ queryKey: ['activity'], queryFn: () => activityApi(apiClient).recent(), enabled: view === 'list' });
   const [filter, setFilter] = useState<ActivityKind | ''>('');
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
+  // 1.34.1 (review 7 Dec 2026, row 67 item 1): the list's days are the company's, as the Activity calendar's.
+  const timeZone = useCompanyTimeZone();
 
   const rows = (q.data ?? []).filter(
     (a) => !filter || a.action === filter || (filter === 'COMPLETED' && (a.action === 'REOPENED' || a.action === 'APPROVED')),
@@ -61,11 +56,11 @@ export function ActivityPage() {
   const groups = useMemo(() => {
     const m = new Map<string, ApiActivity[]>();
     for (const a of rows) {
-      const h = dayHeader(a.createdAt);
+      const h = activityDayHeader(a.createdAt, timeZone);
       (m.get(h) ?? m.set(h, []).get(h)!).push(a);
     }
     return [...m.entries()];
-  }, [rows]);
+  }, [rows, timeZone]);
 
   const nothingYet = view === 'list' && q.isSuccess && (q.data ?? []).length === 0 && !filter;
   const noProjectsYet = useNoProjectsYet();

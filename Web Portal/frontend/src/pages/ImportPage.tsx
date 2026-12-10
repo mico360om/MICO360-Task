@@ -25,6 +25,8 @@ import { useEffectiveAdmin } from '../lib/manager-view';
 import { invalidateTaskQueries } from '../lib/task-cache';
 import { BIN_KEY } from '../api/recycle-bin';
 import { AdminOnlyPage } from '../components/AdminOnlyPage';
+import { clockText, instantDayText } from '../lib/day-words';
+import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 
 /**
  * Excel/CSV import (3 Dec 2026): upload a spreadsheet → match its columns → preview (ready / already here /
@@ -52,7 +54,8 @@ function refreshImported(qc: QueryClient, kind: ImportKind, undone = false): voi
 const plural = (n: number, k: ImportKind) => `${n.toLocaleString('en-US')} ${n === 1 ? kindInfo(k).one : kindInfo(k).many}`;
 
 const errorText = (err: unknown) => (err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
-const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+// 1.34.1 (review 7 Dec 2026, row 67 item 8): "3 Dec, 14:30" in the company's zone (as every other page), not the PC's.
+const when = (iso: string, timeZone: string) => `${instantDayText(iso, timeZone, { year: false })}, ${clockText(iso, timeZone)}`;
 
 type Step = 'upload' | 'match' | 'preview' | 'done';
 
@@ -318,6 +321,7 @@ function UndoButton({ batch, kind }: { batch: ImportBatch; kind: ImportKind }) {
 
 function RecentImports() {
   const q = useQuery({ queryKey: IMPORT_BATCHES_KEY, queryFn: () => api.batches() });
+  const timeZone = useCompanyTimeZone();
   const batches = Array.isArray(q.data) ? q.data : [];
   return (
     <section aria-labelledby="imp-recent" className="mt-8">
@@ -334,11 +338,11 @@ function RecentImports() {
                   {b.target ? ` → ${b.target.name}` : ''} · {b.fileName}
                 </p>
                 <p className="text-ink-2">
-                  {when(b.createdAt)} · {plural(b.added, b.kind)} added · {b.skipped.toLocaleString('en-US')} already here · {b.problems.toLocaleString('en-US')} with problems
+                  {when(b.createdAt, timeZone)} · {plural(b.added, b.kind)} added · {b.skipped.toLocaleString('en-US')} already here · {b.problems.toLocaleString('en-US')} with problems
                 </p>
                 {b.undone ? (
                   <div className="text-ink-2">
-                    <p>Undone {when(b.undone.at)}: {plural(b.undone.removed, b.kind)} removed{b.undone.kept.length ? `; ${b.undone.kept.length.toLocaleString('en-US')} kept:` : '.'}</p>
+                    <p>Undone {when(b.undone.at, timeZone)}: {plural(b.undone.removed, b.kind)} removed{b.undone.kept.length ? `; ${b.undone.kept.length.toLocaleString('en-US')} kept:` : '.'}</p>
                     {b.undone.kept.length ? (
                       <ul className="list-disc pl-5">
                         {b.undone.kept.map((k, i) => (
@@ -348,7 +352,7 @@ function RecentImports() {
                     ) : null}
                   </div>
                 ) : b.canUndo ? (
-                  <p className="text-ink-2">Undo is possible until {when(b.undoUntil)}.</p>
+                  <p className="text-ink-2">Undo is possible until {when(b.undoUntil, timeZone)}.</p>
                 ) : null}
               </div>
               {b.canUndo ? <UndoButton batch={b} kind={b.kind} /> : null}

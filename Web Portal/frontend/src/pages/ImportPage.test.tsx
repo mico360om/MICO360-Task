@@ -51,6 +51,8 @@ beforeEach(() => {
       const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
       calls.push({ method, url, body });
       if (method === 'GET' && url.includes('/imports/batches')) return json({ data: batches });
+      // A company zone unlike any test machine's (row 67 item 8 checks the times are said in it).
+      if (method === 'GET' && url.endsWith('/config')) return json({ data: { timeZone: 'America/New_York' } });
       if (method === 'GET' && url.includes('/projects')) return json({ data: [{ id: 'p1', code: 'NWF', name: 'Northwind Fit-out', canManage: true, status: 'ACTIVE' }, { id: 'p2', code: 'FAB', name: 'Fabrikam Depot', canManage: false, status: 'ACTIVE' }] });
       if (method === 'GET' && url.includes('/companies')) return json({ data: [{ id: 'c1', name: 'Contoso', code: 'CON', status: 'ACTIVE' }] });
       if (method === 'GET' && url.includes('/imports/templates/')) return new Response('Title\n', { status: 200, headers: { 'content-disposition': 'attachment; filename="MICO360 tasks import template.csv"' } });
@@ -97,6 +99,15 @@ async function toPreview() {
 }
 
 describe('ImportPage', () => {
+  it('1.34.1 (review 7 Dec 2026, row 67 item 8): Recent imports says its times in the company’s zone, not the PC’s', async () => {
+    batches = [batch];
+    renderPage();
+    const recent = await screen.findByRole('region', { name: 'Recent imports' });
+    // 08:00 UTC = 03:00 in New York (the company's zone here).
+    expect(await within(recent).findByText(/^3 Dec, 03:00 · /)).toBeInTheDocument();
+    expect(within(recent).getByText('Undo is possible until 4 Dec, 03:00.')).toBeInTheDocument();
+  });
+
   it('only offers the projects the person runs, and the templates', async () => {
     renderPage('/import?kind=tasks');
     const select = await screen.findByRole('combobox', { name: 'Project' });

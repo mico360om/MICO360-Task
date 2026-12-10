@@ -3,6 +3,8 @@
  * reads the same): the verb and its colour, the dot, the task's title and what changed.
  */
 import type { ApiActivity } from '../api/activity';
+import { dayKeyIn, instantDayText } from './day-words';
+import { shiftDayKey, todayKey } from './due-date';
 
 export const ACTION_VERB: Record<string, string> = {
   CREATED: 'created',
@@ -107,4 +109,17 @@ export function detailOf(a: ApiActivity): string {
     default:
       return '';
   }
+}
+
+/**
+ * The Activity list's day heading for a moment: "Today", "Yesterday", else "Monday 7 December 2026".
+ * 1.34.1 (review 7 Dec 2026, row 67 item 1): the day is the company's (as the Activity calendar's), not the PC's.
+ */
+export function activityDayHeader(iso: string, timeZone: string, now: Date = new Date()): string {
+  const d = new Date(iso);
+  const key = dayKeyIn(d, timeZone);
+  const today = todayKey(timeZone, now);
+  if (key === today) return 'Today';
+  if (key === shiftDayKey(today, -1)) return 'Yesterday';
+  return instantDayText(d, timeZone, { weekday: 'long', month: 'long' });
 }
