@@ -20,10 +20,12 @@ export function KpiTargetsPage() {
   const asked = params.get('company');
   const q = useQuery({ queryKey: companyTargetsKey(asked), queryFn: () => kpisApi(apiClient).companyTargets(asked) });
   const data = q.data;
+  // 1.34.1 (review 7 Dec 2026, row 67 item 2): a save belongs to the company it was made for — its answer goes to
+  // that company's targets (not to one picked meanwhile), and "Saved." goes when another company is picked.
   const save = useMutation({
-    mutationFn: (changes: TargetChange[]) => kpisApi(apiClient).saveCompanyTargets(data?.companyId ?? null, changes),
-    onSuccess: (next) => {
-      qc.setQueryData(companyTargetsKey(asked), next);
+    mutationFn: ({ changes, companyId }: { changes: TargetChange[]; companyId: string | null; asked: string | null }) => kpisApi(apiClient).saveCompanyTargets(companyId, changes),
+    onSuccess: (next, sent) => {
+      qc.setQueryData(companyTargetsKey(sent.asked), next);
       void qc.invalidateQueries({ queryKey: [...KPI_ROOT, 'project'] });
       void qc.invalidateQueries({ queryKey: [...KPI_ROOT, 'management'] });
       void qc.invalidateQueries({ queryKey: [...KPI_ROOT, 'person'] });
@@ -42,11 +44,14 @@ export function KpiTargetsPage() {
           Company
           <select
             value={data.companyId ?? ''}
-            onChange={(e) => setParams((p) => {
-              const n = new URLSearchParams(p);
-              n.set('company', e.target.value);
-              return n;
-            })}
+            onChange={(e) => {
+              save.reset();
+              setParams((p) => {
+                const n = new URLSearchParams(p);
+                n.set('company', e.target.value);
+                return n;
+              });
+            }}
             className={`rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink ${TOUCH_TALL}`}
           >
             {data.companies.map((c) => (
@@ -62,12 +67,12 @@ export function KpiTargetsPage() {
           <LoadError what="the targets" onRetry={() => void q.refetch()} />
         ) : data ? (
           <>
-            {save.isSuccess ? (
+            {save.isSuccess && save.variables?.companyId === data.companyId ? (
               <p role="status" className="mb-3 rounded-lg bg-ground px-3 py-2 text-sm text-ink">
                 Saved. Every project without its own target uses these now.
               </p>
             ) : null}
-            <TargetsEditor metrics={data.metrics} level="company" busy={save.isPending} error={save.error ? (save.error instanceof ApiError ? save.error.message : 'Couldn’t save the targets.') : null} onSave={(c) => save.mutate(c)} />
+            <TargetsEditor metrics={data.metrics} level="company" busy={save.isPending} error={save.error ? (save.error instanceof ApiError ? save.error.message : 'Couldn’t save the targets.') : null} onSave={(c) => save.mutate({ changes: c, companyId: data.companyId ?? null, asked })} />
           </>
         ) : (
           <div className="skeleton h-72 rounded-xl" aria-hidden="true" />

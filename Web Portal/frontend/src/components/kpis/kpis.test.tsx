@@ -10,6 +10,7 @@ import { ManagementKpiTable } from './ManagementKpiTable';
 import { TargetsEditor } from './TargetsEditor';
 import { KpiTileCard, LightMark, Sparkline } from './kpi-ui';
 import { PerformancePage } from '../../pages/PerformancePage';
+import { KpiTargetsPage } from '../../pages/KpiTargetsPage';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const POINTS: TrendPoint[] = ['Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov'].map((label, i) => ({ key: `2026-${String(i + 6).padStart(2, '0')}`, label, current: i === 5, rebuilt: i < 5 }));
@@ -221,6 +222,27 @@ describe('the targets form', () => {
       { metric: 'daysLate', target: 3, amberBand: null },
       { metric: 'blocked', target: null, amberBand: null },
     ]);
+  });
+
+  // 1.34.1 (review 7 Dec 2026, row 67 item 2): "Saved." is about the company it was saved for.
+  it('1.34.1: KPI targets — “Saved.” goes when another company is picked', async () => {
+    const targets = (companyId: string, target: number) => ({
+      companies: [{ id: 'ca', name: 'Alpha Co' }, { id: 'cb', name: 'Beta Co' }],
+      companyId,
+      metrics: [{ metric: 'onTime', label: 'On-time completion', unit: 'percent', direction: 'higher', builtIn: 85, target, amberBand: null, source: 'company', own: true }],
+    });
+    answers = {
+      '/kpis/targets': (url, method) => (method === 'PUT' ? json({ data: targets('ca', 90) }) : json({ data: url.includes('companyId=cb') ? targets('cb', 70) : targets('ca', 85) })),
+    };
+    renderAt('/admin/kpi-targets', <KpiTargetsPage />);
+    const field = await screen.findByLabelText('On-time completion: target');
+    await userEvent.clear(field);
+    await userEvent.type(field, '90');
+    await userEvent.click(screen.getByRole('button', { name: 'Save targets' }));
+    expect(await screen.findByText(/^Saved\./)).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText('Company'), 'cb');
+    await waitFor(() => expect(screen.getByLabelText('On-time completion: target')).toHaveValue('70'));
+    expect(screen.queryByText(/^Saved\./)).toBeNull();
   });
 });
 
