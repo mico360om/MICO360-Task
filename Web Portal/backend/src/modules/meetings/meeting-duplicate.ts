@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
+import { finalMinutesShown } from './final-minutes';
 import type { CreateMeetingData } from './meeting-repository';
 import type { CreateTaskFromNoteOverrides } from './note-task-service';
 
@@ -23,11 +24,20 @@ export interface DuplicateContentsResult {
   taskNotes: DuplicateTaskNote[];
 }
 
+/** What the person copying may see of the original. */
+export interface DuplicateOptions {
+  /**
+   * May they see a draft Final MOM (they may edit the original)? Without it only final minutes come along.
+   * 1.34.1 (review 7 Dec 2026, row 17): the Final MOM panel's own rule (finalMinutesShown).
+   */
+  draftMinutes: boolean;
+}
+
 export interface MeetingDuplicator {
   /** How many different board tasks the meeting's notes and action items are linked to (asks the question or not). */
   linkedTaskCount(meetingId: string): Promise<number>;
   /** Save the copy — the meeting and everything in it — in one go: all of it or none of it. */
-  copy(sourceId: string, data: CreateMeetingData, actorId: string, mode: DuplicateTasksMode): Promise<DuplicateContentsResult>;
+  copy(sourceId: string, data: CreateMeetingData, actorId: string, mode: DuplicateTasksMode, opts?: DuplicateOptions): Promise<DuplicateContentsResult>;
 }
 
 /**
@@ -50,7 +60,7 @@ export function createMeetingDuplicator(prisma: PrismaClient): MeetingDuplicator
       return (await linkedTaskIds(prisma, meetingId)).size;
     },
 
-    async copy(sourceId, data, actorId, mode) {
+    async copy(sourceId, data, actorId, mode, opts = { draftMinutes: false }) {
       return prisma.$transaction(async (tx) => {
         const src = await tx.meeting.findFirstOrThrow({
           where: { id: sourceId, deletedAt: null },
@@ -187,7 +197,8 @@ export function createMeetingDuplicator(prisma: PrismaClient): MeetingDuplicator
           if (made && note) await tx.actionItem.update({ where: { id: made }, data: { sourceNoteId: note } });
         }
 
-        if (src.minutes) {
+        // 1.34.1 (review 7 Dec 2026, row 17): a draft Final MOM only for someone who may see it (an editor).
+        if (src.minutes && finalMinutesShown(src.minutes.status, opts.draftMinutes)) {
           await tx.meetingMinutes.create({ data: { meetingId: meeting.id, content: src.minutes.content } });
         }
 

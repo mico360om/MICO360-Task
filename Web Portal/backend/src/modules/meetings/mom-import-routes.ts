@@ -7,7 +7,8 @@ import type { CanEditMeeting } from './meeting-access';
 import type { MeetingHistory } from './meeting-history';
 import type { InviteTarget, MeetingInvitees } from './meeting-invitees';
 import { meetingListScope } from './meeting-repository';
-import { buildPreview, planImport, type ImportCounts, type PreviewOptions } from './mom-import';
+import { finalMinutesShown } from './final-minutes';
+import { buildPreview, planImport, type ImportCounts, type MeetingContents, type PreviewOptions } from './mom-import';
 import type { MomImportStore } from './prisma-mom-import';
 
 /**
@@ -76,6 +77,18 @@ export async function registerMomImportRoutes(app: FastifyInstance, deps: MomImp
     return true;
   }
 
+  /**
+   * The source as this person may see it. 1.34.1 (review 7 Dec 2026, row 17): a draft Final MOM only for
+   * someone who may edit the source meeting (the Final MOM panel's rule); otherwise it is left out and its
+   * notes are offered instead, as for a meeting with no Final MOM.
+   */
+  async function seenContents(req: FastifyRequest, contents: MeetingContents): Promise<MeetingContents> {
+    if (!contents.finalMinutes || contents.finalMinutesStatus === 'APPROVED') return contents;
+    const { userId, roles } = who(req);
+    const editor = await deps.canEditMeeting(userId, roles, contents.meeting.id);
+    return finalMinutesShown(contents.finalMinutesStatus ?? 'DRAFT', editor) ? contents : { ...contents, finalMinutes: null };
+  }
+
   /** May they add people, and (companies) whom. */
   async function peopleOptions(req: FastifyRequest, meetingId: string): Promise<PreviewOptions> {
     const { userId, roles } = who(req);
@@ -110,7 +123,7 @@ export async function registerMomImportRoutes(app: FastifyInstance, deps: MomImp
     if (!(await fullView(req, sourceId))) return reply.status(404).send(notFound);
     const [contents, target] = await Promise.all([store.contents(sourceId), store.targetState(meetingId)]);
     if (!contents || !target) return reply.status(404).send(notFound);
-    return { data: buildPreview(contents, target, await peopleOptions(req, meetingId)) };
+    return { data: buildPreview(await seenContents(req, contents), target, await peopleOptions(req, meetingId)) };
   });
 
   app.post('/meetings/:id/import', { preHandler: guard.authenticate }, async (req, reply) => {
@@ -131,7 +144,7 @@ export async function registerMomImportRoutes(app: FastifyInstance, deps: MomImp
     };
     if (!Object.values(selection).some((list) => list.length)) return reply.status(400).send({ error: { code: 'NOTHING_CHOSEN', message: 'Choose something to import.' } });
     const opts = selection.attendeeIds.length ? await peopleOptions(req, meetingId) : { canImportPeople: false };
-    const plan = planImport(contents, target, selection, opts);
+    const plan = planImport(await seenContents(req, contents), target, selection, opts);
     const counts = await store.apply(meetingId, plan, req.user!.id);
     const total = counts.attendees + counts.agendaItems + counts.actionItems + counts.discussion + counts.decisions;
     if (total && deps.history) {

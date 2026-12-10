@@ -153,7 +153,7 @@ describe('Duplicate MOM copies everything (integration)', () => {
 
   it('a detailed record: every attendee, topic, note of every kind, checklist, comment, action item and the minutes', async () => {
     const before = await contents(ids.detailed!);
-    const copy = await service.duplicateMeeting(ids.detailed!, ids.copier!);
+    const copy = await service.duplicateMeeting(ids.detailed!, ids.copier!, 'none', { draftMinutes: true });
     const after = await contents(copy.id);
 
     // The meeting's own details.
@@ -181,7 +181,7 @@ describe('Duplicate MOM copies everything (integration)', () => {
   });
 
   it('"Fresh start": nothing answered, attended, done, sent or approved in the copy', async () => {
-    const copy = await service.duplicateMeeting(ids.detailed!, ids.copier!);
+    const copy = await service.duplicateMeeting(ids.detailed!, ids.copier!, 'none', { draftMinutes: true });
     const m = (await contents(copy.id)).meeting;
     expect(m.status).toBe('DRAFT');
     expect(m.invitesSentAt).toBeNull();
@@ -249,6 +249,18 @@ describe('Duplicate MOM copies everything (integration)', () => {
       { noteId: action.id, overrides: { title: 'Order the rebar', priority: 'HIGH', projectId: ids.project, assigneeId: ids.guest, dueDate: '2026-11-12T00:00:00.000Z' } },
       { noteId: issue.id, overrides: { title: 'Check the crane licence', priority: 'NORMAL', projectId: ids.project } },
     ]);
+  });
+
+  // 1.34.1 (review 7 Dec 2026, row 17): the Final MOM panel's rule — a draft only for an editor of the original.
+  it('the minutes: a draft comes along only for someone who may edit the original; final minutes for anyone', async () => {
+    // The detailed record's minutes are not APPROVED (SENT reads as a draft, as the Final MOM panel reads it).
+    const viewOnly = await service.duplicateMeeting(ids.detailed!, ids.copier!);
+    expect((await contents(viewOnly.id)).minutes).toBeNull();
+    const editor = await service.duplicateMeeting(ids.detailed!, ids.copier!, 'none', { draftMinutes: true });
+    expect((await contents(editor.id)).minutes).toBe('# Minutes\nAll agreed.');
+    await prisma.meetingMinutes.update({ where: { meetingId: ids.detailed! }, data: { status: 'APPROVED' } });
+    const approved = await service.duplicateMeeting(ids.detailed!, ids.copier!); // the record is made again for each test
+    expect((await contents(approved.id)).minutes).toBe('# Minutes\nAll agreed.');
   });
 
   it('linkedTaskCount: how many tasks the meeting’s notes and items are linked to (asks the question or not)', async () => {

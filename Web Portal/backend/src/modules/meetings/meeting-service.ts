@@ -1,7 +1,7 @@
 import { meetingHasEnded } from './meeting-end';
 import { ConflictError, NotFoundError, ValidationError } from '../../lib/http-errors';
 import { createMeetingAccess, type MeetingAccess, type MeetingEditFacts, type MeetingRights } from './meeting-access';
-import type { DuplicateTaskNote, DuplicateTasksMode, MeetingDuplicator } from './meeting-duplicate';
+import type { DuplicateOptions, DuplicateTaskNote, DuplicateTasksMode, MeetingDuplicator } from './meeting-duplicate';
 import type {
   MeetingRecord,
   CreateMeetingData,
@@ -125,7 +125,7 @@ export function createMeetingService({ meetings, onChanged, access, defaultTimeZ
    * over it; the original is unchanged. 1.25.3: with the duplicator, everything in it comes along too (see
    * meeting-duplicate.ts); `taskNotes` are the copied notes to make new tasks from ('new').
    */
-  async function duplicateMeeting(id: string, actorId: string, tasks: DuplicateTasksMode = 'none'): Promise<MeetingRecord & { taskNotes?: DuplicateTaskNote[] }> {
+  async function duplicateMeeting(id: string, actorId: string, tasks: DuplicateTasksMode = 'none', opts: DuplicateOptions = { draftMinutes: false }): Promise<MeetingRecord & { taskNotes?: DuplicateTaskNote[] }> {
     const src = await load(id);
     const data: CreateMeetingData = {
       title: copyTitle(src.title),
@@ -145,7 +145,7 @@ export function createMeetingService({ meetings, onChanged, access, defaultTimeZ
       createdById: actorId,
     };
     if (duplicator) {
-      const made = await duplicator.copy(src.id, data, actorId, tasks);
+      const made = await duplicator.copy(src.id, data, actorId, tasks, opts);
       const copy = await load(made.meetingId);
       await onChanged?.(copy, 'created');
       return { ...withZone(copy), ...(made.taskNotes.length ? { taskNotes: made.taskNotes } : {}) };

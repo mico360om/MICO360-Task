@@ -55,6 +55,11 @@ export interface MeetingContents {
   actionItems: SourceActionItem[];
   /** Its Final MOM (draft or approved), if it has one. */
   finalMinutes: FinalMinutesContent | null;
+  /**
+   * Whether that Final MOM is final (APPROVED) or still a draft (absent: a draft). 1.34.1 (review 7 Dec 2026,
+   * row 17): a draft is offered only to someone who may edit the source meeting (finalMinutesShown).
+   */
+  finalMinutesStatus?: 'DRAFT' | 'APPROVED';
   notes: SourceNote[];
 }
 

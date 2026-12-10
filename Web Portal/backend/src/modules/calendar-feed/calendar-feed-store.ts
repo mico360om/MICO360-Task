@@ -37,11 +37,14 @@ export interface CalendarFeedStore {
   findByHash(tokenHash: string): Promise<{ userId: string; tokenHash: string } | null>;
   touch(userId: string, at: Date): Promise<void>;
   owner(userId: string): Promise<FeedOwner | null>;
-  /** Assigned to the person, due in [from, to), not finished, not deleted or archived, in a live project. */
+  /**
+   * Assigned to the person, due in [from, to), not finished, not deleted or archived, in a project they can
+   * still open (My Tasks' scope: an administrator's any; anyone else's on its team, in an active company of theirs).
+   */
   tasks(userId: string, from: Date, to: Date): Promise<FeedTask[]>;
   /**
    * Starting in [from, to): meetings the person is invited to and hasn't declined, or organises; not deleted,
-   * not a draft, not cancelled.
+   * not a draft, not cancelled. None for someone with no active company (an administrator aside).
    */
   meetings(userId: string, from: Date, to: Date): Promise<FeedMeeting[]>;
 }
