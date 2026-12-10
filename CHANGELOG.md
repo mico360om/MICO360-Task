@@ -14,6 +14,43 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Improvements
+- Task panel: Escape, the dimmed area and Close now ask "Discard your changes?" when something typed hasn't been saved (also while a comment is still sending). The dimmed area closes the panel only when the press started on it.
+- Task history: "Show older" reads past the newest 100 lines.
+- Archiving the newest copy of a repeating task pauses its repeat (no new copies while archived) and says so; unarchiving starts it again.
+- Workload and template due days treat company holidays as days off. Workload for another week says "that week".
+- The task list loads one page at a time from the database instead of every task.
+- Room usage report: "Hours booked" counts the same way as the Bookings list (no-shows included), with a new "Hours used" column.
+- Meeting rooms: a late booking gets its full check-in time from when it was booked; a far-ahead meeting can change time without losing its room; a meeting changed while its room is in use keeps one booking, still checked in, and is never sent back for approval.
+- Kanban Month view: cards are moved between columns only; their order is set on the day boards.
+- Activity days and Import times follow the company's time zone. Every page has its own name in the browser tab.
+- The daily limit on AI use per person is now kept in the database, so a server restart no longer resets it.
+- Server: the health check reports the database ("ok", "busy" or "down"); unexpected errors are logged and the server keeps running or shuts down cleanly; a failed database update prints clear recovery steps; old sign-in records are cleaned up; new database indexes; uploads up to the Learning Hub's 25 MB limit.
+
+### Security
+- Several actions now check access first: deleting or moving a task, deleting a task's file, editing a bookmark's note, copying a meeting into a project you aren't on, and moving or cancelling a room booking.
+- A draft Final MOM is copied (Duplicate, Import from previous MOM) only for people who may edit the meeting.
+- The calendar feed lists only tasks and meetings the person can still open.
+- "Leave kiosk mode" on the Room Display app checks the code only with the server the tablet is paired with (needs the next Room Display build).
+- A rare memory-exhaustion weakness in a realtime library (ws) is fixed.
+
+### Bug fixes
+- Changing a checked-in meeting's time no longer frees its room; a finished meeting doesn't pass its check-in to a new time; a room released for no check-in isn't taken back by a time change.
+- A door screen that is offline no longer makes bookings in its room release themselves.
+- Repeating meetings keep their room on new dates after one date lost it; In progress meetings moved to another day get reminders again.
+- Finished room bookings can't be cancelled; a booking cancelled while being changed stays cancelled; two screens can't pair with the same code; holds left by an interrupted save are cleared.
+- Door tablets can be unpaired while Meeting rooms are switched off.
+- "Entire series" edits and deletes stay in the task's own project. Card comment counts leave out deleted comments. Bookmarks follow a merged task. A category used by a merged task can't be deleted. Undoing an import keeps a project that rooms, saved searches or old task numbers use.
+- Erasing a task for good no longer leaves meeting notes and action items pointing at it.
+- Management, KPI pages, search results and Bookmarks refresh after task changes; Duplicate meeting with new tasks refreshes the task views.
+- Board: a failed ordering step no longer says the moved card was put back.
+- Calendar: a task with only a start date shows "No due date"; Change dates can clear the due date; a one-day task's due date can be moved earlier.
+- Chat: fixes kept during loading, a late channel open no longer overrides a newer one, Edit on an unsent message keeps what you typed, "Load older messages" shows only when there are older ones, the chime only for unread conversations.
+- Learning Hub: lessons open fresh, videos resume from the right place, and timed quizzes count down from the server's clock.
+- Meeting notes: Ctrl+Enter pressed twice adds a note once. System Settings can't be saved over with the defaults after a failed load. KPI targets "Saved." clears when another company is picked. Management KPI sorting respects "lower is better". Room reports warn when From is after To. MICO AI: a failed first question no longer closes another chat. Client account dialog shows fresh values.
+- After a session ends on a shared PC, the next person starts on the Dashboard, not the previous person's page. Downloads no longer fail on slow PCs.
+- Room Display app (next build): the page refreshes when the network comes back after an offline start, dimming and the morning wake follow server time, and a pairing that can't be saved still works for that run.
+
 ## [1.34.0] - 2026-12-06
 
 ### New features
