@@ -32,7 +32,9 @@ export function downloadBlob(filename: string, blob: Blob): void {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  URL.revokeObjectURL(url);
+  // 1.34.1 (review 7 Dec 2026, row 32): Safari on iPhone/iPad starts the download after click() returns, so
+  // revoking at once can leave it nothing to save. Free the memory a little later instead.
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
 /** Trigger a browser download of an in-memory text file (e.g. a CSV export). */

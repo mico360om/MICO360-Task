@@ -57,6 +57,7 @@ import { BulkTools } from '../bulk/BulkTools';
 import { boardSearchDocs, matchesBoardSearch, readBoardSearch, searchBoard } from '../../lib/board-search';
 import { everythingAddress } from '../../lib/search-everything';
 import { BoardSearchBox } from './BoardSearchBox';
+import { ORDER_NOT_SAVED, canReorderCards, moveThenOrder } from './board-move';
 import { useBoardSearchWords, useLeavingCards } from './useBoardSearch';
 import { ProjectStrip } from './ProjectStrip';
 import { projectHealthKey } from '../../api/project-health';
@@ -251,12 +252,9 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
 
   const moveMut = useMutation({
     // Move to the column, then re-sequence it so the card stays where it was dropped.
-    mutationFn: async ({ id, toColumnId, orderedIds }: MoveVars) => {
-      const moved = await tasksApi(apiClient).move(id, toColumnId);
-      // It went to wait for approval instead: no reorder of the column it never reached.
-      if (orderedIds.length > 1 && moved.columnId === toColumnId) await tasksApi(apiClient).reorder(toColumnId, orderedIds);
-      return moved;
-    },
+    // 1.34.1 (review 7 Dec 2026, row 29): a failed second step (the order) doesn't undo or deny the move.
+    // 1.34.1 (row 31): Month view only moves (no column order there): orderedIds is empty.
+    mutationFn: ({ id, toColumnId, orderedIds }: MoveVars) => moveThenOrder(tasksApi(apiClient), id, toColumnId, orderedIds),
     // Optimistically move the card so it lands instantly (at the drop position) instead of snapping
     // back to its origin column until the refetch returns; roll back and surface an error if it fails.
     onMutate: async ({ taskKey, toColumnId, toIndex }) => {
@@ -280,11 +278,12 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
     },
     // A task that needs approval, finished by someone who can't approve, waits (it snaps back to where it waits).
     // (After onMutate: the context's type comes from it.)
-    onSuccess: (moved, vars, ctx) => {
+    onSuccess: ({ moved, orderSaved }, vars, ctx) => {
       // Review fix #16: an older offline move of it can't replay over this one (a later one queued meanwhile stays).
       forgetQueuedMoves(vars.id, ctx?.sentAt ?? 0, ctx?.ownerId ?? null);
       const waits = approvalNotice(vars.toColumnId, moved);
       if (waits) setNotice(waits);
+      else if (!orderSaved) setNotice(ORDER_NOT_SAVED);
       tellWhere(moved, (word) => `Moved — it’s in ${word} now.`);
     },
     onError: (e, vars, ctx) => {
@@ -613,7 +612,8 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
     const orderedIds = (after.find((c) => c.id === toColumnId)?.tasks ?? [])
       .map((t) => data.idByKey[t.key])
       .filter((x): x is string => Boolean(x));
-    moveMut.mutate({ id, toColumnId, taskKey, toIndex: at, orderedIds });
+    // 1.34.1 (review 7 Dec 2026, row 31): Month view doesn't set a column's order (see canReorderCards).
+    moveMut.mutate({ id, toColumnId, taskKey, toIndex: at, orderedIds: isMonth ? [] : orderedIds });
   }
 
   function onReorder(columnId: string, orderedKeys: string[]) {
@@ -928,7 +928,8 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
           onMove={locked || selecting ? undefined : onMove}
           // On All projects a status mixes projects: cards keep their order (due date, then priority).
           // Filtered or searched, some cards are hidden (and Select mode pauses it): a column's order can't be set from what is shown.
-          onReorder={isAll || filtering || hidingUndated || search || locked || selecting ? undefined : onReorder}
+          // 1.34.1 (review 7 Dec 2026, row 31): nor in Month view (the order is set on a day board).
+          onReorder={canReorderCards({ isAll, isMonth, hiding: Boolean(filtering || hidingUndated || search), locked: Boolean(locked), selecting: Boolean(selecting) }) ? onReorder : undefined}
           select={boardSelect}
           onAddTask={locked ? undefined : (columnId) => openAddTask(columnId)}
           cardMenu={locked ? undefined : cardMenu}

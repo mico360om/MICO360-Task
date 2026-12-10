@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
@@ -22,7 +22,8 @@ import { invalidateTaskQueries } from '../lib/task-cache';
 import { useCompanyTimeZone } from '../lib/company-clock';
 import { useDialog } from '../hooks/useDialog';
 import { useAuthStore } from '../stores/auth-store';
-import { TaskDrawer, type DrawerTaskRef, type TaskStepper } from './TaskDrawer';
+import { TaskDrawer, UNSAVED_FIELD, type DrawerTaskRef, type TaskStepper } from './TaskDrawer';
+import { ConfirmDialog } from './ui/ConfirmDialog';
 import { TaskFormDialog, categoriesKey } from './task-form/TaskFormDialog';
 import { MoveTaskDialog, useMoveTargets } from './MoveTaskDialog';
 import { SaveTaskTemplateDialog } from './templates/SaveAsTemplate';
@@ -146,9 +147,19 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
   const timeZone = useCompanyTimeZone();
   const isAdmin = useAuthStore((s) => s.isAdmin());
   const myId = useAuthStore((s) => s.user?.id);
+  // 1.34.1 (review 7 Dec 2026, row 7): one way to close for Escape, the dim area and the Close / X buttons.
+  // Something typed and not saved (each box marks itself, as for Previous / Next) or a comment still sending or
+  // marked "Not sent" asks "Discard your changes?" first, instead of being thrown away with the panel.
+  const [askClose, setAskClose] = useState(false);
+  const requestClose = () => {
+    if (dialogRef.current?.querySelector(UNSAVED_FIELD)) setAskClose(true);
+    else onClose();
+  };
   // Escape closes, focus moves into the panel and stays there, and returns to the trigger on close —
   // in every state (loading, not found, loaded), so the drawer can always be dismissed.
-  const dialogRef = useDialog(onClose, { initialFocus: 'container' });
+  const dialogRef = useDialog(requestClose, { initialFocus: 'container' });
+  // 1.34.1 (row 7): the dim area closes only a press that started on it (not a text selection let go over it).
+  const pressOnDim = useRef(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [moving, setMoving] = useState(false);
@@ -510,7 +521,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
     : undefined;
 
   const closeButton = (
-    <button onClick={onClose} className="self-start rounded-lg border border-line px-3 py-1.5 text-sm font-medium text-ink transition-colors hover:bg-ground">
+    <button onClick={requestClose} className="self-start rounded-lg border border-line px-3 py-1.5 text-sm font-medium text-ink transition-colors hover:bg-ground">
       Close
     </button>
   );
@@ -518,7 +529,17 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
   // Portalled to <body> so the overlay's `position: fixed` is viewport-relative — never confined to
   // a transformed ancestor (the page-transition wrapper), which would offset/clip the drawer.
   return createPortal(
-    <div className="above-keyboard fixed inset-0 z-40 flex justify-end bg-scrim animate-fade-in" onClick={onClose}>
+    <div
+      className="above-keyboard fixed inset-0 z-40 flex justify-end bg-scrim animate-fade-in"
+      onMouseDown={(e) => {
+        pressOnDim.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        const started = pressOnDim.current;
+        pressOnDim.current = false;
+        if (started && e.target === e.currentTarget) requestClose();
+      }}
+    >
       <div
         ref={dialogRef}
         tabIndex={-1}
@@ -748,11 +769,11 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
                 <MergedFromPanel panel={mergesQ.data} timeZone={timeZone} today={todayKey(timeZone)} onUndo={archived ? undefined : (mergeId) => setUndoing(mergeId)} />
               ) : undefined
             }
-            onClose={onClose}
+            onClose={requestClose}
           />
         ) : taskQ.isError && taskQ.error instanceof ApiError && taskQ.error.code === 'TASK_DELETED' ? (
           // Recycle Bin: a deleted task — read-only with Restore for someone who may restore it, else "This task was deleted".
-          <DeletedTaskPanel taskId={taskId} onClose={onClose} closeButton={closeButton} />
+          <DeletedTaskPanel taskId={taskId} onClose={requestClose} closeButton={closeButton} />
         ) : taskQ.isError ? (
           <div role="dialog" aria-modal="true" aria-label="Task not available" className="flex h-full w-full flex-col gap-3 border-l border-line bg-surface p-5">
             <p role="alert" className="text-sm text-ink">
@@ -837,6 +858,20 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
         <div onClick={(e) => e.stopPropagation()}>
           <SaveTaskTemplateDialog taskId={taskQ.data.id} taskTitle={taskQ.data.title} checklistCount={checklistQ.data?.items?.length} hasDescription={!!taskQ.data.description?.trim()} onClose={() => setSavingTemplate(false)} />
         </div>
+      ) : null}
+      {askClose ? (
+        <ConfirmDialog
+          title="Discard your changes?"
+          confirmLabel="Discard"
+          keepLabel="Keep editing"
+          onConfirm={() => {
+            setAskClose(false);
+            onClose();
+          }}
+          onClose={() => setAskClose(false)}
+        >
+          What you typed in this task hasn’t been saved. It is lost if you close the task.
+        </ConfirmDialog>
       ) : null}
       {toast ? (
         // Above the panel, so it is seen while the task stays open.

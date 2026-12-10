@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { PROJECTS_OVERVIEW_KEY } from '../api/projects';
 import { TIMELINE_ROOT } from '../api/planning';
+import { BOOKMARKS_KEY } from '../api/bookmarks';
 
 /**
  * Every cached query that shows task data somewhere in the app: the board, My Tasks, the calendar,
@@ -40,10 +41,17 @@ export const TASK_QUERY_ROOTS = [
   'my-checklist-items',
   // Task archive: a project's Archived tasks list (and the project page's figures that count its archived Done tasks).
   'project-archived-tasks',
+  // 1.34.1 (review 7 Dec 2026, rows 10 + 28): the Management page (overview + its task lists), the KPI pages
+  // (Performance, project and management KPIs) and the full search results list tasks under their own roots.
+  'management',
+  'kpis',
+  'search-all',
 ] as const;
 
 /** Views under another root that count tasks: the Projects page's card figures (open, overdue, next due…) and the Timeline's. */
-export const TASK_FIGURE_KEYS: readonly (readonly string[])[] = [PROJECTS_OVERVIEW_KEY, TIMELINE_ROOT];
+// 1.34.1 (review 7 Dec 2026, row 28): the Bookmarks lists show a task's title and status. A task's own bookmark
+// ids (['bookmarks', 'ids', …]) don't change with the task, so only the lists are named.
+export const TASK_FIGURE_KEYS: readonly (readonly string[])[] = [PROJECTS_OVERVIEW_KEY, TIMELINE_ROOT, [...BOOKMARKS_KEY, 'list']];
 
 /** Refresh every task-related view after any task mutation (create, edit, move, assign, delete…). */
 export function invalidateTaskQueries(qc: QueryClient): Promise<void> {

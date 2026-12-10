@@ -24,7 +24,7 @@ function renderAt(path = '/app') {
 
 beforeEach(() => {
   useAuthStore.getState().logout('remote');
-  useAuthStore.setState({ endedBy: null });
+  useAuthStore.setState({ endedBy: null, endedUserId: null });
 });
 
 describe('ProtectedRoute', () => {
@@ -63,5 +63,43 @@ describe('returnPathFrom', () => {
     expect(returnPathFrom({ from: { pathname: '//evil.example', search: '', hash: '' } })).toBe('/dashboard');
     expect(returnPathFrom({ from: { pathname: '/login', search: '', hash: '' } })).toBe('/dashboard');
     expect(returnPathFrom(null)).toBe('/dashboard');
+  });
+});
+
+describe('1.34.1 (review 7 Dec 2026, row 30): a shared PC', () => {
+  function LoginAs({ userId }: { userId: string }) {
+    const location = useLocation();
+    return <div>Login page · return to {returnPathFrom(location.state, userId)}</div>;
+  }
+  function renderLoginAs(userId: string, path = '/app?q=salary') {
+    return render(
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/login" element={<LoginAs userId={userId} />} />
+          <Route element={<ProtectedRoute />}>
+            <Route path="/app" element={<div>Secret dashboard</div>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  it('the next person to sign in after a session ran out starts on the dashboard, not on the last person’s page', () => {
+    useAuthStore.getState().setSession({ user: { id: 'u1', email: 'a@b.c', username: 'ada', roles: [] }, accessToken: 'at', refreshToken: 'rt' });
+    useAuthStore.getState().logout('expired');
+    renderLoginAs('u2');
+    expect(screen.getByText('Login page · return to /dashboard')).toBeInTheDocument();
+  });
+
+  it('the same person signing back in returns to their page', () => {
+    useAuthStore.getState().setSession({ user: { id: 'u1', email: 'a@b.c', username: 'ada', roles: [] }, accessToken: 'at', refreshToken: 'rt' });
+    useAuthStore.getState().logout('expired');
+    renderLoginAs('u1');
+    expect(screen.getByText('Login page · return to /app?q=salary')).toBeInTheDocument();
+  });
+
+  it('a deep link opened while nobody was signed in still works for whoever signs in', () => {
+    renderLoginAs('u2', '/app?task=t9');
+    expect(screen.getByText('Login page · return to /app?task=t9')).toBeInTheDocument();
   });
 });

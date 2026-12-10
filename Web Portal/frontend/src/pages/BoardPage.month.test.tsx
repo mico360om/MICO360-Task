@@ -417,17 +417,18 @@ describe('Kanban Board: month view review fixes', () => {
     expect(within(screen.getByRole('region', { name: 'Done' })).getByRole('button', { name: 'Move MICO-2 to To Do' })).toBeInTheDocument();
   });
 
-  it('with the cards without dates left off, a drop lands in the whole column, and in-column order is off until “No date” is on', async () => {
+  // 1.34.1 (review 7 Dec 2026, row 31): Month view never sets a column's order (a day board does): a drop there
+  // only moves the card, and putting cards in order stays off, also with “No date” on.
+  it('in Month view a drop to another column only moves the card, and in-column order is off (also with “No date” on)', async () => {
     renderPage('/board?project=p1&month=2027-01');
     await waitFor(() => expect(card('MICO-14')).toBeTruthy());
     expect(card('MICO-12')).toBeUndefined();
     expect(screen.getByTestId('kanban')).toHaveAttribute('data-reorder', 'off');
-    // Dropped between A and B as shown: after the hidden U, before B.
     await userEvent.click(within(card('MICO-14')!).getByRole('button', { name: 'Move MICO-14 to In Progress at 1' }));
-    await waitFor(() => expect(calls.some((c) => c.method === 'PUT' && c.url.includes('/columns/p1-doing/tasks/reorder'))).toBe(true));
-    expect(calls.find((c) => c.method === 'PUT' && c.url.includes('/columns/p1-doing/tasks/reorder'))!.body).toEqual({ orderedIds: ['a1', 'u1', 'x1', 'b1'] });
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && c.url.includes('/move'))).toBe(true));
+    expect(calls.some((c) => c.method === 'PUT' && c.url.includes('/tasks/reorder'))).toBe(false);
     await userEvent.click(screen.getByRole('button', { name: 'No date (1)' }));
-    expect(screen.getByTestId('kanban')).toHaveAttribute('data-reorder', 'on');
+    expect(screen.getByTestId('kanban')).toHaveAttribute('data-reorder', 'off');
   });
 
   it('“No date (N)” counts what it would add: the company filter applies to it', async () => {

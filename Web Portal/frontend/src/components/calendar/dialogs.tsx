@@ -215,12 +215,17 @@ export function TaskPreview({
   const t = item.task;
   const s = STATUS_META[item.status];
   const [editing, setEditing] = useState(false);
-  const [to, setTo] = useState(item.date);
   const startOf = (item as { start?: string | null }).start ?? null;
   const dueOf = (item as { due?: string | null }).due ?? (t.dueDate ? item.date : null);
-  const [startTo, setStartTo] = useState(startOf ?? '');
-  const [scope, setScope] = useState<MoveScope>('occurrence');
   const both = !!onMoveDates;
+  // 1.34.1 (review 7 Dec 2026, row 11): a task with a start and no due date starts with an empty due date
+  // (its calendar day is its start), so Save without touching anything can't give it a due date nobody chose.
+  const [to, setTo] = useState(both ? (dueOf ?? '') : item.date);
+  const [startTo, setStartTo] = useState(startOf ?? '');
+  // 1.34.1 (review 7 Dec 2026, row 25): a one-day task (start = due) keeps its start with an earlier due date,
+  // until the person sets the start themselves.
+  const [startFollows, setStartFollows] = useState(!!startOf && startOf === dueOf);
+  const [scope, setScope] = useState<MoveScope>('occurrence');
   const changed = both ? (startTo || null) !== startOf || (to || null) !== dueOf : !!to && to !== item.date;
   const badOrder = both && !!startTo && !!to && startTo > to;
   const wait = both && waitNote ? waitNote(startTo || null) : null;
@@ -262,9 +267,16 @@ export function TaskPreview({
             </Row>
           ) : null}
           <Row label="Due">
-            <span>{fullDayLabel(dueOf ?? item.date)}</span>
-            {time ? <span> at {time}</span> : null}
-            <span className={`ms-2 text-xs ${item.status === 'overdue' ? `font-semibold ${OVERDUE_CLASS.text}` : 'text-ink-2'}`}>({relative(item.date, today)})</span>
+            {/* 1.34.1 (review 7 Dec 2026, row 11): its calendar day is its start, not a due day. */}
+            {dueOf ? (
+              <>
+                <span>{fullDayLabel(dueOf)}</span>
+                {time ? <span> at {time}</span> : null}
+                <span className={`ms-2 text-xs ${item.status === 'overdue' ? `font-semibold ${OVERDUE_CLASS.text}` : 'text-ink-2'}`}>({relative(item.date, today)})</span>
+              </>
+            ) : (
+              <span className="text-ink-2">No due date</span>
+            )}
           </Row>
           <Row label="Project">
             <span className="inline-flex items-center gap-2">
@@ -306,12 +318,28 @@ export function TaskPreview({
               {both ? (
                 <label className="flex flex-col gap-1 text-sm font-medium text-ink">
                   Start date
-                  <input type="date" value={startTo} max={to || undefined} onChange={(e) => setStartTo(e.target.value)} className="rounded-lg border border-line bg-surface px-3 py-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 [@media(pointer:coarse)]:min-h-11" />
+                  <input type="date" value={startTo} max={to || undefined} onChange={(e) => {
+                      setStartTo(e.target.value);
+                      setStartFollows(false);
+                    }} className="rounded-lg border border-line bg-surface px-3 py-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 [@media(pointer:coarse)]:min-h-11" />
                 </label>
               ) : null}
               <label className="flex flex-col gap-1 text-sm font-medium text-ink">
                 New due date
-                <input type="date" value={to} min={both && startTo ? startTo : undefined} onChange={(e) => setTo(e.target.value)} required={!both || !startTo} className="rounded-lg border border-line bg-surface px-3 py-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 [@media(pointer:coarse)]:min-h-11" />
+                <input
+                  type="date"
+                  value={to}
+                  min={both && startTo && !startFollows ? startTo : undefined}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setTo(v);
+                    // 1.34.1 (row 25): an earlier due day takes the one-day task's start with it.
+                    if (startFollows && startOf) setStartTo(v && v < startOf ? v : startOf);
+                  }}
+                  // 1.34.1 (review 7 Dec 2026, row 21): a repeating task keeps a due date (its repeat runs from it).
+                  required={!both || !startTo || !!rule}
+                  className="rounded-lg border border-line bg-surface px-3 py-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 [@media(pointer:coarse)]:min-h-11"
+                />
               </label>
             </div>
             {wait ? <p className="text-xs text-ink-2">{wait}</p> : null}

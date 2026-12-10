@@ -65,8 +65,43 @@ export function planEdge(task: ApiTask, edge: 'start' | 'due', toDay: string, ti
     if (due && toDay > due) return null;
     return { startDate: toDay, ...versioned(task) };
   }
-  if (start && toDay < start) return null;
+  if (start && toDay < start) {
+    // 1.34.1 (review 7 Dec 2026, row 25): a one-day task (start = due) takes its start with an earlier due day.
+    if (start !== due) return null;
+    return {
+      startDate: onDay(chosenStart(task.startDate)!, toDay, timeZone),
+      dueDate: task.dueDate ? onDay(task.dueDate, toDay, timeZone) : toDay,
+      ...versioned(task),
+      ...ruleFor(task, due, toDay, scope),
+    };
+  }
   return { dueDate: task.dueDate ? onDay(task.dueDate, toDay, timeZone) : toDay, ...versioned(task), ...ruleFor(task, due, toDay, scope) };
+}
+
+/**
+ * "Change dates" saved: the start and the due day as chosen (null = none). Only what changed is sent; null
+ * when the start would come after the due day.
+ */
+export function planDateChange(
+  item: { task: ApiTask; start: string | null; due: string | null },
+  startDay: string | null,
+  dueDay: string | null,
+  timeZone: string,
+  scope: MoveScope,
+): DatesPayload | null {
+  if (startDay && dueDay && startDay > dueDay) return null;
+  const duePart =
+    dueDay && dueDay !== item.due
+      ? planEdge({ ...item.task, startDate: null }, 'due', dueDay, timeZone, scope)
+      : // 1.34.1 (review 7 Dec 2026, row 21): a cleared due date is saved as cleared (it was left out: nothing changed, yet it said "Moved").
+        !dueDay && item.due
+        ? { dueDate: null }
+        : null;
+  return {
+    ...(startDay !== item.start ? { startDate: startDay } : {}),
+    ...(duePart ?? {}),
+    ...versioned(item.task),
+  };
 }
 
 /** A stored date as it is sent back: a day as 'YYYY-MM-DD', an instant as it was. */

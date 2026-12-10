@@ -5,6 +5,7 @@ import {
   blockResizePlan,
   canDragMeeting,
   meetingMovePlan,
+  planDateChange,
   planDatesUndo,
   planEdge,
   planShift,
@@ -93,5 +94,33 @@ describe('work blocks and meetings', () => {
     expect(canDragMeeting({ ...m, cancelled: true, status: 'CANCELLED' }, 'me', now)).toBe(false);
     expect(canDragMeeting({ ...m, status: 'COMPLETED' }, 'me', now)).toBe(false);
     expect(canDragMeeting({ ...m, startAt: '2026-11-12T03:00:00.000Z' }, 'me', now)).toBe(false);
+  });
+});
+
+describe('1.34.1 (review 7 Dec 2026, row 25): a one-day task (start = due)', () => {
+  it('its due end dragged earlier takes the start with it', () => {
+    const t = task({ startDate: '2026-12-10', dueDate: '2026-12-10' });
+    expect(planEdge(t, 'due', '2026-12-08', TZ)).toEqual({ startDate: '2026-12-08', dueDate: '2026-12-08', expectedVersion: 4 });
+    // A longer task still can't have its due date before its start.
+    expect(planEdge(task({ startDate: '2026-12-09', dueDate: '2026-12-10' }), 'due', '2026-12-08', TZ)).toBeNull();
+  });
+});
+
+describe('1.34.1 (review 7 Dec 2026, rows 21 + 25): Change dates', () => {
+  const span = (t: ApiTask, start: string | null, due: string | null) => ({ task: t, start, due });
+  it('a cleared due date is sent as cleared', () => {
+    const t = task({ startDate: '2026-12-01', dueDate: '2026-12-10' });
+    expect(planDateChange(span(t, '2026-12-01', '2026-12-10'), '2026-12-01', null, TZ, 'occurrence')).toEqual({ dueDate: null, expectedVersion: 4 });
+  });
+  it('a task without a due date stays without one when only its start changes', () => {
+    const t = task({ startDate: '2026-12-01' });
+    expect(planDateChange(span(t, '2026-12-01', null), '2026-12-03', null, TZ, 'occurrence')).toEqual({ startDate: '2026-12-03', expectedVersion: 4 });
+  });
+  it('both dates moved earlier (the one-day task’s start followed its due date)', () => {
+    const t = task({ startDate: '2026-12-10', dueDate: '2026-12-10' });
+    expect(planDateChange(span(t, '2026-12-10', '2026-12-10'), '2026-12-08', '2026-12-08', TZ, 'occurrence')).toEqual({ startDate: '2026-12-08', dueDate: '2026-12-08', expectedVersion: 4 });
+  });
+  it('refuses a start after the due date', () => {
+    expect(planDateChange(span(task({}), null, null), '2026-12-09', '2026-12-08', TZ, 'occurrence')).toBeNull();
   });
 });
