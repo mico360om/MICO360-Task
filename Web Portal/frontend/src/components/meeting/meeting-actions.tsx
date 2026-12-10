@@ -5,6 +5,7 @@ import { apiClient } from '../../api/client';
 import { ROOMS_KEY } from '../../api/rooms';
 import { ApiError } from '../../lib/api-client';
 import { downloadBlob } from '../../lib/download';
+import { invalidateTaskQueries } from '../../lib/task-cache';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { SeriesScopeChoice } from './series-scope';
 
@@ -163,8 +164,11 @@ export function useDuplicateMeeting(onCopied: (copy: Meeting, note?: string) => 
   const [checking, setChecking] = useState(false);
   const copyMut = useMutation({
     mutationFn: ({ id, tasks }: { id: string; tasks: DuplicateTasks }) => meetingsApi(apiClient).duplicate(id, tasks),
-    onSuccess: (copy) => {
+    onSuccess: (copy, sent) => {
       void qc.invalidateQueries({ queryKey: ['meetings'] });
+      // 1.34.1 (review 7 Dec 2026, row 67 item 9): "Create new tasks" makes tasks — My Tasks, the boards, the calendar
+      // and the rest refresh so they show at once (before, only the meetings list did).
+      if (sent.tasks === 'new') void invalidateTaskQueries(qc);
       setAsking(null);
       onCopied(copy, tasksNote(copy));
     },

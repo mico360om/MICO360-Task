@@ -33,11 +33,11 @@ function Harness({ onCopied, onError }: { onCopied: (id: string, note?: string) 
   );
 }
 
-function setup() {
+function setup(qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })) {
   const onCopied = vi.fn();
   const onError = vi.fn();
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+    <QueryClientProvider client={qc}>
       <Harness onCopied={onCopied} onError={onError} />
     </QueryClientProvider>,
   );
@@ -96,5 +96,31 @@ describe('Duplicate meeting', () => {
     await userEvent.click(await screen.findByRole('radio', { name: /create new tasks/i }));
     await userEvent.click(screen.getByRole('button', { name: 'Duplicate meeting' }));
     await waitFor(() => expect(onCopied).toHaveBeenCalledWith('m9', expect.stringMatching(/1 new task couldn’t be made/i)));
+  });
+
+  // 1.34.1 (review 7 Dec 2026, row 67 item 9).
+  it('1.34.1: “Create new tasks” refreshes the task views (My Tasks, boards, calendar…) — the new tasks show at once', async () => {
+    linkedTasks = 1;
+    copyReply = { id: 'm9', title: 'Copy', tasksMade: 1, tasksNotMade: 0 };
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const spy = vi.spyOn(qc, 'invalidateQueries');
+    const { onCopied } = setup(qc);
+    await userEvent.click(screen.getByRole('button', { name: 'Duplicate' }));
+    await userEvent.click(await screen.findByRole('radio', { name: /create new tasks/i }));
+    await userEvent.click(screen.getByRole('button', { name: 'Duplicate meeting' }));
+    await waitFor(() => expect(onCopied).toHaveBeenCalled());
+    const refreshed = spy.mock.calls.map((c) => JSON.stringify(c[0]?.queryKey));
+    for (const root of ['my-tasks', 'board', 'calendar-tasks', 'task']) expect(refreshed).toContain(JSON.stringify([root]));
+  });
+
+  it('1.34.1: “Copy without the task” leaves the task views alone', async () => {
+    linkedTasks = 1;
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const spy = vi.spyOn(qc, 'invalidateQueries');
+    const { onCopied } = setup(qc);
+    await userEvent.click(screen.getByRole('button', { name: 'Duplicate' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Duplicate meeting' }));
+    await waitFor(() => expect(onCopied).toHaveBeenCalled());
+    expect(spy.mock.calls.map((c) => JSON.stringify(c[0]?.queryKey))).not.toContain(JSON.stringify(['my-tasks']));
   });
 });
