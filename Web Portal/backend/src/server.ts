@@ -157,6 +157,7 @@ import { assignedNoticeTitle, createPrismaStartingTasksSource, createStartDayRem
 import { createJobGate } from './lib/job-gate';
 import { databaseConnectionCode } from './lib/db-connection';
 import { createShutdown } from './lib/shutdown';
+import { pruneSignInRecords } from './modules/auth/sign-in-retention';
 import { createUpdateWindow } from './lib/update-window';
 import { createDatabaseCheck, prismaDatabaseReads } from './modules/error-log/database-check';
 import { databaseProbes } from './modules/error-log/database-probes';
@@ -3441,6 +3442,15 @@ async function main(): Promise<void> {
       if (gone.groups || gone.events) logger.info('Error log: old entries removed', { ...gone });
     }).catch(sweepFailed('error-log-retention', 'error log clean-up'));
   jobs.every(24 * 60 * 60 * 1000, runErrorLogRetention);
+
+  // 1.34.1 (review 7 Dec 2026, row 14): sign-in records (refresh tokens, one-time codes, sign-in challenges)
+  // that ended more than 7 days ago go once a day (and at start-up), on one instance (auth/sign-in-retention).
+  const runSignInRetention = () =>
+    runExclusive(jobLock, 'sign-in-retention', SWEEP_LEASE_MS, () => new Date(), async () => {
+      const gone = await pruneSignInRecords(prisma);
+      if (gone.refreshTokens || gone.codes || gone.challenges) logger.info('Sign-in records: old entries removed', { ...gone });
+    }).catch(sweepFailed('sign-in-retention', 'sign-in records clean-up'));
+  jobs.every(24 * 60 * 60 * 1000, runSignInRetention);
 
   // 1.24 Guests: today's external contacts (and any an older server added after a rollback) become guests of
   // their task's company list — once the database answers, then every minute (nothing to do on most runs).
