@@ -20,55 +20,126 @@ export interface AiUsageLimits {
   perDay: number;
 }
 
-/** Per-user request budget (in-process): a short-term rate plus a daily cap (AI-02). */
-export function createAiUsageLimiter(limits: AiUsageLimits, timeZone: string, now: () => Date = () => new Date()) {
-  const recent = new Map<string, number[]>();
+/**
+ * Where each person's count of AI requests for a day is kept. 1.34.1 (review 7 Dec 2026, row 60): the server
+ * keeps it in the database (prisma-ai-usage-store, table ai_usage_days), so a restart no longer gives everyone a
+ * fresh day and two server processes share one count; tests and a server without one keep it in memory.
+ */
+export interface AiDailyUsageStore {
+  /** How many requests the person has made on `day` (YYYY-MM-DD, company-local). */
+  used(userId: string, day: string): Promise<number>;
+  /**
+   * Counts one request for the person's day when fewer than `limit` are counted, and says true; at the limit it
+   * counts nothing and says false. Check and count are one step: two requests at once with one left never both pass.
+   */
+  take(userId: string, day: string, limit: number): Promise<boolean>;
+}
+
+/** The day's counts in this process only (tests, and the default when no store is given). */
+export function createMemoryAiUsageStore(): AiDailyUsageStore {
   const daily = new Map<string, { day: string; count: number }>();
+  const count = (userId: string, day: string): number => {
+    const used = daily.get(userId);
+    return used && used.day === day ? used.count : 0;
+  };
+  return {
+    used: async (userId, day) => count(userId, day),
+    take: async (userId, day, limit) => {
+      const c = count(userId, day);
+      if (c >= limit) return false;
+      daily.set(userId, { day, count: c + 1 });
+      return true;
+    },
+  };
+}
+
+const TOO_QUICK = 'You’re sending AI requests too quickly. Wait a minute and try again.';
+const DAY_USED = 'You’ve reached today’s AI request limit. It resets tomorrow.';
+
+/**
+ * Per-user request budget: a short-term rate plus a daily cap (AI-02). The minute is kept in this process (a
+ * restart forgetting the last minute is harmless); 1.34.1 (review 7 Dec 2026, row 60): the day is counted in
+ * `store`. A store that cannot be reached fails the request like any other database error — never unlimited use.
+ * Check and count are one atomic step in the store, so there is no "checked, then the count could not be written"
+ * case: a request is either counted or refused.
+ */
+export function createAiUsageLimiter(
+  limits: AiUsageLimits,
+  timeZone: string,
+  now: () => Date = () => new Date(),
+  store: AiDailyUsageStore = createMemoryAiUsageStore(),
+) {
+  const recent = new Map<string, number[]>();
+
+  /** The person's requests in the last minute; throws when one more would be too many (nothing is counted). */
+  function minuteOpen(userId: string, t: number): number[] {
+    const lastMinute = (recent.get(userId) ?? []).filter((x) => t - x < 60_000);
+    if (lastMinute.length >= limits.perMinute) throw new AiRateLimitedError(TOO_QUICK);
+    return lastMinute;
+  }
+
+  /**
+   * Holds a place in the minute before the day is asked (an await), so two requests at once can't both take the
+   * last place; the returned function gives it back when the request is refused or the store fails.
+   */
+  function holdMinute(userId: string, lastMinute: number[], t: number): () => void {
+    lastMinute.push(t);
+    recent.set(userId, lastMinute);
+    return () => {
+      const list = recent.get(userId);
+      const i = list ? list.lastIndexOf(t) : -1;
+      if (list && i >= 0) list.splice(i, 1);
+    };
+  }
+
+  async function dayOpen(userId: string, at: Date): Promise<void> {
+    if ((await store.used(userId, todayKey(timeZone, at))) >= limits.perDay) throw new AiRateLimitedError(DAY_USED);
+  }
+
+  async function countDay(userId: string, at: Date): Promise<void> {
+    if (!(await store.take(userId, todayKey(timeZone, at), limits.perDay))) throw new AiRateLimitedError(DAY_USED);
+  }
 
   /** Throw when one more request would be over a limit (nothing is counted). */
-  function check(userId: string): { t: number; day: string; lastMinute: number[]; count: number } {
+  async function check(userId: string): Promise<void> {
     const at = now();
-    const t = at.getTime();
-    const lastMinute = (recent.get(userId) ?? []).filter((x) => t - x < 60_000);
-    if (lastMinute.length >= limits.perMinute) {
-      throw new AiRateLimitedError('You’re sending AI requests too quickly. Wait a minute and try again.');
-    }
-    const day = todayKey(timeZone, at);
-    const used = daily.get(userId);
-    const count = used && used.day === day ? used.count : 0;
-    if (count >= limits.perDay) throw new AiRateLimitedError('You’ve reached today’s AI request limit. It resets tomorrow.');
-    return { t, day, lastMinute, count };
+    minuteOpen(userId, at.getTime());
+    await dayOpen(userId, at);
   }
 
   /** Count one request for the user, or throw when they are over a limit. */
-  function take(userId: string): void {
-    const { t, day, lastMinute, count } = check(userId);
-    lastMinute.push(t);
-    recent.set(userId, lastMinute);
-    daily.set(userId, { day, count: count + 1 });
+  async function take(userId: string): Promise<void> {
+    const at = now();
+    const release = holdMinute(userId, minuteOpen(userId, at.getTime()), at.getTime());
+    try {
+      await countDay(userId, at);
+    } catch (err) {
+      release();
+      throw err;
+    }
   }
 
   /**
    * MICO AI: a question counts once against the minute, before its first model call (refused up
    * front when the minute or the day is used up); its calls then count against the day (takeDaily).
    */
-  function startQuestion(userId: string): void {
-    const { t, lastMinute } = check(userId);
-    lastMinute.push(t);
-    recent.set(userId, lastMinute);
+  async function startQuestion(userId: string): Promise<void> {
+    const at = now();
+    const release = holdMinute(userId, minuteOpen(userId, at.getTime()), at.getTime());
+    try {
+      await dayOpen(userId, at);
+    } catch (err) {
+      release();
+      throw err;
+    }
   }
 
   /** Count one call against the day only (a MICO AI question's model calls). */
-  function takeDaily(userId: string): void {
-    const at = now();
-    const day = todayKey(timeZone, at);
-    const used = daily.get(userId);
-    const count = used && used.day === day ? used.count : 0;
-    if (count >= limits.perDay) throw new AiRateLimitedError('You’ve reached today’s AI request limit. It resets tomorrow.');
-    daily.set(userId, { day, count: count + 1 });
+  async function takeDaily(userId: string): Promise<void> {
+    await countDay(userId, now());
   }
 
-  return { take, startQuestion, takeDaily, check: (userId: string): void => void check(userId) };
+  return { take, startQuestion, takeDaily, check };
 }
 
 /**

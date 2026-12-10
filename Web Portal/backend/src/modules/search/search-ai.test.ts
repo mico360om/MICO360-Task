@@ -78,6 +78,17 @@ describe('AI search', () => {
     expect(await ask(deps(['{}', 'not json at all']))).toMatchObject({ state: 'failed' });
   });
 
+  // 1.34.1 (review 7 Dec 2026, row 60): the day is counted in the database — a limit that could not be checked
+  // (it is said as a failure, the AI is not asked), and a limit counted asynchronously, are both handled.
+  it('a limit that could not be checked is a failure, never "your limit"; an async limit is still a limit', async () => {
+    let asked = 0;
+    const down = deps([], { ai: { chatReady: async () => true, startSearchQuestion: async () => { throw new Error('database unreachable'); }, chat: async () => { asked += 1; return ''; } } });
+    expect(await ask(down)).toMatchObject({ state: 'failed' });
+    expect(asked).toBe(0);
+    const limited = deps([], { ai: { chatReady: async () => true, startSearchQuestion: async () => { throw new AiRateLimitedError('You’ve reached today’s AI request limit. It resets tomorrow.'); }, chat: async () => '' } });
+    expect(await ask(limited)).toMatchObject({ state: 'limit', message: expect.stringMatching(/today/) });
+  });
+
   it('review M5: the 20 seconds hold even for a step that ignores the stop (waiting for a model slot)', async () => {
     const d = deps([JSON.stringify({ keywords: ['power'] })], {
       budgetMs: 50,

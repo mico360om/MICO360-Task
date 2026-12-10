@@ -21,7 +21,7 @@ import { createWebpConverter, isWebp } from './mico360-webp';
 import { AGENDA_SCHEMA, MEETING_SCHEMA, MINUTES_SCHEMA, PRIORITY_SCHEMA, TASK_SCHEMA } from './ai-schemas';
 import { letterCount } from '../../lib/file-text';
 import { cutChars } from './ai-text';
-import { createAiUsageLimiter, createConcurrencyGate, type AiUsageLimits } from './ai-limits';
+import { createAiUsageLimiter, createConcurrencyGate, type AiDailyUsageStore, type AiUsageLimits } from './ai-limits';
 import { isValidRule, type RecurrenceRule } from '../tasks/recurrence';
 import { projectArchived } from '../companies/project-archive';
 
@@ -51,6 +51,8 @@ export interface AiFeatureServiceDeps {
   fetchImpl?: typeof fetch;
   /** Per-user request budget. Default 10 a minute, 200 a day. */
   limits?: Partial<AiUsageLimits>;
+  /** 1.34.1 (review 7 Dec 2026, row 60): where the day's counts are kept (the server: the database). Default: in memory. */
+  usageStore?: AiDailyUsageStore;
   /** Company time zone: "today" for date parsing and the daily budget. Default Asia/Muscat. */
   timeZone?: string;
   /** Allow provider URLs on private / internal hosts (e.g. a local Ollama). Default false. */
@@ -122,6 +124,7 @@ export function createAiFeatureService({
   listPeople,
   fetchImpl,
   limits,
+  usageStore,
   timeZone = 'Asia/Muscat',
   allowPrivateHosts = false,
   timeoutMs = COMPLETION_TIMEOUT_MS,
@@ -132,7 +135,7 @@ export function createAiFeatureService({
   ocrFileBudgetMs = OCR_FILE_BUDGET_MS,
 }: AiFeatureServiceDeps) {
   const doFetch = fetchImpl ?? createSafeFetch({ allowPrivateHosts });
-  const usage = createAiUsageLimiter({ perMinute: limits?.perMinute ?? 10, perDay: limits?.perDay ?? 200 }, timeZone, now);
+  const usage = createAiUsageLimiter({ perMinute: limits?.perMinute ?? 10, perDay: limits?.perDay ?? 200 }, timeZone, now, usageStore);
   const gate = createConcurrencyGate(slotWaitMs);
   // ── MICO360 AI (b) bundles: what this server learns as it calls the platform ──
   /** b11: one concurrency budget for the whole key, shared by every model it runs. */
@@ -282,8 +285,8 @@ export function createAiFeatureService({
   ): Promise<string> {
     const f = resolveChatModel(await repo.load());
     if (requester) {
-      if (opts.dailyOnly) usage.takeDaily(requester.userId);
-      else usage.take(requester.userId);
+      if (opts.dailyOnly) await usage.takeDaily(requester.userId);
+      else await usage.take(requester.userId);
     }
     const mico = isMico360Provider(f.provider);
     const wait = opts.background && mico ? BACKGROUND_WAIT_MS : (opts.wait ?? timeoutMs);
@@ -331,21 +334,21 @@ export function createAiFeatureService({
   }
 
   /** A MICO AI question starts: it counts once against the minute; throws (429) when the minute or the day is used up. */
-  function startMicoAiQuestion(userId: string): void {
-    usage.startQuestion(userId);
+  async function startMicoAiQuestion(userId: string): Promise<void> {
+    await usage.startQuestion(userId);
   }
 
   /** 1.22: throws the person's limit (429) when one more request would be over it — counts nothing (work asked for in the background). */
-  function checkLimits(userId: string): void {
-    usage.check(userId);
+  async function checkLimits(userId: string): Promise<void> {
+    await usage.check(userId);
   }
 
   /**
    * 1.23: an AI search question counts as one request against the person's limits (minute and day);
    * its model calls (chat without a requester) count nothing more. Throws (429) when over a limit.
    */
-  function startSearchQuestion(userId: string): void {
-    usage.take(userId);
+  async function startSearchQuestion(userId: string): Promise<void> {
+    await usage.take(userId);
   }
 
   /** b13: has the chat model in use answered on this server in the last 25 minutes? */

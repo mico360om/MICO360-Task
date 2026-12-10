@@ -72,7 +72,7 @@ export interface FinalMinutesAiDeps {
   /** Is a chat model set up? Asked up front, so AI being off is said at once, as before. */
   ready?: () => Promise<boolean>;
   /** Throws the person's AI limit error (429) when one more request would be over it; counts nothing. */
-  checkLimits?: (userId: string) => void;
+  checkLimits?: (userId: string) => void | Promise<void>;
   /** The bell, the phone push and the live pop-up (the notification service's notify). */
   notify?: (n: { userId: string; type: string; title: string; body: string; entityType: string; entityId: string }) => Promise<unknown>;
   /** An archived project's minutes are not changed in the background: the draft is offered instead. */
@@ -158,7 +158,7 @@ export function createFinalMinutesAi(deps: FinalMinutesAiDeps) {
       return { job: running, joined: true };
     }
     if (deps.ready && !(await deps.ready())) throw new ValidationError(AI_NOT_CONFIGURED);
-    deps.checkLimits?.(viewer.userId);
+    await deps.checkLimits?.(viewer.userId);
     return deps.jobs.enqueue({
       kind: FINAL_MINUTES_JOB,
       subjectId: meetingId,

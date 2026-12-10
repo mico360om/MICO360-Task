@@ -26,10 +26,10 @@ function fakeModel(replies: Reply[], ready = true, perDay = 100) {
       return ready;
     },
     startQuestion(userId) {
-      limiter.startQuestion(userId);
+      return limiter.startQuestion(userId);
     },
     async chat(req, userId) {
-      limiter.takeDaily(userId);
+      await limiter.takeDaily(userId);
       callers.push(userId);
       requests.push(req as ModelRequest);
       const r = replies[Math.min(i++, replies.length - 1)];

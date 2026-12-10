@@ -223,6 +223,8 @@ model User {
   signInChallenges     SignInChallenge[]
   /// 1.24 two-step sign-in: the browsers an administrator trusted at the code step (30 days each).
   trustedBrowsers      TrustedBrowser[]
+  /// 1.34.1 (review 7 Dec 2026, row 60): this person's AI requests counted per company-local day.
+  aiUsageDays          AiUsageDay[]
 
   @@index([status])
   @@index([departmentId])
@@ -3648,4 +3650,20 @@ model ImportBatchItem {
   @@id([batchId, entityId])
   @@index([entityId])
   @@map("import_batch_items")
+}
+
+/// 1.34.1 (review 7 Dec 2026, row 60): each person's AI requests on one company-local day (`day` is
+/// 'YYYY-MM-DD', the same day the daily AI limit uses). Kept in the database, so a restart or a second server
+/// process never resets anyone's daily limit. Written only with raw SQL (ai/prisma-ai-usage-store): one
+/// conditional UPDATE counts a request, so two at the limit never both pass. Rows older than 35 days go daily.
+model AiUsageDay {
+  userId    String   @db.VarChar(191)
+  day       String   @db.VarChar(10)
+  count     Int      @default(0)
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, day])
+  @@index([day])
+  @@map("ai_usage_days")
 }

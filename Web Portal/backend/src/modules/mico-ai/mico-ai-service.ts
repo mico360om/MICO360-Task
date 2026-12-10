@@ -86,7 +86,7 @@ export interface MicoAiModel {
     userId: string,
   ): Promise<string>;
   /** A question starts: counted once against the per-minute limit; throws (429) when the minute or the day is used up. */
-  startQuestion(userId: string): void;
+  startQuestion(userId: string): void | Promise<void>;
 }
 
 export interface MicoAiServiceDeps {
@@ -554,7 +554,7 @@ export function createMicoAiService(deps: MicoAiServiceDeps) {
     if (!(await model.ready())) throw new MicoAiNotReadyError();
     // The person's shared AI limit: the question counts once against the minute, up front, so nothing
     // is stored when it is used up; each AI call then counts against the day as it is made.
-    model.startQuestion(viewer.userId);
+    await model.startQuestion(viewer.userId);
     const turn = await repo.startTurn(chat.id, { question, step: 'Thinking…', staleBefore: staleBefore(), interrupted: { error: INTERRUPTED }, clientId: meta.clientId });
     if (turn === 'busy') throw new ConflictError(BUSY, 'MICO_AI_BUSY');
     if (turn.joined) return joined(turn);

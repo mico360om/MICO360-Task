@@ -294,6 +294,7 @@ import { createPrismaAuditMeetings, createPrismaAuditPeople, createPrismaAuditPr
 import { createSettingsService } from './modules/settings/settings-service';
 import { createAiConfigService } from './modules/ai/ai-config-service';
 import { createAiFeatureService } from './modules/ai/ai-feature-service';
+import { createPrismaAiUsageStore, pruneAiUsageDays } from './modules/ai/prisma-ai-usage-store';
 import { createPrismaFinalMinutesRepository } from './modules/meetings/final-minutes-repository';
 import { createPrismaMinutesSendRepository } from './modules/meetings/minutes-send-repository';
 import { createMicoAiService } from './modules/mico-ai/mico-ai-service';
@@ -1714,6 +1715,8 @@ async function main(): Promise<void> {
     timeZone: companyTz,
     allowPrivateHosts: env.AI_ALLOW_PRIVATE_HOSTS,
     limits: { perMinute: env.AI_USER_REQUESTS_PER_MINUTE, perDay: env.AI_USER_REQUESTS_PER_DAY },
+    // 1.34.1 (review 7 Dec 2026, row 60): the day's counts in the database — a restart or a second process never resets them.
+    usageStore: createPrismaAiUsageStore(prisma),
     // MICO360 AI (b10): a failure worth an admin's look reaches the Error log with its correlation and job ids.
     logger,
   });
@@ -3459,6 +3462,9 @@ async function main(): Promise<void> {
     runExclusive(jobLock, 'sign-in-retention', SWEEP_LEASE_MS, () => new Date(), async () => {
       const gone = await pruneSignInRecords(prisma);
       if (gone.refreshTokens || gone.codes || gone.challenges) logger.info('Sign-in records: old entries removed', { ...gone });
+      // 1.34.1 (review 7 Dec 2026, row 60): daily AI request counts older than 35 days go too (ai/prisma-ai-usage-store).
+      const aiDays = await pruneAiUsageDays(prisma, companyTz);
+      if (aiDays) logger.info('AI request counts: old days removed', { rows: aiDays });
     }).catch(sweepFailed('sign-in-retention', 'sign-in records clean-up'));
   jobs.every(24 * 60 * 60 * 1000, runSignInRetention);
 

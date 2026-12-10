@@ -49,7 +49,7 @@ export interface CandidateQuery extends AiSearchFilters {
 export interface AiSearchDeps {
   ai: {
     chatReady(): Promise<boolean>;
-    startSearchQuestion(userId: string): void;
+    startSearchQuestion(userId: string): void | Promise<void>;
     /** `user` (b6): who it is for (no limit is counted); `quiet` (b10): failures are logged here, not there too. */
     chat(input: { system: string; prompt: string; maxTokens?: number; json?: boolean; signal?: AbortSignal; user?: string; quiet?: boolean }): Promise<string>;
     /** b13: how long this question may take (a cold MICO360 AI model's first answer: longer). */
@@ -155,9 +155,15 @@ export function createAiSearch(deps: AiSearchDeps) {
     const q = input.q.trim().slice(0, 300);
     if (!(await deps.ai.chatReady().catch(() => false))) return { state: 'off', message: 'AI search is off. An admin can set up AI in AI Management; the normal results are below.' };
     try {
-      deps.ai.startSearchQuestion(input.viewer.id);
+      await deps.ai.startSearchQuestion(input.viewer.id);
     } catch (err) {
-      return { state: 'limit', message: err instanceof HttpError ? err.message : 'You’ve reached your AI limit for now.' };
+      // 1.34.1 (review 7 Dec 2026, row 60): the day is counted in the database now — a count that could not be
+      // read is a failure (the AI is not asked), never "your limit".
+      if (!(err instanceof HttpError) || err.status === 500) {
+        deps.logger?.error('search: the AI limit could not be checked', { err });
+        return { state: 'failed', message: 'The AI couldn’t answer this time. The normal results are below.' };
+      }
+      return { state: 'limit', message: err.message };
     }
     const budget = await budgetFor();
     const stop = new AbortController();

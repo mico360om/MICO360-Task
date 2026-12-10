@@ -703,10 +703,10 @@ describe('AiFeatureService: MICO AI’s model calls', () => {
 
   it('MICO AI: a question counts once against the minute; every call counts against the person’s shared daily limit', async () => {
     const svc = createAiFeatureService({ repo: createMemoryAiConfigRepository(config), fetchImpl: ok('ok'), limits: { perMinute: 2, perDay: 4 } });
-    svc.startMicoAiQuestion('u1');
+    await svc.startMicoAiQuestion('u1');
     for (let i = 0; i < 3; i++) await svc.chat({ system: 'S', prompt: 'P' }, { userId: 'u1' }); // 3 calls, one question in the minute
     await svc.summarizeProject({ name: 'P', stats: { total: 1, completed: 0, inProgress: 0, overdue: 0 } }, { userId: 'u1' }); // the other features: minute and day
-    expect(() => svc.startMicoAiQuestion('u1')).toThrow(/too quickly/);
+    await expect(svc.startMicoAiQuestion('u1')).rejects.toThrow(/too quickly/);
     await expect(svc.chat({ system: 'S', prompt: 'P' }, { userId: 'u1' })).rejects.toThrow(/today’s AI request limit/);
   });
 
@@ -714,10 +714,10 @@ describe('AiFeatureService: MICO AI’s model calls', () => {
   // (the try in the background counts, as before).
   it('checkLimits says the person’s limit at once and counts nothing', async () => {
     const svc = createAiFeatureService({ repo: createMemoryAiConfigRepository(config), fetchImpl: ok('{"summary":"x"}'), limits: { perMinute: 1, perDay: 1 } });
-    for (let i = 0; i < 3; i++) expect(() => svc.checkLimits('u1')).not.toThrow();
+    for (let i = 0; i < 3; i++) await expect(svc.checkLimits('u1')).resolves.toBeUndefined();
     await svc.draftMinutes('Meeting: x', { userId: 'u1' });
-    expect(() => svc.checkLimits('u1')).toThrow(/too quickly|today’s AI request limit/);
-    expect(() => svc.checkLimits('u2')).not.toThrow();
+    await expect(svc.checkLimits('u1')).rejects.toThrow(/too quickly|today’s AI request limit/);
+    await expect(svc.checkLimits('u2')).resolves.toBeUndefined();
   });
 
   it('shares the model’s concurrency slots with the other AI features', async () => {
@@ -781,10 +781,10 @@ describe('AiFeatureService: 1.23 search — OCR, embeddings and AI search questi
   it('an AI search question counts once against the person’s limits, its calls then none', async () => {
     const fetchImpl = (async () => new Response(JSON.stringify({ choices: [{ message: { content: '{}' } }] }), { status: 200 })) as unknown as typeof fetch;
     const svc = createAiFeatureService({ repo: createMemoryAiConfigRepository(config), fetchImpl, limits: { perMinute: 1, perDay: 100 } });
-    svc.startSearchQuestion('u1');
+    await svc.startSearchQuestion('u1');
     await svc.chat({ system: 's', prompt: 'p', json: true });
     await svc.chat({ system: 's', prompt: 'p', json: true });
-    expect(() => svc.startSearchQuestion('u1')).toThrow(/too quickly/);
+    await expect(svc.startSearchQuestion('u1')).rejects.toThrow(/too quickly/);
   });
 });
 
