@@ -174,7 +174,7 @@ describe('categories through the routes', () => {
     await api.put(world.as.ana, `/projects/${world.projects.PA}/category-settings`, { requireCategory: false });
   });
 
-  it('a used category is retired, never deleted — a Recycle Bin task counts, a merged one doesn’t', async () => {
+  it('a used category is retired, never deleted — a Recycle Bin task counts, and so does a merged one', async () => {
     const column = await columnOf(world.projects.PA);
     const unused = json<{ id: string }>(await api.post(world.as.ana, `/projects/${world.projects.PA}/categories`, { name: 'Spare' })).id;
     expect((await del(world.as.ana, `/project-categories/${unused}`)).statusCode).toBe(204);
@@ -184,8 +184,11 @@ describe('categories through the routes', () => {
     const refused = await del(world.as.ana, `/project-categories/${hse}`);
     expect(refused.statusCode).toBe(409);
     expect((refused.json() as { error: { code: string } }).error.code).toBe('CATEGORY_IN_USE');
-    // Merged into another task: it no longer counts.
+    // 1.34.1 (review 7 Dec 2026, row 53): merged into another task it still counts — "Undo merge" brings it back
+    // with its own categories. Only once no task has it can it go.
     await prisma.task.update({ where: { id: binned }, data: { mergedIntoId: binned } });
+    expect((await del(world.as.ana, `/project-categories/${hse}`)).statusCode).toBe(409);
+    await prisma.taskCategory.deleteMany({ where: { categoryId: hse } });
     expect((await del(world.as.ana, `/project-categories/${hse}`)).statusCode).toBe(204);
     // Retired: kept on tasks, not given to new ones.
     expect((await api.put(world.as.ana, `/project-categories/${civil}`, { retired: true })).statusCode).toBe(200);

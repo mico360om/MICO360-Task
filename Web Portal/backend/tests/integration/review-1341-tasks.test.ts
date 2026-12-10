@@ -3,6 +3,8 @@ import { testPrisma } from './test-prisma';
 import { batch4aWorld } from './batch4a-helpers';
 import { createPrismaTaskRepository } from '../../src/modules/tasks/prisma-task-repository';
 import { createPrismaRecurrencePort } from '../../src/modules/tasks/prisma-recurrence-port';
+import { createCategoryService } from '../../src/modules/categories/category-service';
+import { createBookmarks } from '../../src/modules/bookmarks/bookmarks';
 
 // Requires a running MySQL / MariaDB (TEST_DATABASE_URL) with migrations applied.
 // 1.34.1 (review 7 Dec 2026): the tasks lane's database fixes — one block per review row.
@@ -50,6 +52,74 @@ describe('row 5: "entire series" stays in the task’s own project', () => {
     const gone = await repo.softDeleteSeries(head.id, { by: owner.id, at: new Date(), expiresAt: new Date(), batchId: 'rvt-series' }, { projectId: A.p.id });
     expect((gone ?? []).sort()).toEqual([head.id, here.id].sort());
     expect((await prisma.task.findUniqueOrThrow({ where: { id: moved.id } })).deletedAt).toBeNull();
+  });
+});
+
+describe('row 53: a task merged into another still uses its categories', () => {
+  it('a category only a merged task has can’t be deleted (Undo merge brings the task back with it)', async () => {
+    const cats = createCategoryService({ prisma });
+    const civil = await prisma.projectCategory.create({ data: { projectId: A.p.id, name: 'Civil', nameKey: 'civil', color: 'teal', createdById: owner.id } as never });
+    const main = await w.task(A.p.id, A.p.code, A.todo.id, owner.id);
+    const merged = await w.task(A.p.id, A.p.code, A.todo.id, owner.id, { mergedIntoId: main.id, mergedAt: new Date(), deletedAt: new Date() });
+    await prisma.taskCategory.create({ data: { taskId: merged.id, categoryId: civil.id } });
+    try {
+      await expect(cats.remove(civil.id)).rejects.toMatchObject({ code: 'CATEGORY_IN_USE' });
+      expect(await prisma.taskCategory.count({ where: { taskId: merged.id } })).toBe(1);
+      expect((await cats.list(A.p.id, { usage: true })).categories[0]!.taskCount).toBe(1);
+    } finally {
+      await prisma.taskCategory.deleteMany({ where: { categoryId: civil.id } });
+      await prisma.projectCategory.deleteMany({ where: { id: civil.id } });
+    }
+  });
+});
+
+describe('rows 51 and 54: bookmarks', () => {
+  let member: { id: string };
+  const viewer = () => ({ id: member.id, roles: ['EMPLOYEE'] });
+  const access = async (userId: string): Promise<string[]> =>
+    (await prisma.project.findMany({ where: { code: { startsWith: 'RVT' }, OR: [{ ownerId: userId }, { members: { some: { userId } } }] }, select: { id: true } })).map((p) => p.id);
+  const marks = createBookmarks({
+    prisma,
+    accessibleProjectIds: (userId) => access(userId),
+    canViewTask: async (userId, _roles, taskId) => {
+      const t = await prisma.task.findUnique({ where: { id: taskId }, select: { projectId: true } });
+      return !!t && (await access(userId)).includes(t.projectId);
+    },
+  });
+  beforeEach(async () => {
+    member = await w.user();
+    await prisma.projectMember.create({ data: { projectId: A.p.id, userId: member.id } });
+  });
+
+  it('row 51: a bookmarked task merged into another shows as the main task (and comes back when the merge is undone)', async () => {
+    const main = await w.task(A.p.id, A.p.code, A.todo.id, owner.id, { title: 'Main pump check' });
+    const other = await w.task(A.p.id, A.p.code, A.todo.id, owner.id, { title: 'Old pump check' });
+    const made = await marks.create(viewer(), { taskId: other.id, note: 'Ask about the seal' });
+    await prisma.task.update({ where: { id: other.id }, data: { mergedIntoId: main.id, mergedAt: new Date(), deletedAt: new Date() } });
+    const page = await marks.list(viewer(), {});
+    expect(page.items.map((r) => [r.id, r.task.id, r.note])).toEqual([[made.row.id, main.id, 'Ask about the seal']]);
+    expect((await marks.idsForTask(viewer(), main.id)).task).toBe(made.row.id);
+    // Undo merge: the bookmark is the old task's again.
+    await prisma.task.update({ where: { id: other.id }, data: { mergedIntoId: null, mergedAt: null, deletedAt: null } });
+    expect((await marks.list(viewer(), {})).items.map((r) => r.task.id)).toEqual([other.id]);
+  });
+
+  it('row 51: with the main task bookmarked too, it is listed once', async () => {
+    const main = await w.task(A.p.id, A.p.code, A.todo.id, owner.id);
+    const other = await w.task(A.p.id, A.p.code, A.todo.id, owner.id);
+    const own = await marks.create(viewer(), { taskId: main.id });
+    await marks.create(viewer(), { taskId: other.id });
+    await prisma.task.update({ where: { id: other.id }, data: { mergedIntoId: main.id, mergedAt: new Date(), deletedAt: new Date() } });
+    expect((await marks.list(viewer(), {})).items.map((r) => r.id)).toEqual([own.row.id]);
+    expect((await marks.idsForTask(viewer(), main.id)).task).toBe(own.row.id);
+  });
+
+  it('row 54: editing the note of a bookmark on a task the person can no longer see shows nothing of it', async () => {
+    const t = await w.task(A.p.id, A.p.code, A.todo.id, owner.id, { title: 'Budget for Fabrikam' });
+    const made = await marks.create(viewer(), { taskId: t.id, note: 'before' });
+    await prisma.projectMember.deleteMany({ where: { projectId: A.p.id, userId: member.id } });
+    await expect(marks.setNote(viewer(), made.row.id, 'after')).rejects.toMatchObject({ status: 404 });
+    expect((await prisma.bookmark.findUniqueOrThrow({ where: { id: made.row.id } })).note).toBe('before');
   });
 });
 

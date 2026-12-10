@@ -53,8 +53,12 @@ const toRecord = (c: ProjectCategory, taskCount?: number): CategoryRecord => ({
   ...(taskCount !== undefined ? { taskCount } : {}),
 });
 
-/** Tasks that count as using a category: live ones and the Recycle Bin's — not ones merged into another. */
-const usingTaskWhere = { mergedIntoId: null } satisfies Prisma.TaskWhereInput;
+/**
+ * Tasks that count as using a category: live ones, the Recycle Bin's, and (1.34.1, review 7 Dec 2026, row 53) ones
+ * merged into another — "Undo merge" brings a merged task back with its own categories, so deleting one of them
+ * (which drops it from the merged task too) would lose it. Every task row of the category, then.
+ */
+const usingTaskWhere = {} satisfies Prisma.TaskWhereInput;
 
 export class CategoryRequiredError extends ValidationError {
   constructor() {
