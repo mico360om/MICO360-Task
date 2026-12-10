@@ -41,7 +41,7 @@ export interface RecurrenceTaskPort {
   spawnNext(sourceTaskId: string, nextDueDate: Date, rule: RecurrenceRule, opts?: SpawnOptions): Promise<SpawnedTask | null>;
   /**
    * Review fix #14: on-completion series whose next copy was never made — finished tasks (in a Done
-   * column, completed at `since` or later) of live projects that still carry their rule and have no copy
+   * column, completed at `since` or later, not archived: archiving pauses a repeat) of live projects that still carry their rule and have no copy
    * at all: none in the Recycle Bin, archived, merged or moved to another project. Absent: no repairs.
    */
   listMissedCopies?(since: Date): Promise<RecurringTask[]>;

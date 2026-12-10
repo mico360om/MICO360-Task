@@ -106,6 +106,19 @@ describe('the confirmation’s words', () => {
     expect(confirmLines(r)).toEqual(['10 tasks will change.', '2 will be skipped: you can’t move tasks in Rig 3.', '2 will wait for approval.']);
   });
 
+  // 1.34.1 (final review, 10 Dec 2026): archiving the newest copy of a repeating task pauses its repeat — say so.
+  it('archiving repeating tasks: says their repeat stops while archived', () => {
+    const note = { code: 'REPEAT_PAUSES', text: 'Its repeat stops while it’s archived.' };
+    expect(confirmLines(dry({ action: 'archive', changed: [...changed(3), ...changed(1, note)] }))).toEqual([
+      '4 tasks will change.',
+      '1 repeats: its repeat stops while it’s archived. Unarchive it to start again.',
+    ]);
+    expect(confirmLines(dry({ action: 'archive', changed: changed(2, note) }))).toEqual([
+      '2 tasks will change.',
+      '2 repeat: their repeats stop while they’re archived. Unarchive them to start again.',
+    ]);
+  });
+
   it('a reason starting with a name is shown as the server wrote it (only an ordinary first word is lowered)', () => {
     const r = dry({
       changed: changed(1),

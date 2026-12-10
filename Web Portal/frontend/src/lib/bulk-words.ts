@@ -191,7 +191,13 @@ export function confirmLines(result: BulkResult): string[] {
     const had = notes.get(c.note.code);
     notes.set(c.note.code, { text: c.note.text, n: (had?.n ?? 0) + 1 });
   }
-  for (const [code, { text, n }] of notes) lines.push(code === 'WAITS_FOR_APPROVAL' ? `${n} will wait for approval.` : `${text} (${n}).`);
+  for (const [code, { text, n }] of notes) {
+    if (code === 'WAITS_FOR_APPROVAL') lines.push(`${n} will wait for approval.`);
+    // 1.34.1 (final review, 10 Dec 2026): archiving the newest copy of a repeating task pauses its repeat.
+    else if (code === 'REPEAT_PAUSES')
+      lines.push(n === 1 ? '1 repeats: its repeat stops while it’s archived. Unarchive it to start again.' : `${n} repeat: their repeats stop while they’re archived. Unarchive them to start again.`);
+    else lines.push(`${text} (${n}).`);
+  }
   return lines;
 }
 

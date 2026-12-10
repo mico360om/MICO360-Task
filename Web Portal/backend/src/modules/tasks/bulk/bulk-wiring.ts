@@ -62,6 +62,7 @@ export function createBulkPorts(deps: BulkWiringDeps): Omit<TaskBulkPorts, 'now'
         select: {
           id: true, key: true, title: true, projectId: true, columnId: true, completedAt: true, priority: true, dueDate: true, startDate: true,
           needsApproval: true, approvalRequestedAt: true, approvalRequestedById: true, archivedAt: true, archivedById: true, isMilestone: true,
+          recurrenceRule: true,
           column: { select: { category: true } },
           assignees: { select: { userId: true }, orderBy: { assignedAt: 'asc' } },
           externalContacts: { select: { guestId: true } },
@@ -88,6 +89,8 @@ export function createBulkPorts(deps: BulkWiringDeps): Omit<TaskBulkPorts, 'now'
         guestIds: t.externalContacts.map((c) => c.guestId).filter((g): g is string => !!g),
         categoryIds: t.categories.map((c) => c.categoryId),
         isMilestone: t.isMilestone,
+        // 1.34.1 (final review, 10 Dec 2026): it carries a running repeat — archiving it pauses that (row 47).
+        repeats: !!t.recurrenceRule && typeof t.recurrenceRule === 'object' && (t.recurrenceRule as { paused?: boolean }).paused !== true,
       }));
     },
     canViewProject: (a, p) => deps.canViewProject(a.id, a.roles, p),

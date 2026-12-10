@@ -71,6 +71,8 @@ export interface BulkTask {
   guestIds: string[];
   categoryIds: string[];
   isMilestone: boolean;
+  /** 1.34.1 (final review, 10 Dec 2026): it carries a running repeat (the newest copy of a repeating task). */
+  repeats?: boolean;
 }
 
 export interface BulkNote {
@@ -207,6 +209,8 @@ const STATUS_WORD: Record<BulkStatus, string> = { BACKLOG: 'Backlog', TODO: 'To 
 const PRIORITY_WORD: Record<BulkPriority, string> = { URGENT: 'Urgent', HIGH: 'High', NORMAL: 'Normal', LOW: 'Low' };
 const WAITS: BulkNote = { code: 'WAITS_FOR_APPROVAL', text: 'Waits for approval' };
 const APPROVES: BulkNote = { code: 'APPROVES', text: 'Will be approved' };
+/** 1.34.1 (final review, 10 Dec 2026): archiving the newest copy of a repeating task pauses its repeat (row 47). */
+const REPEAT_PAUSES: BulkNote = { code: 'REPEAT_PAUSES', text: 'Its repeat stops while it’s archived.' };
 
 /** "Sara", "Sara and Omar", "Sara, Omar and Nadia". */
 function namesText(names: string[]): string {
@@ -560,7 +564,7 @@ export function createTaskBulkService(ports: TaskBulkPorts) {
           const t = byId.get(id);
           if (!visible.has(id)) skip(id, t, 'NOT_FOUND', NOT_FOUND, false);
           else if (done.has(id)) {
-            changed.push(named(t!));
+            changed.push({ ...named(t!), ...(archiving && t!.repeats ? { note: REPEAT_PAUSES } : {}) });
             if (!dryRun) undo.push({ kind: 'archive', taskId: id, archived: archiving });
           } else {
             const x = refusals.get(id);

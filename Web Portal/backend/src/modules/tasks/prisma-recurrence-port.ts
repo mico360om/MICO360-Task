@@ -237,8 +237,11 @@ export function createPrismaRecurrencePort(prisma: PrismaClient, opts: PrismaRec
       const page = Math.max(1, opts.repairPageSize ?? 500);
       const where: Prisma.TaskWhereInput = {
         deletedAt: null,
-        // Finished: in a Done column, with its completion date in the window (archived ones too: tidied away).
+        // Finished: in a Done column, with its completion date in the window.
         completedAt: { gte: since },
+        // 1.34.1 (final review, 10 Dec 2026): the same pause as the schedule sweep (row 47) — an archived newest
+        // copy makes no copies, so it is not repaired either while it is archived.
+        archivedAt: null,
         column: { is: { category: 'DONE' } },
         NOT: [{ recurrenceRule: { equals: Prisma.DbNull } }],
         // As the schedule sweep: an archived or completed project makes no more copies.

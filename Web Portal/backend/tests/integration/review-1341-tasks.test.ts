@@ -196,4 +196,22 @@ describe('row 47: archiving the newest copy pauses its repeat', () => {
     await prisma.task.update({ where: { id: head.id }, data: { archivedAt: null, archivedById: null } });
     expect((await port.listSeriesHeads()).map((h) => h.id)).toContain(head.id);
   });
+
+  // 1.34.1 (final review, 10 Dec 2026): the repair sweep follows the same pause — an archived Done copy that
+  // carries the repeat (on completion) is not "repaired" with a new copy while it is archived.
+  it('a finished copy that is archived is not repaired; unarchived, it is', async () => {
+    const since = new Date(Date.now() - 24 * 3600_000);
+    const head = await w.task(A.p.id, A.p.code, A.done.id, owner.id, {
+      title: 'Weekly deck check',
+      dueDate: new Date('2026-03-02T00:00:00.000Z'),
+      completedAt: new Date(),
+      recurrenceRule: { freq: 'WEEKLY', interval: 1, createNext: 'ON_COMPLETE' },
+      archivedAt: new Date(),
+      archivedById: owner.id,
+    });
+    const port = createPrismaRecurrencePort(prisma, { timeZone: 'Asia/Muscat' });
+    expect((await port.listMissedCopies!(since)).map((h) => h.id)).not.toContain(head.id);
+    await prisma.task.update({ where: { id: head.id }, data: { archivedAt: null, archivedById: null } });
+    expect((await port.listMissedCopies!(since)).map((h) => h.id)).toContain(head.id);
+  });
 });

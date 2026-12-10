@@ -409,6 +409,19 @@ describe('a bulk change: each task by its own rules', () => {
     expect(w.t('t1').archivedAt).toEqual(T0);
   });
 
+  // 1.34.1 (final review, 10 Dec 2026): archiving the newest copy of a repeating task pauses its repeat (row 47) —
+  // the check says so for each one that repeats (a paused repeat makes no copies anyway: no note).
+  it('archive: a task that carries a repeat gets the "repeat stops" note', async () => {
+    w.t('t1').repeats = true;
+    const dry = await w.service.run(sara, { taskIds: ['t1', 't2'], action: { type: 'archive' }, dryRun: true });
+    expect(dry.changed.map((c) => [c.id, c.note?.code ?? null])).toEqual([
+      ['t1', 'REPEAT_PAUSES'],
+      ['t2', null],
+    ]);
+    const un = await w.service.run(sara, { taskIds: ['t1'], action: { type: 'unarchive' }, dryRun: true });
+    expect(un.changed).toEqual([]);
+  });
+
   it('delete: the delete rule per task; an archived task can be deleted', async () => {
     const r = await w.service.run(sara, { taskIds: ['t1', 't3', 't6'], action: { type: 'delete' } });
     expect(r.changed.map((c) => c.key)).toEqual(['RIG-1', 'RIG-6']);

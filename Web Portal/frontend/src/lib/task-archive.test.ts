@@ -41,4 +41,15 @@ describe('the archive notice', () => {
     clearArchiveNotice();
     expect(useArchiveNotice.getState().notice).toBeNull();
   });
+
+  // 1.34.1 (final review, 10 Dec 2026): archiving the newest copy of a repeating task pauses its repeat — say so.
+  it('the newest copy of a repeating task: says its repeat stops while archived', () => {
+    showArchiveNotice({ id: 't1', key: 'RIG-12', recurrenceRule: { freq: 'WEEKLY', interval: 1 } });
+    expect(useArchiveNotice.getState().notice?.text).toBe('RIG-12 archived. Its repeat stops while it’s archived. Unarchive it to start again.');
+    // A paused repeat (or none) makes no copies anyway: the plain words.
+    showArchiveNotice({ id: 't1', key: 'RIG-12', recurrenceRule: { freq: 'WEEKLY', interval: 1, paused: true } });
+    expect(useArchiveNotice.getState().notice?.text).toBe('RIG-12 archived');
+    showArchiveNotice({ id: 't1', key: 'RIG-12', recurrenceRule: null });
+    expect(useArchiveNotice.getState().notice?.text).toBe('RIG-12 archived');
+  });
 });

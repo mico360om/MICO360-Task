@@ -396,7 +396,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
     mutationFn: () => tasksApi(apiClient).archive(taskId),
     onSuccess: (t) => {
       const shown = taskQ.data;
-      showArchiveNotice({ id: taskId, key: t?.key ?? shown?.key ?? '' });
+      showArchiveNotice({ id: taskId, key: t?.key ?? shown?.key ?? '', recurrenceRule: t ? t.recurrenceRule : shown?.recurrenceRule });
       queryClient.setQueryData(['task', taskId], (old: unknown) => (old && typeof old === 'object' ? { ...old, ...t } : t));
       if (projectId) void queryClient.invalidateQueries({ queryKey: archivedTasksKey(projectId) });
       refreshTaskViews();

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { dayKeyIn, instantDayText } from './day-words';
 import { isProjectArchived } from './project-archive';
+import type { RecurrenceRule } from './recurrence';
 
 /**
  * Task archive (bulk lane; owner, 10 Nov 2026: "hide but keep"). An archived task is read-only and out of
@@ -53,8 +54,15 @@ export interface ArchiveNotice {
 
 export const useArchiveNotice = create<{ notice: ArchiveNotice | null }>(() => ({ notice: null }));
 
-export function showArchiveNotice(task: { id: string; key: string }): void {
-  useArchiveNotice.setState({ notice: { text: `${task.key} archived`, taskId: task.id, key: task.key } });
+/** 1.34.1 (final review, 10 Dec 2026): what archiving the newest copy of a repeating task does (row 47's pause). */
+export const ARCHIVE_PAUSES_REPEAT_TEXT = 'Its repeat stops while it’s archived. Unarchive it to start again.';
+
+export function showArchiveNotice(task: { id: string; key: string; recurrenceRule?: RecurrenceRule | null }): void {
+  // 1.34.1 (final review, 10 Dec 2026): the task that carries the repeat (its newest copy) makes no copies while
+  // it is archived — say so, so the pause is never a surprise.
+  const repeats = !!task.recurrenceRule && !task.recurrenceRule.paused;
+  const text = repeats ? `${task.key} archived. ${ARCHIVE_PAUSES_REPEAT_TEXT}` : `${task.key} archived`;
+  useArchiveNotice.setState({ notice: { text, taskId: task.id, key: task.key } });
 }
 
 export function clearArchiveNotice(): void {
