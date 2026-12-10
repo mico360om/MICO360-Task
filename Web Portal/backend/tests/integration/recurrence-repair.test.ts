@@ -151,9 +151,13 @@ describe('the hourly sweep repairs a missed next copy (review fix #14)', () => {
     for (const t of [scheduled, open, reopened, binned, inClosed]) expect(await copiesOf(t.id)).toBe(0);
   });
 
-  it('an archived finished head (tidied away) still gets its series’ next copy, as a scheduled series does', async () => {
+  // 1.34.1 (final review, 10 Dec 2026): archiving the newest copy pauses its repeat (row 47, owner's ruling) — the
+  // repair sweep follows the same rule as the schedule sweep: no copy while it is archived; unarchived, it is repaired.
+  it('an archived finished head gets no copy while archived (its repeat is paused); unarchived, it is repaired', async () => {
     const b = await setup();
     const head = await brokenHead(b, { extra: { archivedAt: new Date() } });
+    expect(await recurrence.repairMissedCopies()).toEqual([]);
+    await prisma.task.update({ where: { id: head.id }, data: { archivedAt: null } });
     expect((await recurrence.repairMissedCopies()).map((m) => m.headId)).toEqual([head.id]);
   });
 
@@ -204,7 +208,9 @@ describe('the hourly sweep repairs a missed next copy (review fix #14)', () => {
 
   it('the read-only count for phpMyAdmin (run on live before deploying) counts what the sweep would look at', async () => {
     const b = await setup();
-    const repairable = [await brokenHead(b), await brokenHead(b, { daysAgo: 13, extra: { archivedAt: new Date() } })];
+    const repairable = [await brokenHead(b), await brokenHead(b, { daysAgo: 13 })];
+    // 1.34.1 (final review, 10 Dec 2026): archived — its repeat is paused: neither counted nor repaired.
+    await brokenHead(b, { extra: { archivedAt: new Date() } });
     const ended = await brokenHead(b, { rule: { ...daily, until: new Date(Date.now() - 3 * DAY).toISOString().slice(0, 10) } });
     await brokenHead(b, { daysAgo: REPAIR_WINDOW_DAYS + 2 });
     await brokenHead(b, { rule: { ...daily, createNext: 'ON_SCHEDULE' } });
@@ -326,6 +332,7 @@ FROM tasks t
 JOIN kanban_columns c ON c.id = t.columnId
 JOIN projects p ON p.id = t.projectId
 WHERE t.deletedAt IS NULL
+  AND t.archivedAt IS NULL
   AND t.recurrenceRule IS NOT NULL
   AND c.category = 'DONE'
   AND t.completedAt >= UTC_TIMESTAMP() - INTERVAL 14 DAY
