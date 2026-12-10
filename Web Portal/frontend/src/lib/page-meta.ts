@@ -78,6 +78,20 @@ const PAGES: [pattern: RegExp, title: string, indexable?: boolean][] = [
   [/^\/client\/[^/]+$/, 'Shared project'],
   // The clients' privacy notice: open to anyone, but only clients need it (not listed).
   [/^\/privacy\/client$/, 'Privacy notice for clients'],
+  // 1.34.1 (10 Dec 2026): pages that had no title of their own (the tab showed only the product name).
+  // page-meta.test.ts checks every route in App.tsx has one.
+  [/^\/bookmarks$/, 'Bookmarks'],
+  [/^\/recycle-bin$/, 'Recycle Bin'],
+  [/^\/performance$/, 'My performance'],
+  [/^\/performance\/[^/]+$/, 'Performance'],
+  [/^\/projects\/[^/]+\/archived$/, 'Archived tasks'],
+  [/^\/inspection-forms$/, 'Inspection forms'],
+  [/^\/inspections\/[^/]+$/, 'Inspection'],
+  [/^\/admin\/settings\/kpis$/, 'KPI targets'],
+  [/^\/admin\/settings\/door-screens$/, 'Door screens'],
+  [/^\/admin\/rooms\/[^/]+\/screen$/, 'Tablet screen'],
+  [/^\/portal\/notifications$/, 'Notifications'],
+  [/^\/portal\/settings$/, 'Notification settings'],
 ];
 
 /** The title and search-engine rule for an address (a trailing slash is ignored). */

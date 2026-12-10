@@ -97,3 +97,14 @@ describe('applyPageMeta', () => {
     expect(document.head.querySelectorAll('meta[name="robots"]')).toHaveLength(1);
   });
 });
+
+describe('every page in App.tsx has a tab title (1.34.1)', () => {
+  it('no top-level route falls back to the bare product name', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const app = readFileSync(resolve(__dirname, '../App.tsx'), 'utf8');
+    const routes = [...new Set([...app.matchAll(/path="(\/[^"]*)"/g)].map((m) => m[1]!))].filter((r) => r !== '/' && r !== '*');
+    const missing = routes.filter((r) => pageMetaFor(r.replace(/:[^/]+/g, 'x').replace(/\/\*$/, '')).title === '');
+    expect(missing).toEqual([]);
+  });
+});
