@@ -1025,7 +1025,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         });
       }
       if (deps.taskMoveService) {
-        await registerTaskMoveRoutes(api, { service: deps.taskMoveService, guard, broadcast: deps.onTaskEvent, canViewTask, audit: deps.auditService, logger: deps.logger });
+        // 1.34.1 (review 7 Dec 2026, row 56): canViewProject — a destination the caller can't see is "not found".
+        await registerTaskMoveRoutes(api, { service: deps.taskMoveService, guard, broadcast: deps.onTaskEvent, canViewTask, canViewProject, audit: deps.auditService, logger: deps.logger });
       }
       if (deps.taskMergeService) {
         await registerTaskMergeRoutes(api, { service: deps.taskMergeService, guard, broadcast: deps.onTaskEvent, canViewTask, audit: deps.auditService, logger: deps.logger });

@@ -751,6 +751,16 @@ describe('Task routes — object-level authorization', () => {
     expect((await a.inject({ method: 'GET', url: `/api/v1/tasks/${t2}`, headers: emp })).statusCode).toBe(404);
   });
 
+  // 1.34.1 (review 7 Dec 2026, row 56): Delete must not tell whether a task the person can't see exists.
+  it('deleting a task in a project the user can’t see answers as for one that doesn’t exist (404)', async () => {
+    const { app: a, t2 } = await build();
+    const emp = { authorization: `Bearer ${await tokenFor('u1', ['EMPLOYEE'])}` };
+    const hidden = await a.inject({ method: 'DELETE', url: `/api/v1/tasks/${t2}`, headers: emp });
+    const missing = await a.inject({ method: 'DELETE', url: '/api/v1/tasks/no-such-task', headers: emp });
+    expect(hidden.statusCode).toBe(404);
+    expect(hidden.json()).toEqual(missing.json());
+  });
+
   it('scopes the task list to the user’s projects', async () => {
     const { app: a } = await build();
     const emp = { authorization: `Bearer ${await tokenFor('u1', ['EMPLOYEE'])}` };

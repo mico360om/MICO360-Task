@@ -22,6 +22,11 @@ export interface TaskMoveRouteDeps {
   broadcast?: (projectId: string, event: string, payload: unknown) => void;
   /** May this user see this task? One they can't is "not found" (its existence isn't revealed). */
   canViewTask?: (userId: string, roles: string[], taskId: string) => Promise<boolean>;
+  /**
+   * 1.34.1 (review 7 Dec 2026, row 56): may this user see this project? A destination they can't is "not found",
+   * as one that doesn't exist (a refusal would name it). Absent: every project is seen.
+   */
+  canViewProject?: (userId: string, roles: string[], projectId: string) => Promise<boolean>;
   /** People added to a project's team by a move are recorded like any other team change. */
   audit?: AuditService;
   /** Where a failure after a saved move is reported (the move itself stands). */
@@ -29,6 +34,8 @@ export interface TaskMoveRouteDeps {
 }
 
 const notFound = { error: { code: 'NOT_FOUND', message: 'Task not found.' } };
+/** The service's own answer for a project that doesn't exist. */
+const projectNotFound = { error: { code: 'NOT_FOUND', message: 'Project not found.' } };
 const hiddenPreview = (id: string): TaskMovePreview => ({
   id, key: '', title: '', from: null, canMove: false, reason: 'Task not found.', newKey: null, currentCategory: null, completed: false, columnId: null, milestoneCleared: false, dueDate: null, repeat: null, outsiders: [],
 });
@@ -46,6 +53,11 @@ export async function registerTaskMoveRoutes(app: FastifyInstance, deps: TaskMov
     if (!deps.canViewTask) return new Set(ids);
     const seen = await Promise.all(ids.map((id) => deps.canViewTask!(req.user!.id, req.user!.roles ?? [], id)));
     return new Set(ids.filter((_, i) => seen[i]));
+  }
+
+  /** 1.34.1 (review 7 Dec 2026, row 56): a destination the caller can't see (answered as not found). */
+  async function hiddenProject(req: FastifyRequest, projectId: string): Promise<boolean> {
+    return deps.canViewProject ? !(await deps.canViewProject(req.user!.id, req.user!.roles ?? [], projectId)) : false;
   }
 
   /**
@@ -80,8 +92,9 @@ export async function registerTaskMoveRoutes(app: FastifyInstance, deps: TaskMov
     return { data: await service.targets(actor(req)) };
   });
 
-  app.post('/tasks/move-preview', { preHandler: guard.authenticate }, async (req) => {
+  app.post('/tasks/move-preview', { preHandler: guard.authenticate }, async (req, reply) => {
     const body = previewSchema.parse(req.body);
+    if (await hiddenProject(req, body.projectId)) return reply.status(404).send(projectNotFound);
     const shown = await visible(req, body.taskIds);
     const preview = await service.preview(actor(req), body.taskIds.filter((id) => shown.has(id)), body.projectId);
     const byId = new Map(preview.tasks.map((t) => [t.id, t]));
@@ -94,13 +107,15 @@ export async function registerTaskMoveRoutes(app: FastifyInstance, deps: TaskMov
     const { id } = req.params as { id: string };
     const body = moveSchema.parse(req.body);
     if (!(await visible(req, [id])).has(id)) return reply.status(404).send(notFound);
+    if (await hiddenProject(req, body.projectId)) return reply.status(404).send(projectNotFound);
     const move = await service.moveTask(actor(req), id, body);
     await announce(req, move);
     return { data: move };
   });
 
-  app.post('/tasks/move-to-project', { preHandler: guard.authenticate }, async (req) => {
+  app.post('/tasks/move-to-project', { preHandler: guard.authenticate }, async (req, reply) => {
     const { taskIds: ids, ...input } = bulkSchema.parse(req.body);
+    if (await hiddenProject(req, input.projectId)) return reply.status(404).send(projectNotFound);
     const shown = await visible(req, ids);
     const result = await service.moveTasks(actor(req), ids.filter((id) => shown.has(id)), input);
     for (const r of result.results) if (r.ok) await announce(req, r);

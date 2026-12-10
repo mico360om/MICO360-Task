@@ -545,6 +545,8 @@ export async function registerTaskRoutes(app: FastifyInstance, deps: TaskRouteDe
     // Look the task up first: one that is already gone answers 404 for everyone (an offline delete
     // replayed late counts that as done), and 403 means a real refusal of a task that is still there.
     // It also gives us the project to scope the broadcast.
+    // 1.34.1 (review 7 Dec 2026, row 56): a task the person can't see answers exactly as one that doesn't exist.
+    if (!(await assertTaskView(req, id))) throw new NotFoundError('Task not found.');
     const task = await taskService.getTask(id);
     const rights = await deleteRightsOf(req, task);
     if (!rights.mayManage) return reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'You do not have permission to do that.' } });
