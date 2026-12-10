@@ -25,7 +25,15 @@ export function useFrameOffset(ref: RefObject<HTMLElement | null>, enabled = tru
     measure();
     void document.fonts?.ready.then(measure); // the top bar settles once its fonts are in
     window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
+    // A notice that appears above the page after it opened (two-step off, database busy…) moves it
+    // down: measured again whenever the page's height changes. Its own top doesn't depend on its
+    // own height, so this settles at once (owner, 10 Dec 2026: the chat scrolled by the notice's height).
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => measure());
+    observer?.observe(document.body);
+    return () => {
+      window.removeEventListener('resize', measure);
+      observer?.disconnect();
+    };
   }, [ref, enabled]);
   return offset;
 }
