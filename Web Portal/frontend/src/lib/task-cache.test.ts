@@ -43,3 +43,23 @@ describe('the planning pages’ data', () => {
     expect(workloadKey('2026-10-25', '', '2026-10-25')).not.toEqual(workloadKey('2026-10-25', '', '2026-10-24'));
   });
 });
+
+describe('1.34.1 (review 7 Dec 2026, rows 10 + 28): pages that list tasks under their own roots', () => {
+  it('refreshes Management, the KPI pages, full search results and the Bookmarks lists, but not a task’s bookmark ids', async () => {
+    const qc = new QueryClient();
+    const lists = [
+      ['management', 'overview', ''],
+      ['management', 'items', '', '{}'],
+      ['kpis', 'management', '', 'p'],
+      ['kpis', 'person', 'u1', 'p'],
+      ['kpis', 'project', 'p1', 'p'],
+      ['search-all', 'roof'],
+      ['bookmarks', 'list', {}],
+    ];
+    for (const k of lists) qc.setQueryData(k, {});
+    qc.setQueryData(['bookmarks', 'ids', 't1'], {});
+    await invalidateTaskQueries(qc);
+    for (const k of lists) expect(qc.getQueryState(k)?.isInvalidated, JSON.stringify(k)).toBe(true);
+    expect(qc.getQueryState(['bookmarks', 'ids', 't1'])?.isInvalidated).toBe(false);
+  });
+});
