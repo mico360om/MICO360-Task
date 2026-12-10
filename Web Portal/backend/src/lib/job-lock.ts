@@ -21,6 +21,15 @@ export interface JobLockStore {
   attempt?<T>(work: () => Promise<T>): Promise<T>;
 }
 
+/** 1.34.2: the jobs running on this server now (runExclusive's), for the Error log's "server was stuck" row. */
+const running = new Set<{ name: string; since: number }>();
+
+/** The jobs running on this server now, oldest first, with how long each has run (ms). */
+export function runningJobs(): { name: string; ms: number }[] {
+  const at = Date.now();
+  return [...running].map((r) => ({ name: r.name, ms: at - r.since }));
+}
+
 /**
  * Run `fn` only if this instance can claim the named lock. Across a multi-instance deployment
  * this prevents the same sweep from running concurrently (duplicate notifications / double
@@ -43,9 +52,12 @@ export async function runExclusive(
   const attempt = store.attempt ? <T,>(work: () => Promise<T>) => store.attempt!(work) : <T,>(work: () => Promise<T>) => work();
   const holder = randomUUID();
   if (!(await attempt(() => store.tryAcquire(name, leaseMs, now(), holder)))) return false;
+  const run = { name, since: Date.now() };
+  running.add(run);
   try {
     await attempt(fn);
   } finally {
+    running.delete(run);
     if (store.release) await attempt(() => store.release!(name, holder, now())).catch(() => undefined);
   }
   return true;

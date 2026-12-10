@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import Fastify from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { createRequestTiming, registerRequestTiming, requestTimingStorage, serverTimingValue, trackDatabaseTime } from './request-timing';
@@ -235,6 +235,58 @@ describe('registerRequestTiming: the API’s answers carry Server-Timing', () =>
     const [a, b] = await Promise.all([app.inject({ url: '/api/v1/a' }), app.inject({ url: '/api/v1/b' })]);
     expect(String(b.headers['server-timing'])).toMatch(/db;dur=10, up;dur=\d+$/);
     expect(String(a.headers['server-timing'])).toMatch(/db;dur=30, up;dur=\d+$/);
+  });
+});
+
+// 1.34.2 (live Error log, 10 Dec 2026): "the server took 11.3 s · in the database 1.3 s" and "waited 12 s before
+// the server started answering; the server itself took 0.3 s" — the server stuck on other work said nothing.
+// With the event-loop watch, an answer says how long the server was stuck while it ran (busy) and just
+// before it could read it (stall); and the requests in progress can be named when the server gets stuck.
+describe('registerRequestTiming: time the server was stuck on other work (1.34.2)', () => {
+  function fakeWatch(busy: number, stall: number) {
+    return { stuckBetween: vi.fn(() => busy), stuckJustBefore: vi.fn(() => stall) };
+  }
+
+  it('says how long the server was stuck while the request ran and just before it arrived', async () => {
+    const clock = manualClock(5000);
+    const watch = fakeWatch(9800, 4200);
+    const app = Fastify({ logger: false });
+    registerRequestTiming(app, { clock: clock.now, uptime: () => 1000, watch });
+    app.get('/api/v1/x', async () => {
+      clock.t += 11_300;
+      return {};
+    });
+    await app.ready();
+    const res = await app.inject({ url: '/api/v1/x' });
+    expect(res.headers['server-timing']).toBe('app;dur=11300, db;dur=0, busy;dur=9800, stall;dur=4200, up;dur=1000');
+    expect(watch.stuckBetween).toHaveBeenCalledWith(5000, 16_300);
+    expect(watch.stuckJustBefore).toHaveBeenCalledWith(5000, 2000);
+  });
+
+  it('says nothing more when the server was never stuck', async () => {
+    const clock = manualClock();
+    const app = Fastify({ logger: false });
+    registerRequestTiming(app, { clock: clock.now, uptime: () => 1000, watch: fakeWatch(0, 0) });
+    app.get('/api/v1/x', async () => ({}));
+    await app.ready();
+    const res = await app.inject({ url: '/api/v1/x' });
+    expect(res.headers['server-timing']).toBe('app;dur=0, db;dur=0, up;dur=1000');
+  });
+
+  it('names the requests in progress (method, route pattern, how long so far) — never the address', async () => {
+    const clock = manualClock(0);
+    const app = Fastify({ logger: false });
+    const timing = registerRequestTiming(app, { clock: clock.now });
+    let seen: ReturnType<typeof timing.running> = [];
+    app.get('/api/v1/tasks/:id', async () => {
+      clock.t += 700;
+      seen = timing.running();
+      return {};
+    });
+    await app.ready();
+    await app.inject({ url: '/api/v1/tasks/secret-id?token=abc' });
+    expect(seen).toEqual([{ what: 'GET /api/v1/tasks/:id', ms: 700 }]);
+    expect(timing.running()).toEqual([]);
   });
 });
 

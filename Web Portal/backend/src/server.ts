@@ -348,6 +348,7 @@ import { createOnboardingEvents, type OnboardingEvents } from './modules/users/o
 import { createInvitationSweep, createPrismaExpiredInvitationStore } from './modules/users/invitation-sweep';
 import { createFirstPassword, createPrismaFirstPasswordRepo } from './modules/auth/first-password';
 import { createPrismaIdentityLookup } from './modules/users/identity-check';
+import { createEventLoopWatch } from './lib/event-loop-watch';
 
 async function main(): Promise<void> {
   // 1.23.14: the process's first minute and its stop (SIGTERM) are an update restart's: a database blip then
@@ -2843,6 +2844,10 @@ async function main(): Promise<void> {
 
   // Repeated requests (Idempotency-Key): the routes' store, and the daily clean-up below (review fix #27).
   const idempotencyStore = createPrismaIdempotencyStore(prisma);
+  // 1.34.2 (live Error log, 10 Dec 2026): is the server stuck on other work? Answers say how long it held them,
+  // and a long stretch is written to the Error log with what was running then (lib/event-loop-watch, stall-report).
+  const eventLoopWatch = createEventLoopWatch();
+  eventLoopWatch.start();
   const app = await buildApp({
     about: { release },
     seriesInstanceCount: (seriesId) => recurrencePort.countInstances(seriesId),
@@ -2887,6 +2892,7 @@ async function main(): Promise<void> {
     fileLinks,
     chatService,
     logger,
+    eventLoopWatch,
     errorReporter,
     errorLog, // 1.22.4: browsers' reports and System Settings → Error log
     databaseCheck, // 1.23.1: its latest result, on System Settings → Error log
@@ -3540,6 +3546,7 @@ async function main(): Promise<void> {
       taskSearchSweeps.stop();
       searchSweeps.stop();
       aiJobs.stop();
+      eventLoopWatch.stop();
     },
     // The live connections are closed first (an open one would hold the server's close), and the close
     // waits at most a few seconds: the database client must still disconnect before the deadline.

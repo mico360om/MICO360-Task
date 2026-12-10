@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildApp } from './app';
 import { createLogger } from './lib/logger';
+import { createEventLoopWatch } from './lib/event-loop-watch';
 import { createReportService } from './modules/reports/report-service';
 import { createTokenService } from './modules/auth/token-service';
 import { createAuthService } from './modules/auth/auth-service';
@@ -112,6 +113,29 @@ describe('HTTP/3 advertisement: cleared on every answer', () => {
       const res = await app.inject({ method: 'GET', url });
       expect(res.headers['alt-svc'], url).toBe('clear');
     }
+  });
+});
+
+// 1.34.2 (live Error log, 10 Dec 2026): the server stuck on other work is measured and said — in each answer it held
+// up (Server-Timing busy / stall) and, when long, as one Error-log line naming what was running then.
+describe('the server stuck on other work (event-loop watch)', () => {
+  it('a long stretch is written to the log; answers carry the time they were held', async () => {
+    const clock = { t: 0 };
+    const watch = createEventLoopWatch({ now: () => clock.t, everyMs: 100, minStallMs: 500, timers: false });
+    const errors: [string, Record<string, unknown> | undefined][] = [];
+    const logger = { ...createLogger({ service: 't', level: 'error' }), error: (m: string, ctx?: Record<string, unknown>) => void errors.push([m, ctx]) };
+    const app = await buildApp({ authService, tokenService, logger, eventLoopWatch: watch });
+    watch.start();
+    clock.t = 100 + 6000;
+    watch.tick();
+    expect(errors).toHaveLength(1);
+    expect(errors[0]![0]).toBe('The server was stuck on other work for 6.0 s and answered no one meanwhile');
+    expect(errors[0]![1]).toMatchObject({ job: 'server-busy', stuckMs: 6000 });
+    await app.close();
+    // Closed: the app no longer listens.
+    clock.t += 100 + 6000;
+    watch.tick();
+    expect(errors).toHaveLength(1);
   });
 });
 

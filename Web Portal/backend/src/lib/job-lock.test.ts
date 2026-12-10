@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { runExclusive, type JobLockStore } from './job-lock';
+import { runExclusive, runningJobs, type JobLockStore } from './job-lock';
 
 /** In-memory lease lock (mirrors the DB store's semantics) for testing runExclusive. */
 function memStore(): JobLockStore {
@@ -160,5 +160,22 @@ describe('runExclusive hands the lease back when the run ends (N7)', () => {
       async release() { throw new Error("Can't reach database server"); },
     };
     await expect(runExclusive(store, 'x', 60_000, () => new Date(), async () => {})).resolves.toBe(true);
+  });
+});
+
+// 1.34.2: when the server gets stuck on other work (lib/event-loop-watch), the Error log names the jobs running then.
+describe('runningJobs: the jobs running on this server now (1.34.2)', () => {
+  it('lists a job while it runs (by name, with how long so far), and forgets it when it ends or throws', async () => {
+    const store = memStore();
+    let seen: { name: string }[] = [];
+    await runExclusive(store, 'search-index-heal-all', 60_000, () => new Date(), async () => {
+      seen = runningJobs();
+    });
+    expect(seen.map((j) => j.name)).toEqual(['search-index-heal-all']);
+    expect(runningJobs()).toEqual([]);
+    await runExclusive(store, 'broken', 60_000, () => new Date(), async () => {
+      throw new Error('x');
+    }).catch(() => undefined);
+    expect(runningJobs()).toEqual([]);
   });
 });

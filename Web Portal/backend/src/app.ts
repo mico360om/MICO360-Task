@@ -12,6 +12,9 @@ import type { Logger } from './lib/logger';
 import { DATABASE_BUSY_MESSAGE, databaseConnectionCode } from './lib/db-connection';
 import { registerIdempotency, type IdempotencyStore } from './lib/idempotency';
 import { registerRequestTiming } from './lib/request-timing';
+import type { EventLoopWatch } from './lib/event-loop-watch';
+import { reportStall } from './lib/stall-report';
+import { runningJobs } from './lib/job-lock';
 import { registerLongRequestWarning } from './lib/long-request';
 import { registerEmailWebhookRoutes } from './modules/email/email-webhook-routes';
 import type { EmailWebhookService } from './modules/email/email-webhook-service';
@@ -470,6 +473,12 @@ export interface AppDeps extends AuthRouteDeps {
   micoAiService?: MicoAiService;
   onTaskEvent?: (projectId: string, event: string, payload: unknown) => void;
   logger?: Logger;
+  /**
+   * 1.34.2 (live Error log, 10 Dec 2026): the server's event-loop watch (lib/event-loop-watch) — answers say how long
+   * the server was stuck on other work while they waited (Server-Timing busy / stall), and a long stretch is
+   * written to the Error log with what was running then (lib/stall-report). Absent: neither.
+   */
+  eventLoopWatch?: EventLoopWatch;
   /** Error tracking sink (Sentry adapter in prod; no-op by default) — called on 500s (T19.2). */
   errorReporter?: { captureException: (err: unknown, context?: Record<string, unknown>) => void };
   emailWebhookService?: EmailWebhookService;
@@ -590,7 +599,18 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   // Fastify accepts a hop count at runtime, but its typings only list boolean | string | string[].
   const app = Fastify({ logger: false, trustProxy: (deps.trustProxy ?? false) as boolean | string | string[] });
   // 1.23.3: each API answer says the server's time and its time in the database (Server-Timing), first of all.
-  registerRequestTiming(app);
+  // 1.34.2: and how long the server was stuck on other work while it waited (the event-loop watch).
+  const requestTiming = registerRequestTiming(app, { watch: deps.eventLoopWatch });
+  if (deps.eventLoopWatch && deps.logger) {
+    const logger = deps.logger;
+    const stopListening = deps.eventLoopWatch.listen((stall) =>
+      reportStall(stall, { logger, requests: requestTiming.running, jobs: runningJobs, uptimeMs: () => process.uptime() * 1000 }),
+    );
+    app.addHook('onClose', (_instance, done) => {
+      stopListening();
+      done();
+    });
+  }
   // 1.24.0: a request still running after 10 minutes (the repeat-request lease) is written once to the Error log.
   registerLongRequestWarning(app, { logger: deps.logger });
 

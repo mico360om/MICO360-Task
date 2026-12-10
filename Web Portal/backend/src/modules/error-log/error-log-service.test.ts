@@ -170,6 +170,21 @@ describe('server errors', () => {
     expect(byJob['search-index-heal-recent']).toBeDefined();
   });
 
+  // 1.34.2 (live Error log, 10 Dec 2026): the server stuck on other work (lib/event-loop-watch) is one row, however
+  // long each time; each time says how long (its value) and what was running then — never as "Database said".
+  it('the server stuck on other work: one row, its time as the value, what was running in the details', async () => {
+    service.recordServer('The server was stuck on other work for 10.2 s and answered no one meanwhile', { job: 'server-busy', stuckMs: 10_234, running: 'GET /api/v1/tasks (9.8 s) · job search-index-heal-all (12.0 s)' });
+    clock = new Date(clock.getTime() + 61_000);
+    service.recordServer('The server was stuck on other work for 3.4 s and answered no one meanwhile', { job: 'server-busy', stuckMs: 3400, running: 'nothing else' });
+    await service.settled();
+    expect(repo.groups).toHaveLength(1);
+    expect(repo.groups[0]).toMatchObject({ kind: 'SERVER', count: 2 });
+    expect(repo.eventRows[0]).toMatchObject({ value: 10_234, resource: 'Running then: GET /api/v1/tasks (9.8 s) · job search-index-heal-all (12.0 s)', job: 'server-busy' });
+    const d = await service.detail(repo.groups[0]!.id);
+    const first = d!.events.find((e) => e.value === 10_234)!;
+    expect(first).toMatchObject({ resource: 'Running then: GET /api/v1/tasks (9.8 s) · job search-index-heal-all (12.0 s)', database: null });
+  });
+
   it('“Collect browser errors” off: server errors are still recorded', async () => {
     collecting = false;
     service.recordServer('meeting reminder sweep failed', { err: new Error('x'), job: 'meeting-reminders' });

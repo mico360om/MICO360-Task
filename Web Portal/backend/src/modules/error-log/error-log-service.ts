@@ -208,6 +208,9 @@ function aiIdsText(thrown: unknown): string | null {
   return parts.length ? `${AI_IDS}${parts.join(' · ')}` : null;
 }
 const isAiIds = (resource: string | null): boolean => !!resource && resource.startsWith(AI_IDS);
+/** 1.34.2: the server stuck on other work (lib/event-loop-watch) — what was running then, shown as it is. */
+const RUNNING = 'Running then: ';
+const isRunning = (resource: string | null): boolean => !!resource && resource.startsWith(RUNNING);
 
 /**
  * The Error log (1.22.4): what browsers report (errors, blocked files and scripts, slow pages) and
@@ -384,6 +387,11 @@ export function createErrorLogService(deps: ErrorLogServiceDeps) {
       const jobBlip = !request && db ? databaseConnectionCode(thrown) : null;
       const jobCause = !request && db ? (jobBlip ? `${blipWords(jobBlip)} (${jobBlip})` : db.text) : null;
       const title = redactText(request ? first || message : jobCause ? `${message}: ${jobCause}` : first ? `${message}: ${first}` : message, 500);
+      // 1.34.2: the server stuck on other work — how long (the value) and what was running then (the details).
+      const stuck = read('stuckMs');
+      const stuckMs = typeof stuck === 'number' && Number.isFinite(stuck) ? Math.round(stuck) : null;
+      const said = read('running');
+      const running = typeof said === 'string' && said ? `${RUNNING}${redactText(said, 280)}` : null;
       const at = now();
       const version = clip(versionOf(null), 32);
       // 1.23.14: a database blip while the server stops or has just started is the update's (handled), not an error.
@@ -431,8 +439,8 @@ export function createErrorLogService(deps: ErrorLogServiceDeps) {
             page,
             job: job ? job.slice(0, 100) : null,
             // 1.22.5: a database error's diagnosis; (b) bundles, b10: else a MICO360 AI failure's ids.
-            resource: clip(db?.text ?? aiIdsText(thrown), 300),
-            value: null,
+            resource: clip(db?.text ?? aiIdsText(thrown) ?? running, 300),
+            value: stuckMs,
             count: 1,
             version,
             browser: null,
@@ -524,8 +532,9 @@ export function createErrorLogService(deps: ErrorLogServiceDeps) {
         // A server error's resource is its database diagnosis (1.22.5): the page says "Database said: …".
         // 1.23.14: so is an update restart's the server saw itself. (b) bundles, b10: or a MICO360 AI
         // failure's correlation and job ids, shown as they are.
-        resource: fromServer(e) ? null : e.resource,
-        database: fromServer(e) && !isAiIds(e.resource) ? e.resource : null,
+        // 1.34.2: or what was running while the server was stuck on other work, shown as it is.
+        resource: fromServer(e) && !isRunning(e.resource) ? null : e.resource,
+        database: fromServer(e) && !isAiIds(e.resource) && !isRunning(e.resource) ? e.resource : null,
         ai: e.kind === 'SERVER' && isAiIds(e.resource) ? e.resource : null,
         value: e.value,
         count: e.count,

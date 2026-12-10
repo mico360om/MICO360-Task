@@ -102,16 +102,40 @@ const isApi = (url: string) => url.startsWith('/api/');
  * own events: Node 24 with Fastify 5 keeps the request's context across that, and should another Node
  * not, the request is entered again before its route runs (preValidation — nothing to do otherwise).
  */
-export function registerRequestTiming(app: FastifyInstance, opts: { clock?: () => number; uptime?: () => number } = {}): void {
+/** 1.34.2: what is needed of the event-loop watch (lib/event-loop-watch). */
+export interface StuckReader {
+  stuckBetween(from: number, to: number): number;
+  stuckJustBefore(at: number, withinMs: number): number;
+}
+
+/** A stretch the server was stuck that ended this little before a request arrived held that request up. */
+export const STALL_BEFORE_MS = 2000;
+
+export function registerRequestTiming(
+  app: FastifyInstance,
+  opts: { clock?: () => number; uptime?: () => number; watch?: StuckReader } = {},
+): { running(): { what: string; ms: number }[] } {
   // 1.23.14: the server's uptime (ms) goes with each answer (up;dur=…): a request answered by a server that
   // started after the request was sent waited for an update restart, not on a slow server (the website's
   // Error log tells them apart). /health says the same to anyone already.
   const uptime = opts.uptime ?? (() => process.uptime() * 1000);
+  const clock = opts.clock ?? (() => performance.now());
+  // 1.34.2: the API requests in progress (when each arrived, on `clock`): named when the server gets stuck.
+  const inFlight = new Map<FastifyRequest, number>();
   app.addHook('onRequest', (req, _reply, done) => {
     if (!isApi(req.url)) return done();
-    const timing = createRequestTiming(opts.clock);
+    const timing = createRequestTiming(clock);
     timings.set(req, timing);
+    if (inFlight.size < 5000) inFlight.set(req, clock());
     requestTimingStorage.run(timing, () => done());
+  });
+  app.addHook('onResponse', (req, _reply, done) => {
+    inFlight.delete(req);
+    done();
+  });
+  app.addHook('onRequestAbort', (req, done) => {
+    inFlight.delete(req);
+    done();
   });
   app.addHook('preValidation', (req, _reply, done) => {
     const timing = timings.get(req);
@@ -120,7 +144,29 @@ export function registerRequestTiming(app: FastifyInstance, opts: { clock?: () =
   });
   app.addHook('onSend', (req, reply, payload, done) => {
     const timing = timings.get(req);
-    if (timing) reply.header('Server-Timing', `${serverTimingValue(timing.read())}, up;dur=${Math.max(0, Math.round(uptime()))}`);
+    if (timing) {
+      // 1.34.2: how long the server was stuck on other work while this request ran (busy) and just before it
+      // could read it (stall) — said only when it was (the website's Error log names it).
+      let stuck = '';
+      const arrived = inFlight.get(req);
+      if (opts.watch && arrived !== undefined) {
+        try {
+          const busy = opts.watch.stuckBetween(arrived, clock());
+          const stall = opts.watch.stuckJustBefore(arrived, STALL_BEFORE_MS);
+          if (busy > 0) stuck += `, busy;dur=${tenth(busy)}`;
+          if (stall > 0) stuck += `, stall;dur=${tenth(stall)}`;
+        } catch {
+          // Without it the answer says what it said before.
+        }
+      }
+      reply.header('Server-Timing', `${serverTimingValue(timing.read())}${stuck}, up;dur=${Math.max(0, Math.round(uptime()))}`);
+    }
     done(null, payload);
   });
+  return {
+    running() {
+      const at = clock();
+      return [...inFlight].map(([req, since]) => ({ what: `${req.method} ${req.routeOptions?.url ?? '(no route)'}`, ms: Math.round(at - since) }));
+    },
+  };
 }
