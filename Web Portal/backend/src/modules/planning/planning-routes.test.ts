@@ -345,6 +345,21 @@ describe('GET /workload', () => {
     expect(asked[1]).toEqual({ projectId: 'rig', viewer: { id: 'admin', roles: ['ADMIN'] }, pick: null });
   });
 
+  // 1.34.1 (review 7 Dec 2026, row 52): that company's holidays are days off too.
+  it('companies: the company’s holidays are days off on the Workload', async () => {
+    use(TEAM);
+    const rulesOf: (string | null)[] = [];
+    const branded = await makeApp({
+      companyTime: { hoursFor: async () => ({ days: [0, 1, 2, 3, 4], start: '08:00', end: '17:00' }), companyFor: async (t: { projectId: string | null }) => (t.projectId === 'rig' ? 'c-fab' : null) },
+      notifyPolicy: { service: { rules: async (id: string | null) => { rulesOf.push(id); return { calendar: { workingDays: [0, 1, 2, 3, 4], holidays: id === 'c-fab' ? [{ day: '2026-10-27', name: 'National Day' }] : [] } }; } } },
+    });
+    const site = (await branded.inject({ method: 'GET', url, headers: await ADMIN() })).json().data;
+    expect(site.days.map((d: { working: boolean }) => d.working)).toEqual([true, true, true, true, true, false, false]);
+    const rig = (await branded.inject({ method: 'GET', url: `${url}&projectId=rig`, headers: await ADMIN() })).json().data;
+    expect(rig.days.map((d: { working: boolean }) => d.working)).toEqual([true, true, false, true, true, false, false]);
+    expect(rulesOf).toEqual([null, 'c-fab']);
+  });
+
   it('reads only the shown week’s tasks (a day either side), and weighs the three weeks after it', async () => {
     use(TEAM);
     await app.inject({ method: 'GET', url, headers: await ADMIN() });

@@ -123,3 +123,18 @@ describe('planning a template’s tasks for a start day', () => {
     expect(performance.now() - t0).toBeLessThan(200);
   });
 });
+
+// 1.34.1 (review 7 Dec 2026, row 52): a due day on a company holiday moves on, as KPIs and reminders count it.
+describe('due offsets: company holidays', () => {
+  it('moves a due day off a holiday (and past the weekend after it), a yearly one too', () => {
+    // Tuesday 3 Nov 2026 is a holiday; Wednesday 4 Nov the next working day.
+    expect(dueDayFor('2026-11-01', 2, SUN_THU, [{ day: '2026-11-03', name: 'Founders Day' }])).toEqual({ day: '2026-11-04', movedFrom: '2026-11-03' });
+    // Thursday 5 Nov a holiday: Friday and Saturday off too, so Sunday 8 Nov.
+    expect(dueDayFor('2026-11-01', 4, SUN_THU, [{ day: '2020-11-05', name: 'Yearly', recurring: true }])).toEqual({ day: '2026-11-08', movedFrom: '2026-11-05' });
+    const plan = planTemplateTasks(
+      { roles: [], tasks: [{ title: 'Kick-off', description: null, priority: 'NORMAL', dueOffsetDays: 2, roleId: null, checklists: tree([]) }] },
+      { startKey: '2026-11-01', workingDays: SUN_THU, holidays: [{ day: '2026-11-03', name: 'Founders Day' }], fillers: {} },
+    );
+    expect(plan[0]).toMatchObject({ dueDay: '2026-11-04', movedFrom: '2026-11-03' });
+  });
+});

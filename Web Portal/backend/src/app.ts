@@ -533,7 +533,7 @@ export interface AppDeps extends AuthRouteDeps {
   /** Companies: each PDF's company brand — its name (2+ companies) and logo (MC1 Task 14). Absent: the site's. */
   pdfBranding?: PdfBrands;
   /** Companies: each company's week start and working days and hours (MC1 Task 15). Absent: the site's. */
-  companyTime?: Pick<CompanyTime, 'hoursFor'>;
+  companyTime?: Pick<CompanyTime, 'hoursFor' | 'companyFor'>;
   /**
    * 1.22.4 the Error log: browsers' reports (POST /client-errors, /client-errors/csp) and System
    * Settings → Error log (administrators). The server's own errors reach it through the logger.
@@ -927,6 +927,14 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           workingHoursFor: deps.companyTime
             ? async (req, projectId) => deps.companyTime!.hoursFor({ projectId, viewer: { id: req.user!.id, roles: req.user!.roles ?? [] }, pick: await pickOf(req).catch(() => null) })
             : undefined,
+          // 1.34.1 (review 7 Dec 2026, row 52): that same company's holidays are days off on the Workload too.
+          holidaysFor:
+            deps.companyTime?.companyFor && deps.notifyPolicy
+              ? async (req, projectId) => {
+                  const companyId = await deps.companyTime!.companyFor!({ projectId, viewer: { id: req.user!.id, roles: req.user!.roles ?? [] }, pick: await pickOf(req).catch(() => null) });
+                  return (await deps.notifyPolicy!.service.rules(companyId)).calendar.holidays;
+                }
+              : undefined,
           timeZone: deps.appConfig?.timeZone ?? defaultCompanyTimeZone(),
           now: deps.planningNow,
           pickOf, // companies: Timeline and Workload follow the pick

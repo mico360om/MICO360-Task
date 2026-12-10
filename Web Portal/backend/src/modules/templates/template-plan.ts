@@ -1,13 +1,14 @@
 import type { ChecklistTree } from '../tasks/checklist-tree';
 import { shiftDayKey } from '../../lib/due-date';
 import type { Priority } from '../tasks/task-repository';
+import { nextWorkingDay, type Holiday } from '../../lib/working-days';
 
 /**
  * How a template's tasks get their dates (the one rule, used by the preview and by creating the project):
  * - A task's offset counts **calendar days** from the project's start day: 0 is the start day, 5 is the
  *   fifth day after it, -2 two days before. No offset: no due date.
  * - A due day that falls on one of the company's days off (the working days set for meetings in System
- *   Settings, Sunday to Thursday unless changed) moves forward to the next working day.
+ *   Settings, Sunday to Thursday unless changed) or on a company holiday moves forward to the next working day.
  * - The start day itself may be any day, a past one or a day off too; it is never moved.
  */
 
@@ -17,13 +18,12 @@ export function weekdayOf(dayKey: string): number {
 }
 
 /** The due day for `offset` days from `startKey`, and the day it was moved off when that was a day off. */
-export function dueDayFor(startKey: string, offset: number | null, workingDays: number[]): { day: string | null; movedFrom: string | null } {
+export function dueDayFor(startKey: string, offset: number | null, workingDays: number[], holidays: readonly Holiday[] = []): { day: string | null; movedFrom: string | null } {
   if (offset === null) return { day: null, movedFrom: null };
   const first = shiftDayKey(startKey, offset);
-  const working = new Set(workingDays);
-  if (working.size === 0) return { day: first, movedFrom: null };
-  let day = first;
-  for (let i = 0; i < 7 && !working.has(weekdayOf(day)); i++) day = shiftDayKey(day, 1);
+  if (workingDays.length === 0) return { day: first, movedFrom: null };
+  // 1.34.1 (review 7 Dec 2026, row 52): the one working-day rule (KPIs, reminders) — a holiday is a day off too.
+  const day = nextWorkingDay(first, { workingDays, holidays });
   return { day, movedFrom: day === first ? null : first };
 }
 
@@ -75,11 +75,11 @@ export interface PlannedTask {
  */
 export function planTemplateTasks(
   template: { roles: { id: string; name: string }[]; tasks: PlanSourceTask[] },
-  { startKey, workingDays, fillers }: { startKey: string; workingDays: number[]; fillers: Record<string, string | null | undefined> },
+  { startKey, workingDays, holidays = [], fillers }: { startKey: string; workingDays: number[]; holidays?: readonly Holiday[]; fillers: Record<string, string | null | undefined> },
 ): PlannedTask[] {
   const roleNames = new Map(template.roles.map((r) => [r.id, r.name]));
   return template.tasks.map((t) => {
-    const { day, movedFrom } = dueDayFor(startKey, t.dueOffsetDays, workingDays);
+    const { day, movedFrom } = dueDayFor(startKey, t.dueOffsetDays, workingDays, holidays);
     const roleId = t.roleId && roleNames.has(t.roleId) ? t.roleId : null;
     return {
       title: t.title,

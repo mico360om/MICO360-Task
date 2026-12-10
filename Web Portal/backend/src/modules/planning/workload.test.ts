@@ -346,3 +346,18 @@ describe('planned work time (calendar scheduling: work blocks)', () => {
     expect(rowOf(data, 'sara').plannedMinutes).toBe(0);
   });
 });
+
+// 1.34.1 (review 7 Dec 2026, row 52): a company holiday is a day off on the Workload, as KPIs and reminders count it.
+describe('buildWorkload: company holidays', () => {
+  it('shows a holiday as a day off (no limit, every task over) and never moves a task onto one', () => {
+    const holidays = [{ day: '2026-10-29', name: 'National Day' }];
+    const data = buildWorkload(rows([...many(2, 'omar', '2026-10-29'), ...many(7, 'omar', '2026-10-28', { projectId: 'fcrm' })]), { ...opts, holidays });
+    expect(data.days.find((d) => d.date === '2026-10-29')).toEqual({ date: '2026-10-29', working: false });
+    expect(cell(data, 'omar', '2026-10-29')).toMatchObject({ count: 2, limit: 0, over: 2 });
+    // Four working days in the week (Thursday 29 Oct is a holiday).
+    expect(rowOf(data, 'omar').weekLimit).toBe(20);
+    const moves = cell(data, 'omar', '2026-10-28').tasks.map((t) => t.suggestion).filter((s) => s?.kind === 'move');
+    expect(moves.length).toBeGreaterThan(0);
+    for (const m of moves) expect(m).not.toMatchObject({ date: '2026-10-29' });
+  });
+});
