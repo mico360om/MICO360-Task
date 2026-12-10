@@ -4,8 +4,8 @@ import type { PrismaClient } from '@prisma/client';
  * 1.34.1 (review 7 Dec 2026, row 14): sign-in records grew without limit — every open browser adds a refresh
  * token about every 15 minutes and nothing removed old ones, nor used one-time codes and sign-in challenges.
  * Once a day (server.ts, on one instance) what ended more than `SIGN_IN_RETENTION_DAYS` ago goes:
- *  - refresh tokens expired or revoked before then. The 2-minute successor replay (token-service) and a
- *    logout's mark only matter right after the revoke, so they are untouched. A family that is still signed in
+ *  - refresh tokens expired before then — revoked ones too only once expired (1.34.1 final review, 10 Dec 2026:
+ *    reuse of a rotated token is caught for its whole life, so its row must last as long). A family that is still signed in
  *    keeps its FIRST token, because Your devices shows "signed in" from it (prisma-device-store).
  *  - one-time codes (login_otps) expired before then; an unused invitation link stays until the hourly
  *    invitation sweep has ended and audited it (users/invitation-sweep).
@@ -24,7 +24,10 @@ export interface SignInPruneResult {
 
 export async function pruneSignInRecords(prisma: PrismaClient, now: Date = new Date(), batch: number = BATCH): Promise<SignInPruneResult> {
   const cutoff = new Date(now.getTime() - SIGN_IN_RETENTION_DAYS * DAY_MS);
-  const ended = { OR: [{ expiresAt: { lt: cutoff } }, { revokedAt: { lt: cutoff } }] };
+  // 1.34.1 (final review, 10 Dec 2026): by its expiry alone — a rotated (revoked) token deleted 7 days after its
+  // revoke could be replayed unnoticed (reuse detection needs the row) for the rest of its life. It goes 7 days
+  // after it expired, whether revoked or not.
+  const ended = { expiresAt: { lt: cutoff } };
 
   let refreshTokens = 0;
   let after: string | undefined;

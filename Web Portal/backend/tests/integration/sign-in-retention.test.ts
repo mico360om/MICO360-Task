@@ -34,10 +34,13 @@ afterAll(async () => {
 });
 
 describe('daily sign-in clean-up', () => {
-  it('removes refresh tokens that ended more than 7 days ago and keeps recent ones', async () => {
+  // 1.34.1 (final review, 10 Dec 2026): a revoked (rotated) token stays until 7 days after its own expiry — reuse of a
+  // stolen token is detected (its family revoked) for as long as the token could be used at all.
+  it('removes refresh tokens that expired more than 7 days ago; a revoked one stays until then', async () => {
     const ada = await person('ada');
     const oldExpired = await token(ada.id, { createdAt: ago(60), expiresAt: ago(30) });
     const oldRevoked = await token(ada.id, { createdAt: ago(20), expiresAt: ago(-10), revokedAt: ago(8) });
+    const revokedExpired = await token(ada.id, { createdAt: ago(40), expiresAt: ago(8), revokedAt: ago(39) });
     const recentRevoked = await token(ada.id, { createdAt: ago(3), expiresAt: ago(-27), revokedAt: ago(2) });
     const recentExpired = await token(ada.id, { createdAt: ago(40), expiresAt: ago(6) });
     const live = await token(ada.id, { createdAt: ago(1), expiresAt: ago(-29) });
@@ -46,7 +49,8 @@ describe('daily sign-in clean-up', () => {
 
     expect(r.refreshTokens).toBe(2);
     expect(await exists(oldExpired.id)).toBe(false);
-    expect(await exists(oldRevoked.id)).toBe(false);
+    expect(await exists(revokedExpired.id)).toBe(false);
+    expect(await exists(oldRevoked.id)).toBe(true);
     expect(await exists(recentRevoked.id)).toBe(true);
     expect(await exists(recentExpired.id)).toBe(true);
     expect(await exists(live.id)).toBe(true);
@@ -55,8 +59,10 @@ describe('daily sign-in clean-up', () => {
   it('a sign-in still in use keeps its first token, so Your devices still shows when it signed in', async () => {
     const ada = await person('ada');
     const fam = `sir-fam-${Date.now()}`;
-    const first = await token(ada.id, { familyId: fam, createdAt: ago(50), expiresAt: ago(-10), revokedAt: ago(49) });
-    const middle = await token(ada.id, { familyId: fam, createdAt: ago(30), expiresAt: ago(-10), revokedAt: ago(29) });
+    const first = await token(ada.id, { familyId: fam, createdAt: ago(50), expiresAt: ago(20), revokedAt: ago(49) });
+    const middle = await token(ada.id, { familyId: fam, createdAt: ago(30), expiresAt: ago(10), revokedAt: ago(29) });
+    // Rotated, but it could still be used (not expired): kept, so a reuse is still caught.
+    const rotated = await token(ada.id, { familyId: fam, createdAt: ago(10), expiresAt: ago(-20), revokedAt: ago(9) });
     const newest = await token(ada.id, { familyId: fam, createdAt: ago(0.01), expiresAt: ago(-30) });
     // A finished sign-in goes whole.
     const done = `sir-done-${Date.now()}`;
@@ -69,6 +75,7 @@ describe('daily sign-in clean-up', () => {
     expect(r.refreshTokens).toBe(3);
     expect(await exists(first.id)).toBe(true);
     expect(await exists(middle.id)).toBe(false);
+    expect(await exists(rotated.id)).toBe(true);
     expect(await exists(newest.id)).toBe(true);
     expect(await exists(doneFirst.id)).toBe(false);
     expect(await exists(doneLast.id)).toBe(false);
