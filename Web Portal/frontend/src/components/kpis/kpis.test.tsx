@@ -252,6 +252,24 @@ describe('the Management KPI table', () => {
     expect(within(t).getByRole('link', { name: 'Bravo' })).toHaveAttribute('href', '/projects/b?tab=kpis');
   });
 
+  // 1.34.1 (review 7 Dec 2026, row 26): where lower is better (days late), the furthest off target is the highest.
+  it('1.34.1: a KPI where lower is better sorts the highest first among the same light', async () => {
+    const late = (id: string, name: string, value: number) => ({
+      project: { id, code: id.toUpperCase(), name, color: '#8B1E1E', icon: null, imageUrl: null, status: 'ACTIVE' as const },
+      owner: null,
+      figures: { daysLate: { value, light: 'red' as const, words: 'Off target', target: 2 } },
+    });
+    answers = {
+      '/kpis/management': () =>
+        json({ data: { ...table, metrics: [{ metric: 'daysLate', label: 'Days late', unit: 'days', direction: 'lower' }], rows: [late('a', 'Alpha', 5), late('b', 'Bravo', 30), late('c', 'Charlie', 12)] } }),
+    };
+    renderAt('/management', <ManagementKpiTable filters={{ projectIds: [], ownerId: null, statuses: ['ACTIVE'], weeks: 12 }} today="2026-11-11" />);
+    const t = await screen.findByRole('table', { name: /Each project’s KPIs/ });
+    const names = () => within(t).getAllByRole('link').map((r) => r.getAttribute('href'));
+    await userEvent.click(within(t).getByRole('button', { name: 'Days late' }));
+    expect(names()).toEqual(['/projects/b?tab=kpis', '/projects/c?tab=kpis', '/projects/a?tab=kpis']);
+  });
+
   it('below 1280 px the projects are cards (every figure in view), with "Sort by"', async () => {
     renderAt('/management', <ManagementKpiTable filters={{ projectIds: [], ownerId: null, statuses: ['ACTIVE'], weeks: 12 }} today="2026-11-11" />);
     const cards = await screen.findByRole('list', { name: 'Project KPIs' });
