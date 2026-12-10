@@ -145,6 +145,14 @@ describe('WorkloadPage', () => {
     expect(workloadCalls()[0]!.url).toContain('/workload?week=2026-10-26');
   });
 
+  // 1.34.1 (review 7 Dec 2026, row 67 item 7): another week's heading doesn't say "this week".
+  it('heads another week’s table “Person · that week”, as its summary says', async () => {
+    renderPage('/workload?week=2026-10-18');
+    await screen.findByRole('table', { name: /Open tasks due each day, per person/ });
+    expect(within(table()).getAllByRole('columnheader')[0]).toHaveTextContent('Person · that week');
+    expect(screen.queryByText(/this week/)).toBeNull();
+  });
+
   it('asks for this week (from the person’s week start) and says who is over the daily limit', async () => {
     renderPage();
     await screen.findByRole('table', { name: /Open tasks due each day, per person/ });
