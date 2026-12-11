@@ -178,6 +178,8 @@ export function appSender(userId: string, store: OfflineStore): Sender {
 /** One person's outbox as the app uses it: their sender, and the old localStorage queue flushed first. */
 export function createAppOutbox(store: OfflineStore, userId: string): Outbox {
   return createOutbox(store, appSender(userId, store), {
+    // One window sends at a time, per person (navigator.locks where the browser has it).
+    lockName: `mico360-outbox:${userId}`,
     before: async () => {
       await flushOfflineQueue();
     },

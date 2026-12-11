@@ -382,3 +382,192 @@ describe('outbox v2', () => {
     expect(order).toEqual(['old', 'new']);
   });
 });
+
+/** navigator.locks as two windows of one browser share it (exclusive, ifAvailable supported). */
+function sharedLocks() {
+  const held = new Set<string>();
+  const waiting = new Map<string, Array<() => void>>();
+  return {
+    async request<T>(name: string, opts: { ifAvailable?: boolean }, cb: (lock: unknown) => Promise<T>): Promise<T> {
+      if (held.has(name)) {
+        if (opts.ifAvailable) return cb(null);
+        await new Promise<void>((r) => waiting.set(name, [...(waiting.get(name) ?? []), r]));
+      }
+      held.add(name);
+      try {
+        return await cb({ name });
+      } finally {
+        held.delete(name);
+        const next = waiting.get(name)?.shift();
+        if (next) next();
+      }
+    },
+  };
+}
+
+function deferred<T>() {
+  let resolve!: (v: T) => void;
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
+}
+
+describe('outbox v2: two windows, discards in flight (fix round 1)', () => {
+  it('a second window sees the first window’s items and never resends one already sent', async () => {
+    const store = memoryOfflineStore();
+    const locks = sharedLocks();
+    const a = scripted(ok({}));
+    const b = scripted(ok({}));
+    const winA = createOutbox(store, a.send, { ...opts(), locks, lockName: 'outbox:u1' });
+    const winB = createOutbox(store, b.send, { ...opts(), locks, lockName: 'outbox:u1' });
+    await winB.list(); // B opened first, before the change was made in A
+    const item = await winA.add(taskUpdate('t1', { title: 'a' }));
+    expect((await winB.list()).map((i) => i.id)).toEqual([item.id]);
+    await winA.flush();
+    expect(a.calls).toHaveLength(1);
+    await winB.flush();
+    expect(b.calls).toHaveLength(0);
+    expect(await store.all('outbox')).toEqual([]);
+  });
+
+  it('two windows flushing at once: only one sends; the other says another window is sending', async () => {
+    const store = memoryOfflineStore();
+    const locks = sharedLocks();
+    const gate = deferred<SendResult>();
+    const a = scripted(() => gate.promise);
+    const b = scripted(ok({}));
+    const winA = createOutbox(store, a.send, { ...opts(), locks, lockName: 'outbox:u1' });
+    const winB = createOutbox(store, b.send, { ...opts(), locks, lockName: 'outbox:u1' });
+    await winA.add(taskUpdate('t1', { title: 'a' }));
+    const flushA = winA.flush();
+    await vi.waitFor(() => expect(a.calls).toHaveLength(1));
+    const resB = await winB.flush();
+    expect(resB.paused).toBe('other-window');
+    expect(b.calls).toHaveLength(0);
+    gate.resolve(ok({}));
+    expect((await flushA).sent).toBe(1);
+  });
+
+  it('a change retried or discarded in another window is not written back with its old state', async () => {
+    const store = memoryOfflineStore();
+    const locks = sharedLocks();
+    const a = scripted(err(403, 'FORBIDDEN'), ok({}));
+    const winA = createOutbox(store, a.send, { ...opts(), locks, lockName: 'outbox:u1' });
+    const winB = createOutbox(store, scripted(ok({})).send, { ...opts(), locks, lockName: 'outbox:u1' });
+    const item = await winA.add(taskUpdate('t1', { title: 'a' }));
+    await winA.flush();
+    await winB.list();
+    await winB.retry(item.id); // B retries: a new key
+    await winA.flush(); // A must send B's retried copy, with B's new key
+    expect(a.calls).toHaveLength(2);
+    expect(a.calls[1]!.idempotencyKey).not.toBe(item.idempotencyKey);
+    const again = await winA.add(taskUpdate('t2', { title: 'b' }));
+    await winB.discard(again.id);
+    await winA.flush();
+    expect(a.calls).toHaveLength(2);
+  });
+
+  it('discard while sending drops the answer instead of bringing the change back', async () => {
+    const store = memoryOfflineStore();
+    const gate = deferred<SendResult>();
+    const { send, calls } = scripted(() => gate.promise);
+    const box = createOutbox(store, send, opts());
+    const item = await box.add(taskUpdate('t1', { title: 'a' }));
+    const flushing = box.flush();
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    await box.discard(item.id);
+    gate.resolve(err(403, 'FORBIDDEN'));
+    await flushing;
+    expect(await box.list()).toEqual([]);
+    expect(await store.get('outbox', item.id)).toBeUndefined();
+  });
+
+  it('a discard asked for while sending, then the app closed: gone on next start', async () => {
+    const store = memoryOfflineStore();
+    const { send, calls } = scripted(() => new Promise<SendResult>(() => {}));
+    const box = createOutbox(store, send, opts());
+    const item = await box.add(taskUpdate('t1', { title: 'a' }));
+    void box.flush();
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    await box.discard(item.id);
+    const next = scripted(ok({}));
+    const restarted = createOutbox(store, next.send, opts());
+    expect(await restarted.list()).toEqual([]);
+    await restarted.flush();
+    expect(next.calls).toHaveLength(0);
+  });
+
+  it('creates need a client id', async () => {
+    const box = createOutbox(memoryOfflineStore(), scripted(ok({})).send, opts());
+    for (const kind of ['task.create', 'checklist.add', 'comment.add', 'note.add', 'actionItem.add'] as const) {
+      await expect(box.add({ kind, target: { type: 'task', id: 't1' }, payload: {}, label: 'x' })).rejects.toThrow();
+    }
+  });
+
+  it('retry is for failed changes only (a clash is settled with resolve)', async () => {
+    const clash = err(409, 'EDIT_CONFLICT', 'x', { clashes: [{ field: 'title', mine: 'M', theirs: 'T', changedBy: null, changedAt: null }], applied: [] });
+    const box = createOutbox(memoryOfflineStore(), scripted(clash).send, opts());
+    const item = await box.add(taskUpdate('t1', { title: 'M' }, { title: 'O' }));
+    await box.flush();
+    await box.retry(item.id);
+    expect((await box.list())[0]).toMatchObject({ state: 'clash', idempotencyKey: item.idempotencyKey });
+  });
+
+  it('a note body kept as theirs drops its format too', async () => {
+    const clash = err(409, 'EDIT_CONFLICT', 'x', {
+      clashes: [
+        { field: 'body', mine: 'M', theirs: 'T', changedBy: null, changedAt: null },
+        { field: 'type', mine: 'DECISION', theirs: 'NOTE', changedBy: null, changedAt: null },
+      ],
+      applied: [],
+    });
+    const { send, calls } = scripted(clash, ok({}));
+    const box = createOutbox(memoryOfflineStore(), send, opts());
+    const item = await box.add({ kind: 'note.edit', target: { type: 'note', id: 'n1' }, payload: { meetingId: 'm1', body: 'M', format: 'RICH', type: 'DECISION' }, base: { body: 'B', type: 'NOTE' }, label: 'Note' });
+    await box.flush();
+    await box.resolve(item.id, { body: 'theirs', type: 'mine' });
+    await box.flush();
+    expect(calls[1]!.payload).toEqual({ meetingId: 'm1', type: 'DECISION' });
+  });
+
+  it('502 and 504 pause like 503 and reset the server-error count', async () => {
+    for (const status of [502, 504]) {
+      const { send, calls } = scripted(err(500, 'X'), err(status, 'X'));
+      const box = createOutbox(memoryOfflineStore(), send, opts());
+      await box.add(taskUpdate('t1', { title: 'a' }));
+      await box.add(taskUpdate('t2', { title: 'b' }));
+      await box.flush(); // t1: 500 (skipped), t2: 502/504 → pause
+      const res = await box.flush(); // t1: 502/504 → pause
+      expect(res.paused).toBe('server-busy');
+      expect(calls).toHaveLength(3);
+      const list = await box.list();
+      expect(list.map((i) => i.state)).toEqual(['pending', 'pending']);
+      expect(list[0]!.serverErrors ?? 0).toBe(0);
+    }
+  });
+
+  it('VERSION_CONFLICT is tried again, and counts toward the five', async () => {
+    const { send } = scripted(err(409, 'VERSION_CONFLICT', 'Changed meanwhile'));
+    const box = createOutbox(memoryOfflineStore(), send, opts());
+    await box.add(taskUpdate('t1', { title: 'a' }));
+    await box.flush();
+    expect((await box.list())[0]).toMatchObject({ state: 'pending', serverErrors: 1 });
+    for (let i = 0; i < 4; i++) await box.flush();
+    expect((await box.list())[0]).toMatchObject({ state: 'failed', lastError: 'The server couldn’t save this. Try again later.' });
+  });
+
+  it('a store that fails to read once is read again next time', async () => {
+    const store = memoryOfflineStore();
+    const realAll = store.all.bind(store);
+    let fail = true;
+    store.all = (async (name: Parameters<OfflineStore['all']>[0]) => {
+      if (fail) {
+        fail = false;
+        throw new Error('IDB hiccup');
+      }
+      return realAll(name);
+    }) as OfflineStore['all'];
+    const box = createOutbox(store, scripted(ok({})).send, opts());
+    await expect(box.list()).rejects.toThrow('IDB hiccup');
+    expect(await box.list()).toEqual([]);
+  });
+});

@@ -72,6 +72,8 @@ export interface OutboxItem {
   label: string;
   /** Server errors (5xx) in a row; five → failed. */
   serverErrors?: number;
+  /** Discarded while it was being sent: its answer is dropped, and it is removed. */
+  discardRequested?: boolean;
 }
 
 /** What a page hands to `add`: the rest is filled in (id, key, time made, sync token, queue place, state). */
@@ -79,7 +81,7 @@ export type NewOutboxItem = Pick<OutboxItem, 'kind' | 'target' | 'payload' | 'la
   Partial<Pick<OutboxItem, 'base' | 'clientId' | 'blobIds' | 'madeAt' | 'syncToken' | 'idempotencyKey'>>;
 
 /** Why a flush stopped with changes still waiting (nothing is lost; the next flush goes on). */
-export type PauseReason = 'offline' | 'signed-out' | 'rate-limited' | 'server-busy' | 'still-sending';
+export type PauseReason = 'offline' | 'signed-out' | 'rate-limited' | 'server-busy' | 'still-sending' | 'other-window';
 
 export interface FlushResult {
   sent: number;
@@ -110,6 +112,10 @@ export interface OutboxOptions {
   newId?: () => string;
   /** Run before each flush: the old localStorage queue (offline-replay) goes first. */
   before?: () => Promise<unknown>;
+  /** The lock that lets one window send at a time (default navigator.locks; null = this window only). */
+  locks?: LockManagerLike | null;
+  /** The lock's name: one per person (`mico360-outbox:<userId>`). */
+  lockName?: string;
 }
 
 const MAX_SERVER_ERRORS = 5;
@@ -222,9 +228,12 @@ function classify(item: OutboxItem, res: SendResult): Outcome {
   const createdNoun = CREATED[item.kind];
   if (s === 401) return { kind: 'pause', reason: 'signed-out' };
   if (s === 429) return { kind: 'pause', reason: 'rate-limited' };
-  if (s === 503) return { kind: 'pause', reason: 'server-busy' };
+  // The server (or the proxy in front of it) is away for a moment: wait, nothing counted.
+  if (s === 502 || s === 503 || s === 504) return { kind: 'pause', reason: 'server-busy' };
   if (s === 409) {
     if (e.code === 'IDEMPOTENCY_IN_PROGRESS') return { kind: 'pause', reason: 'still-sending' };
+    // Someone saved between the server's read and write (a lost race there): tried again, counting toward five.
+    if (e.code === 'VERSION_CONFLICT') return { kind: 'server-error' };
     if (e.code === 'EDIT_CONFLICT') {
       const clashes = Array.isArray(e.clashes) ? (e.clashes as Clash[]) : [];
       const applied = Array.isArray(e.applied) ? e.applied.filter((x): x is string => typeof x === 'string') : [];
@@ -249,67 +258,127 @@ function classify(item: OutboxItem, res: SendResult): Outcome {
   return { kind: 'failed', words: WORDS.refused(message) };
 }
 
+/** navigator.locks as the outbox uses it (the old queue uses the same API: offline-replay withQueueLock). */
+export interface LockManagerLike {
+  request<T>(name: string, opts: { ifAvailable?: boolean }, cb: (lock: unknown) => Promise<T>): Promise<T>;
+}
+
+function browserLocks(): LockManagerLike | null {
+  try {
+    const locks = typeof navigator !== 'undefined' ? (navigator as Navigator & { locks?: LockManagerLike }).locks : undefined;
+    return locks && typeof locks.request === 'function' ? locks : null;
+  } catch {
+    return null;
+  }
+}
+
+const sorted = (items: Iterable<OutboxItem>) => [...items].sort((a, b) => a.queuedAt - b.queuedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+/**
+ * The store is the only record: the installed app may have two windows on one outbox, so every call reads the
+ * items afresh and writes each change straight back. Only one window sends at a time (a per-person lock); a write
+ * after a wait first checks the item is still the one it read (not sent, retried or discarded elsewhere).
+ */
 export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOptions = {}): Outbox {
   const now = opts.now ?? Date.now;
   const newId = opts.newId ?? defaultId;
-  let items: Map<string, OutboxItem> | null = null;
-  let loading: Promise<Map<string, OutboxItem>> | null = null;
-  /** clientId → real id (null: looked up, none). The 'meta' store is the record; this saves lookups. */
-  const idmap = new Map<string, string | null>();
+  const locks = opts.locks !== undefined ? opts.locks : browserLocks();
+  const lockName = opts.lockName ?? 'mico360-outbox';
+  /** clientId → real id, once known (a miss is looked up again: another window may have learnt it). */
+  const idmap = new Map<string, string>();
   const listeners = new Set<(items: OutboxItem[]) => void>();
   let flushing: Promise<FlushResult> | null = null;
+  let ready: Promise<void> | null = null;
 
-  async function load(): Promise<Map<string, OutboxItem>> {
-    if (items) return items;
-    loading ??= (async () => {
-      const m = new Map<string, OutboxItem>();
-      for (const saved of await store.all<OutboxItem>('outbox')) {
-        const it = copy(saved);
-        // Left mid-send by a crash or a closed app: it goes again, with the same key.
-        if (it.state === 'sending') {
-          it.state = 'pending';
-          await store.put('outbox', it.id, copy(it));
-        }
-        m.set(it.id, it);
-      }
-      items = m;
-      return m;
-    })();
-    return loading;
+  async function readAll(): Promise<Map<string, OutboxItem>> {
+    const m = new Map<string, OutboxItem>();
+    for (const saved of await store.all<OutboxItem>('outbox')) m.set(saved.id, copy(saved));
+    return m;
   }
 
-  const sorted = (m: Map<string, OutboxItem>) => [...m.values()].sort((a, b) => a.queuedAt - b.queuedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  async function readOne(id: string): Promise<OutboxItem | undefined> {
+    const saved = await store.get<OutboxItem>('outbox', id);
+    return saved ? copy(saved) : undefined;
+  }
 
-  function notify(): void {
-    if (!items || !listeners.size) return;
-    const list = sorted(items).map(copy);
+  const save = (it: OutboxItem) => store.put('outbox', it.id, copy(it));
+
+  /**
+   * Write `it` only while the stored copy is still the one it was read as (same state and key): a change
+   * sent, retried, settled or discarded meanwhile (another window) is never written over. A discard asked for
+   * while it was sending wins: the item is removed instead.
+   */
+  async function saveIfCurrent(it: OutboxItem, was: { state: OutboxState; idempotencyKey: string }): Promise<'saved' | 'gone' | 'discarded'> {
+    const stored = await readOne(it.id);
+    if (!stored || stored.state !== was.state || stored.idempotencyKey !== was.idempotencyKey) return 'gone';
+    if (stored.discardRequested) {
+      await store.del('outbox', it.id);
+      return 'discarded';
+    }
+    await save(it);
+    return 'saved';
+  }
+
+  async function notify(): Promise<void> {
+    if (!listeners.size) return;
+    let list: OutboxItem[];
+    try {
+      list = sorted((await readAll()).values());
+    } catch {
+      return;
+    }
     for (const fn of listeners) {
       try {
-        fn(list);
+        fn(list.map(copy));
       } catch {
         // A listener's trouble never stops the outbox.
       }
     }
   }
 
-  async function save(it: OutboxItem): Promise<void> {
-    await store.put('outbox', it.id, copy(it));
+  /** Run `fn` holding the person's outbox lock; `busy` when another window holds it. No lock API: just run. */
+  function withLock<T>(fn: () => Promise<T>, busy: () => Promise<T>): Promise<T> {
+    if (!locks) return fn();
+    return locks.request(lockName, { ifAvailable: true }, async (lock) => (lock ? fn() : busy()));
   }
 
-  async function remove(m: Map<string, OutboxItem>, id: string): Promise<void> {
-    m.delete(id);
-    await store.del('outbox', id);
+  /**
+   * Items left 'sending' by a crash or a closed app go again with the same key; one whose discard was asked
+   * for meanwhile is removed. Only while holding the lock (another window may really be sending them).
+   */
+  async function recoverStale(): Promise<void> {
+    for (const it of (await readAll()).values()) {
+      if (it.state !== 'sending') continue;
+      if (it.discardRequested) {
+        await store.del('outbox', it.id);
+        continue;
+      }
+      it.state = 'pending';
+      await save(it);
+    }
+  }
+
+  function ensureReady(): Promise<void> {
+    ready ??= withLock(recoverStale, async () => {}).catch((e: unknown) => {
+      ready = null; // read again next time
+      throw e;
+    });
+    return ready;
   }
 
   async function lookup(id: string): Promise<string | null> {
-    if (idmap.has(id)) return idmap.get(id)!;
-    const real = (await store.get<string>('meta', IDMAP(id))) ?? null;
-    idmap.set(id, typeof real === 'string' && real ? real : null);
-    return idmap.get(id)!;
+    const known = idmap.get(id);
+    if (known) return known;
+    const real = await store.get<string>('meta', IDMAP(id));
+    if (typeof real === 'string' && real) {
+      idmap.set(id, real);
+      return real;
+    }
+    return null;
   }
 
-  /** Point an item at real ids where it still names a client id the server has answered for. */
-  async function rewrite(it: OutboxItem): Promise<boolean> {
+  /** Point an item at real ids where it still names a client id the server has answered for (saved if current). */
+  async function rewrite(it: OutboxItem): Promise<void> {
     const found = strings(it.base, strings(it.payload, new Set([it.target.id])));
     const map = new Map<string, string | null>();
     for (const s of found) {
@@ -318,7 +387,7 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
       const real = await lookup(s);
       if (real) map.set(s, real);
     }
-    if (!map.size) return false;
+    if (!map.size) return;
     let changed = false;
     const target = map.get(it.target.id);
     if (target) {
@@ -335,12 +404,13 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
       it.base = b.value;
       changed = true;
     }
-    if (changed) await save(it);
-    return changed;
+    if (changed) await saveIfCurrent(it, it);
   }
 
   async function add(input: NewOutboxItem): Promise<OutboxItem> {
-    const m = await load();
+    if (CREATED[input.kind] && input.kind !== 'file.upload' && !input.clientId) throw new Error(`${input.kind} needs a clientId`);
+    await ensureReady();
+    const m = await readAll();
     const at = now();
     const last = Math.max(0, ...[...m.values()].map((i) => i.queuedAt));
     const syncToken = input.syncToken !== undefined ? input.syncToken : ((await store.get<string>('meta', 'syncToken')) ?? null);
@@ -361,8 +431,7 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
       label: input.label,
     };
     await save(item);
-    m.set(item.id, item);
-    notify();
+    await notify();
     return copy(item);
   }
 
@@ -380,66 +449,74 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
   }
 
   /** A create was answered: remember the real id, and point every later change at it. */
-  async function mapCreated(m: Map<string, OutboxItem>, clientId: string, realId: string): Promise<void> {
+  async function mapCreated(clientId: string, realId: string): Promise<void> {
     await store.put('meta', IDMAP(clientId), realId);
     idmap.set(clientId, realId);
-    for (const other of m.values()) await rewrite(other);
+    for (const other of (await readAll()).values()) if (other.state !== 'sending') await rewrite(other);
   }
 
-  async function sendOne(m: Map<string, OutboxItem>, it: OutboxItem): Promise<Outcome> {
+  type SendOutcome = Outcome | { kind: 'gone' };
+
+  async function sendOne(candidate: OutboxItem): Promise<SendOutcome> {
+    // Read again just before: sent, retried or discarded in another window meanwhile → not this one's to send.
+    const it = await readOne(candidate.id);
+    if (!it || it.state !== 'pending' || it.idempotencyKey !== candidate.idempotencyKey) return { kind: 'gone' };
+    it.target = candidate.target;
+    it.payload = candidate.payload;
+    it.base = candidate.base;
     // Saved as sending (and the attempt counted) before it leaves: a crash after this re-sends with the same key.
     it.state = 'sending';
     it.attempts += 1;
     await save(it);
-    notify();
+    await notify();
     let res: SendResult;
     try {
       res = await send(copy(it));
     } catch (error) {
       res = { status: 0, network: true, body: null, headers: {}, error };
     }
-    let outcome = classify(it, res);
-    switch (outcome.kind) {
-      case 'sent': {
-        if (it.clientId) {
-          const real = createdId(res.body);
-          if (real && real !== it.clientId) await mapCreated(m, it.clientId, real);
-        }
-        await remove(m, it.id);
-        break;
+    let outcome: SendOutcome = classify(it, res);
+    const sending = { state: 'sending' as const, idempotencyKey: it.idempotencyKey };
+    if (outcome.kind === 'sent') {
+      // What a create made exists whatever happens to the item: later changes still point at it.
+      if (it.clientId) {
+        const real = createdId(res.body);
+        if (real && real !== it.clientId) await mapCreated(it.clientId, real);
       }
-      case 'pause':
-        it.state = 'pending';
-        await save(it);
-        break;
-      case 'failed':
-        it.state = 'failed';
-        it.lastError = outcome.words;
-        it.serverErrors = 0;
-        await save(it);
-        break;
-      case 'clash':
-        it.state = 'clash';
-        it.clash = { clashes: outcome.clashes, applied: outcome.applied };
-        it.lastError = undefined;
-        it.serverErrors = 0;
-        await save(it);
-        break;
-      case 'server-error': {
-        it.serverErrors = (it.serverErrors ?? 0) + 1;
-        if (it.serverErrors >= MAX_SERVER_ERRORS) {
-          it.state = 'failed';
-          it.lastError = WORDS.serverError;
-          await save(it);
-          outcome = { kind: 'failed', words: WORDS.serverError };
+      await store.del('outbox', it.id);
+    } else {
+      switch (outcome.kind) {
+        case 'pause':
+          it.state = 'pending';
+          it.serverErrors = 0;
           break;
-        }
-        it.state = 'pending';
-        await save(it);
-        break;
+        case 'failed':
+          it.state = 'failed';
+          it.lastError = outcome.words;
+          it.serverErrors = 0;
+          break;
+        case 'clash':
+          it.state = 'clash';
+          it.clash = { clashes: outcome.clashes, applied: outcome.applied };
+          it.lastError = undefined;
+          it.serverErrors = 0;
+          break;
+        case 'server-error':
+          it.serverErrors = (it.serverErrors ?? 0) + 1;
+          if (it.serverErrors >= MAX_SERVER_ERRORS) {
+            it.state = 'failed';
+            it.lastError = WORDS.serverError;
+            outcome = { kind: 'failed', words: WORDS.serverError };
+          } else {
+            it.state = 'pending';
+          }
+          break;
       }
+      // Discarded while it was on its way: the answer is dropped, the item stays gone.
+      const written = await saveIfCurrent(it, sending);
+      if (written !== 'saved' && outcome.kind !== 'pause') outcome = { kind: 'gone' };
     }
-    notify();
+    await notify();
     return outcome;
   }
 
@@ -451,14 +528,17 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
         // The old queue's trouble never stops the new one.
       }
     }
-    const m = await load();
+    await recoverStale();
+    ready ??= Promise.resolve();
     const result: FlushResult = { sent: 0, failed: 0, clashes: 0, remaining: 0, paused: null };
     /** Items that met a server error in this flush: tried again next flush, not now. */
     const later = new Set<string>();
-    for (;;) {
+    // Each pass reads the store again (another window may have added, retried or discarded); the guard only
+    // stops a runaway loop (an item another window keeps changing under this one).
+    for (let guard = 0; guard < 10_000; guard++) {
       const blocked = new Set<string>();
       let next: OutboxItem | null = null;
-      for (const it of sorted(m)) {
+      for (const it of sorted((await readAll()).values())) {
         if (it.state === 'failed' || it.state === 'clash') {
           hold(blocked, it);
           continue;
@@ -473,46 +553,57 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
         break;
       }
       if (!next) break;
-      const outcome = await sendOne(m, next);
+      const outcome = await sendOne(next);
       if (outcome.kind === 'sent') result.sent++;
       else if (outcome.kind === 'failed') result.failed++;
       else if (outcome.kind === 'clash') result.clashes++;
       else if (outcome.kind === 'server-error') later.add(next.id);
-      else {
+      else if (outcome.kind === 'pause') {
         result.paused = outcome.reason;
         break;
       }
     }
-    result.remaining = [...m.values()].filter((i) => i.state === 'pending').length;
+    result.remaining = await pendingCount();
     return result;
   }
 
+  async function pendingCount(): Promise<number> {
+    return [...(await readAll()).values()].filter((i) => i.state === 'pending' || i.state === 'sending').length;
+  }
+
   function flush(): Promise<FlushResult> {
-    flushing ??= run().finally(() => {
+    flushing ??= withLock(run, async () => ({ sent: 0, failed: 0, clashes: 0, remaining: await pendingCount(), paused: 'other-window' as const })).finally(() => {
       flushing = null;
     });
     return flushing;
   }
 
   async function retry(id: string): Promise<void> {
-    const m = await load();
-    const it = m.get(id);
-    if (!it || (it.state !== 'failed' && it.state !== 'clash')) return;
+    await ensureReady();
+    const it = await readOne(id);
+    // A clash is settled with resolve (Keep mine / Keep theirs), not sent again as it was.
+    if (!it || it.state !== 'failed') return;
+    const was = { state: it.state, idempotencyKey: it.idempotencyKey };
     it.state = 'pending';
     it.lastError = undefined;
-    it.clash = undefined;
     it.serverErrors = 0;
     // The refusal is stored under the old key (Task 1 keeps 4xx answers): a fresh one lets the server look again.
     it.idempotencyKey = newId();
-    await save(it);
-    notify();
+    await saveIfCurrent(it, was);
+    await notify();
   }
 
   async function discard(id: string): Promise<void> {
-    const m = await load();
-    if (!m.has(id)) return;
-    await remove(m, id);
-    notify();
+    await ensureReady();
+    const it = await readOne(id);
+    if (!it) return;
+    if (it.state === 'sending') {
+      // On its way now: the answer is dropped when it comes (or the item is removed on the next start).
+      await save({ ...it, discardRequested: true });
+    } else {
+      await store.del('outbox', id);
+    }
+    await notify();
   }
 
   /** Assignee ids compare as they are; tag names case-insensitively (as the server matches them). */
@@ -544,27 +635,30 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
   function resolveFields(it: OutboxItem, clashes: FieldClash[], pick: (key: string) => 'mine' | 'theirs', applied: string[]): void {
     const p = isRecord(it.payload) ? { ...it.payload } : {};
     const base = isRecord(it.base) ? { ...it.base } : {};
-    // Fields already saved are not sent again.
-    for (const f of applied) {
+    const drop = (f: string) => {
       delete p[f];
       delete base[f];
-    }
-    for (const c of clashes) {
-      if (pick(c.field) === 'theirs') {
-        delete p[c.field];
-        delete base[c.field];
-      } else {
-        base[c.field] = c.theirs;
+      // A note's format belongs to its body: kept or dropped with it.
+      if (f === 'body' && (it.kind === 'note.edit' || it.kind === 'comment.edit')) {
+        delete p.format;
+        delete base.format;
       }
+    };
+    // Fields already saved are not sent again.
+    for (const f of applied) drop(f);
+    for (const c of clashes) {
+      if (pick(c.field) === 'theirs') drop(c.field);
+      else base[c.field] = c.theirs;
     }
     it.payload = p;
     it.base = base;
   }
 
   async function resolve(id: string, choice: ResolveChoice): Promise<void> {
-    const m = await load();
-    const it = m.get(id);
+    await ensureReady();
+    const it = await readOne(id);
     if (!it || it.state !== 'clash' || !it.clash) throw new Error('Nothing to settle for this change.');
+    const was = { state: it.state, idempotencyKey: it.idempotencyKey };
     const clashes = it.clash.clashes;
     const applied = it.clash.applied;
 
@@ -576,7 +670,6 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
       // Mine becomes a new note of the same meeting, added after theirs; theirs stays as it is.
       const keep: Record<string, unknown> = { meetingId, body: p.body };
       for (const k of ['format', 'type', 'agendaItemId', 'highlighted'] as const) if (p[k] !== undefined) keep[k] = p[k];
-      const clientId = newId();
       const note: OutboxItem = {
         id: newId(),
         kind: 'note.add',
@@ -585,49 +678,55 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
         madeAt: it.madeAt,
         syncToken: it.syncToken,
         idempotencyKey: newId(),
-        clientId,
+        clientId: newId(),
         queuedAt: it.queuedAt,
         attempts: 0,
         state: 'pending',
         label: it.label,
       };
+      const stored = await readOne(id);
+      if (!stored || stored.state !== 'clash' || stored.idempotencyKey !== was.idempotencyKey) return;
       await save(note);
-      m.set(note.id, note);
-      await remove(m, it.id);
-      notify();
+      await store.del('outbox', id);
+      await notify();
       return;
     }
 
-    const pick = (key: string): 'mine' | 'theirs' => (typeof choice === 'string' ? (choice as 'mine' | 'theirs') : (choice[key] ?? 'theirs'));
+    const pick = (key: string): 'mine' | 'theirs' => (typeof choice === 'string' ? choice : (choice[key] ?? 'theirs'));
     const keys = clashes.map((c) => (isSetClash(c) ? c.id : c.field));
     if (!keys.some((k) => pick(k) === 'mine')) {
       // Keep theirs everywhere: what was saved stays saved; the rest of mine is dropped.
       await discard(id);
       return;
     }
-    const sets = clashes.filter(isSetClash);
-    const fields = clashes.filter((c): c is FieldClash => !isSetClash(c));
-    if (it.kind === 'assignees.merge' || it.kind === 'tags.merge') resolveSet(it, sets, pick, applied);
-    else resolveFields(it, fields, pick, applied);
+    if (it.kind === 'assignees.merge' || it.kind === 'tags.merge') resolveSet(it, clashes.filter(isSetClash), pick, applied);
+    else resolveFields(it, clashes.filter((c): c is FieldClash => !isSetClash(c)), pick, applied);
     it.state = 'pending';
     it.clash = undefined;
     it.lastError = undefined;
     it.serverErrors = 0;
     // A new key: the clash answer is stored under the old one.
     it.idempotencyKey = newId();
-    await save(it);
-    notify();
+    await saveIfCurrent(it, was);
+    await notify();
   }
 
   async function list(): Promise<OutboxItem[]> {
-    return sorted(await load()).map(copy);
+    await ensureReady();
+    return sorted((await readAll()).values());
   }
 
   function subscribe(fn: (items: OutboxItem[]) => void): () => void {
     listeners.add(fn);
-    void load().then(() => {
-      if (listeners.has(fn)) notify();
-    });
+    void (async () => {
+      try {
+        await ensureReady();
+        const items = sorted((await readAll()).values());
+        if (listeners.has(fn)) fn(items);
+      } catch {
+        // Heard again on the next change.
+      }
+    })();
     return () => {
       listeners.delete(fn);
     };
