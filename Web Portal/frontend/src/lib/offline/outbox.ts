@@ -341,6 +341,8 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
   };
   let flushing: Promise<FlushResult> | null = null;
   let ready: Promise<void> | null = null;
+  /** The person's lock while this window (this outbox) holds it: each settles once it is let go. */
+  const heldHere = new Set<{ done?: Promise<void> }>();
 
   async function readAll(): Promise<Map<string, OutboxItem>> {
     const m = new Map<string, OutboxItem>();
@@ -405,7 +407,33 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
   /** Run `fn` holding the person's outbox lock; `busy` when another window holds it. No lock API: just run. */
   function withLock<T>(fn: () => Promise<T>, busy: () => Promise<T>): Promise<T> {
     if (!locks) return fn();
-    return locks.request(lockName, { ifAvailable: true }, async (lock) => (lock ? fn() : busy()));
+    const hold: { done?: Promise<void> } = {};
+    const p = locks.request(lockName, { ifAvailable: true }, async (lock) => {
+      if (!lock) return busy();
+      heldHere.add(hold);
+      return fn();
+    });
+    // Settles once the lock is let go again (the lock API releases before its promise settles).
+    hold.done = p.then(
+      () => {},
+      () => {},
+    );
+    void hold.done.then(() => heldHere.delete(hold));
+    return p;
+  }
+
+  /**
+   * e2e fix 1: as withLock, but a hold of THIS window's own (its start-up check, an amend, a sync) is waited for and
+   * the lock asked for again: only another window holding it counts as busy. (The first flush after a sign-in used
+   * to meet its own start-up check and skip the first sync.)
+   */
+  function withLockHere<T>(fn: () => Promise<T>, busy: () => Promise<T>, tries = 0): Promise<T> {
+    return withLock(fn, async () => {
+      const mine = [...heldHere].map((h) => h.done);
+      if (!mine.length || tries >= 20) return busy();
+      await Promise.all(mine);
+      return withLockHere(fn, busy, tries + 1);
+    });
   }
 
   /**
@@ -642,7 +670,7 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
   }
 
   function flush(): Promise<FlushResult> {
-    flushing ??= withLock(run, async () => ({ sent: 0, failed: 0, clashes: 0, remaining: await pendingCount(), paused: 'other-window' as const })).finally(() => {
+    flushing ??= withLockHere(run, async () => ({ sent: 0, failed: 0, clashes: 0, remaining: await pendingCount(), paused: 'other-window' as const })).finally(() => {
       flushing = null;
     });
     return flushing;
@@ -811,7 +839,7 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
   }
 
   function exclusive<T>(fn: () => Promise<T>): Promise<T | null> {
-    return withLock<T | null>(fn, async () => null);
+    return withLockHere<T | null>(fn, async () => null);
   }
 
   /**

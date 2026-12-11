@@ -254,7 +254,12 @@ export interface OfflineSyncDeps {
   doc?: Listenable & { visibilityState: DocumentVisibilityState };
   online?: () => boolean;
   intervalMs?: number;
+  /** e2e fix 1: how soon a cycle that found the outbox lock taken tries again (default 5 s). */
+  retryMs?: number;
 }
+
+const OTHER_WINDOW_RETRY_MS = 5_000;
+const OTHER_WINDOW_RETRIES = 3;
 
 interface Session {
   userId: string;
@@ -331,7 +336,12 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
         /* the next cycle puts them back */
       }
     };
+    let firstCycle = true;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let retries = 0;
     const cycle = async () => {
+      const first = firstCycle;
+      firstCycle = false;
       let flushed: FlushResult | null = null;
       try {
         flushed = await outbox.flush();
@@ -341,15 +351,30 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
       // Only the window holding the person's outbox lock reads the snapshot: two windows would compete for the
       // server's one-at-a-time slot and spend the run limit. A flush another window is doing ('other-window')
       // means that window syncs next; a busy answer (SyncBusyError: another window or device) is skipped quietly.
-      if (!stopped && online() && flushed?.paused !== 'other-window') {
+      // e2e fix 1: the first cycle after attach always tries (exclusive still keeps it to one window at a time),
+      // and a cycle that found the lock taken tries again shortly by itself (a few times), not only at the next trigger.
+      let lockBusy = flushed?.paused === 'other-window';
+      if (!stopped && online() && (first || !lockBusy)) {
+        lockBusy = false;
         try {
-          const synced = await outbox.exclusive(() => runSync(qc, store, api, { meId: userId, isCurrent }));
-          if (synced && isCurrent()) useOfflineSyncState.setState({ lastSyncAt: synced.at });
+          const ran = await outbox.exclusive(async () => ({ synced: await runSync(qc, store, api, { meId: userId, isCurrent }) }));
+          if (ran === null) lockBusy = true;
+          else if (ran.synced && isCurrent()) useOfflineSyncState.setState({ lastSyncAt: ran.synced.at });
         } catch {
           /* offline, signed out, busy elsewhere or a server error: the next trigger tries again */
         }
       }
       if (stopped) return;
+      if (lockBusy && online() && retries < OTHER_WINDOW_RETRIES) {
+        retries++;
+        if (retryTimer) clearTimeout(retryTimer);
+        retryTimer = setTimeout(() => {
+          retryTimer = null;
+          kick();
+        }, deps.retryMs ?? OTHER_WINDOW_RETRY_MS);
+      } else if (!lockBusy) {
+        retries = 0;
+      }
       // Sent, refused or held: the pages open now read again (their own live reads, which the sync leaves alone).
       if (flushed && flushed.sent + flushed.failed + flushed.clashes > 0) {
         void invalidateTaskQueries(qc);
@@ -408,6 +433,7 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
       stop: () => {
         stopped = true;
         clearInterval(timer);
+        if (retryTimer) clearTimeout(retryTimer);
         unsubscribe();
         unfollow();
         unsent();

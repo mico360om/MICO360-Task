@@ -461,6 +461,44 @@ describe('outbox v2: two windows, discards in flight (fix round 1)', () => {
     expect((await flushA).sent).toBe(1);
   });
 
+  it('e2e fix 1: the first flush while this window’s own start-up check holds the lock waits for it and sends (never “other window”)', async () => {
+    const store = memoryOfflineStore();
+    // Something waits from before (made in an earlier session).
+    await createOutbox(store, scripted().send, { ...opts(), locks: null }).add(taskUpdate('t1', { title: 'a' }));
+    const locks = sharedLocks();
+    const s = scripted(ok({}));
+    const box = createOutbox(store, s.send, { ...opts(), locks, lockName: 'outbox:u1' });
+    box.subscribe(() => {}); // the session's first read: ensureReady takes the lock now
+    const res = await box.flush();
+    expect(res.paused).toBeNull();
+    expect(res.sent).toBe(1);
+    expect(s.calls).toHaveLength(1);
+  });
+
+  it('e2e fix 1: exclusive and flush wait for this window’s own short holds; only another window counts as busy', async () => {
+    const store = memoryOfflineStore();
+    const locks = sharedLocks();
+    const box = createOutbox(store, scripted(ok({})).send, { ...opts(), locks, lockName: 'outbox:u1' });
+    await box.list();
+    const gate = deferred<string>();
+    const mine = box.exclusive(() => gate.promise);
+    const ran = vi.fn(async () => 'second');
+    const second = box.exclusive(ran);
+    const flushed = box.flush();
+    gate.resolve('first');
+    expect(await mine).toBe('first');
+    expect(await second).toBe('second');
+    expect((await flushed).paused).toBeNull();
+    // Another window holding it is still busy.
+    const other = createOutbox(store, scripted().send, { ...opts(), locks, lockName: 'outbox:u1' });
+    const hold = deferred<void>();
+    const held = other.exclusive(() => hold.promise);
+    expect((await box.flush()).paused).toBe('other-window');
+    expect(await box.exclusive(ran)).toBeNull();
+    hold.resolve();
+    await held;
+  });
+
   it('exclusive: runs while no other window holds the lock; null (not run) while one does', async () => {
     const store = memoryOfflineStore();
     const locks = sharedLocks();

@@ -391,9 +391,33 @@ describe('startOfflineSync (the schedule)', () => {
   });
 
   it('a flush another window is doing (paused other-window) is no error: that window syncs, this one does not', async () => {
-    const w = world({ flush: async () => ({ sent: 0, failed: 0, clashes: 0, remaining: 2, paused: 'other-window' }) });
+    const w = world({ lockHeldElsewhere: true, flush: async () => ({ sent: 0, failed: 0, clashes: 0, remaining: 2, paused: 'other-window' }) });
     await w.settle();
     expect(w.order).toEqual(['flush']);
+    w.stop();
+  });
+
+  it('e2e fix 1: the first cycle after attach always tries the snapshot, even when its flush paused other-window', async () => {
+    let flushes = 0;
+    const w = world({ flush: async () => ({ sent: 0, failed: 0, clashes: 0, remaining: 0, paused: flushes++ === 0 ? 'other-window' : null }) });
+    await w.settle();
+    expect(w.order).toEqual(['flush', 'sync']);
+    w.stop();
+  });
+
+  it('e2e fix 1: a later cycle paused other-window (or a busy lock) tries again shortly, by itself', async () => {
+    vi.useFakeTimers();
+    let paused = true;
+    const w = world({ lockHeldElsewhere: true, flush: async () => ({ sent: 0, failed: 0, clashes: 0, remaining: 1, paused: paused ? 'other-window' : null }) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.order).toEqual(['flush']);
+    paused = false;
+    (w.outbox.exclusive as unknown as ReturnType<typeof vi.fn>).mockImplementation(async (fn: () => Promise<unknown>) => fn());
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(w.order).toEqual(['flush', 'flush', 'sync']);
+    // Synced: no more retries until the next trigger.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(w.order).toEqual(['flush', 'flush', 'sync']);
     w.stop();
   });
 
@@ -435,7 +459,7 @@ describe('startOfflineSync (the schedule)', () => {
   it('put back also when another window is sending (paused other-window), with no sync here', async () => {
     const qc = new QueryClient();
     qc.setQueryData(['task', 't1'], row('t1', 'p1'));
-    const w = world({ qc, queued: [waitingEdit('pending', 'Mine (offline)')], flush: async () => ({ sent: 0, failed: 0, clashes: 0, remaining: 1, paused: 'other-window' }) });
+    const w = world({ qc, lockHeldElsewhere: true, queued: [waitingEdit('pending', 'Mine (offline)')], flush: async () => ({ sent: 0, failed: 0, clashes: 0, remaining: 1, paused: 'other-window' }) });
     await w.settle();
     expect(w.order).toEqual(['flush']);
     expect(qc.getQueryData<ApiTask>(['task', 't1'])?.title).toBe('Mine (offline)');
