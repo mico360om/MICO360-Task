@@ -20,7 +20,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - Each person can add a mobile number (Oman first in the country list) and turn on “SMS for Super Urgent tasks” in Settings → Notifications; administrators can set them in Edit user.
 
 ### Improvements
-- Error Log: delete an error, or tick several and delete them together. A deleted error that happens again shows up as new.
+- Error Log: delete an error, or tick several and delete them together. A deleted error that happens again shows up as new.
+- The installed app (Install App or Add to Home Screen) is now called "MICO360 Tasks" under its icon, and its icon is the MICO360 logo on white. People who already installed it see the new name and icon after their phone next refreshes the app; on some phones that needs removing and adding it again.
 
 ### Security
 - The SMS gateway password and webhook signing key are kept encrypted and are never shown again after saving. Delivery reports are checked against the signing key, the test SMS is limited per administrator, the live site accepts only an https gateway address that isn’t a local or private network address, settings changes and test sends go to the audit log, and phone numbers appear masked (last four digits) in the log, the audit log and the server log.
