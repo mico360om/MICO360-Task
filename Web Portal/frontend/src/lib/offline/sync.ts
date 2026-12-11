@@ -86,7 +86,14 @@ export async function runSync(qc: QueryClient, store: OfflineStore, api: SyncApi
   const wait = opts.wait ?? sleep;
   const current = opts.isCurrent ?? (() => true);
   if (!current()) return null;
-  const since = (await store.get<string>('meta', 'cursor')) ?? undefined;
+  let since = (await store.get<string>('meta', 'cursor')) ?? undefined;
+  if (since) {
+    // e2e fix 1 follow-up: an incremental answer rebuilds the lists from the task rows in the cache. Right after the
+    // app opens, the saved copy may not be back in the cache yet: the lists would be rebuilt from nothing. Then the
+    // whole copy is asked for instead.
+    const known = await store.get<string[]>('meta', 'taskIds');
+    if (Array.isArray(known) && known.some((id) => qc.getQueryData(['task', id]) === undefined)) since = undefined;
+  }
 
   const live = (key: QueryKey) => (qc.getQueryCache().find({ queryKey: key, exact: true })?.getObserversCount() ?? 0) > 0;
   let updatedAt = now();
@@ -271,6 +278,18 @@ export interface OfflineSyncDeps {
 
 const OTHER_WINDOW_RETRY_MS = 5_000;
 const OTHER_WINDOW_RETRIES = 3;
+/** e2e fix 1 follow-up: an app opened again this soon after its last sync doesn't read the snapshot on open. */
+const JUST_SYNCED_MS = 60_000;
+
+async function justSynced(store: OfflineStore): Promise<boolean> {
+  try {
+    const at = Date.parse((await store.get<string>('meta', 'lastSyncAt')) ?? '');
+    const age = Date.now() - at;
+    return Number.isFinite(age) && age >= 0 && age < JUST_SYNCED_MS;
+  } catch {
+    return false;
+  }
+}
 
 interface Session {
   userId: string;
@@ -365,7 +384,11 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
       // e2e fix 1: the first cycle after attach always tries (exclusive still keeps it to one window at a time),
       // and a cycle that found the lock taken tries again shortly by itself (a few times), not only at the next trigger.
       let lockBusy = flushed?.paused === 'other-window';
-      if (!stopped && online() && (first || !lockBusy)) {
+      // e2e fix 1 follow-up: an app opened again within a minute of its last sync (reloads, page to page) doesn't
+      // read it all again: the server allows six runs a minute. The next trigger syncs as usual.
+      const fresh = first && (await justSynced(store));
+      if (fresh) lockBusy = false;
+      if (!stopped && online() && !fresh && (first || !lockBusy)) {
         lockBusy = false;
         try {
           const ran = await outbox.exclusive(async () => ({ synced: await runSync(qc, store, api, { meId: userId, isCurrent }) }));

@@ -155,6 +155,30 @@ describe('runSync', () => {
     expect(await store.get('meta', 'cursor')).toBe('c2');
   });
 
+  it('e2e fix 1 follow-up: a copy not back in the cache yet (an app just opened) is never rebuilt from nothing — the sync asks for everything', async () => {
+    const qc = new QueryClient();
+    const store = memoryOfflineStore();
+    await store.put('meta', 'cursor', 'old-cursor');
+    await store.put('meta', 'taskIds', ['t1', 't2']);
+    // The device copy holds t1 and t2, but the cache was not restored yet: an incremental answer would empty the lists.
+    const { api, asked } = apiOf(firstPage());
+    await runSync(qc, store, api, { meId: 'me' });
+    expect(asked).toEqual([{ since: undefined, page: undefined }]);
+    expect((qc.getQueryData(['board', 'p2']) as ApiTask[]).map((t) => t.id)).toEqual(['t2']);
+  });
+
+  it('e2e fix 1 follow-up: with every synced task in the cache, the sync stays incremental', async () => {
+    const qc = new QueryClient();
+    const store = memoryOfflineStore();
+    await store.put('meta', 'cursor', 'old-cursor');
+    await store.put('meta', 'taskIds', ['t1']);
+    qc.setQueryData(['task', 't1'], row('t1', 'p1'));
+    const { api, asked } = apiOf(page({ full: false, projects: [{ id: 'p1' }] }));
+    await runSync(qc, store, api, { meId: 'me' });
+    expect(asked).toEqual([{ since: 'old-cursor', page: undefined }]);
+    expect((qc.getQueryData(['board', 'p1']) as ApiTask[]).map((t) => t.id)).toEqual(['t1']);
+  });
+
   it('a failed page leaves the cursor as it was (the next sync starts again)', async () => {
     const qc = new QueryClient();
     const store = memoryOfflineStore();
@@ -311,7 +335,7 @@ describe('runSync', () => {
 });
 
 describe('startOfflineSync (the schedule)', () => {
-  function world(over: { mode?: 'installed' | 'tab'; enabled?: boolean; flush?: () => Promise<FlushResult>; lockHeldElsewhere?: boolean; queued?: OutboxItem[]; snapshot?: () => Promise<SnapshotPage>; qc?: QueryClient } = {}) {
+  function world(over: { mode?: 'installed' | 'tab'; enabled?: boolean; flush?: () => Promise<FlushResult>; lockHeldElsewhere?: boolean; queued?: OutboxItem[]; snapshot?: () => Promise<SnapshotPage>; qc?: QueryClient; store?: OfflineStore } = {}) {
     const events = new EventTarget();
     const doc = Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState });
     const order: string[] = [];
@@ -347,7 +371,7 @@ describe('startOfflineSync (the schedule)', () => {
         return over.snapshot ? over.snapshot() : page();
       }),
     };
-    const store: OfflineStore = memoryOfflineStore();
+    const store: OfflineStore = over.store ?? memoryOfflineStore();
     const qc = over.qc ?? new QueryClient();
     const stop = startOfflineSync(qc, {
       mode: () => over.mode ?? 'installed',
@@ -429,6 +453,19 @@ describe('startOfflineSync (the schedule)', () => {
     const w = world({ flush: async () => ({ sent: 0, failed: 0, clashes: 0, remaining: 0, paused: flushes++ === 0 ? 'other-window' : null }) });
     await w.settle();
     expect(w.order).toEqual(['flush', 'sync']);
+    w.stop();
+  });
+
+  it('e2e fix 1 follow-up: an app opened again within a minute of its last sync flushes but does not read the snapshot again (the run limit)', async () => {
+    const store = memoryOfflineStore();
+    await store.put('meta', 'lastSyncAt', new Date(Date.now() - 20_000).toISOString());
+    const w = world({ store });
+    await w.settle();
+    expect(w.order).toEqual(['flush']);
+    // The next trigger syncs as usual.
+    w.events.dispatchEvent(new Event('online'));
+    await w.settle();
+    expect(w.order).toEqual(['flush', 'flush', 'sync']);
     w.stop();
   });
 
