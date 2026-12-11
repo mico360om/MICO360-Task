@@ -19,6 +19,15 @@ export interface PrismaSmsFactsDeps {
   workdayEnd(projectId: string): Promise<string>;
 }
 
+/**
+ * Assigned when the task was made. Offline app: a task made offline keeps when it was made (createdAt, maybe hours
+ * ago) while its people are dated on arrival — so for one its maker made Super Urgent, the stamp's time (arrival) counts too.
+ */
+function createdWith(t: { createdAt: Date; createdById: string; superUrgentAt: Date | null; superUrgentById: string | null }, assignedAt: Date): boolean {
+  const near = (d: Date | null) => d !== null && Math.abs(assignedAt.getTime() - d.getTime()) <= CREATED_WITH_MS;
+  return near(t.createdAt) || (t.superUrgentById === t.createdById && near(t.superUrgentAt));
+}
+
 /** What the SMS sweep reads: Super Urgent tasks, their people, and the facts that stop a message. */
 export function createPrismaSmsFacts(deps: PrismaSmsFactsDeps): SmsFacts {
   const { prisma } = deps;
@@ -73,7 +82,7 @@ export function createPrismaSmsFacts(deps: PrismaSmsFactsDeps): SmsFacts {
           assignees: t.assignees.map((a) => ({
             userId: a.userId,
             assignedAt: a.assignedAt,
-            assignedById: by.get(`${t.id}|${a.userId}`) ?? (Math.abs(a.assignedAt.getTime() - t.createdAt.getTime()) <= CREATED_WITH_MS ? t.createdById : null),
+            assignedById: by.get(`${t.id}|${a.userId}`) ?? (createdWith(t, a.assignedAt) ? t.createdById : null),
           })),
         });
       }

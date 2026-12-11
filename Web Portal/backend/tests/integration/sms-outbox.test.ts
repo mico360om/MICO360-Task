@@ -210,4 +210,40 @@ describe('SMS outbox (database)', () => {
     await store.insert({ ...base, dedupeKey: 'smsdb:ob2', kind: 'OVERDUE', dueDay: '2026-12-10', status: 'SENT' });
     expect((await store.overdueCounts([t.id])).get(`${t.id}|${bo.id}|2026-12-10`)).toBe(1);
   });
+  // Offline app (final review, I1): a Super Urgent task made or changed offline reaches the server late. The row's
+  // createdAt is when it was made (hours ago); the people and the Super Urgent stamp are dated on arrival.
+  it('offline: a Super Urgent task made hours ago and sent now texts each other person once, never its maker, with no burst of reminders', async () => {
+    const w = await world();
+    const cy = await person('cy', { smsPhone: '+96871234567' });
+    const now = new Date();
+    const madeAt = new Date(now.getTime() - 3 * 3600_000);
+    const yesterday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 1));
+    const t = await prisma.task.create({
+      data: { key: 'SMSDB-6', title: 'Pump check', projectId: w.p.id, columnId: w.todo.id, createdById: cy.id, createdAt: madeAt, dueDate: yesterday, priority: 'SUPER_URGENT', superUrgentAt: now, superUrgentById: cy.id, assignees: { create: [{ userId: w.ada.id }, { userId: cy.id }] } },
+    });
+    const sent: string[] = [];
+    const svc = service(() => new Date(), sent);
+    await svc.run();
+    await svc.run();
+    const rows = await prisma.smsMessage.findMany({ where: { taskId: t.id } });
+    expect(rows.map((r) => [r.userId, r.kind])).toEqual([[w.ada.id, 'ASSIGNED']]);
+    expect(sent).toEqual([rows[0]!.id]);
+  });
+
+  it('offline: a task made Super Urgent offline (sent late) texts its person once, with no burst of reminders', async () => {
+    const w = await world();
+    const now = new Date();
+    const long = new Date(now.getTime() - 2 * 86_400_000);
+    const yesterday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 1));
+    const t = await prisma.task.create({
+      data: { key: 'SMSDB-7', title: 'Pump check', projectId: w.p.id, columnId: w.todo.id, createdById: w.boss.id, createdAt: long, dueDate: yesterday, priority: 'SUPER_URGENT', superUrgentAt: now, superUrgentById: w.boss.id, assignees: { create: [{ userId: w.ada.id, assignedAt: long }] } },
+    });
+    const sent: string[] = [];
+    const svc = service(() => new Date(), sent);
+    await svc.run();
+    await svc.run();
+    const rows = await prisma.smsMessage.findMany({ where: { taskId: t.id } });
+    expect(rows.map((r) => [r.userId, r.kind])).toEqual([[w.ada.id, 'BECAME']]);
+    expect(sent).toEqual([rows[0]!.id]);
+  });
 });

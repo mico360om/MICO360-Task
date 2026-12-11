@@ -136,6 +136,18 @@ describe('outbox v2', () => {
     expect(byId.get(m.id)).toMatchObject({ state: 'failed', lastError: 'You no longer have access to this meeting' });
   });
 
+  // Final review (I1): Super Urgent is for managers (v1.36.0). A change queued offline that the server refuses for
+  // that reason fails cleanly with the server's own words, not "no longer have access".
+  it('a Super Urgent change refused when sent fails with the rule in plain words', async () => {
+    const store = memoryOfflineStore();
+    const { send } = scripted(err(403, 'FORBIDDEN', 'Only managers can set Super Urgent.'));
+    const box = createOutbox(store, send, opts());
+    const t = await box.add(taskUpdate('t1', { priority: 'SUPER_URGENT' }, { priority: 'HIGH' }));
+    const res = await box.flush();
+    expect(res.failed).toBe(1);
+    expect((await box.list()).find((i) => i.id === t.id)).toMatchObject({ state: 'failed', lastError: 'This change couldn’t be saved: Only managers can set Super Urgent.' });
+  });
+
   it('404, merged task and refused changes say why in plain words', async () => {
     const store = memoryOfflineStore();
     const { send } = scripted(

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { dehydrate, hydrate, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { PriorityBadge } from './ui/PriorityBadge';
 import { PRIORITIES, TASK_PRIORITIES, taskPriorityOptions } from './priority-option';
@@ -59,6 +59,29 @@ describe('Super Urgent on the website', () => {
     act(() => void qc.setQueryData(['projects'], [{ id: 'p1', canManage: false }]));
     expect(screen.getByTestId('may')).toHaveTextContent('false');
     useAuthStore.setState({ user: null, isAuthenticated: false });
+  });
+
+  // Final review (I1): the installed app offline reads the projects list from its saved copy — the same rule applies.
+  it('offline, from the saved copy: greyed for someone who may not set it, open for a project they manage', () => {
+    useAuthStore.setState({ user: { id: 'sara', email: 's@x', username: 'sara', roles: ['EMPLOYEE'] }, isAuthenticated: true });
+    const before = new QueryClient();
+    before.setQueryData(['projects'], [{ id: 'p1', canManage: false }, { id: 'p2', canManage: true }]);
+    const saved = JSON.parse(JSON.stringify(dehydrate(before))) as ReturnType<typeof dehydrate>;
+    onlineManager.setOnline(false);
+    try {
+      const qc = new QueryClient();
+      hydrate(qc, saved);
+      function Probe() {
+        const may = useMaySetSuperUrgent();
+        return <span data-testid="may">{`${may('p1')}/${may('p2')}`}</span>;
+      }
+      render(<QueryClientProvider client={qc}><Probe /></QueryClientProvider>);
+      expect(screen.getByTestId('may')).toHaveTextContent('false/true');
+      expect(taskPriorityOptions({ maySetSuperUrgent: false, current: 'HIGH' }).find((o) => o.value === 'SUPER_URGENT')).toMatchObject({ disabled: true, hint: SUPER_URGENT_WORDS.set });
+    } finally {
+      onlineManager.setOnline(true);
+      useAuthStore.setState({ user: null, isAuthenticated: false });
+    }
   });
 
   it('weighs as Urgent', () => {

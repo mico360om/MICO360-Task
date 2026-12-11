@@ -101,3 +101,27 @@ describe('Super Urgent: who may set it', () => {
     expect((await w.svc.updateTask(t.id, { priority: 'SUPER_URGENT' })).priority).toBe('SUPER_URGENT');
   });
 });
+
+// Offline app (final review, I1): a change made offline and sent late follows the same rule, and is stamped on arrival
+// (the SMS sweep's first message and reminders count from the stamp, so a late send can't cause a burst).
+describe('Super Urgent: made offline, sent late', () => {
+  const madeAt = new Date(NOW.getTime() - 3 * 3600_000);
+  const offline = { madeAt, sentAt: NOW };
+
+  it('a manager’s new Super Urgent task made hours ago is stamped when it arrives', async () => {
+    const t = await w.svc.createTask({ title: 'Pump check', projectId: 'p1', columnId: 'todo', createdById: 'omar', priority: 'SUPER_URGENT', offline });
+    expect(w.rows.get(t.id)).toMatchObject({ superUrgentAt: NOW, superUrgentById: 'omar' });
+  });
+
+  it('anyone else’s is refused in the same plain words', async () => {
+    await expect(w.svc.createTask({ title: 'Pump check', projectId: 'p1', columnId: 'todo', createdById: 'sara', priority: 'SUPER_URGENT', offline })).rejects.toThrow(SUPER_URGENT_WORDS.set);
+    const t = await w.make('sara', 'HIGH');
+    await expect(w.svc.updateTask(t.id, { priority: 'SUPER_URGENT' }, undefined, 'one', 'sara', { offline })).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it('a manager’s offline edit to Super Urgent is stamped on arrival', async () => {
+    const t = await w.make('sara', 'HIGH');
+    await w.svc.updateTask(t.id, { priority: 'SUPER_URGENT' }, undefined, 'one', 'omar', { offline });
+    expect(w.rows.get(t.id)).toMatchObject({ superUrgentAt: NOW, superUrgentById: 'omar' });
+  });
+});

@@ -288,6 +288,8 @@ function classify(item: OutboxItem, res: SendResult): Outcome {
     // A repeated create whose original was deleted meanwhile (a removed note's id).
     if (e.code === 'CLIENT_ID_IN_USE') return { kind: 'failed', words: WORDS.deleted(createdNoun ?? noun) };
   }
+  // A rule refused it, not access (Super Urgent is for managers, v1.36.0): the server's own words.
+  if (s === 403 && /Super Urgent/.test(e.message ?? '')) return { kind: 'failed', words: WORDS.refused(e.message!) };
   if (s === 403) return { kind: 'failed', words: WORDS.noAccess(noun) };
   if (s === 404) {
     if (e.code === 'TASK_DELETED') return { kind: 'failed', words: WORDS.deleted('task') };
