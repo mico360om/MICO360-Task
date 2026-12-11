@@ -61,9 +61,10 @@ export const NO_PROJECT_ACCESS = 'You do not have access to this project.';
  * task, its tags, assignees and external contacts are written in one go. The assignees are told, and
  * the project's live boards hear it.
  *
- * `extra.duplicatedFromId`: Duplicate Task — the task it is a copy of (kept with it).
+ * `extra.duplicatedFromId`: Duplicate Task — the task it is a copy of (kept with it); `extra.superUrgentKept`: the copy
+ * keeps its original's Super Urgent (no extra check).
  */
-export async function createNewTask(p: NewTaskPipeline, actor: TaskActor, body: NewTaskBody, extra: { duplicatedFromId?: string } = {}): Promise<CreatedTask> {
+export async function createNewTask(p: NewTaskPipeline, actor: TaskActor, body: NewTaskBody, extra: { duplicatedFromId?: string; superUrgentKept?: boolean } = {}): Promise<CreatedTask> {
   const { tags, assigneeIds, boardDate, externalContacts: contactDrafts, guests: guestPicks, categoryIds, ...fields } = body;
   // Object-level authorization: a non-admin may only create tasks in projects they belong to.
   const allowed = await p.scopeOf(actor);
@@ -96,6 +97,7 @@ export async function createNewTask(p: NewTaskPipeline, actor: TaskActor, body: 
     ...(guestLinks.length ? { guestLinks } : {}),
     ...(categories.length ? { categoryIds: categories } : {}),
     ...(extra.duplicatedFromId ? { duplicatedFromId: extra.duplicatedFromId } : {}),
+    ...(extra.superUrgentKept ? { superUrgentKept: true } : {}),
   });
   // Review fix #15: the task is saved — the notices, the read-backs and the live update after it are best
   // effort (logged), so a saved task always answers 201 and a retry with the same key never duplicates it.

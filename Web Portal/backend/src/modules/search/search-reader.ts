@@ -60,7 +60,7 @@ export interface ReaderFilters {
   done?: boolean;
   statuses?: ('BLOCKED' | 'IN_PROGRESS' | 'REVIEW')[];
   approval?: true;
-  priorities?: ('LOW' | 'NORMAL' | 'HIGH' | 'URGENT')[];
+  priorities?: ('LOW' | 'NORMAL' | 'HIGH' | 'URGENT' | 'SUPER_URGENT')[];
   /** 'none': unassigned. */
   assignee?: PersonRef | 'none';
   creator?: PersonRef;
@@ -127,8 +127,8 @@ const KIND_LABEL: Record<SearchKind, string> = {
   checklist: 'Checklist items',
   contact: 'Clients & contacts',
 };
-const PRIORITY_WORDS: Record<string, 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT'> = { low: 'LOW', normal: 'NORMAL', medium: 'NORMAL', high: 'HIGH', urgent: 'URGENT', critical: 'URGENT' };
-const PRIORITY_LABEL = { LOW: 'Low priority', NORMAL: 'Normal priority', HIGH: 'High priority', URGENT: 'Urgent' } as const;
+const PRIORITY_WORDS: Record<string, 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' | 'SUPER_URGENT'> = { low: 'LOW', normal: 'NORMAL', medium: 'NORMAL', high: 'HIGH', urgent: 'URGENT', critical: 'URGENT' };
+const PRIORITY_LABEL = { LOW: 'Low priority', NORMAL: 'Normal priority', HIGH: 'High priority', URGENT: 'Urgent', SUPER_URGENT: 'Super Urgent' } as const;
 const STATUS_LABEL = { BLOCKED: 'Blocked', IN_PROGRESS: 'In progress', REVIEW: 'In review' } as const;
 const DONE_WORDS: Record<string, boolean> = { open: false, pending: false, done: true, completed: true, complete: true, finished: true, closed: true };
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -568,6 +568,7 @@ function readWords(text: string, ctx: ReaderContext, opts: { off?: readonly stri
       dashed ? { p: prio(dashed[1] ?? dashed[2]!)!, len: 1 }
       : prio(w) && is(i + 1, 'priority', 'prio') ? { p: prio(w)!, len: 2 }
       : is(i, 'priority', 'prio') && prio(n(i + 1)) ? { p: prio(n(i + 1))!, len: 2 }
+      : w === 'super' && n(i + 1) === 'urgent' ? { p: 'SUPER_URGENT' as const, len: 2 }
       : w === 'urgent' ? { p: 'URGENT' as const, len: 1 }
       : null;
     if (pr) {
@@ -707,7 +708,7 @@ function chipLabel(key: ReaderChipKey, parts: string[], f: ReaderFilters): strin
     case 'priority': {
       const ps = f.priorities ?? [];
       if (ps.length === 1) return PRIORITY_LABEL[ps[0]!];
-      return `${or(ps.map((p) => (p === 'URGENT' ? 'Urgent' : p[0] + p.slice(1).toLowerCase())))} priority`;
+      return `${or(ps.map((p) => (p === 'URGENT' ? 'Urgent' : p === 'SUPER_URGENT' ? 'Super Urgent' : p[0] + p.slice(1).toLowerCase())))} priority`;
     }
     case 'status':
       return or((f.statuses ?? []).map((s) => STATUS_LABEL[s]));

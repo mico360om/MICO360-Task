@@ -8,7 +8,7 @@ const scheme = (text) => {
   const tone = (name) => ({ DEFAULT: `rgb(var(--c-${name}${text ? '-text' : ''}) / <alpha-value>)`, soft: `rgb(var(--c-${name}-soft) / <alpha-value>)` });
   return {
     status: { backlog: tone('status-backlog'), todo: tone('status-todo'), progress: tone('status-progress'), blocked: tone('status-blocked'), review: tone('status-review'), done: tone('status-done') },
-    prio: { urgent: tone('prio-urgent'), high: tone('prio-high'), normal: tone('prio-normal'), low: tone('prio-low') },
+    prio: { super: tone('prio-super'), urgent: tone('prio-urgent'), high: tone('prio-high'), normal: tone('prio-normal'), low: tone('prio-low') },
     overdue: tone('overdue'),
     soon: tone('soon'),
     health: { ok: tone('health-ok'), risk: tone('health-risk'), late: tone('health-late') },

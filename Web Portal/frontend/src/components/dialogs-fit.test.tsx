@@ -64,6 +64,8 @@ describe('dialogs on short screens', () => {
   });
 
   it('new task: a big form on the scale — fills a phone screen; 720px on a tablet, 960px from 1024px, never taller than the window; its buttons outside the scrolling part', async () => {
+    // A project to put it in (with none the form says "Create a project first" once the list has loaded).
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify({ data: /\/projects(\?|$)/.test(String(url)) ? [{ id: 'p1', code: 'RIG', name: 'Rig 7', status: 'ACTIVE', canManage: true, companies: [] }] : [] }), { status: 200, headers: { 'content-type': 'application/json' } })));
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <MemoryRouter>{TASK_FORM[1]}</MemoryRouter>

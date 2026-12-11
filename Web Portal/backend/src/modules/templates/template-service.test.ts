@@ -217,6 +217,31 @@ describe('saving: what is dropped, and what is published', () => {
   });
 });
 
+describe('Super Urgent never goes into a template (SMS alerts, 11 Dec 2026)', () => {
+  it('a Super Urgent task is kept as Urgent in a project or task template, and a template’s task never starts Super Urgent', async () => {
+    const su = structuredClone(rig);
+    su.tasks[0]!.priority = 'SUPER_URGENT';
+    repo = createMemoryTemplateRepository({ projects: [su], tasks: [{ id: 't1', projectId: 'p-rig', title: 'Kick-off', description: null, priority: 'SUPER_URGENT', checklists: tree([]) }] });
+    service = createTemplateService({
+      repo,
+      canViewProject: async (userId, roles) => roles.includes('ADMIN') || userId === 'lead',
+      canManageProject: async (userId, roles) => roles.includes('ADMIN') || userId === 'lead',
+      people: { activeIds: async (ids) => ids },
+      workingDays: async () => SUN_THU,
+      timeZone: TZ,
+      now: () => NOW,
+      names: async (ids) => new Map(ids.map((id) => [id, id])),
+    });
+    const p = await service.saveProjectAsTemplate('p-rig', { name: 'From Rig 7', description: null, roles: [] }, lead);
+    expect(p.tasks.find((t) => t.title === 'Kick-off')?.priority).toBe('URGENT');
+    expect((await service.saveTaskAsTemplate('t1', {}, lead)).priority).toBe('URGENT');
+    // One saved before this rule (or by hand): its tasks start as Urgent.
+    const old = await service.createProjectTemplate(simple({ tasks: [{ title: 'Inspect', description: null, priority: 'SUPER_URGENT', dueOffsetDays: 5, roleKey: 'insp', checklists: tree([]) }] }), admin);
+    const prep = await service.prepareProject(old.id, { startKey: '2026-11-01', fillers: {}, defaultDueToday: false });
+    expect(prep.startWith.tasks.map((t) => t.priority)).toEqual(['URGENT']);
+  });
+});
+
 describe('saving a task as a template', () => {
   it('takes its title, description, checklist and priority; only whoever runs its project may', async () => {
     await expect(service.saveTaskAsTemplate('t1', {}, member)).rejects.toMatchObject({ status: 403 });

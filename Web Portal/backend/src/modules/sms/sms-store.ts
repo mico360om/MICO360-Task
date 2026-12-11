@@ -1,0 +1,80 @@
+import type { SmsKind } from './sms-text';
+
+/** SMS alerts: the outbox (sms_messages) as the service sees it — Prisma in the server, memory in tests. */
+
+/** SENDING: claimed by a sweep that is sending it (no other sweep touches it; a claim older than 10 minutes is taken again). */
+export type SmsStatus = 'WAITING' | 'HELD' | 'SENDING' | 'SENT' | 'DELIVERED' | 'FAILED' | 'CANCELLED';
+export const OPEN_STATUSES: readonly SmsStatus[] = ['WAITING', 'HELD'];
+
+export interface SmsRow {
+  id: string;
+  dedupeKey: string;
+  taskId: string | null;
+  userId: string | null;
+  kind: SmsKind;
+  beforeMinutes: number | null;
+  dueDay: string | null;
+  phone: string;
+  text: string;
+  status: SmsStatus;
+  reason: string | null;
+  attempts: number;
+  nextAttemptAt: Date;
+  heldUntil: Date | null;
+  acceptedAt: Date | null;
+  sentAt: Date | null;
+  deliveredAt: Date | null;
+  failedAt: Date | null;
+  cancelledAt: Date | null;
+  checkAfter: Date | null;
+  gatewayState: string | null;
+  claimedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type NewSmsRow = Pick<SmsRow, 'dedupeKey' | 'taskId' | 'userId' | 'kind' | 'beforeMinutes' | 'dueDay' | 'phone' | 'text' | 'status' | 'nextAttemptAt'> & { id?: string; createdAt?: Date; claimedAt?: Date | null };
+export type SmsPatch = Partial<Omit<SmsRow, 'id' | 'dedupeKey' | 'createdAt' | 'updatedAt'>>;
+
+export interface SmsLogFilter {
+  statuses?: SmsStatus[];
+  from?: Date;
+  to?: Date;
+  userId?: string;
+  taskIds?: string[];
+  kinds?: SmsKind[];
+}
+
+export interface SmsStore {
+  /** Which of these dedupe keys have a row already. */
+  existingKeys(keys: string[]): Promise<Set<string>>;
+  /** Insert one row; null when its dedupe key is taken (another run made it). */
+  insert(row: NewSmsRow): Promise<SmsRow | null>;
+  get(id: string): Promise<SmsRow | null>;
+  /** Patch a row; with `onlyIf`, only while its status is one of them. True when it changed. */
+  update(id: string, patch: SmsPatch, onlyIf?: readonly SmsStatus[]): Promise<boolean>;
+  /** Waiting and held rows (not test messages). */
+  open(): Promise<SmsRow[]>;
+  /** Waiting and held rows whose time came, oldest first (not test messages). */
+  due(now: Date, limit: number): Promise<SmsRow[]>;
+  /** Claim a waiting or held row for sending (status SENDING); false when another sweep has it or it changed. */
+  claim(id: string, at: Date): Promise<boolean>;
+  /** Claims older than `before` (a run that never finished), oldest first. Not test messages. */
+  staleClaims(before: Date, limit: number): Promise<SmsRow[]>;
+  /** Patch a row only while it is still this claim (SENDING, claimed at `claimedAt`). True when it changed. */
+  settleClaim(id: string, claimedAt: Date, patch: SmsPatch): Promise<boolean>;
+  /** Whether another row for this task and person is being sent now (claimed at or after `since`). */
+  otherSending(taskId: string, userId: string, exceptId: string, since: Date): Promise<boolean>;
+  /** Test messages still waiting or sending since before `before`: cancelled. */
+  expireTests(before: Date, at: Date, reason: string): Promise<number>;
+  /** Sent rows whose status check is due. */
+  toCheck(now: Date, limit: number): Promise<SmsRow[]>;
+  /** When the gateway last accepted a message for this task and person. */
+  lastAccepted(taskId: string, userId: string): Promise<Date | null>;
+  /** Overdue messages made (not cancelled) for these tasks, by `${taskId}|${userId}|${dueDay}`. */
+  overdueCounts(taskIds: string[]): Promise<Map<string, number>>;
+  /** Cancel this task and person's other waiting/held reminders (BEFORE, OVERDUE). */
+  cancelOtherReminders(taskId: string, userId: string, exceptId: string, reason: string, at: Date): Promise<number>;
+  deleteOlderThan(before: Date): Promise<number>;
+  list(filter: SmsLogFilter, page: { skip: number; take: number }): Promise<{ rows: SmsRow[]; total: number }>;
+}

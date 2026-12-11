@@ -41,6 +41,8 @@ enum Priority {
   NORMAL
   HIGH
   URGENT
+  /// Owner, 11 Dec 2026: above Urgent (tasks only). Its assignees get SMS alerts (modules/sms).
+  SUPER_URGENT
 }
 
 /// 1.23.5: how a project's completion is counted.
@@ -166,6 +168,10 @@ model User {
   tourDoneAt                 DateTime?
   /// Excel/CSV import (3 Dec 2026): the person's job title (optional; User Management and the users import).
   jobTitle                   String?    @db.VarChar(120)
+  /// SMS alerts (11 Dec 2026): the person’s mobile number as +E.164 (null: none) and their "SMS for Super Urgent
+  /// tasks" switch (off until they turn it on; it needs a valid number). Set by the person or an administrator.
+  smsPhone                   String?    @db.VarChar(20)
+  smsUrgent                  Boolean    @default(false)
   createdAt                  DateTime   @default(now())
   updatedAt                  DateTime   @updatedAt
   deletedAt                  DateTime?
@@ -532,6 +538,10 @@ model Task {
   archivedAt            DateTime?
   /// Who archived it (no foreign key, like the other "by" columns of history).
   archivedById          String?
+  /// SMS alerts: when (and by whom) it last became Super Urgent; null while it isn’t. Set by the task service, and
+  /// by the SMS sweep for a task made Super Urgent another way.
+  superUrgentAt         DateTime?
+  superUrgentById       String?
 
   project             Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
   column              KanbanColumn          @relation(fields: [columnId], references: [id])
@@ -3666,4 +3676,54 @@ model AiUsageDay {
   @@id([userId, day])
   @@index([day])
   @@map("ai_usage_days")
+}
+
+/// SMS alerts (11 Dec 2026): the outbox of text messages sent through Android SMS Gateway, one row per person per
+/// event. `dedupeKey` is unique, so the same message is never made twice; the row's id is the gateway's message id
+/// (a resend is the same message). No foreign keys: the log outlives deleted tasks and people (kept 90 days).
+model SmsMessage {
+  id            String    @id @default(cuid())
+  /// f:<task>:<user>:<episode ms> | b:<task>:<user>:<due day>:<minutes> | o:<task>:<user>:<due day>:<day> | t:<uuid>
+  dedupeKey     String    @unique @db.VarChar(191)
+  taskId        String?   @db.VarChar(191)
+  userId        String?   @db.VarChar(191)
+  /// ASSIGNED | BECAME | BEFORE | OVERDUE | TEST
+  kind          String    @db.VarChar(16)
+  /// BEFORE: how many minutes before the due moment.
+  beforeMinutes Int?
+  /// The due day (YYYY-MM-DD) it was planned for (BEFORE, OVERDUE); a changed due date cancels it.
+  dueDay        String?   @db.VarChar(10)
+  /// +E.164: the number it went (or goes) to.
+  phone         String    @db.VarChar(20)
+  text          String    @db.Text
+  /// WAITING | HELD | SENDING | SENT | DELIVERED | FAILED | CANCELLED
+  status        String    @db.VarChar(12)
+  /// Why it failed, was cancelled or waits (plain words).
+  reason        String?   @db.VarChar(300)
+  attempts      Int       @default(0)
+  /// When the sweep next looks at it (send, or retry).
+  nextAttemptAt DateTime
+  heldUntil     DateTime?
+  /// The gateway accepted it ("Sent" in the log).
+  acceptedAt    DateTime?
+  /// The phone sent it (delivery report sms:sent).
+  sentAt        DateTime?
+  deliveredAt   DateTime?
+  failedAt      DateTime?
+  cancelledAt   DateTime?
+  /// SENT rows: when to ask the gateway for its status (null: no more checks).
+  checkAfter    DateTime?
+  /// The gateway's last state (Pending, Processed, Sent, Delivered, Failed, Cancelled).
+  gatewayState  String?   @db.VarChar(16)
+  /// SENDING: when a sweep claimed it (a claim older than 10 minutes is taken again).
+  claimedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([status, nextAttemptAt])
+  @@index([status, checkAfter])
+  @@index([taskId, userId])
+  @@index([userId, createdAt])
+  @@index([createdAt])
+  @@map("sms_messages")
 }

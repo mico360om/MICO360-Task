@@ -71,7 +71,7 @@ export function MergedFromPanel({ panel, timeZone, today, onUndo }: { panel: Pan
   );
 }
 
-const PRIORITY: Record<string, string> = { LOW: 'Low', NORMAL: 'Normal', HIGH: 'High', URGENT: 'Urgent' };
+const PRIORITY: Record<string, string> = { LOW: 'Low', NORMAL: 'Normal', HIGH: 'High', URGENT: 'Urgent', SUPER_URGENT: 'Super Urgent' };
 
 /** A merged task's own record, read-only: its fields as they were when it was merged. */
 function MergedRecordDialog({ mergeId, taskId, timeZone, today, onClose }: { mergeId: string; taskId: string; timeZone: string; today: string; onClose: () => void }) {

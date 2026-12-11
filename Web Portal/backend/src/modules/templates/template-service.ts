@@ -7,6 +7,12 @@ import { dueDateOnEntry } from '../projects/project-task-settings';
 import { DEFAULT_COLUMNS, type PeopleLookup, type StartingContent } from '../projects/project-repository';
 import { planTemplateTasks, offsetBetween, startColumnIndex, type PlannedTask } from './template-plan';
 import type { Holiday } from '../../lib/working-days';
+
+/**
+ * SMS alerts (11 Dec 2026): Super Urgent never goes into a template — it is kept as Urgent (a template is for anyone to
+ * use, and its tasks would start Super Urgent with no manager deciding it). Generic: the template's own priority type.
+ */
+export const templatePriority = <P extends string>(p: P): P => (p === 'SUPER_URGENT' ? ('URGENT' as P) : p);
 import type {
   ProjectTemplateInput,
   ProjectTemplateRecord,
@@ -254,7 +260,7 @@ export function createTemplateService(deps: TemplateServiceDeps) {
           title: t.title,
           // Left out when the saver chose not to publish them (everyone can see a template).
           description: input.includeDescriptions === false ? null : t.description,
-          priority: t.priority,
+          priority: templatePriority(t.priority),
           dueOffsetDays: offset === null ? null : Math.max(TEMPLATE_LIMITS.minOffset, Math.min(TEMPLATE_LIMITS.maxOffset, offset)),
           // The first of its people (in the order they were assigned) who was given a role.
           roleKey: t.assigneeIds.map((id) => roleOfUser.get(id)).find((k): k is string => !!k) ?? null,
@@ -354,7 +360,7 @@ export function createTemplateService(deps: TemplateServiceDeps) {
         // Tasks scheduled for the future: one that starts later than today waits on its start day's board.
         const taskBoard = newTaskBoardDay({ startDate }, timeZone, at);
         const dueDate = dueDateOnEntry({ dueDate: p.dueDay ? day(p.dueDay) : null, startDate, boardDate: taskBoard }, { defaultDueToday }, timeZone, at) ?? null;
-        return { title: p.title, description: p.description, priority: p.priority, startDate, dueDate, boardDate: taskBoard, assigneeIds: p.assigneeId ? [p.assigneeId] : null, checklists: p.checklists };
+        return { title: p.title, description: p.description, priority: templatePriority(p.priority), startDate, dueDate, boardDate: taskBoard, assigneeIds: p.assigneeId ? [p.assigneeId] : null, checklists: p.checklists };
       }),
     };
     return { template, startWith, fillerIds, filledRoles: filled };
@@ -401,7 +407,7 @@ export function createTemplateService(deps: TemplateServiceDeps) {
         name: input.name?.trim() || task.title,
         title: task.title,
         description: input.includeDescription === false ? null : task.description,
-        priority: task.priority,
+        priority: templatePriority(task.priority),
         checklists: task.checklists,
       },
       actor.id,

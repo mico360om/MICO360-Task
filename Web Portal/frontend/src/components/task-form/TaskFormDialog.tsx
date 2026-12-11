@@ -29,7 +29,8 @@ import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { SearchableSelect } from '../ui/SearchableSelect';
 import { ProjectAvatar } from '../ProjectAvatar';
 import { projectOption } from '../project-option';
-import { priorityOptions } from '../priority-option';
+import { taskPriorityOptions } from '../priority-option';
+import { useMaySetSuperUrgent } from '../../lib/super-urgent';
 import { countsByWeight, projectWeights, weightChoices } from '../../lib/project-health';
 import { RecurrenceEditor, REPEAT_FREQUENCIES, REPEAT_LABEL, withFrequency } from '../RecurrenceEditor';
 import { AssigneeSelect, type PersonOption } from './AssigneeSelect';
@@ -344,6 +345,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
   // ── Where the task goes ──
   // (1.22: with the page's or the task's own project when an administrator's "Show my projects only"
   // leaves it off the list — a board or task opened by its link.)
+  const maySetSuperUrgent = useMaySetSuperUrgent();
   const { projects: allProjects, listQ: projectsQ, fetchingExtra } = useProjectsWith(task?.projectId ?? fixedProjectId ?? defaultProjectId ?? prefill?.task.projectId);
   // Archived — or all its companies archived: no new tasks there.
   const openProjects = useMemo(() => allProjects.filter((p) => !isProjectArchived(p)), [allProjects]);
@@ -1069,7 +1071,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
     <div className={twoColumns ? 'grid grid-cols-2 gap-4' : 'grid gap-4 sm:grid-cols-3'}>
       <div className={twoColumns && !countsByWeight(project) ? 'col-span-2 min-w-0' : 'min-w-0'}>
         <Label>Priority</Label>
-        <SearchableSelect size="lg" ariaLabel="Priority" options={priorityOptions()} value={draft.priority} onChange={(v) => set({ priority: v as Priority })} />
+        <SearchableSelect size="lg" ariaLabel="Priority" options={taskPriorityOptions({ maySetSuperUrgent: maySetSuperUrgent(draft.projectId), current: task?.priority === 'SUPER_URGENT' ? 'SUPER_URGENT' : undefined })} value={draft.priority} onChange={(v) => set({ priority: v as Priority })} />
       </div>
       {countsByWeight(project) ? (
         // 1.23.5: this project counts its completion by weight — how much this task counts.

@@ -105,6 +105,7 @@ export const DUE_FILTER_OPTIONS = [
 
 export const PRIORITY_FILTER_OPTIONS = [
   { value: '', label: 'Any priority' },
+  { value: 'SUPER_URGENT', label: 'Super Urgent' },
   { value: 'URGENT', label: 'Urgent' },
   { value: 'HIGH', label: 'High' },
   { value: 'NORMAL', label: 'Normal' },

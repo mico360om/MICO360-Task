@@ -55,7 +55,7 @@ export interface AttentionTask {
   projectId: string;
   columnId: string;
   columnCategory: string;
-  priority: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+  priority: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' | 'SUPER_URGENT';
   startDate: Date | null;
   dueDate: Date | null;
   createdAt: Date;

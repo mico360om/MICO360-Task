@@ -58,11 +58,11 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-function show(type: BulkDialogType, extra: { projectIds?: string[]; onApplied?: (r: BulkResult) => void; onClose?: () => void } = {}) {
+function show(type: BulkDialogType, extra: { projectIds?: string[]; onApplied?: (r: BulkResult) => void; onClose?: () => void; client?: QueryClient } = {}) {
   const onApplied = extra.onApplied ?? vi.fn();
   const onClose = extra.onClose ?? vi.fn();
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={extra.client ?? new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <BulkActionDialog type={type} taskIds={IDS} projectIds={extra.projectIds ?? ['p1']} today="2026-11-11" onClose={onClose} onApplied={onApplied} />
     </QueryClientProvider>,
   );
@@ -85,6 +85,23 @@ describe('BulkActionDialog: confirm before applying', () => {
     await waitFor(() => expect(onApplied).toHaveBeenCalled());
     expect(posts[1]!.body).toEqual({ taskIds: IDS, action: { type: 'status', status: 'DONE' } });
     expect(onApplied).toHaveBeenCalledWith(expect.objectContaining({ dryRun: false, undo: expect.objectContaining({ id: 'b1' }) }));
+  });
+
+  it('Super Urgent is greyed, with the reason, for someone who runs none of the projects (SMS alerts)', () => {
+    const client = new QueryClient();
+    client.setQueryData(['projects'], [{ id: 'p1', canManage: false }, { id: 'p2', canManage: false }]);
+    show('priority', { projectIds: ['p1', 'p2'], client });
+    const su = screen.getByRole('button', { name: 'Super Urgent' });
+    expect(su).toBeDisabled();
+    expect(su).toHaveAttribute('title', 'Only managers can set Super Urgent');
+    expect(screen.getByRole('button', { name: 'High' })).toBeEnabled();
+  });
+
+  it('Super Urgent stays open when one of the projects is theirs (the preview names the rest)', () => {
+    const client = new QueryClient();
+    client.setQueryData(['projects'], [{ id: 'p1', canManage: true }, { id: 'p2', canManage: false }]);
+    show('priority', { projectIds: ['p1', 'p2'], client });
+    expect(screen.getByRole('button', { name: 'Super Urgent' })).toBeEnabled();
   });
 
   it('nothing would change: says so, and offers only Close', async () => {

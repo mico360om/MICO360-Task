@@ -337,7 +337,7 @@ export function OverviewTab(p: OverviewProps) {
                 })}
               </div>
               <p className="mt-3 border-t border-line pt-3 text-xs text-ink-2">
-                Open by priority: {listed.byPriority.URGENT} urgent · {listed.byPriority.HIGH} high · {listed.byPriority.NORMAL} normal · {listed.byPriority.LOW} low
+                Open by priority: {listed.byPriority.SUPER_URGENT ? `${listed.byPriority.SUPER_URGENT} super urgent · ` : ''}{listed.byPriority.URGENT} urgent · {listed.byPriority.HIGH} high · {listed.byPriority.NORMAL} normal · {listed.byPriority.LOW} low
               </p>
             </>
           )}

@@ -255,6 +255,10 @@ describe('buildTimeline: repetitive runs collapse into one line (newest first)',
     ]);
     expect(items).toEqual([expect.objectContaining({ kind: 'assigned', text: 'assigned Omar Ahmed and سارة Al Balushi', count: 2 })]);
   });
+  it('says Super Urgent in words (SMS alerts, 11 Dec 2026)', () => {
+    const items = buildTimeline([e('a1', 'UPDATED', 'A', 1, { changes: [{ field: 'priority', from: 'URGENT', to: 'SUPER_URGENT' }] })]);
+    expect(items).toEqual([expect.objectContaining({ text: 'changed priority from Urgent to Super Urgent' })]);
+  });
   it('merges quick successive edits, keeping the first old value and the last new one', () => {
     const items = buildTimeline([
       e('a2', 'UPDATED', 'A', 1, { changes: [{ field: 'priority', from: 'HIGH', to: 'URGENT' }] }),

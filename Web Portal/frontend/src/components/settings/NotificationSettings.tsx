@@ -1,3 +1,4 @@
+import { SmsSettings } from './SmsSettings';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
@@ -107,6 +108,8 @@ export function NotificationSettings() {
       </p>
       {/* 1.28: this browser's own notices (the installed website), by the Phone column below. */}
       <WebPushSetting />
+      {/* SMS alerts (11 Dec 2026): a mobile number and SMS for Super Urgent tasks. */}
+      <SmsSettings />
       {problem ? <p role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p> : null}
       {prefsQ.isError || policyQ.isError ? (
         <LoadError what="your notification settings" onRetry={() => void Promise.all([prefsQ.refetch(), policyQ.refetch()])} />

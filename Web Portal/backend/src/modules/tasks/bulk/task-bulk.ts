@@ -1,6 +1,7 @@
 import { HttpError, NotFoundError, ValidationError } from '../../../lib/http-errors';
 import { PROJECT_ARCHIVED_CODE, PROJECT_ARCHIVED_MESSAGE, TASK_ARCHIVED_CODE, TASK_ARCHIVED_MESSAGE } from '../../companies/archive-guard';
 import { pickColumn } from '../task-approval';
+import { SUPER_URGENT_WORDS } from '../task-service';
 import type { CreateNotificationData } from '../../notifications/notification-repository';
 import type { ArchiveResult } from '../task-archive';
 
@@ -23,7 +24,7 @@ export const BULK_UNDO_MS = 30_000;
 
 export const BULK_STATUSES = ['BACKLOG', 'TODO', 'IN_PROGRESS', 'BLOCKED', 'REVIEW', 'DONE'] as const;
 export type BulkStatus = (typeof BULK_STATUSES)[number];
-export type BulkPriority = 'URGENT' | 'HIGH' | 'NORMAL' | 'LOW';
+export type BulkPriority = 'SUPER_URGENT' | 'URGENT' | 'HIGH' | 'NORMAL' | 'LOW';
 
 export type BulkAction =
   | { type: 'status'; status: BulkStatus }
@@ -152,6 +153,8 @@ export interface TaskBulkPorts {
   isProjectArchived(projectId: string): Promise<boolean>;
   columnsOf(projectId: string): Promise<{ id: string; name: string; category: string; position: number; enabled: boolean }[]>;
   canApprove(actor: BulkActor, projectId: string): Promise<boolean>;
+  /** SMS alerts: may set or remove Super Urgent in this project (left out: canApprove — the same "runs the project" rule). */
+  maySetSuperUrgent?(actor: BulkActor, projectId: string): Promise<boolean>;
   /** Of these people, those who may be assigned in the project. */
   assignableIn(projectId: string, userIds: string[]): Promise<string[]>;
   /** Names of these people the person may know (anyone else: "Someone" — review M1). */
@@ -206,7 +209,7 @@ export interface TaskBulkPorts {
 
 const NOT_FOUND = 'Task not found.';
 const STATUS_WORD: Record<BulkStatus, string> = { BACKLOG: 'Backlog', TODO: 'To do', IN_PROGRESS: 'In progress', BLOCKED: 'Blocked', REVIEW: 'Review', DONE: 'Done' };
-const PRIORITY_WORD: Record<BulkPriority, string> = { URGENT: 'Urgent', HIGH: 'High', NORMAL: 'Normal', LOW: 'Low' };
+const PRIORITY_WORD: Record<BulkPriority, string> = { SUPER_URGENT: 'Super Urgent', URGENT: 'Urgent', HIGH: 'High', NORMAL: 'Normal', LOW: 'Low' };
 const WAITS: BulkNote = { code: 'WAITS_FOR_APPROVAL', text: 'Waits for approval' };
 const APPROVES: BulkNote = { code: 'APPROVES', text: 'Will be approved' };
 /** 1.34.1 (final review, 10 Dec 2026): archiving the newest copy of a repeating task pauses its repeat (row 47). */
@@ -346,8 +349,13 @@ export function createTaskBulkService(ports: TaskBulkPorts) {
         };
       case 'priority':
         return {
-          async check(t) {
+          async check(t, _r, actor) {
             if (t.priority === action.priority) throw new Skip('UNCHANGED', `Already ${PRIORITY_WORD[action.priority]}.`);
+            // SMS alerts: the preview says it too (the task service refuses it on the change itself).
+            if (action.priority === 'SUPER_URGENT' || t.priority === 'SUPER_URGENT') {
+              const may = ports.maySetSuperUrgent ? await ports.maySetSuperUrgent(actor, t.projectId) : await ports.canApprove(actor, t.projectId);
+              if (!may) throw new Skip('FORBIDDEN', action.priority === 'SUPER_URGENT' ? SUPER_URGENT_WORDS.set : SUPER_URGENT_WORDS.remove);
+            }
             return {};
           },
           async apply(t, _p, _r, actor) {

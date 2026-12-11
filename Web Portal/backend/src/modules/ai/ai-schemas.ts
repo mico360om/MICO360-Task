@@ -18,6 +18,7 @@ const nullable = (schema: { type: string; enum?: unknown[] } & Record<string, un
   ...(schema.enum ? { enum: [...schema.enum, null] } : {}),
 });
 const day = { type: 'string', description: 'YYYY-MM-DD' };
+// AI never proposes Super Urgent (a person decides it; review #6).
 const PRIORITY = { type: 'string', enum: ['LOW', 'NORMAL', 'HIGH', 'URGENT'] };
 const REPEAT = nullable({
   type: 'object',

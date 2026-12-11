@@ -2,7 +2,7 @@
  * Excel/CSV import (3 Dec 2026): reading one cell's value — dates (day first, as written in Oman, and Excel's
  * own date numbers), priorities, lists, checklists and names. Problems come back in words for the preview.
  */
-export type Priority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+export type Priority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' | 'SUPER_URGENT';
 
 export type DayResult = { ok: true; day: string | null } | { ok: false; problem: string };
 
@@ -50,6 +50,9 @@ const PRIORITY_WORDS: Record<string, Priority> = {
   medium: 'NORMAL',
   med: 'NORMAL',
   high: 'HIGH',
+  'super urgent': 'SUPER_URGENT',
+  'super-urgent': 'SUPER_URGENT',
+  super_urgent: 'SUPER_URGENT',
   urgent: 'URGENT',
   critical: 'URGENT',
 };

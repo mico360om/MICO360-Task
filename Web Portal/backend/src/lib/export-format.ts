@@ -47,7 +47,7 @@ export function printedLine(at: Date, timeZone: string, by?: string | null, name
   return `Printed ${formatDateTime(at, timeZone)}${by ? ` by ${name(by)}` : ''}`;
 }
 
-export const PRIORITY_LABEL: Record<string, string> = { LOW: 'Low', NORMAL: 'Normal', HIGH: 'High', URGENT: 'Urgent' };
+export const PRIORITY_LABEL: Record<string, string> = { LOW: 'Low', NORMAL: 'Normal', HIGH: 'High', URGENT: 'Urgent', SUPER_URGENT: 'Super Urgent' };
 export const priorityLabel = (p: string | null | undefined): string => PRIORITY_LABEL[p ?? ''] ?? (p ?? '');
 
 /** Column categories in board order, with the apps' labels and colours. */

@@ -79,7 +79,7 @@ export interface MergeDifference {
   options: MergeOption[];
 }
 
-const PRIORITY_WORDS: Record<string, string> = { LOW: 'Low', NORMAL: 'Normal', HIGH: 'High', URGENT: 'Urgent' };
+const PRIORITY_WORDS: Record<string, string> = { LOW: 'Low', NORMAL: 'Normal', HIGH: 'High', URGENT: 'Urgent', SUPER_URGENT: 'Super Urgent' };
 const STATUS_WORDS: Record<string, string> = { BACKLOG: 'Backlog', TODO: 'To do', IN_PROGRESS: 'In progress', REVIEW: 'Review', DONE: 'Done' };
 
 /** A day ("3 Nov 2026") in the company's time zone, or the words for none. */

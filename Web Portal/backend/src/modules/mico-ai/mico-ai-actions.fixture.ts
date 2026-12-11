@@ -183,6 +183,10 @@ export function createFakeWorld(data: MemoryData = company()): FakeWorld {
     async canUseProject(v, projectId) {
       return sees(v, projectId);
     },
+    async maySetSuperUrgent(v, projectId) {
+      const p = data.projects.find((x) => x.id === projectId);
+      return isAdmin(v) || (!!p && (p.ownerId === v.userId || p.managerId === v.userId));
+    },
     async canEditMeeting(v, meetingId) {
       return read.canEditMeeting(v, meetingId);
     },
