@@ -183,8 +183,7 @@ export function createSmsService(deps: SmsServiceDeps) {
       const patch = { attempts, text, phone, acceptedAt: at, gatewayState: result.state, checkAfter: new Date(at.getTime() + CHECK_AFTER_MS), heldUntil: null, reason: null };
       // A webhook may have come already (it can be quicker than the answer): then only the facts are kept.
       if (!(await store.update(row.id, { ...patch, status: 'SENT' }, OPEN_STATUSES))) {
-        const { gatewayState: _g, checkAfter: _c, reason: _r, ...rest } = patch;
-        await store.update(row.id, rest);
+        await store.update(row.id, { attempts, text, phone, acceptedAt: at, heldUntil: null });
       }
       deps.logger?.info?.('sms sent', { id: row.id, kind, to: maskPhone(phone) });
       return 'sent';
