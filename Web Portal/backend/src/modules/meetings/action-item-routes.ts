@@ -4,6 +4,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ActionItemService } from './action-item-service';
 import type { ActionItemRecord } from './action-item-repository';
 import type { AuthGuard } from '../auth/auth-guard';
+import { offlineStampOf } from '../offline/offline-context';
 import { NO_PICK, type PickOf } from '../companies/company-pick';
 import { queryBoolean } from '../tasks/validation';
 import type { MeetingViewOf } from './invitee-view';
@@ -39,6 +40,8 @@ const mineQuery = z.object({
 });
 
 export interface ActionItemRouteDeps {
+  /** Offline app: the secret that checks a phone's sync token (JWT access secret); absent = every request counts at arrival time. */
+  offlineSecret?: string;
   /** 1.26: the meeting's History (who changed its action items). */
   history?: MeetingHistory;
   actionItemService: ActionItemService;
@@ -149,7 +152,8 @@ export async function registerActionItemRoutes(app: FastifyInstance, deps: Actio
     if (!(await canViewMeeting(req, id))) return reply.status(403).send(forbidden);
     const body = createSchema.parse(req.body);
     const projectId = deps.resolveMeetingProjectId ? await deps.resolveMeetingProjectId(id) : null;
-    const item = await actionItemService.addItem(id, req.user!.id, { ...body, projectId });
+    const offline = offlineStampOf(req, deps.offlineSecret);
+    const item = await actionItemService.addItem(id, req.user!.id, { ...body, projectId, ...(offline ? { createdAt: offline.madeAt } : {}) });
     await keep(req, id, 'action.added', { newValue: { description: item.description, assigneeId: item.assigneeId ?? null } });
     return reply.status(201).send({ data: item });
   });

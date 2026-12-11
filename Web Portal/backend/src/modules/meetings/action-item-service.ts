@@ -27,6 +27,8 @@ export interface AddActionItemInput {
   sourceNoteId?: string | null;
   projectId?: string | null;
   taskId?: string | null;
+  /** Offline app: when the item was made on the phone (default: now). */
+  createdAt?: Date;
 }
 
 export interface UpdateActionItemInput {
@@ -142,6 +144,7 @@ export function createActionItemService(deps: ActionItemServiceDeps): ActionItem
         sourceNoteId: trim(input.sourceNoteId),
         projectId: trim(input.projectId),
         taskId: trim(input.taskId),
+        ...(input.createdAt ? { createdAt: input.createdAt } : {}),
       });
       deps.onChanged?.(meetingId);
       return rec;

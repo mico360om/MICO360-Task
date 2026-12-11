@@ -43,6 +43,7 @@ export interface CreateActionItemData {
   createdById: string;
   /** Import from previous MOM: the item this one is a copy of. */
   copiedFromId?: string | null;
+  createdAt?: Date;
 }
 
 export interface UpdateActionItemData {

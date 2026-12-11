@@ -29,7 +29,7 @@ export interface StatusEffectsDeps {
   clientReady?: (taskId: string) => Promise<unknown>;
   notify: (n: { userId: string; type: string; title: string; body: string | null; entityType: string; entityId: string }) => Promise<unknown>;
   /** Write a line to the task's timeline. */
-  record: (entry: { taskId: string; projectId: string; userId: string; action: string; meta: Record<string, unknown> }) => Promise<unknown>;
+  record: (entry: { taskId: string; projectId: string; userId: string; action: string; meta: Record<string, unknown>; createdAt?: Date; sentAt?: Date | null }) => Promise<unknown>;
   /** A step that failed after the task changed (logged; the change stands). */
   onError?: (err: unknown, taskId: string) => void;
   /** Review fix #14: the next copy of a completed repeating task couldn't be made (logged; the hourly sweep makes it). Absent: onError. */
@@ -45,6 +45,9 @@ export interface StatusChangeOptions {
   reason?: string;
   /** APPROVED / SENT_BACK: who finished it (asked for approval) — told too. */
   requestedById?: string | null;
+  /** Offline app: when the change was made on the phone and when it was sent; the timeline line carries both. */
+  madeAt?: Date;
+  sentAt?: Date | null;
 }
 
 /** The notice type of every approval step (one row in Settings → notifications). */
@@ -93,7 +96,7 @@ export function createStatusChangeEffects(deps: StatusEffectsDeps) {
     // The timeline line first: the change has happened, so a later step that fails can't lose it.
     if (actorId) {
       const line = lineOf(approval, done, wasDone, opts.reason);
-      await deps.record({ taskId: task.id, projectId: task.projectId, userId: actorId, action: line.action, meta: { from: fromCol?.name ?? null, to: toCol?.name ?? null, ...line.meta } });
+      await deps.record({ taskId: task.id, projectId: task.projectId, userId: actorId, action: line.action, meta: { from: fromCol?.name ?? null, to: toCol?.name ?? null, ...line.meta }, ...(opts.madeAt ? { createdAt: opts.madeAt } : {}), ...(opts.sentAt ? { sentAt: opts.sentAt } : {}) });
     }
 
     if (task.recurrenceRule && done) {

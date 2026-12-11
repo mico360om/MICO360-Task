@@ -14,6 +14,7 @@ import { createProjectAuthz } from '../projects/project-authz';
 import { DELETE_NOT_ALLOWED, DELETE_SERIES_NOT_ALLOWED } from './task-delete-rule';
 import { CompanyNotAvailableError } from '../companies/company-pick';
 import type { CompanyAccess } from '../companies/company-access';
+import { signSyncToken } from '../offline/sync-token';
 
 // c1/c2/done belong to p1, c3 to p2.
 const COLUMNS: Record<string, ColumnInfo> = {
@@ -1356,5 +1357,74 @@ describe('Task routes — who may delete a task (its creator, or the one person 
     expect(await details('boss', shared)).toMatchObject({ canDelete: false });
     // An employee may not delete tasks at all.
     expect(await details('emp', created)).toMatchObject({ canDelete: false, canDeleteSeries: false });
+  });
+});
+
+describe('Offline changes keep the time they were made', () => {
+  const MONDAY = new Date('2026-12-07T09:30:00Z');
+  const SYNCED = new Date('2026-12-07T08:00:00Z');
+  const ARRIVED = new Date('2026-12-09T06:00:00Z');
+  const SECRET = 'offline-secret';
+
+  async function offlineApp() {
+    const moves: { extra?: { madeAt?: Date; sentAt?: Date | null } }[] = [];
+    const edits: { offline?: { madeAt: Date; sentAt: Date | null } }[] = [];
+    const taskService = createTaskService({
+      ...inMemory(),
+      now: () => ARRIVED,
+      onMoved: async (_t, _prev, _actor, extra) => { moves.push({ extra }); },
+      onUpdated: async (_b, _a, _actor, offline) => { edits.push({ offline }); },
+    });
+    const built = await buildApp({ authService, tokenService, taskService, offlineSecret: SECRET });
+    const headers = { authorization: `Bearer ${await tokenFor('u1', ['EMPLOYEE'])}` };
+    const made = await built.inject({ method: 'POST', url: '/api/v1/tasks', headers, payload: { title: 'Inspect', projectId: 'p1', columnId: 'c1' } });
+    return { built, headers, id: made.json().data.id as string, moves, edits };
+  }
+  const offlineHeaders = (headers: Record<string, string>, madeAt: Date) => ({
+    ...headers,
+    'x-offline-change': '1',
+    'x-made-at': madeAt.toISOString(),
+    'x-sync-token': signSyncToken('u1', SYNCED, SECRET),
+  });
+
+  it('offline Done on Monday records Monday completedAt and history sentAt', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: ARRIVED });
+    try {
+      const { built, headers, id, moves } = await offlineApp();
+      const res = await built.inject({ method: 'PATCH', url: `/api/v1/tasks/${id}/move`, headers: offlineHeaders(headers, MONDAY), payload: { columnId: 'done' } });
+      expect(res.statusCode).toBe(200);
+      expect(new Date(res.json().data.completedAt).toISOString()).toBe(MONDAY.toISOString());
+      expect(moves[0]!.extra?.madeAt?.toISOString()).toBe(MONDAY.toISOString());
+      expect(moves[0]!.extra?.sentAt?.toISOString()).toBe(ARRIVED.toISOString());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a Done made online completes at arrival time and passes no offline time on', async () => {
+    const { built, headers, id, moves } = await offlineApp();
+    const res = await built.inject({ method: 'PATCH', url: `/api/v1/tasks/${id}/move`, headers, payload: { columnId: 'done' } });
+    expect(new Date(res.json().data.completedAt).toISOString()).toBe(ARRIVED.toISOString());
+    expect(moves[0]!.extra).toBeUndefined();
+  });
+
+  it('a made-at time before the last sync is not believed', async () => {
+    const { built, headers, id, moves } = await offlineApp();
+    const res = await built.inject({ method: 'PATCH', url: `/api/v1/tasks/${id}/move`, headers: offlineHeaders(headers, new Date('2026-12-06T10:00:00Z')), payload: { columnId: 'done' } });
+    expect(new Date(res.json().data.completedAt).toISOString()).toBe(ARRIVED.toISOString());
+    expect(moves[0]!.extra).toBeUndefined();
+  });
+
+  it('an edit made offline hands its time to the history hook', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: ARRIVED });
+    try {
+      const { built, headers, id, edits } = await offlineApp();
+      const res = await built.inject({ method: 'PUT', url: `/api/v1/tasks/${id}`, headers: offlineHeaders(headers, MONDAY), payload: { title: 'Inspect the rig' } });
+      expect(res.statusCode).toBe(200);
+      expect(edits[0]!.offline?.madeAt.toISOString()).toBe(MONDAY.toISOString());
+      expect(edits[0]!.offline?.sentAt?.toISOString()).toBe(ARRIVED.toISOString());
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

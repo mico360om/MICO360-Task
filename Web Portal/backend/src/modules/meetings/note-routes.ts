@@ -4,6 +4,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { NoteService } from './note-service';
 import type { NoteTaskService } from './note-task-service';
 import type { AuthGuard } from '../auth/auth-guard';
+import { offlineStampOf } from '../offline/offline-context';
 
 const typeEnum = z.enum(['DISCUSSION', 'DECISION', 'ACTION', 'ISSUE', 'QUESTION', 'INFORMATION']);
 const priorityEnum = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']);
@@ -37,6 +38,8 @@ const patchSchema = z.object({
 });
 
 export interface NoteRouteDeps {
+  /** Offline app: the secret that checks a phone's sync token (JWT access secret); absent = every request counts at arrival time. */
+  offlineSecret?: string;
   /** 1.26: the meeting's History (someone else’s note changed or removed). */
   history?: MeetingHistory;
   noteService: NoteService;
@@ -89,7 +92,8 @@ export async function registerNoteRoutes(app: FastifyInstance, deps: NoteRouteDe
   app.post('/meetings/:id/notes', { preHandler: guard.authenticate }, async (req, reply) => {
     const { id } = req.params as { id: string };
     if (!(await canView(req, id))) return reply.status(403).send(forbidden);
-    const note = await noteService.addNote(id, req.user!.id, addSchema.parse(req.body));
+    const offline = offlineStampOf(req, deps.offlineSecret);
+    const note = await noteService.addNote(id, req.user!.id, { ...addSchema.parse(req.body), ...(offline ? { createdAt: offline.madeAt } : {}) });
     return reply.status(201).send({ data: note });
   });
 

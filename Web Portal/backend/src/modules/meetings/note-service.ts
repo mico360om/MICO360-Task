@@ -46,6 +46,8 @@ export interface AddNoteInput {
   type?: MeetingNoteType;
   agendaItemId?: string | null;
   highlighted?: boolean;
+  /** Offline app: when the note was written on the phone (default: now). */
+  createdAt?: Date;
 }
 
 export interface UpdateNoteInput {
@@ -156,6 +158,7 @@ export function createNoteService(deps: NoteServiceDeps): NoteService {
         type,
         agendaItemId: trim(input.agendaItemId),
         highlighted: input.highlighted ?? false,
+        ...(input.createdAt ? { createdAt: input.createdAt } : {}),
       });
       deps.onChanged?.(meetingId);
       return outward(rec);

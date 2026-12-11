@@ -6,6 +6,8 @@ export interface ActivityRecord {
   action: string;
   meta: unknown;
   createdAt: Date;
+  /** Offline app: when a change made offline reached the server (createdAt is when it was made); null = made online. */
+  sentAt?: Date | null;
   /** The user who performed the action (joined on list; the feed's "who"), with their photo (null: initials). */
   actor?: { id: string; name: string; avatarUrl?: string | null } | null;
   /** The task the action was on (joined on list). */
@@ -20,6 +22,9 @@ export interface CreateActivityData {
   userId: string;
   action: string;
   meta?: unknown;
+  /** Offline app: when the change was made (default now) and when it was sent. */
+  createdAt?: Date;
+  sentAt?: Date | null;
 }
 
 /** Which changes a calendar question covers: these projects (`null` = an administrator's, unscoped) and, with a filter, these actions. */

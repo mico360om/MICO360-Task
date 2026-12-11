@@ -494,7 +494,7 @@ async function main(): Promise<void> {
   let onTaskMoved: (task: TaskRec, prevColumnId: string, actorId?: string, extra?: MoveExtra) => Promise<void> = async () => {};
   let onTaskCreated: (task: TaskRec, info?: { autoDue: boolean }) => Promise<void> = async () => {};
   let onTaskDeleting: (task: TaskRec) => Promise<void> = async () => {};
-  let onTaskUpdated: (before: TaskRec, after: TaskRec, actorId?: string) => Promise<void> = async () => {};
+  let onTaskUpdated: (before: TaskRec, after: TaskRec, actorId?: string, offline?: { madeAt: Date; sentAt: Date | null }) => Promise<void> = async () => {};
 
   const companyTz = resolveTimeZone(env.COMPANY_TIMEZONE);
   // Task search: one normalised text per task (task_search_index), refreshed after every change the
@@ -543,7 +543,7 @@ async function main(): Promise<void> {
     // A re-opened task goes back to what its checklist says (it was forced to 100% when completed).
     checklistPercent: (taskId) => checklistPercentOf(prisma, taskId),
     onCreated: (task, info) => onTaskCreated(task, info),
-    onUpdated: (before, after, actorId) => onTaskUpdated(before, after, actorId),
+    onUpdated: (before, after, actorId, offline) => onTaskUpdated(before, after, actorId, offline),
     onDeleting: (task) => onTaskDeleting(task),
     // A task can carry an inspection form (a scheduled check): only a form that is there.
     inspectionForms: { isLive: async (id) => (await prisma.inspectionForm.count({ where: { id, deletedAt: null } })) > 0 },
@@ -1142,7 +1142,7 @@ async function main(): Promise<void> {
   };
   // Timeline lines from the task's checklist, comment, file and blocker routes: filed under the
   // task's project (so project feeds see them), a blocker named by its key and title.
-  const recordTaskActivity: RecordTaskActivity = async ({ taskId, userId, action, meta }) => {
+  const recordTaskActivity: RecordTaskActivity = async ({ taskId, userId, action, meta, createdAt, sentAt }) => {
     // 1.23.4 review I3: a blocker added or removed (its routes send no live event) changes priorities.
     if (action === 'BLOCKER_ADDED' || action === 'BLOCKER_REMOVED') dashboardPriorities.changed();
     const task = await prisma.task.findUnique({ where: { id: taskId }, select: { projectId: true } });
@@ -1153,7 +1153,7 @@ async function main(): Promise<void> {
       const blocker = await prisma.task.findUnique({ where: { id: details.dependsOnTaskId }, select: { key: true, title: true } });
       details = { ...details, key: blocker?.key ?? null, title: blocker?.title ?? null };
     }
-    await activityService.record({ taskId, projectId: task?.projectId ?? null, userId, action, meta: details });
+    await activityService.record({ taskId, projectId: task?.projectId ?? null, userId, action, meta: details, ...(createdAt ? { createdAt } : {}), ...(sentAt ? { sentAt } : {}) });
   };
 
   // 1.24 Guests on tasks (each company's reusable list; record only — never a user, never emailed) and task
@@ -1218,7 +1218,7 @@ async function main(): Promise<void> {
   };
 
   // An edit: one activity row listing what changed (old → new), so the timeline can say it.
-  onTaskUpdated = async (before, after, actorId) => {
+  onTaskUpdated = async (before, after, actorId, offline) => {
     await taskSearchIndex.taskChanged(after.id);
     // An edit to the whole repeating series changes the words of its other copies too.
     const series = after.recurrenceParentId ?? (after.recurrenceRule ? after.id : null);
@@ -1228,7 +1228,7 @@ async function main(): Promise<void> {
     if (!updated) return;
     // KPIs (review I1): a due-date change says, when it is made, whether it is an agreed extension.
     const meta = await stampDueChange(updated, { actorId, taskId: after.id, projectId: after.projectId }, kpiStamps).catch(() => updated);
-    await activityService.record({ taskId: after.id, projectId: after.projectId, userId: actorId, action: 'UPDATED', meta: { ...meta } });
+    await activityService.record({ taskId: after.id, projectId: after.projectId, userId: actorId, action: 'UPDATED', meta: { ...meta }, ...(offline ? { createdAt: offline.madeAt, ...(offline.sentAt ? { sentAt: offline.sentAt } : {}) } : {}) });
   };
 
   onTaskCreated = async (task, info) => {
@@ -2850,6 +2850,8 @@ async function main(): Promise<void> {
   eventLoopWatch.start();
   const app = await buildApp({
     about: { release },
+    // Offline app: the secret that checks the sync token a phone sends with changes made offline.
+    offlineSecret: env.JWT_ACCESS_SECRET,
     seriesInstanceCount: (seriesId) => recurrencePort.countInstances(seriesId),
     // Task approvals: the To approve list, and who may approve a task (its details).
     approvalSource,

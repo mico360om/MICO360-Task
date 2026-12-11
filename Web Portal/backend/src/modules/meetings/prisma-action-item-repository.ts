@@ -50,6 +50,7 @@ export function createPrismaActionItemRepository(prisma: PrismaClient): ActionIt
           taskId: data.taskId ?? null,
           createdById: data.createdById,
           copiedFromId: data.copiedFromId ?? null,
+          ...(data.createdAt ? { createdAt: data.createdAt } : {}),
         },
       });
       return toRecord(row);

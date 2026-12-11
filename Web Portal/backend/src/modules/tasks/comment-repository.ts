@@ -25,7 +25,7 @@ export interface MentionablePerson {
 }
 
 export interface CommentRepository {
-  create(taskId: string, userId: string, body: string, parentId?: string | null, extra?: { fromClient?: boolean; clientVisible?: boolean }): Promise<CommentRecord>;
+  create(taskId: string, userId: string, body: string, parentId?: string | null, extra?: { fromClient?: boolean; clientVisible?: boolean; createdAt?: Date }): Promise<CommentRecord>;
   findById(id: string): Promise<CommentRecord | null>;
   list(taskId: string): Promise<CommentRecord[]>;
   update(id: string, body: string): Promise<CommentRecord>;

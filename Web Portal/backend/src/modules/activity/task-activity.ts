@@ -4,6 +4,9 @@ export interface TaskActivityEvent {
   userId: string;
   action: string;
   meta?: Record<string, unknown>;
+  /** Offline app: when the change was made and when it was sent (default: now, null). */
+  createdAt?: Date;
+  sentAt?: Date | null;
 }
 
 export type RecordTaskActivity = (event: TaskActivityEvent) => Promise<void>;

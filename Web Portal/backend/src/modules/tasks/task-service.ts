@@ -97,6 +97,15 @@ export interface MoveExtra {
   reason?: string;
   /** Who had finished it (asked for approval) before this step cleared it. */
   requestedById?: string | null;
+  /** Offline app: when the change was made on the phone and when it was sent (offline-context.ts); absent = online. */
+  madeAt?: Date;
+  sentAt?: Date | null;
+}
+
+/** A change made offline: the time it counts at, and when it reached the server (null: arrival time was used). */
+export interface OfflineStamp {
+  madeAt: Date;
+  sentAt: Date | null;
 }
 
 /** Plain words for the approval refusals. */
@@ -130,7 +139,7 @@ export interface TaskServiceDeps {
   /** `autoDue`: its due date was filled in by the project's "new tasks due today" (KPIs: no one's commitment). */
   onCreated?: (task: TaskRecord, info?: { autoDue: boolean }) => void | Promise<void>;
   /** Fired after an edit, with the task before and after it and who made it (activity: what changed). */
-  onUpdated?: (before: TaskRecord, after: TaskRecord, actorId?: string) => void | Promise<void>;
+  onUpdated?: (before: TaskRecord, after: TaskRecord, actorId?: string, offline?: OfflineStamp) => void | Promise<void>;
   /** Fired before a single task is deleted, while it still exists (a recurring series makes its next copy). */
   onDeleting?: (task: TaskRecord) => void | Promise<void>;
   /** How far a task's checklist is (0-100; 0 without one) — the progress a re-opened task goes back to. */
@@ -191,8 +200,10 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
   }
 
   /** Tell the hook about a column change, with its approval step when there is one. */
-  async function moved(task: TaskRecord, prevColumnId: string, actorId: string | undefined, extra: MoveExtra | null): Promise<void> {
-    if (extra?.approval) await onMoved?.(task, prevColumnId, actorId, extra);
+  async function moved(task: TaskRecord, prevColumnId: string, actorId: string | undefined, extra: MoveExtra | null, offline?: OfflineStamp): Promise<void> {
+    const stamp = offline ? { madeAt: offline.madeAt, sentAt: offline.sentAt } : null;
+    if (extra?.approval) await onMoved?.(task, prevColumnId, actorId, stamp ? { ...extra, ...stamp } : extra);
+    else if (stamp) await onMoved?.(task, prevColumnId, actorId, stamp);
     else await onMoved?.(task, prevColumnId, actorId);
   }
 
@@ -210,7 +221,7 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
    * instead of completing when the mover can't approve (task-approval). `unchanged`: it already waits
    * and someone who can't approve finished it again — nothing is to be written.
    */
-  async function columnChange(current: TaskRecord, columnId: string, actorId?: string): Promise<{ patch: UpdateTaskData; event: ApprovalEvent | null; unchanged: boolean; guarded: boolean }> {
+  async function columnChange(current: TaskRecord, columnId: string, actorId?: string, at?: Date): Promise<{ patch: UpdateTaskData; event: ApprovalEvent | null; unchanged: boolean; guarded: boolean }> {
     const column = await requireColumn(columnId, current.projectId);
     let target = { columnId, category: column.category };
     let approval: UpdateTaskData = {};
@@ -226,7 +237,7 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
       event = d.event;
     }
     // Entering a DONE column completes the task (once); leaving one re-opens it (task-status).
-    const change = await completionAt(current, target.category);
+    const change = await completionAt(current, target.category, at);
     // An approval step, or a move of a task that waits: saved only from the version just read, so an
     // approval (or a send-back) made meanwhile is never overwritten by a move computed before it.
     const guarded = event !== null || isAwaitingApproval(current);
@@ -345,7 +356,7 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
      * `requireNewest`: the change is meant for its series' newest copy (a schedule's Stop or Edit):
      * refused (409) when this is an earlier copy now — the repeat moved on — or it no longer repeats.
      */
-    opts: { requireNewest?: boolean } = {},
+    opts: { requireNewest?: boolean; offline?: OfflineStamp } = {},
   ): Promise<TaskRecord> {
     const current = await getTask(id);
     if (opts.requireNewest && (current.recurrenceNextId || !current.recurrenceRule)) {
@@ -394,7 +405,7 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
     let event: ApprovalEvent | null = null;
     let guardVersion = expectedVersion;
     if (moving) {
-      const c = await columnChange(subject, columnId, actorId);
+      const c = await columnChange(subject, columnId, actorId, opts.offline?.madeAt);
       if (c.guarded && guardVersion === undefined) guardVersion = current.version;
       if (c.unchanged) {
         // It already waits and was finished again: the move changes nothing (any other field is saved).
@@ -409,7 +420,7 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
       Object.assign(next, { approvalRequestedAt: null, approvalRequestedById: null });
       const done = pickColumn(await approvals!.columnsOf(current.projectId), ['DONE']);
       if (done) {
-        Object.assign(next, { columnId: done.id, ...(await completionAt(current, 'DONE')) });
+        Object.assign(next, { columnId: done.id, ...(await completionAt(current, 'DONE', opts.offline?.madeAt)) });
         columnChanged = true;
         event = 'SWITCHED_OFF';
       }
@@ -460,8 +471,8 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
       }
     }
 
-    if (columnChanged || event) await moved(updated, current.columnId, actorId, event ? { approval: event, requestedById: current.approvalRequestedById ?? null } : null);
-    await onUpdated?.(current, updated, actorId);
+    if (columnChanged || event) await moved(updated, current.columnId, actorId, event ? { approval: event, requestedById: current.approvalRequestedById ?? null } : null, opts.offline);
+    await onUpdated?.(current, updated, actorId, opts.offline);
     return updated;
   }
 
@@ -470,7 +481,7 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
    * `expectedVersion` it moves only if nobody changed the task since that version, in the same
    * statement (VERSION_CONFLICT otherwise): two moves made from one reading can't both happen.
    */
-  async function moveTask(id: string, columnId: string, position?: number, actorId?: string, opts: { expectedVersion?: number } = {}): Promise<TaskRecord> {
+  async function moveTask(id: string, columnId: string, position?: number, actorId?: string, opts: { expectedVersion?: number; offline?: OfflineStamp } = {}): Promise<TaskRecord> {
     const current = await getTask(id);
     const stale = () => new ConflictError('This task was changed by someone else. Reload and try again.', 'VERSION_CONFLICT');
     if (opts.expectedVersion !== undefined && current.version !== opts.expectedVersion) throw stale();
@@ -479,7 +490,7 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
     let event: ApprovalEvent | null = null;
     let guardVersion = opts.expectedVersion;
     if (columnId !== current.columnId) {
-      const c = await columnChange(current, columnId, actorId);
+      const c = await columnChange(current, columnId, actorId, opts.offline?.madeAt);
       // It already waits and someone who can't approve finished it again: nothing changes.
       if (c.unchanged) return current;
       patch = c.patch;
@@ -495,7 +506,7 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
       if (err instanceof TaskVersionConflictError) throw stale();
       throw err;
     }
-    await moved(after, current.columnId, actorId, event ? { approval: event, requestedById: current.approvalRequestedById ?? null } : null);
+    await moved(after, current.columnId, actorId, event ? { approval: event, requestedById: current.approvalRequestedById ?? null } : null, opts.offline);
     return after;
   }
 

@@ -31,6 +31,7 @@ export interface CreateNoteData {
   body: string;
   bodyFormat?: NoteBodyFormat;
   highlighted?: boolean;
+  createdAt?: Date;
 }
 
 export interface UpdateNoteData {

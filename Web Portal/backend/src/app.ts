@@ -182,6 +182,8 @@ import type { FileLinks, FileViewer } from './modules/files/file-links';
 import { registerRoomsGuard } from './modules/rooms/rooms-switch';
 
 export interface AppDeps extends AuthRouteDeps {
+  /** Offline app: checks the sync token that goes with a change made offline (the JWT access secret). */
+  offlineSecret?: string;
   /** Each person's own date settings (week start, time zone) — GET/PUT /users/me/preferences. */
   userPreferences?: PreferencesRepository;
   /** How many copies a recurring series has (the calendar's projected dates respect its count). */
@@ -998,6 +1000,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       }
       if (deps.taskService) {
         await registerTaskRoutes(api, {
+          offlineSecret: deps.offlineSecret,
           taskService: deps.taskService,
           guard,
           broadcast: deps.onTaskEvent,
@@ -1175,6 +1178,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       }
       if (deps.commentService) {
         await registerCommentRoutes(api, {
+          offlineSecret: deps.offlineSecret,
           commentService: deps.commentService,
           guard,
           broadcast: deps.onTaskEvent,
@@ -1392,6 +1396,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
               })
             : undefined;
         await registerActionItemRoutes(api, {
+          offlineSecret: deps.offlineSecret,
           ownItemOpen,
           actionItemService: deps.actionItemService,
           guard,
@@ -1406,6 +1411,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       }
       if (deps.noteService) {
         await registerNoteRoutes(api, {
+          offlineSecret: deps.offlineSecret,
           noteService: deps.noteService,
           guard,
           canViewMeeting,

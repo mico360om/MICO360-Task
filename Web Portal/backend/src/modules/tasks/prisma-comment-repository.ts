@@ -23,7 +23,7 @@ const withAuthor = { user: { select: { firstName: true, lastName: true, username
 export function createPrismaCommentRepository(prisma: PrismaClient): CommentRepository {
   return {
     async create(taskId, userId, body, parentId, extra) {
-      return toRecord(await prisma.comment.create({ data: { taskId, userId, body, parentId: parentId ?? null, ...(extra?.clientVisible ? { clientVisible: true } : {}), ...(extra?.fromClient ? { fromClient: true } : {}) }, include: withAuthor }));
+      return toRecord(await prisma.comment.create({ data: { taskId, userId, body, parentId: parentId ?? null, ...(extra?.clientVisible ? { clientVisible: true } : {}), ...(extra?.fromClient ? { fromClient: true } : {}), ...(extra?.createdAt ? { createdAt: extra.createdAt } : {}) }, include: withAuthor }));
     },
     async findById(id) {
       const c = await prisma.comment.findFirst({ where: { id, deletedAt: null }, include: withAuthor });

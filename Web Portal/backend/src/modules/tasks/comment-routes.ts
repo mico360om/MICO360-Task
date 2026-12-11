@@ -4,6 +4,7 @@ import type { CommentService } from './comment-service';
 import type { AuthGuard } from '../auth/auth-guard';
 import { noteActivity, type RecordTaskActivity } from '../activity/task-activity';
 import { idString, longText } from './validation';
+import { offlineStampOf } from '../offline/offline-context';
 
 const commentBody = longText.refine((s) => s.trim().length > 0, { message: 'A comment cannot be empty.' });
 const bodySchema = z.object({ body: commentBody });
@@ -12,6 +13,8 @@ const createSchema = z.object({ body: commentBody, parentId: idString.optional()
 export interface CommentRouteDeps {
   commentService: CommentService;
   guard: AuthGuard;
+  /** Offline app: the secret that checks a phone's sync token (JWT access secret); absent = every request counts at arrival time. */
+  offlineSecret?: string;
   /** Broadcast comment changes so open task views update in real time. */
   broadcast?: (projectId: string, event: string, payload: unknown) => void;
   /** Resolve a task's project so a broadcast can be scoped to its board. */
@@ -51,9 +54,10 @@ export async function registerCommentRoutes(app: FastifyInstance, deps: CommentR
     const { id } = req.params as { id: string };
     if (!(await canView(req, id))) return reply.status(403).send(denied);
     const { body, parentId, clientVisible } = createSchema.parse(req.body);
-    const comment = await commentService.addComment(id, req.user!.id, body, parentId, clientVisible ? { clientVisible: true } : {});
+    const offline = offlineStampOf(req, deps.offlineSecret);
+    const comment = await commentService.addComment(id, req.user!.id, body, parentId, { ...(clientVisible ? { clientVisible: true } : {}), ...(offline ? { createdAt: offline.madeAt } : {}) });
     await announce(id, 'comment:created', { taskId: id, comment });
-    await noteActivity(deps.recordActivity, { taskId: id, userId: req.user!.id, action: 'COMMENTED', meta: { commentId: comment.id } });
+    await noteActivity(deps.recordActivity, { taskId: id, userId: req.user!.id, action: 'COMMENTED', meta: { commentId: comment.id }, ...(offline ? { createdAt: offline.madeAt, sentAt: offline.sentAt } : {}) });
     return reply.status(201).send({ data: comment });
   });
 

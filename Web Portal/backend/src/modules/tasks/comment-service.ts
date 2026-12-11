@@ -48,7 +48,7 @@ export function createCommentService({ repo, taskLookup, onMention, onComment, o
     return c;
   }
 
-  async function addComment(taskId: string, userId: string, body: string, parentId?: string | null, opts: { clientVisible?: boolean } = {}): Promise<CommentRecord> {
+  async function addComment(taskId: string, userId: string, body: string, parentId?: string | null, opts: { clientVisible?: boolean; createdAt?: Date } = {}): Promise<CommentRecord> {
     await ensureTask(taskId);
     // A reply's comment must exist (not deleted) and belong to the same task. Owner, 10 Nov 2026: any comment may be
     // answered, one level deep — a reply to a reply goes in the same thread (under its comment, even one deleted
@@ -72,7 +72,7 @@ export function createCommentService({ repo, taskLookup, onMention, onComment, o
     // 1.23: "Visible to client" only in a client's thread (the client sees it under their comment).
     const clientVisible = opts.clientVisible === true;
     if (clientVisible && !root?.fromClient) throw new ValidationError(NOT_A_CLIENT_REPLY, { field: 'clientVisible' });
-    const comment = await repo.create(taskId, userId, body, threadId, clientVisible ? { clientVisible: true } : undefined);
+    const comment = await repo.create(taskId, userId, body, threadId, clientVisible || opts.createdAt ? { ...(clientVisible ? { clientVisible: true } : {}), ...(opts.createdAt ? { createdAt: opts.createdAt } : {}) } : undefined);
     await onChanged?.(taskId);
     // Match mentions against the real usernames of people who can open this task, so a partial
     // name, an email address or an outsider never gets notified.

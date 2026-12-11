@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { offlineStampOf } from '../offline/offline-context';
 import { WEIGHT_MAX, WEIGHT_MIN } from '../project-health/completion';
 import { checklistTreeSchema } from './checklist-tree-schema';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -192,6 +193,8 @@ export interface DuplicateLinks {
 export interface TaskRouteDeps {
   taskService: TaskService;
   guard: AuthGuard;
+  /** Offline app: the secret that checks a phone's sync token (JWT access secret); absent = every request counts at arrival time. */
+  offlineSecret?: string;
   /** Review fix #15: a step after a new task was saved that failed (logged; the task is answered 201). */
   onCreateStepFailed?: (err: unknown, what: string, taskId: string) => void;
   broadcast?: (projectId: string, event: string, payload: unknown) => void;
@@ -520,7 +523,7 @@ export async function registerTaskRoutes(app: FastifyInstance, deps: TaskRouteDe
     }
     const { expectedVersion, scope, requireNewest, ...patch } = updateSchema.parse(req.body);
     // A `columnId` here is handled as a move (same project only, completion status follows).
-    const task = await taskService.updateTask(id, patch, expectedVersion, scope, req.user!.id, { requireNewest });
+    const task = await taskService.updateTask(id, patch, expectedVersion, scope, req.user!.id, { requireNewest, offline: offlineStampOf(req, deps.offlineSecret) });
     deps.broadcast?.(task.projectId, 'task:updated', task);
     return { data: task };
   });
@@ -532,7 +535,7 @@ export async function registerTaskRoutes(app: FastifyInstance, deps: TaskRouteDe
       return reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'You do not have permission to do that.' } });
     }
     const { columnId, position } = moveSchema.parse(req.body);
-    const task = await taskService.moveTask(id, columnId, position, req.user!.id);
+    const task = await taskService.moveTask(id, columnId, position, req.user!.id, { offline: offlineStampOf(req, deps.offlineSecret) });
     deps.broadcast?.(task.projectId, 'task:moved', task);
     return { data: task };
   });

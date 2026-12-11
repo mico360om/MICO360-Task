@@ -122,3 +122,21 @@ describe('What a status change does', () => {
     expect(w.deps.recipients).toHaveBeenCalledWith('t1', undefined);
   });
 });
+
+describe('A change made offline', () => {
+  it('writes its timeline line at the time it was made, with when it was sent', async () => {
+    const w = world();
+    const madeAt = new Date('2026-10-19T09:00:00Z');
+    const sentAt = new Date('2026-10-21T06:00:00Z');
+    await w.statusChanged(task(), 'doing', 'aisha', { madeAt, sentAt });
+    expect(w.deps.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'COMPLETED', createdAt: madeAt, sentAt }));
+  });
+  it('an online change adds neither', async () => {
+    const record = vi.fn(async (_entry: Record<string, unknown>) => undefined);
+    const w = world({ record });
+    await w.statusChanged(task(), 'doing', 'aisha');
+    const entry = record.mock.calls[0]![0];
+    expect(entry).not.toHaveProperty('createdAt');
+    expect(entry).not.toHaveProperty('sentAt');
+  });
+});

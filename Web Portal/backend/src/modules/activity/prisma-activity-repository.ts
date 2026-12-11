@@ -23,6 +23,7 @@ function toRecord(a: Row): ActivityRecord {
     action: a.action,
     meta: a.meta,
     createdAt: a.createdAt,
+    sentAt: a.sentAt,
     // 1.23: a client account's line reads "Fatma Al Harthy (client)" in the team's history.
     // Avatar hotfix (owner, 10 Nov): the line's face is their photo (null: initials), read with the row.
     actor: a.user ? { id: a.user.id, name: a.user.roles.some((r) => r.role.name === 'CLIENT') ? `${displayName(a.user)} (client)` : displayName(a.user), avatarUrl: photoOf(a.user.avatarUrl) } : null,
@@ -55,9 +56,11 @@ export function createPrismaActivityRepository(prisma: PrismaClient): ActivityRe
           taskId: data.taskId ?? undefined,
           projectId: data.projectId ?? undefined,
           meta: (data.meta as Prisma.InputJsonValue) ?? undefined,
+          ...(data.createdAt ? { createdAt: data.createdAt } : {}),
+          ...(data.sentAt ? { sentAt: data.sentAt } : {}),
         },
       });
-      return { id: a.id, taskId: a.taskId, projectId: a.projectId, userId: a.userId, action: a.action, meta: a.meta, createdAt: a.createdAt };
+      return { id: a.id, taskId: a.taskId, projectId: a.projectId, userId: a.userId, action: a.action, meta: a.meta, createdAt: a.createdAt, sentAt: a.sentAt };
     },
     async listForTask(taskId, page = {}) {
       // 1.34.1 (review 7 Dec 2026, row 50): a page at a time, carrying on after the last line shown (`before`):

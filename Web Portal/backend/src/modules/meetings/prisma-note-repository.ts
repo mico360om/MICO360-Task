@@ -34,6 +34,7 @@ export function createPrismaNoteRepository(prisma: PrismaClient): NoteRepository
           body: data.body,
           bodyFormat: data.bodyFormat ?? 'PLAIN',
           highlighted: data.highlighted ?? false,
+          ...(data.createdAt ? { createdAt: data.createdAt } : {}),
         },
       });
       return toRecord(row);
