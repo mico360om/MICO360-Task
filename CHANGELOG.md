@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Improvements
+- The installed app (Install App or Add to Home Screen) is now called "MICO360 Tasks" under its icon, and its icon is the MICO360 logo on white. People who already installed it see the new name and icon after their phone next refreshes the app; on some phones that needs removing and adding it again.
+
 ## [1.35.0] - 2026-12-11
 
 ### New features
