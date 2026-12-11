@@ -226,7 +226,7 @@ const EDITS = {
     .partial(),
 } as const;
 
-const PRIORITY_WORDS: Record<string, Priority> = { low: 'LOW', normal: 'NORMAL', medium: 'NORMAL', high: 'HIGH', urgent: 'URGENT', critical: 'URGENT', 'super urgent': 'SUPER_URGENT', 'super-urgent': 'SUPER_URGENT', super_urgent: 'SUPER_URGENT' };
+const PRIORITY_WORDS: Record<string, Priority> = { low: 'LOW', normal: 'NORMAL', medium: 'NORMAL', high: 'HIGH', urgent: 'URGENT', critical: 'URGENT', 'super urgent': 'URGENT', 'super-urgent': 'URGENT', super_urgent: 'URGENT' };
 const STATUS_WORDS: Record<string, string> = {
   todo: 'TODO', 'to do': 'TODO', open: 'TODO', 'not started': 'TODO',
   in_progress: 'IN_PROGRESS', 'in progress': 'IN_PROGRESS', doing: 'IN_PROGRESS', started: 'IN_PROGRESS', progress: 'IN_PROGRESS',
@@ -375,7 +375,8 @@ export function createMicoAiActions({ data, port, timeZone, now = () => new Date
   }
   function priority(words: string | undefined): { value: Priority | undefined; problem: string | null } {
     if (!words) return { value: undefined, problem: null };
-    const p = PRIORITY_WORDS[words.toLowerCase()] ?? (PRIORITIES as readonly string[]).find((x) => x === words.toUpperCase());
+    // Never Super Urgent from the model (review #6): Urgent — the person may still pick Super Urgent in the card.
+    const p = PRIORITY_WORDS[words.toLowerCase()] ?? (PRIORITIES as readonly string[]).filter((x) => x !== 'SUPER_URGENT').find((x) => x === words.toUpperCase());
     return p ? { value: p as Priority, problem: null } : { value: undefined, problem: `“${clip(words, 30)}” isn’t a priority. Pick Low, Normal, High, Urgent or Super Urgent.` };
   }
   const pastWarning = (d: string | null | undefined, ctx: DayCtx) => (d && d < ctx.today ? `${dayLabel(d)} has already passed.` : null);

@@ -52,6 +52,12 @@ describe('MICO AI actions: checking what the model proposed', () => {
     });
   });
 
+  it('never proposes Super Urgent (a person decides it, in the card or the task): “super urgent” becomes Urgent', async () => {
+    const { actions } = setup();
+    const { items } = await card(actions, OMAR, [{ type: 'create_task', title: 'Fix the pump', project: 'rig', priority: 'super urgent' }]);
+    expect((items[0] as CreateTaskItem).fields.priority).toBe('URGENT');
+  });
+
   it('a new task with no one named goes to the project’s owner, as any new task does', async () => {
     const { actions } = setup();
     const { items } = await card(actions, SARA, [{ type: 'create_task', title: 'Order spares', project: 'Rig Inspection Portal' }]);

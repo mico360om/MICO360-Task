@@ -46,6 +46,20 @@ describe('AiFeatureService', () => {
     expect(await svc.suggestPriority({ title: 'Fix outage', dueDate: '2026-09-01' })).toEqual({ priority: 'URGENT', reason: 'Overdue and client-facing' });
   });
 
+  it('never proposes Super Urgent (a person decides it): an answer of SUPER_URGENT is Urgent, and the prompts offer four', async () => {
+    expect((await serviceWith('{"priority":"SUPER_URGENT","reason":"Plant down"}').suggestPriority({ title: 'Fix outage' })).priority).toBe('URGENT');
+    expect((await serviceWith('{"title":"x","dueDate":null,"priority":"SUPER_URGENT"}').parseTask({ text: 'super urgent: fix the pump', today: '2026-12-11' })).priority).toBe('URGENT');
+    const bodies: string[] = [];
+    const fetchImpl = (async (_url: string, init?: RequestInit) => {
+      bodies.push(String(init!.body));
+      return new Response(JSON.stringify({ choices: [{ message: { content: '{"title":"x","dueDate":null,"priority":"HIGH","reason":"r"}' } }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const svc = createAiFeatureService({ repo: createMemoryAiConfigRepository(config), fetchImpl, timeZone: 'Asia/Muscat' });
+    await svc.suggestPriority({ title: 'X' });
+    await svc.parseTask({ text: 'fix it', today: '2026-12-11' });
+    expect(bodies.join('')).not.toContain('SUPER_URGENT');
+  });
+
   it('summarizes a project as text', async () => {
     const svc = serviceWith('The project is roughly 40% complete with two tasks overdue; momentum is steady.');
     const s = await svc.summarizeProject({ name: 'MICO', stats: { total: 10, completed: 4, inProgress: 2, overdue: 2 } });
