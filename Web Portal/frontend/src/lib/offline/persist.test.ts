@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { QueryClient } from '@tanstack/react-query';
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
+import { ApiError } from '../api-client';
 import { memoryOfflineStore, type OfflineStore } from './db';
 import {
   ADMIN_ONLY_ROOTS,
@@ -390,6 +391,72 @@ describe('Task 14: who and which company the copy is restored for', () => {
     await vi.advanceTimersByTimeAsync(3000);
     const keys = (await readSaved(store))!.state.queries.map((q) => q.queryKey.join('/'));
     expect(keys).toEqual(['tasks/c1-only']);
+    stop();
+  });
+});
+
+describe('Task 18 (Android): an app opened with no connection', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+  const base = (store: OfflineStore, over: Partial<OfflineCacheDeps> = {}): OfflineCacheDeps => ({
+    mode: () => 'installed',
+    readUserId: () => 'u1',
+    subscribeUser: () => () => {},
+    openStore: async () => store,
+    buster: BUSTER,
+    ...over,
+  });
+  const noConnection = async (): Promise<never> => {
+    throw new TypeError('Failed to fetch');
+  };
+  const savedKeys = async (store: OfflineStore) => ((await readSaved(store))?.state.queries ?? []).map((q) => JSON.stringify(q.queryKey));
+
+  it('bug 1: a refetch that fails for want of a connection keeps the kept data on screen (not an error) and in the copy', async () => {
+    const store = memoryOfflineStore();
+    const qc = client();
+    const stop = await startOfflineCache(qc, base(store));
+    qc.setQueryData(['my-tasks'], [{ id: 't1' }]);
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(await savedKeys(store)).toContain('["my-tasks"]');
+    // The page asks again (stale), with no connection.
+    await qc.prefetchQuery({ queryKey: ['my-tasks'], queryFn: noConnection, staleTime: 0 });
+    expect(qc.getQueryState(['my-tasks'])?.status).toBe('success');
+    expect(qc.getQueryData(['my-tasks'])).toEqual([{ id: 't1' }]);
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(await savedKeys(store)).toContain('["my-tasks"]');
+    stop();
+  });
+
+  it('bug 1: a query that failed with data still in memory (a server error) stays in the copy', async () => {
+    const store = memoryOfflineStore();
+    const qc = client();
+    const stop = await startOfflineCache(qc, base(store));
+    qc.setQueryData(['projects'], [{ id: 'p1' }]);
+    await qc.prefetchQuery({ queryKey: ['projects'], queryFn: async () => Promise.reject(new ApiError(500, 'INTERNAL', 'boom')), staleTime: 0 });
+    // The server answered: the page may say so; the kept data is still kept.
+    expect(qc.getQueryState(['projects'])?.status).toBe('error');
+    await vi.advanceTimersByTimeAsync(2100);
+    const saved = (await readSaved(store))!.state.queries as Array<{ queryKey: unknown[]; state: { status: string; data: unknown } }>;
+    const projects = saved.find((q) => JSON.stringify(q.queryKey) === '["projects"]');
+    expect(projects?.state).toMatchObject({ status: 'success', data: [{ id: 'p1' }] });
+    stop();
+  });
+
+  it('bug 2: back online, a page part that failed offline (nothing kept) asks again by itself', async () => {
+    const qc = client();
+    const stop = await startOfflineCache(qc, base(memoryOfflineStore()));
+    const queryFn = vi.fn(noConnection);
+    const obs = new QueryObserver(qc, { queryKey: ['dashboard-priorities'], queryFn });
+    const unsub = obs.subscribe(() => {});
+    await vi.advanceTimersByTimeAsync(10);
+    expect(qc.getQueryState(['dashboard-priorities'])?.status).toBe('error');
+    const calls = queryFn.mock.calls.length;
+    queryFn.mockImplementation(async () => [{ id: 'x' }] as never);
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(10);
+    expect(queryFn.mock.calls.length).toBeGreaterThan(calls);
+    expect(qc.getQueryState(['dashboard-priorities'])?.status).toBe('success');
+    unsub();
     stop();
   });
 });

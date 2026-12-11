@@ -1,5 +1,6 @@
 import { dehydrate, hydrate, type DehydratedState, type Query, type QueryClient } from '@tanstack/react-query';
 import { reportPageError } from '../error-reporting';
+import { ApiError } from '../api-client';
 import type { OfflineStore } from './db';
 
 /**
@@ -78,7 +79,20 @@ function isPersistedKey(key: readonly unknown[]): boolean {
   return !key.some((p) => typeof p === 'string' && ONE_OFF_PARTS.includes(p));
 }
 
-const shouldSave = (q: Query) => q.state.status === 'success' && isPersistedKey(q.queryKey);
+/**
+ * Task 18: what a query holds is saved, whatever its last fetch did — a failed refetch never takes kept data out
+ * of the copy (it is saved as the data it still has).
+ */
+const shouldSave = (q: Query) => q.state.data !== undefined && isPersistedKey(q.queryKey);
+
+/** A query saved after a failed refetch goes in as the data it kept (no error is restored on the next open). */
+function asKept(state: DehydratedState): DehydratedState {
+  return {
+    ...state,
+    queries: state.queries.map((q) => (q.state.status === 'error' ? { ...q, state: { ...q.state, status: 'success' as const, error: null, fetchFailureCount: 0, fetchFailureReason: null } } : q)),
+  };
+}
+
 
 const DAY_MS = 24 * 3600_000;
 
@@ -103,10 +117,12 @@ export function startPersisting(
   const save = () => {
     timer = null;
     if (stopped) return;
-    const state = dehydrate(qc, {
-      shouldDehydrateQuery: shouldSave,
-      shouldDehydrateMutation: () => false,
-    });
+    const state = asKept(
+      dehydrate(qc, {
+        shouldDehydrateQuery: shouldSave,
+        shouldDehydrateMutation: () => false,
+      }),
+    );
     const company = companyPick();
     const sig = `${company ?? ''}|${state.queries.map((q) => `${q.queryHash}@${q.state.dataUpdatedAt}`).join(',')}`;
     if (sig === lastSig) return;
@@ -185,9 +201,36 @@ export interface OfflineCacheDeps {
  * restoreWaitMs for the restore so a slow disk never holds the first page; if the person is not known
  * yet, restores after they sign in. A normal tab: does nothing. Returns a teardown (stop saving).
  */
+/**
+ * Task 18 (Android): the query library starts out "online" and only learns otherwise from an offline event, which
+ * never comes when the app is opened with no connection. Its pages' refetches then fail through their retries (about
+ * 7 s) into an error. Two consequences are handled here, for the installed app:
+ * - a refetch that failed for want of a connection (no answer from the server) on a query that still has its data
+ *   goes back to that data: the page shows it, not "Couldn't load";
+ * - when the connection comes back (the browser's online event), what failed is asked again, as a reconnect does
+ *   when the library did see the connection go.
+ */
+export function keepDataWithoutConnection(qc: QueryClient, win: Pick<Window, 'addEventListener' | 'removeEventListener'> | undefined = typeof window !== 'undefined' ? window : undefined): () => void {
+  const unsubscribe = qc.getQueryCache().subscribe((event) => {
+    if (event.type !== 'updated' || event.action.type !== 'error') return;
+    const q = event.query;
+    if (q.state.data === undefined || event.action.error instanceof ApiError) return;
+    q.setState({ status: 'success', error: null, fetchFailureCount: 0, fetchFailureReason: null });
+  });
+  const onOnline = () => {
+    void qc.refetchQueries({ type: 'active', predicate: (q) => q.state.status === 'error' }, { cancelRefetch: false }).catch(() => undefined);
+  };
+  win?.addEventListener('online', onOnline);
+  return () => {
+    unsubscribe();
+    win?.removeEventListener('online', onOnline);
+  };
+}
+
 export async function startOfflineCache(qc: QueryClient, deps: OfflineCacheDeps): Promise<() => void> {
   if (deps.mode() !== 'installed') return () => {};
   applyOfflineDefaults(qc);
+  const stopKeeping = keepDataWithoutConnection(qc);
   let stopSaving: (() => void) | null = null;
   let generation = 0;
   let current: string | null = null;
@@ -232,6 +275,7 @@ export async function startOfflineCache(qc: QueryClient, deps: OfflineCacheDeps)
   }
   const teardown = () => {
     unsubscribe();
+    stopKeeping();
     detach();
     if (activeTeardown === teardown) activeTeardown = null;
   };
