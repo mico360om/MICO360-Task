@@ -31,7 +31,7 @@ export const PERSISTED_KEY_ROOTS: readonly string[] = [
   'dashboard-layout',
   'activity',
   'directory',
-  'chat',
+  // (chat is not saved: final review I6 — it changes all the time and the chat needs the server anyway)
   'my-action-items',
   'assignees',
   'task-activity',
@@ -59,7 +59,14 @@ export const ADMIN_ONLY_ROOTS: readonly string[] = [
 ];
 
 const CACHE_KEY = 'cache';
+/** The first change after a quiet spell is saved this soon (changes come in bursts: one write for the burst). */
 const THROTTLE_MS = 2000;
+/** Final review I6: the copy is saved at most this often (a big copy costs a dehydrate and a write each time). */
+export const SAVE_EVERY_MS = 20_000;
+/** Final review I6: a copy bigger than this leaves out its least important parts (SKIP_FIRST). */
+export const MAX_SAVED_BYTES = 25 * 1024 * 1024;
+/** What is left out first when the copy is too big (least important first); the task lists and tasks never. */
+const SKIP_FIRST: readonly string[] = ['task-activity', 'activity', 'notifications', 'notif-unread', 'bookmarks', 'directory', 'dashboard-priorities', 'dashboard-layout', 'my-action-items', 'calendar', 'members', 'comments', 'attachments', 'meeting', 'meetings', 'checklist', 'assignees'];
 export const RESTORE_WAIT_MS = 1500;
 
 interface SavedCache {
@@ -115,33 +122,107 @@ export function applyOfflineDefaults(qc: QueryClient): void {
   qc.setQueryDefaults(['me', 'companies'], { networkMode: 'offlineFirst', gcTime: DAY_MS });
 }
 
-/** Save allow-listed, successful queries to the store, at most once every 2 s. Returns a teardown. */
+/** A query's data size (its JSON length), worked out once per version of the data. */
+function sizer() {
+  const sizes = new Map<string, { at: number; bytes: number }>();
+  return (q: Query): number => {
+    const known = sizes.get(q.queryHash);
+    if (known && known.at === q.state.dataUpdatedAt) return known.bytes;
+    let bytes = 0;
+    try {
+      bytes = JSON.stringify(q.state.data)?.length ?? 0;
+    } catch {
+      bytes = 0;
+    }
+    sizes.set(q.queryHash, { at: q.state.dataUpdatedAt, bytes });
+    return bytes;
+  };
+}
+
+export interface PersistOptions {
+  /** Where pagehide is heard (the window). */
+  win?: Pick<Window, 'addEventListener' | 'removeEventListener'>;
+  /** Where visibilitychange is heard (the document). */
+  doc?: Pick<Document, 'addEventListener' | 'removeEventListener' | 'visibilityState'>;
+  /** The size limit (MAX_SAVED_BYTES). */
+  maxBytes?: number;
+}
+
+/**
+ * Save allow-listed queries to the store: the first change after a quiet spell within 2 s, then at most every 20 s,
+ * and at once when the page is hidden or closed (final review I6). Returns a teardown.
+ */
 export function startPersisting(
   qc: QueryClient,
   store: OfflineStore,
   buster: string,
   companyPick: () => string | null = () => null,
+  opts: PersistOptions = {},
 ): () => void {
+  const win = opts.win ?? (typeof window !== 'undefined' ? window : undefined);
+  const doc = opts.doc ?? (typeof document !== 'undefined' ? document : undefined);
+  const maxBytes = opts.maxBytes ?? MAX_SAVED_BYTES;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let stopped = false;
   let lastSig = '';
   let reported = false;
+  let reportedSize = false;
+  let lastSaveAt = 0;
+  const sizeOf = sizer();
+  /** The queries to save: under the size limit, the least important roots are left out first. */
+  const pick = (): { skipped: Set<string> | null; bytes: number } => {
+    const queries = qc.getQueryCache().findAll().filter(shouldSave);
+    const byRoot = new Map<string, number>();
+    let total = 0;
+    for (const q of queries) {
+      const b = sizeOf(q);
+      total += b;
+      const root = String(q.queryKey[0]);
+      byRoot.set(root, (byRoot.get(root) ?? 0) + b);
+    }
+    if (total <= maxBytes) return { skipped: null, bytes: total };
+    const skipped = new Set<string>();
+    for (const root of SKIP_FIRST) {
+      if (total <= maxBytes) break;
+      const b = byRoot.get(root);
+      if (!b) continue;
+      skipped.add(root);
+      total -= b;
+    }
+    if (!reportedSize) {
+      reportedSize = true;
+      reportPageError(new Error(`Offline copy over ${Math.round(maxBytes / 1048576)} MB: left out ${[...skipped].join(', ') || 'nothing'} (${Math.round(total / 1024)} KB kept)`));
+    }
+    return { skipped, bytes: total };
+  };
   const save = () => {
+    if (timer) clearTimeout(timer);
     timer = null;
     if (stopped) return;
+    const started = typeof performance !== 'undefined' ? performance.now() : 0;
+    const { skipped, bytes } = pick();
     const state = asKept(
       dehydrate(qc, {
-        shouldDehydrateQuery: shouldSave,
+        shouldDehydrateQuery: (q) => shouldSave(q) && !(skipped && skipped.has(String(q.queryKey[0]))),
         shouldDehydrateMutation: () => false,
       }),
     );
     const company = companyPick();
     const sig = `${company ?? ''}|${state.queries.map((q) => `${q.queryHash}@${q.state.dataUpdatedAt}`).join(',')}`;
     if (sig === lastSig) return;
-    const record: SavedCache = { buster, company, savedAt: Date.now(), state };
+    lastSaveAt = Date.now();
+    const record: SavedCache = { buster, company, savedAt: lastSaveAt, state };
     void store.put('queries', CACHE_KEY, record).then(
       () => {
         lastSig = sig;
+        // What a save costs (dehydrate + write), for measuring: performance.getEntriesByName('mico-offline-save').
+        try {
+          if (typeof performance !== 'undefined' && performance.measure) {
+            performance.measure('mico-offline-save', { start: started, end: performance.now(), detail: { bytes, queries: state.queries.length } });
+          }
+        } catch {
+          /* measuring is optional */
+        }
       },
       (e) => {
         // a full or unavailable disk must never break the page; say so once, not every 2 s
@@ -155,12 +236,23 @@ export function startPersisting(
     if (stopped || timer) return;
     if (event.type === 'updated' || event.type === 'removed' || event.type === 'added') {
       if (event.query && event.type !== 'removed' && !isPersistedKey(event.query.queryKey)) return;
-      timer = setTimeout(save, THROTTLE_MS);
+      timer = setTimeout(save, Math.max(THROTTLE_MS, lastSaveAt + SAVE_EVERY_MS - Date.now()));
     }
   });
+  // Hidden or closed: a change waiting to be saved is saved now (a closed app would lose it).
+  const now = () => {
+    if (timer) save();
+  };
+  const onHidden = () => {
+    if (doc?.visibilityState === 'hidden') now();
+  };
+  win?.addEventListener('pagehide', now);
+  doc?.addEventListener('visibilitychange', onHidden);
   return () => {
     stopped = true;
     unsubscribe();
+    win?.removeEventListener('pagehide', now);
+    doc?.removeEventListener('visibilitychange', onHidden);
     if (timer) clearTimeout(timer);
     timer = null;
   };

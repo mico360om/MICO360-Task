@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { ApiError } from '../api-client';
 import { memoryOfflineStore, type OfflineStore } from './db';
+import * as errorReporting from '../error-reporting';
 import {
   ADMIN_ONLY_ROOTS,
   PERSISTED_KEY_ROOTS,
@@ -488,7 +489,7 @@ describe('Task 18 review fixes', () => {
     expect(await savedKeys(store)).toContain('["projects"]');
     await qc.prefetchQuery({ queryKey: ['projects'], queryFn: refused(403), staleTime: 0 });
     expect(qc.getQueryData(['projects'])).toBeUndefined();
-    await vi.advanceTimersByTimeAsync(2100);
+    await vi.advanceTimersByTimeAsync(20_100); // at most every 20 s (final review I6)
     expect(await savedKeys(store)).not.toContain('["projects"]');
     stop();
   });
@@ -500,7 +501,7 @@ describe('Task 18 review fixes', () => {
     qc.setQueryData(['task', 't1'], { id: 't1' });
     await vi.advanceTimersByTimeAsync(2100);
     await qc.prefetchQuery({ queryKey: ['task', 't1'], queryFn: refused(404), staleTime: 0 });
-    await vi.advanceTimersByTimeAsync(2100);
+    await vi.advanceTimersByTimeAsync(20_100);
     expect(await savedKeys(store)).not.toContain('["task","t1"]');
     expect(qc.getQueryData(['task', 't1'])).toBeUndefined();
     stop();
@@ -579,6 +580,84 @@ describe('Task 18 review, follow-ups', () => {
     await qc.prefetchQuery({ queryKey: ['error-log'], queryFn: async () => Promise.reject(new ApiError(403, 'FORBIDDEN', 'no')), staleTime: 0 });
     expect(qc.getQueryState(['error-log'])?.status).toBe('error');
     expect(qc.getQueryData(['error-log'])).toEqual([{ id: 'e1' }]);
+    stop();
+  });
+});
+
+// Final review (I6): the cost of saving the copy on a big account (e.g. an admin with ~2,000 tasks).
+describe('final review I6: saving the copy costs less', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('saved at most every 20 s (the first change after a quiet spell still within 2 s)', async () => {
+    const qc = client();
+    const store = memoryOfflineStore();
+    const put = vi.spyOn(store, 'put');
+    const stop = startPersisting(qc, store, BUSTER);
+    qc.setQueryData(['tasks', 1], 1);
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(put).toHaveBeenCalledTimes(1);
+    qc.setQueryData(['tasks', 2], 2);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(put).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(put).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it('a change waiting to be saved is saved at once when the page is hidden or closed', async () => {
+    const qc = client();
+    const store = memoryOfflineStore();
+    const put = vi.spyOn(store, 'put');
+    const win = new EventTarget();
+    const doc = Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState });
+    const stop = startPersisting(qc, store, BUSTER, () => null, { win, doc });
+    qc.setQueryData(['tasks', 1], 1);
+    await vi.advanceTimersByTimeAsync(2100);
+    qc.setQueryData(['tasks', 2], 2);
+    doc.visibilityState = 'hidden';
+    doc.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(put).toHaveBeenCalledTimes(2);
+    qc.setQueryData(['tasks', 3], 3);
+    win.dispatchEvent(new Event('pagehide'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(put).toHaveBeenCalledTimes(3);
+    // Nothing waiting: no extra write.
+    win.dispatchEvent(new Event('pagehide'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(put).toHaveBeenCalledTimes(3);
+    stop();
+  });
+
+  it('chat is not saved', async () => {
+    expect(PERSISTED_KEY_ROOTS).not.toContain('chat');
+    const qc = client();
+    const store = memoryOfflineStore();
+    const stop = startPersisting(qc, store, BUSTER);
+    qc.setQueryData(['chat', 'rooms'], [{ id: 'r1' }]);
+    qc.setQueryData(['tasks', 'all'], [{ id: 't1' }]);
+    await vi.advanceTimersByTimeAsync(2100);
+    expect((await readSaved(store))!.state.queries.map((q) => q.queryKey[0])).toEqual(['tasks']);
+    stop();
+  });
+
+  it('over the size limit: the least important parts are left out, and that is reported once', async () => {
+    const reported = vi.spyOn(errorReporting, 'reportPageError').mockImplementation(() => {});
+    const qc = client();
+    const store = memoryOfflineStore();
+    const stop = startPersisting(qc, store, BUSTER, () => null, { maxBytes: 2_000 });
+    qc.setQueryData(['tasks', 'all'], Array.from({ length: 20 }, (_, i) => ({ id: `t${i}`, title: 'Pump check' })));
+    qc.setQueryData(['task-activity', 't1'], 'x'.repeat(4_000));
+    qc.setQueryData(['notifications'], 'y'.repeat(2_000));
+    await vi.advanceTimersByTimeAsync(2100);
+    expect((await readSaved(store))!.state.queries.map((q) => q.queryKey[0])).toEqual(['tasks']);
+    qc.setQueryData(['notifications'], 'z'.repeat(2_000));
+    await vi.advanceTimersByTimeAsync(21_000);
+    expect(reported).toHaveBeenCalledTimes(1);
     stop();
   });
 });
