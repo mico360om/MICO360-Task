@@ -16,7 +16,7 @@ import { useOpenTask } from '../../lib/useOpenTask';
 import { ApiError } from '../../lib/api-client';
 import { enqueueOffline, forgetQueuedMoves } from '../../lib/offline-replay';
 import { runOrQueue, taskMoveAction } from '../../lib/offline/task-actions';
-import { allBoardFromCopy, boardFromCopy, orFromCopy } from '../../lib/offline/offline-copy';
+import { allBoardFromCopy, boardFromCopy, failedWithoutCopy, orFromCopy } from '../../lib/offline/offline-copy';
 import { useAuthStore } from '../../stores/auth-store';
 import { invalidateTaskQueries } from '../../lib/task-cache';
 import { approvalNotice } from '../../lib/approvals';
@@ -252,6 +252,7 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
           return { columns: composeBoard(columns, tasks), idByKey: Object.fromEntries(tasks.map((t) => [t.key, t.id])), apiColumns: columns, tasks };
         },
         (copy) => boardFromCopy(copy, projectId as string, isMonth ? { month, clock: monthClock } : null),
+        qc,
       ),
   });
 
@@ -370,6 +371,7 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
       orFromCopy(
         () => (isMonth ? tasksApi(apiClient).listMonth(undefined, month) : tasksApi(apiClient).list(undefined, boardDate)),
         (copy) => allBoardFromCopy(copy, isMonth ? { month, clock: monthClock } : null),
+        qc,
       ),
   });
   const allColumns = useMemo(
@@ -691,7 +693,8 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
   }
 
   const loading = listLoading || linking || (Boolean(projectId) && (isAll ? allQ.isLoading : boardQ.isLoading));
-  const error = (list?.failed ?? false) || (isAll ? allQ.isError : boardQ.isError);
+  // e2e fix 6: a read that failed again while the installed app shows its kept copy (offline) is not an error.
+  const error = failedWithoutCopy(list?.failed ?? false, projects.length > 0) || (isAll ? failedWithoutCopy(allQ.isError, allQ.data !== undefined) : failedWithoutCopy(boardQ.isError, boardQ.data !== undefined));
   // A day with nothing on it says so once, above the columns (each column only says "No tasks").
   // (Not on a read-only board: its notice says why nothing can be added.)
   const emptyDay = !locked && !loading && !error && Boolean(projectId) && periodColumns.length > 0 && periodColumns.every((c) => c.tasks.length === 0);

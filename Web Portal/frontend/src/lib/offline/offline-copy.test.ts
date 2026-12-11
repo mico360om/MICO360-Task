@@ -9,7 +9,7 @@ const env = vi.hoisted(() => ({ mode: 'tab' as 'installed' | 'tab', session: nul
 vi.mock('./mode', () => ({ offlineMode: () => env.mode }));
 vi.mock('./sync', () => ({ currentOfflineSession: () => env.session }));
 
-import { allBoardFromCopy, boardFromCopy, calendarFromCopy, meetingsFromCopy, orFromCopy, overdueFromCopy } from './offline-copy';
+import { allBoardFromCopy, boardFromCopy, calendarFromCopy, failedWithoutCopy, meetingsFromCopy, orFromCopy, overdueFromCopy } from './offline-copy';
 
 afterEach(() => {
   env.mode = 'tab';
@@ -57,6 +57,38 @@ describe('orFromCopy (Task 15: pages read the synced copy offline)', () => {
   it('no copy: the request goes as today', async () => {
     installedOffline(new QueryClient());
     await expect(orFromCopy(async () => Promise.reject(new TypeError('Failed to fetch')), () => undefined)).rejects.toBeInstanceOf(TypeError);
+  });
+});
+
+describe('e2e fix 6: the board after an offline reload', () => {
+  it('the installed app offline before its sync session is attached: the copy from the page’s own cache (never a failed read)', async () => {
+    env.mode = 'installed';
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const qc = new QueryClient();
+    qc.setQueryData(['board', 'p1'], [task('1')]);
+    const online = vi.fn(async () => Promise.reject(new TypeError('Failed to fetch')));
+    const got = await orFromCopy(online, (copy) => boardFromCopy(copy, 'p1', null), qc);
+    expect(got?.tasks.map((t) => t.id)).toEqual(['1']);
+    expect(online).not.toHaveBeenCalled();
+  });
+
+  it('every board view reads exactly the key the sync writes ([\'board\', projectId]; All projects: [\'tasks\', \'all\'])', () => {
+    const qc = new QueryClient();
+    qc.setQueryData(['board', 'p1'], [task('1', { dueDate: '2026-12-11T10:00:00.000Z' })]);
+    qc.setQueryData(['tasks', 'all'], [task('1')]);
+    // Day and month views (any day, any filters: filters work on what the query gives).
+    expect(boardFromCopy(qc, 'p1', null)?.tasks).toHaveLength(1);
+    expect(boardFromCopy(qc, 'p1', { month: '2026-12', clock: { timeZone: 'Asia/Muscat', today: '2026-12-11' } })?.tasks).toHaveLength(1);
+    expect(allBoardFromCopy(qc, null)).toHaveLength(1);
+  });
+
+  it('a read that failed again while the installed app still shows its kept copy is not “Couldn’t load” (a tab: as today)', () => {
+    env.mode = 'installed';
+    expect(failedWithoutCopy(true, true)).toBe(false);
+    expect(failedWithoutCopy(true, false)).toBe(true);
+    expect(failedWithoutCopy(false, false)).toBe(false);
+    env.mode = 'tab';
+    expect(failedWithoutCopy(true, true)).toBe(true);
   });
 });
 

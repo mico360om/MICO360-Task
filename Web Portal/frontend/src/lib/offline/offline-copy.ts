@@ -24,11 +24,14 @@ const browserOffline = () => typeof navigator !== 'undefined' && navigator.onLin
  * The request as today; in the installed app (with its offline session) without a connection, or when the
  * request finds none, what `fromCopy` makes of the synced copy (undefined: no copy — the request's own answer).
  */
-export async function orFromCopy<T>(online: () => Promise<T>, fromCopy: (qc: QueryClient) => T | undefined): Promise<T> {
-  const session = offlineMode() === 'installed' ? currentOfflineSession() : null;
-  if (!session) return online();
+export async function orFromCopy<T>(online: () => Promise<T>, fromCopy: (qc: QueryClient) => T | undefined, pageQc?: QueryClient): Promise<T> {
+  const installed = offlineMode() === 'installed';
+  // e2e fix 6: right after the app opens offline its sync session may not be attached yet; the page's own cache
+  // (the same one, restored from the device) already holds the copy.
+  const qc = installed ? (currentOfflineSession()?.qc ?? (browserOffline() ? pageQc : undefined)) : undefined;
+  if (!qc) return online();
   if (browserOffline()) {
-    const copy = fromCopy(session.qc);
+    const copy = fromCopy(qc);
     if (copy !== undefined) return copy;
     return online();
   }
@@ -36,10 +39,18 @@ export async function orFromCopy<T>(online: () => Promise<T>, fromCopy: (qc: Que
     return await online();
   } catch (e) {
     if (!noConnection(e)) throw e;
-    const copy = fromCopy(session.qc);
+    const copy = fromCopy(qc);
     if (copy === undefined) throw e;
     return copy;
   }
+}
+
+/**
+ * e2e fix 6: a read that failed again (no connection) while the page still holds what it read before is not a
+ * "Couldn't load" in the installed app: it shows the kept copy. A normal tab: as today.
+ */
+export function failedWithoutCopy(isError: boolean, hasData: boolean): boolean {
+  return isError && !(hasData && offlineMode() === 'installed');
 }
 
 export interface BoardCopy {
