@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import Fastify from 'fastify';
-import { createMemoryIdempotencyStore, registerIdempotency, PENDING_STATUS } from './idempotency';
+import { createMemoryIdempotencyStore, registerIdempotency, retentionFor, PENDING_STATUS } from './idempotency';
 
 async function makeApp() {
   const store = createMemoryIdempotencyStore();
@@ -217,5 +217,67 @@ describe('Idempotency-Key — nothing stays stuck', () => {
     await store.purgeOlderThan(new Date(clock - 24 * 60 * 60_000));
     expect(await store.find('u1', 'old')).toBeNull();
     expect(await store.find('u1', 'new')).not.toBeNull();
+  });
+});
+describe('Idempotency-Key on every write (offline app)', () => {
+  const DAY = 24 * 60 * 60_000;
+  async function writeApp() {
+    const store = createMemoryIdempotencyStore();
+    const app = Fastify();
+    registerIdempotency(app, { store, userIdOf: (req) => (req.headers['x-user'] as string | undefined) ?? null });
+    let runs = 0;
+    for (const m of ['put', 'patch', 'delete', 'get'] as const) {
+      app[m]('/x', async (_req, reply) => reply.status(200).send({ data: { run: ++runs } }));
+    }
+    return { app, store, runs: () => runs };
+  }
+  for (const method of ['PUT', 'PATCH', 'DELETE'] as const) {
+    it(`${method} replay returns stored answer`, async () => {
+      const { app, runs } = await writeApp();
+      const h = { 'x-user': 'u1', 'idempotency-key': 'k-w' };
+      const first = await app.inject({ method, url: '/x', headers: h, payload: {} });
+      const second = await app.inject({ method, url: '/x', headers: h, payload: {} });
+      expect(runs()).toBe(1);
+      expect(second.json()).toEqual(first.json());
+      expect(second.headers['idempotent-replay']).toBe('true');
+    });
+  }
+  it('GET ignores key', async () => {
+    const { app, runs } = await writeApp();
+    const h = { 'x-user': 'u1', 'idempotency-key': 'k-g' };
+    await app.inject({ method: 'GET', url: '/x', headers: h });
+    const second = await app.inject({ method: 'GET', url: '/x', headers: h });
+    expect(runs()).toBe(2);
+    expect(second.headers['idempotent-replay']).toBeUndefined();
+  });
+  it('retentionFor: 24 h without the header, 35 d / 35 d / 90 d with it', () => {
+    const plain = { headers: {} } as never;
+    const off = { headers: { 'x-offline-change': '1' } } as never;
+    expect(retentionFor(plain, 7)).toBe(DAY);
+    expect(retentionFor(off, 7)).toBe(35 * DAY);
+    expect(retentionFor(off, 30)).toBe(35 * DAY);
+    expect(retentionFor(off, 14)).toBe(35 * DAY);
+    expect(retentionFor(off, 0)).toBe(90 * DAY);
+  });
+  it('an offline change keeps its key 30 days; a plain one only 24 h', async () => {
+    let clock = Date.parse('2026-12-11T08:00:00Z');
+    const store = createMemoryIdempotencyStore(() => clock);
+    const app = Fastify();
+    registerIdempotency(app, { store, userIdOf: () => 'u1', now: () => clock });
+    let runs = 0;
+    app.put('/x', async () => ({ data: ++runs }));
+    const call = (key: string, offline: boolean) =>
+      app.inject({ method: 'PUT', url: '/x', headers: { 'idempotency-key': key, ...(offline ? { 'x-offline-change': '1' } : {}) }, payload: {} });
+    await call('off', true);
+    await call('on', false);
+    clock += 30 * DAY;
+    const offReplay = await call('off', true);
+    expect(offReplay.headers['idempotent-replay']).toBe('true');
+    const onAgain = await call('on', false);
+    expect(onAgain.headers['idempotent-replay']).toBeUndefined();
+    expect(runs).toBe(3);
+    clock += 6 * DAY;
+    await store.purgeExpired(new Date(clock));
+    expect(await store.find('u1', 'off')).toBeNull();
   });
 });

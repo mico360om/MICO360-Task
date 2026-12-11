@@ -1411,6 +1411,7 @@ model IdempotencyKey {
 
   @@unique([userId, key])
   @@index([createdAt])
+  @@index([expiresAt])
   @@map("idempotency_keys")
 }
 

@@ -3,7 +3,7 @@ import { aiJobRetryDelays, getEnv, parseTrustProxy } from './config/env';
 import { prisma } from './lib/prisma';
 import { poolSizeOf, withPoolDefaults } from './lib/db-pool';
 import { buildApp } from './app';
-import { createPrismaIdempotencyStore, IDEMPOTENCY_RETENTION_MS } from './lib/idempotency';
+import { createPrismaIdempotencyStore } from './lib/idempotency';
 import { createFileLinks, type FileViewer } from './modules/files/file-links';
 import { createFileAccess, createPrismaFileRowsStore } from './modules/files/file-access';
 import { registerUploads } from './modules/files/file-route';
@@ -3512,7 +3512,7 @@ async function main(): Promise<void> {
       // Review fix #27: repeated-request records past their 24 hours go too, every day (not only now and then
       // when a new request comes in).
       await idempotencyStore
-        .purgeOlderThan(new Date(Date.now() - IDEMPOTENCY_RETENTION_MS))
+        .purgeExpired(new Date())
         .catch((err) => logger.error('repeated requests: the daily clean-up failed', { err }));
       const { count } = await prisma.taskBulkAction.deleteMany({ where: { undoUntil: { lt: new Date(Date.now() - 24 * 60 * 60 * 1000) } } });
       if (count) logger.info('Bulk changes: Undo records past their window removed', { rows: count });
