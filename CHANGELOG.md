@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.35.1] - 2026-12-11
+
 ### Security
 - Updated the web server and supporting libraries to fix security problems found by the hosting scan. File uploads and very small or broken requests can no longer slow down or stop the server, and a sign-in check can no longer be skipped when a connection drops halfway.
 
