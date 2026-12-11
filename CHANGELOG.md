@@ -18,9 +18,12 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - The installed app (Install App or Add to Home Screen) now works without internet. It keeps a copy of what you can see on this device: your tasks and My Tasks, the boards, the calendar, projects, meetings with their notes, agenda and action items, comments, checklists and the people list. Open it with no signal and your last copy is there.
 - While offline you can keep working: make and edit tasks, move them on the board, tick checklist items, add comments and files, and write meeting notes, agenda items and action items. Each change shows “Waiting to send” and goes to the server by itself as soon as you are back online. The chip in the top bar shows whether you are online, offline or sending, and opens the Sync panel with every waiting change, the last sync time and a “Sync now” button.
 - If someone else changed the same thing while you were offline, the Sync panel shows both versions side by side so you can keep yours or theirs. A change the server can’t accept (for example the task was deleted, or only managers may set Super Urgent) is shown with the reason, and you can discard it.
-- Things that need the server (reports, MICO AI, search, PDF and Excel downloads, the company picker and similar) are greyed out with “Needs internet” while offline. Inspections open offline as before.
+- Things that need the server (reports, MICO AI, search, Chat, PDF and Excel downloads, the company picker and similar) are greyed out with “Needs internet” while offline. Inspections open offline as before.
 - Administrators choose in System Settings whether the installed app keeps an offline copy, and for how many days it may be used without reaching the server. After that the copy locks until the app is online again; changes waiting to be sent are kept. Signing out removes the copy from the device (you are warned first if changes are still waiting).
 - Notes: a notification opened while offline stays unread until you open it again online. The first time the app opens after an update it reads your copy from the server again, so the first sync takes a little longer.
+
+### Improvements
+- System Settings → SMS and the SMS log use the full width of the screen, like the other pages; the allowed countries list shows more columns on a wide screen.
 
 ## [1.36.0] - 2026-12-12
 
