@@ -604,6 +604,19 @@ describe('startOfflineSync (the schedule)', () => {
     w.stop();
   });
 
+  // Final review (I2): the person signed out while the waiting changes were read: none is put on the next one's screen.
+  it('put back: nothing written when the session ended while the outbox was read', async () => {
+    const qc = new QueryClient();
+    qc.setQueryData(['task', 't1'], row('t1', 'p1'));
+    const w = world({ qc, lockHeldElsewhere: true });
+    (w.outbox.list as unknown as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+      w.stop();
+      return [waitingEdit('pending', 'Mine (offline)')];
+    });
+    await w.settle();
+    expect(qc.getQueryData<ApiTask>(['task', 't1'])?.title).toBe('Task t1');
+  });
+
   it('a flush that only refused or held changes still reads the open pages again (a refused edit goes back)', async () => {
     for (const result of [{ sent: 0, failed: 1, clashes: 0 }, { sent: 0, failed: 0, clashes: 1 }]) {
       const qc = new QueryClient();
@@ -705,6 +718,28 @@ describe('Task 14 fix round 1 (I1): a sync still running when the person changes
     await expect(runSync(qc, store, api, { meId: 'me', isCurrent: () => current })).resolves.toBeNull();
     expect(qc.getQueryData(['task', 't1'])).toBeUndefined();
     expect(await store.get('meta', 'cursor')).toBeUndefined();
+  });
+  // Final review (I2): a sign-out while an incremental sync reads the kept task ids writes nothing after it.
+  it('runSync: the person signed out while the kept task ids were read: nothing more is written', async () => {
+    const qc = new QueryClient();
+    const base = memoryOfflineStore();
+    await runSync(qc, base, apiOf(firstPage()).api, { meId: 'me' });
+    let current = true;
+    const store: OfflineStore = {
+      ...base,
+      get: (async (name: string, key: string) => {
+        const v = await base.get(name as never, key);
+        if (name === 'meta' && key === 'taskIds' && seenCursor) current = false;
+        return v;
+      }) as OfflineStore['get'],
+    };
+    let seenCursor = false;
+    const { api } = apiOf(page({ full: false, cursor: 'cursor-2', projects: [{ id: 'p1', name: 'Alpha (new)' }], tasks: [entry(row('t1', 'p1', { title: 'Changed' }))] }));
+    const wrapped: SyncApi = { snapshot: async (since, token) => ((seenCursor = true), api.snapshot(since, token)) };
+    await expect(runSync(qc, store, wrapped, { meId: 'me', isCurrent: () => current })).resolves.toBeNull();
+    expect(qc.getQueryData(['projects'])).toEqual(firstPage().projects);
+    expect(qc.getQueryData<ApiTask>(['task', 't1'])?.title).toBe('Task t1');
+    expect(await base.get('meta', 'cursor')).toBe('cursor-1');
   });
 });
 

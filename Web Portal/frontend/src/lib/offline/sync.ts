@@ -131,6 +131,10 @@ export async function runSync(qc: QueryClient, store: OfflineStore, api: SyncApi
   const first = pages[0]!;
   const last = pages[pages.length - 1]!;
   updatedAt = Date.parse(last.serverTime) || now();
+  // An incremental answer adds to the tasks the last sync kept: read before anything is written, and nothing is
+  // written if the person signed out meanwhile (final review I2).
+  const before = first.full ? undefined : await store.get<string[]>('meta', 'taskIds');
+  if (!current()) return null;
 
   // ---- tasks ----
   const seen = new Set<string>();
@@ -161,7 +165,6 @@ export async function runSync(qc: QueryClient, store: OfflineStore, api: SyncApi
     synced = seen;
   } else {
     for (const id of first.removed.tasks) dropTask(id);
-    const before = await store.get<string[]>('meta', 'taskIds');
     synced = new Set([...(before ?? cachedTaskIds()), ...seen]);
     for (const id of first.removed.tasks) synced.delete(id);
   }
@@ -368,7 +371,9 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
     /** The changes still waiting, back on screen (after a sync rewrote the copy, or a send left some waiting). */
     const putBack = async () => {
       try {
-        reapplyPending(qc, await outbox.list(), { meId: userId });
+        const items = await outbox.list();
+        if (!isCurrent()) return;
+        reapplyPending(qc, items, { meId: userId });
       } catch {
         /* the next cycle puts them back */
       }
