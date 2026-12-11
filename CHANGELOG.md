@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.36.0] - 2026-12-12
+
 ### New features
 - New priority: Super Urgent, above Urgent. It shows as a red badge with a lightning bolt, gives cards and rows a red left edge, and sorts first everywhere (lists, boards, calendar, tables, filters, exports, imports, the daily email and MICO AI). Only administrators, company Managers and the project’s managers can set it or take it off; for everyone else it is greyed out with “Only managers can set Super Urgent”. A copy of a Super Urgent task stays Super Urgent in the same project (copied into another project it stays Super Urgent only for someone who can set it there, otherwise it becomes Urgent); templates keep it as Urgent; MICO AI never suggests it (a person chooses it). The “Urgent open” view and the activity feed include it.
 - SMS alerts for Super Urgent tasks, sent from an Android phone running the SMS Gateway app. People get a text when they are given a Super Urgent task (or their task becomes Super Urgent), 24 hours and 2 hours before it is due, and once a day at 09:00 while it is overdue (at most 7 times). Quiet hours hold the reminders and Pause holds every SMS. A task made Super Urgent by the system (a repeat, an import, a copy) gets only the reminders, not a text at once. Set it up in System Settings → SMS: the gateway, a test SMS, the on switch, delivery reports and the reminder times. The SMS log there lists every message of the last 90 days with its status.
@@ -21,7 +23,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - SMS go only to mobile numbers in the countries an administrator allows: “Send SMS only to these countries” in System Settings → SMS (Oman only at first; at least one country must be picked). A message to any other number isn’t sent and shows as “Not sent: country not allowed” in the SMS log, and a test SMS to such a number says to add the country first. People can still save a number from another country; they see a note to ask an administrator to add it.
 
 ### Improvements
-- Error Log: delete an error, or tick several and delete them together. A deleted error that happens again shows up as new.
+- Error Log: delete an error, or tick several and delete them together. A deleted error that happens again shows up as new.
+
 - The installed app (Install App or Add to Home Screen) is now called "MICO360 Tasks" under its icon, and its icon is the MICO360 logo on white. People who already installed it see the new name and icon after their phone next refreshes the app; on some phones that needs removing and adding it again.
 
 ### Security
