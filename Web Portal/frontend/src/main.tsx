@@ -13,7 +13,7 @@ import { bindFileLinkRefresh } from './lib/file-link-refresh';
 import { bindQueryCacheToSession } from './lib/session-lifecycle';
 import { bindQueryCacheToCompanyPick } from './lib/company-scope';
 import { initAuthSync, readStoredSession, useAuthStore } from './stores/auth-store';
-import { bindCompanyPickToSession } from './stores/company-store';
+import { bindCompanyPickToSession, useCompanyStore } from './stores/company-store';
 import { installKeyboardAwareness } from './lib/keyboard-aware';
 import { browserServiceWorkerWorld, setUpServiceWorker } from './lib/service-worker';
 import { installErrorReporting } from './lib/error-reporting';
@@ -60,7 +60,8 @@ bindFileLinkRefresh(queryClient);
 // without internet. Waits at most 1.5 s, then renders anyway. Task 14 wipes it on sign-out.
 void startOfflineCache(queryClient, {
   mode: offlineMode,
-  readUserId: () => readStoredSession()?.user?.id ?? useAuthStore.getState().user?.id ?? null,
+  readUserId: () => useAuthStore.getState().user?.id ?? readStoredSession()?.user?.id ?? null,
+  companyPick: () => useCompanyStore.getState().pick,
   subscribeUser: (cb) => useAuthStore.subscribe((state, prev) => state.user?.id !== prev.user?.id && cb(state.user?.id ?? null)),
   openStore: (id) => openOfflineStore(id),
   buster: `${RUNNING_BUILD.version}:1`,

@@ -1,11 +1,6 @@
-import {
-  dehydrate,
-  hydrate,
-  type DehydratedState,
-  type Query,
-  type QueryClient,
-} from "@tanstack/react-query";
-import type { OfflineStore } from "./db";
+import { dehydrate, hydrate, type DehydratedState, type Query, type QueryClient } from '@tanstack/react-query';
+import { reportPageError } from '../error-reporting';
+import type { OfflineStore } from './db';
 
 /**
  * What the installed app keeps on the device so the last-seen pages reopen without internet.
@@ -14,73 +9,84 @@ import type { OfflineStore } from "./db";
  * must NEVER be listed here — persist.test.ts fails if a root from ADMIN_ONLY_ROOTS is added.
  */
 export const PERSISTED_KEY_ROOTS: readonly string[] = [
-  "tasks",
-  "my-tasks",
-  "board",
-  "task",
-  "comments",
-  "checklist",
-  "attachments",
-  "meetings",
-  "meeting",
-  "projects",
-  "project",
-  "columns",
-  "members",
-  "calendar",
-  "notifications",
-  "notif-unread",
-  "dashboard-priorities",
-  "dashboard-layout",
-  "activity",
-  "directory",
-  "chat",
-  "my-action-items",
-  "assignees",
-  "task-activity",
-  "bookmarks",
+  'tasks',
+  'my-tasks',
+  'board',
+  'task',
+  'comments',
+  'checklist',
+  'attachments',
+  'meetings',
+  'meeting',
+  'projects',
+  'project',
+  'columns',
+  'members',
+  'calendar',
+  'notifications',
+  'notif-unread',
+  'dashboard-priorities',
+  'dashboard-layout',
+  'activity',
+  'directory',
+  'chat',
+  'my-action-items',
+  'assignees',
+  'task-activity',
+  'bookmarks',
 ];
 
 /** Never saved on a device: only here so a test can stop anyone adding them to the list above. */
 export const ADMIN_ONLY_ROOTS: readonly string[] = [
-  "error-log",
-  "audit",
-  "ai-config",
-  "backups",
-  "users",
-  "system-settings",
-  "app-config",
-  "sms",
-  "companies",
-  "daily-email-preview",
-  "app-releases",
-  "dashboard-layout-defaults",
-  "recycle-bin",
-  "imports",
-  "notification-settings",
-  "notification-policy",
+  'error-log',
+  'audit',
+  'ai-config',
+  'backups',
+  'users',
+  'system-settings',
+  'app-config',
+  'sms',
+  'companies',
+  'daily-email-preview',
+  'app-releases',
+  'dashboard-layout-defaults',
+  'recycle-bin',
+  'imports',
+  'notification-settings',
+  'notification-policy',
 ];
 
-const CACHE_KEY = "cache";
+const CACHE_KEY = 'cache';
 const THROTTLE_MS = 2000;
 export const RESTORE_WAIT_MS = 1500;
 
 interface SavedCache {
   buster: string;
+  /** The company picked in the top bar when saved (it travels as a header, not in the query keys). */
+  company?: string | null;
   savedAt: number;
   state: DehydratedState;
 }
 
-const isPersistedRoot = (key: readonly unknown[]) =>
-  typeof key[0] === "string" && PERSISTED_KEY_ROOTS.includes(key[0]);
+/** One-off previews that are never worth keeping. */
+const ONE_OFF_PARTS = ['minutes-preview', 'client-preview', 'minutes-suggestions'];
 
-const shouldSave = (q: Query) =>
-  q.state.status === "success" && isPersistedRoot(q.queryKey);
+/** The person's own company list (the picker) is kept too: ['me','companies'] is per-person data. */
+function isPersistedKey(key: readonly unknown[]): boolean {
+  if (key[0] === 'me') return key[1] === 'companies';
+  if (typeof key[0] !== 'string' || !PERSISTED_KEY_ROOTS.includes(key[0])) return false;
+  return !key.some((p) => typeof p === 'string' && ONE_OFF_PARTS.includes(p));
+}
+
+const shouldSave = (q: Query) => q.state.status === 'success' && isPersistedKey(q.queryKey);
+
+const DAY_MS = 24 * 3600_000;
 
 /** Persisted roots keep showing their last data (and retry later) when the network is down. */
 export function applyOfflineDefaults(qc: QueryClient): void {
-  for (const root of PERSISTED_KEY_ROOTS)
-    qc.setQueryDefaults([root], { networkMode: "offlineFirst" });
+  // gcTime 24 h: pages left behind are not dropped after 5 minutes, so the saved copy keeps what was visited.
+  for (const root of PERSISTED_KEY_ROOTS) qc.setQueryDefaults([root], { networkMode: 'offlineFirst', gcTime: DAY_MS });
+  qc.setQueryDefaults(['me', 'companies'], { networkMode: 'offlineFirst', gcTime: DAY_MS });
 }
 
 /** Save allow-listed, successful queries to the store, at most once every 2 s. Returns a teardown. */
@@ -88,9 +94,12 @@ export function startPersisting(
   qc: QueryClient,
   store: OfflineStore,
   buster: string,
+  companyPick: () => string | null = () => null,
 ): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let stopped = false;
+  let lastSig = '';
+  let reported = false;
   const save = () => {
     timer = null;
     if (stopped) return;
@@ -98,19 +107,26 @@ export function startPersisting(
       shouldDehydrateQuery: shouldSave,
       shouldDehydrateMutation: () => false,
     });
-    const record: SavedCache = { buster, savedAt: Date.now(), state };
-    void store.put("queries", CACHE_KEY, record).catch(() => {
-      /* a full or unavailable disk must never break the page */
-    });
+    const company = companyPick();
+    const sig = `${company ?? ''}|${state.queries.map((q) => `${q.queryHash}@${q.state.dataUpdatedAt}`).join(',')}`;
+    if (sig === lastSig) return;
+    const record: SavedCache = { buster, company, savedAt: Date.now(), state };
+    void store.put('queries', CACHE_KEY, record).then(
+      () => {
+        lastSig = sig;
+      },
+      (e) => {
+        // a full or unavailable disk must never break the page; say so once, not every 2 s
+        if (reported) return;
+        reported = true;
+        reportPageError(e);
+      },
+    );
   };
   const unsubscribe = qc.getQueryCache().subscribe((event) => {
     if (stopped || timer) return;
-    if (
-      event.type === "updated" ||
-      event.type === "removed" ||
-      event.type === "added"
-    ) {
-      if (event.query && !isPersistedRoot(event.query.queryKey)) return;
+    if (event.type === 'updated' || event.type === 'removed' || event.type === 'added') {
+      if (event.query && event.type !== 'removed' && !isPersistedKey(event.query.queryKey)) return;
       timer = setTimeout(save, THROTTLE_MS);
     }
   });
@@ -127,14 +143,18 @@ export async function restorePersisted(
   qc: QueryClient,
   store: OfflineStore,
   buster: string,
+  companyPick: string | null = null,
+  stillValid: () => boolean = () => true,
 ): Promise<boolean> {
   try {
-    const saved = await store.get<SavedCache>("queries", CACHE_KEY);
+    const saved = await store.get<SavedCache>('queries', CACHE_KEY);
     if (!saved) return false;
-    if (saved.buster !== buster || !saved.state) {
-      await store.clear("queries");
+    if (saved.buster !== buster || !saved.state || (saved.company ?? null) !== companyPick) {
+      await store.clear('queries');
       return false;
     }
+    // the person may have changed while the disk was read: never fill someone else's cache
+    if (!stillValid()) return false;
     hydrate(qc, saved.state);
     return true;
   } catch {
@@ -143,13 +163,15 @@ export async function restorePersisted(
 }
 
 export interface OfflineCacheDeps {
-  mode(): "installed" | "tab";
+  mode(): 'installed' | 'tab';
   /** The signed-in person known at start (from the stored session), or null. */
   readUserId(): string | null;
   /** Called whenever the signed-in person changes (null = signed out). Returns an unsubscribe. */
   subscribeUser(cb: (userId: string | null) => void): () => void;
   openStore(userId: string): Promise<OfflineStore | null>;
   buster: string;
+  /** The company picked in the top bar (null = all my companies). */
+  companyPick?: () => string | null;
   restoreWaitMs?: number;
 }
 
@@ -158,11 +180,8 @@ export interface OfflineCacheDeps {
  * restoreWaitMs for the restore so a slow disk never holds the first page; if the person is not known
  * yet, restores after they sign in. A normal tab: does nothing. Returns a teardown (stop saving).
  */
-export async function startOfflineCache(
-  qc: QueryClient,
-  deps: OfflineCacheDeps,
-): Promise<() => void> {
-  if (deps.mode() !== "installed") return () => {};
+export async function startOfflineCache(qc: QueryClient, deps: OfflineCacheDeps): Promise<() => void> {
+  if (deps.mode() !== 'installed') return () => {};
   applyOfflineDefaults(qc);
   let stopSaving: (() => void) | null = null;
   let generation = 0;
@@ -179,9 +198,10 @@ export async function startOfflineCache(
     current = userId;
     const store = await deps.openStore(userId);
     if (!store || mine !== generation) return;
-    await restorePersisted(qc, store, deps.buster);
+    const pick = deps.companyPick ?? (() => null);
+    await restorePersisted(qc, store, deps.buster, pick(), () => mine === generation && deps.readUserId() === userId);
     if (mine !== generation) return;
-    stopSaving = startPersisting(qc, store, deps.buster);
+    stopSaving = startPersisting(qc, store, deps.buster, pick);
   };
 
   const unsubscribe = deps.subscribeUser((id) => {

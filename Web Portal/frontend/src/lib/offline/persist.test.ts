@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { QueryClient } from "@tanstack/react-query";
-import { memoryOfflineStore, type OfflineStore } from "./db";
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { QueryClient } from '@tanstack/react-query';
+import { memoryOfflineStore, type OfflineStore } from './db';
 import {
   ADMIN_ONLY_ROOTS,
   PERSISTED_KEY_ROOTS,
@@ -8,9 +8,9 @@ import {
   startOfflineCache,
   startPersisting,
   type OfflineCacheDeps,
-} from "./persist";
+} from './persist';
 
-const BUSTER = "9.9.9:1";
+const BUSTER = '9.9.9:1';
 
 function client() {
   return new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -20,102 +20,91 @@ async function readSaved(store: OfflineStore) {
   return store.get<{
     buster: string;
     state: { queries: { queryKey: unknown[] }[] };
-  }>("queries", "cache");
+  }>('queries', 'cache');
 }
 
-describe("offline query persistence", () => {
+describe('offline query persistence', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it("allow-listed queries saved, admin ones not", async () => {
+  it('allow-listed queries saved, admin ones not', async () => {
     const qc = client();
     const store = memoryOfflineStore();
     const stop = startPersisting(qc, store, BUSTER);
-    qc.setQueryData(["tasks", "list"], [{ id: "t1" }]);
-    qc.setQueryData(["my-tasks"], [{ id: "t2" }]);
-    qc.setQueryData(["dashboard-priorities"], { rows: [] });
-    qc.setQueryData(["error-log"], [{ id: "e1" }]);
-    qc.setQueryData(["audit", 1], []);
-    qc.setQueryData(["users"], [{ id: "u1" }]);
-    qc.setQueryData(["system-settings"], {});
+    qc.setQueryData(['tasks', 'list'], [{ id: 't1' }]);
+    qc.setQueryData(['my-tasks'], [{ id: 't2' }]);
+    qc.setQueryData(['dashboard-priorities'], { rows: [] });
+    qc.setQueryData(['error-log'], [{ id: 'e1' }]);
+    qc.setQueryData(['audit', 1], []);
+    qc.setQueryData(['users'], [{ id: 'u1' }]);
+    qc.setQueryData(['system-settings'], {});
     await vi.advanceTimersByTimeAsync(2100);
     const saved = await readSaved(store);
     expect(saved?.buster).toBe(BUSTER);
     const roots = saved!.state.queries.map((q) => q.queryKey[0]).sort();
-    expect(roots).toEqual(["dashboard-priorities", "my-tasks", "tasks"]);
+    expect(roots).toEqual(['dashboard-priorities', 'my-tasks', 'tasks']);
     stop();
   });
 
-  it("the allow-list never contains an admin-only root", () => {
-    for (const r of ADMIN_ONLY_ROOTS)
-      expect(PERSISTED_KEY_ROOTS).not.toContain(r);
-    for (const r of [
-      "error-log",
-      "audit",
-      "system-settings",
-      "backups",
-      "users",
-      "ai-config",
-      "app-config",
-    ]) {
+  it('the allow-list never contains an admin-only root', () => {
+    for (const r of ADMIN_ONLY_ROOTS) expect(PERSISTED_KEY_ROOTS).not.toContain(r);
+    for (const r of ['error-log', 'audit', 'system-settings', 'backups', 'users', 'ai-config', 'app-config']) {
       expect(ADMIN_ONLY_ROOTS).toContain(r);
     }
   });
 
-  it("writes are throttled and only successful data is saved", async () => {
+  it('writes are throttled and only successful data is saved', async () => {
     const qc = client();
     const store = memoryOfflineStore();
-    const put = vi.spyOn(store, "put");
+    const put = vi.spyOn(store, 'put');
     const stop = startPersisting(qc, store, BUSTER);
-    qc.setQueryData(["tasks", 1], 1);
-    qc.setQueryData(["tasks", 2], 2);
-    qc.setQueryData(["tasks", 3], 3);
+    qc.setQueryData(['tasks', 1], 1);
+    qc.setQueryData(['tasks', 2], 2);
+    qc.setQueryData(['tasks', 3], 3);
     await vi.advanceTimersByTimeAsync(500);
     expect(put).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1700);
     expect(put).toHaveBeenCalledTimes(1);
     stop();
-    qc.setQueryData(["tasks", 4], 4);
+    qc.setQueryData(['tasks', 4], 4);
     await vi.advanceTimersByTimeAsync(3000);
     expect(put).toHaveBeenCalledTimes(1);
   });
 
-  it("restore fills cache", async () => {
+  it('restore fills cache', async () => {
     const store = memoryOfflineStore();
     const a = client();
     const stop = startPersisting(a, store, BUSTER);
-    a.setQueryData(["meetings", "list"], [{ id: "m1" }]);
+    a.setQueryData(['meetings', 'list'], [{ id: 'm1' }]);
     await vi.advanceTimersByTimeAsync(2100);
     stop();
     const b = client();
     expect(await restorePersisted(b, store, BUSTER)).toBe(true);
-    expect(b.getQueryData(["meetings", "list"])).toEqual([{ id: "m1" }]);
+    expect(b.getQueryData(['meetings', 'list'])).toEqual([{ id: 'm1' }]);
   });
 
-  it("new release drops old copy", async () => {
+  it('new release drops old copy', async () => {
     const store = memoryOfflineStore();
     const a = client();
-    const stop = startPersisting(a, store, "1.0.0:1");
-    a.setQueryData(["tasks", "x"], [1]);
+    const stop = startPersisting(a, store, '1.0.0:1');
+    a.setQueryData(['tasks', 'x'], [1]);
     await vi.advanceTimersByTimeAsync(2100);
     stop();
     const b = client();
-    expect(await restorePersisted(b, store, "1.1.0:1")).toBe(false);
-    expect(b.getQueryData(["tasks", "x"])).toBeUndefined();
+    expect(await restorePersisted(b, store, '1.1.0:1')).toBe(false);
+    expect(b.getQueryData(['tasks', 'x'])).toBeUndefined();
     expect(await readSaved(store)).toBeUndefined();
   });
 });
 
-describe("startOfflineCache wiring", () => {
+describe('startOfflineCache wiring', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  function deps(
-    over: Partial<OfflineCacheDeps> & { store: OfflineStore },
-  ): OfflineCacheDeps {
+  function deps(over: Partial<OfflineCacheDeps> & { store: OfflineStore }): OfflineCacheDeps {
     return {
-      mode: () => "installed",
-      readUserId: () => "u1",
+      mode: () => 'installed',
+      readUserId: () => 'u1',
       subscribeUser: () => () => {},
       openStore: async () => over.store,
       buster: BUSTER,
@@ -123,41 +112,36 @@ describe("startOfflineCache wiring", () => {
     };
   }
 
-  it("tab mode writes nothing", async () => {
+  it('tab mode writes nothing', async () => {
     const store = memoryOfflineStore();
     const openStore = vi.fn(async () => store);
-    const put = vi.spyOn(store, "put");
+    const put = vi.spyOn(store, 'put');
     const qc = client();
-    const stop = await startOfflineCache(
-      qc,
-      deps({ store, mode: () => "tab", openStore }),
-    );
-    qc.setQueryData(["tasks", 1], 1);
+    const stop = await startOfflineCache(qc, deps({ store, mode: () => 'tab', openStore }));
+    qc.setQueryData(['tasks', 1], 1);
     await vi.advanceTimersByTimeAsync(5000);
     expect(openStore).not.toHaveBeenCalled();
     expect(put).not.toHaveBeenCalled();
-    expect(qc.getQueryDefaults(["tasks"]).networkMode).toBeUndefined();
+    expect(qc.getQueryDefaults(['tasks']).networkMode).toBeUndefined();
     stop();
   });
 
-  it("installed mode restores, saves, and offlineFirst applies to persisted roots", async () => {
+  it('installed mode restores, saves, and offlineFirst applies to persisted roots', async () => {
     const store = memoryOfflineStore();
     const first = client();
     let stop = await startOfflineCache(first, deps({ store }));
-    first.setQueryData(["projects", "list"], [{ id: "p1" }]);
+    first.setQueryData(['projects', 'list'], [{ id: 'p1' }]);
     await vi.advanceTimersByTimeAsync(2100);
     stop();
     const second = client();
     stop = await startOfflineCache(second, deps({ store }));
-    expect(second.getQueryData(["projects", "list"])).toEqual([{ id: "p1" }]);
-    expect(second.getQueryDefaults(["projects", "list"]).networkMode).toBe(
-      "offlineFirst",
-    );
-    expect(second.getQueryDefaults(["error-log"]).networkMode).toBeUndefined();
+    expect(second.getQueryData(['projects', 'list'])).toEqual([{ id: 'p1' }]);
+    expect(second.getQueryDefaults(['projects', 'list']).networkMode).toBe('offlineFirst');
+    expect(second.getQueryDefaults(['error-log']).networkMode).toBeUndefined();
     stop();
   });
 
-  it("a slow store does not hold the first render for more than the cap", async () => {
+  it('a slow store does not hold the first render for more than the cap', async () => {
     const store = memoryOfflineStore();
     const qc = client();
     let done = false;
@@ -179,16 +163,16 @@ describe("startOfflineCache wiring", () => {
     (await p)();
   });
 
-  it("restores after sign-in when nobody is known at start, and stops when they sign out", async () => {
+  it('restores after sign-in when nobody is known at start, and stops when they sign out', async () => {
     const store = memoryOfflineStore();
-    await store.put("queries", "cache", {
+    await store.put('queries', 'cache', {
       buster: BUSTER,
       savedAt: 1,
       state: {
         mutations: [],
         queries: [
           {
-            queryKey: ["tasks", "late"],
+            queryKey: ['tasks', 'late'],
             queryHash: '["tasks","late"]',
             state: {
               data: [7],
@@ -201,32 +185,131 @@ describe("startOfflineCache wiring", () => {
               fetchFailureReason: null,
               fetchMeta: null,
               isInvalidated: false,
-              status: "success",
-              fetchStatus: "idle",
+              status: 'success',
+              fetchStatus: 'idle',
             },
           },
         ],
       },
     });
     let cb: (id: string | null) => void = () => {};
+    let who: string | null = null;
     const qc = client();
     const stop = await startOfflineCache(
       qc,
       deps({
         store,
-        readUserId: () => null,
-        subscribeUser: (f) => ((cb = f), () => {}),
+        readUserId: () => who,
+        subscribeUser: (f) => ((cb = (id) => ((who = id), f(id))), () => {}),
       }),
     );
-    expect(qc.getQueryData(["tasks", "late"])).toBeUndefined();
-    cb("u1");
+    expect(qc.getQueryData(['tasks', 'late'])).toBeUndefined();
+    cb('u1');
     await vi.advanceTimersByTimeAsync(10);
-    expect(qc.getQueryData(["tasks", "late"])).toEqual([7]);
-    const put = vi.spyOn(store, "put");
+    expect(qc.getQueryData(['tasks', 'late'])).toEqual([7]);
+    const put = vi.spyOn(store, 'put');
     cb(null);
-    qc.setQueryData(["tasks", "after"], 1);
+    qc.setQueryData(['tasks', 'after'], 1);
     await vi.advanceTimersByTimeAsync(3000);
     expect(put).not.toHaveBeenCalled();
+    stop();
+  });
+});
+
+describe('fix round 1', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+  const base = (store: OfflineStore, over: Partial<OfflineCacheDeps> = {}): OfflineCacheDeps => ({
+    mode: () => 'installed',
+    readUserId: () => 'u1',
+    subscribeUser: () => () => {},
+    openStore: async () => store,
+    buster: BUSTER,
+    ...over,
+  });
+
+  it("a slow read for one person never lands in the next person's cache", async () => {
+    const storeA = memoryOfflineStore();
+    const seed = client();
+    const s = startPersisting(seed, storeA, BUSTER);
+    seed.setQueryData(['tasks', 'a-secret'], [1]);
+    await vi.advanceTimersByTimeAsync(2100);
+    s();
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    const realGet = storeA.get.bind(storeA);
+    storeA.get = (async (n: never, k: string) => {
+      await gate;
+      return realGet(n, k);
+    }) as OfflineStore['get'];
+    const storeB = memoryOfflineStore();
+    const putB = vi.spyOn(storeB, 'put');
+    let cb: (id: string | null) => void = () => {};
+    const qc = client();
+    const p = startOfflineCache(
+      qc,
+      base(storeA, { openStore: async (id) => (id === 'u1' ? storeA : storeB), subscribeUser: (f) => ((cb = f), () => {}) }),
+    );
+    await vi.advanceTimersByTimeAsync(1600);
+    await p;
+    cb('u2');
+    release();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(qc.getQueryData(['tasks', 'a-secret'])).toBeUndefined();
+    expect(putB).not.toHaveBeenCalled();
+  });
+
+  it('restores only for the same company pick', async () => {
+    const store = memoryOfflineStore();
+    const a = client();
+    const stop = startPersisting(a, store, BUSTER, () => 'c1');
+    a.setQueryData(['tasks', 'x'], [1]);
+    await vi.advanceTimersByTimeAsync(2100);
+    stop();
+    const other = client();
+    expect(await restorePersisted(other, store, BUSTER, 'c2')).toBe(false);
+    expect(other.getQueryData(['tasks', 'x'])).toBeUndefined();
+    expect(await readSaved(store)).toBeUndefined();
+    const b = client();
+    const s2 = startPersisting(b, store, BUSTER, () => 'c1');
+    b.setQueryData(['tasks', 'x'], [1]);
+    await vi.advanceTimersByTimeAsync(2100);
+    s2();
+    const same = client();
+    expect(await restorePersisted(same, store, BUSTER, 'c1')).toBe(true);
+    expect(same.getQueryData(['tasks', 'x'])).toEqual([1]);
+  });
+
+  it('persisted roots live 24 h in the cache in installed mode only', async () => {
+    const qc = client();
+    const stop = await startOfflineCache(qc, base(memoryOfflineStore()));
+    expect(qc.getQueryDefaults(['tasks', 1]).gcTime).toBe(24 * 3600_000);
+    expect(qc.getQueryDefaults(['error-log']).gcTime).toBeUndefined();
+    stop();
+    const tab = client();
+    (await startOfflineCache(tab, base(memoryOfflineStore(), { mode: () => 'tab' })))();
+    expect(tab.getQueryDefaults(['tasks', 1]).gcTime).toBeUndefined();
+  });
+
+  it('keeps the company list, drops one-off previews, skips unchanged saves', async () => {
+    const qc = client();
+    const store = memoryOfflineStore();
+    const put = vi.spyOn(store, 'put');
+    const stop = startPersisting(qc, store, BUSTER);
+    qc.setQueryData(['me', 'companies'], { companies: [] });
+    qc.setQueryData(['me'], { id: 'u1' });
+    qc.setQueryData(['meeting', 'm1'], {});
+    qc.setQueryData(['meeting', 'm1', 'minutes-preview'], {});
+    qc.setQueryData(['meeting', 'm1', 'client-preview'], {});
+    qc.setQueryData(['meeting', 'm1', 'minutes-suggestions'], {});
+    await vi.advanceTimersByTimeAsync(2100);
+    const keys = (await readSaved(store))!.state.queries.map((q) => q.queryKey.join('/')).sort();
+    expect(keys).toEqual(['me/companies', 'meeting/m1']);
+    qc.getQueryCache()
+      .find({ queryKey: ['me'] })
+      ?.setState({ ...qc.getQueryCache().find({ queryKey: ['me'] })!.state });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(put).toHaveBeenCalledTimes(1);
     stop();
   });
 });
