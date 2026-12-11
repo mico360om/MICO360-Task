@@ -61,7 +61,7 @@ const CheckIcon = (
   </svg>
 );
 
-const P_RANK: Record<Priority, number> = { URGENT: 0, HIGH: 1, NORMAL: 2, LOW: 3 };
+const P_RANK: Record<Priority, number> = { SUPER_URGENT: -1, URGENT: 0, HIGH: 1, NORMAL: 2, LOW: 3 };
 
 type View = 'grid' | 'list' | 'table';
 const VIEWS: readonly View[] = ['grid', 'list', 'table'];
@@ -192,6 +192,7 @@ export function MyTasksPage() {
   }, [enriched]);
   const priorityOptions = [
     { value: '', label: 'All priorities' },
+    { value: 'SUPER_URGENT', label: 'Super Urgent' },
     { value: 'URGENT', label: 'Urgent' },
     { value: 'HIGH', label: 'High' },
     { value: 'NORMAL', label: 'Normal' },
@@ -616,7 +617,7 @@ function MyTaskCard({ e, today, onOpen, selected, onToggleSelect }: { e: Enriche
     <div
       data-task-key={t.key}
       // Compact rows (1.23.0, lib/density): a third less padding and room inside, the title a step smaller.
-      className={`card card-hover group relative flex flex-col gap-2.5 p-3.5 compact:gap-1.5 compact:p-2.5 focus-within:border-brand/40 ${selected ? 'ring-2 ring-brand/50' : ''} ${e.overdue ? 'border-l-2 border-l-overdue' : ''}`}
+      className={`card card-hover group relative flex flex-col gap-2.5 p-3.5 compact:gap-1.5 compact:p-2.5 focus-within:border-brand/40 ${selected ? 'ring-2 ring-brand/50' : ''} ${e.task.priority === 'SUPER_URGENT' ? 'border-l-[3px] border-l-prio-super' : e.overdue ? 'border-l-2 border-l-overdue' : ''}`}
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
@@ -680,7 +681,7 @@ function MyTaskRow({ e, today, onOpen, selected, onToggleSelect }: { e: Enriched
     <div
       data-task-key={t.key}
       // Compact rows (1.23.0, lib/density): a third less padding, the title a step smaller.
-      className={`relative flex items-center gap-3 px-4 py-2.5 transition-colors compact:py-1.5 hover:bg-ground/60 ${selected ? 'bg-brand/5' : ''} ${e.overdue ? 'border-l-2 border-l-overdue' : 'border-l-2 border-l-transparent'}`}
+      className={`relative flex items-center gap-3 px-4 py-2.5 transition-colors compact:py-1.5 hover:bg-ground/60 ${selected ? 'bg-brand/5' : ''} ${e.task.priority === 'SUPER_URGENT' ? 'border-l-[3px] border-l-prio-super' : e.overdue ? 'border-l-2 border-l-overdue' : 'border-l-2 border-l-transparent'}`}
     >
       {onToggleSelect ? <TaskSelectBox task={t} checked={!!selected} onChange={onToggleSelect} className="-m-1.5 [@media(pointer:coarse)]:-m-2.5" /> : null}
       {/* The status: a named dot (its word on the phone line below, and in a column on a wide screen). */}

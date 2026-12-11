@@ -92,10 +92,10 @@ describe('the colour scheme (1.23.8)', () => {
     expect(problems).toEqual([]);
   });
 
-  it('tells the six statuses apart, and the four priorities, in each theme', () => {
+  it('tells the six statuses apart, and the five priorities (Super Urgent, 11 Dec 2026), in each theme', () => {
     for (const theme of ['light', 'dark'] as const) {
       expect(new Set(STATUS_KINDS.map((k) => STATUS_TONES[k][theme].fill)).size).toBe(6);
-      expect(new Set(PRIORITY_LEVELS.map((p) => PRIORITY_TONES[p][theme].fill)).size).toBe(4);
+      expect(new Set(PRIORITY_LEVELS.map((p) => PRIORITY_TONES[p][theme].fill)).size).toBe(5);
     }
   });
 

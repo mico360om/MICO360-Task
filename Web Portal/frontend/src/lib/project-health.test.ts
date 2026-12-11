@@ -4,7 +4,7 @@ import { completionText, countsByWeight, effectiveWeight, healthSummary, project
 describe('task weight on the website (1.23.5)', () => {
   it('a project’s defaults by priority (an older server sends none: 4/3/2/1)', () => {
     expect(projectWeights({})).toEqual(WEIGHT_DEFAULTS);
-    expect(projectWeights({ weightUrgent: 8, weightHigh: 5, weightNormal: 3, weightLow: 1 })).toEqual({ URGENT: 8, HIGH: 5, NORMAL: 3, LOW: 1 });
+    expect(projectWeights({ weightUrgent: 8, weightHigh: 5, weightNormal: 3, weightLow: 1 })).toEqual({ SUPER_URGENT: 8, URGENT: 8, HIGH: 5, NORMAL: 3, LOW: 1 }); // Super Urgent weighs as Urgent
   });
 
   it('a task counts its own weight, else its project’s default for its priority', () => {

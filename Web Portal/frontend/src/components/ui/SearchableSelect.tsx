@@ -17,6 +17,8 @@ export interface SelectOption {
   hint?: string;
   /** Optional picture before the label (a project's icon, a status dot) — decorative. */
   icon?: ReactNode;
+  /** Shown greyed and can't be picked (its hint says why). */
+  disabled?: boolean;
 }
 
 export interface SearchableSelectProps {
@@ -177,7 +179,7 @@ export function SearchableSelect({
     } else if (e.key === 'Enter') {
       e.preventDefault();
       const o = filtered[active];
-      if (o) choose(o.value);
+      if (o && !o.disabled) choose(o.value);
     } else if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation(); // close just this panel, not a dialog it sits in
@@ -262,10 +264,12 @@ export function SearchableSelect({
                     role="option"
                     id={`${listId}-${i}`}
                     aria-selected={o.value === value}
-                    onClick={() => choose(o.value)}
+                    aria-disabled={o.disabled || undefined}
+                    title={o.disabled ? o.hint : undefined}
+                    onClick={() => !o.disabled && choose(o.value)}
                     onMouseEnter={() => setActive(i)}
                     className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm ${
-                      i === active ? 'bg-brand/10 text-brand' : 'text-ink hover:bg-ground'
+                      o.disabled ? 'cursor-not-allowed text-ink-2 opacity-60' : i === active ? 'bg-brand/10 text-brand' : 'text-ink hover:bg-ground'
                     }`}
                   >
                     <span className="flex min-w-0 items-center gap-2">

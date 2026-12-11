@@ -42,7 +42,7 @@ export function taskPhase(t: ApiTask, today: string, timeZone = 'UTC'): TaskPhas
 
 export function taskStats(tasks: ApiTask[], today: string, timeZone = 'UTC') {
   const count = { completed: 0, overdue: 0, ongoing: 0, pending: 0 };
-  const byPriority: Record<Priority, number> = { URGENT: 0, HIGH: 0, NORMAL: 0, LOW: 0 };
+  const byPriority: Record<Priority, number> = { SUPER_URGENT: 0, URGENT: 0, HIGH: 0, NORMAL: 0, LOW: 0 };
   for (const t of tasks) {
     const phase = taskPhase(t, today, timeZone);
     // A task waiting for its start day isn't started: the tiles count it with the not-started ones.

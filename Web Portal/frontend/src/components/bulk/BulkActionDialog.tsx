@@ -43,6 +43,7 @@ const DIRECT: ReadonlySet<BulkDialogType> = new Set(['duplicate', 'archive', 'un
 /** The most people (or guests) one change adds. */
 const MAX_PEOPLE = 20;
 const PRIORITIES: { value: Priority; label: string }[] = [
+  { value: 'SUPER_URGENT', label: 'Super Urgent' },
   { value: 'URGENT', label: 'Urgent' },
   { value: 'HIGH', label: 'High' },
   { value: 'NORMAL', label: 'Normal' },

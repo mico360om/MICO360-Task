@@ -15,7 +15,7 @@ import { NeedsCategoryMark } from './NeedsCategoryMark';
 import { TaskKey } from './TaskKey';
 import { DENSE_FACE, DENSE_STACK, DENSE_TEXT } from '../lib/density-tokens';
 import { useDensity } from '../lib/density';
-import { DUE_SOON_CLASS, OVERDUE_CLASS, STATUS_CLASS } from '../lib/colour-classes';
+import { DUE_SOON_CLASS, OVERDUE_CLASS, PRIORITY_CLASS, STATUS_CLASS } from '../lib/colour-classes';
 import { DescriptionLine, PeopleLine, TagChips, type TagLike } from './DetailLines';
 import type { CardFound } from '../lib/board-search';
 import { Highlighted } from './ui/Highlighted';
@@ -176,7 +176,8 @@ export function TaskCard({ task, onClick, timeZone = DEFAULT_TIME_ZONE, interact
       className="group relative flex cursor-pointer flex-col gap-2 overflow-hidden rounded-xl border border-line bg-surface p-3 pl-3.5 text-left shadow-soft compact:gap-1.5 compact:p-2 compact:pl-2.5 outline-none transition-all duration-200 ease-emphasized hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-card"
     >
       {/* Status stripe in its status's colour, so a card always reads as belonging to its stage. */}
-      <span data-card-stripe className="absolute inset-y-0 left-0 w-1" style={{ background: task.accentColor ?? 'transparent' }} aria-hidden="true" />
+      {/* Super Urgent (owner, 11 Dec 2026): a red left edge in place of the project colour. */}
+      <span data-card-stripe data-super-urgent={task.priority === 'SUPER_URGENT' || undefined} className={`absolute inset-y-0 left-0 w-1 ${task.priority === 'SUPER_URGENT' ? PRIORITY_CLASS.SUPER_URGENT.dot : ''}`} style={task.priority === 'SUPER_URGENT' ? undefined : { background: task.accentColor ?? 'transparent' }} aria-hidden="true" />
 
       {task.project ? (
         <span data-testid="card-project" className={`flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-ink-2 ${menuSpace ? 'pr-7 [@media(pointer:coarse)]:pr-11' : ''}`}>

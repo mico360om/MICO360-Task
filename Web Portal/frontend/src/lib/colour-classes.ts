@@ -40,11 +40,16 @@ export const STATUS_CLASS: Record<StatusKind, ToneClasses> = {
 };
 
 export const PRIORITY_CLASS: Record<PriorityLevel, ToneClasses> = {
+  // Super Urgent (11 Dec 2026): its pill is filled (white words on the deeper red).
+  SUPER_URGENT: { dot: 'bg-prio-super', chip: 'bg-prio-super text-white', text: 'text-prio-super', edge: 'border-prio-super', ring: 'ring-prio-super', soft: 'bg-prio-super-soft' },
   URGENT: { dot: 'bg-prio-urgent', chip: 'bg-prio-urgent-soft text-prio-urgent', text: 'text-prio-urgent', edge: 'border-prio-urgent', ring: 'ring-prio-urgent', soft: 'bg-prio-urgent-soft' },
   HIGH: { dot: 'bg-prio-high', chip: 'bg-prio-high-soft text-prio-high', text: 'text-prio-high', edge: 'border-prio-high', ring: 'ring-prio-high', soft: 'bg-prio-high-soft' },
   NORMAL: { dot: 'bg-prio-normal', chip: 'bg-prio-normal-soft text-prio-normal', text: 'text-prio-normal', edge: 'border-prio-normal', ring: 'ring-prio-normal', soft: 'bg-prio-normal-soft' },
   LOW: { dot: 'bg-prio-low', chip: 'bg-prio-low-soft text-prio-low', text: 'text-prio-low', edge: 'border-prio-low', ring: 'ring-prio-low', soft: 'bg-prio-low-soft' },
 };
+
+/** Super Urgent (11 Dec 2026): a red left edge on a table row (a row has no border of its own to colour). */
+export const SUPER_URGENT_ROW_EDGE = 'shadow-[inset_3px_0_0_rgb(var(--c-prio-super))]';
 
 /** Overdue: red words and a red edge (owner, 6 Nov). */
 export const OVERDUE_CLASS: ToneClasses = { dot: 'bg-overdue', chip: 'bg-overdue-soft text-overdue', text: 'text-overdue', edge: 'border-overdue', ring: 'ring-overdue', soft: 'bg-overdue-soft' };

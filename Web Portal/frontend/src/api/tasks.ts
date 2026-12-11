@@ -6,7 +6,8 @@ import type { ApiExternalContact } from './external-contacts';
 import type { ApiTaskGuest } from './guests';
 import type { TaskCategoryChip } from './categories';
 
-export type Priority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+/** SUPER_URGENT (SMS alerts, 11 Dec 2026): tasks only — projects, templates and action items keep the four. */
+export type Priority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' | 'SUPER_URGENT';
 
 /** The recurrence rule model is shared with the API (lib/recurrence.ts is a copy of the backend's). */
 export type { RecurrenceRule };

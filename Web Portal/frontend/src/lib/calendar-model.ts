@@ -12,7 +12,7 @@ import { matchesTaskNumber } from './task-number';
 export type CalStatus = 'overdue' | 'blocked' | 'in-progress' | 'todo' | 'done' | 'projected';
 /** Statuses a person can filter by (a projected copy counts as "to do"). */
 export const STATUS_FILTERS: Exclude<CalStatus, 'projected'>[] = ['overdue', 'todo', 'in-progress', 'blocked', 'done'];
-export const PRIORITIES: Priority[] = ['URGENT', 'HIGH', 'NORMAL', 'LOW'];
+export const PRIORITIES: Priority[] = ['SUPER_URGENT', 'URGENT', 'HIGH', 'NORMAL', 'LOW'];
 
 export interface CalendarOccurrence {
   taskId: string;
@@ -146,7 +146,7 @@ export function activeFilterCount(f: CalendarFilters): number {
 }
 
 const ORDER: Record<CalStatus, number> = { overdue: 0, blocked: 1, 'in-progress': 2, todo: 3, projected: 4, done: 5 };
-const PRIORITY_RANK: Record<Priority, number> = { URGENT: 0, HIGH: 1, NORMAL: 2, LOW: 3 };
+const PRIORITY_RANK: Record<Priority, number> = { SUPER_URGENT: -1, URGENT: 0, HIGH: 1, NORMAL: 2, LOW: 3 };
 
 /** Items by day, each day's most urgent first (status, then priority, then title). */
 export function groupByDay(items: CalItem[]): Map<string, CalItem[]> {
