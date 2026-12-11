@@ -195,6 +195,13 @@ import { readProjectPicture } from './lib/pdf-image';
 import { PDF_PICTURE_BOX } from './lib/pdf-document';
 import { auditMinutesMovedAway } from './modules/client-view/client-view-events';
 import { createBackupsFromPrisma } from './modules/backups/backup-wiring';
+import { prismaSettingKeyValue } from './modules/backups/drive-connection';
+import { createSmsConfig, SMS_GATEWAY_KEY, SMS_REMINDERS_KEY } from './modules/sms/sms-config';
+import { createGatewayClient } from './modules/sms/gateway-client';
+import { createSmsService } from './modules/sms/sms-service';
+import { createPrismaSmsStore } from './modules/sms/prisma-sms-store';
+import { createPrismaSmsFacts } from './modules/sms/prisma-sms-facts';
+import type { SmsRouteDeps } from './modules/sms/sms-routes';
 import { microsoftConfigFromEnv } from './modules/integrations/microsoft/microsoft-config';
 import { createMicrosoftClient } from './modules/integrations/microsoft/microsoft-client';
 import { createPrismaConnectionStore } from './modules/integrations/microsoft/connection-store';
@@ -495,6 +502,8 @@ async function main(): Promise<void> {
   let onTaskCreated: (task: TaskRec, info?: { autoDue: boolean }) => Promise<void> = async () => {};
   let onTaskDeleting: (task: TaskRec) => Promise<void> = async () => {};
   let onTaskUpdated: (before: TaskRec, after: TaskRec, actorId?: string) => Promise<void> = async () => {};
+  /** SMS alerts: wake the SMS sweep soon (a task became Super Urgent, someone was assigned); set once it exists. */
+  let smsKick: () => void = () => {};
 
   const companyTz = resolveTimeZone(env.COMPANY_TIMEZONE);
   // Task search: one normalised text per task (task_search_index), refreshed after every change the
@@ -542,6 +551,9 @@ async function main(): Promise<void> {
     onError: (err, taskId, what) => logger.error(what ? `new task: ${what} failed` : 'task approvals: a step after the decision failed', { err, taskId }),
     // A re-opened task goes back to what its checklist says (it was forced to 100% when completed).
     checklistPercent: (taskId) => checklistPercentOf(prisma, taskId),
+    // SMS alerts (owner, 11 Dec 2026): Super Urgent is set or removed only by administrators, company Managers and the
+    // project's managers.
+    superUrgent: { maySet: async (userId, projectId) => projectAuthz.canManageProject(userId, await roleNamesOf(userId), projectId) },
     onCreated: (task, info) => onTaskCreated(task, info),
     onUpdated: (before, after, actorId) => onTaskUpdated(before, after, actorId),
     onDeleting: (task) => onTaskDeleting(task),
@@ -1175,6 +1187,7 @@ async function main(): Promise<void> {
   // Now that notifications + activity exist, make task assignment actually fire them.
   onTaskAssigned = async (taskId, userIds, actorId) => {
     await taskSearchIndex.taskChanged(taskId);
+    smsKick();
     const about = await taskNotice(taskId);
     // Tasks scheduled for the future: "You were assigned a task — starts 20 Nov" while it waits.
     const title = assignedNoticeTitle(await prisma.task.findUnique({ where: { id: taskId }, select: { boardDate: true, completedAt: true } }), companyTz, new Date());
@@ -1220,6 +1233,7 @@ async function main(): Promise<void> {
   // An edit: one activity row listing what changed (old → new), so the timeline can say it.
   onTaskUpdated = async (before, after, actorId) => {
     await taskSearchIndex.taskChanged(after.id);
+    if (before.priority !== after.priority || after.priority === 'SUPER_URGENT') smsKick();
     // An edit to the whole repeating series changes the words of its other copies too.
     const series = after.recurrenceParentId ?? (after.recurrenceRule ? after.id : null);
     if (series && (before.title !== after.title || before.description !== after.description)) await taskSearchIndex.refreshSeries(series).catch((err) => logger.error('task search: indexing a series failed', { err, taskId: after.id }));
@@ -1233,6 +1247,7 @@ async function main(): Promise<void> {
 
   onTaskCreated = async (task, info) => {
     await taskSearchIndex.taskChanged(task.id);
+    if (task.priority === 'SUPER_URGENT') smsKick();
     // KPIs: a due date the project filled in ("new tasks due today") is marked — no one's commitment.
     await activityService.record({ taskId: task.id, projectId: task.projectId, userId: task.createdById, action: 'CREATED', meta: { title: task.title, ...(info?.autoDue ? { autoDue: true } : {}) } });
   };
@@ -2017,6 +2032,62 @@ async function main(): Promise<void> {
       }),
     )().catch(sweepFailed('room-sweep', 'meeting rooms sweep'));
   jobs.every(60 * 1000, runRoomSweep);
+
+  // ── SMS alerts for Super Urgent tasks (Android SMS Gateway; owner, 11 Dec 2026) ─────────────────────────────
+  // System Settings → SMS keeps the gateway details sealed; the outbox (sms_messages) is planned, sent, retried and
+  // checked every minute by one server, and woken a few seconds after a task becomes Super Urgent or someone is
+  // assigned to one. Quiet hours and Pause come from each person's notification settings.
+  const smsConfig = createSmsConfig({
+    gateway: prismaSettingKeyValue(prisma, SMS_GATEWAY_KEY),
+    reminders: prismaSettingKeyValue(prisma, SMS_REMINDERS_KEY),
+    box: secretBoxFromEnv(env),
+    webhookUrl: `${env.API_BASE_URL.replace(/\/+$/, '')}/api/v1/sms/webhook`,
+  });
+  const smsGateway = createGatewayClient();
+  const smsStore = createPrismaSmsStore(prisma);
+  const smsPreferences = createPrismaPreferenceStore(prisma);
+  const smsService = createSmsService({
+    store: smsStore,
+    facts: createPrismaSmsFacts({ prisma, timeZone: companyTz, workdayEnd: async (projectId) => (await companyBranding.forProject(projectId)).workingHours?.end ?? '17:00' }),
+    config: smsConfig,
+    gateway: smsGateway,
+    person: async (userId, at) => ({ prefs: await smsPreferences.get(userId), ctx: (await notifyWiring.contextFor(userId, at)).ctx }),
+    timeZone: companyTz,
+    appUrl: env.APP_URL,
+    logger: logger.job('sms-sweep'),
+  });
+  const runSmsSweep = () =>
+    runExclusive(jobLock, 'sms-sweep', 55 * 1000, () => new Date(), async () => {
+      await smsService.run();
+    }).catch(sweepFailed('sms-sweep', 'SMS sweep'));
+  jobs.every(60 * 1000, runSmsSweep, { firstAfterMs: 30 * 1000 });
+  let smsKickTimer: ReturnType<typeof setTimeout> | null = null;
+  smsKick = () => {
+    if (smsKickTimer) return;
+    smsKickTimer = setTimeout(() => {
+      smsKickTimer = null;
+      void runSmsSweep();
+    }, 3000);
+    smsKickTimer.unref?.();
+  };
+  const smsRoutes: Omit<SmsRouteDeps, 'guard' | 'audit'> = {
+    config: smsConfig,
+    service: smsService,
+    gateway: smsGateway,
+    store: smsStore,
+    timeZone: companyTz,
+    kick: () => smsKick(),
+    people: {
+      get: (id) => prisma.user.findFirst({ where: { id, deletedAt: null }, select: { smsPhone: true, smsUrgent: true } }),
+      set: async (id, v) => void (await prisma.user.update({ where: { id }, data: { smsPhone: v.smsPhone, smsUrgent: v.smsUrgent } })),
+    },
+    lookup: {
+      userNames: (ids) => resolveUserNames(ids),
+      taskRefs: async (ids) => new Map((await prisma.task.findMany({ where: { id: { in: ids } }, select: { id: true, key: true, title: true } })).map((t) => [t.id, { key: t.key, title: t.title }])),
+      findTasks: async (text) =>
+        (await prisma.task.findMany({ where: { OR: [{ key: text.toUpperCase().replace(/^#/, '') }, { title: { contains: text } }] }, select: { id: true }, take: 200 })).map((t) => t.id),
+    },
+  };
   // Keep repeating meetings created ~3 months ahead (one lease-locked instance, every 6 hours).
   const runMeetingSeriesTopUp = () =>
     runExclusive(jobLock, 'meeting-series-top-up', SWEEP_LEASE_MS, () => new Date(), async () => {
@@ -3259,6 +3330,7 @@ async function main(): Promise<void> {
     // Employee Appreciation (1.24.0).
     appreciations: { service: appreciations, timeZone: companyTz },
     backups: backups.routes,
+    sms: smsRoutes,
     // 1.23 automatic Teams links: Settings → Microsoft Teams, the meeting form's tick and Make Teams link.
     microsoft: {
       connections: microsoftConnections,

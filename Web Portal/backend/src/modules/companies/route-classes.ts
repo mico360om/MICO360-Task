@@ -846,4 +846,19 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'GET /admin/door-templates': 'admin',
   'PUT /admin/door-templates/default': 'admin',
   'PUT /admin/door-templates/rooms/:id': 'admin',
+  // SMS alerts (owner, 11 Dec 2026): System Settings → SMS and the SMS log (administrators), a person's own mobile
+  // number, and the gateway's delivery reports (public, signed).
+  'GET /sms/config': 'admin',
+  'PUT /sms/config': 'admin',
+  'POST /sms/config/test': 'admin',
+  'PUT /sms/config/enabled': 'admin',
+  'POST /sms/config/webhooks': 'admin',
+  'GET /sms/reminders': 'admin',
+  'PUT /sms/reminders': 'admin',
+  'GET /sms/log': 'admin',
+  'GET /sms/users/:id': 'admin',
+  'PUT /sms/users/:id': 'admin',
+  'GET /sms/me': 'own',
+  'PUT /sms/me': 'own',
+  'POST /sms/webhook': 'public',
 };

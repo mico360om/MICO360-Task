@@ -133,7 +133,7 @@ export function createSmsConfig(deps: SmsConfigDeps) {
 
   async function stored(): Promise<Stored | null> {
     const raw = (await deps.gateway.read()) as Stored | null | undefined;
-    return raw && typeof raw === 'object' && typeof raw.serverUrl === 'string' ? { webhooks: [], ...raw } : null;
+    return raw && typeof raw === 'object' && typeof raw.serverUrl === 'string' ? { ...raw, webhooks: raw.webhooks ?? [] } : null;
   }
 
   /** The details with the secrets opened; `unreadable` when the box can't open them. */

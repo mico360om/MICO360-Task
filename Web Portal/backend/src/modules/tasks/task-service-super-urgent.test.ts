@@ -87,7 +87,7 @@ describe('Super Urgent: who may set it', () => {
     const t = await w.make('omar', 'SUPER_URGENT');
     const up = await w.svc.updateTask(t.id, { title: 'Pump check (east)', priority: 'SUPER_URGENT' }, undefined, 'one', 'sara');
     expect(up).toMatchObject({ title: 'Pump check (east)', priority: 'SUPER_URGENT' });
-    expect(w.rows.get(t.id)!.superUrgentAt).toEqual(NOW);
+    expect((w.rows.get(t.id) as TaskRecord & { superUrgentAt?: Date | null }).superUrgentAt).toEqual(NOW);
   });
 
   it('a change made by the system (no person) is not checked', async () => {
