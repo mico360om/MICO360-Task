@@ -255,7 +255,7 @@ export function GlobalSearch({ debounceMs = 250 }: { debounceMs?: number }) {
       // Offline app (fix round 1): completing and assigning from here need the server — offline they say so.
       else if (parsed.type === 'complete') out.push({ id: 'cmd-complete', group: 'Command', primary: `Complete ${parsed.taskKey}`, ...(offlineCmds ? { secondary: NEEDS_INTERNET } : {}), run: () => (offlineCmds ? setStatus(NEEDS_INTERNET_NOW) : completeCmd(parsed.taskKey)) });
       else if (parsed.type === 'assign') out.push({ id: 'cmd-assign', group: 'Command', primary: `Assign ${parsed.taskKey} to ${parsed.assignee}`, ...(offlineCmds ? { secondary: NEEDS_INTERNET } : {}), run: () => (offlineCmds ? setStatus(NEEDS_INTERNET_NOW) : assignCmd(parsed.taskKey, parsed.assignee)) });
-      else if (parsed.type === 'move') out.push({ id: 'cmd-move', group: 'Command', primary: `Move ${parsed.taskKey} to ${parsed.status}`, run: () => moveCmd(parsed.taskKey, parsed.status) });
+      else if (parsed.type === 'move') out.push({ id: 'cmd-move', group: 'Command', primary: `Move ${parsed.taskKey} to ${parsed.status}`, ...(offlineCmds ? { secondary: NEEDS_INTERNET } : {}), run: () => (offlineCmds ? setStatus(NEEDS_INTERNET_NOW) : moveCmd(parsed.taskKey, parsed.status)) });
     }
 
     // 1.23.6: what the words were read as, and how many items that finds — first, so Enter opens it.

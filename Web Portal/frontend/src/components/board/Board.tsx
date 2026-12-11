@@ -63,8 +63,9 @@ import { ORDER_NOT_SAVED, canReorderCards, moveThenOrder } from './board-move';
 import { useBoardSearchWords, useLeavingCards } from './useBoardSearch';
 import { ProjectStrip } from './ProjectStrip';
 import { projectHealthKey } from '../../api/project-health';
-import { NEEDS_INTERNET, useNeedsInternet } from '../../lib/offline/online-only';
+import { NEEDS_INTERNET, NeedsInternetError, useNeedsInternet } from '../../lib/offline/online-only';
 import { NeedsInternet } from '../offline/NeedsInternet';
+import { announceNeedsInternet } from '../offline/NeedsInternetNotice';
 /** Fix round 1: the offline board's words. */
 const OFFLINE_BOARD_NOTE = 'Offline — showing every synced task';
 const ORDER_NEEDS_INTERNET = 'Order changes need internet.';
@@ -265,6 +266,9 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
     if (manageColumns && projectId) void qc.invalidateQueries({ queryKey: ['columns', projectId, 'counts'] });
   }, [boardUpdatedAt, manageColumns, projectId, qc]);
 
+  /** Fix round 2: the card's task needs approval (by its key, as the board shows it). */
+  const approvalTaskByKey = (key: string) =>
+    [...(qc.getQueryData<BoardData>(boardKey)?.tasks ?? []), ...(qc.getQueryData<ApiTask[]>(allKey) ?? [])].some((t) => t.key === key && t.needsApproval);
   /** A task that needs approval (as the board shows it): its status changes need the connection. */
   const needsApprovalOnBoard = (id: string) =>
     [...(qc.getQueryData<BoardData>(boardKey)?.tasks ?? []), ...(qc.getQueryData<ApiTask[]>(allKey) ?? [])].some((t) => t.id === id && t.needsApproval);
@@ -316,6 +320,12 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
       tellWhere(moved, (word) => `Moved — it’s in ${word} now.`);
     },
     onError: (e, vars, ctx) => {
+      // Fix round 2: refused offline by the api client (an approval move goes online only) — back where it was,
+      // never queued; the app's own notice says "Needs internet".
+      if (e instanceof NeedsInternetError) {
+        if (ctx?.prev && ctx.key) qc.setQueryData(ctx.key, ctx.prev);
+        return;
+      }
       if (e instanceof ApiError) {
         // Server rejected the move (e.g. a version conflict) — roll back + surface.
         if (ctx?.prev && ctx.key) qc.setQueryData(ctx.key, ctx.prev); // the key captured at mutate time — not the board the user may have navigated to since
@@ -328,6 +338,7 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
       }
     },
     onSettled: (d, e) => {
+      if (e instanceof NeedsInternetError) return;
       // A network failure kept an optimistic move — don't clobber it by refetching a stale board.
       if (d !== 'queued' && (e instanceof ApiError || e == null)) void invalidateTaskQueries(qc);
     },
@@ -396,6 +407,12 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
       tellWhere(moved, (word) => `Moved — it’s in ${word} now.`);
     },
     onError: (e, vars, ctx) => {
+      // Fix round 2: refused offline by the api client (an approval move goes online only) — back where it was,
+      // never queued; the app's own notice says "Needs internet".
+      if (e instanceof NeedsInternetError) {
+        if (ctx?.prev && ctx.key) qc.setQueryData(ctx.key, ctx.prev);
+        return;
+      }
       if (e instanceof ApiError) {
         if (ctx?.prev && ctx.key) qc.setQueryData(ctx.key, ctx.prev);
         if (!isArchivedRefusal(e)) setMoveError(true);
@@ -641,6 +658,11 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
   useBoardRealtime(liveRooms, onLiveEvent);
 
   function onMove(taskKey: string, toColumnId: string, toIndex: number) {
+    // Fix round 2: a task that needs approval is moved online only — offline it stays where it was, saying so.
+    if (needsInternet && approvalTaskByKey(taskKey)) {
+      announceNeedsInternet();
+      return;
+    }
     if (isAll) {
       void onMoveToStatus(taskKey, toColumnId);
       return;

@@ -2,6 +2,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
 import { notificationsApi, NOTIFICATIONS_KEY, UNREAD_COUNT_KEY, type ApiNotification } from '../api/notifications';
+import { needsInternetNow } from './offline/online-only';
 
 export type NotificationTarget = { kind: 'task'; taskId: string } | { kind: 'path'; to: string } | null;
 
@@ -61,7 +62,8 @@ export function useOpenNotification(): {
   const markAll = useMutation({ mutationFn: () => notificationsApi(apiClient).markAllRead(newestShown(qc.getQueryData<ApiNotification[]>(NOTIFICATIONS_KEY))), onSuccess: refresh });
   return {
     open: (n) => {
-      if (!n.readAt) markOne.mutate(n.id);
+      // Offline app (fix round 2): offline in the installed app it stays unread (no refused change, no notice).
+      if (!n.readAt && !needsInternetNow()) markOne.mutate(n.id);
       const target = notificationTarget(n);
       if (!target) return;
       if (target.kind === 'task') {
