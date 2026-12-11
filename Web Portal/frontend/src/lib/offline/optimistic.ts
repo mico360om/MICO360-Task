@@ -238,7 +238,7 @@ export function applyChange(qc: QueryClient, change: QueuedChange, ctx: ApplyCon
       if (!itemId) return;
       patchChecklist(qc, id, (c) => {
         // e2e fix 5: already shown (the change put back after a sync): marked again, not added twice.
-        if (c.items.some((i) => i.id === itemId)) return { ...c, items: c.items.map((i) => (i.id === itemId && !(i as Row)[WAITING] ? ({ ...i, [WAITING]: true } as ApiChecklistItem) : i)) };
+        if (c.items.some((i) => i.id === itemId)) return { ...c, items: c.items.map((i) => (i.id === itemId && !(i as unknown as Row)[WAITING] ? ({ ...i, [WAITING]: true } as ApiChecklistItem) : i)) };
         const parentId = str(p.parentId);
         const listId = str(p.listId) ?? c.lists?.[0]?.id;
         const parent = parentId ? c.items.find((i) => i.id === parentId) : undefined;
