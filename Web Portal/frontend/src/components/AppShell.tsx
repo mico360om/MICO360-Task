@@ -21,7 +21,9 @@ import { SystemClock } from './SystemClock';
 import { NotificationsBell } from './NotificationsBell';
 import { NewTaskButton } from './NewTaskButton';
 import { CurrentProjectProvider } from './CurrentProject';
-import { SyncStatus } from './SyncStatus';
+import { SyncIndicator } from './offline/OfflineChip';
+import { SyncPanelHost } from './offline/SyncPanel';
+import { OnlineOnlyGate } from './offline/NeedsInternet';
 import { ProfileMenu } from './ProfileMenu';
 import { flushOfflineQueue } from '../lib/offline-replay';
 import { onCreatedId } from '../lib/offline/created-ids';
@@ -274,7 +276,8 @@ export function AppShell() {
               {/* 1.27.0: "Appreciated today" on the person's special day (only they see it). */}
               <SpecialDayChip />
               <ManagerViewBadge />
-              <SyncStatus />
+              {/* Offline app (Task 15): the installed app's offline chip (opens the Sync panel); a tab keeps SyncStatus. */}
+              <SyncIndicator />
               {/* The header's N is the fallback: a page with its own "New …" takes the key. */}
               <span data-tour="new-task" className="inline-flex">
                 <NewTaskButton size="sm" compact shortcutPriority={0} openFromAddress className="[@media(pointer:coarse)]:!min-h-11 [@media(pointer:coarse)]:!min-w-11" />
@@ -313,7 +316,14 @@ export function AppShell() {
               Opacity-only page transition — must NOT retain a transform, or it becomes a containing
               block that offsets every position:fixed overlay (task drawer, modals) on the page. */}
           <div key={location.pathname} className={`${frame} animate-fade-in`}>
-            {showArchived ? <ArchivedCompanyState /> : <Outlet />}
+            {showArchived ? (
+              <ArchivedCompanyState />
+            ) : (
+              // Offline app (Task 15): an online-only page shows "This page needs internet…" in the installed app offline.
+              <OnlineOnlyGate path={location.pathname}>
+                <Outlet />
+              </OnlineOnlyGate>
+            )}
           </div>
         </main>
         {/* The version and when it was last updated, on every page (below the page, never over it). */}
@@ -342,6 +352,8 @@ export function AppShell() {
       <ArchiveUndoToast />
       {/* Installable website (13 Nov): "A new version of MICO360 Tasks is ready" (Refresh / Later), and the
           iPhone/iPad "Add to Home Screen" guide the Dashboard card and the account menu open. */}
+      {/* Offline app (Task 15): the Sync panel, from the chip or the account menu. */}
+      <SyncPanelHost />
       <UpdateToast />
       <AddToHomeScreenGuide />
     </div>

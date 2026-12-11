@@ -29,6 +29,7 @@ import { invitablePeople, personHint, useClientInvitees, useInviteCandidates } f
 import { colleaguesOf } from '../../lib/people';
 import { runOrQueue } from '../../lib/offline/task-actions';
 import { attendanceAction } from '../../lib/offline/meeting-actions';
+import { NeedsInternet, NeedsInternetArea } from '../offline/NeedsInternet';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ATTENDANCE: AttendanceStatus[] = ['INVITED', 'PRESENT', 'LATE', 'ABSENT', 'EXCUSED'];
@@ -175,9 +176,10 @@ export function AttendeesPanel({
       {mine && meeting.status !== 'CANCELLED' && meeting.status !== 'COMPLETED' ? (
         <div role="group" aria-label="Your response" className="mb-3 flex flex-wrap items-center gap-1.5 rounded-lg bg-ground/60 p-2">
           <span className="mr-1 text-xs font-medium text-ink-2">Going?</span>
+          {/* Offline app (Task 15): an RSVP is sent to the organizer at once — it needs the server. */}
           {(['ACCEPTED', 'TENTATIVE', 'DECLINED'] as InvitationResponse[]).map((r) => (
+            <NeedsInternet key={r}>
             <button
-              key={r}
               type="button"
               aria-pressed={mine.response === r}
               onClick={() => patchMut.mutate({ id: mine.id, patch: { response: mine.response === r ? 'PENDING' : r } })}
@@ -187,6 +189,7 @@ export function AttendeesPanel({
             >
               {r === 'ACCEPTED' ? 'Accept' : r === 'TENTATIVE' ? 'Maybe' : 'Decline'}
             </button>
+            </NeedsInternet>
           ))}
         </div>
       ) : null}
@@ -299,7 +302,7 @@ export function AttendeesPanel({
                         placeholder="name@company.com"
                         className={`${fieldClass(!!emailError)} !min-h-9 min-w-0 flex-[1_1_10rem] !py-1 text-xs [@media(pointer:coarse)]:!min-h-11`}
                       />
-                      <Button type="submit" size="sm" aria-label={`Save email for ${name}`} loading={emailMut.isPending} className={TOUCH_TALL}>Save</Button>
+                      <NeedsInternet><Button type="submit" size="sm" aria-label={`Save email for ${name}`} loading={emailMut.isPending} className={TOUCH_TALL}>Save</Button></NeedsInternet>
                       <Button type="button" size="sm" variant="ghost" onClick={() => setEmailFor(null)} className={TOUCH_TALL}>Cancel</Button>
                       {emailError ? <p role="alert" className="w-full text-xs font-medium text-danger">{emailError}</p> : null}
                     </form>
@@ -317,6 +320,8 @@ export function AttendeesPanel({
       )}
 
       {canEdit ? (
+        // Offline app (Task 15): adding (inviting) someone needs the server.
+        <NeedsInternetArea>
         <form onSubmit={submitAdd} noValidate className="mt-3 flex flex-col gap-2 border-t border-line pt-3">
           <div role="radiogroup" aria-label="Add" className="inline-flex self-start rounded-lg border border-line bg-surface p-0.5 text-xs">
             {(['member', 'guest'] as const).map((m) => (
@@ -340,6 +345,7 @@ export function AttendeesPanel({
           </div>
           {addError ? <p role="alert" className="text-xs font-medium text-danger">{addError}</p> : null}
         </form>
+        </NeedsInternetArea>
       ) : null}
     </Section>
   );

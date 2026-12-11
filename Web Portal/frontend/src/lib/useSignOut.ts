@@ -12,10 +12,12 @@ import { listOfflineUsers, openOfflineStore, type OfflineStore } from './offline
  * them away (nothing of a person's may stay behind on a shared device), so every sign-out asks first.
  */
 export function unsentChangeCount(userId: string | null | undefined): number {
-  const inspections = userId
-    ? inspectionOutbox.waiting(userId).reduce((n, w) => n + w.pending.answers + w.pending.followUps + (w.pending.finish ? 1 : 0), 0)
-    : 0;
-  return pendingCount() + failedChanges().length + inspections + outboxSize(userId);
+  return pendingCount() + failedChanges().length + inspectionsWaiting(userId) + outboxSize(userId);
+}
+
+/** Inspection answers, signatures and follow-up requests still on this device (the Sync panel counts them too). */
+export function inspectionsWaiting(userId: string | null | undefined): number {
+  return userId ? inspectionOutbox.waiting(userId).reduce((n, w) => n + w.pending.answers + w.pending.followUps + (w.pending.finish ? 1 : 0), 0) : 0;
 }
 
 interface OfflineCountDeps {

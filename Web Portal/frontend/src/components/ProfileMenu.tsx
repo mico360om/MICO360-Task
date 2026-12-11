@@ -12,6 +12,8 @@ import { MANAGER_VIEW_WORDS, useEffectiveAdmin, useManagerView, useSetManagerVie
 import { ACCOUNT_MENU_PAGES } from './Sidebar';
 import { FaceStar, useSpecialDayStore } from './appreciation/special-day-store';
 import { useTourStore } from './training/tour-store';
+import { offlineMode } from '../lib/offline/mode';
+import { openSyncPanel } from './offline/sync-panel-store';
 
 /** The account menu's small icons (16 px, the menu's own stroke). */
 function MenuIcon({ children }: { children: ReactNode }) {
@@ -55,6 +57,7 @@ export function ProfileMenu({ canLead }: ProfileMenuProps = {}) {
   // The pages that left the left menu (owner, 13 Nov), for the same people as before.
   const adminPages = useEffectiveAdmin();
   const bin = admin || canLead === true;
+  const installed = offlineMode() === 'installed';
 
   useEffect(() => {
     if (!open) cancel();
@@ -144,6 +147,23 @@ export function ProfileMenu({ canLead }: ProfileMenuProps = {}) {
               </svg>
               My appreciations
             </Link>
+            {/* Offline app (Task 15): the installed app's Sync panel (also from the top bar's chip). */}
+            {installed ? (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  openSyncPanel();
+                }}
+                className={`${itemClass} w-full`}
+              >
+                <MenuIcon>
+                  <path d="M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9M18 3v4h-4M6 21v-4h4" />
+                </MenuIcon>
+                Sync
+              </button>
+            ) : null}
             {bin || adminPages ? (
               <>
                 <div role="separator" className="my-1 border-t border-line" />

@@ -10,6 +10,7 @@ import { exportMinutes, meetingFailure } from './meeting-actions';
 import { MinutesClientSwitch, minutesClientKey } from './MinutesClientSwitch';
 import { minutesSendsKey } from './MinutesSentLog';
 import { TOUCH_TALL } from '../../lib/touch';
+import { NeedsInternetArea } from '../offline/NeedsInternet';
 
 /** The editor's copy: list sections are kept as typed text (one item per line) until saved. */
 interface Editing {
@@ -254,6 +255,8 @@ export function FinalMinutesSection({
 
   return (
     <Section id="final-minutes" title="Final MOM" count={count}>
+      {/* Offline app (Task 15): the Final MOM (drafting, AI, approving, emailing, its PDF) needs the server. */}
+      <NeedsInternetArea>
       {withSteps && fm ? (
         <NextSteps
           notes={Array.isArray(notesQ.data) && notesQ.data.length > 0}
@@ -346,6 +349,7 @@ export function FinalMinutesSection({
         <p className="text-sm text-ink-3">The final minutes aren’t ready yet.</p>
       ) : null}
       {footer}
+      </NeedsInternetArea>
     </Section>
   );
 }

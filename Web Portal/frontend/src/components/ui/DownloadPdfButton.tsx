@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ApiError } from '../../lib/api-client';
 import { downloadBlob, fileNameOf } from '../../lib/download';
+import { NeedsInternet } from '../offline/NeedsInternet';
 
 /** Why a PDF couldn't be made, in plain words. */
 function reasonOf(err: unknown): string {
@@ -42,6 +43,8 @@ export function DownloadPdfButton({ make, fallbackName, disabled = false }: { ma
   const label = busy ? 'Preparing…' : 'Download PDF';
   return (
     <>
+      {/* Offline app (Task 15): the server makes the PDF — "Needs internet" in the installed app offline. */}
+      <NeedsInternet>
       <button
         type="button"
         onClick={() => void download()}
@@ -65,6 +68,7 @@ export function DownloadPdfButton({ make, fallbackName, disabled = false }: { ma
         )}
         <span className="max-sm:sr-only">{label}</span>
       </button>
+      </NeedsInternet>
       {problem ? (
         <div className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
           <p role="alert" className="pointer-events-auto flex max-w-lg items-center gap-3 rounded-2xl border border-danger/30 bg-danger-soft py-2 pe-2 ps-4 text-sm font-medium text-danger shadow-lift">

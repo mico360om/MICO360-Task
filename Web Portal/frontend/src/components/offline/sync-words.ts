@@ -1,0 +1,33 @@
+import { clockText, dateTimeText, dayKeyIn } from '../../lib/day-words';
+import { OFFLINE_SAVE_FAILED } from '../../lib/offline/task-actions';
+
+/** Offline app (Task 15): the chip's and the Sync panel's words (the design's plain English, as briefed). */
+export const SYNC_WORDS = {
+  offline: (time: string | null) => (time ? `Offline · last synced ${time}` : 'Offline · not synced yet'),
+  waiting: (n: number) => `${n} waiting to send`,
+  review: (n: number) => `${n} need your review`,
+  storeFailed: OFFLINE_SAVE_FAILED,
+  title: 'Sync',
+  syncNow: 'Sync now',
+  lastSynced: (time: string | null) => (time ? `Last synced ${time}` : 'Not synced yet'),
+  groups: { waiting: 'Waiting to send', review: 'Needs your review', failed: 'Couldn’t send', sent: 'Sent recently' },
+  retry: 'Retry',
+  discard: 'Discard',
+  keepMine: 'Keep mine',
+  keepTheirs: 'Keep theirs',
+  keepBoth: 'Keep both',
+  changedBy: (name: string, time: string | null) => (time ? `Changed by ${name} at ${time}` : `Changed by ${name}`),
+  yours: 'Yours',
+  theirs: 'Theirs',
+  sending: 'Sending…',
+  nothing: 'Everything is sent.',
+  synced: 'Synced',
+} as const;
+
+/** "10:42" today, else "10 Dec, 10:42" — in the person's time zone (24-hour, as everywhere on the site). */
+export function whenText(at: string | number | Date | null | undefined, timeZone: string, now: Date = new Date()): string | null {
+  if (at === null || at === undefined || at === '') return null;
+  const d = at instanceof Date ? at : new Date(at);
+  if (Number.isNaN(d.getTime())) return null;
+  return dayKeyIn(d, timeZone) === dayKeyIn(now, timeZone) ? clockText(d, timeZone) : dateTimeText(d, timeZone, { year: false });
+}

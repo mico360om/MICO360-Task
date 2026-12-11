@@ -13,6 +13,7 @@ import { useCommentArrivals } from '../../hooks/useCommentArrivals';
 import { BookmarkIcon } from '../bookmarks/TaskBookmarks';
 import { markFound } from '../../lib/useFoundAnchor';
 import { usePendingComments } from '../../hooks/usePendingComments';
+import { NeedsInternet } from '../offline/NeedsInternet';
 
 /** 1.25.0 Bookmarks: which of these comments the person has bookmarked, and how to change that. */
 export interface CommentBookmarks {
@@ -315,7 +316,9 @@ function CommentItem({
                         Edit
                       </button>
                     ) : null}
+                    {/* Offline app (Task 15): deleting a comment needs the server. */}
                     {canDelete ? (
+                      <NeedsInternet>
                       <button
                         type="button"
                         onClick={() => setConfirming(true)}
@@ -324,6 +327,7 @@ function CommentItem({
                       >
                         Delete
                       </button>
+                      </NeedsInternet>
                     ) : null}
                   </>
                 )}

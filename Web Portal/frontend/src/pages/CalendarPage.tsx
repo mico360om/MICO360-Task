@@ -3,7 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useSearchParams } from 'react-router-dom';
 import { apiClient } from '../api/client';
 import { calendarApi, DEFAULT_CALENDAR_PREFS, type CalBlock, type CalReminder, type CalendarPrefs, type CalendarRange } from '../api/calendar';
-import { meetingsApi } from '../api/meetings';
+import { meetingsApi, type Meeting } from '../api/meetings';
 import { schedulingApi } from '../api/scheduling';
 import { columnsApi } from '../api/columns';
 import { filterCalendarMeetings, groupMeetingsByDay, invitedMeetingIds, meetingItems, meetingRange, type CalMeeting } from '../lib/calendar-meetings';
@@ -52,6 +52,8 @@ import { approvalNotice } from '../lib/approvals';
 import { useDensity } from '../lib/density';
 import { moveTaskOnline } from '../lib/offline-replay';
 import { runOrQueue, taskMoveAction, taskUpdateAction, wouldQueue } from '../lib/offline/task-actions';
+// Offline app (Task 15): the installed app offline reads its synced copy for the range, overdue tasks and meetings.
+import { calendarFromCopy, meetingsFromCopy, orFromCopy, overdueFromCopy } from '../lib/offline/offline-copy';
 import type { ApiColumn } from '../api/columns';
 
 const VIEWS: CalendarView[] = ['month', 'week', 'day', 'agenda'];
@@ -178,12 +180,12 @@ export function CalendarPage() {
   const rangeKey = useMemo(() => ['calendar', from, to, team ? 'team' : 'mine'] as const, [from, to, team]);
   // Asked once the person's choices are known (their Team view changes the answer) — or as soon as reading
   // them has failed once: then with the defaults, while they are tried again (no waiting out their retries).
-  const rangeQ = useQuery({ queryKey: rangeKey, queryFn: () => calendarApi(apiClient).range(from, to, { team }), placeholderData: keepPreviousData, enabled: !prefsQ.isLoading || prefsQ.failureCount > 0 });
-  const overdueQ = useQuery({ queryKey: ['calendar', 'overdue'], queryFn: () => calendarApi(apiClient).overdue(), enabled: view === 'agenda' || split || compactMonth });
+  const rangeQ = useQuery({ queryKey: rangeKey, queryFn: () => orFromCopy(() => calendarApi(apiClient).range(from, to, { team }), (copy) => calendarFromCopy(copy, from, to)), placeholderData: keepPreviousData, enabled: !prefsQ.isLoading || prefsQ.failureCount > 0 });
+  const overdueQ = useQuery({ queryKey: ['calendar', 'overdue'], queryFn: () => orFromCopy(() => calendarApi(apiClient).overdue(), (copy) => overdueFromCopy(copy, new Date(), timeZone)), enabled: view === 'agenda' || split || compactMonth });
   const span = meetingRange(from, to, timeZone);
   const meetingsQ = useQuery({
     queryKey: ['meetings', 'range', span.from, span.to],
-    queryFn: () => meetingsApi(apiClient).list({ from: span.from, to: span.to }),
+    queryFn: () => orFromCopy(() => meetingsApi(apiClient).list({ from: span.from, to: span.to }), (copy) => meetingsFromCopy<Meeting>(copy, span.from, span.to)),
     placeholderData: keepPreviousData,
   });
   const projectsQ = useQuery({ queryKey: ['projects'], queryFn: () => projectsApi(apiClient).list() });

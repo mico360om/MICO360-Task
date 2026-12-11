@@ -26,6 +26,7 @@ import { downloadBlob } from '../lib/download';
 import { TOUCH_SQUARE, TOUCH_TALL } from '../lib/touch';
 import { AcceptNoteQuote, acceptedWords } from './MyAppreciationsPage';
 import { useCompanyTimeZone } from '../lib/company-clock';
+import { NeedsInternet } from '../components/offline/NeedsInternet';
 
 const api = appreciationsApi(apiClient);
 const KEYS = {
@@ -175,6 +176,7 @@ function HistoryTab({ today }: { today: string }) {
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-ink-2" aria-live="polite">{data ? `${data.total} ${data.total === 1 ? 'appreciation' : 'appreciations'}` : ''}</p>
+        <NeedsInternet>
         <Button
           variant="secondary"
           loading={exporting}
@@ -194,6 +196,7 @@ function HistoryTab({ today }: { today: string }) {
         >
           Export to Excel
         </Button>
+        </NeedsInternet>
       </div>
       {problem ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p> : null}
       {f.id ? (

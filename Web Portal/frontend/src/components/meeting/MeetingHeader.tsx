@@ -10,6 +10,7 @@ import { formatMeetingDay, formatMeetingTimes, meetingStatusTone, safeMeetingHre
 import type { PrimaryAction } from '../../lib/meeting-flow';
 import { meetingRepeatText } from '../../lib/meeting-repeat';
 import { RoomCover, RoomDetailsButton } from '../rooms/RoomDetailsDialog';
+import { NeedsInternet } from '../offline/NeedsInternet';
 
 const PRIMARY_LABEL: Record<PrimaryAction, string> = {
   schedule: 'Schedule & invite',
@@ -132,9 +133,12 @@ export function MeetingHeader({
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {primary ? (
+            // Offline app (Task 15): every meeting action here needs the server.
+            <NeedsInternet>
             <Button size="md" variant={primary === 'duplicate' || primary === 'export-minutes' ? 'secondary' : 'primary'} loading={primaryBusy} onClick={onPrimary}>
               {PRIMARY_LABEL[primary]}
             </Button>
+            </NeedsInternet>
           ) : null}
           {/* Below lg the buttons sit at the left under the title: the menu opens rightwards, on screen. */}
           <ActionMenu

@@ -7,6 +7,8 @@ import { ApprovalChip } from './ApprovalChip';
 import { SendBackDialog } from './SendBackDialog';
 import { APPROVAL_HINT, APPROVAL_LOCKED, isWaitingForApproval, waitingForText } from '../../lib/approvals';
 import { relativeTime } from '../../lib/relative-time';
+import { NeedsInternet } from '../offline/NeedsInternet';
+import { NEEDS_INTERNET, useNeedsInternet } from '../../lib/offline/online-only';
 
 export interface TaskApprovalProps {
   task: ApiTask;
@@ -40,6 +42,8 @@ export function TaskApproval({ task, onSetNeedsApproval, onApprove, onSendBack }
   const [confirmOff, setConfirmOff] = useState(false);
   // On, for someone who doesn't run the project: it stays on (the server refuses to turn it off).
   const lockedOn = needs && !canApprove;
+  // Offline app (Task 15): the tick is saved on the server only.
+  const offline = useNeedsInternet();
 
   /** Runs an action; false when it failed (the reason is shown). */
   async function run(kind: 'tick' | 'approve', action: () => Promise<void>, fallback: string): Promise<boolean> {
@@ -76,12 +80,16 @@ export function TaskApproval({ task, onSetNeedsApproval, onApprove, onSendBack }
           </div>
           {canApprove && (onApprove || onSendBack) ? (
             <div className="mt-3 flex flex-wrap gap-2">
+              {/* Offline app (Task 15): approving and sending back need the server. */}
               {onApprove ? (
+                <NeedsInternet>
                 <Button size="sm" loading={busy === 'approve'} disabled={busy !== null} onClick={() => void run('approve', onApprove, 'Couldn’t approve it. Please try again.')} className="[@media(pointer:coarse)]:!min-h-11">
                   Approve
                 </Button>
+                </NeedsInternet>
               ) : null}
               {onSendBack ? (
+                <NeedsInternet>
                 <Button
                   size="sm"
                   variant="secondary"
@@ -94,6 +102,7 @@ export function TaskApproval({ task, onSetNeedsApproval, onApprove, onSendBack }
                 >
                   Send back
                 </Button>
+                </NeedsInternet>
               ) : null}
             </div>
           ) : (
@@ -118,12 +127,17 @@ export function TaskApproval({ task, onSetNeedsApproval, onApprove, onSendBack }
               {APPROVAL_LOCKED}
             </p>
           ) : null}
+          {offline && onSetNeedsApproval ? (
+            <p id={`${id}-offline`} data-needs-internet className="mt-0.5 text-xs text-ink-2">
+              {NEEDS_INTERNET}
+            </p>
+          ) : null}
         </div>
         <Toggle
           on={needs}
           label="Needs approval"
-          describedBy={lockedOn && onSetNeedsApproval ? `${id}-hint ${id}-locked` : `${id}-hint`}
-          disabled={!onSetNeedsApproval || lockedOn || busy !== null}
+          describedBy={`${id}-hint${lockedOn && onSetNeedsApproval ? ` ${id}-locked` : ''}${offline && onSetNeedsApproval ? ` ${id}-offline` : ''}`}
+          disabled={!onSetNeedsApproval || lockedOn || busy !== null || offline}
           onChange={() => {
             if (needs && waiting) setConfirmOff(true);
             else void setTick(!needs);

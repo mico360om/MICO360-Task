@@ -34,6 +34,7 @@ import type { DirectoryUser } from '../../api/users';
 import { useMyCompanies } from '../../hooks/useMyCompanies';
 import { CompanyChipsField } from '../company/CompanyChipsField';
 import { projectCompaniesOf, useTeamCandidateState } from '../company/team-candidates';
+import { NeedsInternetArea } from '../offline/NeedsInternet';
 
 const NAME_MAX = 191;
 const DESCRIPTION_MAX = 20_000;
@@ -771,7 +772,10 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
 
   // 1.24 The project's categories: saved one change at a time (not by this window's Save), so only once it exists.
   const categoriesField = editing ? (
-    <CategoriesEditor projectId={saved!.id} />
+    // Offline app (Task 15): managing categories needs the server (offline copies lack usage counts).
+    <NeedsInternetArea>
+      <CategoriesEditor projectId={saved!.id} />
+    </NeedsInternetArea>
   ) : (
     <p className="rounded-2xl border border-dashed border-line px-4 py-3 text-xs text-ink-2">Categories are added once the project is saved.</p>
   );

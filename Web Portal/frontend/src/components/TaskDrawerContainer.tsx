@@ -65,6 +65,7 @@ import {
   taskUpdateAction,
 } from '../lib/offline/task-actions';
 import { OfflineFileError, uploadOrQueue } from '../lib/offline/blobs';
+import { NEEDS_INTERNET, useNeedsInternet } from '../lib/offline/online-only';
 import { useTaskBookmarks } from './bookmarks/TaskBookmarks';
 
 export interface TaskDrawerContainerProps {
@@ -161,6 +162,8 @@ const placeOf = (at: ChecklistAt): ChecklistPlace => ({ listId: at.listId || und
 
 function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, focusCommentId }: TaskDrawerContainerProps & { mergeNotice: string | null }) {
   const queryClient = useQueryClient();
+  // Offline app (Task 15): the installed app offline — the actions that need the server say so.
+  const needsInternet = useNeedsInternet();
   // 1.25.0: the person's bookmarks on this task and its comments (one request).
   const bookmarks = useTaskBookmarks(taskId);
   const timeZone = useCompanyTimeZone();
@@ -724,7 +727,8 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
             // Only admins and this project's managers may delete tasks at all — the others get no button.
             // Of those, someone else's task (not theirs alone) shows it greyed out, saying why.
             onDelete={runsProject ? (scope) => deleteTaskM.mutate(scope) : undefined}
-            deleteBlocked={runsProject && !canDeleteTask ? DELETE_NOT_ALLOWED : null}
+            // Offline app (Task 15): deleting, moving and merging need the server — "Needs internet" offline.
+            deleteBlocked={runsProject && !canDeleteTask ? DELETE_NOT_ALLOWED : needsInternet ? NEEDS_INTERNET : null}
             seriesDeleteBlocked={runsProject && !canDeleteSeries ? DELETE_SERIES_NOT_ALLOWED : null}
             seriesSize={taskQ.data.seriesSize ?? null}
             watching={watchStatusQ.data ?? false}
@@ -756,7 +760,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
             onMoveToProject={canMove && !archived ? () => setMoving(true) : undefined}
             // Duplicate: anyone who can open the task (the form offers the projects they may add tasks to; the server checks).
             onDuplicate={() => setDuplicating(true)}
-            moveUnavailable={canMove?.reason}
+            moveUnavailable={needsInternet ? NEEDS_INTERNET : canMove?.reason}
             // Save as template: whoever runs the project (the server checks too).
             onSaveAsTemplate={runsProject ? () => setSavingTemplate(true) : undefined}
             // Show to client: whoever runs the project (the server checks too).
@@ -810,7 +814,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
               ) : undefined
             }
             onMerge={canMerge?.show && !archived ? () => setMerging(true) : undefined}
-            mergeUnavailable={canMerge?.reason}
+            mergeUnavailable={needsInternet ? NEEDS_INTERNET : canMerge?.reason}
             mergeNotice={mergeNotice}
             checklistFromKeys={labels?.checklist}
             activityFromKeys={labels?.activity}

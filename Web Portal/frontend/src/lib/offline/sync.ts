@@ -8,6 +8,7 @@ import { followOutbox } from './follow';
 import { reapplyPending } from './optimistic';
 import type { FlushResult, Outbox, OutboxItem } from './outbox';
 import { invalidateTaskQueries } from '../task-cache';
+import { noteSent, resetOfflineSyncState, useOfflineSyncState } from './sync-state';
 
 /**
  * The installed app's background copy of everything the person can see (GET /offline/snapshot), written into
@@ -298,14 +299,21 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
       kickCurrent = null;
     }
     session = null;
+    // Task 15: nothing of the last person's stays on the chip or in the Sync panel.
+    resetOfflineSyncState();
   };
 
   const attach = async (userId: string) => {
     const mine = ++generation;
     const enabled = await deps.config().then((c) => c.offline?.enabled !== false).catch(() => true);
     if (!enabled || mine !== generation) return;
-    const store = await deps.openStore(userId);
-    if (!store || mine !== generation) return;
+    const store = await deps.openStore(userId).catch(() => null);
+    if (mine !== generation) return;
+    if (!store) {
+      // Task 15: the chip says "Can't save offline on this device" (private mode, storage blocked or full).
+      useOfflineSyncState.setState({ storeFailed: true });
+      return;
+    }
     const outbox = deps.makeOutbox(store, userId);
     const api = typeof deps.api === 'function' ? deps.api(userId) : deps.api;
 
@@ -334,7 +342,8 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
       // means that window syncs next; a busy answer (SyncBusyError: another window or device) is skipped quietly.
       if (!stopped && online() && flushed?.paused !== 'other-window') {
         try {
-          await outbox.exclusive(() => runSync(qc, store, api, { meId: userId, isCurrent }));
+          const synced = await outbox.exclusive(() => runSync(qc, store, api, { meId: userId, isCurrent }));
+          if (synced && isCurrent()) useOfflineSyncState.setState({ lastSyncAt: synced.at });
         } catch {
           /* offline, signed out, busy elsewhere or a server error: the next trigger tries again */
         }
@@ -370,6 +379,17 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
     let folds = new Map<string, number>();
     // The copy follows the outbox: reads re-covered, refused/discarded changes taken back, creates swapped.
     const unfollow = followOutbox(qc, outbox, { meId: userId });
+    // Task 15: the chip and the Sync panel read this session (its outbox, last sync, what it sent).
+    useOfflineSyncState.setState({ outbox, storeFailed: false, lastSyncAt: null, sent: [] });
+    void store
+      .get<string>('meta', 'lastSyncAt')
+      .then((at) => {
+        if (typeof at === 'string' && isCurrent() && !useOfflineSyncState.getState().lastSyncAt) useOfflineSyncState.setState({ lastSyncAt: at });
+      })
+      .catch(() => {});
+    const unsent = outbox.onSettle((item, how) => {
+      if (how === 'sent' && isCurrent()) noteSent(item);
+    });
     const unsubscribe = outbox.subscribe((items: OutboxItem[]) => {
       // Right after a change is queued (the list grew) or folded into a waiting one: send it, then refresh.
       // (A fold made while a flush here held the lock would otherwise wait for the next interval.)
@@ -389,6 +409,7 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
         clearInterval(timer);
         unsubscribe();
         unfollow();
+        unsent();
         win?.removeEventListener('online', onOnline);
         doc?.removeEventListener('visibilitychange', onVisible);
       },

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArchiveIcon } from '../task-archive/ArchivedBadge';
+import { NeedsInternet } from '../offline/NeedsInternet';
+import { NEEDS_INTERNET, useNeedsInternet } from '../../lib/offline/online-only';
 
 /**
  * A small popup menu's open state: Escape closes it (and only it — not the drawer around it) and
@@ -68,6 +70,8 @@ export function ExportMenu({ onExport, className = '' }: { onExport: (format: 'x
   }
   return (
     <div className={`relative ${className}`} ref={wrap}>
+      {/* Offline app (Task 15): the server makes the file. */}
+      <NeedsInternet>
       <button
         ref={trigger}
         type="button"
@@ -81,6 +85,7 @@ export function ExportMenu({ onExport, className = '' }: { onExport: (format: 'x
         <DownloadIcon />
         {busy ? 'Exporting…' : failed ? 'Export failed' : 'Export'}
       </button>
+      </NeedsInternet>
       {open ? (
         <div role="menu" className="absolute right-0 top-full z-30 mt-1 w-44 overflow-hidden rounded-lg border border-line bg-surface py-1 shadow-lift">
           <button role="menuitem" type="button" onClick={() => void run('xlsx')} className={menuItemClass}>
@@ -97,7 +102,9 @@ export function ExportMenu({ onExport, className = '' }: { onExport: (format: 'x
 
 /** "Watch" in the header: follow the task's updates. */
 export function WatchButton({ watching, count, onToggle, className = '' }: { watching: boolean; count?: number; onToggle: () => void; className?: string }) {
+  // Offline app (Task 15): watching is saved on the server only.
   return (
+    <NeedsInternet>
     <button
       type="button"
       onClick={onToggle}
@@ -109,6 +116,7 @@ export function WatchButton({ watching, count, onToggle, className = '' }: { wat
       {watching ? 'Watching' : 'Watch'}
       {count ? <span className="tabular-nums">{count}</span> : null}
     </button>
+    </NeedsInternet>
   );
 }
 
@@ -180,6 +188,9 @@ export function MoreActionsMenu({
   className?: string;
 }) {
   const { open, setOpen, wrap, trigger } = useMenu();
+  // Offline app (Task 15): the actions in this menu need the server (all but Duplicate, which opens the New task
+  // form) — shown, unavailable, "Needs internet".
+  const offline = useNeedsInternet();
   if (!onToggleWatch && !onExport && !onDuplicate && !onMoveToProject && !onSaveAsTemplate && !onMerge && !onArchive) return null;
   // With the duplicate, the move, the template, the merge or the archive in it, the menu shows everywhere and these repeat header buttons on wider screens.
   const headerToo = onDuplicate || onMoveToProject || onSaveAsTemplate || onMerge || onArchive ? 'sm:hidden' : '';
@@ -188,12 +199,25 @@ export function MoreActionsMenu({
     trigger.current?.focus();
     act();
   };
-  const item = (label: string, act: () => void, icon: ReactNode, extra = '') => (
-    <button role="menuitem" type="button" onClick={() => choose(act)} className={`${menuItemClass} ${extra}`}>
-      {icon}
-      {label}
+  /** Shown but can't be chosen now, saying why. */
+  const unavailable = (label: string, icon: ReactNode, why: string, extra = '') => (
+    <button role="menuitem" type="button" aria-disabled="true" data-needs-internet={why === NEEDS_INTERNET ? '' : undefined} className={`${menuItemClass} cursor-default items-start text-ink-3 hover:bg-transparent ${extra}`}>
+      <span className="mt-0.5 flex-none">{icon}</span>
+      <span className="min-w-0">
+        <span className="block">{label}</span>
+        <span className="mt-0.5 block text-[11px] leading-snug text-ink-3">{why}</span>
+      </span>
     </button>
   );
+  const item = (label: string, act: () => void, icon: ReactNode, extra = '', worksOffline = false) =>
+    offline && !worksOffline ? (
+      unavailable(label, icon, NEEDS_INTERNET, extra)
+    ) : (
+      <button role="menuitem" type="button" onClick={() => choose(act)} className={`${menuItemClass} ${extra}`}>
+        {icon}
+        {label}
+      </button>
+    );
   return (
     <div className={`relative ${className}`} ref={wrap}>
       <button
@@ -217,33 +241,17 @@ export function MoreActionsMenu({
           {onToggleWatch ? item(watching ? 'Stop watching' : 'Watch this task', onToggleWatch, <EyeIcon filled={watching} />, headerToo) : null}
           {onExport ? item('Export as Excel', () => void onExport('xlsx').catch(() => {}), <DownloadIcon />, headerToo) : null}
           {onExport ? item('Export as PDF', () => void onExport('pdf').catch(() => {}), <DownloadIcon />, headerToo) : null}
-          {onDuplicate ? item('Duplicate…', onDuplicate, <DuplicateIcon />) : null}
+          {onDuplicate ? item('Duplicate…', onDuplicate, <DuplicateIcon />, '', true) : null}
           {onMoveToProject ? (
             moveUnavailable ? (
-              <button role="menuitem" type="button" aria-disabled="true" className={`${menuItemClass} cursor-default items-start text-ink-3 hover:bg-transparent`}>
-                <span className="mt-0.5 flex-none">
-                  <MoveIcon />
-                </span>
-                <span className="min-w-0">
-                  <span className="block">Move to another project…</span>
-                  <span className="mt-0.5 block text-[11px] leading-snug text-ink-3">{moveUnavailable}</span>
-                </span>
-              </button>
+              unavailable('Move to another project…', <MoveIcon />, moveUnavailable)
             ) : (
               item('Move to another project…', onMoveToProject, <MoveIcon />)
             )
           ) : null}
           {onMerge ? (
             mergeUnavailable ? (
-              <button role="menuitem" type="button" aria-disabled="true" className={`${menuItemClass} cursor-default items-start text-ink-3 hover:bg-transparent`}>
-                <span className="mt-0.5 flex-none">
-                  <MergeIcon />
-                </span>
-                <span className="min-w-0">
-                  <span className="block">Merge with other tasks…</span>
-                  <span className="mt-0.5 block text-[11px] leading-snug text-ink-3">{mergeUnavailable}</span>
-                </span>
-              </button>
+              unavailable('Merge with other tasks…', <MergeIcon />, mergeUnavailable)
             ) : (
               item('Merge with other tasks…', onMerge, <MergeIcon />)
             )

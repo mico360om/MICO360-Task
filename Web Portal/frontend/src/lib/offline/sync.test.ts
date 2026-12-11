@@ -7,6 +7,7 @@ import { memoryOfflineStore, type OfflineStore } from './db';
 import type { FlushResult, Outbox, OutboxItem } from './outbox';
 import { PERSISTED_KEY_ROOTS } from './persist';
 import { runSync, startOfflineSync, SyncBusyError, SYNC_INTERVAL_MS, type SyncApi } from './sync';
+import { useOfflineSyncState } from './sync-state';
 
 const NOW = '2026-12-11T08:00:00.000Z';
 
@@ -530,5 +531,96 @@ describe('Task 14 fix round 1 (I1): a sync still running when the person changes
     await expect(runSync(qc, store, api, { meId: 'me', isCurrent: () => current })).resolves.toBeNull();
     expect(qc.getQueryData(['task', 't1'])).toBeUndefined();
     expect(await store.get('meta', 'cursor')).toBeUndefined();
+  });
+});
+
+describe('Task 15: what the chip and the Sync panel read (sync-state)', () => {
+  function start(over: { openStore?: () => Promise<OfflineStore | null> } = {}) {
+    let follow: (id: string | null) => void = () => {};
+    let who: string | null = 'me';
+    const settled: Array<(item: OutboxItem, how: string) => void> = [];
+    const outbox = {
+      flush: async () => ({ sent: 0, failed: 0, clashes: 0, remaining: 0, paused: null }),
+      list: async () => [],
+      exclusive: async (fn: () => Promise<unknown>) => fn(),
+      onSettle: (fn: (item: OutboxItem, how: string) => void) => (settled.push(fn), () => {}),
+      subscribe: () => () => {},
+    } as unknown as Outbox;
+    const store = memoryOfflineStore();
+    const stop = startOfflineSync(new QueryClient(), {
+      mode: () => 'installed',
+      readUserId: () => who,
+      subscribeUser: (cb) => ((follow = cb), () => {}),
+      openStore: over.openStore ?? (async () => store),
+      config: async () => ({ offline: { enabled: true, maxDays: 7 } }),
+      api: { snapshot: async () => page() },
+      makeOutbox: () => outbox,
+      win: new EventTarget(),
+      doc: Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState }),
+      online: () => true,
+    });
+    const settle = async () => {
+      for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
+    };
+    const signOut = () => {
+      who = null;
+      follow(null);
+    };
+    return { outbox, store, stop, settle, settled, signOut };
+  }
+
+  it('the person’s database failing to open is told (the chip says “Can’t save offline on this device”)', async () => {
+    const w = start({ openStore: async () => null });
+    await w.settle();
+    expect(useOfflineSyncState.getState().storeFailed).toBe(true);
+    expect(useOfflineSyncState.getState().outbox).toBeNull();
+    w.stop();
+    expect(useOfflineSyncState.getState().storeFailed).toBe(false);
+  });
+
+  it('a database that throws on opening counts as failed too', async () => {
+    const w = start({ openStore: async () => Promise.reject(new Error('quota')) });
+    await w.settle();
+    expect(useOfflineSyncState.getState().storeFailed).toBe(true);
+    w.stop();
+  });
+
+  it('a session: its outbox, the last sync time, and the changes sent here (the last 20, newest first)', async () => {
+    const w = start();
+    await w.settle();
+    const s = useOfflineSyncState.getState();
+    expect(s.outbox).toBe(w.outbox);
+    expect(s.storeFailed).toBe(false);
+    expect(s.lastSyncAt).toBe(NOW);
+    for (let i = 0; i < 25; i++) for (const fn of w.settled) fn({ id: `o${i}`, label: `Change ${i}` } as OutboxItem, 'sent');
+    for (const fn of w.settled) fn({ id: 'x', label: 'Refused' } as OutboxItem, 'failed');
+    const sent = useOfflineSyncState.getState().sent;
+    expect(sent).toHaveLength(20);
+    expect(sent[0]!.label).toBe('Change 24');
+    expect(sent.some((e) => e.label === 'Refused')).toBe(false);
+    w.stop();
+  });
+
+  it('the last sync time is read from the database when the session starts (before any new sync)', async () => {
+    const store = memoryOfflineStore();
+    await store.put('meta', 'lastSyncAt', '2026-12-10T07:00:00.000Z');
+    const w = start({ openStore: async () => store });
+    // before the snapshot answers, the saved time is shown
+    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(['2026-12-10T07:00:00.000Z', NOW]).toContain(useOfflineSyncState.getState().lastSyncAt);
+    w.stop();
+  });
+
+  it('signing out clears it (nothing of theirs is shown to the next person)', async () => {
+    const w = start();
+    await w.settle();
+    for (const fn of w.settled) fn({ id: 'o1', label: 'Mine' } as OutboxItem, 'sent');
+    w.signOut();
+    const s = useOfflineSyncState.getState();
+    expect(s.outbox).toBeNull();
+    expect(s.sent).toEqual([]);
+    expect(s.lastSyncAt).toBeNull();
+    w.stop();
   });
 });

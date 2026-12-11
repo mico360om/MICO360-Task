@@ -16,6 +16,7 @@ import { CustomKpisSection } from './CustomKpisSection';
 import { TargetsEditor } from './TargetsEditor';
 import { todayKey } from '../../lib/due-date';
 import { useCompanyTimeZone } from '../../lib/company-clock';
+import { NeedsInternet } from '../offline/NeedsInternet';
 
 /** The project's own targets (whoever runs it): the company's unless set here. */
 function ProjectTargetsDialog({ projectId, onClose }: { projectId: string; onClose: () => void }) {
@@ -106,12 +107,16 @@ export function ProjectKpisTab({ projectId, onOpenTask, settingsAllowed = true }
               Targets
             </Button>
           ) : null}
+          <NeedsInternet>
           <Button size="sm" variant="secondary" disabled={!data} loading={busy === 'pdf'} onClick={() => void download(() => kpisApi(apiClient).projectPdf(projectId, period), `project-kpis-${today}.pdf`, setProblem, setBusy, 'pdf')} className={TOUCH_TALL}>
             PDF
           </Button>
+          </NeedsInternet>
+          <NeedsInternet>
           <Button size="sm" variant="secondary" disabled={!data} loading={busy === 'xlsx'} onClick={() => void download(() => kpisApi(apiClient).projectXlsx(projectId, period), `project-kpis-${today}.xlsx`, setProblem, setBusy, 'xlsx')} className={TOUCH_TALL}>
             Excel
           </Button>
+          </NeedsInternet>
         </div>
       </div>
       {problem ? (

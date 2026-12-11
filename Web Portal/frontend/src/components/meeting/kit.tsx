@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { DirectoryUser } from '../../api/users';
 import { TOUCH_TALL } from '../../lib/touch';
 import { TaskKey } from '../TaskKey';
+import { NeedsInternet } from '../offline/NeedsInternet';
 
 /**
  * A linked task's number (a note's task, an action item's task): the TaskKey chip, one look with the
@@ -117,7 +118,9 @@ export function ConfirmRemoveButton({ label, onConfirm, disabled }: { label: str
     if (asking) keepRef.current?.focus();
   }, [asking]);
   if (!asking) {
+    // Offline app (Task 15): removing a note, an action item, an agenda item or an attendee needs the server.
     return (
+      <NeedsInternet>
       <button
         type="button"
         onClick={() => setAsking(true)}
@@ -128,6 +131,7 @@ export function ConfirmRemoveButton({ label, onConfirm, disabled }: { label: str
       >
         ✕
       </button>
+      </NeedsInternet>
     );
   }
   return (

@@ -11,6 +11,7 @@ import { downloadBlob, fileNameOf } from '../../lib/download';
 import { formatKpiValue } from '../../lib/kpi-format';
 import { TOUCH_SQUARE, TOUCH_TALL } from '../../lib/touch';
 import { LIGHT_LOOK, PeriodPicker, usePeriodParam } from './kpi-ui';
+import { NeedsInternet } from '../offline/NeedsInternet';
 
 type SortKey = 'name' | KpiMetric;
 /** Worst first when sorting by a KPI: red, amber, green, then no target and no figure. */
@@ -74,12 +75,16 @@ export function ManagementKpiTable({ filters, today }: { filters: ManagementFilt
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <PeriodPicker value={period} onChange={setPeriod} today={data?.today ?? today} customOpen={customOpen} onCustomOpen={setCustomOpen} />
+          <NeedsInternet>
           <Button size="sm" variant="secondary" disabled={!data} loading={busy === 'xlsx'} onClick={() => void file('xlsx')} className={TOUCH_TALL}>
             Excel
           </Button>
+          </NeedsInternet>
+          <NeedsInternet>
           <Button size="sm" variant="secondary" disabled={!data} loading={busy === 'pdf'} onClick={() => void file('pdf')} className={TOUCH_TALL}>
             PDF
           </Button>
+          </NeedsInternet>
         </div>
       </div>
       {problem ? (

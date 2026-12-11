@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { aiMessage } from './ai-message';
+import { NeedsInternet } from '../offline/NeedsInternet';
 
 /**
  * "Write description": the AI writes the invitation's description (from the title, the agenda and
@@ -25,6 +26,8 @@ export function WriteDescription({ current, onWrite, onUse, disabled }: { curren
 
   return (
     <div className="flex flex-col gap-1.5">
+      {/* Offline app (Task 15): the AI needs the server. */}
+      <NeedsInternet>
       <button
         type="button"
         onClick={() => void write()}
@@ -34,6 +37,7 @@ export function WriteDescription({ current, onWrite, onUse, disabled }: { curren
         <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M12 2l1.6 4.9L18.5 8.5 13.6 10 12 15l-1.6-5L5.5 8.5 10.4 6.9 12 2z" /></svg>
         {writing ? 'Writing…' : 'Write description'}
       </button>
+      </NeedsInternet>
       <div aria-live="polite">
         {problem ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p> : null}
         {offer ? (

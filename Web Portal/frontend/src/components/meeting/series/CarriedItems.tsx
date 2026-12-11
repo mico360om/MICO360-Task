@@ -10,6 +10,7 @@ import { TOUCH_TALL } from '../../../lib/touch';
 import { Icon, TaskNumber } from '../kit';
 import { DENSE_TEXT } from '../../../lib/density-tokens';
 import { OVERDUE_CLASS } from '../../../lib/colour-classes';
+import { NEEDS_INTERNET, useNeedsInternet } from '../../../lib/offline/online-only';
 
 const STATUSES: ActionItemStatus[] = ['OPEN', 'IN_PROGRESS', 'PENDING', 'COMPLETED', 'CANCELLED'];
 const CHIP = 'inline-flex min-h-7 max-w-full items-center gap-1 rounded-full px-2.5 text-xs font-medium';
@@ -32,6 +33,7 @@ export function CarriedItems({
   busy?: boolean;
   now?: Date;
 }) {
+  const offline = useNeedsInternet();
   return (
     <ul className="flex flex-col divide-y divide-line">
       {items.map((item) => {
@@ -62,15 +64,18 @@ export function CarriedItems({
                 {item.overdue ? <span> · overdue</span> : null}
               </span>
               {onStatus ? (
+                // Offline app (Task 15): the carried status changes everywhere at once — it needs the server.
+                <span title={offline ? NEEDS_INTERNET : undefined} data-needs-internet={offline ? '' : undefined} className="inline-flex">
                 <SearchableSelect
                   size="chip"
-                  ariaLabel={`Status for ${d}: ${ACTION_STATUS_LABELS[item.status]}`}
+                  ariaLabel={`Status for ${d}: ${ACTION_STATUS_LABELS[item.status]}${offline ? ` (${NEEDS_INTERNET})` : ''}`}
                   options={STATUSES.map((s) => ({ value: s, label: ACTION_STATUS_LABELS[s] }))}
                   value={item.status}
-                  disabled={busy}
+                  disabled={busy || offline}
                   onChange={(v) => onStatus(item, v as ActionItemStatus)}
                   chipClassName={actionStatusClass(item.status)}
                 />
+                </span>
               ) : (
                 <span className={`${CHIP} ${actionStatusClass(item.status)}`}>{ACTION_STATUS_LABELS[item.status]}</span>
               )}

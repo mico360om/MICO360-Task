@@ -11,6 +11,8 @@ export interface ActionMenuItem {
   /** The keyboard shortcut that does the same, shown beside the item. */
   shortcut?: ShortcutAction;
   icon?: ReactNode;
+  /** Shown but can't be chosen now, saying why (e.g. "Needs internet" in the installed app offline). */
+  unavailable?: string | null;
 }
 
 const DOTS = (
@@ -89,7 +91,24 @@ export function ActionMenu({
     else if (e.key === 'Tab') setOpen(false);
   }
 
-  const item = (it: ActionMenuItem) => (
+  const item = (it: ActionMenuItem) => it.unavailable ? (
+    <button
+      key={it.label}
+      role="menuitem"
+      type="button"
+      tabIndex={-1}
+      aria-disabled="true"
+      title={it.unavailable}
+      data-unavailable
+      className="flex min-h-10 [@media(pointer:coarse)]:!min-h-11 w-full cursor-not-allowed items-start gap-2 px-3 py-2 text-start text-sm text-ink-3 focus-visible:bg-ground focus-visible:outline-none sm:min-h-0 sm:py-1.5"
+    >
+      {it.icon}
+      <span className="min-w-0">
+        <span className="block">{it.label}</span>
+        <span className="block text-[11px] leading-snug">{it.unavailable}</span>
+      </span>
+    </button>
+  ) : (
     <button
       key={it.label}
       role="menuitem"

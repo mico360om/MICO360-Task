@@ -41,6 +41,8 @@ import type { TeamsNotice } from '../api/microsoft';
 import { ROOMS_KEY, type RoomClashInfo } from '../api/rooms';
 import { RoomPicker } from './meeting/RoomPicker';
 import { RoomClashes } from './meeting-form/RoomClashes';
+import { NeedsInternet, NeedsInternetArea } from './offline/NeedsInternet';
+import { NEEDS_INTERNET, useNeedsInternet } from '../lib/offline/online-only';
 
 export interface MeetingFormModalProps {
   /** When provided, the modal edits this meeting; otherwise it creates a new one. */
@@ -84,6 +86,8 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
   const defaultStart = askedStart ?? fromBooking?.startAt;
   const qc = useQueryClient();
   const dialogRef = useDialog(onClose);
+  // Offline app (Task 15): scheduling or changing a meeting (and Describe) needs the server.
+  const needsInternet = useNeedsInternet();
   const timeZone = useCompanyTimeZone();
   // The calendar's week starts on the person's (or company's) week start; today in company time.
   const { weekStart } = useDateSettings();
@@ -383,6 +387,10 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
 
   function submit(e: FormEvent) {
     e.preventDefault();
+    if (needsInternet) {
+      setError(NEEDS_INTERNET);
+      return;
+    }
     setError(null);
     setLinkError(null);
     if (!title.trim()) {
@@ -425,6 +433,7 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
   }
 
   const describeField = (
+              <NeedsInternetArea>
               <DescribeMeeting
                 onParse={(text) => {
                   setSentence(text);
@@ -442,6 +451,7 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
                 people={people}
                 repeatText={repeatText}
               />
+              </NeedsInternetArea>
   );
   const titleField = (
               <div className="flex flex-col gap-1.5">
@@ -486,7 +496,9 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
               </div>
   );
   const freeTimesField = (
+              <NeedsInternetArea>
               <FreeTimes userIds={freeTimeUsers} startAt={startIso} minutes={lengthMinutes} rule={seriesId ? null : rule} excludeMeetingId={meeting?.id} projectId={target.projectId} companyId={target.companyId} onPick={pickTime} />
+              </NeedsInternetArea>
   );
   const repeatFields = (
     <>
@@ -753,9 +765,11 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
               <button type="button" title="Cancel (Esc)" aria-keyshortcuts="Escape" onClick={onClose} className="!min-h-[44px] flex-1 rounded-xl border border-line px-4 text-sm font-semibold text-ink transition-colors hover:bg-ground disabled:opacity-50">
                 Cancel
               </button>
+              <NeedsInternet>
               <Button type="submit" shortcut={editing ? 'save' : 'submit'} showShortcut loading={saveMut.isPending} className="!min-h-[44px] flex-[2]">
                 {saveMut.isPending ? (editing ? 'Saving…' : 'Scheduling…') : editing ? 'Save changes' : 'Schedule meeting'}
               </Button>
+              </NeedsInternet>
             </div>
           </form>
           )}

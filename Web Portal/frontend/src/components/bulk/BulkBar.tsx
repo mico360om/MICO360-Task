@@ -6,6 +6,7 @@ import { BULK_LIMIT_TEXT, BULK_MAX, selectedText } from '../../lib/bulk-selectio
 import type { BarAction, BulkBarActionId } from '../../lib/bulk-words';
 import { TOUCH_SQUARE, TOUCH_TALL } from '../../lib/touch';
 import { ModalPortal } from '../ui/ModalPortal';
+import { NEEDS_INTERNET, useNeedsInternet } from '../../lib/offline/online-only';
 
 /** Shown as their own buttons on a computer; the rest wait under "More actions". */
 const MAIN: ReadonlySet<BulkBarActionId> = new Set(['status', 'priority', 'assign', 'dueDate', 'project']);
@@ -31,7 +32,10 @@ const buttonClass =
  * 44px row. An action that can't be used now is shown unavailable, saying why. The selection's count is
  * said to screen readers by the page (BulkTools), not here.
  */
-export function BulkBar({ count, hidden, actions, onAction, onClear }: BulkBarProps) {
+export function BulkBar({ count, hidden, actions: given, onAction, onClear }: BulkBarProps) {
+  // Offline app (Task 15): bulk changes are made on the server — each is shown, unavailable, "Needs internet".
+  const offline = useNeedsInternet();
+  const actions = offline ? given.map((a) => ({ ...a, unavailable: a.unavailable ?? NEEDS_INTERNET })) : given;
   const phone = useMediaQuery(PHONE_QUERY);
   const [sheet, setSheet] = useState(false);
   const words = selectedText(count, hidden);

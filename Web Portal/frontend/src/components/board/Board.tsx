@@ -16,6 +16,7 @@ import { useOpenTask } from '../../lib/useOpenTask';
 import { ApiError } from '../../lib/api-client';
 import { enqueueOffline, forgetQueuedMoves } from '../../lib/offline-replay';
 import { runOrQueue, taskMoveAction } from '../../lib/offline/task-actions';
+import { allBoardFromCopy, boardFromCopy, orFromCopy } from '../../lib/offline/offline-copy';
 import { useAuthStore } from '../../stores/auth-store';
 import { invalidateTaskQueries } from '../../lib/task-cache';
 import { approvalNotice } from '../../lib/approvals';
@@ -62,6 +63,7 @@ import { ORDER_NOT_SAVED, canReorderCards, moveThenOrder } from './board-move';
 import { useBoardSearchWords, useLeavingCards } from './useBoardSearch';
 import { ProjectStrip } from './ProjectStrip';
 import { projectHealthKey } from '../../api/project-health';
+import { NEEDS_INTERNET, useNeedsInternet } from '../../lib/offline/online-only';
 
 /** The board's columns and cards — and (1.23.0, for its Table view) the project's columns and tasks as the server sent them. */
 type BoardData = { columns: KanbanColumnData[]; idByKey: Record<string, string>; apiColumns?: ApiColumn[]; tasks?: ApiTask[] };
@@ -234,13 +236,18 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
   const boardQ = useQuery({
     queryKey: boardKey,
     enabled: Boolean(projectId) && !isAll,
-    queryFn: async () => {
-      const [columns, tasks] = await Promise.all([
-        columnsApi(apiClient).list(projectId as string),
-        isMonth ? tasksApi(apiClient).listMonth(projectId, month) : tasksApi(apiClient).list(projectId, boardDate),
-      ]);
-      return { columns: composeBoard(columns, tasks), idByKey: Object.fromEntries(tasks.map((t) => [t.key, t.id])), apiColumns: columns, tasks };
-    },
+    // Offline app (Task 15): the installed app offline shows the project's synced tasks (else a spinner never ends).
+    queryFn: () =>
+      orFromCopy<BoardData>(
+        async () => {
+          const [columns, tasks] = await Promise.all([
+            columnsApi(apiClient).list(projectId as string),
+            isMonth ? tasksApi(apiClient).listMonth(projectId, month) : tasksApi(apiClient).list(projectId, boardDate),
+          ]);
+          return { columns: composeBoard(columns, tasks), idByKey: Object.fromEntries(tasks.map((t) => [t.key, t.id])), apiColumns: columns, tasks };
+        },
+        (copy) => boardFromCopy(copy, projectId as string, isMonth ? { month, clock: monthClock } : null),
+      ),
   });
 
   // s137: whenever the board's tasks are read again (a card moved in or out, a task added), Manage columns'
@@ -344,7 +351,11 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
   const allQ = useQuery({
     queryKey: allKey,
     enabled: isAll,
-    queryFn: () => (isMonth ? tasksApi(apiClient).listMonth(undefined, month) : tasksApi(apiClient).list(undefined, boardDate)),
+    queryFn: () =>
+      orFromCopy(
+        () => (isMonth ? tasksApi(apiClient).listMonth(undefined, month) : tasksApi(apiClient).list(undefined, boardDate)),
+        (copy) => allBoardFromCopy(copy, isMonth ? { month, clock: monthClock } : null),
+      ),
   });
   const allColumns = useMemo(
     () => (isAll ? composeAllProjectsBoard(allQ.data ?? [], projects, { hidden: hiddenProjects }) : []),
@@ -430,13 +441,15 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
     }
     return refs;
   }, [isAll, allQ.data, boardQ.data, projectId]);
+  // Offline app (Task 15): moving a task to another project needs the server.
+  const needsInternet = useNeedsInternet();
   // The ⋯ shows whenever there is an item for the person: Duplicate always; Move only for whoever may move it.
   const cardMenu = (key: string): CardMenuItem[] | null => {
     const ref = refByKey.get(key);
     if (!ref) return null;
     const items: CardMenuItem[] = [{ label: 'Duplicate…', onSelect: () => setDuplicatingId(ref.id) }];
     const name = projects.find((p) => p.id === ref.projectId)?.name;
-    if (moveAvailability(ref.projectId, moveTargets, name).canMove) items.push({ label: 'Move to another project…', onSelect: () => setMovingTask(ref) });
+    if (moveAvailability(ref.projectId, moveTargets, name).canMove) items.push({ label: 'Move to another project…', onSelect: () => setMovingTask(ref), unavailable: needsInternet ? NEEDS_INTERNET : null });
     return items;
   };
 

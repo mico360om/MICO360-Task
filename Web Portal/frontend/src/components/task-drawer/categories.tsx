@@ -6,6 +6,7 @@ import { CategoryChip } from '../CategoryChip';
 import { CategoryPicker, type PickableCategory } from '../task-form/category-picker';
 import { PencilIcon } from './inline-text';
 import { SaveIndicator, useSaveState, useOwnEscape } from './save-state';
+import { NeedsInternet } from '../offline/NeedsInternet';
 
 /**
  * 1.24 The task panel's "Categories": the task's categories as chips in their colours, and — for
@@ -70,6 +71,8 @@ export function CategoriesBox({
           {CATEGORY_WORDS.heading}
         </h3>
         {onSave && choices && !editing ? (
+          // Offline app (Task 15): a task's categories are saved on the server only.
+          <NeedsInternet>
           <button
             ref={editRef}
             type="button"
@@ -86,6 +89,7 @@ export function CategoriesBox({
             <PencilIcon />
             <span aria-hidden="true">Edit</span>
           </button>
+          </NeedsInternet>
         ) : null}
       </div>
       {editing ? (

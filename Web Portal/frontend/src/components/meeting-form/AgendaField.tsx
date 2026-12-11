@@ -4,6 +4,7 @@ import { Icon } from '../meeting/kit';
 import type { AiAgendaItem } from '../../api/ai';
 import { AgendaDraftReview } from './AgendaDraftReview';
 import { aiMessage } from './ai-message';
+import { NeedsInternet } from '../offline/NeedsInternet';
 
 /** An agenda item in the new-meeting form, before the meeting is saved. */
 export interface AgendaDraft {
@@ -133,6 +134,8 @@ export function AgendaField({
       {onDraft ? (
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">
+            {/* Offline app (Task 15): the AI needs the server. */}
+            <NeedsInternet>
             <button
               type="button"
               onClick={() => void draft()}
@@ -142,6 +145,7 @@ export function AgendaField({
               <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M12 2l1.6 4.9L18.5 8.5 13.6 10 12 15l-1.6-5L5.5 8.5 10.4 6.9 12 2z" /></svg>
               {drafting ? 'Drafting…' : 'Draft agenda'}
             </button>
+            </NeedsInternet>
             {draftHint ? <span className="text-xs text-ink-2">{draftHint}</span> : null}
           </div>
           {draftError ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{draftError}</p> : null}

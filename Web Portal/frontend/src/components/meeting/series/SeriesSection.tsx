@@ -14,6 +14,7 @@ import { DENSE_TEXT } from '../../../lib/density-tokens';
 import { Section, SectionError } from '../kit';
 import { meetingFailure } from '../meeting-actions';
 import { CarriedItems } from './CarriedItems';
+import { NeedsInternet } from '../../offline/NeedsInternet';
 
 /** How many earlier and upcoming meetings show around this one before "Show all". */
 const AROUND = 3;
@@ -122,9 +123,11 @@ export function SeriesSection({ context, meetingId, timeZone, canAddNew, now = n
           </Button>
         ) : null}
         {canAddNew ? (
+          <NeedsInternet>
           <Button variant="secondary" size="sm" loading={newMeeting.busy} onClick={newMeeting.open} className="ms-auto">
             + New meeting in this series
           </Button>
+          </NeedsInternet>
         ) : null}
       </div>
       {newMeeting.prefill ? <NewMeetingInSeriesForm prefill={newMeeting.prefill} onClose={newMeeting.close} /> : null}

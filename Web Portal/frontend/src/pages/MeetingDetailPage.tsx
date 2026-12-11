@@ -44,6 +44,7 @@ import { MeetingTable, useMeetingTableAvailable } from '../components/meeting/Me
 import { VIEW_ICONS, ViewSwitch } from '../components/data-table/ViewSwitch';
 import { useViewChoice } from '../components/data-table/hooks';
 import { isProjectArchived } from '../lib/project-archive';
+import { NEEDS_INTERNET, useNeedsInternet } from '../lib/offline/online-only';
 
 /** While a meeting is running, poll its live parts so standalone meetings (no socket room) stay current too. */
 const LIVE_POLL_MS = 10_000;
@@ -157,8 +158,9 @@ export function MeetingDetailPage() {
 
   // E edits the meeting and Delete asks to delete it, for those who may.
   const mayEdit = !!meeting && meeting.canEdit !== false;
-  useShortcut('edit', () => setDialog('edit'), { enabled: mayEdit && meeting?.status !== 'CANCELLED' });
-  useShortcut('delete', () => setDialog('delete'), { enabled: mayEdit });
+  const needsInternet = useNeedsInternet();
+  useShortcut('edit', () => setDialog('edit'), { enabled: mayEdit && !needsInternet && meeting?.status !== 'CANCELLED' });
+  useShortcut('delete', () => setDialog('delete'), { enabled: mayEdit && !needsInternet });
 
   if (meetingQ.isLoading) {
     return (
@@ -249,6 +251,9 @@ export function MeetingDetailPage() {
   if (seriesContext?.canRemove) menu.push({ label: 'Remove from series…', onSelect: () => setDialog('remove-series') });
   if (canManage && !ended) menu.push({ label: 'Cancel meeting…', danger: true, onSelect: () => setDialog('cancel') });
   if (canManage) menu.push({ label: 'Delete meeting…', danger: true, shortcut: 'delete', onSelect: () => setDialog('delete') });
+  // Offline app (Task 15): editing, inviting, minutes PDF/email, duplicating, series and status changes all
+  // need the server — in the installed app offline each is shown, unavailable, "Needs internet".
+  if (needsInternet) for (const it of menu) it.unavailable = NEEDS_INTERNET;
 
   const about = [
     meeting.category ? { k: 'Category', v: <bdi>{meeting.category}</bdi> } : null,

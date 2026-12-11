@@ -47,6 +47,8 @@ import { SendBackDialog } from '../approvals/SendBackDialog';
 import { OVERDUE_CLASS } from '../../lib/colour-classes';
 import { MergedToast } from '../task-merge/MergedToast';
 import { moveTaskOnline } from '../../lib/offline-replay';
+import { NeedsInternet } from '../offline/NeedsInternet';
+import { NEEDS_INTERNET, useNeedsInternet } from '../../lib/offline/online-only';
 
 const messageOf = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -735,12 +737,17 @@ function OverdueActions({ rows, today, weekStart, disabled, onAsk }: { rows: Pri
   const close = () => setPicking(false);
   return (
     <div className="flex flex-wrap gap-1.5">
-      <button type="button" className={ACTION} disabled={disabled} onClick={() => onAsk(today)}>
-        Move all to today
-      </button>
-      <button ref={anchor} type="button" className={ACTION} aria-haspopup="dialog" aria-expanded={picking} disabled={disabled} onClick={() => setPicking((p) => !p)}>
-        <CalendarIcon /> Reschedule all…
-      </button>
+      {/* Offline app (Task 15): the Priorities actions are online only (Task 11/12 rulings). */}
+      <NeedsInternet>
+        <button type="button" className={ACTION} disabled={disabled} onClick={() => onAsk(today)}>
+          Move all to today
+        </button>
+      </NeedsInternet>
+      <NeedsInternet>
+        <button ref={anchor} type="button" className={ACTION} aria-haspopup="dialog" aria-expanded={picking} disabled={disabled} onClick={() => setPicking((p) => !p)}>
+          <CalendarIcon /> Reschedule all…
+        </button>
+      </NeedsInternet>
       {picking ? (
         <AnchoredPopover anchor={anchor} label="Reschedule the overdue tasks" onClose={close} className={`${POPOVER} w-[min(19rem,calc(100vw-1rem))] p-3`}>
           <p data-popover-heading tabIndex={-1} className="px-1 pb-1 pt-0.5 text-xs font-semibold uppercase tracking-wide text-ink-2">
@@ -809,7 +816,9 @@ function PriorityItem({ row, today, weekStart, busy, locked, problem, showProjec
   const a = row.actionItem;
   const c = row.checklistItem;
   const name = rowName(row);
-  const disabled = busy || locked;
+  // Offline app (Task 15): every action here needs the server (Task 11/12 rulings) — "Needs internet".
+  const offline = useNeedsInternet();
+  const disabled = busy || locked || offline;
   const due = dueLabel(t?.dueDate ?? a?.dueDate ?? c?.dueDate ?? null, today);
   const open = t ? () => onOpenTask(t.id) : c ? () => onOpenTask(c.task.id, { item: c.id }) : a?.meeting ? () => navigate(`/meetings/${a.meeting!.id}`) : null;
   const onRowClick = (e: MouseEvent<HTMLLIElement>) => {
@@ -824,11 +833,11 @@ function PriorityItem({ row, today, weekStart, busy, locked, problem, showProjec
     row.kind === 'approval' ? (
       <span aria-hidden="true" className={square} />
     ) : t ? (
-      <Tick label={`Complete ${name}`} reason={completeBlock(t)} waiting={disabled} onTick={() => onComplete(t)} onExplain={onExplain} />
+      <Tick label={`Complete ${name}`} reason={offline ? NEEDS_INTERNET : completeBlock(t)} waiting={disabled} onTick={() => onComplete(t)} onExplain={onExplain} />
     ) : a ? (
-      <Tick label={`Mark “${a.description}” done`} reason={a.can.done ? null : 'You can’t mark this one done.'} waiting={disabled} onTick={onItemDone} onExplain={onExplain} />
+      <Tick label={`Mark “${a.description}” done`} reason={offline ? NEEDS_INTERNET : a.can.done ? null : 'You can’t mark this one done.'} waiting={disabled} onTick={onItemDone} onExplain={onExplain} />
     ) : c ? (
-      <Tick label={`Tick “${c.text}”`} reason={c.can.tick ? null : 'It’s ticked when all its sub-items are.'} waiting={disabled} onTick={onStepTick} onExplain={onExplain} />
+      <Tick label={`Tick “${c.text}”`} reason={offline ? NEEDS_INTERNET : c.can.tick ? null : 'It’s ticked when all its sub-items are.'} waiting={disabled} onTick={onStepTick} onExplain={onExplain} />
     ) : (
       <span aria-hidden="true" className={square} />
     );
@@ -888,9 +897,11 @@ function PriorityItem({ row, today, weekStart, busy, locked, problem, showProjec
           ) : null}
           {row.kind === 'approval' && t ? (
             // In the first line, so the second keeps the whole width on a phone.
-            <button type="button" className={`${ACTION_MAIN} ms-auto flex-none`} aria-label={approveLabel(t.key)} disabled={disabled} onClick={() => onApprove(t)}>
-              {busy ? 'Approving…' : 'Approve'}
-            </button>
+            <NeedsInternet>
+              <button type="button" className={`${ACTION_MAIN} ms-auto flex-none`} aria-label={approveLabel(t.key)} disabled={busy || locked} onClick={() => onApprove(t)}>
+                {busy ? 'Approving…' : 'Approve'}
+              </button>
+            </NeedsInternet>
           ) : null}
         </div>
         <div data-row-line="2" className="-mt-1.5 flex min-w-0 items-center gap-x-3 pb-1.5 text-xs text-ink-2 [@container(min-width:44rem)]:mt-0 [@container(min-width:44rem)]:flex-none [@container(min-width:44rem)]:pb-0">
@@ -916,6 +927,7 @@ function PriorityItem({ row, today, weekStart, busy, locked, problem, showProjec
       <MoreMenu
         name={name}
         disabled={disabled}
+        offline={offline}
         today={today}
         weekStart={weekStart}
         reschedule={
@@ -1014,9 +1026,12 @@ function MoreMenu({
   reschedule,
   assign,
   actions,
+  offline = false,
 }: {
   name: string;
   disabled: boolean;
+  /** Offline app (Task 15): the installed app offline — its changes say "Needs internet". */
+  offline?: boolean;
   today: string;
   weekStart: 0 | 1 | 6;
   reschedule: { label: string; value: string | null; onPick: (day: string) => void } | null;
@@ -1059,6 +1074,11 @@ function MoreMenu({
               <p data-popover-heading tabIndex={-1} className="sr-only">
                 {name}
               </p>
+              {offline && (reschedule || assign || actions.some((x) => x.waits)) ? (
+                <p data-needs-internet className="px-2.5 py-1 text-xs text-ink-2">
+                  {NEEDS_INTERNET}
+                </p>
+              ) : null}
               {reschedule ? (
                 <button type="button" data-popover-action className={MENU_ITEM} disabled={disabled} onClick={() => setView('reschedule')}>
                   Reschedule…
