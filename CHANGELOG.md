@@ -14,6 +14,15 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- New priority: Super Urgent, above Urgent. It shows as a red badge with a lightning bolt, gives cards and rows a red left edge, and sorts first everywhere (lists, boards, calendar, tables, filters, exports, imports, the daily email and MICO AI). Only administrators, company Managers and the project’s managers can set it or take it off; for everyone else it is greyed out with “Only managers can set Super Urgent”.
+- SMS alerts for Super Urgent tasks, sent from an Android phone running the SMS Gateway app. People get a text when they are given a Super Urgent task (or their task becomes Super Urgent), 24 hours and 2 hours before it is due, and once a day at 09:00 while it is overdue (at most 7 times). Quiet hours hold the reminders and Pause holds every SMS. Set it up in System Settings → SMS: the gateway, a test SMS, the on switch, delivery reports and the reminder times. The SMS log there lists every message of the last 90 days with its status.
+- Each person can add a mobile number (Oman first in the country list) and turn on “SMS for Super Urgent tasks” in Settings → Notifications; administrators can set them in Edit user.
+
+### Security
+- The SMS gateway password and webhook signing key are kept encrypted and are never shown again after saving. Delivery reports are checked against the signing key, the test SMS is rate-limited, settings changes and test sends go to the audit log, and phone numbers appear masked (last four digits) in the log, the audit log and the server log.
+
+
 ## [1.35.0] - 2026-12-11
 
 ### New features
