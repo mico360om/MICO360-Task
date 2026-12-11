@@ -82,6 +82,8 @@ export interface OutboxItem {
    * answer lost), so nothing is folded into this change (amend) — a repeat would answer what the try sent.
    */
   triedOnline?: boolean;
+  /** How many later saves were folded into it (amend): the sync kicks a flush when this grows, as for a new change. */
+  folds?: number;
 }
 
 /** What a page hands to `add`: the rest is filled in (id, key, time made, sync token, queue place, state). */
@@ -799,7 +801,7 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
 
   /**
    * The same thing's next change, after one was sent: made against what I saw before my own save, it is made
-   * against the server's answer instead — its version, and each base field that was what I sent (the server
+   * against the server's answer instead: each base field that was what I sent (the server
    * cleans a note's HTML, so my words as sent are not what it kept). Otherwise my next save clashes with my last.
    */
   async function rebaseAfter(sent: OutboxItem, body: unknown): Promise<void> {
@@ -817,7 +819,6 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
     for (const other of sorted((await readAll()).values())) {
       if (other.id === sent.id || other.state !== 'pending' || other.kind !== next || !ids.has(other.target.id)) continue;
       const base = isRecord(other.base) ? { ...other.base } : null;
-      const payload = isRecord(other.payload) ? { ...other.payload } : {};
       let changed = false;
       if (base) {
         for (const [f, v] of Object.entries(base)) {
@@ -828,12 +829,10 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
           }
         }
       }
-      if (typeof data.version === 'number' && payload.baseVersion !== data.version) {
-        payload.baseVersion = data.version;
-        changed = true;
-      }
+      // Its version stays the one I saw: a field I did not just send is still checked against what the server has
+      // now (a colleague's change in between is a clash, never overwritten).
       if (!changed) continue;
-      await saveIfCurrent({ ...other, payload, ...(base ? { base } : {}) }, other);
+      await saveIfCurrent({ ...other, ...(base ? { base } : {}) }, other);
     }
   }
 
@@ -850,7 +849,7 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
       if (!last || last.state !== 'pending' || last.attempts > 0 || last.triedOnline) return null;
       const was = { state: last.state, idempotencyKey: last.idempotencyKey };
       const next = merge(copy(last));
-      const it: OutboxItem = { ...last, payload: copy(next.payload), ...(next.label ? { label: next.label } : {}) };
+      const it: OutboxItem = { ...last, payload: copy(next.payload), ...(next.label ? { label: next.label } : {}), folds: (last.folds ?? 0) + 1 };
       if (next.base !== undefined) it.base = copy(next.base);
       else delete it.base;
       // An edit is as of its latest save; a create keeps the time it was made.

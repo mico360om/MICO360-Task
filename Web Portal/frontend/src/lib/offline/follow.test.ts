@@ -177,6 +177,17 @@ describe('followOutbox: a sent meeting change takes the server’s answer (fix r
     w.stop();
   });
 
+  it('a newer copy already cached (a later version) is not overwritten by an older answer (fix round 2)', async () => {
+    const w = world(() => answer(200, { data: note('n1', '<p>Mine</p>', 4) }));
+    w.qc.setQueryData(['meeting', 'm1', 'notes'], [note('n1', '<p>Was</p>', 3)]);
+    await w.make({ kind: 'note.edit', target: { type: 'note', id: 'n1' }, payload: { meetingId: 'm1', body: '<p>Mine</p>', format: 'RICH', baseVersion: 3 }, base: { body: '<p>Was</p>', format: 'RICH' }, label: '' });
+    // A refresh brought a colleague's later edit while mine was on its way.
+    w.qc.setQueryData(['meeting', 'm1', 'notes'], [note('n1', '<p>Theirs after</p>', 5)]);
+    await w.outbox.flush();
+    expect(w.qc.getQueryData<Array<Record<string, unknown>>>(['meeting', 'm1', 'notes'])![0]).toMatchObject({ body: '<p>Theirs after</p>', version: 5 });
+    w.stop();
+  });
+
   it('an action item’s update: the server’s row (its version) in every list', async () => {
     const row = { id: 'a1', meetingId: 'm1', description: 'Crane', status: 'OPEN', version: 2 };
     const w = world(() => answer(200, { data: { ...row, status: 'COMPLETED', version: 3, completedAt: NOW } }));

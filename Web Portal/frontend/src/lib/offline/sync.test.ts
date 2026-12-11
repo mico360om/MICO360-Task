@@ -296,6 +296,11 @@ describe('startOfflineSync (the schedule)', () => {
       items = [...items, { id: `o${items.length}` } as OutboxItem];
       for (const fn of listeners) fn(items);
     };
+    // A change folded into the last waiting one (amend): the list keeps its length.
+    const foldItem = () => {
+      items = items.map((it, i) => (i === items.length - 1 ? { ...it, folds: (it.folds ?? 0) + 1 } : it));
+      for (const fn of listeners) fn(items);
+    };
     const api: SyncApi = {
       snapshot: vi.fn(async () => {
         order.push('sync');
@@ -321,7 +326,7 @@ describe('startOfflineSync (the schedule)', () => {
       await new Promise((r) => setTimeout(r, 0));
       for (let i = 0; i < 20; i++) await Promise.resolve();
     };
-    return { events, doc, order, outbox, api, stop, settle, addItem, store, qc };
+    return { events, doc, order, outbox, api, stop, settle, addItem, foldItem, store, qc };
   }
 
   it('on open: the outbox is flushed, then the snapshot is read', async () => {
@@ -344,6 +349,18 @@ describe('startOfflineSync (the schedule)', () => {
     w.addItem();
     await w.settle();
     expect(w.order).toHaveLength(8);
+    w.stop();
+  });
+
+  it('after a change is folded into a waiting one (fix round 2): a flush is kicked as for a new one', async () => {
+    const w = world();
+    await w.settle();
+    w.addItem();
+    await w.settle();
+    expect(w.order).toHaveLength(4);
+    w.foldItem();
+    await w.settle();
+    expect(w.order).toHaveLength(6);
     w.stop();
   });
 

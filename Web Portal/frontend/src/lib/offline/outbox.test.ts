@@ -621,6 +621,8 @@ describe('outbox v2: one waiting change folded into (Task 12)', () => {
     expect(folded).toMatchObject({ id: first.id, idempotencyKey: first.idempotencyKey, queuedAt: first.queuedAt, label: 'Note again', payload: { body: '<p>AB</p>', baseVersion: 3 }, base: { body: '<p>Was</p>' } });
     // An edit's time is its latest save (fix round 1, minor 4).
     expect(Date.parse(folded!.madeAt)).toBeGreaterThan(Date.parse(first.madeAt));
+    // Counted, so the sync kicks a flush as it does for a new change (fix round 2).
+    expect(folded!.folds).toBe(1);
     const list = await box.list();
     expect(list).toHaveLength(1);
     expect(list[0]!.payload).toEqual({ meetingId: 'm1', body: '<p>AB</p>', baseVersion: 3 });
@@ -698,7 +700,7 @@ describe('outbox v2: one waiting change folded into (Task 12)', () => {
     await flushing;
   });
 
-  it('a sent edit re-bases the same note’s next change on its answer: new version, the body as the server cleaned it — no clash with my own save', async () => {
+  it('a sent edit re-bases the same note’s next change on its answer: the body as the server cleaned it — no clash with my own save', async () => {
     // The server: its version and body; a change made against an older version is checked field by field.
     let stored = { id: 'n1', body: '<p>Was</p>', bodyFormat: 'RICH', version: 3 };
     const s = scripted((item) => {
@@ -718,15 +720,60 @@ describe('outbox v2: one waiting change folded into (Task 12)', () => {
     await box.add(noteEdit({ body: '<p>A B C</p>', format: 'RICH', baseVersion: 3 }, { body: '<p>A&nbsp;B</p>', format: 'RICH' }));
     const r = await box.flush();
     expect(r).toMatchObject({ sent: 2, clashes: 0 });
-    expect(s.calls[1]).toMatchObject({ payload: { baseVersion: 4 }, base: { body: '<p class="x">A B</p>', format: 'RICH' } });
+    // Only the base fields that were what I sent move to the answer; the version stays as I saw it (fix round 2).
+    expect(s.calls[1]).toMatchObject({ payload: { baseVersion: 3 }, base: { body: '<p class="x">A B</p>', format: 'RICH' } });
   });
 
-  it('a sent note made offline re-bases a later edit of it (its real id, version and cleaned body)', async () => {
+  it('a sent note made offline re-bases a later edit of it (its real id and cleaned body)', async () => {
     const s = scripted(ok({ id: 'n-real', body: '<p class="x">Hi</p>', bodyFormat: 'RICH', version: 0 }), ok({}));
     const box = createOutbox(memoryOfflineStore(), s.send, opts());
     await box.add({ kind: 'note.add', target: { type: 'meeting', id: 'm1' }, payload: { body: '<p>Hi</p>', format: 'RICH' }, clientId: 'cN', label: 'n' });
     await box.add({ kind: 'note.edit', target: { type: 'note', id: 'cN' }, payload: { meetingId: 'm1', body: '<p>Hi all</p>', format: 'RICH' }, base: { body: '<p>Hi</p>', format: 'RICH' }, label: 'e' });
     await box.flush();
-    expect(s.calls[1]).toMatchObject({ target: { id: 'n-real' }, payload: { baseVersion: 0 }, base: { body: '<p class="x">Hi</p>' } });
+    expect(s.calls[1]).toMatchObject({ target: { id: 'n-real' }, base: { body: '<p class="x">Hi</p>' } });
+    expect(s.calls[1]!.payload).not.toHaveProperty('baseVersion');
+  });
+
+  /** The server's check: the version I saw, else field by field for the fields both in base and in the change. */
+  function server(row: Record<string, unknown>) {
+    let stored = { ...row };
+    const send = (item: OutboxItem): SendResult => {
+      const { baseVersion, ...rest } = item.payload as Record<string, unknown>;
+      const p = Object.fromEntries(Object.entries(rest).filter(([f]) => f !== 'meetingId'));
+      const base = (item.base ?? {}) as Record<string, unknown>;
+      if (baseVersion !== stored.version) {
+        const clashes = Object.keys(p).filter((f) => f in base && JSON.stringify(base[f]) !== JSON.stringify(stored[f]));
+        if (clashes.length) return err(409, 'EDIT_CONFLICT', 'Clash', { clashes: clashes.map((field) => ({ field, mine: p[field], theirs: stored[field] })), applied: [] });
+      }
+      stored = { ...stored, ...p, version: (stored.version as number) + 1 };
+      return ok(stored);
+    };
+    return { send, colleague: (p: Record<string, unknown>) => (stored = { ...stored, ...p, version: (stored.version as number) + 1 }), now: () => stored };
+  }
+
+  it('a star sent first does not lift my queued body edit past a colleague’s body change: it comes back as a clash (fix round 2)', async () => {
+    const srv = server({ id: 'n1', body: 'Was', highlighted: false, version: 3 });
+    const s = scripted((item) => srv.send(item));
+    const box = createOutbox(memoryOfflineStore(), s.send, opts());
+    await box.add(noteEdit({ highlighted: true, baseVersion: 3 }, { highlighted: false }, { triedOnline: true }));
+    srv.colleague({ body: 'Theirs' });
+    await box.add(noteEdit({ body: 'Mine', baseVersion: 3 }, { body: 'Was' }));
+    const r = await box.flush();
+    expect(r).toMatchObject({ sent: 1, clashes: 1 });
+    expect(srv.now().body).toBe('Theirs');
+    expect((await box.list())[0]).toMatchObject({ state: 'clash', payload: { body: 'Mine' } });
+  });
+
+  it('an action item: my status sent first does not lift my queued description past a colleague’s (fix round 2)', async () => {
+    const srv = server({ id: 'a1', status: 'OPEN', description: 'Crane', version: 2 });
+    const s = scripted((item) => srv.send(item));
+    const box = createOutbox(memoryOfflineStore(), s.send, opts());
+    const upd = (payload: Record<string, unknown>, base: Record<string, unknown>): NewOutboxItem => ({ kind: 'actionItem.update', target: { type: 'actionItem', id: 'a1' }, payload: { meetingId: 'm1', ...payload, baseVersion: 2 }, base, label: 'a', triedOnline: true });
+    await box.add(upd({ status: 'COMPLETED' }, { status: 'OPEN' }));
+    srv.colleague({ description: 'Crane hire' });
+    await box.add(upd({ description: 'Crane booked' }, { description: 'Crane' }));
+    const r = await box.flush();
+    expect(r).toMatchObject({ sent: 1, clashes: 1 });
+    expect(srv.now()).toMatchObject({ status: 'COMPLETED', description: 'Crane hire' });
   });
 });

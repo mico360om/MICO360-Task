@@ -792,12 +792,15 @@ export function takeAnswer(qc: QueryClient, change: QueuedChange, answer: unknow
   if (!data || data.id !== change.target.id) return;
   const part = change.kind === 'note.edit' ? 'notes' : 'action-items';
   const server = (r: Row): Row => {
+    // A later copy already here (a refresh brought a newer edit) stays.
+    if (typeof r.version === 'number' && typeof data.version === 'number' && r.version > data.version) return r;
     const next: Row = { ...r, ...data };
     delete next[WAITING];
     return next;
   };
   patchRows(qc, meetingListKeys(qc, part, meetingOf(qc, change)), change.target.id, server);
   if (change.kind === 'actionItem.update') patchCarried(qc, change.target.id, (r) => {
+    if (typeof r.version === 'number' && typeof data.version === 'number' && r.version > data.version) return r;
     const next: Row = { ...r, status: data.status ?? r.status };
     delete next[WAITING];
     return next;

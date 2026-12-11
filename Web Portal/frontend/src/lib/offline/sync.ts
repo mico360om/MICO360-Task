@@ -350,12 +350,17 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
     doc?.addEventListener('visibilitychange', onVisible);
     const timer = setInterval(() => visible() && kick(), deps.intervalMs ?? SYNC_INTERVAL_MS);
     let count: number | null = null;
+    let folds = new Map<string, number>();
     // The copy follows the outbox: reads re-covered, refused/discarded changes taken back, creates swapped.
     const unfollow = followOutbox(qc, outbox, { meId: userId });
     const unsubscribe = outbox.subscribe((items: OutboxItem[]) => {
-      // Right after a change is queued (the list grew): send it, then refresh.
-      if (count !== null && items.length > count) kick();
+      // Right after a change is queued (the list grew) or folded into a waiting one: send it, then refresh.
+      // (A fold made while a flush here held the lock would otherwise wait for the next interval.)
+      const now = new Map(items.map((i) => [i.id, i.folds ?? 0]));
+      const folded = count !== null && items.some((i) => (i.folds ?? 0) > (folds.get(i.id) ?? 0));
+      if ((count !== null && items.length > count) || folded) kick();
       count = items.length;
+      folds = now;
     });
     session = {
       userId,
