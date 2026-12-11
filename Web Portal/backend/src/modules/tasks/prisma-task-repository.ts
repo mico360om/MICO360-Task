@@ -18,6 +18,7 @@ import type { CarryLogEntry } from './board-date';
 import { paletteColorFor } from './tag-repository';
 import { highestKeyNumberIn } from './task-keys';
 import { summarizeExternalContacts } from './external-contacts';
+import { ClientIdTakenError, isClientIdConflict } from '../offline/client-id';
 import { toExternalContactRecord } from './prisma-external-contact-repository';
 import { companyOfProject, findOrCreateGuest, guestColumns, guestIdsOnProject, seesWholeList, toTaskGuestRecord } from '../guests/guest-store';
 import { GUEST_LIMITS } from './guest-contacts';
@@ -168,7 +169,7 @@ export function isTaskKeyConflict(err: unknown): boolean {
   const target = (err.meta as { target?: unknown } | undefined)?.target;
   const text = Array.isArray(target) ? target.join(',') : String(target ?? '');
   // MySQL reports the index name, and every unique index is named …_key — so rule the others out.
-  if (/recurrenceSourceId/i.test(text)) return false;
+  if (/recurrenceSourceId|clientId/i.test(text)) return false;
   return /key/i.test(text);
 }
 
@@ -328,7 +329,7 @@ export function createPrismaTaskRepository(prisma: PrismaClient): TaskRepository
     // 1.34.1 (review 7 Dec 2026, row 48): a deleted comment is kept (deletedAt) — the card counts live ones only.
     _count: { select: { comments: { where: { deletedAt: null } }, attachments: true } },
   } as const;
-  return {
+  const repo: TaskRepository = {
     async create(data: CreateTaskData) {
       const tagNames = data.tagNames ?? [];
       const assigneeIds = [...new Set(data.assigneeIds ?? [])];
@@ -371,6 +372,9 @@ export function createPrismaTaskRepository(prisma: PrismaClient): TaskRepository
             approvedAt: data.approvedAt ?? undefined,
             approvedById: data.approvedById ?? undefined,
             duplicatedFromId: data.duplicatedFromId ?? undefined,
+            // Offline app: the id the installed app gave it, and when it was made offline.
+            ...(data.clientId ? { clientId: data.clientId } : {}),
+            ...(data.createdAt ? { createdAt: data.createdAt } : {}),
             ...(tagNames.length
               ? {
                   tags: {
@@ -398,9 +402,14 @@ export function createPrismaTaskRepository(prisma: PrismaClient): TaskRepository
         });
         return toRecord(t);
       } catch (err) {
+        if (isClientIdConflict(err)) throw new ClientIdTakenError();
         if (isTaskKeyConflict(err)) throw new TaskKeyConflictError(data.key);
         throw err;
       }
+    },
+    async findByClientId(createdById, clientId) {
+      const row = await prisma.task.findFirst({ where: { createdById, clientId, ...liveTaskWhere }, select: { id: true } });
+      return row ? repo.findById(row.id) : null;
     },
     async findById(id) {
       const t = await prisma.task.findFirst({
@@ -506,6 +515,7 @@ export function createPrismaTaskRepository(prisma: PrismaClient): TaskRepository
       );
     },
   };
+  return repo;
 }
 
 /** Prisma-backed data access for the daily carry-forward sweep (per-date boards). */

@@ -1,6 +1,7 @@
 import type { PrismaClient, Comment } from '@prisma/client';
 import type { CommentRepository } from './comment-repository';
 import { projectAudienceIds } from './prisma-assignee-repository';
+import { ClientIdTakenError, isClientIdConflict } from '../offline/client-id';
 
 type Author = { firstName: string; lastName: string; username: string; organisation: string | null } | null | undefined;
 function toRecord(c: Comment & { user?: Author }) {
@@ -23,7 +24,16 @@ const withAuthor = { user: { select: { firstName: true, lastName: true, username
 export function createPrismaCommentRepository(prisma: PrismaClient): CommentRepository {
   return {
     async create(taskId, userId, body, parentId, extra) {
-      return toRecord(await prisma.comment.create({ data: { taskId, userId, body, parentId: parentId ?? null, ...(extra?.clientVisible ? { clientVisible: true } : {}), ...(extra?.fromClient ? { fromClient: true } : {}), ...(extra?.createdAt ? { createdAt: extra.createdAt } : {}) }, include: withAuthor }));
+      try {
+        return toRecord(await prisma.comment.create({ data: { taskId, userId, body, parentId: parentId ?? null, ...(extra?.clientVisible ? { clientVisible: true } : {}), ...(extra?.fromClient ? { fromClient: true } : {}), ...(extra?.createdAt ? { createdAt: extra.createdAt } : {}), ...(extra?.clientId ? { clientId: extra.clientId } : {}) }, include: withAuthor }));
+      } catch (err) {
+        if (isClientIdConflict(err)) throw new ClientIdTakenError();
+        throw err;
+      }
+    },
+    async findByClientId(userId, clientId) {
+      const c = await prisma.comment.findFirst({ where: { userId, clientId, deletedAt: null }, include: withAuthor });
+      return c ? toRecord(c) : null;
     },
     async findById(id) {
       const c = await prisma.comment.findFirst({ where: { id, deletedAt: null }, include: withAuthor });

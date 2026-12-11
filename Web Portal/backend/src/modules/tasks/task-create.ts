@@ -4,7 +4,7 @@ import { checkNewTaskContacts } from './external-contact-service';
 import { normalizeTagNames } from './tag-service';
 import type { AssigneeService } from './assignee-service';
 import type { ExternalContactDraft } from './external-contacts';
-import type { NewTask, TaskService } from './task-service';
+import type { NewTask, OfflineStamp, TaskService } from './task-service';
 import type { TaskRecord } from './task-repository';
 import { NeedsTeamMemberError, type GuestService } from '../guests/guest-service';
 import type { CategoryService } from '../categories/category-service';
@@ -16,7 +16,7 @@ export interface TaskActor {
 }
 
 /** The New task form's fields, as POST /tasks reads them (task-routes' createSchema, parsed). */
-export type NewTaskBody = Omit<NewTask, 'createdById' | 'tagNames' | 'assigneeIds' | 'externalContacts' | 'guestLinks' | 'categoryIds' | 'boardDate' | 'recurrenceParentId' | 'meetingId' | 'duplicatedFromId' | 'id'> & {
+export type NewTaskBody = Omit<NewTask, 'clientId' | 'offline' | 'createdById' | 'tagNames' | 'assigneeIds' | 'externalContacts' | 'guestLinks' | 'categoryIds' | 'boardDate' | 'recurrenceParentId' | 'meetingId' | 'duplicatedFromId' | 'id'> & {
   /** Tag names (find-or-create). */
   tags?: string[];
   /** Present (even `[]`) means exactly these; absent defaults to the project owner. */
@@ -63,7 +63,7 @@ export const NO_PROJECT_ACCESS = 'You do not have access to this project.';
  *
  * `extra.duplicatedFromId`: Duplicate Task — the task it is a copy of (kept with it).
  */
-export async function createNewTask(p: NewTaskPipeline, actor: TaskActor, body: NewTaskBody, extra: { duplicatedFromId?: string } = {}): Promise<CreatedTask> {
+export async function createNewTask(p: NewTaskPipeline, actor: TaskActor, body: NewTaskBody, extra: { duplicatedFromId?: string; clientId?: string; offline?: OfflineStamp } = {}): Promise<CreatedTask> {
   const { tags, assigneeIds, boardDate, externalContacts: contactDrafts, guests: guestPicks, categoryIds, ...fields } = body;
   // Object-level authorization: a non-admin may only create tasks in projects they belong to.
   const allowed = await p.scopeOf(actor);
@@ -96,6 +96,9 @@ export async function createNewTask(p: NewTaskPipeline, actor: TaskActor, body: 
     ...(guestLinks.length ? { guestLinks } : {}),
     ...(categories.length ? { categoryIds: categories } : {}),
     ...(extra.duplicatedFromId ? { duplicatedFromId: extra.duplicatedFromId } : {}),
+    // Offline app: the id the installed app gave it (a repeat answers the first task) and when it was made.
+    ...(extra.clientId ? { clientId: extra.clientId } : {}),
+    ...(extra.offline ? { offline: extra.offline } : {}),
   });
   // Review fix #15: the task is saved — the notices, the read-backs and the live update after it are best
   // effort (logged), so a saved task always answers 201 and a retry with the same key never duplicates it.

@@ -1,4 +1,6 @@
 import { HttpError, NotFoundError, ValidationError } from '../../lib/http-errors';
+import { RepeatedCreateError } from '../offline/client-id';
+import { splitClashes, type Clash } from '../offline/clash';
 import { newRowId } from '../../lib/row-id';
 import type { TaskLookup } from './assignee-repository';
 import type { ChecklistRows, ChecklistStore } from './checklist-store';
@@ -422,9 +424,21 @@ export function createChecklistService(deps: ChecklistServiceDeps) {
   async function addItems(
     taskId: string,
     actorId: string | null,
-    input: { texts: string[]; assigneeId?: string | null; dueDate?: Date | null } & ChecklistPlace,
+    input: { texts: string[]; assigneeId?: string | null; dueDate?: Date | null; clientId?: string } & ChecklistPlace,
   ): Promise<{ items: ChecklistItemView[]; listTitle: string; parentText: string | null }> {
     await ensureTask(taskId);
+    // Offline app: one item sent again with the same client id answers the first (RepeatedCreateError, 200).
+    const clientId = input.texts.length === 1 ? input.clientId : undefined;
+    const repeated = async (rows: ChecklistRows, id: string): Promise<never> => {
+      const row = rows.items.find((i) => i.id === id)!;
+      if (!isLive(row)) throw new NotFoundError('This checklist item was deleted.');
+      throw new RepeatedCreateError(await itemFrom(rows, id));
+    };
+    if (clientId) {
+      const rows = await rowsOrThrow(taskId);
+      const first = rows.items.find((i) => i.clientId === clientId);
+      if (first) await repeated(rows, first.id);
+    }
     const texts = input.texts.map((t) => cleanText(t));
     if (texts.length === 0) throw new ValidationError('Add at least one item.');
     await assertAssignable(taskId, input.assigneeId);
@@ -432,17 +446,21 @@ export function createChecklistService(deps: ChecklistServiceDeps) {
       taskId,
       actorId,
       (rows, at) => {
+        // The task is held: a second send of the same item waits for the first, then finds it here.
+        const first = clientId ? rows.items.find((i) => i.clientId === clientId) : undefined;
+        if (first) return { ids: [] as string[], listTitle: '', parentText: null as string | null, repeatOf: first.id };
         roomFor(rows, texts.length);
         const { list, parent } = placeFor(taskId, rows, at, actorId, input);
         const group = siblingsOf(rows.items, list.id, parent?.id ?? null);
-        const made = texts.map((text) => newItemRow(taskId, list.id, { text, parentId: parent?.id ?? null, assigneeId: input.assigneeId ?? null, dueDate: input.dueDate ?? null }, at));
+        const made = texts.map((text) => newItemRow(taskId, list.id, { text, parentId: parent?.id ?? null, assigneeId: input.assigneeId ?? null, dueDate: input.dueDate ?? null, ...(clientId ? { clientId } : {}) }, at));
         rows.items.push(...made);
         const afterId = input.afterId === undefined ? (group.length ? group[group.length - 1]!.id : null) : input.afterId;
         placeInGroup(rows.items, list.id, parent?.id ?? null, made.map((m) => m.id), afterId, at);
-        return { ids: made.map((m) => m.id), listTitle: list.title, parentText: parent?.text ?? null };
+        return { ids: made.map((m) => m.id), listTitle: list.title, parentText: parent?.text ?? null, repeatOf: null as string | null };
       },
       { words: true },
     );
+    if (value.repeatOf) await repeated(rows, value.repeatOf);
     const arranged = arrange(rows.lists, rows.items);
     const names = await namesFor(arranged.items.filter((i) => value.ids.includes(i.id)));
     const items = value.ids.map((id) => itemView(arranged.items.find((i) => i.id === id)!, names));
@@ -464,8 +482,16 @@ export function createChecklistService(deps: ChecklistServiceDeps) {
    * Changes an item: its words, its tick (a leaf only — a parent follows its sub-items), who it's for and
    * by when. Returns it before and after.
    */
-  async function updateItem(itemId: string, actorId: string | null, patch: ItemPatch): Promise<{ before: ChecklistItemView; item: ChecklistItemView }> {
+  async function updateItem(
+    itemId: string,
+    actorId: string | null,
+    sent: ItemPatch,
+    /** Offline app: `base` — each changed field as the person saw it; one someone changed since clashes (not saved). */
+    opts: { base?: Record<string, unknown> } = {},
+  ): Promise<{ before: ChecklistItemView; item: ChecklistItemView; clashes: Clash[]; applied: string[] }> {
     const taskId = await taskOfItem(itemId);
+    let patch: ItemPatch = sent;
+    let clashes: Clash[] = [];
     const text = patch.text !== undefined ? cleanText(patch.text) : undefined;
     if (patch.assigneeId !== undefined) await assertAssignable(taskId, patch.assigneeId);
     const { value: was, rows } = await edit(
@@ -477,6 +503,15 @@ export function createChecklistService(deps: ChecklistServiceDeps) {
         const was = arrange(rows.lists, rows.items).items.find((i) => i.id === itemId);
         if (!was) throw new NotFoundError('Checklist item not found.');
         const row = liveItem(rows, itemId);
+        if (opts.base) {
+          // Only this item counts: a change to another item of the task is never a clash.
+          const current = { done: row.done, text: row.text, assigneeId: row.assigneeId, dueDate: row.dueDate };
+          const mine = { ...sent, ...(text !== undefined ? { text } : {}) };
+          const split = splitClashes(current, opts.base, mine as Record<string, unknown>, { kinds: { dueDate: 'day' } });
+          patch = split.apply as ItemPatch;
+          const changedAt = row.updatedAt.toISOString();
+          clashes = split.clashes.map((c) => ({ ...c, changedAt, changedBy: c.field === 'done' && row.done && row.completedById ? { id: row.completedById, name: '' } : null }));
+        }
         if (patch.done !== undefined && patch.done !== row.done) {
           if (was.childCount > 0) {
             const open = was.subTotal - was.subDone;
@@ -487,7 +522,7 @@ export function createChecklistService(deps: ChecklistServiceDeps) {
           row.completedById = patch.done ? actorId : null;
           row.updatedAt = at;
         }
-        if (text !== undefined && text !== row.text) {
+        if (patch.text !== undefined && text !== undefined && text !== row.text) {
           row.text = text;
           row.updatedAt = at;
         }
@@ -505,7 +540,8 @@ export function createChecklistService(deps: ChecklistServiceDeps) {
     );
     const item = await itemFrom(rows, itemId);
     const names = await namesFor([was]);
-    return { before: itemView(was, names), item };
+    const applied = Object.keys(patch).filter((k) => (patch as Record<string, unknown>)[k] !== undefined);
+    return { before: itemView(was, names), item, clashes, applied };
   }
 
   async function toggleItem(itemId: string, done: boolean, actorId: string | null = null): Promise<ChecklistItemView> {

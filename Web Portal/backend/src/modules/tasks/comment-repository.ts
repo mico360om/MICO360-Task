@@ -25,7 +25,10 @@ export interface MentionablePerson {
 }
 
 export interface CommentRepository {
-  create(taskId: string, userId: string, body: string, parentId?: string | null, extra?: { fromClient?: boolean; clientVisible?: boolean; createdAt?: Date }): Promise<CommentRecord>;
+  /** `extra.clientId` (offline app): unique per author — ClientIdTakenError when this author already used it. */
+  create(taskId: string, userId: string, body: string, parentId?: string | null, extra?: { fromClient?: boolean; clientVisible?: boolean; createdAt?: Date; clientId?: string }): Promise<CommentRecord>;
+  /** Offline app: this author's live comment made with this client id (a repeated send), or null. */
+  findByClientId?(userId: string, clientId: string): Promise<CommentRecord | null>;
   findById(id: string): Promise<CommentRecord | null>;
   list(taskId: string): Promise<CommentRecord[]>;
   update(id: string, body: string): Promise<CommentRecord>;

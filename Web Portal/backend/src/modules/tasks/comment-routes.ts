@@ -5,9 +5,12 @@ import type { AuthGuard } from '../auth/auth-guard';
 import { noteActivity, type RecordTaskActivity } from '../activity/task-activity';
 import { idString, longText } from './validation';
 import { offlineStampOf } from '../offline/offline-context';
+import { clientIdOf, RepeatedCreateError } from '../offline/client-id';
+import { EditConflictError, nameClashes } from '../offline/clash';
 
 const commentBody = longText.refine((s) => s.trim().length > 0, { message: 'A comment cannot be empty.' });
-const bodySchema = z.object({ body: commentBody });
+/** `base` (offline app): the text the person saw — edited since, the edit clashes (409 EDIT_CONFLICT). */
+const bodySchema = z.object({ body: commentBody, base: z.record(z.string(), z.unknown()).optional() });
 const createSchema = z.object({ body: commentBody, parentId: idString.optional(), clientVisible: z.boolean().optional() });
 
 export interface CommentRouteDeps {
@@ -23,6 +26,8 @@ export interface CommentRouteDeps {
   canViewTask?: (userId: string, roles: string[], taskId: string) => Promise<boolean>;
   /** Write a line to the task's activity timeline (who did what). */
   recordActivity?: RecordTaskActivity;
+  /** People's names (a clash says who edited the comment). */
+  namesOf?: (userIds: string[]) => Promise<Map<string, string>>;
 }
 
 export async function registerCommentRoutes(app: FastifyInstance, deps: CommentRouteDeps): Promise<void> {
@@ -55,7 +60,15 @@ export async function registerCommentRoutes(app: FastifyInstance, deps: CommentR
     if (!(await canView(req, id))) return reply.status(403).send(denied);
     const { body, parentId, clientVisible } = createSchema.parse(req.body);
     const offline = offlineStampOf(req, deps.offlineSecret);
-    const comment = await commentService.addComment(id, req.user!.id, body, parentId, { ...(clientVisible ? { clientVisible: true } : {}), ...(offline ? { createdAt: offline.madeAt } : {}) });
+    const clientId = clientIdOf(req);
+    let comment;
+    try {
+      comment = await commentService.addComment(id, req.user!.id, body, parentId, { ...(clientVisible ? { clientVisible: true } : {}), ...(offline ? { createdAt: offline.madeAt } : {}), ...(clientId ? { clientId } : {}) });
+    } catch (err) {
+      // Offline app: the same comment sent again (same X-Client-Id) answers the first one, 200.
+      if (err instanceof RepeatedCreateError) return reply.status(200).send({ data: err.existing });
+      throw err;
+    }
     await announce(id, 'comment:created', { taskId: id, comment });
     await noteActivity(deps.recordActivity, { taskId: id, userId: req.user!.id, action: 'COMMENTED', meta: { commentId: comment.id }, ...(offline ? { createdAt: offline.madeAt, sentAt: offline.sentAt } : {}) });
     return reply.status(201).send({ data: comment });
@@ -65,10 +78,13 @@ export async function registerCommentRoutes(app: FastifyInstance, deps: CommentR
   // once someone has left the project.
   app.put('/comments/:commentId', { preHandler: guard.authenticate }, async (req, reply) => {
     const { commentId } = req.params as { commentId: string };
-    const { body } = bodySchema.parse(req.body);
+    const { body, base } = bodySchema.parse(req.body);
     const existing = await commentService.getComment(commentId);
     if (!(await canView(req, existing.taskId))) return reply.status(403).send(denied);
-    const comment = await commentService.editComment(commentId, req.user!.id, body);
+    const comment = await commentService.editComment(commentId, req.user!.id, body, base ? { base } : {}).catch(async (err: unknown) => {
+      if (err instanceof EditConflictError) await nameClashes(err.clashes, deps.namesOf);
+      throw err;
+    });
     await announce(comment.taskId, 'comment:updated', { taskId: comment.taskId, comment });
     return { data: comment };
   });

@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { offlineStampOf } from '../offline/offline-context';
+import { clientIdOf, RepeatedCreateError } from '../offline/client-id';
+import { EditConflictError, type Clash } from '../offline/clash';
 import { WEIGHT_MAX, WEIGHT_MIN } from '../project-health/completion';
 import { checklistTreeSchema } from './checklist-tree-schema';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -163,6 +165,11 @@ const updateSchema = z.object({
   inspectionPlace: inspectionPlace.nullable().optional(),
   /** Turning it off while the task waits for approval: only for the people who can approve it. */
   needsApproval: z.boolean().optional(),
+  /**
+   * Offline app (clashes): each changed field's value as the person saw it. A field someone else changed
+   * meanwhile is not saved: 409 EDIT_CONFLICT names it (the rest is saved). Absent (online pages): as before.
+   */
+  base: z.record(z.string(), z.unknown()).optional(),
 });
 
 const moveSchema = z.object({ columnId: idString, position: z.number().int().min(0).optional() });
@@ -195,6 +202,8 @@ export interface TaskRouteDeps {
   guard: AuthGuard;
   /** Offline app: the secret that checks a phone's sync token (JWT access secret); absent = every request counts at arrival time. */
   offlineSecret?: string;
+  /** Offline app: who last changed these fields of a task, and when (a clash names them). Absent: when the task last changed. */
+  taskFieldChanges?: (taskId: string, fields: string[]) => Promise<Record<string, Pick<Clash, 'changedBy' | 'changedAt'>>>;
   /** Review fix #15: a step after a new task was saved that failed (logged; the task is answered 201). */
   onCreateStepFailed?: (err: unknown, what: string, taskId: string) => void;
   broadcast?: (projectId: string, event: string, payload: unknown) => void;
@@ -435,6 +444,13 @@ export async function registerTaskRoutes(app: FastifyInstance, deps: TaskRouteDe
     });
   }
 
+  /** A clash names who last changed the field and when (the task's history); unknown: when the task last changed. */
+  async function whoChanged(task: TaskRecord, clashes: Clash[]): Promise<Clash[]> {
+    const found = deps.taskFieldChanges ? await deps.taskFieldChanges(task.id, clashes.map((c) => c.field)).catch(() => ({}) as Record<string, Pick<Clash, 'changedBy' | 'changedAt'>>) : {};
+    const lastChange = task.updatedAt ? new Date(task.updatedAt).toISOString() : null;
+    return clashes.map((c) => ({ ...c, changedBy: found[c.field]?.changedBy ?? null, changedAt: found[c.field]?.changedAt ?? lastChange }));
+  }
+
   // Reject a task the caller can't see (404 — don't reveal that it exists).
   async function assertTaskView(req: FastifyRequest, id: string): Promise<boolean> {
     if (!deps.canViewTask) return true;
@@ -511,9 +527,20 @@ export async function registerTaskRoutes(app: FastifyInstance, deps: TaskRouteDe
 
   // A new task: the shared pipeline (task-create.ts) — the project scope, then tags, contacts and
   // assignees checked before the task, its tags, assignees and contacts are written in one go.
+  // Offline app: a repeat of a create (same X-Client-Id, same person) answers the task the first send made, 200.
   app.post('/tasks', { preHandler: guard.authenticate }, async (req, reply) => {
-    const data = await createNewTask(newTaskPipeline(deps), { id: req.user!.id, roles: req.user!.roles ?? [] }, createSchema.parse(req.body));
-    return reply.status(201).send({ data });
+    const body = createSchema.parse(req.body);
+    const clientId = clientIdOf(req);
+    const first = clientId ? await taskService.findByClientId(req.user!.id, clientId) : null;
+    if (first) return reply.status(200).send({ data: first });
+    const offline = offlineStampOf(req, deps.offlineSecret);
+    try {
+      const data = await createNewTask(newTaskPipeline(deps), { id: req.user!.id, roles: req.user!.roles ?? [] }, body, { ...(clientId ? { clientId } : {}), ...(offline ? { offline } : {}) });
+      return reply.status(201).send({ data });
+    } catch (err) {
+      if (err instanceof RepeatedCreateError) return reply.status(200).send({ data: err.existing });
+      throw err;
+    }
   });
 
   app.put('/tasks/:id', { preHandler: guard.authenticate }, async (req, reply) => {
@@ -521,9 +548,17 @@ export async function registerTaskRoutes(app: FastifyInstance, deps: TaskRouteDe
     if (!(await assertTaskView(req, id))) {
       return reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'You do not have permission to do that.' } });
     }
-    const { expectedVersion, scope, requireNewest, ...patch } = updateSchema.parse(req.body);
+    const { expectedVersion, scope, requireNewest, base, ...patch } = updateSchema.parse(req.body);
+    const opts = { requireNewest, offline: offlineStampOf(req, deps.offlineSecret) };
+    if (base) {
+      // Offline app: field by field — a field someone else changed meanwhile clashes, the rest is saved.
+      const checked = await taskService.updateTaskWithBase(id, patch, base, expectedVersion, scope, req.user!.id, opts);
+      if (checked.applied.length) deps.broadcast?.(checked.task.projectId, 'task:updated', checked.task);
+      if (checked.clashes.length) throw new EditConflictError(await whoChanged(checked.task, checked.clashes), checked.applied);
+      return { data: checked.task };
+    }
     // A `columnId` here is handled as a move (same project only, completion status follows).
-    const task = await taskService.updateTask(id, patch, expectedVersion, scope, req.user!.id, { requireNewest, offline: offlineStampOf(req, deps.offlineSecret) });
+    const task = await taskService.updateTask(id, patch, expectedVersion, scope, req.user!.id, opts);
     deps.broadcast?.(task.projectId, 'task:updated', task);
     return { data: task };
   });

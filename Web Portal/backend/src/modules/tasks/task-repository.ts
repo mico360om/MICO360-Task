@@ -148,6 +148,10 @@ export interface CreateTaskData {
   categoryIds?: string[];
   /** Duplicate Task: the task this one is a copy of (single-task details read it; never list payloads). */
   duplicatedFromId?: string | null;
+  /** Offline app: the id the installed app gave it (unique per creator: ClientIdTakenError when taken). */
+  clientId?: string | null;
+  /** Offline app: when it was made offline (absent: now). */
+  createdAt?: Date;
 }
 
 /** Thrown by `TaskRepository.create` when the generated key is already taken (a concurrent create). */
@@ -278,6 +282,8 @@ export interface TaskRepository {
   /** Create a task (plus its tags/assignees in the same write); throws TaskKeyConflictError on a taken key. */
   create(data: CreateTaskData): Promise<TaskRecord>;
   findById(id: string): Promise<TaskRecord | null>;
+  /** Offline app: the live task this person made with this client id (a repeated create), or null. */
+  findByClientId?(createdById: string, clientId: string): Promise<TaskRecord | null>;
   list(filter: TaskListFilter): Promise<TaskRecord[]>;
   /**
    * 1.34.1 (review 7 Dec 2026, row 18): one sorted page of `list(filter)` and how many there are in all, read in

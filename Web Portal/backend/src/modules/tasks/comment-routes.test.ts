@@ -6,15 +6,24 @@ import { createAuthService } from '../auth/auth-service';
 import type { CommentRecord, CommentRepository } from './comment-repository';
 import type { TaskLookup } from './assignee-repository';
 import type { TaskService } from './task-service';
+import { ClientIdTakenError } from '../offline/client-id';
 
 function inMemory() {
   const rows = new Map<string, CommentRecord>();
+  /** Offline app: "<user>:<client id>" → the comment made with it. */
+  const clientIds = new Map<string, string>();
   let seq = 0;
   const repo: CommentRepository = {
-    async create(taskId, userId, body, parentId) {
+    async create(taskId, userId, body, parentId, extra) {
+      if (extra?.clientId && clientIds.has(`${userId}:${extra.clientId}`)) throw new ClientIdTakenError();
       const rec = { id: `c${seq++}`, taskId, userId, body, parentId: parentId ?? null, editedAt: null, createdAt: new Date() };
       rows.set(rec.id, rec);
+      if (extra?.clientId) clientIds.set(`${userId}:${extra.clientId}`, rec.id);
       return rec;
+    },
+    async findByClientId(userId, clientId) {
+      const id = clientIds.get(`${userId}:${clientId}`);
+      return id ? (rows.get(id) ?? null) : null;
     },
     async findById(id) { return rows.get(id) ?? null; },
     async list(taskId) { return [...rows.values()].filter((c) => c.taskId === taskId); },
@@ -166,5 +175,48 @@ describe('Comment routes — authors who lost access to the task', () => {
     canSee = false; // e.g. removed from the project
     expect((await a.inject({ method: 'PUT', url: `/api/v1/comments/${id}`, headers, payload: { body: 'edited' } })).statusCode).toBe(403);
     expect((await a.inject({ method: 'DELETE', url: `/api/v1/comments/${id}`, headers })).statusCode).toBe(403);
+  });
+});
+
+describe('Comment routes — offline (clashes and repeated sends)', () => {
+  const names = async (ids: string[]) => new Map(ids.map((id) => [id, id === 'u1' ? 'Khurram' : 'Mariam Said']));
+  async function offlineApp() {
+    const a = await makeApp({ namesOfUsers: names });
+    const headers = { authorization: `Bearer ${await token('u1')}` };
+    return { a, headers };
+  }
+
+  it('comment edit clashes when edited since', async () => {
+    const { a, headers } = await offlineApp();
+    const id = (await a.inject({ method: 'POST', url: '/api/v1/tasks/t1/comments', headers, payload: { body: 'Pump checked' } })).json().data.id;
+    // Edited on the laptop meanwhile …
+    await a.inject({ method: 'PUT', url: `/api/v1/comments/${id}`, headers, payload: { body: 'Pump checked, seal replaced' } });
+    // … then the phone's offline edit of what it saw arrives.
+    const res = await a.inject({ method: 'PUT', url: `/api/v1/comments/${id}`, headers, payload: { body: 'Pump checked twice', base: { body: 'Pump checked' } } });
+    expect(res.statusCode).toBe(409);
+    const error = res.json().error;
+    expect(error).toMatchObject({ code: 'EDIT_CONFLICT', applied: [], clashes: [{ field: 'body', mine: 'Pump checked twice', theirs: 'Pump checked, seal replaced', changedBy: { id: 'u1', name: 'Khurram' } }] });
+    expect(typeof error.clashes[0].changedAt).toBe('string');
+    const list = await a.inject({ method: 'GET', url: '/api/v1/tasks/t1/comments', headers });
+    expect(list.json().data[0].body).toBe('Pump checked, seal replaced');
+  });
+
+  it('an offline edit of a comment nobody changed is saved', async () => {
+    const { a, headers } = await offlineApp();
+    const id = (await a.inject({ method: 'POST', url: '/api/v1/tasks/t1/comments', headers, payload: { body: 'Pump checked' } })).json().data.id;
+    const res = await a.inject({ method: 'PUT', url: `/api/v1/comments/${id}`, headers, payload: { body: 'Pump checked twice', base: { body: 'Pump checked' } } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.body).toBe('Pump checked twice');
+  });
+
+  it('repeat create with same clientId returns first row (201 → 200, same id)', async () => {
+    const { a, headers } = await offlineApp();
+    const send = () => a.inject({ method: 'POST', url: '/api/v1/tasks/t1/comments', headers: { ...headers, 'x-client-id': 'tmp-c1' }, payload: { body: 'Made offline' } });
+    const first = await send();
+    const again = await send();
+    expect(first.statusCode).toBe(201);
+    expect(again.statusCode).toBe(200);
+    expect(again.json().data.id).toBe(first.json().data.id);
+    expect((await a.inject({ method: 'GET', url: '/api/v1/tasks/t1/comments', headers })).json().data).toHaveLength(1);
   });
 });

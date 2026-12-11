@@ -252,3 +252,48 @@ describe('Checklist routes — object-level authorization', () => {
     expect((await del(`/checklist/${own}`, a)).statusCode).toBe(200);
   });
 });
+
+describe('Checklist routes — offline (clashes and repeated sends)', () => {
+  it('checklist tick clashes only if that item changed', async () => {
+    const a = await makeApp();
+    const other = { authorization: `Bearer ${await token('u2')}` };
+    const first = (await post('/tasks/t1/checklist', { text: 'Check pump' }, a)).json().data;
+    const second = (await post('/tasks/t1/checklist', { text: 'Check valve' }, a)).json().data;
+    // Mariam ticks the first item meanwhile.
+    expect((await a.inject({ method: 'PUT', url: `/api/v1/checklist/${first.id}`, headers: other, payload: { done: true } })).statusCode).toBe(200);
+    // My offline tick of the second item: another item changed, not this one — no clash.
+    const tick = await put(`/checklist/${second.id}`, { done: true, base: { done: false } }, a);
+    expect(tick.statusCode).toBe(200);
+    expect(tick.json().data.done).toBe(true);
+    // My offline untick + rewording of the first: the tick clashes (she changed it), the words go through.
+    const res = await put(`/checklist/${first.id}`, { done: false, text: 'Check pump pressure', base: { done: false, text: 'Check pump' } }, a);
+    expect(res.statusCode).toBe(409);
+    const error = res.json().error;
+    expect(error).toMatchObject({ code: 'EDIT_CONFLICT', applied: ['text'], clashes: [{ field: 'done', mine: false, theirs: true, changedBy: { id: 'u2', name: 'Mariam Said' } }] });
+    expect(typeof error.clashes[0].changedAt).toBe('string');
+    const items = (await get('/tasks/t1/checklist', a)).json().data.items;
+    expect(items.find((i: { id: string }) => i.id === first.id)).toMatchObject({ text: 'Check pump pressure', done: true });
+  });
+
+  it('the same tick made on both sides is no clash; no base is the old behaviour', async () => {
+    const a = await makeApp();
+    const other = { authorization: `Bearer ${await token('u2')}` };
+    const item = (await post('/tasks/t1/checklist', { text: 'Check pump' }, a)).json().data;
+    await a.inject({ method: 'PUT', url: `/api/v1/checklist/${item.id}`, headers: other, payload: { done: true } });
+    expect((await put(`/checklist/${item.id}`, { done: true, base: { done: false } }, a)).statusCode).toBe(200);
+    expect((await put(`/checklist/${item.id}`, { done: false }, a)).statusCode).toBe(200);
+  });
+
+  it('repeat create with same clientId returns first row (201 → 200, same id)', async () => {
+    const a = await makeApp();
+    const send = () => a.inject({ method: 'POST', url: '/api/v1/tasks/t1/checklist', headers: { ...headers, 'x-client-id': 'tmp-k1' }, payload: { text: 'Made offline' } });
+    const first = await send();
+    const again = await send();
+    expect(first.statusCode).toBe(201);
+    expect(again.statusCode).toBe(200);
+    expect(again.json().data.id).toBe(first.json().data.id);
+    expect((await get('/tasks/t1/checklist', a)).json().data.items).toHaveLength(1);
+    // The same client id on another task is another item.
+    expect((await a.inject({ method: 'POST', url: '/api/v1/tasks/t2/checklist', headers: { ...headers, 'x-client-id': 'tmp-k1' }, payload: { text: 'Made offline' } })).statusCode).toBe(201);
+  });
+});

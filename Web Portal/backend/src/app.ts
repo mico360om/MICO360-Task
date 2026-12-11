@@ -8,6 +8,7 @@ import './lib/zod-messages';
 import { ZodError } from 'zod';
 import { validationErrorBody } from './lib/validation-errors';
 import { HttpError, NotFoundError } from './lib/http-errors';
+import { EditConflictError, type Clash } from './modules/offline/clash';
 import type { Logger } from './lib/logger';
 import { DATABASE_BUSY_MESSAGE, databaseConnectionCode } from './lib/db-connection';
 import { registerIdempotency, type IdempotencyStore } from './lib/idempotency';
@@ -184,6 +185,8 @@ import { registerRoomsGuard } from './modules/rooms/rooms-switch';
 export interface AppDeps extends AuthRouteDeps {
   /** Offline app: checks the sync token that goes with a change made offline (the JWT access secret). */
   offlineSecret?: string;
+  /** Offline app: who last changed these fields of a task, and when (a clash names them; see modules/offline). */
+  taskFieldChanges?: (taskId: string, fields: string[]) => Promise<Record<string, Pick<Clash, 'changedBy' | 'changedAt'>>>;
   /** Each person's own date settings (week start, time zone) — GET/PUT /users/me/preferences. */
   userPreferences?: PreferencesRepository;
   /** How many copies a recurring series has (the calendar's projected dates respect its count). */
@@ -717,7 +720,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof HttpError) {
       return reply.status(err.status).send({
-        error: { code: err.code, message: err.message, ...(err.details ? { details: err.details } : {}) },
+        // Offline app: a clash says which fields clashed and which of the same change were saved.
+        error: { code: err.code, message: err.message, ...(err.details ? { details: err.details } : {}), ...(err instanceof EditConflictError ? { clashes: err.clashes, applied: err.applied } : {}) },
       });
     }
     if (err instanceof ZodError) {
@@ -1001,6 +1005,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       if (deps.taskService) {
         await registerTaskRoutes(api, {
           offlineSecret: deps.offlineSecret,
+          taskFieldChanges: deps.taskFieldChanges,
           taskService: deps.taskService,
           guard,
           broadcast: deps.onTaskEvent,
@@ -1179,6 +1184,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       if (deps.commentService) {
         await registerCommentRoutes(api, {
           offlineSecret: deps.offlineSecret,
+          namesOf: deps.namesOfUsers,
           commentService: deps.commentService,
           guard,
           broadcast: deps.onTaskEvent,

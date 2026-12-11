@@ -5,7 +5,9 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
  * the signature tied to the person. A change made offline is believed about its time only if the phone can
  * show a stamp the server itself made for that person — so the time can't be before the last sync.
  */
-const sign = (userId: string, ms: string, secret: string): Buffer => createHmac('sha256', secret).update(`${userId}.${ms}`).digest();
+// The secret is the JWT access secret: a fixed purpose prefix keeps a sync token's signature from ever matching an
+// HMAC the same secret makes for anything else.
+const sign = (userId: string, ms: string, secret: string): Buffer => createHmac('sha256', secret).update(`offline-sync.${userId}.${ms}`).digest();
 
 export function signSyncToken(userId: string, at: Date, secret: string): string {
   const ms = String(at.getTime());

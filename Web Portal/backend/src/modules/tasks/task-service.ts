@@ -3,6 +3,8 @@ import type { ChecklistTree } from './checklist-tree';
 import { binExpiryOf } from '../recycle-bin/bin-rules';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../lib/http-errors';
 import { dueDayKey } from '../../lib/due-date';
+import { ClientIdTakenError, RepeatedCreateError } from '../offline/client-id';
+import { splitClashes, type Clash, type FieldKind } from '../offline/clash';
 import { isValidRule, withAnchorDay, type RecurrenceRule } from './recurrence';
 import { boardDateFromKey, boardDateKey } from './board-date';
 import { columnEntryChange, defaultCompanyTimeZone } from './task-status';
@@ -82,6 +84,10 @@ export interface NewTask {
    * made into a task names it in its claim, so a retry finds the task an earlier try saved. Never from a request.
    */
   id?: string;
+  /** Offline app: the id the installed app gave it (X-Client-Id): a repeat by the same person returns this task. */
+  clientId?: string;
+  /** Offline app: made offline at `madeAt` (believed), sent at `sentAt` — it counts from when it was made. */
+  offline?: OfflineStamp;
 }
 
 /** What approvals need to know: who may approve a project's tasks, and its board columns. */
@@ -137,7 +143,7 @@ export interface TaskServiceDeps {
   onMoved?: (task: TaskRecord, prevColumnId: string, actorId?: string, extra?: MoveExtra) => void | Promise<void>;
   /** Fired after a task is created (activity feed). */
   /** `autoDue`: its due date was filled in by the project's "new tasks due today" (KPIs: no one's commitment). */
-  onCreated?: (task: TaskRecord, info?: { autoDue: boolean }) => void | Promise<void>;
+  onCreated?: (task: TaskRecord, info?: { autoDue: boolean; offline?: OfflineStamp }) => void | Promise<void>;
   /** Fired after an edit, with the task before and after it and who made it (activity: what changed). */
   onUpdated?: (before: TaskRecord, after: TaskRecord, actorId?: string, offline?: OfflineStamp) => void | Promise<void>;
   /** Fired before a single task is deleted, while it still exists (a recurring series makes its next copy). */
@@ -166,6 +172,26 @@ const SERIES_FIELDS = ['title', 'description', 'priority', 'estimatedHours'] as 
  */
 const asCheckRule = (rule: RecurrenceRule, formId: string | null | undefined): RecurrenceRule =>
   formId && rule.createNext !== 'ON_SCHEDULE' ? { ...rule, createNext: 'ON_SCHEDULE' } : rule;
+
+/**
+ * Offline app: a change made offline never counts from before its task was made — a phone's clock, or a task
+ * made online after the phone went offline, could otherwise complete it before it existed.
+ */
+function notBeforeMade(current: TaskRecord, offline: OfflineStamp | undefined): OfflineStamp | undefined {
+  if (!offline || !current.createdAt) return offline;
+  const made = new Date(current.createdAt);
+  return offline.madeAt.getTime() < made.getTime() ? { ...offline, madeAt: made } : offline;
+}
+
+/** Offline app: how a task's fields compare in a clash check (as the API sends them; see modules/offline/clash). */
+export const TASK_FIELD_KINDS: Record<string, FieldKind> = { dueDate: 'day', startDate: 'minute', description: 'html', recurrenceRule: 'json' };
+
+/** The fields of an edit a clash check judged: what clashed, and what was saved (field names). */
+export interface CheckedUpdate {
+  task: TaskRecord;
+  clashes: Clash[];
+  applied: string[];
+}
 
 const sameInstant = (a: Date | null | undefined, b: Date | null | undefined): boolean =>
   (a ? new Date(a).getTime() : null) === (b ? new Date(b).getTime() : null);
@@ -254,7 +280,21 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
     }
   }
 
+  /** Offline app: the live task this person made with this client id (a repeated create), or null. */
+  async function findByClientId(createdById: string, clientId: string): Promise<TaskRecord | null> {
+    return tasks.findByClientId ? tasks.findByClientId(createdById, clientId) : null;
+  }
+
+  /** A repeated create: the first send's task (RepeatedCreateError, answered 200), or — deleted since — not found. */
+  async function repeatOf(createdById: string, clientId: string): Promise<never> {
+    const first = await findByClientId(createdById, clientId);
+    if (!first) throw new NotFoundError('This task was deleted.');
+    throw new RepeatedCreateError(first);
+  }
+
   async function createTask(input: NewTask): Promise<TaskRecord> {
+    const { offline, clientId, ...fields } = input;
+    if (clientId && (await findByClientId(input.createdById, clientId))) await repeatOf(input.createdById, clientId);
     const code = await projects.getCodeById(input.projectId);
     if (!code) throw new NotFoundError('Project not found.');
     if (input.recurrenceRule && !isValidRule(input.recurrenceRule)) {
@@ -263,6 +303,8 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
     const column = await requireColumn(input.columnId, input.projectId);
     await assertLiveForm(input.inspectionFormId);
     const at = now();
+    // Offline app: a task made offline counts from when it was made (its start and, made into Done, its completion).
+    const made = offline?.madeAt ?? at;
     // Per-date boards: a new task lands on today's board unless a board day was given — or, tasks
     // scheduled for the future (owner, 10 Nov), its Start date is later than today: then it waits on
     // its start day's board (scheduled-start.ts). A board day given still wins.
@@ -275,7 +317,7 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
     const dueDate = dueDateOnEntry({ dueDate: toDueDay(input.dueDate), startDate: input.startDate, boardDate }, settings, timeZone, at);
     if (input.startDate) assertDateOrder(input.startDate, dueDate);
     // The start date is automatic: the creation time, or the due day when that is already past.
-    const startDate = input.startDate ?? (dueDate && dayOf(at) > dayOf(dueDate) ? dueDate : at);
+    const startDate = input.startDate ?? (dueDate && dayOf(made) > dayOf(dueDate) ? dueDate : made);
     const recurrenceRule = input.recurrenceRule ? withAnchorDay(asCheckRule(input.recurrenceRule, input.inspectionFormId), dueDate) : input.recurrenceRule;
     // Needs approval: as asked, else the project's "New tasks in this project need approval". Where the
     // project ticks new tasks, only someone who runs it (or an admin) may leave it off: anyone else's
@@ -286,7 +328,7 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
     // A task created straight into a DONE column is complete from the start — unless it needs approval
     // and its creator can't approve: then it waits, in the first Review column (else the first open one).
     let columnId = input.columnId;
-    let completion: Partial<CreateTaskData> = column.category === 'DONE' ? { completedAt: at, progress: 100 } : {};
+    let completion: Partial<CreateTaskData> = column.category === 'DONE' ? { completedAt: made, progress: 100 } : {};
     let waits = false;
     if (approvals && needsApproval && column.category === 'DONE') {
       if (await mayApprove(input.createdById, input.projectId)) {
@@ -301,7 +343,7 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
         waits = true;
       }
     }
-    const data = { ...input, columnId, dueDate, startDate, boardDate, recurrenceRule, needsApproval, ...completion };
+    const data = { ...fields, columnId, dueDate, startDate, boardDate, recurrenceRule, needsApproval, ...completion, ...(clientId ? { clientId } : {}), ...(offline ? { createdAt: offline.madeAt } : {}) };
 
     // Keys are sequential per project; two simultaneous creates can pick the same number, so
     // the loser moves on to the next one instead of failing.
@@ -312,11 +354,13 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
         const created = await tasks.create({ ...data, key });
         // Review fix #15: the task is saved — what follows is best effort (logged), so a saved task always
         // answers 201 and a client's retry with the same key replays it instead of making a duplicate.
-        await afterCreate(created.id, 'recording the new task', () => onCreated?.(created, { autoDue: !toDueDay(input.dueDate) && !!dueDate }));
+        await afterCreate(created.id, 'recording the new task', () => onCreated?.(created, { autoDue: !toDueDay(input.dueDate) && !!dueDate, ...(offline ? { offline } : {}) }));
         // Created waiting (into Done by someone who can't approve): its approvers are told.
         if (waits) await afterCreate(created.id, 'telling the approvers', () => moved(created, created.columnId, input.createdById, { approval: 'REQUESTED' }));
         return created;
       } catch (err) {
+        // Two sends of the same offline create at once: the second one answers with the first's task.
+        if (err instanceof ClientIdTakenError && clientId) await repeatOf(input.createdById, clientId);
         if (!(err instanceof TaskKeyConflictError)) throw err;
         if (attempt >= KEY_ATTEMPTS - 1) {
           throw new ConflictError('Another task was created at the same moment. Please try again.', 'TASK_KEY_CONFLICT');
@@ -359,6 +403,7 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
     opts: { requireNewest?: boolean; offline?: OfflineStamp } = {},
   ): Promise<TaskRecord> {
     const current = await getTask(id);
+    const offline = notBeforeMade(current, opts.offline);
     if (opts.requireNewest && (current.recurrenceNextId || !current.recurrenceRule)) {
       throw new ConflictError('This schedule changed meanwhile (its repeat moved on to a newer copy, or it was stopped). Look at it again.', 'RECURRENCE_NOT_NEWEST');
     }
@@ -405,7 +450,7 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
     let event: ApprovalEvent | null = null;
     let guardVersion = expectedVersion;
     if (moving) {
-      const c = await columnChange(subject, columnId, actorId, opts.offline?.madeAt);
+      const c = await columnChange(subject, columnId, actorId, offline?.madeAt);
       if (c.guarded && guardVersion === undefined) guardVersion = current.version;
       if (c.unchanged) {
         // It already waits and was finished again: the move changes nothing (any other field is saved).
@@ -420,7 +465,7 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
       Object.assign(next, { approvalRequestedAt: null, approvalRequestedById: null });
       const done = pickColumn(await approvals!.columnsOf(current.projectId), ['DONE']);
       if (done) {
-        Object.assign(next, { columnId: done.id, ...(await completionAt(current, 'DONE', opts.offline?.madeAt)) });
+        Object.assign(next, { columnId: done.id, ...(await completionAt(current, 'DONE', offline?.madeAt)) });
         columnChanged = true;
         event = 'SWITCHED_OFF';
       }
@@ -471,9 +516,38 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
       }
     }
 
-    if (columnChanged || event) await moved(updated, current.columnId, actorId, event ? { approval: event, requestedById: current.approvalRequestedById ?? null } : null, opts.offline);
-    await onUpdated?.(current, updated, actorId, opts.offline);
+    if (columnChanged || event) await moved(updated, current.columnId, actorId, event ? { approval: event, requestedById: current.approvalRequestedById ?? null } : null, offline);
+    await onUpdated?.(current, updated, actorId, offline);
     return updated;
+  }
+
+  /**
+   * Offline app, clashes (design §6): an edit sent with `base` — each changed field's value as the person saw it.
+   * A field someone else changed meanwhile is a clash (not saved); the others are saved as one write, from the
+   * version just read (a change landing in between is judged again). With no clash this is `updateTask`.
+   */
+  async function updateTaskWithBase(
+    id: string,
+    patch: UpdateTaskData,
+    base: Record<string, unknown>,
+    expectedVersion?: number,
+    scope: 'one' | 'series' = 'one',
+    actorId?: string,
+    opts: { requireNewest?: boolean; offline?: OfflineStamp } = {},
+  ): Promise<CheckedUpdate> {
+    for (let attempt = 0; ; attempt++) {
+      const current = await getTask(id);
+      const { apply, clashes } = splitClashes(current as unknown as Record<string, unknown>, base, patch as Record<string, unknown>, { kinds: TASK_FIELD_KINDS, timeZone });
+      const applied = Object.keys(apply);
+      if (applied.length === 0) return { task: current, clashes, applied };
+      try {
+        const task = await updateTask(id, apply as UpdateTaskData, expectedVersion ?? current.version, scope, actorId, opts);
+        return { task, clashes, applied };
+      } catch (err) {
+        const raced = err instanceof ConflictError && err.code === 'VERSION_CONFLICT' && expectedVersion === undefined;
+        if (!raced || attempt >= 2) throw err;
+      }
+    }
   }
 
   /**
@@ -483,6 +557,7 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
    */
   async function moveTask(id: string, columnId: string, position?: number, actorId?: string, opts: { expectedVersion?: number; offline?: OfflineStamp } = {}): Promise<TaskRecord> {
     const current = await getTask(id);
+    const offline = notBeforeMade(current, opts.offline);
     const stale = () => new ConflictError('This task was changed by someone else. Reload and try again.', 'VERSION_CONFLICT');
     if (opts.expectedVersion !== undefined && current.version !== opts.expectedVersion) throw stale();
     // Reordering within the same column is not a status change.
@@ -490,7 +565,7 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
     let event: ApprovalEvent | null = null;
     let guardVersion = opts.expectedVersion;
     if (columnId !== current.columnId) {
-      const c = await columnChange(current, columnId, actorId, opts.offline?.madeAt);
+      const c = await columnChange(current, columnId, actorId, offline?.madeAt);
       // It already waits and someone who can't approve finished it again: nothing changes.
       if (c.unchanged) return current;
       patch = c.patch;
@@ -506,7 +581,7 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
       if (err instanceof TaskVersionConflictError) throw stale();
       throw err;
     }
-    await moved(after, current.columnId, actorId, event ? { approval: event, requestedById: current.approvalRequestedById ?? null } : null, opts.offline);
+    await moved(after, current.columnId, actorId, event ? { approval: event, requestedById: current.approvalRequestedById ?? null } : null, offline);
     return after;
   }
 
@@ -631,7 +706,7 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
     await tasks.reorderInColumn(columnId, orderedIds);
   }
 
-  return { createTask, listTasks, listTasksPage, getTask, getColumn, updateTask, moveTask, approveTask, sendBackTask, withdrawApproval, deleteTask, reorderColumn, timeZone };
+  return { createTask, findByClientId, listTasks, listTasksPage, getTask, getColumn, updateTask, updateTaskWithBase, moveTask, approveTask, sendBackTask, withdrawApproval, deleteTask, reorderColumn, timeZone };
 }
 
 export type TaskService = ReturnType<typeof createTaskService>;

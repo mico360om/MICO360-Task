@@ -6,6 +6,8 @@ import { noteActivity, type RecordTaskActivity } from '../activity/task-activity
 import { calendarDay, idString, requiredText } from './validation';
 import type { PickOf } from '../companies/company-pick';
 import { NO_PICK } from '../companies/company-pick';
+import { clientIdOf, RepeatedCreateError } from '../offline/client-id';
+import { EditConflictError, nameClashes } from '../offline/clash';
 
 /** A day sent as 'YYYY-MM-DD' → UTC midnight (like a task's due date); null clears it. */
 const dueDay = calendarDay.transform((d) => new Date(`${d}T00:00:00.000Z`));
@@ -17,8 +19,9 @@ const place = {
 const addSchema = z.object({ text: requiredText, ...place, assigneeId: idString.nullable().optional(), dueDate: dueDay.nullable().optional() });
 const batchSchema = z.object({ texts: z.array(requiredText).min(1).max(100), ...place });
 // An update can tick, reword, give to someone and set a due day — any of them, at least one.
+// `base` (offline app): each changed field as the person saw it — one someone changed since clashes (409 EDIT_CONFLICT).
 const updateSchema = z
-  .object({ done: z.boolean().optional(), text: requiredText.optional(), assigneeId: idString.nullable().optional(), dueDate: dueDay.nullable().optional() })
+  .object({ done: z.boolean().optional(), text: requiredText.optional(), assigneeId: idString.nullable().optional(), dueDate: dueDay.nullable().optional(), base: z.record(z.string(), z.unknown()).optional() })
   .refine((b) => b.done !== undefined || b.text !== undefined || b.assigneeId !== undefined || b.dueDate !== undefined, {
     message: 'Provide "done", "text", "assigneeId" and/or "dueDate".',
   });
@@ -154,14 +157,23 @@ export async function registerChecklistRoutes(app: FastifyInstance, deps: Checkl
     const { id } = req.params as { id: string };
     if (!(await canView(req, id))) return reply.status(403).send(denied);
     const body = addSchema.parse(req.body);
-    const res = await service.addItems(id, actor(req), {
-      texts: [body.text],
-      listId: body.listId,
-      parentId: body.parentId,
-      afterId: body.afterId,
-      assigneeId: body.assigneeId,
-      dueDate: body.dueDate,
-    });
+    const clientId = clientIdOf(req);
+    let res;
+    try {
+      res = await service.addItems(id, actor(req), {
+        ...(clientId ? { clientId } : {}),
+        texts: [body.text],
+        listId: body.listId,
+        parentId: body.parentId,
+        afterId: body.afterId,
+        assigneeId: body.assigneeId,
+        dueDate: body.dueDate,
+      });
+    } catch (err) {
+      // Offline app: the same item sent again (same X-Client-Id) answers the first one, 200.
+      if (err instanceof RepeatedCreateError) return reply.status(200).send({ data: err.existing });
+      throw err;
+    }
     const item = res.items[0]!;
     await announce(id);
     await note(req, id, 'CHECKLIST_ADDED', { itemId: item.id, text: item.text, listTitle: res.listTitle, ...(res.parentText ? { parentText: res.parentText } : {}) });
@@ -190,10 +202,10 @@ export async function registerChecklistRoutes(app: FastifyInstance, deps: Checkl
   // Item-level routes resolve the item's task first (404 if unknown) and gate on access to it.
   app.put('/checklist/:itemId', { preHandler: guard.authenticate }, async (req, reply) => {
     const { itemId } = req.params as { itemId: string };
-    const body = updateSchema.parse(req.body);
+    const { base, ...body } = updateSchema.parse(req.body);
     const taskId = await itemTask(req, reply, itemId);
     if (!taskId) return reply;
-    const { before, item } = await service.updateItem(itemId, actor(req), body);
+    const { before, item, clashes, applied } = await service.updateItem(itemId, actor(req), body, base ? { base } : {});
     await announce(taskId);
     if (item.text !== before.text) await note(req, taskId, 'CHECKLIST_RENAMED', { itemId, from: before.text, to: item.text });
     if (item.done !== before.done) await note(req, taskId, item.done ? 'CHECKLIST_DONE' : 'CHECKLIST_REOPENED', { itemId, text: item.text });
@@ -206,6 +218,8 @@ export async function registerChecklistRoutes(app: FastifyInstance, deps: Checkl
       }
     }
     if (item.dueDate !== before.dueDate) await note(req, taskId, 'CHECKLIST_DUE', { itemId, text: item.text, from: before.dueDate, to: item.dueDate });
+    // Offline app: what clashed was not saved (the rest was, above) — the person chooses.
+    if (clashes.length) throw new EditConflictError(await nameClashes(clashes, deps.namesOf), applied);
     return { data: item };
   });
 

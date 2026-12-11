@@ -349,6 +349,7 @@ import { createInvitationSweep, createPrismaExpiredInvitationStore } from './mod
 import { createFirstPassword, createPrismaFirstPasswordRepo } from './modules/auth/first-password';
 import { createPrismaIdentityLookup } from './modules/users/identity-check';
 import { createEventLoopWatch } from './lib/event-loop-watch';
+import { createPrismaTaskFieldChanges } from './modules/offline/prisma-field-changes';
 
 async function main(): Promise<void> {
   // 1.23.14: the process's first minute and its stop (SIGTERM) are an update restart's: a database blip then
@@ -492,7 +493,7 @@ async function main(): Promise<void> {
   // Late-bound so moving a task to a DONE column can spawn the next recurring instance (below).
   type TaskRec = import('./modules/tasks/task-repository').TaskRecord;
   let onTaskMoved: (task: TaskRec, prevColumnId: string, actorId?: string, extra?: MoveExtra) => Promise<void> = async () => {};
-  let onTaskCreated: (task: TaskRec, info?: { autoDue: boolean }) => Promise<void> = async () => {};
+  let onTaskCreated: (task: TaskRec, info?: { autoDue: boolean; offline?: { madeAt: Date; sentAt: Date | null } }) => Promise<void> = async () => {};
   let onTaskDeleting: (task: TaskRec) => Promise<void> = async () => {};
   let onTaskUpdated: (before: TaskRec, after: TaskRec, actorId?: string, offline?: { madeAt: Date; sentAt: Date | null }) => Promise<void> = async () => {};
 
@@ -1234,7 +1235,9 @@ async function main(): Promise<void> {
   onTaskCreated = async (task, info) => {
     await taskSearchIndex.taskChanged(task.id);
     // KPIs: a due date the project filled in ("new tasks due today") is marked — no one's commitment.
-    await activityService.record({ taskId: task.id, projectId: task.projectId, userId: task.createdById, action: 'CREATED', meta: { title: task.title, ...(info?.autoDue ? { autoDue: true } : {}) } });
+    // Offline app: a task made offline — its CREATED line counts from when it was made, and says when it was sent.
+    const offline = info?.offline;
+    await activityService.record({ taskId: task.id, projectId: task.projectId, userId: task.createdById, action: 'CREATED', meta: { title: task.title, ...(info?.autoDue ? { autoDue: true } : {}) }, ...(offline ? { createdAt: offline.madeAt, ...(offline.sentAt ? { sentAt: offline.sentAt } : {}) } : {}) });
   };
 
   // On a real stage change: the next copy of a repeating task when it is completed, meeting action
@@ -2852,6 +2855,8 @@ async function main(): Promise<void> {
     about: { release },
     // Offline app: the secret that checks the sync token a phone sends with changes made offline.
     offlineSecret: env.JWT_ACCESS_SECRET,
+    // Offline app: a clash names who last changed the field (the task's history).
+    taskFieldChanges: createPrismaTaskFieldChanges(prisma),
     seriesInstanceCount: (seriesId) => recurrencePort.countInstances(seriesId),
     // Task approvals: the To approve list, and who may approve a task (its details).
     approvalSource,

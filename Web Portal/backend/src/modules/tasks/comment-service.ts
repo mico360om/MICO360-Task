@@ -2,6 +2,8 @@ import { ForbiddenError, NotFoundError, ValidationError } from '../../lib/http-e
 import type { CommentRecord, CommentRepository, MentionablePerson } from './comment-repository';
 import type { TaskLookup } from './assignee-repository';
 import { matchMentions, parseMentions } from './mentions';
+import { ClientIdTakenError, RepeatedCreateError } from '../offline/client-id';
+import { EditConflictError, splitClashes } from '../offline/clash';
 
 /** Extract unique @usernames from a comment body (Unicode names, dots and hyphens included). */
 export { parseMentions };
@@ -48,8 +50,16 @@ export function createCommentService({ repo, taskLookup, onMention, onComment, o
     return c;
   }
 
-  async function addComment(taskId: string, userId: string, body: string, parentId?: string | null, opts: { clientVisible?: boolean; createdAt?: Date } = {}): Promise<CommentRecord> {
+  /** Offline app: a repeated send answers the first send's comment (RepeatedCreateError), or — deleted since — not found. */
+  async function repeatOf(userId: string, clientId: string): Promise<never> {
+    const first = repo.findByClientId ? await repo.findByClientId(userId, clientId) : null;
+    if (!first) throw new NotFoundError('This comment was deleted.');
+    throw new RepeatedCreateError(first);
+  }
+
+  async function addComment(taskId: string, userId: string, body: string, parentId?: string | null, opts: { clientVisible?: boolean; createdAt?: Date; clientId?: string } = {}): Promise<CommentRecord> {
     await ensureTask(taskId);
+    if (opts.clientId && repo.findByClientId && (await repo.findByClientId(userId, opts.clientId))) await repeatOf(userId, opts.clientId);
     // A reply's comment must exist (not deleted) and belong to the same task. Owner, 10 Nov 2026: any comment may be
     // answered, one level deep — a reply to a reply goes in the same thread (under its comment, even one deleted
     // since: the thread stays readable).
@@ -72,7 +82,15 @@ export function createCommentService({ repo, taskLookup, onMention, onComment, o
     // 1.23: "Visible to client" only in a client's thread (the client sees it under their comment).
     const clientVisible = opts.clientVisible === true;
     if (clientVisible && !root?.fromClient) throw new ValidationError(NOT_A_CLIENT_REPLY, { field: 'clientVisible' });
-    const comment = await repo.create(taskId, userId, body, threadId, clientVisible || opts.createdAt ? { ...(clientVisible ? { clientVisible: true } : {}), ...(opts.createdAt ? { createdAt: opts.createdAt } : {}) } : undefined);
+    const extra = { ...(clientVisible ? { clientVisible: true } : {}), ...(opts.createdAt ? { createdAt: opts.createdAt } : {}), ...(opts.clientId ? { clientId: opts.clientId } : {}) };
+    let comment: CommentRecord;
+    try {
+      comment = await repo.create(taskId, userId, body, threadId, Object.keys(extra).length ? extra : undefined);
+    } catch (err) {
+      // Two sends of the same offline comment at once: the second answers with the first.
+      if (err instanceof ClientIdTakenError && opts.clientId) return repeatOf(userId, opts.clientId);
+      throw err;
+    }
     await onChanged?.(taskId);
     // Match mentions against the real usernames of people who can open this task, so a partial
     // name, an email address or an outsider never gets notified.
@@ -94,9 +112,20 @@ export function createCommentService({ repo, taskLookup, onMention, onComment, o
     return repo.list(taskId);
   }
 
-  async function editComment(commentId: string, userId: string, body: string): Promise<CommentRecord> {
+  /**
+   * Offline app: `base.body` is the text the person saw. Edited since (on another device) to something else:
+   * 409 EDIT_CONFLICT (nothing saved) — they choose Keep mine / Keep theirs. Without `base`: as before.
+   */
+  async function editComment(commentId: string, userId: string, body: string, opts: { base?: Record<string, unknown> } = {}): Promise<CommentRecord> {
     const comment = await loadComment(commentId);
     if (comment.userId !== userId) throw new ForbiddenError('You can only edit your own comment.');
+    if (opts.base) {
+      const { clashes } = splitClashes({ body: comment.body }, opts.base, { body });
+      if (clashes.length) {
+        const at = (comment.editedAt ?? comment.createdAt).toISOString();
+        throw new EditConflictError(clashes.map((c) => ({ ...c, changedBy: { id: comment.userId, name: '' }, changedAt: at })), []);
+      }
+    }
     const edited = await repo.update(commentId, body);
     await onChanged?.(comment.taskId);
     return edited;

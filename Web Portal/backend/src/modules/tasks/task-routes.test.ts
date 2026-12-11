@@ -15,6 +15,7 @@ import { DELETE_NOT_ALLOWED, DELETE_SERIES_NOT_ALLOWED } from './task-delete-rul
 import { CompanyNotAvailableError } from '../companies/company-pick';
 import type { CompanyAccess } from '../companies/company-access';
 import { signSyncToken } from '../offline/sync-token';
+import { ClientIdTakenError } from '../offline/client-id';
 
 // c1/c2/done belong to p1, c3 to p2.
 const COLUMNS: Record<string, ColumnInfo> = {
@@ -32,6 +33,8 @@ function inMemory(stores: { tags?: TagRepository; links?: Set<string>; dueToday?
   const trees = new Map<string, unknown>();
   /** External contacts written with a task on create (as the real nested write does). */
   const externalContacts = new Map<string, unknown[]>();
+  /** Offline app: the client-made id each task was created with. */
+  const clientIds = new Map<string, string>();
   let seq = 0;
   const assigneesOf = (id: string) => [...(stores.links ?? [])].filter((l) => l.startsWith(`${id}:`)).map((l) => l.split(':')[1]!);
   const view = (t: TaskRecord): TaskRecord => ({ ...t, columnCategory: COLUMNS[t.columnId]?.category ?? null });
@@ -63,9 +66,13 @@ function inMemory(stores: { tags?: TagRepository; links?: Set<string>; dueToday?
         inspectionFormId: data.inspectionFormId ?? null,
         inspectionPlace: data.inspectionPlace ?? null,
         version: 0,
-        createdAt: now,
+        createdAt: data.createdAt ?? now,
         updatedAt: now,
       };
+      if (data.clientId) {
+        if ([...rows.values()].some((t) => t.createdById === data.createdById && clientIds.get(t.id) === data.clientId)) throw new ClientIdTakenError();
+        clientIds.set(rec.id, data.clientId);
+      }
       rows.set(rec.id, rec);
       if (stores.tags && data.tagNames?.length) {
         const tags = [];
@@ -84,6 +91,10 @@ function inMemory(stores: { tags?: TagRepository; links?: Set<string>; dueToday?
     },
     async findById(id) {
       const t = rows.get(id);
+      return t ? view(t) : null;
+    },
+    async findByClientId(createdById, clientId) {
+      const t = [...rows.values()].find((r) => r.createdById === createdById && clientIds.get(r.id) === clientId);
       return t ? view(t) : null;
     },
     async list(filter) {
@@ -1366,19 +1377,22 @@ describe('Offline changes keep the time they were made', () => {
   const ARRIVED = new Date('2026-12-09T06:00:00Z');
   const SECRET = 'offline-secret';
 
-  async function offlineApp() {
+  /** `createdOfflineAt`: the task itself was made offline at that time (else online, at arrival). */
+  async function offlineApp(createdOfflineAt?: Date) {
     const moves: { extra?: { madeAt?: Date; sentAt?: Date | null } }[] = [];
     const edits: { offline?: { madeAt: Date; sentAt: Date | null } }[] = [];
+    const created: { info?: { autoDue: boolean; offline?: { madeAt: Date; sentAt: Date | null } } }[] = [];
     const taskService = createTaskService({
       ...inMemory(),
       now: () => ARRIVED,
       onMoved: async (_t, _prev, _actor, extra) => { moves.push({ extra }); },
       onUpdated: async (_b, _a, _actor, offline) => { edits.push({ offline }); },
+      onCreated: async (_t, info) => { created.push({ info }); },
     });
     const built = await buildApp({ authService, tokenService, taskService, offlineSecret: SECRET });
     const headers = { authorization: `Bearer ${await tokenFor('u1', ['EMPLOYEE'])}` };
-    const made = await built.inject({ method: 'POST', url: '/api/v1/tasks', headers, payload: { title: 'Inspect', projectId: 'p1', columnId: 'c1' } });
-    return { built, headers, id: made.json().data.id as string, moves, edits };
+    const made = await built.inject({ method: 'POST', url: '/api/v1/tasks', headers: createdOfflineAt ? offlineHeaders(headers, createdOfflineAt) : headers, payload: { title: 'Inspect', projectId: 'p1', columnId: 'c1' } });
+    return { built, headers, id: made.json().data.id as string, made: made.json().data, moves, edits, created };
   }
   const offlineHeaders = (headers: Record<string, string>, madeAt: Date) => ({
     ...headers,
@@ -1390,7 +1404,8 @@ describe('Offline changes keep the time they were made', () => {
   it('offline Done on Monday records Monday completedAt and history sentAt', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: ARRIVED });
     try {
-      const { built, headers, id, moves } = await offlineApp();
+      // Made offline on Monday too, just before (a task made online on arrival would be "done before it was made").
+      const { built, headers, id, moves } = await offlineApp(new Date('2026-12-07T09:00:00Z'));
       const res = await built.inject({ method: 'PATCH', url: `/api/v1/tasks/${id}/move`, headers: offlineHeaders(headers, MONDAY), payload: { columnId: 'done' } });
       expect(res.statusCode).toBe(200);
       expect(new Date(res.json().data.completedAt).toISOString()).toBe(MONDAY.toISOString());
@@ -1418,7 +1433,8 @@ describe('Offline changes keep the time they were made', () => {
   it('an edit made offline hands its time to the history hook', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: ARRIVED });
     try {
-      const { built, headers, id, edits } = await offlineApp();
+      // Made offline just before (an offline time never counts from before its task was made).
+      const { built, headers, id, edits } = await offlineApp(new Date('2026-12-07T09:00:00Z'));
       const res = await built.inject({ method: 'PUT', url: `/api/v1/tasks/${id}`, headers: offlineHeaders(headers, MONDAY), payload: { title: 'Inspect the rig' } });
       expect(res.statusCode).toBe(200);
       expect(edits[0]!.offline?.madeAt.toISOString()).toBe(MONDAY.toISOString());
@@ -1426,5 +1442,158 @@ describe('Offline changes keep the time they were made', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('a task made offline counts from when it was made, and its CREATED line says so', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: ARRIVED });
+    try {
+      const { made, created } = await offlineApp(MONDAY);
+      expect(new Date(made.createdAt).toISOString()).toBe(MONDAY.toISOString());
+      expect(created[0]!.info?.offline?.madeAt.toISOString()).toBe(MONDAY.toISOString());
+      expect(created[0]!.info?.offline?.sentAt?.toISOString()).toBe(ARRIVED.toISOString());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('offline create then offline complete never completes before created', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: ARRIVED });
+    try {
+      // Made offline at 10:00; the Done was stamped 09:45 by a phone whose clock went back meanwhile.
+      const MADE = new Date('2026-12-07T10:00:00Z');
+      const { built, headers, id, moves } = await offlineApp(MADE);
+      const res = await built.inject({ method: 'PATCH', url: `/api/v1/tasks/${id}/move`, headers: offlineHeaders(headers, new Date('2026-12-07T09:45:00Z')), payload: { columnId: 'done' } });
+      expect(res.statusCode).toBe(200);
+      expect(new Date(res.json().data.completedAt).toISOString()).toBe(MADE.toISOString());
+      expect(moves[0]!.extra?.madeAt?.toISOString()).toBe(MADE.toISOString());
+      // The same through an edit that moves it.
+      const second = await offlineApp(MADE);
+      const put = await second.built.inject({ method: 'PUT', url: `/api/v1/tasks/${second.id}`, headers: offlineHeaders(second.headers, new Date('2026-12-07T09:45:00Z')), payload: { columnId: 'done' } });
+      expect(new Date(put.json().data.completedAt).toISOString()).toBe(MADE.toISOString());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('Offline clash checks — a task edit made offline (base values)', () => {
+  type Changes = Record<string, { changedBy: { id: string; name: string } | null; changedAt: string | null }>;
+  async function clashApp(taskFieldChanges?: (taskId: string, fields: string[]) => Promise<Changes>) {
+    const mem = inMemory();
+    const taskService = createTaskService(mem);
+    const built = await buildApp({ authService, tokenService, taskService, ...(taskFieldChanges ? { taskFieldChanges } : {}) });
+    const mine = { authorization: `Bearer ${await tokenFor('u1', ['EMPLOYEE'])}` };
+    const theirs = { authorization: `Bearer ${await tokenFor('u2', ['EMPLOYEE'])}` };
+    const made = await built.inject({ method: 'POST', url: '/api/v1/tasks', headers: mine, payload: { title: 'Prepare report', projectId: 'p1', columnId: 'c1' } });
+    const id = made.json().data.id as string;
+    const put = (headers: Record<string, string>, payload: object) => built.inject({ method: 'PUT', url: `/api/v1/tasks/${id}`, headers, payload });
+    const read = async () => (await built.inject({ method: 'GET', url: `/api/v1/tasks/${id}`, headers: mine })).json().data;
+    return { built, mem, mine, theirs, id, put, read };
+  }
+
+  it('different fields both apply', async () => {
+    const { mine, theirs, put, read } = await clashApp();
+    expect((await put(theirs, { priority: 'HIGH' })).statusCode).toBe(200);
+    const res = await put(mine, { title: 'Prepare the report', base: { title: 'Prepare report' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toMatchObject({ title: 'Prepare the report', priority: 'HIGH' });
+    expect(await read()).toMatchObject({ title: 'Prepare the report', priority: 'HIGH' });
+  });
+
+  it('same field changed → clash, other fields applied', async () => {
+    const lookups: string[][] = [];
+    const { mine, theirs, put, read } = await clashApp(async (_id, fields) => {
+      lookups.push(fields);
+      return { title: { changedBy: { id: 'u2', name: 'Omar A' }, changedAt: '2026-12-10T10:42:00.000Z' } };
+    });
+    await put(theirs, { title: 'Their title' });
+    const res = await put(mine, { title: 'My title', priority: 'URGENT', base: { title: 'Prepare report', priority: 'NORMAL' } });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error).toMatchObject({
+      code: 'EDIT_CONFLICT',
+      clashes: [{ field: 'title', mine: 'My title', theirs: 'Their title', changedBy: { id: 'u2', name: 'Omar A' }, changedAt: '2026-12-10T10:42:00.000Z' }],
+      applied: ['priority'],
+    });
+    expect(lookups).toEqual([['title']]);
+    expect(await read()).toMatchObject({ title: 'Their title', priority: 'URGENT' });
+  });
+
+  it('without a history lookup a clash says when the task last changed, not who', async () => {
+    const { mine, theirs, put, read } = await clashApp();
+    await put(theirs, { title: 'Their title' });
+    const res = await put(mine, { title: 'My title', base: { title: 'Prepare report' } });
+    expect(res.statusCode).toBe(409);
+    const [clash] = res.json().error.clashes;
+    expect(clash.changedBy).toBeNull();
+    expect(clash.changedAt).toBe(new Date((await read()).updatedAt).toISOString());
+    expect(res.json().error.applied).toEqual([]);
+  });
+
+  it('same field changed to the same value → no clash', async () => {
+    const { mine, theirs, put } = await clashApp();
+    await put(theirs, { title: 'Final report' });
+    const res = await put(mine, { title: 'Final report', base: { title: 'Prepare report' } });
+    expect(res.statusCode).toBe(200);
+  });
+
+  it('due dates compare as calendar days, as the API sends them', async () => {
+    const { mine, theirs, put } = await clashApp();
+    const set = await put(theirs, { dueDate: '2026-12-20' });
+    const seen = set.json().data.dueDate as string; // what the other page now shows
+    expect((await put(mine, { dueDate: '2026-12-22', base: { dueDate: seen } })).statusCode).toBe(200);
+    const clash = await put(mine, { dueDate: '2026-12-23', base: { dueDate: '2026-12-20' } });
+    expect(clash.statusCode).toBe(409);
+    expect(clash.json().error.clashes[0]).toMatchObject({ field: 'dueDate', theirs: '2026-12-22T00:00:00.000Z' });
+  });
+
+  it('no base → old behaviour (last write wins, no clash check)', async () => {
+    const { mine, theirs, put, read } = await clashApp();
+    await put(theirs, { title: 'Their title' });
+    const res = await put(mine, { title: 'My title' });
+    expect(res.statusCode).toBe(200);
+    expect((await read()).title).toBe('My title');
+  });
+});
+
+describe('Offline repeat creates — POST /tasks with the same client id', () => {
+  it('repeat create with same clientId returns first row (201 → 200, same id)', async () => {
+    const mem = inMemory();
+    const built = await buildApp({ authService, tokenService, taskService: createTaskService(mem) });
+    const headers = { authorization: `Bearer ${await tokenFor('u1', ['EMPLOYEE'])}`, 'x-client-id': 'tmp-7f3c' };
+    const payload = { title: 'Made offline', projectId: 'p1', columnId: 'c1' };
+    const first = await built.inject({ method: 'POST', url: '/api/v1/tasks', headers, payload });
+    const again = await built.inject({ method: 'POST', url: '/api/v1/tasks', headers, payload });
+    expect(first.statusCode).toBe(201);
+    expect(again.statusCode).toBe(200);
+    expect(again.json().data.id).toBe(first.json().data.id);
+    expect(mem.rows.size).toBe(1);
+    // Someone else may use the same client id: theirs is their own task.
+    const other = await built.inject({ method: 'POST', url: '/api/v1/tasks', headers: { ...headers, authorization: `Bearer ${await tokenFor('u2', ['EMPLOYEE'])}` }, payload });
+    expect(other.statusCode).toBe(201);
+    expect(mem.rows.size).toBe(2);
+  });
+
+  it('two sends racing: the loser of the unique index gets the first row', async () => {
+    const mem = inMemory();
+    // The first look finds nothing (the other send hasn't saved yet), then the save hits the unique index.
+    let looks = 0;
+    const real = mem.tasks.findByClientId!.bind(mem.tasks);
+    mem.tasks.findByClientId = async (by, cid) => (looks++ === 0 ? null : real(by, cid));
+    const built = await buildApp({ authService, tokenService, taskService: createTaskService(mem) });
+    const headers = { authorization: `Bearer ${await tokenFor('u1', ['EMPLOYEE'])}`, 'x-client-id': 'tmp-race' };
+    const payload = { title: 'Made offline', projectId: 'p1', columnId: 'c1' };
+    const winner = await mem.tasks.create({ key: 'MICO-9', title: 'Made offline', projectId: 'p1', columnId: 'c1', createdById: 'u1', clientId: 'tmp-race' });
+    const res = await built.inject({ method: 'POST', url: '/api/v1/tasks', headers, payload });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.id).toBe(winner.id);
+  });
+
+  it('a client id that is not one (too long, odd characters) is ignored', async () => {
+    const mem = inMemory();
+    const built = await buildApp({ authService, tokenService, taskService: createTaskService(mem) });
+    const headers = { authorization: `Bearer ${await tokenFor('u1', ['EMPLOYEE'])}`, 'x-client-id': 'x'.repeat(41) };
+    const payload = { title: 'T', projectId: 'p1', columnId: 'c1' };
+    expect((await built.inject({ method: 'POST', url: '/api/v1/tasks', headers, payload })).statusCode).toBe(201);
+    expect((await built.inject({ method: 'POST', url: '/api/v1/tasks', headers, payload })).statusCode).toBe(201);
   });
 });

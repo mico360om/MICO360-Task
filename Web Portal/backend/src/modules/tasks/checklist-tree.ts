@@ -43,6 +43,8 @@ export interface ItemRow {
   deletedAt: Date | null;
   deletedById: string | null;
   deletedBatchId: string | null;
+  /** Offline app: the id the installed app gave it (unique per task): a repeated send finds it. */
+  clientId?: string | null;
 }
 
 /** Levels an item may be nested to (0 = top level … MAX_DEPTH - 1). */
