@@ -126,7 +126,7 @@ the connection returns, and the person can always see what is waiting, what fail
   notifications, dashboard, users-lite, companies-lite, categories, tags, chat). Admin/report/AI
   queries are never persisted. `buster` = app version + schema version (a new release with a changed
   shape drops the copy and re-syncs).
-- On open: restore from the person+company database before the first render of data; pages render
+- On open: restore from the person's database before the first render of data; pages render
   the restored data; when online they refetch as today.
 - While offline, queries don't error: React Query `networkMode` for persisted keys becomes
   `offlineFirst`; a failed fetch with no connection keeps the cached data and shows the indicator.
