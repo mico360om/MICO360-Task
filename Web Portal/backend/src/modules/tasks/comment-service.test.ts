@@ -3,6 +3,7 @@ import { parseMentions, createCommentService } from './comment-service';
 import type { CommentRecord, CommentRepository } from './comment-repository';
 import type { TaskLookup } from './assignee-repository';
 import { ForbiddenError, NotFoundError } from '../../lib/http-errors';
+import { ClientIdTakenError, RepeatedCreateError } from '../offline/client-id';
 
 describe('parseMentions', () => {
   it('extracts @usernames', () => {
@@ -301,5 +302,43 @@ describe('CommentService — older reply chains (review)', () => {
     const r2 = await mem.repo.create('t1', 'u2', 'Second', r1.id);
     await mem.repo.delete(r1.id);
     expect((await svc.addComment('t1', 'u3', 'Third', r2.id)).parentId).toBe(r1.id);
+  });
+});
+
+describe('offline repeats (client ids)', () => {
+  /** As the database: a client id is unique per author; the lookup is asked for one task. */
+  function withClientIds(tasks: string[]) {
+    const mem = inMemory(tasks);
+    const ids = new Map<string, string>();
+    const create = mem.repo.create.bind(mem.repo);
+    mem.repo.create = async (taskId, userId, body, parentId, extra) => {
+      if (extra?.clientId && ids.has(`${userId}:${extra.clientId}`)) throw new ClientIdTakenError();
+      const rec = await create(taskId, userId, body, parentId, extra);
+      if (extra?.clientId) ids.set(`${userId}:${extra.clientId}`, rec.id);
+      return rec;
+    };
+    mem.repo.findByClientId = async (taskId, userId, clientId) => {
+      const id = ids.get(`${userId}:${clientId}`);
+      const rec = id ? await mem.repo.findById(id) : null;
+      return rec && rec.taskId === taskId ? rec : null;
+    };
+    return mem;
+  }
+
+  it('the same comment sent twice answers the first', async () => {
+    const svc = createCommentService(withClientIds(['t1']));
+    const first = await svc.addComment('t1', 'u1', 'Made offline', null, { clientId: 'k1' });
+    const again = await svc.addComment('t1', 'u1', 'Made offline', null, { clientId: 'k1' }).catch((e: unknown) => e);
+    expect(again).toBeInstanceOf(RepeatedCreateError);
+    expect((again as RepeatedCreateError<CommentRecord>).existing.id).toBe(first.id);
+  });
+
+  it('comment clientId repeat is task-scoped', async () => {
+    const svc = createCommentService(withClientIds(['t1', 't2']));
+    await svc.addComment('t1', 'u1', 'On the first task', null, { clientId: 'k1' });
+    // The same client id sent for another task never answers the first task's comment.
+    const other = await svc.addComment('t2', 'u1', 'On the second task', null, { clientId: 'k1' }).catch((e: unknown) => e);
+    expect(other).not.toBeInstanceOf(RepeatedCreateError);
+    expect(other).toBeInstanceOf(NotFoundError);
   });
 });

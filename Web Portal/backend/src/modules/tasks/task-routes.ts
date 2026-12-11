@@ -532,16 +532,26 @@ export async function registerTaskRoutes(app: FastifyInstance, deps: TaskRouteDe
     const body = createSchema.parse(req.body);
     const clientId = clientIdOf(req);
     const first = clientId ? await taskService.findByClientId(req.user!.id, clientId) : null;
-    if (first) return reply.status(200).send({ data: first });
+    if (first) return answerRepeat(req, reply, first);
     const offline = offlineStampOf(req, deps.offlineSecret);
     try {
       const data = await createNewTask(newTaskPipeline(deps), { id: req.user!.id, roles: req.user!.roles ?? [] }, body, { ...(clientId ? { clientId } : {}), ...(offline ? { offline } : {}) });
       return reply.status(201).send({ data });
     } catch (err) {
-      if (err instanceof RepeatedCreateError) return reply.status(200).send({ data: err.existing });
+      if (err instanceof RepeatedCreateError) return answerRepeat(req, reply, err.existing as TaskRecord);
       throw err;
     }
   });
+
+  /**
+   * Offline app: a repeated create answers the first send's task only to someone who may still open it (as
+   * GET /tasks/:id answers otherwise), in the same shape as the first answer (its assignees with it).
+   */
+  async function answerRepeat(req: FastifyRequest, reply: FastifyReply, first: TaskRecord) {
+    if (!(await assertTaskView(req, first.id))) return deletedOrNotFound(req, reply, first.id);
+    const people = deps.assigneeService ? await deps.assigneeService.listAssignees(first.id) : [];
+    return reply.status(200).send({ data: { ...first, ...(people.length ? { assignees: people } : {}) } });
+  }
 
   app.put('/tasks/:id', { preHandler: guard.authenticate }, async (req, reply) => {
     const { id } = req.params as { id: string };

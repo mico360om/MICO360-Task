@@ -21,9 +21,10 @@ function inMemory() {
       if (extra?.clientId) clientIds.set(`${userId}:${extra.clientId}`, rec.id);
       return rec;
     },
-    async findByClientId(userId, clientId) {
+    async findByClientId(taskId, userId, clientId) {
       const id = clientIds.get(`${userId}:${clientId}`);
-      return id ? (rows.get(id) ?? null) : null;
+      const rec = id ? (rows.get(id) ?? null) : null;
+      return rec && rec.taskId === taskId ? rec : null;
     },
     async findById(id) { return rows.get(id) ?? null; },
     async list(taskId) { return [...rows.values()].filter((c) => c.taskId === taskId); },

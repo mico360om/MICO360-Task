@@ -31,8 +31,9 @@ export function createPrismaCommentRepository(prisma: PrismaClient): CommentRepo
         throw err;
       }
     },
-    async findByClientId(userId, clientId) {
-      const c = await prisma.comment.findFirst({ where: { userId, clientId, deletedAt: null }, include: withAuthor });
+    async findByClientId(taskId, userId, clientId) {
+      // Scoped to the task asked about: a client id reused elsewhere never answers another task's comment.
+      const c = await prisma.comment.findFirst({ where: { taskId, userId, clientId, deletedAt: null }, include: withAuthor });
       return c ? toRecord(c) : null;
     },
     async findById(id) {

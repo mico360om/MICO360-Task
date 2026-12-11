@@ -51,15 +51,15 @@ export function createCommentService({ repo, taskLookup, onMention, onComment, o
   }
 
   /** Offline app: a repeated send answers the first send's comment (RepeatedCreateError), or — deleted since — not found. */
-  async function repeatOf(userId: string, clientId: string): Promise<never> {
-    const first = repo.findByClientId ? await repo.findByClientId(userId, clientId) : null;
+  async function repeatOf(taskId: string, userId: string, clientId: string): Promise<never> {
+    const first = repo.findByClientId ? await repo.findByClientId(taskId, userId, clientId) : null;
     if (!first) throw new NotFoundError('This comment was deleted.');
     throw new RepeatedCreateError(first);
   }
 
   async function addComment(taskId: string, userId: string, body: string, parentId?: string | null, opts: { clientVisible?: boolean; createdAt?: Date; clientId?: string } = {}): Promise<CommentRecord> {
     await ensureTask(taskId);
-    if (opts.clientId && repo.findByClientId && (await repo.findByClientId(userId, opts.clientId))) await repeatOf(userId, opts.clientId);
+    if (opts.clientId && repo.findByClientId && (await repo.findByClientId(taskId, userId, opts.clientId))) await repeatOf(taskId, userId, opts.clientId);
     // A reply's comment must exist (not deleted) and belong to the same task. Owner, 10 Nov 2026: any comment may be
     // answered, one level deep — a reply to a reply goes in the same thread (under its comment, even one deleted
     // since: the thread stays readable).
@@ -88,7 +88,7 @@ export function createCommentService({ repo, taskLookup, onMention, onComment, o
       comment = await repo.create(taskId, userId, body, threadId, Object.keys(extra).length ? extra : undefined);
     } catch (err) {
       // Two sends of the same offline comment at once: the second answers with the first.
-      if (err instanceof ClientIdTakenError && opts.clientId) return repeatOf(userId, opts.clientId);
+      if (err instanceof ClientIdTakenError && opts.clientId) return repeatOf(taskId, userId, opts.clientId);
       throw err;
     }
     await onChanged?.(taskId);

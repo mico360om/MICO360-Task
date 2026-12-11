@@ -1588,6 +1588,63 @@ describe('Offline repeat creates — POST /tasks with the same client id', () =>
     expect(res.json().data.id).toBe(winner.id);
   });
 
+  it('repeat create after losing access answers like GET (403/404), not the task', async () => {
+    const mem = inMemory();
+    let member = true;
+    const projectAccess = {
+      async canViewProject() { return member; },
+      async canViewTask() { return member; },
+      async canViewColumn() { return true; },
+      async accessibleProjectIds() { return member ? ['p1'] : []; },
+    };
+    const built = await buildApp({ authService, tokenService, taskService: createTaskService(mem), projectAccess });
+    const headers = { authorization: `Bearer ${await tokenFor('u1', ['EMPLOYEE'])}`, 'x-client-id': 'tmp-gone' };
+    const payload = { title: 'Made offline', projectId: 'p1', columnId: 'c1' };
+    const first = await built.inject({ method: 'POST', url: '/api/v1/tasks', headers, payload });
+    expect(first.statusCode).toBe(201);
+    member = false; // removed from the project meanwhile
+    const id = first.json().data.id;
+    const asGet = await built.inject({ method: 'GET', url: `/api/v1/tasks/${id}`, headers });
+    const again = await built.inject({ method: 'POST', url: '/api/v1/tasks', headers, payload });
+    expect(again.statusCode).toBe(asGet.statusCode);
+    expect(again.json()).toEqual(asGet.json());
+    expect(again.json().data).toBeUndefined();
+    // The racing path (the first look misses, the unique index answers) is checked the same way.
+    let looks = 0;
+    const real = mem.tasks.findByClientId!.bind(mem.tasks);
+    mem.tasks.findByClientId = async (by, cid) => (looks++ === 0 ? null : real(by, cid));
+    member = true; // may create in p1 again, but not see the first task …
+    projectAccess.canViewTask = async () => false;
+    const raced = await built.inject({ method: 'POST', url: '/api/v1/tasks', headers, payload });
+    expect(raced.statusCode).toBe(404);
+    expect(raced.json().data).toBeUndefined();
+  });
+
+  it('repeat create answers the same shape as the first', async () => {
+    const tagRepo = createMemoryTagRepository();
+    const links = new Set<string>();
+    const mem = inMemory({ tags: tagRepo, links });
+    const taskService = createTaskService(mem);
+    const exists = async (id: string) => (await mem.tasks.findById(id)) !== null;
+    const built = await buildApp({
+      authService,
+      tokenService,
+      taskService,
+      tagService: createTagService({ repo: tagRepo, taskLookup: { exists } }),
+      assigneeService: inMemoryAssignees(links, exists, []),
+    });
+    const headers = { authorization: `Bearer ${await tokenFor('u1', ['EMPLOYEE'])}`, 'x-client-id': 'tmp-shape' };
+    const payload = { title: 'Made offline', projectId: 'p1', columnId: 'c1', assigneeIds: ['u2'], tags: ['rig'] };
+    const first = (await built.inject({ method: 'POST', url: '/api/v1/tasks', headers, payload })).json().data;
+    const res = await built.inject({ method: 'POST', url: '/api/v1/tasks', headers, payload });
+    expect(res.statusCode).toBe(200);
+    const again = res.json().data;
+    expect(Object.keys(again).sort()).toEqual(expect.arrayContaining(Object.keys(first).sort()));
+    expect(again.assignees).toEqual(first.assignees);
+    expect(again.assignees.map((a: { id: string }) => a.id)).toEqual(['u2']);
+    expect(again.tags).toEqual(first.tags);
+  });
+
   it('a client id that is not one (too long, odd characters) is ignored', async () => {
     const mem = inMemory();
     const built = await buildApp({ authService, tokenService, taskService: createTaskService(mem) });
