@@ -121,6 +121,13 @@ export interface ErrorLogQuery {
   before?: string | null;
 }
 
+/** Some of a long delete went through before a later request failed. */
+export class PartialDeleteError extends Error {
+  constructor(readonly deleted: number, readonly total: number, readonly cause: unknown) {
+    super(`Deleted ${deleted} of ${total}`);
+  }
+}
+
 export function errorLogApi(client: ApiClient) {
   return {
     list: (query: ErrorLogQuery) => {
@@ -139,7 +146,13 @@ export function errorLogApi(client: ApiClient) {
     deleteMany: async (ids: string[]) => {
       let deleted = 0;
       for (let i = 0; i < ids.length; i += 500) {
-        deleted += await client.post<{ data: { deleted: number } }>('/error-log/delete', { ids: ids.slice(i, i + 500) }).then((r) => r.data.deleted);
+        try {
+          deleted += await client.post<{ data: { deleted: number } }>('/error-log/delete', { ids: ids.slice(i, i + 500) }).then((r) => r.data.deleted);
+        } catch (err) {
+          // A later turn failed after earlier ones went through: say how far it got.
+          if (deleted > 0) throw new PartialDeleteError(deleted, ids.length, err);
+          throw err;
+        }
       }
       return deleted;
     },

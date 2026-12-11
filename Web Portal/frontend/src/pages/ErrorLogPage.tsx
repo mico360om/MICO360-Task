@@ -9,7 +9,7 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { LoadError } from '../components/ui/LoadError';
 import { Toggle } from '../components/ui/Toggle';
 import { apiClient } from '../api/client';
-import { errorLogApi, type ErrorGroup, type ErrorKindFilter, type ErrorLogPage as ErrorLogPageData, type ErrorOccurrence, type ErrorRange } from '../api/error-log';
+import { errorLogApi, PartialDeleteError, type ErrorGroup, type ErrorKindFilter, type ErrorLogPage as ErrorLogPageData, type ErrorOccurrence, type ErrorRange } from '../api/error-log';
 import { dateTimeText } from '../lib/day-words';
 import { relativeTime } from '../lib/relative-time';
 import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
@@ -96,8 +96,18 @@ export function ErrorLogPage() {
       for (const r of rows) qc.removeQueries({ queryKey: ['error-log', 'detail', r.id] });
       void qc.invalidateQueries({ queryKey: ['error-log', 'list'] });
     },
-    onError: () => setDeleteProblem('Couldn’t delete. Please try again.'),
+    onError: (err, rows) => {
+      if (err instanceof PartialDeleteError) {
+        // Part of it went through: the list shows what is left.
+        setDeleteProblem(`Deleted ${err.deleted} of ${rows.length}. Couldn’t delete the rest. Please try again.`);
+        void qc.invalidateQueries({ queryKey: ['error-log', 'list'] });
+      } else setDeleteProblem('Couldn’t delete. Please try again.');
+    },
   });
+  // A selection never carries across a change of filter, time range, search or the fixed/open switch.
+  useEffect(() => {
+    setTicked(new Set());
+  }, [kind, range, search, showFixed]);
   const toggleTick = (id: string) =>
     setTicked((prev) => {
       const next = new Set(prev);
@@ -241,7 +251,9 @@ export function ErrorLogPage() {
         <ConfirmDialog
           title={
             asking.bulk
-              ? `Delete ${asking.rows.length} ${asking.rows.length === 1 ? 'error' : 'errors'} and their occurrences? This can’t be undone.`
+              ? asking.rows.length === 1
+                ? 'Delete 1 error and its occurrences? This can’t be undone.'
+                : `Delete ${asking.rows.length} errors and their occurrences? This can’t be undone.`
               : `Delete this error and its ${asking.rows[0]!.count.toLocaleString('en-US')} ${asking.rows[0]!.count === 1 ? 'occurrence' : 'occurrences'}? This can’t be undone.`
           }
           confirmLabel="Delete"
