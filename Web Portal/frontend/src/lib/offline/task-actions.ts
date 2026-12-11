@@ -8,6 +8,7 @@ import { offlineMode } from './mode';
 import { applyChange, type QueuedChange } from './optimistic';
 import type { AmendResult, OutboxItem, OutboxKind, OutboxTargetType } from './outbox';
 import { currentOfflineSession } from './sync';
+import { OFFLINE_SAVE_FAILED } from './online-only';
 
 /**
  * Offline app (design §5): a task change made in the installed app goes as it always did while there is a
@@ -39,7 +40,8 @@ export interface OfflineAction<T> {
   fold?: { match: (item: OutboxItem) => boolean; merge: (item: OutboxItem) => AmendResult };
 }
 
-export const OFFLINE_SAVE_FAILED = 'Can’t save offline on this device';
+// In online-only.ts (light: the top bar's words use it without loading this module); re-exported here.
+export { OFFLINE_SAVE_FAILED };
 
 /** A new row's id until the server gives it one: fits the server's X-Client-Id rule (≤ 40 of [A-Za-z0-9_.:-]). */
 export function newClientId(): string {

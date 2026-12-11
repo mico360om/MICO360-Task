@@ -21,8 +21,7 @@ import { SystemClock } from './SystemClock';
 import { NotificationsBell } from './NotificationsBell';
 import { NewTaskButton } from './NewTaskButton';
 import { CurrentProjectProvider } from './CurrentProject';
-import { SyncIndicator } from './offline/OfflineChip';
-import { SyncPanelHost } from './offline/SyncPanel';
+import { SyncIndicator, SyncPanelSlot } from './offline/LazyOffline';
 import { OnlineOnlyGate } from './offline/NeedsInternet';
 import { ProfileMenu } from './ProfileMenu';
 import { flushOfflineQueue } from '../lib/offline-replay';
@@ -354,7 +353,7 @@ export function AppShell() {
       {/* Installable website (13 Nov): "A new version of MICO360 Tasks is ready" (Refresh / Later), and the
           iPhone/iPad "Add to Home Screen" guide the Dashboard card and the account menu open. */}
       {/* Offline app (Task 15): the Sync panel, from the chip or the account menu. */}
-      <SyncPanelHost />
+      <SyncPanelSlot />
       {/* Fix round 1: "Needs internet — this works when you’re back online." for a change refused offline. */}
       <NeedsInternetNotice />
       <UpdateToast />

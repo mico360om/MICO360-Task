@@ -3,18 +3,8 @@ import { QueryClient } from '@tanstack/react-query';
 import { fakeIdb } from '../../test/fake-idb';
 import { dropOfflineUser, listOfflineUsers, openOfflineStore, type DropResult } from './db';
 import { startOfflineCache } from './persist';
-import {
-  DEFAULT_MAX_DAYS,
-  isLocked,
-  LOCKED_MESSAGE,
-  noteAccountGone,
-  offlineSignedOut,
-  PENDING_WIPE_KEY,
-  startOfflineGuard,
-  useOfflineLockStore,
-  wipeOfflineUser,
-  type OfflineGuardDeps,
-} from './lock';
+import { DEFAULT_MAX_DAYS, LOCKED_MESSAGE, noteAccountGone, offlineSignedOut, PENDING_WIPE_KEY, useOfflineLockStore, wipeOfflineUser } from './lock';
+import { isLocked, startOfflineGuard, type OfflineGuardDeps } from './guard';
 
 const DAY = 86_400_000;
 const NOW = Date.parse('2026-12-11T10:00:00Z');

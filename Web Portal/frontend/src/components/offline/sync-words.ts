@@ -1,5 +1,5 @@
 import { clockText, dateTimeText, dayKeyIn } from '../../lib/day-words';
-import { OFFLINE_SAVE_FAILED } from '../../lib/offline/task-actions';
+import { OFFLINE_SAVE_FAILED } from '../../lib/offline/online-only';
 
 /** Offline app (Task 15): the chip's and the Sync panel's words (the design's plain English, as briefed). */
 export const SYNC_WORDS = {

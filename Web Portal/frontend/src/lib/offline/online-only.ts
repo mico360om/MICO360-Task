@@ -6,6 +6,9 @@ import { offlineMode } from './mode';
  * marked — never hidden, never failing after a tap. Only the installed app offline; a normal tab behaves as today.
  */
 
+/** The person's offline database can't be written on this device (task-actions; the Sync panel's words). */
+export const OFFLINE_SAVE_FAILED = 'Can’t save offline on this device';
+
 /** The tooltip (and accessible description) on every online-only control while offline. */
 export const NEEDS_INTERNET = 'Needs internet';
 

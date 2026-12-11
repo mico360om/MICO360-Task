@@ -3,8 +3,8 @@ import { useAuthStore } from '../stores/auth-store';
 import { failedChanges, pendingCount } from './offline-replay';
 import { inspectionOutbox } from './inspection-sync';
 import { outboxSize } from './chat-outbox';
-import { currentOfflineSession } from './offline/sync';
-import { listOfflineUsers, openOfflineStore, type OfflineStore } from './offline/db';
+import { offlineMode } from './offline/mode';
+import type { OfflineStore } from './offline/db';
 
 /**
  * Changes saved on this device that haven't reached the server: task changes made offline (waiting or
@@ -34,11 +34,12 @@ interface OfflineCountDeps {
 export async function offlineUnsentCount(userId: string | null | undefined, deps: OfflineCountDeps = {}): Promise<number> {
   if (!userId) return 0;
   try {
-    const session = (deps.session ?? currentOfflineSession)();
+    // The running sync's outbox: only the installed app has one (its sync is loaded then; a tab never loads it).
+    const session = deps.session ? deps.session() : offlineMode() === 'installed' ? (await import('./offline/sync')).currentOfflineSession() : null;
     if (session && session.userId === userId) return (await session.outbox.list()).length;
-    const ids = await (deps.list ?? (() => listOfflineUsers()))();
+    const ids = await (deps.list ?? (async () => (await import('./offline/db')).listOfflineUsers()))();
     if (!ids.includes(userId)) return 0;
-    const store = await (deps.openStore ?? ((id: string) => openOfflineStore(id)))(userId);
+    const store = await (deps.openStore ?? (async (id: string) => (await import('./offline/db')).openOfflineStore(id)))(userId);
     return store ? (await store.all('outbox')).length : 0;
   } catch {
     return 0;
