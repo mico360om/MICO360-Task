@@ -311,6 +311,36 @@ describe('the offline guard', () => {
     expect(await a.all('outbox')).toHaveLength(1);
   });
 
+  it('e2e fix 7: locked at an offline open, back online, the first check can’t reach the server: it tries again by itself and unlocks', async () => {
+    let failing = 0;
+    let confirms = 0;
+    const d = device({
+      config: async () => {
+        if (!d.world.net || failing-- > 0) throw new TypeError('Failed to fetch');
+        return d.world.cfg;
+      },
+      confirm: async () => {
+        confirms++;
+        return d.world.net && d.world.authed;
+      },
+    });
+    const a = (await openOfflineStore('a', d.idb))!;
+    await a.put('meta', 'lastServerCheckAt', NOW - 8 * DAY);
+    d.world.net = false;
+    await start(d);
+    expect(useOfflineLockStore.getState().locked).toBe(true);
+    // The connection comes back; the first request at that moment still fails (the network is settling).
+    d.world.net = true;
+    failing = 1;
+    window.dispatchEvent(new Event('online'));
+    await settle();
+    expect(useOfflineLockStore.getState().locked).toBe(true);
+    // No other event, no "Try again": within a few seconds the check runs again and the server takes the session.
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(confirms).toBeGreaterThan(0);
+    expect(useOfflineLockStore.getState().locked).toBe(false);
+  });
+
   it('online with an old server check never locks, and refreshes lastServerCheckAt + the limit', async () => {
     const d = device();
     const a = (await openOfflineStore('a', d.idb))!;

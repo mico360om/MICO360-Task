@@ -28,6 +28,10 @@ import {
 const DAY_MS = 24 * 3600_000;
 const CHECK_EVERY_MS = 5 * 60_000;
 const CONFIG_WAIT_MS = 15_000;
+/** e2e fix 7: a locked copy online whose check couldn't reach the server tries again after this (doubling), a few times. */
+const RETRY_FIRST_MS = 2_000;
+const RETRY_MAX_MS = 30_000;
+const RETRY_TRIES = 6;
 /** How far the clock may seem to go back (time zone changes, small corrections) before it counts as set back. */
 const CLOCK_SLACK_MS = 10 * 60_000;
 
@@ -157,6 +161,8 @@ export async function startOfflineGuard(deps: OfflineGuardDeps): Promise<() => v
   let stopSync: (() => void) | null = null;
   /** The person whose copy the gate kept back (locked when the cache started). */
   let gated: string | null = null;
+  /** e2e fix 7: the last check ran online but could not confirm with the server (a request failed or timed out). */
+  let unreached = false;
 
   const gate = async (userId: string, store: OfflineStore) => {
     const meta = await readLockMeta(store);
@@ -200,6 +206,7 @@ export async function startOfflineGuard(deps: OfflineGuardDeps): Promise<() => v
   };
 
   const check = async () => {
+    unreached = false;
     if (stopped) return;
     const userId = deps.readUserId();
     if (!userId) {
@@ -207,7 +214,8 @@ export async function startOfflineGuard(deps: OfflineGuardDeps): Promise<() => v
       return;
     }
     let cfg: { offline?: { enabled: boolean; maxDays: number } } | null = null;
-    if (online()) cfg = await withTimeout(deps.config(), CONFIG_WAIT_MS).catch(() => null);
+    let failed = false;
+    if (online()) cfg = await withTimeout(deps.config(), CONFIG_WAIT_MS).catch(() => ((failed = true), null));
     if (stopped || deps.readUserId() !== userId) return;
     // The administrator's switch comes from the public /config, signed in or not.
     if (cfg?.offline?.enabled === false) {
@@ -215,7 +223,7 @@ export async function startOfflineGuard(deps: OfflineGuardDeps): Promise<() => v
       return;
     }
     // Reached the server AND the server took the session: only then is the copy unlocked.
-    const confirmed = cfg ? await withTimeout(deps.confirm(userId), CONFIG_WAIT_MS).catch(() => false) : false;
+    const confirmed = cfg ? await withTimeout(deps.confirm(userId), CONFIG_WAIT_MS).catch(() => ((failed = true), false)) : false;
     if (stopped || deps.readUserId() !== userId) return;
     if (cfg && confirmed) {
       if (off) await turnOn();
@@ -227,6 +235,8 @@ export async function startOfflineGuard(deps: OfflineGuardDeps): Promise<() => v
       if (wasLocked) await startCache();
       return;
     }
+    // e2e fix 7: online, but /config or /users/me didn't get through (the connection was still settling): try again soon.
+    unreached = failed && online();
     if (off) return; // nothing is kept while offline use is off
     const store = await deps.openStore(userId);
     if (!store) return;
@@ -270,7 +280,27 @@ export async function startOfflineGuard(deps: OfflineGuardDeps): Promise<() => v
   };
   const unsubscribe = deps.subscribeUser(follow);
 
-  const kick = () => void serial(check).catch(() => undefined);
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let retries = 0;
+  /** e2e fix 7: a locked copy online that couldn't reach the server is checked again shortly (not only at the next event). */
+  const afterCheck = () => {
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = null;
+    if (stopped || !unreached || !online() || !useOfflineLockStore.getState().locked || retries >= RETRY_TRIES) {
+      if (!unreached) retries = 0;
+      return;
+    }
+    const wait = Math.min(RETRY_FIRST_MS * 2 ** retries, RETRY_MAX_MS);
+    retries++;
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      void serial(check).then(afterCheck, () => undefined);
+    }, wait);
+  };
+  const kick = () => {
+    retries = 0;
+    void serial(check).then(afterCheck, () => undefined);
+  };
   const onVisible = () => doc?.visibilityState === 'visible' && kick();
   win?.addEventListener('online', kick);
   win?.addEventListener('offline', kick);
@@ -296,6 +326,7 @@ export async function startOfflineGuard(deps: OfflineGuardDeps): Promise<() => v
     stopped = true;
     unsubscribe();
     clearInterval(timer);
+    if (retryTimer) clearTimeout(retryTimer);
     win?.removeEventListener('online', kick);
     win?.removeEventListener('offline', kick);
     doc?.removeEventListener('visibilitychange', onVisible);
