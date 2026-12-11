@@ -1,0 +1,122 @@
+import { useEffect, useId, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { apiClient } from '../../api/client';
+import { smsApi, type SmsPersonInput, type SmsPersonSettings } from '../../api/sms';
+import { ApiError } from '../../lib/api-client';
+import { DEFAULT_SMS_DIAL, normalizePhone, splitPhone } from '../../lib/sms-phone';
+import { Button } from '../ui/Button';
+import { LoadError } from '../ui/LoadError';
+import { Toggle } from '../ui/Toggle';
+import { PhoneInput } from './PhoneInput';
+
+export const SMS_ME_KEY = ['sms', 'me'] as const;
+export const SMS_NEEDS_PHONE = 'Add a mobile number first to get SMS for Super Urgent tasks.';
+
+/** The number form's starting values from a saved number (+968… → Oman, "91234567"). */
+export function phoneDraft(saved: string | null | undefined): { dial: string; national: string } {
+  return saved ? splitPhone(saved) : { dial: DEFAULT_SMS_DIAL, national: '' };
+}
+
+/**
+ * A person's mobile number and "SMS for Super Urgent tasks" (11 Dec 2026) — their own in Settings → Notifications, or
+ * someone's in User Management → Edit user. No verification code (owner). The number is checked as the server checks it.
+ */
+export function SmsNumberForm({
+  value,
+  onSave,
+  saving,
+  error,
+  savedNote,
+  who = 'you',
+}: {
+  value: SmsPersonSettings;
+  onSave: (input: SmsPersonInput) => void;
+  saving: boolean;
+  error: string | null;
+  savedNote: string | null;
+  /** "you" (their own) or a name (an administrator editing someone). */
+  who?: string;
+}) {
+  const hint = useId();
+  const start = phoneDraft(value.smsPhone);
+  const [dial, setDial] = useState(start.dial);
+  const [phone, setPhone] = useState(start.national);
+  const [urgent, setUrgent] = useState(value.smsUrgent);
+  const [local, setLocal] = useState<string | null>(null);
+  useEffect(() => {
+    const d = phoneDraft(value.smsPhone);
+    setDial(d.dial);
+    setPhone(d.national);
+    setUrgent(value.smsUrgent);
+  }, [value.smsPhone, value.smsUrgent]);
+
+  const submit = () => {
+    const typed = phone.trim();
+    if (typed) {
+      const n = normalizePhone(typed, dial);
+      if (!n.ok) return setLocal(n.reason);
+    }
+    if (urgent && !typed) return setLocal(SMS_NEEDS_PHONE);
+    setLocal(null);
+    onSave({ smsPhone: typed || null, smsUrgent: urgent, dial });
+  };
+
+  const own = who === 'you';
+  return (
+    // Not a <form>: it also sits inside the Edit user form (its own Save).
+    <div data-sms-number className="grid gap-3">
+      <PhoneInput dial={dial} onDial={setDial} value={phone} onChange={setPhone} label="Mobile number" invalid={Boolean(local)} describedBy={hint} />
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-ink">SMS for Super Urgent tasks</p>
+          <p id={hint} className="text-xs text-ink-2">
+            {own ? 'A text when you’re given a Super Urgent task, before it’s due and while it’s overdue. Your quiet hours and Pause hold the reminders.' : `Texts ${who} about Super Urgent tasks they’re given.`}
+          </p>
+        </div>
+        <Toggle on={urgent} onChange={() => setUrgent(!urgent)} label="SMS for Super Urgent tasks" describedBy={hint} />
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="button" onClick={submit} size="sm" variant="secondary" loading={saving} className="[@media(pointer:coarse)]:!min-h-11">
+          Save
+        </Button>
+        <p aria-live="polite" className="text-sm">
+          {local ? <span className="text-danger">{local}</span> : error ? <span className="text-danger">{error}</span> : savedNote ? <span className="text-ink-2">{savedNote}</span> : null}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+const words = (e: unknown) => (e instanceof ApiError && e.status < 500 && e.message ? e.message : 'Couldn’t save it. Please try again.');
+
+/** Settings → Notifications → SMS: the person's own number and switch. */
+export function SmsSettings() {
+  const api = smsApi(apiClient);
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: SMS_ME_KEY, queryFn: () => api.me() });
+  const save = useMutation({ mutationFn: (input: SmsPersonInput) => api.saveMe(input), onSuccess: (v) => qc.setQueryData(SMS_ME_KEY, v) });
+  return (
+    <div data-sms-settings className="mb-4 rounded-xl border border-line p-3">
+      <h3 className="mb-2 text-sm font-medium text-ink">SMS</h3>
+      {q.isError ? (
+        <LoadError what="your SMS settings" onRetry={() => void q.refetch()} />
+      ) : !q.data ? (
+        <p className="text-sm text-ink-2">Loading…</p>
+      ) : (
+        <SmsNumberForm value={q.data} onSave={(v) => save.mutate(v)} saving={save.isPending} error={save.isError ? words(save.error) : null} savedNote={save.isSuccess ? 'Saved.' : null} />
+      )}
+    </div>
+  );
+}
+
+/** User Management → Edit user → SMS: an administrator sets someone's number and switch (audited, masked). */
+export function PersonSmsSettings({ userId, name }: { userId: string; name: string }) {
+  const api = smsApi(apiClient);
+  const qc = useQueryClient();
+  const key = ['sms', 'person', userId] as const;
+  const q = useQuery({ queryKey: key, queryFn: () => api.person(userId) });
+  const save = useMutation({ mutationFn: (input: SmsPersonInput) => api.savePerson(userId, input), onSuccess: (v) => qc.setQueryData(key, v) });
+  if (q.isError) return <LoadError what="their SMS settings" onRetry={() => void q.refetch()} />;
+  if (!q.data) return <p className="text-sm text-ink-2">Loading…</p>;
+  return <SmsNumberForm who={name} value={q.data} onSave={(v) => save.mutate(v)} saving={save.isPending} error={save.isError ? words(save.error) : null} savedNote={save.isSuccess ? 'Saved.' : null} />;
+}

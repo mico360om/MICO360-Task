@@ -1,3 +1,4 @@
+import { PersonSmsSettings } from './settings/SmsSettings';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react';
 import { MANAGER_HINT } from '../lib/roles';
 import { ME_KEY } from '../lib/own-user';
@@ -469,6 +470,14 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
     </section>
   );
 
+  // SMS alerts (11 Dec 2026): their mobile number and SMS for Super Urgent tasks (its own Save).
+  const smsSection = (
+    <section aria-labelledby="eu-sms-title" className="flex flex-col gap-2 border-t border-line pt-4">
+      <p id="eu-sms-title" className={SECTION}>SMS</p>
+      <PersonSmsSettings userId={user.id} name={`${user.firstName} ${user.lastName}`.trim() || user.username} />
+    </section>
+  );
+
   // Big form (1.22): 960px and two columns from 1024px — the profile and the password on the left,
   // companies and access on the right; Close and Save in a footer that stays in view.
   return (
@@ -477,9 +486,9 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
         <div className="keyboard-flow-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
           {error ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p> : null}
           <AccountColumns
-            left={<>{profileFields}{signIn}{password.section}{devicesSection}</>}
+            left={<>{profileFields}{signIn}{password.section}{smsSection}{devicesSection}</>}
             right={<>{companiesField}{accessFields}{projectsField}{training.section}</>}
-            single={<>{profileFields}{companiesField}{accessFields}{projectsField}{training.section}{signIn}{password.section}{devicesSection}</>}
+            single={<>{profileFields}{companiesField}{accessFields}{projectsField}{training.section}{signIn}{password.section}{smsSection}{devicesSection}</>}
           />
         </div>
         <DialogFooter onClose={onClose} saving={saveMut.isPending} />
