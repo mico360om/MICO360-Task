@@ -264,7 +264,9 @@ export function registerIdempotency(
     req.idempotency = null;
     const status = reply.statusCode;
     const contentType = String(reply.getHeader('content-type') ?? '');
-    if (status >= 500 || status === 401) {
+    // Final review M1: a lost race (409 VERSION_CONFLICT) is passing too — the same key sent again must run again.
+    const lostRace = status === 409 && typeof payload === 'string' && payload.includes('"VERSION_CONFLICT"');
+    if (status >= 500 || status === 401 || lostRace) {
       // A 401 is never an answer to keep (review follow-up to #3): the session went stale after the hook's
       // check — the same key after signing in again must run the request, not replay the refusal.
       await quietly(RELEASE, () => store.release(idem.userId, idem.key));

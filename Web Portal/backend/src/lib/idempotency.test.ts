@@ -69,6 +69,28 @@ describe('Idempotency-Key', () => {
     expect(await store.find('u1', 'k-fail')).toBeNull();
   });
 
+  // Final review M1: a lost race (409 VERSION_CONFLICT: saved by someone between the read and the write) is a passing
+  // state — the offline outbox sends the same change again with the same key, and that retry must really run.
+  it('a 409 VERSION_CONFLICT is not stored: the retry with the same key runs again', async () => {
+    const store = createMemoryIdempotencyStore();
+    const app = Fastify();
+    registerIdempotency(app, { store, userIdOf: (req) => (req.headers['x-user'] as string | undefined) ?? null });
+    let tries = 0;
+    app.post('/save', async (_req, reply) =>
+      ++tries === 1 ? reply.status(409).send({ error: { code: 'VERSION_CONFLICT', message: 'This task was changed by someone else.' } }) : reply.status(200).send({ data: { saved: tries } }),
+    );
+    app.post('/clash', async (_req, reply) => reply.status(409).send({ error: { code: 'EDIT_CONFLICT', message: 'Someone else changed this.' } }));
+    const h = { 'x-user': 'u1', 'idempotency-key': 'k-race' };
+    expect((await post(app, '/save', h)).statusCode).toBe(409);
+    expect(await store.find('u1', 'k-race')).toBeNull();
+    const retry = await post(app, '/save', h);
+    expect(retry.statusCode).toBe(200);
+    expect(retry.headers['idempotent-replay']).toBeUndefined();
+    expect(tries).toBe(2);
+    // Another 409 (an offline edit's clash) is still kept and replayed.
+    await post(app, '/clash', { 'x-user': 'u1', 'idempotency-key': 'k-clash' });
+    expect((await post(app, '/clash', { 'x-user': 'u1', 'idempotency-key': 'k-clash' })).headers['idempotent-replay']).toBe('true');
+  });
   it('replays empty 204 responses', async () => {
     const { app } = await makeApp();
     const h = { 'x-user': 'u1', 'idempotency-key': 'k-204' };
