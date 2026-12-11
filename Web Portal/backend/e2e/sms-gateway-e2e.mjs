@@ -148,11 +148,18 @@ async function main() {
     ck('an employee who doesn’t run the project can’t make it Super Urgent (403, plain words)', refused.status === 403 && /Only managers can set Super Urgent/.test(refused.body?.error?.message ?? ''), `got ${refused.status} ${JSON.stringify(refused.body).slice(0, 160)}`);
   } else ck('found an employee on a project they don’t run', false);
   const due = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
-  const made = await api('POST', '/tasks', admin, { title: 'SMS e2e pump check', projectId: project.id, columnId: todo.id, priority: 'SUPER_URGENT', dueDate: due, assigneeIds: [omar.id] });
+  // Review #1: the sweep woken several times at once (each switch-on wakes it) still sends each message once.
+  const [made] = await Promise.all([
+    api('POST', '/tasks', admin, { title: 'SMS e2e pump check', projectId: project.id, columnId: todo.id, priority: 'SUPER_URGENT', dueDate: due, assigneeIds: [omar.id] }),
+    ...Array.from({ length: 4 }, () => api('PUT', '/sms/config/enabled', admin, { enabled: true })),
+  ]);
   ck('the administrator makes a Super Urgent task for omar (201)', made.status === 201 && made.body.data.priority === 'SUPER_URGENT', `got ${made.status} ${JSON.stringify(made.body).slice(0, 200)}`);
   const task = made.body.data;
   const sms = await waitFor('the SMS', () => received.find((m) => m.phoneNumbers[0] === '+96890000002' && m.textMessage.text.includes(task.key)));
   ck('omar’s phone gets the SMS (the sweep is woken at once)', Boolean(sms));
+  await sleep(4000);
+  const copies = received.filter((m) => m.phoneNumbers[0] === '+96890000002' && m.textMessage.text.includes(task.key)).length;
+  ck('it is sent once, though the sweep was woken five times at once', copies === 1, `got ${copies}`);
   if (sms) {
     ck('it names the task, says Super Urgent and links to it', /^MICO360 SUPER URGENT: #/.test(sms.textMessage.text) && sms.textMessage.text.includes(`/tasks/${task.id}`), sms.textMessage.text);
     const payload = JSON.stringify({ id: 'evt1', webhookId: 'wh2', event: 'sms:delivered', deviceId: 'phone', payload: { messageId: sms.id, phoneNumber: '+96890000002', deliveredAt: new Date().toISOString() } });
