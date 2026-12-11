@@ -12,7 +12,7 @@ import { createAppQueryClient } from './lib/query-client';
 import { bindFileLinkRefresh } from './lib/file-link-refresh';
 import { bindQueryCacheToSession } from './lib/session-lifecycle';
 import { bindQueryCacheToCompanyPick } from './lib/company-scope';
-import { initAuthSync, useAuthStore } from './stores/auth-store';
+import { initAuthSync, readStoredSession, useAuthStore } from './stores/auth-store';
 import { bindCompanyPickToSession } from './stores/company-store';
 import { installKeyboardAwareness } from './lib/keyboard-aware';
 import { browserServiceWorkerWorld, setUpServiceWorker } from './lib/service-worker';
@@ -20,6 +20,10 @@ import { installErrorReporting } from './lib/error-reporting';
 import { installPreloadRecovery, startUpdateWatcher } from './lib/update-recovery';
 import { startInstallApp } from './lib/install-app';
 import { apiBaseUrl } from './api/client';
+import { RUNNING_BUILD } from './lib/release';
+import { offlineMode } from './lib/offline/mode';
+import { openOfflineStore } from './lib/offline/db';
+import { startOfflineCache } from './lib/offline/persist';
 import './index.css';
 
 // 1.22.4: first of all, what goes wrong in this browser is sent to System Settings → Error log
@@ -52,17 +56,31 @@ bindQueryCacheToCompanyPick(queryClient);
 // and a picture whose link stopped working has its list read again.
 bindFileLinkRefresh(queryClient);
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <ErrorBoundary>
-      <QueryClientProvider client={queryClient}>
-        <BrowserRouter>
-          <App />
-        </BrowserRouter>
-      </QueryClientProvider>
-    </ErrorBoundary>
-  </React.StrictMode>,
-);
+// Installed app only (a normal tab does nothing here): put back what this person last saw, so pages open
+// without internet. Waits at most 1.5 s, then renders anyway. Task 14 wipes it on sign-out.
+void startOfflineCache(queryClient, {
+  mode: offlineMode,
+  readUserId: () => readStoredSession()?.user?.id ?? useAuthStore.getState().user?.id ?? null,
+  subscribeUser: (cb) => useAuthStore.subscribe((state, prev) => state.user?.id !== prev.user?.id && cb(state.user?.id ?? null)),
+  openStore: (id) => openOfflineStore(id),
+  buster: `${RUNNING_BUILD.version}:1`,
+})
+  .catch(() => {})
+  .finally(renderApp);
+
+function renderApp() {
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <ErrorBoundary>
+        <QueryClientProvider client={queryClient}>
+          <BrowserRouter>
+            <App />
+          </BrowserRouter>
+        </QueryClientProvider>
+      </ErrorBoundary>
+    </React.StrictMode>,
+  );
+}
 
 // Production builds: the service worker (public/sw.js) lets an opened inspection load again without
 // signal. Set up once the page has loaded, so it never slows the first paint. Vite's dev server is
