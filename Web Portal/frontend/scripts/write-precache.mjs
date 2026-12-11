@@ -69,6 +69,9 @@ export function precacheList({ manifest, indexHtml, sizeOf, budget = BUDGET_BYTE
     }
   }
   const list = kept.filter((k) => !dropped.includes(k.file)).map((k) => k.file);
+  // Fix round 1 (M4): the shell opens only with every file index.html loads — one left out (a large picture, say) stops the build.
+  const left = index.filter((f) => !list.includes(f));
+  if (left.length) throw new Error(`write-precache: index.html loads files the list would leave out: ${left.join(', ')}`);
   const build = createHash('sha256').update(String(indexHtml)).update('\n').update(list.join('\n')).digest('hex').slice(0, 16);
   return { build, files: list, index, bytes: total, skipped, dropped };
 }

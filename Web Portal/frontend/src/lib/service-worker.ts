@@ -1,4 +1,5 @@
 import { pageUpdateWatcher } from './update-recovery';
+import { offlineMode } from './offline/mode';
 
 /**
  * The service worker (public/sw.js) lets a page opened here load again without signal: an inspection
@@ -27,6 +28,8 @@ export interface ServiceWorkerWorld {
   caches?: { keys(): Promise<string[]>; delete(name: string): Promise<unknown> };
   /** The files this page has loaded so far (resource timing). */
   loadedAssets?: () => string[];
+  /** Offline app (Task 16): this is the installed app — only it asks the worker to keep the app shell (design §2). */
+  installedApp?: () => boolean;
   /** A new service worker took over this page (not the first one): a new version may be live. */
   onWorkerChanged?: () => void;
 }
@@ -67,7 +70,8 @@ export async function setUpServiceWorker(w: ServiceWorkerWorld): Promise<Service
   void w.serviceWorker.ready
     .then((reg) => {
       const urls = (w.loadedAssets?.() ?? []).filter((u) => /\/assets\//.test(new URL(u, 'https://x.invalid').pathname));
-      reg.active?.postMessage({ type: 'cache-assets', urls });
+      // appShell: the installed app's page asks for the whole app shell; a tab or a door screen never does.
+      reg.active?.postMessage({ type: 'cache-assets', urls, appShell: w.installedApp?.() === true });
     })
     .catch(() => undefined);
   return 'registered';
@@ -81,6 +85,7 @@ export function browserServiceWorkerWorld(): ServiceWorkerWorld {
     serviceWorker: 'serviceWorker' in navigator ? navigator.serviceWorker : undefined,
     caches: typeof caches !== 'undefined' ? caches : undefined,
     onWorkerChanged: () => void pageUpdateWatcher()?.check(),
+    installedApp: () => offlineMode() === 'installed',
     loadedAssets: () => {
       try {
         return performance.getEntriesByType('resource').map((e) => e.name);

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 const env = vi.hoisted(() => ({ mode: 'tab' as 'installed' | 'tab' }));
 vi.mock('../../lib/offline/mode', () => ({ offlineMode: () => env.mode, useOfflineMode: () => env.mode }));
@@ -46,6 +47,15 @@ describe('<TabOfflineGate> (Task 16)', () => {
     onLine.mockReturnValue(true);
     act(() => void window.dispatchEvent(new Event('online')));
     expect(screen.getByText('the page')).toBeInTheDocument();
+  });
+
+  // Fix round 1 (M8): "Try again" opens the page (the browser's online flag can lag behind a working connection).
+  it('"Try again" drops the card and opens the page', async () => {
+    goOffline();
+    page('/board');
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.getByText('the page')).toBeInTheDocument();
+    expect(screen.queryByText(PAGE_NEEDS_INTERNET)).not.toBeInTheDocument();
   });
 
   it('a tab online: unchanged, even if it goes offline later', () => {

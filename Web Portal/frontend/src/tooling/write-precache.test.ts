@@ -67,6 +67,12 @@ describe('the precache list (scripts/write-precache.mjs)', () => {
     for (const f of ['BoardPage-AAA.js', 'CalendarPage-AAA.js', 'MeetingDetailPage-AAA.js', 'TaskPage-AAA.js', 'SyncPanel-AAA.js']) expect(list.files).toContain(`/assets/${f}`);
   });
 
+  // Fix round 1 (M4): the shell is useless without every file index.html loads — a list that leaves one out stops the build.
+  it('stops the build when a file index.html loads would be left out of the list', () => {
+    const big = `${INDEX}<link rel="icon" href="/assets/hero-AAA.png">`;
+    expect(() => precacheList({ manifest: MANIFEST, indexHtml: big, sizeOf })).toThrow(/hero-AAA\.png/);
+  });
+
   it('writePrecache: writes dist/sw-precache.json from the build and removes the build manifest (never served)', () => {
     const dist = mkdtempSync(join(tmpdir(), 'mico360-precache-'));
     dirs.push(dist);

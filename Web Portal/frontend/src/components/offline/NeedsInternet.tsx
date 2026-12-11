@@ -1,5 +1,7 @@
 import { cloneElement, useEffect, useId, useState, type MouseEvent, type ReactElement, type ReactNode } from 'react';
 import { isOnlineOnlyRoute, isTabOfflineRoute, NEEDS_INTERNET, PAGE_NEEDS_INTERNET, tabOpenedOffline, useNeedsInternet } from '../../lib/offline/online-only';
+import { Button } from '../ui/Button';
+import { TOUCH_TALL } from '../../lib/touch';
 
 type ChildProps = {
   onClick?: (e: MouseEvent<HTMLElement>) => void;
@@ -88,7 +90,18 @@ export function TabOfflineGate({ path, children }: { path: string; children: Rea
     window.addEventListener('online', back);
     return () => window.removeEventListener('online', back);
   }, [openedOffline]);
-  return openedOffline && !isTabOfflineRoute(path) ? <NeedsInternetCard /> : <>{children}</>;
+  if (!openedOffline || isTabOfflineRoute(path)) return <>{children}</>;
+  // Fix round 1 (M8): "Try again" opens the page anyway (the browser's online flag can lag behind a working connection).
+  return (
+    <div className="px-4">
+      <NeedsInternetCard />
+      <div className="mt-3 flex justify-center">
+        <Button variant="secondary" onClick={() => setOpenedOffline(false)} className={TOUCH_TALL}>
+          Try again
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 /** Around the routed page: an online-only page (lib/offline/online-only ONLINE_ONLY_ROUTES) shows the card offline. */

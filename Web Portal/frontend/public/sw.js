@@ -15,8 +15,8 @@
  *
  * - Offline app (v3, Task 16): the app shell — index.html and every file in /sw-precache.json (the build's
  *   start files and every page's lazy chunk, written by scripts/write-precache.mjs) — is kept under the build's
- *   own name (mico360-app-<build>) when it installs and at each page load after a deploy, so the installed app
- *   opens on any page with no internet. All or nothing: a shell is used only once every file is kept (then the
+ *   own name (mico360-app-<build>) at the installed app's page loads (its page asks; never a tab or a door
+ *   screen), so the installed app opens on any page with no internet. A complete shell is the offline fallback. All or nothing: a shell is used only once every file is kept (then the
  *   older shell goes); until then the older complete shell, else the last good page, else the offline page.
  *   Page loads stay network first. The worker can't tell a tab from the installed app: a tab opened offline
  *   shows the app's "needs internet" card (TabOfflineGate). Never the API, uploads or client pages.
@@ -275,15 +275,18 @@ async function removeOtherShells(name) {
 
 /**
  * Keeps the build's app shell: its index.html and every file in its list, under its own name. A file already kept
- * (an earlier try, or the page's own files) isn't fetched again. Any file that fails stops it: the shell stays
- * incomplete (never used) and the next try goes on from there. Only a complete shell replaces the older one.
+ * (an earlier try, the page's own files, or the previous build's shell: the names are content hashes) isn't fetched
+ * again. Any file that fails stops it: the shell stays incomplete (never used) and the next try goes on from there.
+ * Only a complete shell replaces the older one. Only for the installed app (its page asks: design §2).
  */
-async function precacheApp(prune) {
+async function precacheApp() {
   const list = await readPrecacheList();
   if (!list) return false;
   const name = `${APP_PREFIX}${list.build}`;
   const cache = await caches.open(name);
   if (!(await cache.match(APP_COMPLETE))) {
+    // Fix round 1 (M3): another build's unfinished shell is never finished now — it goes (a complete one stays for now).
+    await removeIncompleteShells(name);
     const page = await fetch('/', { cache: 'no-store', credentials: 'same-origin' });
     if (!page.ok || !(page.headers.get('content-type') || '').includes('text/html')) throw new TypeError('No start page');
     const html = await page.clone().text();
@@ -294,7 +297,8 @@ async function precacheApp(prune) {
     const assets = await caches.open(ASSET_CACHE);
     for (const path of list.files) {
       if (await cache.match(path)) continue;
-      const have = await assets.match(path);
+      // Fix round 1 (I-2): a file this device has already (same name = same content) is copied, not downloaded again.
+      const have = (await assets.match(path)) || (await fromShells(path));
       const res = have || (await within(fetch(path, { credentials: 'same-origin' }), FILE_WAIT_MS));
       if (!res.ok) throw new TypeError(`Not kept: ${path} (${res.status})`);
       await cache.put(path, res);
@@ -302,8 +306,7 @@ async function precacheApp(prune) {
     await cache.put(APP_INDEX, await pageCopy(page));
     await cache.put(APP_COMPLETE, new Response(JSON.stringify({ build: list.build, at: Date.now() }), { headers: { 'content-type': 'application/json' } }));
   }
-  // While a new worker installs, the open pages' worker still runs: the older shell goes when it activates.
-  if (prune) await removeOtherShells(name);
+  await removeOtherShells(name);
   return true;
 }
 
@@ -312,10 +315,21 @@ async function removeOlderShells() {
   for (const { name } of (await completeShells()).slice(1)) await caches.delete(name);
 }
 
-/** One run at a time (a page load and the page's message both ask). */
+/** Every other shell that isn't complete. */
+async function removeIncompleteShells(name) {
+  for (const other of await caches.keys()) {
+    if (!other.startsWith(APP_PREFIX) || other === name) continue;
+    if (!(await (await caches.open(other)).match(APP_COMPLETE))) await caches.delete(other);
+  }
+}
+
+/**
+ * One run at a time (two pages loading at once). Every run prunes (fix round 1, M5: the install-time run that didn't is
+ * gone, so a page joining a run in progress gets what it asked for).
+ */
 let appShellRun = null;
-function keepAppShell(prune = true) {
-  if (!appShellRun) appShellRun = precacheApp(prune).catch(() => false).finally(() => (appShellRun = null));
+function keepAppShell() {
+  if (!appShellRun) appShellRun = precacheApp().catch(() => false).finally(() => (appShellRun = null));
   return appShellRun;
 }
 
@@ -354,11 +368,7 @@ async function pageLoad(request, event) {
     const type = res.headers.get('content-type') || '';
     if (res.ok && type.includes('text/html')) {
       const copy = res.clone();
-      keepCopy(event, async () => {
-        await (await caches.open(SHELL_CACHE)).put(SHELL_KEY, await pageCopy(copy));
-        // v3: a new deploy's app shell is kept at the next page load online (the worker file itself may not change).
-        await keepAppShell();
-      });
+      keepCopy(event, async () => (await caches.open(SHELL_CACHE)).put(SHELL_KEY, await pageCopy(copy)));
       return res;
     }
     // The server answered, but not with the app (a proxy's 502 page while it restarts): the app shell or
@@ -429,8 +439,6 @@ self.addEventListener('install', (event) => {
           (async () => {
             await cacheShell();
             await cacheKept();
-            // v3: the whole app shell, within the same limit (an update is never held up); a page load goes on from there.
-            await keepAppShell(false);
           })(),
           BACKGROUND_MS,
         );
@@ -457,14 +465,20 @@ self.addEventListener('activate', (event) => {
         await caches.delete(name);
       }
       // v3: an older shell goes now, once a newer one is complete (never before: it is what opens offline until then).
-      await removeOlderShells();
+      // Fix round 1 (M7): whatever happens there, the open pages are still taken over.
+      try {
+        await removeOlderShells();
+      } catch {
+        /* removed at the next page load that completes a shell */
+      }
       await self.clients.claim();
     })(),
   );
 });
 
 // The page sends the files it loaded before this worker took over, so they are kept too. It sends this at each
-// page load: v3 also keeps (or finishes) the app shell of the build that is live then.
+// page load. v3: the installed app's page says appShell: true — only then is the live build's app shell kept (or
+// finished). A tab or a door screen never downloads it (design §2; fix round 1, I-1).
 self.addEventListener('message', (event) => {
   const data = event.data || {};
   if (data.type === 'cache-assets' && Array.isArray(data.urls) && !KILL_SWITCH) {
@@ -472,7 +486,7 @@ self.addEventListener('message', (event) => {
       settleWithin(
         (async () => {
           await cacheAssets(data.urls);
-          await keepAppShell();
+          if (data.appShell === true) await keepAppShell();
         })(),
         BACKGROUND_MS,
       ),

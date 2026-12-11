@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { setUpServiceWorker } from './service-worker';
 
-function world(over: { search?: string; pathname?: string; protocol?: string; hostname?: string; sw?: boolean; controlled?: boolean } = {}) {
+function world(over: { search?: string; pathname?: string; protocol?: string; hostname?: string; sw?: boolean; controlled?: boolean; installed?: boolean } = {}) {
   const posted: unknown[] = [];
   const unregister = vi.fn(async () => true);
   const update = vi.fn(async () => undefined);
@@ -25,6 +25,7 @@ function world(over: { search?: string; pathname?: string; protocol?: string; ho
     caches: { keys: async () => ['mico360-shell-v1', 'other-app'], delete: async (k: string) => void deleted.push(k) },
     loadedAssets: () => ['https://task.mico360.com/assets/index-abc.js', 'https://task.mico360.com/api/v1/me', 'https://task.mico360.com/assets/InspectionPage-x.js'],
     onWorkerChanged: workerChanged,
+    ...(over.installed === undefined ? {} : { installedApp: () => over.installed === true }),
   };
   return { env, register, unregister, update, posted, deleted, workerChanged, takeOver: () => changeListeners.forEach((fn) => fn()) };
 }
@@ -40,7 +41,19 @@ describe('setting up the service worker', () => {
     const w = world();
     expect(await setUpServiceWorker(w.env)).toBe('registered');
     expect(w.register).toHaveBeenCalledWith('/sw.js', { scope: '/' });
-    expect(w.posted).toEqual([{ type: 'cache-assets', urls: ['https://task.mico360.com/assets/index-abc.js', 'https://task.mico360.com/assets/InspectionPage-x.js'] }]);
+    expect(w.posted).toEqual([{ type: 'cache-assets', urls: ['https://task.mico360.com/assets/index-abc.js', 'https://task.mico360.com/assets/InspectionPage-x.js'], appShell: false }]);
+  });
+
+  // Offline app (Task 16, fix round 1): only the installed app asks the worker for the app shell (design §2).
+  it('asks for the app shell only from the installed app (a tab or a door screen never does)', async () => {
+    const tab = world({ installed: false });
+    await setUpServiceWorker(tab.env);
+    await Promise.resolve();
+    expect(tab.posted).toEqual([expect.objectContaining({ type: 'cache-assets', appShell: false })]);
+    const app = world({ installed: true });
+    await setUpServiceWorker(app.env);
+    await Promise.resolve();
+    expect(app.posted).toEqual([expect.objectContaining({ type: 'cache-assets', appShell: true })]);
   });
 
   it('?nosw removes it from this browser (its caches too) and doesn’t register it', async () => {
