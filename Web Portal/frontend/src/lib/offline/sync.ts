@@ -57,9 +57,12 @@ function retryAfterMs(err: ApiError): number | null {
  * one running fills the copy, and the next trigger here tries again. (Waiting would only spend the run limit.)
  */
 export class SyncBusyError extends Error {
-  constructor() {
+  /** The server's wait (its Retry-After: 2 s for this person's own sync, 15–30 s when the server is full), or null. */
+  readonly retryAfterMs: number | null;
+  constructor(retryAfterMs: number | null = null) {
     super('Another window is syncing.');
     this.name = 'SyncBusyError';
+    this.retryAfterMs = retryAfterMs;
   }
 }
 
@@ -74,7 +77,7 @@ async function askPage(api: SyncApi, since: string | undefined, token: string | 
     try {
       return await api.snapshot(since, token);
     } catch (err) {
-      if (isSyncBusy(err)) throw new SyncBusyError();
+      if (isSyncBusy(err)) throw new SyncBusyError(retryAfterMs(err as ApiError));
       if (!(err instanceof ApiError) || err.status !== 429 || tries >= RATE_LIMIT_TRIES) throw err;
       await wait(retryAfterMs(err) ?? RATE_LIMIT_WAIT_MS * tries);
     }
@@ -284,6 +287,11 @@ const OTHER_WINDOW_RETRIES = 3;
 const JUST_SYNCED_MS = 60_000;
 /** e2e check 6: after a busy answer, the server's wait (Retry-After 2 s) before the snapshot is asked again. */
 const BUSY_WAIT_MS = 2_000;
+/**
+ * Final review I3 (server load): coming back online or to the page syncs at most this often — unless something waits
+ * in the outbox, or the person pressed "Sync now".
+ */
+export const AUTO_SYNC_GAP_MS = 3 * 60_000;
 
 /** Is every task the last sync kept (meta.taskIds) back in the cache? (A copy not restored yet: no.) */
 async function copyInCache(qc: QueryClient, store: OfflineStore): Promise<boolean> {
@@ -387,6 +395,9 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
     let busyTimer: ReturnType<typeof setTimeout> | null = null;
     // Follow-up: one automatic re-ask per busy streak; a run that isn't busy ends the streak.
     let busyFollowUpUsed = false;
+    // I3: when the last sync here finished, and whether every trigger since the last cycle was online/visible.
+    let lastSyncedAt = 0;
+    let autoOnly = true;
     const afterBusyWait = () => {
       if (busyTimer) return;
       busyTimer = setTimeout(() => {
@@ -397,6 +408,8 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
     const cycle = async () => {
       const first = firstCycle;
       firstCycle = false;
+      const auto = autoOnly;
+      autoOnly = true;
       let flushed: FlushResult | null = null;
       try {
         flushed = await outbox.flush();
@@ -414,21 +427,25 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
       // Follow-up: only with the copy back in the cache (else this sync is what fills it).
       const fresh = first && (await justSynced(store)) && (await copyInCache(qc, store).catch(() => false));
       if (fresh) lockBusy = false;
+      // I3: an online/visible trigger soon after the last sync, with nothing waiting to be sent: flush only.
+      const tooSoon = auto && !first && lastSyncedAt > 0 && Date.now() - lastSyncedAt < AUTO_SYNC_GAP_MS && !(count && count > 0);
+      if (tooSoon) lockBusy = false;
       const waitingOnBusy = Date.now() < busyUntil;
       if (waitingOnBusy && !stopped && online()) afterBusyWait();
-      if (!stopped && online() && !fresh && !waitingOnBusy && (first || !lockBusy)) {
+      if (!stopped && online() && !fresh && !tooSoon && !waitingOnBusy && (first || !lockBusy)) {
         lockBusy = false;
         try {
           const ran = await outbox.exclusive(async () => ({ synced: await runSync(qc, store, api, { meId: userId, isCurrent }) }));
           if (ran === null) lockBusy = true;
           else {
             busyFollowUpUsed = false;
+            if (ran.synced) lastSyncedAt = Date.now();
             if (ran.synced && isCurrent()) useOfflineSyncState.setState({ lastSyncAt: ran.synced.at });
           }
         } catch (err) {
           /* offline, signed out, busy elsewhere or a server error: the next trigger tries again */
           if (err instanceof SyncBusyError && !stopped) {
-            busyUntil = Date.now() + BUSY_WAIT_MS;
+            busyUntil = Date.now() + (err.retryAfterMs ?? BUSY_WAIT_MS);
             if (!busyFollowUpUsed) {
               busyFollowUpUsed = true;
               afterBusyWait();
@@ -456,8 +473,10 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
       }
       await putBack();
     };
-    const kick = () => {
+    /** `auto`: the online or visibilitychange event (held to AUTO_SYNC_GAP_MS); anything else syncs as before. */
+    const kick = (auto = false) => {
       if (stopped) return;
+      if (!auto) autoOnly = false;
       if (running) {
         again = true;
         return;
@@ -466,12 +485,12 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
         running = null;
         if (again && !stopped) {
           again = false;
-          kick();
+          kick(true); // the triggers that asked meanwhile already noted whether one was not automatic
         }
       });
     };
-    const onOnline = () => kick();
-    const onVisible = () => visible() && kick();
+    const onOnline = () => kick(true);
+    const onVisible = () => visible() && kick(true);
     win?.addEventListener('online', onOnline);
     doc?.addEventListener('visibilitychange', onVisible);
     const timer = setInterval(() => visible() && kick(), deps.intervalMs ?? SYNC_INTERVAL_MS);

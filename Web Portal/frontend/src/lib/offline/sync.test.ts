@@ -6,7 +6,7 @@ import type { ApiTask } from '../../api/tasks';
 import { memoryOfflineStore, type OfflineStore } from './db';
 import type { FlushResult, Outbox, OutboxItem } from './outbox';
 import { PERSISTED_KEY_ROOTS } from './persist';
-import { runSync, startOfflineSync, SyncBusyError, SYNC_INTERVAL_MS, type SyncApi } from './sync';
+import { requestSync, runSync, startOfflineSync, SyncBusyError, SYNC_INTERVAL_MS, type SyncApi } from './sync';
 import { useOfflineSyncState } from './sync-state';
 
 const NOW = '2026-12-11T08:00:00.000Z';
@@ -400,19 +400,19 @@ describe('startOfflineSync (the schedule)', () => {
     w.stop();
   });
 
-  it('again on the online event, on becoming visible and after something is added to the outbox', async () => {
+  it('again on the online event, on becoming visible (a flush; the sync waits 3 minutes, final review I3) and after something is added to the outbox', async () => {
     const w = world();
     await w.settle();
     w.events.dispatchEvent(new Event('online'));
     await w.settle();
-    expect(w.order).toEqual(['flush', 'sync', 'flush', 'sync']);
+    expect(w.order).toEqual(['flush', 'sync', 'flush']);
     w.doc.visibilityState = 'visible';
     w.doc.dispatchEvent(new Event('visibilitychange'));
     await w.settle();
-    expect(w.order).toHaveLength(6);
+    expect(w.order).toHaveLength(4);
     w.addItem();
     await w.settle();
-    expect(w.order).toHaveLength(8);
+    expect(w.order).toHaveLength(6);
     w.stop();
   });
 
@@ -549,9 +549,9 @@ describe('startOfflineSync (the schedule)', () => {
     w.events.dispatchEvent(new Event('online'));
     await vi.advanceTimersByTimeAsync(100);
     expect(asks()).toBe(3);
-    // A new busy streak gets its own one follow-up.
+    // A new busy streak gets its own one follow-up (Sync now: an online event this soon after a sync only flushes).
     busy = true;
-    w.events.dispatchEvent(new Event('online'));
+    requestSync();
     await vi.advanceTimersByTimeAsync(100);
     expect(asks()).toBe(4);
     await vi.advanceTimersByTimeAsync(60_000);
@@ -641,6 +641,59 @@ describe('startOfflineSync (the schedule)', () => {
     const w = world({ snapshot: async () => Promise.reject(busy) });
     await w.settle();
     expect(w.order).toEqual(['flush', 'sync']);
+    w.stop();
+  });
+
+  // Final review (I3): server load. Coming back online or to the page syncs at most once every 3 minutes — unless
+  // something waits to be sent or the person pressed "Sync now"; a busy answer's own wait (15–30 s when the server is
+  // full) is kept.
+  it('online / visible within 3 minutes of the last sync: flush only; after 3 minutes, a sync', async () => {
+    vi.useFakeTimers();
+    const w = world();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.order).toEqual(['flush', 'sync']);
+    w.events.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(100);
+    w.doc.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(w.order).toEqual(['flush', 'sync', 'flush', 'flush']);
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    w.events.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(w.order).toEqual(['flush', 'sync', 'flush', 'flush', 'flush', 'sync']);
+    w.stop();
+  });
+
+  it('within 3 minutes: "Sync now" or something waiting in the outbox still syncs', async () => {
+    vi.useFakeTimers();
+    const w = world();
+    await vi.advanceTimersByTimeAsync(0);
+    requestSync();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(w.order).toEqual(['flush', 'sync', 'flush', 'sync']);
+    w.addItem();
+    await vi.advanceTimersByTimeAsync(100);
+    w.events.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(w.order).toEqual(['flush', 'sync', 'flush', 'sync', 'flush', 'sync', 'flush', 'sync']);
+    w.stop();
+  });
+
+  it('a busy answer with a longer wait (the server is full): not asked again before it', async () => {
+    vi.useFakeTimers();
+    let busy = true;
+    const w = world({
+      snapshot: async () => {
+        if (busy) throw new ApiError(429, 'RATE_LIMITED', 'The server is busy with other syncs.', { retryAfterSeconds: 20, busy: true });
+        return page();
+      },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    busy = false;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(w.order).toEqual(['flush', 'sync']);
+    await vi.advanceTimersByTimeAsync(16_000);
+    expect(w.order).toEqual(['flush', 'sync', 'flush', 'sync']);
     w.stop();
   });
 

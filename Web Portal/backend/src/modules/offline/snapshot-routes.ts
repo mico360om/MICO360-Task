@@ -43,6 +43,8 @@ export interface OfflineRouteDeps {
   pagesPerMinute?: number;
   /** Page sizes (tests). */
   pageSizes?: { tasks?: number; meetings?: number };
+  /** Snapshots built at once in this process, everyone together (3); more wait (final review I3: server load). */
+  maxBuilds?: number;
   /** Who a request is from, for the limits (the app's own rate-limit key: the user, else the address). */
   rateKeyOf?: (req: FastifyRequest) => string;
 }
@@ -59,6 +61,13 @@ const BUSY_WAIT_SECONDS = 2;
 const BUSY_PASSES_PER_MINUTE = 30;
 // `busy`: another window or device of this person is syncing (the app skips quietly, unlike the run limit's 429).
 const BUSY = { error: { code: 'RATE_LIMITED', message: 'A sync is already running. Please wait a moment.', details: { retryAfterSeconds: BUSY_WAIT_SECONDS, busy: true } } };
+/** Final review I3: the server is building as many snapshots as it may — wait 15–30 s (spread, so they don't return together). */
+const FULL_WAIT_MIN_SECONDS = 15;
+const FULL_WAIT_SPREAD_SECONDS = 15;
+const MAX_BUILDS = 3;
+const fullWaitSeconds = () => FULL_WAIT_MIN_SECONDS + Math.floor(Math.random() * (FULL_WAIT_SPREAD_SECONDS + 1));
+/** The server is full: busy for a first page (the app waits, then asks again); a later page just waits and asks again. */
+const full = (seconds: number, firstPage: boolean) => ({ error: { code: 'RATE_LIMITED', message: 'The server is busy with other syncs. Please wait a moment.', details: { retryAfterSeconds: seconds, ...(firstPage ? { busy: true } : {}) } } });
 const OFF = { error: { code: 'OFFLINE_OFF', message: 'Offline use is turned off for the installed app.' } };
 
 /**
@@ -94,6 +103,9 @@ export async function registerOfflineRoutes(app: FastifyInstance, deps: OfflineR
     return true;
   };
   const inFlight = new Set<string>();
+  const maxBuilds = deps.maxBuilds ?? MAX_BUILDS;
+  // Final review I3: a first page arriving while the server is full is let past the run limit too (answered busy).
+  const fullAtArrival = new WeakSet<FastifyRequest>();
 
   /** A page's own GET route, asked as this person. Null when it refuses (or isn't on this server). */
   async function read<T>(req: FastifyRequest, path: string): Promise<T | null> {
@@ -203,8 +215,11 @@ export async function registerOfflineRoutes(app: FastifyInstance, deps: OfflineR
           timeWindow: '1 minute',
           keyGenerator: runKeyOf,
           allowList: (req: FastifyRequest, key: string) => {
-            if (isContinuation(req) || !busyKeys.has(key) || !mayPass(key)) return false;
-            busyAtArrival.add(req);
+            if (isContinuation(req)) return false;
+            const own = busyKeys.has(key);
+            if (!own && inFlight.size < maxBuilds) return false;
+            if (!mayPass(key)) return false;
+            (own ? busyAtArrival : fullAtArrival).add(req);
             return true;
           },
           max: (req: FastifyRequest) => (isContinuation(req) ? (deps.pagesPerMinute ?? 30) : (deps.perMinute ?? 6)),
@@ -214,6 +229,10 @@ export async function registerOfflineRoutes(app: FastifyInstance, deps: OfflineR
     async (req, reply) => {
       const userId = req.user!.id;
       if (busyAtArrival.has(req) || inFlight.has(userId)) return reply.status(429).header('Retry-After', String(BUSY_WAIT_SECONDS)).send(BUSY);
+      if (fullAtArrival.has(req) || inFlight.size >= maxBuilds) {
+        const seconds = fullWaitSeconds();
+        return reply.status(429).header('Retry-After', String(seconds)).send(full(seconds, !isContinuation(req)));
+      }
       inFlight.add(userId);
       const key = runKeyFor(req);
       busyKeys.set(key, (busyKeys.get(key) ?? 0) + 1);
