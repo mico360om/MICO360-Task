@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { ConflictError, ValidationError } from '../../lib/http-errors';
 import type { KeyValue } from '../backups/drive-connection';
@@ -11,7 +11,8 @@ import type { GatewayConfig } from './gateway-client';
  * secret box like the Google Drive backup connection. The browser never gets them back: it is told "Saved".
  *
  * Owner: "SMS on" can be switched on only after a successful test SMS with the current details; changing any detail
- * switches SMS off and asks for a new test. The test is tied to a fingerprint of the details.
+ * switches SMS off and asks for a new test. The test is tied to a random id the details get each time they change
+ * (review #5: no hash of the password is kept — system_settings goes into backups).
  */
 
 export const SMS_GATEWAY_KEY = 'sms.gateway';
@@ -33,7 +34,10 @@ interface Stored {
   /** Sealed, or null. */
   signingKey: string | null;
   enabled: boolean;
-  testedFingerprint: string | null;
+  /** Random, new each time any detail changes. */
+  detailsId: string;
+  /** The detailsId a test passed with. */
+  testedDetailsId: string | null;
   testedAt: string | null;
   /** The masked number of the last successful test. */
   testedTo: string | null;
@@ -115,10 +119,6 @@ function validUrl(u: string): boolean {
   }
 }
 
-export function fingerprint(d: { serverUrl: string; username: string; password: string; signingKey: string | null }): string {
-  return createHash('sha256').update(JSON.stringify([cleanUrl(d.serverUrl), d.username, d.password, d.signingKey ?? ''])).digest('hex');
-}
-
 export interface SmsConfigDeps {
   gateway: KeyValue;
   reminders: KeyValue;
@@ -133,7 +133,7 @@ export function createSmsConfig(deps: SmsConfigDeps) {
 
   async function stored(): Promise<Stored | null> {
     const raw = (await deps.gateway.read()) as Stored | null | undefined;
-    return raw && typeof raw === 'object' && typeof raw.serverUrl === 'string' ? { ...raw, webhooks: raw.webhooks ?? [] } : null;
+    return raw && typeof raw === 'object' && typeof raw.serverUrl === 'string' ? { ...raw, detailsId: raw.detailsId ?? '', testedDetailsId: raw.testedDetailsId ?? null, webhooks: raw.webhooks ?? [] } : null;
   }
 
   /** The details with the secrets opened; `unreadable` when the box can't open them. */
@@ -147,7 +147,7 @@ export function createSmsConfig(deps: SmsConfigDeps) {
     }
   }
 
-  const fpOf = (o: { s: Stored; password: string; signingKey: string | null }) => fingerprint({ serverUrl: o.s.serverUrl, username: o.s.username, password: o.password, signingKey: o.signingKey });
+  const testedNow = (s: Stored) => !!s.detailsId && s.testedDetailsId === s.detailsId;
 
   async function view(): Promise<SmsGatewayView> {
     const o = await opened();
@@ -156,7 +156,7 @@ export function createSmsConfig(deps: SmsConfigDeps) {
       return { ...base, configured: false, serverUrl: CLOUD_SERVER_URL, username: '', passwordSaved: false, signingKeySaved: false, enabled: false, tested: false, testedAt: null, testedTo: null, webhooks: [], updatedAt: null, problem: null };
     }
     const unreadable = 'unreadable' in o;
-    const tested = !unreadable && o.s.testedFingerprint === fpOf(o);
+    const tested = !unreadable && testedNow(o.s);
     return {
       ...base,
       configured: !unreadable,
@@ -195,17 +195,16 @@ export function createSmsConfig(deps: SmsConfigDeps) {
     if (!readable || readable.password !== password) changed.push('password');
     if ((readable?.signingKey ?? null) !== signingKey) changed.push('signingKey');
 
-    const before = readable ? fpOf(readable) : null;
-    const after = fingerprint({ serverUrl, username, password, signingKey });
-    const same = before === after;
-    const wasOn = !!readable && readable.s.enabled && readable.s.testedFingerprint === before;
+    const same = !!readable && changed.length === 0;
+    const wasOn = !!readable && readable.s.enabled && testedNow(readable.s);
     const next: Stored = {
       serverUrl,
       username,
       password: deps.box.encrypt(password),
       signingKey: signingKey ? deps.box.encrypt(signingKey) : null,
       enabled: same ? (o?.s.enabled ?? false) : false,
-      testedFingerprint: same ? (o?.s.testedFingerprint ?? null) : null,
+      detailsId: same && o?.s.detailsId ? o.s.detailsId : randomUUID(),
+      testedDetailsId: same ? (o?.s.testedDetailsId ?? null) : null,
       testedAt: same ? (o?.s.testedAt ?? null) : null,
       testedTo: same ? (o?.s.testedTo ?? null) : null,
       // Another server (or account) has other webhooks.
@@ -217,17 +216,24 @@ export function createSmsConfig(deps: SmsConfigDeps) {
     return { view: await view(), changed, turnedOff: wasOn && !same };
   }
 
-  async function recordTest(ok: boolean, maskedTo: string): Promise<void> {
+  /** The current details' id (null: none saved) — read before a test is sent, handed to recordTest after it. */
+  async function detailsId(): Promise<string | null> {
+    return (await stored())?.detailsId || null;
+  }
+
+  /** A passed test, for the details it was sent with (`forDetailsId`; left out: the current ones). */
+  async function recordTest(ok: boolean, maskedTo: string, forDetailsId?: string | null): Promise<void> {
     const o = await opened();
-    if (!o || 'unreadable' in o || !ok) return;
-    await deps.gateway.write({ ...o.s, testedFingerprint: fpOf(o), testedAt: now().toISOString(), testedTo: maskedTo });
+    if (!o || 'unreadable' in o || !ok || !o.s.detailsId) return;
+    if (forDetailsId !== undefined && forDetailsId !== o.s.detailsId) return; // the details changed while it was sent
+    await deps.gateway.write({ ...o.s, testedDetailsId: o.s.detailsId, testedAt: now().toISOString(), testedTo: maskedTo });
   }
 
   async function setEnabled(on: boolean): Promise<SmsGatewayView> {
     const o = await opened();
     if (on) {
       if (!o || 'unreadable' in o) throw new ConflictError(SMS_CONFIG_WORDS.notConfigured, 'SMS_NOT_CONFIGURED');
-      if (o.s.testedFingerprint !== fpOf(o)) throw new ConflictError(SMS_CONFIG_WORDS.notTested, 'SMS_NOT_TESTED');
+      if (!testedNow(o.s)) throw new ConflictError(SMS_CONFIG_WORDS.notTested, 'SMS_NOT_TESTED');
     }
     if (o) await deps.gateway.write({ ...o.s, enabled: on });
     return view();
@@ -269,7 +275,7 @@ export function createSmsConfig(deps: SmsConfigDeps) {
     return parsed.data;
   }
 
-  return { view, save, recordTest, setEnabled, setWebhooks, gatewayConfig, signingKey, isOn, reminders, saveReminders };
+  return { view, save, detailsId, recordTest, setEnabled, setWebhooks, gatewayConfig, signingKey, isOn, reminders, saveReminders };
 }
 
 export type SmsConfig = ReturnType<typeof createSmsConfig>;

@@ -124,8 +124,10 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
       if (!n.ok) throw new ValidationError(n.reason);
       if (!(await deps.config.gatewayConfig())) throw new ConflictError(SMS_ROUTE_WORDS.gatewayNotSaved, 'SMS_NOT_CONFIGURED');
       const masked = maskPhone(n.e164);
+      // The details this test is sent with (a save while it is on its way doesn't count as tested).
+      const forDetails = await deps.config.detailsId();
       const r = await deps.service.sendTest(n.e164);
-      await deps.config.recordTest(r.ok, masked);
+      await deps.config.recordTest(r.ok, masked, forDetails);
       await record(req, 'sms.test', { to: masked, ok: r.ok, reason: r.reason });
       return { data: { ok: r.ok, reason: r.reason, to: masked, id: r.id, view: await deps.config.view() } };
     },

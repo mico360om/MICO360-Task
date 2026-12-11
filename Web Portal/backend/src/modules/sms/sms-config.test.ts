@@ -94,6 +94,27 @@ describe('SMS gateway settings', () => {
     expect(second.changed).toEqual(['password', 'signingKey']);
   });
 
+  it('keeps no hash of the password (backups carry system_settings): the test is tied to a random id of the details', async () => {
+    const { config, gw } = setup();
+    await config.save({ ...details, signingKey: 'hook-key' }, 'a');
+    await config.recordTest(true, 'x');
+    const raw = JSON.stringify(gw.raw());
+    expect(raw).not.toMatch(/"[0-9a-f]{64}"/);
+    expect(raw).not.toContain('testedFingerprint');
+    expect((await config.view()).tested).toBe(true);
+  });
+
+  it('a test counts for the details it was sent with, not ones saved while it was on its way', async () => {
+    const { config } = setup();
+    await config.save(details, 'a');
+    const id = await config.detailsId();
+    await config.save({ ...details, password: 'changed' }, 'a');
+    await config.recordTest(true, 'x', id);
+    expect((await config.view()).tested).toBe(false);
+    await config.recordTest(true, 'x', await config.detailsId());
+    expect((await config.view()).tested).toBe(true);
+  });
+
   it('can be switched off at any time', async () => {
     const { config } = setup();
     await config.save(details, 'a');
