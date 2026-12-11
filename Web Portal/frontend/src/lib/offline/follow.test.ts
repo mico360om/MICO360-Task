@@ -159,3 +159,36 @@ describe('followOutbox: meeting notes, action items and attendance (Task 12)', (
     w.stop();
   });
 });
+
+describe('followOutbox: a sent meeting change takes the server’s answer (fix round 1)', () => {
+  const note = (id: string, body: string, version: number) => ({ id, meetingId: 'm1', authorId: 'me', type: 'DISCUSSION', body, bodyFormat: 'RICH', highlighted: false, createdAt: NOW, editedAt: null, version });
+
+  it('the note shows the server’s version and cleaned words, unmarked; a later waiting edit stays on top', async () => {
+    let n = 0;
+    const w = world(() => (++n === 1 ? answer(200, { data: note('n1', '<p class="x">A</p>', 4) }) : answer(0, null)));
+    w.qc.setQueryData(['meeting', 'm1', 'notes'], [note('n1', '<p>Was</p>', 3), note('n2', '<p>Other</p>', 1)]);
+    await w.make({ kind: 'note.edit', target: { type: 'note', id: 'n1' }, payload: { meetingId: 'm1', body: '<p>A</p>', format: 'RICH', baseVersion: 3 }, base: { body: '<p>Was</p>', format: 'RICH' }, label: '' });
+    await w.make({ kind: 'note.edit', target: { type: 'note', id: 'n2' }, payload: { meetingId: 'm1', highlighted: true, baseVersion: 1 }, base: { highlighted: false }, label: '' });
+    await w.outbox.flush();
+    const [n1, n2] = w.qc.getQueryData<Array<Record<string, unknown>>>(['meeting', 'm1', 'notes'])!;
+    expect(n1).toMatchObject({ body: '<p class="x">A</p>', version: 4 });
+    expect(n1).not.toHaveProperty('offlinePending');
+    expect(n2).toMatchObject({ highlighted: true, offlinePending: true });
+    w.stop();
+  });
+
+  it('an action item’s update: the server’s row (its version) in every list', async () => {
+    const row = { id: 'a1', meetingId: 'm1', description: 'Crane', status: 'OPEN', version: 2 };
+    const w = world(() => answer(200, { data: { ...row, status: 'COMPLETED', version: 3, completedAt: NOW } }));
+    w.qc.setQueryData(['meeting', 'm1', 'action-items'], [row]);
+    w.qc.setQueryData(['my-action-items', 'open'], [row]);
+    await w.make({ kind: 'actionItem.update', target: { type: 'actionItem', id: 'a1' }, payload: { meetingId: 'm1', status: 'COMPLETED', baseVersion: 2 }, base: { status: 'OPEN' }, label: '' });
+    await w.outbox.flush();
+    for (const key of [['meeting', 'm1', 'action-items'], ['my-action-items', 'open']]) {
+      const [r] = w.qc.getQueryData<Array<Record<string, unknown>>>(key)!;
+      expect(r).toMatchObject({ status: 'COMPLETED', version: 3 });
+      expect(r).not.toHaveProperty('offlinePending');
+    }
+    w.stop();
+  });
+});

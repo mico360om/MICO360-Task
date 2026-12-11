@@ -6,7 +6,7 @@ import type { ApiTask, NewTaskInput } from '../../api/tasks';
 import { ApiError } from '../api-client';
 import { offlineMode } from './mode';
 import { applyChange, type QueuedChange } from './optimistic';
-import type { OutboxItem, OutboxKind, OutboxTargetType } from './outbox';
+import type { AmendResult, OutboxItem, OutboxKind, OutboxTargetType } from './outbox';
 import { currentOfflineSession } from './sync';
 
 /**
@@ -36,7 +36,7 @@ export interface OfflineAction<T> {
    * Fold into a change of the same thing still waiting (a note saved again offline), instead of adding another:
    * `match` finds it, `merge` gives its new payload and base (its key and place stay — outbox.amend).
    */
-  fold?: { match: (item: OutboxItem) => boolean; merge: (item: OutboxItem) => { payload: unknown; base?: unknown } };
+  fold?: { match: (item: OutboxItem) => boolean; merge: (item: OutboxItem) => AmendResult };
 }
 
 export const OFFLINE_SAVE_FAILED = 'Can’t save offline on this device';
@@ -76,6 +76,8 @@ export async function runOrQueue<T>(action: OfflineAction<T>): Promise<T | 'queu
     } catch (e) {
       if (!noConnection(e)) throw e;
     }
+    // The try may have reached the server (its answer lost): the kept copy is never folded into.
+    return queueOn(session, action, true);
   }
   return queueOn(session, action);
 }
@@ -97,7 +99,7 @@ export async function queueChange<T>(action: OfflineAction<T>): Promise<'queued'
   return queueOn(session, action);
 }
 
-async function queueOn<T>(session: NonNullable<ReturnType<typeof currentOfflineSession>>, action: OfflineAction<T>): Promise<'queued'> {
+async function queueOn<T>(session: NonNullable<ReturnType<typeof currentOfflineSession>>, action: OfflineAction<T>, triedOnline = false): Promise<'queued'> {
   try {
     // Folded into the same thing's change still waiting, else a change of its own.
     const folded = action.fold ? await session.outbox.amend(action.fold.match, action.fold.merge) : null;
@@ -110,6 +112,7 @@ async function queueOn<T>(session: NonNullable<ReturnType<typeof currentOfflineS
         ...(action.base !== undefined ? { base: action.base } : {}),
         ...(action.clientId ? { clientId: action.clientId } : {}),
         ...(action.idempotencyKey ? { idempotencyKey: action.idempotencyKey } : {}),
+        ...(triedOnline ? { triedOnline: true } : {}),
       });
     }
   } catch {

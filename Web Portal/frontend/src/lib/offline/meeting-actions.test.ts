@@ -91,6 +91,29 @@ describe('meeting notes offline', () => {
     expect(notes()[0]).toMatchObject({ body: '<p>One two</p>', highlighted: true, offlinePending: true });
   });
 
+  it('a save whose online try failed for want of a connection is never folded into (the try may have reached the server)', async () => {
+    online.mockReturnValue(true);
+    await runOrQueue(noteEditAction('m1', 'n1', { body: '<p>One</p>', format: 'RICH' }, note(), () => Promise.reject(new TypeError('Failed to fetch'))));
+    expect((await outbox.list())[0]).toMatchObject({ triedOnline: true });
+    online.mockReturnValue(false);
+    await runOrQueue(noteEditAction('m1', 'n1', { body: '<p>One two</p>', format: 'RICH' }, { ...notes()[0]!, version: 4 }, vi.fn()));
+    const list = await outbox.list();
+    expect(list).toHaveLength(2);
+    expect(list[1]).toMatchObject({ payload: { body: '<p>One two</p>', baseVersion: 4 }, base: { body: '<p>One</p>' } });
+    expect(list[1]!.triedOnline).toBeUndefined();
+  });
+
+  it('a fold says what the change now is: the newest words when the same, else “edited a note”', async () => {
+    await runOrQueue(noteEditAction('m1', 'n1', { highlighted: true }, note(), vi.fn()));
+    await runOrQueue(noteEditAction('m1', 'n1', { highlighted: false }, { ...notes()[0]!, version: 4 }, vi.fn()));
+    expect((await outbox.list())[0]!.label).toBe('Site weekly: unmarked a key point');
+    await runOrQueue(noteEditAction('m1', 'n1', { body: '<p>New</p>', format: 'RICH' }, { ...notes()[0]!, version: 4 }, vi.fn()));
+    await runOrQueue(noteEditAction('m1', 'n1', { highlighted: true }, { ...notes()[0]!, version: 4 }, vi.fn()));
+    const list = await outbox.list();
+    expect(list).toHaveLength(1);
+    expect(list[0]!.label).toBe('Site weekly: edited a note');
+  });
+
   it('a highlight toggled offline is a note edit with its own base', async () => {
     await runOrQueue(noteEditAction('m1', 'n1', { highlighted: true }, note(), vi.fn()));
     const [q] = await outbox.list();
@@ -172,6 +195,15 @@ describe('action items offline', () => {
     await runOrQueue(actionItemUpdateAction('a5', { dueDate: '2026-12-31T00:00:00.000Z' }, vi.fn(), { meetingId: 'm4', dueDate: null, version: 7 }));
     const [q] = await outbox.list();
     expect(q).toMatchObject({ payload: { meetingId: 'm4', dueDate: '2026-12-31T00:00:00.000Z', baseVersion: 7 }, base: { dueDate: null } });
+  });
+
+  it('a carried item from an earlier meeting (series copy, Table view) shows its new status at once and goes back if refused', async () => {
+    qc.setQueryData(['meeting', 'm2', 'series'], { openFromEarlier: [{ id: 'a7', status: 'OPEN', description: 'Fix fence', meeting: { id: 'm1', title: 'Site weekly', startAt: NOW } }] });
+    await runOrQueue(actionItemUpdateAction('a7', { status: 'PENDING' }, vi.fn(), { id: 'a7', meetingId: 'm1', status: 'OPEN', description: 'Fix fence' }));
+    const carried = () => qc.getQueryData<{ openFromEarlier: Array<Record<string, unknown>> }>(['meeting', 'm2', 'series'])!.openFromEarlier[0];
+    expect(carried()).toMatchObject({ status: 'PENDING', offlinePending: true });
+    revertChange(qc, (await outbox.list())[0]!);
+    expect(carried()).toMatchObject({ status: 'OPEN' });
   });
 
   it('online: the call as today; a tab offline never queues', async () => {

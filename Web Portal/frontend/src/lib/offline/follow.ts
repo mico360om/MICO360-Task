@@ -1,11 +1,13 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { noteCreatedId } from './created-ids';
-import { applyChange, keysOf, reapplyPending, replaceCreated, revertChange, type ApplyContext } from './optimistic';
+import { applyChange, keysOf, reapplyPending, replaceCreated, revertChange, takeAnswer, type ApplyContext } from './optimistic';
 import type { Outbox, OutboxItem, SettleHow } from './outbox';
 
 /** Roots whose fresh reads may cover a waiting change (their rows carry it); a meeting's parts and My Action Items: Task 12. */
 const COVERED = new Set(['task', 'tasks', 'my-tasks', 'project-tasks', 'board', 'calendar', 'comments', 'checklist', 'assignees', 'meeting', 'my-action-items']);
 const WAITING_STATES = new Set(['pending', 'sending', 'clash']);
+/** Meeting changes whose answer is the server's row: it replaces what was shown (Task 12). */
+const MEETING_SENT = new Set(['note.add', 'note.edit', 'actionItem.add', 'actionItem.update']);
 
 /** `key` is `read` or a prefix of it (['tasks'] covers ['tasks', 'all']; ['task', 't1'] only t1's). */
 const covers = (key: readonly unknown[], read: readonly unknown[]) => key.length <= read.length && key.every((part, i) => part === read[i]);
@@ -34,9 +36,21 @@ export function followOutbox(qc: QueryClient, outbox: Outbox, ctx: ApplyContext 
     try {
       switch (how) {
         case 'sent': {
+          if (MEETING_SENT.has(item.kind)) {
+            // The server's row (new version, the note's words as it cleaned them) in place of mine, unmarked;
+            // what still waits goes back on top.
+            if (item.clientId) {
+              const realId = replaceCreated(qc, item, answer);
+              if (realId) noteCreatedId(item.clientId, realId);
+            } else {
+              takeAnswer(qc, item, answer);
+            }
+            reapplyPending(qc, waiting, ctx);
+            return;
+          }
           if (!item.clientId) return;
           const realId = replaceCreated(qc, item, answer);
-          // A task, note or action item made offline: a page still holding its client id can move to the real one.
+          // A task, comment or checklist item made offline: a page still holding its client id can move to the real one.
           if (realId) noteCreatedId(item.clientId, realId);
           return;
         }

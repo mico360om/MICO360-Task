@@ -403,7 +403,7 @@ export function clearWaitingMarks(qc: QueryClient): void {
     if (isRecord(v)) {
       let out: Record<string, unknown> = v;
       if (WAITING in v) out = unmark(v) as Record<string, unknown>;
-      for (const k of ['tasks', 'items', 'attendees'] as const) {
+      for (const k of ['tasks', 'items', 'attendees', 'openFromEarlier'] as const) {
         const inner = out[k];
         if (Array.isArray(inner) && inner.some((x) => isRecord(x) && WAITING in x)) out = { ...out, [k]: inner.map(unmark) };
       }
@@ -725,6 +725,7 @@ function applyMeetingChange(qc: QueryClient, change: QueuedChange, ctx: ApplyCon
     }
     case 'actionItem.update':
       patchRows(qc, meetingListKeys(qc, 'action-items', meetingId), id, (r) => ({ ...withStatus(r, p, at), [WAITING]: true }));
+      patchCarried(qc, id, (r) => ({ ...r, ...p, [WAITING]: true }));
       return;
     case 'attendance.set': {
       const attendeeId = str(payloadOf(change).attendeeId);
@@ -752,7 +753,10 @@ function revertMeetingChange(qc: QueryClient, change: QueuedChange, base: Record
       if (change.clientId) dropRow(qc, meetingListKeys(qc, 'action-items', meetingId), change.clientId);
       return;
     case 'actionItem.update':
-      if (base) patchRows(qc, meetingListKeys(qc, 'action-items', meetingId), id, (r) => withStatus(r, base, new Date().toISOString()));
+      if (base) {
+        patchRows(qc, meetingListKeys(qc, 'action-items', meetingId), id, (r) => withStatus(r, base, new Date().toISOString()));
+        patchCarried(qc, id, (r) => ({ ...r, ...base }));
+      }
       return;
     case 'attendance.set': {
       const attendeeId = str(payloadOf(change).attendeeId);
@@ -763,4 +767,39 @@ function revertMeetingChange(qc: QueryClient, change: QueuedChange, base: Record
     default:
       return;
   }
+}
+
+/**
+ * An action item carried into a later meeting of its series (['meeting', id, 'series'].openFromEarlier): the
+ * Table view changes its status there, so the change shows there too.
+ */
+function patchCarried(qc: QueryClient, itemId: string, fn: (row: Row) => Row): void {
+  for (const q of qc.getQueryCache().findAll({ queryKey: ['meeting'] })) {
+    if (q.queryKey.length !== 3 || q.queryKey[2] !== 'series') continue;
+    const data = q.state.data;
+    if (!isRecord(data) || !Array.isArray(data.openFromEarlier) || !data.openFromEarlier.some((r) => isRecord(r) && r.id === itemId)) continue;
+    qc.setQueryData(q.queryKey, { ...data, openFromEarlier: data.openFromEarlier.map((r) => (isRecord(r) && r.id === itemId ? fn(r) : r)) });
+  }
+}
+
+/**
+ * A meeting change was sent: the server's row (its new version, the note's words as it cleaned them) replaces what
+ * was shown for it, unmarked — so the next edit is made against what the server has. Creates: replaceCreated.
+ */
+export function takeAnswer(qc: QueryClient, change: QueuedChange, answer: unknown): void {
+  if (change.kind !== 'note.edit' && change.kind !== 'actionItem.update') return;
+  const data = isRecord(answer) && isRecord(answer.data) ? answer.data : null;
+  if (!data || data.id !== change.target.id) return;
+  const part = change.kind === 'note.edit' ? 'notes' : 'action-items';
+  const server = (r: Row): Row => {
+    const next: Row = { ...r, ...data };
+    delete next[WAITING];
+    return next;
+  };
+  patchRows(qc, meetingListKeys(qc, part, meetingOf(qc, change)), change.target.id, server);
+  if (change.kind === 'actionItem.update') patchCarried(qc, change.target.id, (r) => {
+    const next: Row = { ...r, status: data.status ?? r.status };
+    delete next[WAITING];
+    return next;
+  });
 }

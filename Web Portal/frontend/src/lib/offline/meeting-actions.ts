@@ -85,23 +85,28 @@ export function noteEditAction<T>(meetingId: string, noteId: string, patch: Note
   const payload: Bag = { meetingId, ...fields, ...(typeof seen.version === 'number' ? { baseVersion: seen.version } : {}) };
   const change: QueuedChange = { kind: 'note.edit', target: { type: 'note', id: noteId }, payload };
   const what = fields.body !== undefined || fields.type !== undefined ? 'edited a note' : fields.highlighted === true ? 'marked a key point' : fields.highlighted === false ? 'unmarked a key point' : 'changed a note';
+  const label = `${titleOf(meetingId)}: ${what}`;
   return {
     ...change,
     base,
     online,
     apply: applying(change),
-    label: `${titleOf(meetingId)}: ${what}`,
+    label,
     fold: {
       // The same note's change still waiting: its edit, or (a note made offline) its create.
       match: (it: OutboxItem) => (it.kind === 'note.edit' && it.target.id === noteId) || (it.kind === 'note.add' && it.clientId === noteId),
       merge: (old: OutboxItem) => {
         const before = isRecord(old.payload) ? old.payload : {};
+        // Still a new note (its own label).
         if (old.kind === 'note.add') return { payload: { ...before, ...noteFieldsOf(payload) } };
         // The first base wins (what the person started from); a field changed only now brings its own.
         const firstVersion = typeof before.baseVersion === 'number' ? { baseVersion: before.baseVersion } : {};
         const next: Bag = { ...before, ...noteFieldsOf(payload), meetingId, ...firstVersion };
         if (!('baseVersion' in firstVersion)) delete next.baseVersion;
-        return { payload: next, base: { ...base, ...(isRecord(old.base) ? old.base : {}) } };
+        // What the change now is: the newest words when they say the same kind of thing, else an edit of the note.
+        const kindOf = (l: string) => (l.endsWith('key point') ? 'star' : l.endsWith('changed a note') ? 'other' : 'edit');
+        const now = kindOf(old.label) === kindOf(label) ? label : `${titleOf(meetingId)}: edited a note`;
+        return { payload: next, base: { ...base, ...(isRecord(old.base) ? old.base : {}) }, label: now };
       },
     },
   };

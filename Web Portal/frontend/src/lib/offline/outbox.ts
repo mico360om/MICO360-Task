@@ -77,11 +77,16 @@ export interface OutboxItem {
   serverErrors?: number;
   /** Discarded while it was being sent: its answer is dropped, and it is removed. */
   discardRequested?: boolean;
+  /**
+   * Queued after the page's own try failed for want of a connection: that try may have reached the server (its
+   * answer lost), so nothing is folded into this change (amend) — a repeat would answer what the try sent.
+   */
+  triedOnline?: boolean;
 }
 
 /** What a page hands to `add`: the rest is filled in (id, key, time made, sync token, queue place, state). */
 export type NewOutboxItem = Pick<OutboxItem, 'kind' | 'target' | 'payload' | 'label'> &
-  Partial<Pick<OutboxItem, 'base' | 'clientId' | 'blobIds' | 'madeAt' | 'syncToken' | 'idempotencyKey'>>;
+  Partial<Pick<OutboxItem, 'base' | 'clientId' | 'blobIds' | 'madeAt' | 'syncToken' | 'idempotencyKey' | 'triedOnline'>>;
 
 /** Why a flush stopped with changes still waiting (nothing is lost; the next flush goes on). */
 export type PauseReason = 'offline' | 'signed-out' | 'rate-limited' | 'server-busy' | 'still-sending' | 'other-window';
@@ -99,6 +104,13 @@ export interface FlushResult {
 
 export type SettleHow = 'sent' | 'failed' | 'discarded' | 'resolved' | 'retried';
 export type SettleListener = (item: OutboxItem, how: SettleHow, answer?: unknown) => void;
+
+/** What a fold makes of the change it folds into. */
+export interface AmendResult {
+  payload: unknown;
+  base?: unknown;
+  label?: string;
+}
 
 export type ResolveChoice = 'mine' | 'theirs' | 'both' | Record<string, 'mine' | 'theirs'>;
 
@@ -119,11 +131,12 @@ export interface Outbox {
   /** Run `fn` holding the person's outbox lock (one window at a time); null, not run, when another window holds it. */
   exclusive<T>(fn: () => Promise<T>): Promise<T | null>;
   /**
-   * Fold a change into the last change `match` finds, while that one still waits (not on its way, held or failed):
-   * its payload and base become what `merge` gives; its id, Idempotency-Key, time made and place in the queue stay.
-   * Null when there is none to fold into (the caller adds a new change). A note typed and saved again offline is one change.
+   * Fold a change into the last change `match` finds, while that one has never left this device (pending, never
+   * tried, not queued after a failed online try): its payload, base and label become what `merge` gives; its id,
+   * Idempotency-Key and place in the queue stay (an edit's time becomes now; a create keeps its own). Null when there
+   * is none to fold into, or a flush is running here or in another window (the caller adds a new change).
    */
-  amend(match: (item: OutboxItem) => boolean, merge: (item: OutboxItem) => { payload: unknown; base?: unknown }): Promise<OutboxItem | null>;
+  amend(match: (item: OutboxItem) => boolean, merge: (item: OutboxItem) => AmendResult): Promise<OutboxItem | null>;
 }
 
 export interface OutboxOptions {
@@ -138,6 +151,14 @@ export interface OutboxOptions {
 }
 
 const MAX_SERVER_ERRORS = 5;
+
+/** A sent change, and the kind of the same thing's next change it re-bases (rebaseAfter). */
+const REBASED: Partial<Record<OutboxKind, OutboxKind>> = {
+  'note.edit': 'note.edit',
+  'note.add': 'note.edit',
+  'actionItem.update': 'actionItem.update',
+  'actionItem.add': 'actionItem.update',
+};
 const IDMAP = (clientId: string) => `idmap:${clientId}`;
 
 const WORDS = {
@@ -454,6 +475,7 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
       idempotencyKey: input.idempotencyKey ?? newId(),
       ...(input.clientId ? { clientId: input.clientId } : {}),
       ...(input.blobIds?.length ? { blobIds: [...input.blobIds] } : {}),
+      ...(input.triedOnline ? { triedOnline: true } : {}),
       queuedAt: Math.max(at, last + 1),
       attempts: 0,
       state: 'pending',
@@ -511,6 +533,7 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
         const real = createdId(res.body);
         if (real && real !== it.clientId) await mapCreated(it.clientId, real);
       }
+      await rebaseAfter(it, res.body);
       await store.del('outbox', it.id);
       emit(it, 'sent', res.body);
     } else {
@@ -774,21 +797,68 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
     return withLock<T | null>(fn, async () => null);
   }
 
-  async function amend(match: (item: OutboxItem) => boolean, merge: (item: OutboxItem) => { payload: unknown; base?: unknown }): Promise<OutboxItem | null> {
+  /**
+   * The same thing's next change, after one was sent: made against what I saw before my own save, it is made
+   * against the server's answer instead — its version, and each base field that was what I sent (the server
+   * cleans a note's HTML, so my words as sent are not what it kept). Otherwise my next save clashes with my last.
+   */
+  async function rebaseAfter(sent: OutboxItem, body: unknown): Promise<void> {
+    const next = REBASED[sent.kind];
+    const data = isRecord(body) && isRecord(body.data) ? body.data : null;
+    if (!next || !data) return;
+    const ids = new Set([sent.target.id]);
+    if (CREATED[sent.kind]) {
+      ids.clear();
+      if (sent.clientId) ids.add(sent.clientId);
+      if (typeof data.id === 'string') ids.add(data.id);
+    }
+    const sentFields = isRecord(sent.payload) ? sent.payload : {};
+    const answer = (f: string) => (f === 'format' ? data.bodyFormat : data[f]);
+    for (const other of sorted((await readAll()).values())) {
+      if (other.id === sent.id || other.state !== 'pending' || other.kind !== next || !ids.has(other.target.id)) continue;
+      const base = isRecord(other.base) ? { ...other.base } : null;
+      const payload = isRecord(other.payload) ? { ...other.payload } : {};
+      let changed = false;
+      if (base) {
+        for (const [f, v] of Object.entries(base)) {
+          if (!(f in sentFields) || answer(f) === undefined) continue;
+          if (JSON.stringify(v) === JSON.stringify(sentFields[f])) {
+            base[f] = answer(f);
+            changed = true;
+          }
+        }
+      }
+      if (typeof data.version === 'number' && payload.baseVersion !== data.version) {
+        payload.baseVersion = data.version;
+        changed = true;
+      }
+      if (!changed) continue;
+      await saveIfCurrent({ ...other, payload, ...(base ? { base } : {}) }, other);
+    }
+  }
+
+  async function amend(match: (item: OutboxItem) => boolean, merge: (item: OutboxItem) => AmendResult): Promise<OutboxItem | null> {
     await ensureReady();
-    const last = sorted((await readAll()).values())
-      .filter((i) => !i.discardRequested && match(copy(i)))
-      .at(-1);
-    // Only one still waiting: one on its way, held or failed is settled as it is (a new change goes after it).
-    if (!last || last.state !== 'pending') return null;
-    const was = { state: last.state, idempotencyKey: last.idempotencyKey };
-    const next = merge(copy(last));
-    const it: OutboxItem = { ...last, payload: copy(next.payload) };
-    if (next.base !== undefined) it.base = copy(next.base);
-    else delete it.base;
-    if ((await saveIfCurrent(it, was)) !== 'saved') return null;
-    await notify();
-    return copy(it);
+    // A flush running (here, or holding the person's lock in another window) may be about to send it: no fold.
+    if (flushing) return null;
+    return withLock<OutboxItem | null>(async () => {
+      const last = sorted((await readAll()).values())
+        .filter((i) => !i.discardRequested && match(copy(i)))
+        .at(-1);
+      // Only one that never left this device: one tried (its first send may have reached the server and its
+      // answer would be replayed), queued after a failed online try, on its way, held or failed gets a new change after it.
+      if (!last || last.state !== 'pending' || last.attempts > 0 || last.triedOnline) return null;
+      const was = { state: last.state, idempotencyKey: last.idempotencyKey };
+      const next = merge(copy(last));
+      const it: OutboxItem = { ...last, payload: copy(next.payload), ...(next.label ? { label: next.label } : {}) };
+      if (next.base !== undefined) it.base = copy(next.base);
+      else delete it.base;
+      // An edit is as of its latest save; a create keeps the time it was made.
+      if (!CREATED[last.kind]) it.madeAt = new Date(now()).toISOString();
+      if ((await saveIfCurrent(it, was)) !== 'saved') return null;
+      await notify();
+      return copy(it);
+    }, async () => null);
   }
 
   return { add, list, flush, retry, discard, resolve, subscribe, onSettle, exclusive, amend };
