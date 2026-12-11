@@ -45,6 +45,8 @@ export interface MicoAiActionsPortDeps {
     canViewTask(userId: string, roles: string[], taskId: string): Promise<boolean>;
     accessibleProjectIds(userId: string, roles: string[]): Promise<string[] | null>;
   };
+  /** SMS alerts: who may set or remove Super Urgent (the task service's own rule), so the card says it first. */
+  superUrgent?: { maySet(userId: string, projectId: string): Promise<boolean> };
   meetingService: Pick<MeetingService, 'createMeeting' | 'cancelMeeting' | 'deleteMeeting' | 'canEditMeeting' | 'canManageMeeting'>;
   attendeeService: Pick<AttendeeService, 'addAttendee'>;
   agendaService: Pick<AgendaService, 'addItem'>;
@@ -220,6 +222,7 @@ export function createMicoAiActionsPort(deps: MicoAiActionsPortDeps): MicoAiWrit
     },
     canViewTask: (viewer, taskId) => projectAccess.canViewTask(viewer.userId, viewer.roles, taskId),
     canUseProject,
+    ...(deps.superUrgent ? { maySetSuperUrgent: (viewer: Viewer, projectId: string) => deps.superUrgent!.maySet(viewer.userId, projectId) } : {}),
     canEditMeeting: (viewer, meetingId) => meetingService.canEditMeeting(viewer.userId, viewer.roles, meetingId),
     meetingStamp,
     minutes: (meetingId) => finalMinutes.get(meetingId),

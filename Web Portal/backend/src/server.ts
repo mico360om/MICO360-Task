@@ -528,6 +528,8 @@ async function main(): Promise<void> {
     const u = await prisma.user.findFirst({ where: { id: userId, deletedAt: null, status: 'ACTIVE' }, select: { roles: { select: { role: { select: { name: true } } } } } });
     return u ? u.roles.map((r) => r.role.name) : [];
   };
+  // SMS alerts: who may set or remove Super Urgent (the task service decides; MICO AI cards say it first).
+  const superUrgentRule = { maySet: async (userId: string, projectId: string) => projectAuthz.canManageProject(userId, await roleNamesOf(userId), projectId) };
   const approvalSource = createPrismaApprovalSource(prisma, { canManageProject: (u, r, p) => projectAuthz.canManageProject(u, r, p) });
   const taskService = createTaskService({
     tasks: createPrismaTaskRepository(prisma),
@@ -553,7 +555,7 @@ async function main(): Promise<void> {
     checklistPercent: (taskId) => checklistPercentOf(prisma, taskId),
     // SMS alerts (owner, 11 Dec 2026): Super Urgent is set or removed only by administrators, company Managers and the
     // project's managers.
-    superUrgent: { maySet: async (userId, projectId) => projectAuthz.canManageProject(userId, await roleNamesOf(userId), projectId) },
+    superUrgent: superUrgentRule,
     onCreated: (task, info) => onTaskCreated(task, info),
     onUpdated: (before, after, actorId) => onTaskUpdated(before, after, actorId),
     onDeleting: (task) => onTaskDeleting(task),
@@ -1759,6 +1761,7 @@ async function main(): Promise<void> {
     timeZone: companyTz,
     port: createMicoAiActionsPort({
       prisma,
+      superUrgent: superUrgentRule,
       meetingHistory, // 1.26: Final MOM changes made through MICO AI appear in the meeting's History
       timeZone: companyTz,
       taskService,

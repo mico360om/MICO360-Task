@@ -58,6 +58,16 @@ describe('MICO AI actions: checking what the model proposed', () => {
     expect((items[0] as CreateTaskItem).fields.priority).toBe('URGENT');
   });
 
+  it('Super Urgent chosen on the card by someone who doesn’t run the project is refused in plain words, before anything is tried', async () => {
+    const { actions, world } = setup();
+    const c = await card(actions, SARA, [{ type: 'create_task', title: 'Fix the pump', project: 'RIG' }, { type: 'update_task', task: 'RIG-9', priority: 'HIGH' }]);
+    const edited = actions.applyEdits(c.items, [{ id: 'c1', include: true, edits: { priority: 'SUPER_URGENT' } }, { id: 'c2', include: true, edits: { priority: 'SUPER_URGENT' } }]);
+    const out = await confirmAll(actions, SARA, edited);
+    expect(out.results.c1).toMatchObject({ status: 'refused', message: expect.stringContaining('Only managers can set Super Urgent') });
+    expect(out.results.c2).toMatchObject({ status: 'refused', message: expect.stringContaining('Only managers can set Super Urgent') });
+    expect(world.calls).toEqual([]);
+  });
+
   it('a new task with no one named goes to the project’s owner, as any new task does', async () => {
     const { actions } = setup();
     const { items } = await card(actions, SARA, [{ type: 'create_task', title: 'Order spares', project: 'Rig Inspection Portal' }]);

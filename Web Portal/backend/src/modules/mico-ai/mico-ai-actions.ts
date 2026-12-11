@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SUPER_URGENT_WORDS } from '../tasks/task-service';
 import { shiftDayKey, todayKey, zonedDayKey } from '../../lib/due-date';
 import { normalizeForSearch } from '../search/text-normalize';
 import { normalizeFinalMinutes, type FinalMinutesContent } from '../meetings/final-minutes';
@@ -109,6 +110,8 @@ export interface MicoAiWritePort {
   projectOwner(projectId: string): Promise<string | null>;
   canViewTask(viewer: Viewer, taskId: string): Promise<boolean>;
   canUseProject(viewer: Viewer, projectId: string): Promise<boolean>;
+  /** SMS alerts: may set or remove Super Urgent in this project (administrators and whoever runs it). Left out: not checked here (the task service still is). */
+  maySetSuperUrgent?(viewer: Viewer, projectId: string): Promise<boolean>;
   canEditMeeting(viewer: Viewer, meetingId: string): Promise<boolean>;
   meetingStamp(meetingId: string): Promise<ActionMeetingStamp | null>;
   minutes(meetingId: string): Promise<FinalMinutesRecord | null>;
@@ -411,6 +414,7 @@ export function createMicoAiActions({ data, port, timeZone, now = () => new Date
       if (!columnId) needs.push(need(['projectId'], `${p.name} has no column for new tasks.`));
       const ok = new Set(await port.eligibleAssignees(p.id, f.assigneeIds));
       for (const uid of f.assigneeIds) if (!ok.has(uid)) needs.push(need(['assigneeIds'], `${nameOf(s, uid)} isn’t on ${p.name}, so they can’t be assigned.`));
+      if (f.priority === 'SUPER_URGENT' && port.maySetSuperUrgent && !(await port.maySetSuperUrgent(s.viewer, p.id))) needs.push(need(['priority'], SUPER_URGENT_WORDS.set));
     }
     return { needs, labels: { project: p?.name ?? null, assignees: named(s, f.assigneeIds) }, columnId };
   }
@@ -427,6 +431,9 @@ export function createMicoAiActions({ data, port, timeZone, now = () => new Date
       const ok = new Set(await port.eligibleAssignees(current.projectId, added));
       for (const uid of added) if (!ok.has(uid)) needs.push(need(['assigneeIds'], `${nameOf(s, uid)} isn’t on ${current.projectName}, so they can’t be assigned.`));
     }
+    // SMS alerts: setting or removing Super Urgent is for whoever runs the project (said on the card, not tried).
+    const su = f.priority !== undefined && f.priority !== current.priority && (f.priority === 'SUPER_URGENT' || current.priority === 'SUPER_URGENT');
+    if (su && port.maySetSuperUrgent && !(await port.maySetSuperUrgent(s.viewer, current.projectId))) needs.push(need(['priority'], f.priority === 'SUPER_URGENT' ? SUPER_URGENT_WORDS.set : SUPER_URGENT_WORDS.remove));
     return needs;
   }
   /** Only the fields that differ from the task as it is. */
