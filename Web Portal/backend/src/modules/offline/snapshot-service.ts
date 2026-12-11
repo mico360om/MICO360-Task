@@ -33,6 +33,8 @@ export const FULL_REFRESH_MS = 24 * 3600_000;
 export const MEETINGS_BACK_DAYS = 90;
 /** Meeting details read per request (each is four reads); the rest go on the next pages. */
 export const MEETING_DETAILS_PER_PAGE = 25;
+/** A page token is good for this long after its run began; later, 400 and the app starts the run again. */
+export const PAGE_TOKEN_TTL_MS = 30 * 60_000;
 /** The calendar part: two weeks back, then up to the calendar route's longest range (100 days). */
 const CALENDAR_BACK_DAYS = 14;
 const CALENDAR_SPAN_DAYS = 100;
@@ -90,6 +92,10 @@ export interface SnapshotInput {
   /** Signs the sync token (the JWT access secret, as offline-context reads it). */
   secret: string;
   timeZone?: string;
+  /** Tasks a page (500); smaller in tests. */
+  pageSize?: number;
+  /** Meeting details a page (25); smaller in tests. */
+  meetingsPerPage?: number;
 }
 
 export interface SnapshotPage {
@@ -126,10 +132,10 @@ const pageSchema = z.object({
   a: z.tuple([ms, z.string().min(1).max(64)]).nullable(),
   /** Tasks all sent. */
   td: z.boolean(),
-  /** Meeting details sent so far. */
-  md: z.number().int().nonnegative(),
-  /** Meeting details this run sends in all. */
-  mn: z.number().int().nonnegative(),
+  /** Keyset: the last meeting whose details were sent (ids in order); null before the first. */
+  ml: z.string().min(1).max(64).nullable(),
+  /** Meeting details all sent. */
+  mdn: z.boolean(),
 });
 type Cursor = z.infer<typeof cursorSchema>;
 type PageToken = z.infer<typeof pageSchema>;
@@ -179,6 +185,7 @@ export async function buildSnapshot(reader: SnapshotReader, input: SnapshotInput
   if (input.page) {
     token = unseal('page', pageSchema, input.page, input.userId, input.secret);
     if (!token) throw new ValidationError('This sync page link is not valid. Start the sync again.');
+    if (now - token.t > PAGE_TOKEN_TTL_MS || token.t > now + 60_000) throw new ValidationError('This sync page link has expired. Start the sync again.');
     if (token.s !== s) {
       // Lost access (or a pick changed) between pages: start again, as a full refresh.
       token = null;
@@ -213,7 +220,7 @@ export async function buildSnapshot(reader: SnapshotReader, input: SnapshotInput
       projectIds,
       changedSince: since === null ? null : new Date(since),
       after: after ? { createdAt: new Date(after[0]), id: after[1] } : null,
-      take: SNAPSHOT_PAGE_SIZE,
+      take: input.pageSize ?? SNAPSHOT_PAGE_SIZE,
     });
     const details = page.rows.length ? await reader.taskDetails(page.rows.map((r) => r.id)) : new Map<string, TaskDetails>();
     // A task gone between the list and its details is left out (the next sync reports it removed).
@@ -226,27 +233,29 @@ export async function buildSnapshot(reader: SnapshotReader, input: SnapshotInput
     after = last ? [msOf(last.createdAt), last.id] : after;
   }
 
-  // Meetings: the lists on page 1; their details a few at a time over the pages.
-  const meetingLists = firstPage ? await reader.meetings(new Date(at - MEETINGS_BACK_DAYS * DAY_MS)) : null;
-  const sent = token?.md ?? 0;
-  // Later pages read the list again only while details are still to send (the same ids, in the same order).
-  const detailIds = meetingLists
+  // Meetings: the lists on page 1; their details a few at a time over the pages, by keyset (id order), so a
+  // meeting added or deleted between pages never makes another one skip or come twice.
+  const perPage = input.meetingsPerPage ?? MEETING_DETAILS_PER_PAGE;
+  const readWindow = () => reader.meetings(new Date(at - MEETINGS_BACK_DAYS * DAY_MS));
+  const meetingLists = firstPage ? await readWindow() : null;
+  const lastSent = token?.ml ?? null;
+  const left = meetingLists
     ? await meetingsToRead(reader, meetingLists, since)
-    : token && token.md < token.mn
-      ? await meetingsToRead(reader, await reader.meetings(new Date(at - MEETINGS_BACK_DAYS * DAY_MS)), since)
+    : token && !token.mdn
+      ? (await meetingsToRead(reader, await readWindow(), since)).filter((id) => lastSent === null || id > lastSent)
       : [];
-  const batch = detailIds.slice(sent, sent + MEETING_DETAILS_PER_PAGE);
+  const batch = left.slice(0, perPage);
   const read = batch.length ? await reader.meetingDetails(batch) : new Map<string, MeetingDetails>();
   const details: Record<string, MeetingDetails> = {};
   for (const id of batch) {
     const d = read.get(id);
     if (d) details[id] = d;
   }
-  const meetingsSent = sent + batch.length;
+  const meetingsDone = left.length <= perPage;
 
-  const more = !tasksDone || meetingsSent < (firstPage ? detailIds.length : Math.min(detailIds.length, token?.mn ?? 0));
+  const more = !tasksDone || !meetingsDone;
   const nextPage = more
-    ? seal('page', input.userId, { v: 2, t: at, s, since, f: lastFull, a: tasksDone ? null : after, td: tasksDone, md: meetingsSent, mn: firstPage ? detailIds.length : (token?.mn ?? 0) } satisfies PageToken, input.secret)
+    ? seal('page', input.userId, { v: 2, t: at, s, since, f: lastFull, a: tasksDone ? null : after, td: tasksDone, ml: batch[batch.length - 1] ?? lastSent, mdn: meetingsDone } satisfies PageToken, input.secret)
     : null;
 
   const rest = firstPage
@@ -286,7 +295,9 @@ async function firstPageParts(
   reader: SnapshotReader,
   q: { full: boolean; since: number | null; at: number; projectIds: string[] | null; timeZone?: string },
 ) {
-  const [projects, people, companies, tags] = await Promise.all([reader.projects(), reader.people(), reader.companies(), reader.tags()]);
+  // Two reads at a time at most (gentle on the connection pool).
+  const [projects, people] = await Promise.all([reader.projects(), reader.people()]);
+  const [companies, tags] = await Promise.all([reader.companies(), reader.tags()]);
   const from = shiftDayKey(todayKey(q.timeZone ?? 'Asia/Muscat', new Date(q.at)), -CALENDAR_BACK_DAYS);
   const calendar = await reader.calendar(from, shiftDayKey(from, CALENDAR_SPAN_DAYS));
   // Task categories change rarely: a full refresh (at least daily) carries them, in one read.

@@ -194,6 +194,8 @@ export interface AppDeps extends AuthRouteDeps {
   offlineSnapshotChanges?: SnapshotChanges;
   /** Offline app snapshot requests a person may make in a minute (6). */
   offlineSnapshotsPerMinute?: number;
+  /** Offline snapshot page sizes (tests: small pages to make many). */
+  offlineSnapshotPageSizes?: { tasks?: number; meetings?: number };
   /** Offline app: who last changed these fields of a task, and when (a clash names them; see modules/offline). */
   taskFieldChanges?: (taskId: string, fields: string[]) => Promise<Record<string, Pick<Clash, 'changedBy' | 'changedAt'>>>;
   /** Each person's own date settings (week start, time zone) — GET/PUT /users/me/preferences. */
@@ -760,7 +762,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     }
     const status = (err as { statusCode?: number }).statusCode ?? 500;
     if (status === 429) {
-      return reply.status(429).send({ error: { code: 'RATE_LIMITED', message: 'Too many requests. Please wait a moment and try again.' } });
+      // How long to wait, in the body too (the rate limiter's Retry-After header), for apps that read only the body.
+      const wait = Number(reply.getHeader('retry-after'));
+      const details = Number.isFinite(wait) && wait > 0 ? { details: { retryAfterSeconds: wait } } : {};
+      return reply.status(429).send({ error: { code: 'RATE_LIMITED', message: 'Too many requests. Please wait a moment and try again.', ...details } });
     }
     if (status >= 500) {
       // Fastify's own logger is disabled; log structured JSON (or console fallback).
@@ -1614,11 +1619,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
             // One read per kind for the whole page (the ids come from the person's own task scope). A task gone
             // since the list was read (deleted, merged) has no checklist and is left out.
             const viewer = viewerOfRequest(req);
-            const [comments, checklists, files] = await Promise.all([
-              commentService ? commentService.latestComments(ids, 20) : Promise.resolve(new Map()),
-              checklistService ? checklistService.viewMany(ids) : Promise.resolve(null),
-              attachmentService ? attachmentService.listMany(ids) : Promise.resolve(new Map()),
-            ]);
+            // One kind after another (at most three queries at once: the checklist's own).
+            const comments = commentService ? await commentService.latestComments(ids, 20) : new Map<string, unknown[]>();
+            const checklists = checklistService ? await checklistService.viewMany(ids) : null;
+            const files = attachmentService ? await attachmentService.listMany(ids) : new Map<string, unknown[]>();
             const out = new Map<string, TaskDetails>();
             for (const id of ids) {
               const checklist = checklists ? checklists.get(id) : undefined;
@@ -1640,6 +1644,11 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           internalKey: internalReadKey,
           timeZone: deps.appConfig?.timeZone ?? defaultCompanyTimeZone(),
           perMinute: deps.offlineSnapshotsPerMinute,
+          pageSizes: deps.offlineSnapshotPageSizes,
+          rateKeyOf: (req) => {
+            const userId = userIdOf(req);
+            return userId ? `user:${userId}` : `ip:${req.ip}`;
+          },
         });
       }
     },

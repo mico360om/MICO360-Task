@@ -227,6 +227,28 @@ describe('runSync', () => {
     stop();
   });
 
+  it('too many requests: waits as long as the server says (Retry-After), then asks for the same page again', async () => {
+    const qc = new QueryClient();
+    const waits: number[] = [];
+    const busy = new ApiError(429, 'RATE_LIMITED', 'Too many requests.', { retryAfterSeconds: 42 });
+    const { api, asked } = apiOf({ ...firstPage(), nextPage: 'page-2' }, busy, busy, busy, page({ cursor: 'c-end' }));
+    await runSync(qc, memoryOfflineStore(), api, { meId: 'me', wait: async (ms) => void waits.push(ms) });
+    expect(waits).toEqual([42_000, 42_000, 42_000]);
+    expect(asked.slice(1).every((a) => a.page === 'page-2')).toBe(true);
+  });
+
+  it('an expired page link (400 on a later page) starts the run again from page 1, once', async () => {
+    const qc = new QueryClient();
+    const store = memoryOfflineStore();
+    const expired = new ApiError(400, 'VALIDATION', 'This sync page link has expired. Start the sync again.');
+    const { api, asked } = apiOf({ ...firstPage(), nextPage: 'page-2' }, expired, firstPage());
+    await runSync(qc, store, api, { meId: 'me' });
+    expect(asked.map((a) => a.page)).toEqual([undefined, 'page-2', undefined]);
+    expect(await store.get('meta', 'cursor')).toBe('cursor-1');
+    const again = apiOf({ ...firstPage(), nextPage: 'page-2' }, expired, { ...firstPage(), nextPage: 'page-2' }, expired);
+    await expect(runSync(qc, store, again.api, { meId: 'me' })).rejects.toMatchObject({ status: 400 });
+  });
+
   it('too many requests: waits and asks for the same page again', async () => {
     const qc = new QueryClient();
     const waits: number[] = [];

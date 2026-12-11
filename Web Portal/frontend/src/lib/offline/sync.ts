@@ -28,20 +28,28 @@ export interface SyncOptions {
 
 export const SYNC_INTERVAL_MS = 10 * 60_000;
 const RATE_LIMIT_WAIT_MS = 15_000;
-const RATE_LIMIT_TRIES = 3;
+const RATE_LIMIT_TRIES = 4;
+/** The longest wait the app takes on the server's word (Retry-After). */
+const RATE_LIMIT_MAX_WAIT_MS = 120_000;
 
 const TASK_PARTS = ['task', 'comments', 'checklist', 'attachments'] as const;
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/** One page, asked again after a short wait when the server says too many requests (6 a minute). */
+/** How long the server asked to wait (its Retry-After, also in the answer's details); null when it didn't say. */
+function retryAfterMs(err: ApiError): number | null {
+  const seconds = Number((err.details as { retryAfterSeconds?: unknown } | undefined)?.retryAfterSeconds);
+  return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds * 1000, RATE_LIMIT_MAX_WAIT_MS) : null;
+}
+
+/** One page, asked again after the wait the server asks for (or a short one) when it says too many requests. */
 async function askPage(api: SyncApi, since: string | undefined, token: string | undefined, wait: (ms: number) => Promise<void>): Promise<SnapshotPage> {
   for (let tries = 1; ; tries++) {
     try {
       return await api.snapshot(since, token);
     } catch (err) {
       if (!(err instanceof ApiError) || err.status !== 429 || tries >= RATE_LIMIT_TRIES) throw err;
-      await wait(RATE_LIMIT_WAIT_MS * tries);
+      await wait(retryAfterMs(err) ?? RATE_LIMIT_WAIT_MS * tries);
     }
   }
 }
@@ -63,8 +71,19 @@ export async function runSync(qc: QueryClient, store: OfflineStore, api: SyncApi
   // Read every page first: nothing is replaced until the whole answer is in (a dropped connection changes nothing).
   const pages: SnapshotPage[] = [];
   let token: string | undefined;
+  let restarts = 0;
   for (;;) {
-    const page = await askPage(api, since, token, wait);
+    let page: SnapshotPage;
+    try {
+      page = await askPage(api, since, token, wait);
+    } catch (err) {
+      // A later page's link expired (a long wait) or is no longer good: the run starts again from page 1, once.
+      if (!(err instanceof ApiError) || err.status !== 400 || !token || restarts >= 1) throw err;
+      restarts++;
+      pages.length = 0;
+      token = undefined;
+      continue;
+    }
     if (page.restarted) pages.length = 0; // the server started again (the person's scope changed between pages)
     pages.push(page);
     if (!page.nextPage) break;

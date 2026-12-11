@@ -35,9 +35,21 @@ export interface OfflineRouteDeps {
   /** This server's secret value for INTERNAL_READ_HEADER (app.ts makes one per start). */
   internalKey: string;
   timeZone: string;
-  /** Snapshot requests a person may make in a minute (6). */
+  /** Snapshot runs (first pages) a person may start in a minute (6). */
   perMinute?: number;
+  /** Continuation pages (with a page token) a person may ask for in a minute (120). */
+  pagesPerMinute?: number;
+  /** Page sizes (tests). */
+  pageSizes?: { tasks?: number; meetings?: number };
+  /** Who a request is from, for the limits (the app's own rate-limit key: the user, else the address). */
+  rateKeyOf?: (req: FastifyRequest) => string;
 }
+
+/** A request for a later page of a run (it carries a page token). */
+const isContinuation = (req: FastifyRequest) => {
+  const page = (req.query as { page?: unknown } | undefined)?.page;
+  return typeof page === 'string' && page.length > 0;
+};
 
 const query = z.object({ since: z.string().max(512).optional(), page: z.string().max(512).optional() });
 const OFF = { error: { code: 'OFFLINE_OFF', message: 'Offline use is turned off for the installed app.' } };
@@ -136,12 +148,24 @@ export async function registerOfflineRoutes(app: FastifyInstance, deps: OfflineR
 
   app.get(
     '/offline/snapshot',
-    { preHandler: deps.guard.authenticate, config: { rateLimit: { max: deps.perMinute ?? 6, timeWindow: '1 minute' } } },
+    {
+      preHandler: deps.guard.authenticate,
+      config: {
+        // Six runs a minute: only a run's first page counts. Its later pages (a signed page token, checked in the
+        // handler: someone else's or a changed one is 400) have their own, larger limit, so a long full sync
+        // always finishes.
+        rateLimit: {
+          timeWindow: '1 minute',
+          keyGenerator: (req: FastifyRequest) => `offline-snapshot:${isContinuation(req) ? 'page' : 'run'}:${deps.rateKeyOf ? deps.rateKeyOf(req) : req.ip}`,
+          max: (req: FastifyRequest) => (isContinuation(req) ? (deps.pagesPerMinute ?? 120) : (deps.perMinute ?? 6)),
+        },
+      },
+    },
     async (req, reply) => {
       const { since, page } = query.parse(req.query);
       if (!(await deps.settings()).enabled) return reply.status(403).send(OFF);
       const pick = await pickOf(req);
-      const data = await buildSnapshot(readerFor(req, pick), { userId: req.user!.id, pick, since, page, now: new Date(), secret: deps.secret, timeZone: deps.timeZone });
+      const data = await buildSnapshot(readerFor(req, pick), { userId: req.user!.id, pick, since, page, now: new Date(), secret: deps.secret, timeZone: deps.timeZone, pageSize: deps.pageSizes?.tasks, meetingsPerPage: deps.pageSizes?.meetings });
       return { data };
     },
   );

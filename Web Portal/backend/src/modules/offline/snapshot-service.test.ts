@@ -208,6 +208,41 @@ describe('offline snapshot (buildSnapshot)', () => {
   });
 });
 
+describe('offline snapshot: fix round 2', () => {
+  it('meeting details go by keyset: a meeting deleted or added between pages is neither skipped nor sent twice', async () => {
+    const meetings = Array.from({ length: MEETING_DETAILS_PER_PAGE + 2 }, (_, i) => ({ id: `m${String(i + 10).padStart(2, '0')}`, updatedAt: NOW }));
+    const { reader } = fakeReader({ scope: { list: null, own: null }, tasks: [task('t1', 'p1')], meetings });
+    const first = await buildSnapshot(reader, input());
+    const sentFirst = Object.keys(first.meetings.details);
+    expect(sentFirst).toHaveLength(MEETING_DETAILS_PER_PAGE);
+    meetings.splice(0, 1); // one already sent is deleted (by position, the next unsent one would be skipped)
+    const second = await buildSnapshot(reader, input({ page: first.nextPage! }));
+    const sentSecond = Object.keys(second.meetings.details).sort();
+    expect(sentSecond).toEqual(['m35', 'm36']);
+    expect(sentSecond.some((id) => sentFirst.includes(id))).toBe(false);
+  });
+
+  it('a page token older than 30 minutes is refused (400): the app starts the run again', async () => {
+    const tasks = Array.from({ length: 501 }, (_, i) => task(`t${String(i).padStart(3, '0')}`, 'p1'));
+    const { reader } = fakeReader({ scope: { list: null, own: null }, tasks });
+    const first = await buildSnapshot(reader, input());
+    expect((await buildSnapshot(reader, input({ page: first.nextPage!, now: at(29 * 60_000) }))).tasks).toHaveLength(1);
+    await expect(buildSnapshot(reader, input({ page: first.nextPage!, now: at(31 * 60_000) }))).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('page sizes can be set (smaller pages for tests and slow servers)', async () => {
+    const tasks = Array.from({ length: 3 }, (_, i) => task(`t${i}`, 'p1'));
+    const { reader } = fakeReader({ scope: { list: null, own: null }, tasks, meetings: [{ id: 'm1', updatedAt: NOW }, { id: 'm2', updatedAt: NOW }] });
+    let page = await buildSnapshot(reader, input({ pageSize: 1, meetingsPerPage: 1 }));
+    let pages = 1;
+    while (page.nextPage) {
+      page = await buildSnapshot(reader, input({ page: page.nextPage, pageSize: 1, meetingsPerPage: 1 }));
+      pages++;
+    }
+    expect(pages).toBe(3);
+  });
+});
+
 describe('offline snapshot tokens are the server’s own (signed, per person)', () => {
   const many = () => Array.from({ length: 501 }, (_, i) => task(`t${String(i).padStart(3, '0')}`, 'p1'));
 

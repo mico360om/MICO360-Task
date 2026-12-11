@@ -256,4 +256,42 @@ describe('GET /offline/snapshot (database)', () => {
     }
   });
 
+  it('a full sync of 10 or more pages finishes on the live limit (6 a minute counts first pages only)', async () => {
+    const { admin } = w.as;
+    // One task and one meeting a page: the admin's full sync is many pages long.
+    const live = await buildCompanyApp(prisma, () => ({ offlineSecret: SECRET, offlineSnapshotChanges: createPrismaSnapshotChanges(prisma), offlineSnapshotPageSizes: { tasks: 1, meetings: 1 } }));
+    const pa = await prisma.task.findUniqueOrThrow({ where: { id: w.tasks.TA1 }, select: { projectId: true, columnId: true, createdById: true } });
+    const made = await Promise.all(
+      Array.from({ length: 8 }, (_, i) =>
+        prisma.task.create({ data: { projectId: pa.projectId, columnId: pa.columnId, createdById: pa.createdById, title: `ZZALPHA page ${i}`, key: `PAGE-${w.tag}-${i}`, position: 2000 + i } as never, select: { id: true } }),
+      ),
+    );
+    try {
+      const codes: number[] = [];
+      let token: string | null = null;
+      do {
+        const res = await live.getRaw(admin, `/offline/snapshot${token ? `?page=${encodeURIComponent(token)}` : ''}`);
+        codes.push(res.statusCode);
+        if (res.statusCode !== 200) break;
+        token = (res.json() as { data: Snapshot }).data.nextPage;
+      } while (token && codes.length < 200);
+      expect(codes.length, JSON.stringify(codes)).toBeGreaterThanOrEqual(10);
+      expect(codes.every((c) => c === 200)).toBe(true);
+      // First pages still count: six a minute, then 429 with how long to wait.
+      const firsts: number[] = [];
+      let refused: { statusCode: number; headers: Record<string, unknown>; json(): unknown } | null = null;
+      for (let i = 0; i < 6 && !refused; i++) {
+        const res = await live.getRaw(admin, '/offline/snapshot');
+        firsts.push(res.statusCode);
+        if (res.statusCode === 429) refused = res;
+      }
+      expect(firsts.filter((c) => c === 200)).toHaveLength(5);
+      expect(refused?.statusCode).toBe(429);
+      expect(Number(refused!.headers['retry-after'])).toBeGreaterThan(0);
+      expect((refused!.json() as { error: { details: { retryAfterSeconds: number } } }).error.details.retryAfterSeconds).toBeGreaterThan(0);
+    } finally {
+      await prisma.task.deleteMany({ where: { id: { in: made.map((m) => m.id) } } });
+      await live.close();
+    }
+  });
 });
