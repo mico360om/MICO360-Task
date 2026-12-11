@@ -349,7 +349,8 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
   const uploadM = useMutation({
     mutationFn: ({ file, onProgress }: { file: File; onProgress?: (fraction: number) => void }) =>
       uploadOrQueue(taskId, file, (ids) => attachmentsApi(apiClient).upload(taskId, file, onProgress, ids)),
-    onSuccess: (r) => (r === 'queued' ? setActionError(null) : invalidateAttachments()),
+    // Kept or uploaded: the file list and the task views (card counts) are read again (a waiting file stays listed).
+    onSuccess: invalidateAttachments,
   });
   const deleteM = useMutation({
     mutationFn: (id: string) => attachmentsApi(apiClient).remove(id),

@@ -134,6 +134,20 @@ describe('task files offline (installed app)', () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:local-1');
   });
 
+  it('a file kept offline refreshes the panel’s file list and the task views (card counts), as an upload does', async () => {
+    await open();
+    loseConnection();
+    const spy = vi.spyOn(qc, 'invalidateQueries');
+    await userEvent.upload(screen.getByLabelText('Attach files'), photo());
+    await waitFor(async () => expect(await outbox.list()).toHaveLength(1));
+    await waitFor(() => {
+      const keys = spy.mock.calls.map((c) => JSON.stringify((c[0] as { queryKey?: unknown[] } | undefined)?.queryKey));
+      expect(keys).toEqual(expect.arrayContaining([JSON.stringify(['attachments', 't1']), JSON.stringify(['board'])]));
+    });
+    // Still listed, waiting (the refresh never hides it).
+    expect(await screen.findByText(/^Waiting to upload$/)).toBeInTheDocument();
+  });
+
   it('a file on the server can’t be opened offline: "Needs internet to open", no link, no preview', async () => {
     await open();
     expect(screen.getByRole('link', { name: 'spec.pdf' })).toBeInTheDocument();

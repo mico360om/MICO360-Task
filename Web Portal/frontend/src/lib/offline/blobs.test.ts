@@ -16,7 +16,12 @@ const env = vi.hoisted(() => ({
 vi.mock('./mode', () => ({ offlineMode: () => env.mode, useOfflineMode: () => env.mode }));
 vi.mock('./sync', () => ({ currentOfflineSession: () => env.session }));
 
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import {
+  ALLOWED_FILE_TYPES,
+  fileTypeRefused,
+  SHRINK_FROM_BYTES,
   FILE_TOO_LARGE,
   MAX_FILE_BYTES,
   NO_SPACE_FOR_FILE,
@@ -218,6 +223,33 @@ describe('photos and files offline', () => {
     expect(await uploadOrQueue('t1', edge, vi.fn())).toBe('queued');
   });
 
+  it('a file type the server refuses (.heic, .doc, no type) is refused when picked, with the server’s words; nothing kept', async () => {
+    const outbox = session(fakeServer([]));
+    const cases: Array<[File, string]> = [
+      [new File([new Uint8Array(8)], 'IMG_2041.HEIC', { type: 'image/heic' }), '“.heic” files can’t be attached. Try a document, image, PDF or zip instead.'],
+      [new File([new Uint8Array(8)], 'old.doc', { type: 'application/msword' }), '“.doc” files can’t be attached. Try a document, image, PDF or zip instead.'],
+      [new File([new Uint8Array(8)], 'README', { type: '' }), 'This kind of file can’t be attached. Try a document, image, PDF or zip instead.'],
+    ];
+    for (const [file, words] of cases) {
+      const err = await uploadOrQueue('t1', file, vi.fn()).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(OfflineFileError);
+      expect((err as Error).message).toBe(words);
+    }
+    expect(await outbox.list()).toEqual([]);
+    expect(await store.all('blobs')).toEqual([]);
+    expect(qc.getQueryData(['attachments', 't1'])).toEqual([]);
+  });
+
+  it.skipIf(!existsSync(resolve(__dirname, '../../../../backend/src/config/env.ts')))('the allowed types and their words are the server’s (drift)', () => {
+    const env = readFileSync(resolve(__dirname, '../../../../backend/src/config/env.ts'), 'utf8');
+    const list = /UPLOAD_ALLOWED_MIME:[\s\S]*?\.default\('([^']+)'\)/.exec(env)![1]!.split(',').map((s) => s.trim()).sort();
+    expect([...ALLOWED_FILE_TYPES].sort()).toEqual(list);
+    const safety = readFileSync(resolve(__dirname, '../../../../backend/src/lib/upload-safety.ts'), 'utf8');
+    expect(safety).toContain('const what = ext ? `“${ext}” files` : \'This kind of file\';');
+    expect(safety).toContain('return `${what} can’t be attached. Try a document, image, PDF or zip instead.`;');
+    expect(fileTypeRefused('a.PDFX')).toBe('“.pdfx” files can’t be attached. Try a document, image, PDF or zip instead.');
+  });
+
   it('online (installed app): the upload as today, with the ids — nothing kept, nothing queued', async () => {
     env.online = true;
     const outbox = session(fakeServer([]));
@@ -273,37 +305,59 @@ describe('photos and files offline', () => {
 });
 
 describe('saveBlob and shrinking', () => {
-  const tools = (width: number, height: number, out = 100) => {
-    const encode = vi.fn(async (_s: CanvasImageSource, _w: number, _h: number, type: string) => new Blob([new Uint8Array(out)], { type }));
-    const t: PictureTools = { decode: async () => ({ width, height, source: {} as CanvasImageSource }), encode };
-    return { t, encode };
+  const tools = (width: number, height: number, out = 100, outType?: string) => {
+    const encode = vi.fn(async (_s: CanvasImageSource, _w: number, _h: number, type: string) => new Blob([new Uint8Array(out)], { type: outType ?? type }));
+    const decode = vi.fn(async () => ({ width, height, source: {} as CanvasImageSource }));
+    const t: PictureTools = { decode, encode };
+    return { t, encode, decode };
+  };
+  /** A picture of `size` bytes (only the size is looked at before decoding). */
+  const pic = (name: string, type: string, size = 3 * 1024 * 1024) => {
+    const f = new File([new Uint8Array(16)], name, { type });
+    Object.defineProperty(f, 'size', { value: size });
+    return f;
   };
 
   it('a large photo is kept at most 2560 px as JPEG 0.85', async () => {
     const { t, encode } = tools(4000, 3000);
-    const id = await saveBlob(store, new File([new Uint8Array(5000)], 'IMG_1.jpg', { type: 'image/jpeg' }), t);
+    const id = await saveBlob(store, pic('IMG_1.jpg', 'image/jpeg'), t);
     expect(encode).toHaveBeenCalledWith(expect.anything(), 2560, 1920, 'image/jpeg', 0.85);
     const saved = await readBlob(store, id);
     expect(saved).toMatchObject({ name: 'IMG_1.jpg', type: 'image/jpeg', size: 100 });
   });
 
-  it('a PNG stays PNG; a WebP becomes .jpg; a small picture, a non-picture, or one the browser can’t read is kept as it is', async () => {
+  it('a PNG stays PNG; a WebP stays WebP (its transparency kept); a small picture, a non-picture, or one the browser can’t read is kept as it is', async () => {
     const png = tools(3000, 6000);
-    expect((await shrinkPicture(new File([new Uint8Array(5000)], 'plan.png', { type: 'image/png' }), png.t)).name).toBe('plan.png');
+    expect((await shrinkPicture(pic('plan.png', 'image/png'), png.t)).name).toBe('plan.png');
     expect(png.encode).toHaveBeenCalledWith(expect.anything(), 1280, 2560, 'image/png', 0.85);
-    expect((await shrinkPicture(new File([new Uint8Array(5000)], 'x.webp', { type: 'image/webp' }), tools(3000, 3000).t)).name).toBe('x.jpg');
+    const webp = tools(3000, 3000);
+    const shrunk = await shrinkPicture(pic('x.webp', 'image/webp'), webp.t);
+    expect(webp.encode).toHaveBeenCalledWith(expect.anything(), 2560, 2560, 'image/webp', 0.85);
+    expect(shrunk).toMatchObject({ name: 'x.webp', blob: expect.objectContaining({ type: 'image/webp' }) });
+    // A browser that can't write WebP (it answers PNG): the original is kept, never turned into a JPEG.
+    const noWebp = pic('y.webp', 'image/webp');
+    expect((await shrinkPicture(noWebp, tools(3000, 3000, 100, 'image/png').t)).blob).toBe(noWebp);
     const small = tools(800, 600);
-    const f = new File([new Uint8Array(5000)], 'small.jpg', { type: 'image/jpeg' });
+    const f = pic('small.jpg', 'image/jpeg');
     expect((await shrinkPicture(f, small.t)).blob).toBe(f);
     expect(small.encode).not.toHaveBeenCalled();
     const pdf = new File(['%PDF'], 'report.pdf', { type: 'application/pdf' });
     expect((await shrinkPicture(pdf, tools(4000, 4000).t)).blob).toBe(pdf);
     const broken = { decode: async () => Promise.reject(new Error('bad')), encode: vi.fn() } as unknown as PictureTools;
-    const jpg = new File([new Uint8Array(10)], 'b.jpg', { type: 'image/jpeg' });
+    const jpg = pic('b.jpg', 'image/jpeg');
     expect((await shrinkPicture(jpg, broken)).blob).toBe(jpg);
     // Bigger after drawing: the original is kept.
-    const bigger = tools(4000, 3000, 9000);
-    expect((await shrinkPicture(new File([new Uint8Array(5000)], 'c.jpg', { type: 'image/jpeg' }), bigger.t)).name).toBe('c.jpg');
+    const bigger = tools(4000, 3000, 4 * 1024 * 1024);
+    const c = pic('c.jpg', 'image/jpeg');
+    expect((await shrinkPicture(c, bigger.t)).blob).toBe(c);
+  });
+
+  it('a picture under 1.5 MB is not even decoded (a phone photo needing it is larger)', async () => {
+    expect(SHRINK_FROM_BYTES).toBe(1.5 * 1024 * 1024);
+    const t = tools(4000, 3000);
+    const f = pic('screen.png', 'image/png', SHRINK_FROM_BYTES - 1);
+    expect((await shrinkPicture(f, t.t)).blob).toBe(f);
+    expect(t.decode).not.toHaveBeenCalled();
   });
 
   it('without a canvas (this test browser), a file is kept as it is', async () => {

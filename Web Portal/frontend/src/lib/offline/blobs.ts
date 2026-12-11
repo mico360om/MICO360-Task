@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ALLOWED_TYPES } from '../chat-model';
 import type { OfflineStore } from './db';
 import { offlineMode } from './mode';
 import { applyChange } from './optimistic';
@@ -17,13 +18,25 @@ import { newClientId, noConnection } from './task-actions';
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 /** The words the task panel shows online for a file over the limit (TaskDrawerContainer failureText, 413). */
 export const FILE_TOO_LARGE = 'That file is too large to upload.';
+/** The file types the server accepts by default (its UPLOAD_ALLOWED_MIME; a drift test compares them). */
+export const ALLOWED_FILE_TYPES: ReadonlySet<string> = ALLOWED_TYPES;
+/** The server's words for a type it refuses (backend lib/upload-safety.ts fileTypeNotAllowedMessage). */
+export function fileTypeRefused(fileName: string): string {
+  const base = fileName.split(/[\\/]/).pop() ?? '';
+  const dot = base.lastIndexOf('.');
+  const ext = dot > 0 ? base.slice(dot).toLowerCase() : '';
+  const what = ext ? `“${ext}” files` : 'This kind of file';
+  return `${what} can’t be attached. Try a document, image, PDF or zip instead.`;
+}
 export const NO_SPACE_FOR_FILE = 'Not enough space on this device to keep this file offline. Free some space or connect to the internet.';
 export const WAITING_TO_UPLOAD = 'Waiting to upload';
 export const NEEDS_INTERNET_TO_OPEN = 'Needs internet to open';
 
-/** Pictures are kept at most this many pixels on their longer side, as JPEG at this quality (no online helper exists). */
+/** Pictures are kept at most this many pixels on their longer side, at this quality (no online helper exists). */
 export const MAX_PICTURE_SIDE = 2560;
 export const PICTURE_QUALITY = 0.85;
+/** A picture smaller than this is kept as it is, without decoding it (a photo over 2560 px is larger; the server shrinks the rest). */
+export const SHRINK_FROM_BYTES = 1.5 * 1024 * 1024;
 
 /** A file the device could not keep (too large, no space): its words are shown as they are. */
 export class OfflineFileError extends Error {
@@ -77,16 +90,15 @@ function browserPictureTools(): PictureTools {
   };
 }
 
-const withExtension = (name: string, ext: string) => (/\.[^./\\]+$/.test(name) ? name.replace(/\.[^./\\]+$/, ext) : `${name}${ext}`);
-
 /**
- * A picture larger than MAX_PICTURE_SIDE drawn smaller (a photo as JPEG 0.85; a PNG stays PNG, keeping its
- * transparency); kept only when it really is smaller. Anything else — or a picture the browser can't read — as it is.
+ * A picture (of SHRINK_FROM_BYTES or more) larger than MAX_PICTURE_SIDE drawn smaller in its own type — a JPEG as
+ * JPEG 0.85, a PNG or WebP as itself (keeping transparency); kept only when it really is smaller and the browser
+ * wrote that type. Anything else — or a picture the browser can't read — as it is.
  */
 export async function shrinkPicture(file: File, tools: PictureTools = browserPictureTools()): Promise<{ blob: Blob; name: string }> {
   const asIs = { blob: file as Blob, name: file.name };
   const type = (file.type || '').toLowerCase();
-  if (!SHRINKABLE.has(type)) return asIs;
+  if (!SHRINKABLE.has(type) || file.size < SHRINK_FROM_BYTES) return asIs;
   let picture: Awaited<ReturnType<PictureTools['decode']>> = null;
   try {
     picture = await tools.decode(file);
@@ -96,10 +108,10 @@ export async function shrinkPicture(file: File, tools: PictureTools = browserPic
     const scale = MAX_PICTURE_SIDE / side;
     const width = Math.max(1, Math.round(picture.width * scale));
     const height = Math.max(1, Math.round(picture.height * scale));
-    const outType = type === 'image/png' ? 'image/png' : 'image/jpeg';
-    const out = await tools.encode(picture.source, width, height, outType, PICTURE_QUALITY);
-    if (!out || out.size === 0 || out.size >= file.size) return asIs;
-    return { blob: out, name: outType === type ? file.name : withExtension(file.name, '.jpg') };
+    const out = await tools.encode(picture.source, width, height, type, PICTURE_QUALITY);
+    // A browser that can't write this type answers another (PNG): the original is kept.
+    if (!out || out.size === 0 || out.size >= file.size || (out.type && out.type !== type)) return asIs;
+    return { blob: out, name: file.name };
   } catch {
     return asIs;
   } finally {
@@ -114,6 +126,8 @@ export async function shrinkPicture(file: File, tools: PictureTools = browserPic
 async function keepFile(store: OfflineStore, file: File, tools?: PictureTools): Promise<{ id: string; saved: SavedFile }> {
   // The same limit as online, said when the file is picked (nothing kept).
   if (file.size > MAX_FILE_BYTES) throw new OfflineFileError(FILE_TOO_LARGE);
+  // The types the server takes (it reads the type the browser sends: none is application/octet-stream).
+  if (!ALLOWED_FILE_TYPES.has(file.type || 'application/octet-stream')) throw new OfflineFileError(fileTypeRefused(file.name));
   const { blob, name } = await shrinkPicture(file, tools);
   const saved: SavedFile = { blob, name, type: blob.type || file.type || 'application/octet-stream', size: blob.size, savedAt: new Date().toISOString() };
   const id = `blob-${newClientId()}`;
