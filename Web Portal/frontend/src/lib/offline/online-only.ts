@@ -34,6 +34,8 @@ export const ONLINE_ONLY_ROUTES: readonly string[] = [
   // Fix round 1: the person's own settings and profile are saved on the server only.
   '/settings',
   '/profile',
+  // Final re-review: chat is not in the saved copy (final review I6), so offline it needs internet.
+  '/chat',
 ];
 
 /** The path is one of the online-only pages (the page itself or a page under it). */

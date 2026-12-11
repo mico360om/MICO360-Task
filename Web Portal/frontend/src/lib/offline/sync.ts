@@ -431,7 +431,7 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
       const fresh = first && (await justSynced(store)) && (await copyInCache(qc, store).catch(() => false));
       if (fresh) lockBusy = false;
       // I3: an online/visible trigger soon after the last sync, with nothing waiting to be sent: flush only.
-      const tooSoon = auto && !first && lastSyncedAt > 0 && Date.now() - lastSyncedAt < AUTO_SYNC_GAP_MS && !(count && count > 0);
+      const tooSoon = auto && !first && lastSyncedAt > 0 && Date.now() - lastSyncedAt < AUTO_SYNC_GAP_MS && waiting === 0;
       if (tooSoon) lockBusy = false;
       const waitingOnBusy = Date.now() < busyUntil;
       if (waitingOnBusy && !stopped && online()) afterBusyWait();
@@ -501,6 +501,8 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
     doc?.addEventListener('visibilitychange', onVisible);
     const timer = setInterval(() => visible() && kick(), deps.intervalMs ?? SYNC_INTERVAL_MS);
     let count: number | null = null;
+    /** Changes waiting to be sent (not failed, not held as a clash): only these bypass the 3-minute spacing. */
+    let waiting = 0;
     let folds = new Map<string, number>();
     // The copy follows the outbox: reads re-covered, refused/discarded changes taken back, creates swapped.
     const unfollow = followOutbox(qc, outbox, { meId: userId });
@@ -522,6 +524,7 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
       const folded = count !== null && items.some((i) => (i.folds ?? 0) > (folds.get(i.id) ?? 0));
       if ((count !== null && items.length > count) || folded) kick();
       count = items.length;
+      waiting = items.filter((i) => i.state === 'pending' || i.state === 'sending').length;
       folds = now;
     });
     session = {

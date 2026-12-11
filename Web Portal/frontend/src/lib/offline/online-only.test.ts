@@ -27,6 +27,12 @@ describe('the online-only pages (Task 15)', () => {
     }
   });
 
+  // Final re-review: chat is no longer in the saved copy — offline it shows the Needs internet card, not an empty chat.
+  it('the Chat page needs internet', () => {
+    for (const path of ['/chat', '/chat?dm=u1']) expect(isOnlineOnlyRoute(path.split('?')[0]!), path).toBe(true);
+    expect(isOnlineOnlyRoute('/chatter')).toBe(false);
+  });
+
   it('has the exact words', () => {
     expect(NEEDS_INTERNET).toBe('Needs internet');
     expect(PAGE_NEEDS_INTERNET).toBe('This page needs internet. You’re offline — it opens when you’re back online.');

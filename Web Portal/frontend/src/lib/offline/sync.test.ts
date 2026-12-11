@@ -356,8 +356,8 @@ describe('startOfflineSync (the schedule)', () => {
         return () => listeners.delete(fn);
       },
     } as unknown as Outbox;
-    const addItem = () => {
-      items = [...items, { id: `o${items.length}` } as OutboxItem];
+    const addItem = (state: OutboxItem['state'] = 'pending') => {
+      items = [...items, { id: `o${items.length}`, state } as OutboxItem];
       for (const fn of listeners) fn(items);
     };
     // A change folded into the last waiting one (amend): the list keeps its length.
@@ -686,6 +686,21 @@ describe('startOfflineSync (the schedule)', () => {
     w.events.dispatchEvent(new Event('online'));
     await vi.advanceTimersByTimeAsync(100);
     expect(w.order).toEqual(['flush', 'sync', 'flush', 'sync', 'flush', 'sync', 'flush', 'sync']);
+    w.stop();
+  });
+
+  it('final re-review: a failed change or a held clash does not bypass the 3-minute spacing (only changes waiting to be sent do)', async () => {
+    vi.useFakeTimers();
+    const w = world();
+    await vi.advanceTimersByTimeAsync(0);
+    w.addItem('failed');
+    await vi.advanceTimersByTimeAsync(100);
+    w.addItem('clash');
+    await vi.advanceTimersByTimeAsync(100);
+    const before = w.order.filter((o) => o === 'sync').length;
+    w.events.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(w.order.filter((o) => o === 'sync').length).toBe(before);
     w.stop();
   });
 
