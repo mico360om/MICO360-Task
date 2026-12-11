@@ -74,7 +74,7 @@ export function SmsLogPage() {
   const when = (iso: string | null) => (iso ? dateTimeText(iso, zone) : '—');
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <PageHeader eyebrow={<Link to="/admin/settings/sms" className="tap hover:text-ink hover:underline">SMS</Link>} title="SMS log" subtitle="Every SMS of the last 90 days. Numbers are shown with their last four digits only." />
       <form
         className="card card-pad mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5"

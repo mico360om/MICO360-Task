@@ -51,7 +51,7 @@ export function SmsSettingsPage() {
   const view = q.data;
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div>
       <PageHeader
         eyebrow={<Link to="/admin/settings" className="tap hover:text-ink hover:underline">System Settings</Link>}
         title="SMS"
@@ -243,7 +243,7 @@ function CountriesCard() {
         >
           <fieldset aria-describedby={local ? 'sms-countries-error' : undefined}>
             <legend className="mb-2 text-sm font-medium text-ink">Send SMS only to these countries</legend>
-            <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
               {SMS_COUNTRIES.map((c) => (
                 <label key={c.code} className="flex items-center gap-2 text-sm text-ink [@media(pointer:coarse)]:min-h-11">
                   <input type="checkbox" checked={picked.includes(c.code)} onChange={() => toggle(c.code)} className="h-4 w-4 cursor-pointer accent-brand [@media(pointer:coarse)]:h-6 [@media(pointer:coarse)]:w-6" />
