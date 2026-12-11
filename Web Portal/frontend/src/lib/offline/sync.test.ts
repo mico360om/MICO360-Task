@@ -469,6 +469,26 @@ describe('startOfflineSync (the schedule)', () => {
     w.stop();
   });
 
+  it('follow-up: the reopen skip applies only when every synced task is back in the cache (else it syncs at once)', async () => {
+    const store = memoryOfflineStore();
+    await store.put('meta', 'lastSyncAt', new Date(Date.now() - 20_000).toISOString());
+    await store.put('meta', 'taskIds', ['t1']);
+    const w = world({ store });
+    await w.settle();
+    expect(w.order).toEqual(['flush', 'sync']);
+    w.stop();
+    // With t1 in the cache: skipped as before.
+    const store2 = memoryOfflineStore();
+    await store2.put('meta', 'lastSyncAt', new Date(Date.now() - 20_000).toISOString());
+    await store2.put('meta', 'taskIds', ['t1']);
+    const qc = new QueryClient();
+    qc.setQueryData(['task', 't1'], row('t1', 'p1'));
+    const w2 = world({ store: store2, qc });
+    await w2.settle();
+    expect(w2.order).toEqual(['flush']);
+    w2.stop();
+  });
+
   it('e2e fix 1: a later cycle paused other-window (or a busy lock) tries again shortly, by itself', async () => {
     vi.useFakeTimers();
     let paused = true;
@@ -506,6 +526,36 @@ describe('startOfflineSync (the schedule)', () => {
     expect(w.order).toEqual(['flush', 'sync', 'flush', 'flush', 'sync']);
     await vi.advanceTimersByTimeAsync(30_000);
     expect(w.order).toEqual(['flush', 'sync', 'flush', 'flush', 'sync']);
+    w.stop();
+  });
+
+  it('follow-up: one automatic re-ask per busy streak; a run that isn’t busy starts a new streak', async () => {
+    vi.useFakeTimers();
+    let busy = true;
+    const w = world({
+      snapshot: async () => {
+        if (busy) throw new ApiError(429, 'RATE_LIMITED', 'A sync is already running.', { retryAfterSeconds: 2, busy: true });
+        return page();
+      },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    const asks = () => w.order.filter((o) => o === 'sync').length;
+    expect(asks()).toBe(1);
+    // Busy again at its one follow-up: no more asks by itself (only the next trigger asks).
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(asks()).toBe(2);
+    // The next trigger runs; it isn't busy: the streak is over.
+    busy = false;
+    w.events.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(asks()).toBe(3);
+    // A new busy streak gets its own one follow-up.
+    busy = true;
+    w.events.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(asks()).toBe(4);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(asks()).toBe(5);
     w.stop();
   });
 

@@ -91,8 +91,7 @@ export async function runSync(qc: QueryClient, store: OfflineStore, api: SyncApi
     // e2e fix 1 follow-up: an incremental answer rebuilds the lists from the task rows in the cache. Right after the
     // app opens, the saved copy may not be back in the cache yet: the lists would be rebuilt from nothing. Then the
     // whole copy is asked for instead.
-    const known = await store.get<string[]>('meta', 'taskIds');
-    if (Array.isArray(known) && known.some((id) => qc.getQueryData(['task', id]) === undefined)) since = undefined;
+    if (!(await copyInCache(qc, store))) since = undefined;
   }
 
   const live = (key: QueryKey) => (qc.getQueryCache().find({ queryKey: key, exact: true })?.getObserversCount() ?? 0) > 0;
@@ -283,6 +282,12 @@ const JUST_SYNCED_MS = 60_000;
 /** e2e check 6: after a busy answer, the server's wait (Retry-After 2 s) before the snapshot is asked again. */
 const BUSY_WAIT_MS = 2_000;
 
+/** Is every task the last sync kept (meta.taskIds) back in the cache? (A copy not restored yet: no.) */
+async function copyInCache(qc: QueryClient, store: OfflineStore): Promise<boolean> {
+  const known = await store.get<string[]>('meta', 'taskIds');
+  return !Array.isArray(known) || known.every((id) => qc.getQueryData(['task', id]) !== undefined);
+}
+
 async function justSynced(store: OfflineStore): Promise<boolean> {
   try {
     const at = Date.parse((await store.get<string>('meta', 'lastSyncAt')) ?? '');
@@ -375,6 +380,8 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
     // nothing here asks again before the server's wait; then once, by itself.
     let busyUntil = 0;
     let busyTimer: ReturnType<typeof setTimeout> | null = null;
+    // Follow-up: one automatic re-ask per busy streak; a run that isn't busy ends the streak.
+    let busyFollowUpUsed = false;
     const afterBusyWait = () => {
       if (busyTimer) return;
       busyTimer = setTimeout(() => {
@@ -399,7 +406,8 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
       let lockBusy = flushed?.paused === 'other-window';
       // e2e fix 1 follow-up: an app opened again within a minute of its last sync (reloads, page to page) doesn't
       // read it all again: the server allows six runs a minute. The next trigger syncs as usual.
-      const fresh = first && (await justSynced(store));
+      // Follow-up: only with the copy back in the cache (else this sync is what fills it).
+      const fresh = first && (await justSynced(store)) && (await copyInCache(qc, store).catch(() => false));
       if (fresh) lockBusy = false;
       const waitingOnBusy = Date.now() < busyUntil;
       if (waitingOnBusy && !stopped && online()) afterBusyWait();
@@ -408,12 +416,20 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
         try {
           const ran = await outbox.exclusive(async () => ({ synced: await runSync(qc, store, api, { meId: userId, isCurrent }) }));
           if (ran === null) lockBusy = true;
-          else if (ran.synced && isCurrent()) useOfflineSyncState.setState({ lastSyncAt: ran.synced.at });
+          else {
+            busyFollowUpUsed = false;
+            if (ran.synced && isCurrent()) useOfflineSyncState.setState({ lastSyncAt: ran.synced.at });
+          }
         } catch (err) {
           /* offline, signed out, busy elsewhere or a server error: the next trigger tries again */
           if (err instanceof SyncBusyError && !stopped) {
             busyUntil = Date.now() + BUSY_WAIT_MS;
-            afterBusyWait();
+            if (!busyFollowUpUsed) {
+              busyFollowUpUsed = true;
+              afterBusyWait();
+            }
+          } else {
+            busyFollowUpUsed = false;
           }
         }
       }
