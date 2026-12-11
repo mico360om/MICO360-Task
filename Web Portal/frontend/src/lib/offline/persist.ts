@@ -122,6 +122,11 @@ export function applyOfflineDefaults(qc: QueryClient): void {
   qc.setQueryDefaults(['me', 'companies'], { networkMode: 'offlineFirst', gcTime: DAY_MS });
 }
 
+/** What a save is compared by: the company and each saved query's hash and data time. */
+function sigOf(company: string | null, state: DehydratedState): string {
+  return `${company ?? ''}|${state.queries.map((q) => `${q.queryHash}@${q.state.dataUpdatedAt}`).join(',')}`;
+}
+
 /** A query's data size (its JSON length), worked out once per version of the data. */
 function sizer() {
   const sizes = new Map<string, { at: number; bytes: number }>();
@@ -146,6 +151,8 @@ export interface PersistOptions {
   doc?: Pick<Document, 'addEventListener' | 'removeEventListener' | 'visibilityState'>;
   /** The size limit (MAX_SAVED_BYTES). */
   maxBytes?: number;
+  /** The copy just restored (its sig): not written back unchanged, so the next real change saves within 2 s. */
+  savedSig?: string;
 }
 
 /**
@@ -164,7 +171,7 @@ export function startPersisting(
   const maxBytes = opts.maxBytes ?? MAX_SAVED_BYTES;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let stopped = false;
-  let lastSig = '';
+  let lastSig = opts.savedSig ?? '';
   let reported = false;
   let reportedSize = false;
   let lastSaveAt = 0;
@@ -208,7 +215,7 @@ export function startPersisting(
       }),
     );
     const company = companyPick();
-    const sig = `${company ?? ''}|${state.queries.map((q) => `${q.queryHash}@${q.state.dataUpdatedAt}`).join(',')}`;
+    const sig = sigOf(company, state);
     if (sig === lastSig) return;
     lastSaveAt = Date.now();
     const record: SavedCache = { buster, company, savedAt: lastSaveAt, state };
@@ -265,6 +272,8 @@ export async function restorePersisted(
   buster: string,
   companyPick: string | null = null,
   stillValid: () => boolean = () => true,
+  /** Told the restored copy's sig (final review I6: it isn't written back unchanged). */
+  onRestored?: (sig: string) => void,
 ): Promise<boolean> {
   try {
     const saved = await store.get<SavedCache>('queries', CACHE_KEY);
@@ -276,6 +285,7 @@ export async function restorePersisted(
     // the person may have changed while the disk was read: never fill someone else's cache
     if (!stillValid()) return false;
     hydrate(qc, saved.state);
+    onRestored?.(sigOf(saved.company ?? null, saved.state));
     return true;
   } catch {
     return false;
@@ -380,9 +390,10 @@ export async function startOfflineCache(qc: QueryClient, deps: OfflineCacheDeps)
     if (mine !== generation) return;
     // The pick as it was before the read: a change while the disk was read must not hydrate the old company.
     const picked = pick();
-    await restorePersisted(qc, store, deps.buster, picked, () => mine === generation && deps.readUserId() === userId && pick() === picked);
+    let savedSig: string | undefined;
+    await restorePersisted(qc, store, deps.buster, picked, () => mine === generation && deps.readUserId() === userId && pick() === picked, (sig) => (savedSig = sig));
     if (mine !== generation) return;
-    stopSaving = startPersisting(qc, store, deps.buster, pick);
+    stopSaving = startPersisting(qc, store, deps.buster, pick, { savedSig });
   };
 
   const unsubscribe = deps.subscribeUser((id) => {

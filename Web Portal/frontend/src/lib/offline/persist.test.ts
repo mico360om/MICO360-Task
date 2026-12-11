@@ -633,6 +633,27 @@ describe('final review I6: saving the copy costs less', () => {
     stop();
   });
 
+  it('the copy just restored is not written back unchanged: the first real change still saves within 2 s', async () => {
+    const store = memoryOfflineStore();
+    const seed = client();
+    const s = startPersisting(seed, store, BUSTER);
+    seed.setQueryData(['tasks', 'all'], [{ id: 't1' }]);
+    await vi.advanceTimersByTimeAsync(2100);
+    s();
+    const qc = client();
+    const put = vi.spyOn(store, 'put');
+    let sig: string | undefined;
+    expect(await restorePersisted(qc, store, BUSTER, null, () => true, (x) => (sig = x))).toBe(true);
+    const stop = startPersisting(qc, store, BUSTER, () => null, { savedSig: sig });
+    qc.setQueryData(['projects'], [{ id: 'p0' }]);
+    qc.removeQueries({ queryKey: ['projects'] });
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(put).not.toHaveBeenCalled();
+    qc.setQueryData(['projects'], [{ id: 'p1' }]);
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(put).toHaveBeenCalledTimes(1);
+    stop();
+  });
   it('chat is not saved', async () => {
     expect(PERSISTED_KEY_ROOTS).not.toContain('chat');
     const qc = client();
