@@ -91,7 +91,8 @@ const shouldSave = (q: Query) => q.state.data !== undefined && isPersistedKey(q.
  * 5xx or no connection keeps what was there.
  */
 function refusedByServer(error: unknown): boolean {
-  return error instanceof ApiError && error.status >= 400 && error.status < 500;
+  // 408 (timed out) and 429 (too many requests) are a passing state, as a 5xx: what was there is kept.
+  return error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429;
 }
 /** These answers also take the data out of memory: it may no longer be shown at all. */
 const DROP_STATUSES = new Set([401, 403, 404, 410]);
@@ -230,8 +231,9 @@ export function keepDataWithoutConnection(qc: QueryClient, win: Pick<Window, 'ad
     const q = event.query;
     const error = event.action.error;
     if (error instanceof ApiError && DROP_STATUSES.has(error.status)) {
-      // The server refused it now (no access, gone): never shown again from memory, never saved.
-      if (q.state.data === undefined) return;
+      // The server refused it now (no access, gone): never shown again from memory, never saved. Only for what the
+      // copy keeps; other queries keep their old data next to the error, as before.
+      if (q.state.data === undefined || !isPersistedKey(q.queryKey)) return;
       if (q.getObserversCount() > 0) q.setState({ data: undefined, dataUpdatedAt: 0 });
       else qc.removeQueries({ queryKey: q.queryKey, exact: true });
       return;

@@ -546,3 +546,39 @@ describe('Task 18 review fixes', () => {
     stop();
   });
 });
+
+describe('Task 18 review, follow-ups', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+  const base = (store: OfflineStore): OfflineCacheDeps => ({
+    mode: () => 'installed',
+    readUserId: () => 'u1',
+    subscribeUser: () => () => {},
+    openStore: async () => store,
+    buster: BUSTER,
+  });
+  const savedKeys = async (store: OfflineStore) => ((await readSaved(store))?.state.queries ?? []).map((q) => JSON.stringify(q.queryKey));
+
+  it('408 and 429 are not refusals: the data is kept and saved (as a 5xx)', async () => {
+    const store = memoryOfflineStore();
+    const qc = client();
+    const stop = await startOfflineCache(qc, base(store));
+    qc.setQueryData(['projects'], [{ id: 'p1' }]);
+    qc.setQueryData(['my-tasks'], [{ id: 't1' }]);
+    await qc.prefetchQuery({ queryKey: ['projects'], queryFn: async () => Promise.reject(new ApiError(408, 'TIMEOUT', 'slow')), staleTime: 0 });
+    await qc.prefetchQuery({ queryKey: ['my-tasks'], queryFn: async () => Promise.reject(new ApiError(429, 'RATE_LIMITED', 'busy')), staleTime: 0 });
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(await savedKeys(store)).toEqual(expect.arrayContaining(['["projects"]', '["my-tasks"]']));
+    stop();
+  });
+
+  it('a 403 on a query the copy never saves keeps its old data next to the error, as before', async () => {
+    const qc = client();
+    const stop = await startOfflineCache(qc, base(memoryOfflineStore()));
+    qc.setQueryData(['error-log'], [{ id: 'e1' }]);
+    await qc.prefetchQuery({ queryKey: ['error-log'], queryFn: async () => Promise.reject(new ApiError(403, 'FORBIDDEN', 'no')), staleTime: 0 });
+    expect(qc.getQueryState(['error-log'])?.status).toBe('error');
+    expect(qc.getQueryData(['error-log'])).toEqual([{ id: 'e1' }]);
+    stop();
+  });
+});
