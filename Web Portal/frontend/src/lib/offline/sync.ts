@@ -77,8 +77,10 @@ export async function runSync(qc: QueryClient, store: OfflineStore, api: SyncApi
     try {
       page = await askPage(api, since, token, wait);
     } catch (err) {
-      // A later page's link expired (a long wait) or is no longer good: the run starts again from page 1, once.
-      if (!(err instanceof ApiError) || err.status !== 400 || !token || restarts >= 1) throw err;
+      // A later page's link expired (a long wait) or is no longer good (400), or the server says start again (409
+      // OFFLINE_RESTART: what the person sees changed, or that page was already sent): page 1 again, once.
+      const startAgain = err instanceof ApiError && (err.status === 400 || (err.status === 409 && err.code === 'OFFLINE_RESTART'));
+      if (!startAgain || !token || restarts >= 1) throw err;
       restarts++;
       pages.length = 0;
       token = undefined;

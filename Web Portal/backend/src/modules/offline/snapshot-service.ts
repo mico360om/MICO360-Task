@@ -1,7 +1,7 @@
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { shiftDayKey, todayKey } from '../../lib/due-date';
-import { ValidationError } from '../../lib/http-errors';
+import { ConflictError, ValidationError } from '../../lib/http-errors';
 import { signSyncToken } from './sync-token';
 
 /**
@@ -35,6 +35,35 @@ export const MEETINGS_BACK_DAYS = 90;
 export const MEETING_DETAILS_PER_PAGE = 25;
 /** A page token is good for this long after its run began; later, 400 and the app starts the run again. */
 export const PAGE_TOKEN_TTL_MS = 30 * 60_000;
+/** The answer that tells the app to start its run again from page 1 (without a page token). */
+export const OFFLINE_RESTART = 'OFFLINE_RESTART';
+
+/**
+ * The pages served of each run, so a page token works once and only forward (best effort, in this process,
+ * for PAGE_TOKEN_TTL_MS). Across server processes a token could be used once in each: there the route's
+ * continuation limit (30 a minute) and one request at a time per person are the guard.
+ */
+export interface RunLedger {
+  /** True when page n of this run may be served now (higher than any served); records it. */
+  claim(runId: string, n: number, now: number): boolean;
+}
+export function createRunLedger(ttlMs = PAGE_TOKEN_TTL_MS, maxRuns = 10_000): RunLedger {
+  const runs = new Map<string, { n: number; at: number }>();
+  return {
+    claim(runId, n, now) {
+      for (const [id, r] of runs) {
+        if (now - r.at <= ttlMs && runs.size <= maxRuns) break;
+        runs.delete(id);
+      }
+      const seen = runs.get(runId);
+      if (seen && n <= seen.n) return false;
+      runs.delete(runId);
+      runs.set(runId, { n, at: now });
+      return true;
+    },
+  };
+}
+const restart = (why: string) => new ConflictError(why, OFFLINE_RESTART);
 /** The calendar part: two weeks back, then up to the calendar route's longest range (100 days). */
 const CALENDAR_BACK_DAYS = 14;
 const CALENDAR_SPAN_DAYS = 100;
@@ -96,6 +125,8 @@ export interface SnapshotInput {
   pageSize?: number;
   /** Meeting details a page (25); smaller in tests. */
   meetingsPerPage?: number;
+  /** Pages served per run (forward-only tokens); without one, tokens are not checked for reuse. */
+  runs?: RunLedger;
 }
 
 export interface SnapshotPage {
@@ -110,7 +141,7 @@ export interface SnapshotPage {
   removed: { tasks: string[]; projects: string[]; meetings: string[] };
   /** True: the app replaces its copy with this answer (all its pages); false: it applies the changes. */
   full: boolean;
-  /** A page token that no longer matched the person's scope: this is page 1 of a new full refresh. */
+  /** Always false now (a token whose scope changed answers 409 OFFLINE_RESTART); kept for older apps. */
   restarted: boolean;
   /** The project ids the person's task lists show (null: all) — the Dashboard's "all tasks" list. */
   listProjectIds: string[] | null;
@@ -136,6 +167,9 @@ const pageSchema = z.object({
   ml: z.string().min(1).max(64).nullable(),
   /** Meeting details all sent. */
   mdn: z.boolean(),
+  /** The run (random, from its first page) and this page's number (2, 3, …). */
+  r: z.string().min(8).max(32),
+  n: z.number().int().min(2),
 });
 type Cursor = z.infer<typeof cursorSchema>;
 type PageToken = z.infer<typeof pageSchema>;
@@ -181,16 +215,14 @@ export async function buildSnapshot(reader: SnapshotReader, input: SnapshotInput
   const projectIds = scope.own;
 
   let token: PageToken | null = null;
-  let restarted = false;
+  const restarted = false;
   if (input.page) {
     token = unseal('page', pageSchema, input.page, input.userId, input.secret);
     if (!token) throw new ValidationError('This sync page link is not valid. Start the sync again.');
     if (now - token.t > PAGE_TOKEN_TTL_MS || token.t > now + 60_000) throw new ValidationError('This sync page link has expired. Start the sync again.');
-    if (token.s !== s) {
-      // Lost access (or a pick changed) between pages: start again, as a full refresh.
-      token = null;
-      restarted = true;
-    }
+    // Lost access (or another company picked) between pages: nothing is served; the app starts again.
+    if (token.s !== s) throw restart('What you can see changed during the sync. Start the sync again.');
+    if (input.runs && !input.runs.claim(token.r, token.n, now)) throw restart('This sync page was already sent. Start the sync again.');
   }
 
   // `at`: this sync run's start (server time; a later page keeps the time its run began, from its signed token).
@@ -203,7 +235,7 @@ export async function buildSnapshot(reader: SnapshotReader, input: SnapshotInput
     lastFull = token.f;
   } else {
     at = now;
-    const cursor = restarted ? null : readCursor(input.since, input.userId, input.secret);
+    const cursor = readCursor(input.since, input.userId, input.secret);
     const usable = cursor && cursor.s === s && cursor.t <= at && cursor.f <= cursor.t && at - cursor.f <= FULL_REFRESH_MS;
     since = usable ? cursor.t : null;
     lastFull = usable ? cursor.f : at;
@@ -255,7 +287,7 @@ export async function buildSnapshot(reader: SnapshotReader, input: SnapshotInput
 
   const more = !tasksDone || !meetingsDone;
   const nextPage = more
-    ? seal('page', input.userId, { v: 2, t: at, s, since, f: lastFull, a: tasksDone ? null : after, td: tasksDone, ml: batch[batch.length - 1] ?? lastSent, mdn: meetingsDone } satisfies PageToken, input.secret)
+    ? seal('page', input.userId, { v: 2, t: at, s, since, f: lastFull, a: tasksDone ? null : after, td: tasksDone, ml: batch[batch.length - 1] ?? lastSent, mdn: meetingsDone, r: token?.r ?? randomBytes(9).toString('base64url'), n: (token?.n ?? 1) + 1 } satisfies PageToken, input.secret)
     : null;
 
   const rest = firstPage

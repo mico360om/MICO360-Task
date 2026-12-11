@@ -4,7 +4,7 @@ import type { AuthGuard } from '../auth/auth-guard';
 import type { TaskService } from '../tasks/task-service';
 import { COMPANY_HEADER, NO_PICK, type PickOf } from '../companies/company-pick';
 import type { OfflineSettings } from '../settings/settings-service';
-import { buildSnapshot, type MeetingDetails, type SnapshotReader, type TaskDetails } from './snapshot-service';
+import { buildSnapshot, createRunLedger, type MeetingDetails, type SnapshotReader, type TaskDetails } from './snapshot-service';
 
 /** The header an internal read carries so the snapshot's own reads don't count against the person's request limit. */
 export const INTERNAL_READ_HEADER = 'x-internal-read';
@@ -37,7 +37,7 @@ export interface OfflineRouteDeps {
   timeZone: string;
   /** Snapshot runs (first pages) a person may start in a minute (6). */
   perMinute?: number;
-  /** Continuation pages (with a page token) a person may ask for in a minute (120). */
+  /** Continuation pages (with a page token) a person may ask for in a minute (30). */
   pagesPerMinute?: number;
   /** Page sizes (tests). */
   pageSizes?: { tasks?: number; meetings?: number };
@@ -52,6 +52,8 @@ const isContinuation = (req: FastifyRequest) => {
 };
 
 const query = z.object({ since: z.string().max(512).optional(), page: z.string().max(512).optional() });
+const BUSY_WAIT_SECONDS = 2;
+const BUSY = { error: { code: 'RATE_LIMITED', message: 'A sync is already running. Please wait a moment.', details: { retryAfterSeconds: BUSY_WAIT_SECONDS } } };
 const OFF = { error: { code: 'OFFLINE_OFF', message: 'Offline use is turned off for the installed app.' } };
 
 /**
@@ -63,6 +65,9 @@ const OFF = { error: { code: 'OFFLINE_OFF', message: 'Offline use is turned off 
 export async function registerOfflineRoutes(app: FastifyInstance, deps: OfflineRouteDeps): Promise<void> {
   const prefix = app.prefix;
   const pickOf = deps.pickOf ?? NO_PICK;
+  // Pages served per run (forward-only page tokens) and who has a snapshot being built — in this process.
+  const runs = createRunLedger();
+  const inFlight = new Set<string>();
 
   /** A page's own GET route, asked as this person. Null when it refuses (or isn't on this server). */
   async function read<T>(req: FastifyRequest, path: string): Promise<T | null> {
@@ -151,22 +156,41 @@ export async function registerOfflineRoutes(app: FastifyInstance, deps: OfflineR
     {
       preHandler: deps.guard.authenticate,
       config: {
-        // Six runs a minute: only a run's first page counts. Its later pages (a signed page token, checked in the
-        // handler: someone else's or a changed one is 400) have their own, larger limit, so a long full sync
-        // always finishes.
+        // Six runs a minute: only a run's first page counts. Its later pages have their own limit (30), so a long
+        // full sync always finishes. A page token is no way round the run limit: someone else's or a changed one
+        // is 400; one whose scope changed, or a page already served (forward only), is 409 OFFLINE_RESTART with
+        // no data; and one snapshot request at a time per person (in this process).
         rateLimit: {
           timeWindow: '1 minute',
           keyGenerator: (req: FastifyRequest) => `offline-snapshot:${isContinuation(req) ? 'page' : 'run'}:${deps.rateKeyOf ? deps.rateKeyOf(req) : req.ip}`,
-          max: (req: FastifyRequest) => (isContinuation(req) ? (deps.pagesPerMinute ?? 120) : (deps.perMinute ?? 6)),
+          max: (req: FastifyRequest) => (isContinuation(req) ? (deps.pagesPerMinute ?? 30) : (deps.perMinute ?? 6)),
         },
       },
     },
     async (req, reply) => {
-      const { since, page } = query.parse(req.query);
-      if (!(await deps.settings()).enabled) return reply.status(403).send(OFF);
-      const pick = await pickOf(req);
-      const data = await buildSnapshot(readerFor(req, pick), { userId: req.user!.id, pick, since, page, now: new Date(), secret: deps.secret, timeZone: deps.timeZone, pageSize: deps.pageSizes?.tasks, meetingsPerPage: deps.pageSizes?.meetings });
-      return { data };
+      const userId = req.user!.id;
+      if (inFlight.has(userId)) return reply.status(429).header('Retry-After', String(BUSY_WAIT_SECONDS)).send(BUSY);
+      inFlight.add(userId);
+      try {
+        const { since, page } = query.parse(req.query);
+        if (!(await deps.settings()).enabled) return reply.status(403).send(OFF);
+        const pick = await pickOf(req);
+        const data = await buildSnapshot(readerFor(req, pick), {
+          userId,
+          pick,
+          since,
+          page,
+          now: new Date(),
+          secret: deps.secret,
+          timeZone: deps.timeZone,
+          pageSize: deps.pageSizes?.tasks,
+          meetingsPerPage: deps.pageSizes?.meetings,
+          runs,
+        });
+        return { data };
+      } finally {
+        inFlight.delete(userId);
+      }
     },
   );
 }

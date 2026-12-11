@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildSnapshot, MEETING_DETAILS_PER_PAGE, readCursor, SNAPSHOT_PAGE_SIZE, type SnapshotReader, type SnapshotScope } from './snapshot-service';
+import { buildSnapshot, createRunLedger, MEETING_DETAILS_PER_PAGE, readCursor, SNAPSHOT_PAGE_SIZE, type SnapshotReader, type SnapshotScope } from './snapshot-service';
 import { readSyncToken } from './sync-token';
 
 const SECRET = 'snap-secret';
@@ -195,16 +195,29 @@ describe('offline snapshot (buildSnapshot)', () => {
     expect(page.full).toBe(false);
   });
 
-  it('a page token whose scope changed (lost access between pages) restarts at page 1 as a full refresh', async () => {
+  it('a page token whose scope changed (lost access, another company picked) gets no data: 409 OFFLINE_RESTART', async () => {
     const tasks = Array.from({ length: 501 }, (_, i) => task(`t${String(i).padStart(3, '0')}`, 'p1'));
     const { reader: wide } = fakeReader({ scope: { list: ['p1'], own: ['p1'] }, tasks });
     const first = await buildSnapshot(wide, input());
     const { reader: narrow, asked } = fakeReader({ scope: { list: [], own: [] }, tasks });
-    const again = await buildSnapshot(narrow, input({ page: first.nextPage! }));
-    expect(asked.tasks[0]).toMatchObject({ after: null, projectIds: [] });
-    expect(again.full).toBe(true);
-    expect(again.restarted).toBe(true);
-    expect(again.tasks).toEqual([]);
+    await expect(buildSnapshot(narrow, input({ page: first.nextPage! }))).rejects.toMatchObject({ status: 409, code: 'OFFLINE_RESTART' });
+    expect(asked.tasks).toEqual([]);
+    await expect(buildSnapshot(wide, input({ pick: 'c2', page: first.nextPage! }))).rejects.toMatchObject({ status: 409, code: 'OFFLINE_RESTART' });
+  });
+
+  it('page tokens are forward only: a page served again, or an older one, is refused (409 OFFLINE_RESTART)', async () => {
+    const tasks = Array.from({ length: 4 }, (_, i) => task(`t${i}`, 'p1'));
+    const { reader } = fakeReader({ scope: { list: null, own: null }, tasks });
+    const runs = createRunLedger();
+    const one = await buildSnapshot(reader, input({ pageSize: 1, runs }));
+    const two = await buildSnapshot(reader, input({ page: one.nextPage!, pageSize: 1, runs }));
+    await expect(buildSnapshot(reader, input({ page: one.nextPage!, pageSize: 1, runs }))).rejects.toMatchObject({ status: 409, code: 'OFFLINE_RESTART' });
+    const three = await buildSnapshot(reader, input({ page: two.nextPage!, pageSize: 1, runs }));
+    await expect(buildSnapshot(reader, input({ page: two.nextPage!, pageSize: 1, runs }))).rejects.toMatchObject({ status: 409 });
+    expect(three.tasks.map((t) => t.row.id)).toEqual(['t2']);
+    // Another run is its own: its page 2 is served.
+    const other = await buildSnapshot(reader, input({ pageSize: 1, runs }));
+    expect((await buildSnapshot(reader, input({ page: other.nextPage!, pageSize: 1, runs }))).tasks.map((t) => t.row.id)).toEqual(['t1']);
   });
 });
 

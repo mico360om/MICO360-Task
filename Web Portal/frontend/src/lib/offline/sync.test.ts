@@ -249,6 +249,16 @@ describe('runSync', () => {
     await expect(runSync(qc, store, again.api, { meId: 'me' })).rejects.toMatchObject({ status: 400 });
   });
 
+  it('409 OFFLINE_RESTART on a later page (the scope changed, or a page already sent) starts the run again from page 1', async () => {
+    const qc = new QueryClient();
+    const store = memoryOfflineStore();
+    const restart = new ApiError(409, 'OFFLINE_RESTART', 'What you can see changed during the sync. Start the sync again.');
+    const { api, asked } = apiOf({ ...firstPage(), nextPage: 'page-2' }, restart, firstPage());
+    await runSync(qc, store, api, { meId: 'me' });
+    expect(asked.map((a) => a.page)).toEqual([undefined, 'page-2', undefined]);
+    expect(await store.get('meta', 'cursor')).toBe('cursor-1');
+  });
+
   it('too many requests: waits and asks for the same page again', async () => {
     const qc = new QueryClient();
     const waits: number[] = [];

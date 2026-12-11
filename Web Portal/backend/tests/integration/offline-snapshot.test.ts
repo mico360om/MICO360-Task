@@ -294,4 +294,32 @@ describe('GET /offline/snapshot (database)', () => {
       await live.close();
     }
   });
+  it('a page token is no way round the run limit: another scope → 409 no data, a replay → 409, two at once → 429', async () => {
+    const { admin } = w.as;
+    const live = await buildCompanyApp(prisma, () => ({ offlineSecret: SECRET, offlineSnapshotChanges: createPrismaSnapshotChanges(prisma), offlineSnapshotPageSizes: { tasks: 1, meetings: 1 } }));
+    try {
+      const page1 = (await live.get(admin, '/offline/snapshot')) as Snapshot;
+      const two = `/offline/snapshot?page=${encodeURIComponent(page1.nextPage!)}`;
+      // The same token with another company picked: nothing is served.
+      const switched = await live.getRaw(admin, two, { 'x-company-id': w.companies.B });
+      expect(switched.statusCode).toBe(409);
+      const body = switched.json() as { error: { code: string }; data?: unknown };
+      expect(body.error.code).toBe('OFFLINE_RESTART');
+      expect(body.data).toBeUndefined();
+      // Page 2 once; the same token again is refused.
+      const page2 = (await live.get(admin, two)) as Snapshot;
+      expect((await live.getRaw(admin, two)).statusCode).toBe(409);
+      // Two at once for one person: the second waits its turn (429, Retry-After 2).
+      const three = `/offline/snapshot?page=${encodeURIComponent(page2.nextPage!)}`;
+      const both = await Promise.all([live.getRaw(admin, three), live.getRaw(admin, '/offline/snapshot')]);
+      const codes = both.map((r) => r.statusCode).sort();
+      expect(codes).toEqual([200, 429]);
+      const busy = both.find((r) => r.statusCode === 429)!;
+      expect(busy.headers['retry-after']).toBe('2');
+      expect((busy.json() as { error: { details: { retryAfterSeconds: number } } }).error.details.retryAfterSeconds).toBe(2);
+    } finally {
+      await live.close();
+    }
+  });
+
 });

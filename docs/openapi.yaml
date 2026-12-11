@@ -302,6 +302,25 @@ components:
     Unauthorized:
       description: Missing or invalid token
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    RateLimited:
+      description: RATE_LIMITED — too many requests. The Retry-After header says how many seconds to wait; the body says it too (error.details.retryAfterSeconds).
+      headers:
+        Retry-After: { schema: { type: integer }, description: Seconds to wait }
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: object
+                required: [code, message]
+                properties:
+                  code: { type: string, example: RATE_LIMITED }
+                  message: { type: string }
+                  details:
+                    type: object
+                    properties:
+                      retryAfterSeconds: { type: integer, example: 42 }
 
 security:
   - bearerAuth: []
@@ -326,6 +345,25 @@ paths:
       summary: Public client settings — company time zone, product name, whether email is set up, the Android app download link (androidAppUrl, may be null), the company week start (weekStart 0/1/6, everyone's default until they choose their own), whether the weekly management summary is on (weeklySummaryEnabled) and the server time
       responses:
         '200': { description: OK }
+
+  /offline/snapshot:
+    get:
+      summary: The installed app's copy of everything the person can see, a page at a time (staff only)
+      description: >-
+        A run starts without a page token (6 runs a minute per person) and follows nextPage (30 later pages a minute).
+        since is the cursor of the last finished run (else a full refresh). Page tokens and cursors are signed per person;
+        a page token works once and forward only, and expires 30 minutes after its run began. One request at a time per person.
+        Across server processes the forward-only check is best effort; the 30-a-minute and one-at-a-time limits are the guard.
+      parameters:
+        - { name: since, in: query, schema: { type: string, maxLength: 512 } }
+        - { name: page, in: query, schema: { type: string, maxLength: 512 } }
+      responses:
+        '200': { description: 'A page: tasks (with comments, checklist, files), projects, meetings, calendar, people, companies, categories, tags, removed, full, cursor, nextPage, syncToken, serverTime' }
+        '400': { description: 'VALIDATION: the page token is not valid or has expired — start the run again' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'OFFLINE_OFF: an administrator turned offline use off; or a client account' }
+        '409': { description: 'OFFLINE_RESTART: what the person sees changed during the run, or that page was already sent — no data; start again without a page token' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /auth/login:
     post:
