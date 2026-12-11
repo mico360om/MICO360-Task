@@ -8,12 +8,22 @@ import type { Viewer } from '../../src/modules/companies/company-access';
 import { createCommentService } from '../../src/modules/tasks/comment-service';
 import { createPrismaCommentRepository } from '../../src/modules/tasks/prisma-comment-repository';
 import { createPrismaTaskLookup } from '../../src/modules/tasks/prisma-assignee-repository';
+import { createChecklistService } from '../../src/modules/tasks/checklist-service';
+import { createPrismaChecklistStore } from '../../src/modules/tasks/prisma-checklist-store';
+import { createAttachmentService } from '../../src/modules/tasks/attachment-service';
+import { createPrismaAttachmentRepository } from '../../src/modules/tasks/prisma-attachment-repository';
+import { createCategoryService } from '../../src/modules/categories/category-service';
 
 // Requires a running MySQL / MariaDB (TEST_DATABASE_URL) with migrations applied.
 // Offline app (Task 10): GET /offline/snapshot is built from the person's own scoped reads — the same rows the
 // task lists, the projects list and the meetings list give them — on the real routes over the real database.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } }, log: [{ emit: 'event', level: 'query' }] });
+let queries = 0;
+prisma.$on('query', () => {
+  queries++;
+});
 const SECRET = 'offline-snapshot-secret';
+const LIMIT = 40;
 let w: CompanyWorld;
 let api: CompanyApp;
 let mia: Viewer;
@@ -59,8 +69,19 @@ beforeAll(async () => {
   mia = { id: miaId, roles: ['MANAGER'] };
   api = await buildCompanyApp(prisma, () => ({
     offlineSecret: SECRET,
+    // The live limit is 6 a minute; here a higher one, so many tests can ask as the same person.
+    offlineSnapshotsPerMinute: LIMIT,
     offlineSnapshotChanges: createPrismaSnapshotChanges(prisma),
     commentService: createCommentService({ repo: createPrismaCommentRepository(prisma), taskLookup: createPrismaTaskLookup(prisma) }),
+    checklistService: createChecklistService({ store: createPrismaChecklistStore(prisma), taskLookup: createPrismaTaskLookup(prisma) }),
+    attachmentService: createAttachmentService({
+      repo: createPrismaAttachmentRepository(prisma),
+      taskLookup: createPrismaTaskLookup(prisma),
+      storage: { async save() { throw new Error('no uploads here'); }, async read() { throw new Error('no files here'); }, async remove() {} } as never,
+      maxSizeBytes: 1024,
+      allowedMimeTypes: ['text/plain'],
+    }),
+    categoryService: createCategoryService({ prisma }),
   }));
 });
 
@@ -133,7 +154,7 @@ describe('GET /offline/snapshot (database)', () => {
     await prisma.projectMember.create({ data: { projectId: w.projects.PA, userId: ana.id, role: 'MEMBER' } });
   });
 
-  it('disabled setting → 403; a client account → 403; six a minute per person', async () => {
+  it('disabled setting → 403; a client account → 403; a limit a minute per person', async () => {
     const { cat, gus } = w.as;
     await api.deps.settingsService!.set('offline.enabled', false);
     try {
@@ -148,7 +169,91 @@ describe('GET /offline/snapshot (database)', () => {
     const client = await api.getRaw({ id: cat.id, roles: ['CLIENT'] }, '/offline/snapshot');
     expect(client.statusCode).toBe(403);
     const codes: number[] = [];
-    for (let i = 0; i < 7; i++) codes.push((await api.getRaw(gus, '/offline/snapshot')).statusCode);
-    expect(codes).toEqual([200, 200, 200, 200, 200, 200, 429]);
+    for (let i = 0; i <= LIMIT; i++) codes.push((await api.getRaw(gus, '/offline/snapshot')).statusCode);
+    expect(codes).toEqual([...Array<number>(LIMIT).fill(200), 429]);
+    // Without an override: six a minute.
+    const live = await buildCompanyApp(prisma, () => ({ offlineSecret: SECRET, offlineSnapshotChanges: createPrismaSnapshotChanges(prisma) }));
+    try {
+      const six: number[] = [];
+      for (let i = 0; i < 7; i++) six.push((await live.getRaw(w.as.ben, '/offline/snapshot')).statusCode);
+      expect(six).toEqual([200, 200, 200, 200, 200, 200, 429]);
+    } finally {
+      await live.close();
+    }
   });
+
+  it('task details are read a kind at a time: the last 20 comments, the checklist and the files as their own routes give them', async () => {
+    const { ana } = w.as;
+    const task = w.tasks.TA2;
+    const base = Date.now() - 3600_000;
+    await prisma.comment.createMany({ data: Array.from({ length: 22 }, (_, i) => ({ taskId: task, userId: ana.id, body: `ZZALPHA note ${i}`, createdAt: new Date(base + i * 1000) })) });
+    await prisma.attachment.create({ data: { taskId: task, uploadedById: ana.id, filename: 'contoso-plan.txt', mimeType: 'text/plain', sizeBytes: 4, storageKey: `k-${w.tag}`, url: `/files/k-${w.tag}` } });
+    expect((await api.post(ana, `/tasks/${task}/checklist`, { text: 'Check the Fabrikam valve' })).statusCode).toBeLessThan(300);
+    try {
+      const snap = await snapshot(ana);
+      const row = snap.tasks.find((t) => t.row.id === task)!;
+      const thread = (await api.get(ana, `/tasks/${task}/comments`)) as unknown[];
+      expect(thread.length).toBeGreaterThanOrEqual(22);
+      expect(row.comments).toEqual(JSON.parse(JSON.stringify(thread.slice(-20))));
+      expect(row.checklist).toEqual(await api.get(ana, `/tasks/${task}/checklist`));
+      expect(row.attachments).toEqual(await api.get(ana, `/tasks/${task}/attachments`));
+    } finally {
+      await prisma.comment.deleteMany({ where: { taskId: task, body: { startsWith: 'ZZALPHA note ' } } });
+      await prisma.attachment.deleteMany({ where: { taskId: task, storageKey: `k-${w.tag}` } });
+      await prisma.checklistItem.deleteMany({ where: { taskId: task } });
+      await prisma.checklistList.deleteMany({ where: { taskId: task } });
+    }
+  });
+
+  it('the number of database queries does not grow with the number of tasks on a page', async () => {
+    const { ana } = w.as;
+    const pa = await prisma.task.findUniqueOrThrow({ where: { id: w.tasks.TA1 }, select: { projectId: true, columnId: true, createdById: true } });
+    await snapshot(ana); // warm up (checklists homed, caches)
+    queries = 0;
+    await snapshot(ana);
+    const before = queries;
+    const made = await Promise.all(
+      Array.from({ length: 30 }, (_, i) =>
+        prisma.task.create({ data: { projectId: pa.projectId, columnId: pa.columnId, createdById: pa.createdById, title: `ZZALPHA bulk ${i}`, key: `BULK-${w.tag}-${i}`, position: 1000 + i } as never, select: { id: true } }),
+      ),
+    );
+    try {
+      await snapshot(ana);
+      queries = 0;
+      const snap = await snapshot(ana);
+      expect(made.every((m) => snap.tasks.some((t) => t.row.id === m.id))).toBe(true);
+      // Per-task reads would add 90 or more; one read per kind adds none.
+      expect(queries - before).toBeLessThan(5);
+    } finally {
+      await prisma.task.deleteMany({ where: { id: { in: made.map((m) => m.id) } } });
+    }
+  });
+
+  it('a page token is the server’s own: a forged or unsigned one is refused (400), the sync token is server time', async () => {
+    const { ana } = w.as;
+    const forged = Buffer.from(JSON.stringify({ v: 2, t: 0, s: 'x', since: null, f: 0, a: null, td: true, md: 0, mn: 0 })).toString('base64url');
+    const res = await api.getRaw(ana, `/offline/snapshot?page=${forged}.AAAA`);
+    expect(res.statusCode).toBe(400);
+    const old = Buffer.from(JSON.stringify({ v: 1, t: 0, s: 'x', since: null, skip: 1 })).toString('base64url');
+    expect((await api.getRaw(ana, `/offline/snapshot?page=${old}`)).statusCode).toBe(400);
+    const before = Date.now();
+    const snap = await snapshot(ana, `?since=${encodeURIComponent(forged)}.AAAA`);
+    expect(snap.full).toBe(true);
+    expect(readSyncToken(snap.syncToken, ana.id, SECRET)!.getTime()).toBeGreaterThanOrEqual(before - 1000);
+  });
+
+  it('categories come for every project in one read', async () => {
+    const { ana } = w.as;
+    const cat = await prisma.projectCategory.create({ data: { projectId: w.projects.PA, name: 'Northwind works', nameKey: `northwind works ${w.tag}`, color: '#336699', position: 0 } as never });
+    try {
+      const snap = (await snapshot(ana)) as Snapshot & { categories: Array<{ projectId: string; categories: { categories: Array<{ id: string; name: string }> } }> };
+      const pa = snap.categories.find((c) => c.projectId === w.projects.PA)!;
+      expect(pa.categories.categories.map((c) => c.name)).toContain('Northwind works');
+      const own = (await api.get(ana, `/projects/${w.projects.PA}/categories`)) as { categories: Array<{ id: string }> };
+      expect(pa.categories.categories.map((c) => c.id)).toEqual(own.categories.map((c) => c.id));
+    } finally {
+      await prisma.projectCategory.delete({ where: { id: cat.id } });
+    }
+  });
+
 });

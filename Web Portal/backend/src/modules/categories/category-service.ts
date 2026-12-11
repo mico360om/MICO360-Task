@@ -108,6 +108,19 @@ export function createCategoryService(deps: CategoryServiceDeps) {
     };
   }
 
+  /**
+   * Offline snapshot: the categories of many projects in one read (no usage counts), for projects the caller
+   * already knows the person sees. A deleted project is left out.
+   */
+  async function listMany(projectIds: string[]): Promise<Array<{ projectId: string; requireCategory: boolean; categories: CategoryRecord[] }>> {
+    if (!projectIds.length) return [];
+    const [projects, rows] = await Promise.all([
+      prisma.project.findMany({ where: { id: { in: projectIds }, deletedAt: null }, select: { id: true, requireCategory: true } }),
+      prisma.projectCategory.findMany({ where: { projectId: { in: projectIds } }, orderBy: [{ position: 'asc' }, { name: 'asc' }] }),
+    ]);
+    return projects.map((p) => ({ projectId: p.id, requireCategory: p.requireCategory, categories: rows.filter((r) => r.projectId === p.id).map((r) => toRecord(r)) }));
+  }
+
   /** The project id of a category (the routes check who may change it). */
   async function projectOf(categoryId: string): Promise<string> {
     return (await categoryOrThrow(categoryId)).projectId;
@@ -267,7 +280,7 @@ export function createCategoryService(deps: CategoryServiceDeps) {
     return after;
   }
 
-  return { list, projectOf, create, update, reorder, remove, setRequired, checkForTask, ofTask, setForTask };
+  return { list, listMany, projectOf, create, update, reorder, remove, setRequired, checkForTask, ofTask, setForTask };
 }
 
 export type CategoryService = ReturnType<typeof createCategoryService>;

@@ -145,7 +145,21 @@ export function createCommentService({ repo, taskLookup, onMention, onComment, o
     return repo.listMentionable ? repo.listMentionable(taskId) : [];
   }
 
-  return { addComment, listComments, editComment, deleteComment, getComment: loadComment, mentionsOf: parseMentions, mentionable };
+  /**
+   * Offline snapshot: each task's last `n` comments (tasks the caller already scoped). One read when the
+   * repository can; otherwise task by task (a task gone meanwhile is left out).
+   */
+  async function latestComments(taskIds: string[], n: number): Promise<Map<string, CommentRecord[]>> {
+    const out = new Map<string, CommentRecord[]>(taskIds.map((id) => [id, []]));
+    if (repo.latestFor) {
+      for (const c of await repo.latestFor(taskIds, n)) out.get(c.taskId)?.push(c);
+      return out;
+    }
+    for (const id of taskIds) out.set(id, (await repo.list(id)).slice(-n));
+    return out;
+  }
+
+  return { addComment, listComments, latestComments, editComment, deleteComment, getComment: loadComment, mentionsOf: parseMentions, mentionable };
 }
 
 export type CommentService = ReturnType<typeof createCommentService>;

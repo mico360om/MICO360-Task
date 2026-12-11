@@ -31,6 +31,8 @@ export interface CommentRepository {
   findByClientId?(taskId: string, userId: string, clientId: string): Promise<CommentRecord | null>;
   findById(id: string): Promise<CommentRecord | null>;
   list(taskId: string): Promise<CommentRecord[]>;
+  /** Offline snapshot: the last `n` live comments of each of these tasks, oldest first per task (one read). */
+  latestFor?(taskIds: string[], n: number): Promise<CommentRecord[]>;
   update(id: string, body: string): Promise<CommentRecord>;
   delete(id: string): Promise<void>;
   /**

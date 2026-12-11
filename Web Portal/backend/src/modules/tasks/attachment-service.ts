@@ -164,7 +164,15 @@ export function createAttachmentService({
     return officePreview(await storage.read(rec.storageKey), rec.filename);
   }
 
-  return { upload, list, remove, get, getLive, preview, setClientVisible };
+  /** Offline snapshot: the files of many tasks (already scoped by the caller), one read when the repository can. */
+  async function listMany(taskIds: string[]): Promise<Map<string, AttachmentRecord[]>> {
+    const out = new Map<string, AttachmentRecord[]>(taskIds.map((id) => [id, []]));
+    const rows = repo.listMany ? await repo.listMany(taskIds) : (await Promise.all(taskIds.map((id) => repo.list(id)))).flat();
+    for (const r of rows) out.get(r.taskId)?.push(r);
+    return out;
+  }
+
+  return { upload, list, listMany, remove, get, getLive, preview, setClientVisible };
 }
 
 export type AttachmentService = ReturnType<typeof createAttachmentService>;

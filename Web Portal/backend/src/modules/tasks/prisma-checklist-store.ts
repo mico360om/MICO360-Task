@@ -47,6 +47,19 @@ export function createPrismaChecklistStore(prisma: PrismaClient): ChecklistStore
       if (!(await prisma.task.findFirst({ where: liveTask(taskId), select: { id: true } }))) return null;
       return rowsOf(prisma, taskId);
     },
+    async readMany(taskIds) {
+      const out = new Map<string, ChecklistRows>();
+      if (!taskIds.length) return out;
+      const [live, lists, items] = await Promise.all([
+        prisma.task.findMany({ where: { id: { in: taskIds }, deletedAt: null, project: { is: { deletedAt: null } } }, select: { id: true } }),
+        prisma.checklistList.findMany({ where: { taskId: { in: taskIds } } }),
+        prisma.checklistItem.findMany({ where: { taskId: { in: taskIds } } }),
+      ]);
+      for (const t of live) out.set(t.id, { lists: [], items: [] });
+      for (const l of lists) out.get(l.taskId)?.lists.push(l as ListRow);
+      for (const i of items) out.get(i.taskId)?.items.push(i as ItemRow);
+      return out;
+    },
     async edit(taskId, change) {
       return prisma.$transaction(
         async (tx) => {

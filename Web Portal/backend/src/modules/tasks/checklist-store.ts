@@ -14,6 +14,8 @@ export interface ChecklistRows {
 export interface ChecklistStore {
   /** The rows of a task, or null when the task is gone (deleted, merged, its project deleted). */
   read(taskId: string): Promise<ChecklistRows | null>;
+  /** Offline snapshot: the rows of many tasks in one read; a task gone is not in the answer. */
+  readMany?(taskIds: string[]): Promise<Map<string, ChecklistRows>>;
   /**
    * Runs `change` with the task held: it changes the rows in place and pushes new ones; they are saved
    * (added, changed) before the hold ends. A throw saves nothing. NotFound-style null when the task is

@@ -29,6 +29,8 @@ export interface OfflineRouteDeps {
   ownProjectIds?: (userId: string, roles: string[], pick: string | null) => Promise<string[] | null>;
   /** A task's comments (the last 20), checklist and files as their own routes answer this person. */
   taskDetails: (taskIds: string[], req: FastifyRequest) => Promise<Map<string, TaskDetails>>;
+  /** Every project's categories in one read (the category service); without it, one read per project. */
+  categories?: (projectIds: string[]) => Promise<unknown[]>;
   changes?: SnapshotChanges;
   /** This server's secret value for INTERNAL_READ_HEADER (app.ts makes one per start). */
   internalKey: string;
@@ -74,12 +76,19 @@ export async function registerOfflineRoutes(app: FastifyInstance, deps: OfflineR
         const listIds = deps.accessibleProjectIds ? await deps.accessibleProjectIds(me.id, roles, pick) : null;
         return { list: listIds, own: deps.ownProjectIds ? await deps.ownProjectIds(me.id, roles, pick) : listIds };
       },
-      async tasksPage({ projectIds, changedSince, skip, take }) {
-        const filter = { ...(projectIds ? { projectIds } : {}), ...(changedSince ? { changedSince } : {}) };
-        const page = await deps.taskService.listTasksPage(filter, { sort: 'createdAt', order: 'asc', skip, take });
+      async tasksPage({ projectIds, changedSince, after, take }) {
+        const filter = { ...(projectIds ? { projectIds } : {}), ...(changedSince ? { changedSince } : {}), ...(after ? { after } : {}) };
+        const page = await deps.taskService.listTasksPage(filter, { sort: 'keyset', skip: 0, take });
         if (page) return page;
-        const all = await deps.taskService.listTasks(filter);
-        return { rows: all.slice(skip, skip + take), total: all.length };
+        // A repository without paging (tests): the same keyset order, by hand.
+        const key = (t: { createdAt: Date; id: string }) => [t.createdAt.getTime(), t.id] as const;
+        const later = (t: { createdAt: Date; id: string }) => {
+          if (!after) return true;
+          const [ms, id] = key(t);
+          return ms > after.createdAt.getTime() || (ms === after.createdAt.getTime() && id > after.id);
+        };
+        const all = (await deps.taskService.listTasks(filter)).filter(later).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+        return { rows: all.slice(0, take), total: all.length };
       },
       removedTaskIds: ({ projectIds, since }) => (deps.changes ? deps.changes.removedTaskIds(projectIds, since) : Promise.resolve([])),
       taskDetails: (ids) => deps.taskDetails(ids, req),
@@ -91,17 +100,29 @@ export async function registerOfflineRoutes(app: FastifyInstance, deps: OfflineR
       },
       // Without a change source every meeting counts as changed (correct, only slower).
       changedMeetingIds: (ids, since) => (deps.changes ? deps.changes.changedMeetingIds(ids, since) : Promise.resolve(ids)),
-      async meetingDetails(id): Promise<MeetingDetails | null> {
-        const at = `/meetings/${encodeURIComponent(id)}`;
-        const meeting = await read<unknown>(req, at);
-        if (!meeting) return null;
-        const [notes, actionItems, agenda] = await Promise.all([list(req, `${at}/notes`), list(req, `${at}/action-items`), list(req, `${at}/agenda`)]);
-        return { meeting, notes, actionItems, agenda };
+      async meetingDetails(ids) {
+        // Two meetings at a time (each is four reads of its own routes) — gentle on the connection pool.
+        const out = new Map<string, MeetingDetails>();
+        for (let i = 0; i < ids.length; i += 2) {
+          await Promise.all(
+            ids.slice(i, i + 2).map(async (id) => {
+              const at = `/meetings/${encodeURIComponent(id)}`;
+              const meeting = await read<unknown>(req, at);
+              if (!meeting) return;
+              const notes = await list(req, `${at}/notes`);
+              const actionItems = await list(req, `${at}/action-items`);
+              const agenda = await list(req, `${at}/agenda`);
+              out.set(id, { meeting, notes, actionItems, agenda });
+            }),
+          );
+        }
+        return out;
       },
       people: () => list(req, '/users/directory'),
       companies: () => list(req, '/me/companies'),
       tags: () => list(req, '/tags'),
       async categories(projectIds) {
+        if (deps.categories) return deps.categories(projectIds);
         const out: unknown[] = [];
         for (const projectId of projectIds) {
           const answer = await read<unknown>(req, `/projects/${encodeURIComponent(projectId)}/categories`);

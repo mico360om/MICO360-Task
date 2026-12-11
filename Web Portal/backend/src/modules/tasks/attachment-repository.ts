@@ -30,6 +30,8 @@ export interface CreateAttachmentData {
 export interface AttachmentRepository {
   create(data: CreateAttachmentData): Promise<AttachmentRecord>;
   list(taskId: string): Promise<AttachmentRecord[]>;
+  /** Offline snapshot: the files of many tasks in one read, oldest first. */
+  listMany?(taskIds: string[]): Promise<AttachmentRecord[]>;
   findById(id: string): Promise<AttachmentRecord | null>;
   delete(id: string): Promise<void>;
   /** 1.23.7: the "Show to client" tick. */

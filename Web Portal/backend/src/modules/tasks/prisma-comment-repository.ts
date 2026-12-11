@@ -1,4 +1,4 @@
-import type { PrismaClient, Comment } from '@prisma/client';
+import { Prisma, type PrismaClient, type Comment } from '@prisma/client';
 import type { CommentRepository } from './comment-repository';
 import { projectAudienceIds } from './prisma-assignee-repository';
 import { ClientIdTakenError, isClientIdConflict } from '../offline/client-id';
@@ -42,6 +42,18 @@ export function createPrismaCommentRepository(prisma: PrismaClient): CommentRepo
     },
     async list(taskId) {
       const cs = await prisma.comment.findMany({ where: { taskId, deletedAt: null }, orderBy: { createdAt: 'asc' }, include: withAuthor });
+      return cs.map(toRecord);
+    },
+    async latestFor(taskIds, n) {
+      if (!taskIds.length) return [];
+      // The last n per task in SQL (a window: MySQL 8 and MariaDB 10.2+), then those rows with their writers.
+      const picked = await prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+        SELECT id FROM (
+          SELECT id, ROW_NUMBER() OVER (PARTITION BY taskId ORDER BY createdAt DESC, id DESC) AS rn
+          FROM task_comments WHERE taskId IN (${Prisma.join(taskIds)}) AND deletedAt IS NULL
+        ) AS latest WHERE rn <= ${n}`);
+      if (!picked.length) return [];
+      const cs = await prisma.comment.findMany({ where: { id: { in: picked.map((p) => p.id) } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], include: withAuthor });
       return cs.map(toRecord);
     },
     async update(id, body) {

@@ -244,6 +244,8 @@ export interface TaskListFilter {
    * checklist, files, people or history. Narrows the scoped list; never widens it.
    */
   changedSince?: Date;
+  /** Offline snapshot (keyset paging): only tasks after this one in (made-at, id) order. */
+  after?: { createdAt: Date; id: string };
 }
 
 /**
@@ -253,7 +255,8 @@ export interface TaskListFilter {
  * going up and first going down, as the in-memory sort puts them.
  */
 export interface TaskListPage {
-  sort?: 'createdAt' | 'updatedAt' | 'position' | 'dueDate' | 'priority' | 'archivedAt';
+  /** 'keyset': made-at then id, ascending (with the filter's `after`, a page never skips a row). */
+  sort?: 'createdAt' | 'updatedAt' | 'position' | 'dueDate' | 'priority' | 'archivedAt' | 'keyset';
   order?: 'asc' | 'desc';
   skip: number;
   /** At most this many (all from `skip` when left out). */

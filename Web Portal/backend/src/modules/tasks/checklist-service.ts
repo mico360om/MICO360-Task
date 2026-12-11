@@ -304,6 +304,34 @@ export function createChecklistService(deps: ChecklistServiceDeps) {
     return viewOf(arrange(rows.lists, rows.items));
   }
 
+  /**
+   * Offline snapshot: the checklists of many tasks (as view() answers each), in one read when the store can.
+   * A task gone is not in the answer. One with items needing a checklist first goes through view() itself.
+   */
+  async function viewMany(taskIds: string[]): Promise<Map<string, ChecklistView>> {
+    const out = new Map<string, ChecklistView>();
+    const one = async (id: string) => {
+      try {
+        out.set(id, await view(id));
+      } catch (err) {
+        if (!(err instanceof NotFoundError)) throw err;
+      }
+    };
+    if (!store.readMany) {
+      for (const id of taskIds) await one(id);
+      return out;
+    }
+    const rows = await store.readMany(taskIds);
+    const arranged = new Map<string, Arranged>();
+    for (const [id, r] of rows) {
+      if (needsHome(r)) await one(id);
+      else arranged.set(id, arrange(r.lists, r.items));
+    }
+    const names = await namesFor([...arranged.values()].flatMap((a) => a.items));
+    for (const [id, a] of arranged) out.set(id, { items: a.items.map((i) => itemView(i, names)), lists: a.lists.map(listView), done: a.done, total: a.total, percent: a.percent });
+    return out;
+  }
+
   /** One item, arranged, from rows. */
   async function itemFrom(rows: ChecklistRows, id: string): Promise<ChecklistItemView> {
     const a = arrange(rows.lists, rows.items).items.find((i) => i.id === id);
@@ -900,6 +928,7 @@ export function createChecklistService(deps: ChecklistServiceDeps) {
 
   return {
     view,
+    viewMany,
     listItems,
     summary,
     progress,

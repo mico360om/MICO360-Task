@@ -12,7 +12,7 @@ import { EditConflictError, type Clash } from './modules/offline/clash';
 import type { Logger } from './lib/logger';
 import { DATABASE_BUSY_MESSAGE, databaseConnectionCode } from './lib/db-connection';
 import { registerIdempotency, type IdempotencyStore } from './lib/idempotency';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { offlineConfigOf, offlineMaxDaysOf } from './modules/offline/offline-settings';
 import { INTERNAL_READ_HEADER, registerOfflineRoutes, type SnapshotChanges } from './modules/offline/snapshot-routes';
 import type { TaskDetails } from './modules/offline/snapshot-service';
@@ -633,7 +633,13 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   // Offline app: the snapshot reads the pages' own routes as the person; those reads carry this server's key so
   // they don't count against the person's request limit (the snapshot itself is limited to 6 a minute).
   const internalReadKey = randomBytes(24).toString('hex');
-  const isInternalRead = (req: FastifyRequest) => req.headers[INTERNAL_READ_HEADER] === internalReadKey;
+  const internalReadKeyBytes = Buffer.from(internalReadKey);
+  const isInternalRead = (req: FastifyRequest) => {
+    const got = req.headers[INTERNAL_READ_HEADER];
+    if (typeof got !== 'string') return false;
+    const bytes = Buffer.from(got);
+    return bytes.length === internalReadKeyBytes.length && timingSafeEqual(bytes, internalReadKeyBytes);
+  };
   const userIdOf = (req: FastifyRequest): string | null => {
     const header = req.headers.authorization;
     if (!header || !header.startsWith('Bearer ')) return null;
@@ -1605,22 +1611,31 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           // A task's last 20 comments, its checklist and its files, as GET /tasks/:id/comments, /checklist and
           // /attachments answer (the rows come from the person's own task scope, so each is theirs to see).
           taskDetails: async (ids, req) => {
+            // One read per kind for the whole page (the ids come from the person's own task scope). A task gone
+            // since the list was read (deleted, merged) has no checklist and is left out.
             const viewer = viewerOfRequest(req);
+            const [comments, checklists, files] = await Promise.all([
+              commentService ? commentService.latestComments(ids, 20) : Promise.resolve(new Map()),
+              checklistService ? checklistService.viewMany(ids) : Promise.resolve(null),
+              attachmentService ? attachmentService.listMany(ids) : Promise.resolve(new Map()),
+            ]);
             const out = new Map<string, TaskDetails>();
-            for (let i = 0; i < ids.length; i += 8) {
-              await Promise.all(
-                ids.slice(i, i + 8).map(async (id) => {
-                  const [comments, checklist, files] = await Promise.all([
-                    commentService ? commentService.listComments(id) : Promise.resolve([]),
-                    checklistService ? checklistService.view(id).then(checklistAnswer) : Promise.resolve(null),
-                    attachmentService ? attachmentService.list(id) : Promise.resolve([]),
-                  ]);
-                  out.set(id, { comments: comments.slice(-20), checklist, attachments: attachmentService ? signFiles(deps.fileLinks, files as Parameters<typeof signFiles>[1], viewer) : [] });
-                }),
-              );
+            for (const id of ids) {
+              const checklist = checklists ? checklists.get(id) : undefined;
+              if (checklists && !checklist) continue;
+              out.set(id, {
+                comments: comments.get(id) ?? [],
+                checklist: checklist ? checklistAnswer(checklist) : null,
+                attachments: attachmentService ? signFiles(deps.fileLinks, (files.get(id) ?? []) as Parameters<typeof signFiles>[1], viewer) : [],
+              });
             }
             return out;
           },
+          // Every project's categories in one read, shaped as GET /projects/:id/categories answers (offline: no
+          // usage counts, nothing to manage).
+          categories: deps.categoryService
+            ? async (ids) => (await deps.categoryService!.listMany(ids)).map((p) => ({ projectId: p.projectId, categories: { requireCategory: p.requireCategory, categories: p.categories, canManage: false } }))
+            : undefined,
           changes: deps.offlineSnapshotChanges,
           internalKey: internalReadKey,
           timeZone: deps.appConfig?.timeZone ?? defaultCompanyTimeZone(),

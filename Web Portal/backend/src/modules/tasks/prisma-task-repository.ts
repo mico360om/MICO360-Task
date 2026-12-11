@@ -261,6 +261,7 @@ function listWhere(filter: TaskListFilter): Prisma.TaskWhereInput {
   if (filter.awaitingApproval) and.push({ approvalRequestedAt: { not: null } });
   if (filter.month) and.push(monthWindowWhere(filter.month));
   if (filter.changedSince) and.push(changedSinceWhere(filter.changedSince));
+  if (filter.after) and.push({ OR: [{ createdAt: { gt: filter.after.createdAt } }, { createdAt: filter.after.createdAt, id: { gt: filter.after.id } }] });
   // Task archive: none by default (every view), only them (a project's "Archived tasks"), or counted (figures).
   and.push(archivedWhere(filter.archived));
   return { ...liveTaskWhere, AND: and };
@@ -283,6 +284,8 @@ function pageOrder(page: TaskListPage): Prisma.TaskOrderByWithRelationInput[] {
       return [{ dueDate: { sort: order, nulls: order === 'asc' ? 'last' : 'first' } }, ...LIST_ORDER];
     case 'archivedAt':
       return [{ archivedAt: 'desc' }, ...LIST_ORDER];
+    case 'keyset':
+      return [{ createdAt: 'asc' }, { id: 'asc' }];
     default:
       return [{ [page.sort]: order }, ...LIST_ORDER];
   }

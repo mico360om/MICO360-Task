@@ -26,6 +26,11 @@ export function createPrismaAttachmentRepository(prisma: PrismaClient): Attachme
       const rows = await prisma.attachment.findMany({ where: { taskId }, orderBy: { createdAt: 'asc' } });
       return rows.map(toRecord);
     },
+    async listMany(taskIds) {
+      if (!taskIds.length) return [];
+      const rows = await prisma.attachment.findMany({ where: { taskId: { in: taskIds } }, orderBy: { createdAt: 'asc' } });
+      return rows.map(toRecord);
+    },
     async findById(id) {
       const a = await prisma.attachment.findUnique({ where: { id } });
       return a ? toRecord(a) : null;

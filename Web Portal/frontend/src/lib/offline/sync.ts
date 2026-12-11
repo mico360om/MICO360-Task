@@ -94,10 +94,16 @@ export async function runSync(qc: QueryClient, store: OfflineStore, api: SyncApi
       .findAll({ queryKey: ['task'] })
       .filter((q) => q.queryKey.length === 2 && typeof q.queryKey[1] === 'string')
       .map((q) => q.queryKey[1] as string);
+  // The tasks the sync has given (the lists are built from these only — never from a task opened by its link).
+  let synced: Set<string>;
   if (first.full) {
     for (const id of cachedTaskIds()) if (!seen.has(id)) dropTask(id);
+    synced = seen;
   } else {
     for (const id of first.removed.tasks) dropTask(id);
+    const before = await store.get<string[]>('meta', 'taskIds');
+    synced = new Set([...(before ?? cachedTaskIds()), ...seen]);
+    for (const id of first.removed.tasks) synced.delete(id);
   }
 
   // ---- projects (always complete) ----
@@ -105,11 +111,11 @@ export async function runSync(qc: QueryClient, store: OfflineStore, api: SyncApi
   put(['projects'], first.projects);
 
   // ---- the lists, from the task copy ----
-  const tasks = cachedTaskIds()
+  const tasks = [...synced]
     .map((id) => qc.getQueryData<ApiTask>(['task', id]))
     .filter((t): t is ApiTask => !!t && typeof t.projectId === 'string');
   // A task of a project the person no longer sees (after a full refresh) is already gone; one opened by its
-  // link from outside the lists stays in its own key but not in the lists.
+  // link from outside the lists stays in its own key but is in no list (it is not one the sync gave).
   const listed = filterTasksOffline(tasks, {});
   const inList = first.listProjectIds === null ? listed : listed.filter((t) => first.listProjectIds!.includes(t.projectId));
   put(['tasks', 'all'], inList);
@@ -117,9 +123,21 @@ export async function runSync(qc: QueryClient, store: OfflineStore, api: SyncApi
   const byProject = new Map<string, ApiTask[]>();
   for (const t of listed) byProject.set(t.projectId, [...(byProject.get(t.projectId) ?? []), t]);
   for (const id of projectIds) put(['board', id], byProject.get(id) ?? []);
+  // Every board key of a project no longer seen (any view: month, search), whatever its length.
   for (const q of qc.getQueryCache().findAll({ queryKey: ['board'] })) {
     const id = q.queryKey[1];
-    if (q.queryKey.length === 2 && typeof id === 'string' && !projectIds.has(id)) drop(q.queryKey);
+    if (typeof id === 'string' && !projectIds.has(id)) drop(q.queryKey);
+  }
+  if (first.full) {
+    // Calendar ranges a page read earlier may hold tasks no longer seen; the snapshot's own window replaces them.
+    for (const q of qc.getQueryCache().findAll({ queryKey: ['calendar'] })) if (q.queryKey.length > 1) drop(q.queryKey);
+    // A task's parts with no task left (its task dropped while a page held them).
+    for (const part of TASK_PARTS.slice(1)) {
+      for (const q of qc.getQueryCache().findAll({ queryKey: [part] })) {
+        const id = q.queryKey[1];
+        if (q.queryKey.length === 2 && typeof id === 'string' && !qc.getQueryData(['task', id])) drop(q.queryKey);
+      }
+    }
   }
   if (first.calendar) put(['calendar'], first.calendar);
 
@@ -127,7 +145,9 @@ export async function runSync(qc: QueryClient, store: OfflineStore, api: SyncApi
   put(['meetings', 'all'], first.meetings.all);
   put(['meetings', 'mine'], first.meetings.mine);
   const meetingIds = new Set([...first.meetings.all, ...first.meetings.mine].map((m) => m.id));
-  for (const [id, d] of Object.entries(first.meetings.details)) {
+  // The details come a few per page (the lists on page 1 only).
+  const meetingDetails = Object.assign({}, ...pages.map((p) => p.meetings.details)) as SnapshotPage['meetings']['details'];
+  for (const [id, d] of Object.entries(meetingDetails)) {
     if (!live(['meeting', id])) qc.setQueryData(['meeting', id], (old: object | undefined) => ({ ...(old ?? {}), ...d.meeting }), { updatedAt });
     put(['meeting', id, 'notes'], d.notes);
     put(['meeting', id, 'action-items'], d.actionItems);
@@ -146,6 +166,7 @@ export async function runSync(qc: QueryClient, store: OfflineStore, api: SyncApi
 
   // ---- what a later sync, the outbox and the time limit read ----
   await store.put('meta', 'syncToken', last.syncToken);
+  await store.put('meta', 'taskIds', [...synced]);
   await store.put('meta', 'cursor', last.cursor);
   await store.put('meta', 'lastSyncAt', last.serverTime);
   await store.put('meta', 'lastServerCheckAt', now());

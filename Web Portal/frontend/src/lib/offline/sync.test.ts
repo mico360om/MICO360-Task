@@ -181,6 +181,52 @@ describe('runSync', () => {
     stop();
   });
 
+  it('meeting details come over several pages: every page’s details are written', async () => {
+    const qc = new QueryClient();
+    const one = { ...firstPage(), nextPage: 'page-2' };
+    const two = page({ meetings: { all: [], mine: [], details: { m2: { meeting: { id: 'm2', title: 'Site walk', view: 'invitee' }, notes: [{ id: 'n2' }], actionItems: [], agenda: [] } } } });
+    await runSync(qc, memoryOfflineStore(), apiOf(one, two).api, { meId: 'me' });
+    expect(qc.getQueryData(['meeting', 'm1'])).toMatchObject({ title: 'Weekly' });
+    expect(qc.getQueryData(['meeting', 'm2'])).toMatchObject({ title: 'Site walk' });
+    expect(qc.getQueryData(['meeting', 'm2', 'notes'])).toEqual([{ id: 'n2' }]);
+    expect((qc.getQueryData(['meetings', 'all']) as Array<{ id: string }>).map((m) => m.id)).toEqual(['m1', 'm2']);
+  });
+
+  it('a full refresh drops every page key of a lost project (any board key, calendar ranges) and comments of no task', async () => {
+    const qc = new QueryClient();
+    const store = memoryOfflineStore();
+    await runSync(qc, store, apiOf(firstPage()).api, { meId: 'me' });
+    qc.setQueryData(['board', 'p2', 'month', '2026-12'], [{ id: 't2' }]);
+    qc.setQueryData(['board', 'p2', { q: 'pump' }], [{ id: 't2' }]);
+    qc.setQueryData(['board', 'p1', 'month', '2026-12'], [{ id: 't1' }]);
+    qc.setQueryData(['calendar', '2026-12-01', '2026-12-31'], { tasks: [{ id: 't2' }] });
+    qc.setQueryData(['comments', 'gone-task'], [{ id: 'c-old' }]);
+    const lost = page({ full: true, tasks: [entry(row('t1', 'p1'))], projects: [{ id: 'p1' }], listProjectIds: ['p1'], cursor: 'cursor-3' });
+    await runSync(qc, store, apiOf(lost).api, { meId: 'me' });
+    expect(qc.getQueryData(['board', 'p2', 'month', '2026-12'])).toBeUndefined();
+    expect(qc.getQueryData(['board', 'p2', { q: 'pump' }])).toBeUndefined();
+    expect(qc.getQueryData(['board', 'p1', 'month', '2026-12'])).toBeDefined();
+    expect(qc.getQueryData(['calendar', '2026-12-01', '2026-12-31'])).toBeUndefined();
+    expect(qc.getQueryData(['comments', 'gone-task'])).toBeUndefined();
+    expect(qc.getQueryData(['comments', 't1'])).toBeDefined();
+  });
+
+  it('the lists hold only tasks the sync gave: one open by its link from elsewhere stays in its own key, not in My Tasks', async () => {
+    const qc = new QueryClient();
+    const store = memoryOfflineStore();
+    qc.setQueryData(['task', 'tx'], row('tx', 'p9', { assignees: [{ id: 'me', name: 'Me' }] }));
+    const observer = new QueryObserver(qc, { queryKey: ['task', 'tx'], queryFn: async () => row('tx', 'p9'), enabled: false });
+    const stop = observer.subscribe(() => {});
+    await runSync(qc, store, apiOf(firstPage()).api, { meId: 'me' });
+    expect((qc.getQueryData(['my-tasks']) as ApiTask[]).map((t) => t.id)).toEqual(['t1']);
+    // Then a since answer: the tasks it gave before still count, the one opened by link still doesn't.
+    const changes = page({ full: false, tasks: [entry(row('t3', 'p1', { assignees: [{ id: 'me', name: 'Me' }] }))], projects: firstPage().projects, listProjectIds: ['p1'], cursor: 'cursor-2' });
+    await runSync(qc, store, apiOf(changes).api, { meId: 'me' });
+    expect((qc.getQueryData(['my-tasks']) as ApiTask[]).map((t) => t.id).sort()).toEqual(['t1', 't3']);
+    expect(qc.getQueryData(['task', 'tx'])).toBeDefined();
+    stop();
+  });
+
   it('too many requests: waits and asks for the same page again', async () => {
     const qc = new QueryClient();
     const waits: number[] = [];

@@ -1,6 +1,7 @@
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { shiftDayKey, todayKey } from '../../lib/due-date';
+import { ValidationError } from '../../lib/http-errors';
 import { signSyncToken } from './sync-token';
 
 /**
@@ -17,12 +18,21 @@ import { signSyncToken } from './sync-token';
  * to remember what each device held. Otherwise the answer has the tasks changed since the cursor plus
  * `removed.tasks` (deleted or archived since, in scope). Projects and the meetings window (90 days back and
  * upcoming) are always complete, so the app replaces them every time.
+ *
+ * Tokens. The cursor and the page token are the server's own: HMAC-signed with the offline secret and bound
+ * to the person (someone else's token, or one with a changed field, never reads). A bad cursor answers a full
+ * refresh; a bad page token is refused (400). The sync token is always signed with this request's own server
+ * time. The cursor carries when the last FULL refresh was (`f`): 24 hours on, the next sync is full again even
+ * when every sync in between moved the cursor. Tasks page by keyset (made-at, id after the last row), so a
+ * task deleted between pages never makes a live one skip; meeting details go a few per page.
  */
 
 export const SNAPSHOT_PAGE_SIZE = 500;
 /** A cursor older than this answers a full refresh (catches anything an incremental read can't see). */
 export const FULL_REFRESH_MS = 24 * 3600_000;
 export const MEETINGS_BACK_DAYS = 90;
+/** Meeting details read per request (each is four reads); the rest go on the next pages. */
+export const MEETING_DETAILS_PER_PAGE = 25;
 /** The calendar part: two weeks back, then up to the calendar route's longest range (100 days). */
 const CALENDAR_BACK_DAYS = 14;
 const CALENDAR_SPAN_DAYS = 100;
@@ -50,21 +60,23 @@ export interface MeetingDetails {
 
 export interface SnapshotReader {
   scope(): Promise<SnapshotScope>;
-  /** One page of the person's tasks (the task list's own query, sorted by when made). */
-  tasksPage(q: { projectIds: string[] | null; changedSince: Date | null; skip: number; take: number }): Promise<{ rows: Array<{ id: string }>; total: number }>;
+  /** One page of the person's tasks (the task list's own query), by keyset: made-at then id, after `after`; total = rows left. */
+  tasksPage(q: { projectIds: string[] | null; changedSince: Date | null; after: { createdAt: Date; id: string } | null; take: number }): Promise<{ rows: Array<{ id: string; createdAt: Date | string }>; total: number }>;
   /** Tasks in scope deleted or archived after `since`. */
   removedTaskIds(q: { projectIds: string[] | null; since: Date }): Promise<string[]>;
+  /** Details of these tasks; a task gone since the list was read is not in the answer. */
   taskDetails(taskIds: string[]): Promise<Map<string, TaskDetails>>;
   projects(): Promise<Array<{ id: string }>>;
   /** The meetings list from `from` on — everyone's the person sees, and the ones they organize. */
   meetings(from: Date): Promise<{ all: Array<{ id: string }>; mine: Array<{ id: string }> }>;
   /** Of these meetings, the ones changed after `since` (the meeting, its notes, action items, agenda or people). */
   changedMeetingIds(ids: string[], since: Date): Promise<string[]>;
-  /** One meeting as its own routes answer the person; null when they can't open it. */
-  meetingDetails(id: string): Promise<MeetingDetails | null>;
+  /** These meetings as their own routes answer the person; one they can't open is not in the answer. */
+  meetingDetails(ids: string[]): Promise<Map<string, MeetingDetails>>;
   people(): Promise<unknown[]>;
   companies(): Promise<unknown[]>;
   tags(): Promise<unknown[]>;
+  /** Every project's categories in one read: [{ projectId, categories }]. */
   categories(projectIds: string[]): Promise<unknown[]>;
   calendar(from: string, to: string): Promise<unknown>;
 }
@@ -81,7 +93,7 @@ export interface SnapshotInput {
 }
 
 export interface SnapshotPage {
-  tasks: Array<{ row: { id: string } } & TaskDetails>;
+  tasks: Array<{ row: { id: string; createdAt: Date | string } } & TaskDetails>;
   projects: Array<{ id: string }>;
   meetings: { all: Array<{ id: string }>; mine: Array<{ id: string }>; details: Record<string, MeetingDetails> };
   calendar: unknown;
@@ -102,79 +114,149 @@ export interface SnapshotPage {
   serverTime: string;
 }
 
-const cursorSchema = z.object({ v: z.literal(1), t: z.number().int().nonnegative(), s: z.string().min(1).max(64) });
-const pageSchema = z.object({ v: z.literal(1), t: z.number().int().nonnegative(), s: z.string().min(1).max(64), since: z.number().int().nonnegative().nullable(), skip: z.number().int().positive() });
+const ms = z.number().int().nonnegative();
+const cursorSchema = z.object({ v: z.literal(2), t: ms, s: z.string().min(1).max(64), f: ms });
+const pageSchema = z.object({
+  v: z.literal(2),
+  t: ms,
+  s: z.string().min(1).max(64),
+  since: ms.nullable(),
+  f: ms,
+  /** Keyset: the last task row sent ([made-at ms, id]); null when the tasks are all sent. */
+  a: z.tuple([ms, z.string().min(1).max(64)]).nullable(),
+  /** Tasks all sent. */
+  td: z.boolean(),
+  /** Meeting details sent so far. */
+  md: z.number().int().nonnegative(),
+  /** Meeting details this run sends in all. */
+  mn: z.number().int().nonnegative(),
+});
 type Cursor = z.infer<typeof cursorSchema>;
 type PageToken = z.infer<typeof pageSchema>;
+type Kind = 'cursor' | 'page';
 
-const encode = (value: unknown): string => Buffer.from(JSON.stringify(value)).toString('base64url');
-function decode<T>(schema: z.ZodType<T>, token: string | undefined): T | null {
-  if (!token || token.length > 512) return null;
+const mac = (kind: Kind, userId: string, payload: string, secret: string) =>
+  createHmac('sha256', secret).update(`offline-snapshot-${kind}.${userId}.${payload}`).digest('base64url');
+function seal(kind: Kind, userId: string, value: unknown, secret: string): string {
+  const payload = Buffer.from(JSON.stringify(value)).toString('base64url');
+  return `${payload}.${mac(kind, userId, payload, secret)}`;
+}
+/** A token this server signed for this person, read; null for anything else (forged, changed, someone else's). */
+function unseal<T>(kind: Kind, schema: z.ZodType<T>, token: string | undefined, userId: string, secret: string): T | null {
+  if (!token || token.length > 512 || !secret) return null;
+  const [payload, sig, extra] = token.split('.');
+  if (!payload || !sig || extra !== undefined) return null;
+  const want = Buffer.from(mac(kind, userId, payload, secret));
+  const got = Buffer.from(sig);
+  if (want.length !== got.length || !timingSafeEqual(want, got)) return null;
   try {
-    const parsed = schema.safeParse(JSON.parse(Buffer.from(token, 'base64url').toString('utf8')));
+    const parsed = schema.safeParse(JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')));
     return parsed.success ? parsed.data : null;
   } catch {
     return null;
   }
 }
 
-/** The time and scope fingerprint a cursor carries; null for anything that isn't one. */
-export const readCursor = (token: string | undefined): Cursor | null => decode(cursorSchema, token);
+/** The cursor this server signed for this person (time, scope fingerprint, last full refresh); null for anything else. */
+export const readCursor = (token: string | undefined, userId: string, secret: string): Cursor | null => unseal('cursor', cursorSchema, token, userId, secret);
 
 const sortedOrAll = (ids: string[] | null) => (ids === null ? null : [...new Set(ids)].sort());
 function fingerprint(scope: SnapshotScope, pick: string | null): string {
   return createHash('sha256').update(JSON.stringify({ list: sortedOrAll(scope.list), own: sortedOrAll(scope.own), pick })).digest('base64url').slice(0, 22);
 }
 
-/** Run `fn` over `items`, at most `width` at a time, keeping order. */
-async function inBatches<T, R>(items: T[], width: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const out: R[] = [];
-  for (let i = 0; i < items.length; i += width) out.push(...(await Promise.all(items.slice(i, i + width).map(fn))));
-  return out;
-}
+const msOf = (d: Date | string) => (d instanceof Date ? d.getTime() : new Date(d).getTime());
 
 export async function buildSnapshot(reader: SnapshotReader, input: SnapshotInput): Promise<SnapshotPage> {
+  const now = input.now.getTime();
   const scope = await reader.scope();
   const s = fingerprint(scope, input.pick);
   // The task scope: everything the person's own work reaches (the wider of the two; an admin's: all).
   const projectIds = scope.own;
 
-  let token: PageToken | null = decode(pageSchema, input.page);
+  let token: PageToken | null = null;
   let restarted = false;
-  if (input.page && (!token || token.s !== s)) {
-    // Lost access (or a pick changed) between pages, or a broken token: start again, as a full refresh.
-    token = null;
-    restarted = true;
+  if (input.page) {
+    token = unseal('page', pageSchema, input.page, input.userId, input.secret);
+    if (!token) throw new ValidationError('This sync page link is not valid. Start the sync again.');
+    if (token.s !== s) {
+      // Lost access (or a pick changed) between pages: start again, as a full refresh.
+      token = null;
+      restarted = true;
+    }
   }
 
+  // `at`: this sync run's start (server time; a later page keeps the time its run began, from its signed token).
   let at: number;
   let since: number | null;
+  let lastFull: number;
   if (token) {
     at = token.t;
     since = token.since;
+    lastFull = token.f;
   } else {
-    at = input.now.getTime();
-    const cursor = restarted ? null : readCursor(input.since);
-    const usable = cursor && cursor.s === s && cursor.t <= at && at - cursor.t <= FULL_REFRESH_MS;
+    at = now;
+    const cursor = restarted ? null : readCursor(input.since, input.userId, input.secret);
+    const usable = cursor && cursor.s === s && cursor.t <= at && cursor.f <= cursor.t && at - cursor.f <= FULL_REFRESH_MS;
     since = usable ? cursor.t : null;
+    lastFull = usable ? cursor.f : at;
   }
   const full = since === null;
-  const skip = token?.skip ?? 0;
-  const firstPage = skip === 0;
+  const firstPage = !token;
 
-  const page = await reader.tasksPage({ projectIds, changedSince: since === null ? null : new Date(since), skip, take: SNAPSHOT_PAGE_SIZE });
-  const details = page.rows.length ? await reader.taskDetails(page.rows.map((r) => r.id)) : new Map<string, TaskDetails>();
-  const tasks = page.rows.map((row) => ({ row, ...(details.get(row.id) ?? { comments: [], checklist: null, attachments: [] }) }));
-  const nextSkip = skip + page.rows.length;
-  const nextPage = page.rows.length > 0 && nextSkip < page.total ? encode({ v: 1, t: at, s, since, skip: nextSkip } satisfies PageToken) : null;
+  // Tasks, by keyset.
+  let tasks: SnapshotPage['tasks'] = [];
+  let after: PageToken['a'] = token?.a ?? null;
+  let tasksDone = token?.td ?? false;
+  if (!tasksDone) {
+    const page = await reader.tasksPage({
+      projectIds,
+      changedSince: since === null ? null : new Date(since),
+      after: after ? { createdAt: new Date(after[0]), id: after[1] } : null,
+      take: SNAPSHOT_PAGE_SIZE,
+    });
+    const details = page.rows.length ? await reader.taskDetails(page.rows.map((r) => r.id)) : new Map<string, TaskDetails>();
+    // A task gone between the list and its details is left out (the next sync reports it removed).
+    tasks = page.rows.flatMap((row) => {
+      const d = details.get(row.id);
+      return d ? [{ row, ...d }] : [];
+    });
+    const last = page.rows[page.rows.length - 1];
+    tasksDone = !last || page.total <= page.rows.length;
+    after = last ? [msOf(last.createdAt), last.id] : after;
+  }
 
-  const empty = { projects: [] as Array<{ id: string }>, meetings: { all: [], mine: [], details: {} }, calendar: null, people: [], companies: [], categories: [], tags: [], removedTasks: [] as string[] };
-  const rest = firstPage ? await firstPageParts(reader, { full, since, at, projectIds, timeZone: input.timeZone }) : empty;
+  // Meetings: the lists on page 1; their details a few at a time over the pages.
+  const meetingLists = firstPage ? await reader.meetings(new Date(at - MEETINGS_BACK_DAYS * DAY_MS)) : null;
+  const sent = token?.md ?? 0;
+  // Later pages read the list again only while details are still to send (the same ids, in the same order).
+  const detailIds = meetingLists
+    ? await meetingsToRead(reader, meetingLists, since)
+    : token && token.md < token.mn
+      ? await meetingsToRead(reader, await reader.meetings(new Date(at - MEETINGS_BACK_DAYS * DAY_MS)), since)
+      : [];
+  const batch = detailIds.slice(sent, sent + MEETING_DETAILS_PER_PAGE);
+  const read = batch.length ? await reader.meetingDetails(batch) : new Map<string, MeetingDetails>();
+  const details: Record<string, MeetingDetails> = {};
+  for (const id of batch) {
+    const d = read.get(id);
+    if (d) details[id] = d;
+  }
+  const meetingsSent = sent + batch.length;
+
+  const more = !tasksDone || meetingsSent < (firstPage ? detailIds.length : Math.min(detailIds.length, token?.mn ?? 0));
+  const nextPage = more
+    ? seal('page', input.userId, { v: 2, t: at, s, since, f: lastFull, a: tasksDone ? null : after, td: tasksDone, md: meetingsSent, mn: firstPage ? detailIds.length : (token?.mn ?? 0) } satisfies PageToken, input.secret)
+    : null;
+
+  const rest = firstPage
+    ? await firstPageParts(reader, { full, since, at, projectIds, timeZone: input.timeZone })
+    : { projects: [] as Array<{ id: string }>, calendar: null, people: [], companies: [], categories: [], tags: [], removedTasks: [] as string[] };
 
   return {
     tasks,
     projects: rest.projects,
-    meetings: rest.meetings,
+    meetings: { all: meetingLists?.all ?? [], mine: meetingLists?.mine ?? [], details },
     calendar: rest.calendar,
     people: rest.people,
     companies: rest.companies,
@@ -184,36 +266,31 @@ export async function buildSnapshot(reader: SnapshotReader, input: SnapshotInput
     full,
     restarted,
     listProjectIds: scope.list,
-    cursor: encode({ v: 1, t: at, s } satisfies Cursor),
+    cursor: seal('cursor', input.userId, { v: 2, t: at, s, f: lastFull } satisfies Cursor, input.secret),
     nextPage,
-    syncToken: signSyncToken(input.userId, new Date(at), input.secret),
-    serverTime: new Date(at).toISOString(),
+    // Always this request's own server time: never a time read from a token.
+    syncToken: signSyncToken(input.userId, input.now, input.secret),
+    serverTime: input.now.toISOString(),
   };
 }
 
-/** What only page 1 carries: the projects, the meetings window, people, companies, tags, categories, the calendar, removals. */
+/** The meetings whose details this run sends (all on a full refresh, else the changed ones), in a fixed order. */
+async function meetingsToRead(reader: SnapshotReader, lists: { all: Array<{ id: string }>; mine: Array<{ id: string }> }, since: number | null): Promise<string[]> {
+  const ids = [...new Set([...lists.all, ...lists.mine].map((m) => m.id))].sort();
+  if (!ids.length) return [];
+  return since === null ? ids : [...new Set(await reader.changedMeetingIds(ids, new Date(since)))].sort();
+}
+
+/** What only page 1 carries: the projects, people, companies, tags, categories, the calendar, removals. */
 async function firstPageParts(
   reader: SnapshotReader,
   q: { full: boolean; since: number | null; at: number; projectIds: string[] | null; timeZone?: string },
 ) {
-  const [projects, meetingLists, people, companies, tags] = await Promise.all([
-    reader.projects(),
-    reader.meetings(new Date(q.at - MEETINGS_BACK_DAYS * DAY_MS)),
-    reader.people(),
-    reader.companies(),
-    reader.tags(),
-  ]);
-  const meetingIds = [...new Set([...meetingLists.all, ...meetingLists.mine].map((m) => m.id))];
-  const detailIds = q.since === null ? meetingIds : await reader.changedMeetingIds(meetingIds, new Date(q.since));
-  const details: Record<string, MeetingDetails> = {};
-  const read = await inBatches(detailIds, 8, async (id) => [id, await reader.meetingDetails(id)] as const);
-  for (const [id, d] of read) if (d) details[id] = d;
+  const [projects, people, companies, tags] = await Promise.all([reader.projects(), reader.people(), reader.companies(), reader.tags()]);
   const from = shiftDayKey(todayKey(q.timeZone ?? 'Asia/Muscat', new Date(q.at)), -CALENDAR_BACK_DAYS);
-  const [calendar, categories, removedTasks] = await Promise.all([
-    reader.calendar(from, shiftDayKey(from, CALENDAR_SPAN_DAYS)),
-    // Task categories change rarely: a full refresh (at least daily) carries them.
-    q.full ? reader.categories(projects.map((p) => p.id)) : Promise.resolve([]),
-    q.since === null ? Promise.resolve([]) : reader.removedTaskIds({ projectIds: q.projectIds, since: new Date(q.since) }),
-  ]);
-  return { projects, meetings: { ...meetingLists, details }, calendar, people, companies, categories, tags, removedTasks };
+  const calendar = await reader.calendar(from, shiftDayKey(from, CALENDAR_SPAN_DAYS));
+  // Task categories change rarely: a full refresh (at least daily) carries them, in one read.
+  const categories = q.full ? await reader.categories(projects.map((p) => p.id)) : [];
+  const removedTasks = q.since === null ? [] : await reader.removedTaskIds({ projectIds: q.projectIds, since: new Date(q.since) });
+  return { projects, calendar, people, companies, categories, tags, removedTasks };
 }
