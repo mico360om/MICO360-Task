@@ -18,7 +18,7 @@ const nullable = (schema: { type: string; enum?: unknown[] } & Record<string, un
   ...(schema.enum ? { enum: [...schema.enum, null] } : {}),
 });
 const day = { type: 'string', description: 'YYYY-MM-DD' };
-const PRIORITY = { type: 'string', enum: ['LOW', 'NORMAL', 'HIGH', 'URGENT'] };
+const PRIORITY = { type: 'string', enum: ['LOW', 'NORMAL', 'HIGH', 'URGENT', 'SUPER_URGENT'] };
 const REPEAT = nullable({
   type: 'object',
   properties: {

@@ -62,7 +62,7 @@ export function nextActionReasons(c: ActionCandidate, ctx: { today: string; time
     else if (days <= NEXT_SOON_DAYS) out.push({ code: 'due-soon', days });
   }
   if (c.kind === 'task') {
-    if (c.priority === 'URGENT') out.push({ code: 'urgent' });
+    if (c.priority === 'URGENT' || c.priority === 'SUPER_URGENT') out.push({ code: 'urgent' });
     if (c.dependents > 0) out.push({ code: 'blocking', count: c.dependents });
     if (c.assigneeIds.length === 0 && days !== null) out.push({ code: 'unassigned' });
     if (c.columnCategory === 'BLOCKED') out.push({ code: 'blocked-status' });

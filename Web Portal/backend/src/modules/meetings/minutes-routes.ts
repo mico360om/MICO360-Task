@@ -40,7 +40,7 @@ const NOTE_TYPE_LABELS: Record<string, string> = {
 const ACTION_STATUS_LABELS: Record<string, string> = {
   OPEN: 'Open', IN_PROGRESS: 'In progress', PENDING: 'Pending', COMPLETED: 'Completed', CANCELLED: 'Cancelled',
 };
-const PRIORITY_LABELS: Record<string, string> = { LOW: 'Low', NORMAL: 'Normal', HIGH: 'High', URGENT: 'Urgent' };
+const PRIORITY_LABELS: Record<string, string> = { LOW: 'Low', NORMAL: 'Normal', HIGH: 'High', URGENT: 'Urgent', SUPER_URGENT: 'Super Urgent' };
 const PROJECT_STATUS_LABELS: Record<string, string> = {
   PLANNING: 'Planning', ACTIVE: 'Active', ON_HOLD: 'On Hold', COMPLETED: 'Completed', ARCHIVED: 'Archived',
 };

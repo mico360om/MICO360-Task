@@ -78,7 +78,7 @@ export interface AiRequester {
   pick?: string | null;
 }
 
-const PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'URGENT'] as const;
+const PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'URGENT', 'SUPER_URGENT'] as const;
 type Priority = (typeof PRIORITIES)[number];
 
 export interface ProjectSummaryInput {
@@ -643,7 +643,7 @@ export function createAiFeatureService({
     const room = await promptRoom();
     const instructions = [
       `Extract a single task from the user's note. Today is ${today}. Reply with ONLY JSON:`,
-      '{"title": string, "description": string|null, "dueDate": string|null, "priority": "LOW"|"NORMAL"|"HIGH"|"URGENT"|null,',
+      '{"title": string, "description": string|null, "dueDate": string|null, "priority": "LOW"|"NORMAL"|"HIGH"|"URGENT"|"SUPER_URGENT"|null,',
       ' "repeat": null | {"freq": "DAILY"|"WEEKLY"|"MONTHLY"|"QUARTERLY"|"YEARLY", "interval": number, "weekdays"?: number[] (0=Sunday…6=Saturday, WEEKLY only), "dayOfMonth"?: number (MONTHLY/QUARTERLY), "until"?: "YYYY-MM-DD", "count"?: number},',
       ' "project": string|null}.',
       DESCRIBE_DETAIL_GUIDANCE[input.detail ?? 'default'],
@@ -854,7 +854,7 @@ export function createAiFeatureService({
     requester?: AiRequester,
   ): Promise<{ priority: Priority; reason: string }> {
     const text = await run(
-      'You triage task priority. Reply with ONLY JSON: {"priority": "LOW"|"NORMAL"|"HIGH"|"URGENT", "reason": string (max 12 words)}.',
+      'You triage task priority. Reply with ONLY JSON: {"priority": "LOW"|"NORMAL"|"HIGH"|"URGENT"|"SUPER_URGENT", "reason": string (max 12 words)}.',
       `Title: ${input.title}\nDescription: ${input.description?.trim() || '(none)'}\nDue: ${input.dueDate || '(none)'}`,
       120,
       requester,

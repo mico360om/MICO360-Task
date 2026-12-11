@@ -26,6 +26,8 @@ export function weightDefaultsOf(p: { weightUrgent: number; weightHigh: number; 
 /** The weight a task counts with: its own, else its project's default for its priority. */
 export function effectiveWeight(task: { weight: number | null | undefined; priority: string }, defaults: Readonly<WeightDefaults>): number {
   if (typeof task.weight === 'number') return task.weight;
+  // Super Urgent counts as Urgent (SMS alerts, 11 Dec 2026: no fifth project default).
+  if (task.priority === 'SUPER_URGENT') return defaults.URGENT;
   return defaults[task.priority as WeightPriority] ?? defaults.NORMAL;
 }
 

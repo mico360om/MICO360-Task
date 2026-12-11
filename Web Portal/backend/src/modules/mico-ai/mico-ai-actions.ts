@@ -205,7 +205,7 @@ type MeetingRaw = z.infer<typeof RAW.schedule_meeting>;
 // ── The person's edits on the card: ids and values only, each field checked again on Confirm ──
 const id = z.string().min(1).max(191);
 const dayEdit = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-const priorityEdit = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']);
+const priorityEdit = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT', 'SUPER_URGENT']);
 const EDITS = {
   create_task: z
     .object({ title: z.string().max(400), projectId: id, assigneeIds: z.array(id).max(50), due: dayEdit.nullable(), priority: priorityEdit, description: z.string().max(TEXT_MAX) })
@@ -226,7 +226,7 @@ const EDITS = {
     .partial(),
 } as const;
 
-const PRIORITY_WORDS: Record<string, Priority> = { low: 'LOW', normal: 'NORMAL', medium: 'NORMAL', high: 'HIGH', urgent: 'URGENT', critical: 'URGENT' };
+const PRIORITY_WORDS: Record<string, Priority> = { low: 'LOW', normal: 'NORMAL', medium: 'NORMAL', high: 'HIGH', urgent: 'URGENT', critical: 'URGENT', 'super urgent': 'SUPER_URGENT', 'super-urgent': 'SUPER_URGENT', super_urgent: 'SUPER_URGENT' };
 const STATUS_WORDS: Record<string, string> = {
   todo: 'TODO', 'to do': 'TODO', open: 'TODO', 'not started': 'TODO',
   in_progress: 'IN_PROGRESS', 'in progress': 'IN_PROGRESS', doing: 'IN_PROGRESS', started: 'IN_PROGRESS', progress: 'IN_PROGRESS',
@@ -376,7 +376,7 @@ export function createMicoAiActions({ data, port, timeZone, now = () => new Date
   function priority(words: string | undefined): { value: Priority | undefined; problem: string | null } {
     if (!words) return { value: undefined, problem: null };
     const p = PRIORITY_WORDS[words.toLowerCase()] ?? (PRIORITIES as readonly string[]).find((x) => x === words.toUpperCase());
-    return p ? { value: p as Priority, problem: null } : { value: undefined, problem: `“${clip(words, 30)}” isn’t a priority. Pick Low, Normal, High or Urgent.` };
+    return p ? { value: p as Priority, problem: null } : { value: undefined, problem: `“${clip(words, 30)}” isn’t a priority. Pick Low, Normal, High, Urgent or Super Urgent.` };
   }
   const pastWarning = (d: string | null | undefined, ctx: DayCtx) => (d && d < ctx.today ? `${dayLabel(d)} has already passed.` : null);
 

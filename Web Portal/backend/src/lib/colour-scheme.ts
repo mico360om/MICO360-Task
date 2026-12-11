@@ -30,7 +30,7 @@ export const STATUS_KINDS = ['BACKLOG', 'TODO', 'IN_PROGRESS', 'BLOCKED', 'REVIE
 export type StatusKind = (typeof STATUS_KINDS)[number];
 
 /** Priorities, most urgent first. */
-export const PRIORITY_LEVELS = ['URGENT', 'HIGH', 'NORMAL', 'LOW'] as const;
+export const PRIORITY_LEVELS = ['SUPER_URGENT', 'URGENT', 'HIGH', 'NORMAL', 'LOW'] as const;
 export type PriorityLevel = (typeof PRIORITY_LEVELS)[number];
 
 /** A project's health (the Management page's Green / Amber / Red; the Timeline's on track / at risk / late). */
@@ -46,7 +46,7 @@ export const STATUS_TOKEN: Record<StatusKind, string> = {
   REVIEW: 'status-review',
   DONE: 'status-done',
 };
-export const PRIORITY_TOKEN: Record<PriorityLevel, string> = { URGENT: 'prio-urgent', HIGH: 'prio-high', NORMAL: 'prio-normal', LOW: 'prio-low' };
+export const PRIORITY_TOKEN: Record<PriorityLevel, string> = { SUPER_URGENT: 'prio-super', URGENT: 'prio-urgent', HIGH: 'prio-high', NORMAL: 'prio-normal', LOW: 'prio-low' };
 export const HEALTH_TOKEN: Record<HealthLevel, string> = { ON_TRACK: 'health-ok', AT_RISK: 'health-risk', LATE: 'health-late' };
 export const OVERDUE_TOKEN = 'overdue';
 export const DUE_SOON_TOKEN = 'soon';
@@ -66,6 +66,8 @@ export const STATUS_TONES: Record<StatusKind, ThemeTones> = {
 };
 
 export const PRIORITY_TONES: Record<PriorityLevel, ThemeTones> = {
+  // SMS alerts (owner, 11 Dec 2026): Super Urgent, a deeper red than Urgent (its badge is filled).
+  SUPER_URGENT: { light: { fill: '#A8201A', text: '#9A1D17', soft: '#FBE4E1' }, dark: { fill: '#F0705F', text: '#FF9C8E', soft: '#5A2420' } },
   URGENT: RED,
   HIGH: { light: { fill: '#D0631A', text: '#A84C10', soft: '#FAEFE8' }, dark: { fill: '#E8873F', text: '#F0A26A', soft: '#4B3424' } },
   NORMAL: { light: { fill: '#62748A', text: '#53647A', soft: '#EFF1F3' }, dark: { fill: '#8E9FB5', text: '#A9B7CA', soft: '#39393B' } },

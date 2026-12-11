@@ -67,7 +67,7 @@ export const OVERDUE = OVERDUE_TONES.light;
 export const HEALTH = { ON_TRACK: HEALTH_TONES.ON_TRACK.light, AT_RISK: HEALTH_TONES.AT_RISK.light, LATE: HEALTH_TONES.LATE.light };
 
 export const STATUS_WORD: Record<string, string> = { BACKLOG: 'Backlog', TODO: 'To do', IN_PROGRESS: 'In progress', BLOCKED: 'Blocked', REVIEW: 'Review', DONE: 'Done' };
-export const PRIORITY_WORD: Record<string, string> = { URGENT: 'Urgent', HIGH: 'High', NORMAL: 'Normal', LOW: 'Low' };
+export const PRIORITY_WORD: Record<string, string> = { SUPER_URGENT: 'Super Urgent', URGENT: 'Urgent', HIGH: 'High', NORMAL: 'Normal', LOW: 'Low' };
 export const PROJECT_STATUS_WORD: Record<string, string> = { PLANNING: 'Planning', ACTIVE: 'Active', ON_HOLD: 'On hold', COMPLETED: 'Completed', ARCHIVED: 'Archived' };
 
 /** "30 Sep" in this year, "30 Sep 2027" in another. */

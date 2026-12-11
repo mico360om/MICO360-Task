@@ -23,7 +23,7 @@ export const BULK_UNDO_MS = 30_000;
 
 export const BULK_STATUSES = ['BACKLOG', 'TODO', 'IN_PROGRESS', 'BLOCKED', 'REVIEW', 'DONE'] as const;
 export type BulkStatus = (typeof BULK_STATUSES)[number];
-export type BulkPriority = 'URGENT' | 'HIGH' | 'NORMAL' | 'LOW';
+export type BulkPriority = 'SUPER_URGENT' | 'URGENT' | 'HIGH' | 'NORMAL' | 'LOW';
 
 export type BulkAction =
   | { type: 'status'; status: BulkStatus }
@@ -206,7 +206,7 @@ export interface TaskBulkPorts {
 
 const NOT_FOUND = 'Task not found.';
 const STATUS_WORD: Record<BulkStatus, string> = { BACKLOG: 'Backlog', TODO: 'To do', IN_PROGRESS: 'In progress', BLOCKED: 'Blocked', REVIEW: 'Review', DONE: 'Done' };
-const PRIORITY_WORD: Record<BulkPriority, string> = { URGENT: 'Urgent', HIGH: 'High', NORMAL: 'Normal', LOW: 'Low' };
+const PRIORITY_WORD: Record<BulkPriority, string> = { SUPER_URGENT: 'Super Urgent', URGENT: 'Urgent', HIGH: 'High', NORMAL: 'Normal', LOW: 'Low' };
 const WAITS: BulkNote = { code: 'WAITS_FOR_APPROVAL', text: 'Waits for approval' };
 const APPROVES: BulkNote = { code: 'APPROVES', text: 'Will be approved' };
 /** 1.34.1 (final review, 10 Dec 2026): archiving the newest copy of a repeating task pauses its repeat (row 47). */

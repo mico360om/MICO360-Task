@@ -90,7 +90,7 @@ export function priorityReads(prisma: PrismaClient) {
             notWaiting(today),
             inScope(own),
             { assignees: { some: { userId } } },
-            { OR: [{ dueDate: { lt: soonEdge } }, { priority: 'URGENT' }, { column: { category: 'BLOCKED' } }, { dependencies: { some: {} } }, { dependedOnBy: { some: {} } }] },
+            { OR: [{ dueDate: { lt: soonEdge } }, { priority: { in: ['URGENT', 'SUPER_URGENT'] } }, { column: { category: 'BLOCKED' } }, { dependencies: { some: {} } }, { dependedOnBy: { some: {} } }] },
           ],
         },
         select: taskSelect,

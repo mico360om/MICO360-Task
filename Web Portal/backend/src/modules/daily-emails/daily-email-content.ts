@@ -58,7 +58,7 @@ export interface DailyTask {
   key: string;
   title: string;
   project: DailyProject;
-  priority: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+  priority: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' | 'SUPER_URGENT';
   /** A calendar day (stored at UTC midnight), or an instant: a due time. */
   dueDate: Date | null;
   /** Its column's name ("In Progress"). */
@@ -229,8 +229,8 @@ function clip(value: string, max: number): string {
 }
 const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
 const byKey = (a: DailyTask, b: DailyTask) => collator.compare(a.key, b.key);
-const PRIORITY_RANK: Record<DailyTask['priority'], number> = { URGENT: 0, HIGH: 1, NORMAL: 2, LOW: 3 };
-const PRIORITY_WORD: Record<DailyTask['priority'], string> = { URGENT: 'Urgent', HIGH: 'High', NORMAL: 'Normal', LOW: 'Low' };
+const PRIORITY_RANK: Record<DailyTask['priority'], number> = { SUPER_URGENT: -1, URGENT: 0, HIGH: 1, NORMAL: 2, LOW: 3 };
+const PRIORITY_WORD: Record<DailyTask['priority'], string> = { SUPER_URGENT: 'Super Urgent', URGENT: 'Urgent', HIGH: 'High', NORMAL: 'Normal', LOW: 'Low' };
 /** Rounded, but 100% only once all of it is done (as the Projects page and the Timeline show progress). */
 const share = (part: number, whole: number) => (whole <= 0 ? 0 : part >= whole ? 100 : Math.min(99, Math.round((Math.max(0, part) / whole) * 100)));
 const IN_PROGRESS_KINDS = new Set<string>(['IN_PROGRESS', 'REVIEW', 'BLOCKED']);
@@ -445,7 +445,8 @@ function classify(input: DailyEmailInput) {
   const weekBefore = Array.from({ length: 7 }, (_, i) => doneOn.get(shiftDayKey(today, i - 14)) ?? 0).reduce((s, n) => s + n, 0);
 
   const numbers = { open: current.length, inProgress, notStarted: current.length - inProgress, overdue: placed.overdue.length, doneThisWeek };
-  const priorities = PRIORITY_LEVELS.map((p) => ({ level: p, n: current.filter((t) => t.priority === p).length }));
+  // Super Urgent (11 Dec 2026) is listed only when there is one: most days there is none.
+  const priorities = PRIORITY_LEVELS.map((p) => ({ level: p, n: current.filter((t) => t.priority === p).length })).filter((r) => r.level !== 'SUPER_URGENT' || r.n > 0);
 
   const completed = parts.completed ? [...input.completed].sort((a, b) => (b.completedAt?.getTime() ?? 0) - (a.completedAt?.getTime() ?? 0) || byKey(a, b)) : [];
   const meetings = parts.schedule ? [...input.meetings].sort((a, b) => a.startAt.getTime() - b.startAt.getTime()) : [];

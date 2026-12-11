@@ -19,7 +19,7 @@ const nameOf = (u: { firstName: string | null; lastName: string | null; username
 /** Done: a Done column or a completion time (the shared rule), for a task `t` joined to its column `c`. */
 const DONE = Prisma.sql`(c.category = 'DONE' OR t.completedAt IS NOT NULL)`;
 /** A task's weight: its own, else its project's (`p`) default for its priority. */
-const WEIGHT = Prisma.sql`COALESCE(t.weight, CASE t.priority WHEN 'URGENT' THEN p.weightUrgent WHEN 'HIGH' THEN p.weightHigh WHEN 'LOW' THEN p.weightLow ELSE p.weightNormal END)`;
+const WEIGHT = Prisma.sql`COALESCE(t.weight, CASE t.priority WHEN 'SUPER_URGENT' THEN p.weightUrgent WHEN 'URGENT' THEN p.weightUrgent WHEN 'HIGH' THEN p.weightHigh WHEN 'LOW' THEN p.weightLow ELSE p.weightNormal END)`;
 /** Open and not waiting for approval (a task handed in is no work in hand) — never archived (task archive). */
 const OPEN_IN_HAND: Prisma.TaskWhereInput = { deletedAt: null, ...NOT_ARCHIVED, completedAt: null, approvalRequestedAt: null, column: { category: { not: 'DONE' } } };
 const MOVES = ['MOVED', 'REOPENED', 'SENT_BACK'];

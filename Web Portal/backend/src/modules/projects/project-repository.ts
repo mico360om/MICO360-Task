@@ -2,7 +2,8 @@ import type { CompletionMode } from '../project-health/completion';
 import type { ChecklistTree } from '../tasks/checklist-tree';
 import { STATUS_TONES } from '../../lib/colour-scheme';
 export type ProjectStatus = 'PLANNING' | 'ACTIVE' | 'ON_HOLD' | 'COMPLETED' | 'ARCHIVED';
-export type Priority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+/** SUPER_URGENT is a task priority only (the project routes take the four); the enum is shared with tasks. */
+export type Priority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' | 'SUPER_URGENT';
 
 export interface ProjectRecord {
   id: string;
