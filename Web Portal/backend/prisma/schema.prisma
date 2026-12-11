@@ -1170,7 +1170,10 @@ model Attachment {
   /// 1.23.7: "Show to client" — every client of the project who may view tasks sees it in the portal
   /// (a client always sees their own uploads; never on the account-less share-link page).
   clientVisible Boolean         @default(false)
+  /// Offline app (11 Dec 2026): the id the installed app gave a file attached offline; a repeated upload finds this row (unique per uploader).
+  clientId      String?         @db.VarChar(40)
 
+  @@unique([uploadedById, clientId])
   @@index([taskId])
   /// 1.23.29 private file links: a download finds the file's rows by its stored name.
   @@index([storageKey])

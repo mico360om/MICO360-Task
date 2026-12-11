@@ -1,0 +1,253 @@
+import { useEffect, useState } from 'react';
+import type { OfflineStore } from './db';
+import { offlineMode } from './mode';
+import { applyChange } from './optimistic';
+import { currentOfflineSession } from './sync';
+import { newClientId, noConnection } from './task-actions';
+
+/**
+ * Offline app (design §2, §5; owner answer Q2): photos and files attached in the installed app without a connection.
+ * The file is kept on the device (the person's IndexedDB `blobs` store), shown at once marked "Waiting to upload"
+ * with a preview from the device, and uploaded once when the connection returns (outbox `file.upload`, the same
+ * Idempotency-Key and X-Client-Id as the page's own try). Its saved copy is deleted when the server has it, or when
+ * the change is discarded. A normal browser tab never keeps anything: it uploads exactly as before.
+ */
+
+/** The server's upload limit (attachments.tsx MAX_UPLOAD_MB; the server's attachmentMaxSizeBytes). */
+export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+/** The words the task panel shows online for a file over the limit (TaskDrawerContainer failureText, 413). */
+export const FILE_TOO_LARGE = 'That file is too large to upload.';
+export const NO_SPACE_FOR_FILE = 'Not enough space on this device to keep this file offline. Free some space or connect to the internet.';
+export const WAITING_TO_UPLOAD = 'Waiting to upload';
+export const NEEDS_INTERNET_TO_OPEN = 'Needs internet to open';
+
+/** Pictures are kept at most this many pixels on their longer side, as JPEG at this quality (no online helper exists). */
+export const MAX_PICTURE_SIDE = 2560;
+export const PICTURE_QUALITY = 0.85;
+
+/** A file the device could not keep (too large, no space): its words are shown as they are. */
+export class OfflineFileError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'OfflineFileError';
+  }
+}
+
+/** One file kept on the device until it is uploaded. */
+export interface SavedFile {
+  blob: Blob;
+  name: string;
+  type: string;
+  size: number;
+  savedAt: string;
+}
+
+/** How a picture is read and drawn smaller (the browser's canvas; tests give their own). */
+export interface PictureTools {
+  decode(blob: Blob): Promise<{ width: number; height: number; source: CanvasImageSource; close?: () => void } | null>;
+  encode(source: CanvasImageSource, width: number, height: number, type: string, quality: number): Promise<Blob | null>;
+}
+
+const SHRINKABLE = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+function browserPictureTools(): PictureTools {
+  return {
+    async decode(blob) {
+      if (typeof createImageBitmap !== 'function') return null;
+      const bitmap = await createImageBitmap(blob);
+      return { width: bitmap.width, height: bitmap.height, source: bitmap, close: () => bitmap.close() };
+    },
+    async encode(source, width, height, type, quality) {
+      if (typeof OffscreenCanvas === 'function') {
+        const canvas = new OffscreenCanvas(width, height);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        ctx.drawImage(source, 0, 0, width, height);
+        return canvas.convertToBlob({ type, quality });
+      }
+      if (typeof document === 'undefined') return null;
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      ctx.drawImage(source, 0, 0, width, height);
+      return new Promise<Blob | null>((res) => canvas.toBlob((b) => res(b), type, quality));
+    },
+  };
+}
+
+const withExtension = (name: string, ext: string) => (/\.[^./\\]+$/.test(name) ? name.replace(/\.[^./\\]+$/, ext) : `${name}${ext}`);
+
+/**
+ * A picture larger than MAX_PICTURE_SIDE drawn smaller (a photo as JPEG 0.85; a PNG stays PNG, keeping its
+ * transparency); kept only when it really is smaller. Anything else — or a picture the browser can't read — as it is.
+ */
+export async function shrinkPicture(file: File, tools: PictureTools = browserPictureTools()): Promise<{ blob: Blob; name: string }> {
+  const asIs = { blob: file as Blob, name: file.name };
+  const type = (file.type || '').toLowerCase();
+  if (!SHRINKABLE.has(type)) return asIs;
+  let picture: Awaited<ReturnType<PictureTools['decode']>> = null;
+  try {
+    picture = await tools.decode(file);
+    if (!picture || !picture.width || !picture.height) return asIs;
+    const side = Math.max(picture.width, picture.height);
+    if (side <= MAX_PICTURE_SIDE) return asIs;
+    const scale = MAX_PICTURE_SIDE / side;
+    const width = Math.max(1, Math.round(picture.width * scale));
+    const height = Math.max(1, Math.round(picture.height * scale));
+    const outType = type === 'image/png' ? 'image/png' : 'image/jpeg';
+    const out = await tools.encode(picture.source, width, height, outType, PICTURE_QUALITY);
+    if (!out || out.size === 0 || out.size >= file.size) return asIs;
+    return { blob: out, name: outType === type ? file.name : withExtension(file.name, '.jpg') };
+  } catch {
+    return asIs;
+  } finally {
+    try {
+      picture?.close?.();
+    } catch {
+      /* nothing to free */
+    }
+  }
+}
+
+async function keepFile(store: OfflineStore, file: File, tools?: PictureTools): Promise<{ id: string; saved: SavedFile }> {
+  // The same limit as online, said when the file is picked (nothing kept).
+  if (file.size > MAX_FILE_BYTES) throw new OfflineFileError(FILE_TOO_LARGE);
+  const { blob, name } = await shrinkPicture(file, tools);
+  const saved: SavedFile = { blob, name, type: blob.type || file.type || 'application/octet-stream', size: blob.size, savedAt: new Date().toISOString() };
+  const id = `blob-${newClientId()}`;
+  try {
+    await store.put('blobs', id, saved);
+  } catch {
+    // QuotaExceededError, or the store refused the write: nothing is kept, nothing queued.
+    throw new OfflineFileError(NO_SPACE_FOR_FILE);
+  }
+  return { id, saved };
+}
+
+/** Keep a picked file on the device (a picture made smaller first); its id in the `blobs` store. */
+export async function saveBlob(store: OfflineStore, file: File, tools?: PictureTools): Promise<string> {
+  return (await keepFile(store, file, tools)).id;
+}
+
+/** The file kept under `id`, or null (gone, or never kept). */
+export async function readBlob(store: OfflineStore, id: string): Promise<SavedFile | null> {
+  try {
+    const saved = await store.get<SavedFile | Blob>('blobs', id);
+    if (!saved) return null;
+    if (saved instanceof Blob) return { blob: saved, name: saved instanceof File ? saved.name : 'file', type: saved.type, size: saved.size, savedAt: '' };
+    return saved.blob instanceof Blob ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A file kept on this device for the signed-in person (the installed app's offline session), or null. */
+export function readLocalFile(id: string): Promise<SavedFile | null> {
+  const session = currentOfflineSession();
+  return session?.store ? readBlob(session.store, id) : Promise.resolve(null);
+}
+
+const browserOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+
+function newKey(): string {
+  return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `${newClientId()}-k`;
+}
+
+/** The ids one upload goes with: its try now and its kept copy later share them (one attachment, whatever happens). */
+export interface UploadIds {
+  clientId: string;
+  idempotencyKey: string;
+}
+
+type Session = NonNullable<ReturnType<typeof currentOfflineSession>>;
+
+/**
+ * A file attached to a task. A normal tab, or an installed app without an offline session: the upload exactly as
+ * today. The installed app online: the upload, with the ids a kept copy would use. Without a connection (or when the
+ * upload finds none): the file is kept on the device and waits to upload — shown at once, 'queued'.
+ */
+export async function uploadOrQueue<T>(taskId: string, file: File, online: (ids?: UploadIds) => Promise<T>): Promise<T | 'queued'> {
+  const session = offlineMode() === 'installed' ? currentOfflineSession() : null;
+  if (!session?.store) return online();
+  const ids: UploadIds = { clientId: newClientId(), idempotencyKey: newKey() };
+  if (!browserOffline()) {
+    try {
+      return await online(ids);
+    } catch (e) {
+      if (!noConnection(e)) throw e;
+    }
+    // The try may have reached the server (its answer lost): the kept copy goes with the same ids.
+    return queueFile(session, taskId, file, ids, true);
+  }
+  return queueFile(session, taskId, file, ids);
+}
+
+async function queueFile(session: Session, taskId: string, file: File, ids: UploadIds, triedOnline = false): Promise<'queued'> {
+  const store = session.store!;
+  const { id: blobId, saved } = await keepFile(store, file);
+  const payload = { name: saved.name, mimeType: saved.type, sizeBytes: saved.size };
+  const target = { type: 'task' as const, id: taskId };
+  const key = session.qc.getQueryData<{ key?: string }>(['task', taskId])?.key ?? 'a task';
+  try {
+    await session.outbox.add({
+      kind: 'file.upload',
+      target,
+      payload,
+      label: `${key}: attached “${saved.name}”`,
+      clientId: ids.clientId,
+      idempotencyKey: ids.idempotencyKey,
+      blobIds: [blobId],
+      ...(triedOnline ? { triedOnline: true } : {}),
+    });
+  } catch {
+    // Not kept to send: its saved copy goes too, and nothing shows as waiting.
+    await store.del('blobs', blobId).catch(() => {});
+    throw new OfflineFileError(NO_SPACE_FOR_FILE);
+  }
+  applyChange(session.qc, { kind: 'file.upload', target, payload, clientId: ids.clientId, blobIds: [blobId], madeAt: saved.savedAt }, { meId: session.userId });
+  return 'queued';
+}
+
+/** A server file can't be opened now: the installed app with its offline session, and no connection. */
+function filesNeedInternet(): boolean {
+  return offlineMode() === 'installed' && !!currentOfflineSession() && browserOffline();
+}
+
+/** As filesNeedInternet, following the connection (a tab: always false — it behaves as before). */
+export function useFilesNeedInternet(): boolean {
+  const [need, setNeed] = useState(filesNeedInternet);
+  useEffect(() => {
+    const update = () => setNeed(filesNeedInternet());
+    update();
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
+  return need;
+}
+
+/** A device copy's address while it is shown (made from the kept file; let go when no longer shown). */
+export function useLocalFileUrl(blobId: string | undefined): string | null {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!blobId) return;
+    let live = true;
+    let made: string | null = null;
+    void readLocalFile(blobId).then((saved) => {
+      if (!live || !saved || typeof URL.createObjectURL !== 'function') return;
+      made = URL.createObjectURL(saved.blob);
+      setUrl(made);
+    });
+    return () => {
+      live = false;
+      if (made) URL.revokeObjectURL(made);
+      setUrl(null);
+    };
+  }, [blobId]);
+  return url;
+}

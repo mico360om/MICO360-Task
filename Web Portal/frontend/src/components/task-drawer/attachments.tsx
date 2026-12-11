@@ -12,6 +12,7 @@ import { markFound } from '../../lib/useFoundAnchor';
 import type { OfficePreview } from '../../api/attachments';
 import { dateTimeText } from '../../lib/day-words';
 import { reportFileLinkFailed } from '../../lib/file-link-refresh';
+import { NEEDS_INTERNET_TO_OPEN, WAITING_TO_UPLOAD, useFilesNeedInternet, useLocalFileUrl } from '../../lib/offline/blobs';
 
 /** Loads the text of a Word / Excel / PowerPoint attachment (the server unpacks it). */
 export type LoadOfficePreview = (attachmentId: string) => Promise<OfficePreview>;
@@ -30,6 +31,10 @@ export interface DrawerAttachment {
   clientVisible?: boolean;
   /** When it was uploaded (ISO); shown as "Uploaded 18 Nov 2026, 10:42" (owner, 18 Nov). */
   createdAt?: string;
+  /** Offline app: attached without a connection, not uploaded yet ("Waiting to upload"). */
+  waiting?: boolean;
+  /** Offline app: its copy on this device (previewed and opened from there until it is uploaded). */
+  localBlobId?: string;
 }
 
 /** 1.23.7: show a file to the project's clients (or not); rejects with the reason to show. */
@@ -237,8 +242,11 @@ function AttachmentRow({
   onPreview,
   onSetClientVisible,
   clientHintId,
+  needsInternet = false,
 }: {
   a: DrawerAttachment;
+  /** Offline app: the installed app has no connection — a file on the server can't be opened now. */
+  needsInternet?: boolean;
   onDelete?: (id: string) => Promise<void> | void;
   onPreview?: LoadOfficePreview;
   /** Offered to whoever may show things to clients (who runs the project, or an admin). */
@@ -277,9 +285,15 @@ function AttachmentRow({
     }
   };
   const kind = fileKind(a.mimeType ?? '', a.filename);
-  const mode = previewMode(kind, a.filename, (a.mimeType ?? '').toLowerCase(), Boolean(onPreview));
-  const href = `${API_ORIGIN}${a.url}`;
-  const canDelete = Boolean(onDelete) && a.canDelete !== false;
+  // Offline app: a file attached offline opens from this device (no server preview of Office files); a file on the
+  // server needs the connection.
+  const local = Boolean(a.localBlobId);
+  const localUrl = useLocalFileUrl(a.localBlobId);
+  const unreachable = needsInternet && !local;
+  const found = previewMode(kind, a.filename, (a.mimeType ?? '').toLowerCase(), Boolean(onPreview) && !local);
+  const mode = unreachable || (local && !localUrl) ? null : found;
+  const href = local ? (localUrl ?? '') : `${API_ORIGIN}${a.url}`;
+  const canDelete = Boolean(onDelete) && a.canDelete !== false && !a.waiting;
   // 1.23: a search result opened this file's task (…&file=<id>): the file comes into view, marked.
   const rowRef = useRef<HTMLLIElement>(null);
   useEffect(() => {
@@ -289,7 +303,7 @@ function AttachmentRow({
   return (
     <li ref={rowRef} id={`file-${a.id}`} className="flex scroll-mt-24 flex-col gap-1 rounded-lg border border-line bg-surface p-2">
       <div className="flex items-center gap-2.5">
-        {kind === 'image' ? (
+        {kind === 'image' && !unreachable && href ? (
           <img src={href} alt={a.filename} loading="lazy" className="h-10 w-10 flex-none rounded-md border border-line object-cover" />
         ) : (
           <span aria-hidden="true" className={`grid h-10 w-10 flex-none place-items-center rounded-md text-[10px] font-bold ${KIND_STYLE[kind].className}`}>
@@ -298,12 +312,28 @@ function AttachmentRow({
         )}
         <div className="min-w-0 flex-1">
           {/* Pictures open in the browser to view; every other file (PDF included) downloads under its own name — the server only serves pictures inline. */}
-          <a href={href} download={downloadNameFor(a.filename)} target="_blank" rel="noreferrer" dir="auto" title={a.filename} className="block truncate text-sm font-medium text-ink hover:text-brand hover:underline">
-            {a.filename}
-          </a>
+          {unreachable || !href ? (
+            <span dir="auto" title={a.filename} className="block truncate text-sm font-medium text-ink">
+              {a.filename}
+            </span>
+          ) : (
+            <a href={href} download={downloadNameFor(a.filename)} target="_blank" rel="noreferrer" dir="auto" title={a.filename} className="block truncate text-sm font-medium text-ink hover:text-brand hover:underline">
+              {a.filename}
+            </a>
+          )}
           <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <span className="text-xs text-ink-3">{formatSize(a.sizeBytes)}</span>
-            {a.createdAt ? (
+            {a.waiting ? (
+              <span data-offline-waiting className="inline-flex items-center rounded-md bg-warning-soft px-1.5 py-0.5 text-[11px] font-semibold text-warning">
+                {WAITING_TO_UPLOAD}
+              </span>
+            ) : null}
+            {unreachable ? (
+              <span data-needs-internet className="text-xs text-ink-3">
+                {NEEDS_INTERNET_TO_OPEN}
+              </span>
+            ) : null}
+            {a.createdAt && !a.waiting ? (
               <time dateTime={a.createdAt} className="text-xs text-ink-3">{`Uploaded ${dateTimeText(a.createdAt)}`}</time>
             ) : null}
             {/* 1.23.7: a client's file is marked as a client's comment is. */}
@@ -427,6 +457,7 @@ export function AttachmentsSection({
   taskShownToClient?: boolean;
 }) {
   const clientHintId = useId();
+  const needsInternet = useFilesNeedInternet();
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [dragging, setDragging] = useState(false);
   const depth = useRef(0);
@@ -510,7 +541,16 @@ export function AttachmentsSection({
         {attachments.length > 0 ? (
           <ul className="flex flex-col gap-1.5">
             {attachments.map((a) => (
-              <AttachmentRow key={a.id} a={a} onDelete={onDelete} onPreview={onPreview} onSetClientVisible={onSetClientVisible} clientHintId={onSetClientVisible ? clientHintId : undefined} />
+              <AttachmentRow
+                key={a.id}
+                a={a}
+                onDelete={onDelete}
+                onPreview={onPreview}
+                // A file still waiting to upload has no "Show to client" yet (it isn't on the server).
+                onSetClientVisible={a.waiting ? undefined : onSetClientVisible}
+                clientHintId={onSetClientVisible ? clientHintId : undefined}
+                needsInternet={needsInternet}
+              />
             ))}
           </ul>
         ) : !onUpload ? (

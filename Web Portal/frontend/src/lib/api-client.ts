@@ -253,6 +253,8 @@ export interface RawRequester {
 export interface UploadOptions {
   /** Called as the body is sent, with the fraction sent so far (0–1). */
   onProgress?: (fraction: number) => void;
+  /** Extra headers (offline app: the file's X-Client-Id and Idempotency-Key). */
+  headers?: Record<string, string>;
 }
 
 function errorFrom(status: number, text: string): ApiError {
@@ -536,7 +538,7 @@ export function createApiClient({ baseUrl, getToken, refreshTokens, onUnauthoriz
   async function upload<T>(path: string, form: FormData, opts?: UploadOptions, asUser?: string): Promise<T> {
     const onProgress = opts?.onProgress;
     if (!onProgress || typeof XMLHttpRequest === 'undefined') {
-      const res = await authedFetch('POST', path, { form }, asUser);
+      const res = await authedFetch('POST', path, { form, ...(opts?.headers ? { headers: opts.headers } : {}) }, asUser);
       const text = await res.text();
       if (!res.ok) throw refusal(res.status, text);
       return (text ? JSON.parse(text) : {}) as T;
@@ -546,7 +548,9 @@ export function createApiClient({ baseUrl, getToken, refreshTokens, onUnauthoriz
     const bound = asUser !== undefined;
     if (bound && !stillSender(asUser)) throw new SessionChangedError();
     const sentAs = asUser ?? holder();
-    const send = async (shared: Record<string, string>) => {
+    const extra = opts?.headers ?? {};
+    const send = async (base: Record<string, string>) => {
+      const shared = { ...base, ...extra };
       const token = getToken();
       let answer = await sendWithProgress(path, form, token, onProgress, shared);
       if (answer.status === 401 && !(getUserId && sentAs === null)) {

@@ -4,7 +4,7 @@ import { applyChange, keysOf, reapplyPending, replaceCreated, revertChange, take
 import type { Outbox, OutboxItem, SettleHow } from './outbox';
 
 /** Roots whose fresh reads may cover a waiting change (their rows carry it); a meeting's parts and My Action Items: Task 12. */
-const COVERED = new Set(['task', 'tasks', 'my-tasks', 'project-tasks', 'board', 'calendar', 'comments', 'checklist', 'assignees', 'meeting', 'my-action-items']);
+const COVERED = new Set(['task', 'tasks', 'my-tasks', 'project-tasks', 'board', 'calendar', 'comments', 'checklist', 'assignees', 'meeting', 'my-action-items', 'attachments']);
 const WAITING_STATES = new Set(['pending', 'sending', 'clash']);
 /** Meeting changes whose answer is the server's row: it replaces what was shown (Task 12). */
 const MEETING_SENT = new Set(['note.add', 'note.edit', 'actionItem.add', 'actionItem.update']);

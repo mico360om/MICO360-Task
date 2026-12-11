@@ -258,8 +258,9 @@ export function currentOutbox(): Outbox | null {
 }
 
 /** Whose outbox it is, and the query cache its changes show in (task-actions runOrQueue), else null. */
-export function currentOfflineSession(): { userId: string; outbox: Outbox; qc: QueryClient } | null {
-  return current ? { userId: current.userId, outbox: current.outbox, qc: current.qc } : null;
+export function currentOfflineSession(): { userId: string; outbox: Outbox; qc: QueryClient; store?: OfflineStore } | null {
+  // `store`: the person's offline database (files attached offline are kept in its `blobs`, Task 13).
+  return current ? { userId: current.userId, outbox: current.outbox, qc: current.qc, store: current.store } : null;
 }
 
 /** Ask for a flush and a sync now (e.g. the Sync panel's "Sync now"); nothing outside the installed app. */

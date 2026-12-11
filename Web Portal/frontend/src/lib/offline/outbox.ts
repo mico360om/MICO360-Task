@@ -356,6 +356,20 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
   const save = (it: OutboxItem) => store.put('outbox', it.id, copy(it));
 
   /**
+   * A change is gone for good (sent, or discarded): the files it kept on this device go with it (Task 13). Only then —
+   * a file the server hasn't confirmed stays for a Retry. Best effort: a leftover copy is wiped with the person's data.
+   */
+  async function dropBlobs(it: Pick<OutboxItem, 'blobIds'> | undefined): Promise<void> {
+    for (const id of it?.blobIds ?? []) await store.del('blobs', id).catch(() => {});
+  }
+
+  /** Remove a change from the store, and its kept files with it. */
+  async function remove(it: OutboxItem): Promise<void> {
+    await store.del('outbox', it.id);
+    await dropBlobs(it);
+  }
+
+  /**
    * Write `it` only while the stored copy is still the one it was read as (same state and key): a change
    * sent, retried, settled or discarded meanwhile (another window) is never written over. A discard asked for
    * while it was sending wins: the item is removed instead.
@@ -364,7 +378,7 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
     const stored = await readOne(it.id);
     if (!stored || stored.state !== was.state || stored.idempotencyKey !== was.idempotencyKey) return 'gone';
     if (stored.discardRequested) {
-      await store.del('outbox', it.id);
+      await remove(stored);
       return 'discarded';
     }
     await save(it);
@@ -402,7 +416,7 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
     for (const it of (await readAll()).values()) {
       if (it.state !== 'sending') continue;
       if (it.discardRequested) {
-        await store.del('outbox', it.id);
+        await remove(it);
         continue;
       }
       it.state = 'pending';
@@ -536,7 +550,8 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
         if (real && real !== it.clientId) await mapCreated(it.clientId, real);
       }
       await rebaseAfter(it, res.body);
-      await store.del('outbox', it.id);
+      // The server has it (a file: its copy here is no longer needed).
+      await remove(it);
       emit(it, 'sent', res.body);
     } else {
       switch (outcome.kind) {
@@ -656,7 +671,7 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
       // On its way now: the answer is dropped when it comes (or the item is removed on the next start).
       await save({ ...it, discardRequested: true });
     } else {
-      await store.del('outbox', id);
+      await remove(it);
     }
     emit(it, 'discarded');
     await notify();

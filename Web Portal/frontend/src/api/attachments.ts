@@ -14,6 +14,10 @@ export interface ApiAttachment {
   fromClient?: boolean;
   /** 1.23.7: "Show to client" — clients of the project who may view tasks see it in the portal. */
   clientVisible?: boolean;
+  /** Offline app: attached without a connection and not uploaded yet — "Waiting to upload" (never from the server). */
+  offlinePending?: boolean;
+  /** Offline app: the saved file on this device (its preview until it is uploaded). */
+  localBlobId?: string;
 }
 
 /** A Word / Excel / PowerPoint file as plain text (the server unpacks it). */
@@ -26,11 +30,19 @@ export function attachmentsApi(client: ApiClient) {
   return {
     list: (taskId: string) =>
       client.get<{ data: ApiAttachment[] }>(`/tasks/${taskId}/attachments`).then((r) => r.data),
-    /** Upload one file; `onProgress` hears how much has been sent (0–1). */
-    upload: (taskId: string, file: File, onProgress?: (fraction: number) => void) => {
+    /**
+     * Upload one file; `onProgress` hears how much has been sent (0–1). `ids` (offline app, installed): the file's
+     * X-Client-Id and Idempotency-Key, the same the kept copy is sent with later — a try whose answer was lost and
+     * the kept copy make one attachment.
+     */
+    upload: (taskId: string, file: File, onProgress?: (fraction: number) => void, ids?: { clientId?: string; idempotencyKey?: string }) => {
       const form = new FormData();
       form.append('file', file, file.name);
-      return client.upload<{ data: ApiAttachment }>(`/tasks/${taskId}/attachments`, form, onProgress ? { onProgress } : undefined).then((r) => (noteMergedWrite(r), r.data));
+      const headers: Record<string, string> = {};
+      if (ids?.clientId) headers['X-Client-Id'] = ids.clientId;
+      if (ids?.idempotencyKey) headers['Idempotency-Key'] = ids.idempotencyKey;
+      const opts = { ...(onProgress ? { onProgress } : {}), ...(Object.keys(headers).length ? { headers } : {}) };
+      return client.upload<{ data: ApiAttachment }>(`/tasks/${taskId}/attachments`, form, Object.keys(opts).length ? opts : undefined).then((r) => (noteMergedWrite(r), r.data));
     },
     remove: (attachmentId: string) => client.del<void>(`/attachments/${attachmentId}`),
     /** 1.23.7 "Show to client" on a task's file (who runs the project, or an administrator). */

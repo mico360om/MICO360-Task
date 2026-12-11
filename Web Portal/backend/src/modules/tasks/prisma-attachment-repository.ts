@@ -1,5 +1,6 @@
 import type { PrismaClient, Attachment } from '@prisma/client';
 import type { AttachmentRecord, AttachmentRepository } from './attachment-repository';
+import { ClientIdTakenError, isClientIdConflict } from '../offline/client-id';
 
 function toRecord(a: Attachment): AttachmentRecord {
   return {
@@ -20,7 +21,17 @@ function toRecord(a: Attachment): AttachmentRecord {
 export function createPrismaAttachmentRepository(prisma: PrismaClient): AttachmentRepository {
   return {
     async create(data) {
-      return toRecord(await prisma.attachment.create({ data }));
+      try {
+        return toRecord(await prisma.attachment.create({ data }));
+      } catch (err) {
+        // Offline app: another send of the same file (same uploader + client id) saved first.
+        if (isClientIdConflict(err)) throw new ClientIdTakenError();
+        throw err;
+      }
+    },
+    async findByClientId(uploadedById, clientId) {
+      const a = await prisma.attachment.findFirst({ where: { uploadedById, clientId } });
+      return a ? toRecord(a) : null;
     },
     async list(taskId) {
       const rows = await prisma.attachment.findMany({ where: { taskId }, orderBy: { createdAt: 'asc' } });

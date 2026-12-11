@@ -25,6 +25,8 @@ export interface CreateAttachmentData {
   url: string;
   /** 1.23.7: a client's upload from the Client portal. */
   fromClient?: boolean;
+  /** Offline app: the id the installed app gave the file (X-Client-Id); a repeated send finds this row. Unique per uploader. */
+  clientId?: string;
 }
 
 export interface AttachmentRepository {
@@ -33,6 +35,8 @@ export interface AttachmentRepository {
   /** Offline snapshot: the files of many tasks in one read, oldest first. */
   listMany?(taskIds: string[]): Promise<AttachmentRecord[]>;
   findById(id: string): Promise<AttachmentRecord | null>;
+  /** Offline app: the file this person uploaded under a client id (any task), or null. */
+  findByClientId?(uploadedById: string, clientId: string): Promise<AttachmentRecord | null>;
   delete(id: string): Promise<void>;
   /** 1.23.7: the "Show to client" tick. */
   setClientVisible?(id: string, visible: boolean): Promise<AttachmentRecord>;

@@ -7,6 +7,7 @@ import { noteActivity, type RecordTaskActivity } from '../activity/task-activity
 import { ValidationError } from '../../lib/http-errors';
 import { PreviewError } from '../../lib/office-preview';
 import { signFiles, viewerOfRequest, type FileLinks } from '../files/file-links';
+import { clientIdOf, RepeatedCreateError } from '../offline/client-id';
 
 export interface AttachmentRouteDeps {
   attachmentService: AttachmentService;
@@ -49,11 +50,15 @@ export async function registerAttachmentRoutes(app: FastifyInstance, deps: Attac
     const file = await req.file();
     if (!file) throw new ValidationError('No file uploaded.');
     const content = await file.toBuffer();
-    const rec = await attachmentService.upload(id, req.user!.id, {
-      filename: file.filename,
-      mimeType: file.mimetype,
-      content,
-    });
+    const clientId = clientIdOf(req);
+    let rec: AttachmentRecord;
+    try {
+      rec = await attachmentService.upload(id, req.user!.id, { filename: file.filename, mimeType: file.mimetype, content }, clientId ? { clientId } : {});
+    } catch (err) {
+      // Offline app: the same file sent again (same X-Client-Id, same person, same task) answers the first one, 200.
+      if (err instanceof RepeatedCreateError) return reply.status(200).send({ data: signed(req, [err.existing as AttachmentRecord])[0] });
+      throw err;
+    }
     await noteActivity(deps.recordActivity, { taskId: id, userId: req.user!.id, action: 'ATTACHED', meta: { filename: rec.filename } });
     return reply.status(201).send({ data: signed(req, [rec])[0] });
   });

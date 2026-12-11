@@ -1,5 +1,6 @@
 import { officePreview, type OfficePreview } from '../../lib/office-preview';
-import { ForbiddenError, NotFoundError, ValidationError } from '../../lib/http-errors';
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../lib/http-errors';
+import { ClientIdTakenError, RepeatedCreateError } from '../offline/client-id';
 import { sniffMime, SNIFFABLE } from '../../lib/magic-mime';
 import { fileContentMismatchMessage, fileTooLargeMessage, fileTypeNotAllowedMessage, safeUploadName } from '../../lib/upload-safety';
 import type {
@@ -52,8 +53,22 @@ export function createAttachmentService({
   }
 
   /** `fromClient`: 1.23.7, a client's upload from the Client portal (same rules as everyone's). */
-  async function upload(taskId: string, uploadedById: string, file: UploadedFile, opts: { fromClient?: boolean } = {}): Promise<AttachmentRecord> {
+  /**
+   * Offline app: a repeated send of a file attached offline (same uploader + client id) answers the file the first
+   * send made (RepeatedCreateError, the route answers 200) — never a second attachment. The id used for another
+   * task's file is refused.
+   */
+  async function repeatOf(taskId: string, uploadedById: string, clientId: string): Promise<void> {
+    const first = repo.findByClientId ? await repo.findByClientId(uploadedById, clientId) : null;
+    if (!first) return;
+    if (first.taskId !== taskId) throw new ConflictError('That id was already used for a file on another task.', 'CLIENT_ID_IN_USE');
+    throw new RepeatedCreateError(first);
+  }
+
+  /** `fromClient`: 1.23.7, a client's upload from the Client portal (same rules as everyone's). `clientId`: offline app (X-Client-Id). */
+  async function upload(taskId: string, uploadedById: string, file: UploadedFile, opts: { fromClient?: boolean; clientId?: string } = {}): Promise<AttachmentRecord> {
     await ensureTask(taskId);
+    if (opts.clientId) await repeatOf(taskId, uploadedById, opts.clientId);
     if (file.content.length === 0) throw new ValidationError('File is empty.');
     if (file.content.length > maxSizeBytes) {
       throw new ValidationError(fileTooLargeMessage(maxSizeBytes));
@@ -96,10 +111,13 @@ export function createAttachmentService({
         storageKey,
         url,
         ...(opts.fromClient ? { fromClient: true } : {}),
+        ...(opts.clientId ? { clientId: opts.clientId } : {}),
       });
     } catch (err) {
       // The row couldn't be saved: its bytes don't stay on disk uncounted (tried again, else logged).
       await dropFile(storageKey, 'a task file whose record could not be saved');
+      // Two sends of the same offline file at once: the one that lost answers with the first one's file.
+      if (err instanceof ClientIdTakenError && opts.clientId) await repeatOf(taskId, uploadedById, opts.clientId);
       throw err;
     }
     await onChanged?.(taskId);

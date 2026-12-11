@@ -64,6 +64,7 @@ import {
   taskMoveAction,
   taskUpdateAction,
 } from '../lib/offline/task-actions';
+import { OfflineFileError, uploadOrQueue } from '../lib/offline/blobs';
 import { useTaskBookmarks } from './bookmarks/TaskBookmarks';
 
 export interface TaskDrawerContainerProps {
@@ -79,6 +80,8 @@ export interface TaskDrawerContainerProps {
 
 /** A readable message for a failed drawer action (the server's own message when it sent one). */
 function failureText(e: unknown, fallback: string): string {
+  // Offline app: a file this device couldn't keep (too large, no space) — its own words.
+  if (e instanceof OfflineFileError) return e.message;
   if (e instanceof ApiError) {
     if (e.status === 413) return 'That file is too large to upload.';
     // A refusal under the delete rule says why (who may delete it); any other 403, the plain words.
@@ -341,9 +344,12 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
     queryClient.invalidateQueries({ queryKey: ['attachments', taskId] });
     refreshTaskViews(); // card attachment counts
   };
+  // Offline app: in the installed app without a connection, the file is kept on this device and waits to upload
+  // (listed at once, "Waiting to upload"); a tab uploads exactly as before.
   const uploadM = useMutation({
-    mutationFn: ({ file, onProgress }: { file: File; onProgress?: (fraction: number) => void }) => attachmentsApi(apiClient).upload(taskId, file, onProgress),
-    onSuccess: invalidateAttachments,
+    mutationFn: ({ file, onProgress }: { file: File; onProgress?: (fraction: number) => void }) =>
+      uploadOrQueue(taskId, file, (ids) => attachmentsApi(apiClient).upload(taskId, file, onProgress, ids)),
+    onSuccess: (r) => (r === 'queued' ? setActionError(null) : invalidateAttachments()),
   });
   const deleteM = useMutation({
     mutationFn: (id: string) => attachmentsApi(apiClient).remove(id),
@@ -668,6 +674,9 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
               // 1.23.7: a client's file, and whether the project's clients see it.
               fromClient: a.fromClient === true,
               clientVisible: a.clientVisible === true,
+              // Offline app: attached without a connection, opened from this device until it is uploaded.
+              ...(a.offlinePending ? { waiting: true } : {}),
+              ...(a.localBlobId ? { localBlobId: a.localBlobId } : {}),
             }))}
             // 1.23.7 "Show to client" on a file: the same people as the task's own switch (the server checks too).
             onSetAttachmentClientVisible={

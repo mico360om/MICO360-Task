@@ -591,9 +591,13 @@ paths:
     get: { summary: List attachments, parameters: [ { name: id, in: path, required: true, schema: { type: string } } ], responses: { '200': { description: OK } } }
     post:
       summary: Upload an attachment (multipart)
-      parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+      description: >-
+        Offline app: an optional X-Client-Id header (the id the installed app gave a file attached offline). A
+        repeat by the same person answers the file the first send made (200), never a second one; the same id
+        used for another task's file is 409 CLIENT_ID_IN_USE. Idempotency-Key works here as on every write.
+      parameters: [ { name: id, in: path, required: true, schema: { type: string } }, { name: X-Client-Id, in: header, required: false, schema: { type: string, maxLength: 40 } } ]
       requestBody: { content: { multipart/form-data: { schema: { type: object, properties: { file: { type: string, format: binary } } } } } }
-      responses: { '201': { description: Created }, '400': { description: Too large / disallowed / spoofed type } }
+      responses: { '200': { description: The same file sent again (X-Client-Id) }, '201': { description: Created }, '400': { description: Too large / disallowed / spoofed type }, '409': { description: CLIENT_ID_IN_USE } }
   /tasks/{id}/export.xlsx:
     get:
       summary: >-

@@ -25,6 +25,8 @@ export interface QueuedChange {
   clientId?: string;
   /** When it was made (a new comment's time). */
   madeAt?: string;
+  /** A file attached offline: its saved copy on this device (Task 13). */
+  blobIds?: string[];
 }
 
 export interface ApplyContext {
@@ -35,7 +37,7 @@ export interface ApplyContext {
 /** The query roots that hold task rows: one task, or lists of them (the board's own view holds them in `tasks`). */
 const TASK_ROOTS = new Set(['task', 'tasks', 'my-tasks', 'project-tasks', 'board', 'calendar']);
 /** Roots whose rows carry the mark (cleared before the waiting changes are put back); meetings: Task 12. */
-const MARKED_ROOTS = new Set([...TASK_ROOTS, 'comments', 'checklist', 'assignees', 'meeting', 'my-action-items']);
+const MARKED_ROOTS = new Set([...TASK_ROOTS, 'comments', 'checklist', 'assignees', 'meeting', 'my-action-items', 'attachments']);
 
 type Row = Record<string, unknown> & { id?: unknown };
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -384,8 +386,29 @@ export function applyChange(qc: QueryClient, change: QueuedChange, ctx: ApplyCon
     case 'attendance.set':
       applyMeetingChange(qc, change, ctx);
       return;
+    case 'file.upload': {
+      // Task 13: listed at once, "Waiting to upload", shown from its copy on this device.
+      const fileId = change.clientId;
+      if (!fileId) return;
+      const row: Row = {
+        id: fileId,
+        taskId: id,
+        uploadedById: ctx.meId ?? '',
+        filename: str(p.name) ?? 'file',
+        mimeType: str(p.mimeType) ?? 'application/octet-stream',
+        sizeBytes: typeof p.sizeBytes === 'number' ? p.sizeBytes : 0,
+        url: '',
+        createdAt: change.madeAt ?? new Date().toISOString(),
+        ...(change.blobIds?.[0] ? { localBlobId: change.blobIds[0] } : {}),
+        [WAITING]: true,
+      };
+      qc.setQueryData<unknown[]>(['attachments', id], (old) => {
+        const list = Array.isArray(old) ? old : [];
+        return list.some((a) => isRecord(a) && a.id === fileId) ? list.map((a) => (isRecord(a) && a.id === fileId ? { ...a, [WAITING]: true } : a)) : [...list, row];
+      });
+      return;
+    }
     default:
-      // Files: their own page (Task 13).
       return;
   }
 }
@@ -499,6 +522,11 @@ export function revertChange(qc: QueryClient, change: QueuedChange & { base?: un
     case 'attendance.set':
       revertMeetingChange(qc, change, base);
       return;
+    case 'file.upload': {
+      const fileId = change.clientId;
+      if (fileId) qc.setQueryData<unknown[]>(['attachments', id], (old) => (Array.isArray(old) ? old.filter((a) => !(isRecord(a) && a.id === fileId)) : old));
+      return;
+    }
     default:
       return;
   }
@@ -548,6 +576,12 @@ export function replaceCreated(qc: QueryClient, change: QueuedChange, answer: un
         );
       }
       return realId;
+    case 'file.upload':
+      // The waiting file becomes the server's (its own address; the copy on this device is let go).
+      qc.setQueryData<unknown[]>(['attachments', change.target.id], (old) =>
+        Array.isArray(old) ? (old.some((a) => isRecord(a) && a.id === realId) ? old.filter((a) => !(isRecord(a) && a.id === clientId)) : old.map(swap)) : old,
+      );
+      return realId;
     default:
       return realId;
   }
@@ -569,6 +603,7 @@ export function keysOf(qc: QueryClient, change: QueuedChange): QueryKey[] {
       : str(p.taskId) ?? (change.kind === 'comment.edit' ? commentTaskOf(qc, change) : checklistTaskOf(qc, change));
   const keys: QueryKey[] = [...[...TASK_ROOTS].filter((r) => r !== 'task').map((r) => [r] as QueryKey)];
   if (taskId) keys.push(['task', taskId], ['comments', taskId], ['checklist', taskId], ['assignees', taskId]);
+  if (taskId && change.kind === 'file.upload') keys.push(['attachments', taskId]);
   return keys;
 }
 
