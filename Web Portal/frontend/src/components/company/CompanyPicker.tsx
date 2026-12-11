@@ -5,6 +5,8 @@ import { useMediaQuery } from '../../lib/useMediaQuery';
 import { useAuthStore } from '../../stores/auth-store';
 import { useCompanyStore } from '../../stores/company-store';
 import { CompanyLogo } from './CompanyLogo';
+import { NeedsInternet } from '../offline/NeedsInternet';
+import { useNeedsInternet } from '../../lib/offline/online-only';
 
 /** "All my companies": several buildings. */
 function AllCompaniesIcon() {
@@ -44,6 +46,11 @@ export function CompanyPicker({ place = 'bar' }: { place?: 'bar' | 'menu' } = {}
   const inMenu = place === 'menu';
   const wide = inMenu || wideBar;
   const [open, setOpen] = useState(false);
+  // Offline app (final review I4): another company is another copy (the server answers per company): needs internet.
+  const offline = useNeedsInternet();
+  useEffect(() => {
+    if (offline) setOpen(false);
+  }, [offline]);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const items = useRef<(HTMLButtonElement | null)[]>([]);
@@ -119,35 +126,37 @@ export function CompanyPicker({ place = 'bar' }: { place?: 'bar' | 'menu' } = {}
       data-company-picker-place={place}
       className={inMenu ? 'relative flex-none border-t border-line p-2 [@media(min-width:22.5em)]:hidden' : 'relative hidden flex-none [@media(min-width:22.5em)]:block'}
     >
-      <button
-        ref={button}
-        type="button"
-        data-company-picker
-        aria-label={`Company: ${label}`}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
-        title={wide ? undefined : label}
-        onClick={() => setOpen((o) => !o)}
-        onKeyDown={(e) => {
-          if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
-            e.preventDefault();
-            setOpen(true);
-          }
-        }}
-        className={`flex h-9 min-w-9 items-center gap-2 rounded-lg border border-line px-2 text-sm font-medium text-ink transition-colors hover:bg-ground [@media(pointer:coarse)]:!min-h-11 [@media(pointer:coarse)]:!min-w-11 ${inMenu ? 'w-full' : 'justify-center'}`}
-      >
-        {current ? <CompanyLogo company={current} size={20} /> : <AllCompaniesIcon />}
-        {!wide && notPhone && current && !current.logoUrl ? <span className="max-w-[5rem] truncate text-xs font-semibold">{current.code}</span> : null}
-        {wide ? (
-          <>
-            <bdi className={`truncate ${inMenu ? 'min-w-0 flex-1 text-start' : 'max-w-[10rem]'}`}>{label}</bdi>
-            <svg className="flex-none text-ink-2" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M6 9l6 6 6-6" />
-            </svg>
-          </>
-        ) : null}
-      </button>
+      <NeedsInternet>
+        <button
+          ref={button}
+          type="button"
+          data-company-picker
+          aria-label={`Company: ${label}`}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-controls={open ? menuId : undefined}
+          title={wide ? undefined : label}
+          onClick={() => setOpen((o) => !o)}
+          onKeyDown={(e) => {
+            if (!open && !offline && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+              e.preventDefault();
+              setOpen(true);
+            }
+          }}
+          className={`flex h-9 min-w-9 items-center gap-2 rounded-lg border border-line px-2 text-sm font-medium text-ink transition-colors hover:bg-ground [@media(pointer:coarse)]:!min-h-11 [@media(pointer:coarse)]:!min-w-11 ${inMenu ? 'w-full' : 'justify-center'}`}
+        >
+          {current ? <CompanyLogo company={current} size={20} /> : <AllCompaniesIcon />}
+          {!wide && notPhone && current && !current.logoUrl ? <span className="max-w-[5rem] truncate text-xs font-semibold">{current.code}</span> : null}
+          {wide ? (
+            <>
+              <bdi className={`truncate ${inMenu ? 'min-w-0 flex-1 text-start' : 'max-w-[10rem]'}`}>{label}</bdi>
+              <svg className="flex-none text-ink-2" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M6 9l6 6 6-6" />
+              </svg>
+            </>
+          ) : null}
+        </button>
+      </NeedsInternet>
 
       {open ? (
         <div

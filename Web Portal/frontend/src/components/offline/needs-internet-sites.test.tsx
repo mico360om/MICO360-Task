@@ -16,6 +16,10 @@ import { bulkBarActions, type BarContext } from '../../lib/bulk-words';
 import { TaskApproval } from '../approvals/TaskApproval';
 import { NeedsInternetArea } from './NeedsInternet';
 import type { ApiTask } from '../../api/tasks';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { CompanyPicker } from '../company/CompanyPicker';
+import { useAuthStore } from '../../stores/auth-store';
+import { MY_COMPANIES_KEY } from '../../api/companies';
 
 afterEach(() => {
   env.mode = 'tab';
@@ -153,5 +157,35 @@ describe('Needs internet on the online-only buttons (Task 15)', () => {
     );
     expect(screen.getByRole('button', { name: 'Draft with AI' })).toBeEnabled();
     expect(screen.queryByText('Needs internet')).toBeNull();
+  });
+});
+
+// Final review (I4): the company picker changes what the copy holds (the server answers per company): it needs internet.
+describe('Needs internet: the company picker (final review I4)', () => {
+  const two = { companies: [{ id: 'a', name: 'Contoso', code: 'CON', logoUrl: null, timeZone: 'Asia/Muscat', weekStart: 0, workingHours: { days: [0, 1, 2, 3, 4], start: '08:00', end: '17:00' } }, { id: 'b', name: 'Fabrikam', code: 'FAB', logoUrl: null, timeZone: 'Asia/Muscat', weekStart: 0, workingHours: { days: [0, 1, 2, 3, 4], start: '08:00', end: '17:00' } }], primaryCompanyId: null, allArchived: false, siteCompanyCount: 2 };
+  const renderPicker = () => {
+    useAuthStore.getState().setSession({ user: { id: 'u1', email: 'a@b.c', username: 'ada', roles: [] }, accessToken: 'at', refreshToken: 'rt' });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    qc.setQueryData(MY_COMPANIES_KEY, two);
+    render(<QueryClientProvider client={qc}><CompanyPicker /></QueryClientProvider>);
+    return screen.getByRole('button', { name: /^Company:/ });
+  };
+
+  it('in the installed app offline: Needs internet, and neither a press nor the arrow keys open it', async () => {
+    installedOffline();
+    const button = renderPicker();
+    expectNeedsInternet(button);
+    expect(button).toHaveAccessibleDescription('Needs internet');
+    await userEvent.click(button);
+    button.focus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('online (or a normal tab offline): it opens as before', async () => {
+    const button = renderPicker();
+    expect(button).not.toHaveAttribute('aria-disabled');
+    await userEvent.click(button);
+    expect(screen.getByRole('menu', { name: 'Company' })).toBeInTheDocument();
   });
 });
