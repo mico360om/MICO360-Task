@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { AuditService } from '../audit/audit-service';
 import type { AuthGuard } from '../auth/auth-guard';
-import { ConflictError, NotFoundError, ValidationError } from '../../lib/http-errors';
+import { ConflictError, HttpError, NotFoundError, ValidationError } from '../../lib/http-errors';
 import { zonedInstant } from '../../lib/working-days';
 import type { GatewayClient } from './gateway-client';
 import { DEFAULT_SMS_DIAL, maskPhone, normalizePhone } from './phone';
@@ -50,6 +50,7 @@ export interface SmsRouteDeps {
 
 export const SMS_ROUTE_WORDS = {
   urgentNeedsPhone: 'Add a mobile number first to get SMS for Super Urgent tasks.',
+  tooManyTests: 'Too many test messages. Please wait a minute and try again.',
   webhookBad: 'The delivery report’s signature doesn’t match.',
   webhookOld: 'The delivery report is too old.',
   webhookMissing: 'The delivery report isn’t signed.',
@@ -98,6 +99,8 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
   const admin = { preHandler: deps.guard.requireRoles('ADMIN') };
   const own = { preHandler: deps.guard.authenticate };
   const now = deps.now ?? (() => new Date());
+  /** Test SMS times per administrator, the last minute. */
+  const testTimes = new Map<string, number[]>();
   const record = (req: FastifyRequest, action: string, newValue: unknown = null, oldValue: unknown = null) =>
     deps.audit?.record({ userId: req.user?.id ?? null, ip: req.ip ?? null, module: 'sms', action, entityId: null, oldValue, newValue });
 
@@ -114,11 +117,13 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
 
   api.post(
     '/sms/config/test',
-    {
-      ...admin,
-      config: { rateLimit: { max: deps.testsPerMinute ?? 5, timeWindow: '1 minute', keyGenerator: (req: FastifyRequest) => `sms-test:${req.user?.id ?? req.ip}` } },
-    },
+    admin,
     async (req) => {
+      // Per signed-in administrator (the rate-limit plugin runs before sign-in is read, so it would count per address).
+      const t = now().getTime();
+      const recent = (testTimes.get(req.user!.id) ?? []).filter((x) => t - x < 60_000);
+      if (recent.length >= (deps.testsPerMinute ?? 5)) throw new HttpError(SMS_ROUTE_WORDS.tooManyTests, 'RATE_LIMITED', 429);
+      testTimes.set(req.user!.id, [...recent, t]);
       const body = z.object({ phone: z.string().max(40), dial: z.string().regex(/^\d{1,4}$/).optional() }).strict().parse(req.body);
       const n = normalizePhone(body.phone, body.dial ?? DEFAULT_SMS_DIAL);
       if (!n.ok) throw new ValidationError(n.reason);
@@ -271,8 +276,9 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
         verified = true;
       }
       // Without a signing key a report is only a hint: a known message is checked with the gateway (GET status).
-      const result = await deps.service.applyWebhook(event && typeof event === 'object' ? event : {}, verified);
-      return reply.send({ data: { result } });
+      await deps.service.applyWebhook(event && typeof event === 'object' ? event : {}, verified);
+      // One answer whatever happened (nothing to learn about our messages by guessing ids).
+      return reply.send({ data: { received: true } });
     });
   });
 }

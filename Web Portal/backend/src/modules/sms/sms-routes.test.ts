@@ -143,6 +143,16 @@ describe('SMS routes', () => {
     expect((await app.inject({ method: 'POST', url: '/api/v1/sms/config/test', headers: adm, payload: { phone: '91234567' } })).statusCode).toBe(429);
   });
 
+  it('the test limit is per administrator, not per address', async () => {
+    const { app } = await makeApp();
+    const one = await bearer('admin', ['ADMIN']);
+    const two = await bearer('admin2', ['ADMIN']);
+    await app.inject({ method: 'PUT', url: '/api/v1/sms/config', headers: one, payload: DETAILS });
+    for (let i = 0; i < 3; i++) await app.inject({ method: 'POST', url: '/api/v1/sms/config/test', headers: one, payload: { phone: '91234567' } });
+    expect((await app.inject({ method: 'POST', url: '/api/v1/sms/config/test', headers: one, payload: { phone: '91234567' } })).statusCode).toBe(429);
+    expect((await app.inject({ method: 'POST', url: '/api/v1/sms/config/test', headers: two, payload: { phone: '91234567' } })).statusCode).toBe(200);
+  });
+
   it('registers Sent, Delivered and Failed reports once (skips ones the gateway already has)', async () => {
     const { app } = await makeApp();
     const adm = await bearer('admin', ['ADMIN']);
@@ -192,6 +202,8 @@ describe('SMS routes', () => {
     const hint = await app.inject({ method: 'POST', url: '/api/v1/sms/webhook', headers: { 'content-type': 'application/json' }, payload: body });
     expect(hint.statusCode).toBe(200);
     expect(webhooksSeen.at(-1)).toMatchObject({ verified: false });
+    // The same answer whether or not the message is ours (nothing to learn by guessing ids).
+    expect(hint.json()).toEqual({ data: { received: true } });
 
     await app.inject({ method: 'PUT', url: '/api/v1/sms/config', headers: adm, payload: { ...DETAILS, signingKey: 'sign-key' } });
     const unsigned = await app.inject({ method: 'POST', url: '/api/v1/sms/webhook', headers: { 'content-type': 'application/json' }, payload: body });
