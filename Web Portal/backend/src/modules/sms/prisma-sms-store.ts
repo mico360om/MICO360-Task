@@ -76,7 +76,7 @@ export function createPrismaSmsStore(prisma: PrismaClient): SmsStore {
     async overdueCounts(taskIds) {
       const out = new Map<string, number>();
       if (taskIds.length === 0) return out;
-      const rows = await prisma.smsMessage.groupBy({ by: ['taskId', 'userId', 'dueDay'], where: { kind: 'OVERDUE', status: { not: 'CANCELLED' }, taskId: { in: taskIds } }, _count: { _all: true } });
+      const rows = await prisma.smsMessage.groupBy({ by: ['taskId', 'userId', 'dueDay'], where: { kind: 'OVERDUE', status: { notIn: ['CANCELLED', 'BLOCKED'] }, taskId: { in: taskIds } }, _count: { _all: true } });
       for (const r of rows) out.set(`${r.taskId}|${r.userId}|${r.dueDay}`, r._count._all);
       return out;
     },

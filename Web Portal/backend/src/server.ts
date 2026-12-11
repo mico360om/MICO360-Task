@@ -196,7 +196,7 @@ import { PDF_PICTURE_BOX } from './lib/pdf-document';
 import { auditMinutesMovedAway } from './modules/client-view/client-view-events';
 import { createBackupsFromPrisma } from './modules/backups/backup-wiring';
 import { prismaSettingKeyValue } from './modules/backups/drive-connection';
-import { createSmsConfig, SMS_GATEWAY_KEY, SMS_REMINDERS_KEY } from './modules/sms/sms-config';
+import { createSmsConfig, SMS_COUNTRIES_KEY, SMS_GATEWAY_KEY, SMS_REMINDERS_KEY } from './modules/sms/sms-config';
 import { createGatewayClient } from './modules/sms/gateway-client';
 import { createSmsService } from './modules/sms/sms-service';
 import { createPrismaSmsStore } from './modules/sms/prisma-sms-store';
@@ -2043,6 +2043,7 @@ async function main(): Promise<void> {
   const smsConfig = createSmsConfig({
     gateway: prismaSettingKeyValue(prisma, SMS_GATEWAY_KEY),
     reminders: prismaSettingKeyValue(prisma, SMS_REMINDERS_KEY),
+    countries: prismaSettingKeyValue(prisma, SMS_COUNTRIES_KEY),
     box: secretBoxFromEnv(env),
     webhookUrl: `${env.API_BASE_URL.replace(/\/+$/, '')}/api/v1/sms/webhook`,
     production: env.NODE_ENV === 'production',

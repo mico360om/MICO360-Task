@@ -5,7 +5,7 @@ import type { AuthGuard } from '../auth/auth-guard';
 import { ConflictError, HttpError, NotFoundError, ValidationError } from '../../lib/http-errors';
 import { zonedInstant } from '../../lib/working-days';
 import type { GatewayClient } from './gateway-client';
-import { DEFAULT_SMS_DIAL, maskPhone, normalizePhone } from './phone';
+import { countryNames, DEFAULT_SMS_DIAL, maskPhone, normalizePhone, phoneAllowed } from './phone';
 import type { SmsConfig } from './sms-config';
 import type { SmsService } from './sms-service';
 import type { SmsLogFilter, SmsRow, SmsStatus, SmsStore } from './sms-store';
@@ -55,12 +55,17 @@ export const SMS_ROUTE_WORDS = {
   webhookOld: 'The delivery report is too old.',
   webhookMissing: 'The delivery report isn’t signed.',
   gatewayNotSaved: 'Save the gateway details first.',
+  testCountry: 'This number’s country isn’t allowed for SMS. Add it in Allowed countries first.',
+  /** A saved number whose country isn't allowed (owner: still saved, with this note). */
+  countryNote: (names: string) => `SMS is only sent to numbers in: ${names}. Ask an administrator to add your country.`,
+  /** The same, to an administrator editing someone (Edit user). */
+  adminCountryNote: (names: string) => `SMS is only sent to numbers in: ${names}. To text this person, add their country in System Settings → SMS → Allowed countries.`,
 } as const;
 
 /** Delivery reports the gateway posts here (owner: Sent, Delivered and Failed are registered). */
 export const SMS_WEBHOOK_EVENTS = ['sms:sent', 'sms:delivered', 'sms:failed'] as const;
 export const SMS_LOG_PAGE = 50;
-const STATUSES: SmsStatus[] = ['WAITING', 'HELD', 'SENDING', 'SENT', 'DELIVERED', 'FAILED', 'CANCELLED'];
+const STATUSES: SmsStatus[] = ['WAITING', 'HELD', 'SENDING', 'SENT', 'DELIVERED', 'FAILED', 'CANCELLED', 'BLOCKED'];
 const KINDS: SmsKind[] = ['ASSIGNED', 'BECAME', 'BEFORE', 'OVERDUE', 'TEST'];
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -93,7 +98,12 @@ function cleanPerson(body: z.infer<typeof personBody>): SmsPersonSettings {
   return { smsPhone, smsUrgent: body.smsUrgent };
 }
 
-const personView = (p: SmsPersonSettings | null) => ({ smsPhone: p?.smsPhone ?? null, smsUrgent: p?.smsUrgent ?? false });
+/** The person's settings as shown, with a note when SMS can't go to their number's country (null: it can, or no number). */
+function personView(p: SmsPersonSettings | null, allowed: readonly string[], reader: 'self' | 'admin') {
+  const smsPhone = p?.smsPhone ?? null;
+  const note = reader === 'admin' ? SMS_ROUTE_WORDS.adminCountryNote : SMS_ROUTE_WORDS.countryNote;
+  return { smsPhone, smsUrgent: p?.smsUrgent ?? false, countryNote: smsPhone && !phoneAllowed(smsPhone, allowed) ? note(countryNames(allowed)) : null };
+}
 
 export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps): Promise<void> {
   const admin = { preHandler: deps.guard.requireRoles('ADMIN') };
@@ -131,9 +141,11 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
       const masked = maskPhone(n.e164);
       // The details this test is sent with (a save while it is on its way doesn't count as tested).
       const forDetails = await deps.config.detailsId();
+      // The service checks the allowed countries (it logs a blocked test, never giving it to the gateway).
       const r = await deps.service.sendTest(n.e164);
       await deps.config.recordTest(r.ok, masked, forDetails);
       await record(req, 'sms.test', { to: masked, ok: r.ok, reason: r.reason });
+      if (r.blocked) throw new ValidationError(SMS_ROUTE_WORDS.testCountry);
       return { data: { ok: r.ok, reason: r.reason, to: masked, id: r.id, view: await deps.config.view() } };
     },
   );
@@ -179,6 +191,15 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
     return { data: saved };
   });
 
+  // Owner (11 Dec 2026): "Send SMS only to these countries" — Oman alone at first; at least one.
+  api.get('/sms/countries', admin, async () => ({ data: { countries: await deps.config.allowedCountries() } }));
+  api.put('/sms/countries', admin, async (req) => {
+    const before = await deps.config.allowedCountries();
+    const countries = await deps.config.saveAllowedCountries(req.body);
+    if (before.join(',') !== countries.join(',')) await record(req, 'sms.countries.update', { countries }, { countries: before });
+    return { data: { countries } };
+  });
+
   // ---- SMS log (administrators): masked numbers, never the text's link of another site ----
   api.get('/sms/log', admin, async (req) => {
     const q = z
@@ -212,19 +233,19 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
   });
 
   // ---- A person's mobile number: their own (Settings → Notifications) and administrators' (Edit user) ----
-  api.get('/sms/me', own, async (req) => ({ data: personView(await deps.people.get(req.user!.id)) }));
+  api.get('/sms/me', own, async (req) => ({ data: personView(await deps.people.get(req.user!.id), await deps.config.allowedCountries(), 'self') }));
   api.put('/sms/me', own, async (req) => {
     const value = cleanPerson(personBody.parse(req.body));
     await deps.people.set(req.user!.id, value);
     deps.kick?.();
-    return { data: value };
+    return { data: personView(value, await deps.config.allowedCountries(), 'self') };
   });
 
   api.get('/sms/users/:id', admin, async (req) => {
     const { id } = req.params as { id: string };
     const p = await deps.people.get(id);
     if (!p) throw new NotFoundError('Person not found.');
-    return { data: personView(p) };
+    return { data: personView(p, await deps.config.allowedCountries(), 'admin') };
   });
   api.put('/sms/users/:id', admin, async (req) => {
     const { id } = req.params as { id: string };
@@ -244,7 +265,7 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
       });
     }
     deps.kick?.();
-    return { data: value };
+    return { data: personView(value, await deps.config.allowedCountries(), 'admin') };
   });
 
   // ---- Delivery reports from the gateway (public; the body is read raw for its signature) ----

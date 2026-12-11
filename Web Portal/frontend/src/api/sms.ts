@@ -44,7 +44,8 @@ export interface SmsReminderSettings {
   overdueMax: number;
 }
 
-export type SmsStatus = 'WAITING' | 'HELD' | 'SENDING' | 'SENT' | 'DELIVERED' | 'FAILED' | 'CANCELLED';
+/** BLOCKED: not sent — the number's country isn't in Allowed countries. */
+export type SmsStatus = 'WAITING' | 'HELD' | 'SENDING' | 'SENT' | 'DELIVERED' | 'FAILED' | 'CANCELLED' | 'BLOCKED';
 export type SmsKind = 'ASSIGNED' | 'BECAME' | 'BEFORE' | 'OVERDUE' | 'TEST';
 
 export interface SmsLogRow {
@@ -83,6 +84,8 @@ export interface SmsLogQuery {
 export interface SmsPersonSettings {
   smsPhone: string | null;
   smsUrgent: boolean;
+  /** Set when SMS can't go to the saved number's country ("SMS is only sent to numbers in: Oman. …"). */
+  countryNote?: string | null;
 }
 
 export interface SmsPersonInput {
@@ -115,6 +118,8 @@ export function smsApi(client: ApiClient) {
     registerWebhooks: () => client.post<{ data: SmsGatewayView }>('/sms/config/webhooks').then((r) => r.data),
     reminders: () => client.get<{ data: SmsReminderSettings }>('/sms/reminders').then((r) => r.data),
     saveReminders: (value: SmsReminderSettings) => client.put<{ data: SmsReminderSettings }>('/sms/reminders', value).then((r) => r.data),
+    countries: () => client.get<{ data: { countries: string[] } }>('/sms/countries').then((r) => r.data.countries),
+    saveCountries: (countries: string[]) => client.put<{ data: { countries: string[] } }>('/sms/countries', { countries }).then((r) => r.data.countries),
     log: (q: SmsLogQuery) => client.get<{ data: SmsLogRow[]; meta: { total: number; page: number; pageSize: number } }>(smsLogPath(q)),
     me: () => client.get<{ data: SmsPersonSettings }>('/sms/me').then((r) => r.data),
     saveMe: (input: SmsPersonInput) => client.put<{ data: SmsPersonSettings }>('/sms/me', input).then((r) => r.data),

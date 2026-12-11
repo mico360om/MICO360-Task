@@ -4,6 +4,7 @@ import { ConflictError, ValidationError } from '../../lib/http-errors';
 import type { KeyValue } from '../backups/drive-connection';
 import type { SecretBox } from '../settings/secret-box';
 import type { GatewayConfig } from './gateway-client';
+import { DEFAULT_SMS_COUNTRIES, SMS_COUNTRIES } from './phone';
 
 /**
  * SMS alerts: System Settings → SMS. The gateway's address, username, password and (optional) webhook signing key are
@@ -17,6 +18,8 @@ import type { GatewayConfig } from './gateway-client';
 
 export const SMS_GATEWAY_KEY = 'sms.gateway';
 export const SMS_REMINDERS_KEY = 'sms.reminders';
+/** Owner (11 Dec 2026): { countries: ISO codes } — SMS go only to numbers of these countries (Oman alone at first). */
+export const SMS_COUNTRIES_KEY = 'sms.countries';
 export const CLOUD_SERVER_URL = 'https://api.sms-gate.app/3rdparty/v1';
 
 export interface SmsWebhookRecord {
@@ -100,6 +103,18 @@ export const smsRemindersSchema = z
   .strict()
   .transform((r) => ({ beforeMinutes: [...new Set(r.beforeMinutes)].sort((a, b) => b - a), overdueAt: r.overdueAt, overdueMax: r.overdueMax }));
 
+export const SMS_COUNTRY_WORDS = {
+  empty: 'Pick at least one country.',
+  unknown: 'That country isn’t on the list.',
+} as const;
+
+const KNOWN_CODES = new Set(SMS_COUNTRIES.map((c) => c.code));
+/** Once each, in SMS_COUNTRIES' order (Oman first). */
+const inListOrder = (codes: readonly string[]) => SMS_COUNTRIES.filter((c) => codes.includes(c.code)).map((c) => c.code);
+const smsCountriesSchema = z
+  .object({ countries: z.array(z.string().max(4), { error: SMS_COUNTRY_WORDS.empty }).min(1, SMS_COUNTRY_WORDS.empty).max(SMS_COUNTRIES.length * 2) })
+  .strict();
+
 export interface SmsDetailsInput {
   serverUrl: string;
   username: string;
@@ -141,6 +156,8 @@ function validUrl(u: string): boolean {
 export interface SmsConfigDeps {
   gateway: KeyValue;
   reminders: KeyValue;
+  /** The allowed countries (SMS_COUNTRIES_KEY). */
+  countries: KeyValue;
   box: SecretBox;
   /** API_BASE_URL/api/v1/sms/webhook. */
   webhookUrl: string;
@@ -300,7 +317,32 @@ export function createSmsConfig(deps: SmsConfigDeps) {
     return parsed.data;
   }
 
-  return { view, save, detailsId, recordTest, setEnabled, setWebhooks, gatewayConfig, signingKey, isOn, reminders, saveReminders };
+  /** The countries SMS may go to (ISO codes, list order); Oman alone when nothing (or nothing usable) is saved. */
+  async function allowedCountries(): Promise<string[]> {
+    let raw = await deps.countries.read();
+    // MariaDB keeps JSON as text: it may come back as a string.
+    if (typeof raw === 'string') {
+      try {
+        raw = JSON.parse(raw);
+      } catch {
+        raw = null;
+      }
+    }
+    const list = raw && typeof raw === 'object' && Array.isArray((raw as { countries?: unknown }).countries) ? ((raw as { countries: unknown[] }).countries.filter((c) => typeof c === 'string' && KNOWN_CODES.has(c)) as string[]) : [];
+    return list.length ? inListOrder(list) : [...DEFAULT_SMS_COUNTRIES];
+  }
+
+  /** Save the allowed countries: at least one, each on the list. */
+  async function saveAllowedCountries(value: unknown): Promise<string[]> {
+    const parsed = smsCountriesSchema.safeParse(value);
+    if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message === SMS_COUNTRY_WORDS.empty ? SMS_COUNTRY_WORDS.empty : 'Check the countries.');
+    if (parsed.data.countries.some((c) => !KNOWN_CODES.has(c))) throw new ValidationError(SMS_COUNTRY_WORDS.unknown);
+    const countries = inListOrder(parsed.data.countries);
+    await deps.countries.write({ countries });
+    return countries;
+  }
+
+  return { view, save, detailsId, recordTest, setEnabled, setWebhooks, gatewayConfig, signingKey, isOn, reminders, saveReminders, allowedCountries, saveAllowedCountries };
 }
 
 export type SmsConfig = ReturnType<typeof createSmsConfig>;

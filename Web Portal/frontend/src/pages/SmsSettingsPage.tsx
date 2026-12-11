@@ -11,10 +11,12 @@ import { fieldClass } from '../components/ui/Field';
 import { PhoneInput } from '../components/settings/PhoneInput';
 import { ApiError } from '../lib/api-client';
 import { usePageName } from '../lib/page-meta';
-import { DEFAULT_SMS_DIAL, normalizePhone } from '../lib/sms-phone';
+import { DEFAULT_SMS_DIAL, normalizePhone, SMS_COUNTRIES } from '../lib/sms-phone';
 
 export const SMS_CONFIG_KEY = ['sms', 'config'] as const;
 export const SMS_REMINDERS_KEY = ['sms', 'reminders'] as const;
+export const SMS_COUNTRIES_KEY = ['sms', 'countries'] as const;
+export const PICK_A_COUNTRY = 'Pick at least one country.';
 
 const words = (e: unknown, fallback: string) => (e instanceof ApiError && e.message && e.status < 500 ? e.message : fallback);
 
@@ -68,6 +70,7 @@ export function SmsSettingsPage() {
         <div className="grid gap-4">
           <SwitchCard view={view} onView={put} />
           <DetailsCard view={view} onView={put} />
+          <CountriesCard />
           <TestCard view={view} onView={put} />
           <WebhooksCard view={view} onView={put} />
           <RemindersCard />
@@ -198,6 +201,68 @@ function DetailsCard({ view, onView }: { view: SmsGatewayView; onView: (v: SmsGa
         </div>
         {save.isError ? <p role="alert" className="text-sm text-danger sm:col-span-2">{words(save.error, 'Couldn’t save the details. Please try again.')}</p> : null}
       </form>
+    </section>
+  );
+}
+
+/** Owner (11 Dec 2026): SMS go only to numbers of these countries (Oman alone at first); the server checks each SMS. */
+function CountriesCard() {
+  const api = smsApi(apiClient);
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: SMS_COUNTRIES_KEY, queryFn: () => api.countries() });
+  const [picked, setPicked] = useState<string[]>([]);
+  const [local, setLocal] = useState<string | null>(null);
+  useEffect(() => {
+    if (q.data) setPicked(q.data);
+  }, [q.data]);
+  const save = useMutation({ mutationFn: (codes: string[]) => api.saveCountries(codes), onSuccess: (v) => qc.setQueryData(SMS_COUNTRIES_KEY, v) });
+  const toggle = (code: string) => {
+    save.reset();
+    setLocal(null);
+    setPicked((p) => (p.includes(code) ? p.filter((c) => c !== code) : SMS_COUNTRIES.filter((c) => c.code === code || p.includes(c.code)).map((c) => c.code)));
+  };
+  const submit = () => {
+    if (picked.length === 0) return setLocal(PICK_A_COUNTRY);
+    setLocal(null);
+    save.mutate(picked);
+  };
+  return (
+    <section className="card card-pad" aria-labelledby="sms-countries-heading" data-sms-countries>
+      <h2 id="sms-countries-heading" className="eyebrow mb-1">Allowed countries</h2>
+      <p className="mb-3 text-sm text-ink-2">SMS go only to mobile numbers of these countries. A message to any other number isn’t sent; the SMS log shows it as Not sent.</p>
+      {q.isError ? (
+        <LoadError what="the allowed countries" onRetry={() => void q.refetch()} />
+      ) : !q.data ? (
+        <p className="text-sm text-ink-2">Loading…</p>
+      ) : (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit();
+          }}
+        >
+          <fieldset aria-describedby={local ? 'sms-countries-error' : undefined}>
+            <legend className="mb-2 text-sm font-medium text-ink">Send SMS only to these countries</legend>
+            <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
+              {SMS_COUNTRIES.map((c) => (
+                <label key={c.code} className="flex items-center gap-2 text-sm text-ink [@media(pointer:coarse)]:min-h-11">
+                  <input type="checkbox" checked={picked.includes(c.code)} onChange={() => toggle(c.code)} className="h-4 w-4 cursor-pointer accent-brand [@media(pointer:coarse)]:h-6 [@media(pointer:coarse)]:w-6" />
+                  <span>
+                    {c.name} <span className="text-ink-2">+{c.dial}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <Button type="submit" loading={save.isPending}>Save countries</Button>
+            <p role="status" className="text-sm">
+              {local ? <span id="sms-countries-error" className="text-danger">{local}</span> : save.isSuccess ? <span className="text-ink-2">Saved.</span> : null}
+            </p>
+          </div>
+          {save.isError ? <p role="alert" className="mt-2 text-sm text-danger">{words(save.error, 'Couldn’t save the countries. Please try again.')}</p> : null}
+        </form>
+      )}
     </section>
   );
 }

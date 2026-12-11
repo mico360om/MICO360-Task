@@ -3,7 +3,9 @@ import { PrismaClient } from '@prisma/client';
 import { createPrismaSmsStore } from '../../src/modules/sms/prisma-sms-store';
 import { createPrismaSmsFacts } from '../../src/modules/sms/prisma-sms-facts';
 import { createSmsService } from '../../src/modules/sms/sms-service';
-import { DEFAULT_SMS_REMINDERS } from '../../src/modules/sms/sms-config';
+import { createSmsConfig, DEFAULT_SMS_REMINDERS, SMS_COUNTRIES_KEY } from '../../src/modules/sms/sms-config';
+import { prismaSettingKeyValue } from '../../src/modules/backups/drive-connection';
+import { createSecretBox } from '../../src/modules/settings/secret-box';
 import type { GatewayClient } from '../../src/modules/sms/gateway-client';
 import type { NotificationPolicy } from '../../src/modules/notify-policy/policy';
 
@@ -41,7 +43,7 @@ async function world() {
   return { boss, ada, p, todo, done };
 }
 
-function service(now: () => Date, sent: string[], delayMs = 0) {
+function service(now: () => Date, sent: string[], delayMs = 0, allowed: string[] = ['OM']) {
   const gateway: GatewayClient = {
     send: async (_c, m) => {
       sent.push(m.id);
@@ -56,7 +58,7 @@ function service(now: () => Date, sent: string[], delayMs = 0) {
   return createSmsService({
     store,
     facts: createPrismaSmsFacts({ prisma, timeZone: TZ, workdayEnd: async () => '17:00' }),
-    config: { isOn: async () => true, gatewayConfig: async () => ({ serverUrl: 'https://gw', username: 'u', password: 'p' }), reminders: async () => DEFAULT_SMS_REMINDERS },
+    config: { isOn: async () => true, gatewayConfig: async () => ({ serverUrl: 'https://gw', username: 'u', password: 'p' }), reminders: async () => DEFAULT_SMS_REMINDERS, allowedCountries: async () => allowed },
     gateway,
     person: async (_u, at) => ({ prefs: { muted: [], quietHours: { mode: 'off', start: '22:00', end: '07:00', daysOff: false } }, ctx: { now: at, policy, calendar: { workingDays: [0, 1, 2, 3, 4, 5, 6], holidays: [] }, hours: { start: '08:00', end: '17:00' }, companyZone: TZ, personZone: TZ } }),
     timeZone: TZ,
@@ -169,5 +171,43 @@ describe('SMS outbox (database)', () => {
     await prisma.smsMessage.update({ where: { id: a!.id }, data: { createdAt: new Date(Date.now() - 91 * 86_400_000) } });
     expect(await store.deleteOlderThan(new Date(Date.now() - 90 * 86_400_000))).toBeGreaterThanOrEqual(1);
     expect(await store.get(a!.id)).toBeNull();
+  });
+
+  it('allowed countries: Oman alone after the migration; saved and read back as JSON on this engine', async () => {
+    const kv = prismaSettingKeyValue(prisma, SMS_COUNTRIES_KEY);
+    const before = await prisma.systemSetting.findUnique({ where: { key: SMS_COUNTRIES_KEY } });
+    const config = createSmsConfig({ gateway: prismaSettingKeyValue(prisma, 'sms.db-test.gateway'), reminders: prismaSettingKeyValue(prisma, 'sms.db-test.reminders'), countries: kv, box: createSecretBox([{ material: 'm', info: 'i' }]), webhookUrl: 'https://x/api/v1/sms/webhook' });
+    try {
+      // The migration put Oman in (a fresh database).
+      expect(before).not.toBeNull();
+      expect(await config.allowedCountries()).toEqual(['OM']);
+      expect(await config.saveAllowedCountries({ countries: ['US', 'OM', 'AE'] })).toEqual(['OM', 'AE', 'US']);
+      expect(await config.allowedCountries()).toEqual(['OM', 'AE', 'US']);
+    } finally {
+      if (before) await prisma.systemSetting.update({ where: { key: SMS_COUNTRIES_KEY }, data: { value: before.value as object } });
+    }
+  });
+
+  it('a number of a country that isn’t allowed: logged Blocked, never given to the gateway; blocked overdue rows aren’t counted', async () => {
+    const w = await world();
+    const bo = await person('bo', { smsPhone: '+971501234567' });
+    const t = await prisma.task.create({
+      data: { key: 'SMSDB-5', title: 'Pump check', projectId: w.p.id, columnId: w.todo.id, createdById: w.boss.id, priority: 'SUPER_URGENT', superUrgentAt: new Date(), superUrgentById: w.boss.id, assignees: { create: [{ userId: w.ada.id }, { userId: bo.id }] } },
+    });
+    const sent: string[] = [];
+    const svc = service(() => new Date(), sent);
+    await svc.run();
+    await svc.run();
+    const rows = await prisma.smsMessage.findMany({ where: { taskId: t.id }, orderBy: { userId: 'asc' } });
+    expect(rows).toHaveLength(2);
+    const blocked = rows.find((r) => r.userId === bo.id)!;
+    expect(blocked).toMatchObject({ status: 'BLOCKED', reason: 'Not sent: country not allowed (+971)', attempts: 0, acceptedAt: null });
+    expect(sent).toEqual([rows.find((r) => r.userId === w.ada.id)!.id]);
+    expect((await store.list({ statuses: ['BLOCKED'], taskIds: [t.id] }, { skip: 0, take: 10 })).total).toBe(1);
+    // Blocked overdue messages don't count toward the overdue limit.
+    const base = { taskId: t.id, userId: bo.id, beforeMinutes: null, phone: '+971501234567', text: 'x', nextAttemptAt: new Date() };
+    await store.insert({ ...base, dedupeKey: 'smsdb:ob1', kind: 'OVERDUE', dueDay: '2026-12-10', status: 'BLOCKED' });
+    await store.insert({ ...base, dedupeKey: 'smsdb:ob2', kind: 'OVERDUE', dueDay: '2026-12-10', status: 'SENT' });
+    expect((await store.overdueCounts([t.id])).get(`${t.id}|${bo.id}|2026-12-10`)).toBe(1);
   });
 });

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { DeliveryContext, PersonDeliveryPrefs } from '../notify-policy/delivery';
 import type { GatewayClient } from './gateway-client';
-import { isValidE164, maskPhone } from './phone';
+import { isValidE164, maskPhone, phoneAllowed, phoneCountry } from './phone';
 import type { SmsConfig } from './sms-config';
 import { afterFailure, capWait, holdUntil, planSms, stopReason, STOP_WORDS, type PlanTask, type RowFacts } from './sms-plan';
 import { OPEN_STATUSES, type SmsRow, type SmsStatus, type SmsStore } from './sms-store';
@@ -16,6 +16,9 @@ import { buildSmsText, testSmsText, type SmsKind } from './sms-text';
  *      1, 5 and 30 minutes, then Failed with the reason; the gateway's message id is the row's id;
  *   5. asks the gateway about sent rows without news for 10 minutes, until Delivered / Failed or 24 hours;
  *   6. every 6 hours deletes rows older than 90 days.
+ * Owner (11 Dec 2026): SMS go only to numbers of the countries in System Settings → SMS → Allowed countries (Oman at
+ * first). A message to any other number is never given to the gateway: it is logged Blocked ("Not sent: country not
+ * allowed (+971)") and never retried; blocked messages count toward neither the hourly nor the overdue limit.
  * Webhooks (applyWebhook) set Sent / Delivered / Failed as they come.
  *
  * Two sweeps may overlap (a kick and the minute's run, or two servers): each row is claimed (status SENDING, one
@@ -50,6 +53,7 @@ export const SMS_WORDS = {
   notConfigured: 'The gateway details aren’t saved.',
   unfinished: 'The last try didn’t finish (the server stopped); trying again.',
   testExpired: 'The test didn’t finish.',
+  countryBlocked: (dial: string) => `Not sent: country not allowed (+${dial})`,
 } as const;
 
 export interface SmsTaskFacts {
@@ -86,7 +90,7 @@ export interface SmsFacts {
 export interface SmsServiceDeps {
   store: SmsStore;
   facts: SmsFacts;
-  config: Pick<SmsConfig, 'isOn' | 'gatewayConfig' | 'reminders'>;
+  config: Pick<SmsConfig, 'isOn' | 'gatewayConfig' | 'reminders' | 'allowedCountries'>;
   gateway: GatewayClient;
   /** The person's notification preferences (quiet hours, Pause) and their delivery context at `at`. */
   person(userId: string, at: Date): Promise<{ prefs: PersonDeliveryPrefs; ctx: DeliveryContext }>;
@@ -101,8 +105,13 @@ export interface SmsServiceDeps {
   logger?: { info?(msg: string, meta?: Record<string, unknown>): void; warn?(msg: string, meta?: Record<string, unknown>): void };
 }
 
-const FINAL: readonly SmsStatus[] = ['DELIVERED', 'FAILED', 'CANCELLED'];
+const FINAL: readonly SmsStatus[] = ['DELIVERED', 'FAILED', 'CANCELLED', 'BLOCKED'];
 const CLAIMED: readonly SmsStatus[] = ['SENDING'];
+
+/** Why a message to this number may not go (null: its country is allowed). */
+export function countryBlock(phone: string, allowed: readonly string[]): string | null {
+  return phoneAllowed(phone, allowed) ? null : SMS_WORDS.countryBlocked(phoneCountry(phone)?.dial ?? '?');
+}
 
 export function taskLinkOf(appUrl: string, taskId: string): string {
   return `${appUrl.replace(/\/+$/, '')}/tasks/${encodeURIComponent(taskId)}`;
@@ -153,11 +162,14 @@ export function createSmsService(deps: SmsServiceDeps) {
     const fresh = planned.filter((p) => !have.has(p.dedupeKey));
     if (fresh.length === 0) return 0;
     const taskFacts = await facts.tasks([...new Set(fresh.map((p) => p.taskId))]);
+    const allowed = await deps.config.allowedCountries();
     let made = 0;
     for (const p of fresh) {
       const t = taskFacts.get(p.taskId);
       const phone = people.get(p.userId)?.phone;
       if (!t || !phone) continue;
+      // A number of a country that isn't allowed: logged as not sent, never given to the gateway (nor retried).
+      const blocked = countryBlock(phone, allowed);
       const row = await store.insert({
         dedupeKey: p.dedupeKey,
         taskId: p.taskId,
@@ -167,20 +179,32 @@ export function createSmsService(deps: SmsServiceDeps) {
         dueDay: p.dueDay,
         phone,
         text: textFor(p.kind, p.taskId, t, at),
-        status: 'WAITING',
+        status: blocked ? 'BLOCKED' : 'WAITING',
         nextAttemptAt: at,
       });
       if (!row) continue;
+      if (blocked) {
+        await store.update(row.id, { reason: blocked });
+        continue;
+      }
       made++;
       if (p.kind === 'BEFORE' || p.kind === 'OVERDUE') await store.cancelOtherReminders(p.taskId, p.userId, row.id, STOP_WORDS.replaced, at);
     }
     return made;
   }
 
-  async function send(row: SmsRow, at: Date, task: SmsTaskFacts | undefined, person: SmsPersonFacts | undefined): Promise<'sent' | 'held' | 'waiting' | 'failed' | 'retry' | 'taken'> {
+  async function send(row: SmsRow, at: Date, task: SmsTaskFacts | undefined, person: SmsPersonFacts | undefined): Promise<'sent' | 'held' | 'waiting' | 'failed' | 'retry' | 'taken' | 'blocked'> {
     const kind = row.kind;
     // Claimed first: another sweep that has it (or changed it) sends it, not this one.
     if (row.status !== 'SENDING' && !(await store.claim(row.id, at))) return 'taken';
+    // The number as it is now (a corrected number), checked against the allowed countries as they are now.
+    const phone = kind !== 'TEST' && person?.phone ? person.phone : row.phone;
+    const blocked = countryBlock(phone, await deps.config.allowedCountries());
+    if (blocked) {
+      await store.update(row.id, { status: 'BLOCKED', phone, claimedAt: null, heldUntil: null, reason: blocked }, CLAIMED);
+      deps.logger?.info?.('sms not sent: country not allowed', { id: row.id, kind, to: maskPhone(phone) });
+      return 'blocked';
+    }
     if (kind !== 'TEST' && row.userId) {
       const { prefs, ctx } = await deps.person(row.userId, at);
       const hold = holdUntil(kind, prefs, ctx);
@@ -203,9 +227,8 @@ export function createSmsService(deps: SmsServiceDeps) {
       }
     }
     const cfg = await deps.config.gatewayConfig();
-    // The text and number as they are now (a renamed task, a moved date, a corrected number).
+    // The text as it is now (a renamed task, a moved date).
     const text = kind !== 'TEST' && task && row.taskId ? textFor(kind, row.taskId, task, at) : row.text;
-    const phone = kind !== 'TEST' && person?.phone ? person.phone : row.phone;
     const attempts = row.attempts + 1;
     const result = cfg ? await deps.gateway.send(cfg, { id: row.id, phone, text, ttlSeconds: SMS_TTL_SECONDS }) : ({ ok: false, retry: false, reason: SMS_WORDS.notConfigured } as const);
     if (result.ok) {
@@ -334,14 +357,14 @@ export function createSmsService(deps: SmsServiceDeps) {
   }
 
   /** System Settings → "Send test SMS": one try, now (works before SMS is switched on). */
-  async function sendTest(phone: string): Promise<{ ok: boolean; id: string; reason: string | null }> {
+  async function sendTest(phone: string): Promise<{ ok: boolean; blocked: boolean; id: string; reason: string | null }> {
     const at = now();
     // Made already claimed: no sweep ever sends a test message.
     const row = await store.insert({ dedupeKey: `t:${randomUUID()}`, taskId: null, userId: null, kind: 'TEST', beforeMinutes: null, dueDay: null, phone, text: testSmsText(), status: 'SENDING', claimedAt: at, nextAttemptAt: at });
     if (!row) throw new Error('could not record the test SMS');
     const r = await send(row, at, undefined, undefined);
     const saved = await store.get(row.id);
-    return { ok: r === 'sent', id: row.id, reason: r === 'sent' ? null : (saved?.reason ?? null) };
+    return { ok: r === 'sent', blocked: r === 'blocked', id: row.id, reason: r === 'sent' ? null : (saved?.reason ?? null) };
   }
 
   /**

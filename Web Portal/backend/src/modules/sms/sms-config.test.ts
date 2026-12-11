@@ -11,9 +11,10 @@ function memoryKv(): KeyValue & { raw: () => unknown } {
 function setup(production = false) {
   const gw = memoryKv();
   const rem = memoryKv();
+  const ctry = memoryKv();
   const box = createSecretBox([{ material: 'test-material', info: 'test' }]);
-  const config = createSmsConfig({ gateway: gw, reminders: rem, box, webhookUrl: 'https://task.example.com/api/v1/sms/webhook', now: () => new Date('2026-12-11T08:00:00Z'), production });
-  return { config, gw, rem };
+  const config = createSmsConfig({ gateway: gw, reminders: rem, countries: ctry, box, webhookUrl: 'https://task.example.com/api/v1/sms/webhook', now: () => new Date('2026-12-11T08:00:00Z'), production });
+  return { config, gw, rem, ctry };
 }
 
 const details = { serverUrl: CLOUD_SERVER_URL, username: 'ABCDEF', password: 'secret-pass' };
@@ -174,5 +175,37 @@ describe('SMS reminder times', () => {
     const { config, rem } = setup();
     await rem.write({ beforeMinutes: 'x' });
     expect(await config.reminders()).toEqual(DEFAULT_SMS_REMINDERS);
+  });
+});
+
+describe('SMS allowed countries (owner: the administrator sets them)', () => {
+  it('is Oman only until an administrator changes it', async () => {
+    const { config } = setup();
+    expect(await config.allowedCountries()).toEqual(['OM']);
+  });
+
+  it('saves the picked countries once each, in the list’s order', async () => {
+    const { config, ctry } = setup();
+    expect(await config.saveAllowedCountries({ countries: ['IN', 'OM', 'IN', 'US'] })).toEqual(['OM', 'IN', 'US']);
+    expect(await config.allowedCountries()).toEqual(['OM', 'IN', 'US']);
+    expect(ctry.raw()).toEqual({ countries: ['OM', 'IN', 'US'] });
+  });
+
+  it('refuses an empty list (“Pick at least one country.”) and a country that isn’t listed', async () => {
+    const { config } = setup();
+    await expect(config.saveAllowedCountries({ countries: [] })).rejects.toThrow('Pick at least one country.');
+    await expect(config.saveAllowedCountries({})).rejects.toThrow('Pick at least one country.');
+    await expect(config.saveAllowedCountries({ countries: ['OM', 'XX'] })).rejects.toMatchObject({ status: 400 });
+    expect(await config.allowedCountries()).toEqual(['OM']);
+  });
+
+  it('reads a value kept as JSON text (MariaDB) and falls back to Oman when the stored value is broken or empty', async () => {
+    const { config, ctry } = setup();
+    await ctry.write('{"countries":["AE","OM"]}');
+    expect(await config.allowedCountries()).toEqual(['OM', 'AE']);
+    await ctry.write({ countries: [] });
+    expect(await config.allowedCountries()).toEqual(['OM']);
+    await ctry.write({ countries: 'OM' });
+    expect(await config.allowedCountries()).toEqual(['OM']);
   });
 });
