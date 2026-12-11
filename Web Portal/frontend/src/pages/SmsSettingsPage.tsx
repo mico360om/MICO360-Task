@@ -120,7 +120,8 @@ function DetailsCard({ view, onView }: { view: SmsGatewayView; onView: (v: SmsGa
         serverUrl,
         username,
         ...(replacing ? { password } : {}),
-        ...(keyMode === 'remove' ? { signingKey: null } : keyMode === 'replace' && signingKey.trim() ? { signingKey: signingKey.trim() } : keyMode === 'replace' && view.signingKeySaved ? { signingKey: null } : {}),
+        // Only Remove removes the saved key; Replace with the box left empty keeps it.
+        ...(keyMode === 'remove' ? { signingKey: null } : keyMode === 'replace' && signingKey.trim() ? { signingKey: signingKey.trim() } : {}),
       }),
     onSuccess: (r) => {
       onView(r.data);

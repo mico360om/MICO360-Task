@@ -1,4 +1,4 @@
-import { useContext } from 'react';
+import { useCallback, useContext, useSyncExternalStore } from 'react';
 import { QueryClientContext } from '@tanstack/react-query';
 import type { ApiProject } from '../api/projects';
 import { useAuthStore } from '../stores/auth-store';
@@ -17,18 +17,37 @@ export function maySetSuperUrgent(admin: boolean, project: { canManage?: boolean
   return admin || project?.canManage === true;
 }
 
+const PROJECTS_KEY = ['projects'] as const;
+const PROJECTS_HASH = JSON.stringify(PROJECTS_KEY);
+const noSubscribe = () => () => {};
+const nothing = () => undefined;
+
 /**
- * The rule above for any project, read from the projects list already in the cache (every page with a task on it loads
- * it, and re-renders when it changes). Before the list is loaded nothing is greyed out — the server still refuses.
- * No QueryClientProvider (some tests): nothing greyed out either.
+ * The rule above for any project, from the projects list in the cache — subscribed, so the choice follows the list as
+ * it loads or changes (every page with a task on it loads it). Before the list is loaded nothing is greyed out — the
+ * server still refuses. No QueryClientProvider (some tests): nothing greyed out either.
  */
 export function useMaySetSuperUrgent(): (projectId: string | null | undefined) => boolean {
   const admin = useAuthStore((s) => s.isAdmin());
   const client = useContext(QueryClientContext);
-  const projects = client?.getQueryData<ApiProject[]>(['projects']);
-  return (projectId) => {
-    if (admin) return true;
-    if (!Array.isArray(projects)) return true;
-    return maySetSuperUrgent(false, projects.find((p) => p.id === projectId));
-  };
+  // Only the projects list's own changes wake it (not every query's).
+  const subscribe = useCallback(
+    (onChange: () => void) =>
+      client
+        ? client.getQueryCache().subscribe((e) => {
+            if (e.query.queryHash === PROJECTS_HASH && (e.type === 'updated' || e.type === 'removed' || e.type === 'added')) onChange();
+          })
+        : noSubscribe(),
+    [client],
+  );
+  const snapshot = useCallback(() => client?.getQueryData<ApiProject[]>(PROJECTS_KEY), [client]);
+  const projects = useSyncExternalStore(subscribe, client ? snapshot : nothing);
+  return useCallback(
+    (projectId) => {
+      if (admin) return true;
+      if (!Array.isArray(projects)) return true;
+      return maySetSuperUrgent(false, projects.find((p) => p.id === projectId));
+    },
+    [admin, projects],
+  );
 }

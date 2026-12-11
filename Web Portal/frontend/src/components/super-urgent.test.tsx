@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { PriorityBadge } from './ui/PriorityBadge';
 import { PRIORITIES, TASK_PRIORITIES, taskPriorityOptions } from './priority-option';
-import { maySetSuperUrgent, SUPER_URGENT_WORDS } from '../lib/super-urgent';
+import { maySetSuperUrgent, SUPER_URGENT_WORDS, useMaySetSuperUrgent } from '../lib/super-urgent';
+import { useAuthStore } from '../stores/auth-store';
 import { PRIORITY_CLASS } from '../lib/colour-classes';
 import { PRIORITY_LEVELS } from '../lib/colour-scheme';
 import { projectWeights } from '../lib/project-health';
@@ -43,6 +45,20 @@ describe('Super Urgent on the website', () => {
     expect(maySetSuperUrgent(false, { canManage: true })).toBe(true);
     expect(maySetSuperUrgent(false, { canManage: false })).toBe(false);
     expect(maySetSuperUrgent(false, undefined)).toBe(false);
+  });
+
+  it('the greyed choice follows the projects list as it loads (subscribed, not read once)', () => {
+    useAuthStore.setState({ user: { id: 'sara', email: 's@x', username: 'sara', roles: ['EMPLOYEE'] }, isAuthenticated: true });
+    const qc = new QueryClient();
+    function Probe() {
+      const may = useMaySetSuperUrgent();
+      return <span data-testid="may">{String(may('p1'))}</span>;
+    }
+    render(<QueryClientProvider client={qc}><Probe /></QueryClientProvider>);
+    expect(screen.getByTestId('may')).toHaveTextContent('true'); // not loaded yet: nothing greyed
+    act(() => void qc.setQueryData(['projects'], [{ id: 'p1', canManage: false }]));
+    expect(screen.getByTestId('may')).toHaveTextContent('false');
+    useAuthStore.setState({ user: null, isAuthenticated: false });
   });
 
   it('weighs as Urgent', () => {

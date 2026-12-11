@@ -121,6 +121,17 @@ describe('System Settings → SMS', () => {
     expect(calls.find((c) => c.method === 'PUT' && c.path === '/sms/config')?.body).toEqual({ serverUrl: 'https://api.sms-gate.app/3rdparty/v1', username: 'NEWUSER' });
   });
 
+  it('Replace on the signing key with the box left empty keeps the saved key (only Remove removes it)', async () => {
+    view = { ...view, signingKeySaved: true };
+    wrap(<SmsSettingsPage />);
+    await screen.findByLabelText('Username');
+    const replaces = screen.getAllByRole('button', { name: 'Replace' });
+    await userEvent.click(replaces[replaces.length - 1]!);
+    await userEvent.click(screen.getByRole('button', { name: 'Save details' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT' && c.path === '/sms/config')).toBe(true));
+    expect(calls.find((c) => c.method === 'PUT' && c.path === '/sms/config')?.body).not.toHaveProperty('signingKey');
+  });
+
   it('reminder times read and write as hours', () => {
     expect(hoursText([1440, 120, 30])).toBe('24, 2, 0.5');
     expect(parseHours('2, 24')).toEqual([1440, 120]);
