@@ -96,7 +96,12 @@ function insertTask(qc: QueryClient, row: ApiTask, ctx: ApplyContext): void {
   qc.setQueryData(['task', row.id], (old: ApiTask | undefined) => ({ ...(old ?? {}), ...row }));
   const mine = !!ctx.meId && (row.assignees ?? []).some((a) => a.id === ctx.meId);
   const lists: QueryKey[] = [['tasks', 'all'], ['project-tasks', row.projectId], ['board', row.projectId], ...(mine ? [['my-tasks']] : [])];
-  const add = (list: unknown) => (Array.isArray(list) && !list.some((t) => isRecord(t) && t.id === row.id) ? [row, ...list] : list);
+  const add = (list: unknown) => {
+    if (!Array.isArray(list)) return list;
+    // e2e fix 5: already listed (put back after a sync): marked again, not added twice.
+    if (list.some((t) => isRecord(t) && t.id === row.id)) return list.some((t) => isRecord(t) && t.id === row.id && !t[WAITING]) ? list.map((t) => (isRecord(t) && t.id === row.id ? { ...t, [WAITING]: true } : t)) : list;
+    return [row, ...list];
+  };
   for (const key of lists) {
     if (qc.getQueryData(key) !== undefined) qc.setQueryData(key, add);
   }
@@ -232,7 +237,8 @@ export function applyChange(qc: QueryClient, change: QueuedChange, ctx: ApplyCon
       const itemId = change.clientId;
       if (!itemId) return;
       patchChecklist(qc, id, (c) => {
-        if (c.items.some((i) => i.id === itemId)) return c;
+        // e2e fix 5: already shown (the change put back after a sync): marked again, not added twice.
+        if (c.items.some((i) => i.id === itemId)) return { ...c, items: c.items.map((i) => (i.id === itemId && !(i as Row)[WAITING] ? ({ ...i, [WAITING]: true } as ApiChecklistItem) : i)) };
         const parentId = str(p.parentId);
         const listId = str(p.listId) ?? c.lists?.[0]?.id;
         const parent = parentId ? c.items.find((i) => i.id === parentId) : undefined;
@@ -301,7 +307,8 @@ export function applyChange(qc: QueryClient, change: QueuedChange, ctx: ApplyCon
       };
       qc.setQueryData<unknown[]>(['comments', id], (old) => {
         const list = Array.isArray(old) ? old : [];
-        return list.some((c) => isRecord(c) && c.id === commentId) ? list : [...list, comment];
+        // e2e fix 5: already shown: marked again, not added twice.
+        return list.some((c) => isRecord(c) && c.id === commentId) ? list.map((c) => (isRecord(c) && c.id === commentId && !c[WAITING] ? { ...c, [WAITING]: true } : c)) : [...list, comment];
       });
       return;
     }
@@ -648,7 +655,11 @@ function addRow(qc: QueryClient, key: QueryKey, row: Row, createIfMissing: boole
   const old = qc.getQueryData(key);
   if (old === undefined && !createIfMissing) return;
   const list = Array.isArray(old) ? old : [];
-  if (list.some((r) => isRecord(r) && r.id === row.id)) return;
+  if (list.some((r) => isRecord(r) && r.id === row.id)) {
+    // e2e fix 5: already shown (put back after a sync): marked again when it is a waiting row, not added twice.
+    if (row[WAITING] && list.some((r) => isRecord(r) && r.id === row.id && !r[WAITING])) qc.setQueryData(key, list.map((r) => (isRecord(r) && r.id === row.id ? { ...r, [WAITING]: true } : r)));
+    return;
+  }
   qc.setQueryData(key, [...list, row]);
 }
 

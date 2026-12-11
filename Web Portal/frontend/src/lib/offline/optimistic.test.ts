@@ -60,3 +60,47 @@ describe('reapplyPending', () => {
     expect(qc.getQueryData(['task', '2'])).toMatchObject({ title: 'Second', offlinePending: true });
   });
 });
+describe('e2e fix 5: things added offline keep their mark through reapplyPending', () => {
+  const queued = (kind: OutboxItem['kind'], target: OutboxItem['target'], payload: Record<string, unknown>, clientId: string, i = 1): OutboxItem =>
+    ({ id: `o${i}`, kind, target, payload, clientId, madeAt: NOW, syncToken: null, idempotencyKey: `k${i}`, queuedAt: i, attempts: 0, state: 'pending', label: '' }) as OutboxItem;
+
+  it('a checklist item, comment, photo, meeting note and action item added offline are marked again (applied twice, as each sync does)', () => {
+    const qc = new QueryClient();
+    qc.setQueryData(['checklist', 't1'], { items: [], lists: [{ id: 'l1' }], done: 0, total: 0, progress: 0 });
+    qc.setQueryData(['comments', 't1'], []);
+    qc.setQueryData(['attachments', 't1'], []);
+    qc.setQueryData(['meeting', 'm1'], { id: 'm1', projectId: 'p1' });
+    qc.setQueryData(['meeting', 'm1', 'notes'], []);
+    qc.setQueryData(['meeting', 'm1', 'action-items'], []);
+    const items = [
+      queued('checklist.add', { type: 'task', id: 't1' }, { text: 'Seal check' }, 'ci1', 1),
+      queued('comment.add', { type: 'task', id: 't1' }, { body: 'Hello' }, 'cm1', 2),
+      queued('file.upload', { type: 'task', id: 't1' }, { name: 'photo.png', mimeType: 'image/png', sizeBytes: 3 }, 'f1', 3),
+      queued('note.add', { type: 'meeting', id: 'm1' }, { meetingId: 'm1', body: 'A note' }, 'n1', 4),
+      queued('actionItem.add', { type: 'meeting', id: 'm1' }, { meetingId: 'm1', description: 'Order valve' }, 'a1', 5),
+    ];
+    reapplyPending(qc, items, { meId: 'me' });
+    reapplyPending(qc, items, { meId: 'me' });
+    const marked = (key: unknown[], id: string) => (qc.getQueryData<Array<Record<string, unknown>>>(key) ?? []).filter((r) => r.id === id);
+    expect(qc.getQueryData<{ items: Array<Record<string, unknown>> }>(['checklist', 't1'])!.items).toEqual([expect.objectContaining({ id: 'ci1', offlinePending: true })]);
+    for (const [key, id] of [[['comments', 't1'], 'cm1'], [['attachments', 't1'], 'f1'], [['meeting', 'm1', 'notes'], 'n1'], [['meeting', 'm1', 'action-items'], 'a1']] as Array<[unknown[], string]>) {
+      expect(marked(key, id), id).toEqual([expect.objectContaining({ id, offlinePending: true })]);
+    }
+  });
+
+  it('a task made offline stays marked in its lists too', () => {
+    const qc = new QueryClient();
+    qc.setQueryData(['tasks', 'all'], []);
+    const it1 = queued('task.create', { type: 'task', id: 'ct1' }, { projectId: 'p1', columnId: 'c1', title: 'Order paint' }, 'ct1');
+    reapplyPending(qc, [it1]);
+    reapplyPending(qc, [it1]);
+    expect(qc.getQueryData<ApiTask[]>(['tasks', 'all'])).toEqual([expect.objectContaining({ id: 'ct1', offlinePending: true })]);
+  });
+
+  it('a row the server already has under that id (a later refresh) is marked again only, not changed', () => {
+    const qc = new QueryClient();
+    qc.setQueryData(['comments', 't1'], [{ id: 'cm1', body: 'As the server cleaned it', userId: 'me' }]);
+    reapplyPending(qc, [queued('comment.add', { type: 'task', id: 't1' }, { body: 'Hello' }, 'cm1')], { meId: 'me' });
+    expect(qc.getQueryData(['comments', 't1'])).toEqual([{ id: 'cm1', body: 'As the server cleaned it', userId: 'me', offlinePending: true }]);
+  });
+});
