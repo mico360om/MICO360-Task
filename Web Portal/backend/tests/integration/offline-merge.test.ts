@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { createPrismaAssigneeRepository, createPrismaTaskLookup } from '../../src/modules/tasks/prisma-assignee-repository';
 import { createAssigneeService } from '../../src/modules/tasks/assignee-service';
 import { createPrismaTagRepository } from '../../src/modules/tasks/prisma-tag-repository';
+import { createGuestService } from '../../src/modules/guests/guest-service';
 import { createTagService } from '../../src/modules/tasks/tag-service';
 import { runBackfill } from './company-helpers';
 import { batch4aWorld } from './batch4a-helpers';
@@ -14,12 +15,13 @@ const world = batch4aWorld(prisma, 'OFM');
 const added: Array<{ ids: string[]; offline?: unknown }> = [];
 const removed: Array<{ id: string; offline?: unknown }> = [];
 const guarded: string[][] = [];
+const guests = createGuestService({ prisma });
 const assignees = createAssigneeService({
   repo: createPrismaAssigneeRepository(prisma),
   taskLookup: createPrismaTaskLookup(prisma),
   onAssigned: (_t, ids, _a, offline) => { added.push({ ids, offline }); },
   onUnassigned: (_t, id, _a, offline) => { removed.push({ id, offline }); },
-  beforeUnassign: async (_t, ids) => { guarded.push(ids); },
+  beforeUnassign: async (t, ids, opts) => { guarded.push(ids); await guests.assertTeamStays(t, ids, opts); },
 });
 const tags = createTagService({ repo: createPrismaTagRepository(prisma), taskLookup: createPrismaTaskLookup(prisma) });
 
@@ -74,6 +76,17 @@ describe('assignee merge (offline)', () => {
     await expect(assignees.assignUsers(t.id, [outsider.id], owner.id)).rejects.toMatchObject({ code: 'VALIDATION' });
     expect(await people(t.id)).toEqual([sara.id]);
     expect(added).toEqual([]);
+  });
+
+  it('a task with guests: swapping its only team member for another is allowed; taking the last one off is still refused', async () => {
+    const { owner, omar, sara, t } = await setup();
+    await prisma.taskExternalContact.create({ data: { taskId: t.id, position: 0, createdById: owner.id, name: 'Contoso Supplier' } });
+    const r = await assignees.mergeAssignees(t.id, { add: [omar.id], remove: [sara.id], base: [sara.id] }, owner.id);
+    expect(r.clashes).toEqual([]);
+    expect(await people(t.id)).toEqual([omar.id]);
+    await expect(assignees.mergeAssignees(t.id, { add: [], remove: [omar.id], base: [omar.id] }, owner.id)).rejects.toMatchObject({ name: 'NeedsTeamMemberError' });
+    await expect(assignees.unassignUser(t.id, omar.id, owner.id)).rejects.toMatchObject({ name: 'NeedsTeamMemberError' });
+    expect(await people(t.id)).toEqual([omar.id]);
   });
 
   it('a change that is already so (added by someone else) fires nothing', async () => {

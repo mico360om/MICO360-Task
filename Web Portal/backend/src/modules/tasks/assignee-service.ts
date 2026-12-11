@@ -16,7 +16,7 @@ export interface AssigneeServiceDeps {
   /** Fired after someone is taken off a task, with who did it (activity timeline). */
   onUnassigned?: (taskId: string, userId: string, actorId?: string, offline?: OfflineWhen) => void | Promise<void>;
   /** 1.24: refuse taking these people off first (a task with guests keeps a team member) — throws to refuse. */
-  beforeUnassign?: (taskId: string, userIds: string[]) => Promise<void>;
+  beforeUnassign?: (taskId: string, userIds: string[], opts?: { incoming?: string[] }) => Promise<void>;
 }
 
 export function createAssigneeService({ repo, taskLookup, onAssigned, onUnassigned, beforeUnassign }: AssigneeServiceDeps) {
@@ -120,7 +120,7 @@ export function createAssigneeService({ repo, taskLookup, onAssigned, onUnassign
       const projectId = repo.projectIdOfTask ? await repo.projectIdOfTask(taskId) : null;
       if (projectId) await assertAssignable(projectId, toAdd);
     }
-    if (toRemove.length > 0) await beforeUnassign?.(taskId, toRemove);
+    if (toRemove.length > 0) await beforeUnassign?.(taskId, toRemove, { incoming: toAdd });
     for (const userId of toAdd) await repo.add(taskId, userId);
     if (toAdd.length > 0) await onAssigned?.(taskId, toAdd, actorId, opts.offline);
     for (const userId of toRemove) {

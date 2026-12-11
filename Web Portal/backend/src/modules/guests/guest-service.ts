@@ -224,11 +224,12 @@ export function createGuestService(deps: GuestServiceDeps) {
   }
 
   /** Refuse taking the task's last team member off while it has guests (400 NEEDS_TEAM_MEMBER). */
-  async function assertTeamStays(taskId: string, leavingUserIds: string[]): Promise<void> {
+  async function assertTeamStays(taskId: string, leavingUserIds: string[], opts: { incoming?: string[] } = {}): Promise<void> {
     if (leavingUserIds.length === 0) return;
     if ((await guestCountOf(prisma, taskId)) === 0) return;
     const remaining = await prisma.taskAssignee.count({ where: { taskId, userId: { notIn: leavingUserIds } } });
-    if (remaining === 0) throw new NeedsTeamMemberError(GUEST_WORDS.lastTeamMember);
+    // People put on in the same change (an offline swap) count: the task is left with a team member.
+    if (remaining + (opts.incoming?.length ?? 0) === 0) throw new NeedsTeamMemberError(GUEST_WORDS.lastTeamMember);
   }
 
   /**

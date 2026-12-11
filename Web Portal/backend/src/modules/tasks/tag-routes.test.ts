@@ -56,6 +56,11 @@ describe('Tag routes — object-level authorization', () => {
   }
   const tokenFor = async (id: string, roles: string[]) => ({ authorization: `Bearer ${(await tokenService.issueTokens({ id, roles })).accessToken}` });
 
+  it('403s a non-member merging tags offline', async () => {
+    const a = await build();
+    expect((await a.inject({ method: 'POST', url: '/api/v1/tasks/t1/tags/merge', headers: await tokenFor('u9', ['EMPLOYEE']), payload: { add: ['x'], remove: [], base: [] } })).statusCode).toBe(403);
+  });
+
   it('403s a non-member reading or changing a task’s tags, but allows a member', async () => {
     const a = await build();
     const outsider = await tokenFor('u9', ['EMPLOYEE']);
@@ -122,6 +127,12 @@ describe('Tag routes — offline merge', () => {
     expect(clash.statusCode).toBe(409);
     expect(clash.json().error.clashes).toEqual([{ id: 'old', mine: 'add', theirs: 'remove', changedBy: null, changedAt: null }]);
     expect(clash.json().error.applied).toEqual(['urgent']);
+  });
+
+  it('refuses the same tag both added and removed (400 VALIDATION), ignoring case', async () => {
+    const res = await app.inject({ method: 'POST', url: '/api/v1/tasks/t1/tags/merge', headers: await auth(), payload: { add: ['Urgent'], remove: ['urgent'], base: [] } });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.code).toBe('VALIDATION');
   });
 
   it('refuses a body without the three lists (400)', async () => {

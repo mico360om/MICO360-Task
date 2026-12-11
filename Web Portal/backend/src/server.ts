@@ -587,7 +587,7 @@ async function main(): Promise<void> {
     onAssigned: (taskId, userIds, actorId, offline) => onTaskAssigned(taskId, userIds, actorId, offline),
     onUnassigned: (taskId, userId, actorId, offline) => onTaskUnassigned(taskId, userId, actorId, offline),
     // 1.24: a task with guests keeps at least one team member (late-bound: the guest service is made below).
-    beforeUnassign: async (taskId, userIds) => guestServiceRef?.assertTeamStays(taskId, userIds),
+    beforeUnassign: async (taskId, userIds, opts) => guestServiceRef?.assertTeamStays(taskId, userIds, opts),
   });
   // 1.24 Guests: made once the task history is (below); the services above reach it through this.
   let guestServiceRef: GuestService | null = null;

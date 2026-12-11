@@ -12,7 +12,8 @@ const mergeSchema = z.object({
   add: z.array(z.string().max(VARCHAR_MAX)).max(50),
   remove: z.array(z.string().max(VARCHAR_MAX)).max(50),
   base: z.array(z.string().max(VARCHAR_MAX)).max(50),
-});
+})
+  .refine((b) => !b.add.some((x) => b.remove.some((y) => y.trim().toLowerCase() === x.trim().toLowerCase())), { message: 'The same one cannot be both added and removed.' });
 
 export interface TagRouteDeps {
   tagService: TagService;

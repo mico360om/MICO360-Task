@@ -6,7 +6,8 @@ import { offlineStampOf } from '../offline/offline-context';
 import { EditConflictError } from '../offline/clash';
 
 const assignSchema = z.object({ userIds: z.array(z.string().min(1)).min(1) });
-const mergeSchema = z.object({ add: z.array(z.string().min(1).max(191)).max(200), remove: z.array(z.string().min(1).max(191)).max(200), base: z.array(z.string().min(1).max(191)).max(500) });
+const mergeSchema = z.object({ add: z.array(z.string().min(1).max(191)).max(200), remove: z.array(z.string().min(1).max(191)).max(200), base: z.array(z.string().min(1).max(191)).max(500) })
+  .refine((b) => !b.add.some((x) => b.remove.includes(x)), { message: 'The same one cannot be both added and removed.' });
 const swapSchema = z.object({ from: z.string().min(1).max(191), to: z.string().min(1).max(191), expectedVersion: z.number().int().optional() });
 
 export interface AssigneeRouteDeps {

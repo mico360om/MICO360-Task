@@ -128,6 +128,12 @@ describe('Assignee routes — object-level authorization', () => {
   }
   const tokenFor = async (id: string, roles: string[]) => (await tokenService.issueTokens({ id, roles })).accessToken;
 
+  it('403s a non-member merging assignees offline', async () => {
+    const a = await build();
+    const outsider = { authorization: `Bearer ${await tokenFor('u9', ['EMPLOYEE'])}` };
+    expect((await a.inject({ method: 'POST', url: '/api/v1/tasks/t1/assignees/merge', headers: outsider, payload: { add: ['u1'], remove: [], base: [] } })).statusCode).toBe(403);
+  });
+
   it('403s a non-member reading or changing assignees, but allows a member', async () => {
     const a = await build();
     const outsider = { authorization: `Bearer ${await tokenFor('u9', ['EMPLOYEE'])}` };
@@ -182,6 +188,12 @@ describe('Assignee routes — offline merge', () => {
     expect(c2.json().error.code).toBe('EDIT_CONFLICT');
     expect(c2.json().error.clashes).toEqual([{ id: 'u2', mine: 'add', theirs: 'remove', changedBy: null, changedAt: null }]);
     expect(c2.json().error.applied).toEqual([]);
+  });
+
+  it('refuses the same person both added and removed (400 VALIDATION)', async () => {
+    const res = await app.inject({ method: 'POST', url: '/api/v1/tasks/t1/assignees/merge', headers: { authorization: `Bearer ${await token()}` }, payload: { add: ['u2'], remove: ['u2'], base: [] } });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.code).toBe('VALIDATION');
   });
 
   it('is refused for someone who cannot open the task, and for no sign-in', async () => {
