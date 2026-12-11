@@ -257,14 +257,18 @@ const closePanel = async (pg = page) => {
   if (await pg.locator('[data-sync-panel]').isVisible().catch(() => false)) await pg.keyboard.press('Escape');
 };
 /** "Sync now" in the Sync panel, then wait for the snapshot to be read and the time to show. */
-async function syncNow(pg = page) {
+async function syncNow(pg = page, timeout = 30000) {
   const panel = await openPanel(pg);
-  const answered = pg.waitForResponse((r) => r.url().includes('/offline/snapshot'), { timeout: 30000 });
+  // A busy answer (the previous page's sync still being built on the server) is passing: the app asks again by
+  // itself after the server's wait; the answer that counts is the one after it.
+  const answered = pg.waitForResponse(async (r) => r.url().includes('/offline/snapshot') && !(r.status() === 429 && (await r.json().catch(() => ({})))?.error?.details?.busy === true), { timeout });
   await panel.getByRole('button', { name: 'Sync now' }).click();
   const r = await answered;
   await until(async () => /Last synced/.test(await panel.innerText()), { timeout: 30000 });
   await closePanel(pg);
-  await sleep(3000); // the device copy is saved ~2 s after a change (persist throttle)
+  // The device copy is saved at most every 20 s, and at once when the page is hidden or closed (final review I6).
+  await pg.evaluate(() => window.dispatchEvent(new Event('pagehide'))).catch(() => {});
+  await sleep(1500);
   return r.status();
 }
 const drawer = (pg = page) => pg.getByRole('dialog', { name: /^Task / });
@@ -345,7 +349,7 @@ await block(
     page.on('response', async (r) => {
       if (!r.url().includes('/offline/snapshot')) return;
       const at = `${((Date.now() - t0) / 1000).toFixed(1)}s ${r.status()}${r.url().includes('page=') ? ' (page)' : ''}`;
-      const why = r.status() === 429 ? await r.json().then((b) => ` ${b.code ?? b.error ?? ''}`, () => '') : '';
+      const why = r.status() === 429 ? await r.json().then((b) => ` ${b.error?.details?.busy ? 'busy' : b.error?.code ?? ''}`, () => '') : '';
       answers.push(at + why);
     });
     await signIn('omar');
@@ -378,7 +382,7 @@ await block(
       { timeout: 60000, every: 1000 },
     );
     ck(93, 'the installed app keeps the whole app shell (mico360-app-<build> complete) after one online open', !!shell, String(shell));
-    const status = await syncNow();
+    const status = await syncNow(page, 45000); // check 6: a busy answer first can mean a 15–30 s wait (final re-review)
     ck(6, '“Sync now” in the Sync panel reads the snapshot; the chip then says “Last synced <time>”', status === 200 && /Last synced \d/.test((await chip()) ?? ''), `${status} / ${await chip()} — snapshot answers since sign-in: ${answers.join(', ')}`);
     const meta = await metaOf(omarId);
     ck(7, 'the device keeps the sync time, cursor and sync token', !!meta.lastSyncAt && !!meta.cursor && !!meta.syncToken, Object.keys(meta).join(','));
@@ -562,7 +566,8 @@ await block(
     const label = (await chip()) ?? '';
     ck(31, `the chip counts what is waiting (“${items.length} waiting to send”)`, label.includes(`${items.length} waiting to send`), label);
     const panel = await openPanel();
-    const ptxt = await panel.innerText();
+    // The panel reads the outbox a moment after it opens: wait for its list.
+    const ptxt = (await until(async () => { const t = await panel.innerText(); return /Waiting to send/i.test(t) && t.includes(T.main.key) && t; }, { timeout: 8000 })) || (await panel.innerText());
     ck(32, 'the Sync panel lists them under “Waiting to send”, saying what and where', /Waiting to send/i.test(ptxt) && ptxt.includes(T.main.key), ptxt.slice(0, 300));
     await shot('c-sync-panel');
     await closePanel();
@@ -610,11 +615,34 @@ await block(
       const offChip = await until(async () => { const c = (await chip()) ?? ''; return c.includes('waiting to send') && c; }, { timeout: 15000 });
       ck(100, 'opened with no connection: the chip counts the waiting changes', String(offChip).includes(`${waitingBefore} waiting to send`), String(await chip()));
       await page.keyboard.press('Escape');
+      // Task 18 (found on Android): an offline open's refetches fail through their retries (~7 s) into errors; the
+      // pages then said "Couldn't load" and those queries left the saved copy. Open offline twice, wait past the
+      // retries each time, and compare the copy.
+      const copyKeys = async () => new Set(((await idbRead(omarId, 'queries')) ?? []).flatMap((r) => (r.value?.state?.queries ?? []).map((q) => JSON.stringify(q.queryKey))));
+      const listsOffline = async () => {
+        await page.getByText(OFF.title).first().waitFor({ timeout: 15000 }).catch(() => {});
+        await sleep(10000);
+        const txt = await bodyText();
+        return { ok: txt.includes(OFF.title) && !/Couldn.t load your tasks/.test(txt), why: txt.match(/Couldn.t load[^\n]*/)?.[0] ?? '' };
+      };
+      // The copy must be older than the 30 s a read stays fresh (as on any later open): only then do the pages ask
+      // again on opening — the refetch that failed into an error on the phone.
+      await sleep(35000);
+      await page.goto(`${BASE}/my-tasks`).catch(() => {});
+      const keysA = await copyKeys();
+      const first = await listsOffline();
+      ck(102, 'opened offline, 10 s later: My Tasks still lists the tasks (no “Couldn’t load your tasks”)', first.ok, first.why);
+      const keysB = await copyKeys();
+      const lost = [...keysA].filter((k) => !keysB.has(k));
+      ck(103, 'the saved copy keeps everything it had across an offline open (nothing dropped)', keysA.size > 0 && lost.length === 0, `${keysA.size} keys before, ${keysB.size} after${lost.length ? `; dropped: ${lost.slice(0, 8).join(' ')}` : ''}`);
+      await page.goto(`${BASE}/my-tasks`).catch(() => {});
+      const second = await listsOffline();
+      ck(104, 'opened offline a second time: My Tasks still lists the tasks from the copy', second.ok, second.why);
       await page.goto(`${BASE}/my-tasks`).catch(() => {});
       await offline(false);
     }
   },
-  [[34, 'reopen shows waiting'], [35, 'outbox kept'], [36, 'chip kept']],
+  [[34, 'reopen shows waiting'], [35, 'outbox kept'], [36, 'chip kept'], ...(WITH16 ? [[102, 'My Tasks offline after 10 s'], [103, 'copy kept across an offline open'], [104, 'second offline open']] : [])],
 );
 
 // ══════════════════════════════════════════ E. back online: sent exactly once ══════════════════════════════════════════
@@ -752,8 +780,9 @@ await block(
     const reviewed = await until(async () => /3 need your review/.test((await chip()) ?? ''), { timeout: 45000 });
     ck(59, 'back online: all three come back for review (“3 need your review”)', !!reviewed, String(await chip()));
     const panel = await openPanel();
+    // The panel reads the outbox a moment after it opens: wait for its list.
+    const ptxt = (await until(async () => { const t = await panel.innerText(); return /Needs your review/i.test(t) && t.includes(`Mine ${stamp} A`) && t; }, { timeout: 8000 })) || (await panel.innerText());
     await shot('g-review');
-    const ptxt = await panel.innerText();
     ck(60, 'each shows the field, Yours and Theirs, and “Changed by Sara Ahmed”', /Needs your review/i.test(ptxt) && ptxt.includes(`Mine ${stamp} A`) && ptxt.includes(`Theirs ${stamp} A`) && /Changed by Sara Ahmed/.test(ptxt), ptxt.slice(0, 400));
     const entry = (text) => panel.locator('li').filter({ hasText: text }).first();
     await entry(`Mine ${stamp} A`).getByRole('button', { name: 'Keep mine' }).click();
