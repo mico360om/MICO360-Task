@@ -2,7 +2,8 @@ import type { SmsKind } from './sms-text';
 
 /** SMS alerts: the outbox (sms_messages) as the service sees it — Prisma in the server, memory in tests. */
 
-export type SmsStatus = 'WAITING' | 'HELD' | 'SENT' | 'DELIVERED' | 'FAILED' | 'CANCELLED';
+/** SENDING: claimed by a sweep that is sending it (no other sweep touches it; a claim older than 10 minutes is taken again). */
+export type SmsStatus = 'WAITING' | 'HELD' | 'SENDING' | 'SENT' | 'DELIVERED' | 'FAILED' | 'CANCELLED';
 export const OPEN_STATUSES: readonly SmsStatus[] = ['WAITING', 'HELD'];
 
 export interface SmsRow {
@@ -27,11 +28,12 @@ export interface SmsRow {
   cancelledAt: Date | null;
   checkAfter: Date | null;
   gatewayState: string | null;
+  claimedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
 
-export type NewSmsRow = Pick<SmsRow, 'dedupeKey' | 'taskId' | 'userId' | 'kind' | 'beforeMinutes' | 'dueDay' | 'phone' | 'text' | 'status' | 'nextAttemptAt'> & { id?: string; createdAt?: Date };
+export type NewSmsRow = Pick<SmsRow, 'dedupeKey' | 'taskId' | 'userId' | 'kind' | 'beforeMinutes' | 'dueDay' | 'phone' | 'text' | 'status' | 'nextAttemptAt'> & { id?: string; createdAt?: Date; claimedAt?: Date | null };
 export type SmsPatch = Partial<Omit<SmsRow, 'id' | 'dedupeKey' | 'createdAt' | 'updatedAt'>>;
 
 export interface SmsLogFilter {
@@ -53,8 +55,14 @@ export interface SmsStore {
   update(id: string, patch: SmsPatch, onlyIf?: readonly SmsStatus[]): Promise<boolean>;
   /** Waiting and held rows (not test messages). */
   open(): Promise<SmsRow[]>;
-  /** Waiting and held rows whose time came, oldest first. */
+  /** Waiting and held rows whose time came, oldest first (not test messages). */
   due(now: Date, limit: number): Promise<SmsRow[]>;
+  /** Claim a waiting or held row for sending (status SENDING); false when another sweep has it or it changed. */
+  claim(id: string, at: Date): Promise<boolean>;
+  /** Claims older than `before` (a run that never finished): back to WAITING, due now. Not test messages. */
+  releaseStale(before: Date, at: Date, reason: string): Promise<number>;
+  /** Test messages still waiting or sending since before `before`: cancelled. */
+  expireTests(before: Date, at: Date, reason: string): Promise<number>;
   /** Sent rows whose status check is due. */
   toCheck(now: Date, limit: number): Promise<SmsRow[]>;
   /** When the gateway last accepted a message for this task and person. */

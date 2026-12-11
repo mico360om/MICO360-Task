@@ -11,7 +11,7 @@ const TZ = 'Asia/Muscat';
 const MIN = 60_000;
 
 /** A small world: one Super Urgent task, its people, a clock and a fake gateway. */
-function world(opts: { on?: boolean; sendResults?: SendResult[]; prefs?: PersonDeliveryPrefs } = {}) {
+function world(opts: { on?: boolean; sendResults?: SendResult[]; prefs?: PersonDeliveryPrefs; sendDelayMs?: number } = {}) {
   let clock = new Date('2026-12-13T06:00:00Z'); // Sunday 10:00 Muscat (a working day)
   const now = () => clock;
   const store = createMemorySmsStore(now);
@@ -21,6 +21,7 @@ function world(opts: { on?: boolean; sendResults?: SendResult[]; prefs?: PersonD
   const gateway: GatewayClient = {
     async send(_cfg, msg) {
       sent.push({ id: msg.id, phone: msg.phone, text: msg.text });
+      if (opts.sendDelayMs) await new Promise((r) => setTimeout(r, opts.sendDelayMs));
       return results.shift() ?? { ok: true, state: 'Pending' };
     },
     async status(_cfg, id) {
@@ -121,6 +122,40 @@ describe('SMS outbox sweep', () => {
     expect(w.sent[0]!.id).toBe(w.store.rows[0]!.id);
     expect(w.store.rows).toHaveLength(1);
     expect(w.store.rows[0]).toMatchObject({ kind: 'BECAME', status: 'SENT', attempts: 1 });
+  });
+
+  it('two sweeps at the same time send each message once (each row is claimed before it is sent)', async () => {
+    const w = world({ sendDelayMs: 20 });
+    await w.store.insert({ dedupeKey: 'x:1', taskId: 't1', userId: 'u2', kind: 'ASSIGNED', beforeMinutes: null, dueDay: null, phone: '+96871234567', text: 'x', status: 'WAITING', nextAttemptAt: w.at() });
+    w.state.task.assigneeIds = ['u1', 'u2'];
+    await Promise.all([w.service.run(), w.service.run(), w.service.run()]);
+    const ids = w.sent.map((m) => m.id);
+    expect(ids.length).toBe(new Set(ids).size);
+    expect(w.store.rows.filter((r) => r.status === 'SENT')).toHaveLength(ids.length);
+  });
+
+  it('a claim left by a run that never finished is taken again after 10 minutes', async () => {
+    const w = world();
+    const row = await w.store.insert({ dedupeKey: 'x:2', taskId: 't1', userId: 'u1', kind: 'ASSIGNED', beforeMinutes: null, dueDay: null, phone: '+96891234567', text: 'x', status: 'WAITING', nextAttemptAt: w.at() });
+    await w.store.update(row!.id, { status: 'SENDING', claimedAt: w.at() });
+    w.state.task.superUrgent = true;
+    w.tick(5 * MIN);
+    await w.service.run();
+    expect(w.sent.map((m) => m.id)).not.toContain(row!.id);
+    w.tick(6 * MIN);
+    await w.service.run();
+    expect((await w.store.get(row!.id))?.status).not.toBe('SENDING');
+    w.tick(61 * MIN); // one SMS per task per person per hour: the sweep's own first message went before it
+    await w.service.run();
+    expect(w.sent.map((m) => m.id)).toContain(row!.id);
+  });
+
+  it('a test message left waiting is cancelled after 10 minutes', async () => {
+    const w = world();
+    const row = await w.store.insert({ dedupeKey: 't:old', taskId: null, userId: null, kind: 'TEST', beforeMinutes: null, dueDay: null, phone: '+96891234567', text: 'x', status: 'WAITING', nextAttemptAt: w.at() });
+    w.tick(11 * MIN);
+    await w.service.run();
+    expect((await w.store.get(row!.id))?.status).toBe('CANCELLED');
   });
 
   it('sends nothing while SMS is off, and cancels what waits when it is switched off', async () => {

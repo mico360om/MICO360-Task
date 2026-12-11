@@ -19,12 +19,13 @@ import { usePageName } from '../lib/page-meta';
 export const SMS_STATUS_WORDS: Record<SmsStatus, string> = {
   WAITING: 'Waiting',
   HELD: 'Held',
+  SENDING: 'Sending',
   SENT: 'Sent',
   DELIVERED: 'Delivered',
   FAILED: 'Failed',
   CANCELLED: 'Cancelled',
 };
-const STATUS_TONE: Record<SmsStatus, BadgeTone> = { WAITING: 'neutral', HELD: 'info', SENT: 'brand', DELIVERED: 'success', FAILED: 'danger', CANCELLED: 'neutral' };
+const STATUS_TONE: Record<SmsStatus, BadgeTone> = { WAITING: 'neutral', HELD: 'info', SENDING: 'brand', SENT: 'brand', DELIVERED: 'success', FAILED: 'danger', CANCELLED: 'neutral' };
 
 /** What a message was: "Assigned", "Became Super Urgent", "2 h before due", "Overdue", "Test". */
 export function smsKindWords(r: Pick<SmsLogRow, 'kind' | 'beforeMinutes'>): string {

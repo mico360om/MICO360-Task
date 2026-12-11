@@ -44,7 +44,7 @@ export interface SmsReminderSettings {
   overdueMax: number;
 }
 
-export type SmsStatus = 'WAITING' | 'HELD' | 'SENT' | 'DELIVERED' | 'FAILED' | 'CANCELLED';
+export type SmsStatus = 'WAITING' | 'HELD' | 'SENDING' | 'SENT' | 'DELIVERED' | 'FAILED' | 'CANCELLED';
 export type SmsKind = 'ASSIGNED' | 'BECAME' | 'BEFORE' | 'OVERDUE' | 'TEST';
 
 export interface SmsLogRow {

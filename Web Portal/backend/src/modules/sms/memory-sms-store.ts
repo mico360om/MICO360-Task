@@ -26,6 +26,7 @@ export function createMemorySmsStore(now: () => Date = () => new Date()): SmsSto
         cancelledAt: null,
         checkAfter: null,
         gatewayState: null,
+        claimedAt: null,
         createdAt: at,
         updatedAt: at,
         ...row,
@@ -48,10 +49,36 @@ export function createMemorySmsStore(now: () => Date = () => new Date()): SmsSto
     },
     async due(at, limit) {
       return rows
-        .filter((r) => open(r) && r.nextAttemptAt.getTime() <= at.getTime())
+        .filter((r) => open(r) && r.kind !== 'TEST' && r.nextAttemptAt.getTime() <= at.getTime())
         .sort((a, b) => a.nextAttemptAt.getTime() - b.nextAttemptAt.getTime())
         .slice(0, limit)
         .map((r) => ({ ...r }));
+    },
+    async claim(id, at) {
+      const r = rows.find((x) => x.id === id);
+      if (!r || !open(r)) return false;
+      Object.assign(r, { status: 'SENDING', claimedAt: at, updatedAt: at });
+      return true;
+    },
+    async releaseStale(before, at, reason) {
+      let n = 0;
+      for (const r of rows) {
+        if (r.status === 'SENDING' && r.kind !== 'TEST' && r.claimedAt && r.claimedAt.getTime() < before.getTime()) {
+          Object.assign(r, { status: 'WAITING', claimedAt: null, nextAttemptAt: at, reason, updatedAt: at });
+          n++;
+        }
+      }
+      return n;
+    },
+    async expireTests(before, at, reason) {
+      let n = 0;
+      for (const r of rows) {
+        if (r.kind === 'TEST' && (open(r) || r.status === 'SENDING') && r.createdAt.getTime() < before.getTime()) {
+          Object.assign(r, { status: 'CANCELLED', claimedAt: null, cancelledAt: at, reason, updatedAt: at });
+          n++;
+        }
+      }
+      return n;
     },
     async toCheck(at, limit) {
       return rows.filter((r) => r.status === 'SENT' && r.checkAfter && r.checkAfter.getTime() <= at.getTime()).slice(0, limit).map((r) => ({ ...r }));

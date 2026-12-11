@@ -2056,10 +2056,28 @@ async function main(): Promise<void> {
     appUrl: env.APP_URL,
     logger: logger.job('sms-sweep'),
   });
-  const runSmsSweep = () =>
-    runExclusive(jobLock, 'sms-sweep', 55 * 1000, () => new Date(), async () => {
-      await smsService.run();
-    }).catch(sweepFailed('sms-sweep', 'SMS sweep'));
+  // One run at a time in this server — the minute's turn and a kick share it (a kick during a run asks for one more
+  // run after it). The lease outlasts a run (it stops sending after 40 s; a gateway call takes at most 15 s), and each
+  // row is claimed before it is sent, so even two servers never send a message twice. Through the job gate (jobLock).
+  let smsRunning: Promise<void> | null = null;
+  let smsAgain = false;
+  const runSmsSweep = (): Promise<void> => {
+    if (smsRunning) {
+      smsAgain = true;
+      return smsRunning;
+    }
+    smsRunning = (async () => {
+      do {
+        smsAgain = false;
+        await runExclusive(jobLock, 'sms-sweep', 3 * 60 * 1000, () => new Date(), async () => {
+          await smsService.run();
+        }).catch(sweepFailed('sms-sweep', 'SMS sweep'));
+      } while (smsAgain && !jobs.stopping);
+    })().finally(() => {
+      smsRunning = null;
+    });
+    return smsRunning;
+  };
   jobs.every(60 * 1000, runSmsSweep, { firstAfterMs: 30 * 1000 });
   let smsKickTimer: ReturnType<typeof setTimeout> | null = null;
   smsKick = () => {

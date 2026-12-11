@@ -45,7 +45,20 @@ export function createPrismaSmsStore(prisma: PrismaClient): SmsStore {
       return (await prisma.smsMessage.findMany({ where: { ...open, kind: { not: 'TEST' } } })).map(toRow);
     },
     async due(now, limit) {
-      return (await prisma.smsMessage.findMany({ where: { ...open, nextAttemptAt: { lte: now } }, orderBy: { nextAttemptAt: 'asc' }, take: limit })).map(toRow);
+      return (await prisma.smsMessage.findMany({ where: { ...open, kind: { not: 'TEST' }, nextAttemptAt: { lte: now } }, orderBy: { nextAttemptAt: 'asc' }, take: limit })).map(toRow);
+    },
+    async claim(id, at) {
+      // One conditional UPDATE: of two sweeps only one changes the row.
+      const { count } = await prisma.smsMessage.updateMany({ where: { id, ...open }, data: { status: 'SENDING', claimedAt: at } });
+      return count > 0;
+    },
+    async releaseStale(before, at, reason) {
+      const { count } = await prisma.smsMessage.updateMany({ where: { status: 'SENDING', kind: { not: 'TEST' }, claimedAt: { lt: before } }, data: { status: 'WAITING', claimedAt: null, nextAttemptAt: at, reason } });
+      return count;
+    },
+    async expireTests(before, at, reason) {
+      const { count } = await prisma.smsMessage.updateMany({ where: { kind: 'TEST', status: { in: [...OPEN_STATUSES, 'SENDING'] }, createdAt: { lt: before } }, data: { status: 'CANCELLED', claimedAt: null, cancelledAt: at, reason } });
+      return count;
     },
     async toCheck(now, limit) {
       return (await prisma.smsMessage.findMany({ where: { status: 'SENT', checkAfter: { lte: now } }, orderBy: { checkAfter: 'asc' }, take: limit })).map(toRow);

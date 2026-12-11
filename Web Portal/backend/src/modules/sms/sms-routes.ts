@@ -59,7 +59,7 @@ export const SMS_ROUTE_WORDS = {
 /** Delivery reports the gateway posts here (owner: Sent, Delivered and Failed are registered). */
 export const SMS_WEBHOOK_EVENTS = ['sms:sent', 'sms:delivered', 'sms:failed'] as const;
 export const SMS_LOG_PAGE = 50;
-const STATUSES: SmsStatus[] = ['WAITING', 'HELD', 'SENT', 'DELIVERED', 'FAILED', 'CANCELLED'];
+const STATUSES: SmsStatus[] = ['WAITING', 'HELD', 'SENDING', 'SENT', 'DELIVERED', 'FAILED', 'CANCELLED'];
 const KINDS: SmsKind[] = ['ASSIGNED', 'BECAME', 'BEFORE', 'OVERDUE', 'TEST'];
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 

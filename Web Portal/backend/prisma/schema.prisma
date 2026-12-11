@@ -3696,7 +3696,7 @@ model SmsMessage {
   /// +E.164: the number it went (or goes) to.
   phone         String    @db.VarChar(20)
   text          String    @db.Text
-  /// WAITING | HELD | SENT | DELIVERED | FAILED | CANCELLED
+  /// WAITING | HELD | SENDING | SENT | DELIVERED | FAILED | CANCELLED
   status        String    @db.VarChar(12)
   /// Why it failed, was cancelled or waits (plain words).
   reason        String?   @db.VarChar(300)
@@ -3715,6 +3715,8 @@ model SmsMessage {
   checkAfter    DateTime?
   /// The gateway's last state (Pending, Processed, Sent, Delivered, Failed, Cancelled).
   gatewayState  String?   @db.VarChar(16)
+  /// SENDING: when a sweep claimed it (a claim older than 10 minutes is taken again).
+  claimedAt     DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 

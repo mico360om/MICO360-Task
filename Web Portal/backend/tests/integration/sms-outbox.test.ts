@@ -41,9 +41,13 @@ async function world() {
   return { boss, ada, p, todo, done };
 }
 
-function service(now: () => Date, sent: string[]) {
+function service(now: () => Date, sent: string[], delayMs = 0) {
   const gateway: GatewayClient = {
-    send: async (_c, m) => (sent.push(m.id), { ok: true, state: 'Pending' }),
+    send: async (_c, m) => {
+      sent.push(m.id);
+      if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
+      return { ok: true, state: 'Pending' };
+    },
     status: async () => ({ ok: true, state: 'Processed', error: null }),
     listWebhooks: async () => ({ ok: true, hooks: [] }),
     registerWebhook: async () => ({ ok: true, id: 'w' }),
@@ -93,6 +97,22 @@ describe('SMS outbox (database)', () => {
     await prisma.task.update({ where: { id: t.id }, data: { columnId: w.done.id, completedAt: new Date() } });
     await svc.run();
     expect(await prisma.smsMessage.findUnique({ where: { dedupeKey: `smsdb:b:${t.id}` } })).toMatchObject({ status: 'CANCELLED', reason: 'The task was completed.' });
+  });
+
+  it('two servers sweeping at the same time send each message once', async () => {
+    const w = await world();
+    const bo = await person('bo', { smsPhone: '+96871234567' });
+    const t = await prisma.task.create({
+      data: { key: 'SMSDB-4', title: 'Pump check', projectId: w.p.id, columnId: w.todo.id, createdById: w.boss.id, priority: 'SUPER_URGENT', assignees: { create: [{ userId: w.ada.id }, { userId: bo.id }] } },
+    });
+    const sent: string[] = [];
+    const a = service(() => new Date(), sent, 30);
+    const b = service(() => new Date(), sent, 30);
+    await Promise.all([a.run(), b.run(), a.run(), b.run()]);
+    const rows = await prisma.smsMessage.findMany({ where: { taskId: t.id } });
+    expect(rows).toHaveLength(2);
+    expect(sent.length).toBe(new Set(sent).size);
+    expect(sent.sort()).toEqual(rows.map((r) => r.id).sort());
   });
 
   it('clears the stamp when the priority goes down, and never texts a disabled account', async () => {
