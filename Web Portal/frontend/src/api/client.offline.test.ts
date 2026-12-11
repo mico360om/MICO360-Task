@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-const lockMocks = vi.hoisted(() => ({ noteAccountGone: vi.fn(), offlineSignedOut: vi.fn(async () => {}) }));
+const lockMocks = vi.hoisted(() => ({ noteAccountGone: vi.fn(), offlineSignedOut: vi.fn(async (_userId: string, _reason: string) => {}) }));
 vi.mock('../lib/offline/lock', async (orig) => ({ ...(await orig<typeof import('../lib/offline/lock')>()), ...lockMocks }));
 
 import { refreshSession } from './client';

@@ -467,3 +467,68 @@ describe('startOfflineSync (the schedule)', () => {
     }
   });
 });
+
+describe('Task 14 fix round 1 (I1): a sync still running when the person changes writes nothing', () => {
+  it("sign A out and B in while A's snapshot is pending: B's cache and database get none of A's data", async () => {
+    let who: string | null = 'a';
+    let follow: (id: string | null) => void = () => {};
+    let releaseA: (p: SnapshotPage) => void = () => {};
+    const askedFor: string[] = [];
+    const stores = new Map<string, OfflineStore>([['a', memoryOfflineStore()], ['b', memoryOfflineStore()]]);
+    const outbox = {
+      flush: async () => ({ sent: 0, failed: 0, clashes: 0, remaining: 0, paused: null }),
+      list: async () => [],
+      exclusive: async (fn: () => Promise<unknown>) => fn(),
+      onSettle: () => () => {},
+      subscribe: () => () => {},
+    } as unknown as Outbox;
+    const qc = new QueryClient();
+    const stop = startOfflineSync(qc, {
+      mode: () => 'installed',
+      readUserId: () => who,
+      subscribeUser: (cb) => ((follow = cb), () => {}),
+      openStore: async (id) => stores.get(id)!,
+      config: async () => ({ offline: { enabled: true, maxDays: 7 } }),
+      // one client per person (apiClient.forUser)
+      api: (userId: string) => ({
+        snapshot: () => {
+          askedFor.push(userId);
+          return userId === 'a' ? new Promise<SnapshotPage>((r) => (releaseA = r)) : new Promise<SnapshotPage>(() => {});
+        },
+      }),
+      makeOutbox: () => outbox,
+      win: new EventTarget(),
+      doc: Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState }),
+      online: () => true,
+    });
+    const settle = async () => {
+      for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+    };
+    await settle();
+    expect(askedFor).toEqual(['a']);
+    // A signs out, B signs in, then A's snapshot answers
+    who = null;
+    follow(null);
+    who = 'b';
+    follow('b');
+    await settle();
+    releaseA(firstPage());
+    await settle();
+    expect(askedFor).toEqual(['a', 'b']);
+    expect(qc.getQueryData(['task', 't1'])).toBeUndefined();
+    expect(qc.getQueryData(['projects'])).toBeUndefined();
+    expect(await stores.get('b')!.get('meta', 'cursor')).toBeUndefined();
+    expect(await stores.get('a')!.get('meta', 'cursor')).toBeUndefined();
+    stop();
+  });
+
+  it('runSync with isCurrent false after the pages: nothing written, no error', async () => {
+    const qc = new QueryClient();
+    const store = memoryOfflineStore();
+    let current = true;
+    const api: SyncApi = { snapshot: async () => ((current = false), firstPage()) };
+    await expect(runSync(qc, store, api, { meId: 'me', isCurrent: () => current })).resolves.toBeNull();
+    expect(qc.getQueryData(['task', 't1'])).toBeUndefined();
+    expect(await store.get('meta', 'cursor')).toBeUndefined();
+  });
+});

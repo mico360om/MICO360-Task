@@ -16,6 +16,14 @@ export function signToken(payload: object, secret: string, ttlSeconds: number): 
   return jwt.sign(payload, secret, { expiresIn: ttlSeconds, algorithm: 'HS256' });
 }
 
+/**
+ * Verify a JWT's signature only, accepting an expired one (offline app, Task 14: a refused renewal may still say
+ * whether the account is gone). Throws if the signature is invalid. Never use it to grant anything.
+ */
+export function verifyTokenSignature(token: string, secret: string): TokenClaims {
+  return jwt.verify(token, secret, { algorithms: ['HS256'], ignoreExpiration: true }) as TokenClaims;
+}
+
 /** Verify a JWT; throws if the signature is invalid or the token has expired. */
 export function verifyToken(token: string, secret: string): TokenClaims {
   return jwt.verify(token, secret, { algorithms: ['HS256'] }) as TokenClaims;

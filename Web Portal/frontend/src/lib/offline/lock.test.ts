@@ -39,6 +39,8 @@ function device(over: Partial<OfflineGuardDeps> = {}) {
     net: true,
     cfg: { offline: { enabled: true, maxDays: 7 } } as { offline?: { enabled: boolean; maxDays: number } },
     clock: NOW,
+    /** The session is still good at the server (GET /users/me through the normal renewal). */
+    authed: true,
   };
   const setUser = (id: string | null) => {
     // as main.tsx's bindQueryCacheToSession: another person (or nobody) empties the cache
@@ -82,6 +84,7 @@ function device(over: Partial<OfflineGuardDeps> = {}) {
     },
     startCache,
     startSync,
+    confirm: async () => world.net && world.authed,
     clearCache: () => qc.clear(),
     drop,
     list: () => listOfflineUsers(idb),
@@ -372,5 +375,130 @@ describe('the offline guard', () => {
     await saved();
     const keys = (await savedCopy(d.idb, 'a'))!.state.queries.map((q) => q.queryKey.join('/')).sort();
     expect(keys).toContain('tasks/z');
+  });
+});
+
+describe('Task 14 fix round 1', () => {
+  let stops: (() => void)[] = [];
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    useOfflineLockStore.setState({ locked: false });
+    stops = [];
+  });
+  afterEach(() => {
+    for (const s of stops) s();
+    vi.useRealTimers();
+  });
+  const start = async (d: ReturnType<typeof device>, settleAfter = true) => {
+    stops.push(await startOfflineGuard(d.deps));
+    if (settleAfter) await settle();
+  };
+  async function lockedCopy() {
+    const d = device();
+    await start(d);
+    d.qc.setQueryData(['tasks', 'x'], [1]);
+    await saved();
+    d.world.net = false;
+    d.world.clock = NOW + 8 * DAY;
+    vi.setSystemTime(d.world.clock);
+    window.dispatchEvent(new Event('offline'));
+    await settle();
+    expect(useOfflineLockStore.getState().locked).toBe(true);
+    return d;
+  }
+
+  it('I2: /config answers but the session is refused (/users/me 401): stays locked, copy not restored, no new server check', async () => {
+    const d = await lockedCopy();
+    const a = (await openOfflineStore('a', d.idb))!;
+    const before = await a.get('meta', 'lastServerCheckAt');
+    d.world.net = true;
+    d.world.authed = false;
+    window.dispatchEvent(new Event('online'));
+    await settle();
+    expect(useOfflineLockStore.getState().locked).toBe(true);
+    expect(d.qc.getQueryData(['tasks', 'x'])).toBeUndefined();
+    expect(await a.get('meta', 'lastServerCheckAt')).toBe(before);
+    // the session good again: unlocked
+    d.world.authed = true;
+    window.dispatchEvent(new Event('online'));
+    await settle();
+    expect(useOfflineLockStore.getState().locked).toBe(false);
+    expect(d.qc.getQueryData(['tasks', 'x'])).toEqual([1]);
+  });
+
+  it('I2: the admin switch still comes from /config even when the session is refused', async () => {
+    const d = device();
+    d.world.authed = false;
+    d.world.cfg = { offline: { enabled: false, maxDays: 7 } };
+    await openOfflineStore('a', d.idb);
+    await start(d);
+    expect(await listOfflineUsers(d.idb)).toEqual([]);
+  });
+
+  it('I4: lock if now is more than 10 minutes before the last time seen or the last server check', () => {
+    const MIN = 60_000;
+    expect(isLocked({ lastServerCheckAt: NOW - DAY, lastSeenAt: NOW + 11 * MIN }, 7, NOW)).toBe(true);
+    expect(isLocked({ lastServerCheckAt: NOW - DAY, lastSeenAt: NOW + 9 * MIN }, 7, NOW)).toBe(false);
+    expect(isLocked({ lastServerCheckAt: NOW + 11 * MIN }, 7, NOW)).toBe(true);
+    expect(isLocked({ lastServerCheckAt: NOW + 9 * MIN }, 7, NOW)).toBe(false);
+  });
+
+  it('I4: setting the device clock back does not undo the time limit (high-water lastSeenAt)', async () => {
+    const d = device();
+    await start(d);
+    d.qc.setQueryData(['tasks', 'x'], [1]);
+    await saved();
+    // offline for 6 days: still open, and the app has seen that time
+    d.world.net = false;
+    d.world.clock = NOW + 6 * DAY;
+    window.dispatchEvent(new Event('offline'));
+    await settle();
+    expect(useOfflineLockStore.getState().locked).toBe(false);
+    const a = (await openOfflineStore('a', d.idb))!;
+    expect(await a.get('meta', 'lastSeenAt')).toBe(NOW + 6 * DAY);
+    // clock set back to just after the last server check: locked
+    d.world.clock = NOW + 1000;
+    window.dispatchEvent(new Event('offline'));
+    await settle();
+    expect(useOfflineLockStore.getState().locked).toBe(true);
+    expect(d.qc.getQueryData(['tasks', 'x'])).toBeUndefined();
+    // the high-water mark never goes down
+    expect(await a.get('meta', 'lastSeenAt')).toBe(NOW + 6 * DAY);
+    // back online and signed in: the server check resets it
+    d.world.net = true;
+    window.dispatchEvent(new Event('online'));
+    await settle();
+    expect(useOfflineLockStore.getState().locked).toBe(false);
+    expect(await a.get('meta', 'lastSeenAt')).toBe(NOW + 1000);
+  });
+
+  it('I4: lastSeenAt is also raised at app start (the restore gate)', async () => {
+    const d = device();
+    const a = (await openOfflineStore('a', d.idb))!;
+    await a.put('meta', 'lastServerCheckAt', NOW - DAY);
+    d.world.net = false;
+    await start(d);
+    expect(await a.get('meta', 'lastSeenAt')).toBe(NOW);
+  });
+
+  it('M1: a sign-out puts the person on the pending-wipe list at once (before any await)', async () => {
+    const d = device();
+    await start(d);
+    d.setUser(null);
+    const p = offlineSignedOut('a', 'user');
+    expect(JSON.parse(d.storage.getItem(PENDING_WIPE_KEY)!)).toEqual(['a']);
+    await p;
+    await settle();
+    expect(d.storage.getItem(PENDING_WIPE_KEY)).toBeNull();
+  });
+
+  it('M3: offline and the gate refused: locked before the first render', async () => {
+    const d = device();
+    const a = (await openOfflineStore('a', d.idb))!;
+    await a.put('meta', 'lastServerCheckAt', NOW - 9 * DAY);
+    d.world.net = false;
+    await start(d, false);
+    expect(useOfflineLockStore.getState().locked).toBe(true);
   });
 });

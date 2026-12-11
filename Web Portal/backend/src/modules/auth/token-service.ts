@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { signToken, verifyToken, type TokenClaims } from '../../lib/tokens';
+import { signToken, verifyToken, verifyTokenSignature, type TokenClaims } from '../../lib/tokens';
 
 /** Outcome of atomically spending a refresh token. */
 export type RotateResult =
@@ -169,6 +169,21 @@ export function createTokenService({
     return claims;
   }
 
+  /**
+   * Offline app (Task 14): whose session refresh token this is, when this server signed it — expired, revoked,
+   * rotated away or not. Null for a bad signature, another kind of token or a fingerprint key. Grants nothing:
+   * only for telling a refused renewal whether the account itself is disabled or removed.
+   */
+  function refreshTokenSubject(token: string): string | null {
+    try {
+      const claims = verifyTokenSignature(token, refreshSecret);
+      if (claims.type !== 'refresh' || claims.purpose === 'biometric' || typeof claims.sub !== 'string' || !claims.sub) return null;
+      return claims.sub;
+    } catch {
+      return null;
+    }
+  }
+
   /** Is this refresh token still live in the store? (Catches revoked / rotated-away / reused tokens.) */
   async function refreshTokenValid(token: string): Promise<boolean> {
     return (await refreshStore.findValid(hashRefreshToken(token))) !== null;
@@ -308,6 +323,7 @@ export function createTokenService({
     sessionOwner,
     verifyAccess,
     verifyRefresh,
+    refreshTokenSubject,
     refreshTokenValid,
     rotateRefreshToken,
     revokeRefreshToken,

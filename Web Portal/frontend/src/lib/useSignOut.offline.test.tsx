@@ -4,10 +4,18 @@ import userEvent from '@testing-library/user-event';
 
 const mode = vi.hoisted(() => ({ value: 'installed' as 'tab' | 'installed' }));
 vi.mock('./offline/mode', () => ({ offlineMode: () => mode.value, useOfflineMode: () => mode.value }));
-const session = vi.hoisted(() => ({ items: [] as unknown[], userId: 'u1' }));
+const session = vi.hoisted(() => ({ items: [] as unknown[], userId: 'u1', gate: null as Promise<void> | null }));
 vi.mock('./offline/sync', async (orig) => ({
   ...(await orig<typeof import('./offline/sync')>()),
-  currentOfflineSession: () => ({ userId: session.userId, outbox: { list: async () => session.items } }),
+  currentOfflineSession: () => ({
+    userId: session.userId,
+    outbox: {
+      list: async () => {
+        if (session.gate) await session.gate;
+        return session.items;
+      },
+    },
+  }),
 }));
 const lockMocks = vi.hoisted(() => ({ offlineSignedOut: vi.fn(async () => {}) }));
 vi.mock('./offline/lock', async (orig) => ({ ...(await orig<typeof import('./offline/lock')>()), ...lockMocks }));
@@ -35,6 +43,7 @@ describe('sign-out in the installed app (Task 14)', () => {
     mode.value = 'installed';
     session.items = [];
     session.userId = 'u1';
+    session.gate = null;
     lockMocks.offlineSignedOut.mockClear();
     useAuthStore.getState().setSession({ user, accessToken: 'a', refreshToken: 'r' }, { remember: true });
   });
@@ -83,5 +92,39 @@ describe('sign-out in the installed app (Task 14)', () => {
     expect(await offlineUnsentCount('u1', deps)).toBe(3);
     expect(await offlineUnsentCount('u2', deps)).toBe(0);
     expect(await offlineUnsentCount('u1', { ...deps, session: () => ({ userId: 'u1', outbox: { list: async () => [1] } }) as never })).toBe(1);
+  });
+
+  it('M2: a late count never brings the warning back after Cancel', async () => {
+    let release: () => void = () => {};
+    session.gate = new Promise<void>((r) => (release = r));
+    session.items = [{ id: 'o1' }];
+    localStorageQueueStore.write([{ id: 'q1', ownerId: 'u1', kind: 'task.create', payload: {}, queuedAt: 1 }]);
+    render(<SignOutButton />);
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await act(async () => {
+      release();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+  });
+
+  it('M2: a late count after "Sign out anyway" changes nothing (signed out once)', async () => {
+    let release: () => void = () => {};
+    session.gate = new Promise<void>((r) => (release = r));
+    session.items = [{ id: 'o1' }];
+    localStorageQueueStore.write([{ id: 'q1', ownerId: 'u1', kind: 'task.create', payload: {}, queuedAt: 1 }]);
+    render(<SignOutButton />);
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out anyway' }));
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+    await act(async () => {
+      release();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(lockMocks.offlineSignedOut).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });

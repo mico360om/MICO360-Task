@@ -27,6 +27,12 @@ export interface SyncOptions {
   now?: () => number;
   /** How the wait after "too many requests" is done (tests skip it). */
   wait?: (ms: number) => Promise<void>;
+  /**
+   * Task 14: is this run still for the person signed in now? Checked after every wait on the server and before
+   * anything is written: false = the run is abandoned quietly (resolves null), so a sign-out or another person
+   * signing in mid-sync never gets the previous person's data in the shared cache or in their database.
+   */
+  isCurrent?: () => boolean;
 }
 
 export const SYNC_INTERVAL_MS = 10 * 60_000;
@@ -74,9 +80,11 @@ async function askPage(api: SyncApi, since: string | undefined, token: string | 
   }
 }
 
-export async function runSync(qc: QueryClient, store: OfflineStore, api: SyncApi, opts: SyncOptions = {}): Promise<{ at: string }> {
+export async function runSync(qc: QueryClient, store: OfflineStore, api: SyncApi, opts: SyncOptions = {}): Promise<{ at: string } | null> {
   const now = opts.now ?? Date.now;
   const wait = opts.wait ?? sleep;
+  const current = opts.isCurrent ?? (() => true);
+  if (!current()) return null;
   const since = (await store.get<string>('meta', 'cursor')) ?? undefined;
 
   const live = (key: QueryKey) => (qc.getQueryCache().find({ queryKey: key, exact: true })?.getObserversCount() ?? 0) > 0;
@@ -97,6 +105,7 @@ export async function runSync(qc: QueryClient, store: OfflineStore, api: SyncApi
     try {
       page = await askPage(api, since, token, wait);
     } catch (err) {
+      if (!current()) return null;
       // A later page's link expired (a long wait) or is no longer good (400), or the server says start again (409
       // OFFLINE_RESTART: what the person sees changed, or that page was already sent): page 1 again, once.
       const startAgain = err instanceof ApiError && (err.status === 400 || (err.status === 409 && err.code === 'OFFLINE_RESTART'));
@@ -106,6 +115,7 @@ export async function runSync(qc: QueryClient, store: OfflineStore, api: SyncApi
       token = undefined;
       continue;
     }
+    if (!current()) return null;
     if (page.restarted) pages.length = 0; // the server started again (the person's scope changed between pages)
     pages.push(page);
     if (!page.nextPage) break;
@@ -202,10 +212,12 @@ export async function runSync(qc: QueryClient, store: OfflineStore, api: SyncApi
   // ---- people, companies (only when the server gave them), tags and categories ----
   if (first.people.length) put(['directory'], first.people);
   if (first.companies.length) put(['me', 'companies'], first.companies);
+  if (!current()) return null;
   await store.put('meta', 'tags', first.tags);
   if (first.full) await store.put('meta', 'categories', first.categories);
 
   // ---- what a later sync, the outbox and the time limit read ----
+  // (A successful page is an authenticated answer from the server: it counts as the time limit's server check.)
   await store.put('meta', 'syncToken', last.syncToken);
   await store.put('meta', 'taskIds', [...synced]);
   await store.put('meta', 'cursor', last.cursor);
@@ -232,7 +244,8 @@ export interface OfflineSyncDeps {
   openStore(userId: string): Promise<OfflineStore | null>;
   /** The public /config (offline.enabled: an administrator may turn offline use off). */
   config(): Promise<{ offline?: { enabled: boolean; maxDays: number } }>;
-  api: SyncApi;
+  /** The snapshot reader, per person (apiClient.forUser: never sent as someone else). A plain SyncApi is used for everyone. */
+  api: SyncApi | ((userId: string) => SyncApi);
   /** The person's outbox (send.ts createAppOutbox: the old localStorage queue first, one window at a time). */
   makeOutbox(store: OfflineStore, userId: string): Outbox;
   win?: Listenable;
@@ -294,10 +307,13 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
     const store = await deps.openStore(userId);
     if (!store || mine !== generation) return;
     const outbox = deps.makeOutbox(store, userId);
+    const api = typeof deps.api === 'function' ? deps.api(userId) : deps.api;
 
     let running: Promise<void> | null = null;
     let again = false;
     let stopped = false;
+    /** Still this person's session (Task 14 I1): a run left over from them never writes for the next one. */
+    const isCurrent = () => !stopped && mine === generation && deps.readUserId() === userId;
     /** The changes still waiting, back on screen (after a sync rewrote the copy, or a send left some waiting). */
     const putBack = async () => {
       try {
@@ -318,7 +334,7 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
       // means that window syncs next; a busy answer (SyncBusyError: another window or device) is skipped quietly.
       if (!stopped && online() && flushed?.paused !== 'other-window') {
         try {
-          await outbox.exclusive(() => runSync(qc, store, deps.api, { meId: userId }));
+          await outbox.exclusive(() => runSync(qc, store, api, { meId: userId, isCurrent }));
         } catch {
           /* offline, signed out, busy elsewhere or a server error: the next trigger tries again */
         }

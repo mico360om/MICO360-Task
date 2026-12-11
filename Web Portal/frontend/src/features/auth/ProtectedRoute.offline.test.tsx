@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ProtectedRoute } from './ProtectedRoute';
 import { useAuthStore } from '../../stores/auth-store';
@@ -35,5 +35,33 @@ describe('the locked offline copy (Task 14)', () => {
   it('unlocked: the page as usual', () => {
     renderAt();
     expect(screen.getByText(/Pump check/)).toBeInTheDocument();
+  });
+});
+
+describe('M4: the locked screen can sign out (with the same confirm)', () => {
+  beforeEach(() => {
+    useAuthStore.getState().setSession({ user: { id: 'u1', email: 'a@b.c', username: 'ada', roles: [] }, accessToken: 'a', refreshToken: 'r' });
+    useOfflineLockStore.setState({ locked: true });
+  });
+
+  it('Sign out on the locked screen signs out when nothing is waiting', async () => {
+    renderAt();
+    await act(async () => {
+      screen.getByRole('button', { name: 'Sign out' }).click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+    expect(screen.getByText('Sign in')).toBeInTheDocument();
+  });
+
+  it('asks first when changes are waiting', async () => {
+    localStorage.setItem('mico360.syncQueue', JSON.stringify([{ id: 'q1', ownerId: 'u1', kind: 'task.create', payload: {}, queuedAt: 1 }]));
+    renderAt();
+    await act(async () => {
+      screen.getByRole('button', { name: 'Sign out' }).click();
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent(/1 change/);
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+    localStorage.removeItem('mico360.syncQueue');
   });
 });

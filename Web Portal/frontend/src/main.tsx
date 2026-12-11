@@ -22,6 +22,7 @@ import { startInstallApp } from './lib/install-app';
 import { apiBaseUrl, apiClient } from './api/client';
 import { configApi } from './api/config';
 import { offlineApi } from './api/offline';
+import { usersApi } from './api/users';
 import { RUNNING_BUILD } from './lib/release';
 import { offlineMode } from './lib/offline/mode';
 import { openOfflineStore } from './lib/offline/db';
@@ -78,6 +79,8 @@ void startOfflineGuard({
   subscribeUser,
   openStore: (id) => openOfflineStore(id),
   config: () => configApi(apiClient).get(),
+  // Only the server taking this person's session unlocks the copy (the public /config doesn't).
+  confirm: (id) => usersApi(apiClient.forUser(id)).me().then(() => true),
   clearCache: () => queryClient.clear(),
   startCache: (mayRestore) =>
     startOfflineCache(queryClient, {
@@ -97,7 +100,8 @@ void startOfflineGuard({
       subscribeUser,
       openStore: (id) => openOfflineStore(id),
       config: () => configApi(apiClient).get(),
-      api: offlineApi(apiClient),
+      // Each person's snapshot is read as them only (never sent once someone else is signed in).
+      api: (id) => offlineApi(apiClient.forUser(id)),
       makeOutbox: (store, userId) => createAppOutbox(store, userId),
     }),
 })

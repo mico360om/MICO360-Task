@@ -15,7 +15,11 @@ import type { OfflineMode } from './mode';
  *   again unlocks it; anyone else signing in drops it first. ('remote' = another window ended the session: that
  *   window does the work, so a wipe it is doing is never undone here by reopening the database.)
  * - The lock: only in the installed app, only when the server can't be reached. Online and signed in always
- *   unlocks it and records the server check. While locked nothing cached is shown; unsent changes stay.
+ *   unlocks it and records the server check — signed in meaning the server took the session (GET /users/me through
+ *   the normal renewal, or a sync page), not just the public /config, which only gives the switch and the limit.
+ *   While locked nothing cached is shown; unsent changes stay.
+ * - The device clock set back never undoes the limit: the latest time the app has seen (lastSeenAt, raised at every
+ *   start and check) and the last server check must not be more than 10 minutes in the future.
  * - The administrator's switch off: every database is dropped at the next online open, saving and syncing stop;
  *   on again starts from an empty copy.
  */
@@ -30,6 +34,8 @@ export const OFFLINE_OFF_KEY = 'mico360.offline.off';
 const DAY_MS = 24 * 3600_000;
 const CHECK_EVERY_MS = 5 * 60_000;
 const CONFIG_WAIT_MS = 15_000;
+/** How far the clock may seem to go back (time zone changes, small corrections) before it counts as set back. */
+const CLOCK_SLACK_MS = 10 * 60_000;
 
 export interface LockMeta {
   /** When the app last reached the server (ms). */
@@ -38,6 +44,8 @@ export interface LockMeta {
   locked?: boolean;
   /** The administrator's limit as last read from the server. */
   maxDays?: number;
+  /** The latest device time the app has seen (a high-water mark: the clock set back can't undo the limit). */
+  lastSeenAt?: number | null;
 }
 
 /** Locked: signed out by the server, or more than maxDays since the last server check (0 = no limit). */
@@ -47,16 +55,25 @@ export function isLocked(meta: LockMeta, maxDays: number, now: number): boolean 
   const last = meta.lastServerCheckAt;
   // A copy the server never confirmed is not trusted.
   if (typeof last !== 'number' || !Number.isFinite(last)) return true;
+  // The clock was set back: never trusted.
+  if (now < last - CLOCK_SLACK_MS) return true;
+  if (typeof meta.lastSeenAt === 'number' && now < meta.lastSeenAt - CLOCK_SLACK_MS) return true;
   return now - last > maxDays * DAY_MS;
 }
 
 export async function readLockMeta(store: OfflineStore): Promise<LockMeta> {
-  const [lastServerCheckAt, locked, maxDays] = await Promise.all([
+  const [lastServerCheckAt, locked, maxDays, lastSeenAt] = await Promise.all([
     store.get<number>('meta', 'lastServerCheckAt'),
     store.get<boolean>('meta', 'locked'),
     store.get<number>('meta', 'maxDays'),
+    store.get<number>('meta', 'lastSeenAt'),
   ]);
-  return { lastServerCheckAt, locked, maxDays };
+  return { lastServerCheckAt, locked, maxDays, lastSeenAt };
+}
+
+/** Raise the high-water mark to now (never lower it). */
+async function noteSeen(store: OfflineStore, meta: LockMeta, now: number): Promise<void> {
+  if (typeof meta.lastSeenAt !== 'number' || now > meta.lastSeenAt) await store.put('meta', 'lastSeenAt', now);
 }
 
 const limitOf = (meta: LockMeta) => (typeof meta.maxDays === 'number' ? meta.maxDays : DEFAULT_MAX_DAYS);
@@ -65,6 +82,8 @@ async function noteServerReached(store: OfflineStore, maxDays: number, now: numb
   await store.put('meta', 'lastServerCheckAt', now);
   await store.put('meta', 'locked', false);
   await store.put('meta', 'maxDays', maxDays);
+  // The server took the session just now: this is the time to trust (a clock corrected backwards starts again).
+  await store.put('meta', 'lastSeenAt', now);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -142,6 +161,13 @@ export async function wipeOfflineUser(userId: string, deps: WipeDeps = {}): Prom
   return result;
 }
 
+/** Put someone on the wipe list at once (before anything is awaited): a closed app still finishes it next start. */
+function markPending(userId: string, deps: WipeDeps = {}): void {
+  const storage = resolveWipe(deps).storage;
+  const ids = pending(storage);
+  if (!ids.includes(userId)) setPending(storage, [...ids, userId]);
+}
+
 async function retryPendingWipes(deps: WipeDeps): Promise<void> {
   for (const id of pending(resolveWipe(deps).storage)) await wipeOfflineUser(id, deps);
 }
@@ -189,6 +215,11 @@ export interface OfflineGuardDeps extends WipeDeps {
   openStore(userId: string): Promise<OfflineStore | null>;
   /** The public /config (offline.enabled / offline.maxDays). Throws when the server can't be reached. */
   config(): Promise<{ offline?: { enabled: boolean; maxDays: number } }>;
+  /**
+   * Did the server take this person's session just now? (GET /users/me as them, through the normal renewal.)
+   * Only this unlocks the copy and counts as the server check; false or a throw = not confirmed.
+   */
+  confirm(userId: string): Promise<boolean>;
   /** Start saving and restoring the copy (persist.ts startOfflineCache with this gate). Returns its teardown. */
   startCache(mayRestore: (userId: string, store: OfflineStore) => Promise<boolean>): Promise<() => void>;
   /** Start the background sync (sync.ts startOfflineSync). Returns its teardown. */
@@ -233,6 +264,7 @@ async function markLockedIn(userId: string, deps: { list?: () => Promise<string[
 export function offlineSignedOut(userId: string | null | undefined, reason: 'user' | 'expired' | 'remote'): Promise<void> {
   if (!userId) return Promise.resolve();
   const gone = goneAccounts.delete(userId);
+  if (reason === 'user' || gone) markPending(userId, active?.deps);
   return serial(async () => {
     const g = active;
     if (reason === 'user' || gone) {
@@ -299,8 +331,14 @@ export async function startOfflineGuard(deps: OfflineGuardDeps): Promise<() => v
 
   const gate = async (userId: string, store: OfflineStore) => {
     const meta = await readLockMeta(store);
-    const locked = isLocked(meta, limitOf(meta), now());
-    if (locked) gated = userId;
+    const t = now();
+    const locked = isLocked(meta, limitOf(meta), t);
+    await noteSeen(store, meta, t).catch(() => undefined);
+    if (locked) {
+      gated = userId;
+      // No connection: say so before the first page renders (online, the check decides in a moment).
+      if (!online()) setLocked(true);
+    }
     return !locked;
   };
   const startCache = async () => {
@@ -342,12 +380,15 @@ export async function startOfflineGuard(deps: OfflineGuardDeps): Promise<() => v
     let cfg: { offline?: { enabled: boolean; maxDays: number } } | null = null;
     if (online()) cfg = await withTimeout(deps.config(), CONFIG_WAIT_MS).catch(() => null);
     if (stopped || deps.readUserId() !== userId) return;
-    if (cfg) {
-      // Reached the server, signed in.
-      if (cfg.offline?.enabled === false) {
-        if (!off || (await resolveWipe(deps).list().catch(() => [])).length) await turnOff();
-        return;
-      }
+    // The administrator's switch comes from the public /config, signed in or not.
+    if (cfg?.offline?.enabled === false) {
+      if (!off || (await resolveWipe(deps).list().catch(() => [])).length) await turnOff();
+      return;
+    }
+    // Reached the server AND the server took the session: only then is the copy unlocked.
+    const confirmed = cfg ? await withTimeout(deps.confirm(userId), CONFIG_WAIT_MS).catch(() => false) : false;
+    if (stopped || deps.readUserId() !== userId) return;
+    if (cfg && confirmed) {
       if (off) await turnOn();
       const store = await deps.openStore(userId);
       if (store) await noteServerReached(store, cfg.offline?.maxDays ?? DEFAULT_MAX_DAYS, now());
@@ -361,7 +402,9 @@ export async function startOfflineGuard(deps: OfflineGuardDeps): Promise<() => v
     const store = await deps.openStore(userId);
     if (!store) return;
     const meta = await readLockMeta(store);
-    if (isLocked(meta, limitOf(meta), now())) {
+    const t = now();
+    await noteSeen(store, meta, t);
+    if (isLocked(meta, limitOf(meta), t)) {
       // Nothing cached may be shown: stop saving first (the copy on the device stays), then empty the cache.
       if (stopCache) haltCache();
       if (!useOfflineLockStore.getState().locked) deps.clearCache();

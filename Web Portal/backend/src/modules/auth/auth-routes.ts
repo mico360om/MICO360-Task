@@ -7,7 +7,7 @@ import type { PasswordResetService } from './password-reset-service';
 import type { SignInChallenges } from './sign-in-challenge';
 import type { EmailVerification } from './email-verification';
 import type { FirstPassword } from './first-password';
-import { ADMIN_WEBSITE_ONLY_MESSAGE, AdminPasswordAndCodeError, AdminWebsiteOnlyError, EmailNotVerifiedError, SignInExpiredError } from './errors';
+import { AccountInactiveError, ADMIN_WEBSITE_ONLY_MESSAGE, AdminPasswordAndCodeError, AdminWebsiteOnlyError, EmailNotVerifiedError, InvalidCredentialsError, SignInExpiredError } from './errors';
 import { originOf, trustCookieHeader, type TwoStep } from './two-step';
 import { readCookie } from '../../lib/cookies';
 
@@ -205,6 +205,17 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDe
     const { refreshToken, acceptChallenge } = refreshBodySchema.parse(req.body);
     const spent = await deps.tokenService.rotateRefreshToken(refreshToken);
     if (!spent.ok) {
+      // Offline app (Task 14): for a token this server signed, say whether the account itself is gone — removed
+      // (401 INVALID_CREDENTIALS) or disabled (403 ACCOUNT_INACTIVE) — so the installed app drops its offline
+      // copy. getUserForSession throws exactly those. A token whose signature fails learns nothing.
+      const subject = deps.tokenService.refreshTokenSubject?.(refreshToken) ?? null;
+      if (subject) {
+        try {
+          await deps.authService.getUserForSession(subject);
+        } catch (err) {
+          if (err instanceof InvalidCredentialsError || err instanceof AccountInactiveError) throw err;
+        }
+      }
       return reply.status(401).send({ error: { code: 'INVALID_REFRESH_TOKEN', message: 'Session expired. Please sign in again.' } });
     }
     const user = await deps.authService.getUserForSession(spent.userId);

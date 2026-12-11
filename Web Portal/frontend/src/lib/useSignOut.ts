@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useAuthStore } from '../stores/auth-store';
 import { failedChanges, pendingCount } from './offline-replay';
 import { inspectionOutbox } from './inspection-sync';
@@ -51,7 +51,10 @@ export function useSignOut(): { signOut: (opts?: { force?: boolean; before?: () 
   const logout = useAuthStore((s) => s.logout);
   const userId = useAuthStore((s) => s.user?.id ?? null);
   const [unsent, setUnsent] = useState<number | null>(null);
+  /** Each ask gets a number; Cancel, "Sign out anyway" or a newer ask make an older late count do nothing. */
+  const ask = useRef(0);
   const signOut = (opts: { force?: boolean; before?: () => void } = {}) => {
+    const mine = ++ask.current;
     const go = () => {
       setUnsent(null);
       opts.before?.();
@@ -62,10 +65,15 @@ export function useSignOut(): { signOut: (opts?: { force?: boolean; before?: () 
     // The old queues answer at once; the offline database (Task 14) a moment later — then the count is the sum.
     if (waiting > 0) setUnsent(waiting);
     void offlineUnsentCount(userId).then((offline) => {
+      if (ask.current !== mine) return;
       const total = waiting + offline;
       if (total === 0) go();
       else if (offline > 0) setUnsent(total);
     });
   };
-  return { signOut, unsent, cancel: () => setUnsent(null) };
+  const cancel = () => {
+    ask.current++;
+    setUnsent(null);
+  };
+  return { signOut, unsent, cancel };
 }
