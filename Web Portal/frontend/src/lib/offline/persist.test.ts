@@ -7,6 +7,7 @@ import {
   ADMIN_ONLY_ROOTS,
   PERSISTED_KEY_ROOTS,
   restorePersisted,
+  saveOfflineCopyNow,
   startOfflineCache,
   startPersisting,
   type OfflineCacheDeps,
@@ -653,6 +654,23 @@ describe('final review I6: saving the copy costs less', () => {
     await vi.advanceTimersByTimeAsync(2100);
     expect(put).toHaveBeenCalledTimes(1);
     stop();
+  });
+  it('a finished sync is saved at once (saveOfflineCopyNow), inside the 20 s spacing too', async () => {
+    const qc = client();
+    const store = memoryOfflineStore();
+    const put = vi.spyOn(store, 'put');
+    const stop = startPersisting(qc, store, BUSTER);
+    qc.setQueryData(['tasks', 1], 1);
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(put).toHaveBeenCalledTimes(1);
+    qc.setQueryData(['tasks', 2], 2);
+    saveOfflineCopyNow();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(put).toHaveBeenCalledTimes(2);
+    stop();
+    saveOfflineCopyNow();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(put).toHaveBeenCalledTimes(2);
   });
   it('chat is not saved', async () => {
     expect(PERSISTED_KEY_ROOTS).not.toContain('chat');

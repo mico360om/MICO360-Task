@@ -127,6 +127,16 @@ function sigOf(company: string | null, state: DehydratedState): string {
   return `${company ?? ''}|${state.queries.map((q) => `${q.queryHash}@${q.state.dataUpdatedAt}`).join(',')}`;
 }
 
+let activeSaveNow: (() => void) | null = null;
+
+/**
+ * Save the copy now, whatever the 20 s spacing (final review I6): after a sync, so an app opened again soon after
+ * finds the copy it just read (and doesn't read it all again). Nothing when nothing is being saved.
+ */
+export function saveOfflineCopyNow(): void {
+  activeSaveNow?.();
+}
+
 /** A query's data size (its JSON length), worked out once per version of the data. */
 function sizer() {
   const sizes = new Map<string, { at: number; bytes: number }>();
@@ -254,9 +264,12 @@ export function startPersisting(
     if (doc?.visibilityState === 'hidden') now();
   };
   win?.addEventListener('pagehide', now);
+  const saveNow = () => save();
+  activeSaveNow = saveNow;
   doc?.addEventListener('visibilitychange', onHidden);
   return () => {
     stopped = true;
+    if (activeSaveNow === saveNow) activeSaveNow = null;
     unsubscribe();
     win?.removeEventListener('pagehide', now);
     doc?.removeEventListener('visibilitychange', onHidden);

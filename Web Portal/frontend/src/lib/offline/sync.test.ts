@@ -335,7 +335,7 @@ describe('runSync', () => {
 });
 
 describe('startOfflineSync (the schedule)', () => {
-  function world(over: { mode?: 'installed' | 'tab'; enabled?: boolean; flush?: () => Promise<FlushResult>; lockHeldElsewhere?: boolean; queued?: OutboxItem[]; snapshot?: () => Promise<SnapshotPage>; qc?: QueryClient; store?: OfflineStore } = {}) {
+  function world(over: { mode?: 'installed' | 'tab'; enabled?: boolean; flush?: () => Promise<FlushResult>; lockHeldElsewhere?: boolean; queued?: OutboxItem[]; snapshot?: () => Promise<SnapshotPage>; qc?: QueryClient; store?: OfflineStore; afterSync?: () => void } = {}) {
     const events = new EventTarget();
     const doc = Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState });
     const order: string[] = [];
@@ -384,6 +384,7 @@ describe('startOfflineSync (the schedule)', () => {
       win: events,
       doc,
       online: () => true,
+      afterSync: over.afterSync ?? (() => {}),
     });
     const settle = async () => {
       for (let i = 0; i < 20; i++) await Promise.resolve();
@@ -392,6 +393,15 @@ describe('startOfflineSync (the schedule)', () => {
     };
     return { events, doc, order, outbox, api, stop, settle, addItem, foldItem, store, qc };
   }
+
+  it('final review I6: a finished sync asks for the copy to be saved at once (a reload soon after finds it)', async () => {
+    const saved = vi.fn();
+    const w = world({ afterSync: saved });
+    await w.settle();
+    expect(w.order).toEqual(['flush', 'sync']);
+    expect(saved).toHaveBeenCalledTimes(1);
+    w.stop();
+  });
 
   it('on open: the outbox is flushed, then the snapshot is read', async () => {
     const w = world();

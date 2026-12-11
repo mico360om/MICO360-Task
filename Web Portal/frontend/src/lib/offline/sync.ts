@@ -9,6 +9,7 @@ import { reapplyPending } from './optimistic';
 import type { FlushResult, Outbox, OutboxItem } from './outbox';
 import { invalidateTaskQueries } from '../task-cache';
 import { noteSent, resetOfflineSyncState, useOfflineSyncState } from './sync-state';
+import { saveOfflineCopyNow } from './persist';
 
 /**
  * The installed app's background copy of everything the person can see (GET /offline/snapshot), written into
@@ -279,6 +280,8 @@ export interface OfflineSyncDeps {
   intervalMs?: number;
   /** e2e fix 1: how soon a cycle that found the outbox lock taken tries again (default 5 s). */
   retryMs?: number;
+  /** After a finished sync (final review I6: the copy is saved at once). Default saveOfflineCopyNow. */
+  afterSync?: () => void;
 }
 
 const OTHER_WINDOW_RETRY_MS = 5_000;
@@ -439,7 +442,10 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
           if (ran === null) lockBusy = true;
           else {
             busyFollowUpUsed = false;
-            if (ran.synced) lastSyncedAt = Date.now();
+            if (ran.synced) {
+              lastSyncedAt = Date.now();
+              if (isCurrent()) (deps.afterSync ?? saveOfflineCopyNow)();
+            }
             if (ran.synced && isCurrent()) useOfflineSyncState.setState({ lastSyncAt: ran.synced.at });
           }
         } catch (err) {
