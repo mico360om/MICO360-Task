@@ -41,10 +41,17 @@ export function commentsApi(client: ApiClient) {
     list: (taskId: string) => client.get<{ data: ApiComment[] }>(`/tasks/${taskId}/comments`).then((r) => r.data),
     /** The people who can be @mentioned in this task's comments (its project's members and admins). */
     mentionable: (taskId: string) => client.get<{ data: ApiMentionable[] }>(`/tasks/${taskId}/mentionable`).then((r) => r.data),
-    /** A new comment, or a reply to one (`clientVisible` only on a reply to a client's comment: the server refuses it elsewhere). */
-    add: (taskId: string, body: string, reply?: CommentReply) =>
+    /**
+     * A new comment, or a reply to one (`clientVisible` only on a reply to a client's comment: the server refuses it elsewhere).
+     * `clientId` (offline app): sent as X-Client-Id, so a try whose answer was lost and the queued copy make one comment.
+     */
+    add: (taskId: string, body: string, reply?: CommentReply, clientId?: string) =>
       client
-        .post<{ data: ApiComment }>(`/tasks/${taskId}/comments`, reply ? { body, parentId: reply.parentId, ...(reply.clientVisible ? { clientVisible: true } : {}) } : { body })
+        .post<{ data: ApiComment }>(
+          `/tasks/${taskId}/comments`,
+          reply ? { body, parentId: reply.parentId, ...(reply.clientVisible ? { clientVisible: true } : {}) } : { body },
+          clientId ? { headers: { 'X-Client-Id': clientId } } : undefined,
+        )
         .then((r) => (noteMergedWrite(r), r.data)),
     /** Change the text of your own comment. */
     update: (commentId: string, body: string) => client.put<{ data: ApiComment }>(`/comments/${commentId}`, { body }).then((r) => r.data),

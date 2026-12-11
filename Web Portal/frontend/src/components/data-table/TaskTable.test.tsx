@@ -10,6 +10,13 @@ import { getQueue, localStorageQueueStore } from '../../lib/offline-queue';
 import type { ApiTask } from '../../api/tasks';
 import type { ApiProject } from '../../api/projects';
 import type { ApiColumn } from '../../api/columns';
+import { memoryOfflineStore } from '../../lib/offline/db';
+import { createOutbox, type Outbox } from '../../lib/offline/outbox';
+
+// Offline app (Task 11): a normal tab unless a test says it is the installed app.
+const offlineEnv = vi.hoisted(() => ({ mode: 'tab' as 'installed' | 'tab', session: null as null | { userId: string; outbox: Outbox; qc: QueryClient } }));
+vi.mock('../../lib/offline/mode', () => ({ offlineMode: () => offlineEnv.mode, useOfflineMode: () => offlineEnv.mode }));
+vi.mock('../../lib/offline/sync', () => ({ currentOfflineSession: () => offlineEnv.session }));
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -183,6 +190,46 @@ describe('TaskTable', () => {
     await user.click(screen.getByRole('option', { name: 'Doing' }));
     await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && c.url.includes('/tasks/t1/move'))).toBe(true));
     await waitFor(() => expect(getQueue(localStorageQueueStore).map((m) => (m.payload as { id: string }).id)).toEqual(['t3']));
+  });
+
+  describe('installed app, no connection', () => {
+    let outbox: Outbox;
+    beforeEach(() => {
+      outbox = createOutbox(memoryOfflineStore(), vi.fn(), { locks: null });
+      offlineEnv.mode = 'installed';
+      offlineEnv.session = { userId: 'u1', outbox, qc: new QueryClient() };
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    });
+    afterEach(() => {
+      offlineEnv.mode = 'tab';
+      offlineEnv.session = null;
+    });
+
+    it('a title, priority or status changed in place waits in the outbox with what the row showed', async () => {
+      const user = userEvent.setup();
+      show();
+      await user.click(screen.getByRole('button', { name: 'Change the title of MICO-1: Pour slab B' }));
+      await user.clear(screen.getByRole('textbox', { name: 'The title of MICO-1' }));
+      await user.type(screen.getByRole('textbox', { name: 'The title of MICO-1' }), 'Pour slab C{Enter}');
+      await user.click(within(row('MICO-1')).getByRole('button', { name: 'Status of MICO-1: To Do' }));
+      await user.click(screen.getByRole('option', { name: 'Doing' }));
+      await waitFor(async () => expect((await outbox.list()).map((i) => i.kind)).toEqual(['task.update', 'task.move']));
+      const [edit, move] = await outbox.list();
+      expect(edit).toMatchObject({ payload: { title: 'Pour slab C' }, base: { title: 'Pour slab B' }, label: 'MICO-1: changed title' });
+      expect(move).toMatchObject({ payload: { columnId: 'c-ip' } });
+      expect(calls.filter((c) => c.method !== 'GET')).toEqual([]);
+      expect(screen.getByRole('button', { name: 'Change the title of MICO-1: Pour slab C' })).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('a task that needs approval is moved online only', async () => {
+      const user = userEvent.setup();
+      show();
+      await user.click(within(row('MICO-2')).getByRole('button', { name: 'Status of MICO-2: Doing' }));
+      await user.click(screen.getByRole('option', { name: 'To Do' }));
+      await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && c.url.includes('/tasks/t2/move'))).toBe(true));
+      expect(await outbox.list()).toEqual([]);
+    });
   });
 
   it('a task that needs approval goes to wait, as on the board, and says so', async () => {

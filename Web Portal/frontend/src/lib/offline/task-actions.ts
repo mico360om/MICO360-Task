@@ -47,8 +47,16 @@ export function newClientId(): string {
 
 const browserOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
 
-/** The request never reached an answer (no connection): anything that isn't the server's own answer. */
-const noConnection = (e: unknown) => !(e instanceof ApiError);
+/**
+ * The request never reached an answer for want of a connection: the browser's network failure (TypeError), a cut
+ * (AbortError), or the browser saying it is offline. Anything else (the server's answer, a bug) is the page's, as before.
+ */
+export function noConnection(e: unknown): boolean {
+  if (e instanceof ApiError) return false;
+  if (e instanceof TypeError) return true;
+  if (e && typeof e === 'object' && (e as { name?: unknown }).name === 'AbortError') return true;
+  return browserOffline();
+}
 
 /**
  * Installed + offline (or the request fails with no connection) → the change goes in the outbox, then shows on
@@ -64,6 +72,27 @@ export async function runOrQueue<T>(action: OfflineAction<T>): Promise<T | 'queu
       if (!noConnection(e)) throw e;
     }
   }
+  return queueOn(session, action);
+}
+
+/** The installed app's offline session, when changes made now can be kept to send later; else null. */
+export function offlineSession(): ReturnType<typeof currentOfflineSession> {
+  return offlineMode() === 'installed' ? currentOfflineSession() : null;
+}
+
+/** True when a change made now can't go (installed app, browser offline) and would be kept instead. */
+export function wouldQueue(): boolean {
+  return !!offlineSession() && browserOffline();
+}
+
+/** Keep the change to send later without trying it online (a page that already knows there is no connection). */
+export async function queueChange<T>(action: OfflineAction<T>): Promise<'queued'> {
+  const session = offlineSession();
+  if (!session) throw new Error(OFFLINE_SAVE_FAILED);
+  return queueOn(session, action);
+}
+
+async function queueOn<T>(session: NonNullable<ReturnType<typeof currentOfflineSession>>, action: OfflineAction<T>): Promise<'queued'> {
   try {
     await session.outbox.add({
       kind: action.kind,
@@ -94,7 +123,7 @@ const cache = (): QueryClient | null => currentOfflineSession()?.qc ?? null;
 function taskOf(taskId: string): ApiTask | undefined {
   return cache()?.getQueryData<ApiTask>(['task', taskId]);
 }
-const keyOf = (taskId: string) => taskOf(taskId)?.key ?? 'a task';
+const keyOf = (taskId: string, seen?: Bag) => taskOf(taskId)?.key ?? (typeof seen?.key === 'string' ? seen.key : 'a task');
 
 type Bag = Record<string, unknown>;
 
@@ -107,11 +136,12 @@ function baseOf(row: Bag | undefined, fields: string[]): Bag {
 
 const FIELD_WORDS: Record<string, string> = { title: 'title', description: 'description', priority: 'priority', dueDate: 'due date', startDate: 'start date', weight: 'weight', isMilestone: 'milestone' };
 
-export function taskUpdateAction<T>(taskId: string, patch: Bag, online: () => Promise<T>): OfflineAction<T> {
+/** `seen`: the task as the page showed it (a table row, a calendar chip), when it isn't in the cache under its own key. */
+export function taskUpdateAction<T>(taskId: string, patch: Bag, online: () => Promise<T>, seen?: Bag): OfflineAction<T> {
   const fields = Object.keys(patch);
   const what = fields.map((f) => FIELD_WORDS[f] ?? f).join(', ');
   const change: QueuedChange = { kind: 'task.update', target: { type: 'task', id: taskId }, payload: { ...patch } };
-  return { ...change, base: baseOf(taskOf(taskId) as Bag | undefined, fields), online, apply: applying(change), label: `${keyOf(taskId)}: changed ${what}` };
+  return { ...change, base: baseOf((seen ?? taskOf(taskId)) as Bag | undefined, fields), online, apply: applying(change), label: `${keyOf(taskId, seen)}: changed ${what}` };
 }
 
 export function taskMoveAction<T>(taskId: string, columnId: string, online: () => Promise<T>): OfflineAction<T> {
@@ -173,8 +203,15 @@ function assigneeIdsOf(taskId: string): string[] {
   return (taskOf(taskId)?.assignees ?? []).map((a) => a.id);
 }
 
-export function assigneesAction<T>(taskId: string, diff: { add: string[]; remove: string[] }, online: () => Promise<T>): OfflineAction<T> {
+/** `seenIds`: who the page showed on it, when the task's assignee list isn't cached. */
+export function assigneesAction<T>(taskId: string, diff: { add: string[]; remove: string[] }, online: () => Promise<T>, seenIds?: string[]): OfflineAction<T> {
   const change: QueuedChange = { kind: 'assignees.merge', target: { type: 'task', id: taskId }, payload: { add: [...diff.add], remove: [...diff.remove] } };
   const what = diff.add.length && diff.remove.length ? 'changed who it’s assigned to' : diff.add.length ? 'assigned someone' : 'removed an assignee';
-  return { ...change, base: assigneeIdsOf(taskId), online, apply: applying(change), label: `${keyOf(taskId)}: ${what}` };
+  return { ...change, base: seenIds ? [...seenIds] : assigneeIdsOf(taskId), online, apply: applying(change), label: `${keyOf(taskId)}: ${what}` };
+}
+
+/** A task's categories, exactly these (PUT /tasks/:id/categories): the whole set, so no base. */
+export function categoriesAction<T>(taskId: string, categoryIds: string[], online: () => Promise<T>): OfflineAction<T> {
+  const change: QueuedChange = { kind: 'categories.set', target: { type: 'task', id: taskId }, payload: { categoryIds: [...categoryIds] } };
+  return { ...change, online, apply: applying(change), label: `${keyOf(taskId)}: changed categories` };
 }

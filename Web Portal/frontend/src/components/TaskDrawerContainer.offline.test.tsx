@@ -5,6 +5,8 @@ import userEvent from '@testing-library/user-event';
 import { useAuthStore } from '../stores/auth-store';
 import { memoryOfflineStore } from '../lib/offline/db';
 import { createOutbox, type Outbox } from '../lib/offline/outbox';
+import { act } from 'react';
+import { forgetCreatedIds, noteCreatedId } from '../lib/offline/created-ids';
 
 // Offline app (Task 11): the task panel's changes in the installed app, without a connection.
 const env = vi.hoisted(() => ({ mode: 'installed' as 'installed' | 'tab', session: null as null | { userId: string; outbox: Outbox; qc: QueryClient } }));
@@ -17,7 +19,7 @@ import { TaskDrawerContainer } from './TaskDrawerContainer';
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const TASK = { id: 't1', key: 'ACME-1', title: 'Prepare report', description: 'Do it', projectId: 'p1', columnId: 'c1', position: 0, priority: 'HIGH', startDate: null, dueDate: null, progress: 0, completedAt: null, createdAt: '', updatedAt: '' };
 
-let writes: Array<{ method: string; url: string }>;
+let writes: Array<{ method: string; url: string; clientId?: string }>;
 let connected: boolean;
 let qc: QueryClient;
 let outbox: Outbox;
@@ -31,7 +33,8 @@ beforeEach(() => {
     vi.fn(async (url: string, init?: RequestInit) => {
       const u = String(url);
       const method = init?.method ?? 'GET';
-      if (method !== 'GET') writes.push({ method, url: u });
+      const clientId = (init?.headers as Record<string, string> | undefined)?.['X-Client-Id'];
+      if (method !== 'GET') writes.push({ method, url: u, ...(clientId ? { clientId } : {}) });
       if (!connected) throw new TypeError('Failed to fetch');
       if (u.includes('/members')) return json({ data: [{ id: 'u1', username: 'ada', email: '', firstName: 'Ada', lastName: 'L', role: 'MEMBER' }] });
       if (u.includes('/checklist')) return json({ data: { items: [{ id: 'i1', taskId: 't1', text: 'Verify quotation', done: false, position: 0 }], progress: 0 } });
@@ -96,6 +99,32 @@ describe('TaskDrawerContainer offline (installed app)', () => {
     expect((await outbox.list())[1]).toMatchObject({ target: { id: 'i1' }, payload: { taskId: 't1', done: true }, base: { done: false } });
     expect(screen.getByRole('checkbox', { name: 'Verify quotation' })).toBeChecked();
     expect(writes).toEqual([]);
+  });
+
+  it('a comment or checklist item whose answer was lost: the try and the kept copy carry one X-Client-Id (never two)', async () => {
+    await openThenLoseConnection();
+    // The browser thinks it is online; the request is cut on the way.
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    await userEvent.type(screen.getByPlaceholderText(/write a comment/i), 'Checked the figures');
+    await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
+    await waitFor(async () => expect((await outbox.list()).map((i) => i.kind)).toEqual(['comment.add']));
+    const [comment] = await outbox.list();
+    expect(writes).toEqual([{ method: 'POST', url: expect.stringContaining('/tasks/t1/comments'), clientId: comment!.clientId }]);
+  });
+
+  it('a task made offline, open under its client id, moves to its real id once sent (no “not found”)', async () => {
+    forgetCreatedIds();
+    qc.setQueryData(['task', 'cl-new'], { ...TASK, id: 'cl-new', title: 'Made offline', offlinePending: true });
+    render(
+      <QueryClientProvider client={qc}>
+        <TaskDrawerContainer taskId="cl-new" onClose={() => {}} />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('Made offline')).toBeInTheDocument();
+    act(() => noteCreatedId('cl-new', 't1'));
+    expect(await screen.findByText('Prepare report')).toBeInTheDocument();
+    expect(screen.queryByText(/not found|couldn’t open/i)).not.toBeInTheDocument();
+    forgetCreatedIds();
   });
 
   it('a normal tab never keeps it: the request is made and fails as today', async () => {

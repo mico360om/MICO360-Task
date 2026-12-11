@@ -24,6 +24,7 @@ import { CurrentProjectProvider } from './CurrentProject';
 import { SyncStatus } from './SyncStatus';
 import { ProfileMenu } from './ProfileMenu';
 import { flushOfflineQueue } from '../lib/offline-replay';
+import { onCreatedId } from '../lib/offline/created-ids';
 import { useInspectionOutboxSync } from '../lib/inspection-sync';
 import { invalidateTaskQueries } from '../lib/task-cache';
 import { useAuthStore } from '../stores/auth-store';
@@ -138,6 +139,22 @@ export function AppShell() {
   // Global task drawer: any page/command can open a task by putting ?task=<id> in the URL.
   const [searchParams, setSearchParams] = useSearchParams();
   const openTaskId = searchParams.get('task');
+  // Offline app: a task made offline opened under its client id — once sent, the address names its real id.
+  useEffect(
+    () =>
+      onCreatedId((clientId, realId) =>
+        setSearchParams(
+          (prev) => {
+            if (prev.get('task') !== clientId) return prev;
+            const next = new URLSearchParams(prev);
+            next.set('task', realId);
+            return next;
+          },
+          { replace: true },
+        ),
+      ),
+    [setSearchParams],
+  );
   // 1.25.0 (review I2): a bookmark opens a task at a comment (…&task=<id>&comment=<id>). The comment belongs to the
   // task it came with: when another task opens (Next, a notification, search — they change only task=), it is
   // left behind instead of following the person to tasks that don't have it.

@@ -346,6 +346,20 @@ export function applyChange(qc: QueryClient, change: QueuedChange, ctx: ApplyCon
       });
       return;
     }
+    case 'categories.set': {
+      // Exactly these, named from the project's list when it is cached (the server's order comes back on sync).
+      const ids = strs(p.categoryIds);
+      patchTask(qc, id, (t) => {
+        const known = qc.getQueryData<{ categories?: Array<{ id: string; name: string; color: string; retired?: boolean }> }>(['categories', t.projectId])?.categories ?? [];
+        const had = t.categories ?? [];
+        const chips = ids.map((cid) => {
+          const c = known.find((k) => k.id === cid) ?? had.find((k) => k.id === cid);
+          return { id: cid, name: c?.name ?? '', color: c?.color ?? '', retired: c?.retired === true };
+        });
+        return { ...t, categories: chips, [WAITING]: true };
+      });
+      return;
+    }
     default:
       // Meeting changes and files: their own pages (Tasks 12–13).
       return;
@@ -397,4 +411,116 @@ export function reapplyPending(qc: QueryClient, items: OutboxItem[], ctx: ApplyC
       // One change that doesn't fit the copy any more never stops the others.
     }
   }
+}
+
+/** Take one row (by id) out of every task list and its own key: a task made offline that is not coming. */
+function dropTaskRow(qc: QueryClient, id: string): void {
+  qc.removeQueries({ queryKey: ['task', id], exact: true });
+  for (const q of queriesUnder(qc, TASK_ROOTS)) {
+    const data = q.state.data;
+    if (Array.isArray(data) && data.some((t) => isRecord(t) && t.id === id)) qc.setQueryData(q.queryKey, data.filter((t) => !(isRecord(t) && t.id === id)));
+    else if (isBoardView(data) && data.tasks.some((t) => t.id === id)) qc.setQueryData(q.queryKey, recomposed(data, data.tasks.filter((t) => t.id !== id)));
+    else if (isRecord(data) && Array.isArray(data.tasks) && data.tasks.some((t) => isRecord(t) && t.id === id)) qc.setQueryData(q.queryKey, { ...data, tasks: data.tasks.filter((t) => !(isRecord(t) && t.id === id)) });
+  }
+}
+
+/**
+ * A change that will not be sent (refused, discarded, or settled "Keep theirs"): what it showed is taken back —
+ * a row it made goes, a value it changed returns to what the person saw before (its base). What can't be worked
+ * out here (a move, a delete) is read again from the server by the caller.
+ */
+export function revertChange(qc: QueryClient, change: QueuedChange & { base?: unknown }): void {
+  const p = fieldsOf(change);
+  const id = change.target.id;
+  const base = isRecord(change.base) ? change.base : null;
+  switch (change.kind) {
+    case 'task.update':
+      if (base) patchTask(qc, id, (t) => ({ ...t, ...base }));
+      return;
+    case 'task.create':
+      dropTaskRow(qc, change.clientId ?? id);
+      return;
+    case 'checklist.add': {
+      const itemId = change.clientId;
+      if (itemId) patchChecklist(qc, id, (c) => withCounts(c, c.items.filter((i) => i.id !== itemId)));
+      return;
+    }
+    case 'checklist.update': {
+      const taskId = checklistTaskOf(qc, change);
+      if (taskId && base) patchChecklist(qc, taskId, (c) => withCounts(c, c.items.map((i) => (i.id === id ? ({ ...i, ...base } as ApiChecklistItem) : i))));
+      return;
+    }
+    case 'comment.add': {
+      const commentId = change.clientId;
+      if (commentId) qc.setQueryData<unknown[]>(['comments', id], (old) => (Array.isArray(old) ? old.filter((c) => !(isRecord(c) && c.id === commentId)) : old));
+      return;
+    }
+    case 'comment.edit': {
+      const taskId = commentTaskOf(qc, change);
+      if (taskId && base && typeof base.body === 'string') {
+        qc.setQueryData<unknown[]>(['comments', taskId], (old) => (Array.isArray(old) ? old.map((c) => (isRecord(c) && c.id === id ? { ...c, body: base.body } : c)) : old));
+      }
+      return;
+    }
+    case 'assignees.merge':
+    case 'tags.merge':
+      // The other way round: who was added goes, who was taken off comes back.
+      applyChange(qc, { ...change, payload: { add: strs(p.remove), remove: strs(p.add) } });
+      return;
+    default:
+      return;
+  }
+}
+
+/**
+ * A create was answered: the row shown under its client id becomes the server's row (same place in every list),
+ * and the client id's own key goes — the task, comment or checklist item is the server's now.
+ */
+export function replaceCreated(qc: QueryClient, change: QueuedChange, answer: unknown): string | null {
+  const clientId = change.clientId;
+  const data = isRecord(answer) && isRecord(answer.data) ? answer.data : isRecord(answer) ? answer : null;
+  const realId = data && typeof data.id === 'string' && data.id ? data.id : null;
+  if (!clientId || !realId || !data) return null;
+  const swap = (row: unknown) => (isRecord(row) && row.id === clientId ? { ...data } : row);
+  switch (change.kind) {
+    case 'task.create': {
+      qc.setQueryData(['task', realId], (old: object | undefined) => ({ ...(old ?? {}), ...data }));
+      qc.removeQueries({ queryKey: ['task', clientId], exact: true });
+      for (const q of queriesUnder(qc, TASK_ROOTS)) {
+        const v = q.state.data;
+        if (Array.isArray(v) && v.some((t) => isRecord(t) && t.id === clientId)) {
+          // Already listed under its real id too (a refetch): the client copy just goes.
+          qc.setQueryData(q.queryKey, v.some((t) => isRecord(t) && t.id === realId) ? v.filter((t) => !(isRecord(t) && t.id === clientId)) : v.map(swap));
+        } else if (isBoardView(v) && v.tasks.some((t) => t.id === clientId)) {
+          const tasks = (v.tasks.some((t) => t.id === realId) ? v.tasks.filter((t) => t.id !== clientId) : v.tasks.map(swap)) as ApiTask[];
+          qc.setQueryData(q.queryKey, recomposed(v, tasks));
+        }
+      }
+      return realId;
+    }
+    case 'comment.add':
+      qc.setQueryData<unknown[]>(['comments', change.target.id], (old) =>
+        Array.isArray(old) ? (old.some((c) => isRecord(c) && c.id === realId) ? old.filter((c) => !(isRecord(c) && c.id === clientId)) : old.map(swap)) : old,
+      );
+      return realId;
+    case 'checklist.add':
+      patchChecklist(qc, change.target.id, (c) =>
+        withCounts(c, (c.items.some((i) => i.id === realId) ? c.items.filter((i) => i.id !== clientId) : c.items.map((i) => (i.id === clientId ? ({ ...i, ...data } as ApiChecklistItem) : i))) as ApiChecklistItem[]),
+      );
+      return realId;
+    default:
+      return realId;
+  }
+}
+
+/** The query keys a change shows in: read again from the server once it is settled one way or the other. */
+export function keysOf(qc: QueryClient, change: QueuedChange): QueryKey[] {
+  const p = payloadOf(change);
+  const taskId =
+    change.target.type === 'task'
+      ? change.target.id
+      : str(p.taskId) ?? (change.kind === 'comment.edit' ? commentTaskOf(qc, change) : checklistTaskOf(qc, change));
+  const keys: QueryKey[] = [...[...TASK_ROOTS].filter((r) => r !== 'task').map((r) => [r] as QueryKey)];
+  if (taskId) keys.push(['task', taskId], ['comments', taskId], ['checklist', taskId], ['assignees', taskId]);
+  return keys;
 }

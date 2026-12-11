@@ -90,6 +90,15 @@ describe('runOrQueue: when it queues, and when it does not', () => {
     expect(await queued()).toHaveLength(1);
   });
 
+  it('installed + online: an error that is not a lost connection (a bug, a parse failure) is the page’s, as before', async () => {
+    online.mockReturnValue(true);
+    const bug = new Error('Cannot read properties of undefined');
+    await expect(runOrQueue({ kind: 'task.update', target: { type: 'task', id: 't1' }, payload: { title: 'x' }, online: () => Promise.reject(bug), apply: vi.fn(), label: 'Edit' })).rejects.toBe(bug);
+    const cut = Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' });
+    expect(await runOrQueue({ kind: 'task.update', target: { type: 'task', id: 't1' }, payload: { title: 'y' }, online: () => Promise.reject(cut), apply: vi.fn(), label: 'Edit' })).toBe('queued');
+    expect((await queued()).map((i) => i.payload)).toEqual([{ title: 'y' }]);
+  });
+
   it('installed + online: the old call exactly as today (its answer, its refusal), nothing queued or applied', async () => {
     online.mockReturnValue(true);
     const apply = vi.fn();

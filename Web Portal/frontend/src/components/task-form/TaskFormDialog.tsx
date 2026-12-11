@@ -19,7 +19,7 @@ import { useCompanyTimeZone } from '../../lib/company-clock';
 import { dueDayWarning, useWorkingTime } from '../../lib/useWorkingTime';
 import { notificationSettingsApi } from '../../api/notification-settings';
 import { enqueueOffline, moveTaskOnline } from '../../lib/offline-replay';
-import { newClientId, runOrQueue, taskCreateAction } from '../../lib/offline/task-actions';
+import { assigneesAction, categoriesAction, newClientId, noConnection, offlineSession, queueChange, runOrQueue, taskCreateAction, taskMoveAction, taskUpdateAction, wouldQueue } from '../../lib/offline/task-actions';
 import { newIdempotencyKey } from '../../lib/offline-queue';
 import { invalidateTaskQueries } from '../../lib/task-cache';
 import { useDialog } from '../../hooks/useDialog';
@@ -258,9 +258,14 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
   // otherwise answer the corrected try with that refusal again. As ScheduleDialog does.
   const requestKey = useRef<string | null>(null);
   const keyForTry = () => (requestKey.current ??= newIdempotencyKey());
+  // Offline app: the new task's own id (X-Client-Id), kept with the key — a retry and a queued copy name the same task.
+  const clientIdForTry = useRef<string | null>(null);
   const afterTry = (err: unknown) => {
     const refused = err instanceof ApiError && err.status >= 400 && err.status < 500 && !(err.status === 409 && err.code === 'IDEMPOTENCY_IN_PROGRESS');
-    if (err === null || refused) requestKey.current = null;
+    if (err === null || refused) {
+      requestKey.current = null;
+      clientIdForTry.current = null;
+    }
   };
   const version = useRef(task?.version);
   const titleRef = useRef<HTMLInputElement>(null);
@@ -675,10 +680,11 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
     // The form's key (above); the offline queue reuses it, so a create that did reach the server is never duplicated.
     const idempotencyKey = keyForTry();
     try {
-      const online = () => tasksApi(apiClient).create(input, { idempotencyKey });
+      const clientId = (clientIdForTry.current ??= newClientId());
+      const online = () => tasksApi(apiClient).create(input, { idempotencyKey, clientId });
       // Offline app (installed): with no files, a task made without a connection waits in the outbox under its own
       // id (shown at once, "Waiting to send"); files can't wait with it, so with files it goes as before.
-      const created = files.length ? await online() : await runOrQueue(taskCreateAction(input, { clientId: newClientId(), idempotencyKey }, online));
+      const created = files.length ? await online() : await runOrQueue(taskCreateAction(input, { clientId, idempotencyKey }, online));
       afterTry(null);
       if (created === 'queued') {
         onQueued?.();
@@ -801,6 +807,81 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
     return failed;
   }
 
+  /**
+   * Offline app (installed, no connection): the plain fields wait in the outbox, each with what the person saw
+   * (title, description, priority, status unless it needs approval, dates, weight, milestone, categories, people);
+   * the repeat, a whole-series edit, reminders, guests, the approval tick, the inspection form, project and files
+   * need the connection and stay unsaved in the form.
+   */
+  async function queueEdits(t: ApiTask, done: Draft, seen: ApiTask, keep: (patch: Partial<Draft>) => void): Promise<void> {
+    const series = inSeries && scope === 'series';
+    const ruleChanged = canRepeat && !sameRule(draft.rule, done.rule);
+    const placeNow = draft.formId ? draft.place.trim() || null : null;
+    const guestsChanged = draft.guests.length !== done.guests.length || draft.guests.some((g) => !done.guests.some((d) => d.id === g.id));
+    const statusChanged = draft.columnId !== done.columnId;
+    const approvalMove = statusChanged && (seen.needsApproval === true || draft.approval);
+    const onlineOnly =
+      series ||
+      ruleChanged ||
+      reminderChanged ||
+      guestsChanged ||
+      files.length > 0 ||
+      draft.projectId !== t.projectId ||
+      draft.approval !== done.approval ||
+      draft.formId !== done.formId ||
+      placeNow !== (done.place.trim() || null) ||
+      approvalMove;
+    const fields: Record<string, unknown> = {};
+    if (!series) {
+      if (draft.title.trim() !== done.title.trim()) fields.title = draft.title.trim();
+      if (draft.description.trim() !== done.description.trim()) fields.description = draft.description.trim();
+      if (draft.priority !== done.priority) fields.priority = draft.priority;
+      if (draft.dueDate !== done.dueDate) fields.dueDate = draft.dueDate || null;
+      if (draft.startDate !== done.startDate) fields.startDate = draft.startDate || null;
+      if (draft.milestone !== done.milestone) fields.isMilestone = draft.milestone;
+      if (weight !== savedWeight) fields.weight = weight ? Number(weight) : null;
+    }
+    const move = !series && statusChanged && !approvalMove;
+    const cats = !series && categoriesKnown && JSON.stringify(draft.categoryIds) !== JSON.stringify(done.categoryIds);
+    const add = series ? [] : draft.assigneeIds.filter((id) => !done.assigneeIds.includes(id));
+    const remove = series ? [] : done.assigneeIds.filter((id) => !draft.assigneeIds.includes(id));
+    const queueable = Object.keys(fields).length > 0 || move || cats || add.length > 0 || remove.length > 0;
+    if (!queueable) {
+      setBanner(onlineOnly ? 'Needs internet' : null);
+      if (!onlineOnly) onClose();
+      return;
+    }
+    try {
+      const api = tasksApi(apiClient);
+      if (Object.keys(fields).length) {
+        await queueChange(taskUpdateAction(t.id, fields, () => api.update(t.id, fields), seen as unknown as Record<string, unknown>));
+        keep({ title: draft.title, description: draft.description, priority: draft.priority, dueDate: draft.dueDate, startDate: draft.startDate, milestone: draft.milestone });
+        if (fields.weight !== undefined) setSavedWeight(weight);
+      }
+      if (move) {
+        await queueChange(taskMoveAction(t.id, draft.columnId, () => moveTaskOnline(api, t.id, draft.columnId)));
+        keep({ columnId: draft.columnId });
+      }
+      if (cats) {
+        await queueChange(categoriesAction(t.id, draft.categoryIds, () => categoriesApi(apiClient).setForTask(t.id, draft.categoryIds)));
+        keep({ categoryIds: draft.categoryIds });
+      }
+      if (add.length || remove.length) {
+        await queueChange(assigneesAction(t.id, { add, remove }, async () => undefined, done.assigneeIds));
+        keep({ assigneeIds: draft.assigneeIds });
+      }
+    } catch (err) {
+      setBanner(`Couldn’t save the changes. ${reasonOf(err)}`);
+      return;
+    }
+    onQueued?.();
+    if (onlineOnly) {
+      setBanner('Repeat, reminders, guests, project and files need internet — saved the other changes.');
+      return;
+    }
+    onClose();
+  }
+
   async function saveChanges() {
     const t = task!;
     let done = saved;
@@ -810,6 +891,8 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
       setSaved(done);
     };
     const series = inSeries && scope === 'series';
+    // Offline app: no connection on the installed app — what can wait, waits.
+    if (wouldQueue()) return queueEdits(t, done, latest, keep);
     try {
       const fields: Parameters<ReturnType<typeof tasksApi>['update']>[1] = {};
       if (draft.title.trim() !== done.title.trim()) fields.title = draft.title.trim();
@@ -891,6 +974,8 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
       onSaved?.(latest);
       onClose();
     } catch (err) {
+      // The connection went on the way (installed app): the rest waits, from where it got to.
+      if (offlineSession() && noConnection(err)) return queueEdits(t, done, latest, keep);
       if (done !== saved) void invalidateTaskQueries(qc);
       setBanner(
         err instanceof ApiError && err.code === 'VERSION_CONFLICT'

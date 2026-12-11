@@ -236,6 +236,8 @@ export interface NewTaskInput {
 export interface CreateTaskOptions {
   /** Stable `Idempotency-Key`, so a retried/replayed create never makes a second task. */
   idempotencyKey?: string;
+  /** Offline app: the task's own id until the server answers (X-Client-Id), the same one a queued copy carries. */
+  clientId?: string;
 }
 
 /** What happens to people assigned to a moved task who aren't on the new project's team. */
@@ -340,6 +342,13 @@ export interface BulkMoveResult {
   failed: number;
 }
 
+function createHeaders(opts?: CreateTaskOptions): { headers: Record<string, string> } | undefined {
+  const headers: Record<string, string> = {};
+  if (opts?.idempotencyKey) headers['Idempotency-Key'] = opts.idempotencyKey;
+  if (opts?.clientId) headers['X-Client-Id'] = opts.clientId;
+  return Object.keys(headers).length ? { headers } : undefined;
+}
+
 export function tasksApi(client: ApiClient) {
   return {
     /** The task as a document: an Excel workbook or a PDF. */
@@ -369,7 +378,7 @@ export function tasksApi(client: ApiClient) {
     get: (id: string) => client.get<{ data: ApiTask }>(`/tasks/${id}`).then((r) => r.data),
     create: (input: NewTaskInput, opts?: CreateTaskOptions) =>
       client
-        .post<{ data: ApiTask }>('/tasks', input, opts?.idempotencyKey ? { headers: { 'Idempotency-Key': opts.idempotencyKey } } : undefined)
+        .post<{ data: ApiTask }>('/tasks', input, createHeaders(opts))
         .then((r) => r.data),
     update: (
       id: string,

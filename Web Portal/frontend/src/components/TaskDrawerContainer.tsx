@@ -51,6 +51,7 @@ import { BIN_KEY } from '../api/recycle-bin';
 import { binNoticeFor, showBinNotice } from '../lib/bin-notice';
 import { archivedTasksKey, mayArchiveTasks, showArchiveNotice } from '../lib/task-archive';
 import { moveTaskOnline } from '../lib/offline-replay';
+import { useRealId } from '../lib/offline/created-ids';
 import {
   assigneesAction,
   checklistAddAction,
@@ -107,8 +108,11 @@ const fullName = (u: { firstName: string | null; lastName: string | null; userna
  * the server answers with the main task, and the panel shows that one (every read and change by its own
  * id), with a line saying which task was asked for.
  */
-export function TaskDrawerContainer(props: TaskDrawerContainerProps) {
+export function TaskDrawerContainer(given: TaskDrawerContainerProps) {
   const queryClient = useQueryClient();
+  // Offline app: a task made offline, opened under its client id, follows its real id once it is sent.
+  const realTaskId = useRealId(given.taskId);
+  const props = { ...given, taskId: realTaskId };
   const asked = useQuery({ queryKey: ['task', props.taskId], queryFn: () => tasksApi(apiClient).get(props.taskId) });
   const mainId = asked.data && asked.data.id && asked.data.id !== props.taskId ? asked.data.id : null;
   const timeZone = useCompanyTimeZone();
@@ -469,7 +473,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
     // A reply carries the comment it answers (and, in a client's thread, "Visible to client" when ticked).
     mutationFn: async ({ body, reply }: { body: string; reply?: CommentReply }): Promise<ApiComment & { queued?: true }> => {
       const clientId = newClientId();
-      const saved = await runOrQueue(commentAddAction(taskId, body, reply, clientId, () => commentsApi(apiClient).add(taskId, body, reply)));
+      const saved = await runOrQueue(commentAddAction(taskId, body, reply, clientId, () => commentsApi(apiClient).add(taskId, body, reply, clientId)));
       if (saved !== 'queued') return saved;
       // Offline app: kept to send later; it shows in the list ("Waiting to send") under its own id until then.
       const shown = queryClient.getQueryData<ApiComment[]>(['comments', taskId])?.find((c) => c.id === clientId);
@@ -593,7 +597,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
                 ? undefined
                 : (text, at) => {
                     const clientId = newClientId();
-                    return saveChecklist(() => runOrQueue(checklistAddAction(taskId, text, placeOf(at), clientId, () => cl.add(taskId, text, placeOf(at)))), 'Couldn’t add the checklist item.').then((item) =>
+                    return saveChecklist(() => runOrQueue(checklistAddAction(taskId, text, placeOf(at), clientId, () => cl.add(taskId, text, placeOf(at), clientId))), 'Couldn’t add the checklist item.').then((item) =>
                       item === 'queued' ? clientId : item.id,
                     );
                   }

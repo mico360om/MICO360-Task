@@ -285,6 +285,7 @@ describe('startOfflineSync (the schedule)', () => {
       list: vi.fn(async () => over.queued ?? []),
       // Another window holding the person's lock: nothing runs here.
       exclusive: vi.fn(async (fn: () => Promise<unknown>) => (over.lockHeldElsewhere ? null : fn())),
+      onSettle: () => () => {},
       subscribe(fn: (items: OutboxItem[]) => void) {
         listeners.add(fn);
         fn(items);
@@ -409,6 +410,18 @@ describe('startOfflineSync (the schedule)', () => {
     expect(w.order).toEqual(['flush']);
     expect(qc.getQueryData<ApiTask>(['task', 't1'])?.title).toBe('Mine (offline)');
     w.stop();
+  });
+
+  it('a flush that only refused or held changes still reads the open pages again (a refused edit goes back)', async () => {
+    for (const result of [{ sent: 0, failed: 1, clashes: 0 }, { sent: 0, failed: 0, clashes: 1 }]) {
+      const qc = new QueryClient();
+      const spy = vi.spyOn(qc, 'invalidateQueries');
+      const w = world({ qc, lockHeldElsewhere: true, flush: async () => ({ ...result, remaining: 0, paused: null }) });
+      await w.settle();
+      const roots = spy.mock.calls.map((c) => (c[0] as { queryKey?: unknown[] } | undefined)?.queryKey?.[0]);
+      expect(roots).toEqual(expect.arrayContaining(['task', 'comments', 'checklist']));
+      w.stop();
+    }
   });
 
   it('a busy answer (another window or device is syncing) is skipped quietly: no waiting, nothing written', async () => {

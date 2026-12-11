@@ -51,6 +51,8 @@ import { dayOffReason } from '../lib/working-days';
 import { approvalNotice } from '../lib/approvals';
 import { useDensity } from '../lib/density';
 import { moveTaskOnline } from '../lib/offline-replay';
+import { runOrQueue, taskMoveAction, taskUpdateAction } from '../lib/offline/task-actions';
+import type { ApiColumn } from '../api/columns';
 
 const VIEWS: CalendarView[] = ['month', 'week', 'day', 'agenda'];
 const isDay = (s: string | null): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
@@ -333,7 +335,17 @@ export function CalendarPage() {
     const snapshot = qc.getQueryData<CalendarRange>(rangeKey);
     patchRange(task.id, payload);
     try {
-      const saved = await tasksApi(apiClient).update(task.id, payload);
+      const online = () => tasksApi(apiClient).update(task.id, payload);
+      // Offline app (installed, no connection): a plain date move waits in the outbox (a repeat's needs the connection).
+      const dates: Record<string, unknown> = {};
+      if (payload.startDate !== undefined) dates.startDate = payload.startDate;
+      if (payload.dueDate !== undefined) dates.dueDate = payload.dueDate;
+      const result = payload.recurrenceRule ? await online() : await runOrQueue(taskUpdateAction(task.id, dates, online, task as unknown as Record<string, unknown>));
+      if (result === 'queued') {
+        setToast({ tone: 'moved', text: words.done });
+        return;
+      }
+      const saved = result;
       patchRange(task.id, saved);
       refresh();
       setToast({
@@ -575,10 +587,18 @@ export function CalendarPage() {
   async function complete(item: CalItem) {
     const t = item.task;
     try {
-      const columns = await columnsApi(apiClient).list(t.projectId);
+      // The project's columns as already read (so it works offline too), else read now.
+      const columns = qc.getQueryData<ApiColumn[]>(['columns', t.projectId]) ?? (await columnsApi(apiClient).list(t.projectId));
       const done = columns.find((c) => c.category === 'DONE');
       if (!done) return fail(`${t.key}’s project has no Done column.`);
-      const moved = await moveTaskOnline(tasksApi(apiClient), t.id, done.id);
+      // Offline app: mark-done waits in the outbox; a task that needs approval is moved online only.
+      const online = () => moveTaskOnline(tasksApi(apiClient), t.id, done.id);
+      const result = t.needsApproval ? await online() : await runOrQueue(taskMoveAction(t.id, done.id, online));
+      if (result === 'queued') {
+        setToast({ tone: 'moved', text: `Completed ${t.key}.` });
+        return;
+      }
+      const moved = result;
       refresh();
       const waits = approvalNotice(done.id, moved);
       setToast({

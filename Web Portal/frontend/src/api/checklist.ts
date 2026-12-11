@@ -97,8 +97,11 @@ const placeBody = (at?: ChecklistPlace) => ({
 export function checklistApi(client: ApiClient) {
   return {
     list: (taskId: string) => client.get<{ data: ApiChecklist }>(`/tasks/${taskId}/checklist`).then((r) => r.data),
-    add: (taskId: string, text: string, at?: ChecklistPlace) =>
-      client.post<{ data: ApiChecklistItem }>(`/tasks/${taskId}/checklist`, { text, ...placeBody(at) }).then((r) => (noteMergedWrite(r), r.data)),
+    /** `clientId` (offline app): sent as X-Client-Id, so a try whose answer was lost and the queued copy make one item. */
+    add: (taskId: string, text: string, at?: ChecklistPlace, clientId?: string) =>
+      client
+        .post<{ data: ApiChecklistItem }>(`/tasks/${taskId}/checklist`, { text, ...placeBody(at) }, clientId ? { headers: { 'X-Client-Id': clientId } } : undefined)
+        .then((r) => (noteMergedWrite(r), r.data)),
     /** Several items at once (pasted lines, AI steps): one "added N items" line in the history. */
     addMany: (taskId: string, texts: string[], at?: ChecklistPlace) =>
       client.post<{ data: { items: ApiChecklistItem[] } }>(`/tasks/${taskId}/checklist/batch`, { texts, ...placeBody(at) }).then((r) => (noteMergedWrite(r), r.data)),

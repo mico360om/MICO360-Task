@@ -47,6 +47,7 @@ import { TaskFormDialog } from '../task-form/TaskFormDialog';
 import { SelectAllBox, shiftHeld } from '../bulk/select-boxes';
 import { selectBoxName } from '../../lib/bulk-selection';
 import { moveTaskOnline } from '../../lib/offline-replay';
+import { runOrQueue, taskMoveAction, taskUpdateAction } from '../../lib/offline/task-actions';
 
 export interface TaskTableProps {
   /** Which page's table (what it remembers for the person: sort, filters, columns). */
@@ -241,23 +242,35 @@ export function TaskTable({
     told.current?.(idsKey ? idsKey.split(',') : []);
   }, [idsKey]);
 
-  const save = (t: ApiTask, patch: Partial<ApiTask>, run: () => Promise<Partial<ApiTask> | void>) => {
+  const save = (t: ApiTask, patch: Partial<ApiTask>, run: () => Promise<Partial<ApiTask> | void | 'queued'>) => {
     const base = rawById.get(t.id);
     if (!base) return;
     setNotice(null);
     void edits.edit(t.id, base, patch, async () => {
       const confirmed = await run();
+      // Offline app: kept to send later — the row shows it (marked "Waiting to send"); nothing to read again now.
+      if (confirmed === 'queued') return patch;
       void invalidateTaskQueries(qc);
       return confirmed;
     });
   };
   const api = tasksApi(apiClient);
-  const setTitle = (t: ApiTask, title: string) => save(t, { title }, async () => ({ title: (await api.update(t.id, { title })).title }));
-  const setPriority = (t: ApiTask, priority: Priority) => save(t, { priority }, async () => ({ priority: (await api.update(t.id, { priority })).priority }));
-  const setDue = (t: ApiTask, day: string | null) => save(t, { dueDate: day }, async () => ({ dueDate: (await api.update(t.id, { dueDate: day })).dueDate }));
+  /** A plain field: online as before, or (installed app, no connection) kept with what the row showed as its base. */
+  const field = <K extends 'title' | 'priority' | 'dueDate'>(t: ApiTask, key: K, value: ApiTask[K]) =>
+    save(t, { [key]: value } as Partial<ApiTask>, async () => {
+      const done = await runOrQueue(taskUpdateAction(t.id, { [key]: value }, () => api.update(t.id, { [key]: value }), rawById.get(t.id) as unknown as Record<string, unknown>));
+      return done === 'queued' ? done : ({ [key]: done[key] } as Partial<ApiTask>);
+    });
+  const setTitle = (t: ApiTask, title: string) => field(t, 'title', title);
+  const setPriority = (t: ApiTask, priority: Priority) => field(t, 'priority', priority);
+  const setDue = (t: ApiTask, day: string | null) => field(t, 'dueDate', day);
   const setStatus = (t: ApiTask, col: ApiColumn) =>
     save(t, { columnId: col.id, columnCategory: col.category }, async () => {
-      const moved = await moveTaskOnline(api, t.id, col.id);
+      // A task that needs approval is moved online only (the server judges it).
+      const online = () => moveTaskOnline(api, t.id, col.id);
+      const result = t.needsApproval ? await online() : await runOrQueue(taskMoveAction(t.id, col.id, online));
+      if (result === 'queued') return result;
+      const moved = result;
       // Needs approval and finished by someone who can't approve: it waits (the board's words).
       const waits = approvalNotice(col.id, moved);
       if (waits) setNotice(waits);

@@ -4,6 +4,7 @@ import type { ApiTask } from '../../api/tasks';
 import { ApiError } from '../api-client';
 import type { OfflineStore } from './db';
 import { filterTasksOffline } from './filters';
+import { followOutbox } from './follow';
 import { reapplyPending } from './optimistic';
 import type { FlushResult, Outbox, OutboxItem } from './outbox';
 import { invalidateTaskQueries } from '../task-cache';
@@ -322,8 +323,8 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
         }
       }
       if (stopped) return;
-      // Sent: the pages open now read again (their own live reads, which the sync leaves alone).
-      if (flushed && flushed.sent > 0) {
+      // Sent, refused or held: the pages open now read again (their own live reads, which the sync leaves alone).
+      if (flushed && flushed.sent + flushed.failed + flushed.clashes > 0) {
         void invalidateTaskQueries(qc);
         for (const root of ['comments', 'checklist']) void qc.invalidateQueries({ queryKey: [root] });
       }
@@ -349,6 +350,8 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
     doc?.addEventListener('visibilitychange', onVisible);
     const timer = setInterval(() => visible() && kick(), deps.intervalMs ?? SYNC_INTERVAL_MS);
     let count: number | null = null;
+    // The copy follows the outbox: reads re-covered, refused/discarded changes taken back, creates swapped.
+    const unfollow = followOutbox(qc, outbox, { meId: userId });
     const unsubscribe = outbox.subscribe((items: OutboxItem[]) => {
       // Right after a change is queued (the list grew): send it, then refresh.
       if (count !== null && items.length > count) kick();
@@ -363,6 +366,7 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
         stopped = true;
         clearInterval(timer);
         unsubscribe();
+        unfollow();
         win?.removeEventListener('online', onOnline);
         doc?.removeEventListener('visibilitychange', onVisible);
       },

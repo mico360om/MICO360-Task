@@ -94,6 +94,8 @@ export function requestFor(item: OutboxItem): OutboxRequest {
       return { method: 'POST', path: `/tasks/${id}/assignees/merge`, body: bodyOf(item) };
     case 'tags.merge':
       return { method: 'POST', path: `/tasks/${id}/tags/merge`, body: bodyOf(item) };
+    case 'categories.set':
+      return { method: 'PUT', path: `/tasks/${id}/categories`, body: bodyOf(item) };
     case 'note.add':
       return { method: 'POST', path: `/meetings/${id}/notes`, body: bodyOf(item) };
     case 'note.edit':

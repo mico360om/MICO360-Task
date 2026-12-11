@@ -9,6 +9,13 @@ import { useAuthStore } from '../stores/auth-store';
 import type { ApiTask } from '../api/tasks';
 import type { CalBlock, CalReminder } from '../api/calendar';
 import { HOUR_PX } from '../lib/calendar-hours';
+import { memoryOfflineStore } from '../lib/offline/db';
+import { createOutbox, type Outbox } from '../lib/offline/outbox';
+
+// Offline app (Task 11): a normal tab unless a test says it is the installed app.
+const offlineEnv = vi.hoisted(() => ({ mode: 'tab' as 'installed' | 'tab', session: null as null | { userId: string; outbox: Outbox; qc: QueryClient } }));
+vi.mock('../lib/offline/mode', () => ({ offlineMode: () => offlineEnv.mode, useOfflineMode: () => offlineEnv.mode }));
+vi.mock('../lib/offline/sync', () => ({ currentOfflineSession: () => offlineEnv.session }));
 
 // Calendar scheduling (owner, 11 Nov 2026): bars from start to due, the week and day hours, planned time,
 // meetings moved by their organizer, the split view, holidays and reminders — on the page.
@@ -121,6 +128,48 @@ const wide = () => {
   vi.stubGlobal('matchMedia', mm);
   Object.defineProperty(window, 'matchMedia', { value: mm, configurable: true, writable: true });
 };
+
+describe('installed app, no connection (offline app)', () => {
+  let outbox: Outbox;
+  beforeEach(() => {
+    outbox = createOutbox(memoryOfflineStore(), vi.fn(), { locks: null });
+    offlineEnv.mode = 'installed';
+    offlineEnv.session = { userId: 'me', outbox, qc: new QueryClient() };
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  });
+  afterEach(() => {
+    offlineEnv.mode = 'tab';
+    offlineEnv.session = null;
+  });
+  const writes = () => requests.filter((r) => r.method !== 'GET');
+
+  it('a date drag waits in the outbox with the dates the person saw; the bar stays where it was dropped', async () => {
+    renderPage();
+    const bar = await screen.findByRole('button', { name: /Pour the slab/ });
+    fireEvent.dragStart(bar, { dataTransfer: { setData: () => {}, effectAllowed: 'move' } });
+    fireEvent.drop(day('2026-10-14'), { dataTransfer: { getData: () => '' } });
+    await waitFor(async () => expect(await outbox.list()).toHaveLength(1));
+    const [item] = await outbox.list();
+    expect(item).toMatchObject({ kind: 'task.update', payload: { startDate: '2026-10-14', dueDate: '2026-10-16' }, base: { startDate: '2026-10-12T00:00:00.000Z', dueDate: '2026-10-14T00:00:00.000Z' } });
+    expect(writes()).toEqual([]);
+    expect(await screen.findByRole('status', { name: /moved/i })).toHaveTextContent('Moved MICO-1 to Wed 14 Oct – Fri 16 Oct.');
+  });
+
+  it('Complete waits in the outbox as a move to the Done column (the columns as already read)', async () => {
+    wide();
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    qc.setQueryData(['columns', 'p1'], [{ id: 'c1', projectId: 'p1', name: 'To Do', category: 'TODO', position: 0 }, { id: 'c9', projectId: 'p1', name: 'Done', category: 'DONE', position: 1 }]);
+    renderPage('/calendar', qc);
+    const aside = await screen.findByRole('complementary', { name: 'The chosen day' });
+    await screen.findAllByRole('button', { name: /Pour the slab/ });
+    await userEvent.click(within(day('2026-10-12')).getByRole('button', { name: /^Mon 12 Oct/ }));
+    await userEvent.click(within(aside).getByRole('button', { name: 'Complete MICO-1' }));
+    await waitFor(async () => expect(await outbox.list()).toHaveLength(1));
+    expect((await outbox.list())[0]).toMatchObject({ kind: 'task.move', target: { type: 'task' }, payload: { columnId: 'c9' } });
+    expect(writes()).toEqual([]);
+    await waitFor(() => expect(screen.getAllByRole('status').map((x) => x.textContent).join('|')).toContain('Completed MICO-1.'));
+  });
+});
 
 describe('a task from its start to its due day (owner 1)', () => {
   it('one bar across its days with ▶ and ⚑; a task over three weeks shows only its two marks', async () => {

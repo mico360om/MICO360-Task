@@ -19,6 +19,7 @@ export type OutboxKind =
   | 'comment.edit'
   | 'assignees.merge'
   | 'tags.merge'
+  | 'categories.set'
   | 'note.add'
   | 'note.edit'
   | 'actionItem.add'
@@ -94,6 +95,9 @@ export interface FlushResult {
   paused: PauseReason | null;
 }
 
+export type SettleHow = 'sent' | 'failed' | 'discarded' | 'resolved' | 'retried';
+export type SettleListener = (item: OutboxItem, how: SettleHow, answer?: unknown) => void;
+
 export type ResolveChoice = 'mine' | 'theirs' | 'both' | Record<string, 'mine' | 'theirs'>;
 
 export interface Outbox {
@@ -105,6 +109,11 @@ export interface Outbox {
   /** Settle a clash: one choice for all, or field by field (assignee/tag id by id). 'both' = meeting notes only. */
   resolve(id: string, choice: ResolveChoice): Promise<void>;
   subscribe(fn: (items: OutboxItem[]) => void): () => void;
+  /**
+   * Hear what happened to one change in this window: sent (with the server's answer), failed, discarded (also a
+   * Keep theirs everywhere), resolved (back to waiting with less in it) or retried. The page's copy follows it.
+   */
+  onSettle(fn: SettleListener): () => void;
   /** Run `fn` holding the person's outbox lock (one window at a time); null, not run, when another window holds it. */
   exclusive<T>(fn: () => Promise<T>): Promise<T | null>;
 }
@@ -289,6 +298,16 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
   /** clientId → real id, once known (a miss is looked up again: another window may have learnt it). */
   const idmap = new Map<string, string>();
   const listeners = new Set<(items: OutboxItem[]) => void>();
+  const settled = new Set<SettleListener>();
+  const emit = (item: OutboxItem, how: SettleHow, answer?: unknown) => {
+    for (const fn of settled) {
+      try {
+        fn(copy(item), how, answer);
+      } catch {
+        // A listener's trouble never stops the outbox.
+      }
+    }
+  };
   let flushing: Promise<FlushResult> | null = null;
   let ready: Promise<void> | null = null;
 
@@ -486,6 +505,7 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
         if (real && real !== it.clientId) await mapCreated(it.clientId, real);
       }
       await store.del('outbox', it.id);
+      emit(it, 'sent', res.body);
     } else {
       switch (outcome.kind) {
         case 'pause':
@@ -517,6 +537,7 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
       // Discarded while it was on its way: the answer is dropped, the item stays gone.
       const written = await saveIfCurrent(it, sending);
       if (written !== 'saved' && outcome.kind !== 'pause') outcome = { kind: 'gone' };
+      if (written === 'saved' && outcome.kind === 'failed') emit(it, 'failed');
     }
     await notify();
     return outcome;
@@ -591,7 +612,7 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
     it.serverErrors = 0;
     // The refusal is stored under the old key (Task 1 keeps 4xx answers): a fresh one lets the server look again.
     it.idempotencyKey = newId();
-    await saveIfCurrent(it, was);
+    if ((await saveIfCurrent(it, was)) === 'saved') emit(it, 'retried');
     await notify();
   }
 
@@ -605,6 +626,7 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
     } else {
       await store.del('outbox', id);
     }
+    emit(it, 'discarded');
     await notify();
   }
 
@@ -709,7 +731,7 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
     it.serverErrors = 0;
     // A new key: the clash answer is stored under the old one.
     it.idempotencyKey = newId();
-    await saveIfCurrent(it, was);
+    if ((await saveIfCurrent(it, was)) === 'saved') emit(it, 'resolved');
     await notify();
   }
 
@@ -734,9 +756,16 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
     };
   }
 
+  function onSettle(fn: SettleListener): () => void {
+    settled.add(fn);
+    return () => {
+      settled.delete(fn);
+    };
+  }
+
   function exclusive<T>(fn: () => Promise<T>): Promise<T | null> {
     return withLock<T | null>(fn, async () => null);
   }
 
-  return { add, list, flush, retry, discard, resolve, subscribe, exclusive };
+  return { add, list, flush, retry, discard, resolve, subscribe, onSettle, exclusive };
 }

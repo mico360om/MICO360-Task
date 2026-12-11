@@ -760,6 +760,63 @@ describe('Edit task form', () => {
     expect(screen.queryByRole('button', { name: 'Repeat' })).not.toBeInTheDocument();
   });
 
+  describe('installed app, no connection', () => {
+    let outbox: Outbox;
+    beforeEach(() => {
+      outbox = createOutbox(memoryOfflineStore(), vi.fn(), { locks: null });
+      const session = new QueryClient();
+      session.setQueryData(['task', 't1'], TASK);
+      offlineEnv.mode = 'installed';
+      offlineEnv.session = { userId: 'u1', outbox, qc: session };
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    });
+    afterEach(() => {
+      offlineEnv.mode = 'tab';
+      offlineEnv.session = null;
+    });
+    const edits = () => calls.filter((c) => c.method !== 'GET');
+
+    it('the plain fields and the status wait in the outbox, each with what the person saw', async () => {
+      const { onClose } = renderDialog({ task: TASK });
+      await screen.findByRole('button', { name: 'Remove Omar A' });
+      await userEvent.clear(screen.getByLabelText(/^task title/i));
+      await userEvent.type(screen.getByLabelText(/^task title/i), 'Prepare the vendor list');
+      await pick('Priority', 'High');
+      await pick('Column', 'Doing');
+      await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(edits()).toEqual([]);
+      const items = await outbox.list();
+      expect(items.map((i) => i.kind)).toEqual(['task.update', 'task.move']);
+      expect(items[0]).toMatchObject({ payload: { title: 'Prepare the vendor list', priority: 'HIGH' }, base: { title: 'Prepare the vendor sheet', priority: 'NORMAL' } });
+      expect(items[1]).toMatchObject({ payload: { columnId: 'c2' } });
+    });
+
+    it('with a part that needs internet: saves the rest, keeps the form open and says exactly that', async () => {
+      const { onClose } = renderDialog({ task: TASK });
+      await screen.findByRole('button', { name: 'Remove Omar A' });
+      await userEvent.clear(screen.getByLabelText(/^task title/i));
+      await userEvent.type(screen.getByLabelText(/^task title/i), 'Prepare the vendor list');
+      await userEvent.click(screen.getByRole('checkbox', { name: /needs approval/i }));
+      await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Repeat, reminders, guests, project and files need internet — saved the other changes.'));
+      expect(onClose).not.toHaveBeenCalled();
+      expect((await outbox.list()).map((i) => [i.kind, i.payload])).toEqual([['task.update', { title: 'Prepare the vendor list' }]]);
+      expect(edits()).toEqual([]);
+    });
+
+    it('only a part that needs internet: says so, and nothing waits', async () => {
+      const { onClose } = renderDialog({ task: TASK });
+      await screen.findByRole('button', { name: 'Remove Omar A' });
+      await userEvent.click(screen.getByRole('checkbox', { name: /needs approval/i }));
+      await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Needs internet'));
+      expect(onClose).not.toHaveBeenCalled();
+      expect(await outbox.list()).toEqual([]);
+      expect(edits()).toEqual([]);
+    });
+  });
+
   it('closes at once when nothing changed', async () => {
     const { onClose } = renderDialog({ task: TASK });
     await screen.findByRole('button', { name: 'Remove Omar A' });
@@ -884,6 +941,8 @@ describe('New task form — files', () => {
       const [item] = await outbox.list();
       expect(item).toMatchObject({ kind: 'task.create', payload: { title: 'Order the paint', projectId: 'p1' }, idempotencyKey: posts()[0]!.headers['Idempotency-Key'] });
       expect(item!.target.id).toBe(item!.clientId);
+      // The online try named the task by the same id (X-Client-Id): a lost answer and the queued copy make one task.
+      expect(posts()[0]!.headers['X-Client-Id']).toBe(item!.clientId);
       expect(session.getQueryData<ApiTask[]>(['tasks', 'all'])!.map((t) => [t.id, t.title, t.offlinePending])).toEqual([[item!.clientId, 'Order the paint', true]]);
       // Not also in the old queue.
       expect(getQueue(localStorageQueueStore)).toEqual([]);
