@@ -323,6 +323,46 @@ describe('GET /offline/snapshot (database)', () => {
       await live.close();
     }
   });
+  it('follow-up: busy answers don\'t spend a run — 7 busy answers in a minute, then the run limit still lets a run through', async () => {
+    const { ben } = w.as;
+    // A run held open (its categories read waits) while the same person asks seven more times.
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let held = false;
+    const real = createCategoryService({ prisma });
+    const slow = {
+      ...real,
+      async listMany(ids: string[]) {
+        if (!held) {
+          held = true;
+          await gate;
+        }
+        return real.listMany(ids);
+      },
+    } as typeof real;
+    const live = await buildCompanyApp(prisma, () => ({ offlineSecret: SECRET, offlineSnapshotChanges: createPrismaSnapshotChanges(prisma), categoryService: slow }));
+    try {
+      const first = live.getRaw(ben, '/offline/snapshot');
+      for (let i = 0; i < 50 && !held; i++) await new Promise((r) => setTimeout(r, 20));
+      expect(held).toBe(true);
+      const busy: Array<{ status: number; code: string; busy?: boolean }> = [];
+      for (let i = 0; i < 7; i++) {
+        const res = await live.getRaw(ben, '/offline/snapshot');
+        const err = (res.json() as { error?: { code: string; details?: { busy?: boolean } } }).error;
+        busy.push({ status: res.statusCode, code: err?.code ?? '', busy: err?.details?.busy });
+      }
+      release();
+      expect((await first).statusCode).toBe(200);
+      expect(busy).toEqual(Array.from({ length: 7 }, () => ({ status: 429, code: 'RATE_LIMITED', busy: true })));
+      // The busy answers used none of the six runs: the next run goes through (not the run limit's 429).
+      const after = await live.getRaw(ben, '/offline/snapshot');
+      expect(after.statusCode).toBe(200);
+    } finally {
+      release();
+      await live.close();
+    }
+  });
+
   it('a page token is no way round the run limit: another scope → 409 no data, a replay → 409, two at once → 429', async () => {
     const { admin } = w.as;
     const live = await buildCompanyApp(prisma, () => ({ offlineSecret: SECRET, offlineSnapshotChanges: createPrismaSnapshotChanges(prisma), offlineSnapshotPageSizes: { tasks: 1, meetings: 1 } }));

@@ -70,6 +70,12 @@ export async function registerOfflineRoutes(app: FastifyInstance, deps: OfflineR
   const pickOf = deps.pickOf ?? NO_PICK;
   // Pages served per run (forward-only page tokens) and who has a snapshot being built — in this process.
   const runs = createRunLedger();
+  // Follow-up: a busy answer must not spend a run. The limiter's key of each run in progress; a first-page request
+  // arriving under such a key is let past the limiter (not counted) and answered busy — decided at arrival, so a
+  // request let past while busy never runs uncounted.
+  const runKeyOf = (req: FastifyRequest) => `offline-snapshot:${isContinuation(req) ? 'page' : 'run'}:${deps.rateKeyOf ? deps.rateKeyOf(req) : req.ip}`;
+  const busyKeys = new Map<string, number>();
+  const busyAtArrival = new WeakSet<FastifyRequest>();
   const inFlight = new Set<string>();
 
   /** A page's own GET route, asked as this person. Null when it refuses (or isn't on this server). */
@@ -178,15 +184,23 @@ export async function registerOfflineRoutes(app: FastifyInstance, deps: OfflineR
         // no data; and one snapshot request at a time per person (in this process).
         rateLimit: {
           timeWindow: '1 minute',
-          keyGenerator: (req: FastifyRequest) => `offline-snapshot:${isContinuation(req) ? 'page' : 'run'}:${deps.rateKeyOf ? deps.rateKeyOf(req) : req.ip}`,
+          keyGenerator: runKeyOf,
+          allowList: (req: FastifyRequest, key: string) => {
+            if (isContinuation(req) || !busyKeys.has(key)) return false;
+            busyAtArrival.add(req);
+            return true;
+          },
           max: (req: FastifyRequest) => (isContinuation(req) ? (deps.pagesPerMinute ?? 30) : (deps.perMinute ?? 6)),
         },
       },
     },
     async (req, reply) => {
       const userId = req.user!.id;
-      if (inFlight.has(userId)) return reply.status(429).header('Retry-After', String(BUSY_WAIT_SECONDS)).send(BUSY);
+      if (busyAtArrival.has(req) || inFlight.has(userId)) return reply.status(429).header('Retry-After', String(BUSY_WAIT_SECONDS)).send(BUSY);
       inFlight.add(userId);
+      const key = runKeyOf(req);
+      const first = !isContinuation(req);
+      if (first) busyKeys.set(key, (busyKeys.get(key) ?? 0) + 1);
       try {
         const { since, page } = query.parse(req.query);
         if (!(await deps.settings()).enabled) return reply.status(403).send(OFF);
@@ -206,6 +220,11 @@ export async function registerOfflineRoutes(app: FastifyInstance, deps: OfflineR
         return { data };
       } finally {
         inFlight.delete(userId);
+        if (first) {
+          const n = (busyKeys.get(key) ?? 1) - 1;
+          if (n > 0) busyKeys.set(key, n);
+          else busyKeys.delete(key);
+        }
       }
     },
   );
