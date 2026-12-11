@@ -184,12 +184,12 @@ export function CalendarPage() {
   const rangeKey = useMemo(() => ['calendar', from, to, team ? 'team' : 'mine'] as const, [from, to, team]);
   // Asked once the person's choices are known (their Team view changes the answer) — or as soon as reading
   // them has failed once: then with the defaults, while they are tried again (no waiting out their retries).
-  const rangeQ = useQuery({ queryKey: rangeKey, queryFn: () => orFromCopy(() => calendarApi(apiClient).range(from, to, { team }), (copy) => calendarFromCopy(copy, from, to)), placeholderData: keepPreviousData, enabled: !prefsQ.isLoading || prefsQ.failureCount > 0 });
-  const overdueQ = useQuery({ queryKey: ['calendar', 'overdue'], queryFn: () => orFromCopy(() => calendarApi(apiClient).overdue(), (copy) => overdueFromCopy(copy, new Date(), timeZone)), enabled: view === 'agenda' || split || compactMonth });
+  const rangeQ = useQuery({ queryKey: rangeKey, queryFn: () => orFromCopy(() => calendarApi(apiClient).range(from, to, { team }), (copy) => calendarFromCopy(copy, from, to), qc), placeholderData: keepPreviousData, enabled: !prefsQ.isLoading || prefsQ.failureCount > 0 });
+  const overdueQ = useQuery({ queryKey: ['calendar', 'overdue'], queryFn: () => orFromCopy(() => calendarApi(apiClient).overdue(), (copy) => overdueFromCopy(copy, new Date(), timeZone), qc), enabled: view === 'agenda' || split || compactMonth });
   const span = meetingRange(from, to, timeZone);
   const meetingsQ = useQuery({
     queryKey: ['meetings', 'range', span.from, span.to],
-    queryFn: () => orFromCopy(() => meetingsApi(apiClient).list({ from: span.from, to: span.to }), (copy) => meetingsFromCopy<Meeting>(copy, span.from, span.to)),
+    queryFn: () => orFromCopy(() => meetingsApi(apiClient).list({ from: span.from, to: span.to }), (copy) => meetingsFromCopy<Meeting>(copy, span.from, span.to), qc),
     placeholderData: keepPreviousData,
   });
   const projectsQ = useQuery({ queryKey: ['projects'], queryFn: () => projectsApi(apiClient).list() });

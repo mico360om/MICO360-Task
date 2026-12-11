@@ -59,4 +59,16 @@ describe('the calendar offline in the installed app (Task 15)', () => {
     expect(screen.queryByText(/Couldn.t load the calendar/)).not.toBeInTheDocument();
     expect(screen.queryByRole('status', { name: 'Loading the calendar' })).not.toBeInTheDocument();
   });
+  it('follow-up: an offline reload before the sync session is attached still shows the calendar from the page’s own cache', async () => {
+    offlineEnv.session = null;
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/calendar']}>
+          <CalendarPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect((await screen.findAllByText(/Pour the slab/, {}, { timeout: 4000 })).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Couldn.t load the calendar/)).not.toBeInTheDocument();
+  });
 });
