@@ -7,9 +7,9 @@ For administrators. Ships in 1.36.0 (website and server). Design: `2026-12-11-sm
 1. Use an Android phone with a SIM that can send SMS (a local Omantel/Ooredoo SIM for Oman numbers). Keep it charged, on Wi-Fi or mobile data, and turn off battery saving for the app.
 2. Install **SMS Gateway for Android** (capcom6, from Google Play or https://sms-gate.app) and open it.
 3. Choose one mode:
-   - **Cloud server** (easiest): turn on *Cloud server* in the app. It shows a **Username** and **Password**. The server address is `https://api.sms-gate.app/3rdparty/v1` (already filled in on our page).
+   - **Cloud server** (easiest): turn on *Cloud server* in the app. It shows a **Username** and **Password**. The server address is `https://api.sms-gate.app/3rdparty/v1` (already filled in on our page). In this mode each message — task title, number and link — passes through sms-gate.app's servers on its way to the phone.
    - **Private server**: your own gateway server; use its address ending in `/3rdparty/v1`.
-   - **Local server** (the phone itself) is not suitable: our server on Hostinger can't reach a phone on a private network.
+   - **Local server** (the phone itself) is not suitable: our server on Hostinger can't reach a phone on a private network. On the live site the address must start with `https://` and can't be a local or private network address.
 4. Optional but recommended: in the app's settings set a **Signing key** for webhooks (any long random text). Copy it.
 
 ## 2. The website
@@ -44,5 +44,5 @@ For administrators. Ships in 1.36.0 (website and server). Design: `2026-12-11-sm
 
 - One gateway (one phone) for the whole site; its SIM's sending limits and costs apply.
 - Without a signing key, delivery reports are only a hint: the server confirms each one by asking the gateway.
-- The Android app and the Chrome extension were not updated: they don’t know Super Urgent yet.
+- The Android app and the Chrome extension were not updated: they don’t know Super Urgent yet. The Android app (still 1.20) shows no priority label on a Super Urgent task, and a manager who changes it there to Urgent ends its SMS alerts.
 - Super Urgent is for tasks only (not projects, templates or action items) and counts as Urgent in weights and KPIs.
