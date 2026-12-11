@@ -17,6 +17,7 @@ let me: { smsPhone: string | null; smsUrgent: boolean; countryNote?: string | nu
 let countries: string[];
 
 const NOTE = 'SMS is only sent to numbers in: Oman. Ask an administrator to add your country.';
+const ADMIN_NOTE = 'SMS is only sent to numbers in: Oman. To text this person, add their country in System Settings → SMS → Allowed countries.';
 const baseView = (): SmsGatewayView => ({
   configured: true,
   serverUrl: 'https://api.sms-gate.app/3rdparty/v1',
@@ -83,7 +84,7 @@ beforeEach(() => {
           meta: { total: 1, page: 1, pageSize: 50 },
         });
       }
-      if (path === '/sms/users/u9') return json({ data: { smsPhone: '+12025550123', smsUrgent: true, countryNote: NOTE } });
+      if (path === '/sms/users/u9') return json({ data: { smsPhone: '+12025550123', smsUrgent: true, countryNote: ADMIN_NOTE } });
       if (path === '/users/directory') return json({ data: [] });
       return json({ data: null });
     }),
@@ -219,8 +220,8 @@ describe('Settings → Notifications → SMS', () => {
     expect(await screen.findByText(NOTE)).toBeInTheDocument();
   });
 
-  it('Edit user shows the same note for someone’s number of a country that isn’t allowed', async () => {
+  it('Edit user shows the administrator’s note for someone’s number of a country that isn’t allowed', async () => {
     wrap(<PersonSmsSettings userId="u9" name="Sara" />);
-    expect(await screen.findByText(NOTE)).toBeInTheDocument();
+    expect(await screen.findByText(ADMIN_NOTE)).toBeInTheDocument();
   });
 });

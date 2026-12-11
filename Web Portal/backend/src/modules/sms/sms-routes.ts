@@ -58,6 +58,8 @@ export const SMS_ROUTE_WORDS = {
   testCountry: 'This number’s country isn’t allowed for SMS. Add it in Allowed countries first.',
   /** A saved number whose country isn't allowed (owner: still saved, with this note). */
   countryNote: (names: string) => `SMS is only sent to numbers in: ${names}. Ask an administrator to add your country.`,
+  /** The same, to an administrator editing someone (Edit user). */
+  adminCountryNote: (names: string) => `SMS is only sent to numbers in: ${names}. To text this person, add their country in System Settings → SMS → Allowed countries.`,
 } as const;
 
 /** Delivery reports the gateway posts here (owner: Sent, Delivered and Failed are registered). */
@@ -97,9 +99,10 @@ function cleanPerson(body: z.infer<typeof personBody>): SmsPersonSettings {
 }
 
 /** The person's settings as shown, with a note when SMS can't go to their number's country (null: it can, or no number). */
-function personView(p: SmsPersonSettings | null, allowed: readonly string[]) {
+function personView(p: SmsPersonSettings | null, allowed: readonly string[], reader: 'self' | 'admin') {
   const smsPhone = p?.smsPhone ?? null;
-  return { smsPhone, smsUrgent: p?.smsUrgent ?? false, countryNote: smsPhone && !phoneAllowed(smsPhone, allowed) ? SMS_ROUTE_WORDS.countryNote(countryNames(allowed)) : null };
+  const note = reader === 'admin' ? SMS_ROUTE_WORDS.adminCountryNote : SMS_ROUTE_WORDS.countryNote;
+  return { smsPhone, smsUrgent: p?.smsUrgent ?? false, countryNote: smsPhone && !phoneAllowed(smsPhone, allowed) ? note(countryNames(allowed)) : null };
 }
 
 export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps): Promise<void> {
@@ -230,19 +233,19 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
   });
 
   // ---- A person's mobile number: their own (Settings → Notifications) and administrators' (Edit user) ----
-  api.get('/sms/me', own, async (req) => ({ data: personView(await deps.people.get(req.user!.id), await deps.config.allowedCountries()) }));
+  api.get('/sms/me', own, async (req) => ({ data: personView(await deps.people.get(req.user!.id), await deps.config.allowedCountries(), 'self') }));
   api.put('/sms/me', own, async (req) => {
     const value = cleanPerson(personBody.parse(req.body));
     await deps.people.set(req.user!.id, value);
     deps.kick?.();
-    return { data: personView(value, await deps.config.allowedCountries()) };
+    return { data: personView(value, await deps.config.allowedCountries(), 'self') };
   });
 
   api.get('/sms/users/:id', admin, async (req) => {
     const { id } = req.params as { id: string };
     const p = await deps.people.get(id);
     if (!p) throw new NotFoundError('Person not found.');
-    return { data: personView(p, await deps.config.allowedCountries()) };
+    return { data: personView(p, await deps.config.allowedCountries(), 'admin') };
   });
   api.put('/sms/users/:id', admin, async (req) => {
     const { id } = req.params as { id: string };
@@ -262,7 +265,7 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
       });
     }
     deps.kick?.();
-    return { data: personView(value, await deps.config.allowedCountries()) };
+    return { data: personView(value, await deps.config.allowedCountries(), 'admin') };
   });
 
   // ---- Delivery reports from the gateway (public; the body is read raw for its signature) ----

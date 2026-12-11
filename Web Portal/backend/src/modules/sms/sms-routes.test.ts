@@ -189,8 +189,9 @@ describe('SMS routes', () => {
     expect(r.json().data).toEqual({ smsPhone: '+96891234567', smsUrgent: false, countryNote: null });
     expect(audited.at(-1)).toMatchObject({ action: 'sms.person.update', entityId: 'ada', newValue: { phone: '+968 ••••4567', smsUrgent: false } });
     const uk = await app.inject({ method: 'PUT', url: '/api/v1/sms/users/ada', headers: adm, payload: { smsPhone: '+44 7700 900123', smsUrgent: true } });
-    expect(uk.json().data).toMatchObject({ smsPhone: '+447700900123', countryNote: SMS_ROUTE_WORDS.countryNote('Oman') });
-    expect((await app.inject({ method: 'GET', url: '/api/v1/sms/users/ada', headers: adm })).json().data.countryNote).toBe(SMS_ROUTE_WORDS.countryNote('Oman'));
+    // An administrator is told where to add the country (owner).
+    expect(uk.json().data).toMatchObject({ smsPhone: '+447700900123', countryNote: 'SMS is only sent to numbers in: Oman. To text this person, add their country in System Settings → SMS → Allowed countries.' });
+    expect((await app.inject({ method: 'GET', url: '/api/v1/sms/users/ada', headers: adm })).json().data.countryNote).toBe(SMS_ROUTE_WORDS.adminCountryNote('Oman'));
     expect((await app.inject({ method: 'GET', url: '/api/v1/sms/users/nobody', headers: adm })).statusCode).toBe(404);
   });
 
@@ -243,7 +244,8 @@ describe('SMS routes', () => {
     expect(audited).toHaveLength(n);
     // A number's note names every allowed country.
     people.set('ada', { smsPhone: '+971501234567', smsUrgent: true });
-    expect((await app.inject({ method: 'GET', url: '/api/v1/sms/users/ada', headers: adm })).json().data.countryNote).toBe(SMS_ROUTE_WORDS.countryNote('Oman, United Kingdom'));
+    expect((await app.inject({ method: 'GET', url: '/api/v1/sms/users/ada', headers: adm })).json().data.countryNote).toBe(SMS_ROUTE_WORDS.adminCountryNote('Oman, United Kingdom'));
+    expect((await app.inject({ method: 'GET', url: '/api/v1/sms/me', headers: await bearer('ada', ['EMPLOYEE']) })).json().data.countryNote).toBe(SMS_ROUTE_WORDS.countryNote('Oman, United Kingdom'));
   });
 
   it('a test SMS to a number whose country isn’t allowed is refused in plain words (and audited)', async () => {

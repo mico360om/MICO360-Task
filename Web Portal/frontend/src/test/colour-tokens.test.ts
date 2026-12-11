@@ -46,7 +46,6 @@ const MEANING =
  * error message about saving a priority, a project's "late" stat in the Management PDF words…). Each says why.
  */
 const ALLOWED: Array<[file: string, includes: string, why: string]> = [
-  ['pages/SmsLogPage.tsx', 'const STATUS_TONE: Record<SmsStatus, BadgeTone> = {', 'an SMS message’s delivery state in the SMS log, not a task status'],
   ['components/StatTile.tsx', "type Tone = 'brand' | 'success' | 'warning' | 'info' | 'danger' | 'overdue'", 'the list of tile tones: the general ones beside the scheme’s'],
   ['components/admin/error-log-words.ts', "BLOCKED: { label: 'Blocked', tone: 'warning' }", 'the Error log’s “blocked file” kind, not a task status'],
   ['components/chat/MessageItem.tsx', "const seen = onBubble ? 'text-sky-200' : 'text-info';", 'a chat message’s read tick on the brand bubble, not a status'],

@@ -26,7 +26,17 @@ export const SMS_STATUS_WORDS: Record<SmsStatus, string> = {
   CANCELLED: 'Cancelled',
   BLOCKED: 'Not sent',
 };
-const STATUS_TONE: Record<SmsStatus, BadgeTone> = { WAITING: 'neutral', HELD: 'info', SENDING: 'brand', SENT: 'brand', DELIVERED: 'success', FAILED: 'danger', CANCELLED: 'neutral', BLOCKED: 'warning' };
+const STATUS_TONE: Record<SmsStatus, BadgeTone> = {
+  WAITING: 'neutral',
+  HELD: 'info',
+  SENDING: 'brand',
+  SENT: 'brand',
+  DELIVERED: 'success',
+  FAILED: 'danger',
+  CANCELLED: 'neutral',
+  // Not sent (country not allowed): muted, like Cancelled.
+  BLOCKED: 'neutral',
+};
 
 /** What a message was: "Assigned", "Became Super Urgent", "2 h before due", "Overdue", "Test". */
 export function smsKindWords(r: Pick<SmsLogRow, 'kind' | 'beforeMinutes'>): string {

@@ -128,7 +128,7 @@ async function main() {
   const blockedRow = blockedLog.body?.data?.[0];
   ck('the SMS log shows it Not sent, country not allowed, the number masked', blockedRow?.status === 'BLOCKED' && blockedRow.reason === 'Not sent: country not allowed (+971)' && blockedRow.phone === '+971 ••••4567' && !JSON.stringify(blockedLog.body).includes('501234567'), JSON.stringify(blockedRow));
   const uaeNumber = await api('PUT', `/sms/users/${omar.id}`, admin, { smsPhone: '50 123 4567', smsUrgent: true, dial: '971' });
-  ck('a UAE number is still saved, with the note', uaeNumber.status === 200 && uaeNumber.body.data.smsPhone === '+971501234567' && uaeNumber.body.data.countryNote === 'SMS is only sent to numbers in: Oman. Ask an administrator to add your country.', JSON.stringify(uaeNumber.body).slice(0, 200));
+  ck('a UAE number is still saved, with the note', uaeNumber.status === 200 && uaeNumber.body.data.smsPhone === '+971501234567' && uaeNumber.body.data.countryNote === 'SMS is only sent to numbers in: Oman. To text this person, add their country in System Settings → SMS → Allowed countries.', JSON.stringify(uaeNumber.body).slice(0, 200));
 
   console.log('\nSMS: a person’s number');
   const number = await api('PUT', `/sms/users/${omar.id}`, admin, { smsPhone: '9000 0002', smsUrgent: true, dial: '968' });
