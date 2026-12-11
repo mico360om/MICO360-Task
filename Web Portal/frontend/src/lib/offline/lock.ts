@@ -27,6 +27,8 @@ const db = () => import('./db');
  */
 
 export const LOCKED_MESSAGE = 'Your offline copy is locked — connect to the internet to keep working.';
+/** Final review I5: no copy on this device yet (e.g. the first offline open after an update). */
+export const NO_COPY_MESSAGE = 'Connect to the internet once to get your offline copy.';
 export const DEFAULT_MAX_DAYS = 7;
 /** The administrator's choices (0 = no limit). */
 export const MAX_DAY_CHOICES = [1, 7, 14, 30, 0] as const;
@@ -141,9 +143,12 @@ export async function dropAllUsers(deps: WipeDeps): Promise<void> {
 // ---------------------------------------------------------------------------------------------------------------
 // The lock screen's state
 
-export const useOfflineLockStore = create<{ locked: boolean }>(() => ({ locked: false }));
-export const setLocked = (locked: boolean) => {
-  if (useOfflineLockStore.getState().locked !== locked) useOfflineLockStore.setState({ locked });
+/** `noCopy`: nothing was ever saved here (the first offline open on this build) — said so, not "locked" (final review I5). */
+export const useOfflineLockStore = create<{ locked: boolean; noCopy: boolean }>(() => ({ locked: false, noCopy: false }));
+export const setLocked = (locked: boolean, noCopy = false) => {
+  const now = useOfflineLockStore.getState();
+  const next = locked && noCopy;
+  if (now.locked !== locked || now.noCopy !== next) useOfflineLockStore.setState({ locked, noCopy: next });
 };
 
 /** The account was disabled or removed (the server's answer to a renewal): its copy is dropped at sign-out. */

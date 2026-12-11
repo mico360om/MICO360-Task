@@ -1,4 +1,4 @@
-import { LOCKED_MESSAGE, recheckOfflineLock } from '../../lib/offline/lock';
+import { LOCKED_MESSAGE, NO_COPY_MESSAGE, recheckOfflineLock, useOfflineLockStore } from '../../lib/offline/lock';
 import { useSignOut } from '../../lib/useSignOut';
 import { buttonClass } from '../ui/Button';
 import { SignOutWarning } from '../SignOutWarning';
@@ -11,14 +11,16 @@ import { TOUCH_TALL } from '../../lib/touch';
  */
 export function OfflineLocked() {
   const { signOut, unsent, cancel } = useSignOut();
+  // Final review I5: no copy yet (the first offline open on this build) is not a locked copy.
+  const noCopy = useOfflineLockStore((s) => s.noCopy);
   return (
     <main id="main-content" className="flex min-h-screen items-center justify-center bg-ground p-6">
       <section className="card card-pad max-w-md text-center" aria-labelledby="offline-locked-heading">
         <h1 id="offline-locked-heading" className="mb-2 text-lg font-semibold text-ink">
-          Offline copy locked
+          {noCopy ? 'No offline copy yet' : 'Offline copy locked'}
         </h1>
         <p role="status" className="mb-4 text-sm text-ink-2">
-          {LOCKED_MESSAGE}
+          {noCopy ? NO_COPY_MESSAGE : LOCKED_MESSAGE}
         </p>
         <div className="flex flex-wrap justify-center gap-2">
           <button type="button" onClick={recheckOfflineLock} className={buttonClass('primary', 'md', TOUCH_TALL)}>

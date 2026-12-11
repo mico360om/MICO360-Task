@@ -26,6 +26,9 @@ export function returnPathFrom(state: unknown, userId?: string | null): string {
   return path;
 }
 
+/** The inspection pages (their own offline copy since v1.17). */
+const isInspectionsPath = (path: string) => path === '/inspections' || path.startsWith('/inspections/');
+
 /** Gates a route subtree behind authentication; redirects to /login (remembering the page) otherwise. */
 export function ProtectedRoute() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
@@ -35,7 +38,8 @@ export function ProtectedRoute() {
   const location = useLocation();
   // Offline app (Task 14): a copy past the administrator's time limit, with no server in reach, shows nothing.
   const offlineLocked = useOfflineLockStore((s) => s.locked);
-  if (isAuthenticated) return offlineLocked ? <OfflineLocked /> : <Outlet />;
+  // Final review I5 (owner: "Keep inspections open"): inspections keep their own copy and open offline as in 1.35.
+  if (isAuthenticated) return offlineLocked && !isInspectionsPath(location.pathname) ? <OfflineLocked /> : <Outlet />;
   const from = { pathname: location.pathname, search: location.search, hash: location.hash };
   const state: LoginRedirectState | undefined =
     endedBy === 'user' ? undefined : endedUserId ? { from, forUserId: endedUserId } : { from };

@@ -539,6 +539,23 @@ describe('Task 14 fix round 1', () => {
     expect(d.storage.getItem(PENDING_WIPE_KEY)).toBeNull();
   });
 
+  // Final review (I5): the first offline open on this build has no copy at all: said so, not "locked".
+  it('offline with no copy yet (never reached the server): the screen says to connect once', async () => {
+    const d = device();
+    d.world.net = false;
+    await start(d, false);
+    expect(useOfflineLockStore.getState()).toMatchObject({ locked: true, noCopy: true });
+  });
+
+  it('a copy past its limit is locked as before (not "no copy")', async () => {
+    const d = device();
+    const a = (await openOfflineStore('a', d.idb))!;
+    await a.put('meta', 'lastServerCheckAt', NOW - 9 * DAY);
+    d.world.net = false;
+    await start(d, false);
+    expect(useOfflineLockStore.getState()).toMatchObject({ locked: true, noCopy: false });
+  });
+
   it('M3: offline and the gate refused: locked before the first render', async () => {
     const d = device();
     const a = (await openOfflineStore('a', d.idb))!;

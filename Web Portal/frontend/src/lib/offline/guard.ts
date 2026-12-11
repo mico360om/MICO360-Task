@@ -59,6 +59,12 @@ export function isLocked(meta: LockMeta, maxDays: number, now: number): boolean 
   return now - last > maxDays * DAY_MS;
 }
 
+/** Final review I5: never confirmed by the server here — there is no copy yet (rather than one locked). */
+export function noCopyOf(meta: LockMeta): boolean {
+  const last = meta.lastServerCheckAt;
+  return meta.locked !== true && !(typeof last === 'number' && Number.isFinite(last));
+}
+
 export async function readLockMeta(store: OfflineStore): Promise<LockMeta> {
   const [lastServerCheckAt, locked, maxDays, lastSeenAt] = await Promise.all([
     store.get<number>('meta', 'lastServerCheckAt'),
@@ -172,7 +178,7 @@ export async function startOfflineGuard(deps: OfflineGuardDeps): Promise<() => v
     if (locked) {
       gated = userId;
       // No connection: say so before the first page renders (online, the check decides in a moment).
-      if (!online()) setLocked(true);
+      if (!online()) setLocked(true, noCopyOf(meta));
     }
     return !locked;
   };
@@ -247,7 +253,7 @@ export async function startOfflineGuard(deps: OfflineGuardDeps): Promise<() => v
       // Nothing cached may be shown: stop saving first (the copy on the device stays), then empty the cache.
       if (stopCache) haltCache();
       if (!useOfflineLockStore.getState().locked) deps.clearCache();
-      setLocked(true);
+      setLocked(true, noCopyOf(meta));
     }
   };
 

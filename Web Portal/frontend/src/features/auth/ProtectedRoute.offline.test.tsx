@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ProtectedRoute } from './ProtectedRoute';
 import { useAuthStore } from '../../stores/auth-store';
@@ -63,5 +63,42 @@ describe('M4: the locked screen can sign out (with the same confirm)', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/1 change/);
     expect(useAuthStore.getState().isAuthenticated).toBe(true);
     localStorage.removeItem('mico360.syncQueue');
+  });
+});
+
+// Final review (I5, owner: "Keep inspections open"): inspections still open as in 1.35 while the copy is locked; with
+// no copy at all the screen asks to connect once.
+describe('locked or no copy: inspections stay open; the no-copy words', () => {
+  beforeEach(() => {
+    useAuthStore.getState().setSession({ user: { id: 'u1', email: 'a@b.c', username: 'ada', roles: [] }, accessToken: 'a', refreshToken: 'r' });
+  });
+  const at = (path: string) =>
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route element={<ProtectedRoute />}>
+            <Route path="/dashboard" element={<p>Cached tasks: Pump check</p>} />
+            <Route path="/inspections" element={<p>Inspections list</p>} />
+            <Route path="/inspections/:id" element={<p>Inspection checklist</p>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+
+  it('locked: /inspections and an inspection open as before', () => {
+    useOfflineLockStore.setState({ locked: true, noCopy: false });
+    at('/inspections');
+    expect(screen.getByText('Inspections list')).toBeInTheDocument();
+    cleanup();
+    at('/inspections/i1');
+    expect(screen.getByText('Inspection checklist')).toBeInTheDocument();
+  });
+
+  it('no copy yet: "Connect to the internet once to get your offline copy", never "locked"', () => {
+    useOfflineLockStore.setState({ locked: true, noCopy: true });
+    at('/dashboard');
+    expect(screen.getByText('Connect to the internet once to get your offline copy.')).toBeInTheDocument();
+    expect(screen.queryByText(/locked/i)).toBeNull();
+    expect(screen.queryByText(/Pump check/)).toBeNull();
   });
 });
