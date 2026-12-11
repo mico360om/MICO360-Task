@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Improvements
+- Error Log: delete an error, or tick several and delete them together. A deleted error that happens again shows up as new.
+
 ## [1.35.0] - 2026-12-11
 
 ### New features

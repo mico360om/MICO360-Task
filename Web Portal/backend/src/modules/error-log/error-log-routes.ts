@@ -32,6 +32,15 @@ const listQuery = z.object({
   updates: z.enum(['0', '1']).optional(),
 });
 const idParam = z.object({ id: z.string().min(1).max(64) });
+/** Delete several errors at once: 1 to 500 different ids. */
+export const DELETE_MANY_LIMIT = 500;
+const deleteBody = z.object({
+  ids: z
+    .array(z.string().min(1).max(64))
+    .min(1)
+    .max(DELETE_MANY_LIMIT)
+    .refine((ids) => new Set(ids).size === ids.length, 'ids must be unique'),
+});
 
 /**
  * Whatever goes wrong with a report — a body too big, of another type, not JSON — the page is answered
@@ -108,6 +117,28 @@ export async function registerErrorLogRoutes(app: FastifyInstance, deps: ErrorLo
     await record(req, 'error-log.not-fixed', id, group.title);
     return { data: group };
   });
+
+  /** One Audit Log entry per delete: who, how many, and the ids and titles (cut short). */
+  const recordDeleted = (req: FastifyRequest, items: { id: string; title: string }[]) =>
+    deps.audit?.record({
+      userId: req.user?.id ?? null,
+      ip: req.ip ?? null,
+      module: 'error-log',
+      action: 'error-log.deleted',
+      entityId: items.length === 1 ? items[0]!.id : null,
+      oldValue: null,
+      newValue: { count: items.length, ids: items.slice(0, 20).map((i) => i.id), titles: items.slice(0, 20).map((i) => i.title.slice(0, 120)) },
+    });
+
+  async function deleteErrors(req: FastifyRequest, ids: string[]) {
+    const { deleted, items } = await service.deleteErrors(ids);
+    if (deleted) await recordDeleted(req, items);
+    return { data: { deleted } };
+  }
+
+  app.delete('/error-log/:id', admin, async (req) => deleteErrors(req, [idParam.parse(req.params).id]));
+
+  app.post('/error-log/delete', admin, async (req) => deleteErrors(req, deleteBody.parse(req.body).ids));
 
   // The page asks once when it opens: the rows first seen (or back) since then are marked new.
   app.post('/error-log/visit', admin, async (req) => {

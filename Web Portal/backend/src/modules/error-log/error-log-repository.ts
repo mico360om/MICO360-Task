@@ -91,6 +91,8 @@ export interface ErrorLogRepository {
   events(groupId: string): Promise<ErrorEventRow[]>;
   setFixed(id: string, by: string, version: string | null, at: Date): Promise<ErrorGroupRow | null>;
   setOpen(id: string): Promise<ErrorGroupRow | null>;
+  /** 1.35.x: deletes these rows with all their occurrences, in one transaction; returns the ones that existed (id and title). */
+  deleteGroups(ids: string[]): Promise<{ id: string; title: string }[]>;
   /** Removes events older than the cutoff, and groups not seen since it. */
   prune(cutoff: Date): Promise<{ groups: number; events: number }>;
   lastVisit(userId: string): Promise<Date | null>;
@@ -224,6 +226,17 @@ export function createMemoryErrorLogRepository(): ErrorLogRepository & { groups:
       if (!g) return null;
       Object.assign(g, { status: 'OPEN', fixedAt: null, fixedById: null, fixedInVersion: null });
       return { ...g };
+    },
+    async deleteGroups(ids) {
+      const gone: { id: string; title: string }[] = [];
+      for (const id of new Set(ids)) {
+        const g = groups.find((x) => x.id === id);
+        if (!g) continue;
+        gone.push({ id: g.id, title: g.title });
+        groups.splice(groups.indexOf(g), 1);
+        for (const e of [...eventRows]) if (e.groupId === id) eventRows.splice(eventRows.indexOf(e), 1);
+      }
+      return gone;
     },
     async prune(cutoff) {
       const before = eventRows.length;

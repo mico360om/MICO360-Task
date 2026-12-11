@@ -430,3 +430,125 @@ describe('Error log — a dropped request tried again (1.23.23)', () => {
     expect(within(occurrences).getByText(/Version 1\.23\.23 · Request · Tried 3 times/)).toBeInTheDocument();
   });
 });
+
+// Delete an error, or tick several and delete them together.
+describe('Error log — delete one or several', () => {
+  let rows: typeof GROUPS;
+  let requests: { url: string; method: string; body: unknown }[];
+  let failDelete: boolean;
+  beforeEach(() => {
+    failDelete = false;
+    requests = [];
+    rows = [GROUPS[0]!, GROUPS[1]!, { ...GROUPS[0]!, id: 'g3', title: 'ReferenceError: z is not defined', count: 1 }];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const u = String(url);
+        const method = init?.method ?? 'GET';
+        const body = init?.body ? JSON.parse(String(init.body)) : null;
+        requests.push({ url: u, method, body });
+        if (u.endsWith('/error-log/visit')) return json({ data: { previousVisitAt: null } });
+        if (method === 'DELETE' && /\/error-log\/[^/]+$/.test(u)) {
+          if (failDelete) return json({ error: { code: 'X', message: 'no' } }, 500);
+          const id = u.split('/').pop()!;
+          const had = rows.some((r) => r.id === id);
+          rows = rows.filter((r) => r.id !== id);
+          return json({ data: { deleted: had ? 1 : 0 } });
+        }
+        if (method === 'POST' && u.endsWith('/error-log/delete')) {
+          if (failDelete) return json({ error: { code: 'X', message: 'no' } }, 500);
+          const ids = (body as { ids: string[] }).ids;
+          const n = rows.filter((r) => ids.includes(r.id)).length;
+          rows = rows.filter((r) => !ids.includes(r.id));
+          return json({ data: { deleted: n } });
+        }
+        if (/\/error-log\/g1$/.test(u)) return json({ data: DETAIL });
+        if (u.includes('/error-log?')) return json({ data: { groups: rows, next: null, counts: { all: rows.length, errors: rows.length, blocked: 0, slow: 0, server: 0 } } });
+        if (u.endsWith('/config')) return json({ data: { timeZone: 'Asia/Muscat' } });
+        return json({ data: [] });
+      }),
+    );
+  });
+  const rowOf = async (title: string | RegExp) => (await screen.findByText(title)).closest('li')!;
+
+  it('each row has a Delete button; the question counts its occurrences; Cancel keeps it', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const row = await rowOf(/Cannot read properties of undefined/);
+    await user.click(within(row).getByRole('button', { name: 'Delete' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete this error and its 12 occurrences? This can’t be undone.' });
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(requests.some((r) => r.method === 'DELETE')).toBe(false);
+    expect(screen.getByText(/Cannot read properties of undefined/)).toBeInTheDocument();
+  });
+
+  it('says “1 occurrence” for a single one, deletes it, and refreshes the list', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const row = await rowOf('nightly backup sweep failed: ENOSPC');
+    await user.click(within(row).getByRole('button', { name: 'Delete' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete this error and its 1 occurrence? This can’t be undone.' });
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(screen.queryByText('nightly backup sweep failed: ENOSPC')).toBeNull());
+    expect(requests.filter((r) => r.method === 'DELETE').map((r) => r.url)).toEqual([expect.stringMatching(/\/error-log\/g2$/)]);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByText(/Cannot read properties of undefined/)).toBeInTheDocument();
+  });
+
+  it('a failed delete keeps the dialog open and says so', async () => {
+    failDelete = true;
+    const user = userEvent.setup();
+    renderPage();
+    const row = await rowOf('ReferenceError: z is not defined');
+    await user.click(within(row).getByRole('button', { name: 'Delete' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Couldn’t delete/);
+    expect(screen.getAllByText('ReferenceError: z is not defined').length).toBeGreaterThan(0);
+  });
+
+  it('tick boxes show a bar with the count; Delete asks once and sends all the ids in one request', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('ReferenceError: z is not defined');
+    expect(screen.queryByText(/selected/)).toBeNull();
+    await user.click(screen.getByRole('checkbox', { name: /Select: nightly backup sweep failed/ }));
+    await user.click(screen.getByRole('checkbox', { name: /Select: ReferenceError: z is not defined/ }));
+    const bar = screen.getByRole('status', { name: 'Selected errors' });
+    expect(bar).toHaveTextContent('2 selected');
+    await user.click(within(bar).getByRole('button', { name: 'Delete' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete 2 errors and their occurrences? This can’t be undone.' });
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(screen.queryByText('ReferenceError: z is not defined')).toBeNull());
+    const post = requests.find((r) => r.method === 'POST' && r.url.endsWith('/error-log/delete'))!;
+    expect((post.body as { ids: string[] }).ids.sort()).toEqual(['g2', 'g3']);
+    expect(screen.queryByText(/selected/)).toBeNull();
+    expect(screen.getByText(/Cannot read properties of undefined/)).toBeInTheDocument();
+  });
+
+  it('“Select all shown” ticks every shown row, and again unticks them; Cancel clears the selection', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('ReferenceError: z is not defined');
+    const all = screen.getByRole('checkbox', { name: 'Select all shown' });
+    await user.click(all);
+    expect(screen.getByRole('status', { name: 'Selected errors' })).toHaveTextContent('3 selected');
+    expect(all).toBeChecked();
+    await user.click(screen.getByRole('checkbox', { name: /Select: nightly backup sweep failed/ }));
+    expect(screen.getByRole('status', { name: 'Selected errors' })).toHaveTextContent('2 selected');
+    expect((all as HTMLInputElement).indeterminate).toBe(true);
+    await user.click(all);
+    expect(screen.getByRole('status', { name: 'Selected errors' })).toHaveTextContent('3 selected');
+    await user.click(within(screen.getByRole('status', { name: 'Selected errors' })).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByText(/selected/)).toBeNull();
+    expect(screen.getByRole('checkbox', { name: /Select: nightly backup sweep failed/ })).not.toBeChecked();
+  });
+
+  it('a single selected error says “1 error”', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('checkbox', { name: /Select: ReferenceError/ }));
+    await user.click(within(screen.getByRole('status', { name: 'Selected errors' })).getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByRole('alertdialog', { name: 'Delete 1 error and their occurrences? This can’t be undone.' })).toBeInTheDocument();
+  });
+});

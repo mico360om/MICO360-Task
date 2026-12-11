@@ -133,6 +133,16 @@ export function errorLogApi(client: ApiClient) {
     detail: (id: string) => client.get<{ data: ErrorGroupDetail }>(`/error-log/${encodeURIComponent(id)}`).then((r) => r.data),
     markFixed: (id: string) => client.post<{ data: ErrorGroup }>(`/error-log/${encodeURIComponent(id)}/fixed`).then((r) => r.data),
     notFixed: (id: string) => client.del<{ data: ErrorGroup }>(`/error-log/${encodeURIComponent(id)}/fixed`).then((r) => r.data),
+    /** Delete one error and all its occurrences for good. */
+    deleteOne: (id: string) => client.del<{ data: { deleted: number } }>(`/error-log/${encodeURIComponent(id)}`).then((r) => r.data.deleted),
+    /** Delete several together (the server takes up to 500 a request, so a longer list goes in turns). */
+    deleteMany: async (ids: string[]) => {
+      let deleted = 0;
+      for (let i = 0; i < ids.length; i += 500) {
+        deleted += await client.post<{ data: { deleted: number } }>('/error-log/delete', { ids: ids.slice(i, i + 500) }).then((r) => r.data.deleted);
+      }
+      return deleted;
+    },
     /** The page opened: the administrator's previous visit ("new since your last visit"); now is kept. */
     visit: () => client.post<{ data: { previousVisitAt: string | null } }>('/error-log/visit').then((r) => r.data.previousVisitAt),
     /** 1.23.2 "Check again": the database check runs now (it may wait up to about 30 s for a busy database). */
