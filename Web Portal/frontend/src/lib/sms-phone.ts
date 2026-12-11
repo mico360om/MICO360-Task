@@ -95,9 +95,16 @@ export function normalizePhone(input: string, dial?: string | null): PhoneResult
   }
   const country = dial ? byDial(dial) : undefined;
   if (!country) return { ok: false, reason: dial ? PHONE_WORDS.unknownCountry : PHONE_WORDS.noCountry };
-  // A number typed with its trunk 0 ("07700 900123" in the UK): the 0 is not dialled from abroad.
-  const national = digits.length > country.min && digits.startsWith('0') ? digits.replace(/^0+/, '') : digits;
-  return checkNational(country, national);
+  // A number typed with its trunk 0 ("07700 900123" in the UK): the 0 is not dialled from abroad — except in Italy,
+  // where it is part of the number.
+  const national = country.code !== 'IT' && digits.length > country.min && digits.startsWith('0') ? digits.replace(/^0+/, '') : digits;
+  const asTyped = checkNational(country, national);
+  // Typed with the country code but no + ("968 9123 4567"): the code is left off when only that reads as a number.
+  if (!asTyped.ok && digits.startsWith(country.dial)) {
+    const withoutCode = checkNational(country, digits.slice(country.dial.length));
+    if (withoutCode.ok) return withoutCode;
+  }
+  return asTyped;
 }
 
 /** A stored number is a valid +E.164 number of a listed country. */

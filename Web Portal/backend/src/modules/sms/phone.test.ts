@@ -15,6 +15,15 @@ describe('SMS phone numbers', () => {
     expect(normalizePhone('+968 7123 4567')).toEqual({ ok: true, e164: '+96871234567' });
   });
 
+  it('takes a number typed with its country code but no + (review)', () => {
+    expect(normalizePhone('968 9123 4567', '968')).toEqual({ ok: true, e164: '+96891234567' });
+    expect(normalizePhone('971501234567', '971')).toEqual({ ok: true, e164: '+971501234567' });
+  });
+
+  it('keeps an Italian number’s leading 0 (it is dialled from abroad too)', () => {
+    expect(normalizePhone('0612345678', '39')).toEqual({ ok: true, e164: '+390612345678' });
+  });
+
   it('refuses Omani numbers that are not mobiles or have the wrong length', () => {
     expect(normalizePhone('2412345', '968').ok).toBe(false);
     expect(normalizePhone('24123456', '968')).toEqual({ ok: false, reason: 'An Oman mobile number has 8 digits and starts with 7 or 9.' });
