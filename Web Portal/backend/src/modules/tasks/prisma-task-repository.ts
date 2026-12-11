@@ -371,6 +371,8 @@ export function createPrismaTaskRepository(prisma: PrismaClient): TaskRepository
             approvedAt: data.approvedAt ?? undefined,
             approvedById: data.approvedById ?? undefined,
             duplicatedFromId: data.duplicatedFromId ?? undefined,
+            superUrgentAt: data.superUrgentAt ?? undefined,
+            superUrgentById: data.superUrgentById ?? undefined,
             ...(tagNames.length
               ? {
                   tags: {

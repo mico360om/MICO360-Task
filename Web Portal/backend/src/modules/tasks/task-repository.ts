@@ -9,7 +9,7 @@ import type { ExternalContactRecord } from './external-contact-repository';
 import type { TaskGuestRecord } from '../guests/guest-store';
 import type { ArchivedListing } from './task-archive-where';
 
-export type Priority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+export type Priority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' | 'SUPER_URGENT';
 
 export interface TaskRecord {
   id: string;
@@ -148,6 +148,9 @@ export interface CreateTaskData {
   categoryIds?: string[];
   /** Duplicate Task: the task this one is a copy of (single-task details read it; never list payloads). */
   duplicatedFromId?: string | null;
+  /** SMS alerts: when and by whom it became Super Urgent (set by the task service). */
+  superUrgentAt?: Date | null;
+  superUrgentById?: string | null;
 }
 
 /** Thrown by `TaskRepository.create` when the generated key is already taken (a concurrent create). */
@@ -174,6 +177,9 @@ export interface ColumnInfo {
 }
 
 export interface UpdateTaskData {
+  /** SMS alerts: when and by whom it became Super Urgent (set by the task service with a priority change). */
+  superUrgentAt?: Date | null;
+  superUrgentById?: string | null;
   title?: string;
   description?: string | null;
   columnId?: string;
