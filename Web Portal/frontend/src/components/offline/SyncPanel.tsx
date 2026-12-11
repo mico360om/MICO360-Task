@@ -61,7 +61,7 @@ function Row({ label, note, tone = 'plain', children }: { label: string; note?: 
 export function SyncPanel({ onClose }: { onClose: () => void }) {
   const dialogRef = useDialog(onClose);
   const titleId = useId();
-  const { outbox, waiting, review, failed, legacy, refreshLegacy } = useSyncItems();
+  const { outbox, reading, waiting, review, failed, legacy, refreshLegacy } = useSyncItems();
   const lastSyncAt = useOfflineSyncState((s) => s.lastSyncAt);
   const sent = useOfflineSyncState((s) => s.sent);
   const { timeZone } = useDateSettings();
@@ -88,7 +88,7 @@ export function SyncPanel({ onClose }: { onClose: () => void }) {
       requestSync();
     });
 
-  const nothing = waiting.length + review.length + failed.length + sent.length + legacy.pending.length + legacy.failed.length + legacy.chat + legacy.inspections === 0;
+  const nothing = !reading && waiting.length + review.length + failed.length + sent.length + legacy.pending.length + legacy.failed.length + legacy.chat + legacy.inspections === 0;
 
   return (
     <ModalPortal>

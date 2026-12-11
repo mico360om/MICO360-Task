@@ -33,14 +33,18 @@ const LEGACY_POLL_MS = 5000;
 export function useSyncItems() {
   const outbox = useOfflineSyncState((s) => s.outbox);
   const userId = useAuthStore((s) => s.user?.id ?? null);
-  const [items, setItems] = useState<OutboxItem[]>([]);
+  // e2e check 32: the outbox delivers its list a moment after subscribing; until then, its outbox isn't read yet
+  // (and nothing may claim "Everything is sent").
+  const [read, setRead] = useState<{ outbox: unknown; items: OutboxItem[] } | null>(null);
+  const items = read && read.outbox === outbox ? read.items : [];
+  const reading = !!outbox && (!read || read.outbox !== outbox);
   useEffect(() => {
     if (!outbox) {
-      setItems([]);
+      setRead(null);
       return;
     }
     let live = true;
-    const show = (list: OutboxItem[]) => live && setItems(list.filter((i) => !i.discardRequested));
+    const show = (list: OutboxItem[]) => live && setRead({ outbox, items: list.filter((i) => !i.discardRequested) });
     const unsubscribe = outbox.subscribe(show);
     // Another window's changes are only heard here when the outbox is read again.
     const timer = setInterval(() => void outbox.list().then(show, () => {}), LEGACY_POLL_MS);
@@ -68,6 +72,7 @@ export function useSyncItems() {
   const failed = items.filter((i) => i.state === 'failed');
   return {
     outbox,
+    reading,
     waiting,
     review,
     failed,

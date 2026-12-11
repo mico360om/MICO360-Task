@@ -72,6 +72,16 @@ describe('the Sync panel (Task 15)', () => {
     expect(env.requestSync).toHaveBeenCalled();
   });
 
+  it('e2e check 32: while the outbox is still being read it never says “Everything is sent”; then it lists what waits', async () => {
+    await outbox.add({ kind: 'task.update', target: { type: 'task', id: 't1' }, payload: { title: 'New' }, label: 'MICO-1: changed title' } as never);
+    useOfflineSyncState.setState({ outbox });
+    renderPanel();
+    // At once (the list not read yet): no claim that nothing waits.
+    expect(screen.queryByText('Everything is sent.')).toBeNull();
+    expect(await screen.findByText(/MICO-1: changed title/)).toBeInTheDocument();
+    expect(screen.queryByText('Everything is sent.')).toBeNull();
+  });
+
   it('Escape closes it', async () => {
     useOfflineSyncState.setState({ outbox });
     const onClose = renderPanel();
