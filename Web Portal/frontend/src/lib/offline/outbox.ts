@@ -105,6 +105,8 @@ export interface Outbox {
   /** Settle a clash: one choice for all, or field by field (assignee/tag id by id). 'both' = meeting notes only. */
   resolve(id: string, choice: ResolveChoice): Promise<void>;
   subscribe(fn: (items: OutboxItem[]) => void): () => void;
+  /** Run `fn` holding the person's outbox lock (one window at a time); null, not run, when another window holds it. */
+  exclusive<T>(fn: () => Promise<T>): Promise<T | null>;
 }
 
 export interface OutboxOptions {
@@ -732,5 +734,9 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
     };
   }
 
-  return { add, list, flush, retry, discard, resolve, subscribe };
+  function exclusive<T>(fn: () => Promise<T>): Promise<T | null> {
+    return withLock<T | null>(fn, async () => null);
+  }
+
+  return { add, list, flush, retry, discard, resolve, subscribe, exclusive };
 }

@@ -715,6 +715,12 @@ export function TaskDrawer({
           </div>
         ) : null}
 
+        {/* Offline app: a change made here without a connection, kept on this device until it is sent. */}
+        {task.offlinePending ? (
+          <p role="status" data-offline-waiting className="mb-4 rounded-lg bg-ground px-3 py-2 text-sm text-ink-2">
+            <span className="font-semibold text-ink">Waiting to send</span> — saved on this device, sent when you’re back online.
+          </p>
+        ) : null}
         {/* A check (a task that carries a form) is done by carrying out its inspection: that comes first. */}
         {/* Waiting for approval: the approver's buttons (or whose approval it waits for) come first. */}
         {task.approvalRequestedAt && approval ? <div className="mb-6">{approval}</div> : null}

@@ -6,6 +6,7 @@ import { useCompanyTimeZone } from '../../lib/company-clock';
 import { todayKey } from '../../lib/due-date';
 import { dueWords } from '../../lib/checklist-tree';
 import { invalidateTaskQueries } from '../../lib/task-cache';
+import { checklistUpdateAction, runOrQueue } from '../../lib/offline/task-actions';
 import { useOpenTask } from '../../lib/useOpenTask';
 import { failureMessage } from '../task-drawer/save-state';
 import { TaskKey } from '../TaskKey';
@@ -48,8 +49,14 @@ export function MyChecklistItems() {
     setTicks((t) => ({ ...t, [item.id]: done }));
     setProblem(null);
     try {
-      await checklistApi(apiClient).toggle(item.id, done);
+      const saved = await runOrQueue(checklistUpdateAction(item.taskId, item.id, { done }, () => checklistApi(apiClient).toggle(item.id, done), { done: item.done }));
       setSaid(done ? `Ticked “${item.text}” on ${item.taskKey}.` : `Unticked “${item.text}” on ${item.taskKey}.`);
+      if (saved === 'queued') {
+        // Offline app: kept to send later — the tick stays as made (no connection to read the list again).
+        qc.setQueryData<MyChecklistItem[]>(MY_CHECKLIST_KEY, (old) => (Array.isArray(old) ? old.map((i) => (i.id === item.id ? { ...i, done } : i)) : old));
+        settle();
+        return;
+      }
       void qc.invalidateQueries({ queryKey: ['checklist', item.taskId] });
       await invalidateTaskQueries(qc);
       // Read again: an item done has left the list (or shows as the server has it).

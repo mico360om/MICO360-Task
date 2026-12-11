@@ -321,6 +321,7 @@ components:
                     type: object
                     properties:
                       retryAfterSeconds: { type: integer, example: 42 }
+                      busy: { type: boolean, description: "GET /offline/snapshot only: true when another window or device of this person is already syncing (the app skips this run instead of waiting)." }
 
 security:
   - bearerAuth: []

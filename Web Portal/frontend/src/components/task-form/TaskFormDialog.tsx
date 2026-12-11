@@ -19,6 +19,7 @@ import { useCompanyTimeZone } from '../../lib/company-clock';
 import { dueDayWarning, useWorkingTime } from '../../lib/useWorkingTime';
 import { notificationSettingsApi } from '../../api/notification-settings';
 import { enqueueOffline, moveTaskOnline } from '../../lib/offline-replay';
+import { newClientId, runOrQueue, taskCreateAction } from '../../lib/offline/task-actions';
 import { newIdempotencyKey } from '../../lib/offline-queue';
 import { invalidateTaskQueries } from '../../lib/task-cache';
 import { useDialog } from '../../hooks/useDialog';
@@ -674,8 +675,16 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
     // The form's key (above); the offline queue reuses it, so a create that did reach the server is never duplicated.
     const idempotencyKey = keyForTry();
     try {
-      const created = await tasksApi(apiClient).create(input, { idempotencyKey });
+      const online = () => tasksApi(apiClient).create(input, { idempotencyKey });
+      // Offline app (installed): with no files, a task made without a connection waits in the outbox under its own
+      // id (shown at once, "Waiting to send"); files can't wait with it, so with files it goes as before.
+      const created = files.length ? await online() : await runOrQueue(taskCreateAction(input, { clientId: newClientId(), idempotencyKey }, online));
       afterTry(null);
+      if (created === 'queued') {
+        onQueued?.();
+        onClose();
+        return;
+      }
       if (!fixedProjectId) {
         try { localStorage.setItem(LAST_PROJECT, draft.projectId); } catch { /* storage unavailable */ }
       }

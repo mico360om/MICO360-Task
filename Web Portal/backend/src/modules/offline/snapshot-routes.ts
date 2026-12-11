@@ -53,7 +53,8 @@ const isContinuation = (req: FastifyRequest) => {
 
 const query = z.object({ since: z.string().max(512).optional(), page: z.string().max(512).optional() });
 const BUSY_WAIT_SECONDS = 2;
-const BUSY = { error: { code: 'RATE_LIMITED', message: 'A sync is already running. Please wait a moment.', details: { retryAfterSeconds: BUSY_WAIT_SECONDS } } };
+// `busy`: another window or device of this person is syncing (the app skips quietly, unlike the run limit's 429).
+const BUSY = { error: { code: 'RATE_LIMITED', message: 'A sync is already running. Please wait a moment.', details: { retryAfterSeconds: BUSY_WAIT_SECONDS, busy: true } } };
 const OFF = { error: { code: 'OFFLINE_OFF', message: 'Offline use is turned off for the installed app.' } };
 
 /**

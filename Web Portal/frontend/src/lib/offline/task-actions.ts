@@ -1,0 +1,180 @@
+import type { QueryClient } from '@tanstack/react-query';
+import type { ApiAssignee } from '../../api/assignees';
+import type { ApiChecklist, ChecklistPlace } from '../../api/checklist';
+import type { ApiComment, CommentReply } from '../../api/comments';
+import type { ApiTask, NewTaskInput } from '../../api/tasks';
+import { ApiError } from '../api-client';
+import { offlineMode } from './mode';
+import { applyChange, type QueuedChange } from './optimistic';
+import type { OutboxKind, OutboxTargetType } from './outbox';
+import { currentOfflineSession } from './sync';
+
+/**
+ * Offline app (design §5): a task change made in the installed app goes as it always did while there is a
+ * connection; without one (or when the request finds none) it is shown at once, marked "Waiting to send", and
+ * kept in the person's outbox to be sent when the connection returns. A normal browser tab never queues.
+ * Payloads follow send.ts's conventions (routing ids taskId; a create's target is its own client id).
+ */
+
+export interface OfflineAction<T> {
+  kind: OutboxKind;
+  target: { type: OutboxTargetType; id: string };
+  payload: unknown;
+  /** Each field changed as the person saw it before the change (assignees/tags: the set before). */
+  base?: unknown;
+  /** A create's own id until the server gives the real one (sent as X-Client-Id). */
+  clientId?: string;
+  /** The key the online try used, so a create that did reach the server is never made twice. */
+  idempotencyKey?: string;
+  /** The request as the page makes it today. */
+  online: () => Promise<T>;
+  /** The change on screen (the cached data), when it is queued. */
+  apply: (qc: QueryClient) => void;
+  /** What the Sync panel calls it. */
+  label: string;
+}
+
+export const OFFLINE_SAVE_FAILED = 'Can’t save offline on this device';
+
+/** A new row's id until the server gives it one: fits the server's X-Client-Id rule (≤ 40 of [A-Za-z0-9_.:-]). */
+export function newClientId(): string {
+  const random =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().replace(/-/g, '')
+      : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
+  return `c${random}`.slice(0, 33);
+}
+
+const browserOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+
+/** The request never reached an answer (no connection): anything that isn't the server's own answer. */
+const noConnection = (e: unknown) => !(e instanceof ApiError);
+
+/**
+ * Installed + offline (or the request fails with no connection) → the change goes in the outbox, then shows on
+ * screen, and the answer is 'queued'. Otherwise the online call exactly as today (its answer, its error).
+ */
+export async function runOrQueue<T>(action: OfflineAction<T>): Promise<T | 'queued'> {
+  const session = offlineMode() === 'installed' ? currentOfflineSession() : null;
+  if (!session) return action.online();
+  if (!browserOffline()) {
+    try {
+      return await action.online();
+    } catch (e) {
+      if (!noConnection(e)) throw e;
+    }
+  }
+  try {
+    await session.outbox.add({
+      kind: action.kind,
+      target: action.target,
+      payload: action.payload,
+      label: action.label,
+      ...(action.base !== undefined ? { base: action.base } : {}),
+      ...(action.clientId ? { clientId: action.clientId } : {}),
+      ...(action.idempotencyKey ? { idempotencyKey: action.idempotencyKey } : {}),
+    });
+  } catch {
+    // Kept nowhere: nothing is shown as saved.
+    throw new Error(OFFLINE_SAVE_FAILED);
+  }
+  action.apply(session.qc);
+  return 'queued';
+}
+
+// ---- the task changes the pages make (each with its base from the cache, at the moment of the change) ----
+
+/** The change applied with the signed-in person as its maker. */
+const applying = (change: QueuedChange) => (qc: QueryClient) =>
+  applyChange(qc, { ...change, madeAt: new Date().toISOString() }, { meId: currentOfflineSession()?.userId ?? null });
+
+/** The cache the change is judged against: the session's (the one the pages read). */
+const cache = (): QueryClient | null => currentOfflineSession()?.qc ?? null;
+
+function taskOf(taskId: string): ApiTask | undefined {
+  return cache()?.getQueryData<ApiTask>(['task', taskId]);
+}
+const keyOf = (taskId: string) => taskOf(taskId)?.key ?? 'a task';
+
+type Bag = Record<string, unknown>;
+
+/** Each field as it is on screen now (null when the copy doesn't have it). */
+function baseOf(row: Bag | undefined, fields: string[]): Bag {
+  const base: Bag = {};
+  for (const f of fields) base[f] = row && row[f] !== undefined ? row[f] : null;
+  return base;
+}
+
+const FIELD_WORDS: Record<string, string> = { title: 'title', description: 'description', priority: 'priority', dueDate: 'due date', startDate: 'start date', weight: 'weight', isMilestone: 'milestone' };
+
+export function taskUpdateAction<T>(taskId: string, patch: Bag, online: () => Promise<T>): OfflineAction<T> {
+  const fields = Object.keys(patch);
+  const what = fields.map((f) => FIELD_WORDS[f] ?? f).join(', ');
+  const change: QueuedChange = { kind: 'task.update', target: { type: 'task', id: taskId }, payload: { ...patch } };
+  return { ...change, base: baseOf(taskOf(taskId) as Bag | undefined, fields), online, apply: applying(change), label: `${keyOf(taskId)}: changed ${what}` };
+}
+
+export function taskMoveAction<T>(taskId: string, columnId: string, online: () => Promise<T>): OfflineAction<T> {
+  const change: QueuedChange = { kind: 'task.move', target: { type: 'task', id: taskId }, payload: { columnId } };
+  return { ...change, online, apply: applying(change), label: `${keyOf(taskId)}: changed status` };
+}
+
+export function taskCreateAction<T>(input: NewTaskInput | Bag, ids: { clientId: string; idempotencyKey?: string }, online: () => Promise<T>): OfflineAction<T> {
+  const change: QueuedChange = { kind: 'task.create', target: { type: 'task', id: ids.clientId }, payload: { ...input }, clientId: ids.clientId };
+  const title = typeof (input as Bag).title === 'string' ? ((input as Bag).title as string) : 'Untitled';
+  return { ...change, ...(ids.idempotencyKey ? { idempotencyKey: ids.idempotencyKey } : {}), online, apply: applying(change), label: `New task “${title}”` };
+}
+
+function checklistItemOf(taskId: string, itemId: string): Bag | undefined {
+  const list = cache()?.getQueryData<ApiChecklist>(['checklist', taskId]);
+  return (Array.isArray(list?.items) ? list.items : []).find((i) => i.id === itemId) as Bag | undefined;
+}
+
+export function checklistAddAction<T>(taskId: string, text: string, at: ChecklistPlace, clientId: string, online: () => Promise<T>): OfflineAction<T> {
+  const place: Bag = {};
+  if (at.listId) place.listId = at.listId;
+  if (at.parentId) place.parentId = at.parentId;
+  if (at.afterId) place.afterId = at.afterId;
+  const change: QueuedChange = { kind: 'checklist.add', target: { type: 'task', id: taskId }, payload: { text, ...place }, clientId };
+  return { ...change, online, apply: applying(change), label: `${keyOf(taskId)}: checklist item “${text}”` };
+}
+
+/** `seen`: the item as the page showed it, when its task's checklist isn't in the cache (My Tasks' items for me). */
+export function checklistUpdateAction<T>(taskId: string, itemId: string, patch: { done?: boolean; text?: string }, online: () => Promise<T>, seen?: { done?: boolean; text?: string }): OfflineAction<T> {
+  const change: QueuedChange = { kind: 'checklist.update', target: { type: 'checklistItem', id: itemId }, payload: { taskId, ...patch } };
+  const item = checklistItemOf(taskId, itemId) ?? (seen as Bag | undefined);
+  const what = patch.text !== undefined ? 'renamed a checklist item' : patch.done ? 'ticked a checklist item' : 'unticked a checklist item';
+  return { ...change, base: baseOf(item, Object.keys(patch)), online, apply: applying(change), label: `${keyOf(taskId)}: ${what}` };
+}
+
+export function checklistRemoveAction<T>(taskId: string, itemId: string, online: () => Promise<T>): OfflineAction<T> {
+  const change: QueuedChange = { kind: 'checklist.remove', target: { type: 'checklistItem', id: itemId }, payload: { taskId } };
+  const text = checklistItemOf(taskId, itemId)?.text;
+  return { ...change, online, apply: applying(change), label: `${keyOf(taskId)}: deleted checklist item${typeof text === 'string' ? ` “${text}”` : ''}` };
+}
+
+export function commentAddAction<T>(taskId: string, body: string, reply: CommentReply | undefined, clientId: string, online: () => Promise<T>): OfflineAction<T> {
+  const payload: Bag = { body, ...(reply ? { parentId: reply.parentId, ...(reply.clientVisible ? { clientVisible: true } : {}) } : {}) };
+  const change: QueuedChange = { kind: 'comment.add', target: { type: 'task', id: taskId }, payload, clientId };
+  return { ...change, online, apply: applying(change), label: `${keyOf(taskId)}: ${reply ? 'reply' : 'comment'}` };
+}
+
+export function commentEditAction<T>(taskId: string, commentId: string, body: string, online: () => Promise<T>): OfflineAction<T> {
+  const comments = cache()?.getQueryData<ApiComment[]>(['comments', taskId]);
+  const seen = (Array.isArray(comments) ? comments : []).find((c) => c.id === commentId);
+  const change: QueuedChange = { kind: 'comment.edit', target: { type: 'comment', id: commentId }, payload: { taskId, body } };
+  return { ...change, base: { body: seen?.body ?? null }, online, apply: applying(change), label: `${keyOf(taskId)}: edited a comment` };
+}
+
+/** Who is on the task as the person sees it: the assignee list, else the task's own. */
+function assigneeIdsOf(taskId: string): string[] {
+  const list = cache()?.getQueryData<ApiAssignee[]>(['assignees', taskId]);
+  if (Array.isArray(list)) return list.map((a) => a.id);
+  return (taskOf(taskId)?.assignees ?? []).map((a) => a.id);
+}
+
+export function assigneesAction<T>(taskId: string, diff: { add: string[]; remove: string[] }, online: () => Promise<T>): OfflineAction<T> {
+  const change: QueuedChange = { kind: 'assignees.merge', target: { type: 'task', id: taskId }, payload: { add: [...diff.add], remove: [...diff.remove] } };
+  const what = diff.add.length && diff.remove.length ? 'changed who it’s assigned to' : diff.add.length ? 'assigned someone' : 'removed an assignee';
+  return { ...change, base: assigneeIdsOf(taskId), online, apply: applying(change), label: `${keyOf(taskId)}: ${what}` };
+}

@@ -51,6 +51,18 @@ import { BIN_KEY } from '../api/recycle-bin';
 import { binNoticeFor, showBinNotice } from '../lib/bin-notice';
 import { archivedTasksKey, mayArchiveTasks, showArchiveNotice } from '../lib/task-archive';
 import { moveTaskOnline } from '../lib/offline-replay';
+import {
+  assigneesAction,
+  checklistAddAction,
+  checklistRemoveAction,
+  checklistUpdateAction,
+  commentAddAction,
+  commentEditAction,
+  newClientId,
+  runOrQueue,
+  taskMoveAction,
+  taskUpdateAction,
+} from '../lib/offline/task-actions';
 import { useTaskBookmarks } from './bookmarks/TaskBookmarks';
 
 export interface TaskDrawerContainerProps {
@@ -295,9 +307,14 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
     onError: failed('Couldn’t change watching.'),
   });
 
+  // Offline app: a status change waits to be sent when there is no connection — not one the approvals rule judges
+  // (a task that needs approval: the server decides whether it finishes or waits), which needs the connection.
   const moveM = useMutation({
-    mutationFn: (columnId: string) => moveTaskOnline(tasksApi(apiClient), taskId, columnId),
-    onSuccess: refreshTaskViews,
+    mutationFn: (columnId: string) => {
+      const online = () => moveTaskOnline(tasksApi(apiClient), taskId, columnId);
+      return taskQ.data?.needsApproval ? online() : runOrQueue(taskMoveAction(taskId, columnId, online));
+    },
+    onSuccess: (t) => (t === 'queued' ? setActionError(null) : refreshTaskViews()),
   });
 
   // Task approvals: the tick, Approve and Send back — each from the version on screen.
@@ -372,8 +389,12 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
     mutationFn: (input: {
       patch: { title?: string; description?: string; priority?: Priority; dueDate?: string | null; weight?: number | null };
       scope?: 'series';
-    }) => tasksApi(apiClient).update(taskId, { ...input.patch, ...(input.scope ? { scope: input.scope } : {}) }),
-    onSuccess: refreshTaskViews,
+    }) => {
+      const online = () => tasksApi(apiClient).update(taskId, { ...input.patch, ...(input.scope ? { scope: input.scope } : {}) });
+      // A change for the whole repeating series needs the connection (the server changes every copy).
+      return input.scope ? online() : runOrQueue(taskUpdateAction(taskId, input.patch, online));
+    },
+    onSuccess: (t) => (t === 'queued' ? setActionError(null) : refreshTaskViews()),
   });
 
   const deleteTaskM = useMutation({
@@ -427,13 +448,14 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
   const saveChecklist = <T,>(action: () => Promise<T>, fallback: string) =>
     attempt(async () => {
       const result = await action();
-      await invalidateChecklist();
+      // Offline app: kept to send later and already on screen — nothing to read again (no connection to read it).
+      if (result !== 'queued') await invalidateChecklist();
       return result;
     }, fallback);
   const cl = checklistApi(apiClient);
   const editCommentM = useMutation({
-    mutationFn: ({ id, body }: { id: string; body: string }) => commentsApi(apiClient).update(id, body),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['comments', taskId] }),
+    mutationFn: ({ id, body }: { id: string; body: string }) => runOrQueue(commentEditAction(taskId, id, body, () => commentsApi(apiClient).update(id, body))),
+    onSuccess: (saved) => (saved === 'queued' ? undefined : queryClient.invalidateQueries({ queryKey: ['comments', taskId] })),
   });
   const deleteCommentM = useMutation({
     mutationFn: (id: string) => commentsApi(apiClient).remove(id),
@@ -445,8 +467,16 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
   });
   const addCommentM = useMutation({
     // A reply carries the comment it answers (and, in a client's thread, "Visible to client" when ticked).
-    mutationFn: ({ body, reply }: { body: string; reply?: CommentReply }) => commentsApi(apiClient).add(taskId, body, reply),
+    mutationFn: async ({ body, reply }: { body: string; reply?: CommentReply }): Promise<ApiComment & { queued?: true }> => {
+      const clientId = newClientId();
+      const saved = await runOrQueue(commentAddAction(taskId, body, reply, clientId, () => commentsApi(apiClient).add(taskId, body, reply)));
+      if (saved !== 'queued') return saved;
+      // Offline app: kept to send later; it shows in the list ("Waiting to send") under its own id until then.
+      const shown = queryClient.getQueryData<ApiComment[]>(['comments', taskId])?.find((c) => c.id === clientId);
+      return { ...(shown ?? { id: clientId, taskId, userId: myId ?? '', body, createdAt: new Date().toISOString() }), queued: true };
+    },
     onSuccess: (saved) => {
+      if (saved?.queued) return;
       // The saved comment shows at once (a comment on its way meets it here), then the list is read again.
       if (saved && typeof saved === 'object' && saved.id && saved.taskId === taskId) {
         queryClient.setQueryData<ApiComment[]>(['comments', taskId], (old) => (Array.isArray(old) && !old.some((c) => c.id === saved.id) ? [...old, saved] : old));
@@ -487,12 +517,12 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
     refreshTaskViews(); // card avatars, My Tasks, calendar filters
   };
   const assignM = useMutation({
-    mutationFn: (userId: string) => assigneesApi(apiClient).assign(taskId, userId),
-    onSuccess: invalidateAssignees,
+    mutationFn: (userId: string) => runOrQueue(assigneesAction(taskId, { add: [userId], remove: [] }, () => assigneesApi(apiClient).assign(taskId, userId))),
+    onSuccess: (r) => (r === 'queued' ? undefined : invalidateAssignees()),
   });
   const unassignM = useMutation({
-    mutationFn: (userId: string) => assigneesApi(apiClient).unassign(taskId, userId),
-    onSuccess: invalidateAssignees,
+    mutationFn: (userId: string) => runOrQueue(assigneesAction(taskId, { add: [], remove: [userId] }, () => assigneesApi(apiClient).unassign(taskId, userId))),
+    onSuccess: (r) => (r === 'queued' ? undefined : invalidateAssignees()),
   });
 
   // Linked tasks with their current status, from the project's tasks and columns.
@@ -557,10 +587,19 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
             onDismissError={() => setActionError(null)}
             checklist={checklistQ.data?.items ?? []}
             checklistLists={checklistQ.data?.lists ?? []}
-            onToggleChecklistItem={archived ? undefined : (id, done) => saveChecklist(() => cl.toggle(id, done), 'Couldn’t update the checklist.').then(() => undefined)}
-            onAddChecklistItem={archived ? undefined : (text, at) => saveChecklist(() => cl.add(taskId, text, placeOf(at)), 'Couldn’t add the checklist item.').then((item) => item.id)}
-            onRenameChecklistItem={archived ? undefined : (id, text) => saveChecklist(() => cl.rename(id, text), 'Couldn’t rename the checklist item.').then(() => undefined)}
-            onRemoveChecklistItem={archived ? undefined : (id) => saveChecklist(() => cl.remove(id), 'Couldn’t delete the checklist item.')}
+            onToggleChecklistItem={archived ? undefined : (id, done) => saveChecklist(() => runOrQueue(checklistUpdateAction(taskId, id, { done }, () => cl.toggle(id, done))), 'Couldn’t update the checklist.').then(() => undefined)}
+            onAddChecklistItem={
+              archived
+                ? undefined
+                : (text, at) => {
+                    const clientId = newClientId();
+                    return saveChecklist(() => runOrQueue(checklistAddAction(taskId, text, placeOf(at), clientId, () => cl.add(taskId, text, placeOf(at)))), 'Couldn’t add the checklist item.').then((item) =>
+                      item === 'queued' ? clientId : item.id,
+                    );
+                  }
+            }
+            onRenameChecklistItem={archived ? undefined : (id, text) => saveChecklist(() => runOrQueue(checklistUpdateAction(taskId, id, { text }, () => cl.rename(id, text))), 'Couldn’t rename the checklist item.').then(() => undefined)}
+            onRemoveChecklistItem={archived ? undefined : (id) => saveChecklist(() => runOrQueue(checklistRemoveAction(taskId, id, () => cl.remove(id))), 'Couldn’t delete the checklist item.').then((r) => (r === 'queued' ? undefined : r))}
             checklistActions={archived ? undefined : {
               addItems: (at, texts) => saveChecklist(() => cl.addMany(taskId, texts, placeOf(at)), 'Couldn’t add the items.').then((r) => (Array.isArray(r?.items) ? r.items.map((i) => i.id) : undefined)),
               duplicate: (id) => saveChecklist(() => cl.duplicate(id), 'Couldn’t duplicate the item.').then(() => undefined),
@@ -592,6 +631,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
               authorAvatar: c.fromClient ? null : avatarOf(c.userId),
               createdAt: c.createdAt,
               edited: Boolean(c.editedAt),
+              waiting: c.offlinePending === true,
               parentId: c.parentId ?? null,
               fromClient: c.fromClient === true,
               organisation: c.fromClient ? (c.clientAuthor?.organisation ?? null) : null,
@@ -653,6 +693,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
             statusColumns={columns.map((c) => ({ id: c.id, name: c.name, category: c.category }))}
             onChangeStatus={archived ? undefined : (columnId) =>
               attempt(() => moveM.mutateAsync(columnId), 'Couldn’t change the status.').then((t) => {
+                if (t === 'queued') return;
                 // A task that needs approval, finished by someone who can't approve, waits instead.
                 const notice = approvalNotice(columnId, t);
                 if (notice) setToast(notice);

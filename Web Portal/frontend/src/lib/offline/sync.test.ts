@@ -6,7 +6,7 @@ import type { ApiTask } from '../../api/tasks';
 import { memoryOfflineStore, type OfflineStore } from './db';
 import type { FlushResult, Outbox, OutboxItem } from './outbox';
 import { PERSISTED_KEY_ROOTS } from './persist';
-import { runSync, startOfflineSync, SYNC_INTERVAL_MS, type SyncApi } from './sync';
+import { runSync, startOfflineSync, SyncBusyError, SYNC_INTERVAL_MS, type SyncApi } from './sync';
 
 const NOW = '2026-12-11T08:00:00.000Z';
 
@@ -271,7 +271,7 @@ describe('runSync', () => {
 });
 
 describe('startOfflineSync (the schedule)', () => {
-  function world(over: { mode?: 'installed' | 'tab'; enabled?: boolean; flush?: () => Promise<FlushResult> } = {}) {
+  function world(over: { mode?: 'installed' | 'tab'; enabled?: boolean; flush?: () => Promise<FlushResult>; lockHeldElsewhere?: boolean; queued?: OutboxItem[]; snapshot?: () => Promise<SnapshotPage>; qc?: QueryClient } = {}) {
     const events = new EventTarget();
     const doc = Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState });
     const order: string[] = [];
@@ -282,6 +282,9 @@ describe('startOfflineSync (the schedule)', () => {
         order.push('flush');
         return over.flush ? over.flush() : { sent: 0, failed: 0, clashes: 0, remaining: 0, paused: null };
       }),
+      list: vi.fn(async () => over.queued ?? []),
+      // Another window holding the person's lock: nothing runs here.
+      exclusive: vi.fn(async (fn: () => Promise<unknown>) => (over.lockHeldElsewhere ? null : fn())),
       subscribe(fn: (items: OutboxItem[]) => void) {
         listeners.add(fn);
         fn(items);
@@ -295,11 +298,12 @@ describe('startOfflineSync (the schedule)', () => {
     const api: SyncApi = {
       snapshot: vi.fn(async () => {
         order.push('sync');
-        return page();
+        return over.snapshot ? over.snapshot() : page();
       }),
     };
     const store: OfflineStore = memoryOfflineStore();
-    const stop = startOfflineSync(new QueryClient(), {
+    const qc = over.qc ?? new QueryClient();
+    const stop = startOfflineSync(qc, {
       mode: () => over.mode ?? 'installed',
       readUserId: () => 'me',
       subscribeUser: () => () => {},
@@ -316,7 +320,7 @@ describe('startOfflineSync (the schedule)', () => {
       await new Promise((r) => setTimeout(r, 0));
       for (let i = 0; i < 20; i++) await Promise.resolve();
     };
-    return { events, doc, order, outbox, api, stop, settle, addItem, store };
+    return { events, doc, order, outbox, api, stop, settle, addItem, store, qc };
   }
 
   it('on open: the outbox is flushed, then the snapshot is read', async () => {
@@ -355,8 +359,68 @@ describe('startOfflineSync (the schedule)', () => {
     w.stop();
   });
 
-  it('a flush another window is doing (paused other-window) is no error: the snapshot still runs', async () => {
+  it('a flush another window is doing (paused other-window) is no error: that window syncs, this one does not', async () => {
     const w = world({ flush: async () => ({ sent: 0, failed: 0, clashes: 0, remaining: 2, paused: 'other-window' }) });
+    await w.settle();
+    expect(w.order).toEqual(['flush']);
+    w.stop();
+  });
+
+  it('only the window holding the outbox lock reads the snapshot', async () => {
+    const w = world({ lockHeldElsewhere: true });
+    await w.settle();
+    expect(w.order).toEqual(['flush']);
+    expect(w.outbox.exclusive).toHaveBeenCalled();
+    w.stop();
+  });
+
+  const waitingEdit = (state: OutboxItem['state'], title: string, id = 'o1'): OutboxItem =>
+    ({ id, kind: 'task.update', target: { type: 'task', id: 't1' }, payload: { title }, base: { title: 'Task t1' }, madeAt: NOW, syncToken: null, idempotencyKey: `k-${id}`, queuedAt: 1, attempts: 0, state, label: 'Edit' }) as OutboxItem;
+
+  it('after a sync (and its list rebuild) the person’s waiting changes are put back on screen', async () => {
+    const queued = [waitingEdit('pending', 'Mine (offline)')];
+    const w = world({ queued, snapshot: async () => firstPage() });
+    await w.settle();
+    expect(w.order).toEqual(['flush', 'sync']);
+    expect(w.qc.getQueryData<ApiTask>(['task', 't1'])).toMatchObject({ title: 'Mine (offline)', offlinePending: true });
+    // The lists the sync rebuilt show it too.
+    expect(w.qc.getQueryData<ApiTask[]>(['my-tasks'])?.find((t) => t.id === 't1')).toMatchObject({ title: 'Mine (offline)', offlinePending: true });
+    expect(w.qc.getQueryData<ApiTask[]>(['board', 'p1'])?.find((t) => t.id === 't1')?.title).toBe('Mine (offline)');
+    w.stop();
+  });
+
+  it('a held clash stays on screen too; a failed change or one already sent does not', async () => {
+    const clash = world({ queued: [waitingEdit('clash', 'Mine (clash)')], snapshot: async () => firstPage() });
+    await clash.settle();
+    expect(clash.qc.getQueryData<ApiTask>(['task', 't1'])?.title).toBe('Mine (clash)');
+    clash.stop();
+    const failed = world({ queued: [waitingEdit('failed', 'Refused')], snapshot: async () => firstPage() });
+    await failed.settle();
+    expect(failed.qc.getQueryData<ApiTask>(['task', 't1'])?.title).toBe('Task t1');
+    expect(failed.qc.getQueryData<ApiTask>(['task', 't1'])).not.toHaveProperty('offlinePending');
+    failed.stop();
+  });
+
+  it('put back also when another window is sending (paused other-window), with no sync here', async () => {
+    const qc = new QueryClient();
+    qc.setQueryData(['task', 't1'], row('t1', 'p1'));
+    const w = world({ qc, queued: [waitingEdit('pending', 'Mine (offline)')], flush: async () => ({ sent: 0, failed: 0, clashes: 0, remaining: 1, paused: 'other-window' }) });
+    await w.settle();
+    expect(w.order).toEqual(['flush']);
+    expect(qc.getQueryData<ApiTask>(['task', 't1'])?.title).toBe('Mine (offline)');
+    w.stop();
+  });
+
+  it('a busy answer (another window or device is syncing) is skipped quietly: no waiting, nothing written', async () => {
+    const busy = new ApiError(429, 'RATE_LIMITED', 'A sync is already running. Please wait a moment.', { retryAfterSeconds: 2, busy: true });
+    const waits: number[] = [];
+    const store = memoryOfflineStore();
+    const { api, asked } = apiOf(busy, firstPage());
+    await expect(runSync(new QueryClient(), store, api, { meId: 'me', wait: async (ms) => void waits.push(ms) })).rejects.toBeInstanceOf(SyncBusyError);
+    expect(asked).toHaveLength(1);
+    expect(waits).toEqual([]);
+    expect(await store.get('meta', 'cursor')).toBeUndefined();
+    const w = world({ snapshot: async () => Promise.reject(busy) });
     await w.settle();
     expect(w.order).toEqual(['flush', 'sync']);
     w.stop();

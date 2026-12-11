@@ -46,6 +46,8 @@ export interface ApprovalTask extends ApiTask {
 
 export interface ApiTask {
   id: string;
+  /** Offline app: changed (or made) without a connection and not sent yet — "Waiting to send" (never from the server). */
+  offlinePending?: boolean;
   key: string;
   title: string;
   description: string | null;

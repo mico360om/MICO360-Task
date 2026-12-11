@@ -447,6 +447,21 @@ describe('outbox v2: two windows, discards in flight (fix round 1)', () => {
     expect((await flushA).sent).toBe(1);
   });
 
+  it('exclusive: runs while no other window holds the lock; null (not run) while one does', async () => {
+    const store = memoryOfflineStore();
+    const locks = sharedLocks();
+    const winA = createOutbox(store, scripted().send, { ...opts(), locks, lockName: 'outbox:u1' });
+    const winB = createOutbox(store, scripted().send, { ...opts(), locks, lockName: 'outbox:u1' });
+    const gate = deferred<string>();
+    const inA = winA.exclusive(() => gate.promise);
+    const ranB = vi.fn(async () => 'b');
+    expect(await winB.exclusive(ranB)).toBeNull();
+    expect(ranB).not.toHaveBeenCalled();
+    gate.resolve('a');
+    expect(await inA).toBe('a');
+    expect(await winB.exclusive(ranB)).toBe('b');
+  });
+
   it('a change retried or discarded in another window is not written back with its old state', async () => {
     const store = memoryOfflineStore();
     const locks = sharedLocks();

@@ -1,0 +1,400 @@
+import type { QueryClient, QueryKey } from '@tanstack/react-query';
+import type { ApiAssignee } from '../../api/assignees';
+import type { ApiChecklist, ApiChecklistItem } from '../../api/checklist';
+import type { ApiColumn } from '../../api/columns';
+import type { ApiComment } from '../../api/comments';
+import type { ApiTask } from '../../api/tasks';
+import { composeBoard } from '../board';
+import type { OutboxItem, OutboxKind, OutboxTargetType } from './outbox';
+
+/**
+ * Offline app (design §5): what a change made without a connection looks like on screen before it is sent — the
+ * cached task, its lists, comments, checklist and people, changed at once and marked "Waiting to send"
+ * (`offlinePending`). Worked out from the queued change alone, so the same change can be put back after a sync
+ * rewrote the copy (reapplyPending) while it still waits.
+ */
+
+/** The mark on a row changed (or made) offline and not sent yet. */
+export const WAITING = 'offlinePending' as const;
+export const WAITING_WORDS = 'Waiting to send';
+
+export interface QueuedChange {
+  kind: OutboxKind;
+  target: { type: OutboxTargetType; id: string };
+  payload: unknown;
+  clientId?: string;
+  /** When it was made (a new comment's time). */
+  madeAt?: string;
+}
+
+export interface ApplyContext {
+  /** The signed-in person (a new comment is theirs; a task assigned to them shows in My Tasks). */
+  meId?: string | null;
+}
+
+/** The query roots that hold task rows: one task, or lists of them (the board's own view holds them in `tasks`). */
+const TASK_ROOTS = new Set(['task', 'tasks', 'my-tasks', 'project-tasks', 'board', 'calendar']);
+/** Roots whose rows carry the mark (cleared before the waiting changes are put back). */
+const MARKED_ROOTS = new Set([...TASK_ROOTS, 'comments', 'checklist', 'assignees']);
+
+type Row = Record<string, unknown> & { id?: unknown };
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const payloadOf = (c: { payload: unknown }): Record<string, unknown> => (isRecord(c.payload) ? c.payload : {});
+const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
+const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+
+const ROUTING_KEYS = ['taskId', 'meetingId', 'attendeeId'] as const;
+
+/** The payload without the ids that only say where it goes (send.ts ROUTING_KEYS). */
+function fieldsOf(c: { payload: unknown }): Record<string, unknown> {
+  const rest = { ...payloadOf(c) };
+  for (const k of ROUTING_KEYS) delete rest[k];
+  return rest;
+}
+
+function queriesUnder(qc: QueryClient, roots: Set<string>) {
+  return qc.getQueryCache().findAll({ predicate: (q) => typeof q.queryKey[0] === 'string' && roots.has(q.queryKey[0]) });
+}
+
+/** The board page's own view: columns, ids by key, its columns as the API gave them, and its tasks. */
+type BoardView = { columns: unknown[]; idByKey?: Record<string, string>; apiColumns?: ApiColumn[]; tasks: ApiTask[] };
+const isBoardView = (v: unknown): v is BoardView => isRecord(v) && Array.isArray(v.tasks) && Array.isArray(v.columns);
+
+/** The board view again from its tasks (a card changed or added), when it has its columns. */
+function recomposed(view: BoardView, tasks: ApiTask[]): BoardView {
+  if (!view.apiColumns) return { ...view, tasks };
+  return { ...view, tasks, columns: composeBoard(view.apiColumns, tasks), idByKey: Object.fromEntries(tasks.map((t) => [t.key, t.id])) };
+}
+
+/** Change one task wherever it is cached (its own key, every list holding it). */
+function patchTask(qc: QueryClient, id: string, patch: (t: ApiTask) => ApiTask, opts: { recompose?: (view: BoardView) => boolean } = {}): void {
+  const one = (t: unknown) => (isRecord(t) && t.id === id ? patch(t as unknown as ApiTask) : t);
+  for (const q of queriesUnder(qc, TASK_ROOTS)) {
+    const data = q.state.data;
+    let next: unknown = data;
+    if (Array.isArray(data)) {
+      if (data.some((t) => isRecord(t) && t.id === id)) next = data.map(one);
+    } else if (isBoardView(data)) {
+      if (data.tasks.some((t) => t.id === id)) {
+        const tasks = data.tasks.map(one) as ApiTask[];
+        next = opts.recompose?.(data) === false ? { ...data, tasks } : recomposed(data, tasks);
+      }
+    } else if (isRecord(data) && Array.isArray(data.tasks)) {
+      if (data.tasks.some((t) => isRecord(t) && t.id === id)) next = { ...data, tasks: data.tasks.map(one) };
+    } else if (isRecord(data) && data.id === id) {
+      next = patch(data as unknown as ApiTask);
+    }
+    if (next !== data) qc.setQueryData(q.queryKey, next);
+  }
+}
+
+/** Put a task made offline in its own key and the lists it belongs in (the first place, as a new task shows). */
+function insertTask(qc: QueryClient, row: ApiTask, ctx: ApplyContext): void {
+  qc.setQueryData(['task', row.id], (old: ApiTask | undefined) => ({ ...(old ?? {}), ...row }));
+  const mine = !!ctx.meId && (row.assignees ?? []).some((a) => a.id === ctx.meId);
+  const lists: QueryKey[] = [['tasks', 'all'], ['project-tasks', row.projectId], ['board', row.projectId], ...(mine ? [['my-tasks']] : [])];
+  const add = (list: unknown) => (Array.isArray(list) && !list.some((t) => isRecord(t) && t.id === row.id) ? [row, ...list] : list);
+  for (const key of lists) {
+    if (qc.getQueryData(key) !== undefined) qc.setQueryData(key, add);
+  }
+  // The board page's own views of its project (any day or month): the card shows in its column.
+  for (const q of qc.getQueryCache().findAll({ queryKey: ['board', row.projectId] })) {
+    const data = q.state.data;
+    if (q.queryKey.length > 2 && isBoardView(data) && !data.tasks.some((t) => t.id === row.id)) {
+      qc.setQueryData(q.queryKey, recomposed(data, [...data.tasks, { ...row, position: Number.MAX_SAFE_INTEGER }]));
+    }
+  }
+}
+
+/** A column's kind (to show a moved task's status), from any cached copy of its project's columns. */
+function columnOf(qc: QueryClient, projectId: string | undefined, columnId: string): ApiColumn | null {
+  const lists = projectId ? qc.getQueryCache().findAll({ queryKey: ['columns', projectId] }) : [];
+  const views = qc.getQueryCache().findAll({ queryKey: ['board'] });
+  for (const q of [...lists, ...views]) {
+    const data = q.state.data;
+    const cols = Array.isArray(data) ? data : isBoardView(data) ? (data.apiColumns ?? []) : [];
+    const hit = (cols as ApiColumn[]).find((c) => isRecord(c) && c.id === columnId);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function cachedTask(qc: QueryClient, id: string): ApiTask | undefined {
+  return qc.getQueryData<ApiTask>(['task', id]);
+}
+
+function newTaskRow(change: QueuedChange, ctx: ApplyContext, qc: QueryClient): ApiTask {
+  const p = fieldsOf(change);
+  const id = change.clientId ?? change.target.id;
+  const at = change.madeAt ?? new Date().toISOString();
+  const columnId = str(p.columnId) ?? '';
+  const projectId = str(p.projectId) ?? '';
+  const column = columnOf(qc, projectId, columnId);
+  const people = (qc.getQueryData<Array<{ id: string; firstName?: string; lastName?: string; username?: string; avatarUrl?: string | null }>>(['directory']) ?? []).filter(isRecord);
+  const assignees = strs(p.assigneeIds).map((uid) => {
+    const u = people.find((d) => d.id === uid);
+    return { id: uid, name: u ? [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username || '' : '', avatarUrl: u?.avatarUrl ?? null };
+  });
+  return {
+    id,
+    // No number yet: the server gives it when the task is sent.
+    key: '…',
+    title: str(p.title) ?? '',
+    description: str(p.description),
+    projectId,
+    columnId,
+    columnCategory: column?.category ?? null,
+    position: 0,
+    priority: (str(p.priority) as ApiTask['priority']) ?? 'NORMAL',
+    startDate: str(p.startDate),
+    dueDate: str(p.dueDate),
+    progress: 0,
+    completedAt: null,
+    createdAt: at,
+    updatedAt: at,
+    ...(p.isMilestone ? { isMilestone: true } : {}),
+    ...(p.weight !== undefined ? { weight: p.weight as number | null } : {}),
+    ...(p.recurrenceRule ? { recurrenceRule: p.recurrenceRule as ApiTask['recurrenceRule'] } : {}),
+    ...(ctx.meId ? { createdById: ctx.meId } : {}),
+    assignees,
+    [WAITING]: true,
+  } as ApiTask;
+}
+
+type ChecklistData = ApiChecklist;
+
+function patchChecklist(qc: QueryClient, taskId: string, fn: (c: ChecklistData) => ChecklistData): void {
+  const data = qc.getQueryData<ChecklistData>(['checklist', taskId]);
+  if (!data || !Array.isArray(data.items)) return;
+  qc.setQueryData(['checklist', taskId], fn(data));
+}
+
+/** The task a checklist item belongs to: the change says it (payload.taskId), else any cached checklist holding it. */
+function checklistTaskOf(qc: QueryClient, change: QueuedChange): string | null {
+  const said = str(payloadOf(change).taskId);
+  if (said) return said;
+  for (const q of qc.getQueryCache().findAll({ queryKey: ['checklist'] })) {
+    const data = q.state.data as ChecklistData | undefined;
+    if (q.queryKey.length === 2 && data && Array.isArray(data.items) && data.items.some((i) => i.id === change.target.id)) return String(q.queryKey[1]);
+  }
+  return null;
+}
+
+function withCounts(c: ChecklistData, items: ChecklistData['items']): ChecklistData {
+  const leaves = items.filter((i) => !(i.childCount && i.childCount > 0));
+  const done = leaves.filter((i) => i.done).length;
+  return { ...c, items, done, total: leaves.length, progress: leaves.length ? Math.round((done / leaves.length) * 100) : 0 };
+}
+
+function commentTaskOf(qc: QueryClient, change: QueuedChange): string | null {
+  const said = str(payloadOf(change).taskId);
+  if (said) return said;
+  for (const q of qc.getQueryCache().findAll({ queryKey: ['comments'] })) {
+    const data = q.state.data;
+    if (q.queryKey.length === 2 && Array.isArray(data) && data.some((c) => isRecord(c) && c.id === change.target.id)) return String(q.queryKey[1]);
+  }
+  return null;
+}
+
+/** Apply one change to the cached data and mark what it touched "Waiting to send". */
+export function applyChange(qc: QueryClient, change: QueuedChange, ctx: ApplyContext = {}): void {
+  const p = fieldsOf(change);
+  const id = change.target.id;
+  switch (change.kind) {
+    case 'task.update':
+      patchTask(qc, id, (t) => ({ ...t, ...p, [WAITING]: true }));
+      return;
+    case 'task.move': {
+      const columnId = str(p.columnId);
+      if (!columnId) return;
+      const column = columnOf(qc, cachedTask(qc, id)?.projectId, columnId);
+      patchTask(
+        qc,
+        id,
+        (t) => ({
+          ...t,
+          columnId,
+          ...(column ? { columnCategory: column.category, completedAt: column.category === 'DONE' ? (t.completedAt ?? change.madeAt ?? new Date().toISOString()) : null } : {}),
+          [WAITING]: true,
+        }),
+        // The board placed the card where it was dropped: its columns are rebuilt only when it isn't there yet.
+        { recompose: (view) => !(view.columns as Array<{ id: string; tasks: Array<{ key: string }> }>).some((c) => c.id === columnId && c.tasks?.some((k) => k.key === view.tasks.find((t) => t.id === id)?.key)) },
+      );
+      return;
+    }
+    case 'task.create':
+      insertTask(qc, newTaskRow(change, ctx, qc), ctx);
+      return;
+    case 'checklist.add': {
+      const itemId = change.clientId;
+      if (!itemId) return;
+      patchChecklist(qc, id, (c) => {
+        if (c.items.some((i) => i.id === itemId)) return c;
+        const parentId = str(p.parentId);
+        const listId = str(p.listId) ?? c.lists?.[0]?.id;
+        const parent = parentId ? c.items.find((i) => i.id === parentId) : undefined;
+        const item = {
+          id: itemId,
+          taskId: id,
+          text: str(p.text) ?? '',
+          done: false,
+          position: 0,
+          ...(listId ? { listId } : {}),
+          parentId: parentId ?? null,
+          depth: parent ? (parent.depth ?? 0) + 1 : 0,
+          [WAITING]: true,
+        } as ApiChecklistItem;
+        const items = [...c.items];
+        // After the item it was added after, else after the last item of its place (its parent's, its list's).
+        const afterId = str(p.afterId);
+        let at = afterId ? items.findIndex((i) => i.id === afterId) : -1;
+        if (at < 0) {
+          for (let i = items.length - 1; i >= 0; i--) {
+            const x = items[i]!;
+            if (parentId ? x.id === parentId || x.parentId === parentId : !listId || x.listId === listId) {
+              at = i;
+              break;
+            }
+          }
+        }
+        items.splice(at < 0 ? items.length : at + 1, 0, item);
+        return withCounts(c, items);
+      });
+      return;
+    }
+    case 'checklist.update': {
+      const taskId = checklistTaskOf(qc, change);
+      if (!taskId) return;
+      patchChecklist(qc, taskId, (c) => withCounts(c, c.items.map((i) => (i.id === id ? ({ ...i, ...p, [WAITING]: true } as ApiChecklistItem) : i))));
+      return;
+    }
+    case 'checklist.remove': {
+      const taskId = checklistTaskOf(qc, change);
+      if (!taskId) return;
+      patchChecklist(qc, taskId, (c) => {
+        // The item and everything under it.
+        const gone = new Set([id]);
+        for (let grew = true; grew; ) {
+          grew = false;
+          for (const i of c.items) if (i.parentId && gone.has(i.parentId) && !gone.has(i.id)) grew = !!gone.add(i.id);
+        }
+        return withCounts(c, c.items.filter((i) => !gone.has(i.id)));
+      });
+      return;
+    }
+    case 'comment.add': {
+      const commentId = change.clientId;
+      if (!commentId) return;
+      const comment: ApiComment & Row = {
+        id: commentId,
+        taskId: id,
+        userId: ctx.meId ?? '',
+        body: str(p.body) ?? '',
+        createdAt: change.madeAt ?? new Date().toISOString(),
+        editedAt: null,
+        parentId: str(p.parentId),
+        ...(p.clientVisible ? { clientVisible: true } : {}),
+        [WAITING]: true,
+      };
+      qc.setQueryData<unknown[]>(['comments', id], (old) => {
+        const list = Array.isArray(old) ? old : [];
+        return list.some((c) => isRecord(c) && c.id === commentId) ? list : [...list, comment];
+      });
+      return;
+    }
+    case 'comment.edit': {
+      const taskId = commentTaskOf(qc, change);
+      if (!taskId) return;
+      qc.setQueryData<unknown[]>(['comments', taskId], (old) =>
+        Array.isArray(old) ? old.map((c) => (isRecord(c) && c.id === id ? { ...c, body: str(p.body) ?? c.body, editedAt: change.madeAt ?? new Date().toISOString(), [WAITING]: true } : c)) : old,
+      );
+      return;
+    }
+    case 'assignees.merge': {
+      const add = strs(p.add);
+      const remove = new Set(strs(p.remove));
+      const people = (qc.getQueryData<Array<ApiAssignee & { avatarUrl?: string | null }>>(['directory']) ?? []).filter(isRecord);
+      const person = (uid: string) => people.find((d) => d.id === uid);
+      qc.setQueryData<ApiAssignee[]>(['assignees', id], (old) => {
+        if (!Array.isArray(old)) return old;
+        const kept = old.filter((a) => !remove.has(a.id));
+        for (const uid of add) {
+          if (kept.some((a) => a.id === uid)) continue;
+          const u = person(uid);
+          kept.push({ id: uid, username: u?.username ?? '', email: u?.email ?? '', firstName: u?.firstName ?? '', lastName: u?.lastName ?? '', [WAITING]: true } as ApiAssignee);
+        }
+        return kept;
+      });
+      patchTask(qc, id, (t) => {
+        const kept = (t.assignees ?? []).filter((a) => !remove.has(a.id));
+        for (const uid of add) {
+          if (kept.some((a) => a.id === uid)) continue;
+          const u = person(uid);
+          kept.push({ id: uid, name: u ? [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username : '', avatarUrl: u?.avatarUrl ?? null });
+        }
+        return { ...t, assignees: kept, [WAITING]: true };
+      });
+      return;
+    }
+    case 'tags.merge': {
+      const add = strs(p.add);
+      const remove = new Set(strs(p.remove).map((n) => n.toLowerCase()));
+      patchTask(qc, id, (t) => {
+        const kept = (t.tags ?? []).filter((g) => !remove.has(g.name.toLowerCase()));
+        for (const name of add) if (!kept.some((g) => g.name.toLowerCase() === name.toLowerCase())) kept.push({ id: name, name, color: '' });
+        return { ...t, tags: kept, [WAITING]: true };
+      });
+      return;
+    }
+    default:
+      // Meeting changes and files: their own pages (Tasks 12–13).
+      return;
+  }
+}
+
+/** Take every "Waiting to send" mark off (what is still waiting is marked again right after). */
+export function clearWaitingMarks(qc: QueryClient): void {
+  const unmark = (v: unknown): unknown => {
+    if (!isRecord(v) || !(WAITING in v)) return v;
+    const rest = { ...v };
+    delete rest[WAITING];
+    return rest;
+  };
+  const clean = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.some((x) => isRecord(x) && WAITING in x) ? v.map(unmark) : v;
+    if (isRecord(v)) {
+      let out: Record<string, unknown> = v;
+      if (WAITING in v) out = unmark(v) as Record<string, unknown>;
+      for (const k of ['tasks', 'items'] as const) {
+        const inner = out[k];
+        if (Array.isArray(inner) && inner.some((x) => isRecord(x) && WAITING in x)) out = { ...out, [k]: inner.map(unmark) };
+      }
+      return out;
+    }
+    return v;
+  };
+  for (const q of queriesUnder(qc, MARKED_ROOTS)) {
+    const data = q.state.data;
+    const next = clean(data);
+    if (next !== data) qc.setQueryData(q.queryKey, next);
+  }
+}
+
+/** The states of a change that is still to be sent (or held for the person): its change stays on screen. */
+const STILL_WAITING = new Set(['pending', 'sending', 'clash']);
+
+/**
+ * After a sync wrote the copy again (or any time): the marks come off, then every change still waiting is put back
+ * on, oldest first — so a sync never makes a person's own unsent change disappear from the screen.
+ */
+export function reapplyPending(qc: QueryClient, items: OutboxItem[], ctx: ApplyContext = {}): void {
+  clearWaitingMarks(qc);
+  const waiting = items.filter((i) => STILL_WAITING.has(i.state) && !i.discardRequested).sort((a, b) => a.queuedAt - b.queuedAt);
+  for (const it of waiting) {
+    try {
+      applyChange(qc, it, ctx);
+    } catch {
+      // One change that doesn't fit the copy any more never stops the others.
+    }
+  }
+}

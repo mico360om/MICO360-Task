@@ -4,7 +4,9 @@ import type { ApiTask } from '../../api/tasks';
 import { ApiError } from '../api-client';
 import type { OfflineStore } from './db';
 import { filterTasksOffline } from './filters';
-import type { Outbox, OutboxItem } from './outbox';
+import { reapplyPending } from './optimistic';
+import type { FlushResult, Outbox, OutboxItem } from './outbox';
+import { invalidateTaskQueries } from '../task-cache';
 
 /**
  * The installed app's background copy of everything the person can see (GET /offline/snapshot), written into
@@ -42,12 +44,29 @@ function retryAfterMs(err: ApiError): number | null {
   return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds * 1000, RATE_LIMIT_MAX_WAIT_MS) : null;
 }
 
+/**
+ * The server is already reading a snapshot for this person (another window or device): this run stops, quietly — the
+ * one running fills the copy, and the next trigger here tries again. (Waiting would only spend the run limit.)
+ */
+export class SyncBusyError extends Error {
+  constructor() {
+    super('Another window is syncing.');
+    this.name = 'SyncBusyError';
+  }
+}
+
+/** The server's "a sync is already running" answer (429 with details.busy), not its run limit. */
+export function isSyncBusy(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 429 && (err.details as { busy?: unknown } | undefined)?.busy === true;
+}
+
 /** One page, asked again after the wait the server asks for (or a short one) when it says too many requests. */
 async function askPage(api: SyncApi, since: string | undefined, token: string | undefined, wait: (ms: number) => Promise<void>): Promise<SnapshotPage> {
   for (let tries = 1; ; tries++) {
     try {
       return await api.snapshot(since, token);
     } catch (err) {
+      if (isSyncBusy(err)) throw new SyncBusyError();
       if (!(err instanceof ApiError) || err.status !== 429 || tries >= RATE_LIMIT_TRIES) throw err;
       await wait(retryAfterMs(err) ?? RATE_LIMIT_WAIT_MS * tries);
     }
@@ -225,6 +244,7 @@ interface Session {
   userId: string;
   store: OfflineStore;
   outbox: Outbox;
+  qc: QueryClient;
   stop: () => void;
 }
 
@@ -234,6 +254,11 @@ let kickCurrent: (() => void) | null = null;
 /** The signed-in person's outbox while offline sync runs (installed app), else null. */
 export function currentOutbox(): Outbox | null {
   return current?.outbox ?? null;
+}
+
+/** Whose outbox it is, and the query cache its changes show in (task-actions runOrQueue), else null. */
+export function currentOfflineSession(): { userId: string; outbox: Outbox; qc: QueryClient } | null {
+  return current ? { userId: current.userId, outbox: current.outbox, qc: current.qc } : null;
 }
 
 /** Ask for a flush and a sync now (e.g. the Sync panel's "Sync now"); nothing outside the installed app. */
@@ -271,18 +296,38 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
     let running: Promise<void> | null = null;
     let again = false;
     let stopped = false;
-    const cycle = async () => {
+    /** The changes still waiting, back on screen (after a sync rewrote the copy, or a send left some waiting). */
+    const putBack = async () => {
       try {
-        await outbox.flush(); // paused 'other-window': the window holding the lock sends them; fine
+        reapplyPending(qc, await outbox.list(), { meId: userId });
+      } catch {
+        /* the next cycle puts them back */
+      }
+    };
+    const cycle = async () => {
+      let flushed: FlushResult | null = null;
+      try {
+        flushed = await outbox.flush();
       } catch {
         /* the next trigger tries again */
       }
-      if (stopped || !online()) return;
-      try {
-        await runSync(qc, store, deps.api, { meId: userId });
-      } catch {
-        /* offline, signed out or a server error: the next trigger tries again */
+      // Only the window holding the person's outbox lock reads the snapshot: two windows would compete for the
+      // server's one-at-a-time slot and spend the run limit. A flush another window is doing ('other-window')
+      // means that window syncs next; a busy answer (SyncBusyError: another window or device) is skipped quietly.
+      if (!stopped && online() && flushed?.paused !== 'other-window') {
+        try {
+          await outbox.exclusive(() => runSync(qc, store, deps.api, { meId: userId }));
+        } catch {
+          /* offline, signed out, busy elsewhere or a server error: the next trigger tries again */
+        }
       }
+      if (stopped) return;
+      // Sent: the pages open now read again (their own live reads, which the sync leaves alone).
+      if (flushed && flushed.sent > 0) {
+        void invalidateTaskQueries(qc);
+        for (const root of ['comments', 'checklist']) void qc.invalidateQueries({ queryKey: [root] });
+      }
+      await putBack();
     };
     const kick = () => {
       if (stopped) return;
@@ -313,6 +358,7 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
       userId,
       store,
       outbox,
+      qc,
       stop: () => {
         stopped = true;
         clearInterval(timer);

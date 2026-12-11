@@ -316,7 +316,7 @@ describe('GET /offline/snapshot (database)', () => {
       expect(codes).toEqual([200, 429]);
       const busy = both.find((r) => r.statusCode === 429)!;
       expect(busy.headers['retry-after']).toBe('2');
-      expect((busy.json() as { error: { details: { retryAfterSeconds: number } } }).error.details.retryAfterSeconds).toBe(2);
+      expect((busy.json() as { error: { details: { retryAfterSeconds: number; busy?: boolean } } }).error.details).toMatchObject({ retryAfterSeconds: 2, busy: true });
     } finally {
       await live.close();
     }

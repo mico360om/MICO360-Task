@@ -15,6 +15,7 @@ import { useCompanyTimeZone } from '../../lib/company-clock';
 import { useOpenTask } from '../../lib/useOpenTask';
 import { ApiError } from '../../lib/api-client';
 import { enqueueOffline, forgetQueuedMoves } from '../../lib/offline-replay';
+import { runOrQueue, taskMoveAction } from '../../lib/offline/task-actions';
 import { useAuthStore } from '../../stores/auth-store';
 import { invalidateTaskQueries } from '../../lib/task-cache';
 import { approvalNotice } from '../../lib/approvals';
@@ -65,6 +66,9 @@ import { projectHealthKey } from '../../api/project-health';
 /** The board's columns and cards — and (1.23.0, for its Table view) the project's columns and tasks as the server sent them. */
 type BoardData = { columns: KanbanColumnData[]; idByKey: Record<string, string>; apiColumns?: ApiColumn[]; tasks?: ApiTask[] };
 type MoveVars = { id: string; toColumnId: string; taskKey: string; toIndex: number; orderedIds: string[] };
+
+/** Offline (the installed app keeps the move to send later; a tab queues it in the old queue): what the board says. */
+const OFFLINE_MOVE = 'You’re offline — the move was saved and will sync when you reconnect.';
 
 const errorText = (e: unknown, fallback: string) => (e instanceof ApiError && e.message ? e.message : fallback);
 // Admin-triggered carry-forward runs at most once per app session (the server sweep handles the rest).
@@ -250,11 +254,20 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
     if (manageColumns && projectId) void qc.invalidateQueries({ queryKey: ['columns', projectId, 'counts'] });
   }, [boardUpdatedAt, manageColumns, projectId, qc]);
 
+  /** A task that needs approval (as the board shows it): its status changes need the connection. */
+  const needsApprovalOnBoard = (id: string) =>
+    [...(qc.getQueryData<BoardData>(boardKey)?.tasks ?? []), ...(qc.getQueryData<ApiTask[]>(allKey) ?? [])].some((t) => t.id === id && t.needsApproval);
+
   const moveMut = useMutation({
     // Move to the column, then re-sequence it so the card stays where it was dropped.
     // 1.34.1 (review 7 Dec 2026, row 29): a failed second step (the order) doesn't undo or deny the move.
     // 1.34.1 (row 31): Month view only moves (no column order there): orderedIds is empty.
-    mutationFn: ({ id, toColumnId, orderedIds }: MoveVars) => moveThenOrder(tasksApi(apiClient), id, toColumnId, orderedIds),
+    // Offline app (installed): without a connection the move waits in the outbox (the card stays where it was dropped;
+    // its place in the column isn't kept). A task that needs approval is moved online only (the server judges it).
+    mutationFn: ({ id, toColumnId, orderedIds }: MoveVars) => {
+      const online = () => moveThenOrder(tasksApi(apiClient), id, toColumnId, orderedIds);
+      return needsApprovalOnBoard(id) ? online() : runOrQueue(taskMoveAction(id, toColumnId, online));
+    },
     // Optimistically move the card so it lands instantly (at the drop position) instead of snapping
     // back to its origin column until the refetch returns; roll back and surface an error if it fails.
     onMutate: async ({ taskKey, toColumnId, toIndex }) => {
@@ -278,7 +291,12 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
     },
     // A task that needs approval, finished by someone who can't approve, waits (it snaps back to where it waits).
     // (After onMutate: the context's type comes from it.)
-    onSuccess: ({ moved, orderSaved }, vars, ctx) => {
+    onSuccess: (result, vars, ctx) => {
+      if (result === 'queued') {
+        setNotice(OFFLINE_MOVE);
+        return;
+      }
+      const { moved, orderSaved } = result;
       // Review fix #16: an older offline move of it can't replay over this one (a later one queued meanwhile stays).
       forgetQueuedMoves(vars.id, ctx?.sentAt ?? 0, ctx?.ownerId ?? null);
       const waits = approvalNotice(vars.toColumnId, moved);
@@ -295,12 +313,12 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
       } else {
         // Offline (network failure) — keep the optimistic move and queue it to replay on reconnect.
         enqueueOffline('task.move', { id: vars.id, toColumnId: vars.toColumnId });
-        setNotice('You’re offline — the move was saved and will sync when you reconnect.');
+        setNotice(OFFLINE_MOVE);
       }
     },
-    onSettled: (_d, e) => {
+    onSettled: (d, e) => {
       // A network failure kept an optimistic move — don't clobber it by refetching a stale board.
-      if (e instanceof ApiError || e == null) void invalidateTaskQueries(qc);
+      if (d !== 'queued' && (e instanceof ApiError || e == null)) void invalidateTaskQueries(qc);
     },
   });
 
@@ -335,7 +353,10 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
 
   // A card dropped on a status moves into its own project's first column of that kind.
   const statusMoveMut = useMutation({
-    mutationFn: ({ id, toColumnId }: { id: string; toColumnId: string; taskKey: string; status: TaskCategory }) => tasksApi(apiClient).move(id, toColumnId),
+    mutationFn: ({ id, toColumnId }: { id: string; toColumnId: string; taskKey: string; status: TaskCategory }) => {
+      const online = () => tasksApi(apiClient).move(id, toColumnId);
+      return needsApprovalOnBoard(id) ? online() : runOrQueue(taskMoveAction(id, toColumnId, online));
+    },
     onMutate: async ({ taskKey, toColumnId, status }) => {
       setMoveError(false);
       const key = allKey;
@@ -350,6 +371,10 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
       return { prev, key, sentAt: Date.now(), ownerId: useAuthStore.getState().user?.id ?? null };
     },
     onSuccess: (moved, vars, ctx) => {
+      if (moved === 'queued') {
+        setNotice(OFFLINE_MOVE);
+        return;
+      }
       forgetQueuedMoves(vars.id, ctx?.sentAt ?? 0, ctx?.ownerId ?? null); // review fix #16 (only the mover's queue)
       const waits = approvalNotice(vars.toColumnId, moved);
       if (waits) setNotice(waits);
@@ -361,11 +386,11 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
         if (!isArchivedRefusal(e)) setMoveError(true);
       } else {
         enqueueOffline('task.move', { id: vars.id, toColumnId: vars.toColumnId });
-        setNotice('You’re offline — the move was saved and will sync when you reconnect.');
+        setNotice(OFFLINE_MOVE);
       }
     },
-    onSettled: (_d, e) => {
-      if (e instanceof ApiError || e == null) void invalidateTaskQueries(qc);
+    onSettled: (d, e) => {
+      if (d !== 'queued' && (e instanceof ApiError || e == null)) void invalidateTaskQueries(qc);
     },
   });
 

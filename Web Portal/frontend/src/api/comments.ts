@@ -8,6 +8,8 @@ export interface ApiComment {
   body: string;
   /** When its text was last changed (null if never). */
   editedAt?: string | null;
+  /** Offline app: written (or changed) without a connection and not sent yet — "Waiting to send" (never from the server). */
+  offlinePending?: boolean;
   createdAt: string;
   /** The comment this one replies to (null or absent for a top-level comment). */
   parentId?: string | null;

@@ -7,6 +7,14 @@ import type { ApiTask } from '../../api/tasks';
 import { useAuthStore } from '../../stores/auth-store';
 import { windowWidth } from '../../test/window-width';
 import { useTaskNotice } from '../../lib/task-notice';
+import { memoryOfflineStore } from '../../lib/offline/db';
+import { createOutbox, type Outbox } from '../../lib/offline/outbox';
+import { getQueue, localStorageQueueStore } from '../../lib/offline-queue';
+
+// Offline app (Task 11): a normal tab unless a test says it is the installed app.
+const offlineEnv = vi.hoisted(() => ({ mode: 'tab' as 'installed' | 'tab', session: null as null | { userId: string; outbox: Outbox; qc: QueryClient } }));
+vi.mock('../../lib/offline/mode', () => ({ offlineMode: () => offlineEnv.mode, useOfflineMode: () => offlineEnv.mode }));
+vi.mock('../../lib/offline/sync', () => ({ currentOfflineSession: () => offlineEnv.session }));
 
 // Files go up after the task is created; the test decides how each upload goes.
 const uploads: Array<{ taskId: string; name: string; type: string }> = [];
@@ -855,6 +863,34 @@ describe('New task form — files', () => {
     expect(await screen.findByText(/files can’t be attached offline/i)).toBeInTheDocument();
     expect(onQueued).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('installed app, no connection: the new task waits in the outbox under its own id, with the key the try used', async () => {
+    const outbox = createOutbox(memoryOfflineStore(), vi.fn(), { locks: null });
+    const session = new QueryClient();
+    session.setQueryData(['tasks', 'all'], []);
+    offlineEnv.mode = 'installed';
+    offlineEnv.session = { userId: 'u1', outbox, qc: session };
+    try {
+      override = (u, method) => (u.endsWith('/tasks') && method === 'POST' ? Promise.reject(new TypeError('Failed to fetch')) : undefined);
+      const onQueued = vi.fn();
+      const { onClose, onCreated } = renderDialog({ onQueued });
+      await ready();
+      await userEvent.type(screen.getByLabelText(/^task title/i), 'Order the paint');
+      await userEvent.click(screen.getByRole('button', { name: 'Create task' }));
+      await waitFor(() => expect(onQueued).toHaveBeenCalled());
+      expect(onClose).toHaveBeenCalled();
+      expect(onCreated).not.toHaveBeenCalled();
+      const [item] = await outbox.list();
+      expect(item).toMatchObject({ kind: 'task.create', payload: { title: 'Order the paint', projectId: 'p1' }, idempotencyKey: posts()[0]!.headers['Idempotency-Key'] });
+      expect(item!.target.id).toBe(item!.clientId);
+      expect(session.getQueryData<ApiTask[]>(['tasks', 'all'])!.map((t) => [t.id, t.title, t.offlinePending])).toEqual([[item!.clientId, 'Order the paint', true]]);
+      // Not also in the old queue.
+      expect(getQueue(localStorageQueueStore)).toEqual([]);
+    } finally {
+      offlineEnv.mode = 'tab';
+      offlineEnv.session = null;
+    }
   });
 
   it('editing a task has no files box (they are in the task panel)', async () => {

@@ -30,6 +30,8 @@ export interface DrawerComment {
   createdAt?: string;
   /** Its text was changed after it was posted. */
   edited?: boolean;
+  /** Offline app: written or changed without a connection, not sent yet. */
+  waiting?: boolean;
   /** The viewer wrote it (never held back or highlighted as new; a comment being sent meets it here). */
   mine?: boolean;
   /** The viewer wrote it: they may change its text. */
@@ -283,6 +285,7 @@ function CommentItem({
               </time>
             ) : null}
             {c.edited ? <span className="text-xs text-ink-3">(edited)</span> : null}
+            {c.waiting ? <span className="text-xs font-medium text-ink-2">Waiting to send</span> : null}
             {bookmarked ? (
               <span role="img" aria-label="Bookmarked" title="You bookmarked this comment" className="self-center text-brand">
                 <BookmarkIcon filled size={12} />

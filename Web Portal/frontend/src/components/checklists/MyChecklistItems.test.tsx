@@ -5,6 +5,13 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { MyChecklistItems } from './MyChecklistItems';
 import type { MyChecklistItem } from '../../api/checklist';
+import { memoryOfflineStore } from '../../lib/offline/db';
+import { createOutbox, type Outbox } from '../../lib/offline/outbox';
+
+// Offline app (Task 11): a normal tab unless a test says it is the installed app.
+const offlineEnv = vi.hoisted(() => ({ mode: 'tab' as 'installed' | 'tab', session: null as null | { userId: string; outbox: Outbox; qc: QueryClient } }));
+vi.mock('../../lib/offline/mode', () => ({ offlineMode: () => offlineEnv.mode, useOfflineMode: () => offlineEnv.mode }));
+vi.mock('../../lib/offline/sync', () => ({ currentOfflineSession: () => offlineEnv.session }));
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const mine = (patch: Partial<MyChecklistItem>): MyChecklistItem => ({
@@ -98,6 +105,28 @@ describe('My Tasks: Checklist items for me (1.23.3)', () => {
     await waitFor(() => expect(calls.find((c) => c.method === 'PUT')).toMatchObject({ body: { done: true } }));
     expect(calls.find((c) => c.method === 'PUT')!.url).toMatch(/\/checklist\/i1$/);
     await waitFor(() => expect(calls.filter((c) => c.url.endsWith('/me/checklist-items'))).toHaveLength(2));
+  });
+
+  it('installed app, no connection: the tick is kept to send later (with the item as it was) and stays ticked', async () => {
+    const outbox = createOutbox(memoryOfflineStore(), vi.fn(), { locks: null });
+    offlineEnv.mode = 'installed';
+    offlineEnv.session = { userId: 'me', outbox, qc: new QueryClient() };
+    const offline = vi.spyOn(navigator, 'onLine', 'get');
+    try {
+      renderIt();
+      await screen.findByRole('region', { name: /Checklist items for me/ });
+      offline.mockReturnValue(false);
+      const box = screen.getByRole('checkbox', { name: 'Label circuits (MICO-142)' });
+      await userEvent.click(box);
+      await waitFor(async () => expect(await outbox.list()).toHaveLength(1));
+      expect((await outbox.list())[0]).toMatchObject({ kind: 'checklist.update', target: { id: 'i1' }, payload: { taskId: 't1', done: true }, base: { done: false } });
+      expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+      expect(screen.getByRole('checkbox', { name: 'Label circuits (MICO-142)' })).toBeChecked();
+    } finally {
+      offline.mockRestore();
+      offlineEnv.mode = 'tab';
+      offlineEnv.session = null;
+    }
   });
 
   it('puts the tick back and says why when it is refused', async () => {

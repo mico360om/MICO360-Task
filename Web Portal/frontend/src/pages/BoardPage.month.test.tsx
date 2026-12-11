@@ -10,6 +10,13 @@ import { enqueueOffline } from '../lib/offline-replay';
 import { userStorageKey } from '../lib/user-storage';
 import type { KanbanColumnData } from '../components/KanbanColumn';
 import type { ApiTask } from '../api/tasks';
+import { memoryOfflineStore } from '../lib/offline/db';
+import { createOutbox, type Outbox } from '../lib/offline/outbox';
+
+// Offline app (Task 11): a normal tab unless a test says it is the installed app.
+const offlineEnv = vi.hoisted(() => ({ mode: 'tab' as 'installed' | 'tab', session: null as null | { userId: string; outbox: Outbox; qc: QueryClient } }));
+vi.mock('../lib/offline/mode', () => ({ offlineMode: () => offlineEnv.mode, useOfflineMode: () => offlineEnv.mode }));
+vi.mock('../lib/offline/sync', () => ({ currentOfflineSession: () => offlineEnv.session }));
 
 // Kanban Board: Monthly View (owner, 6 Nov; design calls 7 Nov). Today is Saturday 7 Nov 2026 in Muscat.
 vi.mock('../lib/useBoardRealtime', () => ({ useBoardRealtime: () => {} }));
@@ -254,6 +261,28 @@ describe('Kanban Board: the month’s cards', () => {
     await userEvent.click(chip);
     expect(chip).toHaveAttribute('aria-pressed', 'true');
     expect(card('MICO-3')!.textContent).toContain('No date');
+  });
+
+  it('installed app, no connection: a dragged card stays where it was dropped and its move waits in the outbox (not the old queue)', async () => {
+    const outbox = createOutbox(memoryOfflineStore(), vi.fn(), { locks: null });
+    offlineEnv.mode = 'installed';
+    offlineEnv.session = { userId: 'u1', outbox, qc: new QueryClient() };
+    const offline = vi.spyOn(navigator, 'onLine', 'get');
+    try {
+      renderPage('/board?project=p1&month=2026-11');
+      await waitFor(() => expect(card('MICO-1')).toBeTruthy());
+      offline.mockReturnValue(false);
+      await userEvent.click(within(card('MICO-1')!).getByRole('button', { name: 'Move MICO-1 to In Progress' }));
+      await waitFor(async () => expect((await outbox.list()).map((i) => [i.kind, i.target.id, i.payload])).toEqual([['task.move', 't1', { columnId: 'p1-doing' }]]));
+      expect(await screen.findByText(/the move was saved and will sync/i)).toBeInTheDocument();
+      expect(within(screen.getByRole('region', { name: 'In Progress' })).getAllByTestId('card').some((c) => c.textContent?.startsWith('MICO-1 '))).toBe(true);
+      expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+      expect(getQueue(localStorageQueueStore)).toEqual([]);
+    } finally {
+      offline.mockRestore();
+      offlineEnv.mode = 'tab';
+      offlineEnv.session = null;
+    }
   });
 
   it('review fix #16: a move saved online drops an older offline move of the same task still waiting', async () => {
