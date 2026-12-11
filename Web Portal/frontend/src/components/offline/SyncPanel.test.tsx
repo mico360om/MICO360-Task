@@ -76,9 +76,11 @@ describe('the Sync panel (Task 15)', () => {
     await outbox.add({ kind: 'task.update', target: { type: 'task', id: 't1' }, payload: { title: 'New' }, label: 'MICO-1: changed title' } as never);
     useOfflineSyncState.setState({ outbox });
     renderPanel();
-    // At once (the list not read yet): no claim that nothing waits.
+    // At once (the list not read yet): no claim that nothing waits — a short "Reading…" instead.
     expect(screen.queryByText('Everything is sent.')).toBeNull();
+    expect(screen.getByText('Reading…')).toBeInTheDocument();
     expect(await screen.findByText(/MICO-1: changed title/)).toBeInTheDocument();
+    expect(screen.queryByText('Reading…')).toBeNull();
     expect(screen.queryByText('Everything is sent.')).toBeNull();
   });
 

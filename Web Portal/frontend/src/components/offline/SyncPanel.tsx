@@ -122,6 +122,11 @@ export function SyncPanel({ onClose }: { onClose: () => void }) {
                 {problem}
               </p>
             ) : null}
+            {reading ? (
+              <p role="status" className="text-sm text-ink-3">
+                {SYNC_WORDS.reading}
+              </p>
+            ) : null}
             {nothing ? <p className="text-sm text-ink-2">{SYNC_WORDS.nothing}</p> : null}
 
             <Group title={SYNC_WORDS.groups.review} count={review.length}>

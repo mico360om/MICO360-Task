@@ -460,3 +460,89 @@ describe('Task 18 (Android): an app opened with no connection', () => {
     stop();
   });
 });
+
+describe('Task 18 review fixes', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+  const base = (store: OfflineStore): OfflineCacheDeps => ({
+    mode: () => 'installed',
+    readUserId: () => 'u1',
+    subscribeUser: () => () => {},
+    openStore: async () => store,
+    buster: BUSTER,
+  });
+  const savedKeys = async (store: OfflineStore) => ((await readSaved(store))?.state.queries ?? []).map((q) => JSON.stringify(q.queryKey));
+  const refused = (status: number) => async (): Promise<never> => {
+    throw new ApiError(status, status === 403 ? 'FORBIDDEN' : 'NOT_FOUND', 'refused');
+  };
+
+  it('1: data the server now refuses (403) is neither saved nor kept in memory', async () => {
+    const store = memoryOfflineStore();
+    const qc = client();
+    const stop = await startOfflineCache(qc, base(store));
+    qc.setQueryData(['projects'], [{ id: 'p1' }]);
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(await savedKeys(store)).toContain('["projects"]');
+    await qc.prefetchQuery({ queryKey: ['projects'], queryFn: refused(403), staleTime: 0 });
+    expect(qc.getQueryData(['projects'])).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(await savedKeys(store)).not.toContain('["projects"]');
+    stop();
+  });
+
+  it('1: a task that is now gone (404) is not saved', async () => {
+    const store = memoryOfflineStore();
+    const qc = client();
+    const stop = await startOfflineCache(qc, base(store));
+    qc.setQueryData(['task', 't1'], { id: 't1' });
+    await vi.advanceTimersByTimeAsync(2100);
+    await qc.prefetchQuery({ queryKey: ['task', 't1'], queryFn: refused(404), staleTime: 0 });
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(await savedKeys(store)).not.toContain('["task","t1"]');
+    expect(qc.getQueryData(['task', 't1'])).toBeUndefined();
+    stop();
+  });
+
+  it('1: a 500 with data still in memory and a connection failure are both still saved', async () => {
+    const store = memoryOfflineStore();
+    const qc = client();
+    const stop = await startOfflineCache(qc, base(store));
+    qc.setQueryData(['projects'], [{ id: 'p1' }]);
+    qc.setQueryData(['my-tasks'], [{ id: 't1' }]);
+    await qc.prefetchQuery({ queryKey: ['projects'], queryFn: async () => Promise.reject(new ApiError(500, 'INTERNAL', 'boom')), staleTime: 0 });
+    await qc.prefetchQuery({ queryKey: ['my-tasks'], queryFn: async () => Promise.reject(new TypeError('Failed to fetch')), staleTime: 0 });
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(await savedKeys(store)).toEqual(expect.arrayContaining(['["projects"]', '["my-tasks"]']));
+    stop();
+  });
+
+  it('2: a plain Error (a parse failure, a bug) with the browser online stays an error', async () => {
+    const qc = client();
+    const stop = await startOfflineCache(qc, base(memoryOfflineStore()));
+    qc.setQueryData(['my-tasks'], [{ id: 't1' }]);
+    await qc.prefetchQuery({ queryKey: ['my-tasks'], queryFn: async () => Promise.reject(new Error('Unexpected token < in JSON')), staleTime: 0 });
+    expect(qc.getQueryState(['my-tasks'])?.status).toBe('error');
+    stop();
+  });
+
+  it('3: back online, the data kept without a connection is asked again', async () => {
+    const qc = client();
+    const stop = await startOfflineCache(qc, base(memoryOfflineStore()));
+    qc.setQueryData(['my-tasks'], [{ id: 'old' }]);
+    const queryFn = vi.fn(async (): Promise<unknown> => Promise.reject(new TypeError('Failed to fetch')));
+    const obs = new QueryObserver(qc, { queryKey: ['my-tasks'], queryFn, staleTime: 0 });
+    const unsub = obs.subscribe(() => {});
+    await vi.advanceTimersByTimeAsync(10);
+    expect(qc.getQueryState(['my-tasks'])?.status).toBe('success');
+    expect(qc.getQueryData(['my-tasks'])).toEqual([{ id: 'old' }]);
+    queryFn.mockImplementation(async () => [{ id: 'new' }]);
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(10);
+    expect(qc.getQueryData(['my-tasks'])).toEqual([{ id: 'new' }]);
+    unsub();
+    stop();
+  });
+});

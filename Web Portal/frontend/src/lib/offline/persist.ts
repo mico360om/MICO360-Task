@@ -1,6 +1,7 @@
 import { dehydrate, hydrate, type DehydratedState, type Query, type QueryClient } from '@tanstack/react-query';
 import { reportPageError } from '../error-reporting';
 import { ApiError } from '../api-client';
+import { noConnection } from './task-actions';
 import type { OfflineStore } from './db';
 
 /**
@@ -83,7 +84,17 @@ function isPersistedKey(key: readonly unknown[]): boolean {
  * Task 18: what a query holds is saved, whatever its last fetch did — a failed refetch never takes kept data out
  * of the copy (it is saved as the data it still has).
  */
-const shouldSave = (q: Query) => q.state.data !== undefined && isPersistedKey(q.queryKey);
+const shouldSave = (q: Query) => q.state.data !== undefined && isPersistedKey(q.queryKey) && !(q.state.status === 'error' && refusedByServer(q.state.error));
+
+/**
+ * Task 18 review: the server's own refusal (any 4xx — no access any more, gone) is never kept as if it were fine. A
+ * 5xx or no connection keeps what was there.
+ */
+function refusedByServer(error: unknown): boolean {
+  return error instanceof ApiError && error.status >= 400 && error.status < 500;
+}
+/** These answers also take the data out of memory: it may no longer be shown at all. */
+const DROP_STATUSES = new Set([401, 403, 404, 410]);
 
 /** A query saved after a failed refetch goes in as the data it kept (no error is restored on the next open). */
 function asKept(state: DehydratedState): DehydratedState {
@@ -207,18 +218,42 @@ export interface OfflineCacheDeps {
  * 7 s) into an error. Two consequences are handled here, for the installed app:
  * - a refetch that failed for want of a connection (no answer from the server) on a query that still has its data
  *   goes back to that data: the page shows it, not "Couldn't load";
- * - when the connection comes back (the browser's online event), what failed is asked again, as a reconnect does
- *   when the library did see the connection go.
+ * - when the connection comes back (the browser's online event), what failed and what was kept that way are asked
+ *   again, as a reconnect does when the library did see the connection go;
+ * - a refusal by the server (401/403/404/410) takes the data out of memory, and no 4xx is saved in the copy.
  */
 export function keepDataWithoutConnection(qc: QueryClient, win: Pick<Window, 'addEventListener' | 'removeEventListener'> | undefined = typeof window !== 'undefined' ? window : undefined): () => void {
+  /** Queries showing what they kept after a refetch failed for want of a connection: asked again once back online. */
+  const kept = new WeakSet<Query>();
   const unsubscribe = qc.getQueryCache().subscribe((event) => {
     if (event.type !== 'updated' || event.action.type !== 'error') return;
     const q = event.query;
-    if (q.state.data === undefined || event.action.error instanceof ApiError) return;
+    const error = event.action.error;
+    if (error instanceof ApiError && DROP_STATUSES.has(error.status)) {
+      // The server refused it now (no access, gone): never shown again from memory, never saved.
+      if (q.state.data === undefined) return;
+      if (q.getObserversCount() > 0) q.setState({ data: undefined, dataUpdatedAt: 0 });
+      else qc.removeQueries({ queryKey: q.queryKey, exact: true });
+      return;
+    }
+    if (q.state.data === undefined || !noConnection(error)) return;
+    kept.add(q);
     q.setState({ status: 'success', error: null, fetchFailureCount: 0, fetchFailureReason: null });
   });
   const onOnline = () => {
-    void qc.refetchQueries({ type: 'active', predicate: (q) => q.state.status === 'error' }, { cancelRefetch: false }).catch(() => undefined);
+    void qc
+      .refetchQueries(
+        {
+          type: 'active',
+          predicate: (q) => {
+            if (!kept.has(q) && q.state.status !== 'error') return false;
+            kept.delete(q);
+            return true;
+          },
+        },
+        { cancelRefetch: false },
+      )
+      .catch(() => undefined);
   };
   win?.addEventListener('online', onOnline);
   return () => {

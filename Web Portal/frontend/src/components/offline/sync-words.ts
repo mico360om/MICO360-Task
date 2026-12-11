@@ -21,6 +21,8 @@ export const SYNC_WORDS = {
   theirs: 'Theirs',
   sending: 'Sending…',
   nothing: 'Everything is sent.',
+  /** While the outbox's first read is on its way (the panel never claims "Everything is sent" before it). */
+  reading: 'Reading…',
   synced: 'Synced',
   /** Fix round 1 (M-8): offline while offline use is turned off (no sync time to give). */
   offlineOnly: 'Offline',
