@@ -14,6 +14,7 @@ import { GUEST_WORDS } from '../../lib/guest-contacts';
 import { AssignModeSwitch, GuestBadge, GuestPicker, guestChipText, type AssignMode } from '../task-form/guest-picker';
 import { GuestDetailsDialog, guestChipName, type DrawerGuest } from './guests';
 import { NeedsInternetArea } from '../offline/NeedsInternet';
+import { SUPER_URGENT_WORDS, useMaySetSuperUrgent } from '../../lib/super-urgent';
 
 export interface DrawerAssignee {
   id: string;
@@ -27,13 +28,14 @@ export interface DrawerStatusColumn {
 }
 export type FieldPatch = { title?: string; description?: string; priority?: Priority; dueDate?: string | null; weight?: number | null };
 
-const PRIORITIES: Priority[] = ['LOW', 'NORMAL', 'HIGH', 'URGENT'];
-const PRIORITY_LABEL: Record<Priority, string> = { LOW: 'Low', NORMAL: 'Normal', HIGH: 'High', URGENT: 'Urgent' };
+const PRIORITIES: Priority[] = ['LOW', 'NORMAL', 'HIGH', 'URGENT', 'SUPER_URGENT'];
+const PRIORITY_LABEL: Record<Priority, string> = { LOW: 'Low', NORMAL: 'Normal', HIGH: 'High', URGENT: 'Urgent', SUPER_URGENT: 'Super Urgent' };
 const PRIORITY_DOT: Record<Priority, string> = {
   LOW: 'rgb(var(--c-ink-3))',
   NORMAL: 'rgb(var(--c-info))',
   HIGH: 'rgb(var(--c-warning))',
   URGENT: 'rgb(var(--c-danger))',
+  SUPER_URGENT: 'rgb(var(--c-danger))',
 };
 
 export const Sparkle = () => (
@@ -123,8 +125,11 @@ function PriorityField({
   priority,
   onSave,
   onSuggest,
+  maySetSuperUrgent = true,
 }: {
   priority: Priority;
+  /** SMS alerts: false greys out setting (or, on a Super Urgent task, removing) Super Urgent. */
+  maySetSuperUrgent?: boolean;
   onSave?: (p: Priority) => Promise<void> | void;
   onSuggest?: () => Promise<{ priority: Priority; reason: string }>;
 }) {
@@ -169,11 +174,15 @@ function PriorityField({
         <div className="relative min-w-0 flex-1">
           <Dot color={PRIORITY_DOT[value]} />
           <select id={id} aria-label="Priority" value={value} disabled={save.busy} onChange={(e) => void apply(e.target.value as Priority)} className={selectClass}>
-            {PRIORITIES.map((p) => (
-              <option key={p} value={p}>
-                {PRIORITY_LABEL[p]}
-              </option>
-            ))}
+            {PRIORITIES.map((p) => {
+              const locked = !maySetSuperUrgent && (priority === 'SUPER_URGENT' ? p !== 'SUPER_URGENT' : p === 'SUPER_URGENT');
+              return (
+                <option key={p} value={p} disabled={locked} title={locked ? (priority === 'SUPER_URGENT' ? SUPER_URGENT_WORDS.remove : SUPER_URGENT_WORDS.set) : undefined}>
+                  {PRIORITY_LABEL[p]}
+                  {locked && p === 'SUPER_URGENT' ? ` (${SUPER_URGENT_WORDS.set.toLowerCase()})` : ''}
+                </option>
+              );
+            })}
           </select>
           <Chevron />
         </div>
@@ -574,6 +583,7 @@ export function PropertiesPanel({
   onRemoveGuest?: (guestId: string) => Promise<void> | void;
   onSetGuestNote?: (guestId: string, note: string | null) => Promise<void> | void;
 }) {
+  const maySetSuperUrgent = useMaySetSuperUrgent();
   return (
     <section aria-labelledby="task-props-heading" className="rounded-2xl border border-line bg-surface p-3 sm:p-4">
       <h3 id="task-props-heading" className="eyebrow mb-1">
@@ -595,7 +605,7 @@ export function PropertiesPanel({
       ) : null}
       <div className="divide-y divide-line/60">
         <StatusField task={task} columns={statusColumns} onChange={onChangeStatus} />
-        <PriorityField priority={task.priority} onSave={onSaveField ? (priority) => onSaveField({ priority }) : undefined} onSuggest={onSaveField ? onSuggestPriority : undefined} />
+        <PriorityField priority={task.priority} maySetSuperUrgent={maySetSuperUrgent(task.projectId)} onSave={onSaveField ? (priority) => onSaveField({ priority }) : undefined} onSuggest={onSaveField ? onSuggestPriority : undefined} />
         {weightDefaults ? <WeightField weight={task.weight ?? null} defaultWeight={weightDefaults[task.priority]} onSave={onSaveField ? (weight) => onSaveField({ weight }) : undefined} /> : null}
         <DueDateField task={task} timeZone={timeZone} onSave={onSaveField ? (dueDate) => onSaveField({ dueDate }) : undefined} />
         {onSetRecurrence ? <RepeatField task={task} timeZone={timeZone} onSet={onSetRecurrence} /> : null}

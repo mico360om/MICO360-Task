@@ -10,13 +10,15 @@ import { RAG_WORD } from './management';
 
 export const WEIGHT_MIN = 1;
 export const WEIGHT_MAX = 10;
-export const WEIGHT_DEFAULTS: Readonly<Record<Priority, number>> = { URGENT: 4, HIGH: 3, NORMAL: 2, LOW: 1 };
+export const WEIGHT_DEFAULTS: Readonly<Record<Priority, number>> = { SUPER_URGENT: 4, URGENT: 4, HIGH: 3, NORMAL: 2, LOW: 1 };
 
 type WeightProject = Partial<Pick<ApiProject, 'completionMode' | 'weightUrgent' | 'weightHigh' | 'weightNormal' | 'weightLow'>>;
 
 /** A project's defaults by priority (an older server sends none: 4/3/2/1). */
 export function projectWeights(p: WeightProject | null | undefined): Record<Priority, number> {
   return {
+    // Super Urgent weighs as Urgent (no fifth project default).
+    SUPER_URGENT: p?.weightUrgent ?? WEIGHT_DEFAULTS.URGENT,
     URGENT: p?.weightUrgent ?? WEIGHT_DEFAULTS.URGENT,
     HIGH: p?.weightHigh ?? WEIGHT_DEFAULTS.HIGH,
     NORMAL: p?.weightNormal ?? WEIGHT_DEFAULTS.NORMAL,

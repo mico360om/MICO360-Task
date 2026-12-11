@@ -93,7 +93,7 @@ export const STATUS_META: Record<CalStatus, { label: string; icon: ReactNode; ch
   },
 };
 
-export const PRIORITY_LABEL: Record<Priority, string> = { URGENT: 'Urgent', HIGH: 'High', NORMAL: 'Normal', LOW: 'Low' };
+export const PRIORITY_LABEL: Record<Priority, string> = { SUPER_URGENT: 'Super Urgent', URGENT: 'Urgent', HIGH: 'High', NORMAL: 'Normal', LOW: 'Low' };
 
 const MEETING_ICON = <Svg><circle cx="9" cy="8" r="3" /><path d="M3 20a6 6 0 0 1 12 0" /><path d="M16 4.5a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 6" /></Svg>;
 const MEETING_CHIP = 'border-brand/35 bg-brand/[0.07] text-ink [&_svg]:text-brand';
@@ -224,7 +224,7 @@ export function itemName(item: CalItem): string {
   else parts.push(STATUS_META[item.status].label.toLowerCase());
   if (item.kind === 'task' && item.recurring) parts.push('repeats');
   if (waits(item)) parts.push('waiting for approval');
-  if (t.priority === 'URGENT' || t.priority === 'HIGH') parts.push(`${PRIORITY_LABEL[t.priority].toLowerCase()} priority`);
+  if (t.priority === 'SUPER_URGENT' || t.priority === 'URGENT' || t.priority === 'HIGH') parts.push(`${PRIORITY_LABEL[t.priority].toLowerCase()} priority`);
   return parts.join(', ');
 }
 

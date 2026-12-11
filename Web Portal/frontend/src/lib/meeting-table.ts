@@ -62,7 +62,7 @@ export function filterActionItems(items: readonly ActionItem[], f: TableFilters,
   });
 }
 
-const PRIORITY_RANK: Record<string, number> = { URGENT: 0, HIGH: 1, NORMAL: 2, LOW: 3 };
+const PRIORITY_RANK: Record<string, number> = { SUPER_URGENT: -1, URGENT: 0, HIGH: 1, NORMAL: 2, LOW: 3 };
 
 /** What an action item sorts by in each column (inside its topic). */
 export function actionItemSortValue(i: ActionItem, column: string, ownerName: (id: string | null) => string | null, timeZone: string): SortValue {

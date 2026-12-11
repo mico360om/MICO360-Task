@@ -31,7 +31,7 @@ describe('project dashboard: tasks', () => {
     ], TODAY);
     expect(s).toMatchObject({ total: 4, completed: 1, ongoing: 1, overdue: 1, pending: 1, pct: 25 });
     expect(s).not.toHaveProperty('avgProgress'); // one completion figure for a project, not two
-    expect(s.byPriority).toEqual({ URGENT: 1, HIGH: 1, NORMAL: 1, LOW: 0 }); // open tasks only
+    expect(s.byPriority).toEqual({ SUPER_URGENT: 0, URGENT: 1, HIGH: 1, NORMAL: 1, LOW: 0 }); // open tasks only
   });
 
   it('a task waiting for approval is not overdue while it waits — counts, people and deadlines (owner, 30 Oct; ruling 45)', () => {

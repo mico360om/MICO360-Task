@@ -35,7 +35,7 @@ type AssigneeRelation = { user: { id: string; username: string; firstName: strin
 // Recycle Bin's (deleted tasks aren't live tasks either). Duplicate Task: nor the task a copy was made
 // from (single-task details read it on their own; never list rows). Notification & Scheduling: nor the
 // task's own reminder schedule (read by its own route).
-type EnrichedTask = Omit<Task, 'carryForwardLog' | 'mergedIntoId' | 'mergedAt' | 'mergedById' | 'mergeId' | 'deletedById' | 'binExpiresAt' | 'deleteBatchId' | 'duplicatedFromId' | 'reminderScheduleId' | 'clientId'> & {
+type EnrichedTask = Omit<Task, 'carryForwardLog' | 'mergedIntoId' | 'mergedAt' | 'mergedById' | 'mergeId' | 'deletedById' | 'binExpiresAt' | 'deleteBatchId' | 'duplicatedFromId' | 'reminderScheduleId' | 'clientId' | 'superUrgentAt' | 'superUrgentById'> & {
   /** Absent on list rows — the carry-forward history is only returned for a single task. */
   carryForwardLog?: Prisma.JsonValue;
   /** Its old keys (a single task only). */
@@ -398,6 +398,8 @@ export function createPrismaTaskRepository(prisma: PrismaClient): TaskRepository
             // Offline app: the id the installed app gave it, and when it was made offline.
             ...(data.clientId ? { clientId: data.clientId } : {}),
             ...(data.createdAt ? { createdAt: data.createdAt } : {}),
+            superUrgentAt: data.superUrgentAt ?? undefined,
+            superUrgentById: data.superUrgentById ?? undefined,
             ...(tagNames.length
               ? {
                   tags: {

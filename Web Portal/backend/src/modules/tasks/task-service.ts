@@ -80,6 +80,11 @@ export interface NewTask {
   /** Duplicate Task: the task this one is a copy of (task-duplicate.ts). */
   duplicatedFromId?: string | null;
   /**
+   * SMS alerts: a copy keeps its original's Super Urgent with no extra check (design §3; Duplicate only, never from a
+   * request). Not saved.
+   */
+  superUrgentKept?: boolean;
+  /**
    * Review fix #19/N12 (batch 4b): the new task's id, chosen by the server beforehand (lib/row-id) — a note
    * made into a task names it in its claim, so a retry finds the task an earlier try saved. Never from a request.
    */
@@ -89,6 +94,19 @@ export interface NewTask {
   /** Offline app: made offline at `madeAt` (believed), sent at `sentAt` — it counts from when it was made. */
   offline?: OfflineStamp;
 }
+
+/**
+ * SMS alerts (owner, 11 Dec 2026): who may set or remove Super Urgent — administrators, company Managers (their
+ * companies) and the project's managers (`canManageProject`). Anyone else may still edit the rest of the task.
+ */
+export interface SuperUrgentPort {
+  maySet(userId: string, projectId: string): Promise<boolean>;
+}
+
+export const SUPER_URGENT_WORDS = {
+  set: 'Only managers can set Super Urgent.',
+  remove: 'Only managers can remove Super Urgent.',
+} as const;
 
 /** What approvals need to know: who may approve a project's tasks, and its board columns. */
 export interface TaskApprovalPorts {
@@ -127,6 +145,8 @@ export const APPROVAL_WORDS = {
 } as const;
 
 export interface TaskServiceDeps {
+  /** SMS alerts: who may set or remove Super Urgent (absent: not checked — tests and tools). */
+  superUrgent?: SuperUrgentPort;
   tasks: TaskRepository;
   projects: ProjectLookup;
   /** Clock (injectable for tests) used to auto-stamp the start date on creation. */
@@ -196,7 +216,13 @@ export interface CheckedUpdate {
 const sameInstant = (a: Date | null | undefined, b: Date | null | undefined): boolean =>
   (a ? new Date(a).getTime() : null) === (b ? new Date(b).getTime() : null);
 
-export function createTaskService({ tasks, projects, now = () => new Date(), timeZone = defaultCompanyTimeZone(), onMoved, onCreated, onUpdated, onDeleting, checklistPercent, inspectionForms, approvals, onError }: TaskServiceDeps) {
+export function createTaskService({ tasks, projects, now = () => new Date(), timeZone = defaultCompanyTimeZone(), onMoved, onCreated, onUpdated, onDeleting, checklistPercent, inspectionForms, approvals, onError, superUrgent }: TaskServiceDeps) {
+  /** Super Urgent set or removed by a person: only those who may (a change with no person — a sweep — isn't checked). */
+  async function assertSuperUrgent(actorId: string | undefined, projectId: string, words: string): Promise<void> {
+    if (!superUrgent || !actorId) return;
+    if (!(await superUrgent.maySet(actorId, projectId))) throw new ForbiddenError(words);
+  }
+
   const todayAnchor = () => boardDateFromKey(boardDateKey(now(), timeZone));
   const dayOf = (d: Date): string => dueDayKey(d, timeZone) ?? '';
 
@@ -293,7 +319,7 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
   }
 
   async function createTask(input: NewTask): Promise<TaskRecord> {
-    const { offline, clientId, ...fields } = input;
+    const { offline, clientId, superUrgentKept, ...fields } = input;
     if (clientId && (await findByClientId(input.createdById, clientId))) await repeatOf(input.createdById, clientId);
     const code = await projects.getCodeById(input.projectId);
     if (!code) throw new NotFoundError('Project not found.');
@@ -343,7 +369,10 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
         waits = true;
       }
     }
-    const data = { ...fields, columnId, dueDate, startDate, boardDate, recurrenceRule, needsApproval, ...completion, ...(clientId ? { clientId } : {}), ...(offline ? { createdAt: offline.madeAt } : {}) };
+    // SMS alerts: Super Urgent only by those who may set it; stamped (the SMS sweep reads when it became so).
+    const superUrgentNew = input.priority === 'SUPER_URGENT';
+    if (superUrgentNew && !superUrgentKept) await assertSuperUrgent(input.createdById, input.projectId, SUPER_URGENT_WORDS.set);
+    const data = { ...fields, columnId, dueDate, startDate, boardDate, recurrenceRule, needsApproval, ...completion, ...(clientId ? { clientId } : {}), ...(offline ? { createdAt: offline.madeAt } : {}), ...(superUrgentNew ? { superUrgentAt: at, superUrgentById: input.createdById } : {}) };
 
     // Keys are sequential per project; two simultaneous creates can pick the same number, so
     // the loser moves on to the next one instead of failing.
@@ -420,6 +449,12 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
     }
     // Only a newly chosen form is checked: a check whose form was deleted since keeps it (it can still be done).
     if (patch.inspectionFormId !== undefined && patch.inspectionFormId !== (current.inspectionFormId ?? null)) await assertLiveForm(patch.inspectionFormId);
+    // SMS alerts: setting or removing Super Urgent is for managers only; the stamp follows the priority.
+    if (patch.priority !== undefined && patch.priority !== current.priority && (patch.priority === 'SUPER_URGENT' || current.priority === 'SUPER_URGENT')) {
+      const setting = patch.priority === 'SUPER_URGENT';
+      await assertSuperUrgent(actorId, current.projectId, setting ? SUPER_URGENT_WORDS.set : SUPER_URGENT_WORDS.remove);
+      patch = { ...patch, superUrgentAt: setting ? now() : null, superUrgentById: setting ? (actorId ?? null) : null };
+    }
     const { columnId, ...rest } = patch;
     const next: UpdateTaskData = { ...rest };
     if (rest.dueDate !== undefined) next.dueDate = toDueDay(rest.dueDate) ?? null;

@@ -99,7 +99,7 @@ export function listNames(names: string[]): string {
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
-const PRIORITY_WORD = { URGENT: 'Urgent', HIGH: 'High', NORMAL: 'Normal', LOW: 'Low' } as const;
+const PRIORITY_WORD = { SUPER_URGENT: 'Super Urgent', URGENT: 'Urgent', HIGH: 'High', NORMAL: 'Normal', LOW: 'Low' } as const;
 
 /** What the confirmation's question needs to name things (people, categories, guests, the project, today). */
 export interface ConfirmNames {

@@ -6,7 +6,7 @@ import { hasGuest, hasGuestCompany } from './guest-contacts';
 import { hasAnyCategory } from './task-categories';
 import { matchesTaskNumber } from '../../lib/task-number';
 
-const PRIORITY_RANK: Record<string, number> = { LOW: 0, NORMAL: 1, HIGH: 2, URGENT: 3 };
+const PRIORITY_RANK: Record<string, number> = { LOW: 0, NORMAL: 1, HIGH: 2, URGENT: 3, SUPER_URGENT: 4 };
 
 export const SORT_FIELDS = ['dueDate', 'priority', 'createdAt', 'updatedAt', 'title', 'position'] as const;
 export type SortField = (typeof SORT_FIELDS)[number];

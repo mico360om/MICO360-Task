@@ -9,8 +9,8 @@ import { dueDayKey } from '../../lib/due-date';
  * filter chips it counts under, and the order: most urgent first (design §Order).
  */
 
-export type Priority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
-const PRIORITY_RANK: Record<Priority, number> = { URGENT: 3, HIGH: 2, NORMAL: 1, LOW: 0 };
+export type Priority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' | 'SUPER_URGENT';
+const PRIORITY_RANK: Record<Priority, number> = { SUPER_URGENT: 4, URGENT: 3, HIGH: 2, NORMAL: 1, LOW: 0 };
 
 /** Why a row is on the list. Days are whole company-calendar days. */
 export type Reason =
@@ -150,7 +150,7 @@ export function reasonsOf(c: Candidate, ctx: RankContext): Reason[] {
     out.push({ code: 'approval', since: c.requestedAt ? c.requestedAt.toISOString() : null });
   } else if (c.kind === 'task' && c.mine) {
     out.push(...dateReasons(days));
-    if (c.priority === 'URGENT') out.push({ code: 'urgent' });
+    if (c.priority === 'URGENT' || c.priority === 'SUPER_URGENT') out.push({ code: 'urgent' });
     if (c.dependents > 0) out.push({ code: 'blocking', count: c.dependents });
     if (c.columnCategory === 'BLOCKED') out.push({ code: 'blocked-status' });
     if (c.blockers.length > 0) out.push({ code: 'blocked-by', blockers: c.blockers });

@@ -1,3 +1,5 @@
+import { taskPriorityOptions } from '../priority-option';
+import { useMaySetSuperUrgent } from '../../lib/super-urgent';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
@@ -36,7 +38,7 @@ import { ClientEyeIcon } from '../TaskCard';
 import { FlagIcon } from '../project-dashboard/parts';
 import { TOUCH_SQUARE, TOUCH_TALL } from '../../lib/touch';
 import { weightColumns } from './weight-column';
-import { PRIORITY_CLASS, dueTone, statusColour } from '../../lib/colour-classes';
+import { PRIORITY_CLASS, SUPER_URGENT_ROW_EDGE, dueTone, statusColour } from '../../lib/colour-classes';
 import { useDensity } from '../../lib/density';
 import { ChecklistCount, DescriptionLine, TagChips } from '../DetailLines';
 import { CategoryChips } from '../CategoryChip';
@@ -105,14 +107,14 @@ export interface TaskTableSelection {
   onSelectAll?: (tasks: ApiTask[], on: boolean) => void;
 }
 
-const PRIORITIES: Priority[] = ['URGENT', 'HIGH', 'NORMAL', 'LOW'];
-const PRIORITY_LABEL: Record<Priority, string> = { URGENT: 'Urgent', HIGH: 'High', NORMAL: 'Normal', LOW: 'Low' };
+const PRIORITY_LABEL: Record<Priority, string> = { SUPER_URGENT: 'Super Urgent', URGENT: 'Urgent', HIGH: 'High', NORMAL: 'Normal', LOW: 'Low' };
 /** The priority pill's own colours (ui/PriorityBadge, the 1.23.8 scheme), for its chip. */
 const PRIORITY_CHIP: Record<Priority, string> = {
   LOW: PRIORITY_CLASS.LOW.chip,
   NORMAL: PRIORITY_CLASS.NORMAL.chip,
   HIGH: PRIORITY_CLASS.HIGH.chip,
   URGENT: PRIORITY_CLASS.URGENT.chip,
+  SUPER_URGENT: PRIORITY_CLASS.SUPER_URGENT.chip,
 };
 const dot = (color: string) => <span className="h-2 w-2 rounded-full" style={{ background: color }} />;
 
@@ -164,6 +166,7 @@ export function TaskTable({
   const edits = useRowEdits<ApiTask>();
 
   const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
+  const maySetSuperUrgent = useMaySetSuperUrgent();
   // Every row's project's columns: one project's from the page, else each project's own (cached under ['columns', id]).
   const otherIds = useMemo(() => (columns ? [] : [...new Set(tasks.map((t) => t.projectId))]), [columns, tasks]);
   const columnQs = useQueries({
@@ -413,7 +416,7 @@ export function TaskTable({
             ariaLabel={`Priority of ${t.key}: ${PRIORITY_LABEL[t.priority]}`}
             value={t.priority}
             onChange={(v) => v !== t.priority && setPriority(t, v as Priority)}
-            options={PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABEL[p] }))}
+            options={taskPriorityOptions({ maySetSuperUrgent: maySetSuperUrgent(t.projectId), current: t.priority }).map(({ icon: _icon, ...o }) => o)}
             chipClassName={PRIORITY_CHIP[t.priority]}
           />
         ) : (
@@ -582,7 +585,7 @@ export function TaskTable({
       rows={rows}
       rowKey={(t) => t.id}
       rowProps={(t) => ({ 'data-task-key': t.key })}
-      rowClassName={(t) => (selection?.selected.has(t.id) ? 'is-selected bg-brand/5' : '')}
+      rowClassName={(t) => `${selection?.selected.has(t.id) ? 'is-selected bg-brand/5' : ''} ${t.priority === 'SUPER_URGENT' ? SUPER_URGENT_ROW_EDGE : ''}`}
       sort={shownSort}
       onSort={setSort}
       paged={paged}

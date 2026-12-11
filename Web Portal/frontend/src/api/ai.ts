@@ -265,7 +265,7 @@ export interface AiTaskDraft {
   title: string;
   description?: string | null;
   dueDate: string | null;
-  priority: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' | null;
+  priority: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' | 'SUPER_URGENT' | null;
   recurrence?: RecurrenceRule | null;
   /** One of the person's projects, by id; the server never suggests one outside their list. */
   project?: { id: string; code: string; number: string | null; name: string } | null;
@@ -317,6 +317,6 @@ export interface AiProjectStats {
   overdue: number;
 }
 export interface AiPrioritySuggestion {
-  priority: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+  priority: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' | 'SUPER_URGENT';
   reason: string;
 }

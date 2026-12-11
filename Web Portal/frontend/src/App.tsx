@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, type ComponentType } from 'react';
 import { Routes, Route, Navigate, useLocation, useSearchParams } from 'react-router-dom';
+import { TaskLinkRedirect } from './components/TaskLinkRedirect';
 import { ProtectedRoute, returnPathFrom } from './features/auth/ProtectedRoute';
 import { AdminRoute, AdminSettingsRoute, RoomApprovalsRoute } from './features/auth/AdminRoute';
 import { ClientRoute, HomeRedirect, StaffRoute } from './features/auth/RoleRoutes';
@@ -65,6 +66,8 @@ const ManagementRoute = lazyPage(() => import('./pages/ManagementPage'), 'Manage
 const PerformancePage = lazyPage(() => import('./pages/PerformancePage'), 'PerformancePage');
 // Door screen templates (Dec 2026): System Settings → Door screens (administrators).
 const DoorScreensSettingsPage = lazyPage(() => import('./pages/DoorScreensSettingsPage'), 'DoorScreensSettingsPage');
+const SmsSettingsPage = lazyPage(() => import('./pages/SmsSettingsPage'), 'SmsSettingsPage');
+const SmsLogPage = lazyPage(() => import('./pages/SmsLogPage'), 'SmsLogPage');
 const RoomScreenPage = lazyPage(() => import('./pages/RoomScreenPage'), 'RoomScreenPage');
 const KpiTargetsPage = lazyPage(() => import('./pages/KpiTargetsPage'), 'KpiTargetsPage');
 const MeetingsPage = lazyPage(() => import('./pages/MeetingsPage'), 'MeetingsPage');
@@ -236,6 +239,8 @@ export function App() {
             {/* Task archive: a project's archived tasks (read-only; Unarchive for whoever runs it). */}
             <Route path="/projects/:id/archived" element={<ArchivedTasksPage />} />
             <Route path="/my-tasks" element={<MyTasksPage />} />
+            {/* SMS alerts (11 Dec 2026): the link in a Super Urgent SMS opens the task in My Tasks. */}
+            <Route path="/tasks/:taskId" element={<TaskLinkRedirect />} />
             <Route path="/calendar" element={<CalendarPage />} />
             <Route path="/timeline" element={<TimelinePage />} />
             <Route path="/workload" element={<WorkloadPage />} />
@@ -290,6 +295,9 @@ export function App() {
               <Route path="/admin/settings/notifications" element={<NotificationSchedulingPage />} />
               <Route path="/admin/settings/kpis" element={<KpiTargetsPage />} />
               <Route path="/admin/settings/door-screens" element={<DoorScreensSettingsPage />} />
+              {/* SMS alerts for Super Urgent tasks (11 Dec 2026). */}
+              <Route path="/admin/settings/sms" element={<SmsSettingsPage />} />
+              <Route path="/admin/settings/sms/log" element={<SmsLogPage />} />
               <Route path="/admin/ai" element={<AiSettingsPage />} />
               <Route path="/admin/audit" element={<AuditPage />} />
               <Route path="/admin/error-log" element={<ErrorLogPage />} />

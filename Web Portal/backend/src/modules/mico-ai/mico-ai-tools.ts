@@ -57,7 +57,7 @@ const SCHEMAS: Record<ToolName, z.ZodType> = {
     project: words().optional(),
     assignee: words().optional(),
     status: lower([...STATUS]).optional(),
-    priority: z.preprocess((v) => (typeof v === 'string' ? v.trim().toUpperCase() : v), z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT'])).optional(),
+    priority: z.preprocess((v) => (typeof v === 'string' ? v.trim().toUpperCase() : v), z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT', 'SUPER_URGENT'])).optional(),
     dueFrom: day.optional(),
     dueTo: day.optional(),
     completedFrom: day.optional(),

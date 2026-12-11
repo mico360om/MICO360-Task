@@ -444,6 +444,8 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'POST /error-log/:id/fixed': 'admin',
   'DELETE /error-log/:id/fixed': 'admin',
   'POST /error-log/visit': 'admin',
+  'DELETE /error-log/:id': 'admin',
+  'POST /error-log/delete': 'admin',
   // 1.23.2: System Settings → Error log's "Check again" (the database check, run now).
   'POST /error-log/database-check': 'admin',
   // 1.23 Client accounts: administrators manage them; "Clients with access" is the project's (object).
@@ -852,4 +854,21 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   // Offline app (Dec 2026): the installed app's copy of what the person can see — the task list's scope and the
   // pick, the lists' and each meeting's own routes read as the person. Staff only (the client table's default).
   'GET /offline/snapshot': 'list',
+  // SMS alerts (owner, 11 Dec 2026): System Settings → SMS and the SMS log (administrators), a person's own mobile
+  // number, and the gateway's delivery reports (public, signed).
+  'GET /sms/config': 'admin',
+  'PUT /sms/config': 'admin',
+  'POST /sms/config/test': 'admin',
+  'PUT /sms/config/enabled': 'admin',
+  'POST /sms/config/webhooks': 'admin',
+  'GET /sms/reminders': 'admin',
+  'PUT /sms/reminders': 'admin',
+  'GET /sms/countries': 'admin',
+  'PUT /sms/countries': 'admin',
+  'GET /sms/log': 'admin',
+  'GET /sms/users/:id': 'admin',
+  'PUT /sms/users/:id': 'admin',
+  'GET /sms/me': 'own',
+  'PUT /sms/me': 'own',
+  'POST /sms/webhook': 'public',
 };

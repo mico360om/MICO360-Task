@@ -164,6 +164,24 @@ describe('error_groups / error_events (integration)', () => {
     expect((await repo.events(kept.groupId)).map((e) => e.at)).toEqual([new Date('2026-11-05T07:00:00Z')]);
   });
 
+  it('deleteErrors removes the groups and their occurrences in one go; unknown ids are ignored; the same error later is a new row', async () => {
+    const a = (await repo.record(occurrence({}, 'a'.repeat(64))))!;
+    await repo.record(occurrence({ at: new Date('2026-11-05T07:00:00Z') }, 'a'.repeat(64)));
+    const b = (await repo.record(occurrence({}, 'b'.repeat(64))))!;
+    const keep = (await repo.record(occurrence({}, 'c'.repeat(64))))!;
+    const out = await service.deleteErrors([a.groupId, b.groupId, 'ghost']);
+    expect(out.deleted).toBe(2);
+    expect(await repo.get(a.groupId)).toBeNull();
+    expect(await repo.events(a.groupId)).toEqual([]);
+    expect(await repo.events(b.groupId)).toEqual([]);
+    expect(await repo.get(keep.groupId)).not.toBeNull();
+    expect((await repo.events(keep.groupId)).length).toBe(1);
+    expect((await service.deleteErrors(['ghost'])).deleted).toBe(0);
+    const again = (await repo.record(occurrence({}, 'a'.repeat(64))))!;
+    expect(again.created).toBe(true);
+    expect(again.groupId).not.toBe(a.groupId);
+  });
+
   it('visits are hidden system setting rows: never listed by, or writable through, the settings API', async () => {
     expect(await service.visit('admin1')).toBeNull();
     clock = new Date('2026-11-06T09:00:00Z');

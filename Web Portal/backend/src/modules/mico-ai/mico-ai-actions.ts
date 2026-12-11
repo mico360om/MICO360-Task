@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SUPER_URGENT_WORDS } from '../tasks/task-service';
 import { shiftDayKey, todayKey, zonedDayKey } from '../../lib/due-date';
 import { normalizeForSearch } from '../search/text-normalize';
 import { normalizeFinalMinutes, type FinalMinutesContent } from '../meetings/final-minutes';
@@ -109,6 +110,8 @@ export interface MicoAiWritePort {
   projectOwner(projectId: string): Promise<string | null>;
   canViewTask(viewer: Viewer, taskId: string): Promise<boolean>;
   canUseProject(viewer: Viewer, projectId: string): Promise<boolean>;
+  /** SMS alerts: may set or remove Super Urgent in this project (administrators and whoever runs it). Left out: not checked here (the task service still is). */
+  maySetSuperUrgent?(viewer: Viewer, projectId: string): Promise<boolean>;
   canEditMeeting(viewer: Viewer, meetingId: string): Promise<boolean>;
   meetingStamp(meetingId: string): Promise<ActionMeetingStamp | null>;
   minutes(meetingId: string): Promise<FinalMinutesRecord | null>;
@@ -205,7 +208,7 @@ type MeetingRaw = z.infer<typeof RAW.schedule_meeting>;
 // ── The person's edits on the card: ids and values only, each field checked again on Confirm ──
 const id = z.string().min(1).max(191);
 const dayEdit = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-const priorityEdit = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']);
+const priorityEdit = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT', 'SUPER_URGENT']);
 const EDITS = {
   create_task: z
     .object({ title: z.string().max(400), projectId: id, assigneeIds: z.array(id).max(50), due: dayEdit.nullable(), priority: priorityEdit, description: z.string().max(TEXT_MAX) })
@@ -226,7 +229,7 @@ const EDITS = {
     .partial(),
 } as const;
 
-const PRIORITY_WORDS: Record<string, Priority> = { low: 'LOW', normal: 'NORMAL', medium: 'NORMAL', high: 'HIGH', urgent: 'URGENT', critical: 'URGENT' };
+const PRIORITY_WORDS: Record<string, Priority> = { low: 'LOW', normal: 'NORMAL', medium: 'NORMAL', high: 'HIGH', urgent: 'URGENT', critical: 'URGENT', 'super urgent': 'URGENT', 'super-urgent': 'URGENT', super_urgent: 'URGENT' };
 const STATUS_WORDS: Record<string, string> = {
   todo: 'TODO', 'to do': 'TODO', open: 'TODO', 'not started': 'TODO',
   in_progress: 'IN_PROGRESS', 'in progress': 'IN_PROGRESS', doing: 'IN_PROGRESS', started: 'IN_PROGRESS', progress: 'IN_PROGRESS',
@@ -375,8 +378,9 @@ export function createMicoAiActions({ data, port, timeZone, now = () => new Date
   }
   function priority(words: string | undefined): { value: Priority | undefined; problem: string | null } {
     if (!words) return { value: undefined, problem: null };
-    const p = PRIORITY_WORDS[words.toLowerCase()] ?? (PRIORITIES as readonly string[]).find((x) => x === words.toUpperCase());
-    return p ? { value: p as Priority, problem: null } : { value: undefined, problem: `“${clip(words, 30)}” isn’t a priority. Pick Low, Normal, High or Urgent.` };
+    // Never Super Urgent from the model (review #6): Urgent — the person may still pick Super Urgent in the card.
+    const p = PRIORITY_WORDS[words.toLowerCase()] ?? (PRIORITIES as readonly string[]).filter((x) => x !== 'SUPER_URGENT').find((x) => x === words.toUpperCase());
+    return p ? { value: p as Priority, problem: null } : { value: undefined, problem: `“${clip(words, 30)}” isn’t a priority. Pick Low, Normal, High, Urgent or Super Urgent.` };
   }
   const pastWarning = (d: string | null | undefined, ctx: DayCtx) => (d && d < ctx.today ? `${dayLabel(d)} has already passed.` : null);
 
@@ -410,6 +414,7 @@ export function createMicoAiActions({ data, port, timeZone, now = () => new Date
       if (!columnId) needs.push(need(['projectId'], `${p.name} has no column for new tasks.`));
       const ok = new Set(await port.eligibleAssignees(p.id, f.assigneeIds));
       for (const uid of f.assigneeIds) if (!ok.has(uid)) needs.push(need(['assigneeIds'], `${nameOf(s, uid)} isn’t on ${p.name}, so they can’t be assigned.`));
+      if (f.priority === 'SUPER_URGENT' && port.maySetSuperUrgent && !(await port.maySetSuperUrgent(s.viewer, p.id))) needs.push(need(['priority'], SUPER_URGENT_WORDS.set));
     }
     return { needs, labels: { project: p?.name ?? null, assignees: named(s, f.assigneeIds) }, columnId };
   }
@@ -426,6 +431,9 @@ export function createMicoAiActions({ data, port, timeZone, now = () => new Date
       const ok = new Set(await port.eligibleAssignees(current.projectId, added));
       for (const uid of added) if (!ok.has(uid)) needs.push(need(['assigneeIds'], `${nameOf(s, uid)} isn’t on ${current.projectName}, so they can’t be assigned.`));
     }
+    // SMS alerts: setting or removing Super Urgent is for whoever runs the project (said on the card, not tried).
+    const su = f.priority !== undefined && f.priority !== current.priority && (f.priority === 'SUPER_URGENT' || current.priority === 'SUPER_URGENT');
+    if (su && port.maySetSuperUrgent && !(await port.maySetSuperUrgent(s.viewer, current.projectId))) needs.push(need(['priority'], f.priority === 'SUPER_URGENT' ? SUPER_URGENT_WORDS.set : SUPER_URGENT_WORDS.remove));
     return needs;
   }
   /** Only the fields that differ from the task as it is. */

@@ -103,7 +103,7 @@ describe('1.23 integration: the other lanes’ routes and client accounts', () =
   it('a client’s browser may report to the Error log, but never read it', () => {
     expect(clientMayCall('POST /client-errors')).toBe(true);
     expect(clientMayCall('POST /client-errors/csp')).toBe(true);
-    for (const k of ['GET /error-log', 'GET /error-log/:id', 'POST /error-log/:id/fixed', 'DELETE /error-log/:id/fixed', 'POST /error-log/visit']) {
+    for (const k of ['GET /error-log', 'GET /error-log/:id', 'POST /error-log/:id/fixed', 'DELETE /error-log/:id/fixed', 'POST /error-log/visit', 'DELETE /error-log/:id', 'POST /error-log/delete']) {
       expect(clientRouteClass(k), k).toBe('staff');
     }
     // Staff report too (the sign-in page and every staff page).

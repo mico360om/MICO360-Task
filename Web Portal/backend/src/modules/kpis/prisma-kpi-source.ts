@@ -32,7 +32,7 @@ const chunks = <T>(list: T[], size = CHUNK): T[][] => {
 const num = (v: unknown) => Number(v ?? 0);
 const nameOf = (u: { firstName: string | null; lastName: string | null; username: string }) => [u.firstName, u.lastName].filter(Boolean).join(' ').trim() || u.username;
 /** A task's weight: its own, else its project's (`p`) default for its priority. */
-const WEIGHT = Prisma.sql`COALESCE(t.weight, CASE t.priority WHEN 'URGENT' THEN p.weightUrgent WHEN 'HIGH' THEN p.weightHigh WHEN 'LOW' THEN p.weightLow ELSE p.weightNormal END)`;
+const WEIGHT = Prisma.sql`COALESCE(t.weight, CASE t.priority WHEN 'SUPER_URGENT' THEN p.weightUrgent WHEN 'URGENT' THEN p.weightUrgent WHEN 'HIGH' THEN p.weightHigh WHEN 'LOW' THEN p.weightLow ELSE p.weightNormal END)`;
 
 const taskSelect = {
   id: true,

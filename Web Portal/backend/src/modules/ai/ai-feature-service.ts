@@ -78,8 +78,13 @@ export interface AiRequester {
   pick?: string | null;
 }
 
-const PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'URGENT'] as const;
+const PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'URGENT', 'SUPER_URGENT'] as const;
 type Priority = (typeof PRIORITIES)[number];
+/**
+ * SMS alerts (review #6): AI never proposes Super Urgent — it texts people, and only managers may set it; a person
+ * decides it. An answer of SUPER_URGENT is read as Urgent (the prompts offer four).
+ */
+const proposed = (p: Priority): Priority => (p === 'SUPER_URGENT' ? 'URGENT' : p);
 
 export interface ProjectSummaryInput {
   name: string;
@@ -666,7 +671,7 @@ export function createAiFeatureService({
     const description = rawDescription && normalise(rawDescription) !== normalise(title) ? rawDescription : null;
     // Review fix #29: a real day only (an impossible one is dropped).
     const dueDate = isDay(obj.dueDate) ? obj.dueDate : null;
-    const priority = PRIORITIES.includes(obj.priority as Priority) ? (obj.priority as Priority) : null;
+    const priority = PRIORITIES.includes(obj.priority as Priority) ? proposed(obj.priority as Priority) : null;
     const recurrence = toRepeatRule(obj.repeat);
     const match = matchProject(input.text, typeof obj.project === 'string' ? obj.project : null, projects);
     const project = match ? { id: match.id, code: match.code, number: match.number, name: match.name } : null;
@@ -861,7 +866,7 @@ export function createAiFeatureService({
       { feature: 'suggest priority', schema: PRIORITY_SCHEMA },
     );
     const obj = parseJsonObject(text);
-    const priority = PRIORITIES.includes(obj.priority as Priority) ? (obj.priority as Priority) : 'NORMAL';
+    const priority = PRIORITIES.includes(obj.priority as Priority) ? proposed(obj.priority as Priority) : 'NORMAL';
     const reason = typeof obj.reason === 'string' ? obj.reason.trim().slice(0, 140) : '';
     return { priority, reason };
   }

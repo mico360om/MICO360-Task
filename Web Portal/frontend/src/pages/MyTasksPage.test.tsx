@@ -319,6 +319,20 @@ describe('MyTasksPage', () => {
       expect(titles()).toHaveLength(3);
     });
 
+    it('the "Urgent open" view includes Super Urgent work (SMS alerts, 11 Dec 2026)', async () => {
+      const su = [
+        { ...base, id: 't1', key: 'MICO-1', title: 'Open urgent job', priority: 'URGENT', columnCategory: 'IN_PROGRESS', completedAt: null },
+        { ...base, id: 't4', key: 'MICO-4', title: 'Open super urgent job', priority: 'SUPER_URGENT', columnCategory: 'TODO', completedAt: null },
+        { ...base, id: 't3', key: 'MICO-3', title: 'Open normal job', priority: 'NORMAL', columnCategory: 'TODO', completedAt: null },
+      ];
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => (String(url).includes('/tasks/mine') ? json({ data: su }) : json({ data: [] }))));
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(<QueryClientProvider client={qc}><MemoryRouter><MyTasksPage /></MemoryRouter></QueryClientProvider>);
+      await screen.findByRole('button', { name: 'Open urgent job' });
+      fireEvent.click(screen.getByRole('button', { name: /urgent open/i }));
+      expect(['Open urgent job', 'Open super urgent job', 'Open normal job'].filter((t) => screen.queryByRole('button', { name: t }))).toEqual(['Open urgent job', 'Open super urgent job']);
+    });
+
     it('the "Urgent open" view leaves out urgent work that is already finished', async () => {
       await show();
       fireEvent.click(screen.getByRole('button', { name: /urgent open/i }));

@@ -182,6 +182,20 @@ export function createPrismaErrorLogRepository(prisma: PrismaClient): ErrorLogRe
       return done.count ? get(id) : null;
     },
 
+    async deleteGroups(ids) {
+      const unique = [...new Set(ids)];
+      if (!unique.length) return [];
+      // One transaction: the rows found, then their occurrences and themselves (events also cascade).
+      return prisma.$transaction(async (tx) => {
+        const found = await tx.errorGroup.findMany({ where: { id: { in: unique } }, select: { id: true, title: true } });
+        if (!found.length) return [];
+        const keys = found.map((g) => g.id);
+        await tx.errorEvent.deleteMany({ where: { groupId: { in: keys } } });
+        await tx.errorGroup.deleteMany({ where: { id: { in: keys } } });
+        return found;
+      });
+    },
+
     async prune(cutoff) {
       const events = await prisma.errorEvent.deleteMany({ where: { at: { lt: cutoff } } });
       // A row not seen since the cutoff has no kept events left (they are older still).

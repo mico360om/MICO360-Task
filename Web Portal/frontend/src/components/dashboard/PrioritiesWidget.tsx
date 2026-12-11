@@ -890,7 +890,7 @@ function PriorityItem({ row, today, weekStart, busy, locked, problem, showProjec
       <div className="min-w-0 flex-1 [@container(min-width:44rem)]:flex [@container(min-width:44rem)]:items-center [@container(min-width:44rem)]:gap-3">
         <div data-row-line="1" className="flex min-h-11 min-w-0 items-center gap-2 [@container(min-width:44rem)]:min-h-8 [@container(min-width:44rem)]:flex-1">
           {title}
-          {priority === 'URGENT' || priority === 'HIGH' ? (
+          {priority === 'SUPER_URGENT' || priority === 'URGENT' || priority === 'HIGH' ? (
             <span className="flex-none">
               <PriorityBadge priority={priority} />
             </span>

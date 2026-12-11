@@ -1,0 +1,129 @@
+import type { ApiClient } from '../lib/api-client';
+
+/** SMS alerts for Super Urgent tasks (11 Dec 2026), through Android SMS Gateway. */
+export interface SmsWebhook {
+  id: string;
+  event: string;
+  url: string;
+  registeredAt: string;
+}
+
+/** System Settings → SMS: the gateway details as the server shows them (never the password or signing key). */
+export interface SmsGatewayView {
+  configured: boolean;
+  serverUrl: string;
+  username: string;
+  passwordSaved: boolean;
+  signingKeySaved: boolean;
+  enabled: boolean;
+  /** The current details passed a test. */
+  tested: boolean;
+  testedAt: string | null;
+  testedTo: string | null;
+  webhooks: SmsWebhook[];
+  webhookUrl: string;
+  cloudServerUrl: string;
+  updatedAt: string | null;
+  problem: string | null;
+}
+
+export interface SmsDetailsInput {
+  serverUrl: string;
+  username: string;
+  /** Left out: keep the saved one. */
+  password?: string;
+  /** Left out: keep; null: remove. */
+  signingKey?: string | null;
+}
+
+export interface SmsReminderSettings {
+  /** Minutes before the due moment, longest first. */
+  beforeMinutes: number[];
+  /** HH:MM, company time. */
+  overdueAt: string;
+  overdueMax: number;
+}
+
+/** BLOCKED: not sent — the number's country isn't in Allowed countries. */
+export type SmsStatus = 'WAITING' | 'HELD' | 'SENDING' | 'SENT' | 'DELIVERED' | 'FAILED' | 'CANCELLED' | 'BLOCKED';
+export type SmsKind = 'ASSIGNED' | 'BECAME' | 'BEFORE' | 'OVERDUE' | 'TEST';
+
+export interface SmsLogRow {
+  id: string;
+  kind: SmsKind;
+  beforeMinutes: number | null;
+  dueDay: string | null;
+  /** Masked: "+968 ••••4567". */
+  phone: string;
+  userId: string | null;
+  userName: string | null;
+  taskId: string | null;
+  taskKey: string | null;
+  taskTitle: string | null;
+  status: SmsStatus;
+  reason: string | null;
+  attempts: number;
+  createdAt: string;
+  nextAttemptAt: string | null;
+  acceptedAt: string | null;
+  deliveredAt: string | null;
+  failedAt: string | null;
+  cancelledAt: string | null;
+}
+
+export interface SmsLogQuery {
+  status?: SmsStatus[];
+  kind?: SmsKind[];
+  from?: string;
+  to?: string;
+  userId?: string;
+  task?: string;
+  page?: number;
+}
+
+export interface SmsPersonSettings {
+  smsPhone: string | null;
+  smsUrgent: boolean;
+  /** Set when SMS can't go to the saved number's country ("SMS is only sent to numbers in: Oman. …"). */
+  countryNote?: string | null;
+}
+
+export interface SmsPersonInput {
+  smsPhone: string | null;
+  smsUrgent: boolean;
+  /** The country's dialling code the number was typed for ("968"); a number starting with + or 00 says its own. */
+  dial?: string;
+}
+
+export function smsLogPath(q: SmsLogQuery): string {
+  const p = new URLSearchParams();
+  if (q.status?.length) p.set('status', q.status.join(','));
+  if (q.kind?.length) p.set('kind', q.kind.join(','));
+  if (q.from) p.set('from', q.from);
+  if (q.to) p.set('to', q.to);
+  if (q.userId) p.set('userId', q.userId);
+  if (q.task?.trim()) p.set('task', q.task.trim());
+  if (q.page && q.page > 1) p.set('page', String(q.page));
+  const s = p.toString();
+  return s ? `/sms/log?${s}` : '/sms/log';
+}
+
+export function smsApi(client: ApiClient) {
+  return {
+    config: () => client.get<{ data: SmsGatewayView }>('/sms/config').then((r) => r.data),
+    saveConfig: (input: SmsDetailsInput) => client.put<{ data: SmsGatewayView; meta: { changed: string[]; turnedOff: boolean } }>('/sms/config', input),
+    test: (phone: string, dial?: string) =>
+      client.post<{ data: { ok: boolean; reason: string | null; to: string; id: string; view: SmsGatewayView } }>('/sms/config/test', dial ? { phone, dial } : { phone }).then((r) => r.data),
+    setEnabled: (enabled: boolean) => client.put<{ data: SmsGatewayView }>('/sms/config/enabled', { enabled }).then((r) => r.data),
+    registerWebhooks: () => client.post<{ data: SmsGatewayView }>('/sms/config/webhooks').then((r) => r.data),
+    reminders: () => client.get<{ data: SmsReminderSettings }>('/sms/reminders').then((r) => r.data),
+    saveReminders: (value: SmsReminderSettings) => client.put<{ data: SmsReminderSettings }>('/sms/reminders', value).then((r) => r.data),
+    countries: () => client.get<{ data: { countries: string[] } }>('/sms/countries').then((r) => r.data.countries),
+    saveCountries: (countries: string[]) => client.put<{ data: { countries: string[] } }>('/sms/countries', { countries }).then((r) => r.data.countries),
+    log: (q: SmsLogQuery) => client.get<{ data: SmsLogRow[]; meta: { total: number; page: number; pageSize: number } }>(smsLogPath(q)),
+    me: () => client.get<{ data: SmsPersonSettings }>('/sms/me').then((r) => r.data),
+    saveMe: (input: SmsPersonInput) => client.put<{ data: SmsPersonSettings }>('/sms/me', input).then((r) => r.data),
+    person: (userId: string) => client.get<{ data: SmsPersonSettings }>(`/sms/users/${encodeURIComponent(userId)}`).then((r) => r.data),
+    savePerson: (userId: string, input: SmsPersonInput) => client.put<{ data: SmsPersonSettings }>(`/sms/users/${encodeURIComponent(userId)}`, input).then((r) => r.data),
+  };
+}

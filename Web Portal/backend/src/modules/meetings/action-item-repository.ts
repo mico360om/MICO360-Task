@@ -1,5 +1,6 @@
 export type ActionItemStatus = 'OPEN' | 'IN_PROGRESS' | 'PENDING' | 'COMPLETED' | 'CANCELLED';
-export type Priority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+/** SUPER_URGENT is a task priority only (the action-item routes take the four); it is here because the column shares the enum. */
+export type Priority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' | 'SUPER_URGENT';
 
 export interface ActionItemRecord {
   id: string;

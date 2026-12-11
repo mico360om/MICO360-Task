@@ -25,6 +25,9 @@ export interface SavedView {
   builtIn?: boolean;
 }
 
+/** Priority filter value for Urgent and Super Urgent together (a filter value may list priorities with commas). */
+export const URGENT_AND_UP = 'SUPER_URGENT,URGENT';
+
 /** Status filter value for "everything that is not completed" (the other values are board categories). */
 export const OPEN_STATUS = 'OPEN';
 
@@ -34,7 +37,8 @@ export const EMPTY_FILTERS: TaskFilters = { project: '', status: '', priority: '
 export const BUILT_IN_VIEWS: SavedView[] = [
   { id: 'builtin:overdue', name: 'My overdue', builtIn: true, filters: { ...EMPTY_FILTERS, due: 'overdue', sort: 'due' } },
   { id: 'builtin:sprint', name: 'This sprint', builtIn: true, filters: { ...EMPTY_FILTERS, due: 'week', sort: 'due' } },
-  { id: 'builtin:urgent', name: 'Urgent open', builtIn: true, filters: { ...EMPTY_FILTERS, status: OPEN_STATUS, priority: 'URGENT', sort: 'due' } },
+  // SMS alerts (11 Dec 2026): Super Urgent work too.
+  { id: 'builtin:urgent', name: 'Urgent open', builtIn: true, filters: { ...EMPTY_FILTERS, status: OPEN_STATUS, priority: URGENT_AND_UP, sort: 'due' } },
 ];
 
 /** Pre-per-user builds stored everyone's views under one key; the first signed-in reader adopts them. */

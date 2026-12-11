@@ -1,6 +1,6 @@
 {
   "name": "@mico360/backend",
-  "version": "1.35.0",
+  "version": "1.36.0",
   "private": true,
   "description": "MICO360 Tasks backend API (Fastify + Prisma + MySQL).",
   "main": "dist/src/server.js",
@@ -44,7 +44,7 @@
     "bcryptjs": "^2.4.3",
     "bidi-js": "1.0.3",
     "dotenv": "^16.4.5",
-    "fastify": "^5.12.7",
+    "fastify": "^5.12.9",
     "fontkit": "2.0.4",
     "jsonwebtoken": "^9.0.2",
     "parse5": "^7.3.0",

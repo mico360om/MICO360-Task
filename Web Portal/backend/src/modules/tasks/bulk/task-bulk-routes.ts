@@ -20,7 +20,7 @@ const day = z
 // Written for zod 3 and zod 4 alike (plain objects in a union; no discriminator with repeated keys).
 export const bulkActionSchema = z.union([
   z.object({ type: z.literal('status'), status: z.enum(BULK_STATUSES) }),
-  z.object({ type: z.literal('priority'), priority: z.enum(['URGENT', 'HIGH', 'NORMAL', 'LOW']) }),
+  z.object({ type: z.literal('priority'), priority: z.enum(['SUPER_URGENT', 'URGENT', 'HIGH', 'NORMAL', 'LOW']) }),
   z.object({ type: z.literal('assign'), userIds: ids(1) }),
   z.object({ type: z.literal('reassign'), userIds: ids(1) }),
   z.object({ type: z.literal('unassign'), userIds: ids(1).optional() }),

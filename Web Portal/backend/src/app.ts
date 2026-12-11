@@ -156,6 +156,7 @@ import { registerPagePdfRoutes } from './modules/page-pdfs/page-pdf-routes';
 import { registerTraining, type TrainingRoutesBundle } from './modules/training/training-wiring';
 import { registerAppreciationRoutes, type AppreciationRouteDeps } from './modules/appreciations/appreciation-routes';
 import { registerBackupRoutes, type BackupRouteDeps } from './modules/backups/backup-routes';
+import { registerSmsRoutes, type SmsRouteDeps } from './modules/sms/sms-routes';
 import { registerMicrosoftRoutes, type MicrosoftRouteDeps } from './modules/integrations/microsoft/microsoft-routes';
 import type { MeetingTeamsLinks } from './modules/meetings/meeting-routes';
 import type { CompanyAccess } from './modules/companies/company-access';
@@ -534,6 +535,8 @@ export interface AppDeps extends AuthRouteDeps {
   appreciations?: Omit<AppreciationRouteDeps, 'guard'> & { timeZone: string };
   /** System Settings → Backups: the copies, "Back up now", downloads and Google Drive (administrators only). */
   backups?: Omit<BackupRouteDeps, 'guard' | 'audit'>;
+  /** SMS alerts (11 Dec 2026): System Settings → SMS, the SMS log, a person's mobile number, delivery reports. */
+  sms?: Omit<SmsRouteDeps, 'guard' | 'audit'>;
   /**
    * Companies: who belongs to which company and which projects each one sees (the access rule every
    * project and people query is built from), and the company a request picked (X-Company-Id).
@@ -1560,6 +1563,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       }
       if (deps.backups) {
         await registerBackupRoutes(api, { ...deps.backups, guard, audit: deps.auditService });
+      }
+      if (deps.sms) {
+        await registerSmsRoutes(api, { ...deps.sms, guard, audit: deps.auditService });
       }
       // 1.23 Client accounts and the Client portal.
       if (deps.clientAccounts) {

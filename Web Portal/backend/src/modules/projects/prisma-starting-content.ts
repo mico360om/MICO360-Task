@@ -39,7 +39,8 @@ export async function writeStartingTasks(
     projectId: project.id,
     columnId: column.id,
     position,
-    priority: t.priority,
+    // Never Super Urgent from a template (template-service: templatePriority) — not even an old one.
+    priority: t.priority === 'SUPER_URGENT' ? 'URGENT' : t.priority,
     startDate: t.startDate,
     dueDate: t.dueDate,
     boardDate: t.boardDate ?? start.boardDate,

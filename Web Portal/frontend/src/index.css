@@ -192,6 +192,7 @@
   --c-status-blocked: 203 70 50; --c-status-blocked-text: 184 62 43; --c-status-blocked-soft: 251 237 234;
   --c-status-review: 124 86 180; --c-status-review-text: 110 75 164; --c-status-review-soft: 242 238 248;
   --c-status-done: 46 125 83; --c-status-done-text: 42 116 77; --c-status-done-soft: 233 244 238;
+  --c-prio-super: 168 32 26; --c-prio-super-text: 154 29 23; --c-prio-super-soft: 251 228 225;
   --c-prio-urgent: 203 70 50; --c-prio-urgent-text: 184 62 43; --c-prio-urgent-soft: 251 237 234;
   --c-prio-high: 208 99 26; --c-prio-high-text: 168 76 16; --c-prio-high-soft: 250 239 232;
   --c-prio-normal: 98 116 138; --c-prio-normal-text: 83 100 122; --c-prio-normal-soft: 239 241 243;
@@ -243,6 +244,7 @@
     --c-status-blocked: 224 100 79; --c-status-blocked-text: 238 140 121; --c-status-blocked-soft: 74 45 39;
     --c-status-review: 164 133 216; --c-status-review-text: 190 166 232; --c-status-review-soft: 62 51 66;
     --c-status-done: 74 176 122; --c-status-done-text: 99 196 144; --c-status-done-soft: 44 60 48;
+    --c-prio-super: 240 112 95; --c-prio-super-text: 255 156 142; --c-prio-super-soft: 90 36 32;
     --c-prio-urgent: 224 100 79; --c-prio-urgent-text: 238 140 121; --c-prio-urgent-soft: 74 45 39;
     --c-prio-high: 232 135 63; --c-prio-high-text: 240 162 106; --c-prio-high-soft: 75 52 36;
     --c-prio-normal: 142 159 181; --c-prio-normal-text: 169 183 202; --c-prio-normal-soft: 57 57 59;
@@ -291,6 +293,7 @@
   --c-status-blocked: 224 100 79; --c-status-blocked-text: 238 140 121; --c-status-blocked-soft: 74 45 39;
   --c-status-review: 164 133 216; --c-status-review-text: 190 166 232; --c-status-review-soft: 62 51 66;
   --c-status-done: 74 176 122; --c-status-done-text: 99 196 144; --c-status-done-soft: 44 60 48;
+  --c-prio-super: 240 112 95; --c-prio-super-text: 255 156 142; --c-prio-super-soft: 90 36 32;
   --c-prio-urgent: 224 100 79; --c-prio-urgent-text: 238 140 121; --c-prio-urgent-soft: 74 45 39;
   --c-prio-high: 232 135 63; --c-prio-high-text: 240 162 106; --c-prio-high-soft: 75 52 36;
   --c-prio-normal: 142 159 181; --c-prio-normal-text: 169 183 202; --c-prio-normal-soft: 57 57 59;

@@ -28,7 +28,7 @@ export interface TaskTableContext extends DueContext {
   projectName?: (task: ApiTask) => string;
 }
 
-const PRIORITY_RANK: Record<string, number> = { URGENT: 0, HIGH: 1, NORMAL: 2, LOW: 3 };
+const PRIORITY_RANK: Record<string, number> = { SUPER_URGENT: -1, URGENT: 0, HIGH: 1, NORMAL: 2, LOW: 3 };
 
 /** The table's own filters on top of what the page shows (text, status, person, priority, due). */
 export function filterTaskRows(tasks: readonly ApiTask[], f: TableFilters, ctx: TaskTableContext): ApiTask[] {

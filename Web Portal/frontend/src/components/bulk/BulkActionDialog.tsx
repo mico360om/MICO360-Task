@@ -20,6 +20,7 @@ import { PriorityBadge } from '../ui/PriorityBadge';
 import { AssigneeSelect, type PersonOption } from '../task-form/AssigneeSelect';
 import { CategoryPicker } from '../task-form/category-picker';
 import { GuestBadge, GuestPicker, guestChipText, type PickedGuest } from '../task-form/guest-picker';
+import { SUPER_URGENT_WORDS, useMaySetSuperUrgent } from '../../lib/super-urgent';
 
 /** Every bulk change but a move to another project (that one has its own dialog: MoveTaskDialog). */
 export type BulkDialogType = Exclude<BulkActionType, 'project'>;
@@ -43,6 +44,7 @@ const DIRECT: ReadonlySet<BulkDialogType> = new Set(['duplicate', 'archive', 'un
 /** The most people (or guests) one change adds. */
 const MAX_PEOPLE = 20;
 const PRIORITIES: { value: Priority; label: string }[] = [
+  { value: 'SUPER_URGENT', label: 'Super Urgent' },
   { value: 'URGENT', label: 'Urgent' },
   { value: 'HIGH', label: 'High' },
   { value: 'NORMAL', label: 'Normal' },
@@ -265,6 +267,9 @@ const radioRow = `flex cursor-pointer items-center gap-2.5 rounded-md px-1 text-
 
 /** The choose step: what the change is (a status, people, a date, categories, guests). */
 function Choose({ type, projectIds, assigned, onGo, onCancel }: { type: BulkDialogType; projectIds: string[]; assigned: { id: string; name: string }[]; onGo: (a: BulkAction, names?: ConfirmNames) => void; onCancel: () => void }) {
+  // SMS alerts: Super Urgent is greyed when the person runs none of these projects (the preview names refusals otherwise).
+  const may = useMaySetSuperUrgent();
+  const superUrgentLocked = projectIds.length > 0 && projectIds.every((id) => !may(id));
   switch (type) {
     case 'status':
       return (
@@ -285,7 +290,14 @@ function Choose({ type, projectIds, assigned, onGo, onCancel }: { type: BulkDial
         <>
           <div role="group" aria-label="Priority" className="flex flex-col gap-1.5">
             {PRIORITIES.map((p) => (
-              <button key={p.value} type="button" aria-label={p.label} onClick={() => onGo({ type: 'priority', priority: p.value })} className={choiceRow}>
+              <button
+                key={p.value}
+                type="button"
+                aria-label={p.label}
+                onClick={() => onGo({ type: 'priority', priority: p.value })}
+                className={`${choiceRow} disabled:cursor-not-allowed disabled:opacity-50`}
+                {...(p.value === 'SUPER_URGENT' && superUrgentLocked ? { disabled: true, title: SUPER_URGENT_WORDS.set } : {})}
+              >
                 <PriorityBadge priority={p.value} />
               </button>
             ))}

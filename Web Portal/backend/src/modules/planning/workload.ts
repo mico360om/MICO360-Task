@@ -2,7 +2,7 @@ import { dueDayKey, shiftDayKey, todayKey } from '../../lib/due-date';
 import { plannedMinutesByDay } from '../calendar/work-blocks';
 import { isWorkingDay, type Holiday } from '../../lib/working-days';
 
-export type Priority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+export type Priority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' | 'SUPER_URGENT';
 
 /** A person on the Workload page: a face and a name. */
 export interface WorkloadPerson {
@@ -132,7 +132,7 @@ export const MOVE_LOOKAHEAD_DAYS = 21;
 
 const later = (a: string, b: string) => (a > b ? a : b);
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-const RANK: Record<Priority, number> = { LOW: 0, NORMAL: 1, HIGH: 2, URGENT: 3 };
+const RANK: Record<Priority, number> = { LOW: 0, NORMAL: 1, HIGH: 2, URGENT: 3, SUPER_URGENT: 4 };
 /** The easiest to hand on first: lowest priority, milestones last. */
 const movableFirst = (a: WorkloadTaskRow, b: WorkloadTaskRow) =>
   RANK[a.priority] - RANK[b.priority] || Number(a.isMilestone) - Number(b.isMilestone) || collator.compare(a.key, b.key);

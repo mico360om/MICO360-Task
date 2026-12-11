@@ -10,8 +10,8 @@ import type { FinalMinutesContent } from '../meetings/final-minutes';
 
 export type ChangeType = 'create_task' | 'update_task' | 'draft_minutes' | 'schedule_meeting';
 export const CHANGE_TYPES: readonly ChangeType[] = ['create_task', 'update_task', 'draft_minutes', 'schedule_meeting'];
-export type Priority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
-export const PRIORITIES: readonly Priority[] = ['LOW', 'NORMAL', 'HIGH', 'URGENT'];
+export type Priority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' | 'SUPER_URGENT';
+export const PRIORITIES: readonly Priority[] = ['LOW', 'NORMAL', 'HIGH', 'URGENT', 'SUPER_URGENT'];
 
 /** At most this many changes on one card. */
 export const MAX_CHANGES = 50;

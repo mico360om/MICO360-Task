@@ -28,7 +28,7 @@ import { inMonth, monthWindow } from './month-list';
 import type { GuestService } from '../guests/guest-service';
 import type { CategoryService } from '../categories/category-service';
 
-const priorityEnum = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']);
+const priorityEnum = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT', 'SUPER_URGENT']);
 
 /** CSV → trimmed non-empty string[] (for repeatable filter params like priority/category/tag). */
 function csv(value: unknown): string[] | undefined {

@@ -33,7 +33,7 @@ describe('the web app manifest (public/manifest.webmanifest)', () => {
 
   it('names the app, opens the person’s usual start page, standalone, in the brand colours', () => {
     expect(m.name).toBe('MICO360 Tasks');
-    expect(m.short_name).toBe('MICO360');
+    expect(m.short_name).toBe('MICO360 Tasks');
     expect(m.id).toBe('/');
     expect(m.start_url).toBe('/');
     expect(m.scope).toBe('/');
@@ -51,8 +51,29 @@ describe('the web app manifest (public/manifest.webmanifest)', () => {
       const size = png(icon.src.slice(1));
       expect(`${size.width}x${size.height}`, icon.src).toBe(icon.sizes);
     }
-    // A maskable icon is cut to the phone's shape: the brand colour reaches every edge (no transparency).
+    // A maskable icon is cut to the phone's shape: its white ground reaches every edge (no transparency).
     expect(png('icons/icon-maskable-512.png').colourType).toBe(2);
+  });
+
+  it('every app icon is the MICO360 logo on white: white edges, the logo’s red and dark grey in the middle', async () => {
+    const { default: sharp } = await import('sharp');
+    for (const file of ['icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'apple-touch-icon.png']) {
+      const { data, info } = await sharp(resolve(PUBLIC, file)).flatten({ background: '#ffffff' }).raw().toBuffer({ resolveWithObject: true });
+      const at = (x: number, y: number): [number, number, number] => {
+        const i = (y * info.width + x) * info.channels;
+        return [data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0];
+      };
+      const mid = Math.floor(info.height / 2);
+      // The ground: white at the middle of each side (the logo is wide, so top and bottom stay clear too).
+      const edges: [number, number][] = [[2, mid], [info.width - 3, mid], [Math.floor(info.width / 2), 2], [Math.floor(info.width / 2), info.height - 3]];
+      for (const [x, y] of edges) {
+        expect(at(x, y), `${file} edge ${x},${y}`).toEqual([255, 255, 255]);
+      }
+      // Across the middle row: the logo's brand red and its dark "360" both appear.
+      const row = Array.from({ length: info.width }, (_, x) => at(x, mid));
+      expect(row.some(([r, g, b]) => r > 120 && g < 70 && b < 70), `${file} red`).toBe(true);
+      expect(row.some(([r, g, b]) => r < 80 && g < 80 && b < 80), `${file} dark`).toBe(true);
+    }
   });
 
   it('offers New task, My Tasks and Meetings as shortcuts, each a page of the site', () => {
@@ -74,7 +95,7 @@ describe('index.html: the iPhone and iPad tags', () => {
   });
 
   it('the installed app’s title and status bar; the manifest itself is linked by the page on staff pages only', () => {
-    expect(INDEX).toContain('<meta name="apple-mobile-web-app-title" content="MICO360" />');
+    expect(INDEX).toContain('<meta name="apple-mobile-web-app-title" content="MICO360 Tasks" />');
     expect(INDEX).toContain('<meta name="apple-mobile-web-app-status-bar-style" content="default" />');
     expect(INDEX).toContain('<meta name="theme-color" content="#8B1E1E" />');
     // Not in the file every page shares: lib/manifest-link adds it on staff pages (never /client).

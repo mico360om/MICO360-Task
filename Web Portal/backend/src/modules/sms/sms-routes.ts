@@ -1,0 +1,331 @@
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import type { AuditService } from '../audit/audit-service';
+import type { AuthGuard } from '../auth/auth-guard';
+import { ConflictError, HttpError, NotFoundError, ValidationError } from '../../lib/http-errors';
+import { zonedInstant } from '../../lib/working-days';
+import type { GatewayClient } from './gateway-client';
+import { countryNames, DEFAULT_SMS_DIAL, maskPhone, normalizePhone, phoneAllowed } from './phone';
+import type { SmsConfig } from './sms-config';
+import type { SmsService } from './sms-service';
+import type { SmsLogFilter, SmsRow, SmsStatus, SmsStore } from './sms-store';
+import type { SmsKind } from './sms-text';
+import { verifyWebhookSignature } from './webhook-signature';
+
+
+/** A person's own SMS details: the mobile number (E.164) and the "SMS for Super Urgent tasks" switch. */
+export interface SmsPersonSettings {
+  smsPhone: string | null;
+  smsUrgent: boolean;
+}
+
+export interface SmsPeoplePort {
+  get(userId: string): Promise<SmsPersonSettings | null>;
+  set(userId: string, value: SmsPersonSettings): Promise<void>;
+}
+
+/** Names for the SMS log: people, tasks, and the tasks matching what was typed in its Task filter. */
+export interface SmsLookupPort {
+  userNames(ids: string[]): Promise<Map<string, string>>;
+  taskRefs(ids: string[]): Promise<Map<string, { key: string; title: string }>>;
+  findTasks(text: string): Promise<string[]>;
+}
+
+export interface SmsRouteDeps {
+  guard: AuthGuard;
+  config: SmsConfig;
+  service: Pick<SmsService, 'sendTest' | 'applyWebhook'>;
+  gateway: Pick<GatewayClient, 'listWebhooks' | 'registerWebhook'>;
+  store: Pick<SmsStore, 'list'>;
+  people: SmsPeoplePort;
+  lookup: SmsLookupPort;
+  timeZone: string;
+  audit?: AuditService;
+  /** Wake the sweep (SMS switched on, a person's number changed). */
+  kick?: () => void;
+  now?: () => Date;
+  /** Test SMS per administrator per minute (default 5). */
+  testsPerMinute?: number;
+}
+
+export const SMS_ROUTE_WORDS = {
+  urgentNeedsPhone: 'Add a mobile number first to get SMS for Super Urgent tasks.',
+  tooManyTests: 'Too many test messages. Please wait a minute and try again.',
+  webhookBad: 'The delivery report’s signature doesn’t match.',
+  webhookOld: 'The delivery report is too old.',
+  webhookMissing: 'The delivery report isn’t signed.',
+  gatewayNotSaved: 'Save the gateway details first.',
+  testCountry: 'This number’s country isn’t allowed for SMS. Add it in Allowed countries first.',
+  /** A saved number whose country isn't allowed (owner: still saved, with this note). */
+  countryNote: (names: string) => `SMS is only sent to numbers in: ${names}. Ask an administrator to add your country.`,
+  /** The same, to an administrator editing someone (Edit user). */
+  adminCountryNote: (names: string) => `SMS is only sent to numbers in: ${names}. To text this person, add their country in System Settings → SMS → Allowed countries.`,
+} as const;
+
+/** Delivery reports the gateway posts here (owner: Sent, Delivered and Failed are registered). */
+export const SMS_WEBHOOK_EVENTS = ['sms:sent', 'sms:delivered', 'sms:failed'] as const;
+export const SMS_LOG_PAGE = 50;
+const STATUSES: SmsStatus[] = ['WAITING', 'HELD', 'SENDING', 'SENT', 'DELIVERED', 'FAILED', 'CANCELLED', 'BLOCKED'];
+const KINDS: SmsKind[] = ['ASSIGNED', 'BECAME', 'BEFORE', 'OVERDUE', 'TEST'];
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+const detailsBody = z
+  .object({
+    serverUrl: z.string().max(300),
+    username: z.string().max(200),
+    password: z.string().max(200).optional(),
+    signingKey: z.string().max(200).nullable().optional(),
+  })
+  .strict();
+const personBody = z.object({ smsPhone: z.string().max(40).nullable(), smsUrgent: z.boolean(), dial: z.string().regex(/^\d{1,4}$/).optional() }).strict();
+
+function nextDay(day: string): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/** A person's number from the form: empty clears it; otherwise checked and kept as E.164. */
+function cleanPerson(body: z.infer<typeof personBody>): SmsPersonSettings {
+  const raw = body.smsPhone?.trim() ?? '';
+  let smsPhone: string | null = null;
+  if (raw) {
+    const r = normalizePhone(raw, body.dial ?? DEFAULT_SMS_DIAL);
+    if (!r.ok) throw new ValidationError(r.reason);
+    smsPhone = r.e164;
+  }
+  if (body.smsUrgent && !smsPhone) throw new ValidationError(SMS_ROUTE_WORDS.urgentNeedsPhone);
+  return { smsPhone, smsUrgent: body.smsUrgent };
+}
+
+/** The person's settings as shown, with a note when SMS can't go to their number's country (null: it can, or no number). */
+function personView(p: SmsPersonSettings | null, allowed: readonly string[], reader: 'self' | 'admin') {
+  const smsPhone = p?.smsPhone ?? null;
+  const note = reader === 'admin' ? SMS_ROUTE_WORDS.adminCountryNote : SMS_ROUTE_WORDS.countryNote;
+  return { smsPhone, smsUrgent: p?.smsUrgent ?? false, countryNote: smsPhone && !phoneAllowed(smsPhone, allowed) ? note(countryNames(allowed)) : null };
+}
+
+export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps): Promise<void> {
+  const admin = { preHandler: deps.guard.requireRoles('ADMIN') };
+  const own = { preHandler: deps.guard.authenticate };
+  const now = deps.now ?? (() => new Date());
+  /** Test SMS times per administrator, the last minute. */
+  const testTimes = new Map<string, number[]>();
+  const record = (req: FastifyRequest, action: string, newValue: unknown = null, oldValue: unknown = null) =>
+    deps.audit?.record({ userId: req.user?.id ?? null, ip: req.ip ?? null, module: 'sms', action, entityId: null, oldValue, newValue });
+
+  // ---- System Settings → SMS (administrators) ----
+  api.get('/sms/config', admin, async () => ({ data: await deps.config.view() }));
+
+  api.put('/sms/config', admin, async (req) => {
+    const body = detailsBody.parse(req.body);
+    const result = await deps.config.save(body, req.user!.id);
+    // Never the password or signing key: only which details changed.
+    if (result.changed.length) await record(req, 'sms.config.update', { changed: result.changed, turnedOff: result.turnedOff });
+    return { data: result.view, meta: { changed: result.changed, turnedOff: result.turnedOff } };
+  });
+
+  api.post(
+    '/sms/config/test',
+    admin,
+    async (req) => {
+      // Per signed-in administrator (the rate-limit plugin runs before sign-in is read, so it would count per address).
+      const t = now().getTime();
+      const recent = (testTimes.get(req.user!.id) ?? []).filter((x) => t - x < 60_000);
+      if (recent.length >= (deps.testsPerMinute ?? 5)) throw new HttpError(SMS_ROUTE_WORDS.tooManyTests, 'RATE_LIMITED', 429);
+      testTimes.set(req.user!.id, [...recent, t]);
+      const body = z.object({ phone: z.string().max(40), dial: z.string().regex(/^\d{1,4}$/).optional() }).strict().parse(req.body);
+      const n = normalizePhone(body.phone, body.dial ?? DEFAULT_SMS_DIAL);
+      if (!n.ok) throw new ValidationError(n.reason);
+      if (!(await deps.config.gatewayConfig())) throw new ConflictError(SMS_ROUTE_WORDS.gatewayNotSaved, 'SMS_NOT_CONFIGURED');
+      const masked = maskPhone(n.e164);
+      // The details this test is sent with (a save while it is on its way doesn't count as tested).
+      const forDetails = await deps.config.detailsId();
+      // The service checks the allowed countries (it logs a blocked test, never giving it to the gateway).
+      const r = await deps.service.sendTest(n.e164);
+      await deps.config.recordTest(r.ok, masked, forDetails);
+      await record(req, 'sms.test', { to: masked, ok: r.ok, reason: r.reason });
+      if (r.blocked) throw new ValidationError(SMS_ROUTE_WORDS.testCountry);
+      return { data: { ok: r.ok, reason: r.reason, to: masked, id: r.id, view: await deps.config.view() } };
+    },
+  );
+
+  api.put('/sms/config/enabled', admin, async (req) => {
+    const { enabled } = z.object({ enabled: z.boolean() }).strict().parse(req.body);
+    const before = (await deps.config.view()).enabled;
+    const view = await deps.config.setEnabled(enabled);
+    if (before !== view.enabled) await record(req, enabled ? 'sms.enable' : 'sms.disable', { enabled: view.enabled }, { enabled: before });
+    if (view.enabled) deps.kick?.();
+    return { data: view };
+  });
+
+  // "Register delivery reports": asks the gateway to post Sent, Delivered and Failed here (skips ones it has already).
+  api.post('/sms/config/webhooks', admin, async (req) => {
+    const cfg = await deps.config.gatewayConfig();
+    if (!cfg) throw new ConflictError(SMS_ROUTE_WORDS.gatewayNotSaved, 'SMS_NOT_CONFIGURED');
+    const url = (await deps.config.view()).webhookUrl;
+    const existing = await deps.gateway.listWebhooks(cfg);
+    if (!existing.ok) throw new ConflictError(existing.reason, 'SMS_GATEWAY_ERROR');
+    const at = now().toISOString();
+    const list: { id: string; event: string; url: string; registeredAt: string }[] = [];
+    for (const event of SMS_WEBHOOK_EVENTS) {
+      const have = existing.hooks.find((h) => h.event === event && h.url === url);
+      if (have) {
+        list.push({ id: have.id, event, url, registeredAt: at });
+        continue;
+      }
+      const r = await deps.gateway.registerWebhook(cfg, { url, event });
+      if (!r.ok) throw new ConflictError(r.reason, 'SMS_GATEWAY_ERROR');
+      list.push({ id: r.id, event, url, registeredAt: at });
+    }
+    await deps.config.setWebhooks(list);
+    await record(req, 'sms.webhooks', { events: list.map((h) => h.event), url });
+    return { data: await deps.config.view() };
+  });
+
+  api.get('/sms/reminders', admin, async () => ({ data: await deps.config.reminders() }));
+  api.put('/sms/reminders', admin, async (req) => {
+    const before = await deps.config.reminders();
+    const saved = await deps.config.saveReminders(req.body);
+    await record(req, 'sms.reminders.update', saved, before);
+    return { data: saved };
+  });
+
+  // Owner (11 Dec 2026): "Send SMS only to these countries" — Oman alone at first; at least one.
+  api.get('/sms/countries', admin, async () => ({ data: { countries: await deps.config.allowedCountries() } }));
+  api.put('/sms/countries', admin, async (req) => {
+    const before = await deps.config.allowedCountries();
+    const countries = await deps.config.saveAllowedCountries(req.body);
+    if (before.join(',') !== countries.join(',')) await record(req, 'sms.countries.update', { countries }, { countries: before });
+    return { data: { countries } };
+  });
+
+  // ---- SMS log (administrators): masked numbers, never the text's link of another site ----
+  api.get('/sms/log', admin, async (req) => {
+    const q = z
+      .object({
+        status: z.string().max(80).optional(),
+        kind: z.string().max(80).optional(),
+        from: z.string().regex(DAY).optional(),
+        to: z.string().regex(DAY).optional(),
+        userId: z.string().max(191).optional(),
+        task: z.string().max(200).optional(),
+        page: z.coerce.number().int().min(1).max(10_000).optional(),
+      })
+      .parse(req.query);
+    const filter: SmsLogFilter = {};
+    const statuses = q.status?.split(',').filter((s): s is SmsStatus => STATUSES.includes(s as SmsStatus));
+    if (statuses?.length) filter.statuses = statuses;
+    const kinds = q.kind?.split(',').filter((k): k is SmsKind => KINDS.includes(k as SmsKind));
+    if (kinds?.length) filter.kinds = kinds;
+    if (q.from) filter.from = zonedInstant(q.from, '00:00', deps.timeZone);
+    if (q.to) filter.to = zonedInstant(nextDay(q.to), '00:00', deps.timeZone);
+    if (q.userId) filter.userId = q.userId;
+    if (q.task?.trim()) {
+      filter.taskIds = await deps.lookup.findTasks(q.task.trim());
+      if (filter.taskIds.length === 0) return { data: [], meta: { total: 0, page: q.page ?? 1, pageSize: SMS_LOG_PAGE } };
+    }
+    const page = q.page ?? 1;
+    const { rows, total } = await deps.store.list(filter, { skip: (page - 1) * SMS_LOG_PAGE, take: SMS_LOG_PAGE });
+    const names = await deps.lookup.userNames([...new Set(rows.map((r) => r.userId).filter((x): x is string => !!x))]);
+    const tasks = await deps.lookup.taskRefs([...new Set(rows.map((r) => r.taskId).filter((x): x is string => !!x))]);
+    return { data: rows.map((r) => logRow(r, names, tasks)), meta: { total, page, pageSize: SMS_LOG_PAGE } };
+  });
+
+  // ---- A person's mobile number: their own (Settings → Notifications) and administrators' (Edit user) ----
+  api.get('/sms/me', own, async (req) => ({ data: personView(await deps.people.get(req.user!.id), await deps.config.allowedCountries(), 'self') }));
+  api.put('/sms/me', own, async (req) => {
+    const value = cleanPerson(personBody.parse(req.body));
+    await deps.people.set(req.user!.id, value);
+    deps.kick?.();
+    return { data: personView(value, await deps.config.allowedCountries(), 'self') };
+  });
+
+  api.get('/sms/users/:id', admin, async (req) => {
+    const { id } = req.params as { id: string };
+    const p = await deps.people.get(id);
+    if (!p) throw new NotFoundError('Person not found.');
+    return { data: personView(p, await deps.config.allowedCountries(), 'admin') };
+  });
+  api.put('/sms/users/:id', admin, async (req) => {
+    const { id } = req.params as { id: string };
+    const before = await deps.people.get(id);
+    if (!before) throw new NotFoundError('Person not found.');
+    const value = cleanPerson(personBody.parse(req.body));
+    await deps.people.set(id, value);
+    if (before.smsPhone !== value.smsPhone || before.smsUrgent !== value.smsUrgent) {
+      await deps.audit?.record({
+        userId: req.user!.id,
+        ip: req.ip ?? null,
+        module: 'sms',
+        action: 'sms.person.update',
+        entityId: id,
+        oldValue: { phone: maskPhone(before.smsPhone), smsUrgent: before.smsUrgent },
+        newValue: { phone: maskPhone(value.smsPhone), smsUrgent: value.smsUrgent },
+      });
+    }
+    deps.kick?.();
+    return { data: personView(value, await deps.config.allowedCountries(), 'admin') };
+  });
+
+  // ---- Delivery reports from the gateway (public; the body is read raw for its signature) ----
+  await api.register(async (app) => {
+    app.removeContentTypeParser('application/json');
+    app.addContentTypeParser('application/json', { parseAs: 'string', bodyLimit: 64 * 1024 }, (_req, body, done) => done(null, body));
+    app.post('/sms/webhook', async (req, reply) => {
+      const raw = typeof req.body === 'string' ? req.body : '';
+      let event: { event?: unknown; payload?: { messageId?: unknown; reason?: unknown } };
+      try {
+        event = JSON.parse(raw);
+      } catch {
+        return reply.status(400).send({ error: { code: 'VALIDATION', message: 'Invalid JSON.' } });
+      }
+      const key = await deps.config.signingKey();
+      let verified = false;
+      if (key) {
+        const check = verifyWebhookSignature({
+          key,
+          body: raw,
+          timestamp: String(req.headers['x-timestamp'] ?? ''),
+          signature: String(req.headers['x-signature'] ?? ''),
+          now: now(),
+        });
+        if (check !== 'ok') {
+          const message = check === 'old' ? SMS_ROUTE_WORDS.webhookOld : check === 'missing' ? SMS_ROUTE_WORDS.webhookMissing : SMS_ROUTE_WORDS.webhookBad;
+          return reply.status(401).send({ error: { code: 'UNAUTHORIZED', message } });
+        }
+        verified = true;
+      }
+      // Without a signing key a report is only a hint: a known message is checked with the gateway (GET status).
+      await deps.service.applyWebhook(event && typeof event === 'object' ? event : {}, verified);
+      // One answer whatever happened (nothing to learn about our messages by guessing ids).
+      return reply.send({ data: { received: true } });
+    });
+  });
+}
+
+function logRow(r: SmsRow, names: Map<string, string>, tasks: Map<string, { key: string; title: string }>) {
+  const t = r.taskId ? tasks.get(r.taskId) : undefined;
+  return {
+    id: r.id,
+    kind: r.kind,
+    beforeMinutes: r.beforeMinutes,
+    dueDay: r.dueDay,
+    phone: maskPhone(r.phone),
+    userId: r.userId,
+    userName: r.userId ? (names.get(r.userId) ?? null) : null,
+    taskId: r.taskId,
+    taskKey: t?.key ?? null,
+    taskTitle: t?.title ?? null,
+    status: r.status,
+    reason: r.reason,
+    attempts: r.attempts,
+    createdAt: r.createdAt.toISOString(),
+    nextAttemptAt: r.status === 'WAITING' || r.status === 'HELD' ? r.nextAttemptAt.toISOString() : null,
+    acceptedAt: r.acceptedAt?.toISOString() ?? null,
+    deliveredAt: r.deliveredAt?.toISOString() ?? null,
+    failedAt: r.failedAt?.toISOString() ?? null,
+    cancelledAt: r.cancelledAt?.toISOString() ?? null,
+  };
+}
+

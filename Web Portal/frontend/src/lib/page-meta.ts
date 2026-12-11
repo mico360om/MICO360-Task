@@ -89,6 +89,10 @@ const PAGES: [pattern: RegExp, title: string, indexable?: boolean][] = [
   [/^\/inspections\/[^/]+$/, 'Inspection'],
   [/^\/admin\/settings\/kpis$/, 'KPI targets'],
   [/^\/admin\/settings\/door-screens$/, 'Door screens'],
+  // SMS alerts (11 Dec 2026), and the task link an SMS carries.
+  [/^\/admin\/settings\/sms$/, 'SMS'],
+  [/^\/admin\/settings\/sms\/log$/, 'SMS log'],
+  [/^\/tasks\/[^/]+$/, 'Task'],
   [/^\/admin\/rooms\/[^/]+\/screen$/, 'Tablet screen'],
   [/^\/portal\/notifications$/, 'Notifications'],
   [/^\/portal\/settings$/, 'Notification settings'],

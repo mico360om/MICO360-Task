@@ -152,6 +152,8 @@ function dayText(key: unknown): string {
 }
 const titleCase = (s: unknown) => {
   const t = String(s ?? '');
+  // SMS alerts (11 Dec 2026): the one priority of two words.
+  if (t === 'SUPER_URGENT') return 'Super Urgent';
   return t.charAt(0) + t.slice(1).toLowerCase();
 };
 const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);

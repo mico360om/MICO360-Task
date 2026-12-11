@@ -81,7 +81,7 @@ export interface TimelineTaskRow {
   startDate: Date | null;
   dueDate: Date | null;
   done: boolean;
-  priority: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+  priority: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' | 'SUPER_URGENT';
   isMilestone: boolean;
   /** Avatar hotfix: each with their photo (null: initials). */
   assignees: TimelinePerson[];

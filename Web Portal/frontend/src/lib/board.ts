@@ -140,7 +140,7 @@ const STATUS_COLUMN = 'status:';
 export const statusOfBoardColumn = (columnId: string): TaskCategory | null =>
   columnId.startsWith(STATUS_COLUMN) ? (columnId.slice(STATUS_COLUMN.length) as TaskCategory) : null;
 
-const PRIORITY_RANK: Record<string, number> = { URGENT: 0, HIGH: 1, NORMAL: 2, LOW: 3 };
+const PRIORITY_RANK: Record<string, number> = { SUPER_URGENT: -1, URGENT: 0, HIGH: 1, NORMAL: 2, LOW: 3 };
 
 /**
  * The projects the combined board shows: not finished, not archived — nor archived through their
