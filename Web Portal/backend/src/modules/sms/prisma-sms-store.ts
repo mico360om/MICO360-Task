@@ -1,0 +1,83 @@
+import { Prisma, type PrismaClient, type SmsMessage } from '@prisma/client';
+import { OPEN_STATUSES, type SmsLogFilter, type SmsRow, type SmsStore } from './sms-store';
+import type { SmsKind } from './sms-text';
+
+const toRow = (m: SmsMessage): SmsRow => ({ ...m, kind: m.kind as SmsKind, status: m.status as SmsRow['status'] });
+
+const isUniqueViolation = (err: unknown) => err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
+
+function whereOf(f: SmsLogFilter): Prisma.SmsMessageWhereInput {
+  return {
+    ...(f.statuses?.length ? { status: { in: [...f.statuses] } } : {}),
+    ...(f.kinds?.length ? { kind: { in: [...f.kinds] } } : {}),
+    ...(f.from || f.to ? { createdAt: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lt: f.to } : {}) } } : {}),
+    ...(f.userId ? { userId: f.userId } : {}),
+    ...(f.taskIds ? { taskId: { in: f.taskIds } } : {}),
+  };
+}
+
+/** The outbox in sms_messages. */
+export function createPrismaSmsStore(prisma: PrismaClient): SmsStore {
+  const open = { status: { in: [...OPEN_STATUSES] } };
+  return {
+    async existingKeys(keys) {
+      if (keys.length === 0) return new Set();
+      const rows = await prisma.smsMessage.findMany({ where: { dedupeKey: { in: keys } }, select: { dedupeKey: true } });
+      return new Set(rows.map((r) => r.dedupeKey));
+    },
+    async insert(row) {
+      try {
+        return toRow(await prisma.smsMessage.create({ data: { ...row } }));
+      } catch (err) {
+        if (isUniqueViolation(err)) return null;
+        throw err;
+      }
+    },
+    async get(id) {
+      const m = await prisma.smsMessage.findUnique({ where: { id } });
+      return m ? toRow(m) : null;
+    },
+    async update(id, patch, onlyIf) {
+      const { count } = await prisma.smsMessage.updateMany({ where: { id, ...(onlyIf ? { status: { in: [...onlyIf] } } : {}) }, data: patch });
+      return count > 0;
+    },
+    async open() {
+      return (await prisma.smsMessage.findMany({ where: { ...open, kind: { not: 'TEST' } } })).map(toRow);
+    },
+    async due(now, limit) {
+      return (await prisma.smsMessage.findMany({ where: { ...open, nextAttemptAt: { lte: now } }, orderBy: { nextAttemptAt: 'asc' }, take: limit })).map(toRow);
+    },
+    async toCheck(now, limit) {
+      return (await prisma.smsMessage.findMany({ where: { status: 'SENT', checkAfter: { lte: now } }, orderBy: { checkAfter: 'asc' }, take: limit })).map(toRow);
+    },
+    async lastAccepted(taskId, userId) {
+      const m = await prisma.smsMessage.findFirst({ where: { taskId, userId, acceptedAt: { not: null } }, orderBy: { acceptedAt: 'desc' }, select: { acceptedAt: true } });
+      return m?.acceptedAt ?? null;
+    },
+    async overdueCounts(taskIds) {
+      const out = new Map<string, number>();
+      if (taskIds.length === 0) return out;
+      const rows = await prisma.smsMessage.groupBy({ by: ['taskId', 'userId', 'dueDay'], where: { kind: 'OVERDUE', status: { not: 'CANCELLED' }, taskId: { in: taskIds } }, _count: { _all: true } });
+      for (const r of rows) out.set(`${r.taskId}|${r.userId}|${r.dueDay}`, r._count._all);
+      return out;
+    },
+    async cancelOtherReminders(taskId, userId, exceptId, reason, at) {
+      const { count } = await prisma.smsMessage.updateMany({
+        where: { taskId, userId, id: { not: exceptId }, ...open, kind: { in: ['BEFORE', 'OVERDUE'] } },
+        data: { status: 'CANCELLED', reason, cancelledAt: at, heldUntil: null },
+      });
+      return count;
+    },
+    async deleteOlderThan(before) {
+      return (await prisma.smsMessage.deleteMany({ where: { createdAt: { lt: before } } })).count;
+    },
+    async list(filter, page) {
+      const where = whereOf(filter);
+      const [rows, total] = await Promise.all([
+        prisma.smsMessage.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: page.skip, take: page.take }),
+        prisma.smsMessage.count({ where }),
+      ]);
+      return { rows: rows.map(toRow), total };
+    },
+  };
+}

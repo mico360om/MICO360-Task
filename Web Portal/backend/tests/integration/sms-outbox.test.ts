@@ -1,0 +1,129 @@
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { PrismaClient } from '@prisma/client';
+import { createPrismaSmsStore } from '../../src/modules/sms/prisma-sms-store';
+import { createPrismaSmsFacts } from '../../src/modules/sms/prisma-sms-facts';
+import { createSmsService } from '../../src/modules/sms/sms-service';
+import { DEFAULT_SMS_REMINDERS } from '../../src/modules/sms/sms-config';
+import type { GatewayClient } from '../../src/modules/sms/gateway-client';
+import type { NotificationPolicy } from '../../src/modules/notify-policy/policy';
+
+// SMS alerts (11 Dec 2026): the outbox on a real database (TEST_DATABASE_URL, migrations applied) — run on MySQL 8 and
+// MariaDB 11.8. Only this file's people (@sms-db.test) and project (SMSDB…) are made and removed.
+const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const TZ = 'Asia/Muscat';
+const store = createPrismaSmsStore(prisma);
+
+async function clean() {
+  const tasks = await prisma.task.findMany({ where: { project: { code: { startsWith: 'SMSDB' } } }, select: { id: true } });
+  await prisma.smsMessage.deleteMany({ where: { OR: [{ taskId: { in: tasks.map((t) => t.id) } }, { dedupeKey: { startsWith: 'smsdb:' } }] } });
+  await prisma.activity.deleteMany({ where: { taskId: { in: tasks.map((t) => t.id) } } });
+  await prisma.task.deleteMany({ where: { project: { code: { startsWith: 'SMSDB' } } } });
+  await prisma.kanbanColumn.deleteMany({ where: { project: { code: { startsWith: 'SMSDB' } } } });
+  await prisma.project.deleteMany({ where: { code: { startsWith: 'SMSDB' } } });
+  await prisma.user.deleteMany({ where: { email: { endsWith: '@sms-db.test' } } });
+}
+beforeAll(async () => prisma.$connect());
+beforeEach(clean);
+afterAll(async () => {
+  await clean();
+  await prisma.$disconnect();
+});
+
+const person = (name: string, extra: { smsPhone?: string | null; smsUrgent?: boolean; status?: 'ACTIVE' | 'INACTIVE' } = {}) =>
+  prisma.user.create({ data: { email: `${name}@sms-db.test`, username: `smsdb-${name}`, passwordHash: 'x', firstName: name, lastName: 'T', smsPhone: '+96891234567', smsUrgent: true, ...extra } });
+
+async function world() {
+  const boss = await person('boss', { smsPhone: null, smsUrgent: false });
+  const ada = await person('ada');
+  const p = await prisma.project.create({ data: { code: 'SMSDB', name: 'SMS outbox', createdById: boss.id } });
+  const todo = await prisma.kanbanColumn.create({ data: { projectId: p.id, name: 'To do', category: 'TODO', position: 0 } });
+  const done = await prisma.kanbanColumn.create({ data: { projectId: p.id, name: 'Done', category: 'DONE', position: 1 } });
+  return { boss, ada, p, todo, done };
+}
+
+function service(now: () => Date, sent: string[]) {
+  const gateway: GatewayClient = {
+    send: async (_c, m) => (sent.push(m.id), { ok: true, state: 'Pending' }),
+    status: async () => ({ ok: true, state: 'Processed', error: null }),
+    listWebhooks: async () => ({ ok: true, hooks: [] }),
+    registerWebhook: async () => ({ ok: true, id: 'w' }),
+  };
+  const policy = { quietHours: { mode: 'custom', start: '00:00', end: '00:00', meetings: true, mentions: true } } as unknown as NotificationPolicy;
+  return createSmsService({
+    store,
+    facts: createPrismaSmsFacts({ prisma, timeZone: TZ, workdayEnd: async () => '17:00' }),
+    config: { isOn: async () => true, gatewayConfig: async () => ({ serverUrl: 'https://gw', username: 'u', password: 'p' }), reminders: async () => DEFAULT_SMS_REMINDERS },
+    gateway,
+    person: async (_u, at) => ({ prefs: { muted: [], quietHours: { mode: 'off', start: '22:00', end: '07:00', daysOff: false } }, ctx: { now: at, policy, calendar: { workingDays: [0, 1, 2, 3, 4, 5, 6], holidays: [] }, hours: { start: '08:00', end: '17:00' }, companyZone: TZ, personZone: TZ } }),
+    timeZone: TZ,
+    appUrl: 'https://task.example.com',
+    now,
+  });
+}
+
+describe('SMS outbox (database)', () => {
+  it('a dedupe key is unique: a second insert is refused quietly', async () => {
+    const row = { dedupeKey: 'smsdb:one', taskId: null, userId: null, kind: 'TEST' as const, beforeMinutes: null, dueDay: null, phone: '+96891234567', text: 'x', status: 'WAITING' as const, nextAttemptAt: new Date() };
+    expect(await store.insert(row)).not.toBeNull();
+    expect(await store.insert(row)).toBeNull();
+    expect(await prisma.smsMessage.count({ where: { dedupeKey: 'smsdb:one' } })).toBe(1);
+  });
+
+  it('stamps a task made Super Urgent another way, texts its assignee once, and stops when it is completed', async () => {
+    const w = await world();
+    const now = new Date();
+    const due = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 10));
+    const t = await prisma.task.create({
+      data: { key: 'SMSDB-1', title: 'Pump check', projectId: w.p.id, columnId: w.todo.id, createdById: w.boss.id, priority: 'SUPER_URGENT', dueDate: due, assignees: { create: { userId: w.ada.id } } },
+    });
+    const sent: string[] = [];
+    const svc = service(() => new Date(), sent);
+    await svc.run();
+    await svc.run();
+    const task = await prisma.task.findUniqueOrThrow({ where: { id: t.id } });
+    expect(task.superUrgentAt).not.toBeNull();
+    const rows = await prisma.smsMessage.findMany({ where: { taskId: t.id } });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ userId: w.ada.id, kind: 'ASSIGNED', status: 'SENT', phone: '+96891234567' });
+    expect(sent).toEqual([rows[0]!.id]);
+    expect(rows[0]!.text).toContain('#SMSDB-1 Pump check');
+
+    // A reminder waiting (as if held) is cancelled once the task is completed.
+    await store.insert({ dedupeKey: `smsdb:b:${t.id}`, taskId: t.id, userId: w.ada.id, kind: 'BEFORE', beforeMinutes: 120, dueDay: due.toISOString().slice(0, 10), phone: '+96891234567', text: 'x', status: 'HELD', nextAttemptAt: new Date(Date.now() + 3600_000) });
+    await prisma.task.update({ where: { id: t.id }, data: { columnId: w.done.id, completedAt: new Date() } });
+    await svc.run();
+    expect(await prisma.smsMessage.findUnique({ where: { dedupeKey: `smsdb:b:${t.id}` } })).toMatchObject({ status: 'CANCELLED', reason: 'The task was completed.' });
+  });
+
+  it('clears the stamp when the priority goes down, and never texts a disabled account', async () => {
+    const w = await world();
+    const off = await person('off', { status: 'INACTIVE' });
+    const t = await prisma.task.create({ data: { key: 'SMSDB-2', title: 'x', projectId: w.p.id, columnId: w.todo.id, createdById: w.boss.id, priority: 'SUPER_URGENT', assignees: { create: [{ userId: off.id }] } } });
+    const sent: string[] = [];
+    const svc = service(() => new Date(), sent);
+    await svc.run();
+    expect(sent).toEqual([]);
+    await prisma.task.update({ where: { id: t.id }, data: { priority: 'URGENT' } });
+    await svc.run();
+    expect((await prisma.task.findUniqueOrThrow({ where: { id: t.id } })).superUrgentAt).toBeNull();
+  });
+
+  it('counts overdue rows, cancels other reminders, lists a page and deletes old rows', async () => {
+    const w = await world();
+    const t = await prisma.task.create({ data: { key: 'SMSDB-3', title: 'x', projectId: w.p.id, columnId: w.todo.id, createdById: w.boss.id } });
+    const base = { taskId: t.id, userId: w.ada.id, beforeMinutes: null, phone: '+96891234567', text: 'x', nextAttemptAt: new Date() };
+    const a = await store.insert({ ...base, dedupeKey: 'smsdb:o1', kind: 'OVERDUE', dueDay: '2026-12-10', status: 'HELD' });
+    await store.insert({ ...base, dedupeKey: 'smsdb:o2', kind: 'OVERDUE', dueDay: '2026-12-10', status: 'SENT' });
+    const c = await store.insert({ ...base, dedupeKey: 'smsdb:o3', kind: 'OVERDUE', dueDay: '2026-12-10', status: 'WAITING' });
+    expect((await store.overdueCounts([t.id])).get(`${t.id}|${w.ada.id}|2026-12-10`)).toBe(3);
+    expect(await store.cancelOtherReminders(t.id, w.ada.id, c!.id, 'Replaced by a newer reminder.', new Date())).toBe(1);
+    expect((await store.get(a!.id))?.status).toBe('CANCELLED');
+    expect((await store.overdueCounts([t.id])).get(`${t.id}|${w.ada.id}|2026-12-10`)).toBe(2);
+    const page = await store.list({ taskIds: [t.id], statuses: ['SENT', 'WAITING'] }, { skip: 0, take: 1 });
+    expect(page.total).toBe(2);
+    expect(page.rows).toHaveLength(1);
+    await prisma.smsMessage.update({ where: { id: a!.id }, data: { createdAt: new Date(Date.now() - 91 * 86_400_000) } });
+    expect(await store.deleteOlderThan(new Date(Date.now() - 90 * 86_400_000))).toBeGreaterThanOrEqual(1);
+    expect(await store.get(a!.id)).toBeNull();
+  });
+});

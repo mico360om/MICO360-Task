@@ -1,0 +1,310 @@
+import { randomUUID } from 'node:crypto';
+import type { DeliveryContext, PersonDeliveryPrefs } from '../notify-policy/delivery';
+import type { GatewayClient } from './gateway-client';
+import { isValidE164, maskPhone } from './phone';
+import type { SmsConfig } from './sms-config';
+import { afterFailure, capWait, holdUntil, planSms, stopReason, STOP_WORDS, type PlanTask, type RowFacts } from './sms-plan';
+import { OPEN_STATUSES, type SmsRow, type SmsStatus, type SmsStore } from './sms-store';
+import { buildSmsText, testSmsText, type SmsKind } from './sms-text';
+
+/**
+ * SMS alerts: the outbox sweep. Each run (every minute, one server at a time, and at once after a task changes):
+ *   1. stamps when tasks became Super Urgent (any made so another way than the task service);
+ *   2. plans what is due (sms-plan) and makes the missing rows — the unique dedupe key makes a duplicate impossible;
+ *   3. cancels waiting and held rows that no longer apply (with the reason);
+ *   4. sends the rows whose time came: held in quiet hours / Pause, one per task per person per hour, retried after
+ *      1, 5 and 30 minutes, then Failed with the reason; the gateway's message id is the row's id;
+ *   5. asks the gateway about sent rows without news for 10 minutes, until Delivered / Failed or 24 hours;
+ *   6. every 6 hours deletes rows older than 90 days.
+ * Webhooks (applyWebhook) set Sent / Delivered / Failed as they come.
+ */
+
+export const SEND_BATCH = 50;
+export const CHECK_AFTER_MS = 10 * 60 * 1000;
+export const CHECK_FOR_MS = 24 * 60 * 60 * 1000;
+export const KEEP_MS = 90 * 24 * 60 * 60 * 1000;
+const CLEANUP_EVERY_MS = 6 * 60 * 60 * 1000;
+/** A message the phone has not sent within 12 hours is pointless: the gateway drops it. */
+export const SMS_TTL_SECONDS = 12 * 60 * 60;
+
+export const SMS_WORDS = {
+  heldQuiet: 'Held until the person’s quiet hours end.',
+  heldPaused: 'Held while the person’s notifications are paused.',
+  hourly: 'Waiting: one SMS per task per person per hour.',
+  retrying: (reason: string) => `Will try again: ${reason}`,
+  phoneFailed: (reason: string | null) => `The phone couldn’t send it${reason ? `: ${reason}` : ''}.`,
+  phoneCancelled: 'Cancelled on the phone.',
+  noReport: 'No delivery report came within 24 hours.',
+  notConfigured: 'The gateway details aren’t saved.',
+} as const;
+
+export interface SmsTaskFacts {
+  key: string;
+  title: string;
+  deleted: boolean;
+  merged: boolean;
+  archived: boolean;
+  projectArchived: boolean;
+  done: boolean;
+  superUrgent: boolean;
+  dueDay: string | null;
+  deadline: Date | null;
+  assigneeIds: string[];
+}
+
+export interface SmsPersonFacts {
+  /** Not deleted, active, a staff account. */
+  active: boolean;
+  smsUrgent: boolean;
+  phone: string | null;
+}
+
+/** What the sweep reads from the database (prisma-sms-facts.ts). */
+export interface SmsFacts {
+  /** Stamp superUrgentAt on Super Urgent tasks without it; clear it on the others. */
+  stampSuperUrgent(now: Date): Promise<void>;
+  /** Open Super Urgent tasks with their assignees (who assigned them, when). */
+  superUrgentTasks(now: Date): Promise<PlanTask[]>;
+  tasks(ids: string[]): Promise<Map<string, SmsTaskFacts>>;
+  people(ids: string[]): Promise<Map<string, SmsPersonFacts>>;
+}
+
+export interface SmsServiceDeps {
+  store: SmsStore;
+  facts: SmsFacts;
+  config: Pick<SmsConfig, 'isOn' | 'gatewayConfig' | 'reminders'>;
+  gateway: GatewayClient;
+  /** The person's notification preferences (quiet hours, Pause) and their delivery context at `at`. */
+  person(userId: string, at: Date): Promise<{ prefs: PersonDeliveryPrefs; ctx: DeliveryContext }>;
+  timeZone: string;
+  /** The website's address (APP_URL). */
+  appUrl: string;
+  now?: () => Date;
+  logger?: { info?(msg: string, meta?: Record<string, unknown>): void; warn?(msg: string, meta?: Record<string, unknown>): void };
+}
+
+const FINAL: readonly SmsStatus[] = ['DELIVERED', 'FAILED', 'CANCELLED'];
+
+export function taskLinkOf(appUrl: string, taskId: string): string {
+  return `${appUrl.replace(/\/+$/, '')}/tasks/${encodeURIComponent(taskId)}`;
+}
+
+export function createSmsService(deps: SmsServiceDeps) {
+  const now = deps.now ?? (() => new Date());
+  const { store, facts } = deps;
+  let lastCleanup = 0;
+
+  const textFor = (kind: Exclude<SmsKind, 'TEST'>, taskId: string, t: { key: string; title: string; dueDay: string | null }, at: Date) =>
+    buildSmsText({ kind, key: t.key, title: t.title, dueDay: t.dueDay, now: at, timeZone: deps.timeZone, link: taskLinkOf(deps.appUrl, taskId) });
+
+  function factsOf(row: Pick<SmsRow, 'taskId' | 'userId'>, on: boolean, tasks: Map<string, SmsTaskFacts>, people: Map<string, SmsPersonFacts>): RowFacts {
+    const u = row.userId ? people.get(row.userId) : undefined;
+    const t = row.taskId ? tasks.get(row.taskId) : undefined;
+    return {
+      smsOn: on,
+      user: u ? { active: u.active, smsUrgent: u.smsUrgent, phoneValid: isValidE164(u.phone) } : null,
+      task: t ?? null,
+    };
+  }
+
+  const cancel = (row: SmsRow, reason: string, at: Date) => store.update(row.id, { status: 'CANCELLED', reason, cancelledAt: at, heldUntil: null }, OPEN_STATUSES);
+
+  /** Plan and make the missing rows; a new reminder replaces the person's older waiting ones. */
+  async function plan(at: Date): Promise<number> {
+    const tasks = await facts.superUrgentTasks(at);
+    if (tasks.length === 0) return 0;
+    const people = await facts.people([...new Set(tasks.flatMap((t) => t.assignees.map((a) => a.userId)))]);
+    const counts = await store.overdueCounts(tasks.map((t) => t.id));
+    const settings = await deps.config.reminders();
+    const planned = planSms({
+      now: at,
+      timeZone: deps.timeZone,
+      settings,
+      tasks,
+      eligible: (u) => {
+        const p = people.get(u);
+        return !!p && p.active && p.smsUrgent && isValidE164(p.phone);
+      },
+      overdueCount: (t, u, d) => counts.get(`${t}|${u}|${d}`) ?? 0,
+    });
+    if (planned.length === 0) return 0;
+    const have = await store.existingKeys(planned.map((p) => p.dedupeKey));
+    const fresh = planned.filter((p) => !have.has(p.dedupeKey));
+    if (fresh.length === 0) return 0;
+    const taskFacts = await facts.tasks([...new Set(fresh.map((p) => p.taskId))]);
+    let made = 0;
+    for (const p of fresh) {
+      const t = taskFacts.get(p.taskId);
+      const phone = people.get(p.userId)?.phone;
+      if (!t || !phone) continue;
+      const row = await store.insert({
+        dedupeKey: p.dedupeKey,
+        taskId: p.taskId,
+        userId: p.userId,
+        kind: p.kind,
+        beforeMinutes: p.beforeMinutes,
+        dueDay: p.dueDay,
+        phone,
+        text: textFor(p.kind, p.taskId, t, at),
+        status: 'WAITING',
+        nextAttemptAt: at,
+      });
+      if (!row) continue;
+      made++;
+      if (p.kind === 'BEFORE' || p.kind === 'OVERDUE') await store.cancelOtherReminders(p.taskId, p.userId, row.id, STOP_WORDS.replaced, at);
+    }
+    return made;
+  }
+
+  async function send(row: SmsRow, at: Date, task: SmsTaskFacts | undefined, person: SmsPersonFacts | undefined): Promise<'sent' | 'held' | 'waiting' | 'failed' | 'retry'> {
+    const kind = row.kind;
+    if (kind !== 'TEST' && row.userId) {
+      const { prefs, ctx } = await deps.person(row.userId, at);
+      const hold = holdUntil(kind, prefs, ctx);
+      if (hold) {
+        await store.update(row.id, { status: 'HELD', heldUntil: hold.until, nextAttemptAt: hold.until, reason: hold.why === 'quiet' ? SMS_WORDS.heldQuiet : SMS_WORDS.heldPaused }, OPEN_STATUSES);
+        return 'held';
+      }
+      if (row.taskId) {
+        const wait = capWait(await store.lastAccepted(row.taskId, row.userId), at);
+        if (wait) {
+          await store.update(row.id, { status: 'WAITING', heldUntil: null, nextAttemptAt: wait, reason: SMS_WORDS.hourly }, OPEN_STATUSES);
+          return 'waiting';
+        }
+      }
+    }
+    const cfg = await deps.config.gatewayConfig();
+    // The text and number as they are now (a renamed task, a moved date, a corrected number).
+    const text = kind !== 'TEST' && task && row.taskId ? textFor(kind, row.taskId, task, at) : row.text;
+    const phone = kind !== 'TEST' && person?.phone ? person.phone : row.phone;
+    const attempts = row.attempts + 1;
+    const result = cfg ? await deps.gateway.send(cfg, { id: row.id, phone, text, ttlSeconds: SMS_TTL_SECONDS }) : ({ ok: false, retry: false, reason: SMS_WORDS.notConfigured } as const);
+    if (result.ok) {
+      const patch = { attempts, text, phone, acceptedAt: at, gatewayState: result.state, checkAfter: new Date(at.getTime() + CHECK_AFTER_MS), heldUntil: null, reason: null };
+      // A webhook may have come already (it can be quicker than the answer): then only the facts are kept.
+      if (!(await store.update(row.id, { ...patch, status: 'SENT' }, OPEN_STATUSES))) {
+        const { gatewayState: _g, checkAfter: _c, reason: _r, ...rest } = patch;
+        await store.update(row.id, rest);
+      }
+      deps.logger?.info?.('sms sent', { id: row.id, kind, to: maskPhone(phone) });
+      return 'sent';
+    }
+    const next = result.retry && kind !== 'TEST' ? afterFailure(attempts, at) : null;
+    if (next) {
+      await store.update(row.id, { attempts, status: 'WAITING', heldUntil: null, nextAttemptAt: next, reason: SMS_WORDS.retrying(result.reason) }, OPEN_STATUSES);
+      return 'retry';
+    }
+    await store.update(row.id, { attempts, status: 'FAILED', failedAt: at, heldUntil: null, reason: result.reason }, OPEN_STATUSES);
+    deps.logger?.warn?.('sms failed', { id: row.id, kind, to: maskPhone(phone), reason: result.reason });
+    return 'failed';
+  }
+
+  /** A gateway state for a row (webhook or status check). */
+  async function applyState(row: SmsRow, state: string, error: string | null, at: Date): Promise<void> {
+    if (FINAL.includes(row.status)) return;
+    const accepted = row.acceptedAt ?? at;
+    if (state === 'Delivered') {
+      await store.update(row.id, { status: 'DELIVERED', deliveredAt: at, sentAt: row.sentAt ?? at, acceptedAt: accepted, gatewayState: state, checkAfter: null, heldUntil: null, reason: null });
+    } else if (state === 'Failed') {
+      await store.update(row.id, { status: 'FAILED', failedAt: at, acceptedAt: accepted, gatewayState: state, checkAfter: null, heldUntil: null, reason: SMS_WORDS.phoneFailed(error) });
+    } else if (state === 'Cancelled') {
+      await store.update(row.id, { status: 'CANCELLED', cancelledAt: at, gatewayState: state, checkAfter: null, heldUntil: null, reason: SMS_WORDS.phoneCancelled });
+    } else if (state === 'Sent') {
+      await store.update(row.id, { sentAt: row.sentAt ?? at, gatewayState: state, ...(row.status === 'SENT' ? {} : { status: 'SENT', acceptedAt: accepted, checkAfter: new Date(at.getTime() + CHECK_AFTER_MS) }) });
+    } else {
+      await store.update(row.id, { gatewayState: state });
+    }
+  }
+
+  async function check(at: Date): Promise<number> {
+    const rows = await store.toCheck(at, SEND_BATCH);
+    if (rows.length === 0) return 0;
+    const cfg = await deps.config.gatewayConfig();
+    if (!cfg) return 0;
+    for (const row of rows) {
+      const giveUp = !row.acceptedAt || at.getTime() - row.acceptedAt.getTime() >= CHECK_FOR_MS;
+      const r = await deps.gateway.status(cfg, row.id);
+      if (r.ok) {
+        await applyState(row, r.state, r.error, at);
+        if (r.state === 'Delivered' || r.state === 'Failed' || r.state === 'Cancelled') continue;
+      }
+      await store.update(row.id, giveUp ? { checkAfter: null, reason: SMS_WORDS.noReport } : { checkAfter: new Date(at.getTime() + CHECK_AFTER_MS) }, ['SENT']);
+    }
+    return rows.length;
+  }
+
+  async function run(): Promise<{ planned: number; cancelled: number; sent: number; held: number; failed: number; checked: number; cleaned: number }> {
+    const at = now();
+    const out = { planned: 0, cancelled: 0, sent: 0, held: 0, failed: 0, checked: 0, cleaned: 0 };
+    const on = await deps.config.isOn();
+    if (on) {
+      await facts.stampSuperUrgent(at);
+      out.planned = await plan(at);
+    }
+    // Waiting and held rows that no longer apply.
+    const open = await store.open();
+    const tasks = await facts.tasks([...new Set(open.map((r) => r.taskId).filter((x): x is string => !!x))]);
+    const people = await facts.people([...new Set(open.map((r) => r.userId).filter((x): x is string => !!x))]);
+    for (const row of open) {
+      const why = stopReason(row, factsOf(row, on, tasks, people), at);
+      if (why && (await cancel(row, why, at))) out.cancelled++;
+    }
+    // Send what is due (test messages are sent straight away by sendTest, never here).
+    if (on) {
+      for (const row of await store.due(at, SEND_BATCH)) {
+        if (row.kind === 'TEST') continue;
+        const why = stopReason(row, factsOf(row, on, tasks, people), at);
+        if (why) {
+          if (await cancel(row, why, at)) out.cancelled++;
+          continue;
+        }
+        const r = await send(row, at, row.taskId ? tasks.get(row.taskId) : undefined, row.userId ? people.get(row.userId) : undefined);
+        if (r === 'sent') out.sent++;
+        else if (r === 'held') out.held++;
+        else if (r === 'failed') out.failed++;
+      }
+    }
+    out.checked = await check(at);
+    if (at.getTime() - lastCleanup >= CLEANUP_EVERY_MS) {
+      lastCleanup = at.getTime();
+      out.cleaned = await store.deleteOlderThan(new Date(at.getTime() - KEEP_MS));
+    }
+    return out;
+  }
+
+  /** System Settings → "Send test SMS": one try, now (works before SMS is switched on). */
+  async function sendTest(phone: string): Promise<{ ok: boolean; id: string; reason: string | null }> {
+    const at = now();
+    const row = await store.insert({ dedupeKey: `t:${randomUUID()}`, taskId: null, userId: null, kind: 'TEST', beforeMinutes: null, dueDay: null, phone, text: testSmsText(), status: 'WAITING', nextAttemptAt: at });
+    if (!row) throw new Error('could not record the test SMS');
+    const r = await send(row, at, undefined, undefined);
+    const saved = await store.get(row.id);
+    return { ok: r === 'sent', id: row.id, reason: r === 'sent' ? null : (saved?.reason ?? null) };
+  }
+
+  /**
+   * A delivery report. `verified`: its signature was checked — its news is taken as it is. Otherwise it is only a hint:
+   * the row (if it is ours) is checked with the gateway on the next run.
+   */
+  async function applyWebhook(event: { event?: unknown; payload?: { messageId?: unknown; reason?: unknown } }, verified: boolean): Promise<'applied' | 'scheduled' | 'ignored'> {
+    const id = typeof event.payload?.messageId === 'string' ? event.payload.messageId : null;
+    if (!id || id.length > 191) return 'ignored';
+    const row = await store.get(id);
+    if (!row || FINAL.includes(row.status)) return 'ignored';
+    const at = now();
+    if (!verified) {
+      if (row.status !== 'SENT') return 'ignored';
+      await store.update(row.id, { checkAfter: at }, ['SENT']);
+      return 'scheduled';
+    }
+    const state = { 'sms:sent': 'Sent', 'sms:delivered': 'Delivered', 'sms:failed': 'Failed', 'sms:cancelled': 'Cancelled' }[String(event.event)];
+    if (!state) return 'ignored';
+    const reason = typeof event.payload?.reason === 'string' ? event.payload.reason.replace(/\+?\d[\d\s-]{5,}\d/g, '••••').slice(0, 120) : null;
+    await applyState(row, state, reason, at);
+    return 'applied';
+  }
+
+  return { run, sendTest, applyWebhook };
+}
+
+export type SmsService = ReturnType<typeof createSmsService>;
