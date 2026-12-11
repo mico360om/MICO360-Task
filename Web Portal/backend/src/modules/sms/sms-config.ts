@@ -82,6 +82,7 @@ export const SMS_BEFORE_MAX_TIMES = 6;
 
 export const SMS_CONFIG_WORDS = {
   serverUrl: 'Enter the server address (it starts with https:// or http://).',
+  liveServerUrl: 'On the live site the server address starts with https:// and isn’t a local or private network address.',
   username: 'Enter the username shown in the SMS Gateway app.',
   password: 'Enter the password shown in the SMS Gateway app.',
   notTested: 'Send a test SMS with these details first. SMS can be switched on once a test was accepted.',
@@ -110,6 +111,24 @@ export interface SmsDetailsInput {
 
 const cleanUrl = (u: string) => u.trim().replace(/\/+$/, '');
 
+/** A local, private or link-local address (by name or IP literal): not for the live site (review: SSRF). */
+export function isPrivateHost(hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal')) return true;
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])];
+    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+  }
+  if (h.includes(':')) {
+    if (h === '::' || h === '::1') return true;
+    const mapped = /^::ffff:(.+)$/.exec(h);
+    if (mapped) return mapped[1]!.includes('.') ? isPrivateHost(mapped[1]!) : true;
+    return /^f[cd][0-9a-f]{0,2}:/.test(h) || /^fe[89ab][0-9a-f]?:/.test(h);
+  }
+  return false;
+}
+
 function validUrl(u: string): boolean {
   try {
     const url = new URL(u);
@@ -126,6 +145,8 @@ export interface SmsConfigDeps {
   /** API_BASE_URL/api/v1/sms/webhook. */
   webhookUrl: string;
   now?: () => Date;
+  /** The live site: the server address must be https and not a local or private address. */
+  production?: boolean;
 }
 
 export function createSmsConfig(deps: SmsConfigDeps) {
@@ -178,6 +199,10 @@ export function createSmsConfig(deps: SmsConfigDeps) {
   async function save(input: SmsDetailsInput, actorId: string | null): Promise<{ view: SmsGatewayView; changed: string[]; turnedOff: boolean }> {
     const serverUrl = cleanUrl(input.serverUrl ?? '');
     if (!validUrl(serverUrl)) throw new ValidationError(SMS_CONFIG_WORDS.serverUrl);
+    if (deps.production) {
+      const url = new URL(serverUrl);
+      if (url.protocol !== 'https:' || isPrivateHost(url.hostname)) throw new ValidationError(SMS_CONFIG_WORDS.liveServerUrl);
+    }
     const username = (input.username ?? '').trim();
     if (!username || username.length > 200) throw new ValidationError(SMS_CONFIG_WORDS.username);
     if (input.password !== undefined && (!input.password || input.password.length > 200)) throw new ValidationError(SMS_CONFIG_WORDS.password);

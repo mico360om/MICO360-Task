@@ -2045,6 +2045,7 @@ async function main(): Promise<void> {
     reminders: prismaSettingKeyValue(prisma, SMS_REMINDERS_KEY),
     box: secretBoxFromEnv(env),
     webhookUrl: `${env.API_BASE_URL.replace(/\/+$/, '')}/api/v1/sms/webhook`,
+    production: env.NODE_ENV === 'production',
   });
   const smsGateway = createGatewayClient();
   const smsStore = createPrismaSmsStore(prisma);

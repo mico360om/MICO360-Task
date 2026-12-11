@@ -8,17 +8,27 @@ function memoryKv(): KeyValue & { raw: () => unknown } {
   return { read: async () => value, write: async (v) => void (value = JSON.parse(JSON.stringify(v))), erase: async () => void (value = undefined), raw: () => value };
 }
 
-function setup() {
+function setup(production = false) {
   const gw = memoryKv();
   const rem = memoryKv();
   const box = createSecretBox([{ material: 'test-material', info: 'test' }]);
-  const config = createSmsConfig({ gateway: gw, reminders: rem, box, webhookUrl: 'https://task.example.com/api/v1/sms/webhook', now: () => new Date('2026-12-11T08:00:00Z') });
+  const config = createSmsConfig({ gateway: gw, reminders: rem, box, webhookUrl: 'https://task.example.com/api/v1/sms/webhook', now: () => new Date('2026-12-11T08:00:00Z'), production });
   return { config, gw, rem };
 }
 
 const details = { serverUrl: CLOUD_SERVER_URL, username: 'ABCDEF', password: 'secret-pass' };
 
 describe('SMS gateway settings', () => {
+  it('on the live site the server address is https and not a local or private address (review: SSRF)', async () => {
+    const { config } = setup(true);
+    for (const serverUrl of ['http://sms.example.com/3rdparty/v1', 'https://localhost/x', 'https://127.0.0.1/x', 'https://10.1.2.3/x', 'https://172.16.0.9/x', 'https://192.168.1.20:8080/', 'https://169.254.169.254/latest', 'https://[::1]/x', 'https://[fd00::1]/x', 'https://[fe80::1]/x', 'https://0.0.0.0/x']) {
+      await expect(config.save({ ...details, serverUrl }, 'a'), serverUrl).rejects.toMatchObject({ status: 400 });
+    }
+    await expect(config.save({ ...details, serverUrl: 'https://sms.example.com/3rdparty/v1' }, 'a')).resolves.toBeTruthy();
+    // On a test or developer machine a local gateway is fine.
+    await expect(setup(false).config.save({ ...details, serverUrl: 'http://127.0.0.1:4590/3rdparty/v1' }, 'a')).resolves.toBeTruthy();
+  });
+
   it('starts empty, off, with the cloud address as the default', async () => {
     const { config } = setup();
     const v = await config.view();
