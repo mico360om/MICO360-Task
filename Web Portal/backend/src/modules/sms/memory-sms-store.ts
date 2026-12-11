@@ -60,15 +60,21 @@ export function createMemorySmsStore(now: () => Date = () => new Date()): SmsSto
       Object.assign(r, { status: 'SENDING', claimedAt: at, updatedAt: at });
       return true;
     },
-    async releaseStale(before, at, reason) {
-      let n = 0;
-      for (const r of rows) {
-        if (r.status === 'SENDING' && r.kind !== 'TEST' && r.claimedAt && r.claimedAt.getTime() < before.getTime()) {
-          Object.assign(r, { status: 'WAITING', claimedAt: null, nextAttemptAt: at, reason, updatedAt: at });
-          n++;
-        }
-      }
-      return n;
+    async staleClaims(before, limit) {
+      return rows
+        .filter((r) => r.status === 'SENDING' && r.kind !== 'TEST' && r.claimedAt && r.claimedAt.getTime() < before.getTime())
+        .sort((a, b) => a.claimedAt!.getTime() - b.claimedAt!.getTime())
+        .slice(0, limit)
+        .map((r) => ({ ...r }));
+    },
+    async settleClaim(id, claimedAt, patch) {
+      const r = rows.find((x) => x.id === id);
+      if (!r || r.status !== 'SENDING' || r.claimedAt?.getTime() !== claimedAt.getTime()) return false;
+      Object.assign(r, patch, { updatedAt: now() });
+      return true;
+    },
+    async otherSending(taskId, userId, exceptId, since) {
+      return rows.some((r) => r.taskId === taskId && r.userId === userId && r.id !== exceptId && r.status === 'SENDING' && !!r.claimedAt && r.claimedAt.getTime() >= since.getTime());
     },
     async expireTests(before, at, reason) {
       let n = 0;

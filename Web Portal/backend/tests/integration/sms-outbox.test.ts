@@ -122,6 +122,23 @@ describe('SMS outbox (database)', () => {
     expect(sent.sort()).toEqual(rows.map((r) => r.id).sort());
   });
 
+  it('a claim left behind is asked about first: the gateway has it, so it is recorded, not sent again', async () => {
+    const w = await world();
+    const t = await prisma.task.create({
+      data: { key: 'SMSDB-5', title: 'Pump check', projectId: w.p.id, columnId: w.todo.id, createdById: w.boss.id, priority: 'SUPER_URGENT', superUrgentAt: new Date(), superUrgentById: w.boss.id, assignees: { create: [{ userId: w.ada.id }] } },
+    });
+    const sent: string[] = [];
+    const svc = service(() => new Date(), sent);
+    await svc.run();
+    const [row] = await prisma.smsMessage.findMany({ where: { taskId: t.id } });
+    expect(sent).toEqual([row!.id]);
+    // As if the server stopped after the gateway took it, before the row was marked.
+    await prisma.smsMessage.update({ where: { id: row!.id }, data: { status: 'SENDING', claimedAt: new Date(Date.now() - 11 * 60_000), acceptedAt: null } });
+    await svc.run();
+    expect(sent).toEqual([row!.id]);
+    expect(await prisma.smsMessage.findUnique({ where: { id: row!.id } })).toMatchObject({ status: 'SENT', claimedAt: null });
+  });
+
   it('clears the stamp when the priority goes down, and never texts a disabled account', async () => {
     const w = await world();
     const off = await person('off', { status: 'INACTIVE' });

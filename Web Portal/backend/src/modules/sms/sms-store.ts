@@ -59,8 +59,12 @@ export interface SmsStore {
   due(now: Date, limit: number): Promise<SmsRow[]>;
   /** Claim a waiting or held row for sending (status SENDING); false when another sweep has it or it changed. */
   claim(id: string, at: Date): Promise<boolean>;
-  /** Claims older than `before` (a run that never finished): back to WAITING, due now. Not test messages. */
-  releaseStale(before: Date, at: Date, reason: string): Promise<number>;
+  /** Claims older than `before` (a run that never finished), oldest first. Not test messages. */
+  staleClaims(before: Date, limit: number): Promise<SmsRow[]>;
+  /** Patch a row only while it is still this claim (SENDING, claimed at `claimedAt`). True when it changed. */
+  settleClaim(id: string, claimedAt: Date, patch: SmsPatch): Promise<boolean>;
+  /** Whether another row for this task and person is being sent now (claimed at or after `since`). */
+  otherSending(taskId: string, userId: string, exceptId: string, since: Date): Promise<boolean>;
   /** Test messages still waiting or sending since before `before`: cancelled. */
   expireTests(before: Date, at: Date, reason: string): Promise<number>;
   /** Sent rows whose status check is due. */

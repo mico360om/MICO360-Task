@@ -26,7 +26,9 @@ function world(opts: { on?: boolean; sendResults?: SendResult[]; prefs?: PersonD
     },
     async status(_cfg, id) {
       const s = statuses.get(id);
-      return s ? { ok: true, ...s } : { ok: true, state: 'Processed', error: null };
+      if (s) return { ok: true, ...s };
+      // The gateway knows only what it was given.
+      return sent.some((m) => m.id === id) ? { ok: true, state: 'Processed', error: null } : { ok: false, retry: false, status: 404, notFound: true, reason: 'The gateway doesn’t know this message.' };
     },
     async listWebhooks() {
       return { ok: true, hooks: [] };
@@ -148,6 +150,29 @@ describe('SMS outbox sweep', () => {
     w.tick(61 * MIN); // one SMS per task per person per hour: the sweep's own first message went before it
     await w.service.run();
     expect(w.sent.map((m) => m.id)).toContain(row!.id);
+  });
+
+  it('a claim left behind whose message the gateway already has is recorded from the gateway, never sent again (re-review)', async () => {
+    const w = world();
+    const row = await w.store.insert({ dedupeKey: 'x:3', taskId: 't1', userId: 'u1', kind: 'ASSIGNED', beforeMinutes: null, dueDay: null, phone: '+96891234567', text: 'x', status: 'WAITING', nextAttemptAt: w.at() });
+    await w.store.update(row!.id, { status: 'SENDING', claimedAt: w.at() });
+    w.statuses.set(row!.id, { state: 'Delivered', error: null });
+    w.tick(11 * MIN);
+    await w.service.run();
+    w.tick(61 * MIN);
+    await w.service.run();
+    expect(w.sent.map((m) => m.id)).not.toContain(row!.id);
+    expect(await w.store.get(row!.id)).toMatchObject({ status: 'DELIVERED', claimedAt: null });
+  });
+
+  it('two sweeps at the same time keep one SMS per task per person per hour (re-review)', async () => {
+    const w = world({ sendDelayMs: 20 });
+    w.state.task.assigneeIds = ['u1', 'u2'];
+    for (const [k, kind] of [['y:1', 'ASSIGNED'], ['y:2', 'OVERDUE'], ['y:3', 'BEFORE']] as const) {
+      await w.store.insert({ dedupeKey: k, taskId: 't1', userId: 'u2', kind, beforeMinutes: null, dueDay: null, phone: '+96871234567', text: 'x', status: 'WAITING', nextAttemptAt: w.at() });
+    }
+    await Promise.all([w.service.run(), w.service.run(), w.service.run()]);
+    expect(w.sent.filter((m) => m.phone === '+96871234567')).toHaveLength(1);
   });
 
   it('a test message left waiting is cancelled after 10 minutes', async () => {

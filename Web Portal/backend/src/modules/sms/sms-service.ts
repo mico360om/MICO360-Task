@@ -189,6 +189,12 @@ export function createSmsService(deps: SmsServiceDeps) {
         return 'held';
       }
       if (row.taskId) {
+        // Another sweep sending to this person for this task right now: wait a minute, then the hourly rule decides.
+        // (Both claim before they look, so of two at the same time at least one sees the other.)
+        if (await store.otherSending(row.taskId, row.userId, row.id, new Date(at.getTime() - CLAIM_STALE_MS))) {
+          await store.update(row.id, { status: 'WAITING', claimedAt: null, heldUntil: null, nextAttemptAt: new Date(at.getTime() + 60_000), reason: SMS_WORDS.hourly }, CLAIMED);
+          return 'waiting';
+        }
         const wait = capWait(await store.lastAccepted(row.taskId, row.userId), at);
         if (wait) {
           await store.update(row.id, { status: 'WAITING', claimedAt: null, heldUntil: null, nextAttemptAt: wait, reason: SMS_WORDS.hourly }, CLAIMED);
@@ -258,6 +264,29 @@ export function createSmsService(deps: SmsServiceDeps) {
     return n;
   }
 
+  /**
+   * Claims a run never finished. The gateway is asked first: if it has the message, the earlier try got through and its
+   * state is recorded (never sent twice); only a message it doesn't know (404) is sent again. No answer: asked next run.
+   */
+  async function settleStale(before: Date, at: Date, outOfTime: () => boolean): Promise<void> {
+    const rows = await store.staleClaims(before, SEND_BATCH);
+    if (rows.length === 0) return;
+    const cfg = await deps.config.gatewayConfig();
+    for (const row of rows) {
+      if (outOfTime()) break;
+      const claimedAt = row.claimedAt!;
+      const r = cfg ? await deps.gateway.status(cfg, row.id) : null;
+      if (r?.ok) {
+        const accepted = row.acceptedAt ?? claimedAt;
+        const done = await store.settleClaim(row.id, claimedAt, { status: 'SENT', claimedAt: null, attempts: row.attempts + 1, acceptedAt: accepted, gatewayState: knownGatewayState(r.state), checkAfter: new Date(at.getTime() + CHECK_AFTER_MS), heldUntil: null, reason: null });
+        const fresh = done ? await store.get(row.id) : null;
+        if (fresh) await applyState(fresh, r.state, r.error, at);
+      } else if (!r || r.notFound) {
+        await store.settleClaim(row.id, claimedAt, { status: 'WAITING', claimedAt: null, nextAttemptAt: at, reason: SMS_WORDS.unfinished });
+      }
+    }
+  }
+
   async function run(): Promise<{ planned: number; cancelled: number; sent: number; held: number; failed: number; checked: number; cleaned: number }> {
     const at = now();
     const started = clock();
@@ -265,7 +294,7 @@ export function createSmsService(deps: SmsServiceDeps) {
     const out = { planned: 0, cancelled: 0, sent: 0, held: 0, failed: 0, checked: 0, cleaned: 0 };
     // Claims a run that never finished left behind, and test messages that never finished.
     const stale = new Date(at.getTime() - CLAIM_STALE_MS);
-    await store.releaseStale(stale, at, SMS_WORDS.unfinished);
+    await settleStale(stale, at, outOfTime);
     await store.expireTests(stale, at, SMS_WORDS.testExpired);
     const on = await deps.config.isOn();
     if (on) {
