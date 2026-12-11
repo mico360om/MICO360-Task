@@ -47,7 +47,9 @@ SMS is an extra channel: the bell, emails and phone/browser pushes stay exactly 
   into tasks and templates all go through it.
 - **(my call)** Weights (project completion, KPIs): Super Urgent counts with the project's Urgent weight.
 - **(my call)** A copy made by Duplicate, a merge, or the next copy of a repeating task keeps the priority it was
-  given by whoever was allowed to set it (no extra check there).
+  given by whoever was allowed to set it (no extra check there). **Owner, 11 Dec:** for Duplicate (the form and Bulk
+  Duplicate) only when the copy stays in the same project; copied into another project by someone who may not set
+  Super Urgent there, the copy is Urgent (administrators, company Managers and that project's managers keep it).
 - Older Android app and Chrome extension versions do not know the new value; they show it as best they can
   (they are not updated in this release; owner 31 Oct: website first).
 

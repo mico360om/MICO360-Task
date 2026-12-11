@@ -2628,6 +2628,7 @@ async function main(): Promise<void> {
     readFile: async (storageKey) => (attachmentStorage.read ? attachmentStorage.read(storageKey).catch(() => null) : null),
     uploadFile: (taskId, uploadedById, file) => attachmentService.upload(taskId, uploadedById, file),
     recordActivity: recordTaskActivity,
+    maySetSuperUrgent: superUrgentRule.maySet,
     pipeline: {
       taskService,
       scopeOf: (actor) => projectAccess.accessibleProjectIds(actor.id, actor.roles),

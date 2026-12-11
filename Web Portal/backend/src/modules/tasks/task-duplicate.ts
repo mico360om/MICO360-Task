@@ -227,6 +227,8 @@ export interface TaskDuplicatePorts {
   /** A new file on a task, through every upload check (size, type, contents, picture shrinking, the task's quota). */
   uploadFile(taskId: string, uploadedById: string, file: { filename: string; mimeType: string; content: Buffer }): Promise<unknown>;
   recordActivity?: RecordTaskActivity;
+  /** SMS alerts: may this person set Super Urgent in this project (administrators and whoever runs it)? */
+  maySetSuperUrgent?(userId: string, projectId: string): Promise<boolean>;
   /** The new task's pipeline (task-create.ts): the target project's rules, as for any new task. */
   pipeline: NewTaskPipeline;
   /** Company time zone: the review form's dates are its calendar days. */
@@ -375,9 +377,12 @@ export function createTaskDuplicateService(ports: TaskDuplicatePorts) {
     if (!columnId) throw new ValidationError('That project has no columns to put the task in. Add one in Manage columns first.');
 
     const body = await newTaskBody(actor, copy, opts, projectId, columnId);
-    // SMS alerts: a copy keeps the original's Super Urgent with no extra check (design §3); made Super Urgent only on
-    // the copy, it is checked as for any new task.
-    const superUrgentKept = original.priority === 'SUPER_URGENT' && body.priority === 'SUPER_URGENT';
+    // SMS alerts (owner, 11 Dec 2026): a copy in the SAME project keeps the original's Super Urgent with no extra check.
+    // Into another project it is checked there: someone who may not set it there gets an Urgent copy. Made Super Urgent
+    // only on the copy, it is checked as for any new task.
+    const fromOriginal = original.priority === 'SUPER_URGENT' && body.priority === 'SUPER_URGENT';
+    const superUrgentKept = fromOriginal && projectId === original.projectId;
+    if (fromOriginal && !superUrgentKept && ports.maySetSuperUrgent && !(await ports.maySetSuperUrgent(actor.id, projectId))) body.priority = 'URGENT';
     const task = await createNewTask(ports.pipeline, actor, body, { duplicatedFromId: original.id, ...(superUrgentKept ? { superUrgentKept } : {}) });
 
     // The copy is saved: what follows never undoes it (a failure is logged, or listed for the files).

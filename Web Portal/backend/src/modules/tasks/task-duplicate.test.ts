@@ -106,7 +106,7 @@ describe('startColumn: where a copy starts', () => {
 });
 
 /** A small world: p1 (omar, sara, nadia; MSSP), p2 (omar, nadia; RIG). "left" is no longer on any team, "outsider" never was. */
-function world(opts: { visible?: boolean; scope?: string[] | null; refuse?: Set<string>; missing?: Set<string>; original?: Partial<OriginalTask> } = {}) {
+function world(opts: { visible?: boolean; scope?: string[] | null; refuse?: Set<string>; missing?: Set<string>; original?: Partial<OriginalTask>; manages?: string[] } = {}) {
   const created: NewTask[] = [];
   const notified: string[][] = [];
   const watchersAdded: Record<string, string[]> = {};
@@ -150,6 +150,7 @@ function world(opts: { visible?: boolean; scope?: string[] | null; refuse?: Set<
       uploads.push({ taskId, filename: file.filename, bytes: file.content.length });
     },
     async recordActivity(e) { activity.push(e); },
+    async maySetSuperUrgent(_userId, projectId) { return (opts.manages ?? []).includes(projectId); },
     pipeline: { taskService, assigneeService, scopeOf: async () => (opts.scope === undefined ? ['p1', 'p2'] : opts.scope) },
     timeZone: TZ,
   };
@@ -168,6 +169,18 @@ describe('Super Urgent copies (SMS alerts, 11 Dec 2026)', () => {
       ['SUPER_URGENT', true],
       ['SUPER_URGENT', true],
     ]);
+  });
+
+  it('owner: copied into another project by someone who can’t set it there, the copy is Urgent (bulk and the form alike)', async () => {
+    const w = world({ original: { priority: 'SUPER_URGENT' } });
+    await w.service.duplicate(me, 'orig', { body: reviewed({ priority: 'SUPER_URGENT', projectId: 'p2', assigneeIds: ['omar'] }) });
+    expect(w.created.map((c) => [c.priority, c.superUrgentKept ?? false])).toEqual([['URGENT', false]]);
+  });
+
+  it('owner: the target project’s manager copying it there keeps Super Urgent (checked as for any new task)', async () => {
+    const w = world({ original: { priority: 'SUPER_URGENT' }, manages: ['p2'] });
+    await w.service.duplicate(me, 'orig', { body: reviewed({ priority: 'SUPER_URGENT', projectId: 'p2', assigneeIds: ['omar'] }) });
+    expect(w.created.map((c) => [c.priority, c.superUrgentKept ?? false])).toEqual([['SUPER_URGENT', false]]);
   });
 
   it('making a copy Super Urgent when the original wasn’t is checked as for any new task', async () => {
