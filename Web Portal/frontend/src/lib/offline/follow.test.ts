@@ -93,6 +93,25 @@ describe('followOutbox: a server read landing after the sync never hides a waiti
   });
 });
 
+describe('followOutbox: only the changes a read covers are put back', () => {
+  it('a read of another task leaves this task’s copy alone', async () => {
+    const w = world();
+    w.qc.setQueryData(['task', 't1'], task('t1'));
+    await w.make({ kind: 'task.update', target: { type: 'task', id: 't1' }, payload: { title: 'Mine' }, base: { title: 'Old title' }, label: '' });
+    // A page put t1's server copy in by hand (not a read): it stays as it is until t1 itself is read.
+    w.qc.setQueryData(['task', 't1'], task('t1', { title: 'Server title' }));
+    await w.qc.fetchQuery({ queryKey: ['task', 't2'], queryFn: async () => task('t2') });
+    expect(w.qc.getQueryData<ApiTask>(['task', 't1'])!.title).toBe('Server title');
+    await w.qc.fetchQuery({ queryKey: ['task', 't1'], queryFn: async () => task('t1', { title: 'Server title' }), staleTime: 0 });
+    expect(w.qc.getQueryData<ApiTask>(['task', 't1'])!.title).toBe('Mine');
+    // A list read covers every task in it.
+    w.qc.setQueryData(['task', 't1'], task('t1', { title: 'Server title' }));
+    await w.qc.fetchQuery({ queryKey: ['my-tasks'], queryFn: async () => [task('t1', { title: 'Server title' })] });
+    expect(w.qc.getQueryData<ApiTask[]>(['my-tasks'])![0]!.title).toBe('Mine');
+    w.stop();
+  });
+});
+
 describe('followOutbox: a create sent becomes the server’s row', () => {
   it('the client id’s rows are swapped for the real one and an open panel can follow it', async () => {
     const w = world(() => answer(201, { data: task('t-real', { title: 'Order paint', key: 'ACME-9' }) }));

@@ -51,7 +51,7 @@ import { dayOffReason } from '../lib/working-days';
 import { approvalNotice } from '../lib/approvals';
 import { useDensity } from '../lib/density';
 import { moveTaskOnline } from '../lib/offline-replay';
-import { runOrQueue, taskMoveAction, taskUpdateAction } from '../lib/offline/task-actions';
+import { runOrQueue, taskMoveAction, taskUpdateAction, wouldQueue } from '../lib/offline/task-actions';
 import type { ApiColumn } from '../api/columns';
 
 const VIEWS: CalendarView[] = ['month', 'week', 'day', 'agenda'];
@@ -587,8 +587,9 @@ export function CalendarPage() {
   async function complete(item: CalItem) {
     const t = item.task;
     try {
-      // The project's columns as already read (so it works offline too), else read now.
-      const columns = qc.getQueryData<ApiColumn[]>(['columns', t.projectId]) ?? (await columnsApi(apiClient).list(t.projectId));
+      // Read fresh, as always; only the installed app without a connection uses the copy already read.
+      const cached = wouldQueue() ? qc.getQueryData<ApiColumn[]>(['columns', t.projectId]) : undefined;
+      const columns = cached ?? (await columnsApi(apiClient).list(t.projectId));
       const done = columns.find((c) => c.category === 'DONE');
       if (!done) return fail(`${t.key}’s project has no Done column.`);
       // Offline app: mark-done waits in the outbox; a task that needs approval is moved online only.

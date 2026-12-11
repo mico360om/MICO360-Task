@@ -820,6 +820,8 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
     const guestsChanged = draft.guests.length !== done.guests.length || draft.guests.some((g) => !done.guests.some((d) => d.id === g.id));
     const statusChanged = draft.columnId !== done.columnId;
     const approvalMove = statusChanged && (seen.needsApproval === true || draft.approval);
+    // The approval tick and the inspection form need the connection too (owner's wording names them then).
+    const approvalOrInspection = draft.approval !== done.approval || draft.formId !== done.formId || placeNow !== (done.place.trim() || null) || approvalMove;
     const onlineOnly =
       series ||
       ruleChanged ||
@@ -863,7 +865,8 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
         keep({ columnId: draft.columnId });
       }
       if (cats) {
-        await queueChange(categoriesAction(t.id, draft.categoryIds, () => categoriesApi(apiClient).setForTask(t.id, draft.categoryIds)));
+        const diff = { add: draft.categoryIds.filter((c) => !done.categoryIds.includes(c)), remove: done.categoryIds.filter((c) => !draft.categoryIds.includes(c)) };
+        await queueChange(categoriesAction(t.id, diff, () => categoriesApi(apiClient).setForTask(t.id, draft.categoryIds), done.categoryIds));
         keep({ categoryIds: draft.categoryIds });
       }
       if (add.length || remove.length) {
@@ -876,7 +879,11 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
     }
     onQueued?.();
     if (onlineOnly) {
-      setBanner('Repeat, reminders, guests, project and files need internet — saved the other changes.');
+      setBanner(
+        approvalOrInspection
+          ? 'Repeat, reminders, guests, project, approval, inspection and files need internet — saved the other changes.'
+          : 'Repeat, reminders, guests, project and files need internet — saved the other changes.',
+      );
       return;
     }
     onClose();

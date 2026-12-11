@@ -210,8 +210,12 @@ export function assigneesAction<T>(taskId: string, diff: { add: string[]; remove
   return { ...change, base: seenIds ? [...seenIds] : assigneeIdsOf(taskId), online, apply: applying(change), label: `${keyOf(taskId)}: ${what}` };
 }
 
-/** A task's categories, exactly these (PUT /tasks/:id/categories): the whole set, so no base. */
-export function categoriesAction<T>(taskId: string, categoryIds: string[], online: () => Promise<T>): OfflineAction<T> {
-  const change: QueuedChange = { kind: 'categories.set', target: { type: 'task', id: taskId }, payload: { categoryIds: [...categoryIds] } };
-  return { ...change, online, apply: applying(change), label: `${keyOf(taskId)}: changed categories` };
+/**
+ * A task's categories added and removed (POST /tasks/:id/categories/merge), as assignees: base = the categories
+ * the person saw (`seenIds` when the page knows them, else the cached task's), so a colleague's change isn't undone.
+ */
+export function categoriesAction<T>(taskId: string, diff: { add: string[]; remove: string[] }, online: () => Promise<T>, seenIds?: string[]): OfflineAction<T> {
+  const change: QueuedChange = { kind: 'categories.merge', target: { type: 'task', id: taskId }, payload: { add: [...diff.add], remove: [...diff.remove] } };
+  const base = seenIds ? [...seenIds] : (taskOf(taskId)?.categories ?? []).map((c) => c.id);
+  return { ...change, base, online, apply: applying(change), label: `${keyOf(taskId)}: changed categories` };
 }

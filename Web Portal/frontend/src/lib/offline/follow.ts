@@ -7,6 +7,9 @@ import type { Outbox, OutboxItem, SettleHow } from './outbox';
 const COVERED = new Set(['task', 'tasks', 'my-tasks', 'project-tasks', 'board', 'calendar', 'comments', 'checklist', 'assignees']);
 const WAITING_STATES = new Set(['pending', 'sending', 'clash']);
 
+/** `key` is `read` or a prefix of it (['tasks'] covers ['tasks', 'all']; ['task', 't1'] only t1's). */
+const covers = (key: readonly unknown[], read: readonly unknown[]) => key.length <= read.length && key.every((part, i) => part === read[i]);
+
 /**
  * Offline app: the page's copy follows the person's outbox.
  * - A server read landing in a covered key (a refetch after reconnecting, a page's own read) gets the changes that
@@ -60,9 +63,12 @@ export function followOutbox(qc: QueryClient, outbox: Outbox, ctx: ApplyContext 
 
   const unsubscribeCache = qc.getQueryCache().subscribe((event) => {
     if (event.type !== 'updated' || event.action.type !== 'success' || event.action.manual) return;
-    const root = event.query.queryKey[0];
+    const read = event.query.queryKey;
+    const root = read[0];
     if (typeof root !== 'string' || !COVERED.has(root) || !waiting.length) return;
-    for (const it of [...waiting].sort((a, b) => a.queuedAt - b.queuedAt)) {
+    // Only the changes this read covers (its own task's keys, or a list that may hold it).
+    const covered = waiting.filter((it) => keysOf(qc, it).some((k) => covers(k, read)));
+    for (const it of covered.sort((a, b) => a.queuedAt - b.queuedAt)) {
       try {
         // Each change puts itself on (or leaves alone what already shows it): the same change twice is the same.
         applyChange(qc, it, ctx);

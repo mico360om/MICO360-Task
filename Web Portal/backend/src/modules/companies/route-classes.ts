@@ -699,6 +699,7 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'PUT /project-categories/:categoryId': 'object',
   'DELETE /project-categories/:categoryId': 'object',
   'PUT /tasks/:id/categories': 'object',
+  'POST /tasks/:id/categories/merge': 'object',
   // Recycle Bin: the bin lists the deleted tasks of the projects the person runs (an administrator's:
   // every project) in the picked company; one deleted task, restore
   // and Delete forever are checked task by task (Delete forever: administrators only).

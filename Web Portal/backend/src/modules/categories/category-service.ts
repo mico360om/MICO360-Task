@@ -2,6 +2,7 @@ import type { Prisma, PrismaClient, ProjectCategory } from '@prisma/client';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../lib/http-errors';
 import { noteActivity, type RecordTaskActivity } from '../activity/task-activity';
 import { storedCategoryKey } from './category-store';
+import { mergeSet, type MergeClash } from '../offline/merge-set';
 import {
   checkCategoryName,
   isCategoryColor,
@@ -280,7 +281,25 @@ export function createCategoryService(deps: CategoryServiceDeps) {
     return after;
   }
 
-  return { list, listMany, projectOf, create, update, reorder, remove, setRequired, checkForTask, ofTask, setForTask };
+  /**
+   * Offline app: a change made offline — the categories it added and removed, and the task's categories as the
+   * person saw them (`base`) — merges category by category (as assignees do). One someone changed the other way
+   * meanwhile is a clash (left alone); the rest goes through with the usual checks. `base` null (an older queued
+   * change that kept none): no clash check, exactly what it added and removed. Sent again, it changes nothing.
+   */
+  async function mergeForTask(
+    taskId: string,
+    change: { add: string[]; remove: string[]; base: string[] | null },
+    actorId: string,
+  ): Promise<{ categories: CategoryRecord[]; clashes: MergeClash[]; applied: string[] }> {
+    const now = (await ofTask(taskId)).map((c) => c.id);
+    const merged = change.base === null ? { next: [...new Set([...now, ...change.add])].filter((id) => !change.remove.includes(id)), clashes: [] } : mergeSet(now, change.base, change.add, change.remove);
+    const applied = [...merged.next.filter((id) => !now.includes(id)), ...now.filter((id) => !merged.next.includes(id))];
+    const categories = applied.length > 0 ? await setForTask(taskId, merged.next, actorId) : await ofTask(taskId);
+    return { categories, clashes: merged.clashes.map((c) => ({ ...c, changedBy: null, changedAt: null })), applied };
+  }
+
+  return { list, listMany, projectOf, create, update, reorder, remove, setRequired, checkForTask, ofTask, setForTask, mergeForTask };
 }
 
 export type CategoryService = ReturnType<typeof createCategoryService>;

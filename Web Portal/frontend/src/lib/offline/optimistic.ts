@@ -346,6 +346,22 @@ export function applyChange(qc: QueryClient, change: QueuedChange, ctx: ApplyCon
       });
       return;
     }
+    case 'categories.merge': {
+      // Added and removed one by one, named from the project's list when it is cached.
+      const add = strs(p.add);
+      const remove = new Set(strs(p.remove));
+      patchTask(qc, id, (t) => {
+        const known = qc.getQueryData<{ categories?: Array<{ id: string; name: string; color: string; retired?: boolean }> }>(['categories', t.projectId])?.categories ?? [];
+        const kept = (t.categories ?? []).filter((c) => !remove.has(c.id));
+        for (const cid of add) {
+          if (kept.some((c) => c.id === cid)) continue;
+          const c = known.find((k) => k.id === cid);
+          kept.push({ id: cid, name: c?.name ?? '', color: c?.color ?? '', retired: c?.retired === true });
+        }
+        return { ...t, categories: kept, [WAITING]: true };
+      });
+      return;
+    }
     case 'categories.set': {
       // Exactly these, named from the project's list when it is cached (the server's order comes back on sync).
       const ids = strs(p.categoryIds);
@@ -464,6 +480,7 @@ export function revertChange(qc: QueryClient, change: QueuedChange & { base?: un
     }
     case 'assignees.merge':
     case 'tags.merge':
+    case 'categories.merge':
       // The other way round: who was added goes, who was taken off comes back.
       applyChange(qc, { ...change, payload: { add: strs(p.remove), remove: strs(p.add) } });
       return;

@@ -94,8 +94,13 @@ export function requestFor(item: OutboxItem): OutboxRequest {
       return { method: 'POST', path: `/tasks/${id}/assignees/merge`, body: bodyOf(item) };
     case 'tags.merge':
       return { method: 'POST', path: `/tasks/${id}/tags/merge`, body: bodyOf(item) };
-    case 'categories.set':
-      return { method: 'PUT', path: `/tasks/${id}/categories`, body: bodyOf(item) };
+    case 'categories.merge':
+      return { method: 'POST', path: `/tasks/${id}/categories/merge`, body: bodyOf(item) };
+    case 'categories.set': {
+      // An earlier build's whole set (no base): merged with base null — no clash check.
+      const ids = payloadOf(item).categoryIds;
+      return { method: 'POST', path: `/tasks/${id}/categories/merge`, body: { add: Array.isArray(ids) ? ids : [], remove: [], base: null } };
+    }
     case 'note.add':
       return { method: 'POST', path: `/meetings/${id}/notes`, body: bodyOf(item) };
     case 'note.edit':

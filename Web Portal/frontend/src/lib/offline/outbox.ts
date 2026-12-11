@@ -19,6 +19,8 @@ export type OutboxKind =
   | 'comment.edit'
   | 'assignees.merge'
   | 'tags.merge'
+  | 'categories.merge'
+  /** Only read (an earlier build queued it): sent through the merge with base null. */
   | 'categories.set'
   | 'note.add'
   | 'note.edit'
@@ -723,7 +725,7 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
       await discard(id);
       return;
     }
-    if (it.kind === 'assignees.merge' || it.kind === 'tags.merge') resolveSet(it, clashes.filter(isSetClash), pick, applied);
+    if (it.kind === 'assignees.merge' || it.kind === 'tags.merge' || it.kind === 'categories.merge') resolveSet(it, clashes.filter(isSetClash), pick, applied);
     else resolveFields(it, clashes.filter((c): c is FieldClash => !isSetClash(c)), pick, applied);
     it.state = 'pending';
     it.clash = undefined;

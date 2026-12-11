@@ -60,6 +60,9 @@ describe('offline sender', () => {
     expect(r({ kind: 'comment.edit', target: { type: 'comment', id: 'cm1' }, payload: { body: 'hi2' } })).toEqual({ method: 'PUT', path: '/comments/cm1', body: { body: 'hi2' } });
     expect(r({ kind: 'assignees.merge', payload: { add: ['u1'], remove: [] }, base: ['u2'] })).toEqual({ method: 'POST', path: '/tasks/t1/assignees/merge', body: { add: ['u1'], remove: [], base: ['u2'] } });
     expect(r({ kind: 'tags.merge', payload: { add: ['Urgent'], remove: [] }, base: [] })).toEqual({ method: 'POST', path: '/tasks/t1/tags/merge', body: { add: ['Urgent'], remove: [], base: [] } });
+    expect(r({ kind: 'categories.merge', payload: { add: ['k2'], remove: ['k1'] }, base: ['k1'] })).toEqual({ method: 'POST', path: '/tasks/t1/categories/merge', body: { add: ['k2'], remove: ['k1'], base: ['k1'] } });
+    // An older queued categories.set (the whole set, no base): through the merge, base null = no clash check.
+    expect(r({ kind: 'categories.set', payload: { categoryIds: ['k1', 'k2'] } })).toEqual({ method: 'POST', path: '/tasks/t1/categories/merge', body: { add: ['k1', 'k2'], remove: [], base: null } });
     expect(r({ kind: 'note.add', target: { type: 'meeting', id: 'm1' }, payload: { body: 'n', meetingId: 'm1' } })).toEqual({ method: 'POST', path: '/meetings/m1/notes', body: { body: 'n' } });
     expect(r({ kind: 'note.edit', target: { type: 'note', id: 'n1' }, payload: { meetingId: 'm1', body: 'n2', baseVersion: 3 }, base: { body: 'n' } })).toEqual({ method: 'PATCH', path: '/meetings/m1/notes/n1', body: { body: 'n2', baseVersion: 3, base: { body: 'n' } } });
     expect(r({ kind: 'actionItem.add', target: { type: 'meeting', id: 'm1' }, payload: { description: 'd' } })).toEqual({ method: 'POST', path: '/meetings/m1/action-items', body: { description: 'd' } });

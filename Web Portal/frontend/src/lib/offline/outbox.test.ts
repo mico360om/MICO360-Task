@@ -268,6 +268,20 @@ describe('outbox v2', () => {
     expect(calls[1]!.base).toEqual(['u-sara']);
   });
 
+  it('a categories clash is resolved like assignees (Keep mine rebuilds the base from theirs)', async () => {
+    const store = memoryOfflineStore();
+    const clash = err(409, 'EDIT_CONFLICT', 'x', { clashes: [{ id: 'k-elec', mine: 'remove', theirs: 'add', changedBy: null, changedAt: null }], applied: ['k-civil'] });
+    const { send, calls } = scripted(clash, ok({}));
+    const box = createOutbox(store, send, opts());
+    const item = await box.add({ kind: 'categories.merge', target: { type: 'task', id: 't1' }, payload: { add: [], remove: ['k-elec', 'k-civil'] }, base: ['k-civil'], label: 'Categories' });
+    await box.flush();
+    await box.resolve(item.id, 'mine');
+    await box.flush();
+    // The same rebuild as assignees: Electrical (they added it) joins the base, so mine takes it off.
+    expect(calls[1]!.base).toEqual(['k-civil', 'k-elec']);
+    expect(calls[1]!.payload).toEqual({ add: [], remove: ['k-elec'] });
+  });
+
   it('offline pause keeps order', async () => {
     const store = memoryOfflineStore();
     const first = scripted(ok({ id: 't1' }), offline);

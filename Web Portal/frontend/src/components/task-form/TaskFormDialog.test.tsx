@@ -792,6 +792,17 @@ describe('Edit task form', () => {
       expect(items[1]).toMatchObject({ payload: { columnId: 'c2' } });
     });
 
+    it('with only repeat, reminders, guests, project or files needing internet: the shorter wording', async () => {
+      const { onClose } = renderDialog({ task: TASK });
+      await screen.findByRole('button', { name: 'Remove Omar A' });
+      await userEvent.clear(screen.getByLabelText(/^task title/i));
+      await userEvent.type(screen.getByLabelText(/^task title/i), 'Prepare the vendor list');
+      await pick('Repeat', 'Weekly');
+      await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Repeat, reminders, guests, project and files need internet — saved the other changes.'));
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
     it('with a part that needs internet: saves the rest, keeps the form open and says exactly that', async () => {
       const { onClose } = renderDialog({ task: TASK });
       await screen.findByRole('button', { name: 'Remove Omar A' });
@@ -799,7 +810,7 @@ describe('Edit task form', () => {
       await userEvent.type(screen.getByLabelText(/^task title/i), 'Prepare the vendor list');
       await userEvent.click(screen.getByRole('checkbox', { name: /needs approval/i }));
       await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Repeat, reminders, guests, project and files need internet — saved the other changes.'));
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Repeat, reminders, guests, project, approval, inspection and files need internet — saved the other changes.'));
       expect(onClose).not.toHaveBeenCalled();
       expect((await outbox.list()).map((i) => [i.kind, i.payload])).toEqual([['task.update', { title: 'Prepare the vendor list' }]]);
       expect(edits()).toEqual([]);

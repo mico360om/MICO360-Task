@@ -14,6 +14,7 @@ vi.mock('./sync', () => ({ currentOfflineSession: () => env.session }));
 
 import {
   assigneesAction,
+  categoriesAction,
   checklistAddAction,
   checklistRemoveAction,
   checklistUpdateAction,
@@ -220,6 +221,15 @@ describe('each kind: offline → queued with what the server needs, and the cach
     expect(item).toMatchObject({ kind: 'assignees.merge', target: { type: 'task', id: 't1' }, payload: { add: ['u2'], remove: ['u1'] }, base: ['u1'] });
     expect(qc.getQueryData<ApiAssignee[]>(['assignees', 't1'])!.map((a) => a.id)).toEqual(['u2']);
     expect(qc.getQueryData<ApiTask>(['task', 't1'])!.assignees).toEqual([{ id: 'u2', name: 'Bo Diaz', avatarUrl: null }]);
+  });
+
+  it('categories.merge: add/remove as a diff, base = the categories before; shown at once', async () => {
+    qc.setQueryData(['task', 't1'], { ...task(), categories: [{ id: 'k1', name: 'Civil', color: 'teal', retired: false }] });
+    qc.setQueryData(['categories', 'p1'], { requireCategory: false, canManage: false, categories: [{ id: 'k1', name: 'Civil', color: 'teal' }, { id: 'k2', name: 'HSE', color: 'red' }] });
+    await runOrQueue(categoriesAction('t1', { add: ['k2'], remove: ['k1'] }, vi.fn()));
+    const [item] = await queued();
+    expect(item).toMatchObject({ kind: 'categories.merge', target: { type: 'task', id: 't1' }, payload: { add: ['k2'], remove: ['k1'] }, base: ['k1'] });
+    expect(qc.getQueryData<ApiTask>(['task', 't1'])!.categories!.map((c) => c.name)).toEqual(['HSE']);
   });
 
   it('a second offline edit’s base is what the person saw then (the first one’s change)', async () => {

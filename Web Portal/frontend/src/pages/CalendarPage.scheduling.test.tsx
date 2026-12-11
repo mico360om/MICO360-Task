@@ -171,6 +171,20 @@ describe('installed app, no connection (offline app)', () => {
   });
 });
 
+describe('Complete online (offline app or not)', () => {
+  it('reads the project’s columns fresh, even with a copy in the cache (only the installed app offline uses the copy)', async () => {
+    wide();
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    qc.setQueryData(['columns', 'p1'], [{ id: 'c-stale', projectId: 'p1', name: 'Old done', category: 'DONE', position: 1 }]);
+    renderPage('/calendar', qc);
+    const aside = await screen.findByRole('complementary', { name: 'The chosen day' });
+    await screen.findAllByRole('button', { name: /Pour the slab/ });
+    await userEvent.click(within(day('2026-10-12')).getByRole('button', { name: /^Mon 12 Oct/ }));
+    await userEvent.click(within(aside).getByRole('button', { name: 'Complete MICO-1' }));
+    await waitFor(() => expect(requests.some((r) => r.method === 'GET' && r.url.includes('/projects/p1/columns'))).toBe(true));
+  });
+});
+
 describe('a task from its start to its due day (owner 1)', () => {
   it('one bar across its days with ▶ and ⚑; a task over three weeks shows only its two marks', async () => {
     renderPage();

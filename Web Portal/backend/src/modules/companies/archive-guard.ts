@@ -171,6 +171,7 @@ export const ARCHIVE_REFUSED: Readonly<Record<string, ArchiveTarget>> = {
   'POST /tasks/:id/guests': 'task',
   'PATCH /tasks/:id/guests/:guestId': 'task',
   'PUT /tasks/:id/categories': 'task',
+  'POST /tasks/:id/categories/merge': 'task',
   'POST /projects/:id/categories': 'project',
   'PUT /projects/:id/categories/order': 'project',
   'PUT /projects/:id/category-settings': 'project',
