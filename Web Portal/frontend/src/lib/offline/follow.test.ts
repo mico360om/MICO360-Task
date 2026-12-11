@@ -125,3 +125,37 @@ describe('followOutbox: a create sent becomes the server’s row', () => {
     w.stop();
   });
 });
+
+describe('followOutbox: meeting notes, action items and attendance (Task 12)', () => {
+  const note = (id: string, body: string) => ({ id, meetingId: 'm1', authorId: 'u2', type: 'DISCUSSION', body, bodyFormat: 'RICH', highlighted: false, createdAt: NOW, editedAt: null, version: 1 });
+
+  it('a read of the meeting’s notes landing later puts the waiting edit and the new note back on top', async () => {
+    const w = world();
+    w.qc.setQueryData(['meeting', 'm1', 'notes'], [note('n1', '<p>Old</p>')]);
+    await w.make({ kind: 'note.edit', target: { type: 'note', id: 'n1' }, payload: { meetingId: 'm1', body: '<p>Mine</p>', format: 'RICH', baseVersion: 1 }, base: { body: '<p>Old</p>', format: 'RICH' }, label: '' });
+    await w.make({ kind: 'note.add', target: { type: 'meeting', id: 'm1' }, payload: { body: '<p>New</p>', format: 'RICH' }, clientId: 'cl-n', label: '' });
+    await w.qc.fetchQuery({ queryKey: ['meeting', 'm1', 'notes'], queryFn: async () => [note('n1', '<p>Theirs</p>')], staleTime: 0 });
+    const shown = w.qc.getQueryData<Array<Record<string, unknown>>>(['meeting', 'm1', 'notes'])!;
+    expect(shown.map((n) => [n.id, n.body, n.offlinePending])).toEqual([['n1', '<p>Mine</p>', true], ['cl-n', '<p>New</p>', true]]);
+    // Another meeting's read leaves these alone.
+    w.qc.setQueryData(['meeting', 'm1', 'notes'], [note('n1', '<p>Server</p>')]);
+    await w.qc.fetchQuery({ queryKey: ['meeting', 'm2', 'notes'], queryFn: async () => [] });
+    expect(w.qc.getQueryData<Array<Record<string, unknown>>>(['meeting', 'm1', 'notes'])![0]!.body).toBe('<p>Server</p>');
+    w.stop();
+  });
+
+  it('an action item made offline becomes the server’s when sent; a refused attendance goes back to what was seen', async () => {
+    let n = 0;
+    const w = world(() => (++n === 1 ? answer(201, { data: { id: 'a-real', meetingId: 'm1', description: 'Order rebar', status: 'OPEN' } }) : answer(403, { error: { code: 'FORBIDDEN', message: 'No' } })));
+    w.qc.setQueryData(['meeting', 'm1', 'action-items'], []);
+    w.qc.setQueryData(['meeting', 'm1', 'attendees'], [{ id: 'at1', meetingId: 'm1', attendance: 'INVITED' }]);
+    await w.make({ kind: 'actionItem.add', target: { type: 'meeting', id: 'm1' }, payload: { description: 'Order rebar' }, clientId: 'cl-a', label: '' });
+    await w.make({ kind: 'attendance.set', target: { type: 'meeting', id: 'm1' }, payload: { attendeeId: 'at1', attendance: 'PRESENT' }, base: { attendance: 'INVITED' }, label: '' });
+    expect(w.qc.getQueryData<Array<Record<string, unknown>>>(['meeting', 'm1', 'attendees'])![0]!.attendance).toBe('PRESENT');
+    await w.outbox.flush();
+    expect(w.qc.getQueryData<Array<Record<string, unknown>>>(['meeting', 'm1', 'action-items'])!.map((i) => i.id)).toEqual(['a-real']);
+    expect(realIdOf('cl-a')).toBe('a-real');
+    expect(w.qc.getQueryData<Array<Record<string, unknown>>>(['meeting', 'm1', 'attendees'])![0]).toMatchObject({ attendance: 'INVITED' });
+    w.stop();
+  });
+});

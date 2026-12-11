@@ -26,6 +26,8 @@ import { AgendaAddForm } from './AgendaSection';
 import { ActionItemAddForm } from './ActionItemsSection';
 import { TOUCH_SQUARE, TOUCH_TALL } from '../../lib/touch';
 import { READ_ONLY_NOTICE, type ProjectReadOnly } from '../../lib/project-archive';
+import { runOrQueue } from '../../lib/offline/task-actions';
+import { actionItemUpdateAction } from '../../lib/offline/meeting-actions';
 
 /** An action item's fields that can be changed in the table. */
 export type ItemField = 'description' | 'topic' | 'owner' | 'priority' | 'due' | 'status';
@@ -173,7 +175,9 @@ export function MeetingTable({ meetingId, directory, canEdit, pollMs, timeZone, 
     const base = rawItemById.get(i.id);
     if (!base) return;
     void itemEdits.edit(i.id, base, patch, async () => {
-      const saved = await meetingsApi(apiClient).updateActionItem(i.id, body);
+      // Offline app: without a connection the change is kept on this device, checked later against the item as shown.
+      const saved = await runOrQueue(actionItemUpdateAction(i.id, body, () => meetingsApi(apiClient).updateActionItem(i.id, body), base));
+      if (saved === 'queued') return patch;
       afterItem(i);
       const keys = Object.keys(patch) as (keyof ActionItem)[];
       return Object.fromEntries(keys.map((k) => [k, saved[k]])) as Partial<ActionItem>;

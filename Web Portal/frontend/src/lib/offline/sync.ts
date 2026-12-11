@@ -326,7 +326,7 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
       // Sent, refused or held: the pages open now read again (their own live reads, which the sync leaves alone).
       if (flushed && flushed.sent + flushed.failed + flushed.clashes > 0) {
         void invalidateTaskQueries(qc);
-        for (const root of ['comments', 'checklist']) void qc.invalidateQueries({ queryKey: [root] });
+        for (const root of ['comments', 'checklist', 'meeting', 'my-action-items']) void qc.invalidateQueries({ queryKey: [root] });
       }
       await putBack();
     };

@@ -11,11 +11,13 @@ import { RichTextEditor } from '../rich-text/RichTextEditor';
 import { RichNoteView } from '../rich-text/RichNoteView';
 import { plainToRichHtml } from '../../lib/rich-note';
 import { SaveIndicator, useSaveState } from '../task-drawer/save-state';
-import { ConfirmRemoveButton, Icon, LoadError, Section, SectionError, ShrunkSection, TaskNumber, userName } from './kit';
+import { ConfirmRemoveButton, Icon, LoadError, Section, SectionError, ShrunkSection, TaskNumber, userName, WaitingMark } from './kit';
 import { meetingFailure } from './meeting-actions';
 import { formatClockTime } from '../../lib/meetingFormat';
 import { TOUCH_TALL } from '../../lib/touch';
 import { DENSE_TEXT } from '../../lib/density-tokens';
+import { newClientId, runOrQueue } from '../../lib/offline/task-actions';
+import { noteAddAction, noteEditAction, type NoteSeen } from '../../lib/offline/meeting-actions';
 
 const NOTE_TYPES: MeetingNoteType[] = ['DISCUSSION', 'DECISION', 'ACTION', 'ISSUE', 'QUESTION', 'INFORMATION'];
 
@@ -102,8 +104,12 @@ export function NotesSection({
   const canManage = (note: MeetingNote) => canEdit || note.authorId === myId;
 
   const highlightMut = useMutation({
-    mutationFn: (note: MeetingNote) => meetingsApi(apiClient).updateNote(meetingId, note.id, { highlighted: !note.highlighted }),
-    onSuccess: refresh,
+    // Offline app: without a connection the star is kept on this device (runOrQueue), with the note as seen.
+    mutationFn: (note: MeetingNote) =>
+      runOrQueue(noteEditAction(meetingId, note.id, { highlighted: !note.highlighted }, note, () => meetingsApi(apiClient).updateNote(meetingId, note.id, { highlighted: !note.highlighted }))),
+    onSuccess: (r) => {
+      if (r !== 'queued') void refresh();
+    },
     onError: (err) => setOpError(meetingFailure(err, 'Couldn’t change the key point.')),
   });
   // Deleted notes can be brought back for a few seconds (the server keeps them, MTG-07).
@@ -133,6 +139,9 @@ export function NotesSection({
   // 1.34.1 (review 7 Dec 2026, row 19): one save at a time. Ctrl+Enter pressed twice (or held) on a slow connection
   // added the same note again: the key reaches here directly, before "Saving…" has disabled the button.
   const adding = useRef(false);
+  // Offline app: the note's own id until the server gives it one — the same for every try of this note (X-Client-Id),
+  // so a try whose answer was lost and the copy kept offline make one note.
+  const composedId = useRef<string | null>(null);
   async function submitAdd(e?: FormEvent) {
     e?.preventDefault();
     if (adding.current) return;
@@ -142,21 +151,25 @@ export function NotesSection({
     }
     // The text stays until the server has it, so a failed save loses nothing.
     adding.current = true;
+    const clientId = (composedId.current ??= newClientId());
+    const input = { body, format: 'RICH' as const, type, highlighted: highlight };
+    let queued = false;
     const ok = await compose
-      .run(() =>
-        meetingsApi(apiClient)
-          .addNote(meetingId, { body, format: 'RICH', type, highlighted: highlight })
-          .catch((err) => {
-            throw new Error(meetingFailure(err, 'Couldn’t save the note — it’s still here, so you can try again.'));
-          }),
-      )
+      .run(async () => {
+        const r = await runOrQueue(noteAddAction(meetingId, input, clientId, () => meetingsApi(apiClient).addNote(meetingId, input, clientId))).catch((err) => {
+          throw new Error(meetingFailure(err, 'Couldn’t save the note — it’s still here, so you can try again.'));
+        });
+        queued = r === 'queued';
+      })
       .finally(() => {
         adding.current = false;
       });
     if (ok) {
+      composedId.current = null;
       setBody('');
       setHighlight(false);
-      void refresh();
+      // Kept on this device: it shows already (a read now would only wait for the connection).
+      if (!queued) void refresh();
     }
   }
   const filters: { key: MeetingNoteType | 'ALL' | 'KEY'; label: string; n: number }[] = [
@@ -242,9 +255,11 @@ export function NotesSection({
                   meetingId={meetingId}
                   note={note}
                   onDone={(saved) => {
+                    setEditingId(null);
+                    // Kept on this device (offline): it shows already, marked "Waiting to send".
+                    if (saved === 'queued') return;
                     // Show the saved note straight away (with its "edited" mark), then refresh.
                     if (saved) qc.setQueryData<MeetingNote[]>(['meeting', meetingId, 'notes'], (list) => list?.map((n) => (n.id === saved.id ? saved : n)));
-                    setEditingId(null);
                     void refresh();
                   }}
                 />
@@ -255,6 +270,7 @@ export function NotesSection({
                     {note.highlighted ? <span className="inline-flex items-center gap-0.5 font-medium text-warning">{Icon.star(true)} Key point</span> : null}
                     <span className="text-ink-2"><bdi>{userName(directory, note.authorId) ?? 'Someone'}</bdi></span>
                     <span className="text-ink-3">· {formatClockTime(note.createdAt, timeZone)}{note.editedAt ? editedMark(note, directory) : ''}</span>
+                    {note.offlinePending ? <WaitingMark /> : null}
                     {note.taskId ? (
                       <button type="button" onClick={() => openTask(note.taskId!)} className={`group inline-flex min-h-7 items-center compact:min-h-6 gap-1 rounded-md px-1 font-medium text-ink-2 hover:text-brand ${TOUCH_TALL}`}>
                         <span className="text-success">{Icon.task}</span>
@@ -326,10 +342,13 @@ function editedMark(note: MeetingNote, directory: DirectoryUser[]): string {
   return ` · edited by ${userName(directory, note.editedById) ?? 'someone else'}`;
 }
 
-function NoteEditor({ meetingId, note, onDone }: { meetingId: string; note: MeetingNote; onDone: (saved?: MeetingNote) => void }) {
+function NoteEditor({ meetingId, note, onDone }: { meetingId: string; note: MeetingNote; onDone: (saved?: MeetingNote | 'queued') => void }) {
   // A plain note opens in the same box (its words as paragraphs) and is saved formatted.
   const [body, setBody] = useState(() => (note.bodyFormat === 'RICH' ? note.body : plainToRichHtml(note.body)));
   const [type, setType] = useState<MeetingNoteType>(note.type);
+  // Offline app: the note as it was when editing started (its version, its words) — what a change kept offline
+  // is checked against, whatever reaches the copy while the editor is open.
+  const [seen] = useState<NoteSeen>(() => ({ version: note.version, body: note.body, bodyFormat: note.bodyFormat, type: note.type }));
   const save = useSaveState();
   async function submit(e?: FormEvent) {
     e?.preventDefault();
@@ -337,9 +356,10 @@ function NoteEditor({ meetingId, note, onDone }: { meetingId: string; note: Meet
       save.fail('A note can’t be empty.');
       return;
     }
-    let saved: MeetingNote | undefined;
+    let saved: MeetingNote | 'queued' | undefined;
+    const patch = { body, format: 'RICH' as const, type };
     const ok = await save.run(async () => {
-      saved = await meetingsApi(apiClient).updateNote(meetingId, note.id, { body, format: 'RICH', type }).catch((err) => {
+      saved = await runOrQueue(noteEditAction(meetingId, note.id, patch, seen, () => meetingsApi(apiClient).updateNote(meetingId, note.id, patch))).catch((err) => {
         throw new Error(meetingFailure(err, 'Couldn’t save your changes — they’re still here, so you can try again.'));
       });
     });

@@ -6,7 +6,7 @@ import type { ApiTask, NewTaskInput } from '../../api/tasks';
 import { ApiError } from '../api-client';
 import { offlineMode } from './mode';
 import { applyChange, type QueuedChange } from './optimistic';
-import type { OutboxKind, OutboxTargetType } from './outbox';
+import type { OutboxItem, OutboxKind, OutboxTargetType } from './outbox';
 import { currentOfflineSession } from './sync';
 
 /**
@@ -32,6 +32,11 @@ export interface OfflineAction<T> {
   apply: (qc: QueryClient) => void;
   /** What the Sync panel calls it. */
   label: string;
+  /**
+   * Fold into a change of the same thing still waiting (a note saved again offline), instead of adding another:
+   * `match` finds it, `merge` gives its new payload and base (its key and place stay — outbox.amend).
+   */
+  fold?: { match: (item: OutboxItem) => boolean; merge: (item: OutboxItem) => { payload: unknown; base?: unknown } };
 }
 
 export const OFFLINE_SAVE_FAILED = 'Can’t save offline on this device';
@@ -94,15 +99,19 @@ export async function queueChange<T>(action: OfflineAction<T>): Promise<'queued'
 
 async function queueOn<T>(session: NonNullable<ReturnType<typeof currentOfflineSession>>, action: OfflineAction<T>): Promise<'queued'> {
   try {
-    await session.outbox.add({
-      kind: action.kind,
-      target: action.target,
-      payload: action.payload,
-      label: action.label,
-      ...(action.base !== undefined ? { base: action.base } : {}),
-      ...(action.clientId ? { clientId: action.clientId } : {}),
-      ...(action.idempotencyKey ? { idempotencyKey: action.idempotencyKey } : {}),
-    });
+    // Folded into the same thing's change still waiting, else a change of its own.
+    const folded = action.fold ? await session.outbox.amend(action.fold.match, action.fold.merge) : null;
+    if (!folded) {
+      await session.outbox.add({
+        kind: action.kind,
+        target: action.target,
+        payload: action.payload,
+        label: action.label,
+        ...(action.base !== undefined ? { base: action.base } : {}),
+        ...(action.clientId ? { clientId: action.clientId } : {}),
+        ...(action.idempotencyKey ? { idempotencyKey: action.idempotencyKey } : {}),
+      });
+    }
   } catch {
     // Kept nowhere: nothing is shown as saved.
     throw new Error(OFFLINE_SAVE_FAILED);

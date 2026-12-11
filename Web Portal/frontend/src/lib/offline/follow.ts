@@ -3,8 +3,8 @@ import { noteCreatedId } from './created-ids';
 import { applyChange, keysOf, reapplyPending, replaceCreated, revertChange, type ApplyContext } from './optimistic';
 import type { Outbox, OutboxItem, SettleHow } from './outbox';
 
-/** Roots whose fresh reads may cover a waiting change (their rows carry it). */
-const COVERED = new Set(['task', 'tasks', 'my-tasks', 'project-tasks', 'board', 'calendar', 'comments', 'checklist', 'assignees']);
+/** Roots whose fresh reads may cover a waiting change (their rows carry it); a meeting's parts and My Action Items: Task 12. */
+const COVERED = new Set(['task', 'tasks', 'my-tasks', 'project-tasks', 'board', 'calendar', 'comments', 'checklist', 'assignees', 'meeting', 'my-action-items']);
 const WAITING_STATES = new Set(['pending', 'sending', 'clash']);
 
 /** `key` is `read` or a prefix of it (['tasks'] covers ['tasks', 'all']; ['task', 't1'] only t1's). */
@@ -36,7 +36,8 @@ export function followOutbox(qc: QueryClient, outbox: Outbox, ctx: ApplyContext 
         case 'sent': {
           if (!item.clientId) return;
           const realId = replaceCreated(qc, item, answer);
-          if (realId && item.kind === 'task.create') noteCreatedId(item.clientId, realId);
+          // A task, note or action item made offline: a page still holding its client id can move to the real one.
+          if (realId) noteCreatedId(item.clientId, realId);
           return;
         }
         case 'failed':

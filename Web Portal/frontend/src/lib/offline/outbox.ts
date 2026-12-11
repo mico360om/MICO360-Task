@@ -118,6 +118,12 @@ export interface Outbox {
   onSettle(fn: SettleListener): () => void;
   /** Run `fn` holding the person's outbox lock (one window at a time); null, not run, when another window holds it. */
   exclusive<T>(fn: () => Promise<T>): Promise<T | null>;
+  /**
+   * Fold a change into the last change `match` finds, while that one still waits (not on its way, held or failed):
+   * its payload and base become what `merge` gives; its id, Idempotency-Key, time made and place in the queue stay.
+   * Null when there is none to fold into (the caller adds a new change). A note typed and saved again offline is one change.
+   */
+  amend(match: (item: OutboxItem) => boolean, merge: (item: OutboxItem) => { payload: unknown; base?: unknown }): Promise<OutboxItem | null>;
 }
 
 export interface OutboxOptions {
@@ -484,9 +490,8 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
     // Read again just before: sent, retried or discarded in another window meanwhile → not this one's to send.
     const it = await readOne(candidate.id);
     if (!it || it.state !== 'pending' || it.idempotencyKey !== candidate.idempotencyKey) return { kind: 'gone' };
-    it.target = candidate.target;
-    it.payload = candidate.payload;
-    it.base = candidate.base;
+    // As stored now (a change folded in since the pass read it goes too), pointed at real ids.
+    await rewrite(it);
     // Saved as sending (and the attempt counted) before it leaves: a crash after this re-sends with the same key.
     it.state = 'sending';
     it.attempts += 1;
@@ -769,5 +774,22 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
     return withLock<T | null>(fn, async () => null);
   }
 
-  return { add, list, flush, retry, discard, resolve, subscribe, onSettle, exclusive };
+  async function amend(match: (item: OutboxItem) => boolean, merge: (item: OutboxItem) => { payload: unknown; base?: unknown }): Promise<OutboxItem | null> {
+    await ensureReady();
+    const last = sorted((await readAll()).values())
+      .filter((i) => !i.discardRequested && match(copy(i)))
+      .at(-1);
+    // Only one still waiting: one on its way, held or failed is settled as it is (a new change goes after it).
+    if (!last || last.state !== 'pending') return null;
+    const was = { state: last.state, idempotencyKey: last.idempotencyKey };
+    const next = merge(copy(last));
+    const it: OutboxItem = { ...last, payload: copy(next.payload) };
+    if (next.base !== undefined) it.base = copy(next.base);
+    else delete it.base;
+    if ((await saveIfCurrent(it, was)) !== 'saved') return null;
+    await notify();
+    return copy(it);
+  }
+
+  return { add, list, flush, retry, discard, resolve, subscribe, onSettle, exclusive, amend };
 }

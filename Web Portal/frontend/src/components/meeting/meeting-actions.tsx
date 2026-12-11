@@ -6,6 +6,7 @@ import { ROOMS_KEY } from '../../api/rooms';
 import { ApiError } from '../../lib/api-client';
 import { downloadBlob } from '../../lib/download';
 import { invalidateTaskQueries } from '../../lib/task-cache';
+import { OFFLINE_SAVE_FAILED } from '../../lib/offline/task-actions';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { SeriesScopeChoice } from './series-scope';
 
@@ -18,6 +19,8 @@ export function meetingFailure(err: unknown, fallback: string): string {
     if (err.status >= 400 && err.status < 500 && err.message && !/^Request failed/.test(err.message)) return `${fallback} ${err.message}`;
   }
   if (err instanceof TypeError) return `${fallback} Check your connection and try again.`;
+  // Offline app: the change couldn't be kept on this device either.
+  if (err instanceof Error && err.message === OFFLINE_SAVE_FAILED) return `${fallback} ${OFFLINE_SAVE_FAILED}.`;
   return fallback;
 }
 

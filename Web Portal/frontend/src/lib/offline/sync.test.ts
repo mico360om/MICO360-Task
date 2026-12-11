@@ -419,7 +419,7 @@ describe('startOfflineSync (the schedule)', () => {
       const w = world({ qc, lockHeldElsewhere: true, flush: async () => ({ ...result, remaining: 0, paused: null }) });
       await w.settle();
       const roots = spy.mock.calls.map((c) => (c[0] as { queryKey?: unknown[] } | undefined)?.queryKey?.[0]);
-      expect(roots).toEqual(expect.arrayContaining(['task', 'comments', 'checklist']));
+      expect(roots).toEqual(expect.arrayContaining(['task', 'comments', 'checklist', 'meeting', 'my-action-items']));
       w.stop();
     }
   });

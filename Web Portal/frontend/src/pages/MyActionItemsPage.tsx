@@ -15,6 +15,9 @@ import { TaskKeyButton } from '../components/TaskKey';
 import { useOpenTask } from '../lib/useOpenTask';
 import { DENSE_TEXT } from '../lib/density-tokens';
 import { OVERDUE_CLASS } from '../lib/colour-classes';
+import { runOrQueue } from '../lib/offline/task-actions';
+import { actionItemUpdateAction } from '../lib/offline/meeting-actions';
+import { WaitingMark } from '../components/meeting/kit';
 
 /**
  * A row: one column on a phone (the words, where it came from, the status picker under them); the
@@ -46,8 +49,13 @@ export function MyActionItemsPage() {
   }, [meetingsQ.data]);
 
   const statusMut = useMutation({
-    mutationFn: ({ id, status }: { id: string; status: ActionItemStatus }) => meetingsApi(apiClient).updateActionItem(id, { status }),
-    onSuccess: () => { setStatusError(null); void qc.invalidateQueries({ queryKey: ['my-action-items'] }); },
+    // Offline app: without a connection the status is kept on this device (runOrQueue), with the item as shown.
+    mutationFn: ({ item, status }: { item: ActionItem; status: ActionItemStatus }) =>
+      runOrQueue(actionItemUpdateAction(item.id, { status }, () => meetingsApi(apiClient).updateActionItem(item.id, { status }), item)),
+    onSuccess: (r) => {
+      setStatusError(null);
+      if (r !== 'queued') void qc.invalidateQueries({ queryKey: ['my-action-items'] });
+    },
     onError: (err) =>
       setStatusError(
         err instanceof ApiError && err.status === 403
@@ -126,7 +134,7 @@ export function MyActionItemsPage() {
                 overdue={isActionItemOverdue(item, timeZone)}
                 timeZone={timeZone}
                 meetingName={item.meetingId ? meetingTitle.get(item.meetingId) ?? null : null}
-                onStatus={(status) => statusMut.mutate({ id: item.id, status })}
+                onStatus={(status) => statusMut.mutate({ item, status })}
                 onOpenTask={openTask}
               />
             ))}
@@ -161,6 +169,7 @@ function ActionRow({
       <p className={`min-w-0 text-sm font-medium [overflow-wrap:anywhere] ${DENSE_TEXT} ${done ? 'text-ink-3 line-through' : 'text-ink'}`}>
         {item.taskId && item.taskKey ? <TaskKeyButton value={item.taskKey} title={item.description} onClick={() => onOpenTask(item.taskId!)} className="me-1.5 align-middle" /> : null}
         <bdi>{item.description}</bdi>
+        {item.offlinePending ? <> <WaitingMark /></> : null}
       </p>
       {/* Where it came from and when it's due: one line under the words; their own columns on a laptop. */}
       <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-xs sm:col-start-1 sm:row-start-2 lg:contents">

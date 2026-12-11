@@ -22,11 +22,13 @@ import { Button } from '../ui/Button';
 import { fieldClass } from '../ui/Field';
 import { SearchableSelect } from '../ui/SearchableSelect';
 import { ActionMenu } from './ActionMenu';
-import { ConfirmRemoveButton, LoadError, Section, SectionError, isClientUser, userName } from './kit';
+import { ConfirmRemoveButton, LoadError, Section, SectionError, WaitingMark, isClientUser, userName } from './kit';
 import { meetingFailure } from './meeting-actions';
 import { responseSummary } from '../../lib/meeting-flow';
 import { invitablePeople, personHint, useClientInvitees, useInviteCandidates } from '../meeting-form/invite-candidates';
 import { colleaguesOf } from '../../lib/people';
+import { runOrQueue } from '../../lib/offline/task-actions';
+import { attendanceAction } from '../../lib/offline/meeting-actions';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ATTENDANCE: AttendanceStatus[] = ['INVITED', 'PRESENT', 'LATE', 'ABSENT', 'EXCUSED'];
@@ -98,9 +100,16 @@ export function AttendeesPanel({
     },
   });
   const patchMut = useMutation({
-    mutationFn: ({ id, patch }: { id: string; patch: { attendance?: AttendanceStatus; response?: InvitationResponse; role?: AttendeeRole; isOrganizer?: boolean } }) =>
-      meetingsApi(apiClient).updateAttendee(meeting.id, id, patch),
-    onSuccess: refresh,
+    mutationFn: ({ id, patch, seen }: { id: string; patch: { attendance?: AttendanceStatus; response?: InvitationResponse; role?: AttendeeRole; isOrganizer?: boolean }; seen?: AttendanceStatus }) => {
+      const online = () => meetingsApi(apiClient).updateAttendee(meeting.id, id, patch);
+      // Offline app: attendance alone is kept on this device without a connection (answers, roles and co-organizers need internet).
+      const keys = Object.keys(patch);
+      if (patch.attendance && keys.length === 1) return runOrQueue(attendanceAction(meeting.id, id, patch.attendance, online, seen));
+      return online();
+    },
+    onSuccess: (r) => {
+      if (r !== 'queued') refresh();
+    },
     onError: (err) => setOpError(meetingFailure(err, 'Couldn’t save the change.')),
   });
   const removeMut = useMutation({
@@ -238,13 +247,14 @@ export function AttendeesPanel({
                         ariaLabel={`Attendance for ${name}: ${ATTENDANCE_LABELS[a.attendance]}`}
                         options={ATTENDANCE.map((s) => ({ value: s, label: ATTENDANCE_LABELS[s] }))}
                         value={a.attendance}
-                        onChange={(v) => patchMut.mutate({ id: a.id, patch: { attendance: v as AttendanceStatus } })}
+                        onChange={(v) => patchMut.mutate({ id: a.id, patch: { attendance: v as AttendanceStatus }, seen: a.attendance })}
                         chipClassName={a.attendance === 'INVITED' ? 'bg-ground text-ink-3' : badgeToneClass(attendanceTone(a.attendance))}
                       />
                     ) : (
                       <span className="text-xs text-ink-3">Attendance: {ATTENDANCE_LABELS[a.attendance]}</span>
                     )
                   ) : null}
+                  {a.offlinePending ? <WaitingMark /> : null}
                   </div>
                   <span data-attendee-actions className="ms-auto flex shrink-0 items-center">
                     {canEdit ? (

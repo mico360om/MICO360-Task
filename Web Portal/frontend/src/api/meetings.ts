@@ -169,6 +169,8 @@ export interface Attendee {
   /** 1.26: a co-organizer (the organizer's rights). Older servers leave it out. */
   isOrganizer?: boolean;
   createdAt: string;
+  /** Offline app: attendance recorded on this device, not sent yet (never sent by the server). */
+  offlinePending?: boolean;
 }
 
 export type Priority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
@@ -207,6 +209,10 @@ export interface ActionItem {
   copiedFromId?: string | null;
   /** QA 1.28: the earlier meeting it was copied from (meeting lists only; null when an original or gone). */
   copiedFrom?: { meetingId: string; title: string; startAt: string } | null;
+  /** Offline app: the item's version (a change made offline says which one it was made against). */
+  version?: number;
+  /** Offline app: made or changed on this device, not sent yet (never sent by the server). */
+  offlinePending?: boolean;
 }
 
 /** Import from previous MOM: a meeting that can be imported from (related ones come first). */
@@ -310,6 +316,10 @@ export interface MeetingNote {
   editedAt: string | null;
   /** 1.22.1: who last changed what it says (the author, the meeting's organizer or an administrator). */
   editedById?: string | null;
+  /** Offline app: the note's version (an edit made offline says which one it was made against). */
+  version?: number;
+  /** Offline app: written or changed on this device, not sent yet (never sent by the server). */
+  offlinePending?: boolean;
 }
 
 export interface NewNoteInput {
@@ -718,8 +728,9 @@ export function meetingsApi(client: ApiClient) {
 
     // Live meeting notes (sub-resource)
     listNotes: (meetingId: string) => client.get<{ data: MeetingNote[] }>(`/meetings/${meetingId}/notes`).then((r) => r.data),
-    addNote: (meetingId: string, input: NewNoteInput) =>
-      client.post<{ data: MeetingNote }>(`/meetings/${meetingId}/notes`, input).then((r) => r.data),
+    /** `clientId` (offline app): sent as X-Client-Id, so a try whose answer was lost and the queued copy make one note. */
+    addNote: (meetingId: string, input: NewNoteInput, clientId?: string) =>
+      client.post<{ data: MeetingNote }>(`/meetings/${meetingId}/notes`, input, clientId ? { headers: { 'X-Client-Id': clientId } } : undefined).then((r) => r.data),
     updateNote: (meetingId: string, noteId: string, patch: NotePatch) =>
       client.patch<{ data: MeetingNote }>(`/meetings/${meetingId}/notes/${noteId}`, patch).then((r) => r.data),
     removeNote: (meetingId: string, noteId: string) => client.del<void>(`/meetings/${meetingId}/notes/${noteId}`),
@@ -762,7 +773,9 @@ export function meetingsApi(client: ApiClient) {
 
     // Action items (register + cross-meeting "My Action Items")
     listActionItems: (meetingId: string) => client.get<{ data: ActionItem[] }>(`/meetings/${meetingId}/action-items`).then((r) => r.data),
-    addActionItem: (meetingId: string, input: NewActionItemInput) => client.post<{ data: ActionItem }>(`/meetings/${meetingId}/action-items`, input).then((r) => r.data),
+    /** `clientId` (offline app): sent as X-Client-Id, so a try whose answer was lost and the queued copy make one item. */
+    addActionItem: (meetingId: string, input: NewActionItemInput, clientId?: string) =>
+      client.post<{ data: ActionItem }>(`/meetings/${meetingId}/action-items`, input, clientId ? { headers: { 'X-Client-Id': clientId } } : undefined).then((r) => r.data),
     updateActionItem: (id: string, patch: ActionItemPatch) => client.patch<{ data: ActionItem }>(`/action-items/${id}`, patch).then((r) => r.data),
     removeActionItem: (id: string) => client.del<void>(`/action-items/${id}`),
     listMyActionItems: (filter: { status?: ActionItemStatus; openOnly?: boolean } = {}) => {

@@ -9,7 +9,7 @@ import { useAuthStore } from '../../stores/auth-store';
 import { Button } from '../ui/Button';
 import { fieldClass } from '../ui/Field';
 import { SearchableSelect } from '../ui/SearchableSelect';
-import { ConfirmRemoveButton, Icon, LoadError, Section, SectionError, ShrunkSection, TaskNumber, peopleOptions, userName } from './kit';
+import { ConfirmRemoveButton, Icon, LoadError, Section, SectionError, ShrunkSection, TaskNumber, WaitingMark, peopleOptions, userName } from './kit';
 import { meetingFailure } from './meeting-actions';
 import { actionStatusClass, isActionItemOverdue } from '../../lib/meetingFormat';
 import { dueDayKey, todayKey } from '../../lib/due-date';
@@ -21,6 +21,8 @@ import { PRIORITY_CLASS } from '../../lib/colour-classes';
 import { DayPickerButton } from '../ui/DateTimeField';
 import { DENSE_TEXT } from '../../lib/density-tokens';
 import { OVERDUE_CLASS } from '../../lib/colour-classes';
+import { newClientId, runOrQueue } from '../../lib/offline/task-actions';
+import { actionItemAddAction, actionItemUpdateAction } from '../../lib/offline/meeting-actions';
 
 const STATUSES: ActionItemStatus[] = ['OPEN', 'IN_PROGRESS', 'PENDING', 'COMPLETED', 'CANCELLED'];
 const PRIORITIES: Priority[] = ['LOW', 'NORMAL', 'HIGH', 'URGENT'];
@@ -77,8 +79,12 @@ export function ActionItemsSection({
   const topicNames = useTopicNames(meetingId);
 
   const updateMut = useMutation({
-    mutationFn: ({ id, patch }: { id: string; patch: ActionItemPatch }) => meetingsApi(apiClient).updateActionItem(id, patch),
-    onSuccess: refresh,
+    // Offline app: without a connection the change is kept on this device (runOrQueue), with the item as shown.
+    mutationFn: ({ item, patch }: { item: ActionItem; patch: ActionItemPatch }) =>
+      runOrQueue(actionItemUpdateAction(item.id, patch, () => meetingsApi(apiClient).updateActionItem(item.id, patch), item)),
+    onSuccess: (r) => {
+      if (r !== 'queued') refresh();
+    },
     onError: (err) => setOpError(meetingFailure(err, 'Couldn’t save the change to the action item.')),
   });
   const removeMut = useMutation({
@@ -116,7 +122,7 @@ export function ActionItemsSection({
               weekStart={weekStart}
               canRemove={canEdit || item.createdById === myId}
               topic={topicNames.of(item)}
-              onChange={(patch) => updateMut.mutate({ id: item.id, patch })}
+              onChange={(patch) => updateMut.mutate({ item, patch })}
               onRemove={() => removeMut.mutate(item.id)}
               removing={removeMut.isPending}
             />
@@ -170,22 +176,29 @@ export function ActionItemAddForm({ meetingId, directory, timeZone, autoFocus = 
   // A topic taken off the agenda since it was picked is no topic.
   const topic = topicId && topics.some((t) => t.id === topicId) ? topicId : '';
 
+  // Offline app: the item's own id until the server gives it one, the same for every try of it (X-Client-Id).
+  const [clientId, setClientId] = useState(newClientId);
   const addMut = useMutation({
     // A due date is a calendar day: send the picked day itself (stored as that day, UTC midnight).
-    mutationFn: () =>
-      meetingsApi(apiClient).addActionItem(meetingId, {
+    mutationFn: () => {
+      const input = {
         description: description.trim(),
         assigneeId: assigneeId || null,
         dueDate: dueDate ? `${dueDate}T00:00:00.000Z` : null,
         priority,
         ...(topic ? { agendaItemId: topic } : {}),
-      }),
-    onSuccess: () => {
+      };
+      return runOrQueue(actionItemAddAction(meetingId, input, clientId, () => meetingsApi(apiClient).addActionItem(meetingId, input, clientId)));
+    },
+    onSuccess: (r) => {
       setDescription('');
       setAssigneeId('');
       setDueDate('');
       setPriority('NORMAL');
       setAddError(null);
+      setClientId(newClientId());
+      // Kept on this device (offline): it shows already, marked "Waiting to send".
+      if (r === 'queued') return;
       void qc.invalidateQueries({ queryKey: ['meeting', meetingId, 'action-items'] });
       void qc.invalidateQueries({ queryKey: ['my-action-items'] });
       void qc.invalidateQueries({ queryKey: ['meetings'] });
@@ -276,7 +289,7 @@ function ActionItemRow({
     <li className={`flex items-start gap-2 py-2 compact:py-1 ${done ? 'opacity-70' : ''}`}>
       {/* The item and its chips wrap together; the ✕ stays at the end of the first line. */}
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1.5 compact:gap-y-1">
-      <p className={`min-w-0 flex-[1_1_14rem] text-sm [overflow-wrap:anywhere] ${DENSE_TEXT} ${done ? 'text-ink-3 line-through' : 'text-ink'}`}><bdi>{d}</bdi></p>
+      <p className={`min-w-0 flex-[1_1_14rem] text-sm [overflow-wrap:anywhere] ${DENSE_TEXT} ${done ? 'text-ink-3 line-through' : 'text-ink'}`}><bdi>{d}</bdi>{item.offlinePending ? <> <WaitingMark /></> : null}</p>
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
         <SearchableSelect
           size="chip"

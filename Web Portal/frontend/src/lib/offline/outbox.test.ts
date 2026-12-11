@@ -600,3 +600,61 @@ describe('outbox v2: two windows, discards in flight (fix round 1)', () => {
     expect(await box.list()).toEqual([]);
   });
 });
+
+describe('outbox v2: one waiting change folded into (Task 12)', () => {
+  const noteEdit = (payload: Record<string, unknown>, base: Record<string, unknown>): NewOutboxItem => ({
+    kind: 'note.edit',
+    target: { type: 'note', id: 'n1' },
+    payload: { meetingId: 'm1', ...payload },
+    base,
+    label: 'Note',
+  });
+  const isNote = (it: OutboxItem) => it.kind === 'note.edit' && it.target.id === 'n1';
+
+  it('amend folds a change into the waiting one: same item, same key and place, its payload and base from merge', async () => {
+    const box = createOutbox(memoryOfflineStore(), scripted(ok()).send, opts());
+    const first = await box.add(noteEdit({ body: '<p>A</p>', baseVersion: 3 }, { body: '<p>Was</p>' }));
+    const heard = vi.fn();
+    box.subscribe(heard);
+    const folded = await box.amend(isNote, (old) => ({ payload: { ...(old.payload as object), body: '<p>AB</p>' }, base: old.base }));
+    expect(folded).toMatchObject({ id: first.id, idempotencyKey: first.idempotencyKey, queuedAt: first.queuedAt, payload: { body: '<p>AB</p>', baseVersion: 3 }, base: { body: '<p>Was</p>' } });
+    const list = await box.list();
+    expect(list).toHaveLength(1);
+    expect(list[0]!.payload).toEqual({ meetingId: 'm1', body: '<p>AB</p>', baseVersion: 3 });
+    await vi.waitFor(() => expect(heard.mock.calls.at(-1)?.[0][0].payload.body).toBe('<p>AB</p>'));
+  });
+
+  it('nothing waiting, or the last one for it is already sending / held / failed: null (a new item is added instead)', async () => {
+    const store = memoryOfflineStore();
+    const box = createOutbox(store, scripted(err(409, 'EDIT_CONFLICT', 'Clash', { clashes: [{ field: 'body', mine: 'a', theirs: 'b' }], applied: [] })).send, opts());
+    expect(await box.amend(isNote, (old) => ({ payload: old.payload }))).toBeNull();
+    const it1 = await box.add(noteEdit({ body: 'a' }, { body: 'x' }));
+    await box.flush();
+    expect((await box.list())[0]!.state).toBe('clash');
+    expect(await box.amend(isNote, (old) => ({ payload: old.payload }))).toBeNull();
+    // A sending one (another window has it on its way) is left alone too.
+    await store.put('outbox', it1.id, { ...(await store.get<OutboxItem>('outbox', it1.id))!, state: 'sending' });
+    expect(await box.amend(isNote, (old) => ({ payload: old.payload }))).toBeNull();
+  });
+
+  it('a change folded in while a flush has already picked the item still goes with the folded payload', async () => {
+    const store = memoryOfflineStore();
+    const s = scripted(ok());
+    const box = createOutbox(store, s.send, opts());
+    await box.add(noteEdit({ body: 'first' }, { body: 'x' }));
+    // The flush reads the waiting items, then (before it sends) the person saves again.
+    const realAll = store.all.bind(store);
+    let reads = 0;
+    store.all = (async (name: Parameters<OfflineStore['all']>[0]) => {
+      const rows = await realAll(name);
+      // The 1st read recovers stale items; the 2nd is the pass that picks the next one to send.
+      if (name === 'outbox' && ++reads === 2) {
+        store.all = realAll as OfflineStore['all'];
+        await box.amend(isNote, (old) => ({ payload: { ...(old.payload as object), body: 'second' }, base: old.base }));
+      }
+      return rows;
+    }) as OfflineStore['all'];
+    await box.flush();
+    expect(s.calls.map((c) => (c.payload as { body: string }).body)).toEqual(['second']);
+  });
+});

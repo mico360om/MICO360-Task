@@ -34,8 +34,8 @@ export interface ApplyContext {
 
 /** The query roots that hold task rows: one task, or lists of them (the board's own view holds them in `tasks`). */
 const TASK_ROOTS = new Set(['task', 'tasks', 'my-tasks', 'project-tasks', 'board', 'calendar']);
-/** Roots whose rows carry the mark (cleared before the waiting changes are put back). */
-const MARKED_ROOTS = new Set([...TASK_ROOTS, 'comments', 'checklist', 'assignees']);
+/** Roots whose rows carry the mark (cleared before the waiting changes are put back); meetings: Task 12. */
+const MARKED_ROOTS = new Set([...TASK_ROOTS, 'comments', 'checklist', 'assignees', 'meeting', 'my-action-items']);
 
 type Row = Record<string, unknown> & { id?: unknown };
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -45,10 +45,11 @@ const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is st
 
 const ROUTING_KEYS = ['taskId', 'meetingId', 'attendeeId'] as const;
 
-/** The payload without the ids that only say where it goes (send.ts ROUTING_KEYS). */
+/** The payload without the ids that only say where it goes (send.ts ROUTING_KEYS), nor the version it was made against. */
 function fieldsOf(c: { payload: unknown }): Record<string, unknown> {
   const rest = { ...payloadOf(c) };
   for (const k of ROUTING_KEYS) delete rest[k];
+  delete rest.baseVersion;
   return rest;
 }
 
@@ -376,8 +377,15 @@ export function applyChange(qc: QueryClient, change: QueuedChange, ctx: ApplyCon
       });
       return;
     }
+    case 'note.add':
+    case 'note.edit':
+    case 'actionItem.add':
+    case 'actionItem.update':
+    case 'attendance.set':
+      applyMeetingChange(qc, change, ctx);
+      return;
     default:
-      // Meeting changes and files: their own pages (Tasks 12–13).
+      // Files: their own page (Task 13).
       return;
   }
 }
@@ -395,7 +403,7 @@ export function clearWaitingMarks(qc: QueryClient): void {
     if (isRecord(v)) {
       let out: Record<string, unknown> = v;
       if (WAITING in v) out = unmark(v) as Record<string, unknown>;
-      for (const k of ['tasks', 'items'] as const) {
+      for (const k of ['tasks', 'items', 'attendees'] as const) {
         const inner = out[k];
         if (Array.isArray(inner) && inner.some((x) => isRecord(x) && WAITING in x)) out = { ...out, [k]: inner.map(unmark) };
       }
@@ -484,6 +492,13 @@ export function revertChange(qc: QueryClient, change: QueuedChange & { base?: un
       // The other way round: who was added goes, who was taken off comes back.
       applyChange(qc, { ...change, payload: { add: strs(p.remove), remove: strs(p.add) } });
       return;
+    case 'note.add':
+    case 'note.edit':
+    case 'actionItem.add':
+    case 'actionItem.update':
+    case 'attendance.set':
+      revertMeetingChange(qc, change, base);
+      return;
     default:
       return;
   }
@@ -525,6 +540,14 @@ export function replaceCreated(qc: QueryClient, change: QueuedChange, answer: un
         withCounts(c, (c.items.some((i) => i.id === realId) ? c.items.filter((i) => i.id !== clientId) : c.items.map((i) => (i.id === clientId ? ({ ...i, ...data } as ApiChecklistItem) : i))) as ApiChecklistItem[]),
       );
       return realId;
+    case 'note.add':
+    case 'actionItem.add':
+      for (const key of meetingListKeys(qc, change.kind === 'note.add' ? 'notes' : 'action-items')) {
+        qc.setQueryData<unknown[]>(key, (old) =>
+          Array.isArray(old) && old.some((r) => isRecord(r) && r.id === clientId) ? (old.some((r) => isRecord(r) && r.id === realId) ? old.filter((r) => !(isRecord(r) && r.id === clientId)) : old.map(swap)) : old,
+        );
+      }
+      return realId;
     default:
       return realId;
   }
@@ -532,6 +555,13 @@ export function replaceCreated(qc: QueryClient, change: QueuedChange, answer: un
 
 /** The query keys a change shows in: read again from the server once it is settled one way or the other. */
 export function keysOf(qc: QueryClient, change: QueuedChange): QueryKey[] {
+  if (MEETING_KINDS.has(change.kind)) {
+    // The meeting's own keys (its notes, action items, people); action items also show in My Action Items.
+    const meetingId = meetingOf(qc, change);
+    const keys: QueryKey[] = meetingId ? [['meeting', meetingId]] : [['meeting']];
+    if (change.kind === 'actionItem.add' || change.kind === 'actionItem.update') keys.push(['my-action-items']);
+    return keys;
+  }
   const p = payloadOf(change);
   const taskId =
     change.target.type === 'task'
@@ -540,4 +570,197 @@ export function keysOf(qc: QueryClient, change: QueuedChange): QueryKey[] {
   const keys: QueryKey[] = [...[...TASK_ROOTS].filter((r) => r !== 'task').map((r) => [r] as QueryKey)];
   if (taskId) keys.push(['task', taskId], ['comments', taskId], ['checklist', taskId], ['assignees', taskId]);
   return keys;
+}
+
+// ---- meetings (Task 12): notes, action items and attendance -------------------------------------------------------
+
+const MEETING_KINDS = new Set<OutboxKind>(['note.add', 'note.edit', 'actionItem.add', 'actionItem.update', 'attendance.set']);
+
+/** Every cached list of one part of a meeting (['meeting', id, 'notes'|'action-items'|'attendees']); action items also My Action Items. */
+function meetingListKeys(qc: QueryClient, part: 'notes' | 'action-items' | 'attendees', meetingId?: string | null): QueryKey[] {
+  const keys = qc
+    .getQueryCache()
+    .findAll({ queryKey: meetingId ? ['meeting', meetingId, part] : ['meeting'] })
+    .filter((q) => q.queryKey.length === 3 && q.queryKey[2] === part)
+    .map((q) => q.queryKey);
+  if (part === 'action-items') for (const q of qc.getQueryCache().findAll({ queryKey: ['my-action-items'] })) keys.push(q.queryKey);
+  return keys;
+}
+
+/** The meeting a change belongs to: its target (a create, attendance), the payload's routing id, else a cached list holding its row. */
+function meetingOf(qc: QueryClient, change: QueuedChange): string | null {
+  if (change.target.type === 'meeting') return change.target.id;
+  const said = str(payloadOf(change).meetingId);
+  if (said) return said;
+  const part = change.kind === 'note.edit' ? 'notes' : 'action-items';
+  for (const key of meetingListKeys(qc, part)) {
+    if (key[0] !== 'meeting') continue;
+    const data = qc.getQueryData(key);
+    if (Array.isArray(data) && data.some((r) => isRecord(r) && r.id === change.target.id)) return String(key[1]);
+  }
+  return null;
+}
+
+/** Change one row (by id) wherever these lists hold it. */
+function patchRows(qc: QueryClient, keys: QueryKey[], id: string, fn: (row: Row) => Row): void {
+  for (const key of keys) {
+    const data = qc.getQueryData(key);
+    if (Array.isArray(data) && data.some((r) => isRecord(r) && r.id === id)) qc.setQueryData(key, data.map((r) => (isRecord(r) && r.id === id ? fn(r) : r)));
+  }
+}
+
+function addRow(qc: QueryClient, key: QueryKey, row: Row, createIfMissing: boolean): void {
+  const old = qc.getQueryData(key);
+  if (old === undefined && !createIfMissing) return;
+  const list = Array.isArray(old) ? old : [];
+  if (list.some((r) => isRecord(r) && r.id === row.id)) return;
+  qc.setQueryData(key, [...list, row]);
+}
+
+function dropRow(qc: QueryClient, keys: QueryKey[], id: string): void {
+  for (const key of keys) {
+    const data = qc.getQueryData(key);
+    if (Array.isArray(data) && data.some((r) => isRecord(r) && r.id === id)) qc.setQueryData(key, data.filter((r) => !(isRecord(r) && r.id === id)));
+  }
+}
+
+/** A note's fields as the note shows them (the API's `format` is the note's `bodyFormat`). */
+function noteFields(p: Record<string, unknown>): Row {
+  const out: Row = { ...p };
+  if ('format' in out) {
+    out.bodyFormat = out.format;
+    delete out.format;
+  }
+  return out;
+}
+
+const NOTE_CONTENT = ['body', 'type', 'agendaItemId'];
+
+/** A status as an action item shows it: done now (or when it was), or not done. */
+function withStatus(row: Row, fields: Row, at: string): Row {
+  const next = { ...row, ...fields };
+  if (typeof fields.status === 'string') next.completedAt = fields.status === 'COMPLETED' ? (row.completedAt ?? at) : null;
+  return next;
+}
+
+/** The attendee `attendeeId` changed in the meeting's roster and in the meeting's own copy (its `attendees`). */
+function patchAttendee(qc: QueryClient, meetingId: string, attendeeId: string, fn: (a: Row) => Row): void {
+  patchRows(qc, [['meeting', meetingId, 'attendees']], attendeeId, fn);
+  const meeting = qc.getQueryData(['meeting', meetingId]);
+  if (isRecord(meeting) && Array.isArray(meeting.attendees) && meeting.attendees.some((a) => isRecord(a) && a.id === attendeeId)) {
+    qc.setQueryData(['meeting', meetingId], { ...meeting, attendees: meeting.attendees.map((a) => (isRecord(a) && a.id === attendeeId ? fn(a) : a)) });
+  }
+}
+
+function applyMeetingChange(qc: QueryClient, change: QueuedChange, ctx: ApplyContext): void {
+  const p = fieldsOf(change);
+  const id = change.target.id;
+  const at = change.madeAt ?? new Date().toISOString();
+  const meetingId = meetingOf(qc, change);
+  switch (change.kind) {
+    case 'note.add': {
+      const noteId = change.clientId;
+      if (!noteId || !meetingId) return;
+      const row: Row = {
+        id: noteId,
+        meetingId,
+        agendaItemId: str(p.agendaItemId),
+        authorId: ctx.meId ?? '',
+        type: str(p.type) ?? 'DISCUSSION',
+        body: str(p.body) ?? '',
+        bodyFormat: str(p.format) ?? 'PLAIN',
+        highlighted: p.highlighted === true,
+        taskId: null,
+        actionItemId: null,
+        decisionId: null,
+        createdAt: at,
+        editedAt: null,
+        [WAITING]: true,
+      };
+      // Shown as the notes list shows a new one: last.
+      addRow(qc, ['meeting', meetingId, 'notes'], row, true);
+      return;
+    }
+    case 'note.edit': {
+      const fields = noteFields(p);
+      const content = NOTE_CONTENT.some((f) => f in fields);
+      patchRows(qc, meetingListKeys(qc, 'notes', meetingId), id, (n) => ({
+        ...n,
+        ...fields,
+        ...(content ? { editedAt: at, ...(ctx.meId ? { editedById: ctx.meId } : {}) } : {}),
+        [WAITING]: true,
+      }));
+      return;
+    }
+    case 'actionItem.add': {
+      const itemId = change.clientId;
+      if (!itemId || !meetingId) return;
+      const meeting = qc.getQueryData(['meeting', meetingId]);
+      const row: Row = {
+        id: itemId,
+        meetingId,
+        agendaItemId: str(p.agendaItemId),
+        sourceNoteId: str(p.sourceNoteId),
+        projectId: isRecord(meeting) ? (str(meeting.projectId) ?? null) : null,
+        description: str(p.description) ?? '',
+        assigneeId: str(p.assigneeId),
+        priority: str(p.priority) ?? 'NORMAL',
+        status: 'OPEN',
+        dueDate: str(p.dueDate),
+        progress: 0,
+        completedAt: null,
+        taskId: null,
+        createdById: ctx.meId ?? '',
+        createdAt: at,
+        updatedAt: at,
+        overdue: false,
+        [WAITING]: true,
+      };
+      addRow(qc, ['meeting', meetingId, 'action-items'], row, true);
+      // Mine: in My Action Items too (its lists already read; an open-only list holds it — it is open).
+      if (ctx.meId && row.assigneeId === ctx.meId) {
+        for (const q of qc.getQueryCache().findAll({ queryKey: ['my-action-items'] })) addRow(qc, q.queryKey, row, false);
+      }
+      return;
+    }
+    case 'actionItem.update':
+      patchRows(qc, meetingListKeys(qc, 'action-items', meetingId), id, (r) => ({ ...withStatus(r, p, at), [WAITING]: true }));
+      return;
+    case 'attendance.set': {
+      const attendeeId = str(payloadOf(change).attendeeId);
+      const attendance = str(p.attendance);
+      if (!attendeeId || !attendance || !meetingId) return;
+      patchAttendee(qc, meetingId, attendeeId, (a) => ({ ...a, attendance, [WAITING]: true }));
+      return;
+    }
+    default:
+      return;
+  }
+}
+
+function revertMeetingChange(qc: QueryClient, change: QueuedChange, base: Record<string, unknown> | null): void {
+  const id = change.target.id;
+  const meetingId = meetingOf(qc, change);
+  switch (change.kind) {
+    case 'note.add':
+      if (change.clientId) dropRow(qc, meetingListKeys(qc, 'notes', meetingId), change.clientId);
+      return;
+    case 'note.edit':
+      if (base) patchRows(qc, meetingListKeys(qc, 'notes', meetingId), id, (n) => ({ ...n, ...noteFields(base) }));
+      return;
+    case 'actionItem.add':
+      if (change.clientId) dropRow(qc, meetingListKeys(qc, 'action-items', meetingId), change.clientId);
+      return;
+    case 'actionItem.update':
+      if (base) patchRows(qc, meetingListKeys(qc, 'action-items', meetingId), id, (r) => withStatus(r, base, new Date().toISOString()));
+      return;
+    case 'attendance.set': {
+      const attendeeId = str(payloadOf(change).attendeeId);
+      const was = base ? str(base.attendance) : null;
+      if (attendeeId && was && meetingId) patchAttendee(qc, meetingId, attendeeId, (a) => ({ ...a, attendance: was }));
+      return;
+    }
+    default:
+      return;
+  }
 }

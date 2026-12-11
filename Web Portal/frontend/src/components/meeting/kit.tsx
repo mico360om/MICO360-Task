@@ -12,6 +12,11 @@ export function TaskNumber({ value }: { value: string | null | undefined }) {
   return value ? <TaskKey value={value} dense="compact" className="transition-colors group-hover:text-brand group-hover:underline" /> : <span>Task</span>;
 }
 
+/** Offline app: a note, action item or attendance changed on this device and not sent yet. */
+export function WaitingMark() {
+  return <span data-offline-waiting className="inline-block text-xs font-medium text-ink-2">Waiting to send</span>;
+}
+
 /** A titled card section of the meeting page. `compact`: one line, the title and its aside side by side. */
 export function Section({
   title,
