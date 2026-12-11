@@ -13,6 +13,12 @@ import { createPrismaChecklistStore } from '../../src/modules/tasks/prisma-check
 import { createAttachmentService } from '../../src/modules/tasks/attachment-service';
 import { createPrismaAttachmentRepository } from '../../src/modules/tasks/prisma-attachment-repository';
 import { createCategoryService } from '../../src/modules/categories/category-service';
+import { createAssigneeService } from '../../src/modules/tasks/assignee-service';
+import { createPrismaAssigneeRepository } from '../../src/modules/tasks/prisma-assignee-repository';
+import { createColumnService } from '../../src/modules/projects/column-service';
+import { createPrismaColumnRepository } from '../../src/modules/projects/prisma-column-repository';
+import { createAttendeeService } from '../../src/modules/meetings/attendee-service';
+import { createPrismaAttendeeRepository } from '../../src/modules/meetings/prisma-attendee-repository';
 
 // Requires a running MySQL / MariaDB (TEST_DATABASE_URL) with migrations applied.
 // Offline app (Task 10): GET /offline/snapshot is built from the person's own scoped reads — the same rows the
@@ -30,7 +36,7 @@ let mia: Viewer;
 let miaId: string;
 
 interface Snapshot {
-  tasks: Array<{ row: { id: string; projectId: string }; comments: unknown[]; checklist: unknown; attachments: unknown[] }>;
+  tasks: Array<{ row: { id: string; projectId: string }; comments: unknown[]; checklist: unknown; attachments: unknown[]; assignees?: unknown[] }>;
   projects: Array<{ id: string }>;
   meetings: { all: Array<{ id: string }>; mine: Array<{ id: string }>; details: Record<string, { meeting: { view?: string } }> };
   removed: { tasks: string[]; projects: string[]; meetings: string[] };
@@ -82,6 +88,9 @@ beforeAll(async () => {
       allowedMimeTypes: ['text/plain'],
     }),
     categoryService: createCategoryService({ prisma }),
+    assigneeService: createAssigneeService({ repo: createPrismaAssigneeRepository(prisma), taskLookup: createPrismaTaskLookup(prisma) }),
+    columnService: createColumnService({ columns: createPrismaColumnRepository(prisma) }),
+    attendeeService: createAttendeeService({ attendees: createPrismaAttendeeRepository(prisma) }),
   }));
 });
 
@@ -240,6 +249,26 @@ describe('GET /offline/snapshot (database)', () => {
     const snap = await snapshot(ana, `?since=${encodeURIComponent(forged)}.AAAA`);
     expect(snap.full).toBe(true);
     expect(readSyncToken(snap.syncToken, ana.id, SECRET)!.getTime()).toBeGreaterThanOrEqual(before - 1000);
+  });
+
+  it('e2e fixes 2–4: each task carries its assignees, each project its columns, each meeting its people — as their own routes answer', async () => {
+    const { ana } = w.as;
+    const snap = (await snapshot(ana)) as Snapshot & {
+      columns?: Array<{ projectId: string; columns: unknown[] }>;
+      meetings: { details: Record<string, { attendees?: unknown[]; people?: unknown[] }> };
+    };
+    const ta1 = snap.tasks.find((t) => t.row.id === w.tasks.TA1)!;
+    expect(ta1.assignees).toEqual(await api.get(ana, `/tasks/${w.tasks.TA1}/assignees`));
+    expect((ta1.assignees as Array<{ id: string }>).map((a) => a.id)).toContain(ana.id);
+    for (const p of snap.projects) {
+      const mine = snap.columns?.find((c) => c.projectId === p.id);
+      expect(mine?.columns, p.id).toEqual(await api.get(ana, `/projects/${p.id}/columns`));
+    }
+    const raw = (await api.getRaw(ana, `/meetings/${w.meetings.MA}/attendees`)).json() as { data: unknown[]; people?: unknown[] };
+    const ma = snap.meetings.details[w.meetings.MA]!;
+    expect(ma.attendees).toEqual(raw.data);
+    expect(ma.attendees).toHaveLength(2);
+    expect(ma.people).toEqual(raw.people ?? []);
   });
 
   it('categories come for every project in one read', async () => {

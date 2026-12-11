@@ -45,6 +45,8 @@ export interface ColumnHold {
 
 export interface ColumnRepository {
   listForProject(projectId: string): Promise<ColumnRecord[]>;
+  /** Offline snapshot (e2e fix 3): many projects' columns in one read, each list as listForProject() gives it. */
+  listForProjects?(projectIds: string[]): Promise<Map<string, ColumnRecord[]>>;
   create(data: CreateColumnData): Promise<ColumnRecord>;
   update(id: string, patch: UpdateColumnData): Promise<ColumnRecord>;
   /**

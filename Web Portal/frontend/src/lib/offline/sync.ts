@@ -42,7 +42,7 @@ const RATE_LIMIT_TRIES = 4;
 /** The longest wait the app takes on the server's word (Retry-After). */
 const RATE_LIMIT_MAX_WAIT_MS = 120_000;
 
-const TASK_PARTS = ['task', 'comments', 'checklist', 'attachments'] as const;
+const TASK_PARTS = ['task', 'comments', 'checklist', 'attachments', 'assignees'] as const;
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -135,6 +135,8 @@ export async function runSync(qc: QueryClient, store: OfflineStore, api: SyncApi
       put(['comments', t.row.id], t.comments);
       put(['checklist', t.row.id], t.checklist);
       put(['attachments', t.row.id], t.attachments);
+      // e2e fix 2: the panel's Assigned reads its own key (an older server sends none: left alone).
+      if (Array.isArray(t.assignees)) put(['assignees', t.row.id], t.assignees);
     }
   }
   const dropTask = (id: string) => {
@@ -175,6 +177,12 @@ export async function runSync(qc: QueryClient, store: OfflineStore, api: SyncApi
   const byProject = new Map<string, ApiTask[]>();
   for (const t of listed) byProject.set(t.projectId, [...(byProject.get(t.projectId) ?? []), t]);
   for (const id of projectIds) put(['board', id], byProject.get(id) ?? []);
+  // e2e fix 3: each project's columns (the task panel's Status, the board's columns offline).
+  if (Array.isArray(first.columns)) for (const c of first.columns) if (projectIds.has(c.projectId)) put(['columns', c.projectId], c.columns);
+  for (const q of qc.getQueryCache().findAll({ queryKey: ['columns'] })) {
+    const id = q.queryKey[1];
+    if (typeof id === 'string' && !projectIds.has(id)) drop(q.queryKey);
+  }
   // Every board key of a project no longer seen (any view: month, search), whatever its length.
   for (const q of qc.getQueryCache().findAll({ queryKey: ['board'] })) {
     const id = q.queryKey[1];
@@ -205,6 +213,9 @@ export async function runSync(qc: QueryClient, store: OfflineStore, api: SyncApi
     put(['meeting', id, 'notes'], d.notes);
     put(['meeting', id, 'action-items'], d.actionItems);
     put(['meeting', id, 'agenda'], d.agenda);
+    // e2e fix 4: its people (attendance offline) and their names (the organizer, note authors) beside them.
+    if (Array.isArray(d.attendees)) put(['meeting', id, 'attendees'], d.attendees);
+    if (Array.isArray(d.people)) put(['meeting', id, 'people'], d.people);
   }
   for (const q of qc.getQueryCache().findAll({ queryKey: ['meeting'] })) {
     const id = q.queryKey[1];

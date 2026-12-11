@@ -139,7 +139,15 @@ export function createAssigneeService({ repo, taskLookup, onAssigned, onUnassign
     return repo.list(taskId);
   }
 
-  return { assignUsers, unassignUser, swapAssignee, mergeAssignees, listAssignees, eligibleAssignees, assertAssignable, notifyAssigned };
+  /** Offline snapshot (e2e fix 2): the assignees of many tasks (ids from the person's own scope), one read when the repository can. */
+  async function listAssigneesMany(taskIds: string[]): Promise<Map<string, AssigneeUser[]>> {
+    if (repo.listMany) return repo.listMany(taskIds);
+    const out = new Map<string, AssigneeUser[]>();
+    for (const id of taskIds) out.set(id, await repo.list(id));
+    return out;
+  }
+
+  return { assignUsers, unassignUser, swapAssignee, mergeAssignees, listAssignees, listAssigneesMany, eligibleAssignees, assertAssignable, notifyAssigned };
 }
 
 export type AssigneeService = ReturnType<typeof createAssigneeService>;

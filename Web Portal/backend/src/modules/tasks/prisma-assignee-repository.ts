@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
-import type { AssigneeRepository, TaskLookup } from './assignee-repository';
+import type { AssigneeRepository, AssigneeUser, TaskLookup } from './assignee-repository';
 import { sharesProjectCompanyWhere } from '../companies/company-access';
 import { COMPANY_MANAGER_USER_WHERE } from '../auth/company-manager';
 import { ConflictError, NotFoundError } from '../../lib/http-errors';
@@ -62,6 +62,18 @@ export function createPrismaAssigneeRepository(prisma: PrismaClient): AssigneeRe
         firstName: r.user.firstName,
         lastName: r.user.lastName,
       }));
+    },
+    async listMany(taskIds) {
+      const out = new Map<string, AssigneeUser[]>();
+      if (!taskIds.length) return out;
+      // One read for the whole page, in the same (task, person) order a single task's read gives.
+      const rows = await prisma.taskAssignee.findMany({ where: { taskId: { in: taskIds } }, include: { user: true }, orderBy: [{ taskId: 'asc' }, { userId: 'asc' }] });
+      for (const r of rows) {
+        const list = out.get(r.taskId) ?? [];
+        list.push({ id: r.user.id, username: r.user.username, email: r.user.email, firstName: r.user.firstName, lastName: r.user.lastName });
+        out.set(r.taskId, list);
+      }
+      return out;
     },
     async eligibleUserIds(projectId, userIds) {
       return userIds.length ? projectAudienceIds(prisma, projectId, userIds) : [];

@@ -10,6 +10,8 @@ export interface AssigneeRepository {
   add(taskId: string, userId: string): Promise<void>;
   remove(taskId: string, userId: string): Promise<void>;
   list(taskId: string): Promise<AssigneeUser[]>;
+  /** Offline snapshot (e2e fix 2): many tasks' assignees in one read, each list as list() gives it. */
+  listMany?(taskIds: string[]): Promise<Map<string, AssigneeUser[]>>;
   /**
    * The subset of `userIds` that may be assigned work in the project: active users who can see
    * it (members, owner, manager, creator, or admins). When absent, assignees aren't checked.

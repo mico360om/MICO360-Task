@@ -35,6 +35,14 @@ export function createColumnService({ columns, waitingTasksIn }: ColumnServiceDe
     return columns.listForProject(projectId);
   }
 
+  /** Offline snapshot (e2e fix 3): many projects' columns (one read when the repository can). */
+  async function listColumnsMany(projectIds: string[]): Promise<Map<string, ColumnRecord[]>> {
+    if (columns.listForProjects) return columns.listForProjects(projectIds);
+    const out = new Map<string, ColumnRecord[]>();
+    for (const id of projectIds) out.set(id, await columns.listForProject(id));
+    return out;
+  }
+
   /** s137: the columns with each one's live task count (0 when the repository can't count). */
   async function listColumnsWithCounts(projectId: string): Promise<CountedColumn[]> {
     const [list, counts] = await Promise.all([columns.listForProject(projectId), columns.countLiveTasksByColumn?.(projectId) ?? Promise.resolve(new Map<string, number>())]);
@@ -112,7 +120,7 @@ export function createColumnService({ columns, waitingTasksIn }: ColumnServiceDe
     return columns.remove(id);
   }
 
-  return { listColumns, listColumnsWithCounts, addColumn, updateColumn, reorderColumns, removeColumn };
+  return { listColumns, listColumnsMany, listColumnsWithCounts, addColumn, updateColumn, reorderColumns, removeColumn };
 }
 
 export type ColumnService = ReturnType<typeof createColumnService>;

@@ -23,6 +23,7 @@ function fakeReader(opts: { scope: SnapshotScope; tasks: FakeTask[]; meetings?: 
     details: [] as string[][],
     meetingDetails: [] as string[][],
     categories: 0,
+    columns: [] as string[][],
   };
   const inScope = (t: FakeTask, ids: string[] | null) => ids === null || ids.includes(t.projectId);
   const reader: SnapshotReader = {
@@ -57,6 +58,10 @@ function fakeReader(opts: { scope: SnapshotScope; tasks: FakeTask[]; meetings?: 
       return projectIds.map((projectId) => ({ projectId, categories: [] }));
     },
     calendar: async (from, to) => ({ from, to, tasks: [] }),
+    async columns(projectIds) {
+      asked.columns.push(projectIds);
+      return projectIds.map((projectId) => ({ projectId, columns: [{ id: `col-${projectId}`, projectId, name: 'To Do' }] }));
+    },
   };
   return { reader, asked };
 }
@@ -115,6 +120,20 @@ describe('offline snapshot (buildSnapshot)', () => {
     expect(second.cursor).toBe(first.cursor);
     expect(second.full).toBe(true);
     expect(second.nextPage).toBeNull();
+  });
+
+  it('e2e fix 3: page 1 carries every project’s columns in one read (the task panel’s Status offline); later pages none', async () => {
+    const tasks = Array.from({ length: 3 }, (_, i) => task(`t${i}`, 'p1'));
+    const { reader, asked } = fakeReader({ scope: { list: null, own: null }, tasks });
+    const first = await buildSnapshot(reader, input({ pageSize: 2 }));
+    expect(first.columns).toEqual([
+      { projectId: 'p1', columns: [{ id: 'col-p1', projectId: 'p1', name: 'To Do' }] },
+      { projectId: 'p2', columns: [{ id: 'col-p2', projectId: 'p2', name: 'To Do' }] },
+    ]);
+    expect(asked.columns).toEqual([['p1', 'p2']]);
+    const second = await buildSnapshot(reader, input({ pageSize: 2, page: first.nextPage!, now: at(5000) }));
+    expect(second.columns).toEqual([]);
+    expect(asked.columns).toHaveLength(1);
   });
 
   it('keyset paging: a task deleted between pages never makes a live row skip', async () => {

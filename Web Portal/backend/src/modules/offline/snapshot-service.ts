@@ -31,7 +31,7 @@ export const SNAPSHOT_PAGE_SIZE = 500;
 /** A cursor older than this answers a full refresh (catches anything an incremental read can't see). */
 export const FULL_REFRESH_MS = 24 * 3600_000;
 export const MEETINGS_BACK_DAYS = 90;
-/** Meeting details read per request (each is four reads); the rest go on the next pages. */
+/** Meeting details read per request (each is five reads); the rest go on the next pages. */
 export const MEETING_DETAILS_PER_PAGE = 25;
 /** A page token is good for this long after its run began; later, 400 and the app starts the run again. */
 export const PAGE_TOKEN_TTL_MS = 30 * 60_000;
@@ -80,6 +80,8 @@ export interface TaskDetails {
   comments: unknown[];
   checklist: unknown;
   attachments: unknown[];
+  /** e2e fix 2: as GET /tasks/:id/assignees answers (the task panel's Assigned). Absent from an older server. */
+  assignees?: unknown[];
 }
 
 export interface MeetingDetails {
@@ -87,6 +89,9 @@ export interface MeetingDetails {
   notes: unknown[];
   actionItems: unknown[];
   agenda: unknown[];
+  /** e2e fix 4: GET /meetings/:id/attendees — its rows (`data`) and the people it names beside them (`people`). */
+  attendees?: unknown[];
+  people?: unknown[];
 }
 
 export interface SnapshotReader {
@@ -110,6 +115,8 @@ export interface SnapshotReader {
   /** Every project's categories in one read: [{ projectId, categories }]. */
   categories(projectIds: string[]): Promise<unknown[]>;
   calendar(from: string, to: string): Promise<unknown>;
+  /** e2e fix 3: every project's columns in one read: [{ projectId, columns }] (as GET /projects/:id/columns answers). */
+  columns?(projectIds: string[]): Promise<unknown[]>;
 }
 
 export interface SnapshotInput {
@@ -137,6 +144,8 @@ export interface SnapshotPage {
   people: unknown[];
   companies: unknown[];
   categories: unknown[];
+  /** e2e fix 3: [{ projectId, columns }] for every project (page 1 only). */
+  columns: unknown[];
   tags: unknown[];
   removed: { tasks: string[]; projects: string[]; meetings: string[] };
   /** True: the app replaces its copy with this answer (all its pages); false: it applies the changes. */
@@ -292,7 +301,7 @@ export async function buildSnapshot(reader: SnapshotReader, input: SnapshotInput
 
   const rest = firstPage
     ? await firstPageParts(reader, { full, since, at, projectIds, timeZone: input.timeZone })
-    : { projects: [] as Array<{ id: string }>, calendar: null, people: [], companies: [], categories: [], tags: [], removedTasks: [] as string[] };
+    : { projects: [] as Array<{ id: string }>, calendar: null, people: [], companies: [], categories: [], columns: [] as unknown[], tags: [], removedTasks: [] as string[] };
 
   return {
     tasks,
@@ -302,6 +311,7 @@ export async function buildSnapshot(reader: SnapshotReader, input: SnapshotInput
     people: rest.people,
     companies: rest.companies,
     categories: rest.categories,
+    columns: rest.columns,
     tags: rest.tags,
     removed: { tasks: rest.removedTasks, projects: [], meetings: [] },
     full,
@@ -334,6 +344,8 @@ async function firstPageParts(
   const calendar = await reader.calendar(from, shiftDayKey(from, CALENDAR_SPAN_DAYS));
   // Task categories change rarely: a full refresh (at least daily) carries them, in one read.
   const categories = q.full ? await reader.categories(projects.map((p) => p.id)) : [];
+  // e2e fix 3: the columns (the task panel's Status, the board) on every run, in one read.
+  const columns = reader.columns && projects.length ? await reader.columns(projects.map((p) => p.id)) : [];
   const removedTasks = q.since === null ? [] : await reader.removedTaskIds({ projectIds: q.projectIds, since: new Date(q.since) });
-  return { projects, calendar, people, companies, categories, tags, removedTasks };
+  return { projects, calendar, people, companies, categories, columns, tags, removedTasks };
 }

@@ -31,6 +31,8 @@ export interface OfflineRouteDeps {
   taskDetails: (taskIds: string[], req: FastifyRequest) => Promise<Map<string, TaskDetails>>;
   /** Every project's categories in one read (the category service); without it, one read per project. */
   categories?: (projectIds: string[]) => Promise<unknown[]>;
+  /** e2e fix 3: every project's columns in one read, as GET /projects/:id/columns answers each; without it, none. */
+  columns?: (projectIds: string[]) => Promise<Map<string, unknown[]>>;
   changes?: SnapshotChanges;
   /** This server's secret value for INTERNAL_READ_HEADER (app.ts makes one per start). */
   internalKey: string;
@@ -72,6 +74,10 @@ export async function registerOfflineRoutes(app: FastifyInstance, deps: OfflineR
 
   /** A page's own GET route, asked as this person. Null when it refuses (or isn't on this server). */
   async function read<T>(req: FastifyRequest, path: string): Promise<T | null> {
+    return ((await readBody<{ data: T }>(req, path)) ?? { data: null }).data;
+  }
+  /** A page's own GET route's whole answer (`data` and what it carries beside it). */
+  async function readBody<B>(req: FastifyRequest, path: string): Promise<B | null> {
     const headers: Record<string, string> = { [INTERNAL_READ_HEADER]: deps.internalKey };
     if (typeof req.headers.authorization === 'string') headers.authorization = req.headers.authorization;
     const pick = req.headers[COMPANY_HEADER];
@@ -82,7 +88,7 @@ export async function registerOfflineRoutes(app: FastifyInstance, deps: OfflineR
       if (res.statusCode >= 500) throw new Error(`offline snapshot: ${path} answered ${res.statusCode}`);
       return null;
     }
-    return (res.json() as { data: T }).data;
+    return res.json() as B;
   }
   const list = async <T>(req: FastifyRequest, path: string): Promise<T[]> => (await read<T[]>(req, path)) ?? [];
 
@@ -119,7 +125,7 @@ export async function registerOfflineRoutes(app: FastifyInstance, deps: OfflineR
       // Without a change source every meeting counts as changed (correct, only slower).
       changedMeetingIds: (ids, since) => (deps.changes ? deps.changes.changedMeetingIds(ids, since) : Promise.resolve(ids)),
       async meetingDetails(ids) {
-        // Two meetings at a time (each is four reads of its own routes) — gentle on the connection pool.
+        // Two meetings at a time (each is five reads of its own routes) — gentle on the connection pool.
         const out = new Map<string, MeetingDetails>();
         for (let i = 0; i < ids.length; i += 2) {
           await Promise.all(
@@ -130,7 +136,11 @@ export async function registerOfflineRoutes(app: FastifyInstance, deps: OfflineR
               const notes = await list(req, `${at}/notes`);
               const actionItems = await list(req, `${at}/action-items`);
               const agenda = await list(req, `${at}/agenda`);
-              out.set(id, { meeting, notes, actionItems, agenda });
+              // e2e fix 4: its people (attendance offline) and their names beside them.
+              const roster = await readBody<{ data?: unknown; people?: unknown }>(req, `${at}/attendees`);
+              const attendees = Array.isArray(roster?.data) ? roster.data : [];
+              const people = Array.isArray(roster?.people) ? roster.people : [];
+              out.set(id, { meeting, notes, actionItems, agenda, attendees, people });
             }),
           );
         }
@@ -149,6 +159,11 @@ export async function registerOfflineRoutes(app: FastifyInstance, deps: OfflineR
         return out;
       },
       calendar: (from, to) => read(req, `/calendar?from=${from}&to=${to}`),
+      async columns(projectIds) {
+        if (!deps.columns) return [];
+        const found = await deps.columns(projectIds);
+        return projectIds.map((projectId) => ({ projectId, columns: found.get(projectId) ?? [] }));
+      },
     };
   }
 

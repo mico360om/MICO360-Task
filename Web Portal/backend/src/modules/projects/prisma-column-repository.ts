@@ -35,6 +35,13 @@ export function createPrismaColumnRepository(prisma: PrismaClient, opts: PrismaC
       const cs = await prisma.kanbanColumn.findMany({ where: { projectId }, orderBy: { position: 'asc' } });
       return cs.map(toRecord);
     },
+    async listForProjects(projectIds) {
+      const out = new Map<string, ReturnType<typeof toRecord>[]>();
+      if (!projectIds.length) return out;
+      const cs = await prisma.kanbanColumn.findMany({ where: { projectId: { in: projectIds } }, orderBy: [{ projectId: 'asc' }, { position: 'asc' }] });
+      for (const c of cs) out.set(c.projectId, [...(out.get(c.projectId) ?? []), toRecord(c)]);
+      return out;
+    },
     async create(data) {
       return toRecord(
         await prisma.kanbanColumn.create({

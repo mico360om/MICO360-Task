@@ -1623,6 +1623,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
             const comments = commentService ? await commentService.latestComments(ids, 20) : new Map<string, unknown[]>();
             const checklists = checklistService ? await checklistService.viewMany(ids) : null;
             const files = attachmentService ? await attachmentService.listMany(ids) : new Map<string, unknown[]>();
+            // e2e fix 2: the assignees as GET /tasks/:id/assignees answers (one read for the page).
+            const assignees = deps.assigneeService ? await deps.assigneeService.listAssigneesMany(ids) : null;
             const out = new Map<string, TaskDetails>();
             for (const id of ids) {
               const checklist = checklists ? checklists.get(id) : undefined;
@@ -1630,6 +1632,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
               out.set(id, {
                 comments: comments.get(id) ?? [],
                 checklist: checklist ? checklistAnswer(checklist) : null,
+                ...(assignees ? { assignees: assignees.get(id) ?? [] } : {}),
                 attachments: attachmentService ? signFiles(deps.fileLinks, (files.get(id) ?? []) as Parameters<typeof signFiles>[1], viewer) : [],
               });
             }
@@ -1640,6 +1643,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           categories: deps.categoryService
             ? async (ids) => (await deps.categoryService!.listMany(ids)).map((p) => ({ projectId: p.projectId, categories: { requireCategory: p.requireCategory, categories: p.categories, canManage: false } }))
             : undefined,
+          // e2e fix 3: every project's columns in one read (the projects come from the person's own list).
+          columns: deps.columnService ? (ids) => deps.columnService!.listColumnsMany(ids) : undefined,
           changes: deps.offlineSnapshotChanges,
           internalKey: internalReadKey,
           timeZone: deps.appConfig?.timeZone ?? defaultCompanyTimeZone(),

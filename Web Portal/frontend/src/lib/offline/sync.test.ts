@@ -105,6 +105,33 @@ describe('runSync', () => {
     expect(await store.get('meta', 'categories')).toEqual([{ projectId: 'p1', categories: { items: [] } }]);
   });
 
+  it('e2e fixes 2–4: the task panel’s assignees, each project’s columns and each meeting’s people are written as their pages read them', async () => {
+    const qc = new QueryClient();
+    const omar = { id: 'u-omar', username: 'omar', email: 'omar@acme.test', firstName: 'Omar', lastName: 'Ahmed' };
+    const cols = [{ id: 'c1', projectId: 'p1', name: 'To Do', category: 'TODO', position: 0, color: '#999', enabled: true }];
+    const attendees = [{ id: 'at1', meetingId: 'm1', userId: 'u-sara', attendance: 'UNKNOWN' }];
+    const people = [{ id: 'u-sara', name: 'Sara Ahmed', avatarUrl: null }];
+    const p = firstPage();
+    p.tasks[0] = { ...p.tasks[0]!, assignees: [omar] };
+    p.columns = [{ projectId: 'p1', columns: cols }, { projectId: 'p2', columns: [] }];
+    p.meetings.details.m1 = { ...p.meetings.details.m1!, attendees, people };
+    await runSync(qc, memoryOfflineStore(), apiOf(p).api, { meId: 'me' });
+    expect(qc.getQueryData(['assignees', 't1'])).toEqual([omar]);
+    // A task the server sent no assignee list for (an older server) is left alone.
+    expect(qc.getQueryData(['assignees', 't2'])).toBeUndefined();
+    expect(qc.getQueryData(['columns', 'p1'])).toEqual(cols);
+    expect(qc.getQueryData(['columns', 'p2'])).toEqual([]);
+    expect(qc.getQueryData(['meeting', 'm1', 'attendees'])).toEqual(attendees);
+    expect(qc.getQueryData(['meeting', 'm1', 'people'])).toEqual(people);
+  });
+
+  it('e2e fix 3: a full refresh drops the columns of a project no longer seen', async () => {
+    const qc = new QueryClient();
+    qc.setQueryData(['columns', 'gone'], [{ id: 'x' }]);
+    await runSync(qc, memoryOfflineStore(), apiOf({ ...firstPage(), columns: [] }).api, { meId: 'me' });
+    expect(qc.getQueryData(['columns', 'gone'])).toBeUndefined();
+  });
+
   it('every query key it writes is one the installed app saves (persist allow-list)', async () => {
     const qc = new QueryClient();
     await runSync(qc, memoryOfflineStore(), apiOf(firstPage()).api, { meId: 'me' });

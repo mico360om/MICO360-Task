@@ -7,6 +7,8 @@ export interface SnapshotTask {
   comments: unknown[];
   checklist: unknown;
   attachments: unknown[];
+  /** As GET /tasks/:id/assignees answers (the panel's Assigned); absent from an older server. */
+  assignees?: unknown[];
 }
 
 export interface SnapshotMeetingDetails {
@@ -14,6 +16,9 @@ export interface SnapshotMeetingDetails {
   notes: unknown[];
   actionItems: unknown[];
   agenda: unknown[];
+  /** GET /meetings/:id/attendees: its rows and the people it names; absent from an older server. */
+  attendees?: unknown[];
+  people?: unknown[];
 }
 
 /** One page of GET /offline/snapshot (backend modules/offline/snapshot-service.ts). */
@@ -27,6 +32,8 @@ export interface SnapshotPage {
   people: unknown[];
   companies: unknown[];
   categories: unknown[];
+  /** Page 1 only: every project's columns, [{ projectId, columns }] (absent from an older server). */
+  columns?: Array<{ projectId: string; columns: unknown[] }>;
   tags: unknown[];
   removed: { tasks: string[]; projects: string[]; meetings: string[] };
   /** True: replace the device copy with this answer (all its pages); false: apply the changes. */
