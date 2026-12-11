@@ -275,6 +275,21 @@ describe('the page: list, details, mark as fixed, visits, retention', () => {
     expect(await service.markFixed('nope', 'admin1')).toBeNull();
   });
 
+  it('deleteErrors removes the rows with their occurrences, ignores unknown ids, and a repeat comes back as a new row', async () => {
+    await seed();
+    const all = (await service.list({ kind: 'all', range: '30d', q: null, status: 'open', before: null })).groups;
+    expect(all.length).toBeGreaterThan(1);
+    const [a, b] = all;
+    const out = await service.deleteErrors([a!.id, b!.id, 'nope']);
+    expect(out.deleted).toBe(2);
+    expect(out.items.map((i) => i.id).sort()).toEqual([a!.id, b!.id].sort());
+    expect(out.items.find((i) => i.id === a!.id)!.title).toBe(a!.title);
+    expect(repo.groups.map((g) => g.id)).not.toContain(a!.id);
+    expect(repo.eventRows.some((e) => e.groupId === a!.id || e.groupId === b!.id)).toBe(false);
+    expect((await service.deleteErrors(['nope'])).deleted).toBe(0);
+    expect(await service.detail(a!.id)).toBeNull();
+  });
+
   it('visit: the previous visit is returned, and now is kept', async () => {
     expect(await service.visit('admin1')).toBeNull();
     clock = new Date('2026-11-06T00:00:00Z');

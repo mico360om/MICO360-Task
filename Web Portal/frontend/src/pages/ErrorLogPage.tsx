@@ -1,18 +1,20 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EmptyState } from '../components/ui/EmptyState';
 import { LoadError } from '../components/ui/LoadError';
 import { Toggle } from '../components/ui/Toggle';
 import { apiClient } from '../api/client';
-import { errorLogApi, type ErrorGroup, type ErrorKindFilter, type ErrorLogPage as ErrorLogPageData, type ErrorOccurrence, type ErrorRange } from '../api/error-log';
+import { errorLogApi, PartialDeleteError, type ErrorGroup, type ErrorKindFilter, type ErrorLogPage as ErrorLogPageData, type ErrorOccurrence, type ErrorRange } from '../api/error-log';
 import { dateTimeText } from '../lib/day-words';
 import { relativeTime } from '../lib/relative-time';
 import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { TOUCH_SQUARE, TOUCH_TALL } from '../lib/touch';
+import { TrashIcon } from '../components/chat/icons';
 import { DatabaseCheckLine } from '../components/admin/DatabaseCheckLine';
 import { KIND_FILTERS, KIND_WORDS, RANGES, browserText, databaseText, detailText, interactionWords, isNewSince, lastTimeText, groupNote, partsText, peopleText, personText, placeText, slowTimingText, timesText, topFrameText, triesText } from '../components/admin/error-log-words';
 
@@ -74,6 +76,44 @@ export function ErrorLogPage() {
         old ? { ...old, pages: old.pages.map((p, i) => (i === 0 ? { ...p, databaseCheck: fresh } : p)) } : old,
       ),
   });
+  // Delete: ticked rows (only ones still shown count), and the question being asked (one row, or all ticked).
+  const [ticked, setTicked] = useState<Set<string>>(new Set());
+  const [asking, setAsking] = useState<{ rows: ErrorGroup[]; bulk: boolean } | null>(null);
+  const [deleteProblem, setDeleteProblem] = useState<string | null>(null);
+  const picked = useMemo(() => groups.filter((g) => ticked.has(g.id)), [groups, ticked]);
+  const allRef = useRef<HTMLInputElement>(null);
+  const allTicked = groups.length > 0 && picked.length === groups.length;
+  useEffect(() => {
+    if (allRef.current) allRef.current.indeterminate = picked.length > 0 && !allTicked;
+  }, [picked.length, allTicked]);
+  const remove = useMutation({
+    mutationFn: (rows: ErrorGroup[]) => (rows.length === 1 ? api.deleteOne(rows[0]!.id).then((n) => n) : api.deleteMany(rows.map((r) => r.id))),
+    onSuccess: (_n, rows) => {
+      setAsking(null);
+      setDeleteProblem(null);
+      setTicked(new Set());
+      setOpenId(null);
+      for (const r of rows) qc.removeQueries({ queryKey: ['error-log', 'detail', r.id] });
+      void qc.invalidateQueries({ queryKey: ['error-log', 'list'] });
+    },
+    onError: (err, rows) => {
+      if (err instanceof PartialDeleteError) {
+        // Part of it went through: the list shows what is left.
+        setDeleteProblem(`Deleted ${err.deleted} of ${rows.length}. Couldn’t delete the rest. Please try again.`);
+        void qc.invalidateQueries({ queryKey: ['error-log', 'list'] });
+      } else setDeleteProblem('Couldn’t delete. Please try again.');
+    },
+  });
+  // A selection never carries across a change of filter, time range, search or the fixed/open switch.
+  useEffect(() => {
+    setTicked(new Set());
+  }, [kind, range, search, showFixed]);
+  const toggleTick = (id: string) =>
+    setTicked((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
   const newCount = groups.filter((g) => isNewSince(g, previousVisit)).length;
   const filtered = kind !== 'all' || q.trim() !== '' || range !== '7d';
 
@@ -141,7 +181,32 @@ export function ErrorLogPage() {
         </p>
       ) : null}
 
+      {picked.length > 0 ? (
+        <div role="status" aria-label="Selected errors" className="card mb-3 flex flex-wrap items-center gap-3 px-4 py-2">
+          <span className="text-sm font-medium text-ink">{picked.length} selected</span>
+          <Button variant="danger" size="sm" className={TOUCH_TALL} onClick={() => { setDeleteProblem(null); setAsking({ rows: picked, bulk: true }); }}>
+            Delete
+          </Button>
+          <Button variant="secondary" size="sm" className={TOUCH_TALL} onClick={() => setTicked(new Set())}>
+            Cancel
+          </Button>
+        </div>
+      ) : null}
+
       <div className="card overflow-hidden">
+        {groups.length > 0 ? (
+          <label className={`flex items-center gap-3 border-b border-line bg-ground/40 px-4 py-2 text-xs font-medium text-ink-2 ${TOUCH_TALL}`}>
+            <input
+              ref={allRef}
+              type="checkbox"
+              checked={allTicked}
+              onChange={() => setTicked(allTicked ? new Set() : new Set(groups.map((g) => g.id)))}
+              className="h-4 w-4 flex-none accent-[rgb(var(--c-brand))]"
+              aria-label="Select all shown"
+            />
+            <span aria-hidden="true">Select all shown</span>
+          </label>
+        ) : null}
         {listQ.isLoading ? (
           <p className="p-4 text-ink-2">Loading…</p>
         ) : listQ.isError ? (
@@ -166,6 +231,9 @@ export function ErrorLogPage() {
                 group={g}
                 open={openId === g.id}
                 isNew={isNewSince(g, previousVisit)}
+                ticked={ticked.has(g.id)}
+                onTick={() => toggleTick(g.id)}
+                onDelete={() => { setDeleteProblem(null); setAsking({ rows: [g], bulk: false }); }}
                 timeZone={timeZone}
                 onToggle={() => setOpenId((id) => (id === g.id ? null : g.id))}
                 onChanged={() => {
@@ -179,6 +247,26 @@ export function ErrorLogPage() {
         )}
       </div>
 
+      {asking ? (
+        <ConfirmDialog
+          title={
+            asking.bulk
+              ? asking.rows.length === 1
+                ? 'Delete 1 error and its occurrences? This can’t be undone.'
+                : `Delete ${asking.rows.length} errors and their occurrences? This can’t be undone.`
+              : `Delete this error and its ${asking.rows[0]!.count.toLocaleString('en-US')} ${asking.rows[0]!.count === 1 ? 'occurrence' : 'occurrences'}? This can’t be undone.`
+          }
+          confirmLabel="Delete"
+          keepLabel="Cancel"
+          busy={remove.isPending}
+          error={deleteProblem}
+          onConfirm={() => remove.mutate(asking.rows)}
+          onClose={() => setAsking(null)}
+        >
+          {asking.bulk ? null : <span dir="auto" className="break-words">{asking.rows[0]!.title}</span>}
+        </ConfirmDialog>
+      ) : null}
+
       {listQ.hasNextPage ? (
         <div className="mt-3 flex justify-center">
           <Button variant="secondary" size="sm" className={TOUCH_TALL} loading={listQ.isFetchingNextPage} onClick={() => void listQ.fetchNextPage()}>
@@ -190,7 +278,7 @@ export function ErrorLogPage() {
   );
 }
 
-function ErrorRow({ group: g, open, isNew, timeZone, onToggle, onChanged }: { group: ErrorGroup; open: boolean; isNew: boolean; timeZone: string; onToggle: () => void; onChanged: () => void }) {
+function ErrorRow({ group: g, open, isNew, ticked, onTick, onDelete, timeZone, onToggle, onChanged }: { group: ErrorGroup; open: boolean; isNew: boolean; ticked: boolean; onTick: () => void; onDelete: () => void; timeZone: string; onToggle: () => void; onChanged: () => void }) {
   const words = KIND_WORDS[g.kind] ?? KIND_WORDS.ERROR;
   const panelId = `error-row-${g.id}`;
   // 1.23.14: a page-show row says its times count only while the page is on screen. 1.34.2: a Network row and the
@@ -198,12 +286,16 @@ function ErrorRow({ group: g, open, isNew, timeZone, onToggle, onChanged }: { gr
   const note = groupNote(g);
   return (
     <li>
+      <div className="flex items-stretch">
+      <label className={`flex flex-none cursor-pointer items-center ps-4 pe-1 ${TOUCH_SQUARE}`}>
+        <input type="checkbox" checked={ticked} onChange={onTick} className="h-4 w-4 accent-[rgb(var(--c-brand))]" aria-label={`Select: ${g.title}`} />
+      </label>
       <button
         type="button"
         aria-expanded={open}
         aria-controls={panelId}
         onClick={onToggle}
-        className={`flex w-full flex-col gap-1.5 px-4 py-3 text-start transition-colors hover:bg-ground focus-visible:bg-ground ${TOUCH_TALL}`}
+        className={`flex min-w-0 flex-1 flex-col gap-1.5 px-3 py-3 text-start transition-colors hover:bg-ground focus-visible:bg-ground ${TOUCH_TALL}`}
       >
         <span className="flex flex-wrap items-center gap-1.5">
           <Badge tone={words.tone}>{words.label}</Badge>
@@ -229,6 +321,16 @@ function ErrorRow({ group: g, open, isNew, timeZone, onToggle, onChanged }: { gr
           <span>First seen {dateTimeText(g.firstSeenAt, timeZone)}</span>
         </span>
       </button>
+      <button
+        type="button"
+        onClick={onDelete}
+        aria-label="Delete"
+        title="Delete"
+        className={`flex flex-none items-center justify-center px-3 text-ink-3 transition-colors hover:bg-danger-soft hover:text-danger focus-visible:bg-danger-soft focus-visible:text-danger ${TOUCH_SQUARE}`}
+      >
+        <TrashIcon size={18} />
+      </button>
+      </div>
       {open ? <ErrorDetails id={panelId} groupId={g.id} kind={g.kind} status={g.status} timeZone={timeZone} onChanged={onChanged} /> : null}
     </li>
   );

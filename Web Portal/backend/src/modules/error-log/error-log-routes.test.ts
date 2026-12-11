@@ -187,6 +187,42 @@ describe('the Error log page’s routes: administrators only', () => {
     expect(typeof v2.json().data.previousVisitAt).toBe('string');
   });
 
+  it('deletes one error (DELETE /error-log/:id) or several (POST /error-log/delete), audited, administrators only', async () => {
+    const app = await makeApp();
+    for (const m of ['one', 'two', 'three']) await app.inject({ method: 'POST', url: '/api/v1/client-errors', headers: { 'content-type': 'application/json' }, payload: { reports: [{ ...report, message: `TypeError: ${m}` }] } });
+    await service.settled();
+    const ids = repo.groups.map((g) => g.id);
+    expect(ids).toHaveLength(3);
+    const admin = await bearer('admin1', ['ADMIN']);
+    const pm = await bearer('m1', ['PROJECT_MANAGER']);
+    expect((await app.inject({ method: 'DELETE', url: `/api/v1/error-log/${ids[0]}`, headers: pm })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'DELETE', url: `/api/v1/error-log/${ids[0]}` })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'POST', url: '/api/v1/error-log/delete', headers: pm, payload: { ids } })).statusCode).toBe(403);
+    expect(repo.groups).toHaveLength(3);
+    const one = await app.inject({ method: 'DELETE', url: `/api/v1/error-log/${ids[0]}`, headers: admin });
+    expect(one.statusCode).toBe(200);
+    expect(one.json()).toEqual({ data: { deleted: 1 } });
+    expect((await app.inject({ method: 'DELETE', url: `/api/v1/error-log/${ids[0]}`, headers: admin })).json()).toEqual({ data: { deleted: 0 } });
+    const many = await app.inject({ method: 'POST', url: '/api/v1/error-log/delete', headers: admin, payload: { ids: [ids[1], ids[2], 'ghost'] } });
+    expect(many.json()).toEqual({ data: { deleted: 2 } });
+    expect(repo.groups).toHaveLength(0);
+    expect(repo.eventRows).toHaveLength(0);
+    expect(audited.map((a) => [a.action, a.userId])).toEqual([['error-log.deleted', 'admin1'], ['error-log.deleted', 'admin1']]);
+    expect(audited[1]).toMatchObject({ module: 'error-log', newValue: { count: 2, ids: [ids[1], ids[2]] } });
+  });
+
+  it('POST /error-log/delete checks its body: 1 to 500 unique ids', async () => {
+    const app = await makeApp();
+    const admin = await bearer('admin1', ['ADMIN']);
+    const post = (payload: unknown) => app.inject({ method: 'POST', url: '/api/v1/error-log/delete', headers: admin, payload: payload as never });
+    expect((await post({ ids: [] })).statusCode).toBe(400);
+    expect((await post({})).statusCode).toBe(400);
+    expect((await post({ ids: ['a', 'a'] })).statusCode).toBe(400);
+    expect((await post({ ids: Array.from({ length: 501 }, (_, i) => `g${i}`) })).statusCode).toBe(400);
+    expect((await post({ ids: Array.from({ length: 500 }, (_, i) => `g${i}`) })).json()).toEqual({ data: { deleted: 0 } });
+    expect(audited).toEqual([]);
+  });
+
   // 1.23.14 review: an Update restart row is said as such only to a page that asks (updates=1); an older
   // page's code (open across the deploy) knows no such kind and would break, so it gets a Server row.
   it('says an Update restart row\u2019s own kind only when asked', async () => {

@@ -574,6 +574,12 @@ export function createErrorLogService(deps: ErrorLogServiceDeps) {
     return deps.repo.setOpen(id);
   }
 
+  /** Delete errors for good (their occurrences too). Unknown ids are ignored; the rows that really went are returned. */
+  async function deleteErrors(ids: string[]) {
+    const items = await deps.repo.deleteGroups(ids);
+    return { deleted: items.length, items };
+  }
+
   /** The administrator opened the page: their previous visit (for "new since your last visit"), and now kept. */
   async function visit(userId: string): Promise<Date | null> {
     const previous = await deps.repo.lastVisit(userId);
@@ -600,7 +606,7 @@ export function createErrorLogService(deps: ErrorLogServiceDeps) {
     }
   }
 
-  return { acceptClientBatch, acceptCspReports, recordServer, list, detail, markFixed, reopen, visit, sweep, settled, collectingNow };
+  return { acceptClientBatch, acceptCspReports, recordServer, list, detail, markFixed, reopen, deleteErrors, visit, sweep, settled, collectingNow };
 }
 
 export type ErrorLogService = ReturnType<typeof createErrorLogService>;

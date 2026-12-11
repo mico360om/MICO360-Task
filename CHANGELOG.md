@@ -19,6 +19,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - SMS alerts for Super Urgent tasks, sent from an Android phone running the SMS Gateway app. People get a text when they are given a Super Urgent task (or their task becomes Super Urgent), 24 hours and 2 hours before it is due, and once a day at 09:00 while it is overdue (at most 7 times). Quiet hours hold the reminders and Pause holds every SMS. A task made Super Urgent by the system (a repeat, an import, a copy) gets only the reminders, not a text at once. Set it up in System Settings → SMS: the gateway, a test SMS, the on switch, delivery reports and the reminder times. The SMS log there lists every message of the last 90 days with its status.
 - Each person can add a mobile number (Oman first in the country list) and turn on “SMS for Super Urgent tasks” in Settings → Notifications; administrators can set them in Edit user.
 
+### Improvements
+- Error Log: delete an error, or tick several and delete them together. A deleted error that happens again shows up as new.
+
 ### Security
 - The SMS gateway password and webhook signing key are kept encrypted and are never shown again after saving. Delivery reports are checked against the signing key, the test SMS is limited per administrator, the live site accepts only an https gateway address that isn’t a local or private network address, settings changes and test sends go to the audit log, and phone numbers appear masked (last four digits) in the log, the audit log and the server log.
 
@@ -26,6 +29,7 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ### Security
 - Updated the web server and supporting libraries to fix security problems found by the hosting scan. File uploads and very small or broken requests can no longer slow down or stop the server, and a sign-in check can no longer be skipped when a connection drops halfway.
+
 
 ## [1.35.0] - 2026-12-11
 
