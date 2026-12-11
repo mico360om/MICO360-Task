@@ -13,6 +13,7 @@ import { useNoticeOpen } from './lib/notice-open';
 import { loadWithRecovery, pageUpdateWatcher } from './lib/update-recovery';
 // Dec 2026: Meeting rooms on/off (System Settings) — the rooms pages say "Meeting rooms are turned off" while off.
 import { RoomsGate } from './components/rooms-switch/RoomsGate';
+import { TabOfflineGate } from './components/offline/NeedsInternet';
 
 // Eager: the auth flow + the landing dashboard (first paint on a slow device should not wait
 // on a second chunk). Everything else is code-split so a low-resource client only downloads
@@ -177,7 +178,8 @@ export function App() {
   useFullLoadAfterUpdate();
   // 1.28: a tapped notice moves this page inside the app (public/sw.js asks), so unsaved work stays.
   useNoticeOpen();
-  return (
+  const { pathname } = useLocation();
+  const routes = (
     <Suspense fallback={<RouteFallback />}>
       <Routes>
         <Route path="/login" element={<LoginRoute />} />
@@ -305,4 +307,6 @@ export function App() {
       </Routes>
     </Suspense>
   );
+  // Offline app (Task 16): a normal tab opened with no internet shows "This page needs internet…" (never the installed app).
+  return <TabOfflineGate path={pathname}>{routes}</TabOfflineGate>;
 }

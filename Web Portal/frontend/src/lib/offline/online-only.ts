@@ -38,6 +38,22 @@ export function isOnlineOnlyRoute(path: string): boolean {
   return ONLINE_ONLY_ROUTES.some((p) => path === p || path.startsWith(`${p}/`));
 }
 
+/**
+ * Task 16: pages a normal tab still opens with no internet — they keep their own copy, as before the offline app
+ * (v1.17 inspections; a door screen's last schedule). Every other page in a tab opened offline shows the card.
+ */
+export const TAB_OFFLINE_ROUTES: readonly string[] = ['/inspections', '/door'];
+
+/** The path is one a tab still opens offline (the page itself or a page under it). */
+export function isTabOfflineRoute(path: string): boolean {
+  return !isOnlineOnlyRoute(path) && TAB_OFFLINE_ROUTES.some((p) => path === p || path.startsWith(`${p}/`));
+}
+
+/** Right now: a normal tab (never the installed app), and the browser says there is no connection. */
+export function tabOpenedOffline(): boolean {
+  return offlineMode() === 'tab' && typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
 /** Right now: the installed app, and the browser says there is no connection. */
 export function needsInternetNow(): boolean {
   return offlineMode() === 'installed' && typeof navigator !== 'undefined' && navigator.onLine === false;

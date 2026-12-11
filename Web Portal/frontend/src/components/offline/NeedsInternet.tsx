@@ -1,5 +1,5 @@
-import { cloneElement, useId, type MouseEvent, type ReactElement, type ReactNode } from 'react';
-import { isOnlineOnlyRoute, NEEDS_INTERNET, PAGE_NEEDS_INTERNET, useNeedsInternet } from '../../lib/offline/online-only';
+import { cloneElement, useEffect, useId, useState, type MouseEvent, type ReactElement, type ReactNode } from 'react';
+import { isOnlineOnlyRoute, isTabOfflineRoute, NEEDS_INTERNET, PAGE_NEEDS_INTERNET, tabOpenedOffline, useNeedsInternet } from '../../lib/offline/online-only';
 
 type ChildProps = {
   onClick?: (e: MouseEvent<HTMLElement>) => void;
@@ -72,6 +72,23 @@ export function NeedsInternetCard() {
       </p>
     </section>
   );
+}
+
+/**
+ * Task 16 (design §2): the worker opens the app shell with no internet in a normal tab too (it can't tell a tab from
+ * the installed app). A tab keeps no offline copy, so a tab that opened offline shows the full-page card — except an
+ * inspection or a door screen, which keep their own copy as before — and the page opens by itself once back online.
+ * A tab that opened online is unchanged, whatever happens later; the installed app is never stopped here.
+ */
+export function TabOfflineGate({ path, children }: { path: string; children: ReactNode }) {
+  const [openedOffline, setOpenedOffline] = useState(tabOpenedOffline);
+  useEffect(() => {
+    if (!openedOffline) return;
+    const back = () => setOpenedOffline(false);
+    window.addEventListener('online', back);
+    return () => window.removeEventListener('online', back);
+  }, [openedOffline]);
+  return openedOffline && !isTabOfflineRoute(path) ? <NeedsInternetCard /> : <>{children}</>;
 }
 
 /** Around the routed page: an online-only page (lib/offline/online-only ONLINE_ONLY_ROUTES) shows the card offline. */

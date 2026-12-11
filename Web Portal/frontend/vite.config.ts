@@ -37,6 +37,9 @@ export default defineConfig({
     // and never served (the server answers 404 for *.map). The server reads them to show the site's
     // own file and line for a browser's error report.
     sourcemap: 'hidden',
+    // Offline app (Task 16): the build manifest (dist/.vite/manifest.json) lists every chunk index.html can load;
+    // scripts/write-precache.mjs (postbuild) turns it into /sw-precache.json for public/sw.js, then removes it.
+    manifest: true,
     // Split large third-party deps into their own cached chunks so a return visit on a slow
     // connection only re-downloads the app code that changed, not the whole framework.
     rollupOptions: {

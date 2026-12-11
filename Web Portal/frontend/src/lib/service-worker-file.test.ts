@@ -116,8 +116,8 @@ describe('the service worker (public/sw.js)', () => {
     const w = worker({ net: (url) => (url.endsWith('/') ? html() : js()) });
     await w.lifecycle('install');
     expect(w.fetched.slice(0, 3)).toEqual(['/', '/assets/index-abc.js', '/assets/index-abc.css']);
-    expect([...w.stores.get('mico360-shell-v2')!.keys()]).toContain('/__mico360-shell__');
-    expect([...w.stores.get('mico360-assets-v2')!.keys()]).toEqual(['/assets/index-abc.js', '/assets/index-abc.css']);
+    expect([...w.stores.get('mico360-shell-v3')!.keys()]).toContain('/__mico360-shell__');
+    expect([...w.stores.get('mico360-assets-v3')!.keys()]).toEqual(['/assets/index-abc.js', '/assets/index-abc.css']);
     expect(w.self.skipWaiting).toHaveBeenCalled();
   });
 
@@ -127,8 +127,8 @@ describe('the service worker (public/sw.js)', () => {
     const w = worker({ net: (url) => (url.endsWith('/') ? html() : js()) });
     await w.lifecycle('install');
     expect(KEPT).toEqual(['/offline.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-maskable-512.png', '/apple-touch-icon.png']);
-    expect([...w.stores.get('mico360-shell-v2')!.keys()].sort()).toEqual(['/__mico360-shell__', ...KEPT].sort());
-    expect([...w.stores.keys()].sort()).toEqual(['mico360-assets-v2', 'mico360-shell-v2']);
+    expect([...w.stores.get('mico360-shell-v3')!.keys()].sort()).toEqual(['/__mico360-shell__', ...KEPT].sort());
+    expect([...w.stores.keys()].sort()).toEqual(['mico360-assets-v3', 'mico360-shell-v3']);
     // Fetched fresh, never from the browser's HTTP cache.
     expect(w.fetchedWith.filter((f) => KEPT.includes(f.path)).every((f) => f.cache === 'no-store')).toBe(true);
   });
@@ -136,7 +136,7 @@ describe('the service worker (public/sw.js)', () => {
   it('v2: a kept file the server can’t give (404, no signal) is simply not kept; installing still finishes', async () => {
     const w = worker({ net: (url) => (url.endsWith('/') ? html() : url.endsWith('.png') ? new Response('no', { status: 404 }) : js()) });
     await w.lifecycle('install');
-    expect([...w.stores.get('mico360-shell-v2')!.keys()].sort()).toEqual(['/__mico360-shell__', '/manifest.webmanifest', '/offline.html']);
+    expect([...w.stores.get('mico360-shell-v3')!.keys()].sort()).toEqual(['/__mico360-shell__', '/manifest.webmanifest', '/offline.html']);
     const off = worker({ net: offline });
     await off.lifecycle('install');
     expect(off.self.skipWaiting).toHaveBeenCalled();
@@ -225,7 +225,7 @@ describe('the service worker (public/sw.js)', () => {
   it('v2: without signal and no last good page, the offline page; with one, the last good page first', async () => {
     const w = worker({ net: (url) => (url.endsWith('/offline.html') ? new Response('<title>You’re offline</title>', { status: 200, headers: { 'content-type': 'text/html' } }) : new Response('nothing', { status: 404 })) });
     await w.lifecycle('install');
-    expect([...w.stores.get('mico360-shell-v2')!.keys()]).not.toContain('/__mico360-shell__');
+    expect([...w.stores.get('mico360-shell-v3')!.keys()]).not.toContain('/__mico360-shell__');
     w.setNet(offline);
     const page = await w.request('/inspections/i1', { mode: 'navigate' });
     expect(await page!.text()).toContain('You’re offline');
@@ -277,9 +277,9 @@ describe('the service worker (public/sw.js)', () => {
     w.stores.set('mico360-assets-v1', new Map());
     w.stores.set('someone-else', new Map());
     w.stores.set('mico360-shell-v1', new Map());
-    w.stores.set('mico360-shell-v2', new Map());
+    w.stores.set('mico360-shell-v3', new Map());
     await w.lifecycle('activate');
-    expect([...w.stores.keys()].sort()).toEqual(['mico360-shell-v2', 'someone-else']);
+    expect([...w.stores.keys()].sort()).toEqual(['mico360-shell-v3', 'someone-else']);
     expect(w.self.clients.claim).toHaveBeenCalled();
   });
 
@@ -297,15 +297,15 @@ describe('the service worker (public/sw.js)', () => {
   // kept, and an inspection reloaded offline must find it. The next real page load updates it.
   it('installing again keeps the last good page there is (its files still fetched); the first install keeps one', async () => {
     const w = worker({ net: (url) => (url.endsWith('/') ? html('<title>new</title><script type="module" src="/assets/index-new.js"></script>') : js()) });
-    w.stores.set('mico360-shell-v2', new Map([['/__mico360-shell__', html('<title>old</title>')]]));
+    w.stores.set('mico360-shell-v3', new Map([['/__mico360-shell__', html('<title>old</title>')]]));
     await w.lifecycle('install');
-    expect(await w.stores.get('mico360-shell-v2')!.get('/__mico360-shell__')!.clone().text()).toContain('old');
-    expect([...w.stores.get('mico360-assets-v2')!.keys()]).toContain('/assets/index-new.js');
+    expect(await w.stores.get('mico360-shell-v3')!.get('/__mico360-shell__')!.clone().text()).toContain('old');
+    expect([...w.stores.get('mico360-assets-v3')!.keys()]).toContain('/assets/index-new.js');
     // A last good page kept by the older worker (v1) counts too (activate carries it over).
     const older = worker({ net: (url) => (url.endsWith('/') ? html('<title>new</title>') : js()) });
     older.stores.set('mico360-shell-v1', new Map([['/__mico360-shell__', html('<title>old</title>')]]));
     await older.lifecycle('install');
-    expect(older.stores.get('mico360-shell-v2')!.has('/__mico360-shell__')).toBe(false);
+    expect(older.stores.get('mico360-shell-v3')!.has('/__mico360-shell__')).toBe(false);
   });
 
   // Review (13 Nov): the cache rename (v1 → v2) must not lose what the older worker kept — the last good
@@ -314,19 +314,19 @@ describe('the service worker (public/sw.js)', () => {
     const w = worker();
     w.stores.set('mico360-shell-v1', new Map([['/__mico360-shell__', html('<title>old</title>')]]));
     w.stores.set('mico360-assets-v1', new Map([['/assets/InspectionPage-n.js', js('n')], ['/assets/index-n.js', js('i')]]));
-    w.stores.set('mico360-shell-v2', new Map([['/offline.html', html('<title>offline</title>')]]));
-    w.stores.set('mico360-assets-v2', new Map([['/assets/index-n.js', js('i2')]]));
+    w.stores.set('mico360-shell-v3', new Map([['/offline.html', html('<title>offline</title>')]]));
+    w.stores.set('mico360-assets-v3', new Map([['/assets/index-n.js', js('i2')]]));
     await w.lifecycle('activate');
-    expect([...w.stores.keys()].sort()).toEqual(['mico360-assets-v2', 'mico360-shell-v2']);
-    expect(await w.stores.get('mico360-shell-v2')!.get('/__mico360-shell__')!.clone().text()).toContain('old');
-    expect([...w.stores.get('mico360-assets-v2')!.keys()].sort()).toEqual(['/assets/InspectionPage-n.js', '/assets/index-n.js']);
+    expect([...w.stores.keys()].sort()).toEqual(['mico360-assets-v3', 'mico360-shell-v3']);
+    expect(await w.stores.get('mico360-shell-v3')!.get('/__mico360-shell__')!.clone().text()).toContain('old');
+    expect([...w.stores.get('mico360-assets-v3')!.keys()].sort()).toEqual(['/assets/InspectionPage-n.js', '/assets/index-n.js']);
     // What the new caches already hold wins.
-    expect(await w.stores.get('mico360-assets-v2')!.get('/assets/index-n.js')!.clone().text()).toBe('i2');
+    expect(await w.stores.get('mico360-assets-v3')!.get('/assets/index-n.js')!.clone().text()).toBe('i2');
     const kept = worker();
     kept.stores.set('mico360-shell-v1', new Map([['/__mico360-shell__', html('<title>old</title>')]]));
-    kept.stores.set('mico360-shell-v2', new Map([['/__mico360-shell__', html('<title>current</title>')]]));
+    kept.stores.set('mico360-shell-v3', new Map([['/__mico360-shell__', html('<title>current</title>')]]));
     await kept.lifecycle('activate');
-    expect(await kept.stores.get('mico360-shell-v2')!.get('/__mico360-shell__')!.clone().text()).toContain('current');
+    expect(await kept.stores.get('mico360-shell-v3')!.get('/__mico360-shell__')!.clone().text()).toContain('current');
   });
 
   // Self-review (13 Nov): a phone that used the app for months has a full v1 cache (300 files). Carrying it
@@ -337,9 +337,9 @@ describe('the service worker (public/sw.js)', () => {
     const old = new Map<string, Response>();
     for (let i = 0; i < 300; i++) old.set(`/assets/old-${String(i).padStart(3, '0')}.js`, js(`o${i}`));
     w.stores.set('mico360-assets-v1', old);
-    w.stores.set('mico360-assets-v2', new Map([['/assets/index-new.js', js('new')], ['/assets/vendor-new.js', js('vendor')]]));
+    w.stores.set('mico360-assets-v3', new Map([['/assets/index-new.js', js('new')], ['/assets/vendor-new.js', js('vendor')]]));
     await w.lifecycle('activate');
-    const kept = [...w.stores.get('mico360-assets-v2')!.keys()];
+    const kept = [...w.stores.get('mico360-assets-v3')!.keys()];
     expect(kept).toHaveLength(300);
     expect(kept).toContain('/assets/index-new.js');
     expect(kept).toContain('/assets/vendor-new.js');
@@ -371,10 +371,10 @@ describe('the service worker (public/sw.js)', () => {
     const shell = html('<script type="module" src="/assets/index-cur.js"></script><link rel="modulepreload" href="/assets/vendor-react-stable.js"><link rel="stylesheet" href="/assets/index-cur.css">');
     const assets = new Map<string, Response>([['/assets/vendor-react-stable.js', js('vendor')], ['/assets/index-cur.js', js('index')], ['/assets/index-cur.css', js('css')]]);
     for (let i = 0; i < 297; i++) assets.set(`/assets/lazy-${String(i).padStart(3, '0')}.js`, js());
-    w.stores.set('mico360-shell-v2', new Map([['/__mico360-shell__', shell]]));
-    w.stores.set('mico360-assets-v2', assets);
+    w.stores.set('mico360-shell-v3', new Map([['/__mico360-shell__', shell]]));
+    w.stores.set('mico360-assets-v3', assets);
     await w.request('/assets/another-new.js');
-    const kept = [...w.stores.get('mico360-assets-v2')!.keys()];
+    const kept = [...w.stores.get('mico360-assets-v3')!.keys()];
     expect(kept).toHaveLength(300);
     for (const p of ['/assets/vendor-react-stable.js', '/assets/index-cur.js', '/assets/index-cur.css', '/assets/another-new.js']) expect(kept, p).toContain(p);
     expect(kept).not.toContain('/assets/lazy-000.js');
@@ -388,12 +388,12 @@ describe('the service worker (public/sw.js)', () => {
     Object.defineProperty(oldShell, 'url', { value: `${ORIGIN}/reset?token=secret-token` });
     w.stores.set('mico360-shell-v1', new Map([['/__mico360-shell__', oldShell]]));
     w.stores.set('mico360-assets-v1', new Map([['/assets/old-0.js', js()], ['/assets/old-1.js', js()], ['/assets/old-2.js', js()]]));
-    w.stores.set('mico360-assets-v2', new Map([['/assets/index-new.js', js('new')]]));
+    w.stores.set('mico360-assets-v3', new Map([['/assets/index-new.js', js('new')]]));
     await w.lifecycle('activate');
-    const kept = [...w.stores.get('mico360-assets-v2')!.keys()];
+    const kept = [...w.stores.get('mico360-assets-v3')!.keys()];
     expect(kept).toContain('/assets/index-new.js');
     expect(kept[kept.length - 1]).toBe('/assets/index-new.js');
-    const shell = w.stores.get('mico360-shell-v2')!.get('/__mico360-shell__')!;
+    const shell = w.stores.get('mico360-shell-v3')!.get('/__mico360-shell__')!;
     expect(await shell.clone().text()).toContain('old');
     expect(shell.url).not.toContain('secret-token');
   });
@@ -415,7 +415,7 @@ describe('the service worker (public/sw.js)', () => {
     });
     const page = await w.request('/reset?token=secret-token', { mode: 'navigate' });
     expect(await page!.text()).toContain('app');
-    const kept = w.stores.get('mico360-shell-v2')!.get('/__mico360-shell__')!;
+    const kept = w.stores.get('mico360-shell-v3')!.get('/__mico360-shell__')!;
     expect(kept.url).not.toContain('secret-token');
     expect(kept.headers.get('content-type')).toMatch(/text\/html/);
   });
@@ -437,7 +437,7 @@ describe('the service worker (public/sw.js)', () => {
       expect(await (await page)!.text()).toContain('kept');
       const fresh = worker({ net: (url) => (url.endsWith('/offline.html') ? new Response('<title>You’re offline</title>', { status: 200, headers: { 'content-type': 'text/html' } }) : html()) });
       await fresh.lifecycle('install');
-      fresh.stores.get('mico360-shell-v2')!.delete('/__mico360-shell__');
+      fresh.stores.get('mico360-shell-v3')!.delete('/__mico360-shell__');
       fresh.setNet(never);
       const offlinePage = fresh.request('/x', { mode: 'navigate' });
       await vi.advanceTimersByTimeAsync(30_000);
@@ -514,20 +514,20 @@ describe('the service worker (public/sw.js)', () => {
   it('the never list is unchanged by v2 (the API, client pages, uploads, downloads, realtime, email pictures)', () => {
     const never = /const NEVER = \[(.+)\];/.exec(SOURCE)?.[1];
     expect(never).toBe(String.raw`/^\/api\//, /^\/client(\/|$)/, /^\/uploads\//, /^\/downloads\//, /^\/socket\.io\//, /^\/email-assets\//`);
-    expect(SOURCE).toContain("const VERSION = 'v2';");
+    expect(SOURCE).toContain("const VERSION = 'v3';");
   });
 
   it('keeps the files a page loaded before it took over (its own /assets/ only)', async () => {
     const w = worker({ net: () => js() });
     await w.message({ type: 'cache-assets', urls: [`${ORIGIN}/assets/a.js`, '/assets/b.css', 'https://cdn.example/assets/c.js', '/api/v1/me', 'not a url ::'] });
-    expect([...w.stores.get('mico360-assets-v2')!.keys()]).toEqual(['/assets/a.js', '/assets/b.css']);
+    expect([...w.stores.get('mico360-assets-v3')!.keys()]).toEqual(['/assets/a.js', '/assets/b.css']);
   });
 
   it('the kill switch: removes its caches, unregisters, reloads the pages and handles nothing', async () => {
     const w = worker({ kill: true, net: () => html() });
     w.stores.set('mico360-shell-v1', new Map([['/__mico360-shell__', html()]]));
-    w.stores.set('mico360-shell-v2', new Map([['/offline.html', html()], ['/manifest.webmanifest', js()]]));
-    w.stores.set('mico360-assets-v2', new Map([['/assets/a.js', js()]]));
+    w.stores.set('mico360-shell-v3', new Map([['/offline.html', html()], ['/manifest.webmanifest', js()]]));
+    w.stores.set('mico360-assets-v3', new Map([['/assets/a.js', js()]]));
     w.stores.set('someone-else', new Map());
     await w.lifecycle('install');
     expect(w.fetched).toEqual([]);
@@ -537,5 +537,174 @@ describe('the service worker (public/sw.js)', () => {
     expect(w.navigated).toEqual([`${ORIGIN}/inspections/i1`]);
     for (const path of ['/inspections/i1', '/offline.html']) expect(await w.request(path, { mode: 'navigate' }), path).toBeNull();
     for (const path of ['/manifest.webmanifest', '/icons/icon-192.png', '/assets/a.js']) expect(await w.request(path), path).toBeNull();
+  });
+});
+
+// Offline app (Task 16, design §2): v3 keeps the whole app shell — index.html and every file in /sw-precache.json —
+// under the build's own name, complete or not at all, so the installed app opens with no internet on any page.
+describe('the service worker app shell (v3)', () => {
+  type Build = { build: string; files: string[]; index?: string[] };
+  const ENTRY = (id: string) => [`/assets/index-${id}.js`, `/assets/index-${id}.css`];
+  const buildOf = (id: string, extra: string[] = []): Build => ({
+    build: id,
+    files: [...ENTRY(id), `/assets/vendor-${id}.js`, `/assets/BoardPage-${id}.js`, `/assets/CalendarPage-${id}.js`, `/assets/MeetingDetailPage-${id}.js`, `/assets/inter-${id}.woff2`, ...extra],
+    index: ENTRY(id),
+  });
+  const indexOf = (id: string) => html(`<title>${id}</title><script type="module" src="/assets/index-${id}.js"></script><link rel="stylesheet" href="/assets/index-${id}.css">`);
+  /** A site serving one build: its page, its precache list and its files (anything else: 404). */
+  const site =
+    (b: Build, opts: { failing?: string; page?: () => Response } = {}): Net =>
+    (url) => {
+      const path = new URL(url).pathname;
+      if (path === '/sw-precache.json') return new Response(JSON.stringify(b), { status: 200, headers: { 'content-type': 'application/json' } });
+      if (path === '/' || !path.includes('.')) return opts.page ? opts.page() : indexOf(b.build);
+      if (path === opts.failing) return new Response('gone', { status: 404 });
+      if (path.startsWith('/assets/')) return js(`code ${path}`);
+      return new Response('nothing', { status: 404 });
+    };
+  const keysOf = (w: ReturnType<typeof worker>, name: string) => [...(w.stores.get(name)?.keys() ?? [])];
+  const COMPLETE = '/__mico360-complete__';
+
+  it('precache list loaded: on install it reads /sw-precache.json fresh and keeps index.html and every file under the build’s name', async () => {
+    const b = buildOf('b1');
+    const w = worker({ net: site(b) });
+    await w.lifecycle('install');
+    expect(w.fetchedWith.find((f) => f.path === '/sw-precache.json')?.cache).toBe('no-store');
+    const kept = keysOf(w, 'mico360-app-b1');
+    expect(kept).toEqual(expect.arrayContaining(['/index.html', COMPLETE, ...b.files]));
+    expect(kept).toHaveLength(b.files.length + 2);
+    expect(await w.stores.get('mico360-app-b1')!.get('/index.html')!.clone().text()).toContain('/assets/index-b1.js');
+    expect(w.self.skipWaiting).toHaveBeenCalled();
+  });
+
+  it('offline navigation gets app shell: any page opens from the kept index.html, and a page chunk never opened before loads', async () => {
+    const w = worker({ net: site(buildOf('b1')) });
+    await w.lifecycle('install');
+    await w.lifecycle('activate');
+    w.setNet(offline);
+    for (const path of ['/board', '/calendar', '/meetings/m1', '/projects/p1?task=t1', '/door']) {
+      const page = await w.request(path, { mode: 'navigate' });
+      expect(await page!.text(), path).toContain('/assets/index-b1.js');
+    }
+    for (const file of ['/assets/BoardPage-b1.js', '/assets/CalendarPage-b1.js', '/assets/MeetingDetailPage-b1.js', '/assets/inter-b1.woff2']) {
+      expect(await (await w.request(file))!.text(), file).toBe(`code ${file}`);
+    }
+    // Online, page loads still come from the network first (the newest app).
+    w.setNet(site(buildOf('b1'), { page: () => html('<title>fresh</title>') }));
+    expect(await (await w.request('/board', { mode: 'navigate' }))!.text()).toContain('fresh');
+  });
+
+  it('api never cached: the shell keeps only /assets/ files from the list; /api/, /uploads/ and /client/ still go straight to the network', async () => {
+    const b = buildOf('b1', ['/api/v1/me', '/uploads/p/x.png', '/client/abc', 'https://cdn.example/assets/x.js']);
+    const w = worker({ net: site(b) });
+    await w.lifecycle('install');
+    for (const [, store] of w.stores) expect([...store.keys()].filter((k) => /^\/(api|uploads|client)\b/.test(k) || k.includes('cdn.example'))).toEqual([]);
+    expect(w.fetched.filter((p) => /^\/(api|uploads|client)\b/.test(p))).toEqual([]);
+    for (const path of ['/api/v1/tasks', '/uploads/p/x.png', '/client/abc']) expect(await w.request(path), path).toBeNull();
+    expect(await w.request('/client/abc', { mode: 'navigate' })).toBeNull();
+  });
+
+  it('source maps in the list are never fetched or kept', async () => {
+    const b = buildOf('b1', ['/assets/index-b1.js.map']);
+    const w = worker({ net: site(b) });
+    await w.lifecycle('install');
+    expect(w.fetched).not.toContain('/assets/index-b1.js.map');
+    expect(keysOf(w, 'mico360-app-b1')).toContain(COMPLETE);
+    expect(keysOf(w, 'mico360-app-b1')).not.toContain('/assets/index-b1.js.map');
+  });
+
+  it('kill switch still unregisters: it reads no list, keeps nothing and removes the app shell caches too', async () => {
+    const w = worker({ kill: true, net: site(buildOf('b2')) });
+    w.stores.set('mico360-app-b1', new Map([['/index.html', indexOf('b1')], [COMPLETE, js('{}')]]));
+    w.stores.set('mico360-shell-v3', new Map([['/offline.html', html()]]));
+    w.stores.set('someone-else', new Map());
+    await w.lifecycle('install');
+    expect(w.fetched).toEqual([]);
+    await w.lifecycle('activate');
+    expect([...w.stores.keys()]).toEqual(['someone-else']);
+    expect(w.self.registration.unregister).toHaveBeenCalled();
+    expect(await w.request('/board', { mode: 'navigate' })).toBeNull();
+    await w.message({ type: 'cache-assets', urls: ['/assets/index-b2.js'] });
+    expect(w.fetched).toEqual([]);
+  });
+
+  it('all or nothing: one file that fails leaves no usable half shell; the older complete shell stays and is used', async () => {
+    const w = worker({ net: site(buildOf('b1')) });
+    await w.lifecycle('install');
+    await w.lifecycle('activate');
+    // b2 is deployed, but one of its files can't be fetched while the new worker installs.
+    w.setNet(site(buildOf('b2'), { failing: '/assets/CalendarPage-b2.js' }));
+    await w.lifecycle('install');
+    await w.lifecycle('activate');
+    expect(keysOf(w, 'mico360-app-b2')).not.toContain(COMPLETE);
+    expect(keysOf(w, 'mico360-app-b2')).not.toContain('/index.html');
+    expect(keysOf(w, 'mico360-app-b1')).toContain(COMPLETE);
+    w.setNet(offline);
+    expect(await (await w.request('/calendar', { mode: 'navigate' }))!.text()).toContain('/assets/index-b1.js');
+    expect(await (await w.request('/assets/CalendarPage-b1.js'))!.text()).toBe('code /assets/CalendarPage-b1.js');
+    // The next page load online finishes b2; only then is b1 removed.
+    w.setNet(site(buildOf('b2')));
+    await w.message({ type: 'cache-assets', urls: [] });
+    expect(keysOf(w, 'mico360-app-b2')).toContain(COMPLETE);
+    expect(w.stores.has('mico360-app-b1')).toBe(false);
+    w.setNet(offline);
+    expect(await (await w.request('/calendar', { mode: 'navigate' }))!.text()).toContain('/assets/index-b2.js');
+  });
+
+  it('all or nothing: without any complete shell, a failed precache falls back as before (last good page, else the offline page)', async () => {
+    const w = worker({ net: site(buildOf('b1'), { failing: '/assets/vendor-b1.js' }) });
+    await w.lifecycle('install');
+    w.setNet(offline);
+    // The last good page install kept (v2 behaviour) — never the half-kept shell's index.html.
+    expect(keysOf(w, 'mico360-app-b1')).not.toContain('/index.html');
+    expect(await (await w.request('/board', { mode: 'navigate' }))!.text()).toContain('<title>b1</title>');
+    const empty = worker({ net: (url) => (url.endsWith('/offline.html') ? new Response('<title>You’re offline</title>', { status: 200, headers: { 'content-type': 'text/html' } }) : url.endsWith('/sw-precache.json') ? new Response('{}', { status: 200 }) : new Response('x', { status: 404 })) });
+    await empty.lifecycle('install');
+    empty.setNet(offline);
+    expect(await (await empty.request('/board', { mode: 'navigate' }))!.text()).toContain('You’re offline');
+  });
+
+  it('build id keying: a new deploy is kept under its own name at the next page load, and the old one goes only then', async () => {
+    const w = worker({ net: site(buildOf('b1')) });
+    await w.lifecycle('install');
+    await w.lifecycle('activate');
+    // b2 is live; the worker file didn't change, so no install — the next page load online refreshes the shell.
+    w.setNet(site(buildOf('b2')));
+    await w.request('/board', { mode: 'navigate' });
+    expect(keysOf(w, 'mico360-app-b2')).toContain(COMPLETE);
+    expect([...w.stores.keys()].filter((k) => k.startsWith('mico360-app-'))).toEqual(['mico360-app-b2']);
+    w.setNet(offline);
+    const page = await (await w.request('/board', { mode: 'navigate' }))!.text();
+    expect(page).toContain('/assets/index-b2.js');
+    expect(page).not.toContain('/assets/index-b1.js');
+  });
+
+  it('build id keying: an index.html that names files the list doesn’t (a deploy half-way) is never kept as the shell', async () => {
+    const b = buildOf('b3');
+    const w = worker({ net: site(b, { page: () => html('<script type="module" src="/assets/index-other.js"></script>') }) });
+    await w.lifecycle('install');
+    expect(keysOf(w, 'mico360-app-b3')).not.toContain(COMPLETE);
+    expect(keysOf(w, 'mico360-app-b3')).not.toContain('/index.html');
+  });
+
+  it('activate removes an older shell only when a newer one is complete; an incomplete one stays to be finished', async () => {
+    const w = worker();
+    w.stores.set('mico360-app-b0', new Map([['/index.html', indexOf('b0')], [COMPLETE, js('{"at":1}')]]));
+    w.stores.set('mico360-app-b1', new Map([['/index.html', indexOf('b1')], [COMPLETE, js('{"at":2}')]]));
+    w.stores.set('mico360-app-b2', new Map([['/assets/index-b2.js', js()]]));
+    w.stores.set('mico360-shell-v2', new Map());
+    await w.lifecycle('activate');
+    expect([...w.stores.keys()].sort()).toEqual(['mico360-app-b1', 'mico360-app-b2']);
+    const only = worker();
+    only.stores.set('mico360-app-b1', new Map([['/index.html', indexOf('b1')], [COMPLETE, js('{"at":1}')]]));
+    await only.lifecycle('activate');
+    expect([...only.stores.keys()]).toEqual(['mico360-app-b1']);
+  });
+
+  it('a missing or broken list changes nothing: installs as v2 did', async () => {
+    const w = worker({ net: (url) => (url.endsWith('/sw-precache.json') ? new Response('not json', { status: 200 }) : url.endsWith('/') ? html() : js()) });
+    await w.lifecycle('install');
+    expect([...w.stores.keys()].sort()).toEqual(['mico360-assets-v3', 'mico360-shell-v3']);
+    expect(w.self.skipWaiting).toHaveBeenCalled();
   });
 });

@@ -95,6 +95,8 @@ function buildWeb() {
     path.join(FRONTEND, 'dist', 'index.html'),
     path.join(FRONTEND, 'dist', '.well-known', 'assetlinks.json'),
     path.join(FRONTEND, 'dist', 'build-info.json'),
+    // Offline app (Task 16): the app shell list public/sw.js keeps (the frontend's postbuild writes it).
+    path.join(FRONTEND, 'dist', 'sw-precache.json'),
     path.join(BACKEND, 'dist', 'src', 'server.js'),
     path.join(BACKEND, 'dist', 'src', 'release.json'),
   ]) {
