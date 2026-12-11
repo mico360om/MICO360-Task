@@ -24,7 +24,7 @@ import { configApi } from './api/config';
 import { usersApi } from './api/users';
 import { RUNNING_BUILD } from './lib/release';
 import { offlineMode } from './lib/offline/mode';
-import { requestSyncLater, startOffline } from './lib/offline/lazy';
+import { requestSyncLater, startOffline, startOfflineWithin } from './lib/offline/lazy';
 import './index.css';
 
 // 1.22.4: first of all, what goes wrong in this browser is sent to System Settings → Error log
@@ -73,50 +73,51 @@ const subscribeUser = (cb: (id: string | null) => void) =>
 // First-load size: the restore code and the sync are imported only when the guard starts them (the installed
 // app); a normal tab never loads them (lib/offline/lazy).
 const loadSync = () => import('./lib/offline/sync');
-void startOffline({
-  mode: offlineMode,
-  loadCache: async () => {
-    const { startOfflineCache } = await import('./lib/offline/persist');
-    return (mayRestore) =>
-      startOfflineCache(queryClient, {
-        mode: offlineMode,
-        readUserId,
-        // The person's own pick (their saved one until the picker has loaded them).
-        companyPick: companyPickFor,
-        subscribeUser,
-        openStore: (id) => openOfflineStore(id),
-        buster: `${RUNNING_BUILD.version}:1`,
-        mayRestore,
-      });
-  },
-  loadSync: async () => {
-    const [{ startOfflineSync }, { createAppOutbox }, { offlineApi }] = await Promise.all([loadSync(), import('./lib/offline/send'), import('./api/offline')]);
-    return () =>
-      startOfflineSync(queryClient, {
-        mode: offlineMode,
+// The first render waits for this at most ~4 s (startOfflineWithin): the guard then finishes in the background.
+void startOfflineWithin(() =>
+  startOffline({
+    mode: offlineMode,
+    loadCache: async () => {
+      const { startOfflineCache } = await import('./lib/offline/persist');
+      return (mayRestore) =>
+        startOfflineCache(queryClient, {
+          mode: offlineMode,
+          readUserId,
+          // The person's own pick (their saved one until the picker has loaded them).
+          companyPick: companyPickFor,
+          subscribeUser,
+          openStore: (id) => openOfflineStore(id),
+          buster: `${RUNNING_BUILD.version}:1`,
+          mayRestore,
+        });
+    },
+    loadSync: async () => {
+      const [{ startOfflineSync }, { createAppOutbox }, { offlineApi }] = await Promise.all([loadSync(), import('./lib/offline/send'), import('./api/offline')]);
+      return () =>
+        startOfflineSync(queryClient, {
+          mode: offlineMode,
+          readUserId,
+          subscribeUser,
+          openStore: (id) => openOfflineStore(id),
+          config: () => configApi(apiClient).get(),
+          // Each person's snapshot is read as them only (never sent once someone else is signed in).
+          api: (id) => offlineApi(apiClient.forUser(id)),
+          makeOutbox: (store, userId) => createAppOutbox(store, userId),
+        });
+    },
+    guard: async (lazyDeps) =>
+      (await import('./lib/offline/guard')).startOfflineGuard({
+        ...lazyDeps,
         readUserId,
         subscribeUser,
         openStore: (id) => openOfflineStore(id),
         config: () => configApi(apiClient).get(),
-        // Each person's snapshot is read as them only (never sent once someone else is signed in).
-        api: (id) => offlineApi(apiClient.forUser(id)),
-        makeOutbox: (store, userId) => createAppOutbox(store, userId),
-      });
-  },
-  guard: async (lazyDeps) =>
-    (await import('./lib/offline/guard')).startOfflineGuard({
-      ...lazyDeps,
-      readUserId,
-      subscribeUser,
-      openStore: (id) => openOfflineStore(id),
-      config: () => configApi(apiClient).get(),
-      // Only the server taking this person's session unlocks the copy (the public /config doesn't).
-      confirm: (id) => usersApi(apiClient.forUser(id)).me().then(() => true),
-      clearCache: () => queryClient.clear(),
-    }),
-})
-  .catch(() => {})
-  .finally(renderApp);
+        // Only the server taking this person's session unlocks the copy (the public /config doesn't).
+        confirm: (id) => usersApi(apiClient.forUser(id)).me().then(() => true),
+        clearCache: () => queryClient.clear(),
+      }),
+  }),
+).finally(renderApp);
 // Another company picked in the top bar: its copy is read at once.
 useCompanyStore.subscribe((state, prev) => state.pick !== prev.pick && requestSyncLater({ mode: offlineMode, loadSync }));
 

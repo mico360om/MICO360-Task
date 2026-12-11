@@ -120,3 +120,48 @@ describe('loading the installed app’s offline code (lib/offline/lazy)', () => 
     await vi.waitFor(() => expect(requestSync).toHaveBeenCalledTimes(1));
   });
 });
+
+// Hardening: a slow chunk (the guard, the restore code) never holds a blank screen — the first render waits at most
+// a few seconds; the guard goes on in the background and still locks or restores when it finishes.
+describe('startOfflineWithin (the first render never waits for long)', () => {
+  it('resolves when the guard is done, if that is soon', async () => {
+    const { startOfflineWithin } = await import('./lazy');
+    let done = false;
+    await startOfflineWithin(async () => {
+      done = true;
+      return () => {};
+    }, 4000);
+    expect(done).toBe(true);
+  });
+
+  it('a guard still loading after the limit: resolves at the limit, and the guard finishes afterwards', async () => {
+    vi.useFakeTimers();
+    try {
+      const { startOfflineWithin } = await import('./lazy');
+      let release!: () => void;
+      const finished = vi.fn();
+      const started = startOfflineWithin(async () => {
+        await new Promise<void>((r) => (release = r));
+        finished();
+        return () => {};
+      }, 4000);
+      let rendered = false;
+      void started.then(() => (rendered = true));
+      await vi.advanceTimersByTimeAsync(3999);
+      expect(rendered).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(rendered).toBe(true);
+      expect(finished).not.toHaveBeenCalled();
+      release();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(finished).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a guard that fails: resolves at once (the app renders)', async () => {
+    const { startOfflineWithin } = await import('./lazy');
+    await expect(startOfflineWithin(async () => Promise.reject(new Error('chunk missing')), 4000)).resolves.toBeUndefined();
+  });
+});

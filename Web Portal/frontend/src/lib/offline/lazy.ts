@@ -58,3 +58,23 @@ export function requestSyncLater(o: { mode(): OfflineMode; loadSync(): Promise<{
     .then((m) => m.requestSync())
     .catch(() => undefined);
 }
+
+/** How long the first render waits at most for the offline guard (the restore gate) before it renders anyway. */
+export const FIRST_RENDER_WAIT_MS = 4000;
+
+/**
+ * Hardening: the first render waits for the guard (so the copy is restored before pages show), but at most `ms` — a
+ * slow or missing chunk never holds a blank screen. The guard goes on in the background: its lock decision still
+ * comes before anything restored is shown (the restore itself waits behind the lock gate), and a copy restored
+ * late simply fills the pages it belongs to.
+ */
+export function startOfflineWithin(start: () => Promise<unknown>, ms = FIRST_RENDER_WAIT_MS): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    const done = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    start().then(done, done);
+  });
+}

@@ -29,9 +29,10 @@ interface OfflineCountDeps {
 /**
  * Offline app (Task 14): the person's changes waiting in their offline database (waiting, failed or held for
  * review) — the running session's outbox, else the database itself when one is on this device (a sign-out in a
- * normal tab drops the installed app's copy too). Never creates a database.
+ * normal tab drops the installed app's copy too). Never creates a database. Null: unknown — the database (or its
+ * code) couldn't be read, so changes may be waiting (hardening: never taken as nothing waiting).
  */
-export async function offlineUnsentCount(userId: string | null | undefined, deps: OfflineCountDeps = {}): Promise<number> {
+export async function offlineUnsentCount(userId: string | null | undefined, deps: OfflineCountDeps = {}): Promise<number | null> {
   if (!userId) return 0;
   try {
     // The running sync's outbox: only the installed app has one (its sync is loaded then; a tab never loads it).
@@ -42,18 +43,21 @@ export async function offlineUnsentCount(userId: string | null | undefined, deps
     const store = await (deps.openStore ?? (async (id: string) => (await import('./offline/db')).openOfflineStore(id)))(userId);
     return store ? (await store.all('outbox')).length : 0;
   } catch {
-    return 0;
+    return null;
   }
 }
+
+/** How many changes would be lost, or 'unknown' (the offline database couldn't be read). */
+export type UnsentCount = number | 'unknown';
 
 /**
  * Every "Sign out" button: signs out at once when nothing is waiting; otherwise `unsent` says how much
  * would be lost, and `signOut({ force: true })` (the warning's "Log out anyway") signs out after all.
  */
-export function useSignOut(): { signOut: (opts?: { force?: boolean; before?: () => void }) => void; unsent: number | null; cancel: () => void } {
+export function useSignOut(): { signOut: (opts?: { force?: boolean; before?: () => void }) => void; unsent: UnsentCount | null; cancel: () => void } {
   const logout = useAuthStore((s) => s.logout);
   const userId = useAuthStore((s) => s.user?.id ?? null);
-  const [unsent, setUnsent] = useState<number | null>(null);
+  const [unsent, setUnsent] = useState<UnsentCount | null>(null);
   /** Each ask gets a number; Cancel, "Sign out anyway" or a newer ask make an older late count do nothing. */
   const ask = useRef(0);
   const signOut = (opts: { force?: boolean; before?: () => void } = {}) => {
@@ -69,6 +73,8 @@ export function useSignOut(): { signOut: (opts?: { force?: boolean; before?: () 
     if (waiting > 0) setUnsent(waiting);
     void offlineUnsentCount(userId).then((offline) => {
       if (ask.current !== mine) return;
+      // The offline count is unknown: ask anyway, without a number.
+      if (offline === null) return setUnsent('unknown');
       const total = waiting + offline;
       if (total === 0) go();
       else if (offline > 0) setUnsent(total);

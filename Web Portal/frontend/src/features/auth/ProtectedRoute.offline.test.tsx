@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ProtectedRoute } from './ProtectedRoute';
 import { useAuthStore } from '../../stores/auth-store';
@@ -48,10 +48,10 @@ describe('M4: the locked screen can sign out (with the same confirm)', () => {
     renderAt();
     await act(async () => {
       screen.getByRole('button', { name: 'Sign out' }).click();
-      await new Promise((r) => setTimeout(r, 0));
     });
-    expect(useAuthStore.getState().isAuthenticated).toBe(false);
-    expect(screen.getByText('Sign in')).toBeInTheDocument();
+    // The offline database's count comes from code loaded on first use: wait for it (a busy test run can be slow).
+    await waitFor(() => expect(useAuthStore.getState().isAuthenticated).toBe(false));
+    expect(await screen.findByText('Sign in')).toBeInTheDocument();
   });
 
   it('asks first when changes are waiting', async () => {
