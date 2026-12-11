@@ -276,7 +276,7 @@ export async function startOfflineGuard(deps: OfflineGuardDeps): Promise<() => v
       await retryPendingWipes(deps);
       await dropOtherUsers(userId, deps);
       await check();
-    }).catch(() => undefined);
+    }).then(() => afterCheck(), () => undefined);
   };
   const unsubscribe = deps.subscribeUser(follow);
 
@@ -315,12 +315,14 @@ export async function startOfflineGuard(deps: OfflineGuardDeps): Promise<() => v
       if (!stopped) stopSync = deps.startSync();
     }
   }).catch(() => undefined);
+  // e2e fix 7 follow-up: the start-up check tries again too when it couldn't reach the server online (no online
+  // event comes when the browser already says online).
   void serial(async () => {
     await retryPendingWipes(deps);
     const first = deps.readUserId();
     if (first) await dropOtherUsers(first, deps);
     await check();
-  }).catch(() => undefined);
+  }).then(afterCheck, () => undefined);
 
   return () => {
     stopped = true;

@@ -341,6 +341,32 @@ describe('the offline guard', () => {
     expect(useOfflineLockStore.getState().locked).toBe(false);
   });
 
+  it('e2e fix 7 follow-up: an app opened while the browser says online but the server can’t be reached (the start-up check) tries again by itself — no online event comes', async () => {
+    let reachable = false;
+    let confirms = 0;
+    const d = device({
+      config: async () => {
+        if (!reachable) throw new TypeError('Failed to fetch');
+        return d.world.cfg;
+      },
+      confirm: async () => {
+        confirms++;
+        return reachable && d.world.authed;
+      },
+    });
+    const a = (await openOfflineStore('a', d.idb))!;
+    await a.put('meta', 'lastServerCheckAt', NOW - 8 * DAY);
+    // navigator.onLine says online the whole time (it never changes: no online event).
+    d.world.net = true;
+    await start(d);
+    await settle();
+    expect(useOfflineLockStore.getState().locked).toBe(true);
+    reachable = true;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(confirms).toBeGreaterThan(0);
+    expect(useOfflineLockStore.getState().locked).toBe(false);
+  });
+
   it('online with an old server check never locks, and refreshes lastServerCheckAt + the limit', async () => {
     const d = device();
     const a = (await openOfflineStore('a', d.idb))!;
