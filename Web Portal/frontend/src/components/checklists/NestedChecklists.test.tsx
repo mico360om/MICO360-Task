@@ -38,6 +38,13 @@ afterEach(() => {
 });
 
 describe('NestedChecklists: what the task panel shows', () => {
+  it('e2e fix 5 follow-up (offline app): an item kept on this device to send later is marked “Waiting to send”', () => {
+    panel({ toggle: vi.fn() }, { items: [...ITEMS, item('n1', 'L2', null, 'Offline seal check', false, { offlinePending: true })] });
+    expect(within(row('Offline seal check')).getByText('Waiting to send')).toHaveAttribute('data-offline-waiting');
+    expect(within(row('Pipes')).queryByText('Waiting to send')).toBeNull();
+  });
+
+
   it('the overall line, each checklist with its own count and bar, and items nested under their parents', () => {
     panel({ toggle: vi.fn() });
     expect(screen.getByRole('heading', { name: 'Checklists' })).toBeInTheDocument();

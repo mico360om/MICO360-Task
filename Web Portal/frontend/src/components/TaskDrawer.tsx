@@ -60,6 +60,8 @@ export interface DrawerChecklistItem {
   assignee?: CLPerson | null;
   /** 'YYYY-MM-DD'. */
   dueDate?: string | null;
+  /** Offline app: kept on this device, sent when back online. */
+  offlinePending?: boolean;
 }
 export type DrawerChecklistList = CLList;
 
@@ -507,7 +509,7 @@ export function TaskDrawer({
   // The checklists: the panel's own changes, then everything else the container offers.
   // Only a new list from the server is new items (a tick waiting for the server stays while the panel redraws).
   const checklistItems = useMemo(
-    () => checklist.map((i) => ({ id: i.id, listId: i.listId ?? '', parentId: i.parentId ?? null, text: i.text, done: i.done, assignee: i.assignee ?? null, dueDate: i.dueDate ?? null })),
+    () => checklist.map((i) => ({ id: i.id, listId: i.listId ?? '', parentId: i.parentId ?? null, text: i.text, done: i.done, assignee: i.assignee ?? null, dueDate: i.dueDate ?? null, ...(i.offlinePending ? { offlinePending: true } : {}) })),
     [checklist],
   );
   const listActions: ChecklistActions = {

@@ -863,6 +863,12 @@ function ItemRow({ node, listId }: { node: CLNode; listId: string }) {
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 py-1">
           {c.editing === it.id ? <ItemEditor node={node} listId={listId} /> : <ItemText node={node} />}
           {c.editing === it.id ? null : <ItemFacts node={node} late={late} countId={countId} />}
+          {it.offlinePending ? (
+            // Offline app: kept on this device, sent when back online.
+            <span data-offline-waiting className="text-xs font-medium text-ink-2">
+              Waiting to send
+            </span>
+          ) : null}
         </div>
         <ActionsMenu label={`More actions for ${quote(it.text)}`} entries={menu} className="sm:opacity-60 sm:group-hover:opacity-100 sm:focus-within:opacity-100" />
       </div>

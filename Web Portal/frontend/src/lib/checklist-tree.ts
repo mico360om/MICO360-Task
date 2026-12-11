@@ -47,6 +47,8 @@ export interface CLItem {
   assignee?: CLPerson | null;
   /** 'YYYY-MM-DD' or null. */
   dueDate?: string | null;
+  /** Offline app: kept on this device, sent when back online ("Waiting to send"). */
+  offlinePending?: boolean;
 }
 
 export interface CLNode {
