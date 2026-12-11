@@ -30,6 +30,25 @@ describe('due moment', () => {
   });
 });
 
+describe('Super Urgent the system made (a repeat, a merge, SMS switched on) — review #4', () => {
+  // superUrgentById null: stamped by the sweep, no person decided it just now.
+  const sys = (over: Partial<PlanTask> = {}) => task({ superUrgentAt: at('2026-12-11T08:00:00Z'), superUrgentById: null, assignees: [{ userId: 'u1', assignedAt: at('2026-12-11T07:59:30Z'), assignedById: 'boss' }], ...over });
+
+  it('sends no first message to the people on it then (no night texts, no old news, not to whoever caused it)', () => {
+    expect(plan('2026-12-11T08:00:30Z', [sys()])).toEqual([]);
+  });
+
+  it('the reminder whose time came is sent at once (quiet hours still hold it), not an hour later', () => {
+    // Due 12 Dec 17:00 Muscat: the 24 h reminder came at 11 Dec 13:00Z.
+    expect(plan('2026-12-11T13:00:30Z', [sys({ superUrgentAt: at('2026-12-11T12:59:00Z') })])).toMatchObject([{ kind: 'BEFORE', beforeMinutes: 1440 }]);
+  });
+
+  it('someone a person assigns to it later still gets “Assigned” at once', () => {
+    const t = sys({ assignees: [{ userId: 'u2', assignedAt: at('2026-12-11T08:30:00Z'), assignedById: 'boss' }] });
+    expect(plan('2026-12-11T08:30:30Z', [t])).toMatchObject([{ kind: 'ASSIGNED', userId: 'u2' }]);
+  });
+});
+
 describe('first message', () => {
   it('goes when someone is assigned to a Super Urgent task (Assigned)', () => {
     const t = task({ assignees: [{ userId: 'u1', assignedAt: at('2026-12-11T08:00:00Z'), assignedById: 'boss' }] });

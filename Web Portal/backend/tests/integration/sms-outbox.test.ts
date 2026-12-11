@@ -73,7 +73,7 @@ describe('SMS outbox (database)', () => {
     expect(await prisma.smsMessage.count({ where: { dedupeKey: 'smsdb:one' } })).toBe(1);
   });
 
-  it('stamps a task made Super Urgent another way, texts its assignee once, and stops when it is completed', async () => {
+  it('stamps a task made Super Urgent another way (no first message then: reminders only), texts someone assigned later once, and stops when it is completed', async () => {
     const w = await world();
     const now = new Date();
     const due = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 10));
@@ -86,14 +86,21 @@ describe('SMS outbox (database)', () => {
     await svc.run();
     const task = await prisma.task.findUniqueOrThrow({ where: { id: t.id } });
     expect(task.superUrgentAt).not.toBeNull();
+    expect(task.superUrgentById).toBeNull();
+    expect(await prisma.smsMessage.count({ where: { taskId: t.id } })).toBe(0);
+    // Someone added afterwards (by a person) is told at once.
+    const bo = await person('bo', { smsPhone: '+96871234567' });
+    await prisma.taskAssignee.create({ data: { taskId: t.id, userId: bo.id, assignedAt: new Date(Date.now() + 20_000) } });
+    await svc.run();
+    await svc.run();
     const rows = await prisma.smsMessage.findMany({ where: { taskId: t.id } });
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ userId: w.ada.id, kind: 'ASSIGNED', status: 'SENT', phone: '+96891234567' });
+    expect(rows[0]).toMatchObject({ userId: bo.id, kind: 'ASSIGNED', status: 'SENT', phone: '+96871234567' });
     expect(sent).toEqual([rows[0]!.id]);
     expect(rows[0]!.text).toContain('#SMSDB-1 Pump check');
 
     // A reminder waiting (as if held) is cancelled once the task is completed.
-    await store.insert({ dedupeKey: `smsdb:b:${t.id}`, taskId: t.id, userId: w.ada.id, kind: 'BEFORE', beforeMinutes: 120, dueDay: due.toISOString().slice(0, 10), phone: '+96891234567', text: 'x', status: 'HELD', nextAttemptAt: new Date(Date.now() + 3600_000) });
+    await store.insert({ dedupeKey: `smsdb:b:${t.id}`, taskId: t.id, userId: bo.id, kind: 'BEFORE', beforeMinutes: 120, dueDay: due.toISOString().slice(0, 10), phone: '+96891234567', text: 'x', status: 'HELD', nextAttemptAt: new Date(Date.now() + 3600_000) });
     await prisma.task.update({ where: { id: t.id }, data: { columnId: w.done.id, completedAt: new Date() } });
     await svc.run();
     expect(await prisma.smsMessage.findUnique({ where: { dedupeKey: `smsdb:b:${t.id}` } })).toMatchObject({ status: 'CANCELLED', reason: 'The task was completed.' });
@@ -103,7 +110,7 @@ describe('SMS outbox (database)', () => {
     const w = await world();
     const bo = await person('bo', { smsPhone: '+96871234567' });
     const t = await prisma.task.create({
-      data: { key: 'SMSDB-4', title: 'Pump check', projectId: w.p.id, columnId: w.todo.id, createdById: w.boss.id, priority: 'SUPER_URGENT', assignees: { create: [{ userId: w.ada.id }, { userId: bo.id }] } },
+      data: { key: 'SMSDB-4', title: 'Pump check', projectId: w.p.id, columnId: w.todo.id, createdById: w.boss.id, priority: 'SUPER_URGENT', superUrgentAt: new Date(), superUrgentById: w.boss.id, assignees: { create: [{ userId: w.ada.id }, { userId: bo.id }] } },
     });
     const sent: string[] = [];
     const a = service(() => new Date(), sent, 30);

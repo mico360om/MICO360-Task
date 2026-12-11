@@ -12,6 +12,10 @@ import type { SmsKind } from './sms-text';
  * - Before the due moment (owner defaults 24 h and 2 h; administrators edit them): only the latest time that came.
  * - Overdue: one a day at 09:00 company time from the day after the due day, at most 7 per task per person (per due date).
  * - A reminder whose time came before, or within an hour after, the episode began is not sent: the first message says it.
+ * - Super Urgent the system made (superUrgentById null: stamped by the sweep — a repeat's next copy, a merge, a task
+ *   that already was when SMS was switched on): the people on it then get no first message (no night texts, no old
+ *   news, never the person who caused it); the reminder whose time came goes instead (quiet hours hold it). Someone a
+ *   person assigns to it later still gets "Assigned".
  *
  * A task's due moment (my call): tasks have a due day only, so it is due at the end of its company's working day.
  */
@@ -73,15 +77,18 @@ export function planSms(input: PlanInput): PlannedSms[] {
       if (!input.eligible(a.userId)) continue;
       const start = Math.max(a.assignedAt.getTime(), task.superUrgentAt.getTime());
       const base = { taskId: task.id, userId: a.userId, dueDay: task.dueDay };
+      // Made Super Urgent by the system, with this person on it already: reminders only.
+      const systemMade = task.superUrgentById === null && a.assignedAt.getTime() <= task.superUrgentAt.getTime() + SAME_MOMENT_MS;
 
       // The first message.
-      if (t0 - start <= FIRST_WINDOW_MS) {
+      if (!systemMade && t0 - start <= FIRST_WINDOW_MS) {
         const kind = a.assignedAt.getTime() >= task.superUrgentAt.getTime() - SAME_MOMENT_MS ? 'ASSIGNED' : 'BECAME';
         const actor = kind === 'ASSIGNED' ? a.assignedById : task.superUrgentById;
         if (actor !== a.userId) out.push({ ...base, dedupeKey: `f:${task.id}:${a.userId}:${start}`, kind, beforeMinutes: null });
       }
       // A reminder's time must come at least an hour after the episode began.
-      const remindable = (slot: number) => slot <= t0 && slot >= start + FIRST_WINDOW_MS;
+      // (No first message — made by the system: the one whose time came.)
+      const remindable = (slot: number) => slot <= t0 && (systemMade || slot >= start + FIRST_WINDOW_MS);
 
       // Before the due moment: the latest time that came.
       if (task.deadline && task.dueDay && t0 < task.deadline.getTime()) {
