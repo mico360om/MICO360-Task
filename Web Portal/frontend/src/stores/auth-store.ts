@@ -5,6 +5,7 @@ import { clearUserStorage } from '../lib/user-storage';
 import { localStorageQueueStore, removeOwnerItems } from '../lib/offline-queue';
 import { localDraftStorage, removeOwnerRecords } from '../lib/inspection-outbox';
 import { removeOutbox } from '../lib/chat-outbox';
+import { offlineSignedOut } from '../lib/offline/lock';
 
 export interface AuthUser {
   id: string;
@@ -247,6 +248,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       endedBy: isAuthenticated ? reason : get().endedBy,
       endedUserId: isAuthenticated ? (user?.id ?? null) : get().endedUserId,
     });
+    // Offline app (Task 14), once the session is gone: a sign-out on purpose drops this person's offline copy
+    // (the button asked first when changes were waiting); one the server ended keeps it, locked.
+    if (isAuthenticated && user) void offlineSignedOut(user.id, reason);
   },
 
   isAdmin: () => (get().user?.roles ?? []).includes('ADMIN'),

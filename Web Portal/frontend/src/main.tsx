@@ -13,7 +13,7 @@ import { bindFileLinkRefresh } from './lib/file-link-refresh';
 import { bindQueryCacheToSession } from './lib/session-lifecycle';
 import { bindQueryCacheToCompanyPick } from './lib/company-scope';
 import { initAuthSync, readStoredSession, useAuthStore } from './stores/auth-store';
-import { bindCompanyPickToSession, useCompanyStore } from './stores/company-store';
+import { bindCompanyPickToSession, companyPickFor, useCompanyStore } from './stores/company-store';
 import { installKeyboardAwareness } from './lib/keyboard-aware';
 import { browserServiceWorkerWorld, setUpServiceWorker } from './lib/service-worker';
 import { installErrorReporting } from './lib/error-reporting';
@@ -28,6 +28,7 @@ import { openOfflineStore } from './lib/offline/db';
 import { startOfflineCache } from './lib/offline/persist';
 import { requestSync, startOfflineSync } from './lib/offline/sync';
 import { createAppOutbox } from './lib/offline/send';
+import { startOfflineGuard } from './lib/offline/lock';
 import './index.css';
 
 // 1.22.4: first of all, what goes wrong in this browser is sent to System Settings → Error log
@@ -60,31 +61,48 @@ bindQueryCacheToCompanyPick(queryClient);
 // and a picture whose link stopped working has its list read again.
 bindFileLinkRefresh(queryClient);
 
-// Installed app only (a normal tab does nothing here): put back what this person last saw, so pages open
-// without internet. Waits at most 1.5 s, then renders anyway. Task 14 wipes it on sign-out.
-void startOfflineCache(queryClient, {
+const readUserId = () => useAuthStore.getState().user?.id ?? readStoredSession()?.user?.id ?? null;
+const subscribeUser = (cb: (id: string | null) => void) =>
+  useAuthStore.subscribe((state, prev) => state.user?.id !== prev.user?.id && cb(state.user?.id ?? null));
+
+// Installed app only (a normal tab does nothing here), under the offline guard (Task 14): each person's own copy,
+// wiped when they sign out, locked past the administrator's time limit without reaching the server, and none at
+// all while an administrator has offline use off.
+// - The saved copy: put back what this person last saw, so pages open without internet. Waits at most 1.5 s, then
+//   renders anyway.
+// - The background sync: a copy of everything this person can see (on open, back online, shown again, every 10
+//   minutes while visible, after a change is queued), sending queued changes first.
+void startOfflineGuard({
   mode: offlineMode,
-  readUserId: () => useAuthStore.getState().user?.id ?? readStoredSession()?.user?.id ?? null,
-  companyPick: () => useCompanyStore.getState().pick,
-  subscribeUser: (cb) => useAuthStore.subscribe((state, prev) => state.user?.id !== prev.user?.id && cb(state.user?.id ?? null)),
+  readUserId,
+  subscribeUser,
   openStore: (id) => openOfflineStore(id),
-  buster: `${RUNNING_BUILD.version}:1`,
+  config: () => configApi(apiClient).get(),
+  clearCache: () => queryClient.clear(),
+  startCache: (mayRestore) =>
+    startOfflineCache(queryClient, {
+      mode: offlineMode,
+      readUserId,
+      // The person's own pick (their saved one until the picker has loaded them).
+      companyPick: companyPickFor,
+      subscribeUser,
+      openStore: (id) => openOfflineStore(id),
+      buster: `${RUNNING_BUILD.version}:1`,
+      mayRestore,
+    }),
+  startSync: () =>
+    startOfflineSync(queryClient, {
+      mode: offlineMode,
+      readUserId,
+      subscribeUser,
+      openStore: (id) => openOfflineStore(id),
+      config: () => configApi(apiClient).get(),
+      api: offlineApi(apiClient),
+      makeOutbox: (store, userId) => createAppOutbox(store, userId),
+    }),
 })
   .catch(() => {})
   .finally(renderApp);
-
-// Installed app only, while an administrator allows offline use: keep a copy of everything this person can see
-// (on open, back online, shown again, every 10 minutes while visible, after a change is queued), sending queued
-// changes first. A normal tab does nothing here.
-startOfflineSync(queryClient, {
-  mode: offlineMode,
-  readUserId: () => useAuthStore.getState().user?.id ?? readStoredSession()?.user?.id ?? null,
-  subscribeUser: (cb) => useAuthStore.subscribe((state, prev) => state.user?.id !== prev.user?.id && cb(state.user?.id ?? null)),
-  openStore: (id) => openOfflineStore(id),
-  config: () => configApi(apiClient).get(),
-  api: offlineApi(apiClient),
-  makeOutbox: (store, userId) => createAppOutbox(store, userId),
-});
 // Another company picked in the top bar: its copy is read at once.
 useCompanyStore.subscribe((state, prev) => state.pick !== prev.pick && requestSync());
 

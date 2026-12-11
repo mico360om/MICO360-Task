@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { FieldLabel, FieldError, fieldClass } from '../../components/ui/Field';
+import { useOfflineMode } from '../../lib/offline/mode';
 
 export interface LoginFormProps {
   /** `keepSignedIn` false = keep the session for this browser window only (not after it's closed). */
@@ -104,7 +105,11 @@ export function LoginForm({
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [showPw, setShowPw] = useState(false);
-  const [keepSignedIn, setKeepSignedIn] = useState(true);
+  const [keepChoice, setKeepSignedIn] = useState(true);
+  // Offline app (Task 14, owner answer 9): the installed app always stays signed in — no box, remember = true.
+  // A normal tab keeps the choice.
+  const installed = useOfflineMode() === 'installed';
+  const keepSignedIn = installed || keepChoice;
   const [errors, setErrors] = useState<Errors>({});
   const identifierRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -204,7 +209,7 @@ export function LoginForm({
     }
   }
 
-  const keepSignedInBox = (
+  const keepSignedInBox = installed ? null : (
     <label className="check-hit flex cursor-pointer items-center gap-2 whitespace-nowrap text-sm text-ink-2 [@media(pointer:coarse)]:justify-start">
       <input
         type="checkbox"
@@ -373,7 +378,7 @@ export function LoginForm({
               Use a different email
             </button>
           </div>
-          <div className="mt-1">{keepSignedInBox}</div>
+          {keepSignedInBox ? <div className="mt-1">{keepSignedInBox}</div> : null}
         </div>
       ) : (
         <p className="text-sm text-ink-2">We’ll email you a one-time code — no password needed.</p>

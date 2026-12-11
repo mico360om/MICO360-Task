@@ -6,6 +6,7 @@ import { PROJECT_ARCHIVED_CODE, useArchivedNoticeStore } from '../stores/archive
 import { useDatabaseBusyStore } from '../stores/database-busy-store';
 import { mayRetryRequest, noteRequest, pageMark } from '../lib/error-reporting';
 import { noteManagerViewRefusal } from '../stores/manager-view-store';
+import { noteAccountGone } from '../lib/offline/lock';
 
 const baseUrl = import.meta.env.VITE_API_URL ?? 'http://localhost:4000/api/v1';
 /** The API's address (/api/v1 on the site itself): the Error log reporter sends there too. */
@@ -68,7 +69,14 @@ const ROTATION_SETTLE_MS = 250;
  */
 export const REFRESH_TIMEOUT_MS = 20_000;
 
-type RefreshCall = { kind: 'ok' } | { kind: 'rejected' } | { kind: 'transient' } | { kind: 'changed' };
+type RefreshCall = { kind: 'ok' } | { kind: 'rejected'; gone?: true } | { kind: 'transient' } | { kind: 'changed' };
+
+/**
+ * Offline app (Task 14): the renewal's answer says the account itself is gone — disabled (403 ACCOUNT_INACTIVE) or
+ * removed (401 INVALID_CREDENTIALS, auth-service getUserForSession) — not just an ended session: its offline copy
+ * is dropped at the sign-out that follows, instead of being kept locked.
+ */
+const ACCOUNT_GONE_CODES = new Set(['ACCOUNT_INACTIVE', 'INVALID_CREDENTIALS']);
 
 /** A real session in a refresh reply — a 200 from a Wi-Fi sign-in page or a proxy is never stored. */
 function isSessionReply(v: unknown): v is Session {
@@ -123,6 +131,7 @@ async function callRefresh(refreshToken: string): Promise<RefreshCall> {
       ...(controller ? { signal: controller.signal } : {}),
     });
     if (res.ok) reply = ((await res.json()) as { data?: unknown } | null)?.data;
+    else if (res.status === 401 || res.status === 403) reply = await res.json().catch(() => null);
   } catch {
     return { kind: 'transient' }; // offline / DNS / CORS hiccup / too slow — not a verdict on the session
   } finally {
@@ -157,6 +166,8 @@ async function callRefresh(refreshToken: string): Promise<RefreshCall> {
     useAuthStore.getState().setSession(reply);
     return { kind: 'ok' };
   }
+  const code = (reply as { error?: { code?: unknown } } | null)?.error?.code;
+  if ((res.status === 401 || res.status === 403) && typeof code === 'string' && ACCOUNT_GONE_CODES.has(code)) return { kind: 'rejected', gone: true };
   if (res.status === 401 || res.status === 400) return { kind: 'rejected' };
   return { kind: 'transient' }; // 429 rate limit, 5xx, proxy errors: stay signed in and try again later
 }
@@ -183,6 +194,12 @@ export function refreshTokens(rejectedToken: string | null, expectedUserId?: str
     if (first.kind === 'ok') return 'refreshed';
     if (first.kind === 'changed') return 'changed';
     if (first.kind === 'transient') return 'transient';
+    if (first.gone) {
+      // The account is disabled or removed: no other token of it will do; its offline copy goes at the sign-out.
+      if (changed()) return 'changed';
+      noteAccountGone(expectedUserId ?? heldUserId());
+      return 'invalid';
+    }
 
     // Rejected: most likely another tab rotated it just now. Give its new pair a moment to arrive…
     if (changed()) return 'changed';

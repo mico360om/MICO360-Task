@@ -170,8 +170,13 @@ export interface OfflineCacheDeps {
   subscribeUser(cb: (userId: string | null) => void): () => void;
   openStore(userId: string): Promise<OfflineStore | null>;
   buster: string;
-  /** The company picked in the top bar (null = all my companies). */
-  companyPick?: () => string | null;
+  /**
+   * The company picked in the top bar (null = all my companies), for the person being restored: read as theirs
+   * (their saved pick), not whoever the picker last loaded — a copy is never wiped for a pick not yet loaded.
+   */
+  companyPick?: (userId?: string) => string | null;
+  /** Task 14: may this person's copy be shown (false = locked: nothing restored, nothing saved over it). */
+  mayRestore?: (userId: string, store: OfflineStore) => Promise<boolean>;
   restoreWaitMs?: number;
 }
 
@@ -198,8 +203,12 @@ export async function startOfflineCache(qc: QueryClient, deps: OfflineCacheDeps)
     current = userId;
     const store = await deps.openStore(userId);
     if (!store || mine !== generation) return;
-    const pick = deps.companyPick ?? (() => null);
-    await restorePersisted(qc, store, deps.buster, pick(), () => mine === generation && deps.readUserId() === userId);
+    const pick = () => (deps.companyPick ? deps.companyPick(userId) : null);
+    if (deps.mayRestore && !(await deps.mayRestore(userId, store).catch(() => false))) return;
+    if (mine !== generation) return;
+    // The pick as it was before the read: a change while the disk was read must not hydrate the old company.
+    const picked = pick();
+    await restorePersisted(qc, store, deps.buster, picked, () => mine === generation && deps.readUserId() === userId && pick() === picked);
     if (mine !== generation) return;
     stopSaving = startPersisting(qc, store, deps.buster, pick);
   };

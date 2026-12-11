@@ -313,3 +313,83 @@ describe('fix round 1', () => {
     stop();
   });
 });
+
+describe('Task 14: who and which company the copy is restored for', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+  const base = (store: OfflineStore, over: Partial<OfflineCacheDeps> = {}): OfflineCacheDeps => ({
+    mode: () => 'installed',
+    readUserId: () => 'u1',
+    subscribeUser: () => () => {},
+    openStore: async () => store,
+    buster: BUSTER,
+    ...over,
+  });
+  /** A store holding u1's copy saved for company c1, whose read waits until released. */
+  async function slowStore() {
+    const store = memoryOfflineStore();
+    const seed = client();
+    const s = startPersisting(seed, store, BUSTER, () => 'c1');
+    seed.setQueryData(['tasks', 'c1-only'], [1]);
+    await vi.advanceTimersByTimeAsync(2100);
+    s();
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    const realGet = store.get.bind(store);
+    store.get = (async (n: never, k: string) => {
+      await gate;
+      return realGet(n, k);
+    }) as OfflineStore['get'];
+    return { store, release };
+  }
+
+  it('a company pick changed during the read never hydrates the old company', async () => {
+    const { store, release } = await slowStore();
+    let pick: string | null = 'c1';
+    const qc = client();
+    const p = startOfflineCache(qc, base(store, { companyPick: () => pick, restoreWaitMs: 10 }));
+    await vi.advanceTimersByTimeAsync(20);
+    pick = 'c2';
+    release();
+    await vi.advanceTimersByTimeAsync(50);
+    (await p)();
+    expect(qc.getQueryData(['tasks', 'c1-only'])).toBeUndefined();
+  });
+
+  it('stillValid: another person signed in during the read (no sign-in event here) never hydrates', async () => {
+    const { store, release } = await slowStore();
+    let who = 'u1';
+    const qc = client();
+    const p = startOfflineCache(qc, base(store, { readUserId: () => who, companyPick: () => 'c1', restoreWaitMs: 10 }));
+    await vi.advanceTimersByTimeAsync(20);
+    who = 'u2';
+    release();
+    await vi.advanceTimersByTimeAsync(50);
+    (await p)();
+    expect(qc.getQueryData(['tasks', 'c1-only'])).toBeUndefined();
+  });
+
+  it('the company pick is read for the person being restored (not whoever the picker last loaded)', async () => {
+    const { store, release } = await slowStore();
+    release();
+    const asked: (string | undefined)[] = [];
+    const qc = client();
+    const stop = await startOfflineCache(qc, base(store, { companyPick: (id?: string) => (asked.push(id), id === 'u1' ? 'c1' : null) }));
+    expect(asked).toContain('u1');
+    expect(qc.getQueryData(['tasks', 'c1-only'])).toEqual([1]);
+    stop();
+  });
+
+  it('mayRestore false: nothing restored and nothing saved over the copy', async () => {
+    const { store, release } = await slowStore();
+    release();
+    const qc = client();
+    const stop = await startOfflineCache(qc, base(store, { companyPick: () => 'c1', mayRestore: async () => false }));
+    expect(qc.getQueryData(['tasks', 'c1-only'])).toBeUndefined();
+    qc.setQueryData(['tasks', 'other'], [2]);
+    await vi.advanceTimersByTimeAsync(3000);
+    const keys = (await readSaved(store))!.state.queries.map((q) => q.queryKey.join('/'));
+    expect(keys).toEqual(['tasks/c1-only']);
+    stop();
+  });
+});

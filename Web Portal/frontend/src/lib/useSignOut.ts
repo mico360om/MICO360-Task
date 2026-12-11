@@ -3,6 +3,8 @@ import { useAuthStore } from '../stores/auth-store';
 import { failedChanges, pendingCount } from './offline-replay';
 import { inspectionOutbox } from './inspection-sync';
 import { outboxSize } from './chat-outbox';
+import { currentOfflineSession } from './offline/sync';
+import { listOfflineUsers, openOfflineStore, type OfflineStore } from './offline/db';
 
 /**
  * Changes saved on this device that haven't reached the server: task changes made offline (waiting or
@@ -16,6 +18,31 @@ export function unsentChangeCount(userId: string | null | undefined): number {
   return pendingCount() + failedChanges().length + inspections + outboxSize(userId);
 }
 
+interface OfflineCountDeps {
+  session?: () => { userId: string; outbox: { list(): Promise<unknown[]> } } | null;
+  list?: () => Promise<string[]>;
+  openStore?: (userId: string) => Promise<Pick<OfflineStore, 'all'> | null>;
+}
+
+/**
+ * Offline app (Task 14): the person's changes waiting in their offline database (waiting, failed or held for
+ * review) — the running session's outbox, else the database itself when one is on this device (a sign-out in a
+ * normal tab drops the installed app's copy too). Never creates a database.
+ */
+export async function offlineUnsentCount(userId: string | null | undefined, deps: OfflineCountDeps = {}): Promise<number> {
+  if (!userId) return 0;
+  try {
+    const session = (deps.session ?? currentOfflineSession)();
+    if (session && session.userId === userId) return (await session.outbox.list()).length;
+    const ids = await (deps.list ?? (() => listOfflineUsers()))();
+    if (!ids.includes(userId)) return 0;
+    const store = await (deps.openStore ?? ((id: string) => openOfflineStore(id)))(userId);
+    return store ? (await store.all('outbox')).length : 0;
+  } catch {
+    return 0;
+  }
+}
+
 /**
  * Every "Sign out" button: signs out at once when nothing is waiting; otherwise `unsent` says how much
  * would be lost, and `signOut({ force: true })` (the warning's "Log out anyway") signs out after all.
@@ -25,14 +52,20 @@ export function useSignOut(): { signOut: (opts?: { force?: boolean; before?: () 
   const userId = useAuthStore((s) => s.user?.id ?? null);
   const [unsent, setUnsent] = useState<number | null>(null);
   const signOut = (opts: { force?: boolean; before?: () => void } = {}) => {
+    const go = () => {
+      setUnsent(null);
+      opts.before?.();
+      logout('user');
+    };
+    if (opts.force) return go();
     const waiting = unsentChangeCount(userId);
-    if (waiting > 0 && !opts.force) {
-      setUnsent(waiting);
-      return;
-    }
-    setUnsent(null);
-    opts.before?.();
-    logout('user');
+    // The old queues answer at once; the offline database (Task 14) a moment later — then the count is the sum.
+    if (waiting > 0) setUnsent(waiting);
+    void offlineUnsentCount(userId).then((offline) => {
+      const total = waiting + offline;
+      if (total === 0) go();
+      else if (offline > 0) setUnsent(total);
+    });
   };
   return { signOut, unsent, cancel: () => setUnsent(null) };
 }

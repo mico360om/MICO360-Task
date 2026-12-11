@@ -3,8 +3,15 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import { systemSettingsApi } from '../../api/system-settings';
 import { DEFAULT_INVITATION_DAYS, INVITATION_DAY_CHOICES, lifetimeText } from '../../lib/onboarding';
+import { DEFAULT_MAX_DAYS, MAX_DAY_CHOICES } from '../../lib/offline/lock';
+import { useAuthStore } from '../../stores/auth-store';
+import { Toggle } from '../ui/Toggle';
 
 export const INVITATION_DAYS_KEY = 'accounts.invitationDays';
+export const OFFLINE_ENABLED_KEY = 'offline.enabled';
+export const OFFLINE_MAX_DAYS_KEY = 'offline.maxDays';
+
+const maxDaysText = (d: number) => (d === 0 ? 'No limit' : d === 1 ? '1 day' : `${d} days`);
 
 /**
  * System Settings → Accounts (1.23.6): how long an invitation link lasts — and an unused temporary
@@ -26,6 +33,7 @@ export function AccountSettings() {
     onError: () => setProblem('Couldn’t save the setting. Please try again.'),
   });
   return (
+    <>
     <section className="card card-pad" aria-labelledby="accounts-admin-heading">
       <h2 id="accounts-admin-heading" className="eyebrow mb-1">Accounts</h2>
       <p className="mb-4 text-sm text-ink-2">
@@ -51,6 +59,70 @@ export function AccountSettings() {
           An unused temporary password stops working after the same time. Each invitation can choose its own in the form.
         </p>
       </fieldset>
+    </section>
+    <InstalledAppSettings />
+    </>
+  );
+}
+
+/**
+ * System Settings → Installed app (offline app, Dec 2026): may the installed app keep an offline copy, and how
+ * long it may be used without reaching the server before it locks itself (1 / 7 / 14 / 30 days or no limit).
+ * Off: every copy is removed from people's devices the next time their app opens online. Administrators only.
+ */
+function InstalledAppSettings() {
+  const qc = useQueryClient();
+  const isAdmin = useAuthStore((s) => (s.user?.roles ?? []).includes('ADMIN'));
+  const q = useQuery({ queryKey: ['system-settings'], queryFn: () => systemSettingsApi(apiClient).list() });
+  const settings = Array.isArray(q.data) ? q.data : [];
+  const on = settings.find((s) => s.key === OFFLINE_ENABLED_KEY)?.value !== false;
+  const storedDays = settings.find((s) => s.key === OFFLINE_MAX_DAYS_KEY)?.value;
+  const days = typeof storedDays === 'number' && (MAX_DAY_CHOICES as readonly number[]).includes(storedDays) ? storedDays : DEFAULT_MAX_DAYS;
+  const [problem, setProblem] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: ({ key, value }: { key: string; value: unknown }) => systemSettingsApi(apiClient).set(key, value),
+    onSuccess: () => {
+      setProblem(null);
+      void qc.invalidateQueries({ queryKey: ['system-settings'] });
+      void qc.invalidateQueries({ queryKey: ['app-config'] });
+    },
+    onError: () => setProblem('Couldn’t save the setting. Please try again.'),
+  });
+  const locked = !isAdmin || q.isLoading || save.isPending;
+  return (
+    <section className="card card-pad" aria-labelledby="installed-app-heading">
+      <h2 id="installed-app-heading" className="eyebrow mb-1">Installed app</h2>
+      <p className="mb-4 text-sm text-ink-2">
+        The installed app keeps a copy of what each person can see, so it works without internet. Signing out removes the copy from the device.
+      </p>
+      {problem ? <p role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p> : null}
+      <div className="flex items-center justify-between gap-3 border-t border-line py-3">
+        <div>
+          <div className="text-sm font-medium text-ink">Allow offline use in the installed app</div>
+          <div id="offline-enabled-hint" className="text-xs text-ink-2">Off: every offline copy is removed the next time the app opens online.</div>
+        </div>
+        <Toggle on={on} disabled={locked} onChange={() => save.mutate({ key: OFFLINE_ENABLED_KEY, value: !on })} label="Allow offline use in the installed app" describedBy="offline-enabled-hint" />
+      </div>
+      <div className="border-t border-line pt-3">
+        <label htmlFor="offline-max-days" className="mb-1 block text-sm font-medium text-ink">Offline copy may be used for</label>
+        <select
+          id="offline-max-days"
+          className="w-full rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink outline-none focus:border-brand disabled:opacity-60 sm:w-56 [@media(pointer:coarse)]:!min-h-11"
+          value={String(days)}
+          disabled={locked}
+          aria-describedby="offline-max-days-hint"
+          onChange={(e) => save.mutate({ key: OFFLINE_MAX_DAYS_KEY, value: Number(e.target.value) })}
+        >
+          {MAX_DAY_CHOICES.map((d) => (
+            <option key={d} value={String(d)}>
+              {maxDaysText(d)}
+            </option>
+          ))}
+        </select>
+        <p id="offline-max-days-hint" className="mt-2 text-xs text-ink-2">
+          After this long without reaching the server, the copy locks until the app is back online. Changes waiting to be sent are kept.
+        </p>
+      </div>
     </section>
   );
 }

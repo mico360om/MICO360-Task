@@ -65,6 +65,8 @@ const KNOWN_SETTINGS: { key: string; label: string; format: (v: unknown) => stri
   { key: 'accounts.invitationDays', label: 'Invitation links last', format: (v) => (typeof v === 'number' && [1, 3, 7, 14].includes(v) ? (v === 1 ? '1 day' : `${v} days`) : null) },
   { key: 'errorLog.collectBrowserErrors', label: 'Collect browser errors', format: (v) => (typeof v === 'boolean' ? (v ? 'On' : 'Off') : null) },
   { key: 'rooms.enabled', label: 'Meeting rooms', format: (v) => (typeof v === 'boolean' ? (v ? 'On' : 'Off') : null) },
+  { key: 'offline.enabled', label: 'Allow offline use in the installed app', format: (v) => (typeof v === 'boolean' ? (v ? 'On' : 'Off') : null) },
+  { key: 'offline.maxDays', label: 'Offline copy may be used for', format: (v) => (v === 0 ? 'No limit' : v === 1 ? '1 day' : typeof v === 'number' && [7, 14, 30].includes(v) ? `${v} days` : null) },
 ];
 /** The company week (the Management page's weeks and the weekly summary's day). */
 const WEEK_STARTS: { value: 0 | 1 | 6; label: string }[] = [

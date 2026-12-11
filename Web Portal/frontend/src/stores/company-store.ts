@@ -54,6 +54,17 @@ export const useCompanyStore = create<CompanyState>((set, get) => ({
 }));
 
 /**
+ * Offline app (Task 14): the pick of one person — the picker's own when it is loaded for them, else the pick saved
+ * on this device for them. The saved copy is restored for this, so a pick not loaded yet never wipes the copy.
+ * Without a person: the picker's pick.
+ */
+export function companyPickFor(userId?: string | null): string | null {
+  const s = useCompanyStore.getState();
+  if (!userId || s.userId === userId) return s.pick;
+  return readUserValue(userId, COMPANY_PICK_PREF) || null;
+}
+
+/**
  * Keep the pick with whoever is signed in: read theirs now and whenever another person signs in;
  * nobody's while signed out. Returns an unsubscribe.
  */

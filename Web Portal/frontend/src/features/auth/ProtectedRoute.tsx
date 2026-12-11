@@ -1,5 +1,7 @@
 import { Navigate, Outlet, useLocation, type Location } from 'react-router-dom';
 import { useAuthStore } from '../../stores/auth-store';
+import { useOfflineLockStore } from '../../lib/offline/lock';
+import { OfflineLocked } from '../../components/offline/OfflineLocked';
 
 /** Router state carried to /login so sign-in can return to the page that was asked for. */
 export interface LoginRedirectState {
@@ -31,7 +33,9 @@ export function ProtectedRoute() {
   const endedBy = useAuthStore((s) => s.endedBy);
   const endedUserId = useAuthStore((s) => s.endedUserId);
   const location = useLocation();
-  if (isAuthenticated) return <Outlet />;
+  // Offline app (Task 14): a copy past the administrator's time limit, with no server in reach, shows nothing.
+  const offlineLocked = useOfflineLockStore((s) => s.locked);
+  if (isAuthenticated) return offlineLocked ? <OfflineLocked /> : <Outlet />;
   const from = { pathname: location.pathname, search: location.search, hash: location.hash };
   const state: LoginRedirectState | undefined =
     endedBy === 'user' ? undefined : endedUserId ? { from, forUserId: endedUserId } : { from };

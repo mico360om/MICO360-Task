@@ -79,3 +79,16 @@ describe('the company store', () => {
     unbind();
   });
 });
+
+describe('Task 14: companyPickFor', () => {
+  it('reads the person’s own saved pick even before the picker has loaded them (no copy lost for it)', async () => {
+    const { companyPickFor } = await import('./company-store');
+    clearUserStorage();
+    localStorage.setItem('mico360.u.u7.company.pick', 'c9');
+    useCompanyStore.setState({ userId: null, pick: null });
+    expect(companyPickFor('u7')).toBe('c9');
+    useCompanyStore.setState({ userId: 'u7', pick: 'c3' });
+    expect(companyPickFor('u7')).toBe('c3');
+    expect(companyPickFor(undefined)).toBe('c3');
+  });
+});
