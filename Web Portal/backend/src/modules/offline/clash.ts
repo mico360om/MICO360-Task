@@ -1,5 +1,6 @@
 import { ConflictError } from '../../lib/http-errors';
 import { dueDayKey } from '../../lib/due-date';
+import type { MergeClash } from './merge-set';
 
 /**
  * Offline app, clashes (design §6; owner answer 3): a change made offline sends `base` — the value of each
@@ -32,10 +33,11 @@ export interface SplitOptions {
 const PLAIN_MESSAGE = 'Someone else changed this meanwhile. Choose which to keep.';
 
 /** 409 EDIT_CONFLICT: the fields that clashed, and the fields of the same change that were saved. */
-export class EditConflictError extends ConflictError {
-  readonly clashes: Clash[];
+export class EditConflictError<C extends Clash | MergeClash = Clash> extends ConflictError {
+  /** Field clashes; for assignee and tag merges, one per person / tag (MergeClash). */
+  readonly clashes: C[];
   readonly applied: string[];
-  constructor(clashes: Clash[], applied: string[]) {
+  constructor(clashes: C[], applied: string[]) {
     super(PLAIN_MESSAGE, 'EDIT_CONFLICT');
     this.clashes = clashes;
     this.applied = applied;

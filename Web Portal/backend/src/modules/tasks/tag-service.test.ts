@@ -96,3 +96,35 @@ describe('TagService — the task search index follows its tags', () => {
     expect(changed).toEqual(['t1', 't1']);
   });
 });
+
+describe('TagService.mergeTaskTags (offline merge)', () => {
+  it('I add one tag while they removed another: both happen', async () => {
+    await svc.setTaskTags('t1', ['urgent', 'backend']);
+    const r = await svc.mergeTaskTags('t1', { add: ['Design'], remove: ['urgent'], base: ['urgent', 'backend'] });
+    expect(r.clashes).toEqual([]);
+    expect(r.tags.map((t) => t.name)).toEqual(['backend', 'Design']);
+  });
+
+  it('matches tags case-insensitively, as the catalog does', async () => {
+    await svc.setTaskTags('t1', ['Urgent']);
+    const r = await svc.mergeTaskTags('t1', { add: [], remove: ['urgent'], base: ['URGENT'] });
+    expect(r.clashes).toEqual([]);
+    expect(r.tags).toEqual([]);
+  });
+
+  it('adding a tag they removed, or removing one they re-added, is a clash and changes nothing', async () => {
+    await svc.setTaskTags('t1', ['backend', 'late']);
+    const r = await svc.mergeTaskTags('t1', { add: ['urgent'], remove: ['late'], base: ['backend', 'urgent'] });
+    expect(r.clashes).toEqual([
+      { id: 'urgent', mine: 'add', theirs: 'remove', changedBy: null, changedAt: null },
+      { id: 'late', mine: 'remove', theirs: 'add', changedBy: null, changedAt: null },
+    ]);
+    expect(r.tags.map((t) => t.name)).toEqual(['backend', 'late']);
+  });
+
+  it('refuses more than the most a task may carry', async () => {
+    const ten = Array.from({ length: 10 }, (_, i) => `t${i}`);
+    await svc.setTaskTags('t1', ten);
+    await expect(svc.mergeTaskTags('t1', { add: ['extra'], remove: [], base: ten })).rejects.toBeInstanceOf(ValidationError);
+  });
+});

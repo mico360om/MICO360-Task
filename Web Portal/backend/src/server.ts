@@ -578,14 +578,14 @@ async function main(): Promise<void> {
   });
 
   // Late-bound so assignment can create notifications + activity once those services exist (below).
-  let onTaskAssigned: (taskId: string, userIds: string[], actorId?: string) => Promise<void> = async () => {};
-  let onTaskUnassigned: (taskId: string, userId: string, actorId?: string) => Promise<void> = async () => {};
+  let onTaskAssigned: (taskId: string, userIds: string[], actorId?: string, offline?: { madeAt: Date; sentAt: Date | null }) => Promise<void> = async () => {};
+  let onTaskUnassigned: (taskId: string, userId: string, actorId?: string, offline?: { madeAt: Date; sentAt: Date | null }) => Promise<void> = async () => {};
 
   const assigneeService = createAssigneeService({
     repo: createPrismaAssigneeRepository(prisma),
     taskLookup: createPrismaTaskLookup(prisma),
-    onAssigned: (taskId, userIds, actorId) => onTaskAssigned(taskId, userIds, actorId),
-    onUnassigned: (taskId, userId, actorId) => onTaskUnassigned(taskId, userId, actorId),
+    onAssigned: (taskId, userIds, actorId, offline) => onTaskAssigned(taskId, userIds, actorId, offline),
+    onUnassigned: (taskId, userId, actorId, offline) => onTaskUnassigned(taskId, userId, actorId, offline),
     // 1.24: a task with guests keeps at least one team member (late-bound: the guest service is made below).
     beforeUnassign: async (taskId, userIds) => guestServiceRef?.assertTeamStays(taskId, userIds),
   });
@@ -1174,7 +1174,7 @@ async function main(): Promise<void> {
     taskNoticeBody(await prisma.task.findUnique({ where: { id: taskId }, select: { key: true, title: true } }));
 
   // Now that notifications + activity exist, make task assignment actually fire them.
-  onTaskAssigned = async (taskId, userIds, actorId) => {
+  onTaskAssigned = async (taskId, userIds, actorId, offline) => {
     await taskSearchIndex.taskChanged(taskId);
     const about = await taskNotice(taskId);
     // Tasks scheduled for the future: "You were assigned a task — starts 20 Nov" while it waits.
@@ -1199,13 +1199,13 @@ async function main(): Promise<void> {
         return u ? [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username : id;
       };
       for (const userId of userIds) {
-        await activityService.record({ taskId, projectId: t?.projectId ?? null, userId: actorId, action: 'ASSIGNED', meta: { assigneeId: userId, assignee: nameOf(userId) } });
+        await activityService.record({ taskId, projectId: t?.projectId ?? null, userId: actorId, action: 'ASSIGNED', meta: { assigneeId: userId, assignee: nameOf(userId) }, ...(offline ? { createdAt: offline.madeAt, ...(offline.sentAt ? { sentAt: offline.sentAt } : {}) } : {}) });
       }
     }
   };
 
   // Taking someone off a task: one activity row naming them, attributed to whoever did it.
-  onTaskUnassigned = async (taskId, userId, actorId) => {
+  onTaskUnassigned = async (taskId, userId, actorId, offline) => {
     await taskSearchIndex.taskChanged(taskId);
     if (!actorId) return;
     const [t, u] = await Promise.all([
@@ -1215,7 +1215,7 @@ async function main(): Promise<void> {
     const assignee = u ? [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username : userId;
     // KPIs (review I2): whether this releases them from the task — taking yourself off doesn't.
     const released = t?.projectId ? await releaseOf({ actorId, assigneeId: userId, projectId: t.projectId }, kpiStamps).catch(() => undefined) : undefined;
-    await activityService.record({ taskId, projectId: t?.projectId ?? null, userId: actorId, action: 'UNASSIGNED', meta: { assigneeId: userId, assignee, ...(released !== undefined ? { released } : {}) } });
+    await activityService.record({ taskId, projectId: t?.projectId ?? null, userId: actorId, action: 'UNASSIGNED', meta: { assigneeId: userId, assignee, ...(released !== undefined ? { released } : {}) }, ...(offline ? { createdAt: offline.madeAt, ...(offline.sentAt ? { sentAt: offline.sentAt } : {}) } : {}) });
   };
 
   // An edit: one activity row listing what changed (old → new), so the timeline can say it.

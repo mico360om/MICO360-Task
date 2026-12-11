@@ -1,6 +1,7 @@
 import { NotFoundError, ValidationError } from '../../lib/http-errors';
 import type { TagRecord, TagRepository } from './tag-repository';
 import type { TaskLookup } from './assignee-repository';
+import { mergeSet, type MergeClash } from '../offline/merge-set';
 
 /** A task can carry at most this many tags — keeps the UI and the join table sane. */
 export const MAX_TAGS_PER_TASK = 10;
@@ -68,13 +69,47 @@ export function createTagService({ repo, taskLookup, onChanged }: TagServiceDeps
     return repo.listForTask(taskId);
   }
 
+  /**
+   * Offline app (design §6): tags added and removed offline merge tag by tag (tags are named by their words, matched
+   * as the catalog does: ignoring case). `base` is the tags on the task as the person saw it. A tag someone changed the
+   * other way meanwhile is a clash (reported, left alone); the rest is saved.
+   */
+  async function mergeTaskTags(
+    taskId: string,
+    change: { add: string[]; remove: string[]; base: string[] },
+  ): Promise<{ tags: TagRecord[]; clashes: MergeClash[]; applied: string[] }> {
+    await ensureTask(taskId);
+    const key = (n: string): string => normalizeName(n).toLowerCase();
+    const shown = new Map<string, string>(); // key -> the words to keep
+    const current = await repo.listForTask(taskId);
+    for (const t of current) shown.set(key(t.name), t.name);
+    for (const n of change.add) if (!shown.has(key(n))) shown.set(key(n), normalizeName(n));
+    const keys = (names: string[]): string[] => names.map(key).filter((k) => k !== '');
+    const { next, clashes } = mergeSet(current.map((t) => key(t.name)), keys(change.base), keys(change.add), keys(change.remove));
+    const before = new Set(current.map((t) => key(t.name)));
+    const applied = [...next.filter((k) => !before.has(k)), ...[...before].filter((k) => !next.includes(k))];
+    if (applied.length > 0) {
+      const names = normalizeTagNames(next.map((k) => shown.get(k) ?? k));
+      const tags: TagRecord[] = [];
+      for (const name of names) tags.push(await repo.findOrCreateByName(name));
+      await repo.setForTask(taskId, tags.map((t) => t.id));
+      await onChanged?.(taskId);
+    }
+    const nameOf = (k: string): string => shown.get(k) ?? k;
+    return {
+      tags: await repo.listForTask(taskId),
+      clashes: clashes.map((c) => ({ ...c, id: nameOf(c.id), changedBy: null, changedAt: null })),
+      applied: applied.map(nameOf),
+    };
+  }
+
   async function removeTaskTag(taskId: string, tagId: string): Promise<void> {
     await ensureTask(taskId);
     await repo.removeFromTask(taskId, tagId);
     await onChanged?.(taskId);
   }
 
-  return { listCatalog, getTaskTags, setTaskTags, removeTaskTag };
+  return { listCatalog, getTaskTags, setTaskTags, mergeTaskTags, removeTaskTag };
 }
 
 export type TagService = ReturnType<typeof createTagService>;

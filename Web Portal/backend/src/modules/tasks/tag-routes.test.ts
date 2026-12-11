@@ -110,3 +110,22 @@ describe('Tag routes', () => {
     expect(res.statusCode).toBe(400);
   });
 });
+
+describe('Tag routes — offline merge', () => {
+  it('merges tag by tag (200 with the new list) and answers 409 on a clash', async () => {
+    const headers = await auth();
+    await app.inject({ method: 'PUT', url: '/api/v1/tasks/t1/tags', headers, payload: { tags: ['urgent'] } });
+    const ok = await app.inject({ method: 'POST', url: '/api/v1/tasks/t1/tags/merge', headers, payload: { add: ['design'], remove: [], base: ['urgent'] } });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().data.map((t: { name: string }) => t.name)).toEqual(['design', 'urgent']);
+    const clash = await app.inject({ method: 'POST', url: '/api/v1/tasks/t1/tags/merge', headers, payload: { add: ['old'], remove: ['urgent'], base: ['old', 'urgent'] } });
+    expect(clash.statusCode).toBe(409);
+    expect(clash.json().error.clashes).toEqual([{ id: 'old', mine: 'add', theirs: 'remove', changedBy: null, changedAt: null }]);
+    expect(clash.json().error.applied).toEqual(['urgent']);
+  });
+
+  it('refuses a body without the three lists (400)', async () => {
+    const res = await app.inject({ method: 'POST', url: '/api/v1/tasks/t1/tags/merge', headers: await auth(), payload: { add: ['x'] } });
+    expect(res.statusCode).toBe(400);
+  });
+});

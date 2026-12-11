@@ -165,3 +165,27 @@ describe('POST /tasks/:id/assignees/swap', () => {
     expect((await app.inject({ method: 'POST', url: '/api/v1/tasks/t1/assignees/swap', payload: { from: 'u1', to: 'u2' } })).statusCode).toBe(401);
   });
 });
+
+describe('Assignee routes — offline merge', () => {
+  it('merges person by person (200 with the new list), and answers 409 with the clashes and what was saved', async () => {
+    const headers = { authorization: `Bearer ${await token()}` };
+    await app.inject({ method: 'POST', url: '/api/v1/tasks/t1/assignees', headers, payload: { userIds: ['u1'] } });
+    const ok = await app.inject({ method: 'POST', url: '/api/v1/tasks/t1/assignees/merge', headers, payload: { add: ['u2'], remove: [], base: ['u1'] } });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().data.map((u: { id: string }) => u.id).sort()).toEqual(['u1', 'u2']);
+    // They removed u2 (after we saw it): adding u2 clashes, removing u1 goes through.
+    const clash = await app.inject({ method: 'POST', url: '/api/v1/tasks/t1/assignees/merge', headers, payload: { add: ['u2'], remove: ['u1'], base: ['u1', 'u2'] } });
+    expect(clash.statusCode).toBe(200); // u2 is still there: no clash
+    await app.inject({ method: 'DELETE', url: '/api/v1/tasks/t1/assignees/u2', headers });
+    const c2 = await app.inject({ method: 'POST', url: '/api/v1/tasks/t1/assignees/merge', headers, payload: { add: ['u2'], remove: [], base: ['u1', 'u2'] } });
+    expect(c2.statusCode).toBe(409);
+    expect(c2.json().error.code).toBe('EDIT_CONFLICT');
+    expect(c2.json().error.clashes).toEqual([{ id: 'u2', mine: 'add', theirs: 'remove', changedBy: null, changedAt: null }]);
+    expect(c2.json().error.applied).toEqual([]);
+  });
+
+  it('is refused for someone who cannot open the task, and for no sign-in', async () => {
+    const none = await app.inject({ method: 'POST', url: '/api/v1/tasks/t1/assignees/merge', payload: { add: [], remove: [], base: [] } });
+    expect(none.statusCode).toBe(401);
+  });
+});

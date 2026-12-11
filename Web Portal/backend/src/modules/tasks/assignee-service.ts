@@ -1,13 +1,20 @@
 import { ConflictError, NotFoundError, ValidationError } from '../../lib/http-errors';
 import type { AssigneeRepository, AssigneeUser, TaskLookup } from './assignee-repository';
+import { mergeSet, type MergeClash } from '../offline/merge-set';
+
+/** Offline app: when a change was made on the phone and when it was sent (absent = made online). */
+export interface OfflineWhen {
+  madeAt: Date;
+  sentAt: Date | null;
+}
 
 export interface AssigneeServiceDeps {
   repo: AssigneeRepository;
   taskLookup: TaskLookup;
   /** Fired after users are assigned (used to create notifications + activity). `actorId` is who assigned them. */
-  onAssigned?: (taskId: string, userIds: string[], actorId?: string) => void | Promise<void>;
+  onAssigned?: (taskId: string, userIds: string[], actorId?: string, offline?: OfflineWhen) => void | Promise<void>;
   /** Fired after someone is taken off a task, with who did it (activity timeline). */
-  onUnassigned?: (taskId: string, userId: string, actorId?: string) => void | Promise<void>;
+  onUnassigned?: (taskId: string, userId: string, actorId?: string, offline?: OfflineWhen) => void | Promise<void>;
   /** 1.24: refuse taking these people off first (a task with guests keeps a team member) — throws to refuse. */
   beforeUnassign?: (taskId: string, userIds: string[]) => Promise<void>;
 }
@@ -90,12 +97,49 @@ export function createAssigneeService({ repo, taskLookup, onAssigned, onUnassign
     return repo.list(taskId);
   }
 
+  /**
+   * Offline app (design §6): a change made offline — who it added, who it removed, and the people on the task as
+   * the person saw it (`base`) — merges person by person. Someone changed the other way meanwhile is a clash
+   * (reported, left alone); everyone else goes through with the usual checks and side effects, once per person
+   * really added or removed (never for a no-op).
+   */
+  async function mergeAssignees(
+    taskId: string,
+    change: { add: string[]; remove: string[]; base: string[] },
+    actorId?: string,
+    opts: { offline?: OfflineWhen } = {},
+  ): Promise<{ assignees: AssigneeUser[]; clashes: MergeClash[]; applied: string[] }> {
+    await ensureTask(taskId);
+    const current = await repo.list(taskId);
+    const now = current.map((u) => u.id);
+    const { next, clashes } = mergeSet(now, change.base, change.add, change.remove);
+    const toAdd = next.filter((id) => !now.includes(id));
+    const toRemove = now.filter((id) => !next.includes(id));
+    // Everything is checked before anything is written, so a refusal changes nothing.
+    if (toAdd.length > 0) {
+      const projectId = repo.projectIdOfTask ? await repo.projectIdOfTask(taskId) : null;
+      if (projectId) await assertAssignable(projectId, toAdd);
+    }
+    if (toRemove.length > 0) await beforeUnassign?.(taskId, toRemove);
+    for (const userId of toAdd) await repo.add(taskId, userId);
+    if (toAdd.length > 0) await onAssigned?.(taskId, toAdd, actorId, opts.offline);
+    for (const userId of toRemove) {
+      await repo.remove(taskId, userId);
+      await onUnassigned?.(taskId, userId, actorId, opts.offline);
+    }
+    return {
+      assignees: await repo.list(taskId),
+      clashes: clashes.map((c) => ({ ...c, changedBy: null, changedAt: null })),
+      applied: [...toAdd, ...toRemove],
+    };
+  }
+
   async function listAssignees(taskId: string): Promise<AssigneeUser[]> {
     await ensureTask(taskId);
     return repo.list(taskId);
   }
 
-  return { assignUsers, unassignUser, swapAssignee, listAssignees, eligibleAssignees, assertAssignable, notifyAssigned };
+  return { assignUsers, unassignUser, swapAssignee, mergeAssignees, listAssignees, eligibleAssignees, assertAssignable, notifyAssigned };
 }
 
 export type AssigneeService = ReturnType<typeof createAssigneeService>;

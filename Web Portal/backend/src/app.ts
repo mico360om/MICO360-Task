@@ -1103,6 +1103,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
             : undefined,
           canViewTask,
           taskOf: deps.taskService ? (taskId) => deps.taskService!.getTask(taskId) : undefined,
+          offlineSecret: deps.offlineSecret,
         });
       }
       if (deps.watcherService) {
@@ -1125,6 +1126,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
             ? async (taskId) => (await deps.taskService!.getTask(taskId)).projectId
             : undefined,
           canViewTask,
+          offlineSecret: deps.offlineSecret,
         });
       }
       if (deps.checklistService) {

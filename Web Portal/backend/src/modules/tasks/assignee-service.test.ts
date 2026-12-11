@@ -178,3 +178,68 @@ describe('AssigneeService — swapping one person for another (the Workload page
     expect((await svc.listAssignees('t1')).map((u) => u.id)).toEqual(['u1']);
   });
 });
+
+describe('AssigneeService.mergeAssignees (offline merge)', () => {
+  function world(eligible?: string[]) {
+    const m = inMemory(['t1']);
+    const added: string[][] = [];
+    const removed: string[] = [];
+    const repo = { ...m.repo, ...(eligible ? { projectIdOfTask: async () => 'p1', eligibleUserIds: async (_p: string, ids: string[]) => ids.filter((i) => eligible.includes(i)) } : {}) };
+    const s = createAssigneeService({
+      repo,
+      taskLookup: m.taskLookup,
+      onAssigned: (_t, ids) => { added.push(ids); },
+      onUnassigned: (_t, id) => { removed.push(id); },
+    });
+    return { s, added, removed };
+  }
+
+  it('I add Omar while they removed Ada: both happen, hooks fire only for the people really added or removed', async () => {
+    const { s, added, removed } = world();
+    await s.assignUsers('t1', ['u1']);
+    added.length = 0;
+    const r = await s.mergeAssignees('t1', { add: ['u2'], remove: ['u1'], base: ['u1'] }, 'actor');
+    expect(r.clashes).toEqual([]);
+    expect(r.assignees.map((u) => u.id)).toEqual(['u2']);
+    expect(added).toEqual([['u2']]);
+    expect(removed).toEqual(['u1']);
+  });
+
+  it('a person someone else already added or removed is no repeat: no hook fires', async () => {
+    const { s, added, removed } = world();
+    await s.assignUsers('t1', ['u1', 'u2']);
+    added.length = 0;
+    const r = await s.mergeAssignees('t1', { add: ['u2'], remove: ['gone'], base: ['u1'] }, 'actor');
+    expect(r.clashes).toEqual([]);
+    expect(added).toEqual([]);
+    expect(removed).toEqual([]);
+  });
+
+  it('a clash is reported and left alone; the rest applies', async () => {
+    const { s, added } = world();
+    await s.assignUsers('t1', ['u1']);
+    added.length = 0;
+    const r = await s.mergeAssignees('t1', { add: ['u2'], remove: [], base: ['u1', 'u2'] }, 'actor');
+    expect(r.clashes).toEqual([{ id: 'u2', mine: 'add', theirs: 'remove', changedBy: null, changedAt: null }]);
+    expect(r.assignees.map((u) => u.id)).toEqual(['u1']);
+    expect(added).toEqual([]);
+  });
+
+  it('someone who cannot be assigned is refused as the plain assign is, and nothing changes', async () => {
+    const { s } = world(['u1']);
+    await s.assignUsers('t1', ['u1']);
+    await expect(s.mergeAssignees('t1', { add: ['u2'], remove: ['u1'], base: ['u1'] }, 'actor')).rejects.toBeInstanceOf(ValidationError);
+    expect((await s.listAssignees('t1')).map((u) => u.id)).toEqual(['u1']);
+  });
+
+  it('the offline stamp reaches the hooks', async () => {
+    const m = inMemory(['t1']);
+    const seen: unknown[] = [];
+    const s = createAssigneeService({ ...m, onAssigned: (_t, _i, _a, o) => { seen.push(o); }, onUnassigned: (_t, _u, _a, o) => { seen.push(o); } });
+    const offline = { madeAt: new Date('2026-12-01T10:00:00Z'), sentAt: new Date('2026-12-02T10:00:00Z') };
+    await s.assignUsers('t1', ['u1']);
+    seen.length = 0;
+    await s.mergeAssignees('t1', { add: ['u2'], remove: ['u1'], base: ['u1'] }, 'actor', { offline });
+    expect(seen).toEqual([offline, offline]);
+  });
+});
