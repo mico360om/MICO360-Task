@@ -14,10 +14,18 @@ export interface OfflineStore {
 const INDEX_DB = 'mico360-offline-index';
 const userDbName = (userId: string) => `mico360-offline:${userId}`;
 
-function wrap<T>(r: IDBRequest<T>): Promise<T> {
+export type DropResult = 'dropped' | 'blocked';
+const BLOCKED_WAIT_MS = 3000;
+
+/** Delete a database. If a connection elsewhere will not close, wait a short while, then give up with 'blocked' (never hang). */
+function deleteDb(idb: IDBFactory, name: string, blockedMs: number): Promise<DropResult> {
   return new Promise((res, rej) => {
-    r.onsuccess = () => res(r.result);
+    const r = idb.deleteDatabase(name);
+    r.onsuccess = () => res('dropped');
     r.onerror = () => rej(r.error);
+    r.onblocked = () => {
+      setTimeout(() => res('blocked'), blockedMs);
+    };
   });
 }
 
@@ -27,7 +35,12 @@ function open(idb: IDBFactory, name: string, stores: readonly string[]): Promise
     r.onupgradeneeded = () => {
       for (const s of stores) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s);
     };
-    r.onsuccess = () => res(r.result);
+    r.onsuccess = () => {
+      const db = r.result;
+      // another tab wiping this database must never wait on us
+      db.onversionchange = () => db.close();
+      res(db);
+    };
     r.onerror = () => rej(r.error);
     (r as IDBOpenDBRequest).onblocked = () => rej(new Error('blocked'));
   });
@@ -72,8 +85,7 @@ export async function openOfflineStore(userId: string, idb: IDBFactory | undefin
       clear: async (s) => void (await run(db, s, 'readwrite', (o) => o.clear())),
       drop: async () => {
         db.close();
-        await wrap(idb.deleteDatabase(userDbName(userId)));
-        await removeFromIndex(idb, userId);
+        await dropOfflineUser(userId, idb);
       },
     };
   } catch {
@@ -103,13 +115,19 @@ export async function listOfflineUsers(idb: IDBFactory | undefined = defaultIdb(
   }
 }
 
-export async function dropOfflineUser(userId: string, idb: IDBFactory | undefined = defaultIdb()): Promise<void> {
+/** Wipe one person's offline data. 'blocked' = a connection would not close in time; the index entry stays so it can be retried. */
+export async function dropOfflineUser(
+  userId: string,
+  idb: IDBFactory | undefined = defaultIdb(),
+  blockedMs = BLOCKED_WAIT_MS,
+): Promise<DropResult> {
   try {
-    if (!idb) return;
-    await wrap(idb.deleteDatabase(userDbName(userId)));
-    await removeFromIndex(idb, userId);
+    if (!idb) return 'dropped';
+    const result = await deleteDb(idb, userDbName(userId), blockedMs);
+    if (result === 'dropped') await removeFromIndex(idb, userId);
+    return result;
   } catch {
-    /* nothing to wipe */
+    return 'blocked';
   }
 }
 
