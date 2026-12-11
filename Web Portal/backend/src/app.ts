@@ -1403,6 +1403,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
             : undefined;
         await registerActionItemRoutes(api, {
           offlineSecret: deps.offlineSecret,
+          namesOf: deps.namesOfUsers,
           ownItemOpen,
           actionItemService: deps.actionItemService,
           guard,
@@ -1418,6 +1419,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       if (deps.noteService) {
         await registerNoteRoutes(api, {
           offlineSecret: deps.offlineSecret,
+          namesOf: deps.namesOfUsers,
           noteService: deps.noteService,
           guard,
           canViewMeeting,

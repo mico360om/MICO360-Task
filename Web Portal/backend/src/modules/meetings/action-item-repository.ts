@@ -21,6 +21,10 @@ export interface ActionItemRecord {
   updatedAt: Date;
   /** Import from previous MOM: the item this one was copied from (null: an original). Absent in older stand-ins. */
   copiedFromId?: string | null;
+  /** Offline app: counts every change (online too), so a change made on an older copy is noticed. Absent in older stand-ins. */
+  version?: number;
+  /** Offline app: the id the installed app gave an item it made offline. */
+  clientId?: string | null;
   /**
    * QA 1.28: the earlier meeting the copy came from ("Copied from: …" with a link) — meeting lists only; null
    * for an original or when that meeting (or the item) is gone.
@@ -44,6 +48,8 @@ export interface CreateActionItemData {
   /** Import from previous MOM: the item this one is a copy of. */
   copiedFromId?: string | null;
   createdAt?: Date;
+  /** Offline app: the installed app's own id for it (unique per creator). */
+  clientId?: string;
 }
 
 export interface UpdateActionItemData {
@@ -80,7 +86,12 @@ export interface AssigneeListFilter {
 }
 
 export interface ActionItemRepository {
+  /** With a `clientId` already used by this creator: throws ClientIdTakenError (offline/client-id.ts). */
   create(data: CreateActionItemData): Promise<ActionItemRecord>;
+  /** Offline app: the item this person made with that client id (a repeated create), or null. */
+  findByClientId?(createdById: string, clientId: string): Promise<ActionItemRecord | null>;
+  /** Offline app: update only while the item is still at `version` (one conditional write). Null when it has moved on. */
+  updateIfVersion?(id: string, version: number, patch: UpdateActionItemData): Promise<ActionItemRecord | null>;
   findById(id: string): Promise<ActionItemRecord | null>;
   listByMeeting(meetingId: string): Promise<ActionItemRecord[]>;
   /** The items tracked as this board task (from any meeting). */

@@ -21,6 +21,12 @@ export interface NoteRecord {
   editedAt: Date | null;
   /** 1.22.1: who last changed what the note says (the author, the organizer or an administrator). */
   editedById?: string | null;
+  /** Offline app: counts every change (online too), so a change made on an older copy is noticed. Absent in older stand-ins. */
+  version?: number;
+  /** Offline app: when the note last changed. Absent in older stand-ins. */
+  updatedAt?: Date;
+  /** Offline app: the id the installed app gave a note it made offline. */
+  clientId?: string | null;
 }
 
 export interface CreateNoteData {
@@ -32,6 +38,8 @@ export interface CreateNoteData {
   bodyFormat?: NoteBodyFormat;
   highlighted?: boolean;
   createdAt?: Date;
+  /** Offline app: the installed app's own id for it (unique per author). */
+  clientId?: string;
 }
 
 export interface UpdateNoteData {
@@ -47,7 +55,15 @@ export interface UpdateNoteData {
 }
 
 export interface NoteRepository {
+  /** With a `clientId` already used by this author: throws ClientIdTakenError (offline/client-id.ts). */
   add(data: CreateNoteData): Promise<NoteRecord>;
+  /** Offline app: the note this author made with that client id (a repeated create), or null. */
+  findByClientId?(authorId: string, clientId: string): Promise<NoteRecord | null>;
+  /**
+   * Offline app: update only while the note is still at `version` (one conditional write, so a clash check
+   * and its write can't be split by someone else's save). Null when it has moved on (or is gone).
+   */
+  updateIfVersion?(id: string, version: number, patch: UpdateNoteData): Promise<NoteRecord | null>;
   findById(id: string): Promise<NoteRecord | null>;
   listByMeeting(meetingId: string): Promise<NoteRecord[]>;
   update(id: string, patch: UpdateNoteData): Promise<NoteRecord>;

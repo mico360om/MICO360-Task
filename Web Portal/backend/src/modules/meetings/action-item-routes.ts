@@ -5,6 +5,8 @@ import type { ActionItemService } from './action-item-service';
 import type { ActionItemRecord } from './action-item-repository';
 import type { AuthGuard } from '../auth/auth-guard';
 import { offlineStampOf } from '../offline/offline-context';
+import { clientIdOf, RepeatedCreateError } from '../offline/client-id';
+import { EditConflictError, nameClashes } from '../offline/clash';
 import { NO_PICK, type PickOf } from '../companies/company-pick';
 import { queryBoolean } from '../tasks/validation';
 import type { MeetingViewOf } from './invitee-view';
@@ -31,6 +33,9 @@ const patchSchema = z.object({
   dueDate: z.coerce.date().nullable().optional(),
   progress: z.number().int().min(0).max(100).optional(),
   status: statusEnum.optional(),
+  /** Offline app: the item's version the person saw; and each changed field as they saw it. Changed since → 409 EDIT_CONFLICT. */
+  baseVersion: z.number().int().min(0).optional(),
+  base: z.record(z.string(), z.unknown()).optional(),
 });
 
 const mineQuery = z.object({
@@ -40,6 +45,8 @@ const mineQuery = z.object({
 });
 
 export interface ActionItemRouteDeps {
+  /** Offline app: people's names by id (a clash names who changed the field). */
+  namesOf?: (userIds: string[]) => Promise<Map<string, string>>;
   /** Offline app: the secret that checks a phone's sync token (JWT access secret); absent = every request counts at arrival time. */
   offlineSecret?: string;
   /** 1.26: the meeting's History (who changed its action items). */
@@ -149,11 +156,23 @@ export async function registerActionItemRoutes(app: FastifyInstance, deps: Actio
 
   app.post('/meetings/:id/action-items', { preHandler: guard.authenticate }, async (req, reply) => {
     const { id } = req.params as { id: string };
-    if (!(await canViewMeeting(req, id))) return reply.status(403).send(forbidden);
+    const clientId = clientIdOf(req);
+    if (!(await canViewMeeting(req, id))) {
+      // A repeat of a create whose meeting the person can no longer open answers as the meeting's list does.
+      if (clientId && (await actionItemService.findByClientId(req.user!.id, clientId))) return reply.status(404).send(notFound);
+      return reply.status(403).send(forbidden);
+    }
     const body = createSchema.parse(req.body);
     const projectId = deps.resolveMeetingProjectId ? await deps.resolveMeetingProjectId(id) : null;
     const offline = offlineStampOf(req, deps.offlineSecret);
-    const item = await actionItemService.addItem(id, req.user!.id, { ...body, projectId, ...(offline ? { createdAt: offline.madeAt } : {}) });
+    let item;
+    try {
+      item = await actionItemService.addItem(id, req.user!.id, { ...body, projectId, ...(offline ? { createdAt: offline.madeAt } : {}), ...(clientId ? { clientId } : {}) });
+    } catch (err) {
+      // Offline app: the same item sent again (same X-Client-Id, same person, same meeting) answers the first one, 200.
+      if (err instanceof RepeatedCreateError) return reply.status(200).send({ data: err.existing });
+      throw err;
+    }
     await keep(req, id, 'action.added', { newValue: { description: item.description, assigneeId: item.assigneeId ?? null } });
     return reply.status(201).send({ data: item });
   });
@@ -162,23 +181,38 @@ export async function registerActionItemRoutes(app: FastifyInstance, deps: Actio
     const { id } = req.params as { id: string };
     const item = await actionItemService.getItem(id);
     if (!(await canUpdateItem(req, item))) return reply.status(403).send(forbidden);
-    const body = patchSchema.parse(req.body);
+    const { base, baseVersion, ...body } = patchSchema.parse(req.body);
     let rec = item;
     const { status, ...fields } = body;
     const pick = actionHistoryValue;
-    if (Object.keys(fields).length) rec = await actionItemService.updateItem(id, fields);
     // Security review (Dec 2026): a copy ticked done closes the items it was copied from only where this
     // person may change them (the same check as this route), and each older meeting's History says so.
-    if (status !== undefined)
-      rec = await actionItemService.setStatus(id, status, {
-        mayClose: (original) => canUpdateItem(req, original).catch(() => false),
-        onClosed: async (before, after) => {
-          if (before.meetingId) await keep(req, before.meetingId, 'action.changed', { oldValue: pick(before), newValue: pick(after) });
-        },
-      });
-    if (item.meetingId) {
-      if (JSON.stringify(pick(item)) !== JSON.stringify(pick(rec))) await keep(req, item.meetingId, 'action.changed', { oldValue: pick(item), newValue: pick(rec) });
+    const originals = {
+      mayClose: (original: ActionItemRecord) => canUpdateItem(req, original).catch(() => false),
+      onClosed: async (before: ActionItemRecord, after: ActionItemRecord) => {
+        if (before.meetingId) await keep(req, before.meetingId, 'action.changed', { oldValue: pick(before), newValue: pick(after) });
+      },
+    };
+    const history = async (now: ActionItemRecord) => {
+      if (item.meetingId && JSON.stringify(pick(item)) !== JSON.stringify(pick(now))) await keep(req, item.meetingId, 'action.changed', { oldValue: pick(item), newValue: pick(now) });
+    };
+    if (base || baseVersion !== undefined) {
+      // Offline app: checked field by field against what the person saw; a field someone else changed clashes.
+      try {
+        rec = await actionItemService.updateChecked(id, body, { ...(base ? { base } : {}), ...(baseVersion !== undefined ? { baseVersion } : {}) }, originals);
+      } catch (err) {
+        if (err instanceof EditConflictError) {
+          await nameClashes(err.clashes, deps.namesOf);
+          // What did go through is still a change to record.
+          if (err.applied.length) await history(await actionItemService.getItem(id));
+        }
+        throw err;
+      }
+    } else {
+      if (Object.keys(fields).length) rec = await actionItemService.updateItem(id, fields);
+      if (status !== undefined) rec = await actionItemService.setStatus(id, status, originals);
     }
+    await history(rec);
     return { data: rec };
   });
 

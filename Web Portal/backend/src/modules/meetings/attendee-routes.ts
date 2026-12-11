@@ -5,6 +5,7 @@ import type { AttendeeService } from './attendee-service';
 import type { AuthGuard } from '../auth/auth-guard';
 import { InviteeOnlyError, type MeetingViewOf } from './invitee-view';
 import type { InviteTarget, MeetingInvitees } from './meeting-invitees';
+import { EditConflictError, splitClashes, type Clash } from '../offline/clash';
 
 const roleEnum = z.enum(['REQUIRED', 'OPTIONAL']);
 const attendanceEnum = z.enum(['INVITED', 'PRESENT', 'ABSENT', 'LATE', 'EXCUSED']);
@@ -32,6 +33,8 @@ const patchSchema = z.object({
   isOrganizer: z.boolean().optional(),
   /** A guest's email address, added later ("Add email"): the organizer's call, as adding the guest is. */
   externalEmail: z.string().trim().email().max(254).optional(),
+  /** Offline app: the attendance the person saw. Someone else changed it since (to something else than this) → 409 EDIT_CONFLICT. */
+  base: z.object({ attendance: attendanceEnum.optional() }).optional(),
 });
 
 const suggestQuery = z.object({
@@ -130,7 +133,7 @@ export async function registerAttendeeRoutes(app: FastifyInstance, deps: Attende
     const { id, attendeeId } = req.params as { id: string; attendeeId: string };
     const view = await viewOf(req, id);
     if (!view) return reply.status(403).send(forbidden);
-    const body = patchSchema.parse(req.body);
+    const { base, ...body } = patchSchema.parse(req.body);
     if (view === 'invitee') {
       // companies: someone invited from another company answers their own invitation, nothing more.
       const own = await attendeeService.getAttendee(id, attendeeId);
@@ -143,8 +146,17 @@ export async function registerAttendeeRoutes(app: FastifyInstance, deps: Attende
       if (!ownFieldsOnly || own.userId !== req.user!.id) return reply.status(403).send(cannotEdit);
     }
     let rec = null;
+    // Offline app: attendance recorded against what the person saw — changed since by someone else, it is a clash
+    // (the rest of this change is still saved).
+    let clashes: Clash[] = [];
+    let attendance = body.attendance;
+    if (attendance !== undefined && base?.attendance !== undefined) {
+      const stored = await attendeeService.getAttendee(id, attendeeId);
+      clashes = splitClashes({ attendance: stored.attendance }, { attendance: base.attendance }, { attendance }).clashes;
+      if (clashes.length) attendance = undefined;
+    }
     if (body.externalEmail !== undefined) rec = await attendeeService.setGuestEmail(id, attendeeId, body.externalEmail);
-    if (body.attendance !== undefined) rec = await attendeeService.setAttendance(id, attendeeId, body.attendance);
+    if (attendance !== undefined) rec = await attendeeService.setAttendance(id, attendeeId, attendance);
     if (body.response !== undefined) rec = await attendeeService.setResponse(id, attendeeId, body.response);
     if (body.role !== undefined || body.department !== undefined || body.isOrganizer !== undefined) {
       const was = await attendeeService.getAttendee(id, attendeeId);
@@ -153,6 +165,10 @@ export async function registerAttendeeRoutes(app: FastifyInstance, deps: Attende
       if (JSON.stringify(pick(was)) !== JSON.stringify(pick(rec))) {
         await keep(req, id, 'attendee.changed', { oldValue: { userId: was.userId, name: was.externalName, ...pick(was) }, newValue: { userId: rec.userId, name: rec.externalName, ...pick(rec) } });
       }
+    }
+    if (clashes.length) {
+      const applied = (['externalEmail', 'response', 'role', 'department', 'isOrganizer'] as const).filter((f) => body[f] !== undefined);
+      throw new EditConflictError(clashes, applied);
     }
     if (!rec) rec = await attendeeService.getAttendee(id, attendeeId);
     return { data: rec };

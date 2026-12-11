@@ -1,7 +1,25 @@
 import type { PrismaClient, MeetingNote } from '@prisma/client';
 import type { NoteRepository, NoteRecord, CreateNoteData, UpdateNoteData } from './note-repository';
+import { ClientIdTakenError, isClientIdConflict } from '../offline/client-id';
 
 type Row = MeetingNote;
+
+/** The columns an update sets (shared by the plain and the version-checked write). */
+function dataOf(patch: UpdateNoteData) {
+  return {
+    ...(patch.type !== undefined ? { type: patch.type } : {}),
+    ...(patch.body !== undefined ? { body: patch.body } : {}),
+    ...(patch.bodyFormat !== undefined ? { bodyFormat: patch.bodyFormat } : {}),
+    ...(patch.highlighted !== undefined ? { highlighted: patch.highlighted } : {}),
+    ...(patch.agendaItemId !== undefined ? { agendaItemId: patch.agendaItemId } : {}),
+    ...(patch.taskId !== undefined ? { taskId: patch.taskId } : {}),
+    ...(patch.actionItemId !== undefined ? { actionItemId: patch.actionItemId } : {}),
+    ...(patch.editedAt !== undefined ? { editedAt: patch.editedAt } : {}),
+    ...(patch.editedById !== undefined ? { editedById: patch.editedById } : {}),
+    // Offline app: every update counts, online ones too.
+    version: { increment: 1 },
+  };
+}
 
 function toRecord(r: Row): NoteRecord {
   return {
@@ -19,6 +37,9 @@ function toRecord(r: Row): NoteRecord {
     createdAt: r.createdAt,
     editedAt: r.editedAt,
     editedById: r.editedById,
+    version: r.version,
+    updatedAt: r.updatedAt,
+    clientId: r.clientId,
   };
 }
 
@@ -27,6 +48,7 @@ export function createPrismaNoteRepository(prisma: PrismaClient): NoteRepository
     async add(data: CreateNoteData) {
       const row = await prisma.meetingNote.create({
         data: {
+          ...(data.clientId ? { clientId: data.clientId } : {}),
           meetingId: data.meetingId,
           agendaItemId: data.agendaItemId ?? null,
           authorId: data.authorId,
@@ -36,8 +58,23 @@ export function createPrismaNoteRepository(prisma: PrismaClient): NoteRepository
           highlighted: data.highlighted ?? false,
           ...(data.createdAt ? { createdAt: data.createdAt } : {}),
         },
+      }).catch((err: unknown) => {
+        if (isClientIdConflict(err)) throw new ClientIdTakenError();
+        throw err;
       });
       return toRecord(row);
+    },
+
+    async findByClientId(authorId, clientId) {
+      const row = await prisma.meetingNote.findFirst({ where: { authorId, clientId, deletedAt: null } });
+      return row ? toRecord(row) : null;
+    },
+
+    async updateIfVersion(id, version, patch) {
+      const { count } = await prisma.meetingNote.updateMany({ where: { id, version, deletedAt: null }, data: dataOf(patch) });
+      if (count !== 1) return null;
+      const row = await prisma.meetingNote.findFirst({ where: { id, deletedAt: null } });
+      return row ? toRecord(row) : null;
     },
 
     async findById(id) {
@@ -53,17 +90,7 @@ export function createPrismaNoteRepository(prisma: PrismaClient): NoteRepository
     async update(id, patch: UpdateNoteData) {
       const row = await prisma.meetingNote.update({
         where: { id },
-        data: {
-          ...(patch.type !== undefined ? { type: patch.type } : {}),
-          ...(patch.body !== undefined ? { body: patch.body } : {}),
-          ...(patch.bodyFormat !== undefined ? { bodyFormat: patch.bodyFormat } : {}),
-          ...(patch.highlighted !== undefined ? { highlighted: patch.highlighted } : {}),
-          ...(patch.agendaItemId !== undefined ? { agendaItemId: patch.agendaItemId } : {}),
-          ...(patch.taskId !== undefined ? { taskId: patch.taskId } : {}),
-          ...(patch.actionItemId !== undefined ? { actionItemId: patch.actionItemId } : {}),
-          ...(patch.editedAt !== undefined ? { editedAt: patch.editedAt } : {}),
-          ...(patch.editedById !== undefined ? { editedById: patch.editedById } : {}),
-        },
+        data: dataOf(patch),
       });
       return toRecord(row);
     },
@@ -78,7 +105,7 @@ export function createPrismaNoteRepository(prisma: PrismaClient): NoteRepository
     },
 
     async restore(id) {
-      return toRecord(await prisma.meetingNote.update({ where: { id }, data: { deletedAt: null } }));
+      return toRecord(await prisma.meetingNote.update({ where: { id }, data: { deletedAt: null, version: { increment: 1 } } }));
     },
 
     async claimTask(id, marker, replacing) {
@@ -92,7 +119,7 @@ export function createPrismaNoteRepository(prisma: PrismaClient): NoteRepository
     },
 
     async linkClaimedTask(id, marker, taskId, actionItemId) {
-      const { count } = await prisma.meetingNote.updateMany({ where: { id, taskId: marker }, data: { taskId, ...(actionItemId ? { actionItemId } : {}) } });
+      const { count } = await prisma.meetingNote.updateMany({ where: { id, taskId: marker }, data: { taskId, ...(actionItemId ? { actionItemId } : {}), version: { increment: 1 } } });
       return count === 1;
     },
   };

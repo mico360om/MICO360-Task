@@ -7,6 +7,24 @@ import type {
   UpdateActionItemData,
   AssigneeListFilter,
 } from './action-item-repository';
+import { ClientIdTakenError, isClientIdConflict } from '../offline/client-id';
+
+/** The columns an update sets (shared by the plain and the version-checked write). */
+function dataOf(patch: UpdateActionItemData) {
+  return {
+    ...(patch.description !== undefined ? { description: patch.description } : {}),
+    ...(patch.agendaItemId !== undefined ? { agendaItemId: patch.agendaItemId } : {}),
+    ...(patch.assigneeId !== undefined ? { assigneeId: patch.assigneeId } : {}),
+    ...(patch.priority !== undefined ? { priority: patch.priority } : {}),
+    ...(patch.status !== undefined ? { status: patch.status } : {}),
+    ...(patch.dueDate !== undefined ? { dueDate: patch.dueDate } : {}),
+    ...(patch.progress !== undefined ? { progress: patch.progress } : {}),
+    ...(patch.completedAt !== undefined ? { completedAt: patch.completedAt } : {}),
+    ...(patch.taskId !== undefined ? { taskId: patch.taskId } : {}),
+    // Offline app: every update counts, online ones too.
+    version: { increment: 1 },
+  };
+}
 
 function toRecord(r: ActionItem): ActionItemRecord {
   return {
@@ -27,6 +45,8 @@ function toRecord(r: ActionItem): ActionItemRecord {
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
     copiedFromId: r.copiedFromId,
+    version: r.version,
+    clientId: r.clientId,
   };
 }
 
@@ -51,9 +71,25 @@ export function createPrismaActionItemRepository(prisma: PrismaClient): ActionIt
           createdById: data.createdById,
           copiedFromId: data.copiedFromId ?? null,
           ...(data.createdAt ? { createdAt: data.createdAt } : {}),
+          ...(data.clientId ? { clientId: data.clientId } : {}),
         },
+      }).catch((err: unknown) => {
+        if (isClientIdConflict(err)) throw new ClientIdTakenError();
+        throw err;
       });
       return toRecord(row);
+    },
+
+    async findByClientId(createdById, clientId) {
+      const row = await prisma.actionItem.findFirst({ where: { createdById, clientId } });
+      return row ? toRecord(row) : null;
+    },
+
+    async updateIfVersion(id, version, patch) {
+      const { count } = await prisma.actionItem.updateMany({ where: { id, version }, data: dataOf(patch) });
+      if (count !== 1) return null;
+      const row = await prisma.actionItem.findUnique({ where: { id } });
+      return row ? toRecord(row) : null;
     },
 
     async findById(id) {
@@ -132,17 +168,7 @@ export function createPrismaActionItemRepository(prisma: PrismaClient): ActionIt
     async update(id, patch: UpdateActionItemData) {
       const row = await prisma.actionItem.update({
         where: { id },
-        data: {
-          ...(patch.description !== undefined ? { description: patch.description } : {}),
-          ...(patch.agendaItemId !== undefined ? { agendaItemId: patch.agendaItemId } : {}),
-          ...(patch.assigneeId !== undefined ? { assigneeId: patch.assigneeId } : {}),
-          ...(patch.priority !== undefined ? { priority: patch.priority } : {}),
-          ...(patch.status !== undefined ? { status: patch.status } : {}),
-          ...(patch.dueDate !== undefined ? { dueDate: patch.dueDate } : {}),
-          ...(patch.progress !== undefined ? { progress: patch.progress } : {}),
-          ...(patch.completedAt !== undefined ? { completedAt: patch.completedAt } : {}),
-          ...(patch.taskId !== undefined ? { taskId: patch.taskId } : {}),
-        },
+        data: dataOf(patch),
       });
       return toRecord(row);
     },

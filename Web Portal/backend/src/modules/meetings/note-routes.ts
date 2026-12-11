@@ -5,6 +5,8 @@ import type { NoteService } from './note-service';
 import type { NoteTaskService } from './note-task-service';
 import type { AuthGuard } from '../auth/auth-guard';
 import { offlineStampOf } from '../offline/offline-context';
+import { clientIdOf, RepeatedCreateError } from '../offline/client-id';
+import { EditConflictError, nameClashes } from '../offline/clash';
 
 const typeEnum = z.enum(['DISCUSSION', 'DECISION', 'ACTION', 'ISSUE', 'QUESTION', 'INFORMATION']);
 const priorityEnum = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']);
@@ -35,9 +37,14 @@ const patchSchema = z.object({
   type: typeEnum.optional(),
   agendaItemId: z.string().min(1).nullable().optional(),
   highlighted: z.boolean().optional(),
+  /** Offline app: the note's version the person saw; and each changed field as they saw it. Changed since → 409 EDIT_CONFLICT. */
+  baseVersion: z.number().int().min(0).optional(),
+  base: z.record(z.string(), z.unknown()).optional(),
 });
 
 export interface NoteRouteDeps {
+  /** Offline app: people's names by id (a clash names who changed the field). */
+  namesOf?: (userIds: string[]) => Promise<Map<string, string>>;
   /** Offline app: the secret that checks a phone's sync token (JWT access secret); absent = every request counts at arrival time. */
   offlineSecret?: string;
   /** 1.26: the meeting's History (someone else’s note changed or removed). */
@@ -91,21 +98,40 @@ export async function registerNoteRoutes(app: FastifyInstance, deps: NoteRouteDe
 
   app.post('/meetings/:id/notes', { preHandler: guard.authenticate }, async (req, reply) => {
     const { id } = req.params as { id: string };
-    if (!(await canView(req, id))) return reply.status(403).send(forbidden);
+    const clientId = clientIdOf(req);
+    if (!(await canView(req, id))) {
+      // A repeat of a create whose meeting the person can no longer open answers as the meeting's notes do.
+      if (clientId && (await noteService.findByClientId(req.user!.id, clientId))) return reply.status(404).send(notFound);
+      return reply.status(403).send(forbidden);
+    }
     const offline = offlineStampOf(req, deps.offlineSecret);
-    const note = await noteService.addNote(id, req.user!.id, { ...addSchema.parse(req.body), ...(offline ? { createdAt: offline.madeAt } : {}) });
-    return reply.status(201).send({ data: note });
+    try {
+      const note = await noteService.addNote(id, req.user!.id, { ...addSchema.parse(req.body), ...(offline ? { createdAt: offline.madeAt } : {}), ...(clientId ? { clientId } : {}) });
+      return reply.status(201).send({ data: note });
+    } catch (err) {
+      // Offline app: the same note sent again (same X-Client-Id, same person, same meeting) answers the first one, 200.
+      if (err instanceof RepeatedCreateError) return reply.status(200).send({ data: err.existing });
+      throw err;
+    }
   });
 
   app.patch('/meetings/:id/notes/:noteId', { preHandler: guard.authenticate }, async (req, reply) => {
     const { id, noteId } = req.params as { id: string; noteId: string };
     if (!(await canView(req, id))) return reply.status(403).send(forbidden);
-    const patch = patchSchema.parse(req.body);
+    const { base, baseVersion, ...patch } = patchSchema.parse(req.body);
     const note = await noteService.getNote(id, noteId);
     // The author changes their note; so may whoever moderates the meeting (its organizer, an
     // administrator — 1.22.1, owner 4 Nov), and the note then says who edited it.
     if (note.authorId !== req.user!.id && !(await canModerate(req, id))) return reply.status(403).send(notAuthor);
-    const saved = await noteService.updateNote(id, noteId, patch, req.user!.id);
+    const check = { ...(base ? { base } : {}), ...(baseVersion !== undefined ? { baseVersion } : {}) };
+    const saved = await noteService.updateNote(id, noteId, patch, req.user!.id, check).catch(async (err: unknown) => {
+      if (err instanceof EditConflictError) {
+        await nameClashes(err.clashes, deps.namesOf);
+        // The fields that did go through are still a change to someone else's note.
+        if (err.applied.length && note.authorId !== req.user!.id) await keep(req, id, 'note.changed', { oldValue: { authorId: note.authorId, type: note.type } });
+      }
+      throw err;
+    });
     // 1.26: someone else's note changed (the author's own edits are the note's own business).
     if (note.authorId !== req.user!.id) await keep(req, id, 'note.changed', { oldValue: { authorId: note.authorId, type: note.type } });
     return { data: saved };

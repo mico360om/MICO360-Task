@@ -1,7 +1,9 @@
 import { ConflictError, NotFoundError, ValidationError } from '../../lib/http-errors';
+import { ClientIdTakenError, RepeatedCreateError } from '../offline/client-id';
+import { EditConflictError, splitClashes, type Clash, type FieldKind } from '../offline/clash';
 import { isRichEmpty, parseRichHtml, renderRichHtml } from '../../lib/rich-text';
 import { newRowId } from '../../lib/row-id';
-import type { NoteRepository, NoteRecord, MeetingNoteType, NoteBodyFormat } from './note-repository';
+import type { NoteRepository, NoteRecord, MeetingNoteType, NoteBodyFormat, UpdateNoteData } from './note-repository';
 import type { CanEditMeeting } from './meeting-access';
 
 const TYPES: MeetingNoteType[] = ['DISCUSSION', 'DECISION', 'ACTION', 'ISSUE', 'QUESTION', 'INFORMATION'];
@@ -48,7 +50,25 @@ export interface AddNoteInput {
   highlighted?: boolean;
   /** Offline app: when the note was written on the phone (default: now). */
   createdAt?: Date;
+  /** Offline app: the installed app's id for it; sent again by the same author it answers the first note (RepeatedCreateError). */
+  clientId?: string;
 }
+
+/**
+ * Offline app (clashes): what a change was made against. `base` is each changed field as the person saw it;
+ * `baseVersion` the note's version they saw. A field changed since by someone else clashes (409 EDIT_CONFLICT);
+ * the other fields are saved. Without either: the change is saved as before.
+ */
+export interface UpdateNoteCheck {
+  base?: Record<string, unknown>;
+  baseVersion?: number;
+}
+
+const FIELD_KINDS: Record<string, FieldKind> = { body: 'html' };
+/** The most times a clash check retries when someone saves between its read and its write. */
+const MAX_TRIES = 3;
+/** A base value no stored value can equal: a field checked without knowing what the person saw clashes unless already the same. */
+const UNKNOWN_BASE = { unknown: true };
 
 export interface UpdateNoteInput {
   body?: string;
@@ -75,8 +95,13 @@ export interface NoteService {
   listNotes(meetingId: string): Promise<NoteRecord[]>;
   getNote(meetingId: string, noteId: string): Promise<NoteRecord>;
   addNote(meetingId: string, authorId: string, input: AddNoteInput): Promise<NoteRecord>;
-  /** `editorId`: who is changing it — kept as the note's `editedById` when its words change. */
-  updateNote(meetingId: string, noteId: string, patch: UpdateNoteInput, editorId?: string): Promise<NoteRecord>;
+  /** Offline app: the note this author made with that client id (any meeting), or null. */
+  findByClientId(authorId: string, clientId: string): Promise<NoteRecord | null>;
+  /**
+   * `editorId`: who is changing it — kept as the note's `editedById` when its words change. `check` (offline app):
+   * what the change was made against; fields changed since clash → EditConflictError (the rest are saved).
+   */
+  updateNote(meetingId: string, noteId: string, patch: UpdateNoteInput, editorId?: string, check?: UpdateNoteCheck): Promise<NoteRecord>;
   removeNote(meetingId: string, noteId: string): Promise<void>;
   /** A deleted note of this meeting (to check who may restore it). */
   getDeletedNote(meetingId: string, noteId: string): Promise<NoteRecord>;
@@ -150,46 +175,105 @@ export function createNoteService(deps: NoteServiceDeps): NoteService {
       const body = prepareBody(input.body ?? '', format);
       const type = input.type ?? 'DISCUSSION';
       if (!TYPES.includes(type)) throw new ValidationError('Invalid note type.');
-      const rec = await notes.add({
-        meetingId,
-        authorId,
-        body,
-        bodyFormat: format,
-        type,
-        agendaItemId: trim(input.agendaItemId),
-        highlighted: input.highlighted ?? false,
-        ...(input.createdAt ? { createdAt: input.createdAt } : {}),
-      });
+      const first = async (): Promise<never> => {
+        const was = input.clientId && notes.findByClientId ? await notes.findByClientId(authorId, input.clientId) : null;
+        if (!was) throw new ConflictError('That id was already used.', 'CLIENT_ID_IN_USE');
+        if (was.meetingId !== meetingId) throw new ConflictError('That id was already used for a note in another meeting.', 'CLIENT_ID_IN_USE');
+        throw new RepeatedCreateError(outward(was));
+      };
+      if (input.clientId && notes.findByClientId && (await notes.findByClientId(authorId, input.clientId))) await first();
+      let rec: NoteRecord;
+      try {
+        rec = await notes.add({
+          meetingId,
+          authorId,
+          body,
+          bodyFormat: format,
+          type,
+          agendaItemId: trim(input.agendaItemId),
+          highlighted: input.highlighted ?? false,
+          ...(input.createdAt ? { createdAt: input.createdAt } : {}),
+          ...(input.clientId ? { clientId: input.clientId } : {}),
+        });
+      } catch (err) {
+        // Another send of the same create saved first.
+        if (err instanceof ClientIdTakenError && input.clientId) return first();
+        throw err;
+      }
       deps.onChanged?.(meetingId);
       return outward(rec);
     },
 
-    async updateNote(meetingId, noteId, patch, editorId) {
+    async findByClientId(authorId, clientId) {
+      const rec = notes.findByClientId ? await notes.findByClientId(authorId, clientId) : null;
+      return rec ? outward(rec) : null;
+    },
+
+    async updateNote(meetingId, noteId, patch, editorId, check = {}) {
       if (patch.body !== undefined && !patch.body.trim()) throw new ValidationError('A note needs some content.');
       if (patch.type !== undefined && !TYPES.includes(patch.type)) throw new ValidationError('Invalid note type.');
-      const current = await requireInMeeting(meetingId, noteId);
-      const currentFormat = current.bodyFormat ?? 'PLAIN';
-      // A new format comes with the text in that format.
-      if (patch.format !== undefined && patch.format !== currentFormat && patch.body === undefined) {
-        throw new ValidationError('Send the note’s text along with its new format.');
+      for (let attempt = 1; attempt <= MAX_TRIES; attempt++) {
+        const current = await requireInMeeting(meetingId, noteId);
+        const currentFormat = current.bodyFormat ?? 'PLAIN';
+        // A new format comes with the text in that format.
+        if (patch.format !== undefined && patch.format !== currentFormat && patch.body === undefined) {
+          throw new ValidationError('Send the note’s text along with its new format.');
+        }
+        const format = patch.format ?? currentFormat;
+        const wantedBody = patch.body !== undefined ? prepareBody(patch.body, format) : undefined;
+        const wantedAgenda = patch.agendaItemId !== undefined ? trim(patch.agendaItemId) : undefined;
+
+        // Offline app: which of the changed fields someone else changed since the person's copy.
+        const wanted: Record<string, unknown> = {
+          ...(wantedBody !== undefined ? { body: wantedBody } : {}),
+          ...(patch.type !== undefined ? { type: patch.type } : {}),
+          ...(patch.highlighted !== undefined ? { highlighted: patch.highlighted } : {}),
+          ...(wantedAgenda !== undefined ? { agendaItemId: wantedAgenda } : {}),
+        };
+        let apply = wanted;
+        let clashes: Clash[] = [];
+        const versionMoved = check.baseVersion !== undefined && current.version !== undefined && check.baseVersion !== current.version;
+        if (check.base ? check.baseVersion === undefined || versionMoved : versionMoved) {
+          // With `base`: the fields it names are checked. With only a moved version: every changed field is.
+          const base = check.base ?? Object.fromEntries(Object.keys(wanted).map((f) => [f, UNKNOWN_BASE]));
+          ({ apply, clashes } = splitClashes({ ...current } as unknown as Record<string, unknown>, base, wanted, { kinds: FIELD_KINDS }));
+        }
+        if (clashes.length) {
+          const editor = current.editedById ?? (current.editedAt ? current.authorId : null);
+          const at = (current.editedAt ?? current.updatedAt)?.toISOString() ?? null;
+          for (const c of clashes) {
+            const content = c.field === 'body' || c.field === 'type' || c.field === 'agendaItemId';
+            c.changedBy = content && editor ? { id: editor, name: '' } : null;
+            c.changedAt = at;
+          }
+        }
+
+        const body = apply.body as string | undefined;
+        const type = apply.type as MeetingNoteType | undefined;
+        const agendaItemId = apply.agendaItemId as string | null | undefined;
+        // Only a change to what the note says marks it "edited" — highlighting it doesn't.
+        const contentChanged =
+          (body !== undefined && (body !== current.body || format !== currentFormat)) ||
+          (type !== undefined && type !== current.type) ||
+          (agendaItemId !== undefined && agendaItemId !== current.agendaItemId);
+        const data: UpdateNoteData = {
+          ...(body !== undefined ? { body, bodyFormat: format } : {}),
+          ...(type !== undefined ? { type } : {}),
+          ...(apply.highlighted !== undefined ? { highlighted: apply.highlighted as boolean } : {}),
+          ...(agendaItemId !== undefined ? { agendaItemId } : {}),
+          ...(contentChanged ? { editedAt: new Date(), ...(editorId ? { editedById: editorId } : {}) } : {}),
+        };
+        if (clashes.length && Object.keys(apply).length === 0) throw new EditConflictError(clashes, []);
+        // One conditional write (still at the version we read), so nobody's save slips in between.
+        let rec: NoteRecord | null;
+        if (notes.updateIfVersion && current.version !== undefined) rec = await notes.updateIfVersion(noteId, current.version, data);
+        else rec = await notes.update(noteId, data);
+        if (!rec) continue; // someone saved meanwhile: read again and check again
+        deps.onChanged?.(meetingId);
+        if (clashes.length) throw new EditConflictError(clashes, Object.keys(apply));
+        return outward(rec);
       }
-      const format = patch.format ?? currentFormat;
-      const body = patch.body !== undefined ? prepareBody(patch.body, format) : undefined;
-      const agendaItemId = patch.agendaItemId !== undefined ? trim(patch.agendaItemId) : undefined;
-      // Only a change to what the note says marks it "edited" — highlighting it doesn't.
-      const contentChanged =
-        (body !== undefined && (body !== current.body || format !== currentFormat)) ||
-        (patch.type !== undefined && patch.type !== current.type) ||
-        (agendaItemId !== undefined && agendaItemId !== current.agendaItemId);
-      const rec = await notes.update(noteId, {
-        ...(body !== undefined ? { body, bodyFormat: format } : {}),
-        ...(patch.type !== undefined ? { type: patch.type } : {}),
-        ...(patch.highlighted !== undefined ? { highlighted: patch.highlighted } : {}),
-        ...(agendaItemId !== undefined ? { agendaItemId } : {}),
-        ...(contentChanged ? { editedAt: new Date(), ...(editorId ? { editedById: editorId } : {}) } : {}),
-      });
-      deps.onChanged?.(meetingId);
-      return outward(rec);
+      throw new ConflictError('This note changed while it was being saved. Try again.', 'VERSION_CONFLICT');
     },
 
     async removeNote(meetingId, noteId) {
