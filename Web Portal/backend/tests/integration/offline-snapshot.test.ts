@@ -1,0 +1,154 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { PrismaClient } from '@prisma/client';
+import { buildCompanyWorld, dropCompanyWorld, sorted, type CompanyWorld } from './company-world';
+import { buildCompanyApp, type CompanyApp } from './company-app';
+import { createPrismaSnapshotChanges } from '../../src/modules/offline/prisma-snapshot-changes';
+import { readSyncToken } from '../../src/modules/offline/sync-token';
+import type { Viewer } from '../../src/modules/companies/company-access';
+import { createCommentService } from '../../src/modules/tasks/comment-service';
+import { createPrismaCommentRepository } from '../../src/modules/tasks/prisma-comment-repository';
+import { createPrismaTaskLookup } from '../../src/modules/tasks/prisma-assignee-repository';
+
+// Requires a running MySQL / MariaDB (TEST_DATABASE_URL) with migrations applied.
+// Offline app (Task 10): GET /offline/snapshot is built from the person's own scoped reads — the same rows the
+// task lists, the projects list and the meetings list give them — on the real routes over the real database.
+const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const SECRET = 'offline-snapshot-secret';
+let w: CompanyWorld;
+let api: CompanyApp;
+let mia: Viewer;
+let miaId: string;
+
+interface Snapshot {
+  tasks: Array<{ row: { id: string; projectId: string }; comments: unknown[]; checklist: unknown; attachments: unknown[] }>;
+  projects: Array<{ id: string }>;
+  meetings: { all: Array<{ id: string }>; mine: Array<{ id: string }>; details: Record<string, { meeting: { view?: string } }> };
+  removed: { tasks: string[]; projects: string[]; meetings: string[] };
+  full: boolean;
+  cursor: string;
+  nextPage: string | null;
+  syncToken: string;
+}
+
+const snapshot = async (viewer: Viewer, query = '', headers: Record<string, string> = {}) => (await api.get(viewer, `/offline/snapshot${query}`, headers)) as Snapshot;
+const taskIds = (s: Snapshot) => sorted(s.tasks.map((t) => t.row.id));
+const ids = (rows: unknown) => sorted((rows as Array<{ id: string }>).map((r) => r.id));
+const worldTasks = () => Object.values(w.tasks);
+const inWorld = (list: string[]) => sorted(list.filter((id) => worldTasks().includes(id) || Object.values(w.projects).includes(id) || Object.values(w.meetings).includes(id)));
+const ninetyDaysAgo = () => encodeURIComponent(new Date(Date.now() - 90 * 86_400_000).toISOString());
+
+beforeAll(async () => {
+  await prisma.$connect();
+  w = await buildCompanyWorld(prisma);
+  // mia: a company Manager in Alpha (sees every Alpha project without being on its team).
+  const role = await prisma.role.findUniqueOrThrow({ where: { name: 'MANAGER' } });
+  miaId = (
+    await prisma.user.create({
+      data: {
+        email: `mia.${w.tag}@world.test`,
+        username: `mia_${w.tag}`,
+        passwordHash: 'x',
+        firstName: 'Mia',
+        lastName: `Manager ${w.tag}`,
+        roles: { create: { roleId: role.id } },
+        primaryCompanyId: w.companies.A,
+        companies: { create: [{ companyId: w.companies.A }] },
+      },
+    })
+  ).id;
+  mia = { id: miaId, roles: ['MANAGER'] };
+  api = await buildCompanyApp(prisma, () => ({
+    offlineSecret: SECRET,
+    offlineSnapshotChanges: createPrismaSnapshotChanges(prisma),
+    commentService: createCommentService({ repo: createPrismaCommentRepository(prisma), taskLookup: createPrismaTaskLookup(prisma) }),
+  }));
+});
+
+afterAll(async () => {
+  await api?.deps.settingsService?.set('offline.enabled', true).catch(() => {});
+  await api?.close();
+  if (miaId) await prisma.user.deleteMany({ where: { id: miaId } });
+  if (w) await dropCompanyWorld(prisma, w);
+  await prisma.$disconnect();
+});
+
+describe('GET /offline/snapshot (database)', () => {
+  it('snapshot returns only visible rows: employee, Manager and admin each get what their own lists give them', async () => {
+    const { ana, admin } = w.as;
+    for (const viewer of [ana, mia, admin]) {
+      const snap = await snapshot(viewer);
+      const listed = [...((await api.get(viewer, '/tasks')) as Array<{ id: string }>), ...((await api.get(viewer, '/tasks/mine')) as Array<{ id: string }>)];
+      expect(inWorld(taskIds(snap)), viewer.id).toEqual(inWorld([...new Set(listed.map((t) => t.id))]));
+      expect(inWorld(ids(snap.projects))).toEqual(inWorld(ids(await api.get(viewer, '/projects'))));
+      expect(inWorld(ids(snap.meetings.all))).toEqual(inWorld(ids(await api.get(viewer, `/meetings?from=${ninetyDaysAgo()}`))));
+      expect(snap.full).toBe(true);
+      expect(snap.nextPage).toBeNull();
+      expect(readSyncToken(snap.syncToken, viewer.id, SECRET)).not.toBeNull();
+    }
+    // The employee: her two projects only (PA, PAB) — never Beta's or Gamma's tasks.
+    expect(inWorld(taskIds(await snapshot(ana)))).toEqual(sorted([w.tasks.TA1, w.tasks.TA2, w.tasks.TAB1]));
+    // The Manager: every Alpha project, though on no team.
+    expect(inWorld(taskIds(await snapshot(mia)))).toEqual(sorted([w.tasks.TA1, w.tasks.TA2, w.tasks.TAB1]));
+    // The admin: every world task; with Beta picked, Beta's only.
+    expect(inWorld(taskIds(await snapshot(admin)))).toEqual(expect.arrayContaining(sorted([w.tasks.TA1, w.tasks.TB1, w.tasks.TAB1])));
+    expect(inWorld(taskIds(await snapshot(admin, '', { 'x-company-id': w.companies.B })))).toEqual(sorted([w.tasks.TB1, w.tasks.TB2, w.tasks.TAB1]));
+  });
+
+  it('each task carries its comments; each meeting its details as its own route shows them to this person', async () => {
+    const { ana, bob } = w.as;
+    const snap = await snapshot(ana);
+    const ta1 = snap.tasks.find((t) => t.row.id === w.tasks.TA1)!;
+    expect(ta1.comments).toEqual([expect.objectContaining({ body: 'ZZALPHA comment on TA1' })]);
+    expect(snap.meetings.details[w.meetings.MA]!.meeting).toEqual(await api.get(ana, `/meetings/${w.meetings.MA}`));
+    // bob (Beta) is invited to Alpha's MA: exactly what GET /meetings/:id gives him, and no Alpha task.
+    const his = await snapshot(bob);
+    expect(his.meetings.details[w.meetings.MA]?.meeting).toEqual(await api.get(bob, `/meetings/${w.meetings.MA}`));
+    expect(Object.keys(his.meetings.details)).not.toContain(w.meetings.MB);
+    expect(his.tasks.some((t) => t.row.projectId === w.projects.PA)).toBe(false);
+  });
+
+  it('since returns changes only: the edited task, and the deleted one under removed', async () => {
+    const { ben } = w.as;
+    const first = await snapshot(ben);
+    expect(inWorld(taskIds(first))).toEqual(sorted([w.tasks.TB1, w.tasks.TB2, w.tasks.TAB1]));
+    await new Promise((r) => setTimeout(r, 20));
+    await prisma.task.update({ where: { id: w.tasks.TB1 }, data: { title: 'TB1 ZZBETA renamed' } });
+    await prisma.task.update({ where: { id: w.tasks.TAB1 }, data: { deletedAt: new Date() } });
+    const next = await snapshot(ben, `?since=${encodeURIComponent(first.cursor)}`);
+    expect(next.full).toBe(false);
+    expect(taskIds(next)).toEqual([w.tasks.TB1]);
+    expect(next.removed.tasks).toContain(w.tasks.TAB1);
+    await prisma.task.update({ where: { id: w.tasks.TAB1 }, data: { deletedAt: null } });
+  });
+
+  it('removed ids drop rows (lost project membership): the next sync is a full refresh without that project', async () => {
+    const { ana } = w.as;
+    const first = await snapshot(ana);
+    expect(inWorld(taskIds(first))).toEqual(expect.arrayContaining([w.tasks.TA1, w.tasks.TA2]));
+    await prisma.projectMember.deleteMany({ where: { projectId: w.projects.PA, userId: ana.id } });
+    const next = await snapshot(ana, `?since=${encodeURIComponent(first.cursor)}`);
+    expect(next.full).toBe(true);
+    expect(next.tasks.some((t) => t.row.projectId === w.projects.PA)).toBe(false);
+    expect(ids(next.projects)).not.toContain(w.projects.PA);
+    await prisma.projectMember.create({ data: { projectId: w.projects.PA, userId: ana.id, role: 'MEMBER' } });
+  });
+
+  it('disabled setting → 403; a client account → 403; six a minute per person', async () => {
+    const { cat, gus } = w.as;
+    await api.deps.settingsService!.set('offline.enabled', false);
+    try {
+      const off = await api.getRaw(cat, '/offline/snapshot');
+      expect(off.statusCode).toBe(403);
+      expect((off.json() as { error: { code: string } }).error.code).toBe('OFFLINE_OFF');
+      const config = (await api.get(cat, '/config')) as { offline: { enabled: boolean; maxDays: number } };
+      expect(config.offline).toEqual({ enabled: false, maxDays: 7 });
+    } finally {
+      await api.deps.settingsService!.set('offline.enabled', true);
+    }
+    const client = await api.getRaw({ id: cat.id, roles: ['CLIENT'] }, '/offline/snapshot');
+    expect(client.statusCode).toBe(403);
+    const codes: number[] = [];
+    for (let i = 0; i < 7; i++) codes.push((await api.getRaw(gus, '/offline/snapshot')).statusCode);
+    expect(codes).toEqual([200, 200, 200, 200, 200, 200, 429]);
+  });
+});

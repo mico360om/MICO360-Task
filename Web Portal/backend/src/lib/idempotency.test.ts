@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import Fastify from 'fastify';
 import { createMemoryIdempotencyStore, registerIdempotency, retentionFor, PENDING_STATUS } from './idempotency';
+import { offlineMaxDaysOf } from '../modules/offline/offline-settings';
 
 async function makeApp() {
   const store = createMemoryIdempotencyStore();
@@ -279,5 +280,27 @@ describe('Idempotency-Key on every write (offline app)', () => {
     clock += 6 * DAY;
     await store.purgeExpired(new Date(clock));
     expect(await store.find('u1', 'off')).toBeNull();
+  });
+});
+
+describe('Idempotency-Key — the offline.maxDays setting sets an offline change’s retention (Task 10 wiring)', () => {
+  const DAY = 86_400_000;
+  async function keptFor(read: () => Promise<{ enabled: boolean; maxDays: number }>): Promise<number> {
+    const clock = Date.parse('2026-12-11T08:00:00Z');
+    const store = createMemoryIdempotencyStore(() => clock);
+    const app = Fastify();
+    registerIdempotency(app, { store, userIdOf: () => 'u1', now: () => clock, offlineMaxDays: offlineMaxDaysOf(read), onError: () => {} });
+    app.put('/x', async () => ({ data: 1 }));
+    await app.inject({ method: 'PUT', url: '/x', headers: { 'idempotency-key': 'k', 'x-offline-change': '1' }, payload: {} });
+    const rec = await store.find('u1', 'k');
+    return Math.round((rec!.expiresAt!.getTime() - clock) / DAY);
+  }
+  it('no limit (0) keeps an offline change’s key 90 days; 30 days keeps it 35', async () => {
+    expect(await keptFor(async () => ({ enabled: true, maxDays: 0 }))).toBe(90);
+    expect(await keptFor(async () => ({ enabled: true, maxDays: 30 }))).toBe(35);
+  });
+  it('a settings read that throws falls back to 7 days (35-day retention)', async () => {
+    expect(await keptFor(async () => { throw new Error('database down'); })).toBe(35);
+    expect(await offlineMaxDaysOf(undefined)()).toBe(7);
   });
 });

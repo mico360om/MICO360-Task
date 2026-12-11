@@ -848,4 +848,7 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'GET /admin/door-templates': 'admin',
   'PUT /admin/door-templates/default': 'admin',
   'PUT /admin/door-templates/rooms/:id': 'admin',
+  // Offline app (Dec 2026): the installed app's copy of what the person can see — the task list's scope and the
+  // pick, the lists' and each meeting's own routes read as the person. Staff only (the client table's default).
+  'GET /offline/snapshot': 'list',
 };

@@ -72,6 +72,11 @@ export interface ChecklistRouteDeps {
   pickOf?: PickOf;
 }
 
+/** GET /tasks/:id/checklist's answer (the offline snapshot sends the same). `progress` kept for older apps; `done`/`total` give X-of-Y (leaves only); `lists` the checklists. */
+export function checklistAnswer(v: Awaited<ReturnType<ChecklistService['view']>>) {
+  return { items: v.items, progress: v.percent, done: v.done, total: v.total, lists: v.lists };
+}
+
 export async function registerChecklistRoutes(app: FastifyInstance, deps: ChecklistRouteDeps): Promise<void> {
   const { checklistService: service, guard } = deps;
 
@@ -119,9 +124,7 @@ export async function registerChecklistRoutes(app: FastifyInstance, deps: Checkl
   app.get('/tasks/:id/checklist', { preHandler: guard.authenticate }, async (req, reply) => {
     const { id } = req.params as { id: string };
     if (!(await canView(req, id))) return reply.status(403).send(denied);
-    const v = await service.view(id);
-    // `progress` kept for older apps; `done`/`total` give X-of-Y (leaves only); `lists` the checklists.
-    return { data: { items: v.items, progress: v.percent, done: v.done, total: v.total, lists: v.lists } };
+    return { data: checklistAnswer(await service.view(id)) };
   });
 
   app.get('/tasks/:id/checklist/deleted', { preHandler: guard.authenticate }, async (req, reply) => {

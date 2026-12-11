@@ -19,6 +19,8 @@ export interface AppConfig {
   microsoftTeams?: boolean;
   /** Dec 2026: System Settings → Meeting rooms on/off (false: Rooms is hidden everywhere). Absent (an older server): on. */
   roomsEnabled?: boolean;
+  /** Offline app (Dec 2026): may the installed app keep an offline copy, and for how many days (0 = no limit). Absent (an older server): on, 7 days. */
+  offline?: { enabled: boolean; maxDays: number };
 }
 
 export function configApi(client: ApiClient) {

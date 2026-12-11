@@ -322,6 +322,23 @@ describe('SettingsService: how long invitation links last (1.23.6, System Settin
   });
 });
 
+describe('SettingsService: offline use in the installed app (Dec 2026)', () => {
+  it('on, 7 days until an administrator changes them; only 1/7/14/30/0 days; junk reads as the defaults', async () => {
+    const svc = createSettingsService({ settings: inMemory() });
+    expect(await svc.offlineSettings()).toEqual({ enabled: true, maxDays: 7 });
+    await svc.set('offline.enabled', false);
+    await svc.set('offline.maxDays', 0);
+    expect(await svc.offlineSettings()).toEqual({ enabled: false, maxDays: 0 });
+    for (const days of [1, 7, 14, 30]) {
+      await svc.set('offline.maxDays', days);
+      expect((await svc.offlineSettings()).maxDays).toBe(days);
+    }
+    for (const bad of [2, 60, '7', null, -1]) await expect(svc.set('offline.maxDays', bad)).rejects.toMatchObject({ code: 'VALIDATION' });
+    for (const bad of ['false', 0, null]) await expect(svc.set('offline.enabled', bad)).rejects.toMatchObject({ code: 'VALIDATION' });
+    expect(await createSettingsService({ settings: inMemory({ 'offline.enabled': 'off', 'offline.maxDays': 99 }) }).offlineSettings()).toEqual({ enabled: true, maxDays: 7 });
+  });
+});
+
 describe('SettingsService: Meeting rooms on/off (Dec 2026, System Settings)', () => {
   it('on until an administrator turns it off; only true/false are accepted; junk reads as on', async () => {
     const svc = createSettingsService({ settings: inMemory() });

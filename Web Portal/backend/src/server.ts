@@ -4,6 +4,7 @@ import { prisma } from './lib/prisma';
 import { poolSizeOf, withPoolDefaults } from './lib/db-pool';
 import { buildApp } from './app';
 import { createPrismaIdempotencyStore } from './lib/idempotency';
+import { createPrismaSnapshotChanges } from './modules/offline/prisma-snapshot-changes';
 import { createFileLinks, type FileViewer } from './modules/files/file-links';
 import { createFileAccess, createPrismaFileRowsStore } from './modules/files/file-access';
 import { registerUploads } from './modules/files/file-route';
@@ -2855,6 +2856,8 @@ async function main(): Promise<void> {
     about: { release },
     // Offline app: the secret that checks the sync token a phone sends with changes made offline.
     offlineSecret: env.JWT_ACCESS_SECRET,
+    // Offline app: the snapshot's "changed since" reads (deleted/archived tasks, changed meetings).
+    offlineSnapshotChanges: createPrismaSnapshotChanges(prisma),
     // Offline app: a clash names who last changed the field (the task's history).
     taskFieldChanges: createPrismaTaskFieldChanges(prisma),
     seriesInstanceCount: (seriesId) => recurrencePort.countInstances(seriesId),

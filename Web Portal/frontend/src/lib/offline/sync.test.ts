@@ -1,0 +1,297 @@
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
+import { ApiError } from '../api-client';
+import type { SnapshotPage, SnapshotTask } from '../../api/offline';
+import type { ApiTask } from '../../api/tasks';
+import { memoryOfflineStore, type OfflineStore } from './db';
+import type { FlushResult, Outbox, OutboxItem } from './outbox';
+import { PERSISTED_KEY_ROOTS } from './persist';
+import { runSync, startOfflineSync, SYNC_INTERVAL_MS, type SyncApi } from './sync';
+
+const NOW = '2026-12-11T08:00:00.000Z';
+
+function row(id: string, projectId: string, over: Partial<ApiTask> = {}): ApiTask {
+  return { id, key: `K-${id}`, title: `Task ${id}`, description: null, projectId, columnId: 'c1', columnCategory: 'TODO', position: 0, priority: 'NORMAL', startDate: null, dueDate: null, progress: 0, completedAt: null, createdAt: NOW, updatedAt: NOW, ...over } as ApiTask;
+}
+const entry = (t: ApiTask): SnapshotTask => ({ row: t, comments: [{ id: `c-${t.id}`, body: 'Hello' }], checklist: { items: [], progress: 0, done: 0, total: 0, lists: [] }, attachments: [{ id: `f-${t.id}`, filename: 'plan.pdf' }] });
+
+function page(over: Partial<SnapshotPage> = {}): SnapshotPage {
+  return {
+    tasks: [],
+    projects: [],
+    meetings: { all: [], mine: [], details: {} },
+    calendar: null,
+    people: [],
+    companies: [],
+    categories: [],
+    tags: [],
+    removed: { tasks: [], projects: [], meetings: [] },
+    full: true,
+    listProjectIds: null,
+    cursor: 'cursor-1',
+    nextPage: null,
+    syncToken: 'token-1',
+    serverTime: NOW,
+    ...over,
+  };
+}
+
+/** An api that answers the queued pages in order, recording what it was asked. */
+function apiOf(...answers: Array<SnapshotPage | Error>) {
+  const asked: Array<{ since?: string; page?: string }> = [];
+  const api: SyncApi = {
+    async snapshot(since, pageToken) {
+      asked.push({ since, page: pageToken });
+      const next = answers.shift();
+      if (!next) throw new Error('no more pages');
+      if (next instanceof Error) throw next;
+      return next;
+    },
+  };
+  return { api, asked };
+}
+
+const firstPage = () =>
+  page({
+    tasks: [entry(row('t1', 'p1', { assignees: [{ id: 'me', name: 'Me' }] })), entry(row('t2', 'p2'))],
+    projects: [{ id: 'p1', name: 'Alpha' }, { id: 'p2', name: 'Beta' }],
+    meetings: {
+      all: [{ id: 'm1', organizerId: 'me', title: 'Weekly' }, { id: 'm2', organizerId: 'other', title: 'Site walk' }],
+      mine: [{ id: 'm1', organizerId: 'me', title: 'Weekly' }],
+      details: { m1: { meeting: { id: 'm1', title: 'Weekly', view: 'full' }, notes: [{ id: 'n1' }], actionItems: [{ id: 'a1' }], agenda: [{ id: 'g1' }] } },
+    },
+    calendar: { from: '2026-11-27', to: '2027-03-07', tasks: [], checklistItems: [] },
+    people: [{ id: 'me', firstName: 'Me' }],
+    companies: [{ id: 'co1', name: 'Contoso' }],
+    tags: [{ id: 'tag1', name: 'Urgent' }],
+    categories: [{ projectId: 'p1', categories: { items: [] } }],
+    listProjectIds: ['p1'],
+  });
+
+afterEach(() => vi.useRealTimers());
+
+describe('runSync', () => {
+  it('sync fills task and list keys, and the meta a later sync and the outbox read', async () => {
+    const qc = new QueryClient();
+    const store = memoryOfflineStore();
+    const { api, asked } = apiOf(firstPage());
+    const result = await runSync(qc, store, api, { meId: 'me', now: () => Date.parse(NOW) + 1000 });
+    expect(result).toEqual({ at: NOW });
+    expect(asked).toEqual([{ since: undefined, page: undefined }]);
+    expect(qc.getQueryData(['task', 't1'])).toMatchObject({ id: 't1', projectId: 'p1' });
+    expect(qc.getQueryData(['comments', 't1'])).toEqual([{ id: 'c-t1', body: 'Hello' }]);
+    expect(qc.getQueryData(['checklist', 't1'])).toMatchObject({ items: [], total: 0 });
+    expect(qc.getQueryData(['attachments', 't2'])).toEqual([{ id: 'f-t2', filename: 'plan.pdf' }]);
+    expect(qc.getQueryData(['projects'])).toEqual([{ id: 'p1', name: 'Alpha' }, { id: 'p2', name: 'Beta' }]);
+    // The Dashboard's all-tasks list follows the list scope; My Tasks the person's own.
+    expect((qc.getQueryData(['tasks', 'all']) as ApiTask[]).map((t) => t.id)).toEqual(['t1']);
+    expect((qc.getQueryData(['my-tasks']) as ApiTask[]).map((t) => t.id)).toEqual(['t1']);
+    expect((qc.getQueryData(['board', 'p2']) as ApiTask[]).map((t) => t.id)).toEqual(['t2']);
+    expect(qc.getQueryData(['calendar'])).toMatchObject({ from: '2026-11-27' });
+    expect((qc.getQueryData(['meetings', 'all']) as Array<{ id: string }>).map((m) => m.id)).toEqual(['m1', 'm2']);
+    expect((qc.getQueryData(['meetings', 'mine']) as Array<{ id: string }>).map((m) => m.id)).toEqual(['m1']);
+    expect(qc.getQueryData(['meeting', 'm1'])).toMatchObject({ title: 'Weekly' });
+    expect(qc.getQueryData(['meeting', 'm1', 'notes'])).toEqual([{ id: 'n1' }]);
+    expect(qc.getQueryData(['meeting', 'm1', 'action-items'])).toEqual([{ id: 'a1' }]);
+    expect(qc.getQueryData(['meeting', 'm1', 'agenda'])).toEqual([{ id: 'g1' }]);
+    expect(qc.getQueryData(['directory'])).toEqual([{ id: 'me', firstName: 'Me' }]);
+    expect(qc.getQueryData(['me', 'companies'])).toEqual([{ id: 'co1', name: 'Contoso' }]);
+    expect(await store.get('meta', 'syncToken')).toBe('token-1');
+    expect(await store.get('meta', 'cursor')).toBe('cursor-1');
+    expect(await store.get('meta', 'lastSyncAt')).toBe(NOW);
+    expect(await store.get('meta', 'lastServerCheckAt')).toBe(Date.parse(NOW) + 1000);
+    expect(await store.get('meta', 'tags')).toEqual([{ id: 'tag1', name: 'Urgent' }]);
+    expect(await store.get('meta', 'categories')).toEqual([{ projectId: 'p1', categories: { items: [] } }]);
+  });
+
+  it('every query key it writes is one the installed app saves (persist allow-list)', async () => {
+    const qc = new QueryClient();
+    await runSync(qc, memoryOfflineStore(), apiOf(firstPage()).api, { meId: 'me' });
+    const roots = new Set(qc.getQueryCache().getAll().map((q) => String(q.queryKey[0])));
+    for (const root of roots) {
+      const ok = PERSISTED_KEY_ROOTS.includes(root) || root === 'me';
+      expect(ok, root).toBe(true);
+    }
+  });
+
+  it('pages: asks for the next page with the token and the cursor; meta only after the last page', async () => {
+    const qc = new QueryClient();
+    const store = memoryOfflineStore();
+    await store.put('meta', 'cursor', 'old-cursor');
+    const one = page({ tasks: [entry(row('t1', 'p1'))], projects: [{ id: 'p1' }], nextPage: 'page-2', cursor: 'c2', full: false });
+    const two = page({ tasks: [entry(row('t9', 'p1'))], nextPage: null, cursor: 'c2', full: false });
+    const { api, asked } = apiOf(one, two);
+    await runSync(qc, store, api, { meId: 'me' });
+    expect(asked).toEqual([{ since: 'old-cursor', page: undefined }, { since: 'old-cursor', page: 'page-2' }]);
+    expect(qc.getQueryData(['task', 't9'])).toBeDefined();
+    expect(await store.get('meta', 'cursor')).toBe('c2');
+  });
+
+  it('a failed page leaves the cursor as it was (the next sync starts again)', async () => {
+    const qc = new QueryClient();
+    const store = memoryOfflineStore();
+    await store.put('meta', 'cursor', 'old');
+    const { api } = apiOf(page({ nextPage: 'p2', cursor: 'new' }), new Error('Failed to fetch'));
+    await expect(runSync(qc, store, api, { meId: 'me' })).rejects.toThrow();
+    expect(await store.get('meta', 'cursor')).toBe('old');
+  });
+
+  it('since: changed rows are applied and removed ids drop rows; untouched rows stay', async () => {
+    const qc = new QueryClient();
+    const store = memoryOfflineStore();
+    await runSync(qc, store, apiOf(firstPage()).api, { meId: 'me' });
+    const changes = page({ full: false, tasks: [entry(row('t2', 'p2', { title: 'Renamed' }))], removed: { tasks: ['t1'], projects: [], meetings: [] }, projects: [{ id: 'p1' }, { id: 'p2' }], meetings: firstPage().meetings, listProjectIds: ['p1', 'p2'], cursor: 'cursor-2' });
+    await runSync(qc, store, apiOf(changes).api, { meId: 'me' });
+    expect(qc.getQueryData(['task', 't2'])).toMatchObject({ title: 'Renamed' });
+    expect(qc.getQueryData(['task', 't1'])).toBeUndefined();
+    expect(qc.getQueryData(['comments', 't1'])).toBeUndefined();
+    expect((qc.getQueryData(['my-tasks']) as ApiTask[]).map((t) => t.id)).toEqual([]);
+    expect((qc.getQueryData(['tasks', 'all']) as ApiTask[]).map((t) => t.id)).toEqual(['t2']);
+  });
+
+  it('removed ids drop rows (lost project membership): a full answer replaces the copy — the lost project’s tasks, board and meetings go', async () => {
+    const qc = new QueryClient();
+    const store = memoryOfflineStore();
+    await runSync(qc, store, apiOf(firstPage()).api, { meId: 'me' });
+    expect(qc.getQueryData(['task', 't2'])).toBeDefined();
+    const lost = page({
+      full: true,
+      tasks: [entry(row('t1', 'p1', { assignees: [{ id: 'me', name: 'Me' }] }))],
+      projects: [{ id: 'p1' }],
+      meetings: { all: [{ id: 'm1' }], mine: [{ id: 'm1' }], details: {} },
+      listProjectIds: ['p1'],
+      cursor: 'cursor-3',
+    });
+    await runSync(qc, store, apiOf(lost).api, { meId: 'me' });
+    expect(qc.getQueryData(['task', 't2'])).toBeUndefined();
+    expect(qc.getQueryData(['attachments', 't2'])).toBeUndefined();
+    expect(qc.getQueryData(['board', 'p2'])).toBeUndefined();
+    expect(qc.getQueryData(['meeting', 'm1'])).toBeDefined();
+    expect(qc.getQueryData(['meeting', 'm2'])).toBeUndefined();
+    expect(qc.getQueryData(['task', 't1'])).toBeDefined();
+  });
+
+  it('a page someone is looking at is left to its own live read (never overwritten or removed)', async () => {
+    const qc = new QueryClient();
+    qc.setQueryData(['comments', 't1'], [{ id: 'live-1' }, { id: 'live-2' }]);
+    const observer = new QueryObserver(qc, { queryKey: ['comments', 't1'], queryFn: async () => [{ id: 'live-1' }, { id: 'live-2' }], enabled: false });
+    const stop = observer.subscribe(() => {});
+    await runSync(qc, memoryOfflineStore(), apiOf(firstPage()).api, { meId: 'me' });
+    expect(qc.getQueryData(['comments', 't1'])).toEqual([{ id: 'live-1' }, { id: 'live-2' }]);
+    stop();
+  });
+
+  it('too many requests: waits and asks for the same page again', async () => {
+    const qc = new QueryClient();
+    const waits: number[] = [];
+    const { api, asked } = apiOf(new ApiError(429, 'RATE_LIMITED', 'Too many requests.'), firstPage());
+    await runSync(qc, memoryOfflineStore(), api, { meId: 'me', wait: async (ms) => void waits.push(ms) });
+    expect(asked).toHaveLength(2);
+    expect(waits).toEqual([15_000]);
+    expect(qc.getQueryData(['task', 't1'])).toBeDefined();
+  });
+});
+
+describe('startOfflineSync (the schedule)', () => {
+  function world(over: { mode?: 'installed' | 'tab'; enabled?: boolean; flush?: () => Promise<FlushResult> } = {}) {
+    const events = new EventTarget();
+    const doc = Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState });
+    const order: string[] = [];
+    const listeners = new Set<(items: OutboxItem[]) => void>();
+    let items: OutboxItem[] = [];
+    const outbox = {
+      flush: vi.fn(async () => {
+        order.push('flush');
+        return over.flush ? over.flush() : { sent: 0, failed: 0, clashes: 0, remaining: 0, paused: null };
+      }),
+      subscribe(fn: (items: OutboxItem[]) => void) {
+        listeners.add(fn);
+        fn(items);
+        return () => listeners.delete(fn);
+      },
+    } as unknown as Outbox;
+    const addItem = () => {
+      items = [...items, { id: `o${items.length}` } as OutboxItem];
+      for (const fn of listeners) fn(items);
+    };
+    const api: SyncApi = {
+      snapshot: vi.fn(async () => {
+        order.push('sync');
+        return page();
+      }),
+    };
+    const store: OfflineStore = memoryOfflineStore();
+    const stop = startOfflineSync(new QueryClient(), {
+      mode: () => over.mode ?? 'installed',
+      readUserId: () => 'me',
+      subscribeUser: () => () => {},
+      openStore: async () => store,
+      config: async () => ({ offline: { enabled: over.enabled ?? true, maxDays: 7 } }),
+      api,
+      makeOutbox: () => outbox,
+      win: events,
+      doc,
+      online: () => true,
+    });
+    const settle = async () => {
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+      await new Promise((r) => setTimeout(r, 0));
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+    };
+    return { events, doc, order, outbox, api, stop, settle, addItem, store };
+  }
+
+  it('on open: the outbox is flushed, then the snapshot is read', async () => {
+    const w = world();
+    await w.settle();
+    expect(w.order).toEqual(['flush', 'sync']);
+    w.stop();
+  });
+
+  it('again on the online event, on becoming visible and after something is added to the outbox', async () => {
+    const w = world();
+    await w.settle();
+    w.events.dispatchEvent(new Event('online'));
+    await w.settle();
+    expect(w.order).toEqual(['flush', 'sync', 'flush', 'sync']);
+    w.doc.visibilityState = 'visible';
+    w.doc.dispatchEvent(new Event('visibilitychange'));
+    await w.settle();
+    expect(w.order).toHaveLength(6);
+    w.addItem();
+    await w.settle();
+    expect(w.order).toHaveLength(8);
+    w.stop();
+  });
+
+  it('every 10 minutes while visible, not while hidden', async () => {
+    vi.useFakeTimers();
+    const w = world();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.order).toEqual(['flush', 'sync']);
+    await vi.advanceTimersByTimeAsync(SYNC_INTERVAL_MS);
+    expect(w.order).toHaveLength(4);
+    w.doc.visibilityState = 'hidden';
+    await vi.advanceTimersByTimeAsync(SYNC_INTERVAL_MS);
+    expect(w.order).toHaveLength(4);
+    w.stop();
+  });
+
+  it('a flush another window is doing (paused other-window) is no error: the snapshot still runs', async () => {
+    const w = world({ flush: async () => ({ sent: 0, failed: 0, clashes: 0, remaining: 2, paused: 'other-window' }) });
+    await w.settle();
+    expect(w.order).toEqual(['flush', 'sync']);
+    w.stop();
+  });
+
+  it('a normal tab, or offline use turned off by an administrator: nothing runs', async () => {
+    for (const w of [world({ mode: 'tab' }), world({ enabled: false })]) {
+      await w.settle();
+      expect(w.order).toEqual([]);
+      w.events.dispatchEvent(new Event('online'));
+      await w.settle();
+      expect(w.order).toEqual([]);
+      w.stop();
+    }
+  });
+});

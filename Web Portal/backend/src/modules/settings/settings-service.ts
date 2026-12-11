@@ -98,7 +98,19 @@ export const SETTING_SCHEMAS = {
     }),
   // Dec 2026 System Settings → "Meeting rooms: On/Off" (on by default; off hides Rooms for everyone, nothing is deleted).
   'rooms.enabled': z.boolean(),
+  // Offline app (Dec 2026): "Allow offline use in the installed app" (on by default) and how many days an offline
+  // copy may be used without reaching the server (1 / 7 / 14 / 30, or 0 = no limit; 7 by default).
+  'offline.enabled': z.boolean(),
+  'offline.maxDays': z.union([z.literal(1), z.literal(7), z.literal(14), z.literal(30), z.literal(0)]),
 } as const;
+
+/** Offline app: until an administrator changes them, offline use is on and a copy may be used 7 days. */
+export const DEFAULT_OFFLINE_SETTINGS = { enabled: true, maxDays: 7 } as const;
+export interface OfflineSettings {
+  enabled: boolean;
+  /** 1, 7, 14 or 30 days; 0 = no limit. */
+  maxDays: number;
+}
 
 export type SettingKey = keyof typeof SETTING_SCHEMAS;
 
@@ -204,7 +216,16 @@ export function createSettingsService({ settings }: SettingsServiceDeps) {
     return { weekStart: week.success ? week.data : DEFAULT_COMPANY_WEEK_START, weeklySummaryEnabled: on.success ? on.data : true };
   }
 
-  return { getAll, get, set, getCarryForward, workingHours, dailyLimit, companyWeekStart, weeklySummaryEnabled, companySettings, meetingReminders, collectBrowserErrors, invitationDays, roomsEnabled };
+  /** Offline app: the switch and the day limit in one read (a broken value reads as its default). Throws only when the read fails. */
+  async function offlineSettings(): Promise<OfflineSettings> {
+    const all = await settings.getAll();
+    const raw = (key: SettingKey) => all.find((s) => s.key === key)?.value;
+    const enabled = SETTING_SCHEMAS['offline.enabled'].safeParse(raw('offline.enabled'));
+    const maxDays = SETTING_SCHEMAS['offline.maxDays'].safeParse(raw('offline.maxDays'));
+    return { enabled: enabled.success ? enabled.data : DEFAULT_OFFLINE_SETTINGS.enabled, maxDays: maxDays.success ? maxDays.data : DEFAULT_OFFLINE_SETTINGS.maxDays };
+  }
+
+  return { getAll, get, set, getCarryForward, workingHours, dailyLimit, companyWeekStart, weeklySummaryEnabled, companySettings, meetingReminders, collectBrowserErrors, invitationDays, roomsEnabled, offlineSettings };
 }
 
 export type SettingsService = ReturnType<typeof createSettingsService>;

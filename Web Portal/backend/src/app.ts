@@ -12,6 +12,11 @@ import { EditConflictError, type Clash } from './modules/offline/clash';
 import type { Logger } from './lib/logger';
 import { DATABASE_BUSY_MESSAGE, databaseConnectionCode } from './lib/db-connection';
 import { registerIdempotency, type IdempotencyStore } from './lib/idempotency';
+import { randomBytes } from 'node:crypto';
+import { offlineConfigOf, offlineMaxDaysOf } from './modules/offline/offline-settings';
+import { INTERNAL_READ_HEADER, registerOfflineRoutes, type SnapshotChanges } from './modules/offline/snapshot-routes';
+import type { TaskDetails } from './modules/offline/snapshot-service';
+import { signFiles, viewerOfRequest } from './modules/files/file-links';
 import { registerRequestTiming } from './lib/request-timing';
 import type { EventLoopWatch } from './lib/event-loop-watch';
 import { reportStall } from './lib/stall-report';
@@ -52,7 +57,7 @@ import { registerWatcherRoutes } from './modules/tasks/watcher-routes';
 import type { WatcherService } from './modules/tasks/watcher-service';
 import { registerTagRoutes } from './modules/tasks/tag-routes';
 import type { TagService } from './modules/tasks/tag-service';
-import { registerChecklistRoutes } from './modules/tasks/checklist-routes';
+import { checklistAnswer, registerChecklistRoutes } from './modules/tasks/checklist-routes';
 import type { ChecklistService } from './modules/tasks/checklist-service';
 import { registerExternalContactRoutes } from './modules/tasks/external-contact-routes';
 import type { ExternalContactService } from './modules/tasks/external-contact-service';
@@ -185,6 +190,10 @@ import { registerRoomsGuard } from './modules/rooms/rooms-switch';
 export interface AppDeps extends AuthRouteDeps {
   /** Offline app: checks the sync token that goes with a change made offline (the JWT access secret). */
   offlineSecret?: string;
+  /** Offline app snapshot: what changed since a sync (deleted/archived tasks, changed meetings; modules/offline). */
+  offlineSnapshotChanges?: SnapshotChanges;
+  /** Offline app snapshot requests a person may make in a minute (6). */
+  offlineSnapshotsPerMinute?: number;
   /** Offline app: who last changed these fields of a task, and when (a clash names them; see modules/offline). */
   taskFieldChanges?: (taskId: string, fields: string[]) => Promise<Record<string, Pick<Clash, 'changedBy' | 'changedAt'>>>;
   /** Each person's own date settings (week start, time zone) — GET/PUT /users/me/preferences. */
@@ -621,6 +630,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   // The verified user of a request (HMAC check only — no database), used to key rate limits
   // and idempotency records per user instead of per IP (a whole office can share one IP).
+  // Offline app: the snapshot reads the pages' own routes as the person; those reads carry this server's key so
+  // they don't count against the person's request limit (the snapshot itself is limited to 6 a minute).
+  const internalReadKey = randomBytes(24).toString('hex');
+  const isInternalRead = (req: FastifyRequest) => req.headers[INTERNAL_READ_HEADER] === internalReadKey;
   const userIdOf = (req: FastifyRequest): string | null => {
     const header = req.headers.authorization;
     if (!header || !header.startsWith('Bearer ')) return null;
@@ -663,7 +676,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       const userId = userIdOf(req);
       return userId ? `user:${userId}` : `ip:${req.ip}`;
     },
-    allowList: (req) => isRateLimitExempt(req.url),
+    allowList: (req) => isRateLimitExempt(req.url) || isInternalRead(req),
   });
   // One guard for every route, so its short account-state cache is shared (with the server's session
   // ending too, when it passes its own: review fix N1). Made before the repeated-request hook, which asks it.
@@ -681,6 +694,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       userIdOf,
       // Review fix #3: a stored answer only for a session that is still current (the guard's own check).
       sessionCurrent: (req) => guard.sessionCurrent(req),
+      // Offline app: an offline change's key is kept by the offline.maxDays setting (no limit: 90 days).
+      offlineMaxDays: offlineMaxDaysOf(deps.settingsService ? () => deps.settingsService!.offlineSettings() : undefined),
       // Review fix #27: a store write that failed after the work was done is logged; the answer still goes.
       onError: (err, what) => {
         if (deps.logger) deps.logger.error(`repeated requests: ${what} failed`, { err });
@@ -801,6 +816,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       microsoftTeams: deps.appConfig?.microsoftTeams ?? false,
       // Dec 2026: System Settings → Meeting rooms on/off (the web app and the phone app hide Rooms when false).
       roomsEnabled: deps.roomsEnabled ? await deps.roomsEnabled().catch(() => true) : true,
+      // Offline app (Dec 2026): whether the installed app may keep an offline copy, and for how many days (0 = no limit).
+      offline: await offlineConfigOf(deps.settingsService ? () => deps.settingsService!.offlineSettings() : undefined),
       serverTime: new Date().toISOString(),
     },
   }));
@@ -1572,6 +1589,42 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           personOptions: deps.personOptions,
           canManageProject: (u, r, p) => projectAuthz.canManageProject(u, r, p),
           projectCompanyIds: deps.projectCompanyIds,
+        });
+      }
+      // Offline app (Dec 2026): the installed app's copy of everything the person can see (modules/offline).
+      if (deps.taskService) {
+        const { commentService, checklistService, attachmentService } = deps;
+        await registerOfflineRoutes(api, {
+          guard,
+          taskService: deps.taskService,
+          settings: async () => (deps.settingsService ? deps.settingsService.offlineSettings() : { enabled: true, maxDays: 7 }),
+          secret: deps.offlineSecret ?? '',
+          pickOf,
+          accessibleProjectIds,
+          ownProjectIds,
+          // A task's last 20 comments, its checklist and its files, as GET /tasks/:id/comments, /checklist and
+          // /attachments answer (the rows come from the person's own task scope, so each is theirs to see).
+          taskDetails: async (ids, req) => {
+            const viewer = viewerOfRequest(req);
+            const out = new Map<string, TaskDetails>();
+            for (let i = 0; i < ids.length; i += 8) {
+              await Promise.all(
+                ids.slice(i, i + 8).map(async (id) => {
+                  const [comments, checklist, files] = await Promise.all([
+                    commentService ? commentService.listComments(id) : Promise.resolve([]),
+                    checklistService ? checklistService.view(id).then(checklistAnswer) : Promise.resolve(null),
+                    attachmentService ? attachmentService.list(id) : Promise.resolve([]),
+                  ]);
+                  out.set(id, { comments: comments.slice(-20), checklist, attachments: attachmentService ? signFiles(deps.fileLinks, files as Parameters<typeof signFiles>[1], viewer) : [] });
+                }),
+              );
+            }
+            return out;
+          },
+          changes: deps.offlineSnapshotChanges,
+          internalKey: internalReadKey,
+          timeZone: deps.appConfig?.timeZone ?? defaultCompanyTimeZone(),
+          perMinute: deps.offlineSnapshotsPerMinute,
         });
       }
     },

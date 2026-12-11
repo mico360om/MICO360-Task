@@ -1,0 +1,303 @@
+import type { QueryClient, QueryKey } from '@tanstack/react-query';
+import type { SnapshotPage } from '../../api/offline';
+import type { ApiTask } from '../../api/tasks';
+import { ApiError } from '../api-client';
+import type { OfflineStore } from './db';
+import { filterTasksOffline } from './filters';
+import type { Outbox, OutboxItem } from './outbox';
+
+/**
+ * The installed app's background copy of everything the person can see (GET /offline/snapshot), written into
+ * the same React Query keys the pages read — so pages open offline without changing. Installed app only and
+ * only while an administrator allows offline use; a normal tab never runs any of this.
+ *
+ * A key someone is looking at right now (it has an observer) is left alone: its page reads it live.
+ */
+
+export interface SyncApi {
+  snapshot(since?: string, page?: string): Promise<SnapshotPage>;
+}
+
+export interface SyncOptions {
+  /** The signed-in person (My Tasks are theirs). */
+  meId?: string;
+  now?: () => number;
+  /** How the wait after "too many requests" is done (tests skip it). */
+  wait?: (ms: number) => Promise<void>;
+}
+
+export const SYNC_INTERVAL_MS = 10 * 60_000;
+const RATE_LIMIT_WAIT_MS = 15_000;
+const RATE_LIMIT_TRIES = 3;
+
+const TASK_PARTS = ['task', 'comments', 'checklist', 'attachments'] as const;
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** One page, asked again after a short wait when the server says too many requests (6 a minute). */
+async function askPage(api: SyncApi, since: string | undefined, token: string | undefined, wait: (ms: number) => Promise<void>): Promise<SnapshotPage> {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await api.snapshot(since, token);
+    } catch (err) {
+      if (!(err instanceof ApiError) || err.status !== 429 || tries >= RATE_LIMIT_TRIES) throw err;
+      await wait(RATE_LIMIT_WAIT_MS * tries);
+    }
+  }
+}
+
+export async function runSync(qc: QueryClient, store: OfflineStore, api: SyncApi, opts: SyncOptions = {}): Promise<{ at: string }> {
+  const now = opts.now ?? Date.now;
+  const wait = opts.wait ?? sleep;
+  const since = (await store.get<string>('meta', 'cursor')) ?? undefined;
+
+  const live = (key: QueryKey) => (qc.getQueryCache().find({ queryKey: key, exact: true })?.getObserversCount() ?? 0) > 0;
+  let updatedAt = now();
+  const put = (key: QueryKey, data: unknown) => {
+    if (!live(key)) qc.setQueryData(key, data, { updatedAt });
+  };
+  const drop = (key: QueryKey) => {
+    if (!live(key)) qc.removeQueries({ queryKey: key, exact: true });
+  };
+
+  // Read every page first: nothing is replaced until the whole answer is in (a dropped connection changes nothing).
+  const pages: SnapshotPage[] = [];
+  let token: string | undefined;
+  for (;;) {
+    const page = await askPage(api, since, token, wait);
+    if (page.restarted) pages.length = 0; // the server started again (the person's scope changed between pages)
+    pages.push(page);
+    if (!page.nextPage) break;
+    token = page.nextPage;
+  }
+  const first = pages[0]!;
+  const last = pages[pages.length - 1]!;
+  updatedAt = Date.parse(last.serverTime) || now();
+
+  // ---- tasks ----
+  const seen = new Set<string>();
+  for (const p of pages) {
+    for (const t of p.tasks) {
+      seen.add(t.row.id);
+      if (!live(['task', t.row.id])) qc.setQueryData(['task', t.row.id], (old: ApiTask | undefined) => ({ ...(old ?? {}), ...t.row }), { updatedAt });
+      put(['comments', t.row.id], t.comments);
+      put(['checklist', t.row.id], t.checklist);
+      put(['attachments', t.row.id], t.attachments);
+    }
+  }
+  const dropTask = (id: string) => {
+    for (const part of TASK_PARTS) drop([part, id]);
+  };
+  const cachedTaskIds = () =>
+    qc
+      .getQueryCache()
+      .findAll({ queryKey: ['task'] })
+      .filter((q) => q.queryKey.length === 2 && typeof q.queryKey[1] === 'string')
+      .map((q) => q.queryKey[1] as string);
+  if (first.full) {
+    for (const id of cachedTaskIds()) if (!seen.has(id)) dropTask(id);
+  } else {
+    for (const id of first.removed.tasks) dropTask(id);
+  }
+
+  // ---- projects (always complete) ----
+  const projectIds = new Set(first.projects.map((p) => p.id));
+  put(['projects'], first.projects);
+
+  // ---- the lists, from the task copy ----
+  const tasks = cachedTaskIds()
+    .map((id) => qc.getQueryData<ApiTask>(['task', id]))
+    .filter((t): t is ApiTask => !!t && typeof t.projectId === 'string');
+  // A task of a project the person no longer sees (after a full refresh) is already gone; one opened by its
+  // link from outside the lists stays in its own key but not in the lists.
+  const listed = filterTasksOffline(tasks, {});
+  const inList = first.listProjectIds === null ? listed : listed.filter((t) => first.listProjectIds!.includes(t.projectId));
+  put(['tasks', 'all'], inList);
+  if (opts.meId) put(['my-tasks'], filterTasksOffline(listed, { assigneeId: opts.meId }));
+  const byProject = new Map<string, ApiTask[]>();
+  for (const t of listed) byProject.set(t.projectId, [...(byProject.get(t.projectId) ?? []), t]);
+  for (const id of projectIds) put(['board', id], byProject.get(id) ?? []);
+  for (const q of qc.getQueryCache().findAll({ queryKey: ['board'] })) {
+    const id = q.queryKey[1];
+    if (q.queryKey.length === 2 && typeof id === 'string' && !projectIds.has(id)) drop(q.queryKey);
+  }
+  if (first.calendar) put(['calendar'], first.calendar);
+
+  // ---- meetings (the window is always complete) ----
+  put(['meetings', 'all'], first.meetings.all);
+  put(['meetings', 'mine'], first.meetings.mine);
+  const meetingIds = new Set([...first.meetings.all, ...first.meetings.mine].map((m) => m.id));
+  for (const [id, d] of Object.entries(first.meetings.details)) {
+    if (!live(['meeting', id])) qc.setQueryData(['meeting', id], (old: object | undefined) => ({ ...(old ?? {}), ...d.meeting }), { updatedAt });
+    put(['meeting', id, 'notes'], d.notes);
+    put(['meeting', id, 'action-items'], d.actionItems);
+    put(['meeting', id, 'agenda'], d.agenda);
+  }
+  for (const q of qc.getQueryCache().findAll({ queryKey: ['meeting'] })) {
+    const id = q.queryKey[1];
+    if (typeof id === 'string' && !meetingIds.has(id)) drop(q.queryKey);
+  }
+
+  // ---- people, companies (only when the server gave them), tags and categories ----
+  if (first.people.length) put(['directory'], first.people);
+  if (first.companies.length) put(['me', 'companies'], first.companies);
+  await store.put('meta', 'tags', first.tags);
+  if (first.full) await store.put('meta', 'categories', first.categories);
+
+  // ---- what a later sync, the outbox and the time limit read ----
+  await store.put('meta', 'syncToken', last.syncToken);
+  await store.put('meta', 'cursor', last.cursor);
+  await store.put('meta', 'lastSyncAt', last.serverTime);
+  await store.put('meta', 'lastServerCheckAt', now());
+  return { at: last.serverTime };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The schedule: on open, when the connection comes back, when the app is shown again, every 10 minutes while it
+// is visible, and right after a change is queued. The outbox always goes first (changes made offline are sent
+// before the copy is refreshed); a flush another window is doing ('other-window') is not an error.
+
+interface Listenable {
+  addEventListener(type: string, fn: () => void): void;
+  removeEventListener(type: string, fn: () => void): void;
+}
+
+export interface OfflineSyncDeps {
+  mode(): 'installed' | 'tab';
+  readUserId(): string | null;
+  /** Called whenever the signed-in person changes (null = signed out). Returns an unsubscribe. */
+  subscribeUser(cb: (userId: string | null) => void): () => void;
+  openStore(userId: string): Promise<OfflineStore | null>;
+  /** The public /config (offline.enabled: an administrator may turn offline use off). */
+  config(): Promise<{ offline?: { enabled: boolean; maxDays: number } }>;
+  api: SyncApi;
+  /** The person's outbox (send.ts createAppOutbox: the old localStorage queue first, one window at a time). */
+  makeOutbox(store: OfflineStore, userId: string): Outbox;
+  win?: Listenable;
+  doc?: Listenable & { visibilityState: DocumentVisibilityState };
+  online?: () => boolean;
+  intervalMs?: number;
+}
+
+interface Session {
+  userId: string;
+  store: OfflineStore;
+  outbox: Outbox;
+  stop: () => void;
+}
+
+let current: Session | null = null;
+let kickCurrent: (() => void) | null = null;
+
+/** The signed-in person's outbox while offline sync runs (installed app), else null. */
+export function currentOutbox(): Outbox | null {
+  return current?.outbox ?? null;
+}
+
+/** Ask for a flush and a sync now (e.g. the Sync panel's "Sync now"); nothing outside the installed app. */
+export function requestSync(): void {
+  kickCurrent?.();
+}
+
+export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => void {
+  if (deps.mode() !== 'installed') return () => {};
+  const win = deps.win ?? (typeof window !== 'undefined' ? window : undefined);
+  const doc = deps.doc ?? (typeof document !== 'undefined' ? document : undefined);
+  const online = deps.online ?? (() => typeof navigator === 'undefined' || navigator.onLine !== false);
+  const visible = () => !doc || doc.visibilityState === 'visible';
+  let generation = 0;
+  let session: Session | null = null;
+
+  const detach = () => {
+    generation++;
+    session?.stop();
+    if (current === session) {
+      current = null;
+      kickCurrent = null;
+    }
+    session = null;
+  };
+
+  const attach = async (userId: string) => {
+    const mine = ++generation;
+    const enabled = await deps.config().then((c) => c.offline?.enabled !== false).catch(() => true);
+    if (!enabled || mine !== generation) return;
+    const store = await deps.openStore(userId);
+    if (!store || mine !== generation) return;
+    const outbox = deps.makeOutbox(store, userId);
+
+    let running: Promise<void> | null = null;
+    let again = false;
+    let stopped = false;
+    const cycle = async () => {
+      try {
+        await outbox.flush(); // paused 'other-window': the window holding the lock sends them; fine
+      } catch {
+        /* the next trigger tries again */
+      }
+      if (stopped || !online()) return;
+      try {
+        await runSync(qc, store, deps.api, { meId: userId });
+      } catch {
+        /* offline, signed out or a server error: the next trigger tries again */
+      }
+    };
+    const kick = () => {
+      if (stopped) return;
+      if (running) {
+        again = true;
+        return;
+      }
+      running = cycle().finally(() => {
+        running = null;
+        if (again && !stopped) {
+          again = false;
+          kick();
+        }
+      });
+    };
+    const onOnline = () => kick();
+    const onVisible = () => visible() && kick();
+    win?.addEventListener('online', onOnline);
+    doc?.addEventListener('visibilitychange', onVisible);
+    const timer = setInterval(() => visible() && kick(), deps.intervalMs ?? SYNC_INTERVAL_MS);
+    let count: number | null = null;
+    const unsubscribe = outbox.subscribe((items: OutboxItem[]) => {
+      // Right after a change is queued (the list grew): send it, then refresh.
+      if (count !== null && items.length > count) kick();
+      count = items.length;
+    });
+    session = {
+      userId,
+      store,
+      outbox,
+      stop: () => {
+        stopped = true;
+        clearInterval(timer);
+        unsubscribe();
+        win?.removeEventListener('online', onOnline);
+        doc?.removeEventListener('visibilitychange', onVisible);
+      },
+    };
+    current = session;
+    kickCurrent = kick;
+    // Ask the browser to keep this data (helps Android/Chrome; best effort).
+    void (typeof navigator !== 'undefined' ? navigator.storage?.persist?.() : undefined)?.catch?.(() => {});
+    kick();
+  };
+
+  let known: string | null = null;
+  const follow = (id: string | null) => {
+    if (id === known) return;
+    known = id;
+    detach();
+    if (id) void attach(id).catch(() => {});
+  };
+  const unsubscribeUser = deps.subscribeUser(follow);
+  follow(deps.readUserId());
+  return () => {
+    unsubscribeUser();
+    detach();
+    known = null;
+  };
+}

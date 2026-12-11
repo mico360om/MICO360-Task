@@ -223,6 +223,25 @@ const listScalars = {
   archivedAt: true, archivedById: true,
 } as const;
 
+/**
+ * Offline app snapshot: a task changed after `t` — itself, or a comment added/edited/deleted, a checklist item, a
+ * file, a person added, or a history line (made or, for an offline change, sent). A person or tag taken off leaves a
+ * history line; anything still missed is caught by the app's full refresh every 24 hours.
+ */
+function changedSinceWhere(t: Date): Prisma.TaskWhereInput {
+  const after = { gt: t };
+  return {
+    OR: [
+      { updatedAt: after },
+      { comments: { some: { OR: [{ createdAt: after }, { editedAt: after }, { deletedAt: after }] } } },
+      { checklist: { some: { updatedAt: after } } },
+      { attachments: { some: { createdAt: after } } },
+      { assignees: { some: { assignedAt: after } } },
+      { activities: { some: { OR: [{ createdAt: after }, { sentAt: after }] } } },
+    ],
+  };
+}
+
 /** The rows `list(filter)` reads — scope and the simple filters, in the database. */
 function listWhere(filter: TaskListFilter): Prisma.TaskWhereInput {
   const and: Prisma.TaskWhereInput[] = [];
@@ -241,6 +260,7 @@ function listWhere(filter: TaskListFilter): Prisma.TaskWhereInput {
   if (filter.recurring) and.push({ recurrenceRule: { not: Prisma.DbNull } });
   if (filter.awaitingApproval) and.push({ approvalRequestedAt: { not: null } });
   if (filter.month) and.push(monthWindowWhere(filter.month));
+  if (filter.changedSince) and.push(changedSinceWhere(filter.changedSince));
   // Task archive: none by default (every view), only them (a project's "Archived tasks"), or counted (figures).
   and.push(archivedWhere(filter.archived));
   return { ...liveTaskWhere, AND: and };

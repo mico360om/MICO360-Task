@@ -239,6 +239,11 @@ export interface TaskListFilter {
    * `counted` (figures: the archived Done ones still count, archived open ones leave) or `include` all.
    */
   archived?: ArchivedListing;
+  /**
+   * Offline app snapshot (Dec 2026): only tasks changed after this instant — the task itself, or its comments,
+   * checklist, files, people or history. Narrows the scoped list; never widens it.
+   */
+  changedSince?: Date;
 }
 
 /**

@@ -1,0 +1,127 @@
+import { z } from 'zod';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { AuthGuard } from '../auth/auth-guard';
+import type { TaskService } from '../tasks/task-service';
+import { COMPANY_HEADER, NO_PICK, type PickOf } from '../companies/company-pick';
+import type { OfflineSettings } from '../settings/settings-service';
+import { buildSnapshot, type MeetingDetails, type SnapshotReader, type TaskDetails } from './snapshot-service';
+
+/** The header an internal read carries so the snapshot's own reads don't count against the person's request limit. */
+export const INTERNAL_READ_HEADER = 'x-internal-read';
+
+export interface SnapshotChanges {
+  /** Tasks in these projects (null: all) deleted or archived after `since`. */
+  removedTaskIds(projectIds: string[] | null, since: Date): Promise<string[]>;
+  /** Of these meetings, those changed after `since`: the meeting, its notes, action items, agenda or people. */
+  changedMeetingIds(ids: string[], since: Date): Promise<string[]>;
+}
+
+export interface OfflineRouteDeps {
+  guard: AuthGuard;
+  taskService: TaskService;
+  /** System Settings: offline use on/off (and the day limit, which the app enforces). */
+  settings: () => Promise<OfflineSettings>;
+  /** Signs the sync token (the JWT access secret). */
+  secret: string;
+  pickOf?: PickOf;
+  /** The task list's scope (task-routes listAndOwnScopeOf): the person's projects in the pick; null = all. */
+  accessibleProjectIds?: (userId: string, roles: string[], pick?: string | null) => Promise<string[] | null>;
+  ownProjectIds?: (userId: string, roles: string[], pick: string | null) => Promise<string[] | null>;
+  /** A task's comments (the last 20), checklist and files as their own routes answer this person. */
+  taskDetails: (taskIds: string[], req: FastifyRequest) => Promise<Map<string, TaskDetails>>;
+  changes?: SnapshotChanges;
+  /** This server's secret value for INTERNAL_READ_HEADER (app.ts makes one per start). */
+  internalKey: string;
+  timeZone: string;
+  /** Snapshot requests a person may make in a minute (6). */
+  perMinute?: number;
+}
+
+const query = z.object({ since: z.string().max(512).optional(), page: z.string().max(512).optional() });
+const OFF = { error: { code: 'OFFLINE_OFF', message: 'Offline use is turned off for the installed app.' } };
+
+/**
+ * GET /offline/snapshot — the installed app's copy of everything the person can see (snapshot-service.ts).
+ * Staff only (the client route table refuses client accounts); 403 OFFLINE_OFF when an administrator turned
+ * offline use off; 6 requests a minute per person. Lists and meetings are read through the pages' own GET
+ * routes as the person (their session and picked company), so each has exactly that route's access.
+ */
+export async function registerOfflineRoutes(app: FastifyInstance, deps: OfflineRouteDeps): Promise<void> {
+  const prefix = app.prefix;
+  const pickOf = deps.pickOf ?? NO_PICK;
+
+  /** A page's own GET route, asked as this person. Null when it refuses (or isn't on this server). */
+  async function read<T>(req: FastifyRequest, path: string): Promise<T | null> {
+    const headers: Record<string, string> = { [INTERNAL_READ_HEADER]: deps.internalKey };
+    if (typeof req.headers.authorization === 'string') headers.authorization = req.headers.authorization;
+    const pick = req.headers[COMPANY_HEADER];
+    if (typeof pick === 'string') headers[COMPANY_HEADER] = pick;
+    const res = await app.inject({ method: 'GET', url: `${prefix}${path}`, headers });
+    if (res.statusCode !== 200) {
+      // A refusal or a missing route leaves that part out; a server error stops the snapshot (tried again later).
+      if (res.statusCode >= 500) throw new Error(`offline snapshot: ${path} answered ${res.statusCode}`);
+      return null;
+    }
+    return (res.json() as { data: T }).data;
+  }
+  const list = async <T>(req: FastifyRequest, path: string): Promise<T[]> => (await read<T[]>(req, path)) ?? [];
+
+  function readerFor(req: FastifyRequest, pick: string | null): SnapshotReader {
+    const me = req.user!;
+    const roles = me.roles ?? [];
+    return {
+      async scope() {
+        const listIds = deps.accessibleProjectIds ? await deps.accessibleProjectIds(me.id, roles, pick) : null;
+        return { list: listIds, own: deps.ownProjectIds ? await deps.ownProjectIds(me.id, roles, pick) : listIds };
+      },
+      async tasksPage({ projectIds, changedSince, skip, take }) {
+        const filter = { ...(projectIds ? { projectIds } : {}), ...(changedSince ? { changedSince } : {}) };
+        const page = await deps.taskService.listTasksPage(filter, { sort: 'createdAt', order: 'asc', skip, take });
+        if (page) return page;
+        const all = await deps.taskService.listTasks(filter);
+        return { rows: all.slice(skip, skip + take), total: all.length };
+      },
+      removedTaskIds: ({ projectIds, since }) => (deps.changes ? deps.changes.removedTaskIds(projectIds, since) : Promise.resolve([])),
+      taskDetails: (ids) => deps.taskDetails(ids, req),
+      projects: () => list<{ id: string }>(req, '/projects'),
+      async meetings(from) {
+        const at = encodeURIComponent(from.toISOString());
+        const [all, mine] = await Promise.all([list<{ id: string }>(req, `/meetings?from=${at}`), list<{ id: string }>(req, `/meetings?from=${at}&mine=true`)]);
+        return { all, mine };
+      },
+      // Without a change source every meeting counts as changed (correct, only slower).
+      changedMeetingIds: (ids, since) => (deps.changes ? deps.changes.changedMeetingIds(ids, since) : Promise.resolve(ids)),
+      async meetingDetails(id): Promise<MeetingDetails | null> {
+        const at = `/meetings/${encodeURIComponent(id)}`;
+        const meeting = await read<unknown>(req, at);
+        if (!meeting) return null;
+        const [notes, actionItems, agenda] = await Promise.all([list(req, `${at}/notes`), list(req, `${at}/action-items`), list(req, `${at}/agenda`)]);
+        return { meeting, notes, actionItems, agenda };
+      },
+      people: () => list(req, '/users/directory'),
+      companies: () => list(req, '/me/companies'),
+      tags: () => list(req, '/tags'),
+      async categories(projectIds) {
+        const out: unknown[] = [];
+        for (const projectId of projectIds) {
+          const answer = await read<unknown>(req, `/projects/${encodeURIComponent(projectId)}/categories`);
+          if (answer) out.push({ projectId, categories: answer });
+        }
+        return out;
+      },
+      calendar: (from, to) => read(req, `/calendar?from=${from}&to=${to}`),
+    };
+  }
+
+  app.get(
+    '/offline/snapshot',
+    { preHandler: deps.guard.authenticate, config: { rateLimit: { max: deps.perMinute ?? 6, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const { since, page } = query.parse(req.query);
+      if (!(await deps.settings()).enabled) return reply.status(403).send(OFF);
+      const pick = await pickOf(req);
+      const data = await buildSnapshot(readerFor(req, pick), { userId: req.user!.id, pick, since, page, now: new Date(), secret: deps.secret, timeZone: deps.timeZone });
+      return { data };
+    },
+  );
+}

@@ -19,11 +19,15 @@ import { browserServiceWorkerWorld, setUpServiceWorker } from './lib/service-wor
 import { installErrorReporting } from './lib/error-reporting';
 import { installPreloadRecovery, startUpdateWatcher } from './lib/update-recovery';
 import { startInstallApp } from './lib/install-app';
-import { apiBaseUrl } from './api/client';
+import { apiBaseUrl, apiClient } from './api/client';
+import { configApi } from './api/config';
+import { offlineApi } from './api/offline';
 import { RUNNING_BUILD } from './lib/release';
 import { offlineMode } from './lib/offline/mode';
 import { openOfflineStore } from './lib/offline/db';
 import { startOfflineCache } from './lib/offline/persist';
+import { requestSync, startOfflineSync } from './lib/offline/sync';
+import { createAppOutbox } from './lib/offline/send';
 import './index.css';
 
 // 1.22.4: first of all, what goes wrong in this browser is sent to System Settings → Error log
@@ -68,6 +72,21 @@ void startOfflineCache(queryClient, {
 })
   .catch(() => {})
   .finally(renderApp);
+
+// Installed app only, while an administrator allows offline use: keep a copy of everything this person can see
+// (on open, back online, shown again, every 10 minutes while visible, after a change is queued), sending queued
+// changes first. A normal tab does nothing here.
+startOfflineSync(queryClient, {
+  mode: offlineMode,
+  readUserId: () => useAuthStore.getState().user?.id ?? readStoredSession()?.user?.id ?? null,
+  subscribeUser: (cb) => useAuthStore.subscribe((state, prev) => state.user?.id !== prev.user?.id && cb(state.user?.id ?? null)),
+  openStore: (id) => openOfflineStore(id),
+  config: () => configApi(apiClient).get(),
+  api: offlineApi(apiClient),
+  makeOutbox: (store, userId) => createAppOutbox(store, userId),
+});
+// Another company picked in the top bar: its copy is read at once.
+useCompanyStore.subscribe((state, prev) => state.pick !== prev.pick && requestSync());
 
 function renderApp() {
   ReactDOM.createRoot(document.getElementById('root')!).render(
