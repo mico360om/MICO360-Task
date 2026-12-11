@@ -219,12 +219,35 @@ export interface ApiClient {
 }
 
 /** The app's client: also one bound to a person (a replayed offline change), sent only as them. */
-export interface SessionApiClient extends ApiClient {
+export interface SessionApiClient extends ApiClient, RawRequester {
   /**
    * A client whose every request goes only while `userId` is the person signed in (and their token is the
    * one sent): otherwise it is never sent and rejects with SessionChangedError. As Android's forUser.
    */
-  forUser(userId: string): ApiClient;
+  forUser(userId: string): ApiClient & RawRequester;
+}
+
+/** Offline app: a request's options for `raw` — a JSON body or a form, and extra headers. */
+export interface RawRequestOptions {
+  body?: unknown;
+  form?: FormData;
+  headers?: Record<string, string>;
+}
+
+/** Offline app: an answer as it came (any status), its body as text, its headers by lower-case name. */
+export interface RawAnswer {
+  status: number;
+  text: string;
+  headers: Record<string, string>;
+}
+
+export interface RawRequester {
+  /**
+   * Offline app (the outbox): one request with the client's sign-in, company pick and 401 renewal, whose
+   * answer comes back whatever its status (never thrown) — the outbox decides what each one means. No
+   * connection rejects as fetch does; a bound client (forUser) rejects with SessionChangedError.
+   */
+  raw(method: string, path: string, opts?: RawRequestOptions): Promise<RawAnswer>;
 }
 
 export interface UploadOptions {
@@ -553,6 +576,20 @@ export function createApiClient({ baseUrl, getToken, refreshTokens, onUnauthoriz
     return (res.text ? JSON.parse(res.text) : {}) as T;
   }
 
+  async function raw(method: string, path: string, opts: RawRequestOptions = {}, asUser?: string): Promise<RawAnswer> {
+    const res = await authedFetch(method, path, { body: opts.body, form: opts.form, headers: opts.headers }, asUser);
+    const text = await res.text();
+    const headers: Record<string, string> = {};
+    try {
+      res.headers.forEach((value, name) => {
+        headers[name.toLowerCase()] = value;
+      });
+    } catch {
+      // An answer whose headers can't be read comes back without them.
+    }
+    return { status: res.status, text, headers };
+  }
+
   async function getText(path: string, asUser?: string): Promise<string> {
     const res = await authedFetch('GET', path, {}, asUser);
     const text = await res.text();
@@ -579,7 +616,7 @@ export function createApiClient({ baseUrl, getToken, refreshTokens, onUnauthoriz
   }
 
   /** The client's calls, as whoever is signed in (asUser undefined) or only as one person (forUser). */
-  function clientFor(asUser?: string): ApiClient {
+  function clientFor(asUser?: string): ApiClient & RawRequester {
     return {
       get: (path, opts) => request('GET', path, undefined, opts, asUser),
       post: (path, body, opts) => request('POST', path, body, opts, asUser),
@@ -590,6 +627,7 @@ export function createApiClient({ baseUrl, getToken, refreshTokens, onUnauthoriz
       getText: (path) => getText(path, asUser),
       getBlob: (path) => getBlob(path, asUser),
       postBlob: (path, body) => postBlob(path, body, asUser),
+      raw: (method, path, opts) => raw(method, path, opts, asUser),
     };
   }
 

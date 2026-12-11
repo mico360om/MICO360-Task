@@ -1,0 +1,384 @@
+import { describe, expect, it, vi } from 'vitest';
+import { memoryOfflineStore, type OfflineStore } from './db';
+import { createOutbox, type NewOutboxItem, type OutboxItem } from './outbox';
+import type { SendResult, Sender } from './send';
+
+type Reply = SendResult | ((item: OutboxItem) => SendResult | Promise<SendResult>);
+
+/** A Sender that answers from a script, one reply per call (the last one repeats), and records what it was sent. */
+function scripted(...replies: Reply[]) {
+  const calls: OutboxItem[] = [];
+  let i = 0;
+  const send: Sender = async (item) => {
+    calls.push(JSON.parse(JSON.stringify(item)) as OutboxItem);
+    const r = replies[Math.min(i++, replies.length - 1)]!;
+    return typeof r === 'function' ? r(item) : r;
+  };
+  return { send, calls };
+}
+
+const ok = (data: unknown = {}, status = 200): SendResult => ({ status, body: { data }, headers: {} });
+const err = (status: number, code: string, message = 'No', extra: Record<string, unknown> = {}): SendResult => ({
+  status,
+  body: { error: { code, message, ...extra } },
+  headers: {},
+});
+const offline: SendResult = { status: 0, network: true, body: null, headers: {} };
+
+let seq = 0;
+function opts() {
+  let t = 1_000;
+  return { now: () => (t += 10), newId: () => `id-${++seq}` };
+}
+
+const taskUpdate = (taskId: string, payload: Record<string, unknown>, base?: Record<string, unknown>): NewOutboxItem => ({
+  kind: 'task.update',
+  target: { type: 'task', id: taskId },
+  payload,
+  ...(base ? { base } : {}),
+  label: 'Edit task',
+});
+
+describe('outbox v2', () => {
+  it('crash between send and ack resends same key', async () => {
+    const store = memoryOfflineStore();
+    // First run: the request leaves, then the app dies before the answer comes back.
+    let started!: () => void;
+    const sentOnce = new Promise<void>((r) => (started = r));
+    const first = scripted(() => {
+      started();
+      return new Promise<SendResult>(() => {}); // never answers: the app was killed
+    });
+    const a = createOutbox(store, first.send, opts());
+    const item = await a.add(taskUpdate('t1', { title: 'New title' }, { title: 'Old' }));
+    void a.flush();
+    await sentOnce;
+    const saved = await store.get<OutboxItem>('outbox', item.id);
+    expect(saved?.state).toBe('sending');
+    expect(saved?.attempts).toBe(1);
+
+    // Next start: the item is pending again and goes with the same Idempotency-Key.
+    const second = scripted(ok({ id: 't1' }));
+    const b = createOutbox(store, second.send, opts());
+    const listed = await b.list();
+    expect(listed[0]?.state).toBe('pending');
+    const res = await b.flush();
+    expect(res.sent).toBe(1);
+    expect(second.calls).toHaveLength(1);
+    expect(second.calls[0]!.idempotencyKey).toBe(first.calls[0]!.idempotencyKey);
+    expect(second.calls[0]!.idempotencyKey).toBe(item.idempotencyKey);
+    expect(await b.list()).toEqual([]);
+  });
+
+  it('clientId rewrite before sending child', async () => {
+    const store = memoryOfflineStore();
+    const { send, calls } = scripted(ok({ id: 'real-task-1', key: 'MICO-1' }, 201), ok({ id: 'chk-1' }, 201), ok({ id: 'real-task-1' }));
+    const box = createOutbox(store, send, opts());
+    await box.add({ kind: 'task.create', target: { type: 'task', id: 'c-task' }, clientId: 'c-task', payload: { title: 'Pour slab', projectId: 'p1' }, label: 'New task' });
+    await box.add({ kind: 'checklist.add', target: { type: 'task', id: 'c-task' }, clientId: 'c-chk', payload: { title: 'Rebar', taskId: 'c-task' }, label: 'Checklist item' });
+    await box.add(taskUpdate('c-task', { title: 'Pour slab B' }, { title: 'Pour slab' }));
+    const res = await box.flush();
+    expect(res.sent).toBe(3);
+    expect(calls.map((c) => c.kind)).toEqual(['task.create', 'checklist.add', 'task.update']);
+    expect(calls[1]!.target.id).toBe('real-task-1');
+    expect((calls[1]!.payload as { taskId: string }).taskId).toBe('real-task-1');
+    expect(calls[2]!.target.id).toBe('real-task-1');
+    expect(await store.get('meta', 'idmap:c-task')).toBe('real-task-1');
+  });
+
+  it('idmap persisted across restart', async () => {
+    const store = memoryOfflineStore();
+    // The create was acknowledged in an earlier run; the child is still queued with the client id.
+    await store.put('meta', 'idmap:c-task', 'real-task-9');
+    const a = createOutbox(store, scripted(offline).send, opts());
+    await a.add({ kind: 'comment.add', target: { type: 'task', id: 'c-task' }, clientId: 'c-com', payload: { body: 'Done', taskId: 'c-task' }, label: 'Comment' });
+    const { send, calls } = scripted(ok({ id: 'com-1' }, 201));
+    const b = createOutbox(store, send, opts());
+    await b.flush();
+    expect(calls[0]!.target.id).toBe('real-task-9');
+    expect((calls[0]!.payload as { taskId: string }).taskId).toBe('real-task-9');
+  });
+
+  it('clash holds later changes to same task only', async () => {
+    const store = memoryOfflineStore();
+    const clash = err(409, 'EDIT_CONFLICT', 'Someone else changed this meanwhile.', {
+      clashes: [{ field: 'title', mine: 'Mine', theirs: 'Theirs', changedBy: { id: 'u2', name: 'Omar' }, changedAt: '2026-12-11T10:42:00.000Z' }],
+      applied: ['priority'],
+    });
+    const { send, calls } = scripted((item) => (item.target.id === 't1' ? clash : ok({ id: item.target.id })));
+    const box = createOutbox(store, send, opts());
+    const held = await box.add(taskUpdate('t1', { title: 'Mine', priority: 'HIGH' }, { title: 'Old' }));
+    const later = await box.add(taskUpdate('t1', { description: 'More' }, { description: '' }));
+    const other = await box.add(taskUpdate('t2', { title: 'Other' }, { title: 'O' }));
+    const res = await box.flush();
+    expect(res.clashes).toBe(1);
+    expect(res.sent).toBe(1);
+    expect(calls.map((c) => c.id)).toEqual([held.id, other.id]);
+    const list = await box.list();
+    const byId = new Map(list.map((i) => [i.id, i]));
+    expect(byId.get(held.id)?.state).toBe('clash');
+    expect(byId.get(held.id)?.clash?.clashes[0]).toMatchObject({ field: 'title', mine: 'Mine', theirs: 'Theirs', changedBy: { name: 'Omar' } });
+    expect(byId.get(held.id)?.clash?.applied).toEqual(['priority']);
+    expect(byId.get(later.id)?.state).toBe('pending');
+    expect(byId.has(other.id)).toBe(false);
+  });
+
+  it('403 marks failed with access words', async () => {
+    const store = memoryOfflineStore();
+    const { send } = scripted(err(403, 'FORBIDDEN', 'You do not have permission to do that.'), err(403, 'FORBIDDEN'));
+    const box = createOutbox(store, send, opts());
+    const t = await box.add(taskUpdate('t1', { title: 'x' }));
+    const m = await box.add({ kind: 'attendance.set', target: { type: 'meeting', id: 'm1' }, payload: { attendeeId: 'a1', attendance: 'PRESENT' }, label: 'Attendance' });
+    const res = await box.flush();
+    expect(res.failed).toBe(2);
+    const byId = new Map((await box.list()).map((i) => [i.id, i]));
+    expect(byId.get(t.id)).toMatchObject({ state: 'failed', lastError: 'You no longer have access to this task' });
+    expect(byId.get(m.id)).toMatchObject({ state: 'failed', lastError: 'You no longer have access to this meeting' });
+  });
+
+  it('404, merged task and refused changes say why in plain words', async () => {
+    const store = memoryOfflineStore();
+    const { send } = scripted(
+      err(404, 'TASK_DELETED', 'This task was deleted.'),
+      err(409, 'TASK_MERGED', 'MICO-4 was merged into MICO-143.', { details: { mainTaskId: 't143', mainKey: 'MICO-143' } }),
+      err(400, 'VALIDATION', 'Title is too long.'),
+      err(404, 'NOT_FOUND', 'Note not found.'),
+      err(409, 'CLIENT_ID_IN_USE', 'That id was already used.'),
+    );
+    const box = createOutbox(store, send, opts());
+    const a = await box.add(taskUpdate('t1', { title: 'a' }));
+    const b = await box.add(taskUpdate('t4', { title: 'b' }));
+    const c = await box.add(taskUpdate('t5', { title: 'c'.repeat(600) }));
+    const d = await box.add({ kind: 'note.edit', target: { type: 'note', id: 'n1' }, payload: { meetingId: 'm1', body: 'x' }, label: 'Note' });
+    const e = await box.add({ kind: 'note.add', target: { type: 'meeting', id: 'm2' }, clientId: 'c-n', payload: { body: 'y' }, label: 'Note' });
+    await box.flush();
+    const byId = new Map((await box.list()).map((i) => [i.id, i]));
+    expect(byId.get(a.id)?.lastError).toBe('This task was deleted');
+    expect(byId.get(b.id)?.lastError).toBe('Merged into MICO-143');
+    expect(byId.get(c.id)?.lastError).toBe('This change couldn’t be saved: Title is too long.');
+    expect(byId.get(d.id)?.lastError).toBe('This note was deleted');
+    expect(byId.get(e.id)?.lastError).toBe('This note was deleted');
+    for (const i of byId.values()) expect(i.state).toBe('failed');
+  });
+
+  it('resolve mine resends with theirs as base', async () => {
+    const store = memoryOfflineStore();
+    const clash = err(409, 'EDIT_CONFLICT', 'x', {
+      clashes: [{ field: 'title', mine: 'Mine', theirs: 'Theirs', changedBy: null, changedAt: null }],
+      applied: ['priority'],
+    });
+    const { send, calls } = scripted(clash, ok({ id: 't1' }));
+    const box = createOutbox(store, send, opts());
+    const item = await box.add(taskUpdate('t1', { title: 'Mine', priority: 'HIGH' }, { title: 'Old', priority: 'LOW' }));
+    await box.flush();
+    await box.resolve(item.id, 'mine');
+    const [requeued] = await box.list();
+    expect(requeued?.state).toBe('pending');
+    expect(requeued?.idempotencyKey).not.toBe(item.idempotencyKey);
+    const res = await box.flush();
+    expect(res.sent).toBe(1);
+    expect(calls[1]!.base).toEqual({ title: 'Theirs' });
+    // the field already saved is not sent again
+    expect(calls[1]!.payload).toEqual({ title: 'Mine' });
+    expect(await box.list()).toEqual([]);
+  });
+
+  it('resolve theirs drops the change; per-field choice keeps only the mine fields', async () => {
+    const store = memoryOfflineStore();
+    const clash = err(409, 'EDIT_CONFLICT', 'x', {
+      clashes: [
+        { field: 'title', mine: 'M', theirs: 'T', changedBy: null, changedAt: null },
+        { field: 'description', mine: 'Md', theirs: 'Td', changedBy: null, changedAt: null },
+      ],
+      applied: [],
+    });
+    const { send, calls } = scripted(clash, clash, ok({ id: 't1' }));
+    const box = createOutbox(store, send, opts());
+    const one = await box.add(taskUpdate('t1', { title: 'M', description: 'Md' }, { title: 'O', description: 'Od' }));
+    await box.flush();
+    await box.resolve(one.id, 'theirs');
+    expect(await box.list()).toEqual([]);
+
+    const two = await box.add(taskUpdate('t1', { title: 'M', description: 'Md' }, { title: 'O', description: 'Od' }));
+    await box.flush();
+    await box.resolve(two.id, { title: 'mine', description: 'theirs' });
+    await box.flush();
+    expect(calls.at(-1)!.payload).toEqual({ title: 'M' });
+    expect(calls.at(-1)!.base).toEqual({ title: 'T' });
+  });
+
+  it('resolve both adds a new note', async () => {
+    const store = memoryOfflineStore();
+    const clash = err(409, 'EDIT_CONFLICT', 'x', {
+      clashes: [{ field: 'body', mine: '<p>Mine</p>', theirs: '<p>Theirs</p>', changedBy: { id: 'u2', name: 'Omar' }, changedAt: null }],
+      applied: [],
+    });
+    const { send, calls } = scripted(clash, ok({ id: 'note-new' }, 201));
+    const box = createOutbox(store, send, opts());
+    const edit = await box.add({
+      kind: 'note.edit',
+      target: { type: 'note', id: 'n1' },
+      payload: { meetingId: 'm1', body: '<p>Mine</p>', format: 'RICH', baseVersion: 3 },
+      base: { body: '<p>Before</p>' },
+      label: 'Meeting note',
+    });
+    await box.flush();
+    await box.resolve(edit.id, 'both');
+    const [added] = await box.list();
+    expect(added).toMatchObject({ kind: 'note.add', state: 'pending', target: { type: 'meeting', id: 'm1' }, payload: { body: '<p>Mine</p>', format: 'RICH' } });
+    expect(added!.clientId).toBeTruthy();
+    expect(added!.base).toBeUndefined();
+    expect((added!.payload as Record<string, unknown>).baseVersion).toBeUndefined();
+    expect(added!.madeAt).toBe(edit.madeAt);
+    await box.flush();
+    expect(calls[1]!.kind).toBe('note.add');
+    expect(await box.list()).toEqual([]);
+    // 'both' is for meeting notes only
+    const t = await box.add(taskUpdate('t1', { title: 'M' }, { title: 'O' }));
+    const s2 = scripted(err(409, 'EDIT_CONFLICT', 'x', { clashes: [{ field: 'title', mine: 'M', theirs: 'T', changedBy: null, changedAt: null }], applied: [] }));
+    const box2 = createOutbox(store, s2.send, opts());
+    await box2.flush();
+    await expect(box2.resolve(t.id, 'both')).rejects.toThrow();
+  });
+
+  it('set clash shape: resolve mine rebuilds the base list from theirs', async () => {
+    const store = memoryOfflineStore();
+    const clash = err(409, 'EDIT_CONFLICT', 'x', {
+      clashes: [
+        { id: 'u-omar', mine: 'add', theirs: 'remove', changedBy: null, changedAt: null },
+        { id: 'u-sara', mine: 'remove', theirs: 'add', changedBy: null, changedAt: null },
+      ],
+      applied: ['u-layla'],
+    });
+    const { send, calls } = scripted(clash, ok({}));
+    const box = createOutbox(store, send, opts());
+    const item = await box.add({
+      kind: 'assignees.merge',
+      target: { type: 'task', id: 't1' },
+      payload: { add: ['u-omar', 'u-layla'], remove: ['u-sara'] },
+      base: ['u-omar'],
+      label: 'Assignees',
+    });
+    await box.flush();
+    const [held] = await box.list();
+    expect(held!.clash!.clashes[0]).toEqual({ id: 'u-omar', mine: 'add', theirs: 'remove', changedBy: null, changedAt: null });
+    await box.resolve(item.id, 'mine');
+    await box.flush();
+    // Omar was removed by them (not in base any more → mine adds him); Sara was added by them (in base → mine removes her).
+    expect(calls[1]!.base).toEqual(['u-sara']);
+  });
+
+  it('offline pause keeps order', async () => {
+    const store = memoryOfflineStore();
+    const first = scripted(ok({ id: 't1' }), offline);
+    const box = createOutbox(store, first.send, opts());
+    const a = await box.add(taskUpdate('t1', { title: 'a' }));
+    const b = await box.add(taskUpdate('t2', { title: 'b' }));
+    const c = await box.add(taskUpdate('t3', { title: 'c' }));
+    const res = await box.flush();
+    expect(res.paused).toBe('offline');
+    expect(res.sent).toBe(1);
+    expect(first.calls.map((x) => x.id)).toEqual([a.id, b.id]); // stopped at b, never tried c
+    const left = await box.list();
+    expect(left.map((i) => i.id)).toEqual([b.id, c.id]);
+    expect(left.map((i) => i.state)).toEqual(['pending', 'pending']);
+    expect(left[0]!.attempts).toBe(1);
+    expect(left[1]!.attempts).toBe(0);
+
+    const second = scripted(ok({}));
+    const again = createOutbox(store, second.send, opts());
+    await again.flush();
+    expect(second.calls.map((x) => x.id)).toEqual([b.id, c.id]);
+    expect(second.calls[0]!.idempotencyKey).toBe(b.idempotencyKey);
+  });
+
+  it('pauses on 401, 429 and 503 without failing anything', async () => {
+    for (const [status, reason] of [[401, 'signed-out'], [429, 'rate-limited'], [503, 'server-busy']] as const) {
+      const store = memoryOfflineStore();
+      const { send, calls } = scripted(err(status, 'X'));
+      const box = createOutbox(store, send, opts());
+      await box.add(taskUpdate('t1', { title: 'a' }));
+      await box.add(taskUpdate('t2', { title: 'b' }));
+      const res = await box.flush();
+      expect(res.paused).toBe(reason);
+      expect(calls).toHaveLength(1);
+      expect((await box.list()).map((i) => i.state)).toEqual(['pending', 'pending']);
+    }
+  });
+
+  it('a still-running original pauses (IDEMPOTENCY_IN_PROGRESS)', async () => {
+    const { send } = scripted(err(409, 'IDEMPOTENCY_IN_PROGRESS'));
+    const box = createOutbox(memoryOfflineStore(), send, opts());
+    await box.add(taskUpdate('t1', { title: 'a' }));
+    expect((await box.flush()).paused).toBe('still-sending');
+    expect((await box.list())[0]!.state).toBe('pending');
+  });
+
+  it('5 server errors in a row mark the item failed; other targets keep flowing', async () => {
+    const store = memoryOfflineStore();
+    const { send, calls } = scripted((item) => (item.target.id === 't1' ? err(500, 'INTERNAL') : ok({})));
+    const box = createOutbox(store, send, opts());
+    const bad = await box.add(taskUpdate('t1', { title: 'a' }));
+    await box.add(taskUpdate('t2', { title: 'b' }));
+    await box.flush();
+    expect(calls.map((c) => c.target.id)).toEqual(['t1', 't2']);
+    for (let i = 0; i < 3; i++) await box.flush();
+    expect((await box.list())[0]).toMatchObject({ id: bad.id, state: 'pending' });
+    await box.flush();
+    expect((await box.list())[0]).toMatchObject({ id: bad.id, state: 'failed', lastError: 'The server couldn’t save this. Try again later.', attempts: 5 });
+  });
+
+  it('sending items are recovered on start; retry and discard', async () => {
+    const store = memoryOfflineStore();
+    const base: OutboxItem = {
+      id: 'x1', kind: 'task.update', target: { type: 'task', id: 't1' }, payload: { title: 'a' }, madeAt: '2026-12-11T08:00:00.000Z',
+      syncToken: null, idempotencyKey: 'k1', queuedAt: 5, attempts: 2, state: 'sending', label: 'Edit task',
+    };
+    await store.put('outbox', 'x1', base);
+    const { send } = scripted(err(403, 'FORBIDDEN'));
+    const box = createOutbox(store, send, opts());
+    expect((await box.list())[0]!.state).toBe('pending');
+    expect((await store.get<OutboxItem>('outbox', 'x1'))!.state).toBe('pending');
+    await box.flush();
+    expect((await box.list())[0]!.state).toBe('failed');
+    await box.retry('x1');
+    const retried = (await box.list())[0]!;
+    expect(retried.state).toBe('pending');
+    expect(retried.lastError).toBeUndefined();
+    expect(retried.idempotencyKey).not.toBe('k1'); // the refusal is stored under the old key
+    await box.discard('x1');
+    expect(await box.list()).toEqual([]);
+    expect(await store.get('outbox', 'x1')).toBeUndefined();
+  });
+
+  it('add records when the change was made and the sync token; subscribe hears every change', async () => {
+    const store: OfflineStore = memoryOfflineStore();
+    await store.put('meta', 'syncToken', 'tok-1');
+    const { send } = scripted(ok({}));
+    const box = createOutbox(store, send, { now: () => Date.parse('2026-12-11T07:30:00.000Z'), newId: () => `n${++seq}` });
+    const heard: number[] = [];
+    const stop = box.subscribe((list) => heard.push(list.length));
+    const item = await box.add(taskUpdate('t1', { title: 'a' }));
+    expect(item).toMatchObject({ madeAt: '2026-12-11T07:30:00.000Z', syncToken: 'tok-1', state: 'pending', attempts: 0 });
+    expect(item.idempotencyKey).toBeTruthy();
+    await box.flush();
+    stop();
+    expect(heard).toContain(1);
+    expect(heard.at(-1)).toBe(0);
+  });
+
+  it('runs the old queue first and shares one flush at a time', async () => {
+    const order: string[] = [];
+    const send: Sender = async () => {
+      order.push('new');
+      return ok({});
+    };
+    const before = vi.fn(async () => void order.push('old'));
+    const box = createOutbox(memoryOfflineStore(), send, { ...opts(), before });
+    await box.add(taskUpdate('t1', { title: 'a' }));
+    const [r1, r2] = await Promise.all([box.flush(), box.flush()]);
+    expect(r1).toBe(r2);
+    expect(before).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(['old', 'new']);
+  });
+});
