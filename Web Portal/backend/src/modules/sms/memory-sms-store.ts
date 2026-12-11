@@ -97,7 +97,7 @@ export function createMemorySmsStore(now: () => Date = () => new Date()): SmsSto
       const ids = new Set(taskIds);
       const out = new Map<string, number>();
       for (const r of rows) {
-        if (r.kind !== 'OVERDUE' || r.status === 'CANCELLED' || !r.taskId || !ids.has(r.taskId)) continue;
+        if (r.kind !== 'OVERDUE' || r.status === 'CANCELLED' || r.status === 'BLOCKED' || !r.taskId || !ids.has(r.taskId)) continue;
         const k = `${r.taskId}|${r.userId}|${r.dueDay}`;
         out.set(k, (out.get(k) ?? 0) + 1);
       }

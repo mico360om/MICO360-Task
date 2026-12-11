@@ -855,6 +855,8 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'POST /sms/config/webhooks': 'admin',
   'GET /sms/reminders': 'admin',
   'PUT /sms/reminders': 'admin',
+  'GET /sms/countries': 'admin',
+  'PUT /sms/countries': 'admin',
   'GET /sms/log': 'admin',
   'GET /sms/users/:id': 'admin',
   'PUT /sms/users/:id': 'admin',

@@ -4,8 +4,8 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { SmsSettingsPage, hoursText, parseHours } from './SmsSettingsPage';
-import { SmsLogPage, smsKindWords } from './SmsLogPage';
-import { SmsSettings } from '../components/settings/SmsSettings';
+import { SmsLogPage, smsKindWords, SMS_STATUS_WORDS } from './SmsLogPage';
+import { PersonSmsSettings, SmsSettings } from '../components/settings/SmsSettings';
 import { useAuthStore } from '../stores/auth-store';
 import type { SmsGatewayView } from '../api/sms';
 
@@ -13,8 +13,10 @@ import type { SmsGatewayView } from '../api/sms';
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 let view: SmsGatewayView;
 let calls: { method: string; path: string; body: unknown }[];
-let me: { smsPhone: string | null; smsUrgent: boolean };
+let me: { smsPhone: string | null; smsUrgent: boolean; countryNote?: string | null };
+let countries: string[];
 
+const NOTE = 'SMS is only sent to numbers in: Oman. Ask an administrator to add your country.';
 const baseView = (): SmsGatewayView => ({
   configured: true,
   serverUrl: 'https://api.sms-gate.app/3rdparty/v1',
@@ -36,6 +38,7 @@ beforeEach(() => {
   view = baseView();
   calls = [];
   me = { smsPhone: null, smsUrgent: false };
+  countries = ['OM'];
   useAuthStore.setState({ user: { id: 'admin', email: 'a@x', username: 'admin', roles: ['ADMIN'] }, isAuthenticated: true, accessToken: 'at', refreshToken: 'rt' });
   vi.stubGlobal(
     'fetch',
@@ -61,8 +64,17 @@ beforeEach(() => {
       }
       if (path === '/sms/reminders') return json({ data: method === 'PUT' ? body : { beforeMinutes: [1440, 120], overdueAt: '09:00', overdueMax: 7 } });
       if (path === '/sms/me' && method === 'GET') return json({ data: me });
+      if (path === '/sms/countries' && method === 'GET') return json({ data: { countries } });
+      if (path === '/sms/countries' && method === 'PUT') {
+        countries = body.countries;
+        return json({ data: { countries } });
+      }
+      if (path === '/sms/me' && method === 'PUT' && body.dial === '971') {
+        me = { smsPhone: '+971501234567', smsUrgent: body.smsUrgent, countryNote: NOTE };
+        return json({ data: me });
+      }
       if (path === '/sms/me' && method === 'PUT') {
-        me = { smsPhone: '+96891234567', smsUrgent: body.smsUrgent };
+        me = { smsPhone: '+96891234567', smsUrgent: body.smsUrgent, countryNote: null };
         return json({ data: me });
       }
       if (path.startsWith('/sms/log')) {
@@ -71,6 +83,7 @@ beforeEach(() => {
           meta: { total: 1, page: 1, pageSize: 50 },
         });
       }
+      if (path === '/sms/users/u9') return json({ data: { smsPhone: '+12025550123', smsUrgent: true, countryNote: NOTE } });
       if (path === '/users/directory') return json({ data: [] });
       return json({ data: null });
     }),
@@ -139,6 +152,35 @@ describe('System Settings → SMS', () => {
   });
 });
 
+describe('System Settings → SMS → Allowed countries', () => {
+  it('shows Oman ticked, with every country of the number picker and its calling code', async () => {
+    wrap(<SmsSettingsPage />);
+    const group = await screen.findByRole('group', { name: 'Send SMS only to these countries' });
+    expect(group).toBeInTheDocument();
+    expect(await screen.findByRole('checkbox', { name: 'Oman +968' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'United Arab Emirates +971' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'United States / Canada +1' })).not.toBeChecked();
+    expect(screen.getAllByRole('checkbox', { name: / \+\d+$/ })).toHaveLength(30);
+  });
+
+  it('an empty list isn’t saved: “Pick at least one country.”', async () => {
+    wrap(<SmsSettingsPage />);
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Oman +968' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save countries' }));
+    expect(await screen.findByText('Pick at least one country.')).toBeInTheDocument();
+    expect(calls.some((c) => c.method === 'PUT' && c.path === '/sms/countries')).toBe(false);
+  });
+
+  it('saves the countries picked', async () => {
+    wrap(<SmsSettingsPage />);
+    await screen.findByRole('checkbox', { name: 'Oman +968' });
+    await userEvent.click(screen.getByRole('checkbox', { name: 'United Arab Emirates +971' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save countries' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT' && c.path === '/sms/countries')?.body).toEqual({ countries: ['OM', 'AE'] }));
+    expect(await screen.findByText('Saved.', { selector: '[data-sms-countries] *' })).toBeInTheDocument();
+  });
+});
+
 describe('SMS log', () => {
   it('lists masked numbers, the task, what it was and why it failed', async () => {
     wrap(<SmsLogPage />);
@@ -147,6 +189,7 @@ describe('SMS log', () => {
     expect(screen.getByText('2 h before due')).toBeInTheDocument();
     expect(screen.getByText('The phone refused it.')).toBeInTheDocument();
     expect(smsKindWords({ kind: 'BECAME', beforeMinutes: null })).toBe('Became Super Urgent');
+    expect(SMS_STATUS_WORDS.BLOCKED).toBe('Not sent');
   });
 });
 
@@ -159,5 +202,25 @@ describe('Settings → Notifications → SMS', () => {
     await userEvent.type(screen.getByLabelText('Mobile number'), '91234567');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(calls.find((c) => c.method === 'PUT' && c.path === '/sms/me')?.body).toEqual({ smsPhone: '91234567', smsUrgent: true, dial: '968' }));
+  });
+
+  it('a number whose country isn’t allowed is saved, with a note to ask an administrator', async () => {
+    wrap(<SmsSettings />);
+    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Country' }), '971');
+    await userEvent.type(screen.getByLabelText('Mobile number'), '50 123 4567');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT' && c.path === '/sms/me')?.body).toEqual({ smsPhone: '50 123 4567', smsUrgent: false, dial: '971' }));
+    expect(await screen.findByText(NOTE)).toBeInTheDocument();
+  });
+
+  it('shows the note for a saved number of a country that isn’t allowed', async () => {
+    me = { smsPhone: '+447700900123', smsUrgent: true, countryNote: NOTE };
+    wrap(<SmsSettings />);
+    expect(await screen.findByText(NOTE)).toBeInTheDocument();
+  });
+
+  it('Edit user shows the same note for someone’s number of a country that isn’t allowed', async () => {
+    wrap(<PersonSmsSettings userId="u9" name="Sara" />);
+    expect(await screen.findByText(NOTE)).toBeInTheDocument();
   });
 });

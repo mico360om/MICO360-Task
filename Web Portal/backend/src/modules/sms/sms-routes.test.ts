@@ -46,14 +46,17 @@ async function makeApp() {
   });
   await app.register(rateLimit, { global: true, max: 1000, timeWindow: '1 minute' });
   const store = createMemorySmsStore(() => NOW);
-  const config = createSmsConfig({ gateway: memoryKv(), reminders: memoryKv(), box: createSecretBox([{ material: 'm', info: 'i' }]), webhookUrl: 'https://task.example.com/api/v1/sms/webhook', now: () => NOW });
+  const config = createSmsConfig({ gateway: memoryKv(), reminders: memoryKv(), countries: memoryKv(), box: createSecretBox([{ material: 'm', info: 'i' }]), webhookUrl: 'https://task.example.com/api/v1/sms/webhook', now: () => NOW });
   await app.register(
     async (api) =>
       registerSmsRoutes(api, {
         guard: createAuthGuard(tokenService),
         config,
         service: {
-          sendTest: async (phone) => (tests.push(phone), phone.endsWith('0000') ? { ok: false, id: 'x', reason: 'The gateway refused the username or password.' } : { ok: true, id: 'ok', reason: null }),
+          sendTest: async (phone) => (
+            tests.push(phone),
+            phone.startsWith('+971') ? { ok: false, blocked: true, id: 'b', reason: 'Not sent: country not allowed (+971)' } : phone.endsWith('0000') ? { ok: false, blocked: false, id: 'x', reason: 'The gateway refused the username or password.' } : { ok: true, blocked: false, id: 'ok', reason: null }
+          ),
           applyWebhook: async (event, verified) => (webhooksSeen.push({ event, verified }), 'applied'),
         },
         gateway: {
@@ -93,7 +96,7 @@ describe('SMS routes', () => {
   it('administrators only: signed out 401, an employee 403 (the person’s own settings are open to them)', async () => {
     const { app } = await makeApp();
     const emp = await bearer('ada', ['EMPLOYEE']);
-    for (const [method, url] of [['GET', '/api/v1/sms/config'], ['PUT', '/api/v1/sms/config'], ['POST', '/api/v1/sms/config/test'], ['PUT', '/api/v1/sms/config/enabled'], ['POST', '/api/v1/sms/config/webhooks'], ['GET', '/api/v1/sms/reminders'], ['PUT', '/api/v1/sms/reminders'], ['GET', '/api/v1/sms/log'], ['GET', '/api/v1/sms/users/ada'], ['PUT', '/api/v1/sms/users/ada']] as const) {
+    for (const [method, url] of [['GET', '/api/v1/sms/config'], ['PUT', '/api/v1/sms/config'], ['POST', '/api/v1/sms/config/test'], ['PUT', '/api/v1/sms/config/enabled'], ['POST', '/api/v1/sms/config/webhooks'], ['GET', '/api/v1/sms/reminders'], ['PUT', '/api/v1/sms/reminders'], ['GET', '/api/v1/sms/countries'], ['PUT', '/api/v1/sms/countries'], ['GET', '/api/v1/sms/log'], ['GET', '/api/v1/sms/users/ada'], ['PUT', '/api/v1/sms/users/ada']] as const) {
       expect((await app.inject({ method, url })).statusCode, `${method} ${url}`).toBe(401);
       expect((await app.inject({ method, url, headers: emp })).statusCode, `${method} ${url}`).toBe(403);
     }
@@ -170,9 +173,12 @@ describe('SMS routes', () => {
     const none = await app.inject({ method: 'PUT', url: '/api/v1/sms/me', headers: ada, payload: { smsPhone: '', smsUrgent: true } });
     expect(none.json().error.message).toBe(SMS_ROUTE_WORDS.urgentNeedsPhone);
     const ok = await app.inject({ method: 'PUT', url: '/api/v1/sms/me', headers: ada, payload: { smsPhone: '9123 4567', smsUrgent: true } });
-    expect(ok.json().data).toEqual({ smsPhone: '+96891234567', smsUrgent: true });
+    expect(ok.json().data).toEqual({ smsPhone: '+96891234567', smsUrgent: true, countryNote: null });
+    // A number of a country that isn't allowed is still saved, with a note (owner).
     const uae = await app.inject({ method: 'PUT', url: '/api/v1/sms/me', headers: ada, payload: { smsPhone: '050 123 4567', dial: '971', smsUrgent: true } });
-    expect(uae.json().data.smsPhone).toBe('+971501234567');
+    expect(uae.json().data).toEqual({ smsPhone: '+971501234567', smsUrgent: true, countryNote: 'SMS is only sent to numbers in: Oman. Ask an administrator to add your country.' });
+    expect(people.get('ada')?.smsPhone).toBe('+971501234567');
+    expect((await app.inject({ method: 'GET', url: '/api/v1/sms/me', headers: ada })).json().data.countryNote).toBe(SMS_ROUTE_WORDS.countryNote('Oman'));
     expect((await app.inject({ method: 'PUT', url: '/api/v1/sms/me', headers: ada, payload: { smsPhone: '123', smsUrgent: false } })).statusCode).toBe(400);
   });
 
@@ -180,8 +186,11 @@ describe('SMS routes', () => {
     const { app } = await makeApp();
     const adm = await bearer('admin', ['ADMIN']);
     const r = await app.inject({ method: 'PUT', url: '/api/v1/sms/users/ada', headers: adm, payload: { smsPhone: '+968 9123 4567', smsUrgent: false } });
-    expect(r.json().data).toEqual({ smsPhone: '+96891234567', smsUrgent: false });
+    expect(r.json().data).toEqual({ smsPhone: '+96891234567', smsUrgent: false, countryNote: null });
     expect(audited.at(-1)).toMatchObject({ action: 'sms.person.update', entityId: 'ada', newValue: { phone: '+968 ••••4567', smsUrgent: false } });
+    const uk = await app.inject({ method: 'PUT', url: '/api/v1/sms/users/ada', headers: adm, payload: { smsPhone: '+44 7700 900123', smsUrgent: true } });
+    expect(uk.json().data).toMatchObject({ smsPhone: '+447700900123', countryNote: SMS_ROUTE_WORDS.countryNote('Oman') });
+    expect((await app.inject({ method: 'GET', url: '/api/v1/sms/users/ada', headers: adm })).json().data.countryNote).toBe(SMS_ROUTE_WORDS.countryNote('Oman'));
     expect((await app.inject({ method: 'GET', url: '/api/v1/sms/users/nobody', headers: adm })).statusCode).toBe(404);
   });
 
@@ -216,5 +225,35 @@ describe('SMS routes', () => {
     const forged = await app.inject({ method: 'POST', url: '/api/v1/sms/webhook', headers: { 'content-type': 'application/json', 'x-timestamp': ts, 'x-signature': sig }, payload: body.replace('m1', 'm2') });
     expect(forged.statusCode).toBe(401);
     expect(webhooksSeen).toHaveLength(2);
+  });
+
+  it('allowed countries: Oman by default; an administrator changes them (audited); an empty list is refused', async () => {
+    const { app } = await makeApp();
+    const adm = await bearer('admin', ['ADMIN']);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/sms/countries', headers: adm })).json().data).toEqual({ countries: ['OM'] });
+    const empty = await app.inject({ method: 'PUT', url: '/api/v1/sms/countries', headers: adm, payload: { countries: [] } });
+    expect(empty.statusCode).toBe(400);
+    expect(empty.json().error.message).toBe('Pick at least one country.');
+    const saved = await app.inject({ method: 'PUT', url: '/api/v1/sms/countries', headers: adm, payload: { countries: ['GB', 'OM'] } });
+    expect(saved.json().data).toEqual({ countries: ['OM', 'GB'] });
+    expect(audited.at(-1)).toMatchObject({ module: 'sms', action: 'sms.countries.update', oldValue: { countries: ['OM'] }, newValue: { countries: ['OM', 'GB'] } });
+    // Saving the same list again changes nothing and isn't audited again.
+    const n = audited.length;
+    await app.inject({ method: 'PUT', url: '/api/v1/sms/countries', headers: adm, payload: { countries: ['OM', 'GB'] } });
+    expect(audited).toHaveLength(n);
+    // A number's note names every allowed country.
+    people.set('ada', { smsPhone: '+971501234567', smsUrgent: true });
+    expect((await app.inject({ method: 'GET', url: '/api/v1/sms/users/ada', headers: adm })).json().data.countryNote).toBe(SMS_ROUTE_WORDS.countryNote('Oman, United Kingdom'));
+  });
+
+  it('a test SMS to a number whose country isn’t allowed is refused in plain words (and audited)', async () => {
+    const { app } = await makeApp();
+    const adm = await bearer('admin', ['ADMIN']);
+    await app.inject({ method: 'PUT', url: '/api/v1/sms/config', headers: adm, payload: DETAILS });
+    const r = await app.inject({ method: 'POST', url: '/api/v1/sms/config/test', headers: adm, payload: { phone: '050 123 4567', dial: '971' } });
+    expect(r.statusCode).toBe(400);
+    expect(r.json().error.message).toBe('This number’s country isn’t allowed for SMS. Add it in Allowed countries first.');
+    expect(SMS_ROUTE_WORDS.testCountry).toBe(r.json().error.message);
+    expect(audited.at(-1)).toMatchObject({ action: 'sms.test', newValue: { to: '+971 ••••4567', ok: false, reason: 'Not sent: country not allowed (+971)' } });
   });
 });

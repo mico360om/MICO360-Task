@@ -5,6 +5,8 @@
  * The fake listens on 127.0.0.1:FAKE_PORT (default 4590); the server must be able to reach it. Steps: save the gateway
  * details (with a signing key) → test SMS → switch SMS on → give omar a number → a Super Urgent task for omar → the fake
  * receives it → a signed "delivered" report → the SMS log says Delivered → complete the task → nothing more waits.
+ * Allowed countries (owner): Oman alone by default; a test SMS to a UAE number is refused, never reaches the gateway and is
+ * logged Not sent; a person's UAE number is saved with a note.
  * Exit code 0 = all passed. It switches SMS off and clears omar's number at the end.
  */
 import { createServer } from 'node:http';
@@ -113,9 +115,24 @@ async function main() {
   const emp = await api('GET', '/sms/config', omarTok);
   ck('an employee can’t read the SMS settings (403)', emp.status === 403, `got ${emp.status}`);
 
+  console.log('\nSMS: allowed countries');
+  const countries = await api('GET', '/sms/countries', admin);
+  ck('allowed countries: Oman alone by default', countries.status === 200 && JSON.stringify(countries.body.data.countries) === '["OM"]', JSON.stringify(countries.body));
+  const none = await api('PUT', '/sms/countries', admin, { countries: [] });
+  ck('an empty list is refused (400, “Pick at least one country.”)', none.status === 400 && none.body?.error?.message === 'Pick at least one country.', `got ${none.status} ${JSON.stringify(none.body).slice(0, 160)}`);
+  const before = received.length;
+  const uaeTest = await api('POST', '/sms/config/test', admin, { phone: '50 123 4567', dial: '971' });
+  ck('a test SMS to a UAE number is refused in plain words (400)', uaeTest.status === 400 && uaeTest.body?.error?.message === 'This number’s country isn’t allowed for SMS. Add it in Allowed countries first.', `got ${uaeTest.status} ${JSON.stringify(uaeTest.body).slice(0, 200)}`);
+  ck('the gateway never got it', received.length === before && !received.some((m) => m.phoneNumbers[0] === '+971501234567'));
+  const blockedLog = await api('GET', '/sms/log?status=BLOCKED&kind=TEST', admin);
+  const blockedRow = blockedLog.body?.data?.[0];
+  ck('the SMS log shows it Not sent, country not allowed, the number masked', blockedRow?.status === 'BLOCKED' && blockedRow.reason === 'Not sent: country not allowed (+971)' && blockedRow.phone === '+971 ••••4567' && !JSON.stringify(blockedLog.body).includes('501234567'), JSON.stringify(blockedRow));
+  const uaeNumber = await api('PUT', `/sms/users/${omar.id}`, admin, { smsPhone: '50 123 4567', smsUrgent: true, dial: '971' });
+  ck('a UAE number is still saved, with the note', uaeNumber.status === 200 && uaeNumber.body.data.smsPhone === '+971501234567' && uaeNumber.body.data.countryNote === 'SMS is only sent to numbers in: Oman. Ask an administrator to add your country.', JSON.stringify(uaeNumber.body).slice(0, 200));
+
   console.log('\nSMS: a person’s number');
   const number = await api('PUT', `/sms/users/${omar.id}`, admin, { smsPhone: '9000 0002', smsUrgent: true, dial: '968' });
-  ck('an administrator sets omar’s number (kept as +968…)', number.status === 200 && number.body.data.smsPhone === '+96890000002');
+  ck('an administrator sets omar’s number (kept as +968…, no note)', number.status === 200 && number.body.data.smsPhone === '+96890000002' && number.body.data.countryNote === null);
 
   console.log('\nSMS: a Super Urgent task');
   const projects = (await api('GET', '/projects', admin)).body.data;

@@ -83,6 +83,12 @@ export function SmsNumberForm({
           {local ? <span className="text-danger">{local}</span> : error ? <span className="text-danger">{error}</span> : savedNote ? <span className="text-ink-2">{savedNote}</span> : null}
         </p>
       </div>
+      {/* Owner: a number of a country that isn't allowed is still saved — the server says so here. */}
+      {value.countryNote ? (
+        <p data-sms-country-note className="text-sm text-warning" role="status">
+          {value.countryNote}
+        </p>
+      ) : null}
     </div>
   );
 }

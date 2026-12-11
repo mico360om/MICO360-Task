@@ -11,7 +11,7 @@ const TZ = 'Asia/Muscat';
 const MIN = 60_000;
 
 /** A small world: one Super Urgent task, its people, a clock and a fake gateway. */
-function world(opts: { on?: boolean; sendResults?: SendResult[]; prefs?: PersonDeliveryPrefs; sendDelayMs?: number } = {}) {
+function world(opts: { on?: boolean; sendResults?: SendResult[]; prefs?: PersonDeliveryPrefs; sendDelayMs?: number; allowed?: string[] } = {}) {
   let clock = new Date('2026-12-13T06:00:00Z'); // Sunday 10:00 Muscat (a working day)
   const now = () => clock;
   const store = createMemorySmsStore(now);
@@ -39,6 +39,7 @@ function world(opts: { on?: boolean; sendResults?: SendResult[]; prefs?: PersonD
   };
   const state = {
     on: opts.on ?? true,
+    allowed: opts.allowed ?? ['OM'],
     task: {
       key: 'PMP-482',
       title: 'Pump check',
@@ -72,6 +73,7 @@ function world(opts: { on?: boolean; sendResults?: SendResult[]; prefs?: PersonD
       isOn: async () => state.on,
       gatewayConfig: async () => ({ serverUrl: 'https://gw', username: 'u', password: 'p' }),
       reminders: async () => DEFAULT_SMS_REMINDERS,
+      allowedCountries: async () => [...state.allowed],
     },
     person: async (_u, at) => ({ prefs: state.prefs, ctx: { now: at, policy, calendar: { workingDays: [0, 1, 2, 3, 4], holidays: [] }, hours: { start: '08:00', end: '17:00' }, companyZone: TZ, personZone: TZ } }),
     facts: {
@@ -391,5 +393,96 @@ describe('SMS outbox sweep', () => {
     const r = await w.service.run();
     expect(r.cleaned).toBe(1);
     expect(w.store.rows.some((x) => x.dedupeKey === 'old')).toBe(false);
+  });
+});
+
+describe('SMS allowed countries (owner: the administrator sets them; the server decides)', () => {
+  const UAE = '+971501234567';
+
+  it('a first message to a number whose country isn’t allowed: no gateway call, logged “Not sent”, never retried', async () => {
+    const w = world();
+    w.state.people.set('u1', { active: true, smsUrgent: true, phone: UAE });
+    await w.service.run();
+    expect(w.sent).toEqual([]);
+    expect(w.store.rows).toHaveLength(1);
+    expect(w.store.rows[0]).toMatchObject({ kind: 'BECAME', status: 'BLOCKED', reason: 'Not sent: country not allowed (+971)', attempts: 0, phone: UAE });
+    expect(SMS_WORDS.countryBlocked('971')).toBe('Not sent: country not allowed (+971)');
+    for (const gap of [MIN, 5 * MIN, 30 * MIN, 60 * MIN]) {
+      w.tick(gap);
+      await w.service.run();
+    }
+    expect(w.sent).toEqual([]);
+    expect(w.store.rows).toHaveLength(1);
+    expect(w.store.rows[0]!.status).toBe('BLOCKED');
+  });
+
+  it('a reminder before the due time to a number of another country is not sent (and isn’t held for quiet hours)', async () => {
+    const w = world();
+    w.state.people.set('u1', { active: true, smsUrgent: true, phone: UAE });
+    w.state.superUrgentAt = new Date('2026-12-10T06:00:00Z');
+    w.state.task.dueDay = '2026-12-14';
+    w.state.task.deadline = deadlineOf('2026-12-14', '17:00', TZ);
+    w.set('2026-12-13T14:30:00Z');
+    await w.service.run();
+    expect(w.store.rows).toEqual([expect.objectContaining({ kind: 'BEFORE', beforeMinutes: 1440, status: 'BLOCKED', reason: SMS_WORDS.countryBlocked('971') })]);
+    w.set('2026-12-14T04:00:00Z');
+    await w.service.run();
+    expect(w.sent).toEqual([]);
+  });
+
+  it('blocked overdue reminders don’t count toward the overdue limit: once the country is allowed they go', async () => {
+    const w = world();
+    w.state.people.set('u1', { active: true, smsUrgent: true, phone: UAE });
+    w.state.superUrgentAt = new Date('2026-12-01T06:00:00Z');
+    w.state.task.dueDay = '2026-12-10';
+    w.state.task.deadline = deadlineOf('2026-12-10', '17:00', TZ);
+    w.set('2026-12-13T05:00:00Z'); // Sunday 09:00 Muscat
+    await w.service.run();
+    expect(w.store.rows[0]).toMatchObject({ kind: 'OVERDUE', status: 'BLOCKED' });
+    expect(await w.store.overdueCounts(['t1'])).toEqual(new Map());
+    // The administrator adds the UAE: the next day's reminder goes at once (no hourly wait from the blocked one).
+    w.state.allowed = ['OM', 'AE'];
+    w.set('2026-12-14T05:00:00Z');
+    await w.service.run();
+    expect(w.sent).toEqual([expect.objectContaining({ phone: UAE })]);
+    expect(w.store.rows[1]).toMatchObject({ kind: 'OVERDUE', status: 'SENT' });
+  });
+
+  it('a blocked message doesn’t make the next allowed one wait for the hour', async () => {
+    const w = world();
+    w.state.people.set('u1', { active: true, smsUrgent: true, phone: UAE });
+    await w.service.run(); // blocked at 06:00Z
+    // The person puts in an Oman number, and is assigned again ten minutes later: a new first message goes at once.
+    w.state.people.set('u1', { active: true, smsUrgent: true, phone: '+96891234567' });
+    w.state.assignedAt.set('u1', new Date('2026-12-13T06:10:00Z'));
+    w.set('2026-12-13T06:10:30Z');
+    await w.service.run();
+    expect(w.sent).toEqual([expect.objectContaining({ phone: '+96891234567' })]);
+    expect(w.store.rows[1]).toMatchObject({ kind: 'ASSIGNED', status: 'SENT' });
+  });
+
+  it('a waiting message whose country was taken off the list before it went: not sent, logged', async () => {
+    const w = world({ allowed: ['OM', 'AE'] });
+    w.state.people.set('u1', { active: true, smsUrgent: true, phone: UAE });
+    w.state.superUrgentAt = new Date('2026-12-10T06:00:00Z');
+    w.state.task.dueDay = '2026-12-14';
+    w.state.task.deadline = deadlineOf('2026-12-14', '17:00', TZ);
+    w.set('2026-12-13T14:30:00Z'); // quiet: held
+    await w.service.run();
+    expect(w.store.rows[0]).toMatchObject({ status: 'HELD' });
+    w.state.allowed = ['OM'];
+    w.set('2026-12-14T04:00:00Z');
+    await w.service.run();
+    expect(w.sent).toEqual([]);
+    expect(w.store.rows[0]).toMatchObject({ status: 'BLOCKED', reason: SMS_WORDS.countryBlocked('971'), attempts: 0 });
+  });
+
+  it('a test SMS to a number whose country isn’t allowed: no gateway call, logged, answered as blocked', async () => {
+    const w = world({ on: false });
+    const r = await w.service.sendTest(UAE);
+    expect(r).toMatchObject({ ok: false, blocked: true, reason: SMS_WORDS.countryBlocked('971') });
+    expect(w.sent).toEqual([]);
+    expect(w.store.rows[0]).toMatchObject({ kind: 'TEST', status: 'BLOCKED', reason: SMS_WORDS.countryBlocked('971') });
+    expect(await w.service.sendTest('+96891234567')).toMatchObject({ ok: true, blocked: false });
   });
 });

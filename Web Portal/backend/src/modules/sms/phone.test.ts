@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SMS_COUNTRIES, maskPhone, normalizePhone, splitPhone } from './phone';
+import { DEFAULT_SMS_COUNTRIES, SMS_COUNTRIES, countryNames, maskPhone, normalizePhone, phoneAllowed, phoneCountry, splitPhone } from './phone';
 
 describe('SMS phone numbers', () => {
   it('lists Oman first', () => {
@@ -59,5 +59,42 @@ describe('SMS phone numbers', () => {
     expect(splitPhone('+96891234567')).toEqual({ dial: '968', national: '91234567' });
     expect(splitPhone('+447700900123')).toEqual({ dial: '44', national: '7700900123' });
     expect(splitPhone(null)).toEqual({ dial: '968', national: '' });
+  });
+
+  it('finds a number’s country by its longest calling code, never a naive prefix (owner: allowed countries)', () => {
+    expect(phoneCountry('+96891234567')?.code).toBe('OM');
+    expect(phoneCountry('+971501234567')?.code).toBe('AE');
+    expect(phoneCountry('+447700900123')?.code).toBe('GB');
+    expect(phoneCountry('+12025550123')?.code).toBe('US'); // +1: the US and Canada share it
+    expect(phoneCountry('+16135550123')?.code).toBe('US'); // a Canadian number: the same +1 entry
+    expect(phoneCountry('+919876543210')?.code).toBe('IN'); // +91, not +1
+    expect(phoneCountry('+905321234567')?.code).toBe('TR'); // +90, not +968 or +91
+    expect(phoneCountry('+8801712345678')?.code).toBe('BD'); // +880, not +86
+    expect(phoneCountry('+5511912345678')).toBeUndefined(); // Brazil isn't listed
+    expect(phoneCountry(null)).toBeUndefined();
+    expect(phoneCountry('not a number')).toBeUndefined();
+  });
+
+  it('allows a number only when its country is on the list', () => {
+    expect(DEFAULT_SMS_COUNTRIES).toEqual(['OM']);
+    expect(phoneAllowed('+96891234567', ['OM'])).toBe(true);
+    expect(phoneAllowed('+971501234567', ['OM'])).toBe(false);
+    // +968 starts with +96… and +9…: only Oman's own entry allows it.
+    expect(phoneAllowed('+96891234567', ['AE', 'SA', 'IN'])).toBe(false);
+    // India allowed doesn't allow +1, and +1 allowed doesn't allow +91.
+    expect(phoneAllowed('+12025550123', ['IN'])).toBe(false);
+    expect(phoneAllowed('+919876543210', ['US'])).toBe(false);
+    expect(phoneAllowed('+12025550123', ['US'])).toBe(true);
+    expect(phoneAllowed('+447700900123', ['GB', 'OM'])).toBe(true);
+    expect(phoneAllowed('+971501234567', ['OM', 'AE'])).toBe(true);
+    expect(phoneAllowed('+5511912345678', ['OM', 'US'])).toBe(false);
+    expect(phoneAllowed(null, ['OM'])).toBe(false);
+    expect(phoneAllowed('+96891234567', [])).toBe(false);
+  });
+
+  it('names the allowed countries in list order', () => {
+    expect(countryNames(['IN', 'OM'])).toBe('Oman, India');
+    expect(countryNames(['OM'])).toBe('Oman');
+    expect(countryNames(['XX'])).toBe('');
   });
 });

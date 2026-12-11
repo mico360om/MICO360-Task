@@ -121,6 +121,31 @@ export function maskPhone(e164: string | null | undefined): string {
   return `${country ? `+${country.dial} ` : '+'}••••${digits.slice(-4)}`;
 }
 
+/** Owner (11 Dec 2026): SMS go only to numbers of the countries an administrator allows — Oman alone at first. */
+export const DEFAULT_SMS_COUNTRIES: readonly string[] = ['OM'];
+
+/**
+ * A +E.164 number's listed country: the longest calling code that starts it (+968 is Oman, not +96… or +9…; +91 is
+ * India, not +1). +1 is one entry for the US and Canada. Undefined: not a number, or a country that isn't listed.
+ */
+export function phoneCountry(e164: string | null | undefined): SmsCountry | undefined {
+  const digits = (e164 ?? '').trim().replace(/^\+/, '');
+  return /^\d{5,15}$/.test(digits) ? countryOf(digits) : undefined;
+}
+
+/** SMS may go to this number: its country (by phoneCountry) is one of `allowed` (ISO codes). */
+export function phoneAllowed(e164: string | null | undefined, allowed: readonly string[]): boolean {
+  const country = phoneCountry(e164);
+  return !!country && allowed.includes(country.code);
+}
+
+/** "Oman, India": the countries' names in list order (unknown codes left out). */
+export function countryNames(codes: readonly string[]): string {
+  return SMS_COUNTRIES.filter((c) => codes.includes(c.code))
+    .map((c) => c.name)
+    .join(', ');
+}
+
 /** A stored number split for the form: its country code and the rest (Oman and empty when there is none). */
 export function splitPhone(e164: string | null | undefined): { dial: string; national: string } {
   if (!e164) return { dial: DEFAULT_SMS_DIAL, national: '' };

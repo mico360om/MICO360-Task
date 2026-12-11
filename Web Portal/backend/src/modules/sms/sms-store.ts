@@ -2,8 +2,12 @@ import type { SmsKind } from './sms-text';
 
 /** SMS alerts: the outbox (sms_messages) as the service sees it — Prisma in the server, memory in tests. */
 
-/** SENDING: claimed by a sweep that is sending it (no other sweep touches it; a claim older than 10 minutes is taken again). */
-export type SmsStatus = 'WAITING' | 'HELD' | 'SENDING' | 'SENT' | 'DELIVERED' | 'FAILED' | 'CANCELLED';
+/**
+ * SENDING: claimed by a sweep that is sending it (no other sweep touches it; a claim older than 10 minutes is taken again).
+ * BLOCKED: not sent — the number's country isn't in System Settings → SMS → Allowed countries (never retried, never
+ * counted toward the hourly or overdue limits).
+ */
+export type SmsStatus = 'WAITING' | 'HELD' | 'SENDING' | 'SENT' | 'DELIVERED' | 'FAILED' | 'CANCELLED' | 'BLOCKED';
 export const OPEN_STATUSES: readonly SmsStatus[] = ['WAITING', 'HELD'];
 
 export interface SmsRow {
@@ -71,7 +75,7 @@ export interface SmsStore {
   toCheck(now: Date, limit: number): Promise<SmsRow[]>;
   /** When the gateway last accepted a message for this task and person. */
   lastAccepted(taskId: string, userId: string): Promise<Date | null>;
-  /** Overdue messages made (not cancelled) for these tasks, by `${taskId}|${userId}|${dueDay}`. */
+  /** Overdue messages made (not cancelled or blocked) for these tasks, by `${taskId}|${userId}|${dueDay}`. */
   overdueCounts(taskIds: string[]): Promise<Map<string, number>>;
   /** Cancel this task and person's other waiting/held reminders (BEFORE, OVERDUE). */
   cancelOtherReminders(taskId: string, userId: string, exceptId: string, reason: string, at: Date): Promise<number>;
