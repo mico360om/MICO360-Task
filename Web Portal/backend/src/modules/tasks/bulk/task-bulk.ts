@@ -1,6 +1,7 @@
 import { HttpError, NotFoundError, ValidationError } from '../../../lib/http-errors';
 import { PROJECT_ARCHIVED_CODE, PROJECT_ARCHIVED_MESSAGE, TASK_ARCHIVED_CODE, TASK_ARCHIVED_MESSAGE } from '../../companies/archive-guard';
 import { pickColumn } from '../task-approval';
+import { SUPER_URGENT_WORDS } from '../task-service';
 import type { CreateNotificationData } from '../../notifications/notification-repository';
 import type { ArchiveResult } from '../task-archive';
 
@@ -152,6 +153,8 @@ export interface TaskBulkPorts {
   isProjectArchived(projectId: string): Promise<boolean>;
   columnsOf(projectId: string): Promise<{ id: string; name: string; category: string; position: number; enabled: boolean }[]>;
   canApprove(actor: BulkActor, projectId: string): Promise<boolean>;
+  /** SMS alerts: may set or remove Super Urgent in this project (left out: canApprove — the same "runs the project" rule). */
+  maySetSuperUrgent?(actor: BulkActor, projectId: string): Promise<boolean>;
   /** Of these people, those who may be assigned in the project. */
   assignableIn(projectId: string, userIds: string[]): Promise<string[]>;
   /** Names of these people the person may know (anyone else: "Someone" — review M1). */
@@ -346,8 +349,13 @@ export function createTaskBulkService(ports: TaskBulkPorts) {
         };
       case 'priority':
         return {
-          async check(t) {
+          async check(t, _r, actor) {
             if (t.priority === action.priority) throw new Skip('UNCHANGED', `Already ${PRIORITY_WORD[action.priority]}.`);
+            // SMS alerts: the preview says it too (the task service refuses it on the change itself).
+            if (action.priority === 'SUPER_URGENT' || t.priority === 'SUPER_URGENT') {
+              const may = ports.maySetSuperUrgent ? await ports.maySetSuperUrgent(actor, t.projectId) : await ports.canApprove(actor, t.projectId);
+              if (!may) throw new Skip('FORBIDDEN', action.priority === 'SUPER_URGENT' ? SUPER_URGENT_WORDS.set : SUPER_URGENT_WORDS.remove);
+            }
             return {};
           },
           async apply(t, _p, _r, actor) {

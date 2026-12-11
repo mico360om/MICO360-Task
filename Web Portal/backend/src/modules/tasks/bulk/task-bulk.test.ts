@@ -280,6 +280,16 @@ describe('a bulk change: each task by its own rules', () => {
     expect(JSON.stringify(r)).not.toContain('FIN-4');
   });
 
+  it('the preview counts Super Urgent refusals: only whoever runs the project may set or remove it (SMS alerts)', async () => {
+    w.t('t2').priority = 'SUPER_URGENT';
+    const set = await w.service.run(sara, { taskIds: ['t1', 't3'], action: { type: 'priority', priority: 'SUPER_URGENT' }, dryRun: true });
+    // Sara runs Ops, not Rig.
+    expect(set.changed.map((c) => c.id)).toEqual(['t3']);
+    expect(set.skipped).toEqual([expect.objectContaining({ id: 't1', code: 'FORBIDDEN', reason: 'Only managers can set Super Urgent.' })]);
+    const off = await w.service.run(sara, { taskIds: ['t2'], action: { type: 'priority', priority: 'HIGH' }, dryRun: true });
+    expect(off.skipped).toEqual([expect.objectContaining({ id: 't2', code: 'FORBIDDEN', reason: 'Only managers can remove Super Urgent.' })]);
+  });
+
   it('a dry run says what would happen and writes nothing (no Undo, no audit, no notices, no live update)', async () => {
     const r = await w.service.run(sara, { taskIds: ['t1', 't2'], action: { type: 'priority', priority: 'URGENT' }, dryRun: true });
     expect(r).toMatchObject({ dryRun: true, total: 2, undo: null });
