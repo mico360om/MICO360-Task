@@ -55,6 +55,8 @@ const isContinuation = (req: FastifyRequest) => {
 
 const query = z.object({ since: z.string().max(512).optional(), page: z.string().max(512).optional() });
 const BUSY_WAIT_SECONDS = 2;
+/** Hardening: busy first pages a person may have let past the run limit in a minute (then they count). */
+const BUSY_PASSES_PER_MINUTE = 30;
 // `busy`: another window or device of this person is syncing (the app skips quietly, unlike the run limit's 429).
 const BUSY = { error: { code: 'RATE_LIMITED', message: 'A sync is already running. Please wait a moment.', details: { retryAfterSeconds: BUSY_WAIT_SECONDS, busy: true } } };
 const OFF = { error: { code: 'OFFLINE_OFF', message: 'Offline use is turned off for the installed app.' } };
@@ -74,8 +76,23 @@ export async function registerOfflineRoutes(app: FastifyInstance, deps: OfflineR
   // arriving under such a key is let past the limiter (not counted) and answered busy — decided at arrival, so a
   // request let past while busy never runs uncounted.
   const runKeyOf = (req: FastifyRequest) => `offline-snapshot:${isContinuation(req) ? 'page' : 'run'}:${deps.rateKeyOf ? deps.rateKeyOf(req) : req.ip}`;
+  // Hardening: every request in progress (later pages too) registers its person's run key; at most
+  // BUSY_PASSES_PER_MINUTE busy first pages a key are let past in a minute, then they count as usual.
+  const runKeyFor = (req: FastifyRequest) => `offline-snapshot:run:${deps.rateKeyOf ? deps.rateKeyOf(req) : req.ip}`;
   const busyKeys = new Map<string, number>();
   const busyAtArrival = new WeakSet<FastifyRequest>();
+  const passes = new Map<string, number[]>();
+  const mayPass = (key: string) => {
+    const at = Date.now();
+    const recent = (passes.get(key) ?? []).filter((t) => at - t < 60_000);
+    if (recent.length >= BUSY_PASSES_PER_MINUTE) {
+      passes.set(key, recent);
+      return false;
+    }
+    recent.push(at);
+    passes.set(key, recent);
+    return true;
+  };
   const inFlight = new Set<string>();
 
   /** A page's own GET route, asked as this person. Null when it refuses (or isn't on this server). */
@@ -186,7 +203,7 @@ export async function registerOfflineRoutes(app: FastifyInstance, deps: OfflineR
           timeWindow: '1 minute',
           keyGenerator: runKeyOf,
           allowList: (req: FastifyRequest, key: string) => {
-            if (isContinuation(req) || !busyKeys.has(key)) return false;
+            if (isContinuation(req) || !busyKeys.has(key) || !mayPass(key)) return false;
             busyAtArrival.add(req);
             return true;
           },
@@ -198,9 +215,8 @@ export async function registerOfflineRoutes(app: FastifyInstance, deps: OfflineR
       const userId = req.user!.id;
       if (busyAtArrival.has(req) || inFlight.has(userId)) return reply.status(429).header('Retry-After', String(BUSY_WAIT_SECONDS)).send(BUSY);
       inFlight.add(userId);
-      const key = runKeyOf(req);
-      const first = !isContinuation(req);
-      if (first) busyKeys.set(key, (busyKeys.get(key) ?? 0) + 1);
+      const key = runKeyFor(req);
+      busyKeys.set(key, (busyKeys.get(key) ?? 0) + 1);
       try {
         const { since, page } = query.parse(req.query);
         if (!(await deps.settings()).enabled) return reply.status(403).send(OFF);
@@ -220,10 +236,14 @@ export async function registerOfflineRoutes(app: FastifyInstance, deps: OfflineR
         return { data };
       } finally {
         inFlight.delete(userId);
-        if (first) {
-          const n = (busyKeys.get(key) ?? 1) - 1;
-          if (n > 0) busyKeys.set(key, n);
-          else busyKeys.delete(key);
+        const n = (busyKeys.get(key) ?? 1) - 1;
+        if (n > 0) busyKeys.set(key, n);
+        else busyKeys.delete(key);
+        // Passes older than a minute: forgotten with the run (nothing kept for people no longer syncing).
+        if (!busyKeys.has(key)) {
+          const recent = (passes.get(key) ?? []).filter((t) => Date.now() - t < 60_000);
+          if (recent.length) passes.set(key, recent);
+          else passes.delete(key);
         }
       }
     },

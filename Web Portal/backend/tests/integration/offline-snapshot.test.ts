@@ -363,6 +363,78 @@ describe('GET /offline/snapshot (database)', () => {
     }
   });
 
+  /** A run whose task read (assignees) waits on its n-th call, and how to ask as one person while it waits. */
+  async function heldRun(holdAtCall: number, pageSizes?: { tasks?: number; meetings?: number }) {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let calls = 0;
+    let held = false;
+    const real = createAssigneeService({ repo: createPrismaAssigneeRepository(prisma), taskLookup: createPrismaTaskLookup(prisma) });
+    const slow = {
+      ...real,
+      async listAssigneesMany(ids: string[]) {
+        if (++calls === holdAtCall) {
+          held = true;
+          await gate;
+        }
+        return real.listAssigneesMany(ids);
+      },
+    } as typeof real;
+    const live = await buildCompanyApp(prisma, () => ({ offlineSecret: SECRET, offlineSnapshotChanges: createPrismaSnapshotChanges(prisma), assigneeService: slow, ...(pageSizes ? { offlineSnapshotPageSizes: pageSizes } : {}) }));
+    const waitHeld = async () => {
+      for (let i = 0; i < 100 && !held; i++) await new Promise((r) => setTimeout(r, 20));
+      expect(held).toBe(true);
+    };
+    const ask = async (who: { id: string; roles: string[] }, url = '/offline/snapshot') => {
+      const res = await live.getRaw(who, url);
+      const err = (res.json() as { error?: { code: string; details?: { busy?: boolean } } }).error;
+      return { status: res.statusCode, busy: err?.details?.busy === true };
+    };
+    return { live, release, waitHeld, ask };
+  }
+
+  it('hardening: a first page arriving during the same person\'s later page is answered busy without spending a run; the page itself is counted', async () => {
+    const { admin } = w.as;
+    const h = await heldRun(2, { tasks: 1, meetings: 1 });
+    try {
+      const page1 = (await h.live.get(admin, '/offline/snapshot')) as Snapshot;
+      expect(page1.nextPage).toBeTruthy();
+      const page2 = h.ask(admin, `/offline/snapshot?page=${encodeURIComponent(page1.nextPage!)}`);
+      await h.waitHeld();
+      const busy = [];
+      for (let i = 0; i < 7; i++) busy.push(await h.ask(admin));
+      h.release();
+      expect((await page2).status).toBe(200);
+      expect(busy).toEqual(Array.from({ length: 7 }, () => ({ status: 429, busy: true })));
+      // Only page 1 spent a run: five more runs go through.
+      const runs = [];
+      for (let i = 0; i < 5; i++) runs.push((await h.live.getRaw(admin, '/offline/snapshot')).statusCode);
+      expect(runs).toEqual([200, 200, 200, 200, 200]);
+    } finally {
+      h.release();
+      await h.live.close();
+    }
+  });
+
+  it('hardening: at most 30 busy answers a minute go past the run limit; after that they count again', async () => {
+    const { ben } = w.as;
+    const h = await heldRun(1);
+    try {
+      const first = h.ask(ben);
+      await h.waitHeld();
+      const answers = [];
+      for (let i = 0; i < 36; i++) answers.push(await h.ask(ben));
+      h.release();
+      expect((await first).status).toBe(200);
+      // 30 let past, then 5 counted (runs 2–6, still busy), then the run limit's own 429.
+      expect(answers.slice(0, 35)).toEqual(Array.from({ length: 35 }, () => ({ status: 429, busy: true })));
+      expect(answers[35]).toEqual({ status: 429, busy: false });
+    } finally {
+      h.release();
+      await h.live.close();
+    }
+  });
+
   it('a page token is no way round the run limit: another scope → 409 no data, a replay → 409, two at once → 429', async () => {
     const { admin } = w.as;
     const live = await buildCompanyApp(prisma, () => ({ offlineSecret: SECRET, offlineSnapshotChanges: createPrismaSnapshotChanges(prisma), offlineSnapshotPageSizes: { tasks: 1, meetings: 1 } }));
