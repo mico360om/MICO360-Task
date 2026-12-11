@@ -55,6 +55,8 @@ import { runOrQueue, taskMoveAction, taskUpdateAction, wouldQueue } from '../lib
 // Offline app (Task 15): the installed app offline reads its synced copy for the range, overdue tasks and meetings.
 import { calendarFromCopy, meetingsFromCopy, orFromCopy, overdueFromCopy } from '../lib/offline/offline-copy';
 import type { ApiColumn } from '../api/columns';
+import { NeedsInternetArea } from '../components/offline/NeedsInternet';
+import { NEEDS_INTERNET_NOW, useNeedsInternet } from '../lib/offline/online-only';
 
 const VIEWS: CalendarView[] = ['month', 'week', 'day', 'agenda'];
 const isDay = (s: string | null): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
@@ -157,6 +159,8 @@ export function CalendarPage() {
   const navigate = useCallback((patch: Partial<PlaceState>) => setPlace((s) => ({ ...s, ...patch })), []);
 
   // ── The person's own choices (Split | Full, Show, Team), remembered on the server ──
+  // Offline app (fix round 1): the installed app offline — the changes that need the server say so.
+  const needsInternet = useNeedsInternet();
   const prefsQ = useQuery({ queryKey: PREFS_KEY, queryFn: () => calendarApi(apiClient).prefs(), staleTime: 5 * 60_000 });
   const prefs: CalendarPrefs = prefsQ.data && prefsQ.data.show ? prefsQ.data : DEFAULT_CALENDAR_PREFS;
   const savePrefs = useMutation({
@@ -513,7 +517,7 @@ export function CalendarPage() {
     }
   }
   const askMeetingMove = (m: CalMeeting, startAt: string) => {
-    if (!canDragMeeting(m, myId, now)) return;
+    if (needsInternet || !canDragMeeting(m, myId, now)) return;
     const end = meetingById.get(m.id)?.endAt ?? null;
     const next = meetingMovePlan({ startAt: m.startAt, endAt: end }, startAt);
     if (Date.parse(next.startAt) <= Date.now()) return fail('A meeting moves to a time still to come.');
@@ -612,6 +616,8 @@ export function CalendarPage() {
             ? undefined
             : () => {
                 setToast(null);
+                // Offline app (fix round 1): reopening needs the server.
+                if (needsInternet) return fail(NEEDS_INTERNET_NOW);
                 void moveTaskOnline(tasksApi(apiClient), t.id, t.columnId)
                   .then(() => {
                     refresh();
@@ -640,7 +646,8 @@ export function CalendarPage() {
   const canDragTask = (item: CalItem) => canReschedule(item);
   const canAct = (item: CalItem) => item.kind === 'task' && item.status !== 'done' && !item.projectArchived;
   const canDragBlock = (b: CalBlock) => b.canChange;
-  const canDragMeetingNow = (m: CalMeeting) => canDragMeeting(m, myId, now);
+  // Offline app (fix round 1): a meeting's new time is sent to its people at once — offline it can't be dragged.
+  const canDragMeetingNow = (m: CalMeeting) => !needsInternet && canDragMeeting(m, myId, now);
   const taskOptions: TaskOption[] = useMemo(
     () =>
       items
@@ -967,7 +974,10 @@ export function CalendarPage() {
           compact={phone}
           trailing={
             <div className="flex items-center gap-2">
+              {/* Offline app (fix round 1): Show and Team are remembered on the server — they need internet. */}
+              <NeedsInternetArea>
               <ShowMenu show={show} onShow={(patch) => savePrefs.mutate({ show: patch })} team={range.team ? { available: range.team.available, on: prefs.team && range.team.available } : undefined} onTeam={(on) => savePrefs.mutate({ team: on })} />
+              </NeedsInternetArea>
               <LegendButton timeNote={ownTimeZone ? `Dates in ${ownTimeZone} (your setting)` : `Dates in ${timeZone} (company time)`} />
             </div>
           }

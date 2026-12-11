@@ -128,8 +128,10 @@ export function ClashReview({ item, onResolve }: { item: OutboxItem; onResolve: 
   const choose = (key: string, pick: 'mine' | 'theirs') => {
     const next = { ...picks, [key]: pick };
     setPicks(next);
-    if (clashes.every((c) => next[keyOf(c)])) void settle(next);
+    // One clash settles at once; with several (fix round 1, M-9) the picks can still change until Done.
+    if (clashes.length === 1) void settle(next);
   };
+  const allPicked = clashes.length > 0 && clashes.every((c) => picks[keyOf(c)]);
 
   const keepButton = (pressed: boolean, label: string, onClick: () => void) => (
     <button
@@ -188,6 +190,14 @@ export function ClashReview({ item, onResolve }: { item: OutboxItem; onResolve: 
           </div>
         );
       })}
+      {clashes.length > 1 ? (
+        <div>
+          <button type="button" onClick={() => void settle(picks)} disabled={busy || !allPicked} className={buttonClass('primary', 'sm', `${TOUCH_TALL} disabled:opacity-60`)}>
+            {SYNC_WORDS.done}
+          </button>
+          {allPicked ? null : <span className="ms-2 text-xs text-ink-2">{SYNC_WORDS.pickEach}</span>}
+        </div>
+      ) : null}
       {item.kind === 'note.edit' ? <div>{keepButton(false, SYNC_WORDS.keepBoth, () => void settle('both'))}</div> : null}
       {error ? (
         <p role="alert" className="text-xs text-danger">

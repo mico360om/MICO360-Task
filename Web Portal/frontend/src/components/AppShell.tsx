@@ -55,6 +55,7 @@ import { ManagerViewBadge } from './ManagerViewBadge';
 import { SpecialDayChip, SpecialDayKeeper, SpecialDayRibbon } from './appreciation/SpecialDay';
 import { useEffectiveAdmin, useManagerViewSync } from '../lib/manager-view';
 import { useLiveConfig, useRoomsEnabled } from '../lib/rooms-enabled';
+import { NeedsInternetNotice } from './offline/NeedsInternetNotice';
 
 /** The pages that still open when all of someone's companies are archived. */
 const OPEN_WHEN_ARCHIVED = ['/settings', '/profile', '/about'];
@@ -354,6 +355,8 @@ export function AppShell() {
           iPhone/iPad "Add to Home Screen" guide the Dashboard card and the account menu open. */}
       {/* Offline app (Task 15): the Sync panel, from the chip or the account menu. */}
       <SyncPanelHost />
+      {/* Fix round 1: "Needs internet — this works when you’re back online." for a change refused offline. */}
+      <NeedsInternetNotice />
       <UpdateToast />
       <AddToHomeScreenGuide />
     </div>

@@ -182,7 +182,8 @@ export async function runSync(qc: QueryClient, store: OfflineStore, api: SyncApi
   }
   if (first.full) {
     // Calendar ranges a page read earlier may hold tasks no longer seen; the snapshot's own window replaces them.
-    for (const q of qc.getQueryCache().findAll({ queryKey: ['calendar'] })) if (q.queryKey.length > 1) drop(q.queryKey);
+    // Fix round 1 (M-3): only the ranges — the calendar's own prefs and overdue list are not a range.
+    for (const q of qc.getQueryCache().findAll({ queryKey: ['calendar'] })) if (q.queryKey.length > 1 && q.queryKey[1] !== 'prefs' && q.queryKey[1] !== 'overdue') drop(q.queryKey);
     // A task's parts with no task left (its task dropped while a page held them).
     for (const part of TASK_PARTS.slice(1)) {
       for (const q of qc.getQueryCache().findAll({ queryKey: [part] })) {

@@ -28,6 +28,9 @@ export const ONLINE_ONLY_ROUTES: readonly string[] = [
   '/recycle-bin',
   '/import',
   '/imports',
+  // Fix round 1: the person's own settings and profile are saved on the server only.
+  '/settings',
+  '/profile',
 ];
 
 /** The path is one of the online-only pages (the page itself or a page under it). */
@@ -54,4 +57,19 @@ export function useNeedsInternet(): boolean {
     };
   }, []);
   return need;
+}
+
+/** Fix round 1: what the app says when a change that isn't marked is tried offline (the api client's safety net). */
+export const NEEDS_INTERNET_NOW = 'Needs internet — this works when you’re back online.';
+
+/**
+ * Fix round 1 (the safety net): the api client refused a change in the installed app offline — before any network
+ * call. A TypeError, as a failed fetch is, so whatever would have kept the change (runOrQueue's no-connection
+ * check, the chat outbox) still keeps it; anything else shows NEEDS_INTERNET_NOW.
+ */
+export class NeedsInternetError extends TypeError {
+  constructor() {
+    super(NEEDS_INTERNET_NOW);
+    this.name = 'NeedsInternetError';
+  }
 }

@@ -212,6 +212,18 @@ describe('runSync', () => {
     expect(qc.getQueryData(['comments', 't1'])).toBeDefined();
   });
 
+  it('fix round 1 (M-3): a full refresh keeps the calendar’s own keys — its prefs and its overdue list', async () => {
+    const qc = new QueryClient();
+    const store = memoryOfflineStore();
+    await runSync(qc, store, apiOf(firstPage()).api, { meId: 'me' });
+    qc.setQueryData(['calendar', 'prefs'], { layout: 'split' });
+    qc.setQueryData(['calendar', 'overdue'], [{ id: 't1' }]);
+    const again = page({ full: true, tasks: [entry(row('t1', 'p1'))], projects: [{ id: 'p1' }], listProjectIds: ['p1'], cursor: 'cursor-3' });
+    await runSync(qc, store, apiOf(again).api, { meId: 'me' });
+    expect(qc.getQueryData(['calendar', 'prefs'])).toEqual({ layout: 'split' });
+    expect(qc.getQueryData(['calendar', 'overdue'])).toEqual([{ id: 't1' }]);
+  });
+
   it('the lists hold only tasks the sync gave: one open by its link from elsewhere stays in its own key, not in My Tasks', async () => {
     const qc = new QueryClient();
     const store = memoryOfflineStore();

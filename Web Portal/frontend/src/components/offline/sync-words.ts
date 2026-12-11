@@ -22,6 +22,11 @@ export const SYNC_WORDS = {
   sending: 'Sending…',
   nothing: 'Everything is sent.',
   synced: 'Synced',
+  /** Fix round 1 (M-8): offline while offline use is turned off (no sync time to give). */
+  offlineOnly: 'Offline',
+  /** Fix round 1 (M-9): several clashes settle together, with Done. */
+  done: 'Done',
+  pickEach: 'Choose one for each first.',
 } as const;
 
 /** "10:42" today, else "10 Dec, 10:42" — in the person's time zone (24-hour, as everywhere on the site). */

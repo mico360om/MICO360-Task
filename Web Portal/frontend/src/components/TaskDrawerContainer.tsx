@@ -54,6 +54,7 @@ import { moveTaskOnline } from '../lib/offline-replay';
 import { useRealId } from '../lib/offline/created-ids';
 import {
   assigneesAction,
+  categoriesAction,
   checklistAddAction,
   checklistRemoveAction,
   checklistUpdateAction,
@@ -800,7 +801,16 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
             onSetGuestNote={archived ? undefined : (guestId, note) => saveTaskPart(() => guestsApi(apiClient).setNote(taskId, guestId, note), 'Couldn’t save the note.')}
             categoryChoices={projectCategories?.categories ?? null}
             requireCategory={projectCategories?.requireCategory === true}
-            onSetCategories={archived ? undefined : (ids) => saveTaskPart(() => categoriesApi(apiClient).setForTask(taskId, ids), 'Couldn’t save the categories.')}
+            // Fix round 1 (M-7): as in the task form — offline the change is kept and sent later (categoriesAction).
+            onSetCategories={
+              archived
+                ? undefined
+                : (ids) => {
+                    const before = (taskQ.data!.categories ?? []).map((c) => c.id);
+                    const diff = { add: ids.filter((i) => !before.includes(i)), remove: before.filter((i) => !ids.includes(i)) };
+                    return saveTaskPart(() => runOrQueue(categoriesAction(taskId, diff, () => categoriesApi(apiClient).setForTask(taskId, ids), before)), 'Couldn’t save the categories.');
+                  }
+            }
             inspections={
               projectId ? (
                 <TaskInspections

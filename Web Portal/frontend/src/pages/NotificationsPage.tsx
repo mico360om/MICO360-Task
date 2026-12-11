@@ -40,6 +40,7 @@ import { readUserValue, writeUserValue } from '../lib/user-storage';
 import { useAuthStore } from '../stores/auth-store';
 import { TOUCH_SQUARE, TOUCH_TALL } from '../lib/touch';
 import { DensityButton } from '../components/DensityButton';
+import { NeedsInternet } from '../components/offline/NeedsInternet';
 
 const BellIcon = (
   <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -262,9 +263,11 @@ export function NotificationsPage({ undoMs = 5000 }: { undoMs?: number }) {
         actions={
           <>
             {unreadShown ? (
+              <NeedsInternet>
               <Button variant="secondary" size="sm" onClick={() => markAll.mutate()} loading={markAll.isPending} className={TOUCH_TALL}>
                 Mark all read
               </Button>
+              </NeedsInternet>
             ) : null}
             <Link to="/settings#notifications" className={buttonClass('ghost', 'sm', TOUCH_TALL)}>
               Notification settings

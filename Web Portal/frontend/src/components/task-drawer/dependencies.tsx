@@ -5,6 +5,7 @@ import { failureMessage } from './save-state';
 import { TaskKey } from '../TaskKey';
 import { StatusPill } from '../ui/StatusPill';
 import { ArchiveIcon, ArchivedBadge } from '../task-archive/ArchivedBadge';
+import { NeedsInternet, NeedsInternetArea } from '../offline/NeedsInternet';
 
 export interface DrawerTaskRef {
   id: string;
@@ -47,6 +48,7 @@ function TaskLine({ t, onRemove }: { t: DrawerTaskRef; onRemove?: () => void }) 
       </span>
       {t.archived ? <ArchivedBadge title="Archived: it no longer blocks" /> : <Status t={t} />}
       {onRemove ? (
+        <NeedsInternet>
         <button
           type="button"
           onClick={onRemove}
@@ -58,6 +60,7 @@ function TaskLine({ t, onRemove }: { t: DrawerTaskRef; onRemove?: () => void }) 
             <path d="M18 6 6 18M6 6l12 12" />
           </svg>
         </button>
+        </NeedsInternet>
       ) : null}
     </li>
   );
@@ -133,7 +136,9 @@ export function DependenciesSection({
         </ul>
       )}
       {onAdd ? (
+        // Offline app (fix round 1): adding a blocker needs the server.
         <div className="mt-2">
+          <NeedsInternetArea>
           <ComboPicker
             label="Add a blocking task"
             inline
@@ -153,6 +158,7 @@ export function DependenciesSection({
             emptyText="No task matches (a task can’t block itself or one it already blocks)."
             onPick={(id) => void add(id)}
           />
+          </NeedsInternetArea>
         </div>
       ) : null}
       {problem ? (

@@ -188,8 +188,8 @@ export function MoreActionsMenu({
   className?: string;
 }) {
   const { open, setOpen, wrap, trigger } = useMenu();
-  // Offline app (Task 15): the actions in this menu need the server (all but Duplicate, which opens the New task
-  // form) — shown, unavailable, "Needs internet".
+  // Offline app (Task 15): every action in this menu needs the server (fix round 1: Duplicate too — its form reads
+  // the copy from the server) — shown, unavailable, "Needs internet".
   const offline = useNeedsInternet();
   if (!onToggleWatch && !onExport && !onDuplicate && !onMoveToProject && !onSaveAsTemplate && !onMerge && !onArchive) return null;
   // With the duplicate, the move, the template, the merge or the archive in it, the menu shows everywhere and these repeat header buttons on wider screens.
@@ -209,8 +209,8 @@ export function MoreActionsMenu({
       </span>
     </button>
   );
-  const item = (label: string, act: () => void, icon: ReactNode, extra = '', worksOffline = false) =>
-    offline && !worksOffline ? (
+  const item = (label: string, act: () => void, icon: ReactNode, extra = '') =>
+    offline ? (
       unavailable(label, icon, NEEDS_INTERNET, extra)
     ) : (
       <button role="menuitem" type="button" onClick={() => choose(act)} className={`${menuItemClass} ${extra}`}>
@@ -241,7 +241,7 @@ export function MoreActionsMenu({
           {onToggleWatch ? item(watching ? 'Stop watching' : 'Watch this task', onToggleWatch, <EyeIcon filled={watching} />, headerToo) : null}
           {onExport ? item('Export as Excel', () => void onExport('xlsx').catch(() => {}), <DownloadIcon />, headerToo) : null}
           {onExport ? item('Export as PDF', () => void onExport('pdf').catch(() => {}), <DownloadIcon />, headerToo) : null}
-          {onDuplicate ? item('Duplicate…', onDuplicate, <DuplicateIcon />, '', true) : null}
+          {onDuplicate ? item('Duplicate…', onDuplicate, <DuplicateIcon />) : null}
           {onMoveToProject ? (
             moveUnavailable ? (
               unavailable('Move to another project…', <MoveIcon />, moveUnavailable)

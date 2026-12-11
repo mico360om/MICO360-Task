@@ -13,6 +13,7 @@ import { markFound } from '../../lib/useFoundAnchor';
 import { GUEST_WORDS } from '../../lib/guest-contacts';
 import { AssignModeSwitch, GuestBadge, GuestPicker, guestChipText, type AssignMode } from '../task-form/guest-picker';
 import { GuestDetailsDialog, guestChipName, type DrawerGuest } from './guests';
+import { NeedsInternetArea } from '../offline/NeedsInternet';
 
 export interface DrawerAssignee {
   id: string;
@@ -352,6 +353,8 @@ function RepeatField({ task, timeZone, onSet }: { task: ApiTask; timeZone: strin
   return (
     <Row label="Repeat">
       {!task.recurrenceNextId ? (
+        // Offline app (fix round 1): the repeat is saved on the server only.
+        <NeedsInternetArea>
         <RecurrenceEditor
           compact
           // A check (a task with an inspection form) is made on each date, done or not.
@@ -360,6 +363,7 @@ function RepeatField({ task, timeZone, onSet }: { task: ApiTask; timeZone: strin
           onChange={(rule) => void save.run(() => onSet(rule))}
           dueDate={dueInputValue(task.dueDate, timeZone)}
         />
+        </NeedsInternetArea>
       ) : (
         // Repeating an earlier copy would start a second, parallel series.
         <p className="pt-2 text-xs text-ink-2">An earlier copy of a repeating series — change the repeat on its newest copy.</p>
@@ -433,7 +437,10 @@ function AssigneesField({
       <div className="mt-1 flex flex-col gap-2 rounded-lg border border-line bg-ground/50 p-2">
         {canGuest ? <AssignModeSwitch mode={mode} onChange={setMode} /> : null}
         {mode === 'guest' && canGuest ? (
-          <GuestPicker projectId={projectId!} exclude={guests.map((g) => g.guestId)} alwaysOpen onClose={closePicker} onPick={(g) => void save.run(() => onAddGuest!(g.id))} />
+          // Offline app (fix round 1): adding a guest needs the server.
+          <NeedsInternetArea>
+            <GuestPicker projectId={projectId!} exclude={guests.map((g) => g.guestId)} alwaysOpen onClose={closePicker} onPick={(g) => void save.run(() => onAddGuest!(g.id))} />
+          </NeedsInternetArea>
         ) : onAssign ? (
           <ComboPicker
             label="Find a teammate"

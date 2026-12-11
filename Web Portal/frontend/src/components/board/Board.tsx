@@ -64,6 +64,10 @@ import { useBoardSearchWords, useLeavingCards } from './useBoardSearch';
 import { ProjectStrip } from './ProjectStrip';
 import { projectHealthKey } from '../../api/project-health';
 import { NEEDS_INTERNET, useNeedsInternet } from '../../lib/offline/online-only';
+import { NeedsInternet } from '../offline/NeedsInternet';
+/** Fix round 1: the offline board's words. */
+const OFFLINE_BOARD_NOTE = 'Offline — showing every synced task';
+const ORDER_NEEDS_INTERNET = 'Order changes need internet.';
 
 /** The board's columns and cards — and (1.23.0, for its Table view) the project's columns and tasks as the server sent them. */
 type BoardData = { columns: KanbanColumnData[]; idByKey: Record<string, string>; apiColumns?: ApiColumn[]; tasks?: ApiTask[] };
@@ -441,13 +445,13 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
     }
     return refs;
   }, [isAll, allQ.data, boardQ.data, projectId]);
-  // Offline app (Task 15): moving a task to another project needs the server.
+  // Offline app (Task 15): moving a task to another project (fix round 1: and duplicating it) needs the server.
   const needsInternet = useNeedsInternet();
   // The ⋯ shows whenever there is an item for the person: Duplicate always; Move only for whoever may move it.
   const cardMenu = (key: string): CardMenuItem[] | null => {
     const ref = refByKey.get(key);
     if (!ref) return null;
-    const items: CardMenuItem[] = [{ label: 'Duplicate…', onSelect: () => setDuplicatingId(ref.id) }];
+    const items: CardMenuItem[] = [{ label: 'Duplicate…', onSelect: () => setDuplicatingId(ref.id), unavailable: needsInternet ? NEEDS_INTERNET : null }];
     const name = projects.find((p) => p.id === ref.projectId)?.name;
     if (moveAvailability(ref.projectId, moveTargets, name).canMove) items.push({ label: 'Move to another project…', onSelect: () => setMovingTask(ref), unavailable: needsInternet ? NEEDS_INTERNET : null });
     return items;
@@ -655,6 +659,11 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
   }
 
   function onReorder(columnId: string, orderedKeys: string[]) {
+    // Fix round 1 (I-3): a card's order in its column is saved on the server only — offline it stays as it was, saying so.
+    if (needsInternet) {
+      setNotice(ORDER_NEEDS_INTERNET);
+      return;
+    }
     const orderedIds = orderedKeys.map((k) => boardQ.data?.idByKey[k]).filter((x): x is string => Boolean(x));
     if (orderedIds.length) reorderMut.mutate({ columnId, orderedIds, orderedKeys });
   }
@@ -682,7 +691,9 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
   // A read-only project's board has none.
   // s137: its only button is Manage columns (no New task of its own — the top bar's starts in this project, and
   // N opens it); without column rights there is nothing to place.
+  // Fix round 1 (I-3): changing columns needs the server — "Needs internet" offline (closing it still works).
   const manage = projectId && !locked && (settingsAdmin || project?.canManage === true) && !isAll ? (
+    <NeedsInternet when={!manageColumns}>
     <button
       onClick={() => setManageColumns((v) => !v)}
       aria-expanded={manageColumns}
@@ -690,6 +701,7 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
     >
       {manageColumns ? 'Done' : 'Manage columns'}
     </button>
+    </NeedsInternet>
   ) : null;
   // 1.24.3 Download PDF: the day or month shown, its columns with the cards shown (filters and search applied), in words too.
   const pdf = projectId ? (
@@ -864,6 +876,13 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
       {moveError ? (
         <p role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
           Couldn’t move that task — it was put back. Please try again.
+        </p>
+      ) : null}
+
+      {/* Fix round 1 (M-5): offline the day board is the synced copy — every synced task, not the server's day rule. */}
+      {needsInternet && projectId && !isMonth ? (
+        <p data-offline-board-note className="mb-3 text-xs text-ink-2">
+          {OFFLINE_BOARD_NOTE}
         </p>
       ) : null}
 

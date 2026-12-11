@@ -5,6 +5,7 @@ import { SearchableSelect, type SelectOption } from '../ui/SearchableSelect';
 import { DEFAULT_FILTERS, PRIORITIES, STATUS_FILTERS, activeFilterCount, type CalendarFilters } from '../../lib/calendar-model';
 import { PRIORITY_LABEL, STATUS_META } from './calendar-ui';
 import { useShortcutHint } from '../shortcuts/ShortcutProvider';
+import { NeedsInternet } from '../offline/NeedsInternet';
 
 const VIEWS: { v: CalendarView; label: string }[] = [
   { v: 'month', label: 'Month' },
@@ -57,9 +58,10 @@ export function CalendarToolbar({ view, onView, period, unit, onPrev, onNext, on
       <div className="ms-auto flex flex-wrap items-center gap-2">
         {layout && onLayout ? (
           <div role="group" aria-label="Layout" className="inline-flex rounded-xl border border-line bg-surface p-0.5">
+            {/* Offline app (fix round 1): the layout is remembered on the server — it needs internet. */}
             {(['split', 'full'] as const).map((l) => (
+              <NeedsInternet key={l}>
               <button
-                key={l}
                 type="button"
                 onClick={() => onLayout(l)}
                 aria-pressed={layout === l}
@@ -68,6 +70,7 @@ export function CalendarToolbar({ view, onView, period, unit, onPrev, onNext, on
               >
                 {l === 'split' ? 'Split' : 'Full'}
               </button>
+              </NeedsInternet>
             ))}
           </div>
         ) : null}

@@ -143,3 +143,20 @@ describe('the top bar’s sync indicator (Task 15)', () => {
     expect(await screen.findByRole('dialog', { name: 'Sync' })).toBeInTheDocument();
   });
 });
+
+describe('fix round 1 (M-8): offline use turned off by an administrator', () => {
+  it('says "Synced" — never "Not synced yet" — while nothing waits', () => {
+    localStorage.setItem('mico360.offline.off', '1');
+    renderChip();
+    const chip = screen.getByRole('button', { name: /^Sync:/ });
+    expect(chip).toHaveAccessibleName('Sync: Synced');
+    expect(screen.queryByText(/Not synced yet/)).not.toBeInTheDocument();
+  });
+
+  it('offline then: just "Offline", with no time', () => {
+    localStorage.setItem('mico360.offline.off', '1');
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    renderChip();
+    expect(screen.getByRole('button', { name: /^Sync:/ })).toHaveAccessibleName('Sync: Offline');
+  });
+});

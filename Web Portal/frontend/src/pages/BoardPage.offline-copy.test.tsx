@@ -75,6 +75,8 @@ describe('the Kanban board offline in the installed app (Task 15)', () => {
     expect(await screen.findByText('MICO-1 Pump check MICO-1', {}, { timeout: 3000 })).toBeInTheDocument();
     expect(screen.getByText('MICO-2 Pump check MICO-2')).toBeInTheDocument();
     expect(screen.queryByText(/Couldn.t load/i)).not.toBeInTheDocument();
+    // Fix round 1 (M-5): the day board offline isn't the server's day rule — it says so.
+    expect(screen.getByText('Offline — showing every synced task')).toBeInTheDocument();
   });
 
   it('All projects: the synced task list', async () => {

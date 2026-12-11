@@ -10,7 +10,7 @@ import { exportMinutes, meetingFailure } from './meeting-actions';
 import { MinutesClientSwitch, minutesClientKey } from './MinutesClientSwitch';
 import { minutesSendsKey } from './MinutesSentLog';
 import { TOUCH_TALL } from '../../lib/touch';
-import { NeedsInternetArea } from '../offline/NeedsInternet';
+import { NeedsInternet, NeedsInternetArea } from '../offline/NeedsInternet';
 
 /** The editor's copy: list sections are kept as typed text (one item per line) until saved. */
 interface Editing {
@@ -727,7 +727,9 @@ export function FinalView({
         {list('Next steps', content.nextSteps)}
       </div>
       <div className="flex flex-wrap gap-2 border-t border-line pt-3">
+        <NeedsInternet>
         <Button type="button" size="sm" variant="secondary" loading={downloading} onClick={onDownload}>Download minutes (PDF)</Button>
+        </NeedsInternet>
         {canEdit ? <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onReopen}>Reopen</Button> : null}
       </div>
     </div>

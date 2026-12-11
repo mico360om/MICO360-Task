@@ -4,6 +4,7 @@ import type { WorkloadCell, WorkloadPerson, WorkloadTask } from '../../api/plann
 import { popoverSub, popoverTitle, suggestionLabel, suggestionText } from '../../lib/workload';
 import { AnchoredPopover } from '../ui/AnchoredPopover';
 import { TaskKey } from '../TaskKey';
+import { NeedsInternet } from '../offline/NeedsInternet';
 
 const ACTION = 'inline-flex min-h-[1.75rem] flex-none items-center whitespace-nowrap rounded-lg border border-info/40 bg-info-soft px-2 text-xs font-bold text-info transition-colors hover:border-info aria-disabled:cursor-wait aria-disabled:opacity-60';
 const QUIET = 'inline-flex min-h-[1.75rem] flex-none items-center whitespace-nowrap rounded-lg border border-line bg-surface px-2 text-xs font-bold text-ink transition-colors hover:border-brand/40';
@@ -60,6 +61,7 @@ export function WorkloadPopover({
                 {t.title}
               </button>
               {t.suggestion ? (
+                <NeedsInternet>
                 <button
                   type="button"
                   data-popover-action
@@ -70,6 +72,7 @@ export function WorkloadPopover({
                 >
                   {busyTaskId === t.id ? 'Saving…' : suggestionText(t.suggestion, week)}
                 </button>
+                </NeedsInternet>
               ) : cell.over > 0 ? (
                 <span className="flex-none text-xs text-ink-3">No room nearby</span>
               ) : null}

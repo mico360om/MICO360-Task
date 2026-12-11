@@ -30,6 +30,7 @@ import { colleaguesOf } from '../../lib/people';
 import { runOrQueue } from '../../lib/offline/task-actions';
 import { attendanceAction } from '../../lib/offline/meeting-actions';
 import { NeedsInternet, NeedsInternetArea } from '../offline/NeedsInternet';
+import { NEEDS_INTERNET, useNeedsInternet } from '../../lib/offline/online-only';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ATTENDANCE: AttendanceStatus[] = ['INVITED', 'PRESENT', 'LATE', 'ABSENT', 'EXCUSED'];
@@ -64,6 +65,8 @@ export function AttendeesPanel({
   canEdit: boolean;
 }) {
   const qc = useQueryClient();
+  // Offline app (fix round 1): the installed app offline — changes that need the server say so.
+  const offlineNow = useNeedsInternet();
   const myId = useAuthStore((s) => s.user?.id);
   const [mode, setMode] = useState<'member' | 'guest'>('member');
   const [pickUser, setPickUser] = useState('');
@@ -264,15 +267,16 @@ export function AttendeesPanel({
                       <ActionMenu
                         label={`Options for ${name}`}
                         items={[
-                          { label: a.role === 'OPTIONAL' ? 'Make required' : 'Make optional', onSelect: () => patchMut.mutate({ id: a.id, patch: { role: a.role === 'OPTIONAL' ? 'REQUIRED' : 'OPTIONAL' } }) },
+                          // Offline app (fix round 1): role, co-organizer and recorded answers need the server (attendance is kept offline).
+                          { unavailable: offlineNow ? NEEDS_INTERNET : null, label: a.role === 'OPTIONAL' ? 'Make required' : 'Make optional', onSelect: () => patchMut.mutate({ id: a.id, patch: { role: a.role === 'OPTIONAL' ? 'REQUIRED' : 'OPTIONAL' } }) },
                           // 1.26: a co-organizer has the organizer's rights (staff only — not a guest or a client).
                           ...(a.userId && !isClientUser(directory, a.userId)
-                            ? [{ label: a.isOrganizer ? 'Remove as co-organizer' : 'Make co-organizer', onSelect: () => patchMut.mutate({ id: a.id, patch: { isOrganizer: !a.isOrganizer } }) }]
+                            ? [{ unavailable: offlineNow ? NEEDS_INTERNET : null, label: a.isOrganizer ? 'Remove as co-organizer' : 'Make co-organizer', onSelect: () => patchMut.mutate({ id: a.id, patch: { isOrganizer: !a.isOrganizer } }) }]
                             : []),
                           ...(!a.userId
                             ? (['ACCEPTED', 'TENTATIVE', 'DECLINED', 'PENDING'] as InvitationResponse[])
                                 .filter((r) => r !== response)
-                                .map((r) => ({ label: `Record answer: ${RESPONSE_LABELS[r]}`, onSelect: () => patchMut.mutate({ id: a.id, patch: { response: r } }) }))
+                                .map((r) => ({ unavailable: offlineNow ? NEEDS_INTERNET : null, label: `Record answer: ${RESPONSE_LABELS[r]}`, onSelect: () => patchMut.mutate({ id: a.id, patch: { response: r } }) }))
                             : []),
                         ]}
                       />

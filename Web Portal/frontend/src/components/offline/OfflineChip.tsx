@@ -7,6 +7,7 @@ import { SyncStatus } from '../SyncStatus';
 import { openSyncPanel } from './sync-panel-store';
 import { SYNC_WORDS, whenText } from './sync-words';
 import { useSyncItems } from './useSyncItems';
+import { offlineUseOff } from '../../lib/offline/lock';
 
 /** The browser says there is no connection (following it). */
 function useBrowserOffline(): boolean {
@@ -73,14 +74,16 @@ export function OfflineChip() {
   const { timeZone } = useDateSettings();
   useMinuteTick();
   const time = whenText(lastSyncAt, timeZone);
+  // Fix round 1 (M-8): offline use turned off by an administrator — nothing is synced, so no time is shown.
+  const off = offlineUseOff();
 
   const parts: Part[] = [];
   if (storeFailed) parts.push({ text: SYNC_WORDS.storeFailed, tone: 'danger', icon: 'alert' });
-  if (offline) parts.push({ text: SYNC_WORDS.offline(time), tone: 'neutral', icon: 'cloud-off' });
+  if (offline) parts.push({ text: off ? SYNC_WORDS.offlineOnly : SYNC_WORDS.offline(time), tone: 'neutral', icon: 'cloud-off' });
   if (reviewCount > 0) parts.push({ text: SYNC_WORDS.review(reviewCount), tone: 'danger', icon: 'alert' });
   if (waitingCount > 0) parts.push({ text: SYNC_WORDS.waiting(waitingCount), tone: 'warning', icon: 'clock' });
 
-  const summary = parts.length ? parts.map((p) => p.text).join('. ') : SYNC_WORDS.lastSynced(time);
+  const summary = parts.length ? parts.map((p) => p.text).join('. ') : off ? SYNC_WORDS.synced : SYNC_WORDS.lastSynced(time);
   const lead = parts.find((p) => p.tone === 'danger') ?? parts.find((p) => p.tone === 'warning') ?? parts[0];
   const count = reviewCount || waitingCount;
 

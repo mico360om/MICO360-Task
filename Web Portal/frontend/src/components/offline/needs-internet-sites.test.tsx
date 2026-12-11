@@ -50,7 +50,7 @@ describe('Needs internet on the online-only buttons (Task 15)', () => {
     expect(screen.getByRole('button', { name: /PDF/ })).not.toHaveAttribute('aria-disabled');
   });
 
-  it('the task panel: Export, and in More actions move / merge / archive say Needs internet; Duplicate still works', async () => {
+  it('the task panel: Export, and in More actions move / merge / archive / duplicate say Needs internet', async () => {
     installedOffline();
     const onDuplicate = vi.fn();
     const onMerge = vi.fn();
@@ -74,10 +74,11 @@ describe('Needs internet on the online-only buttons (Task 15)', () => {
     }
     await userEvent.click(within(menu).getByRole('menuitem', { name: /Merge/ }));
     expect(onMerge).not.toHaveBeenCalled();
-    const duplicate = within(menu).getByRole('menuitem', { name: 'Duplicate…' });
-    expect(duplicate).not.toHaveAttribute('aria-disabled');
+    // Fix round 1 (I-1): Duplicate too — its form reads the copy from the server.
+    const duplicate = within(menu).getByRole('menuitem', { name: /Duplicate/ });
+    expect(duplicate).toHaveAttribute('aria-disabled', 'true');
     await userEvent.click(duplicate);
-    expect(onDuplicate).toHaveBeenCalledTimes(1);
+    expect(onDuplicate).not.toHaveBeenCalled();
   });
 
   it('a meeting’s action menu: an item marked unavailable says why and does nothing', async () => {

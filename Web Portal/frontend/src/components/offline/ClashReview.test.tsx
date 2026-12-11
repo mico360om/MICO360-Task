@@ -61,7 +61,7 @@ describe('the clash review (Task 15)', () => {
     expect(resolve).toHaveBeenCalledWith({ title: 'mine' });
   });
 
-  it('several fields: chosen one by one, settled once every field has a choice', async () => {
+  it('several fields (fix round 1, M-9): chosen one by one, changeable, settled only with Done once every field has a choice', async () => {
     const resolve = renderReview(
       clashItem([
         { field: 'title', mine: 'A', theirs: 'B', changedBy: omar, changedAt: '2026-12-11T06:42:00.000Z' },
@@ -71,8 +71,16 @@ describe('the clash review (Task 15)', () => {
     await userEvent.click(within(screen.getByRole('group', { name: 'Title' })).getByRole('button', { name: /Keep mine/ }));
     expect(resolve).not.toHaveBeenCalled();
     expect(within(screen.getByRole('group', { name: 'Title' })).getByRole('button', { name: /Keep mine/ })).toHaveAttribute('aria-pressed', 'true');
+    const done = screen.getByRole('button', { name: 'Done' });
+    expect(done).toBeDisabled();
     await userEvent.click(within(screen.getByRole('group', { name: 'Priority' })).getByRole('button', { name: /Keep theirs/ }));
-    expect(resolve).toHaveBeenCalledWith({ title: 'mine', priority: 'theirs' });
+    expect(resolve).not.toHaveBeenCalled();
+    // An earlier pick can still change before it is settled.
+    await userEvent.click(within(screen.getByRole('group', { name: 'Title' })).getByRole('button', { name: /Keep theirs/ }));
+    expect(within(screen.getByRole('group', { name: 'Title' })).getByRole('button', { name: /Keep theirs/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(done).toBeEnabled();
+    await userEvent.click(done);
+    expect(resolve).toHaveBeenCalledWith({ title: 'theirs', priority: 'theirs' });
   });
 
   it('a task’s other kinds of change offer no Keep both', () => {

@@ -1,5 +1,6 @@
 import { fileNameFromDisposition } from './download';
 import { COMPANY_HEADER, isCompanyGone } from './companies';
+import { NeedsInternetError, needsInternetNow } from './offline/online-only';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -280,6 +281,16 @@ async function refusesCompany(status: number, text: () => Promise<string>): Prom
   return isCompanyGone(errorFrom(status, await text()));
 }
 
+/**
+ * Fix round 1 (coordinator ruling, the safety net): in the installed app offline, a change (any non-GET) that isn't the
+ * outbox's own send (raw) is refused at once — no network call. runOrQueue / uploadOrQueue never try online while
+ * the browser is offline (they queue), and a refusal mid-try is a TypeError, so they still queue it. A tab, or online:
+ * unchanged.
+ */
+function refuseOffline(): void {
+  if (needsInternetNow()) throw new NeedsInternetError();
+}
+
 export function createApiClient({ baseUrl, getToken, refreshTokens, onUnauthorized, getUserId, getHeaders, onCompanyGone, onRefused, onRequestDone, onDatabaseBusy, pageMark, networkRetry }: ApiClientOptions): SessionApiClient {
   const clock = () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
   /** 1.23.23: how a dropped read is tried again (null: never). */
@@ -505,6 +516,7 @@ export function createApiClient({ baseUrl, getToken, refreshTokens, onUnauthoriz
   }
 
   async function request<T>(method: string, path: string, body?: unknown, reqOpts?: RequestOptions, asUser?: string): Promise<T> {
+    if (method !== 'GET') refuseOffline();
     const res = await authedFetch(method, path, { body, headers: reqOpts?.headers, ...(reqOpts?.keepalive ? { keepalive: true } : {}), ...(reqOpts?.credentials ? { credentials: reqOpts.credentials } : {}) }, asUser);
     const text = await res.text();
     if (!res.ok) throw method === 'GET' ? failure(res.status, text) : refusal(res.status, text);
@@ -536,6 +548,7 @@ export function createApiClient({ baseUrl, getToken, refreshTokens, onUnauthoriz
   }
 
   async function upload<T>(path: string, form: FormData, opts?: UploadOptions, asUser?: string): Promise<T> {
+    refuseOffline();
     const onProgress = opts?.onProgress;
     if (!onProgress || typeof XMLHttpRequest === 'undefined') {
       const res = await authedFetch('POST', path, { form, ...(opts?.headers ? { headers: opts.headers } : {}) }, asUser);
@@ -612,6 +625,7 @@ export function createApiClient({ baseUrl, getToken, refreshTokens, onUnauthoriz
 
   /** A download asked for with a JSON body (a page PDF): a read like getBlob (its refusals are a read's), the server's file name kept. */
   async function postBlob(path: string, body: unknown, asUser?: string): Promise<Blob> {
+    refuseOffline();
     const res = await authedFetch('POST', path, { body }, asUser);
     if (!res.ok) throw failure(res.status, await res.text());
     const blob = await res.blob();

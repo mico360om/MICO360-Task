@@ -32,6 +32,15 @@ export const PENDING_WIPE_KEY = 'mico360.offline.pendingWipe';
 /** Set while an administrator has offline use turned off (nothing is saved or synced until it is on again). */
 export const OFFLINE_OFF_KEY = 'mico360.offline.off';
 const DAY_MS = 24 * 3600_000;
+
+/** Fix round 1 (M-8): an administrator has offline use turned off (this device's note of it). */
+export function offlineUseOff(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(OFFLINE_OFF_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 const CHECK_EVERY_MS = 5 * 60_000;
 const CONFIG_WAIT_MS = 15_000;
 /** How far the clock may seem to go back (time zone changes, small corrections) before it counts as set back. */

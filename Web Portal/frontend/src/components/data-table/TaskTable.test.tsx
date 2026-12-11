@@ -222,12 +222,13 @@ describe('TaskTable', () => {
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
-    it('a task that needs approval is moved online only', async () => {
+    it('a task that needs approval is moved online only (fix round 1: offline it is refused before any network call)', async () => {
       const user = userEvent.setup();
       show();
       await user.click(within(row('MICO-2')).getByRole('button', { name: 'Status of MICO-2: Doing' }));
       await user.click(screen.getByRole('option', { name: 'To Do' }));
-      await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && c.url.includes('/tasks/t2/move'))).toBe(true));
+      expect(await screen.findByText(/needs internet/i)).toBeInTheDocument();
+      expect(calls.some((c) => c.method === 'PATCH' && c.url.includes('/tasks/t2/move'))).toBe(false);
       expect(await outbox.list()).toEqual([]);
     });
   });

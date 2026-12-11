@@ -1,5 +1,6 @@
 import { ApiError } from './api-client';
 import { readUserValue, writeUserValue } from './user-storage';
+import { NEEDS_INTERNET_NOW, NeedsInternetError } from './offline/online-only';
 
 /**
  * The Table view (1.23.0): the parts of the shared table that are not drawing — how a header click
@@ -159,6 +160,8 @@ export function saveFailureText(err: unknown): string {
     if (err.status >= 400 && err.status < 500 && err.message && !/^Request failed/.test(err.message)) return `${lead}${err.message}`;
     return `${lead}please try again.`;
   }
+  // Fix round 1: refused offline by the api client (the safety net).
+  if (err instanceof NeedsInternetError) return `${lead}${NEEDS_INTERNET_NOW}`;
   if (err instanceof TypeError) return `${lead}check your connection and try again.`;
   return `${lead}please try again.`;
 }

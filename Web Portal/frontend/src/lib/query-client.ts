@@ -1,5 +1,7 @@
-import { QueryClient } from '@tanstack/react-query';
+import { MutationCache, QueryClient } from '@tanstack/react-query';
 import { queryRetryDelay, shouldRetryQuery } from './queryRetry';
+import { NeedsInternetError } from './offline/online-only';
+import { announceNeedsInternet } from '../components/offline/NeedsInternetNotice';
 
 /**
  * The app's one query client.
@@ -13,6 +15,13 @@ import { queryRetryDelay, shouldRetryQuery } from './queryRetry';
  */
 export function createAppQueryClient(): QueryClient {
   return new QueryClient({
+    // Fix round 1 (the safety net): a change the api client refused offline (installed app) says so, once, for the
+    // whole app — "Needs internet — this works when you’re back online." — whatever the page does with the error.
+    mutationCache: new MutationCache({
+      onError: (error) => {
+        if (error instanceof NeedsInternetError) announceNeedsInternet();
+      },
+    }),
     defaultOptions: {
       queries: {
         retry: shouldRetryQuery,

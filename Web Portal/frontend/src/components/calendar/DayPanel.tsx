@@ -13,6 +13,7 @@ import { BellIcon, BlockChip, DueIcon, StartIcon, blockTimes } from './schedule-
 import { TaskKey } from '../TaskKey';
 import { calendarOrder } from '../../lib/calendar-order';
 import { OVERDUE_CLASS } from '../../lib/colour-classes';
+import { NeedsInternet } from '../offline/NeedsInternet';
 
 /** The meeting fields the panel reads beyond the calendar's item (the list sends your own row and answer). */
 export type PanelMeeting = Meeting & { myAttendeeId?: string | null; myResponse?: string | null };
@@ -196,9 +197,10 @@ export function DayPanel(p: DayPanelProps) {
                   {mine && full ? (
                     <div role="group" aria-label={`Your answer for ${m.title}`} className="ms-2 flex flex-wrap items-center gap-1 text-xs">
                       <span className="text-ink-2">You: {RESPONSE_WORDS[full.myResponse ?? 'PENDING'] ?? 'No answer yet'}</span>
+                      {/* Offline app (fix round 1): an answer goes to the organizer at once — it needs the server. */}
                       {(['ACCEPTED', 'TENTATIVE', 'DECLINED'] as const).map((r) => (
+                        <NeedsInternet key={r}>
                         <button
-                          key={r}
                           type="button"
                           aria-pressed={full.myResponse === r}
                           onClick={() => p.onRsvp(full, full.myResponse === r ? 'PENDING' : r)}
@@ -206,6 +208,7 @@ export function DayPanel(p: DayPanelProps) {
                         >
                           {r === 'ACCEPTED' ? 'Accept' : r === 'TENTATIVE' ? 'Maybe' : 'Decline'}
                         </button>
+                        </NeedsInternet>
                       ))}
                     </div>
                   ) : null}

@@ -6,6 +6,7 @@ import { microsoftApi } from '../../api/microsoft';
 import { useMicrosoftTeams } from '../../lib/useMicrosoftTeams';
 import { useAuthStore } from '../../stores/auth-store';
 import { Button } from '../ui/Button';
+import { NeedsInternet } from '../offline/NeedsInternet';
 
 export const TEAMS_FAILED_TEXT = 'The Teams link couldn’t be made — try again.';
 
@@ -30,9 +31,11 @@ export function TeamsLinkNotice({ meeting, onMade }: { meeting: Meeting; onMade:
   return (
     <div role="status" className="mb-4 flex flex-col gap-2 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning sm:flex-row sm:items-center sm:justify-between">
       <span>{message}</span>
+      <NeedsInternet>
       <Button size="sm" variant="secondary" onClick={() => make.mutate()} loading={make.isPending} className="shrink-0 [@media(pointer:coarse)]:!min-h-11">
         Make Teams link
       </Button>
+      </NeedsInternet>
     </div>
   );
 }

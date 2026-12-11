@@ -29,6 +29,7 @@ import { KIND_META, everythingAddress, savedAddress, targetLink, type SearchHit 
 import { countLabel, useSavedCounts, useSavedSearches } from '../lib/useSavedSearches';
 import { ArchivedBadge } from './task-archive/ArchivedBadge';
 import { moveTaskOnline } from '../lib/offline-replay';
+import { NEEDS_INTERNET, NEEDS_INTERNET_NOW, needsInternetNow } from '../lib/offline/online-only';
 
 /** "open …" typed (the open command, or a page: "open calendar"). */
 const OPEN_VERB = /^open\s/i;
@@ -239,6 +240,7 @@ export function GlobalSearch({ debounceMs = 250 }: { debounceMs?: number }) {
       }
     }
     const parsed = raw ? parseCommand(raw, isAdmin, canLead, companyManager) : null;
+    const offlineCmds = needsInternetNow();
     // 1.22.3: a number typed loosely ("mico 142", "MICO142", "open mico 142") is offered once the search
     // finds that task, now or by an old number (null: not found — "phase 2" stays a plain search). Of a
     // run-together one it is the task found ("Open HR2-14" for "open hr214"), never a guess.
@@ -250,8 +252,9 @@ export function GlobalSearch({ debounceMs = 250 }: { debounceMs?: number }) {
       } else if (parsed.type === 'navigate') out.push({ id: 'cmd-nav', group: 'Command', primary: `Go to ${parsed.label}`, run: () => { navigate(parsed.to); reset(); } });
       else if (parsed.type === 'open' && loose) out.push({ id: 'cmd-open', group: 'Command', primary: `Open ${loose.key}`, run: () => openTask(loose.id) });
       else if (parsed.type === 'open' && loose === undefined) out.push({ id: 'cmd-open', group: 'Command', primary: `Open ${parsed.taskKey}`, run: async () => { const t = await resolveTask(parsed.taskKey); if (t) openTask(t.id); else setStatus(`No task ${parsed.taskKey}.`); } });
-      else if (parsed.type === 'complete') out.push({ id: 'cmd-complete', group: 'Command', primary: `Complete ${parsed.taskKey}`, run: () => completeCmd(parsed.taskKey) });
-      else if (parsed.type === 'assign') out.push({ id: 'cmd-assign', group: 'Command', primary: `Assign ${parsed.taskKey} to ${parsed.assignee}`, run: () => assignCmd(parsed.taskKey, parsed.assignee) });
+      // Offline app (fix round 1): completing and assigning from here need the server — offline they say so.
+      else if (parsed.type === 'complete') out.push({ id: 'cmd-complete', group: 'Command', primary: `Complete ${parsed.taskKey}`, ...(offlineCmds ? { secondary: NEEDS_INTERNET } : {}), run: () => (offlineCmds ? setStatus(NEEDS_INTERNET_NOW) : completeCmd(parsed.taskKey)) });
+      else if (parsed.type === 'assign') out.push({ id: 'cmd-assign', group: 'Command', primary: `Assign ${parsed.taskKey} to ${parsed.assignee}`, ...(offlineCmds ? { secondary: NEEDS_INTERNET } : {}), run: () => (offlineCmds ? setStatus(NEEDS_INTERNET_NOW) : assignCmd(parsed.taskKey, parsed.assignee)) });
       else if (parsed.type === 'move') out.push({ id: 'cmd-move', group: 'Command', primary: `Move ${parsed.taskKey} to ${parsed.status}`, run: () => moveCmd(parsed.taskKey, parsed.status) });
     }
 

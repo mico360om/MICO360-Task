@@ -9,6 +9,7 @@ import { invalidateTaskQueries } from '../../lib/task-cache';
 import { OFFLINE_SAVE_FAILED } from '../../lib/offline/task-actions';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { SeriesScopeChoice } from './series-scope';
+import { NEEDS_INTERNET_NOW, NeedsInternetError } from '../../lib/offline/online-only';
 
 /** Our sentence, plus the server's reason for a rejected request (and a plain word for 403). */
 export function meetingFailure(err: unknown, fallback: string): string {
@@ -18,6 +19,8 @@ export function meetingFailure(err: unknown, fallback: string): string {
     if (err.status === 403) return `${fallback} You don’t have permission to do that.`;
     if (err.status >= 400 && err.status < 500 && err.message && !/^Request failed/.test(err.message)) return `${fallback} ${err.message}`;
   }
+  // Fix round 1: refused offline by the api client (the safety net).
+  if (err instanceof NeedsInternetError) return `${fallback} ${NEEDS_INTERNET_NOW}`;
   if (err instanceof TypeError) return `${fallback} Check your connection and try again.`;
   // Offline app: the change couldn't be kept on this device either.
   if (err instanceof Error && err.message === OFFLINE_SAVE_FAILED) return `${fallback} ${OFFLINE_SAVE_FAILED}.`;

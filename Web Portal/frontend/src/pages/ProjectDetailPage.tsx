@@ -51,6 +51,8 @@ import { OVERDUE_CLASS, STATUS_CLASS, statusColour } from '../lib/colour-classes
 import { archivedTasksKey } from '../lib/task-archive';
 import { isTaskDone } from '../lib/due-display';
 import { ArchiveIcon } from '../components/task-archive/ArchivedBadge';
+import { NeedsInternet, NeedsInternetArea } from '../components/offline/NeedsInternet';
+import { useNeedsInternet } from '../lib/offline/online-only';
 
 type Tab = 'overview' | 'board' | 'tasks' | 'meetings' | 'inspections' | 'kpis' | 'team';
 const TABS: Array<{ v: Tab; label: string }> = [
@@ -286,7 +288,8 @@ export function ProjectDetailPage() {
   // N on the Meetings tab adds a meeting; elsewhere (s137) it is the top bar's New task, which starts in
   // this project (useCurrentProject above). E edits the project.
   useShortcut('new', () => setNewMeeting(true), { enabled: canSchedule && tab === 'meetings' });
-  useShortcut('edit', () => setEditing(true), { enabled: canEditProject && !!project });
+  const needsInternet = useNeedsInternet();
+  useShortcut('edit', () => setEditing(true), { enabled: canEditProject && !!project && !needsInternet });
   const editHint = useShortcutHint('edit');
 
   // AI: a plain-language status summary from the live task stats + a few open task titles.
@@ -427,6 +430,7 @@ export function ProjectDetailPage() {
           </Link>
         ) : null}
         {canEditProject && project ? (
+          <NeedsInternet>
           <button
             type="button"
             onClick={() => setEditing(true)}
@@ -440,6 +444,7 @@ export function ProjectDetailPage() {
             <span className="max-sm:sr-only">Edit project</span>
             <ShortcutHint action="edit" />
           </button>
+          </NeedsInternet>
         ) : null}
         </div>
       </div>
@@ -509,9 +514,12 @@ export function ProjectDetailPage() {
               createdByName={project.createdById ? personById(project.createdById) : null}
               ownerControl={
                 canEditProject ? (
+                  // Offline app (fix round 1): the owner, the team and the project's own details need the server.
+                  <NeedsInternetArea>
                   <div className="w-60 max-w-full">
                     <SearchableSelect ariaLabel="Project owner" placeholder="No owner" value={project.ownerId ?? ''} options={ownerOptions} onChange={(v) => ownerMut.mutate(v || null)} />
                   </div>
+                  </NeedsInternetArea>
                 ) : null
               }
               meetings={overview}
@@ -576,6 +584,7 @@ export function ProjectDetailPage() {
                 <button type="button" onClick={() => setTeamProblem(null)} aria-label="Dismiss" className="shrink-0 rounded px-1 opacity-80 hover:opacity-100">✕</button>
               </p>
             ) : null}
+            <NeedsInternetArea when={canManage}>
             <ProjectMembers
               members={members.map((m) => ({ id: m.id, name: name(m), role: m.role, hasAccess: m.hasAccess, avatarUrl: m.avatarUrl ?? null }))}
               addableUsers={canManage ? addable : []}
@@ -586,6 +595,7 @@ export function ProjectDetailPage() {
               // Project KPIs: whoever runs the project opens a member's performance (counting this project's work and their other ones).
               performanceHref={canManage ? (userId) => (userId === myId ? '/performance' : `/performance/${encodeURIComponent(userId)}`) : undefined}
             />
+            </NeedsInternetArea>
           </section>
           {/* 1.23: who may open the project in the Client portal (administrators change it on the Clients page). */}
           <ClientsWithAccess projectId={id} />

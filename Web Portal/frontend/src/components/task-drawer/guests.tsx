@@ -7,6 +7,7 @@ import { ModalPortal } from '../ui/ModalPortal';
 import { dialogLayer, dialogPanel } from '../ui/dialog-size';
 import { GuestBadge } from '../task-form/guest-picker';
 import { failureMessage, SaveIndicator, useSaveState } from './save-state';
+import { NeedsInternet } from '../offline/NeedsInternet';
 
 /** 1.24 One of a task's guests as the task panel shows them. */
 export interface DrawerGuest {
@@ -251,6 +252,7 @@ export function GuestDetailsDialog({
                   </span>
                 </div>
                 <div className="mt-1.5 flex items-center gap-2">
+                  <NeedsInternet>
                   <button
                     type="button"
                     onClick={() => void saveNote()}
@@ -259,6 +261,7 @@ export function GuestDetailsDialog({
                   >
                     Save note
                   </button>
+                  </NeedsInternet>
                 </div>
                 <SaveIndicator state={save.state} />
               </>
@@ -279,6 +282,7 @@ export function GuestDetailsDialog({
                   {removeProblem}
                 </p>
               ) : null}
+              <NeedsInternet>
               <button
                 type="button"
                 onClick={() => void remove()}
@@ -290,6 +294,7 @@ export function GuestDetailsDialog({
                 </svg>
                 {removing ? 'Removing…' : GUEST_WORDS.remove}
               </button>
+              </NeedsInternet>
             </div>
           ) : null}
         </div>

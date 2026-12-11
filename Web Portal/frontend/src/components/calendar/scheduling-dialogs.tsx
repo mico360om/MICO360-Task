@@ -11,10 +11,14 @@ import { BellIcon, blockTimes } from './schedule-chips';
 import { instantAt, minutesAt, timeLabel } from '../../lib/calendar-hours';
 import { describeReminder, localInputToIso, reminderChoices } from '../../lib/reminder-presets';
 import { TaskKey } from '../TaskKey';
+import { NeedsInternet } from '../offline/NeedsInternet';
+import { NeedsInternetError } from '../../lib/offline/online-only';
 
 /** Plain words for a refused change (the server's own, else a general one). */
 export function reasonOf(err: unknown): string {
   if (err instanceof ApiError && err.message && !/^Request failed/.test(err.message)) return err.message.replace(/\.$/, '');
+  // Fix round 1: refused offline by the api client (the safety net).
+  if (err instanceof NeedsInternetError) return 'it needs internet — it works when you’re back online';
   if (err instanceof TypeError) return 'the server couldn’t be reached';
   return 'the server had a problem';
 }
@@ -125,7 +129,9 @@ export function PlanTimeDialog({
         {problem ? <p role="alert" className="text-sm text-danger">{problem}</p> : null}
         <div className="flex flex-col-reverse gap-2 border-t border-line pt-3 sm:flex-row sm:justify-end">
           <button type="button" onClick={onClose} className={secondary}>Cancel</button>
+          <NeedsInternet>
           <button type="submit" disabled={!ok} className={primary}>{busy ? 'Saving…' : 'Plan time'}</button>
+          </NeedsInternet>
         </div>
       </form>
     </Shell>
@@ -188,8 +194,12 @@ export function BlockDialog({ block, timeZone, onClose, onMove, onRemove, onOpen
           <button type="button" onClick={onOpenTask} className={secondary}>Open task</button>
           {block.canChange ? (
             <>
+              <NeedsInternet>
               <button type="button" onClick={onRemove} className={`${secondary} text-danger`}>Remove</button>
+              </NeedsInternet>
+              <NeedsInternet>
               <button type="submit" className={primary}>Save</button>
+              </NeedsInternet>
             </>
           ) : null}
         </div>
@@ -261,7 +271,9 @@ export function MeetingMoveDialog({
         {past ? <p role="alert" className="text-sm text-danger">Choose a time still to come.</p> : null}
         <div className="flex flex-col-reverse gap-2 border-t border-line pt-3 sm:flex-row sm:justify-end">
           <button type="button" onClick={onClose} className={secondary}>Cancel</button>
+          <NeedsInternet>
           <button type="submit" disabled={past} className={primary}>{invitesSent ? 'Move and send' : 'Move'}</button>
+          </NeedsInternet>
         </div>
       </form>
     </Shell>
@@ -367,19 +379,25 @@ export function ReminderEditor({ task, timeZone, people, onChanged, compact = fa
                 </span>
               </span>
               {r.canMute ? (
+                <NeedsInternet>
                 <button type="button" disabled={busy} onClick={() => run(() => api.mute(task.id, r.id, !r.muted), r.muted ? 'Reminder back on.' : 'Reminder muted for you.')} className="rounded-md border border-line px-2 py-1 text-xs font-semibold text-ink-2 hover:text-ink [@media(pointer:coarse)]:min-h-11">
                   {r.muted ? 'Unmute' : 'Mute'}
                 </button>
+                </NeedsInternet>
               ) : null}
               {(r.canMute || (r.canChange && r.setById === r.userId)) && !r.muted && (r.state === 'sent' || r.state === 'send' || r.snoozedUntil) ? (
+                <NeedsInternet>
                 <button type="button" disabled={busy} onClick={() => run(() => api.snooze(task.id, r.id, r.snoozedUntil ? { until: null } : { minutes: 60 }), r.snoozedUntil ? 'Snooze cleared.' : 'Snoozed for an hour.')} className="rounded-md border border-line px-2 py-1 text-xs font-semibold text-ink-2 hover:text-ink [@media(pointer:coarse)]:min-h-11">
                   {r.snoozedUntil ? 'Unsnooze' : 'Snooze 1 h'}
                 </button>
+                </NeedsInternet>
               ) : null}
               {r.canChange ? (
+                <NeedsInternet>
                 <button type="button" disabled={busy} onClick={() => run(() => api.removeReminder(task.id, r.id), 'Reminder removed.')} aria-label={`Remove the reminder ${describeReminder(r, timeZone, timed(r.anchor))}`} className="rounded-md border border-line px-2 py-1 text-xs font-semibold text-danger hover:border-danger/50 [@media(pointer:coarse)]:min-h-11">
                   Remove
                 </button>
+                </NeedsInternet>
               ) : null}
             </li>
           ))}
@@ -432,7 +450,9 @@ export function ReminderEditor({ task, timeZone, people, onChanged, compact = fa
         ) : null}
         {problem ? <p role="alert" className="text-sm text-danger">{problem}</p> : null}
         <div className="flex justify-end">
+          <NeedsInternet>
           <button type="submit" disabled={busy} className={primary}>{busy ? 'Saving…' : 'Add reminder'}</button>
+          </NeedsInternet>
         </div>
       </form>
       )}

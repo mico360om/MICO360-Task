@@ -13,6 +13,7 @@ import type { OfficePreview } from '../../api/attachments';
 import { dateTimeText } from '../../lib/day-words';
 import { reportFileLinkFailed } from '../../lib/file-link-refresh';
 import { NEEDS_INTERNET_TO_OPEN, WAITING_TO_UPLOAD, useFilesNeedInternet, useLocalFileUrl } from '../../lib/offline/blobs';
+import { NeedsInternet, NeedsInternetArea } from '../offline/NeedsInternet';
 
 /** Loads the text of a Word / Excel / PowerPoint attachment (the server unpacks it). */
 export type LoadOfficePreview = (attachmentId: string) => Promise<OfficePreview>;
@@ -366,6 +367,7 @@ function AttachmentRow({
           </button>
         ) : null}
         {canDelete && !confirming ? (
+          <NeedsInternet>
           <button
             type="button"
             onClick={() => setConfirming(true)}
@@ -377,11 +379,14 @@ function AttachmentRow({
               <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M6 6v14a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V6" />
             </svg>
           </button>
+          </NeedsInternet>
         ) : null}
       </div>
       {onSetClientVisible ? (
         // Lined up under the file's name; the file's name is read with the tick.
+        // Offline app (fix round 1): showing a file to clients needs the server.
         <div className="ps-[3.125rem]">
+          <NeedsInternetArea>
           <label className="inline-flex min-h-8 cursor-pointer items-center gap-2 rounded-md pe-1 text-xs font-medium text-ink-2 hover:text-ink [@media(pointer:coarse)]:!min-h-11">
             <input
               type="checkbox"
@@ -398,6 +403,7 @@ function AttachmentRow({
             </span>
             Show to client
           </label>
+          </NeedsInternetArea>
         </div>
       ) : null}
       {confirming ? (

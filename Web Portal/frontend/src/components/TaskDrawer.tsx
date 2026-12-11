@@ -41,6 +41,7 @@ import { archivedBannerText } from '../lib/task-archive';
 import { ArchivedBadge } from './task-archive/ArchivedBadge';
 import { ArchivedBanner } from './task-archive/ArchivedBanner';
 import { TaskBookmarkButton, type TaskBookmarks } from './bookmarks/TaskBookmarks';
+import { NeedsInternetArea } from './offline/NeedsInternet';
 
 /** A carried-forward day ('YYYY-MM-DD') in words — "20 Oct 2026" — as the rest of the panel writes days. */
 const carriedDay = (key: string) => dayText(key) || key;
@@ -520,7 +521,10 @@ export function TaskDrawer({
     <>
       {mergedFrom}
       {onSetClientVisible ? (
-        <ClientViewSwitch on={!!task.clientVisible} onChange={onSetClientVisible} description={!!task.clientShowDescription} onDescription={onSetClientDescription} />
+        // Offline app (fix round 1): Show to client and Also show its description need the server.
+        <NeedsInternetArea>
+          <ClientViewSwitch on={!!task.clientVisible} onChange={onSetClientVisible} description={!!task.clientShowDescription} onDescription={onSetClientDescription} />
+        </NeedsInternetArea>
       ) : null}
       {task.approvalRequestedAt ? null : approval}
       {task.inspectionFormId ? null : inspections}

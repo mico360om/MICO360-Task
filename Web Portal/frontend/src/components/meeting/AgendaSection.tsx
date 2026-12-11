@@ -14,6 +14,8 @@ import { aiApi, type AiAgendaItem } from '../../api/ai';
 import { AgendaDraftReview } from '../meeting-form/AgendaDraftReview';
 import { aiMessage } from '../meeting-form/ai-message';
 import { DENSE_TEXT } from '../../lib/density-tokens';
+import { NeedsInternet } from '../offline/NeedsInternet';
+import { NEEDS_INTERNET, useNeedsInternet } from '../../lib/offline/online-only';
 
 const minutesValue = (v: string): number | null => (v.trim() === '' ? null : Math.max(0, Math.round(Number(v))));
 
@@ -42,6 +44,7 @@ export function AgendaSection({
   /** 1.23.0: List | Table, at the top of the section (when the meeting has topics or action items). */
   switcher?: ReactNode;
 }) {
+  const offline = useNeedsInternet();
   const qc = useQueryClient();
   const [drafted, setDrafted] = useState<AiAgendaItem[] | null>(null);
   const [draftError, setDraftError] = useState<string | null>(null);
@@ -178,7 +181,9 @@ export function AgendaSection({
                   <input
                     type="checkbox"
                     checked={item.completed}
-                    disabled={!canEdit}
+                    // Offline app (fix round 1): ticking an agenda item needs the server.
+                    disabled={!canEdit || offline}
+                    title={canEdit && offline ? NEEDS_INTERNET : undefined}
                     onChange={(e) => toggleMut.mutate({ item, completed: e.target.checked })}
                     aria-label={`Covered: "${item.title}"`}
                     className="h-4 w-4 accent-[color:rgb(var(--c-brand))]"
@@ -196,9 +201,15 @@ export function AgendaSection({
                 </div>
                 {canEdit ? (
                   <div className="ms-auto flex shrink-0 items-center">
+                    <NeedsInternet>
                     <button type="button" onClick={() => move(index, -1)} disabled={index === 0 || reorderMut.isPending} aria-label={`Move "${item.title}" up`} className="grid h-9 w-9 place-items-center rounded-md text-ink-3 hover:bg-ground hover:text-ink disabled:opacity-30 sm:h-8 sm:w-8 compact:h-7 compact:w-7">{Icon.up}</button>
+                    </NeedsInternet>
+                    <NeedsInternet>
                     <button type="button" onClick={() => move(index, 1)} disabled={index === items.length - 1 || reorderMut.isPending} aria-label={`Move "${item.title}" down`} className="grid h-9 w-9 place-items-center rounded-md text-ink-3 hover:bg-ground hover:text-ink disabled:opacity-30 sm:h-8 sm:w-8 compact:h-7 compact:w-7">{Icon.down}</button>
+                    </NeedsInternet>
+                    <NeedsInternet>
                     <button type="button" onClick={() => setEditing(item.id)} aria-label={`Edit "${item.title}"`} className="grid h-9 w-9 place-items-center rounded-md text-ink-3 hover:bg-ground hover:text-ink sm:h-8 sm:w-8 compact:h-7 compact:w-7">{Icon.edit}</button>
+                    </NeedsInternet>
                     <ConfirmRemoveButton label={`Remove "${item.title}"`} onConfirm={() => removeMut.mutate(item.id)} disabled={removeMut.isPending} />
                   </div>
                 ) : null}
@@ -211,6 +222,7 @@ export function AgendaSection({
 
       {canEdit && draftFrom ? (
         <div className="mt-3 flex flex-col gap-2">
+          <NeedsInternet>
           <button
             type="button"
             onClick={() => draftMut.mutate()}
@@ -220,6 +232,7 @@ export function AgendaSection({
             <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M12 2l1.6 4.9L18.5 8.5 13.6 10 12 15l-1.6-5L5.5 8.5 10.4 6.9 12 2z" /></svg>
             {draftMut.isPending ? 'Drafting…' : 'Draft agenda'}
           </button>
+          </NeedsInternet>
           {draftError ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{draftError}</p> : null}
           {drafted ? (
             <AgendaDraftReview
@@ -272,7 +285,9 @@ export function AgendaAddForm({ meetingId, directory, autoFocus = false }: { mee
       <input aria-label="New agenda item" autoFocus={autoFocus} dir="auto" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Add a topic…" className={`${fieldClass(!!addError)} col-span-full`} />
       <SearchableSelect ariaLabel="Presenter for the new item" placeholder="Presenter" options={peopleOptions(directory, 'No presenter')} value={ownerId} onChange={setOwnerId} />
       <input aria-label="Minutes for the new item" type="number" inputMode="numeric" min={0} max={600} value={minutes} onChange={(e) => setMinutes(e.target.value)} placeholder="min" className={fieldClass(false)} />
+      <NeedsInternet>
       <Button type="submit" size="sm" loading={addMut.isPending}>Add</Button>
+      </NeedsInternet>
       {addError ? <p role="alert" className="col-span-full text-xs font-medium text-danger">{addError}</p> : null}
     </form>
   );
@@ -313,7 +328,9 @@ function AgendaEditRow({ meetingId, item, directory, onDone }: { meetingId: stri
       <SearchableSelect ariaLabel="Presenter" placeholder="Presenter" options={peopleOptions(directory, 'No presenter')} value={ownerId} onChange={setOwnerId} />
       <input aria-label="Planned minutes" type="number" inputMode="numeric" min={0} max={600} value={minutes} onChange={(e) => setMinutes(e.target.value)} placeholder="min" className={fieldClass(false)} />
       <div className="flex flex-wrap items-center gap-2 sm:col-span-3">
+        <NeedsInternet>
         <Button type="submit" size="sm" loading={save.busy}>Save</Button>
+        </NeedsInternet>
         <Button type="button" size="sm" variant="ghost" onClick={onDone} disabled={save.busy}>Cancel</Button>
         <SaveIndicator state={save.state} />
       </div>

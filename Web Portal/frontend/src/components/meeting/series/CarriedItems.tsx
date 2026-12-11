@@ -63,19 +63,29 @@ export function CarriedItems({
                 {day ? <>Due {dayText(day)}</> : 'No due date'}
                 {item.overdue ? <span> · overdue</span> : null}
               </span>
-              {onStatus ? (
+              {onStatus && offline ? (
                 // Offline app (Task 15): the carried status changes everywhere at once — it needs the server.
-                <span title={offline ? NEEDS_INTERNET : undefined} data-needs-internet={offline ? '' : undefined} className="inline-flex">
+                <span title={NEEDS_INTERNET} data-needs-internet data-carried-offline className="inline-flex">
+                  <SearchableSelect
+                    size="chip"
+                    ariaLabel={`Status for ${d}: ${ACTION_STATUS_LABELS[item.status]} (${NEEDS_INTERNET})`}
+                    options={STATUSES.map((s) => ({ value: s, label: ACTION_STATUS_LABELS[s] }))}
+                    value={item.status}
+                    disabled
+                    onChange={() => {}}
+                    chipClassName={actionStatusClass(item.status)}
+                  />
+                </span>
+              ) : onStatus ? (
                 <SearchableSelect
                   size="chip"
-                  ariaLabel={`Status for ${d}: ${ACTION_STATUS_LABELS[item.status]}${offline ? ` (${NEEDS_INTERNET})` : ''}`}
+                  ariaLabel={`Status for ${d}: ${ACTION_STATUS_LABELS[item.status]}`}
                   options={STATUSES.map((s) => ({ value: s, label: ACTION_STATUS_LABELS[s] }))}
                   value={item.status}
-                  disabled={busy || offline}
+                  disabled={busy}
                   onChange={(v) => onStatus(item, v as ActionItemStatus)}
                   chipClassName={actionStatusClass(item.status)}
                 />
-                </span>
               ) : (
                 <span className={`${CHIP} ${actionStatusClass(item.status)}`}>{ACTION_STATUS_LABELS[item.status]}</span>
               )}

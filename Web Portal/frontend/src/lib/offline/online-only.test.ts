@@ -15,14 +15,14 @@ const goOffline = () => vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(fal
 
 describe('the online-only pages (Task 15)', () => {
   it('lists the admin pages, reports, MICO AI, server search, rooms, course management, the Recycle Bin and imports', () => {
-    for (const path of ['/admin', '/admin/users', '/admin/settings/kpis', '/reports', '/reports/x', '/mico-ai', '/search', '/rooms', '/door/confirm/abc', '/training/manage', '/training/manage/courses/1', '/learning/manage', '/recycle-bin', '/import', '/imports/42']) {
+    for (const path of ['/admin', '/admin/users', '/admin/settings/kpis', '/reports', '/reports/x', '/mico-ai', '/search', '/rooms', '/door/confirm/abc', '/training/manage', '/training/manage/courses/1', '/learning/manage', '/recycle-bin', '/import', '/imports/42', '/settings', '/profile']) {
       expect(isOnlineOnlyRoute(path), path).toBe(true);
     }
     expect(ONLINE_ONLY_ROUTES).toContain('/admin');
   });
 
   it('leaves the pages the offline copy serves (and look-alike paths) alone', () => {
-    for (const path of ['/dashboard', '/my-tasks', '/board', '/calendar', '/meetings', '/meetings/1', '/projects/p1', '/training', '/training/courses/1', '/searching', '/administrator', '/settings', '/']) {
+    for (const path of ['/dashboard', '/my-tasks', '/board', '/calendar', '/meetings', '/meetings/1', '/projects/p1', '/training', '/training/courses/1', '/searching', '/administrator', '/settings-help', '/']) {
       expect(isOnlineOnlyRoute(path), path).toBe(false);
     }
   });
