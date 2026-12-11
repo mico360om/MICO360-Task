@@ -55,6 +55,12 @@ beforeEach(() => {
 });
 
 describe('Super Urgent: who may set it', () => {
+  it('a copy that keeps the original’s Super Urgent needs no manager (Duplicate)', async () => {
+    const t = await w.svc.createTask({ title: 'Pump check', projectId: 'p1', columnId: 'todo', createdById: 'sara', priority: 'SUPER_URGENT', superUrgentKept: true });
+    expect(w.rows.get(t.id)).toMatchObject({ priority: 'SUPER_URGENT', superUrgentAt: NOW, superUrgentById: 'sara' });
+    expect(w.rows.get(t.id)).not.toHaveProperty('superUrgentKept');
+  });
+
   it('a project manager or an administrator may create a Super Urgent task (stamped)', async () => {
     const t = await w.make('omar', 'SUPER_URGENT');
     expect(w.rows.get(t.id)).toMatchObject({ priority: 'SUPER_URGENT', superUrgentAt: NOW, superUrgentById: 'omar' });

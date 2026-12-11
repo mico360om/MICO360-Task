@@ -78,6 +78,11 @@ export interface NewTask {
   /** Duplicate Task: the task this one is a copy of (task-duplicate.ts). */
   duplicatedFromId?: string | null;
   /**
+   * SMS alerts: a copy keeps its original's Super Urgent with no extra check (design §3; Duplicate only, never from a
+   * request). Not saved.
+   */
+  superUrgentKept?: boolean;
+  /**
    * Review fix #19/N12 (batch 4b): the new task's id, chosen by the server beforehand (lib/row-id) — a note
    * made into a task names it in its claim, so a retry finds the task an earlier try saved. Never from a request.
    */
@@ -313,8 +318,9 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
     }
     // SMS alerts: Super Urgent only by those who may set it; stamped (the SMS sweep reads when it became so).
     const superUrgentNew = input.priority === 'SUPER_URGENT';
-    if (superUrgentNew) await assertSuperUrgent(input.createdById, input.projectId, SUPER_URGENT_WORDS.set);
-    const data = { ...input, columnId, dueDate, startDate, boardDate, recurrenceRule, needsApproval, ...completion, ...(superUrgentNew ? { superUrgentAt: at, superUrgentById: input.createdById } : {}) };
+    const { superUrgentKept, ...fields } = input;
+    if (superUrgentNew && !superUrgentKept) await assertSuperUrgent(input.createdById, input.projectId, SUPER_URGENT_WORDS.set);
+    const data = { ...fields, columnId, dueDate, startDate, boardDate, recurrenceRule, needsApproval, ...completion, ...(superUrgentNew ? { superUrgentAt: at, superUrgentById: input.createdById } : {}) };
 
     // Keys are sequential per project; two simultaneous creates can pick the same number, so
     // the loser moves on to the next one instead of failing.

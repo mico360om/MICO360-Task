@@ -106,7 +106,7 @@ describe('startColumn: where a copy starts', () => {
 });
 
 /** A small world: p1 (omar, sara, nadia; MSSP), p2 (omar, nadia; RIG). "left" is no longer on any team, "outsider" never was. */
-function world(opts: { visible?: boolean; scope?: string[] | null; refuse?: Set<string>; missing?: Set<string> } = {}) {
+function world(opts: { visible?: boolean; scope?: string[] | null; refuse?: Set<string>; missing?: Set<string>; original?: Partial<OriginalTask> } = {}) {
   const created: NewTask[] = [];
   const notified: string[][] = [];
   const watchersAdded: Record<string, string[]> = {};
@@ -138,7 +138,7 @@ function world(opts: { visible?: boolean; scope?: string[] | null; refuse?: Set<
   } as unknown as AssigneeService;
   const files: Record<string, Buffer> = { k1: Buffer.from('%PDF-1.4 plan'), k2: Buffer.from('AC1027 drawing'), k3: Buffer.from('png bytes') };
   const ports: TaskDuplicatePorts = {
-    async original(id) { return id === 'orig' ? original() : null; },
+    async original(id) { return id === 'orig' ? original(opts.original) : null; },
     async canViewTask(_actor, id) { return id === 'orig' && opts.visible !== false; },
     async peopleWhoSee(projectId, ids) { return ids.filter((id) => team[projectId]?.includes(id)); },
     async namesOf(ids) { return new Map(ids.map((id) => [id, id.charAt(0).toUpperCase() + id.slice(1)])); },
@@ -158,6 +158,24 @@ function world(opts: { visible?: boolean; scope?: string[] | null; refuse?: Set<
 
 const me = { id: 'me', roles: ['EMPLOYEE'] };
 const reviewed = (over: Record<string, unknown> = {}) => ({ title: 'Inspect the rig', projectId: 'p1', priority: 'HIGH' as const, assigneeIds: ['omar', 'sara'], ...over });
+
+describe('Super Urgent copies (SMS alerts, 11 Dec 2026)', () => {
+  it('a copy of a Super Urgent task keeps it with no extra check — with or without the review form', async () => {
+    const w = world({ original: { priority: 'SUPER_URGENT' } });
+    await w.service.duplicate(me, 'orig');
+    await w.service.duplicate(me, 'orig', { body: reviewed({ priority: 'SUPER_URGENT' }) });
+    expect(w.created.map((c) => [c.priority, c.superUrgentKept])).toEqual([
+      ['SUPER_URGENT', true],
+      ['SUPER_URGENT', true],
+    ]);
+  });
+
+  it('making a copy Super Urgent when the original wasn’t is checked as for any new task', async () => {
+    const w = world();
+    await w.service.duplicate(me, 'orig', { body: reviewed({ priority: 'SUPER_URGENT' }) });
+    expect(w.created[0]?.superUrgentKept).toBeFalsy();
+  });
+});
 
 describe('prefill: the review form, filled in from the original', () => {
   it('is “not found” for someone who can’t open the original', async () => {

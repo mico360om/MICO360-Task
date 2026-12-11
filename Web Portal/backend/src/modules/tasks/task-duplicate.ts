@@ -374,7 +374,11 @@ export function createTaskDuplicateService(ports: TaskDuplicatePorts) {
     const columnId = opts.body?.columnId ?? startColumn(await ports.columnsOf(projectId))?.id;
     if (!columnId) throw new ValidationError('That project has no columns to put the task in. Add one in Manage columns first.');
 
-    const task = await createNewTask(ports.pipeline, actor, await newTaskBody(actor, copy, opts, projectId, columnId), { duplicatedFromId: original.id });
+    const body = await newTaskBody(actor, copy, opts, projectId, columnId);
+    // SMS alerts: a copy keeps the original's Super Urgent with no extra check (design §3); made Super Urgent only on
+    // the copy, it is checked as for any new task.
+    const superUrgentKept = original.priority === 'SUPER_URGENT' && body.priority === 'SUPER_URGENT';
+    const task = await createNewTask(ports.pipeline, actor, body, { duplicatedFromId: original.id, ...(superUrgentKept ? { superUrgentKept } : {}) });
 
     // The copy is saved: what follows never undoes it (a failure is logged, or listed for the files).
     try {
