@@ -26,7 +26,7 @@ import { EMPTY_GUEST_CATEGORY_FILTERS, guestCategoryFiltersActive, matchesGuestC
 import { statusMeta, STATUS_ORDER } from '../lib/taskStatus';
 import { taskRef, useBulkSelection, type SelRef } from '../lib/bulk-selection';
 import { SelectAllBox, TaskSelectBox } from '../components/bulk/select-boxes';
-import { OPEN_STATUS, type TaskFilters } from '../lib/savedViews';
+import { OPEN_STATUS, URGENT_AND_UP, type TaskFilters } from '../lib/savedViews';
 import { dueDayKey, shiftDayKey, todayKey as companyTodayKey } from '../lib/due-date';
 import { formatDueDay, isTaskDone } from '../lib/due-display';
 import { startsText, waitingDay } from '../lib/scheduled-start';
@@ -192,6 +192,7 @@ export function MyTasksPage() {
   }, [enriched]);
   const priorityOptions = [
     { value: '', label: 'All priorities' },
+    { value: URGENT_AND_UP, label: 'Urgent and Super Urgent' },
     { value: 'SUPER_URGENT', label: 'Super Urgent' },
     { value: 'URGENT', label: 'Urgent' },
     { value: 'HIGH', label: 'High' },
@@ -212,7 +213,7 @@ export function MyTasksPage() {
     return enriched.filter((e) => {
       if (project && e.task.projectId !== project) return false;
       if (status === OPEN_STATUS ? e.done : status && e.cat !== status) return false;
-      if (priority && e.task.priority !== priority) return false;
+      if (priority && !priority.split(',').includes(e.task.priority)) return false;
       if (assignee && !(e.task.assignees ?? []).some((a) => a.id === assignee)) return false;
       if (due === 'overdue' && !e.overdue) return false;
       if (due === 'today' && !e.dueToday) return false;
