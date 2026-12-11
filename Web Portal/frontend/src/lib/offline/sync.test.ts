@@ -485,6 +485,30 @@ describe('startOfflineSync (the schedule)', () => {
     w.stop();
   });
 
+  it('e2e check 6: after a busy answer the snapshot is not asked again before the server’s wait (each ask spends the run limit), then once by itself', async () => {
+    vi.useFakeTimers();
+    let busy = true;
+    const w = world({
+      snapshot: async () => {
+        if (busy) throw new ApiError(429, 'RATE_LIMITED', 'A sync is already running.', { retryAfterSeconds: 2, busy: true });
+        return page();
+      },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.order).toEqual(['flush', 'sync']);
+    busy = false;
+    // Kicked again at once (a company pick, the page coming back): it flushes, but doesn't ask the snapshot yet.
+    w.events.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(w.order).toEqual(['flush', 'sync', 'flush']);
+    // After the wait it asks once, by itself.
+    await vi.advanceTimersByTimeAsync(2_500);
+    expect(w.order).toEqual(['flush', 'sync', 'flush', 'flush', 'sync']);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(w.order).toEqual(['flush', 'sync', 'flush', 'flush', 'sync']);
+    w.stop();
+  });
+
   it('only the window holding the outbox lock reads the snapshot', async () => {
     const w = world({ lockHeldElsewhere: true });
     await w.settle();

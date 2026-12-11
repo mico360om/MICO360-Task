@@ -280,6 +280,8 @@ const OTHER_WINDOW_RETRY_MS = 5_000;
 const OTHER_WINDOW_RETRIES = 3;
 /** e2e fix 1 follow-up: an app opened again this soon after its last sync doesn't read the snapshot on open. */
 const JUST_SYNCED_MS = 60_000;
+/** e2e check 6: after a busy answer, the server's wait (Retry-After 2 s) before the snapshot is asked again. */
+const BUSY_WAIT_MS = 2_000;
 
 async function justSynced(store: OfflineStore): Promise<boolean> {
   try {
@@ -369,6 +371,17 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
     let firstCycle = true;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     let retries = 0;
+    // e2e check 6: every ask counts toward the server's six runs a minute, busy answers too. After a busy answer
+    // nothing here asks again before the server's wait; then once, by itself.
+    let busyUntil = 0;
+    let busyTimer: ReturnType<typeof setTimeout> | null = null;
+    const afterBusyWait = () => {
+      if (busyTimer) return;
+      busyTimer = setTimeout(() => {
+        busyTimer = null;
+        kick();
+      }, Math.max(0, busyUntil - Date.now()));
+    };
     const cycle = async () => {
       const first = firstCycle;
       firstCycle = false;
@@ -388,14 +401,20 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
       // read it all again: the server allows six runs a minute. The next trigger syncs as usual.
       const fresh = first && (await justSynced(store));
       if (fresh) lockBusy = false;
-      if (!stopped && online() && !fresh && (first || !lockBusy)) {
+      const waitingOnBusy = Date.now() < busyUntil;
+      if (waitingOnBusy && !stopped && online()) afterBusyWait();
+      if (!stopped && online() && !fresh && !waitingOnBusy && (first || !lockBusy)) {
         lockBusy = false;
         try {
           const ran = await outbox.exclusive(async () => ({ synced: await runSync(qc, store, api, { meId: userId, isCurrent }) }));
           if (ran === null) lockBusy = true;
           else if (ran.synced && isCurrent()) useOfflineSyncState.setState({ lastSyncAt: ran.synced.at });
-        } catch {
+        } catch (err) {
           /* offline, signed out, busy elsewhere or a server error: the next trigger tries again */
+          if (err instanceof SyncBusyError && !stopped) {
+            busyUntil = Date.now() + BUSY_WAIT_MS;
+            afterBusyWait();
+          }
         }
       }
       if (stopped) return;
@@ -468,6 +487,7 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
         stopped = true;
         clearInterval(timer);
         if (retryTimer) clearTimeout(retryTimer);
+        if (busyTimer) clearTimeout(busyTimer);
         unsubscribe();
         unfollow();
         unsent();
