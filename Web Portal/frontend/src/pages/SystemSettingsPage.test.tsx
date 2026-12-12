@@ -162,7 +162,7 @@ describe('SystemSettingsPage', () => {
   it('announces the result of a run', async () => {
     renderPage();
     await userEvent.click(screen.getByRole('button', { name: /run carry-forward now/i }));
-    expect(await screen.findByRole('status')).toHaveTextContent(/carried 3 tasks forward/i);
+    expect(await screen.findByText(/carried 3 tasks forward/i)).toHaveAttribute('role', 'status');
   });
 
   it('lists the statuses in full and in the order of the chips, whatever order they were ticked in', async () => {

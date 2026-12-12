@@ -5,6 +5,7 @@ import { LoadError } from '../../ui/LoadError';
 import { Toggle } from '../../ui/Toggle';
 import { Notice, problemText } from './manage-ui';
 import { manageKeys, tc } from './manage-queries';
+import { SettingCardTitle } from '../../admin/settings-hub/SettingCardTitle';
 
 /**
  * System Settings → Learning Hub (administrators; owner 17, moved here from Manage on 12 Nov — R8): the first-time
@@ -25,10 +26,10 @@ export function TourSettingsCard() {
   const offNow = (save.isPending ? save.variables : null) ?? savedOff;
 
   return (
-    <section aria-labelledby={headingId} className="card card-pad min-w-0">
-      <h2 id={headingId} className="eyebrow mb-1">
+    <section aria-labelledby={headingId} className="card card-pad h-full min-w-0">
+      <SettingCardTitle id={headingId} icon="learn">
         Learning Hub
-      </h2>
+      </SettingCardTitle>
       <p className="mb-3 text-sm text-ink-2">
         New accounts see a short tour of the site the first time they sign in (staff: six steps; clients: three). They can skip it and see it again from “Tour of the site” (staff: in the account menu). Switch it off for a company whose people don’t need it.
       </p>

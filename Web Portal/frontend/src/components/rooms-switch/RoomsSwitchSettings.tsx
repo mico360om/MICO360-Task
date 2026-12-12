@@ -4,6 +4,7 @@ import { apiClient } from '../../api/client';
 import { systemSettingsApi } from '../../api/system-settings';
 import { Toggle } from '../ui/Toggle';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { SettingCardTitle } from '../admin/settings-hub/SettingCardTitle';
 
 export const ROOMS_SETTING_KEY = 'rooms.enabled';
 
@@ -31,8 +32,8 @@ export function RoomsSwitchSettings() {
     onError: () => setProblem('Couldn’t save the setting. Please try again.'),
   });
   return (
-    <section className="card card-pad" aria-labelledby="rooms-switch-heading">
-      <h2 id="rooms-switch-heading" className="eyebrow mb-1">Meeting rooms</h2>
+    <section className="card card-pad h-full" aria-labelledby="rooms-switch-heading">
+      <SettingCardTitle id="rooms-switch-heading" icon="rooms">Meeting rooms</SettingCardTitle>
       <p id="rooms-switch-hint" className="mb-4 text-sm text-ink-2">
         When off, Rooms is hidden for everyone and door screens show that rooms are not in use. Nothing is deleted.
       </p>

@@ -6,6 +6,7 @@ import { DEFAULT_INVITATION_DAYS, INVITATION_DAY_CHOICES, lifetimeText } from '.
 import { DEFAULT_MAX_DAYS, MAX_DAY_CHOICES } from '../../lib/offline/lock';
 import { useAuthStore } from '../../stores/auth-store';
 import { Toggle } from '../ui/Toggle';
+import { SettingCardTitle } from './settings-hub/SettingCardTitle';
 
 export const INVITATION_DAYS_KEY = 'accounts.invitationDays';
 export const OFFLINE_ENABLED_KEY = 'offline.enabled';
@@ -18,7 +19,7 @@ const maxDaysText = (d: number) => (d === 0 ? 'No limit' : d === 1 ? '1 day' : `
  * password with it. Each invitation can still pick its own lifetime in the form. The change is in the
  * audit log (as every setting).
  */
-export function AccountSettings() {
+export function AccountSettings({ installedApp = true }: { installedApp?: boolean } = {}) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['system-settings'], queryFn: () => systemSettingsApi(apiClient).list() });
   const stored = Array.isArray(q.data) ? q.data.find((s) => s.key === INVITATION_DAYS_KEY)?.value : undefined;
@@ -34,8 +35,8 @@ export function AccountSettings() {
   });
   return (
     <>
-    <section className="card card-pad" aria-labelledby="accounts-admin-heading">
-      <h2 id="accounts-admin-heading" className="eyebrow mb-1">Accounts</h2>
+    <section className="card card-pad h-full" aria-labelledby="accounts-admin-heading">
+      <SettingCardTitle id="accounts-admin-heading" icon="invite">Accounts</SettingCardTitle>
       <p className="mb-4 text-sm text-ink-2">
         New people get in with an emailed invitation link, or a temporary password you give them yourself (never by email) that they change at their first sign-in.
       </p>
@@ -60,7 +61,7 @@ export function AccountSettings() {
         </p>
       </fieldset>
     </section>
-    <InstalledAppSettings />
+    {installedApp ? <InstalledAppSettings /> : null}
     </>
   );
 }
@@ -70,7 +71,7 @@ export function AccountSettings() {
  * long it may be used without reaching the server before it locks itself (1 / 7 / 14 / 30 days or no limit).
  * Off: every copy is removed from people's devices the next time their app opens online. Administrators only.
  */
-function InstalledAppSettings() {
+export function InstalledAppSettings() {
   const qc = useQueryClient();
   const isAdmin = useAuthStore((s) => (s.user?.roles ?? []).includes('ADMIN'));
   const q = useQuery({ queryKey: ['system-settings'], queryFn: () => systemSettingsApi(apiClient).list() });
@@ -90,8 +91,8 @@ function InstalledAppSettings() {
   });
   const locked = !isAdmin || q.isLoading || save.isPending;
   return (
-    <section className="card card-pad" aria-labelledby="installed-app-heading">
-      <h2 id="installed-app-heading" className="eyebrow mb-1">Installed app</h2>
+    <section className="card card-pad h-full" aria-labelledby="installed-app-heading">
+      <SettingCardTitle id="installed-app-heading" icon="phone">Installed app</SettingCardTitle>
       <p className="mb-4 text-sm text-ink-2">
         The installed app keeps a copy of what each person can see, so it works without internet. Signing out removes the copy from the device.
       </p>

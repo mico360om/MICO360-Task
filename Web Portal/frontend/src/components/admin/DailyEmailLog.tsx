@@ -22,6 +22,7 @@ import { LoadError } from '../ui/LoadError';
 import { ModalPortal } from '../ui/ModalPortal';
 import { dialogLayer, dialogPanel } from '../ui/dialog-size';
 import { DailyEmailPreviewDialog, touchTarget } from '../settings/DailyEmailPreviewDialog';
+import { SettingCardTitle } from './settings-hub/SettingCardTitle';
 import {
   KIND_LABEL,
   KIND_NAME,
@@ -240,7 +241,7 @@ export function DailyEmailLog({ pollMs = POLL_MS }: { pollMs?: number } = {}) {
   useEffect(() => {
     if (!moved.current) return;
     moved.current = false;
-    listRef.current?.querySelector<HTMLElement>('li h3')?.focus();
+    listRef.current?.querySelector<HTMLElement>('li h4')?.focus();
   }, [current]);
 
   // Read out once the list has settled after a change the person made (typing a search says it once),
@@ -263,13 +264,20 @@ export function DailyEmailLog({ pollMs = POLL_MS }: { pollMs?: number } = {}) {
   }, [asked, q.isPlaceholderData, hasData]);
 
   return (
-    <section ref={sectionRef} id={DAILY_EMAILS_ANCHOR} className="card min-w-0 p-5 lg:col-span-2" aria-labelledby="daily-email-log-heading">
-      <div className="mb-1 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <h2 ref={headingRef} tabIndex={-1} id="daily-email-log-heading" className="eyebrow outline-none">Daily email</h2>
-        <Button variant="secondary" size="sm" className={touchTarget} onClick={() => setMyPreview(true)}>
-          Preview my email
-        </Button>
-      </div>
+    <section ref={sectionRef} id={DAILY_EMAILS_ANCHOR} className="card h-full min-w-0 scroll-mt-32 p-5" aria-labelledby="daily-email-log-heading">
+      <SettingCardTitle
+        id="daily-email-log-heading"
+        icon="mail"
+        headingRef={headingRef}
+        focusable
+        action={
+          <Button variant="secondary" size="sm" className={touchTarget} onClick={() => setMyPreview(true)}>
+            Preview my email
+          </Button>
+        }
+      >
+        Daily email
+      </SettingCardTitle>
       <p className="mb-4 text-sm text-ink-2">
         The daily email each person gets every morning. A failed send is tried again after 5, 15 and 45 minutes before it counts as
         failed. Days are each person’s own calendar day; days before the one daily email also show the “Completed yesterday” email.
@@ -473,7 +481,7 @@ function Summary({
 
   return (
     <section aria-label={label} className="rounded-xl border border-line bg-ground/60 p-4">
-      <h3 className="mb-3 text-sm font-semibold text-ink">{label}</h3>
+      <h4 className="mb-3 text-sm font-semibold text-ink">{label}</h4>
       <dl className="grid grid-cols-2 gap-2 min-[420px]:grid-cols-3 md:grid-cols-4">
         {tiles.map(([name, value]) => (
           <div key={name} className="rounded-lg bg-surface px-3 py-2">
@@ -606,7 +614,7 @@ function PersonCard({
       <div className="mb-3 min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           {/* Takes focus when it starts a new page (clear of the sticky page header). */}
-          <h3 tabIndex={-1} dir="auto" className="scroll-mt-24 font-medium text-ink outline-none">{person.name}</h3>
+          <h4 tabIndex={-1} dir="auto" className="scroll-mt-24 font-medium text-ink outline-none">{person.name}</h4>
           {gone ? <span className="rounded-md bg-ground px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink-2">{gone.badge}</span> : null}
         </div>
         <p className="text-xs text-ink-3 [overflow-wrap:anywhere]">

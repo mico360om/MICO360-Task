@@ -8,6 +8,7 @@ import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { LoadError } from '../ui/LoadError';
 import { copyWhen, driveResultNote, scheduleText, sizeText } from './backup-words';
+import { SettingCardTitle, type SettingChip } from './settings-hub/SettingCardTitle';
 
 /** The section's address on the page: Google sends the administrator back to it. */
 export const BACKUPS_ANCHOR = 'backups';
@@ -39,6 +40,15 @@ function takeDriveResult(): Note | null {
     window.history.replaceState(window.history.state, '', `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`);
   }
   return note;
+}
+
+/** The title's chip (System Settings redesign): when the last good copy was made, or a warning. */
+export function backupChip(data: BackupOverview | null, timeZone: string): SettingChip | null {
+  if (!data) return null;
+  if (data.warning) return { text: 'Needs a look', tone: 'warning' };
+  if (!data.lastSuccess) return { text: 'No copies yet', tone: 'neutral' };
+  const when = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone }).format(new Date(data.lastSuccess.at));
+  return { text: `Last good: ${when}`, tone: 'success' };
 }
 
 const noteClass = (ok: boolean) => `rounded-lg px-3 py-2 text-sm ${ok ? 'bg-success-soft text-success' : 'bg-danger-soft text-danger'}`;
@@ -119,8 +129,10 @@ export function BackupSettings({ pollMs = POLL_MS, open = (url: string) => windo
   const tz = data?.nightly.timeZone ?? 'Asia/Muscat';
 
   return (
-    <section id={BACKUPS_ANCHOR} className="card card-pad lg:col-span-2" aria-labelledby="backups-heading">
-      <h2 ref={headingRef} tabIndex={-1} id="backups-heading" className="eyebrow mb-1 outline-none">Backups</h2>
+    <section id={BACKUPS_ANCHOR} className="card card-pad h-full scroll-mt-32" aria-labelledby="backups-heading">
+      <SettingCardTitle id="backups-heading" icon="backup" headingRef={headingRef} focusable chip={backupChip(data, tz)}>
+        Backups
+      </SettingCardTitle>
       {q.isLoading ? (
         <p className="text-sm text-ink-2">Loading…</p>
       ) : !data ? (
@@ -170,7 +182,7 @@ export function BackupSettings({ pollMs = POLL_MS, open = (url: string) => windo
           </p>
 
           <div className="mt-4 border-t border-line pt-4">
-            <h3 className="mb-1 text-sm font-semibold text-ink">Google Drive</h3>
+            <h4 className="mb-1 text-sm font-semibold text-ink">Google Drive</h4>
             {driveNote ? <p role="status" className={`mb-3 ${noteClass(driveNote.ok)}`}>{driveNote.text}</p> : null}
             {!data.drive.configured ? (
               data.drive.stored ? (

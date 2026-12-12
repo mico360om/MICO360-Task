@@ -110,7 +110,7 @@ const personItem = async (name: string) => {
   const list = await screen.findByRole('list', { name: 'Everyone and their daily emails' });
   return within(list).getAllByRole('listitem').find((li) => li.textContent?.includes(name))!;
 };
-const shownNames = () => within(screen.getByRole('list', { name: 'Everyone and their daily emails' })).getAllByRole('listitem').map((li) => li.querySelector('h3')?.textContent);
+const shownNames = () => within(screen.getByRole('list', { name: 'Everyone and their daily emails' })).getAllByRole('listitem').map((li) => li.querySelector('h4')?.textContent);
 const withPeople = (people: unknown[], extra: Record<string, unknown> = {}) => {
   overview = { ...overview, people, ...extra };
 };

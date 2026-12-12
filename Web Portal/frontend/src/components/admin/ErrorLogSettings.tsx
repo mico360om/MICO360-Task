@@ -6,6 +6,7 @@ import { systemSettingsApi } from '../../api/system-settings';
 import { Toggle } from '../ui/Toggle';
 import { buttonClass } from '../ui/Button';
 import { TOUCH_TALL } from '../../lib/touch';
+import { SettingCardTitle } from './settings-hub/SettingCardTitle';
 
 export const COLLECT_KEY = 'errorLog.collectBrowserErrors';
 
@@ -30,8 +31,8 @@ export function ErrorLogSettings() {
     onError: () => setProblem('Couldn’t save the setting. Please try again.'),
   });
   return (
-    <section className="card card-pad" aria-labelledby="error-log-admin-heading">
-      <h2 id="error-log-admin-heading" className="eyebrow mb-1">Error log</h2>
+    <section className="card card-pad h-full" aria-labelledby="error-log-admin-heading">
+      <SettingCardTitle id="error-log-admin-heading" icon="error">Error log</SettingCardTitle>
       <p className="mb-4 text-sm text-ink-2">
         Errors in people’s browsers — and pages that were blocked or slow — are sent here with the server’s own errors, so a problem in the field can be traced.
         Never what anyone typed. Kept 30 days.

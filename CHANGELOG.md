@@ -19,6 +19,7 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 - Administrators, Managers and project managers can now open another person's performance easily: a "View performance of" picker on the Performance page (only the people they may see), a Performance link on the Users list and in Manage account, and links from Reports (the chosen team member and each Employee workload name).
 - Manage account (Edit user) is much wider and easier to read: its sections are cards in three columns on a wide screen (two on a tablet, one on a phone), the header shows the person's picture, role and status, companies have Select all and Clear with a count, and the footer says when there are unsaved changes and what Save changes saves.
+- System Settings has a new layout: settings are grouped by area (Company & people, Work, Meetings & rooms, Notifications, Security & sign-in, AI, Data & backups, Logs, Learning), with a search box (press /) and a menu of the areas that stays in view. Each card has an icon, a short description and, where known, its state (SMS, two-step sign-in, AI, last good backup). User Management, AI Management, Import, Appreciations, the SMS log and the Audit log can now be opened from here too. Nothing was removed.
 
 ## [1.38.0] - 2026-12-12
 
