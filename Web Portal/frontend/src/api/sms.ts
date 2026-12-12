@@ -89,8 +89,9 @@ export interface SmsLogRow {
   deliveredAt: string | null;
   failedAt: string | null;
   cancelledAt: string | null;
-  /** 12 Dec 2026: the phone that sent it. */
-  gateway?: 'MAIN' | 'BACKUP' | null;
+  /** The gateway that sent it (its id) and its name when it sent it (several gateways, 12 Dec 2026). */
+  gateway?: string | null;
+  gatewayName?: string | null;
   /** 12 Dec 2026: not delivered — when the managers were told, how many, and when the person was emailed. */
   notDeliveredAt?: string | null;
   managersTold?: number | null;
@@ -106,9 +107,29 @@ export interface SmsGatewayHealth {
   checkedAt: string | null;
 }
 
+/** One gateway's status (several gateways, 12 Dec 2026). */
+export interface SmsGatewayHealthItem extends SmsGatewayHealth {
+  id: string;
+  name: string;
+  isDefault: boolean;
+  usable: boolean;
+}
+
+/** System Settings → SMS → Gateways: one gateway (never its password or signing key). */
+export interface SmsGatewayItem extends SmsGatewayView {
+  id: string;
+  name: string;
+  order: number;
+  isDefault: boolean;
+  active: boolean;
+  health: SmsGatewayHealthItem | null;
+}
+
 export interface SmsHealthView {
+  /** Every switched-on saved gateway, the Default first. */
+  gateways: SmsGatewayHealthItem[];
+  /** The Default's. */
   main: SmsGatewayHealth;
-  backup: SmsGatewayHealth | null;
   /** Messages accepted but not sent by the phone for over 15 minutes. */
   stuck: number;
   checkedAt: string | null;
@@ -191,13 +212,18 @@ export function smsApi(client: ApiClient) {
       client.post<{ data: { ok: boolean; reason: string | null; to: string; id: string; ownNumber?: boolean; message?: string | null; view: SmsGatewayView } }>('/sms/config/test', dial ? { phone, dial } : { phone }).then((r) => r.data),
     setEnabled: (enabled: boolean) => client.put<{ data: SmsGatewayView }>('/sms/config/enabled', { enabled }).then((r) => r.data),
     registerWebhooks: () => client.post<{ data: SmsGatewayView }>('/sms/config/webhooks').then((r) => r.data),
-    // 12 Dec 2026: the optional backup phone.
-    backup: () => client.get<{ data: SmsGatewayView }>('/sms/backup').then((r) => r.data),
-    saveBackup: (input: SmsDetailsInput) => client.put<{ data: SmsGatewayView; meta: { changed: string[] } }>('/sms/backup', input),
-    removeBackup: () => client.del<{ data: SmsGatewayView }>('/sms/backup').then((r) => r.data),
-    testBackup: (phone: string, dial?: string) =>
-      client.post<{ data: { ok: boolean; reason: string | null; to: string; id: string; ownNumber?: boolean; message?: string | null; view: SmsGatewayView } }>('/sms/backup/test', dial ? { phone, dial } : { phone }).then((r) => r.data),
-    registerBackupWebhooks: () => client.post<{ data: SmsGatewayView }>('/sms/backup/webhooks').then((r) => r.data),
+    // Several gateways (owner, 12 Dec 2026): up to 5, one Default, the rest backups in order.
+    gateways: () => client.get<{ data: SmsGatewayItem[] }>('/sms/gateways').then((r) => r.data),
+    addGateway: (input: SmsDetailsInput & { name: string }) => client.post<{ data: SmsGatewayItem }>('/sms/gateways', input).then((r) => r.data),
+    editGateway: (id: string, input: Partial<SmsDetailsInput> & { name?: string }) =>
+      client.put<{ data: SmsGatewayItem; meta: { changed: string[]; turnedOff: boolean } }>(`/sms/gateways/${encodeURIComponent(id)}`, input),
+    setGatewayActive: (id: string, active: boolean) => client.put<{ data: SmsGatewayItem[] }>(`/sms/gateways/${encodeURIComponent(id)}/active`, { active }).then((r) => r.data),
+    makeDefault: (id: string) => client.post<{ data: SmsGatewayItem[]; meta: { turnedOff: boolean } }>(`/sms/gateways/${encodeURIComponent(id)}/default`),
+    moveGateway: (id: string, direction: 'up' | 'down') => client.post<{ data: SmsGatewayItem[] }>(`/sms/gateways/${encodeURIComponent(id)}/move`, { direction }).then((r) => r.data),
+    removeGateway: (id: string) => client.del<{ data: SmsGatewayItem[] }>(`/sms/gateways/${encodeURIComponent(id)}`).then((r) => r.data),
+    testGateway: (id: string, phone: string, dial?: string) =>
+      client.post<{ data: { ok: boolean; reason: string | null; to: string; id: string; ownNumber?: boolean; message?: string | null; gateways: SmsGatewayItem[] } }>(`/sms/gateways/${encodeURIComponent(id)}/test`, dial ? { phone, dial } : { phone }).then((r) => r.data),
+    registerGatewayWebhooks: (id: string) => client.post<{ data: SmsGatewayItem[] }>(`/sms/gateways/${encodeURIComponent(id)}/webhooks`).then((r) => r.data),
     reminders: () => client.get<{ data: SmsReminderSettings }>('/sms/reminders').then((r) => r.data),
     saveReminders: (value: SmsReminderSettings) => client.put<{ data: SmsReminderSettings }>('/sms/reminders', value).then((r) => r.data),
     kinds: () => client.get<{ data: SmsKindSettings }>('/sms/kinds').then((r) => r.data),

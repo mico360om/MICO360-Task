@@ -37,7 +37,7 @@ afterAll(async () => {
 const person = (name: string, extra: Record<string, unknown> = {}) =>
   prisma.user.create({ data: { email: `${name}@sms-kinds.test`, username: `smskinds-${name}`, passwordHash: 'x', firstName: name, lastName: 'T', smsPhone: '+96891234567', smsUrgent: true, ...extra } });
 
-const rowOf = (over: Partial<SmsRow>): SmsRow => ({ id: 'r1', dedupeKey: 'k', taskId: null, userId: null, kind: 'MEETING', beforeMinutes: null, dueDay: null, phone: '+96891234567', text: 't', status: 'WAITING', reason: null, attempts: 0, nextAttemptAt: new Date(), heldUntil: null, acceptedAt: null, sentAt: null, deliveredAt: null, failedAt: null, cancelledAt: null, checkAfter: null, gatewayState: null, claimedAt: null, notDeliveredAt: null, managersTold: null, emailSentAt: null, gateway: null, refId: null, refAt: null, createdAt: new Date(), updatedAt: new Date(), ...over });
+const rowOf = (over: Partial<SmsRow>): SmsRow => ({ id: 'r1', dedupeKey: 'k', taskId: null, userId: null, kind: 'MEETING', beforeMinutes: null, dueDay: null, phone: '+96891234567', text: 't', status: 'WAITING', reason: null, attempts: 0, nextAttemptAt: new Date(), heldUntil: null, acceptedAt: null, sentAt: null, deliveredAt: null, failedAt: null, cancelledAt: null, checkAfter: null, gatewayState: null, claimedAt: null, notDeliveredAt: null, managersTold: null, emailSentAt: null, gateway: null, gatewayName: null, refId: null, refAt: null, createdAt: new Date(), updatedAt: new Date(), ...over });
 
 describe('More SMS: meeting starting soon (database)', () => {
   it('plans for the organizer and staff who accepted (not declined), 15 minutes before; stops when cancelled or moved', async () => {
@@ -146,5 +146,15 @@ describe('More SMS: urgent task overdue (database)', () => {
     await prisma.task.create({ data: { key: 'SMSKU-6', title: 'x', projectId: project.id, columnId: todo.id, createdById: boss.id, priority: 'URGENT', dueDate: new Date('2026-12-12T00:00:00Z') } });
     const found = (await createPrismaUrgentOverdueTasks(prisma)('2026-12-14', '2026-12-07')).filter((t) => t.key.startsWith('SMSKU-'));
     expect(found).toEqual([{ id: hit.id, key: 'SMSKU-1', title: 'SMSKU-1', dueDay: '2026-12-12', assigneeIds: [ada.id] }]);
+  });
+});
+
+describe('Several gateways (database)', () => {
+  it('a row keeps the gateway id (up to 40) and its name at send time', async () => {
+    const boss = await person('boss7');
+    const sms = createPrismaSmsStore(prisma);
+    const row = await sms.insert({ dedupeKey: `gw:${boss.id}`, taskId: null, userId: boss.id, kind: 'TEST', beforeMinutes: null, dueDay: null, phone: '+96891234567', text: 'x', status: 'SENDING', claimedAt: new Date(), nextAttemptAt: new Date() });
+    await sms.update(row!.id, { gateway: 'a1b2c3d4e5f6', gatewayName: 'Northwind site phone' });
+    expect(await sms.get(row!.id)).toMatchObject({ gateway: 'a1b2c3d4e5f6', gatewayName: 'Northwind site phone' });
   });
 });

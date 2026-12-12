@@ -9,6 +9,7 @@ import { XLSX_CONTENT_TYPE } from '../../lib/xlsx-writer';
 import type { GatewayClient } from './gateway-client';
 import { countryNames, DEFAULT_SMS_DIAL, maskPhone, normalizePhone, phoneAllowed } from './phone';
 import type { SmsConfig } from './sms-config';
+import type { SmsGateways } from './sms-gateways';
 import type { SmsHealth } from './sms-health';
 import type { SmsService } from './sms-service';
 import type { SmsLogFilter, SmsRow, SmsStatus, SmsStore } from './sms-store';
@@ -46,8 +47,8 @@ export interface SmsRouteDeps {
   guard: AuthGuard;
   config: SmsConfig;
   service: Pick<SmsService, 'sendTest' | 'applyWebhook'>;
-  /** 12 Dec 2026: the optional backup phone's details (System Settings → SMS → Backup phone). */
-  backup?: SmsConfig;
+  /** Several gateways (owner, 12 Dec 2026): System Settings → SMS → Gateways. `config` is then the Default's. */
+  gateways?: SmsGateways;
   gateway: Pick<GatewayClient, 'listWebhooks' | 'registerWebhook'>;
   store: Pick<SmsStore, 'list' | 'usageRows'>;
   people: SmsPeoplePort;
@@ -218,44 +219,82 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
   };
   api.post('/sms/config/webhooks', admin, (req) => registerWebhooks(req, deps.config, 'sms.webhooks'));
 
-  // ---- The backup phone (12 Dec 2026): its own details (the same rules, the password sealed the same way), its own
-  // test SMS and delivery reports. It is used once a test passed with its current details. ----
-  const backupOf = () => {
-    if (!deps.backup) throw new NotFoundError('Not found.');
-    return deps.backup;
+  // ---- Gateways (owner, 12 Dec 2026: "Admin can add/configure multiple Gateway details. one default and remaining
+  // considered as backup"). Up to 5; each has the single gateway's rules (sms-config) plus a name and a switch. Every
+  // change is audited — never a password or signing key, only which details changed. ----
+  const gatewaysOf = () => {
+    if (!deps.gateways) throw new NotFoundError('Not found.');
+    return deps.gateways;
   };
-  api.get('/sms/backup', admin, async () => ({ data: await backupOf().view() }));
-  api.put('/sms/backup', admin, async (req) => {
-    const result = await backupOf().save(detailsBody.parse(req.body), req.user!.id);
-    if (result.changed.length) await record(req, 'sms.backup.update', { changed: result.changed });
-    return { data: result.view, meta: { changed: result.changed } };
+  const gatewayList = async () => {
+    const list = await gatewaysOf().list();
+    const health = deps.health ? await deps.health.view() : null;
+    return list.map((g) => ({ ...g, health: health?.gateways.find((h) => h.id === g.id) ?? null }));
+  };
+  const nameOf = async (id: string) => (await gatewaysOf().list()).find((g) => g.id === id)?.name ?? null;
+  api.get('/sms/gateways', admin, async () => ({ data: await gatewayList() }));
+  api.post('/sms/gateways', admin, async (req) => {
+    const body = detailsBody.extend({ name: z.string().max(100) }).strict().parse(req.body);
+    const g = await gatewaysOf().add(body, req.user!.id);
+    await record(req, 'sms.gateway.add', { id: g.id, name: g.name });
+    return { data: g };
   });
-  api.delete('/sms/backup', admin, async (req) => {
-    const b = backupOf();
-    if ((await b.view()).configured) {
-      await b.clear();
-      await record(req, 'sms.backup.remove');
-    }
-    return { data: await b.view() };
+  api.put('/sms/gateways/:id', admin, async (req) => {
+    const { id } = req.params as { id: string };
+    const body = detailsBody.partial().extend({ name: z.string().max(100).optional() }).strict().parse(req.body);
+    const r = await gatewaysOf().edit(id, body, req.user!.id);
+    if (r.changed.length) await record(req, 'sms.gateway.update', { id, name: r.gateway.name, changed: r.changed, turnedOff: r.turnedOff });
+    return { data: r.gateway, meta: { changed: r.changed, turnedOff: r.turnedOff } };
   });
-  api.post('/sms/backup/test', admin, async (req) => {
-    const b = backupOf();
+  api.put('/sms/gateways/:id/active', admin, async (req) => {
+    const { id } = req.params as { id: string };
+    const { active } = z.object({ active: z.boolean() }).strict().parse(req.body);
+    const r = await gatewaysOf().setActive(id, active);
+    if (r.before !== r.after) await record(req, active ? 'sms.gateway.on' : 'sms.gateway.off', { id, name: await nameOf(id) });
+    return { data: await gatewayList() };
+  });
+  api.post('/sms/gateways/:id/default', admin, async (req) => {
+    const { id } = req.params as { id: string };
+    const r = await gatewaysOf().makeDefault(id);
+    if (r.from !== null) await record(req, 'sms.gateway.default', { id, name: await nameOf(id), from: r.from, turnedOff: r.turnedOff });
+    return { data: await gatewayList(), meta: { turnedOff: r.turnedOff } };
+  });
+  api.post('/sms/gateways/:id/move', admin, async (req) => {
+    const { id } = req.params as { id: string };
+    const { direction } = z.object({ direction: z.enum(['up', 'down']) }).strict().parse(req.body);
+    await gatewaysOf().move(id, direction);
+    await record(req, 'sms.gateway.move', { id, name: await nameOf(id), direction });
+    return { data: await gatewayList() };
+  });
+  api.delete('/sms/gateways/:id', admin, async (req) => {
+    const { id } = req.params as { id: string };
+    const name = await gatewaysOf().remove(id);
+    await record(req, 'sms.gateway.remove', { id, name });
+    return { data: await gatewayList() };
+  });
+  api.post('/sms/gateways/:id/test', admin, async (req) => {
+    const { id } = req.params as { id: string };
+    const g = await gatewaysOf().configOf(id);
     limit(testTimes, req.user!.id);
     const body = z.object({ phone: z.string().max(40), dial: z.string().regex(/^\d{1,4}$/).optional() }).strict().parse(req.body);
     const n = normalizePhone(body.phone, body.dial ?? DEFAULT_SMS_DIAL);
     if (!n.ok) throw new ValidationError(n.reason);
-    if (!(await b.gatewayConfig())) throw new ConflictError(SMS_ROUTE_WORDS.gatewayNotSaved, 'SMS_NOT_CONFIGURED');
+    if (!(await g.gatewayConfig())) throw new ConflictError(SMS_ROUTE_WORDS.gatewayNotSaved, 'SMS_NOT_CONFIGURED');
     const masked = maskPhone(n.e164);
-    const forDetails = await b.detailsId();
-    const r = await deps.service.sendTest(n.e164, 'backup');
-    await b.recordTest(r.ok, masked, forDetails);
-    await record(req, 'sms.backup.test', { to: masked, ok: r.ok, reason: r.reason });
+    const forDetails = await g.detailsId();
+    const r = await deps.service.sendTest(n.e164, id);
+    await g.recordTest(r.ok, masked, forDetails);
+    await record(req, 'sms.gateway.test', { id, name: await nameOf(id), to: masked, ok: r.ok, reason: r.reason });
     if (r.blocked) throw new ValidationError(SMS_ROUTE_WORDS.testCountry);
     const ownNumber = (await deps.people.get(req.user!.id))?.smsPhone === n.e164;
     const message = r.ok ? (ownNumber ? SMS_ROUTE_WORDS.testOwn(masked) : SMS_ROUTE_WORDS.testAccepted(masked)) : null;
-    return { data: { ok: r.ok, reason: r.reason, to: masked, id: r.id, ownNumber, message, view: await b.view() } };
+    return { data: { ok: r.ok, reason: r.reason, to: masked, id: r.id, ownNumber, message, gateways: await gatewayList() } };
   });
-  api.post('/sms/backup/webhooks', admin, (req) => registerWebhooks(req, backupOf(), 'sms.backup.webhooks'));
+  api.post('/sms/gateways/:id/webhooks', admin, async (req) => {
+    const { id } = req.params as { id: string };
+    await registerWebhooks(req, await gatewaysOf().configOf(id), 'sms.gateway.webhooks');
+    return { data: await gatewayList() };
+  });
 
   api.get('/sms/reminders', admin, async () => ({ data: await deps.config.reminders() }));
   api.put('/sms/reminders', admin, async (req) => {
@@ -285,13 +324,13 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
   });
 
   // ---- Is the gateway phone online? (12 Dec 2026): the last check, and "Check now" ----
-  const noHealth = { main: { online: null, since: null, lastSeen: null, reason: null, checkedAt: null }, backup: null, stuck: 0, checkedAt: null };
+  const noHealth = { gateways: [], main: { online: null, since: null, lastSeen: null, reason: null, checkedAt: null }, stuck: 0, checkedAt: null };
   api.get('/sms/health', admin, async () => ({ data: deps.health ? await deps.health.view() : noHealth }));
   api.post('/sms/health/check', admin, async (req) => {
     limit(checkTimes, req.user!.id, SMS_ROUTE_WORDS.tooManyChecks);
     if (!deps.health) return { data: noHealth };
     const v = await deps.health.check();
-    await record(req, 'sms.health.check', { main: v.main.online, backup: v.backup ? v.backup.online : null, stuck: v.stuck });
+    await record(req, 'sms.health.check', { gateways: v.gateways.map((g) => ({ name: g.name, online: g.online })), stuck: v.stuck });
     return { data: v };
   });
 
@@ -446,11 +485,9 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
       } catch {
         return reply.status(400).send({ error: { code: 'VALIDATION', message: 'Invalid JSON.' } });
       }
-      // The main gateway's signing key, and the backup phone's (12 Dec 2026): a report signed with either is taken as it
-      // is. While one saved gateway has no key, its reports can't be signed: an unsigned report is then only a hint.
-      const gateways = [deps.config, ...(deps.backup && (await deps.backup.view()).configured ? [deps.backup] : [])];
-      const keys: (string | null)[] = [];
-      for (const g of gateways) keys.push(await g.signingKey());
+      // Every saved gateway's signing key (12 Dec 2026): a report signed with any is taken as it is. While one saved
+      // gateway has no key, its reports can't be signed: an unsigned report is then only a hint.
+      const keys: (string | null)[] = deps.gateways ? [...(await deps.gateways.configs()).values()].map((g) => g.signingKey) : [await deps.config.signingKey()];
       const signing = keys.filter((k): k is string => !!k);
       let verified = false;
       if (signing.length) {
@@ -497,6 +534,7 @@ function logRow(r: SmsRow, names: Map<string, string>, tasks: Map<string, { key:
     failedAt: r.failedAt?.toISOString() ?? null,
     cancelledAt: r.cancelledAt?.toISOString() ?? null,
     gateway: r.gateway,
+    gatewayName: r.gatewayName,
     notDeliveredAt: r.notDeliveredAt?.toISOString() ?? null,
     managersTold: r.managersTold,
     emailSentAt: r.emailSentAt?.toISOString() ?? null,

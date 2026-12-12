@@ -13,18 +13,25 @@ import { createSmsService, type SmsPersonFacts, type SmsTaskFacts } from './sms-
 export const TZ = 'Asia/Muscat';
 export const MIN = 60_000;
 
-export function extrasWorld(opts: { sources?: (w: { now: () => Date }) => SmsExtraSource[]; kinds?: Partial<SmsKindSettings>; prefs?: PersonDeliveryPrefs; sendResults?: SendResult[]; on?: boolean; start?: string; allowed?: string[]; tasks?: Map<string, SmsTaskFacts>; backup?: { usable: boolean; mainOffline: boolean } } = {}) {
+export function extrasWorld(opts: { sources?: (w: { now: () => Date }) => SmsExtraSource[]; kinds?: Partial<SmsKindSettings>; prefs?: PersonDeliveryPrefs; sendResults?: SendResult[]; on?: boolean; start?: string; allowed?: string[]; tasks?: Map<string, SmsTaskFacts>; backup?: { usable: boolean; mainOffline: boolean }; gateways?: { id: string; name: string; offline?: boolean; tested?: boolean }[] } = {}) {
   let clock = new Date(opts.start ?? '2026-12-13T06:00:00Z'); // Sunday 10:00 Muscat (a working day)
   const now = () => clock;
   const store = createMemorySmsStore(now);
   const sent: { id: string; phone: string; text: string; server: string }[] = [];
   const results = [...(opts.sendResults ?? [])];
+  /** Gateways (by server address) that don't answer / refuse the sign-in. */
+  const down = new Set<string>();
+  const refused = new Set<string>();
+  const gws = (opts.gateways ?? []).map((g) => ({ ...g, offline: g.offline ?? false, tested: g.tested ?? true }));
+  const cfgOf = (id: string) => ({ serverUrl: `https://${id}`, username: id, password: 'p' });
   const gateway: GatewayClient = {
     async health() {
       return { ok: true, online: true, lastSeen: null, reason: null };
     },
     async send(cfg, msg) {
       sent.push({ id: msg.id, phone: msg.phone, text: msg.text, server: cfg.serverUrl });
+      if (down.has(cfg.serverUrl)) return { ok: false, retry: true, status: 503, reason: 'The gateway didn’t answer.' };
+      if (refused.has(cfg.serverUrl)) return { ok: false, retry: false, status: 401, reason: 'The gateway refused the sign-in.' };
       return results.shift() ?? { ok: true, state: 'Pending' };
     },
     async status() {
@@ -60,6 +67,15 @@ export function extrasWorld(opts: { sources?: (w: { now: () => Date }) => SmsExt
     appUrl: 'https://task.example.com/',
     now,
     extras: opts.sources ? opts.sources({ now }) : [],
+    ...(opts.gateways
+      ? {
+          gateways: {
+            routing: async () => gws.filter((g, i) => i === 0 || g.tested).map((g, i) => ({ id: g.id, name: g.name, cfg: cfgOf(g.id), isDefault: i === 0 })),
+            all: async () => new Map(gws.map((g) => [g.id, { name: g.name, cfg: cfgOf(g.id) }])),
+            offline: async (id: string) => gws.find((g) => g.id === id)?.offline ?? false,
+          },
+        }
+      : {}),
     ...(opts.backup
       ? {
           backup: {
@@ -94,6 +110,9 @@ export function extrasWorld(opts: { sources?: (w: { now: () => Date }) => SmsExt
   return {
     store,
     sent,
+    down,
+    refused,
+    gws,
     service,
     state,
     logs,

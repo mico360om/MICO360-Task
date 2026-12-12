@@ -75,8 +75,8 @@ export function smsLogXlsx({ rows, names, tasks, timeZone, notes, now = new Date
           { header: 'Delivered', kind: 'datetime' },
           { header: 'Failed', kind: 'datetime' },
           { header: 'Cancelled', kind: 'datetime' },
-          // 12 Dec 2026: the phone that sent it.
-          { header: 'Phone' },
+          // 12 Dec 2026: the gateway that sent it (its name when it sent it).
+          { header: 'Gateway' },
         ],
         rows: rows.map((r) => {
           const t = r.taskId ? tasks.get(r.taskId) : undefined;
@@ -96,7 +96,7 @@ export function smsLogXlsx({ rows, names, tasks, timeZone, notes, now = new Date
             at(r.deliveredAt),
             at(r.failedAt),
             at(r.cancelledAt),
-            r.gateway === 'BACKUP' ? 'Backup' : r.gateway === 'MAIN' ? 'Main' : '',
+            r.gatewayName ?? (r.gateway === 'BACKUP' || r.gateway === 'backup' ? 'Backup phone' : r.gateway ? 'Main phone' : ''),
           ];
         }),
       },

@@ -2,7 +2,7 @@ import { Prisma, type PrismaClient, type SmsMessage } from '@prisma/client';
 import { OPEN_STATUSES, type SmsLogFilter, type SmsRow, type SmsStore } from './sms-store';
 import { ONE_SHOT_KINDS, TASK_SMS_KINDS, type SmsKind } from './sms-text';
 
-const toRow = (m: SmsMessage): SmsRow => ({ ...m, kind: m.kind as SmsKind, status: m.status as SmsRow['status'], gateway: m.gateway === 'BACKUP' ? 'BACKUP' : m.gateway === 'MAIN' ? 'MAIN' : null });
+const toRow = (m: SmsMessage): SmsRow => ({ ...m, kind: m.kind as SmsKind, status: m.status as SmsRow['status'], gateway: m.gateway ?? null, gatewayName: m.gatewayName ?? null });
 
 const isUniqueViolation = (err: unknown) => err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
 

@@ -1,3 +1,4 @@
+import { SMS_GATEWAYS_KEY } from '../components/settings/SmsGatewaysCard';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -86,6 +87,9 @@ export function SmsLogPage() {
   const query: SmsLogQuery = { ...(status ? { status: [status] } : {}), from: from || undefined, to: to || undefined, userId: userId || undefined, task: task || undefined, page };
   const q = useQuery({ queryKey: ['sms', 'log', query], queryFn: () => smsApi(apiClient).log(query), placeholderData: keepPreviousData });
   const dirQ = useQuery({ queryKey: ['directory'], queryFn: () => usersApi(apiClient).directory() });
+  // Several gateways (12 Dec 2026): a row not sent by the Default says which gateway sent it.
+  const gwQ = useQuery({ queryKey: SMS_GATEWAYS_KEY, queryFn: () => smsApi(apiClient).gateways() });
+  const defaultId = gwQ.data?.find((g) => g.isDefault)?.id ?? 'main';
   const people = Array.isArray(dirQ.data) ? dirQ.data : [];
   const rows = q.data?.data ?? [];
   const total = q.data?.meta.total ?? 0;
@@ -213,7 +217,7 @@ export function SmsLogPage() {
                   </td>
                   <td className="whitespace-nowrap p-3 text-xs text-ink-2">
                     {r.acceptedAt ? <span className="block">Sent {when(r.acceptedAt)}</span> : null}
-                    {r.gateway === 'BACKUP' ? <span className="block font-medium text-ink">Backup phone</span> : null}
+                    {r.gateway && r.gateway !== defaultId ? <span className="block font-medium text-ink">Via {r.gatewayName ?? r.gateway}</span> : null}
                     {r.deliveredAt ? <span className="block">Delivered {when(r.deliveredAt)}</span> : null}
                     {r.failedAt ? <span className="block">Failed {when(r.failedAt)}</span> : null}
                     {r.cancelledAt ? <span className="block">Cancelled {when(r.cancelledAt)}</span> : null}

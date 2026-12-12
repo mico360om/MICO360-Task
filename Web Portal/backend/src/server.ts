@@ -199,7 +199,8 @@ import { PDF_PICTURE_BOX } from './lib/pdf-document';
 import { auditMinutesMovedAway } from './modules/client-view/client-view-events';
 import { createBackupsFromPrisma } from './modules/backups/backup-wiring';
 import { prismaSettingKeyValue } from './modules/backups/drive-connection';
-import { createSmsConfig, SMS_BACKUP_GATEWAY_KEY, SMS_COUNTRIES_KEY, SMS_GATEWAY_KEY, SMS_REMINDERS_KEY } from './modules/sms/sms-config';
+import { SMS_BACKUP_GATEWAY_KEY, SMS_COUNTRIES_KEY, SMS_GATEWAY_KEY, SMS_REMINDERS_KEY } from './modules/sms/sms-config';
+import { createSmsGateways, SMS_GATEWAYS_KEY } from './modules/sms/sms-gateways';
 import { SMS_KINDS_KEY } from './modules/sms/sms-kinds';
 import { createPrismaApprovalFacts, createPrismaMeetingSource, createPrismaUrgentOverdueTasks } from './modules/sms/prisma-sms-kind-facts';
 import { createApprovalSource, createUrgentOverdueSource } from './modules/sms/sms-kinds';
@@ -2082,8 +2083,12 @@ async function main(): Promise<void> {
   // System Settings → SMS keeps the gateway details sealed; the outbox (sms_messages) is planned, sent, retried and
   // checked every minute by one server, and woken a few seconds after a task becomes Super Urgent or someone is
   // assigned to one. Quiet hours and Pause come from each person's notification settings.
-  const smsConfig = createSmsConfig({
-    gateway: prismaSettingKeyValue(prisma, SMS_GATEWAY_KEY),
+  // Several gateways (owner, 12 Dec 2026): up to 5, one Default (its details are "the" SMS settings: on/off, reminders,
+  // countries, kinds), the rest backups in order. The old main gateway and backup phone become the first two.
+  const smsGateways = createSmsGateways({
+    kv: prismaSettingKeyValue(prisma, SMS_GATEWAYS_KEY),
+    legacyMain: prismaSettingKeyValue(prisma, SMS_GATEWAY_KEY),
+    legacyBackup: prismaSettingKeyValue(prisma, SMS_BACKUP_GATEWAY_KEY),
     reminders: prismaSettingKeyValue(prisma, SMS_REMINDERS_KEY),
     countries: prismaSettingKeyValue(prisma, SMS_COUNTRIES_KEY),
     kinds: prismaSettingKeyValue(prisma, SMS_KINDS_KEY),
@@ -2091,15 +2096,7 @@ async function main(): Promise<void> {
     webhookUrl: `${env.API_BASE_URL.replace(/\/+$/, '')}/api/v1/sms/webhook`,
     production: env.NODE_ENV === 'production',
   });
-  // 12 Dec 2026: the optional backup phone — the same details and rules as the main gateway, kept under its own key.
-  const smsBackupConfig = createSmsConfig({
-    gateway: prismaSettingKeyValue(prisma, SMS_BACKUP_GATEWAY_KEY),
-    reminders: prismaSettingKeyValue(prisma, SMS_REMINDERS_KEY),
-    countries: prismaSettingKeyValue(prisma, SMS_COUNTRIES_KEY),
-    box: secretBoxFromEnv(env),
-    webhookUrl: `${env.API_BASE_URL.replace(/\/+$/, '')}/api/v1/sms/webhook`,
-    production: env.NODE_ENV === 'production',
-  });
+  const smsConfig = smsGateways.main;
   const smsGateway = createGatewayClient();
   const smsStore = createPrismaSmsStore(prisma);
   const smsPreferences = createPrismaPreferenceStore(prisma);
@@ -2139,19 +2136,27 @@ async function main(): Promise<void> {
         const e = noBackupEvent(ok?.finishedAt ?? null, at);
         if (e) out.push(e);
       }
+      // Each gateway that may send, offline over 30 min: told through another one that is online (else only logged).
       const h = await smsHealth.view();
-      const phone = phoneOfflineEvent({ offlineSince: h.main.online === false ? h.main.since : null, otherOnline: h.backup?.online === true && (await smsBackupConfig.usable()) }, at);
-      if (phone === 'log') {
-        if (phoneOfflineLogged !== h.main.since) logger.job('sms-sweep').warn(SYSTEM_WORDS.phoneOfflineLog, { since: h.main.since });
-        phoneOfflineLogged = h.main.since;
-      } else if (phone) out.push(phone);
+      for (const g of h.gateways.filter((x) => x.usable)) {
+        const otherOnline = h.gateways.some((o) => o.id !== g.id && o.usable && o.online === true);
+        const phone = phoneOfflineEvent({ offlineSince: g.online === false ? g.since : null, otherOnline, name: h.gateways.length > 1 ? g.name : undefined }, at);
+        if (phone === 'log') {
+          if (phoneOfflineLogged !== `${g.id}:${g.since}`) logger.job('sms-sweep').warn(SYSTEM_WORDS.phoneOfflineLog, { gateway: g.name, since: g.since });
+          phoneOfflineLogged = `${g.id}:${g.since}`;
+        } else if (phone) out.push(phone);
+      }
       return out;
     },
   });
   const smsService = createSmsService({
     store: smsStore,
     alerts: smsNotDelivered,
-    backup: { gatewayConfig: () => smsBackupConfig.gatewayConfig(), usable: () => smsBackupConfig.usable(), mainOffline: () => smsHealth.isOffline('main') },
+    gateways: {
+      routing: () => smsGateways.routing(),
+      all: () => smsGateways.configs(),
+      offline: (id) => smsHealth.isOffline(id),
+    },
     facts: createPrismaSmsFacts({ prisma, timeZone: companyTz, workdayEnd: async (projectId) => (await companyBranding.forProject(projectId)).workingHours?.end ?? '17:00' }),
     config: smsConfig,
     // More SMS (owner, 12 Dec 2026): the new kinds' sources.
@@ -2183,7 +2188,10 @@ async function main(): Promise<void> {
   const smsHealth = createSmsHealth({
     kv: prismaSettingKeyValue(prisma, SMS_HEALTH_KEY),
     isOn: () => smsConfig.isOn(),
-    gateways: async () => ({ main: await smsConfig.gatewayConfig(), backup: await smsBackupConfig.gatewayConfig() }),
+    gateways: async () => {
+      const cfgs = await smsGateways.configs();
+      return (await smsGateways.list()).filter((g) => g.active).map((g) => ({ id: g.id, name: g.name, isDefault: g.isDefault, cfg: cfgs.get(g.id)?.cfg ?? null, usable: g.isDefault || g.tested }));
+    },
     gateway: smsGateway,
     stuckCount: (before) => smsStore.stuckCount(before),
     notifyAdmins: async (title, body) => {
@@ -2235,7 +2243,7 @@ async function main(): Promise<void> {
   };
   const smsRoutes: Omit<SmsRouteDeps, 'guard' | 'audit'> = {
     config: smsConfig,
-    backup: smsBackupConfig,
+    gateways: smsGateways,
     health: smsHealth,
     service: smsService,
     gateway: smsGateway,
@@ -2641,10 +2649,8 @@ async function main(): Promise<void> {
   const smsSignIn = createSmsSignIn({
     isOn: () => smsConfig.isOn(),
     kinds: () => smsConfig.kinds(),
-    anyPhoneOnline: async () => {
-      const h = await smsHealth.view();
-      return h.main.online === true || (h.backup?.online === true && (await smsBackupConfig.usable()));
-    },
+    // Any switched-on gateway that may send is online (owner rule: otherwise the SMS choice is hidden).
+    anyPhoneOnline: () => smsHealth.anyOnline(),
     person: async (userId) => {
       const u = await prisma.user.findFirst({ where: { id: userId, deletedAt: null }, select: { smsPhone: true, signInCodeBy: true } });
       return u ? { phone: u.smsPhone, codeBy: u.signInCodeBy === 'SMS' ? 'SMS' : 'EMAIL' } : null;

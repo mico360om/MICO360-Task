@@ -9,7 +9,7 @@ import { HttpError } from '../../lib/http-errors';
 import type { AuditService } from '../audit/audit-service';
 import type { KeyValue } from '../backups/drive-connection';
 import { createSecretBox } from '../settings/secret-box';
-import { createSmsConfig } from './sms-config';
+import { createSmsGateways } from './sms-gateways';
 import { createMemorySmsStore } from './memory-sms-store';
 import { inspectXlsx } from '../../lib/xlsx-inspect';
 import { registerSmsRoutes, SMS_ROUTE_WORDS, type SmsPersonSettings } from './sms-routes';
@@ -49,17 +49,17 @@ async function makeApp() {
   });
   await app.register(rateLimit, { global: true, max: 1000, timeWindow: '1 minute' });
   const store = createMemorySmsStore(() => NOW);
-  const config = createSmsConfig({ gateway: memoryKv(), reminders: memoryKv(), countries: memoryKv(), kinds: memoryKv(), box: createSecretBox([{ material: 'm', info: 'i' }]), webhookUrl: 'https://task.example.com/api/v1/sms/webhook', now: () => NOW });
-  const backup = createSmsConfig({ gateway: memoryKv(), reminders: memoryKv(), countries: memoryKv(), box: createSecretBox([{ material: 'm', info: 'i' }]), webhookUrl: 'https://task.example.com/api/v1/sms/webhook', now: () => NOW });
+  const gateways = createSmsGateways({ kv: memoryKv(), reminders: memoryKv(), countries: memoryKv(), kinds: memoryKv(), box: createSecretBox([{ material: 'm', info: 'i' }]), webhookUrl: 'https://task.example.com/api/v1/sms/webhook', now: () => NOW });
+  const config = gateways.main;
   await app.register(
     async (api) =>
       registerSmsRoutes(api, {
         guard: createAuthGuard(tokenService),
         config,
-        backup,
+        gateways,
         service: {
           sendTest: async (phone, which) => (
-            tests.push(which === 'backup' ? `backup:${phone}` : phone),
+            tests.push(which && which !== 'main' ? `${which}:${phone}` : phone),
             phone.startsWith('+971') ? { ok: false, blocked: true, id: 'b', reason: 'Not sent: country not allowed (+971)' } : phone.endsWith('0000') ? { ok: false, blocked: false, id: 'x', reason: 'The gateway refused the username or password.' } : { ok: true, blocked: false, id: 'ok', reason: null }
           ),
           applyWebhook: async (event, verified) => (webhooksSeen.push({ event, verified }), 'applied'),
@@ -81,13 +81,13 @@ async function makeApp() {
         now: () => NOW,
         testsPerMinute: 3,
         health: {
-          view: async () => ({ main: { online: healthOnline, since: null, lastSeen: null, reason: null, checkedAt: null }, backup: null, stuck: 0, checkedAt: null }),
-          check: async () => ((healthChecks += 1), { main: { online: true, since: NOW.toISOString(), lastSeen: NOW.toISOString(), reason: null, checkedAt: NOW.toISOString() }, backup: null, stuck: 0, checkedAt: NOW.toISOString() }),
+          view: async () => ({ gateways: [], main: { online: healthOnline, since: null, lastSeen: null, reason: null, checkedAt: null }, stuck: 0, checkedAt: null }),
+          check: async () => ((healthChecks += 1), { gateways: [{ id: 'main', name: 'Main phone', isDefault: true, usable: true, online: true, since: NOW.toISOString(), lastSeen: NOW.toISOString(), reason: null, checkedAt: NOW.toISOString() }], main: { online: true, since: NOW.toISOString(), lastSeen: NOW.toISOString(), reason: null, checkedAt: NOW.toISOString() }, stuck: 0, checkedAt: NOW.toISOString() }),
         },
       }),
     { prefix: '/api/v1' },
   );
-  return { app, store, config, backup };
+  return { app, store, config, gateways };
 }
 
 beforeEach(() => {
@@ -107,7 +107,7 @@ describe('SMS routes', () => {
   it('administrators only: signed out 401, an employee 403 (the person’s own settings are open to them)', async () => {
     const { app } = await makeApp();
     const emp = await bearer('ada', ['EMPLOYEE']);
-    for (const [method, url] of [['GET', '/api/v1/sms/config'], ['PUT', '/api/v1/sms/config'], ['POST', '/api/v1/sms/config/test'], ['PUT', '/api/v1/sms/config/enabled'], ['POST', '/api/v1/sms/config/webhooks'], ['GET', '/api/v1/sms/reminders'], ['PUT', '/api/v1/sms/reminders'], ['GET', '/api/v1/sms/countries'], ['PUT', '/api/v1/sms/countries'], ['GET', '/api/v1/sms/log'], ['GET', '/api/v1/sms/health'], ['GET', '/api/v1/sms/usage'], ['GET', '/api/v1/sms/backup'], ['PUT', '/api/v1/sms/backup'], ['DELETE', '/api/v1/sms/backup'], ['POST', '/api/v1/sms/backup/test'], ['POST', '/api/v1/sms/backup/webhooks'], ['POST', '/api/v1/sms/health/check'], ['GET', '/api/v1/sms/users/ada'], ['PUT', '/api/v1/sms/users/ada']] as const) {
+    for (const [method, url] of [['GET', '/api/v1/sms/config'], ['PUT', '/api/v1/sms/config'], ['POST', '/api/v1/sms/config/test'], ['PUT', '/api/v1/sms/config/enabled'], ['POST', '/api/v1/sms/config/webhooks'], ['GET', '/api/v1/sms/reminders'], ['PUT', '/api/v1/sms/reminders'], ['GET', '/api/v1/sms/countries'], ['PUT', '/api/v1/sms/countries'], ['GET', '/api/v1/sms/log'], ['GET', '/api/v1/sms/health'], ['GET', '/api/v1/sms/usage'], ['GET', '/api/v1/sms/gateways'], ['POST', '/api/v1/sms/gateways'], ['PUT', '/api/v1/sms/gateways/main'], ['PUT', '/api/v1/sms/gateways/main/active'], ['POST', '/api/v1/sms/gateways/main/default'], ['POST', '/api/v1/sms/gateways/main/move'], ['DELETE', '/api/v1/sms/gateways/main'], ['POST', '/api/v1/sms/gateways/main/test'], ['POST', '/api/v1/sms/gateways/main/webhooks'], ['POST', '/api/v1/sms/health/check'], ['GET', '/api/v1/sms/users/ada'], ['PUT', '/api/v1/sms/users/ada']] as const) {
       expect((await app.inject({ method, url })).statusCode, `${method} ${url}`).toBe(401);
       expect((await app.inject({ method, url, headers: emp })).statusCode, `${method} ${url}`).toBe(403);
     }
@@ -185,7 +185,7 @@ describe('SMS routes', () => {
     const r = await app.inject({ method: 'POST', url: '/api/v1/sms/health/check', headers: adm });
     expect(r.json().data.main).toMatchObject({ online: true });
     expect(healthChecks).toBe(1);
-    expect(audited.at(-1)).toMatchObject({ module: 'sms', action: 'sms.health.check', newValue: { main: true, backup: null } });
+    expect(audited.at(-1)).toMatchObject({ module: 'sms', action: 'sms.health.check', newValue: { gateways: [{ name: 'Main phone', online: true }] } });
     for (let i = 0; i < 2; i++) await app.inject({ method: 'POST', url: '/api/v1/sms/health/check', headers: adm });
     expect((await app.inject({ method: 'POST', url: '/api/v1/sms/health/check', headers: adm })).statusCode).toBe(429);
   });
@@ -214,40 +214,56 @@ describe('SMS routes', () => {
     expect((await app.inject({ method: 'GET', url: '/api/v1/sms/usage?month=2026-13', headers: adm })).statusCode).toBe(400);
   });
 
-  it('backup phone: saved like the main gateway (password never answered), its own test, removed — all audited (12 Dec 2026)', async () => {
-    const { app, backup } = await makeApp();
+  it('gateways: add (password never answered), edit, test, switch off, move, make default, delete — all audited without secrets (12 Dec 2026)', async () => {
+    const { app, gateways } = await makeApp();
     const adm = await bearer('admin', ['ADMIN']);
-    expect((await app.inject({ method: 'GET', url: '/api/v1/sms/backup', headers: adm })).json().data).toMatchObject({ configured: false });
-    const noTest = await app.inject({ method: 'POST', url: '/api/v1/sms/backup/test', headers: adm, payload: { phone: '9123 4567', dial: '968' } });
-    expect(noTest.statusCode).toBe(409);
-    const saved = await app.inject({ method: 'PUT', url: '/api/v1/sms/backup', headers: adm, payload: { serverUrl: 'https://api.sms-gate.app/3rdparty/v1', username: 'BACKUP', password: 'backup-pass' } });
-    expect(saved.statusCode).toBe(200);
-    expect(saved.body).not.toContain('backup-pass');
-    expect(saved.json().data).toMatchObject({ configured: true, username: 'BACKUP', passwordSaved: true, tested: false });
-    expect(audited.at(-1)).toMatchObject({ action: 'sms.backup.update', newValue: { changed: ['serverUrl', 'username', 'password'] } });
-    const t = await app.inject({ method: 'POST', url: '/api/v1/sms/backup/test', headers: adm, payload: { phone: '9123 4567', dial: '968' } });
-    expect(t.json().data).toMatchObject({ ok: true, to: '+968 ••••4567', view: { tested: true } });
-    expect(tests.at(-1)).toBe('backup:+96891234567');
-    expect(audited.at(-1)).toMatchObject({ action: 'sms.backup.test', newValue: { to: '+968 ••••4567', ok: true } });
-    expect((await backup.view()).tested).toBe(true);
-    const gone = await app.inject({ method: 'DELETE', url: '/api/v1/sms/backup', headers: adm });
-    expect(gone.json().data).toMatchObject({ configured: false });
-    expect(audited.at(-1)).toMatchObject({ action: 'sms.backup.remove' });
+    expect((await app.inject({ method: 'GET', url: '/api/v1/sms/gateways', headers: adm })).json().data).toEqual([]);
+    const a = await app.inject({ method: 'POST', url: '/api/v1/sms/gateways', headers: adm, payload: { name: 'Office phone', ...DETAILS } });
+    expect(a.statusCode).toBe(200);
+    expect(a.json().data).toMatchObject({ name: 'Office phone', isDefault: true, tested: false });
+    const b = await app.inject({ method: 'POST', url: '/api/v1/sms/gateways', headers: adm, payload: { name: 'Site phone', serverUrl: 'https://api.sms-gate.app/3rdparty/v1', username: 'SITE', password: 'site-pass' } });
+    expect(b.body).not.toContain('site-pass');
+    const id = b.json().data.id as string;
+    expect(audited.at(-1)).toMatchObject({ action: 'sms.gateway.add', newValue: { id, name: 'Site phone' } });
+    expect(JSON.stringify(audited)).not.toContain('site-pass');
+    const t = await app.inject({ method: 'POST', url: `/api/v1/sms/gateways/${id}/test`, headers: adm, payload: { phone: '9123 4567', dial: '968' } });
+    expect(t.json().data).toMatchObject({ ok: true, to: '+968 ••••4567' });
+    expect(tests.at(-1)).toBe(`${id}:+96891234567`);
+    expect(audited.at(-1)).toMatchObject({ action: 'sms.gateway.test', newValue: { id, name: 'Site phone', ok: true } });
+    expect((await gateways.list()).find((g) => g.id === id)!.tested).toBe(true);
+    const e = await app.inject({ method: 'PUT', url: `/api/v1/sms/gateways/${id}`, headers: adm, payload: { name: 'Yard phone', password: 'new-pass' } });
+    expect(e.json().data).toMatchObject({ name: 'Yard phone', tested: false });
+    expect(audited.at(-1)).toMatchObject({ action: 'sms.gateway.update', newValue: { changed: ['name', 'password'] } });
+    expect(JSON.stringify(audited)).not.toContain('new-pass');
+    await app.inject({ method: 'PUT', url: `/api/v1/sms/gateways/${id}/active`, headers: adm, payload: { active: false } });
+    expect(audited.at(-1)).toMatchObject({ action: 'sms.gateway.off', newValue: { name: 'Yard phone' } });
+    const moved = await app.inject({ method: 'POST', url: `/api/v1/sms/gateways/${id}/move`, headers: adm, payload: { direction: 'up' } });
+    expect(moved.json().data.map((g: { name: string }) => g.name)).toEqual(['Yard phone', 'Office phone']);
+    const def = await app.inject({ method: 'POST', url: `/api/v1/sms/gateways/${id}/default`, headers: adm });
+    expect(def.json().data[0]).toMatchObject({ name: 'Yard phone', isDefault: true, active: true });
+    expect(audited.at(-1)).toMatchObject({ action: 'sms.gateway.default', newValue: { name: 'Yard phone', from: 'Office phone' } });
+    expect((await app.inject({ method: 'DELETE', url: `/api/v1/sms/gateways/${id}`, headers: adm })).statusCode).toBe(409);
+    const office = def.json().data[1].id as string;
+    const gone = await app.inject({ method: 'DELETE', url: `/api/v1/sms/gateways/${office}`, headers: adm });
+    expect(gone.json().data.map((g: { name: string }) => g.name)).toEqual(['Yard phone']);
+    expect(audited.at(-1)).toMatchObject({ action: 'sms.gateway.remove', newValue: { name: 'Office phone' } });
+    for (let i = 0; i < 4; i++) await app.inject({ method: 'POST', url: '/api/v1/sms/gateways', headers: adm, payload: { name: `P${i}`, ...DETAILS } });
+    expect((await app.inject({ method: 'POST', url: '/api/v1/sms/gateways', headers: adm, payload: { name: 'Six', ...DETAILS } })).statusCode).toBe(409);
   });
 
   it('the log says which phone sent each message (12 Dec 2026)', async () => {
     const { app, store } = await makeApp();
     const row = await store.insert({ dedupeKey: 'g', taskId: null, userId: null, kind: 'TEST', beforeMinutes: null, dueDay: null, phone: '+96891234567', text: 'x', status: 'SENT', nextAttemptAt: NOW });
-    await store.update(row!.id, { gateway: 'BACKUP' });
+    await store.update(row!.id, { gateway: 'g2', gatewayName: 'Site phone' });
     const r = await app.inject({ method: 'GET', url: '/api/v1/sms/log', headers: await bearer('admin', ['ADMIN']) });
-    expect(r.json().data[0].gateway).toBe('BACKUP');
+    expect(r.json().data[0]).toMatchObject({ gateway: 'g2', gatewayName: 'Site phone' });
   });
 
-  it('delivery reports from the backup phone: checked with its own signing key; unsigned ones are hints when it has none', async () => {
-    const { app } = await makeApp();
+  it('delivery reports from any gateway: checked with its own signing key; unsigned ones are hints while one has none', async () => {
+    const { app, gateways } = await makeApp();
     const adm = await bearer('admin', ['ADMIN']);
     await app.inject({ method: 'PUT', url: '/api/v1/sms/config', headers: adm, payload: { ...DETAILS, signingKey: 'main-key' } });
-    await app.inject({ method: 'PUT', url: '/api/v1/sms/backup', headers: adm, payload: { ...DETAILS, username: 'BACKUP', signingKey: 'backup-key' } });
+    const second = (await app.inject({ method: 'POST', url: '/api/v1/sms/gateways', headers: adm, payload: { name: 'Backup phone', ...DETAILS, username: 'BACKUP', signingKey: 'backup-key' } })).json().data.id as string;
     const body = JSON.stringify({ event: 'sms:delivered', payload: { messageId: 'm9' } });
     const ts = String(Math.floor(NOW.getTime() / 1000));
     const sig = createHmac('sha256', 'backup-key').update(body + ts).digest('hex');
@@ -256,7 +272,8 @@ describe('SMS routes', () => {
     expect(webhooksSeen.at(-1)).toMatchObject({ verified: true });
     expect((await app.inject({ method: 'POST', url: '/api/v1/sms/webhook', headers: { 'content-type': 'application/json' }, payload: body })).statusCode).toBe(401);
     // The backup phone without a key: its reports can't be signed, so an unsigned one is only a hint.
-    await app.inject({ method: 'PUT', url: '/api/v1/sms/backup', headers: adm, payload: { ...DETAILS, username: 'BACKUP', signingKey: null } });
+    await app.inject({ method: 'PUT', url: `/api/v1/sms/gateways/${second}`, headers: adm, payload: { signingKey: null } });
+    expect((await gateways.list()).find((g) => g.id === second)!.signingKeySaved).toBe(false);
     const hint = await app.inject({ method: 'POST', url: '/api/v1/sms/webhook', headers: { 'content-type': 'application/json' }, payload: body });
     expect(hint.statusCode).toBe(200);
     expect(webhooksSeen.at(-1)).toMatchObject({ verified: false });
@@ -341,7 +358,7 @@ describe('SMS routes', () => {
     const adm = await bearer('admin', ['ADMIN']);
     const base = { taskId: 't1', userId: 'u1', beforeMinutes: 120, dueDay: null, phone: '+96891234567', nextAttemptAt: NOW };
     await store.insert({ ...base, dedupeKey: 'a', kind: 'BEFORE', text: 'Acme-7 Fix the Contoso gate is due in 2 h', status: 'DELIVERED', createdAt: new Date('2026-12-10T06:30:00Z') });
-    await store.update((await store.list({}, { skip: 0, take: 1 })).rows[0]!.id, { attempts: 2, acceptedAt: new Date('2026-12-10T06:31:00Z'), deliveredAt: new Date('2026-12-10T06:32:00Z') });
+    await store.update((await store.list({}, { skip: 0, take: 1 })).rows[0]!.id, { attempts: 2, acceptedAt: new Date('2026-12-10T06:31:00Z'), deliveredAt: new Date('2026-12-10T06:32:00Z'), gateway: 'g2', gatewayName: 'Site phone' });
     await store.insert({ ...base, dedupeKey: 'b', kind: 'OVERDUE', text: 'Failed one', status: 'FAILED', createdAt: new Date('2026-12-10T07:00:00Z') });
     const emp = await bearer('ada', ['EMPLOYEE']);
     expect((await app.inject({ method: 'GET', url: '/api/v1/sms/log/export.xlsx' })).statusCode).toBe(401);
@@ -352,13 +369,14 @@ describe('SMS routes', () => {
     expect(r.headers['content-disposition']).toBe('attachment; filename="SMS log 11 Dec 2026.xlsx"');
     const { text, parts } = inspectXlsx(r.rawPayload);
     const cells = text[0]!;
-    for (const h of ['Made', 'To', 'Person', 'Task', 'What', 'Message', 'Status', 'Reason', 'Attempts', 'Accepted', 'Sent', 'Delivered', 'Failed', 'Cancelled', 'Phone']) expect(cells).toContain(h);
+    for (const h of ['Made', 'To', 'Person', 'Task', 'What', 'Message', 'Status', 'Reason', 'Attempts', 'Accepted', 'Sent', 'Delivered', 'Failed', 'Cancelled', 'Gateway']) expect(cells).toContain(h);
     expect(cells).toContain('+968 ••••4567');
     expect(cells).toContain('Ada Lovelace');
     expect(cells).toContain('ACME-7 Fix the gate');
     expect(cells).toContain('2 h before due');
     expect(cells).toContain('Acme-7 Fix the Contoso gate is due in 2 h');
     expect(cells).toContain('Delivered');
+    expect(cells).toContain('Site phone');
     expect(cells).not.toContain('Failed one');
     expect(cells).toEqual(expect.arrayContaining(['Status: Delivered', 'Made 11 Dec 2026, 12:00']));
     expect([...parts.values()].join('')).not.toContain('91234567');

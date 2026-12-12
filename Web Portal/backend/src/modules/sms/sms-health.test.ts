@@ -23,7 +23,7 @@ function world() {
     kv,
     now: () => clock,
     isOn: async () => state.on,
-    gateways: async () => ({ main: MAIN, backup: null }),
+    gateways: async () => [{ id: 'main', name: 'Main phone', isDefault: true, cfg: MAIN, usable: true }],
     gateway: {
       async health() {
         state.checks++;
@@ -60,12 +60,12 @@ describe('SMS phone health check', () => {
       w.tick(HEALTH_EVERY_MS);
       await w.health.maybeCheck();
     }
-    expect(w.bells).toEqual([{ title: 'SMS phone is offline', body: 'Couldn’t reach the gateway (ECONNREFUSED). Messages wait until it is back.' }]);
+    expect(w.bells).toEqual([{ title: "SMS phone 'Main phone' is offline", body: 'Couldn’t reach the gateway (ECONNREFUSED). Messages wait until it is back.' }]);
     const offline = await w.health.view();
     expect(offline.main).toMatchObject({ online: false, since: '2026-12-12T06:15:00.000Z', reason: 'Couldn’t reach the gateway (ECONNREFUSED).' });
     w.tick(HEALTH_EVERY_MS);
     await w.health.maybeCheck();
-    expect(w.bells.at(-1)).toEqual({ title: 'SMS phone is back online', body: SMS_HEALTH_WORDS.backBody });
+    expect(w.bells.at(-1)).toEqual({ title: "SMS phone 'Main phone' is back online", body: SMS_HEALTH_WORDS.backBody });
     expect(w.bells).toHaveLength(2);
     expect((await w.health.view()).main).toMatchObject({ online: true, reason: null });
   });
@@ -113,27 +113,62 @@ describe('the outbox: messages the phone hasn’t sent', () => {
   });
 });
 
-describe('SMS phone health check with a backup phone', () => {
-  it('says which phone is offline, that messages go through the backup, and when both are offline', async () => {
+describe('SMS phone health check with several gateways (12 Dec 2026)', () => {
+  const cfg = (id: string): GatewayConfig => ({ serverUrl: `https://${id}/3rdparty/v1`, username: id, password: 'p' });
+  function many() {
     const kv = memoryKv();
     const bells: { title: string; body: string }[] = [];
     const answers = new Map<string, HealthResult>();
     const health = createSmsHealth({
       kv,
       isOn: async () => true,
-      gateways: async () => ({ main: MAIN, backup: { serverUrl: 'https://backup/3rdparty/v1', username: 'b', password: 'p' } }),
-      gateway: { health: async (cfg) => answers.get(cfg.serverUrl) ?? { ok: true, online: true, lastSeen: null, reason: null } },
+      gateways: async () => [
+        { id: 'g1', name: 'Office phone', isDefault: true, cfg: cfg('g1'), usable: true },
+        { id: 'g2', name: 'Site phone', isDefault: false, cfg: cfg('g2'), usable: true },
+        { id: 'g3', name: 'Spare phone', isDefault: false, cfg: cfg('g3'), usable: false },
+      ],
+      gateway: { health: async (c) => answers.get(c.serverUrl) ?? { ok: true, online: true, lastSeen: null, reason: null } },
       stuckCount: async () => 0,
       notifyAdmins: async (title, body) => void bells.push({ title, body }),
     });
-    const down: HealthResult = { ok: false, retry: true, reason: 'The gateway answered 503.' };
-    answers.set(MAIN.serverUrl, down);
-    await health.check();
-    expect(bells).toEqual([{ title: 'Main SMS phone is offline', body: 'The gateway answered 503. Messages go through the backup phone until it is back.' }]);
+    return { health, bells, answers };
+  }
+  const down: HealthResult = { ok: false, retry: true, reason: 'The gateway answered 503.' };
+
+  it('checks every gateway; a bell names the one offline and the one carrying the messages', async () => {
+    const w = many();
+    w.answers.set(cfg('g1').serverUrl, down);
+    const v = await w.health.check();
+    expect(v.gateways.map((g) => [g.id, g.online])).toEqual([['g1', false], ['g2', true], ['g3', true]]);
+    expect(v.main.online).toBe(false);
+    expect(w.bells).toEqual([{ title: "SMS phone 'Office phone' is offline", body: "The gateway answered 503. Messages go through 'Site phone' until it is back." }]);
+    expect(await w.health.isOffline('g1')).toBe(true);
+    expect(await w.health.anyOnline()).toBe(true);
+  });
+
+  it('all offline: one bell "All SMS phones are offline"; back: a bell naming it', async () => {
+    const w = many();
+    for (const id of ['g1', 'g2', 'g3']) w.answers.set(cfg(id).serverUrl, down);
+    await w.health.check();
+    expect(w.bells).toEqual([{ title: 'All SMS phones are offline', body: 'The gateway answered 503. Messages wait until one is back.' }]);
+    expect(await w.health.anyOnline()).toBe(false);
+    w.answers.delete(cfg('g2').serverUrl);
+    await w.health.check();
+    expect(w.bells.at(-1)).toEqual({ title: "SMS phone 'Site phone' is back online", body: SMS_HEALTH_WORDS.backBody });
+  });
+
+  it('only an untested gateway online: the sign-in code by SMS isn’t offered', async () => {
+    const w = many();
+    w.answers.set(cfg('g1').serverUrl, down);
+    w.answers.set(cfg('g2').serverUrl, down);
+    await w.health.check();
+    expect(await w.health.anyOnline()).toBe(false);
+  });
+
+  it('the state saved before several gateways reads as the gateways main and backup', async () => {
+    const kv = memoryKv();
+    kv.value = { main: { online: false, since: '2026-12-12T05:00:00.000Z', lastSeen: null, reason: 'x', checkedAt: null }, backup: null, stuck: 0, checkedAt: null };
+    const health = createSmsHealth({ kv, isOn: async () => true, gateways: async () => [{ id: 'main', name: 'Main phone', isDefault: true, cfg: MAIN, usable: true }], gateway: { health: async () => ({ ok: true, online: true, lastSeen: null, reason: null }) }, stuckCount: async () => 0, notifyAdmins: async () => {} });
     expect(await health.isOffline('main')).toBe(true);
-    answers.set('https://backup/3rdparty/v1', down);
-    await health.check();
-    expect(bells.at(-1)).toEqual({ title: 'SMS phones are offline', body: 'The gateway answered 503. Messages wait until it is back.' });
-    expect((await health.view()).backup).toMatchObject({ online: false });
   });
 });

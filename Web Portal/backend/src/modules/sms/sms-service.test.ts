@@ -432,7 +432,7 @@ describe('Backup gateway phone (owner, 12 Dec 2026)', () => {
     const w = world({ backup: { usable: true, mainOffline: true } });
     await w.service.run();
     expect(w.servers).toEqual(['https://backup']);
-    expect(w.store.rows[0]).toMatchObject({ status: 'SENT', gateway: 'BACKUP' });
+    expect(w.store.rows[0]).toMatchObject({ status: 'SENT', gateway: 'backup', gatewayName: 'Backup phone' });
     // Its status is asked of the phone that sent it.
     w.state.mainOffline = false;
     w.tick(10 * MIN);
@@ -444,7 +444,7 @@ describe('Backup gateway phone (owner, 12 Dec 2026)', () => {
     const w = world({ backup: { usable: true, mainOffline: false }, sendResults: [DOWN] });
     await w.service.run();
     expect(w.servers).toEqual(['https://gw', 'https://backup']);
-    expect(w.store.rows[0]).toMatchObject({ status: 'SENT', gateway: 'BACKUP', attempts: 1 });
+    expect(w.store.rows[0]).toMatchObject({ status: 'SENT', gateway: 'backup', gatewayName: 'Backup phone', attempts: 1 });
   });
 
   it('a refused sign-in on the main gateway isn’t handed to the backup; normally the main phone sends', async () => {
@@ -453,7 +453,7 @@ describe('Backup gateway phone (owner, 12 Dec 2026)', () => {
     expect(w.servers).toEqual(['https://gw']);
     const ok = world({ backup: { usable: true, mainOffline: false } });
     await ok.service.run();
-    expect(ok.store.rows[0]).toMatchObject({ status: 'SENT', gateway: 'MAIN' });
+    expect(ok.store.rows[0]).toMatchObject({ status: 'SENT', gateway: 'main', gatewayName: 'Main phone' });
   });
 
   it('a backup that hasn’t passed a test is never used', async () => {
@@ -468,7 +468,7 @@ describe('Backup gateway phone (owner, 12 Dec 2026)', () => {
     const r = await w.service.sendTest('+96891234567', 'backup');
     expect(r.ok).toBe(true);
     expect(w.servers).toEqual(['https://backup']);
-    expect(w.store.rows[0]).toMatchObject({ kind: 'TEST', gateway: 'BACKUP' });
+    expect(w.store.rows[0]).toMatchObject({ kind: 'TEST', gateway: 'backup', gatewayName: 'Backup phone' });
   });
 });
 
