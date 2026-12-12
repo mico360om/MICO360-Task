@@ -43,6 +43,8 @@ export interface SmsRouteDeps {
   guard: AuthGuard;
   config: SmsConfig;
   service: Pick<SmsService, 'sendTest' | 'applyWebhook'>;
+  /** 12 Dec 2026: the optional backup phone's details (System Settings → SMS → Backup phone). */
+  backup?: SmsConfig;
   gateway: Pick<GatewayClient, 'listWebhooks' | 'registerWebhook'>;
   store: Pick<SmsStore, 'list' | 'usageRows'>;
   people: SmsPeoplePort;
@@ -185,10 +187,11 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
   });
 
   // "Register delivery reports": asks the gateway to post Sent, Delivered and Failed here (skips ones it has already).
-  api.post('/sms/config/webhooks', admin, async (req) => {
-    const cfg = await deps.config.gatewayConfig();
+  // "Register delivery reports" with a gateway (the main one, or the backup phone's).
+  const registerWebhooks = async (req: FastifyRequest, config: SmsConfig, action: string) => {
+    const cfg = await config.gatewayConfig();
     if (!cfg) throw new ConflictError(SMS_ROUTE_WORDS.gatewayNotSaved, 'SMS_NOT_CONFIGURED');
-    const url = (await deps.config.view()).webhookUrl;
+    const url = (await config.view()).webhookUrl;
     const existing = await deps.gateway.listWebhooks(cfg);
     if (!existing.ok) throw new ConflictError(existing.reason, 'SMS_GATEWAY_ERROR');
     const at = now().toISOString();
@@ -203,10 +206,50 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
       if (!r.ok) throw new ConflictError(r.reason, 'SMS_GATEWAY_ERROR');
       list.push({ id: r.id, event, url, registeredAt: at });
     }
-    await deps.config.setWebhooks(list);
-    await record(req, 'sms.webhooks', { events: list.map((h) => h.event), url });
-    return { data: await deps.config.view() };
+    await config.setWebhooks(list);
+    await record(req, action, { events: list.map((h) => h.event), url });
+    return { data: await config.view() };
+  };
+  api.post('/sms/config/webhooks', admin, (req) => registerWebhooks(req, deps.config, 'sms.webhooks'));
+
+  // ---- The backup phone (12 Dec 2026): its own details (the same rules, the password sealed the same way), its own
+  // test SMS and delivery reports. It is used once a test passed with its current details. ----
+  const backupOf = () => {
+    if (!deps.backup) throw new NotFoundError('Not found.');
+    return deps.backup;
+  };
+  api.get('/sms/backup', admin, async () => ({ data: await backupOf().view() }));
+  api.put('/sms/backup', admin, async (req) => {
+    const result = await backupOf().save(detailsBody.parse(req.body), req.user!.id);
+    if (result.changed.length) await record(req, 'sms.backup.update', { changed: result.changed });
+    return { data: result.view, meta: { changed: result.changed } };
   });
+  api.delete('/sms/backup', admin, async (req) => {
+    const b = backupOf();
+    if ((await b.view()).configured) {
+      await b.clear();
+      await record(req, 'sms.backup.remove');
+    }
+    return { data: await b.view() };
+  });
+  api.post('/sms/backup/test', admin, async (req) => {
+    const b = backupOf();
+    limit(testTimes, req.user!.id);
+    const body = z.object({ phone: z.string().max(40), dial: z.string().regex(/^\d{1,4}$/).optional() }).strict().parse(req.body);
+    const n = normalizePhone(body.phone, body.dial ?? DEFAULT_SMS_DIAL);
+    if (!n.ok) throw new ValidationError(n.reason);
+    if (!(await b.gatewayConfig())) throw new ConflictError(SMS_ROUTE_WORDS.gatewayNotSaved, 'SMS_NOT_CONFIGURED');
+    const masked = maskPhone(n.e164);
+    const forDetails = await b.detailsId();
+    const r = await deps.service.sendTest(n.e164, 'backup');
+    await b.recordTest(r.ok, masked, forDetails);
+    await record(req, 'sms.backup.test', { to: masked, ok: r.ok, reason: r.reason });
+    if (r.blocked) throw new ValidationError(SMS_ROUTE_WORDS.testCountry);
+    const ownNumber = (await deps.people.get(req.user!.id))?.smsPhone === n.e164;
+    const message = r.ok ? (ownNumber ? SMS_ROUTE_WORDS.testOwn(masked) : SMS_ROUTE_WORDS.testAccepted(masked)) : null;
+    return { data: { ok: r.ok, reason: r.reason, to: masked, id: r.id, ownNumber, message, view: await b.view() } };
+  });
+  api.post('/sms/backup/webhooks', admin, (req) => registerWebhooks(req, backupOf(), 'sms.backup.webhooks'));
 
   api.get('/sms/reminders', admin, async () => ({ data: await deps.config.reminders() }));
   api.put('/sms/reminders', admin, async (req) => {
@@ -382,21 +425,24 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
       } catch {
         return reply.status(400).send({ error: { code: 'VALIDATION', message: 'Invalid JSON.' } });
       }
-      const key = await deps.config.signingKey();
+      // The main gateway's signing key, and the backup phone's (12 Dec 2026): a report signed with either is taken as it
+      // is. While one saved gateway has no key, its reports can't be signed: an unsigned report is then only a hint.
+      const gateways = [deps.config, ...(deps.backup && (await deps.backup.view()).configured ? [deps.backup] : [])];
+      const keys: (string | null)[] = [];
+      for (const g of gateways) keys.push(await g.signingKey());
+      const signing = keys.filter((k): k is string => !!k);
       let verified = false;
-      if (key) {
-        const check = verifyWebhookSignature({
-          key,
-          body: raw,
-          timestamp: String(req.headers['x-timestamp'] ?? ''),
-          signature: String(req.headers['x-signature'] ?? ''),
-          now: now(),
-        });
-        if (check !== 'ok') {
+      if (signing.length) {
+        const checks = signing.map((key) =>
+          verifyWebhookSignature({ key, body: raw, timestamp: String(req.headers['x-timestamp'] ?? ''), signature: String(req.headers['x-signature'] ?? ''), now: now() }),
+        );
+        verified = checks.includes('ok');
+        const someUnsigned = keys.some((k) => !k);
+        if (!verified && !someUnsigned) {
+          const check = checks[0];
           const message = check === 'old' ? SMS_ROUTE_WORDS.webhookOld : check === 'missing' ? SMS_ROUTE_WORDS.webhookMissing : SMS_ROUTE_WORDS.webhookBad;
           return reply.status(401).send({ error: { code: 'UNAUTHORIZED', message } });
         }
-        verified = true;
       }
       // Without a signing key a report is only a hint: a known message is checked with the gateway (GET status).
       await deps.service.applyWebhook(event && typeof event === 'object' ? event : {}, verified);
@@ -429,6 +475,7 @@ function logRow(r: SmsRow, names: Map<string, string>, tasks: Map<string, { key:
     deliveredAt: r.deliveredAt?.toISOString() ?? null,
     failedAt: r.failedAt?.toISOString() ?? null,
     cancelledAt: r.cancelledAt?.toISOString() ?? null,
+    gateway: r.gateway,
     notDeliveredAt: r.notDeliveredAt?.toISOString() ?? null,
     managersTold: r.managersTold,
     emailSentAt: r.emailSentAt?.toISOString() ?? null,

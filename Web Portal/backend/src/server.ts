@@ -196,7 +196,7 @@ import { PDF_PICTURE_BOX } from './lib/pdf-document';
 import { auditMinutesMovedAway } from './modules/client-view/client-view-events';
 import { createBackupsFromPrisma } from './modules/backups/backup-wiring';
 import { prismaSettingKeyValue } from './modules/backups/drive-connection';
-import { createSmsConfig, SMS_COUNTRIES_KEY, SMS_GATEWAY_KEY, SMS_REMINDERS_KEY } from './modules/sms/sms-config';
+import { createSmsConfig, SMS_BACKUP_GATEWAY_KEY, SMS_COUNTRIES_KEY, SMS_GATEWAY_KEY, SMS_REMINDERS_KEY } from './modules/sms/sms-config';
 import { createGatewayClient } from './modules/sms/gateway-client';
 import { createSmsService } from './modules/sms/sms-service';
 import { createPrismaSmsStore } from './modules/sms/prisma-sms-store';
@@ -2050,6 +2050,15 @@ async function main(): Promise<void> {
     webhookUrl: `${env.API_BASE_URL.replace(/\/+$/, '')}/api/v1/sms/webhook`,
     production: env.NODE_ENV === 'production',
   });
+  // 12 Dec 2026: the optional backup phone — the same details and rules as the main gateway, kept under its own key.
+  const smsBackupConfig = createSmsConfig({
+    gateway: prismaSettingKeyValue(prisma, SMS_BACKUP_GATEWAY_KEY),
+    reminders: prismaSettingKeyValue(prisma, SMS_REMINDERS_KEY),
+    countries: prismaSettingKeyValue(prisma, SMS_COUNTRIES_KEY),
+    box: secretBoxFromEnv(env),
+    webhookUrl: `${env.API_BASE_URL.replace(/\/+$/, '')}/api/v1/sms/webhook`,
+    production: env.NODE_ENV === 'production',
+  });
   const smsGateway = createGatewayClient();
   const smsStore = createPrismaSmsStore(prisma);
   const smsPreferences = createPrismaPreferenceStore(prisma);
@@ -2078,6 +2087,7 @@ async function main(): Promise<void> {
   const smsService = createSmsService({
     store: smsStore,
     alerts: smsNotDelivered,
+    backup: { gatewayConfig: () => smsBackupConfig.gatewayConfig(), usable: () => smsBackupConfig.usable(), mainOffline: () => smsHealth.isOffline('main') },
     facts: createPrismaSmsFacts({ prisma, timeZone: companyTz, workdayEnd: async (projectId) => (await companyBranding.forProject(projectId)).workingHours?.end ?? '17:00' }),
     config: smsConfig,
     gateway: smsGateway,
@@ -2093,7 +2103,7 @@ async function main(): Promise<void> {
   const smsHealth = createSmsHealth({
     kv: prismaSettingKeyValue(prisma, SMS_HEALTH_KEY),
     isOn: () => smsConfig.isOn(),
-    gateways: async () => ({ main: await smsConfig.gatewayConfig(), backup: null }),
+    gateways: async () => ({ main: await smsConfig.gatewayConfig(), backup: await smsBackupConfig.gatewayConfig() }),
     gateway: smsGateway,
     stuckCount: (before) => smsStore.stuckCount(before),
     notifyAdmins: async (title, body) => {
@@ -2135,6 +2145,7 @@ async function main(): Promise<void> {
   };
   const smsRoutes: Omit<SmsRouteDeps, 'guard' | 'audit'> = {
     config: smsConfig,
+    backup: smsBackupConfig,
     health: smsHealth,
     service: smsService,
     gateway: smsGateway,

@@ -17,6 +17,8 @@ import { DEFAULT_SMS_COUNTRIES, SMS_COUNTRIES } from './phone';
  */
 
 export const SMS_GATEWAY_KEY = 'sms.gateway';
+/** 12 Dec 2026: the optional backup phone's details (the same shape, sealed the same way). */
+export const SMS_BACKUP_GATEWAY_KEY = 'sms.gatewayBackup';
 export const SMS_REMINDERS_KEY = 'sms.reminders';
 /** Owner (11 Dec 2026): { countries: ISO codes } — SMS go only to numbers of these countries (Oman alone at first). */
 export const SMS_COUNTRIES_KEY = 'sms.countries';
@@ -300,6 +302,16 @@ export function createSmsConfig(deps: SmsConfigDeps) {
     return o && !('unreadable' in o) ? o.signingKey : null;
   }
 
+  /** The details passed a test with what is saved now (the backup phone is used only then). */
+  async function usable(): Promise<boolean> {
+    return (await view()).tested;
+  }
+
+  /** Remove the saved details (the backup phone, 12 Dec 2026). */
+  async function clear(): Promise<void> {
+    await deps.gateway.erase();
+  }
+
   /** SMS go out: configured, tested with these details and switched on. */
   async function isOn(): Promise<boolean> {
     return (await view()).enabled;
@@ -342,7 +354,7 @@ export function createSmsConfig(deps: SmsConfigDeps) {
     return countries;
   }
 
-  return { view, save, detailsId, recordTest, setEnabled, setWebhooks, gatewayConfig, signingKey, isOn, reminders, saveReminders, allowedCountries, saveAllowedCountries };
+  return { view, save, detailsId, recordTest, setEnabled, setWebhooks, gatewayConfig, signingKey, usable, clear, isOn, reminders, saveReminders, allowedCountries, saveAllowedCountries };
 }
 
 export type SmsConfig = ReturnType<typeof createSmsConfig>;

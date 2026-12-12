@@ -30,6 +30,7 @@ export function createMemorySmsStore(now: () => Date = () => new Date()): SmsSto
         notDeliveredAt: null,
         managersTold: null,
         emailSentAt: null,
+        gateway: null,
         createdAt: at,
         updatedAt: at,
         ...row,

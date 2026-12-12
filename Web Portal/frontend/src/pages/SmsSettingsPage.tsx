@@ -11,6 +11,7 @@ import { Button } from '../components/ui/Button';
 import { Toggle } from '../components/ui/Toggle';
 import { fieldClass } from '../components/ui/Field';
 import { PhoneInput } from '../components/settings/PhoneInput';
+import { SmsBackupCard } from '../components/settings/SmsBackupCard';
 import { ApiError } from '../lib/api-client';
 import { usePageName } from '../lib/page-meta';
 import { DEFAULT_SMS_DIAL, normalizePhone, SMS_COUNTRIES } from '../lib/sms-phone';
@@ -89,6 +90,7 @@ export function SmsSettingsPage() {
           <CountriesCard />
           <TestCard view={view} onView={put} />
           <WebhooksCard view={view} onView={put} />
+          <SmsBackupCard />
           <RemindersCard />
         </div>
       )}

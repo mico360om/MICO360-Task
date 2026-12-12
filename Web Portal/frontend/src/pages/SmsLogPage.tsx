@@ -202,6 +202,7 @@ export function SmsLogPage() {
                   </td>
                   <td className="whitespace-nowrap p-3 text-xs text-ink-2">
                     {r.acceptedAt ? <span className="block">Sent {when(r.acceptedAt)}</span> : null}
+                    {r.gateway === 'BACKUP' ? <span className="block font-medium text-ink">Backup phone</span> : null}
                     {r.deliveredAt ? <span className="block">Delivered {when(r.deliveredAt)}</span> : null}
                     {r.failedAt ? <span className="block">Failed {when(r.failedAt)}</span> : null}
                     {r.cancelledAt ? <span className="block">Cancelled {when(r.cancelledAt)}</span> : null}

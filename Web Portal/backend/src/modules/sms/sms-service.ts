@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { DeliveryContext, PersonDeliveryPrefs } from '../notify-policy/delivery';
-import type { GatewayClient } from './gateway-client';
+import type { GatewayClient, GatewayConfig, SendResult } from './gateway-client';
 import { isValidE164, maskPhone, phoneAllowed, phoneCountry } from './phone';
 import type { SmsConfig } from './sms-config';
 import { afterFailure, capWait, holdUntil, planSms, stopReason, STOP_WORDS, type PlanTask, type RowFacts } from './sms-plan';
-import { OPEN_STATUSES, type SmsRow, type SmsStatus, type SmsStore } from './sms-store';
+import { OPEN_STATUSES, type SmsGatewayRole, type SmsRow, type SmsStatus, type SmsStore } from './sms-store';
 import { buildSmsText, testSmsText, type SmsKind } from './sms-text';
 import { zonedDay } from '../../lib/working-days';
 
@@ -108,6 +108,11 @@ export interface SmsServiceDeps {
   /** How long one run keeps sending and checking (default RUN_BUDGET_MS). */
   budgetMs?: number;
   logger?: { info?(msg: string, meta?: Record<string, unknown>): void; warn?(msg: string, meta?: Record<string, unknown>): void };
+  /**
+   * 12 Dec 2026: the optional backup phone. Used (once it passed a test with its current details) when the health check
+   * says the main phone is offline, or the main gateway can't be reached (no answer, 5xx, queue full).
+   */
+  backup?: { gatewayConfig(): Promise<GatewayConfig | null>; usable(): Promise<boolean>; mainOffline(): Promise<boolean> };
   /** 12 Dec 2026: a task alert that wasn't delivered — tell the task's managers and email the person (sms-not-delivered). */
   alerts?: { notDelivered(input: { row: SmsRow; reason: string }): Promise<{ told: number; emailed: boolean }> };
 }
@@ -206,7 +211,22 @@ export function createSmsService(deps: SmsServiceDeps) {
     return made;
   }
 
-  async function send(row: SmsRow, at: Date, task: SmsTaskFacts | undefined, person: SmsPersonFacts | undefined): Promise<'sent' | 'held' | 'waiting' | 'failed' | 'retry' | 'taken' | 'blocked'> {
+  /** The gateway a row's status is asked of: the one that sent it. */
+  const configFor = (role: SmsGatewayRole | null) => (role === 'BACKUP' ? (deps.backup?.gatewayConfig() ?? Promise.resolve(null)) : deps.config.gatewayConfig());
+
+  /** Which phone sends: `only` forces one (a test); otherwise the main one, or the backup (see SmsServiceDeps.backup). */
+  async function routeFor(only?: SmsGatewayRole): Promise<{ role: SmsGatewayRole; cfg: GatewayConfig | null; fallback: GatewayConfig | null }> {
+    if (only === 'BACKUP') return { role: 'BACKUP', cfg: (await deps.backup?.gatewayConfig()) ?? null, fallback: null };
+    const main = await deps.config.gatewayConfig();
+    const backup = only !== 'MAIN' && deps.backup && (await deps.backup.usable()) ? await deps.backup.gatewayConfig() : null;
+    if (!backup) return { role: 'MAIN', cfg: main, fallback: null };
+    if (!main || (await deps.backup!.mainOffline())) return { role: 'BACKUP', cfg: backup, fallback: null };
+    return { role: 'MAIN', cfg: main, fallback: backup };
+  }
+  /** A main-gateway failure the backup should take: no answer, 5xx, queue full — not a refused sign-in. */
+  const handOver = (r: SendResult) => !r.ok && r.retry && r.status !== 401 && r.status !== 403;
+
+  async function send(row: SmsRow, at: Date, task: SmsTaskFacts | undefined, person: SmsPersonFacts | undefined, only?: SmsGatewayRole): Promise<'sent' | 'held' | 'waiting' | 'failed' | 'retry' | 'taken' | 'blocked'> {
     const kind = row.kind;
     // Claimed first: another sweep that has it (or changed it) sends it, not this one.
     if (row.status !== 'SENDING' && !(await store.claim(row.id, at))) return 'taken';
@@ -239,26 +259,33 @@ export function createSmsService(deps: SmsServiceDeps) {
         }
       }
     }
-    const cfg = await deps.config.gatewayConfig();
+    const route = await routeFor(only ?? (kind === 'TEST' ? 'MAIN' : undefined));
     // The text as it is now (a renamed task, a moved date).
     const text = kind !== 'TEST' && task && row.taskId ? textFor(kind, row.taskId, task, at) : row.text;
     const attempts = row.attempts + 1;
-    const result = cfg ? await deps.gateway.send(cfg, { id: row.id, phone, text, ttlSeconds: SMS_TTL_SECONDS }) : ({ ok: false, retry: false, reason: SMS_WORDS.notConfigured } as const);
+    const message = { id: row.id, phone, text, ttlSeconds: SMS_TTL_SECONDS };
+    let via = route.role;
+    let result: SendResult = route.cfg ? await deps.gateway.send(route.cfg, message) : { ok: false, retry: false, reason: SMS_WORDS.notConfigured };
+    if (route.fallback && handOver(result)) {
+      deps.logger?.info?.('sms: main gateway unreachable, sending through the backup phone', { id: row.id, reason: result.ok ? null : result.reason });
+      via = 'BACKUP';
+      result = await deps.gateway.send(route.fallback, message);
+    }
     if (result.ok) {
-      const patch = { attempts, text, phone, acceptedAt: at, gatewayState: knownGatewayState(result.state), checkAfter: new Date(at.getTime() + CHECK_AFTER_MS), heldUntil: null, reason: null, claimedAt: null };
+      const patch = { gateway: via, attempts, text, phone, acceptedAt: at, gatewayState: knownGatewayState(result.state), checkAfter: new Date(at.getTime() + CHECK_AFTER_MS), heldUntil: null, reason: null, claimedAt: null };
       // A webhook may have come already (it can be quicker than the answer): then only the facts are kept.
       if (!(await store.update(row.id, { ...patch, status: 'SENT' }, CLAIMED))) {
-        await store.update(row.id, { attempts, text, phone, acceptedAt: at, heldUntil: null, claimedAt: null });
+        await store.update(row.id, { gateway: via, attempts, text, phone, acceptedAt: at, heldUntil: null, claimedAt: null });
       }
       deps.logger?.info?.('sms sent', { id: row.id, kind, to: maskPhone(phone) });
       return 'sent';
     }
     const next = result.retry && kind !== 'TEST' ? afterFailure(attempts, at) : null;
     if (next) {
-      await store.update(row.id, { attempts, status: 'WAITING', claimedAt: null, heldUntil: null, nextAttemptAt: next, reason: SMS_WORDS.retrying(result.reason) }, CLAIMED);
+      await store.update(row.id, { gateway: via, attempts, status: 'WAITING', claimedAt: null, heldUntil: null, nextAttemptAt: next, reason: SMS_WORDS.retrying(result.reason) }, CLAIMED);
       return 'retry';
     }
-    await store.update(row.id, { attempts, status: 'FAILED', claimedAt: null, failedAt: at, heldUntil: null, reason: result.reason }, CLAIMED);
+    await store.update(row.id, { gateway: via, attempts, status: 'FAILED', claimedAt: null, failedAt: at, heldUntil: null, reason: result.reason }, CLAIMED);
     deps.logger?.warn?.('sms failed', { id: row.id, kind, to: maskPhone(phone), reason: result.reason });
     return 'failed';
   }
@@ -283,11 +310,14 @@ export function createSmsService(deps: SmsServiceDeps) {
   async function check(at: Date, outOfTime: () => boolean): Promise<number> {
     const rows = await store.toCheck(at, SEND_BATCH);
     if (rows.length === 0) return 0;
-    const cfg = await deps.config.gatewayConfig();
-    if (!cfg) return 0;
+    const cfgs = new Map<SmsGatewayRole, GatewayConfig | null>();
     let n = 0;
     for (const row of rows) {
       if (outOfTime()) break;
+      const role = row.gateway ?? 'MAIN';
+      if (!cfgs.has(role)) cfgs.set(role, await configFor(role));
+      const cfg = cfgs.get(role);
+      if (!cfg) continue;
       n++;
       const giveUp = !row.acceptedAt || at.getTime() - row.acceptedAt.getTime() >= CHECK_FOR_MS;
       const r = await deps.gateway.status(cfg, row.id);
@@ -308,11 +338,22 @@ export function createSmsService(deps: SmsServiceDeps) {
     const rows = await store.staleClaims(before, SEND_BATCH);
     if (rows.length === 0) return;
     const cfg = await deps.config.gatewayConfig();
+    const backup = deps.backup ? await deps.backup.gatewayConfig() : null;
     for (const row of rows) {
       if (outOfTime()) break;
       const claimedAt = row.claimedAt!;
-      const r = cfg ? await deps.gateway.status(cfg, row.id) : null;
+      let r = cfg ? await deps.gateway.status(cfg, row.id) : null;
+      let role: SmsGatewayRole = 'MAIN';
+      // The main gateway doesn't know it: the backup may have sent it.
+      if (backup && (!r || (!r.ok && r.notFound))) {
+        const b = await deps.gateway.status(backup, row.id);
+        if (b.ok) {
+          r = b;
+          role = 'BACKUP';
+        }
+      }
       if (r?.ok) {
+        await store.update(row.id, { gateway: role });
         const accepted = row.acceptedAt ?? claimedAt;
         const done = await store.settleClaim(row.id, claimedAt, { status: 'SENT', claimedAt: null, attempts: row.attempts + 1, acceptedAt: accepted, gatewayState: knownGatewayState(r.state), checkAfter: new Date(at.getTime() + CHECK_AFTER_MS), heldUntil: null, reason: null });
         const fresh = done ? await store.get(row.id) : null;
@@ -389,12 +430,12 @@ export function createSmsService(deps: SmsServiceDeps) {
   }
 
   /** System Settings → "Send test SMS": one try, now (works before SMS is switched on). */
-  async function sendTest(phone: string): Promise<{ ok: boolean; blocked: boolean; id: string; reason: string | null }> {
+  async function sendTest(phone: string, which: 'main' | 'backup' = 'main'): Promise<{ ok: boolean; blocked: boolean; id: string; reason: string | null }> {
     const at = now();
     // Made already claimed: no sweep ever sends a test message.
     const row = await store.insert({ dedupeKey: `t:${randomUUID()}`, taskId: null, userId: null, kind: 'TEST', beforeMinutes: null, dueDay: null, phone, text: testSmsText(), status: 'SENDING', claimedAt: at, nextAttemptAt: at });
     if (!row) throw new Error('could not record the test SMS');
-    const r = await send(row, at, undefined, undefined);
+    const r = await send(row, at, undefined, undefined, which === 'backup' ? 'BACKUP' : 'MAIN');
     const saved = await store.get(row.id);
     return { ok: r === 'sent', blocked: r === 'blocked', id: row.id, reason: r === 'sent' ? null : (saved?.reason ?? null) };
   }

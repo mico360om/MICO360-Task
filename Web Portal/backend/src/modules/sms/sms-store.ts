@@ -8,6 +8,7 @@ import type { SmsKind } from './sms-text';
  * counted toward the hourly or overdue limits).
  */
 export type SmsStatus = 'WAITING' | 'HELD' | 'SENDING' | 'SENT' | 'DELIVERED' | 'FAILED' | 'CANCELLED' | 'BLOCKED';
+export type SmsGatewayRole = 'MAIN' | 'BACKUP';
 export const OPEN_STATUSES: readonly SmsStatus[] = ['WAITING', 'HELD'];
 
 export interface SmsRow {
@@ -37,6 +38,8 @@ export interface SmsRow {
   notDeliveredAt: Date | null;
   managersTold: number | null;
   emailSentAt: Date | null;
+  /** 12 Dec 2026: the phone that sent it (status checks ask that gateway); null before it was sent. */
+  gateway: SmsGatewayRole | null;
   createdAt: Date;
   updatedAt: Date;
 }

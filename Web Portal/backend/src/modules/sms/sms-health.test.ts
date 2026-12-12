@@ -112,3 +112,28 @@ describe('the outbox: messages the phone hasn’t sent', () => {
     expect(await store.stuckCount(new Date('2026-12-12T05:45:00Z'))).toBe(2);
   });
 });
+
+describe('SMS phone health check with a backup phone', () => {
+  it('says which phone is offline, that messages go through the backup, and when both are offline', async () => {
+    const kv = memoryKv();
+    const bells: { title: string; body: string }[] = [];
+    const answers = new Map<string, HealthResult>();
+    const health = createSmsHealth({
+      kv,
+      isOn: async () => true,
+      gateways: async () => ({ main: MAIN, backup: { serverUrl: 'https://backup/3rdparty/v1', username: 'b', password: 'p' } }),
+      gateway: { health: async (cfg) => answers.get(cfg.serverUrl) ?? { ok: true, online: true, lastSeen: null, reason: null } },
+      stuckCount: async () => 0,
+      notifyAdmins: async (title, body) => void bells.push({ title, body }),
+    });
+    const down: HealthResult = { ok: false, retry: true, reason: 'The gateway answered 503.' };
+    answers.set(MAIN.serverUrl, down);
+    await health.check();
+    expect(bells).toEqual([{ title: 'Main SMS phone is offline', body: 'The gateway answered 503. Messages go through the backup phone until it is back.' }]);
+    expect(await health.isOffline('main')).toBe(true);
+    answers.set('https://backup/3rdparty/v1', down);
+    await health.check();
+    expect(bells.at(-1)).toEqual({ title: 'SMS phones are offline', body: 'The gateway answered 503. Messages wait until it is back.' });
+    expect((await health.view()).backup).toMatchObject({ online: false });
+  });
+});

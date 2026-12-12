@@ -179,6 +179,9 @@ describe('SMS outbox (database)', () => {
     // 12 Dec 2026 (phone status): accepted 20 minutes ago, still Pending at the gateway, not sent by the phone.
     await store.update(c!.id, { status: 'SENT', gatewayState: 'Pending', acceptedAt: new Date(Date.now() - 20 * 60_000), sentAt: null });
     expect(await store.stuckCount(new Date(Date.now() - 15 * 60_000))).toBeGreaterThanOrEqual(1);
+    // 12 Dec 2026 (backup phone): the phone that sent it is kept.
+    await store.update(a!.id, { gateway: 'BACKUP' });
+    expect((await store.get(a!.id))?.gateway).toBe('BACKUP');
     // 12 Dec 2026 (usage): rows accepted, failed or made in a period.
     expect((await store.usageRows(new Date(Date.now() - 3 * 365 * 86_400_000), new Date(Date.now() + 60_000))).map((r) => r.id)).toEqual(expect.arrayContaining([a!.id, c!.id]));
     // 12 Dec 2026 (not delivered): due once, marked once.

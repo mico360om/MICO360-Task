@@ -3722,6 +3722,8 @@ model SmsMessage {
   notDeliveredAt DateTime?
   managersTold   Int?
   emailSentAt    DateTime?
+  /// 12 Dec 2026: the phone that sent it — MAIN or BACKUP (status checks ask that one); null before it was sent.
+  gateway        String?   @db.VarChar(8)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 

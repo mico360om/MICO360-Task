@@ -21,6 +21,7 @@ let view: SmsGatewayView;
 let calls: { method: string; path: string; body: unknown }[];
 let me: { smsPhone: string | null; smsUrgent: boolean; countryNote?: string | null };
 let countries: string[];
+let backup: SmsGatewayView;
 
 const NOTE = 'SMS is only sent to numbers in: Oman. Ask an administrator to add your country.';
 const ADMIN_NOTE = 'SMS is only sent to numbers in: Oman. To text this person, add their country in System Settings → SMS → Allowed countries.';
@@ -47,6 +48,7 @@ beforeEach(() => {
   downloads.calls = [];
   me = { smsPhone: null, smsUrgent: false };
   countries = ['OM'];
+  backup = { ...baseView(), configured: false, serverUrl: 'https://api.sms-gate.app/3rdparty/v1', username: '', passwordSaved: false };
   useAuthStore.setState({ user: { id: 'admin', email: 'a@x', username: 'admin', roles: ['ADMIN'] }, isAuthenticated: true, accessToken: 'at', refreshToken: 'rt' });
   vi.stubGlobal(
     'fetch',
@@ -72,6 +74,19 @@ beforeEach(() => {
       }
       if (path === '/sms/health' && method === 'GET') return json({ data: { main: { online: false, since: '2026-12-11T06:42:00Z', lastSeen: '2026-12-11T06:10:00Z', reason: 'Couldn’t reach the gateway (ECONNREFUSED).', checkedAt: '2026-12-11T06:45:00Z' }, backup: null, stuck: 2, checkedAt: '2026-12-11T06:45:00Z' } });
       if (path === '/sms/health/check') return json({ data: { main: { online: true, since: '2026-12-11T07:00:00Z', lastSeen: new Date(Date.now() - 3 * 60_000).toISOString(), reason: null, checkedAt: '2026-12-11T07:00:00Z' }, backup: null, stuck: 0, checkedAt: '2026-12-11T07:00:00Z' } });
+      if (path === '/sms/backup' && method === 'GET') return json({ data: backup });
+      if (path === '/sms/backup' && method === 'PUT') {
+        backup = { ...backup, serverUrl: body.serverUrl, username: body.username, configured: true, passwordSaved: true, tested: false };
+        return json({ data: backup, meta: { changed: ['username'] } });
+      }
+      if (path === '/sms/backup' && method === 'DELETE') {
+        backup = { ...backup, configured: false, username: '', passwordSaved: false };
+        return json({ data: backup });
+      }
+      if (path === '/sms/backup/test') {
+        backup = { ...backup, tested: true, testedAt: '2026-12-11T08:00:00Z', testedTo: '+968 ••••4567' };
+        return json({ data: { ok: true, reason: null, to: '+968 ••••4567', id: 'b1', ownNumber: false, message: 'The gateway accepted the test to +968 ••••4567. Check the phone.', view: backup } });
+      }
       if (path === '/sms/reminders') return json({ data: method === 'PUT' ? body : { beforeMinutes: [1440, 120], overdueAt: '09:00', overdueMax: 7 } });
       if (path === '/sms/me' && method === 'GET') return json({ data: me });
       if (path === '/sms/countries' && method === 'GET') return json({ data: { countries } });
@@ -105,7 +120,7 @@ beforeEach(() => {
       }
       if (path.startsWith('/sms/log')) {
         return json({
-          data: [{ id: 'r1', kind: 'BEFORE', beforeMinutes: 120, dueDay: '2026-12-12', phone: '+968 ••••4567', userId: 'u1', userName: 'Sara Ali', taskId: 't1', taskKey: 'RIG-7', taskTitle: 'Pump check', text: 'Acme: ACME-7 Pump check is due in 2 h. https://task.example.com/tasks/t1', status: 'FAILED', reason: 'The phone refused it.', notDeliveredAt: '2026-12-11T08:40:00Z', managersTold: 1, emailSentAt: '2026-12-11T08:40:00Z', attempts: 4, createdAt: '2026-12-11T08:00:00Z', nextAttemptAt: null, acceptedAt: null, deliveredAt: null, failedAt: '2026-12-11T08:40:00Z', cancelledAt: null }],
+          data: [{ id: 'r1', kind: 'BEFORE', beforeMinutes: 120, dueDay: '2026-12-12', phone: '+968 ••••4567', userId: 'u1', userName: 'Sara Ali', taskId: 't1', taskKey: 'RIG-7', taskTitle: 'Pump check', text: 'Acme: ACME-7 Pump check is due in 2 h. https://task.example.com/tasks/t1', status: 'FAILED', reason: 'The phone refused it.', gateway: 'BACKUP', notDeliveredAt: '2026-12-11T08:40:00Z', managersTold: 1, emailSentAt: '2026-12-11T08:40:00Z', attempts: 4, createdAt: '2026-12-11T08:00:00Z', nextAttemptAt: null, acceptedAt: null, deliveredAt: null, failedAt: '2026-12-11T08:40:00Z', cancelledAt: null }],
           meta: { total: 1, page: 1, pageSize: 50 },
         });
       }
@@ -198,6 +213,26 @@ describe('System Settings → SMS → Phone status (12 Dec 2026)', () => {
   });
 });
 
+describe('System Settings → SMS → Backup phone (12 Dec 2026)', () => {
+  it('add a backup phone: its details, its own test, and remove it', async () => {
+    const user = userEvent.setup();
+    wrap(<SmsSettingsPage />);
+    const card = await screen.findByRole('region', { name: 'Backup phone (optional)' });
+    await user.click(await within(card).findByRole('button', { name: 'Add a backup phone' }));
+    await user.type(within(card).getByLabelText('Username'), 'BACKUP');
+    await user.type(within(card).getByLabelText('Password'), 'pw');
+    await user.click(within(card).getByRole('button', { name: 'Save backup phone' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT' && c.path === '/sms/backup')?.body).toMatchObject({ username: 'BACKUP', password: 'pw' }));
+    await user.type(await within(card).findByLabelText('Backup test number'), '9123 4567');
+    await user.click(within(card).getByRole('button', { name: 'Send test through the backup phone' }));
+    expect(await within(card).findByText('The gateway accepted the test to +968 ••••4567. Check the phone.')).toBeInTheDocument();
+    expect(calls.find((c) => c.path === '/sms/backup/test')?.body).toEqual({ phone: '9123 4567', dial: '968' });
+    await user.click(within(card).getByRole('button', { name: 'Remove backup phone' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.path === '/sms/backup')).toBe(true));
+    expect(await within(card).findByRole('button', { name: 'Add a backup phone' })).toBeInTheDocument();
+  });
+});
+
 describe('System Settings → SMS → Allowed countries', () => {
   it('shows Oman ticked, with every country of the number picker and its calling code', async () => {
     wrap(<SmsSettingsPage />);
@@ -236,6 +271,7 @@ describe('SMS log', () => {
     expect(screen.getByText('The phone refused it.')).toBeInTheDocument();
     // 12 Dec 2026: what was done about it.
     expect(screen.getByText('Manager told · Email sent')).toBeInTheDocument();
+    expect(screen.getByText('Backup phone')).toBeInTheDocument();
     expect(smsFollowUpWords({ notDeliveredAt: 'x', managersTold: 0, emailSentAt: null })).toBe('No manager to tell · No email');
     expect(smsFollowUpWords({ notDeliveredAt: 'x', managersTold: 3, emailSentAt: null })).toBe('Managers told · No email');
     expect(smsFollowUpWords({ notDeliveredAt: null, managersTold: null, emailSentAt: null })).toBeNull();

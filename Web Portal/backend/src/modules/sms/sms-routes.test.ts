@@ -50,14 +50,16 @@ async function makeApp() {
   await app.register(rateLimit, { global: true, max: 1000, timeWindow: '1 minute' });
   const store = createMemorySmsStore(() => NOW);
   const config = createSmsConfig({ gateway: memoryKv(), reminders: memoryKv(), countries: memoryKv(), box: createSecretBox([{ material: 'm', info: 'i' }]), webhookUrl: 'https://task.example.com/api/v1/sms/webhook', now: () => NOW });
+  const backup = createSmsConfig({ gateway: memoryKv(), reminders: memoryKv(), countries: memoryKv(), box: createSecretBox([{ material: 'm', info: 'i' }]), webhookUrl: 'https://task.example.com/api/v1/sms/webhook', now: () => NOW });
   await app.register(
     async (api) =>
       registerSmsRoutes(api, {
         guard: createAuthGuard(tokenService),
         config,
+        backup,
         service: {
-          sendTest: async (phone) => (
-            tests.push(phone),
+          sendTest: async (phone, which) => (
+            tests.push(which === 'backup' ? `backup:${phone}` : phone),
             phone.startsWith('+971') ? { ok: false, blocked: true, id: 'b', reason: 'Not sent: country not allowed (+971)' } : phone.endsWith('0000') ? { ok: false, blocked: false, id: 'x', reason: 'The gateway refused the username or password.' } : { ok: true, blocked: false, id: 'ok', reason: null }
           ),
           applyWebhook: async (event, verified) => (webhooksSeen.push({ event, verified }), 'applied'),
@@ -85,7 +87,7 @@ async function makeApp() {
       }),
     { prefix: '/api/v1' },
   );
-  return { app, store, config };
+  return { app, store, config, backup };
 }
 
 beforeEach(() => {
@@ -105,7 +107,7 @@ describe('SMS routes', () => {
   it('administrators only: signed out 401, an employee 403 (the person’s own settings are open to them)', async () => {
     const { app } = await makeApp();
     const emp = await bearer('ada', ['EMPLOYEE']);
-    for (const [method, url] of [['GET', '/api/v1/sms/config'], ['PUT', '/api/v1/sms/config'], ['POST', '/api/v1/sms/config/test'], ['PUT', '/api/v1/sms/config/enabled'], ['POST', '/api/v1/sms/config/webhooks'], ['GET', '/api/v1/sms/reminders'], ['PUT', '/api/v1/sms/reminders'], ['GET', '/api/v1/sms/countries'], ['PUT', '/api/v1/sms/countries'], ['GET', '/api/v1/sms/log'], ['GET', '/api/v1/sms/health'], ['GET', '/api/v1/sms/usage'], ['POST', '/api/v1/sms/health/check'], ['GET', '/api/v1/sms/users/ada'], ['PUT', '/api/v1/sms/users/ada']] as const) {
+    for (const [method, url] of [['GET', '/api/v1/sms/config'], ['PUT', '/api/v1/sms/config'], ['POST', '/api/v1/sms/config/test'], ['PUT', '/api/v1/sms/config/enabled'], ['POST', '/api/v1/sms/config/webhooks'], ['GET', '/api/v1/sms/reminders'], ['PUT', '/api/v1/sms/reminders'], ['GET', '/api/v1/sms/countries'], ['PUT', '/api/v1/sms/countries'], ['GET', '/api/v1/sms/log'], ['GET', '/api/v1/sms/health'], ['GET', '/api/v1/sms/usage'], ['GET', '/api/v1/sms/backup'], ['PUT', '/api/v1/sms/backup'], ['DELETE', '/api/v1/sms/backup'], ['POST', '/api/v1/sms/backup/test'], ['POST', '/api/v1/sms/backup/webhooks'], ['POST', '/api/v1/sms/health/check'], ['GET', '/api/v1/sms/users/ada'], ['PUT', '/api/v1/sms/users/ada']] as const) {
       expect((await app.inject({ method, url })).statusCode, `${method} ${url}`).toBe(401);
       expect((await app.inject({ method, url, headers: emp })).statusCode, `${method} ${url}`).toBe(403);
     }
@@ -212,6 +214,54 @@ describe('SMS routes', () => {
     expect((await app.inject({ method: 'GET', url: '/api/v1/sms/usage?month=2026-13', headers: adm })).statusCode).toBe(400);
   });
 
+  it('backup phone: saved like the main gateway (password never answered), its own test, removed — all audited (12 Dec 2026)', async () => {
+    const { app, backup } = await makeApp();
+    const adm = await bearer('admin', ['ADMIN']);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/sms/backup', headers: adm })).json().data).toMatchObject({ configured: false });
+    const noTest = await app.inject({ method: 'POST', url: '/api/v1/sms/backup/test', headers: adm, payload: { phone: '9123 4567', dial: '968' } });
+    expect(noTest.statusCode).toBe(409);
+    const saved = await app.inject({ method: 'PUT', url: '/api/v1/sms/backup', headers: adm, payload: { serverUrl: 'https://api.sms-gate.app/3rdparty/v1', username: 'BACKUP', password: 'backup-pass' } });
+    expect(saved.statusCode).toBe(200);
+    expect(saved.body).not.toContain('backup-pass');
+    expect(saved.json().data).toMatchObject({ configured: true, username: 'BACKUP', passwordSaved: true, tested: false });
+    expect(audited.at(-1)).toMatchObject({ action: 'sms.backup.update', newValue: { changed: ['serverUrl', 'username', 'password'] } });
+    const t = await app.inject({ method: 'POST', url: '/api/v1/sms/backup/test', headers: adm, payload: { phone: '9123 4567', dial: '968' } });
+    expect(t.json().data).toMatchObject({ ok: true, to: '+968 ••••4567', view: { tested: true } });
+    expect(tests.at(-1)).toBe('backup:+96891234567');
+    expect(audited.at(-1)).toMatchObject({ action: 'sms.backup.test', newValue: { to: '+968 ••••4567', ok: true } });
+    expect((await backup.view()).tested).toBe(true);
+    const gone = await app.inject({ method: 'DELETE', url: '/api/v1/sms/backup', headers: adm });
+    expect(gone.json().data).toMatchObject({ configured: false });
+    expect(audited.at(-1)).toMatchObject({ action: 'sms.backup.remove' });
+  });
+
+  it('the log says which phone sent each message (12 Dec 2026)', async () => {
+    const { app, store } = await makeApp();
+    const row = await store.insert({ dedupeKey: 'g', taskId: null, userId: null, kind: 'TEST', beforeMinutes: null, dueDay: null, phone: '+96891234567', text: 'x', status: 'SENT', nextAttemptAt: NOW });
+    await store.update(row!.id, { gateway: 'BACKUP' });
+    const r = await app.inject({ method: 'GET', url: '/api/v1/sms/log', headers: await bearer('admin', ['ADMIN']) });
+    expect(r.json().data[0].gateway).toBe('BACKUP');
+  });
+
+  it('delivery reports from the backup phone: checked with its own signing key; unsigned ones are hints when it has none', async () => {
+    const { app } = await makeApp();
+    const adm = await bearer('admin', ['ADMIN']);
+    await app.inject({ method: 'PUT', url: '/api/v1/sms/config', headers: adm, payload: { ...DETAILS, signingKey: 'main-key' } });
+    await app.inject({ method: 'PUT', url: '/api/v1/sms/backup', headers: adm, payload: { ...DETAILS, username: 'BACKUP', signingKey: 'backup-key' } });
+    const body = JSON.stringify({ event: 'sms:delivered', payload: { messageId: 'm9' } });
+    const ts = String(Math.floor(NOW.getTime() / 1000));
+    const sig = createHmac('sha256', 'backup-key').update(body + ts).digest('hex');
+    const signed = await app.inject({ method: 'POST', url: '/api/v1/sms/webhook', headers: { 'content-type': 'application/json', 'x-timestamp': ts, 'x-signature': sig }, payload: body });
+    expect(signed.statusCode).toBe(200);
+    expect(webhooksSeen.at(-1)).toMatchObject({ verified: true });
+    expect((await app.inject({ method: 'POST', url: '/api/v1/sms/webhook', headers: { 'content-type': 'application/json' }, payload: body })).statusCode).toBe(401);
+    // The backup phone without a key: its reports can't be signed, so an unsigned one is only a hint.
+    await app.inject({ method: 'PUT', url: '/api/v1/sms/backup', headers: adm, payload: { ...DETAILS, username: 'BACKUP', signingKey: null } });
+    const hint = await app.inject({ method: 'POST', url: '/api/v1/sms/webhook', headers: { 'content-type': 'application/json' }, payload: body });
+    expect(hint.statusCode).toBe(200);
+    expect(webhooksSeen.at(-1)).toMatchObject({ verified: false });
+  });
+
   it('the test limit is per administrator, not per address', async () => {
     const { app } = await makeApp();
     const one = await bearer('admin', ['ADMIN']);
@@ -302,7 +352,7 @@ describe('SMS routes', () => {
     expect(r.headers['content-disposition']).toBe('attachment; filename="SMS log 11 Dec 2026.xlsx"');
     const { text, parts } = inspectXlsx(r.rawPayload);
     const cells = text[0]!;
-    for (const h of ['Made', 'To', 'Person', 'Task', 'What', 'Message', 'Status', 'Reason', 'Attempts', 'Accepted', 'Sent', 'Delivered', 'Failed', 'Cancelled']) expect(cells).toContain(h);
+    for (const h of ['Made', 'To', 'Person', 'Task', 'What', 'Message', 'Status', 'Reason', 'Attempts', 'Accepted', 'Sent', 'Delivered', 'Failed', 'Cancelled', 'Phone']) expect(cells).toContain(h);
     expect(cells).toContain('+968 ••••4567');
     expect(cells).toContain('Ada Lovelace');
     expect(cells).toContain('ACME-7 Fix the gate');

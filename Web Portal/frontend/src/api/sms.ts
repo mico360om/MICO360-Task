@@ -71,6 +71,8 @@ export interface SmsLogRow {
   deliveredAt: string | null;
   failedAt: string | null;
   cancelledAt: string | null;
+  /** 12 Dec 2026: the phone that sent it. */
+  gateway?: 'MAIN' | 'BACKUP' | null;
   /** 12 Dec 2026: not delivered — when the managers were told, how many, and when the person was emailed. */
   notDeliveredAt?: string | null;
   managersTold?: number | null;
@@ -168,6 +170,13 @@ export function smsApi(client: ApiClient) {
       client.post<{ data: { ok: boolean; reason: string | null; to: string; id: string; ownNumber?: boolean; message?: string | null; view: SmsGatewayView } }>('/sms/config/test', dial ? { phone, dial } : { phone }).then((r) => r.data),
     setEnabled: (enabled: boolean) => client.put<{ data: SmsGatewayView }>('/sms/config/enabled', { enabled }).then((r) => r.data),
     registerWebhooks: () => client.post<{ data: SmsGatewayView }>('/sms/config/webhooks').then((r) => r.data),
+    // 12 Dec 2026: the optional backup phone.
+    backup: () => client.get<{ data: SmsGatewayView }>('/sms/backup').then((r) => r.data),
+    saveBackup: (input: SmsDetailsInput) => client.put<{ data: SmsGatewayView; meta: { changed: string[] } }>('/sms/backup', input),
+    removeBackup: () => client.del<{ data: SmsGatewayView }>('/sms/backup').then((r) => r.data),
+    testBackup: (phone: string, dial?: string) =>
+      client.post<{ data: { ok: boolean; reason: string | null; to: string; id: string; ownNumber?: boolean; message?: string | null; view: SmsGatewayView } }>('/sms/backup/test', dial ? { phone, dial } : { phone }).then((r) => r.data),
+    registerBackupWebhooks: () => client.post<{ data: SmsGatewayView }>('/sms/backup/webhooks').then((r) => r.data),
     reminders: () => client.get<{ data: SmsReminderSettings }>('/sms/reminders').then((r) => r.data),
     saveReminders: (value: SmsReminderSettings) => client.put<{ data: SmsReminderSettings }>('/sms/reminders', value).then((r) => r.data),
     countries: () => client.get<{ data: { countries: string[] } }>('/sms/countries').then((r) => r.data.countries),

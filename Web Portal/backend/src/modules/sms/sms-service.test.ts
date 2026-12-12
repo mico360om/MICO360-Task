@@ -11,23 +11,27 @@ const TZ = 'Asia/Muscat';
 const MIN = 60_000;
 
 /** A small world: one Super Urgent task, its people, a clock and a fake gateway. */
-function world(opts: { on?: boolean; sendResults?: SendResult[]; prefs?: PersonDeliveryPrefs; sendDelayMs?: number; allowed?: string[] } = {}) {
+function world(opts: { on?: boolean; sendResults?: SendResult[]; prefs?: PersonDeliveryPrefs; sendDelayMs?: number; allowed?: string[]; backup?: { usable: boolean; mainOffline: boolean } } = {}) {
   let clock = new Date('2026-12-13T06:00:00Z'); // Sunday 10:00 Muscat (a working day)
   const now = () => clock;
   const store = createMemorySmsStore(now);
   const sent: { id: string; phone: string; text: string }[] = [];
+  const servers: string[] = [];
+  const statusServers: string[] = [];
   const results = [...(opts.sendResults ?? [])];
   const statuses = new Map<string, { state: string; error: string | null }>();
   const gateway: GatewayClient = {
     async health() {
       return { ok: true, online: true, lastSeen: null, reason: null };
     },
-    async send(_cfg, msg) {
+    async send(cfg, msg) {
       sent.push({ id: msg.id, phone: msg.phone, text: msg.text });
+      servers.push(cfg.serverUrl);
       if (opts.sendDelayMs) await new Promise((r) => setTimeout(r, opts.sendDelayMs));
       return results.shift() ?? { ok: true, state: 'Pending' };
     },
-    async status(_cfg, id) {
+    async status(cfg, id) {
+      statusServers.push(cfg.serverUrl);
       const s = statuses.get(id);
       if (s) return { ok: true, ...s };
       // The gateway knows only what it was given.
@@ -64,12 +68,22 @@ function world(opts: { on?: boolean; sendResults?: SendResult[]; prefs?: PersonD
       ['u2', { active: true, smsUrgent: true, phone: '+96871234567' }],
     ]),
     prefs: opts.prefs ?? ({ muted: [] } as PersonDeliveryPrefs),
+    mainOffline: opts.backup?.mainOffline ?? false,
   };
   const alerted: { id: string; reason: string }[] = [];
   const policy = { quietHours: { mode: 'workingHours', start: '18:00', end: '07:00', meetings: true, mentions: true } } as unknown as NotificationPolicy;
   const service = createSmsService({
     store,
     gateway,
+    ...(opts.backup
+      ? {
+          backup: {
+            gatewayConfig: async () => ({ serverUrl: 'https://backup', username: 'b', password: 'p' }),
+            usable: async () => opts.backup!.usable,
+            mainOffline: async () => state.mainOffline,
+          },
+        }
+      : {}),
     alerts: {
       async notDelivered({ row, reason }) {
         alerted.push({ id: row.id, reason });
@@ -113,6 +127,8 @@ function world(opts: { on?: boolean; sendResults?: SendResult[]; prefs?: PersonD
   return {
     store,
     sent,
+    servers,
+    statusServers,
     alerted,
     service,
     state,
@@ -406,6 +422,53 @@ describe('SMS outbox sweep', () => {
     expect(r).not.toHaveProperty('cleaned');
     expect(w.store.rows.find((x) => x.dedupeKey === 'old')).toMatchObject({ text: 'Old message', status: 'DELIVERED' });
     expect('deleteOlderThan' in w.store).toBe(false);
+  });
+});
+
+describe('Backup gateway phone (owner, 12 Dec 2026)', () => {
+  const DOWN = { ok: false as const, retry: true, reason: 'Couldn’t reach the gateway (ECONNREFUSED).' };
+
+  it('the main phone offline (health check): sent through the backup, and the row says so', async () => {
+    const w = world({ backup: { usable: true, mainOffline: true } });
+    await w.service.run();
+    expect(w.servers).toEqual(['https://backup']);
+    expect(w.store.rows[0]).toMatchObject({ status: 'SENT', gateway: 'BACKUP' });
+    // Its status is asked of the phone that sent it.
+    w.state.mainOffline = false;
+    w.tick(10 * MIN);
+    await w.service.run();
+    expect(w.statusServers).toEqual(['https://backup']);
+  });
+
+  it('the main gateway can’t be reached: the backup sends it at once', async () => {
+    const w = world({ backup: { usable: true, mainOffline: false }, sendResults: [DOWN] });
+    await w.service.run();
+    expect(w.servers).toEqual(['https://gw', 'https://backup']);
+    expect(w.store.rows[0]).toMatchObject({ status: 'SENT', gateway: 'BACKUP', attempts: 1 });
+  });
+
+  it('a refused sign-in on the main gateway isn’t handed to the backup; normally the main phone sends', async () => {
+    const w = world({ backup: { usable: true, mainOffline: false }, sendResults: [{ ok: false, retry: true, status: 401, reason: 'The gateway refused the username or password.' }] });
+    await w.service.run();
+    expect(w.servers).toEqual(['https://gw']);
+    const ok = world({ backup: { usable: true, mainOffline: false } });
+    await ok.service.run();
+    expect(ok.store.rows[0]).toMatchObject({ status: 'SENT', gateway: 'MAIN' });
+  });
+
+  it('a backup that hasn’t passed a test is never used', async () => {
+    const w = world({ backup: { usable: false, mainOffline: true }, sendResults: [DOWN] });
+    await w.service.run();
+    expect(w.servers).toEqual(['https://gw']);
+    expect(w.store.rows[0]).toMatchObject({ status: 'WAITING' });
+  });
+
+  it('the backup phone’s own test SMS goes through it alone', async () => {
+    const w = world({ on: false, backup: { usable: false, mainOffline: false } });
+    const r = await w.service.sendTest('+96891234567', 'backup');
+    expect(r.ok).toBe(true);
+    expect(w.servers).toEqual(['https://backup']);
+    expect(w.store.rows[0]).toMatchObject({ kind: 'TEST', gateway: 'BACKUP' });
   });
 });
 
