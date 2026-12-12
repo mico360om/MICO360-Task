@@ -72,7 +72,7 @@ async function makeApp() {
         },
         store,
         people: { get: async (id) => people.get(id) ?? null, set: async (id, v) => void people.set(id, v) },
-        lookup: { userNames: async (ids) => new Map(ids.filter((i) => i === 'u1').map((i) => [i, 'Ada Lovelace'])), taskRefs: async (ids) => new Map(ids.filter((i) => i === 't1').map((i) => [i, { key: 'ACME-7', title: 'Fix the gate' }])), findTasks: async () => [] },
+        lookup: { userNames: async (ids) => new Map(ids.filter((i) => i === 'u1').map((i) => [i, 'Ada Lovelace'])), taskRefs: async (ids) => new Map(ids.filter((i) => i === 't1').map((i) => [i, { key: 'ACME-7', title: 'Fix the gate' }])), findTasks: async () => [], taskProjects: async (ids) => new Map(ids.filter((i) => i === 't1').map((i) => [i, { id: 'p1', name: 'Contoso tower' }])) },
         timeZone: 'Asia/Muscat',
         audit: { async record(d: Record<string, unknown>) { audited.push(d); return {} as never; } } as unknown as AuditService,
         kick: () => void kicks++,
@@ -105,7 +105,7 @@ describe('SMS routes', () => {
   it('administrators only: signed out 401, an employee 403 (the person’s own settings are open to them)', async () => {
     const { app } = await makeApp();
     const emp = await bearer('ada', ['EMPLOYEE']);
-    for (const [method, url] of [['GET', '/api/v1/sms/config'], ['PUT', '/api/v1/sms/config'], ['POST', '/api/v1/sms/config/test'], ['PUT', '/api/v1/sms/config/enabled'], ['POST', '/api/v1/sms/config/webhooks'], ['GET', '/api/v1/sms/reminders'], ['PUT', '/api/v1/sms/reminders'], ['GET', '/api/v1/sms/countries'], ['PUT', '/api/v1/sms/countries'], ['GET', '/api/v1/sms/log'], ['GET', '/api/v1/sms/health'], ['POST', '/api/v1/sms/health/check'], ['GET', '/api/v1/sms/users/ada'], ['PUT', '/api/v1/sms/users/ada']] as const) {
+    for (const [method, url] of [['GET', '/api/v1/sms/config'], ['PUT', '/api/v1/sms/config'], ['POST', '/api/v1/sms/config/test'], ['PUT', '/api/v1/sms/config/enabled'], ['POST', '/api/v1/sms/config/webhooks'], ['GET', '/api/v1/sms/reminders'], ['PUT', '/api/v1/sms/reminders'], ['GET', '/api/v1/sms/countries'], ['PUT', '/api/v1/sms/countries'], ['GET', '/api/v1/sms/log'], ['GET', '/api/v1/sms/health'], ['GET', '/api/v1/sms/usage'], ['POST', '/api/v1/sms/health/check'], ['GET', '/api/v1/sms/users/ada'], ['PUT', '/api/v1/sms/users/ada']] as const) {
       expect((await app.inject({ method, url })).statusCode, `${method} ${url}`).toBe(401);
       expect((await app.inject({ method, url, headers: emp })).statusCode, `${method} ${url}`).toBe(403);
     }
@@ -186,6 +186,30 @@ describe('SMS routes', () => {
     expect(audited.at(-1)).toMatchObject({ module: 'sms', action: 'sms.health.check', newValue: { main: true, backup: null } });
     for (let i = 0; i < 2; i++) await app.inject({ method: 'POST', url: '/api/v1/sms/health/check', headers: adm });
     expect((await app.inject({ method: 'POST', url: '/api/v1/sms/health/check', headers: adm })).statusCode).toBe(429);
+  });
+
+  it('usage: today, this month and last month, and a month by day, person and project (12 Dec 2026)', async () => {
+    const { app, store } = await makeApp();
+    const adm = await bearer('admin', ['ADMIN']);
+    const base = { taskId: 't1', userId: 'u1', kind: 'ASSIGNED' as const, beforeMinutes: null, dueDay: null, phone: '+96891234567', text: 'x', nextAttemptAt: NOW };
+    const a = await store.insert({ ...base, dedupeKey: 'a', status: 'DELIVERED' });
+    await store.update(a!.id, { acceptedAt: new Date('2026-12-11T07:00:00Z'), deliveredAt: NOW });
+    const b = await store.insert({ ...base, dedupeKey: 'b', status: 'SENT', createdAt: new Date('2026-11-20T07:00:00Z') });
+    await store.update(b!.id, { acceptedAt: new Date('2026-11-20T07:00:00Z') });
+    await store.insert({ ...base, dedupeKey: 'c', status: 'BLOCKED' });
+    const r = await app.inject({ method: 'GET', url: '/api/v1/sms/usage', headers: adm });
+    expect(r.statusCode).toBe(200);
+    const d = r.json().data;
+    expect(d.totals.today).toEqual({ accepted: 1, delivered: 1, failed: 0, blocked: 1 });
+    expect(d.totals.thisMonth).toEqual({ accepted: 1, delivered: 1, failed: 0, blocked: 1 });
+    expect(d.totals.lastMonth).toEqual({ accepted: 1, delivered: 0, failed: 0, blocked: 0 });
+    expect(d.month).toBe('2026-12');
+    expect(d.byPerson[0]).toMatchObject({ name: 'Ada Lovelace', accepted: 1, blocked: 1 });
+    expect(d.byProject[0]).toMatchObject({ name: 'Contoso tower', accepted: 1 });
+    const nov = (await app.inject({ method: 'GET', url: '/api/v1/sms/usage?month=2026-11', headers: adm })).json().data;
+    expect(nov.byDay).toHaveLength(30);
+    expect(nov.byDay.find((x: { day: string }) => x.day === '2026-11-20').accepted).toBe(1);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/sms/usage?month=2026-13', headers: adm })).statusCode).toBe(400);
   });
 
   it('the test limit is per administrator, not per address', async () => {

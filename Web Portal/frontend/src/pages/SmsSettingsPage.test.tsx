@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { SmsSettingsPage, healthLine, hoursText, parseHours } from './SmsSettingsPage';
@@ -86,6 +86,19 @@ beforeEach(() => {
       if (path === '/sms/me' && method === 'PUT') {
         me = { smsPhone: '+96891234567', smsUrgent: body.smsUrgent, countryNote: null };
         return json({ data: me });
+      }
+      if (path.startsWith('/sms/usage')) {
+        const month = new URLSearchParams(path.split('?')[1] ?? '').get('month') ?? '2026-12';
+        const c = (accepted: number, delivered = 0, failed = 0, blocked = 0) => ({ accepted, delivered, failed, blocked });
+        return json({
+          data: {
+            totals: { today: c(3, 2, 1, 0), thisMonth: c(42, 40, 1, 1), lastMonth: c(17, 17) },
+            month,
+            byDay: [{ day: `${month}-01`, ...c(5, 5) }, { day: `${month}-02`, ...c(0) }],
+            byPerson: [{ key: 'u1', name: 'Sara Ali', ...c(30, 29, 1) }],
+            byProject: [{ key: 'p1', name: 'Contoso tower', ...c(40, 39, 1) }],
+          },
+        });
       }
       if (path.startsWith('/sms/log/export.xlsx')) {
         return new Response(new Blob(['xlsx']), { status: 200, headers: { 'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'content-disposition': 'attachment; filename="SMS log 11 Dec 2026.xlsx"' } });
@@ -228,6 +241,17 @@ describe('SMS log', () => {
     expect(smsFollowUpWords({ notDeliveredAt: null, managersTold: null, emailSentAt: null })).toBeNull();
     expect(smsKindWords({ kind: 'BECAME', beforeMinutes: null })).toBe('Became Super Urgent');
     expect(SMS_STATUS_WORDS.BLOCKED).toBe('Not sent');
+  });
+
+  it('Usage: today, this month and last month; a chosen month by day, person and project (12 Dec 2026)', async () => {
+    wrap(<SmsLogPage />);
+    const usage = await screen.findByRole('region', { name: 'SMS usage' });
+    expect(await within(usage).findByText('42')).toBeInTheDocument();
+    expect(within(usage).getByText('40 delivered · 1 failed · 1 not sent')).toBeInTheDocument();
+    expect(within(usage).getByText('Sara Ali')).toBeInTheDocument();
+    expect(within(usage).getByText('Contoso tower')).toBeInTheDocument();
+    fireEvent.change(within(usage).getByLabelText('Month'), { target: { value: '2026-11' } });
+    await waitFor(() => expect(calls.some((c) => c.path === '/sms/usage?month=2026-11')).toBe(true));
   });
 
   it('keeps every SMS and shows the exact text sent (owner, 12 Dec 2026)', async () => {

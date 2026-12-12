@@ -17,6 +17,7 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 ### New features
 - SMS phone status: while SMS alerts are on, the gateway phone is checked every 15 minutes. If it goes offline, every administrator gets one bell ("SMS phone is offline", with the reason; messages wait until it is back) and one more when it is back online. System Settings → SMS shows "Phone online · last seen 3 min ago" or "Phone offline since 10:42" with the reason, warns about messages the phone hasn't sent for over 15 minutes, and has a "Check now" button.
 - When a Super Urgent SMS isn't delivered (it fails, or no delivery report comes within 10 minutes), the task's project managers and the person who made it Super Urgent get a bell ("SMS to … about … wasn't delivered"), and the person gets the same message by email with a link to the task (if they have an email address). This happens once per message, and the SMS log shows what was done ("Manager told · Email sent").
+- SMS usage on the SMS log: how many messages were given to the gateway today, this month and last month (with delivered, failed and not sent beside them), and for a chosen month a chart by day and tables by person (top 20) and by project. Test messages are counted on their own line.
 
 ### Improvements
 - System Settings → SMS and the SMS log use the full width of the screen, like the other pages; the allowed countries list shows more columns on a wide screen.

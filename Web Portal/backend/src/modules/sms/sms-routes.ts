@@ -13,6 +13,8 @@ import type { SmsHealth } from './sms-health';
 import type { SmsService } from './sms-service';
 import type { SmsLogFilter, SmsRow, SmsStatus, SmsStore } from './sms-store';
 import { SMS_STATUS_WORDS, smsKindWords, smsLogXlsx } from './sms-log-export';
+import { monthRange, summarizeUsage, usageCounts } from './sms-usage';
+import { shiftDay, zonedDay } from '../../lib/working-days';
 import type { SmsKind } from './sms-text';
 import { verifyWebhookSignature } from './webhook-signature';
 
@@ -33,6 +35,8 @@ export interface SmsLookupPort {
   userNames(ids: string[]): Promise<Map<string, string>>;
   taskRefs(ids: string[]): Promise<Map<string, { key: string; title: string }>>;
   findTasks(text: string): Promise<string[]>;
+  /** Each task's project (SMS usage by project). */
+  taskProjects(ids: string[]): Promise<Map<string, { id: string; name: string }>>;
 }
 
 export interface SmsRouteDeps {
@@ -40,7 +44,7 @@ export interface SmsRouteDeps {
   config: SmsConfig;
   service: Pick<SmsService, 'sendTest' | 'applyWebhook'>;
   gateway: Pick<GatewayClient, 'listWebhooks' | 'registerWebhook'>;
-  store: Pick<SmsStore, 'list'>;
+  store: Pick<SmsStore, 'list' | 'usageRows'>;
   people: SmsPeoplePort;
   lookup: SmsLookupPort;
   timeZone: string;
@@ -230,6 +234,30 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
     const v = await deps.health.check();
     await record(req, 'sms.health.check', { main: v.main.online, backup: v.backup ? v.backup.online : null, stuck: v.stuck });
     return { data: v };
+  });
+
+  // ---- SMS usage (12 Dec 2026): today, this month, last month, and a chosen month by day, person and project ----
+  api.get('/sms/usage', admin, async (req) => {
+    const q = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional() }).parse(req.query);
+    const at = now();
+    const today = zonedDay(at, deps.timeZone);
+    const thisMonth = today.slice(0, 7);
+    const lastMonth = shiftDay(`${thisMonth}-01`, -1).slice(0, 7);
+    const month = q.month ?? thisMonth;
+    const span = { from: monthRange(lastMonth, deps.timeZone).from, to: monthRange(thisMonth, deps.timeZone).to };
+    const recent = await deps.store.usageRows(span.from, span.to);
+    const dayStart = zonedInstant(today, '00:00', deps.timeZone);
+    const dayEnd = zonedInstant(shiftDay(today, 1), '00:00', deps.timeZone);
+    const totals = {
+      today: usageCounts(recent, dayStart, dayEnd),
+      thisMonth: usageCounts(recent, monthRange(thisMonth, deps.timeZone).from, monthRange(thisMonth, deps.timeZone).to),
+      lastMonth: usageCounts(recent, monthRange(lastMonth, deps.timeZone).from, monthRange(lastMonth, deps.timeZone).to),
+    };
+    const range = monthRange(month, deps.timeZone);
+    const rows = month === thisMonth || month === lastMonth ? recent : await deps.store.usageRows(range.from, range.to);
+    const names = await deps.lookup.userNames([...new Set(rows.map((r) => r.userId).filter((x): x is string => !!x))]);
+    const projects = await deps.lookup.taskProjects([...new Set(rows.map((r) => r.taskId).filter((x): x is string => !!x))]);
+    return { data: { totals, ...summarizeUsage({ rows, month, timeZone: deps.timeZone, names, projects }) } };
   });
 
   // ---- SMS log (administrators): masked numbers, never the text's link of another site ----

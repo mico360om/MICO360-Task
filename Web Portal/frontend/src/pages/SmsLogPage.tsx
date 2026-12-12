@@ -16,6 +16,7 @@ import { dateTimeText } from '../lib/day-words';
 import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { usePageName } from '../lib/page-meta';
 import { downloadBlob, fileNameOf } from '../lib/download';
+import { SmsUsageCard } from '../components/settings/SmsUsageCard';
 
 export const SMS_STATUS_WORDS: Record<SmsStatus, string> = {
   WAITING: 'Waiting',
@@ -108,6 +109,7 @@ export function SmsLogPage() {
           </Button>
         }
       />
+      <SmsUsageCard />
       {exportProblem ? <p role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{exportProblem}</p> : null}
       <form
         className="card card-pad mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5"

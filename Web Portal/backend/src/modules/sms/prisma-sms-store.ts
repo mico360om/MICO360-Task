@@ -104,6 +104,10 @@ export function createPrismaSmsStore(prisma: PrismaClient): SmsStore {
       const { count } = await prisma.smsMessage.updateMany({ where: { id, notDeliveredAt: null }, data: { notDeliveredAt: at } });
       return count > 0;
     },
+    async usageRows(from, to) {
+      const range = { gte: from, lt: to };
+      return (await prisma.smsMessage.findMany({ where: { OR: [{ acceptedAt: range }, { failedAt: range }, { createdAt: range }] } })).map(toRow);
+    },
     async stuckCount(before) {
       return prisma.smsMessage.count({ where: { status: 'SENT', sentAt: null, acceptedAt: { lt: before }, gatewayState: { in: ['Pending', 'Processed'] } } });
     },

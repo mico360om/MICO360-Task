@@ -135,6 +135,10 @@ export function createMemorySmsStore(now: () => Date = () => new Date()): SmsSto
       Object.assign(r, { notDeliveredAt: at, updatedAt: now() });
       return true;
     },
+    async usageRows(from, to) {
+      const inside = (d: Date | null) => !!d && d.getTime() >= from.getTime() && d.getTime() < to.getTime();
+      return rows.filter((r) => inside(r.acceptedAt) || inside(r.failedAt) || inside(r.createdAt)).map((r) => ({ ...r }));
+    },
     async stuckCount(before) {
       return rows.filter((r) => r.status === 'SENT' && !r.sentAt && !!r.acceptedAt && r.acceptedAt.getTime() < before.getTime() && (r.gatewayState === 'Pending' || r.gatewayState === 'Processed')).length;
     },

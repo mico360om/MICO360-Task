@@ -94,6 +94,25 @@ export interface SmsHealthView {
   checkedAt: string | null;
 }
 
+/** SMS usage (12 Dec 2026): given to the gateway (accepted) and, beside it, delivered, failed and not sent. */
+export interface SmsUsageCounts {
+  accepted: number;
+  delivered: number;
+  failed: number;
+  blocked: number;
+}
+export interface SmsUsageLine extends SmsUsageCounts {
+  key: string;
+  name: string;
+}
+export interface SmsUsage {
+  totals: { today: SmsUsageCounts; thisMonth: SmsUsageCounts; lastMonth: SmsUsageCounts };
+  month: string;
+  byDay: (SmsUsageCounts & { day: string })[];
+  byPerson: SmsUsageLine[];
+  byProject: SmsUsageLine[];
+}
+
 export interface SmsLogQuery {
   status?: SmsStatus[];
   kind?: SmsKind[];
@@ -155,6 +174,7 @@ export function smsApi(client: ApiClient) {
     saveCountries: (countries: string[]) => client.put<{ data: { countries: string[] } }>('/sms/countries', { countries }).then((r) => r.data.countries),
     log: (q: SmsLogQuery) => client.get<{ data: SmsLogRow[]; meta: { total: number; page: number; pageSize: number } }>(smsLogPath(q)),
     exportLog: (q: SmsLogQuery) => client.getBlob(smsLogExportPath(q)),
+    usage: (month?: string) => client.get<{ data: SmsUsage }>(month ? `/sms/usage?month=${encodeURIComponent(month)}` : '/sms/usage').then((r) => r.data),
     health: () => client.get<{ data: SmsHealthView }>('/sms/health').then((r) => r.data),
     checkHealth: () => client.post<{ data: SmsHealthView }>('/sms/health/check').then((r) => r.data),
     me: () => client.get<{ data: SmsPersonSettings }>('/sms/me').then((r) => r.data),

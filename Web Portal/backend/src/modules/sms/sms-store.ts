@@ -90,6 +90,8 @@ export interface SmsStore {
   notDeliveredDue(q: { failedSince: Date; acceptedSince: Date; acceptedBefore: Date }, limit: number): Promise<SmsRow[]>;
   /** Mark a row told about (only once): true when this call marked it. */
   markNotDelivered(id: string, at: Date): Promise<boolean>;
+  /** SMS usage: rows accepted, failed or made in [from, to). */
+  usageRows(from: Date, to: Date): Promise<SmsRow[]>;
   /** Accepted by the gateway before `before`, still Pending/Processed there, not sent by the phone (health warning). */
   stuckCount(before: Date): Promise<number>;
   list(filter: SmsLogFilter, page: { skip: number; take: number }): Promise<{ rows: SmsRow[]; total: number }>;

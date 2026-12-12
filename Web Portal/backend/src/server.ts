@@ -2150,6 +2150,8 @@ async function main(): Promise<void> {
       taskRefs: async (ids) => new Map((await prisma.task.findMany({ where: { id: { in: ids } }, select: { id: true, key: true, title: true } })).map((t) => [t.id, { key: t.key, title: t.title }])),
       findTasks: async (text) =>
         (await prisma.task.findMany({ where: { OR: [{ key: text.toUpperCase().replace(/^#/, '') }, { title: { contains: text } }] }, select: { id: true }, take: 200 })).map((t) => t.id),
+      taskProjects: async (ids) =>
+        new Map((await prisma.task.findMany({ where: { id: { in: ids } }, select: { id: true, project: { select: { id: true, name: true } } } })).map((t) => [t.id, { id: t.project.id, name: t.project.name }])),
     },
   };
   // Keep repeating meetings created ~3 months ahead (one lease-locked instance, every 6 hours).
