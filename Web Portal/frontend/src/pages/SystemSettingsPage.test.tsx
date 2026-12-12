@@ -54,6 +54,15 @@ describe('SystemSettingsPage — data keeping', () => {
   });
 });
 
+// Failed emails tried again (owner, 12 Dec 2026): the Email log is linked like the SMS log.
+describe('SystemSettingsPage — email log', () => {
+  it('links to the Email log page', async () => {
+    renderPage();
+    expect(await screen.findByRole('heading', { name: 'Email log' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open Email log' })).toHaveAttribute('href', '/admin/settings/email-log');
+  });
+});
+
 describe('SystemSettingsPage — backups', () => {
   it('has the Backups section', async () => {
     renderPage();

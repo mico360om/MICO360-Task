@@ -51,7 +51,8 @@ export async function pruneByDataPolicy(prisma: PrismaClient, now: Date = new Da
     batch,
   );
 
-  const emailWhere: Prisma.EmailLogWhereInput = { createdAt: { lt: before(DATA_KEEPING.emailLogDays) } };
+  // An email still waiting to be tried again stays until it is sent or fails (email-retry).
+  const emailWhere: Prisma.EmailLogWhereInput = { createdAt: { lt: before(DATA_KEEPING.emailLogDays) }, status: { not: 'QUEUED' } };
   const emailLogs = await inBatches(
     (take) => prisma.emailLog.findMany({ where: emailWhere, select: { id: true }, orderBy: { createdAt: 'asc' }, take }),
     (ids) => prisma.emailLog.deleteMany({ where: { id: { in: ids }, ...emailWhere } }),

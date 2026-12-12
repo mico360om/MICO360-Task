@@ -868,6 +868,9 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'GET /sms/countries': 'admin',
   'PUT /sms/countries': 'admin',
   'GET /sms/log': 'admin',
+  // Failed emails tried again (12 Dec 2026): System Settings → Email log and Send again.
+  'GET /email-log': 'admin',
+  'POST /email-log/:id/resend': 'admin',
   'GET /sms/users/:id': 'admin',
   'PUT /sms/users/:id': 'admin',
   'GET /sms/me': 'own',

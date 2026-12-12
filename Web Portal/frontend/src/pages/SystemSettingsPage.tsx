@@ -191,6 +191,21 @@ export function SystemSettingsPage() {
           </div>
         </section>
 
+        {/* Failed emails tried again (owner, 12 Dec 2026): every email of the last 90 days, with Send again. */}
+        <section className="card card-pad lg:col-span-2" aria-labelledby="email-log-heading">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h2 id="email-log-heading" className="eyebrow mb-1">
+                Email log
+              </h2>
+              <p className="text-sm text-ink-2">Every email of the last 90 days: sent, waiting to retry or failed, with the reason. Failed emails can be sent again.</p>
+            </div>
+            <Link to="/admin/settings/email-log" className="inline-flex items-center rounded-lg border border-line bg-surface px-4 py-2 text-sm font-semibold text-ink transition-colors hover:bg-ground [@media(pointer:coarse)]:!min-h-11">
+              Open Email log
+            </Link>
+          </div>
+        </section>
+
         {/* Door screen templates (Dec 2026): how the meeting room door screens look. */}
         <section className="card card-pad lg:col-span-2" aria-labelledby="door-screens-heading">
           <div className="flex flex-wrap items-center justify-between gap-3">

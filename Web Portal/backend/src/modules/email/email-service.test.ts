@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createEmailService, type EmailLogEntry } from './email-service';
 import { createMailjetTransport, type SendEmailInput, type SendResult, type Transport } from './mailer';
 import { EmailDeliveryError, EmailNotConfiguredError } from './delivery-error';
+import { decodeStoredEmail } from './email-retry';
 
 function fakeTransport(result: SendResult | (() => never) = { ok: true, status: 200, messageId: 'mj-1' }) {
   const sent: SendEmailInput[] = [];
@@ -66,7 +67,7 @@ describe('EmailService', () => {
     expect(err).toBeInstanceOf(EmailDeliveryError);
     expect(err.status).toBe(401);
     expect(err.recipient).toBe('ada@x.co');
-    expect(entries[0]).toMatchObject({ status: 'FAILED', template: 'otp', error: 'API key authentication/authorization failure' });
+    expect(entries[0]).toMatchObject({ status: 'FAILED', template: 'otp', error: 'The mail service refused our sign-in. Check the Mailjet keys.' });
   });
 
   it('throws EmailDeliveryError and logs FAILED when the transport throws (network down)', async () => {
@@ -75,7 +76,7 @@ describe('EmailService', () => {
     });
     const { log, entries } = withLog();
     await expect(createEmailService({ transport, log }).sendNotification('ada@x.co', { heading: 'h', message: 'm' })).rejects.toBeInstanceOf(EmailDeliveryError);
-    expect(entries[0]).toMatchObject({ status: 'FAILED', error: 'fetch failed' });
+    expect(entries[0]).toMatchObject({ status: 'FAILED', error: 'The mail service couldn’t be reached.' });
   });
 
   it('throws EmailNotConfiguredError when no Mailjet keys are set', async () => {
@@ -237,5 +238,70 @@ describe('EmailService: a company’s brand on every email (companies)', () => {
     const { transport, sent } = fakeTransport();
     await createEmailService({ transport }).sendWelcome('ada@x.co', welcome);
     expect('fromName' in sent[0]!).toBe(false);
+  });
+});
+
+// Failed emails tried again (owner, 12 Dec 2026): a temporary failure waits in the email log with its rendered copy,
+// and the caller sees no error; a permanent one, or an email with a secret link or code, fails as before.
+describe('EmailService: temporary failures wait to be tried again', () => {
+  const NOW = new Date('2026-12-19T08:00:00.000Z');
+  function keepingLog(fail = false) {
+    const entries: EmailLogEntry[] = [];
+    return { entries, log: { keepsContent: true, async record(e: EmailLogEntry) { if (fail) throw new Error('db down'); entries.push(e); } } };
+  }
+  const ics = { filename: 'invite.ics', contentType: 'text/calendar', content: Buffer.from('BEGIN:VCALENDAR') };
+  const meeting = { title: 'Site walk', whenLabel: 'Sun 20 Dec, 10:00' };
+
+  it('a Mailjet 5xx is queued: no error for the caller, and the row says when it is tried again', async () => {
+    const { transport } = fakeTransport({ ok: false, status: 503, error: 'Service Unavailable' });
+    const { log, entries } = keepingLog();
+    await expect(createEmailService({ transport, log, now: () => NOW }).sendTaskAssigned('ada@contoso.test', 'Pour slab', 'ACME-7')).resolves.toBeUndefined();
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ toAddress: 'ada@contoso.test', template: 'task-assigned', status: 'QUEUED', attempts: 1, nextAttemptAt: new Date(NOW.getTime() + 60_000), error: 'The mail service had a problem (HTTP 503).' });
+    expect(decodeStoredEmail(entries[0]!.payload)!.html).toContain('ACME-7');
+  });
+
+  it('a network failure is queued with its attachment', async () => {
+    const { transport } = fakeTransport(() => {
+      throw new TypeError('fetch failed');
+    });
+    const { log, entries } = keepingLog();
+    await createEmailService({ transport, log, now: () => NOW }).sendMeetingInvite('ada@contoso.test', meeting, ics);
+    expect(entries[0]).toMatchObject({ status: 'QUEUED', error: 'The mail service couldn’t be reached.' });
+    expect(decodeStoredEmail(entries[0]!.payload)!.attachments![0]!.content.toString()).toBe('BEGIN:VCALENDAR');
+  });
+
+  it('a permanent failure throws as before, and keeps the copy so an administrator can Send again', async () => {
+    const { transport } = fakeTransport({ ok: false, status: 400, error: 'Invalid email address' });
+    const { log, entries } = keepingLog();
+    await expect(createEmailService({ transport, log, now: () => NOW }).sendTaskAssigned('bad@', 'T', 'K-1')).rejects.toBeInstanceOf(EmailDeliveryError);
+    expect(entries[0]).toMatchObject({ status: 'FAILED', error: 'The mail service refused it: Invalid email address' });
+    expect(entries[0]!.payload).toBeTruthy();
+  });
+
+  it('emails with a secret link or code are never stored or queued: they fail at once', async () => {
+    const { transport } = fakeTransport({ ok: false, status: 503 });
+    const { log, entries } = keepingLog();
+    const svc = createEmailService({ transport, log, now: () => NOW });
+    await expect(svc.sendLoginCode('ada@contoso.test', '123456')).rejects.toBeInstanceOf(EmailDeliveryError);
+    await expect(svc.sendPasswordReset('ada@contoso.test', 'https://app.test/reset?token=secret')).rejects.toBeInstanceOf(EmailDeliveryError);
+    expect(entries.map((e) => e.status)).toEqual(['FAILED', 'FAILED']);
+    expect(entries.every((e) => e.payload === undefined)).toBe(true);
+  });
+
+  it('the daily task emails, the minutes and meeting reminders keep their own retry: they still throw and store nothing', async () => {
+    const { transport } = fakeTransport({ ok: false, status: 503 });
+    const { log, entries } = keepingLog();
+    const svc = createEmailService({ transport, log, now: () => NOW });
+    await expect(svc.sendPrepared('daily-pending', 'ada@contoso.test', { subject: 's', html: '<p>h</p>', text: 't' })).rejects.toBeInstanceOf(EmailDeliveryError);
+    await expect(svc.sendMeetingMinutes({ to: [{ email: 'ada@contoso.test' }], cc: [] }, meeting, ics)).rejects.toBeInstanceOf(EmailDeliveryError);
+    await expect(svc.sendMeetingReminder('ada@contoso.test', { ...meeting, startsInLabel: 'in 15 minutes' })).rejects.toBeInstanceOf(EmailDeliveryError);
+    expect(entries.every((e) => e.status === 'FAILED' && e.payload === undefined)).toBe(true);
+  });
+
+  it('when the queue can’t be written, the caller still hears it wasn’t sent', async () => {
+    const { transport } = fakeTransport({ ok: false, status: 503 });
+    const { log } = keepingLog(true);
+    await expect(createEmailService({ transport, log, now: () => NOW }).sendTaskAssigned('ada@contoso.test', 'T', 'K-1')).rejects.toBeInstanceOf(EmailDeliveryError);
   });
 });

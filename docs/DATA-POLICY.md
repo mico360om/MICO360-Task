@@ -38,14 +38,16 @@ The app makes its own backups ([BACKUPS.md](BACKUPS.md)):
   **90 days** with a scheduled job if hard deletion is required.
 - **Login OTPs / password-reset tokens**: expire quickly (minutes–1 hour) and can be pruned daily.
 - **Audit logs**: retain **1 year**, then delete.
-- **Email log**: retain **90 days** for deliverability debugging.
+- **Email log**: retain **90 days** for deliverability debugging. A failed email's rendered copy (never one with a
+  secret link or code) is kept with its row so it can be tried again or sent again; it is cleared once sent and
+  goes with the row after 90 days.
 - **Notifications**: a read notification is kept **90 days**; one never read, **180 days**.
 - **SMS records** (`sms_messages`) are kept (the owner keeps them); task, meeting and chat data are not removed
   by age.
 
 **How it is enforced** (since 12 Dec 2026): a clean-up job in the server’s job scheduler runs once a day (and
 at start-up), on one server at a time (`data-policy-retention` lease). It deletes audit log entries older than
-1 year, email log entries older than 90 days, read notifications older than 90 days and unread ones older than
+1 year, email log entries older than 90 days (except an email still waiting to be tried again), read notifications older than 90 days and unread ones older than
 180 days, in batches of at most 5,000 rows (`src/modules/data-policy/retention.ts`). System Settings shows the
 periods, read-only, under **Data keeping**.
 

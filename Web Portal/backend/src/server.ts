@@ -335,6 +335,8 @@ import { configureBrand } from './modules/email/brand';
 import { chooseTransport } from './modules/email/outbox-transport';
 import { createEmailWebhookService } from './modules/email/email-webhook-service';
 import { createPrismaEmailEventStore, createPrismaEmailLogStore, createPrismaSuppressionChecker } from './modules/email/prisma-email-event-store';
+import { createPrismaEmailLogReader, createPrismaEmailRetryStore } from './modules/email/prisma-email-retry-store';
+import { createEmailRetrier } from './modules/email/email-retry';
 import { createRealtime } from './realtime/realtime';
 import { changesPriorities, createPrioritiesService } from './modules/dashboard/priorities-service';
 import { createActionItemPrioritySource, createApprovalPrioritySource, createChecklistPrioritySource, createPrismaTaskPrioritySource } from './modules/dashboard/prisma-priority-sources';
@@ -1903,12 +1905,24 @@ async function main(): Promise<void> {
     mailjet: { apiKey: env.MAILJET_API_KEY, secretKey: env.MAILJET_SECRET_KEY, from: env.MAIL_FROM },
     outboxDir: env.EMAIL_OUTBOX_DIR,
   });
+  const isEmailSuppressed = createPrismaSuppressionChecker(prisma);
   const emailService = createEmailService({
     transport: mail.transport,
-    isSuppressed: createPrismaSuppressionChecker(prisma),
+    isSuppressed: isEmailSuppressed,
     log: createPrismaEmailLogStore(prisma),
     logger,
   });
+  // Failed emails tried again (owner, 12 Dec 2026): a temporary failure waits in the email log (QUEUED); every
+  // minute one lease-locked instance tries the due ones again (after 1, 5, 30 and 120 minutes, then FAILED), each
+  // row claimed first so it is never sent twice (email-retry, prisma-email-retry-store).
+  const emailRetrier = createEmailRetrier({ transport: mail.transport, store: createPrismaEmailRetryStore(prisma), isSuppressed: isEmailSuppressed, logger });
+  const runEmailRetries = () =>
+    runExclusive(jobLock, 'email-retry', SWEEP_LEASE_MS, () => new Date(), async () => {
+      const r = await emailRetrier.run();
+      if (r.sent || r.waiting || r.failed) logger.info('Email retries', { ...r });
+    }).catch(sweepFailed('email-retry', 'email retry sweep'));
+  jobs.every(60 * 1000, runEmailRetries, { firstAfterMs: 45 * 1000 });
+  const emailLogRoutes = { reader: createPrismaEmailLogReader(prisma), retrier: emailRetrier, timeZone: companyTz };
   if (mail.kind === 'outbox') {
     logger.warn('Email is saved to a local test mailbox, not sent (EMAIL_OUTBOX_DIR)', { dir: env.EMAIL_OUTBOX_DIR });
   }
@@ -3372,6 +3386,7 @@ async function main(): Promise<void> {
     appreciations: { service: appreciations, timeZone: companyTz },
     backups: backups.routes,
     sms: smsRoutes,
+    emailLog: emailLogRoutes,
     // 1.23 automatic Teams links: Settings → Microsoft Teams, the meeting form's tick and Make Teams link.
     microsoft: {
       connections: microsoftConnections,
