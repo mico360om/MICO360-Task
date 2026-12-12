@@ -84,7 +84,7 @@ function localMigrations(dir: string): string[] {
 
 /** "Unknown database": Prisma doesn't always tag it P1003, so its message is checked too. */
 const isMissingDatabase = (err: unknown) =>
-  (err as { errorCode?: string } | null)?.errorCode === 'P1003' || /does not exist on the database server|unknown database/i.test(String((err as Error)?.message));
+  (err as { errorCode?: string } | null)?.errorCode === 'P1003' || /does not exist on the database server|Database `[^`]*` does not exist|unknown database/i.test(String((err as Error)?.message));
 
 async function connect(url: string): Promise<PrismaClient> {
   const client = new PrismaClient({ datasources: { db: { url } } });

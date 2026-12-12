@@ -314,15 +314,20 @@ describe('a transaction tried again after a save conflict (1.23.29)', () => {
   let flaky: PrismaClient;
   let tries = 0;
   beforeAll(() => {
-    flaky = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
-    const own = flaky.$transaction.bind(flaky) as (fn: (tx: unknown) => Promise<unknown>, opts?: unknown) => Promise<unknown>;
-    (flaky as unknown as { $transaction: unknown }).$transaction = (fn: (tx: unknown) => Promise<unknown>, opts?: unknown) =>
-      own(async (tx) => {
-        const out = await fn(tx);
-        if (++tries % 2 === 1) throw refused(); // every first try: all its work done, then refused (rolled back)
-        return out;
-      }, opts);
-    withSaveRetries(flaky);
+    const base = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+    const own = base.$transaction.bind(base) as (fn: (tx: unknown) => Promise<unknown>, opts?: unknown) => Promise<unknown>;
+    // Prisma 6+: the refusing $transaction is a client extension BELOW the save retry layer (which returns a new client).
+    const refusing = base.$extends({
+      client: {
+        $transaction: (fn: (tx: unknown) => Promise<unknown>, opts?: unknown) =>
+          own(async (tx) => {
+            const out = await fn(tx);
+            if (++tries % 2 === 1) throw refused(); // every first try: all its work done, then refused (rolled back)
+            return out;
+          }, opts),
+      },
+    });
+    flaky = withSaveRetries(refusing) as unknown as PrismaClient;
   });
   afterAll(async () => {
     await flaky.$disconnect();

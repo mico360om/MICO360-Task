@@ -85,31 +85,36 @@ describe('savePauseMs: a short random pause that grows', () => {
 });
 
 type Params = { model?: string; action: string; args: unknown; dataPath: string[]; runInTransaction: boolean };
-type Middleware = (params: Params, next: (p: Params) => Promise<unknown>) => Promise<unknown>;
+type Hook = (params: { model?: string; operation: string; args: unknown; query: (args: unknown) => Promise<unknown>; __internalParams?: { transaction?: unknown } }) => Promise<unknown>;
+type Extension = { query?: { $allOperations: Hook }; client?: { $transaction?: (...args: unknown[]) => unknown } };
 
 /**
- * A Prisma 5.22 client fake. `call` runs a model call the way Prisma's _request does: the middlewares in the
- * order they were added, sharing ONE index per request — a `next` past the last middleware runs the query
- * (`run`). `$transaction(fn)` hands the callback a tx whose calls run with runInTransaction; `$transaction([…])`
- * hands the array to `batch`.
+ * A Prisma 6+ client fake. `call` runs a model call the way Prisma's client extensions do: the query extensions
+ * in the order they were added (the first outermost), each `query(args)` running the rest of them and then the
+ * query (`run`) — as often as it is called. A call inside a transaction carries Prisma's own marker
+ * (__internalParams.transaction). `$transaction(fn)` hands the callback a tx whose calls run in the transaction;
+ * `$transaction([…])` hands the array to `batch`. `$extends` changes this fake in place and returns it (Prisma's
+ * returns a new client), so a test keeps using `client`.
  */
 function fakeClient(run: (p: Params) => Promise<unknown>, batch: (items: unknown[]) => Promise<unknown> = async (items) => items) {
-  const middlewares: Middleware[] = [];
+  const hooks: Hook[] = [];
   const request = (p: Params) => {
-    let index = -1;
-    const step = async (q: Params): Promise<unknown> => {
-      const mw = middlewares[++index];
-      if (mw) return mw(q, (r) => step(r));
-      return run(q);
+    const step = (index: number, args: unknown): Promise<unknown> => {
+      const hook = hooks[index];
+      const q = { ...p, args };
+      if (!hook) return run(q);
+      return hook({ model: p.model, operation: p.action, args, query: (next) => step(index + 1, next), __internalParams: { transaction: p.runInTransaction ? { kind: 'itx' } : undefined } });
     };
-    return step(p);
+    return step(0, p.args);
   };
   const call = (model: string | undefined, action: string, args: unknown = {}, inTx = false) => request({ model, action, args, dataPath: [], runInTransaction: inTx });
   const tx = { call: (model: string | undefined, action: string, args: unknown = {}) => call(model, action, args, true) };
   const client = {
-    middlewares,
-    $use: vi.fn((mw: Middleware) => {
-      middlewares.push(mw);
+    hooks,
+    $extends: vi.fn((ext: Extension): unknown => {
+      if (ext.query) hooks.push(ext.query.$allOperations);
+      if (ext.client?.$transaction) client.$transaction = ext.client.$transaction as typeof client.$transaction;
+      return client;
     }),
     call,
     $transaction: vi.fn(async (arg: unknown, _opts?: unknown) => (typeof arg === 'function' ? (arg as (t: typeof tx) => Promise<unknown>)(tx) : batch(arg as unknown[]))),
@@ -529,32 +534,42 @@ describe('withSaveRetries: put on a client once', () => {
     });
     withSaveRetries(client, { logger: quiet().logger, ...noPause });
     expect(() => withSaveRetries(client, { logger: quiet().logger, ...noPause })).not.toThrow();
-    expect(client.middlewares).toHaveLength(1);
+    expect(client.hooks).toHaveLength(1);
     await expect(client.call('Task', 'update')).rejects.toBe(unknown1020);
     expect(n).toBe(3);
   });
 
-  it('must stay the LAST middleware (only then does a second `next` run the query again): a later $use is refused loudly', () => {
-    const client = fakeClient(async () => 'ok');
+  it('a query extension added AFTER it runs inside it: every try runs it again (Prisma 6+: no "last middleware" rule)', async () => {
+    let n = 0;
+    const client = fakeClient(async () => {
+      if (++n < 3) throw unknown1020;
+      return 'ok';
+    });
     withSaveRetries(client, { logger: quiet().logger, ...noPause });
-    expect(() => client.$use(async (p, next) => next(p))).toThrow(/before withSaveRetries/);
-    expect(client.middlewares).toHaveLength(1);
+    let inner = 0;
+    client.$extends({ query: { $allOperations: async ({ args, query }) => (inner++, query(args)) } });
+    await expect(client.call('Task', 'update')).resolves.toBe('ok');
+    expect([n, inner]).toEqual([3, 3]);
   });
 
-  it('a middleware added BEFORE it (the request timing) runs once per call, around every try', async () => {
+  it('a query extension added BEFORE it (the request timing) runs once per call, around every try', async () => {
     let n = 0;
     const client = fakeClient(async () => {
       if (++n < 3) throw unknown1020;
       return 'ok';
     });
     const around: string[] = [];
-    client.$use(async (p, next) => {
-      around.push('start');
-      try {
-        return await next(p);
-      } finally {
-        around.push('end');
-      }
+    client.$extends({
+      query: {
+        $allOperations: async ({ args, query }) => {
+          around.push('start');
+          try {
+            return await query(args);
+          } finally {
+            around.push('end');
+          }
+        },
+      },
     });
     withSaveRetries(client, { logger: quiet().logger, ...noPause });
     await expect(client.call('Task', 'update')).resolves.toBe('ok');

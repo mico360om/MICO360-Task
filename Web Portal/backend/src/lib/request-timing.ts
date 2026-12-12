@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { performance } from 'node:perf_hooks';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { addPrismaLayer, canLayer, markLayer } from './prisma-layer';
 
 /**
  * 1.23.3 — where a request's time went (the Error log's slow requests). Each API request measures the
@@ -50,47 +51,41 @@ export function serverTimingValue(t: { serverMs: number; dbMs: number }): string
   return `app;dur=${tenth(t.serverMs)}, db;dur=${tenth(t.dbMs)}`;
 }
 
-type Next = (params: unknown) => Promise<unknown>;
-/** What is needed of Prisma's client (its middleware, and $transaction). */
-interface Trackable {
-  $use?: (middleware: (params: unknown, next: Next) => Promise<unknown>) => void;
-  $transaction?: (...args: unknown[]) => unknown;
-}
 const TRACKED = Symbol.for('mico360.requestTiming');
 
 /**
- * Makes a Prisma client tell the current request's timing about each database call: a middleware
- * ($use — Prisma 5; every model call, raw SQL and the calls inside a transaction go through it) and
- * $transaction itself, whose own wait for a connection, BEGIN and COMMIT no middleware sees. The client
- * keeps its type and behaviour; outside a request nothing is measured. Put on a client once.
+ * Makes a Prisma client tell the current request's timing about each database call, and returns that client
+ * (use what it returns): a query extension (Prisma 6+, lib/prisma-layer — every model call, raw SQL and the calls
+ * inside a transaction go through it) and $transaction itself, whose own wait for a connection, BEGIN and COMMIT
+ * no query extension sees. The client keeps its type and behaviour; outside a request nothing is measured.
+ * Put on a client once.
  */
 export function trackDatabaseTime<C extends object>(client: C): C {
-  const c = client as unknown as Trackable & { [TRACKED]?: true };
-  if (c[TRACKED] || typeof c.$use !== 'function') return client;
-  // $use is deprecated (Prisma 4.16) but kept in 5.x; client extensions would change the client's type.
-  c.$use(async (params, next) => {
-    const end = requestTimingStorage.getStore()?.dbCall();
-    try {
-      return await next(params);
-    } finally {
-      end?.();
-    }
-  });
-  const transaction = c.$transaction;
-  if (typeof transaction === 'function') {
-    c.$transaction = function timedTransaction(this: unknown, ...args: unknown[]) {
+  if ((client as { [TRACKED]?: true })[TRACKED] || !canLayer(client)) return client;
+  const out = addPrismaLayer(
+    client,
+    'requestTiming',
+    async ({ args, query }) => {
       const end = requestTimingStorage.getStore()?.dbCall();
-      if (!end) return transaction.apply(this, args);
       try {
-        return Promise.resolve(transaction.apply(this, args)).finally(end);
+        return await query(args);
+      } finally {
+        end?.();
+      }
+    },
+    (_args, run) => {
+      const end = requestTimingStorage.getStore()?.dbCall();
+      if (!end) return run();
+      try {
+        return Promise.resolve(run()).finally(end);
       } catch (err) {
         end();
         throw err;
       }
-    };
-  }
-  c[TRACKED] = true;
-  return client;
+    },
+  );
+  markLayer(out, TRACKED);
+  return out;
 }
 
 const timings = new WeakMap<FastifyRequest, RequestTiming>();

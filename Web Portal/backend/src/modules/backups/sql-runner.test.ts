@@ -10,7 +10,11 @@ describe('prismaSqlRunner on the server’s client (with the save retry layer)',
     const conflict = Object.assign(new Error('Raw query failed. Code: `1213`.'), { code: 'P2010', meta: { code: '1213' } });
     const tx = { $queryRawUnsafe: vi.fn(async () => []), $executeRawUnsafe: vi.fn(async () => 0) };
     const client = {
-      $use: vi.fn(),
+      // A client extension stand-in: $extends changes the fake in place (Prisma's returns a new client).
+      $extends: vi.fn((ext: { client?: { $transaction?: unknown } }) => {
+        if (ext.client?.$transaction) client.$transaction = ext.client.$transaction as typeof client.$transaction;
+        return client;
+      }),
       $queryRawUnsafe: vi.fn(async () => []),
       $executeRawUnsafe: vi.fn(async () => 0),
       $transaction: vi.fn(async (fn: (t: typeof tx) => Promise<unknown>) => {
@@ -20,6 +24,7 @@ describe('prismaSqlRunner on the server’s client (with the save retry layer)',
     };
     const own = client.$transaction;
     withSaveRetries(client, { pause: async () => {} });
+    expect(client.$transaction).not.toBe(own);
     const runner = prismaSqlRunner(client as never);
     let runs = 0;
     await expect(

@@ -3,8 +3,7 @@
 // (task_assignees, task_watchers, project_members, task_tags) — never CSV columns.
 
 generator client {
-  provider        = "prisma-client-js"
-  previewFeatures = ["fullTextIndex"]
+  provider = "prisma-client-js"
 }
 
 datasource db {

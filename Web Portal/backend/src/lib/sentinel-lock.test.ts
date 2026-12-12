@@ -109,7 +109,15 @@ describe('withSentinelLock (review fix #8)', () => {
     const changed = Object.assign(new Error('Raw query failed. Code: `1020`.'), { code: 'P2010', meta: { code: '1020' } });
     const { prisma } = fakePrisma(100, changed);
     const own = prisma.$transaction;
-    withSaveRetries(Object.assign(prisma, { $use: vi.fn() }), { pause: async () => {} });
+    // A client extension stand-in: $extends changes the fake in place (Prisma's returns a new client).
+    const layered = Object.assign(prisma, {
+      $extends: vi.fn((ext: { client?: { $transaction?: typeof prisma.$transaction } }) => {
+        if (ext.client?.$transaction) layered.$transaction = ext.client.$transaction;
+        return layered;
+      }),
+    });
+    withSaveRetries(layered, { pause: async () => {} });
+    expect(prisma.$transaction).not.toBe(own);
     await expect(withSentinelLock(prisma as never, 'admin-guard', async () => 1, { pauseMs: 0 })).rejects.toBe(changed);
     expect(own).toHaveBeenCalledTimes(4);
   });
