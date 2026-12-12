@@ -272,7 +272,7 @@ export async function withPictures(t: TaskExportData, reader: PictureReader): Pr
       continue;
     }
     tried++;
-    const picture = await readPicture(a.storageKey, reader);
+    const picture = await readPdfPicture(a.storageKey, reader);
     if (picture) read++;
     attachments.push({ ...a, picture });
   }
@@ -284,7 +284,7 @@ export async function withPictures(t: TaskExportData, reader: PictureReader): Pr
  * can print it as stored, and is never unpacked here; without a thumbnail maker it is printed as
  * stored or flattened, within printableImage's limits.
  */
-async function readPicture(storageKey: string, reader: PictureReader): Promise<Buffer | null> {
+export async function readPdfPicture(storageKey: string, reader: PictureReader): Promise<Buffer | null> {
   const raw = await reader.read(storageKey).catch(() => null);
   if (!raw) return null;
   if (!reader.thumbnail) return printableImage(raw);

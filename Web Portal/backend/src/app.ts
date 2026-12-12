@@ -1506,6 +1506,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           isColleague: companies ? (viewer, otherId) => companies.isColleague(viewer, otherId) : undefined,
           // 1.23: "Series: …" and "Open from earlier meetings" in the minutes.
           seriesFacts: deps.namedSeriesService ? (meeting, who) => deps.namedSeriesService!.minutesSeries(meeting, who) : undefined,
+          // Files on meetings: "Attachments" in the minutes PDF, pictures as small thumbnails.
+          noteFiles: deps.noteFileService ? (meetingId) => deps.noteFileService!.list(meetingId) : undefined,
+          readFile: deps.readAttachment,
+          pictureThumbnail: deps.pictureThumbnail,
         });
       }
       if (deps.activityService) {
