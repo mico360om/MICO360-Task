@@ -19,6 +19,9 @@ function world(opts: { on?: boolean; sendResults?: SendResult[]; prefs?: PersonD
   const results = [...(opts.sendResults ?? [])];
   const statuses = new Map<string, { state: string; error: string | null }>();
   const gateway: GatewayClient = {
+    async health() {
+      return { ok: true, online: true, lastSeen: null, reason: null };
+    },
     async send(_cfg, msg) {
       sent.push({ id: msg.id, phone: msg.phone, text: msg.text });
       if (opts.sendDelayMs) await new Promise((r) => setTimeout(r, opts.sendDelayMs));

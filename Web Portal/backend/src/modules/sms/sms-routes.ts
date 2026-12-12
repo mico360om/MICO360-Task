@@ -9,6 +9,7 @@ import { XLSX_CONTENT_TYPE } from '../../lib/xlsx-writer';
 import type { GatewayClient } from './gateway-client';
 import { countryNames, DEFAULT_SMS_DIAL, maskPhone, normalizePhone, phoneAllowed } from './phone';
 import type { SmsConfig } from './sms-config';
+import type { SmsHealth } from './sms-health';
 import type { SmsService } from './sms-service';
 import type { SmsLogFilter, SmsRow, SmsStatus, SmsStore } from './sms-store';
 import { SMS_STATUS_WORDS, smsKindWords, smsLogXlsx } from './sms-log-export';
@@ -49,11 +50,14 @@ export interface SmsRouteDeps {
   now?: () => Date;
   /** Test SMS per administrator per minute (default 5). */
   testsPerMinute?: number;
+  /** Is the gateway phone online? (12 Dec 2026) */
+  health?: Pick<SmsHealth, 'view' | 'check'>;
 }
 
 export const SMS_ROUTE_WORDS = {
   urgentNeedsPhone: 'Add a mobile number first to get SMS for Super Urgent tasks.',
   tooManyTests: 'Too many test messages. Please wait a minute and try again.',
+  tooManyChecks: 'Too many checks. Please wait a minute and try again.',
   webhookBad: 'The delivery report’s signature doesn’t match.',
   webhookOld: 'The delivery report is too old.',
   webhookMissing: 'The delivery report isn’t signed.',
@@ -120,8 +124,16 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
   const admin = { preHandler: deps.guard.requireRoles('ADMIN') };
   const own = { preHandler: deps.guard.authenticate };
   const now = deps.now ?? (() => new Date());
-  /** Test SMS times per administrator, the last minute. */
+  /** Test SMS (and "Check now") times per administrator, the last minute. */
   const testTimes = new Map<string, number[]>();
+  const checkTimes = new Map<string, number[]>();
+  /** Per signed-in administrator (the rate-limit plugin runs before sign-in is read, so it would count per address). */
+  const limit = (times: Map<string, number[]>, userId: string, message: string = SMS_ROUTE_WORDS.tooManyTests) => {
+    const t = now().getTime();
+    const recent = (times.get(userId) ?? []).filter((x) => t - x < 60_000);
+    if (recent.length >= (deps.testsPerMinute ?? 5)) throw new HttpError(message, 'RATE_LIMITED', 429);
+    times.set(userId, [...recent, t]);
+  };
   const record = (req: FastifyRequest, action: string, newValue: unknown = null, oldValue: unknown = null) =>
     deps.audit?.record({ userId: req.user?.id ?? null, ip: req.ip ?? null, module: 'sms', action, entityId: null, oldValue, newValue });
 
@@ -140,11 +152,7 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
     '/sms/config/test',
     admin,
     async (req) => {
-      // Per signed-in administrator (the rate-limit plugin runs before sign-in is read, so it would count per address).
-      const t = now().getTime();
-      const recent = (testTimes.get(req.user!.id) ?? []).filter((x) => t - x < 60_000);
-      if (recent.length >= (deps.testsPerMinute ?? 5)) throw new HttpError(SMS_ROUTE_WORDS.tooManyTests, 'RATE_LIMITED', 429);
-      testTimes.set(req.user!.id, [...recent, t]);
+      limit(testTimes, req.user!.id);
       const body = z.object({ phone: z.string().max(40), dial: z.string().regex(/^\d{1,4}$/).optional() }).strict().parse(req.body);
       const n = normalizePhone(body.phone, body.dial ?? DEFAULT_SMS_DIAL);
       if (!n.ok) throw new ValidationError(n.reason);
@@ -211,6 +219,17 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
     const countries = await deps.config.saveAllowedCountries(req.body);
     if (before.join(',') !== countries.join(',')) await record(req, 'sms.countries.update', { countries }, { countries: before });
     return { data: { countries } };
+  });
+
+  // ---- Is the gateway phone online? (12 Dec 2026): the last check, and "Check now" ----
+  const noHealth = { main: { online: null, since: null, lastSeen: null, reason: null, checkedAt: null }, backup: null, stuck: 0, checkedAt: null };
+  api.get('/sms/health', admin, async () => ({ data: deps.health ? await deps.health.view() : noHealth }));
+  api.post('/sms/health/check', admin, async (req) => {
+    limit(checkTimes, req.user!.id, SMS_ROUTE_WORDS.tooManyChecks);
+    if (!deps.health) return { data: noHealth };
+    const v = await deps.health.check();
+    await record(req, 'sms.health.check', { main: v.main.online, backup: v.backup ? v.backup.online : null, stuck: v.stuck });
+    return { data: v };
   });
 
   // ---- SMS log (administrators): masked numbers, never the text's link of another site ----

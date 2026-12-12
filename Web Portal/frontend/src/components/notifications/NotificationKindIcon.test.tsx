@@ -53,3 +53,9 @@ describe('the Training notices’ icons', () => {
     expect(render(<NotificationKindIcon type="TRAINING_OVERDUE" />).container.querySelector('[data-kind-icon="training-overdue"]')!.className).toContain('text-overdue');
   });
 });
+
+describe('the SMS notices’ icon (12 Dec 2026)', () => {
+  it('the SMS phone going offline or coming back has its own phone icon', () => {
+    expect(notificationKindLook('SMS_PHONE')).toEqual({ id: 'sms-phone', name: 'SMS phone' });
+  });
+});

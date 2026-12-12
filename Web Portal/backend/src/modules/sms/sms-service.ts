@@ -91,7 +91,7 @@ export interface SmsServiceDeps {
   store: SmsStore;
   facts: SmsFacts;
   config: Pick<SmsConfig, 'isOn' | 'gatewayConfig' | 'reminders' | 'allowedCountries'>;
-  gateway: GatewayClient;
+  gateway: Pick<GatewayClient, 'send' | 'status'>;
   /** The person's notification preferences (quiet hours, Pause) and their delivery context at `at`. */
   person(userId: string, at: Date): Promise<{ prefs: PersonDeliveryPrefs; ctx: DeliveryContext }>;
   timeZone: string;

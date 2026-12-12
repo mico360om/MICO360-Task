@@ -73,6 +73,23 @@ export interface SmsLogRow {
   cancelledAt: string | null;
 }
 
+/** Is a gateway phone online? (12 Dec 2026) online null: not checked yet. */
+export interface SmsGatewayHealth {
+  online: boolean | null;
+  since: string | null;
+  lastSeen: string | null;
+  reason: string | null;
+  checkedAt: string | null;
+}
+
+export interface SmsHealthView {
+  main: SmsGatewayHealth;
+  backup: SmsGatewayHealth | null;
+  /** Messages accepted but not sent by the phone for over 15 minutes. */
+  stuck: number;
+  checkedAt: string | null;
+}
+
 export interface SmsLogQuery {
   status?: SmsStatus[];
   kind?: SmsKind[];
@@ -134,6 +151,8 @@ export function smsApi(client: ApiClient) {
     saveCountries: (countries: string[]) => client.put<{ data: { countries: string[] } }>('/sms/countries', { countries }).then((r) => r.data.countries),
     log: (q: SmsLogQuery) => client.get<{ data: SmsLogRow[]; meta: { total: number; page: number; pageSize: number } }>(smsLogPath(q)),
     exportLog: (q: SmsLogQuery) => client.getBlob(smsLogExportPath(q)),
+    health: () => client.get<{ data: SmsHealthView }>('/sms/health').then((r) => r.data),
+    checkHealth: () => client.post<{ data: SmsHealthView }>('/sms/health/check').then((r) => r.data),
     me: () => client.get<{ data: SmsPersonSettings }>('/sms/me').then((r) => r.data),
     saveMe: (input: SmsPersonInput) => client.put<{ data: SmsPersonSettings }>('/sms/me', input).then((r) => r.data),
     person: (userId: string) => client.get<{ data: SmsPersonSettings }>(`/sms/users/${encodeURIComponent(userId)}`).then((r) => r.data),

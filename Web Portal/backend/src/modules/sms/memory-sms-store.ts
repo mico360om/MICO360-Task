@@ -113,6 +113,9 @@ export function createMemorySmsStore(now: () => Date = () => new Date()): SmsSto
       }
       return n;
     },
+    async stuckCount(before) {
+      return rows.filter((r) => r.status === 'SENT' && !r.sentAt && !!r.acceptedAt && r.acceptedAt.getTime() < before.getTime() && (r.gatewayState === 'Pending' || r.gatewayState === 'Processed')).length;
+    },
     async list(filter, page) {
       const ids = filter.taskIds ? new Set(filter.taskIds) : null;
       const hit = rows

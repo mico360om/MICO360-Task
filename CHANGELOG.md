@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- SMS phone status: while SMS alerts are on, the gateway phone is checked every 15 minutes. If it goes offline, every administrator gets one bell ("SMS phone is offline", with the reason; messages wait until it is back) and one more when it is back online. System Settings → SMS shows "Phone online · last seen 3 min ago" or "Phone offline since 10:42" with the reason, warns about messages the phone hasn't sent for over 15 minutes, and has a "Check now" button.
+
 ### Improvements
 - System Settings → SMS and the SMS log use the full width of the screen, like the other pages; the allowed countries list shows more columns on a wide screen.
 - Every SMS is now kept for good. The SMS log lists every message ever sent (no longer only the last 90 days), and older records are never deleted.

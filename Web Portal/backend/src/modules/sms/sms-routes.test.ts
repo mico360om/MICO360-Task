@@ -36,6 +36,8 @@ let tests: string[];
 let hooks: GatewayWebhook[];
 let webhooksSeen: { event: unknown; verified: boolean }[];
 let kicks: number;
+let healthChecks = 0;
+let healthOnline: boolean | null = null;
 
 async function makeApp() {
   const app = Fastify();
@@ -76,6 +78,10 @@ async function makeApp() {
         kick: () => void kicks++,
         now: () => NOW,
         testsPerMinute: 3,
+        health: {
+          view: async () => ({ main: { online: healthOnline, since: null, lastSeen: null, reason: null, checkedAt: null }, backup: null, stuck: 0, checkedAt: null }),
+          check: async () => ((healthChecks += 1), { main: { online: true, since: NOW.toISOString(), lastSeen: NOW.toISOString(), reason: null, checkedAt: NOW.toISOString() }, backup: null, stuck: 0, checkedAt: NOW.toISOString() }),
+        },
       }),
     { prefix: '/api/v1' },
   );
@@ -89,6 +95,8 @@ beforeEach(() => {
   hooks = [];
   webhooksSeen = [];
   kicks = 0;
+  healthChecks = 0;
+  healthOnline = null;
 });
 
 const DETAILS = { serverUrl: 'https://api.sms-gate.app/3rdparty/v1', username: 'GATEUSER', password: 'secret-pass' };
@@ -97,7 +105,7 @@ describe('SMS routes', () => {
   it('administrators only: signed out 401, an employee 403 (the person’s own settings are open to them)', async () => {
     const { app } = await makeApp();
     const emp = await bearer('ada', ['EMPLOYEE']);
-    for (const [method, url] of [['GET', '/api/v1/sms/config'], ['PUT', '/api/v1/sms/config'], ['POST', '/api/v1/sms/config/test'], ['PUT', '/api/v1/sms/config/enabled'], ['POST', '/api/v1/sms/config/webhooks'], ['GET', '/api/v1/sms/reminders'], ['PUT', '/api/v1/sms/reminders'], ['GET', '/api/v1/sms/countries'], ['PUT', '/api/v1/sms/countries'], ['GET', '/api/v1/sms/log'], ['GET', '/api/v1/sms/users/ada'], ['PUT', '/api/v1/sms/users/ada']] as const) {
+    for (const [method, url] of [['GET', '/api/v1/sms/config'], ['PUT', '/api/v1/sms/config'], ['POST', '/api/v1/sms/config/test'], ['PUT', '/api/v1/sms/config/enabled'], ['POST', '/api/v1/sms/config/webhooks'], ['GET', '/api/v1/sms/reminders'], ['PUT', '/api/v1/sms/reminders'], ['GET', '/api/v1/sms/countries'], ['PUT', '/api/v1/sms/countries'], ['GET', '/api/v1/sms/log'], ['GET', '/api/v1/sms/health'], ['POST', '/api/v1/sms/health/check'], ['GET', '/api/v1/sms/users/ada'], ['PUT', '/api/v1/sms/users/ada']] as const) {
       expect((await app.inject({ method, url })).statusCode, `${method} ${url}`).toBe(401);
       expect((await app.inject({ method, url, headers: emp })).statusCode, `${method} ${url}`).toBe(403);
     }
@@ -166,6 +174,18 @@ describe('SMS routes', () => {
     expect((await app.inject({ method: 'GET', url: '/api/v1/sms/me', headers: adm })).json().data.countryNote).toBe(self);
     expect((await app.inject({ method: 'GET', url: '/api/v1/sms/users/admin', headers: adm })).json().data.countryNote).toBe(self);
     expect(SMS_ROUTE_WORDS.adminSelfCountryNote('Oman')).toBe(self);
+  });
+
+  it('phone status: read it, and “Check now” (rate-limited, audited) — 12 Dec 2026', async () => {
+    const { app } = await makeApp();
+    const adm = await bearer('admin', ['ADMIN']);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/sms/health', headers: adm })).json().data.main.online).toBeNull();
+    const r = await app.inject({ method: 'POST', url: '/api/v1/sms/health/check', headers: adm });
+    expect(r.json().data.main).toMatchObject({ online: true });
+    expect(healthChecks).toBe(1);
+    expect(audited.at(-1)).toMatchObject({ module: 'sms', action: 'sms.health.check', newValue: { main: true, backup: null } });
+    for (let i = 0; i < 2; i++) await app.inject({ method: 'POST', url: '/api/v1/sms/health/check', headers: adm });
+    expect((await app.inject({ method: 'POST', url: '/api/v1/sms/health/check', headers: adm })).statusCode).toBe(429);
   });
 
   it('the test limit is per administrator, not per address', async () => {

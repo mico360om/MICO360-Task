@@ -79,5 +79,7 @@ export interface SmsStore {
   overdueCounts(taskIds: string[]): Promise<Map<string, number>>;
   /** Cancel this task and person's other waiting/held reminders (BEFORE, OVERDUE). */
   cancelOtherReminders(taskId: string, userId: string, exceptId: string, reason: string, at: Date): Promise<number>;
+  /** Accepted by the gateway before `before`, still Pending/Processed there, not sent by the phone (health warning). */
+  stuckCount(before: Date): Promise<number>;
   list(filter: SmsLogFilter, page: { skip: number; take: number }): Promise<{ rows: SmsRow[]; total: number }>;
 }

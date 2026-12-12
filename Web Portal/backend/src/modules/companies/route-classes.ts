@@ -861,6 +861,8 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'PUT /sms/countries': 'admin',
   'GET /sms/log': 'admin',
   'GET /sms/log/export.xlsx': 'admin',
+  'GET /sms/health': 'admin',
+  'POST /sms/health/check': 'admin',
   'GET /sms/users/:id': 'admin',
   'PUT /sms/users/:id': 'admin',
   'GET /sms/me': 'own',

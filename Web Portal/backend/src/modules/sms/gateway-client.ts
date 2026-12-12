@@ -15,6 +15,10 @@ export interface GatewayConfig {
 export type GatewayError = { ok: false; retry: boolean; reason: string; status?: number; notFound?: boolean };
 export type SendResult = { ok: true; state: string } | GatewayError;
 export type StatusResult = { ok: true; state: string; error: string | null } | GatewayError;
+/** Is the phone online? `lastSeen`: when the gateway last heard from it (ISO); `reason` when it isn't. */
+export type HealthResult = { ok: true; online: boolean; lastSeen: string | null; reason: string | null } | GatewayError;
+/** A phone not heard from for this long is offline (12 Dec 2026). */
+export const PHONE_SEEN_WITHIN_MS = 30 * 60 * 1000;
 export interface GatewayWebhook {
   id: string;
   url: string;
@@ -26,6 +30,8 @@ export interface GatewayClient {
   status(cfg: GatewayConfig, id: string): Promise<StatusResult>;
   listWebhooks(cfg: GatewayConfig): Promise<{ ok: true; hooks: GatewayWebhook[] } | GatewayError>;
   registerWebhook(cfg: GatewayConfig, hook: { url: string; event: string }): Promise<{ ok: true; id: string } | GatewayError>;
+  /** Cloud / private server: GET devices (seen in the last 30 minutes); the phone itself: GET health (2xx). */
+  health(cfg: GatewayConfig, now?: Date): Promise<HealthResult>;
 }
 
 type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
@@ -38,6 +44,8 @@ export const GATEWAY_WORDS = {
   unreachable: (code: string) => `Couldn’t reach the gateway (${code}).`,
   refused: (detail: string) => `The gateway refused the message${detail ? `: ${detail}` : ''}.`,
   status: (status: number) => `The gateway answered ${status}.`,
+  notSeen: 'The phone hasn’t been online for over 30 minutes.',
+  noPhone: 'No phone is connected to this account.',
 } as const;
 
 export function gatewayUrl(base: string, path: string): string {
@@ -66,6 +74,11 @@ function errorOf(status: number, body: unknown): GatewayError {
   if (status === 404) return { ok: false, retry: false, status, notFound: true, reason: GATEWAY_WORDS.notFound };
   if (status === 429 || status >= 500) return { ok: false, retry: true, status, reason: GATEWAY_WORDS.status(status) };
   return { ok: false, retry: false, status, reason: GATEWAY_WORDS.refused(cleanDetail(message)) };
+}
+
+/** A health answer that isn't 2xx (a 404 here is a wrong address, not an unknown message). */
+function healthError(status: number, body: unknown): GatewayError {
+  return status === 404 ? { ok: false, retry: true, status, reason: GATEWAY_WORDS.status(404) } : errorOf(status, body);
 }
 
 function networkError(err: unknown): GatewayError {
@@ -133,6 +146,26 @@ export function createGatewayClient(opts: { fetch?: FetchLike; timeoutMs?: numbe
       if (!r.res.ok) return errorOf(r.res.status, r.body);
       const list = Array.isArray(r.body) ? (r.body as Record<string, unknown>[]) : [];
       return { ok: true, hooks: list.filter((h) => typeof h.url === 'string' && typeof h.event === 'string').map((h) => ({ id: String(h.id ?? ''), url: h.url as string, event: h.event as string })) };
+    },
+    async health(cfg, at = new Date()) {
+      // The 3rd-party API of the cloud or a private server ends in /3rdparty/v1; anything else is the phone itself.
+      const local = !/\/3rdparty\//i.test(`${cfg.serverUrl}/`);
+      if (local) {
+        const r = await call(cfg, 'GET', 'health');
+        if (!('res' in r)) return r;
+        if (!r.res.ok) return healthError(r.res.status, r.body);
+        return { ok: true, online: true, lastSeen: at.toISOString(), reason: null };
+      }
+      const r = await call(cfg, 'GET', 'devices');
+      if (!('res' in r)) return r;
+      if (!r.res.ok) return healthError(r.res.status, r.body);
+      const seen = (Array.isArray(r.body) ? (r.body as { lastSeen?: unknown }[]) : [])
+        .map((d) => (typeof d.lastSeen === 'string' ? Date.parse(d.lastSeen) : NaN))
+        .filter((t) => Number.isFinite(t));
+      if (seen.length === 0) return { ok: true, online: false, lastSeen: null, reason: GATEWAY_WORDS.noPhone };
+      const last = Math.max(...seen);
+      const online = at.getTime() - last <= PHONE_SEEN_WITHIN_MS;
+      return { ok: true, online, lastSeen: new Date(last).toISOString(), reason: online ? null : GATEWAY_WORDS.notSeen };
     },
     async registerWebhook(cfg, hook) {
       const r = await call(cfg, 'POST', 'webhooks', { url: hook.url, event: hook.event });

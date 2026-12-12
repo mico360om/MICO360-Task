@@ -45,6 +45,7 @@ async function world() {
 
 function service(now: () => Date, sent: string[], delayMs = 0, allowed: string[] = ['OM']) {
   const gateway: GatewayClient = {
+    health: async () => ({ ok: true, online: true, lastSeen: null, reason: null }),
     send: async (_c, m) => {
       sent.push(m.id);
       if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
@@ -175,6 +176,9 @@ describe('SMS outbox (database)', () => {
     const all = await store.list({ taskIds: [t.id] }, { skip: 0, take: 10 });
     expect(all.total).toBe(3);
     expect(all.rows.at(-1)?.id).toBe(a!.id);
+    // 12 Dec 2026 (phone status): accepted 20 minutes ago, still Pending at the gateway, not sent by the phone.
+    await store.update(c!.id, { status: 'SENT', gatewayState: 'Pending', acceptedAt: new Date(Date.now() - 20 * 60_000), sentAt: null });
+    expect(await store.stuckCount(new Date(Date.now() - 15 * 60_000))).toBeGreaterThanOrEqual(1);
   });
 
   it('allowed countries: Oman alone after the migration; saved and read back as JSON on this engine', async () => {

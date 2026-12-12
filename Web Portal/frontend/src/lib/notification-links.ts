@@ -30,6 +30,8 @@ export function notificationTarget(n: Pick<ApiNotification, 'entityType' | 'enti
   if (type === 'training-overdue') return { kind: 'path', to: '/training/manage?tab=reports' };
   if (type === 'training-feedback') return { kind: 'path', to: '/training/manage?tab=feedback' };
   // 1.24.0 Employee Appreciation: "You've been appreciated" opens the Dashboard (its banner and Accept).
+  // 12 Dec 2026: the SMS phone went offline (or is back).
+  if (type === 'sms-settings') return { kind: 'path', to: '/admin/settings/sms' };
   if (type === 'appreciation') return { kind: 'path', to: '/dashboard' };
   // 1.28 Meeting rooms: bookings waiting (Room approvals), a booking's decision or release (Rooms), a door screen offline.
   if (type === 'room-approvals') return { kind: 'path', to: '/admin/room-approvals' };

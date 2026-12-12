@@ -201,6 +201,7 @@ import { createGatewayClient } from './modules/sms/gateway-client';
 import { createSmsService } from './modules/sms/sms-service';
 import { createPrismaSmsStore } from './modules/sms/prisma-sms-store';
 import { createPrismaSmsFacts } from './modules/sms/prisma-sms-facts';
+import { createSmsHealth, SMS_HEALTH_KEY } from './modules/sms/sms-health';
 import type { SmsRouteDeps } from './modules/sms/sms-routes';
 import { microsoftConfigFromEnv } from './modules/integrations/microsoft/microsoft-config';
 import { createMicrosoftClient } from './modules/integrations/microsoft/microsoft-client';
@@ -2061,6 +2062,20 @@ async function main(): Promise<void> {
     appUrl: env.APP_URL,
     logger: logger.job('sms-sweep'),
   });
+  // 12 Dec 2026: is the gateway phone online? Checked every 15 minutes inside the sweep (one server at a time) while SMS
+  // alerts are on; every active administrator gets one bell when it goes offline and one when it is back.
+  const smsAdminIds = async () =>
+    (await prisma.user.findMany({ where: { deletedAt: null, status: 'ACTIVE', ...STAFF_ONLY_WHERE, roles: { some: { role: { name: 'ADMIN' } } } }, select: { id: true } })).map((u) => u.id);
+  const smsHealth = createSmsHealth({
+    kv: prismaSettingKeyValue(prisma, SMS_HEALTH_KEY),
+    isOn: () => smsConfig.isOn(),
+    gateways: async () => ({ main: await smsConfig.gatewayConfig(), backup: null }),
+    gateway: smsGateway,
+    stuckCount: (before) => smsStore.stuckCount(before),
+    notifyAdmins: async (title, body) => {
+      for (const userId of await smsAdminIds()) await notificationService.notify({ userId, type: 'SMS_PHONE', title, body, entityType: 'sms-settings', entityId: null });
+    },
+  });
   // One run at a time in this server — the minute's turn and a kick share it (a kick during a run asks for one more
   // run after it). The lease outlasts a run (it stops sending after 40 s; a gateway call takes at most 15 s), and each
   // row is claimed before it is sent, so even two servers never send a message twice. Through the job gate (jobLock).
@@ -2076,6 +2091,7 @@ async function main(): Promise<void> {
         smsAgain = false;
         await runExclusive(jobLock, 'sms-sweep', 3 * 60 * 1000, () => new Date(), async () => {
           await smsService.run();
+          await smsHealth.maybeCheck();
         }).catch(sweepFailed('sms-sweep', 'SMS sweep'));
       } while (smsAgain && !jobs.stopping);
     })().finally(() => {
@@ -2095,6 +2111,7 @@ async function main(): Promise<void> {
   };
   const smsRoutes: Omit<SmsRouteDeps, 'guard' | 'audit'> = {
     config: smsConfig,
+    health: smsHealth,
     service: smsService,
     gateway: smsGateway,
     store: smsStore,

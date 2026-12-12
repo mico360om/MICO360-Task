@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { SmsSettingsPage, hoursText, parseHours } from './SmsSettingsPage';
+import { SmsSettingsPage, healthLine, hoursText, parseHours } from './SmsSettingsPage';
 import { SmsLogPage, smsKindWords, SMS_STATUS_WORDS } from './SmsLogPage';
 import { PersonSmsSettings, SmsSettings } from '../components/settings/SmsSettings';
 import { useAuthStore } from '../stores/auth-store';
@@ -70,6 +70,8 @@ beforeEach(() => {
         view = { ...view, enabled: body.enabled };
         return json({ data: view });
       }
+      if (path === '/sms/health' && method === 'GET') return json({ data: { main: { online: false, since: '2026-12-11T06:42:00Z', lastSeen: '2026-12-11T06:10:00Z', reason: 'Couldn’t reach the gateway (ECONNREFUSED).', checkedAt: '2026-12-11T06:45:00Z' }, backup: null, stuck: 2, checkedAt: '2026-12-11T06:45:00Z' } });
+      if (path === '/sms/health/check') return json({ data: { main: { online: true, since: '2026-12-11T07:00:00Z', lastSeen: new Date(Date.now() - 3 * 60_000).toISOString(), reason: null, checkedAt: '2026-12-11T07:00:00Z' }, backup: null, stuck: 0, checkedAt: '2026-12-11T07:00:00Z' } });
       if (path === '/sms/reminders') return json({ data: method === 'PUT' ? body : { beforeMinutes: [1440, 120], overdueAt: '09:00', overdueMax: 7 } });
       if (path === '/sms/me' && method === 'GET') return json({ data: me });
       if (path === '/sms/countries' && method === 'GET') return json({ data: { countries } });
@@ -161,6 +163,25 @@ describe('System Settings → SMS', () => {
     expect(hoursText([1440, 120, 30])).toBe('24, 2, 0.5');
     expect(parseHours('2, 24')).toEqual([1440, 120]);
     expect(parseHours('soon')).toBeNull();
+  });
+});
+
+describe('System Settings → SMS → Phone status (12 Dec 2026)', () => {
+  it('says whether the phone is online, in plain words', () => {
+    const now = new Date('2026-12-11T07:00:00Z');
+    expect(healthLine({ online: true, since: null, lastSeen: '2026-12-11T06:57:00Z', reason: null, checkedAt: null }, 'Asia/Muscat', now)).toBe('Phone online · last seen 3 min ago');
+    expect(healthLine({ online: true, since: null, lastSeen: '2026-12-11T06:59:40Z', reason: null, checkedAt: null }, 'Asia/Muscat', now)).toBe('Phone online · last seen just now');
+    expect(healthLine({ online: false, since: '2026-12-11T06:42:00Z', lastSeen: null, reason: 'Couldn’t reach the gateway (ECONNREFUSED).', checkedAt: null }, 'Asia/Muscat', now)).toBe('Phone offline since 10:42 — Couldn’t reach the gateway (ECONNREFUSED).');
+    expect(healthLine({ online: null, since: null, lastSeen: null, reason: null, checkedAt: null }, 'Asia/Muscat', now)).toBe('Not checked yet.');
+  });
+
+  it('shows the status and the stuck-message warning; Check now asks again', async () => {
+    wrap(<SmsSettingsPage />);
+    expect(await screen.findByText(/^Phone offline since .* — Couldn’t reach the gateway \(ECONNREFUSED\)\.$/)).toBeInTheDocument();
+    expect(screen.getByText('2 messages were accepted by the gateway but the phone hasn’t sent them for over 15 minutes.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Check now' }));
+    expect(await screen.findByText('Phone online · last seen 3 min ago')).toBeInTheDocument();
+    expect(calls.some((c) => c.method === 'POST' && c.path === '/sms/health/check')).toBe(true);
   });
 });
 
