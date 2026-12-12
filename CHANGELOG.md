@@ -22,6 +22,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - Administrators choose in System Settings whether the installed app keeps an offline copy, and for how many days it may be used without reaching the server. After that the copy locks until the app is online again; changes waiting to be sent are kept. Signing out removes the copy from the device (you are warned first if changes are still waiting).
 - Notes: a notification opened while offline stays unread until you open it again online. The first time the app opens after an update it reads your copy from the server again, so the first sync takes a little longer.
 - The Dashboard of the installed app shows whether you are ready to work offline, for example “Offline ready · synced 10:42”, “3 changes waiting to send” or “Offline copy is old — connect to sync”, so you know before going on site. Tap it to open the Sync panel.
+- The Kanban board works with the keyboard and screen readers. Tab to a card, press Space to pick it up, use the arrow keys to move it (left and right between columns, up and down in a column), and Space or Enter to drop it. Escape puts it back. Each step is read out in plain words, for example “Moved to In progress, position 1 of 3.” This works on a project’s board, the All projects board and Month view.
+- Each card’s ⋯ menu on the board has “Move to column…”: choose a column to move the card without dragging it.
+- A card that can’t be moved (for example in an archived project) says why when you try to pick it up.
 
 ### Improvements
 - Two-step sign-in now covers Managers too. Admins and Managers get a code by email when they sign in on a new browser. They can trust a browser for 30 days, and they sign in on the website (not the Android app or the extension). Someone made a Manager stays signed in; the code comes at their next sign-in on a new browser.

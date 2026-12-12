@@ -47,14 +47,28 @@ The web app is built to meet WCAG 2.1 AA. This documents what's in place and how
 - **Names**: row actions say what they act on ("Edit omar", "Delete omar"); toggles expose
   `aria-pressed` / `aria-expanded`; charts carry text alternatives; scrollable regions are
   focusable and named.
-- **Board with the keyboard**: Space lifts a card, the arrows move it — left and right go
-  straight to the next column, including an empty one — Space drops, Escape cancels.
+- **Board with the keyboard and a screen reader** (12 Dec 2026; the project board, the All
+  projects board and Month view — one component, `KanbanBoard`, on dnd-kit's `KeyboardSensor`):
+  - Tab reaches a card (a visible focus ring). It says how to move it: "Press Space to pick up.
+    Use arrow keys to move. Space to drop, Escape to cancel." (dnd-kit's `screenReaderInstructions`).
+  - Space picks it up (the place it came from is outlined, the lifted copy is ringed). Left and
+    Right go straight to the next column, including an empty one; Up and Down move it within a
+    column. Space or Enter drops it — the same move as a mouse drop; Escape puts it back.
+  - Enter on a card at rest opens the task (the card is its only tab stop), so Enter only drops.
+  - Every step is said in plain words in a polite live region (`data-testid="board-live"`; dnd-kit's
+    own region is assertive, so it is left silent): "Picked up task ACME-12 Fix gate. Column To do,
+    position 2 of 5." / "Moved to In progress, position 1 of 3." / "Dropped in In progress." /
+    "Cancelled. Back in To do." The words are in `lib/board-announce.ts`.
+  - After a keyboard move the keyboard stays on the card, in the column it landed in.
+  - A card that can't be moved (an archived or completed project, Select mode) says why when it
+    gets focus and when Space is pressed, instead of being picked up.
+  - **Move to column…** in each card's ⋯ menu moves it without dragging (a window listing the
+    columns; it goes to the end of the one chosen).
+  - Mouse and touch dragging are unchanged.
 
 ## Known follow-ups
 
-- **Drag-and-drop board**: dnd-kit provides keyboard sensors; add explicit keyboard instructions
-  and an ARIA live region announcing moves for full AA parity on the Kanban board.
-- Run an automated audit (axe-core / Lighthouse) in CI and fix any flagged issues.
+- Run the automated axe audit in CI (today it runs by hand: see below) and fix any flagged issues.
 
 ## How to test
 
@@ -62,3 +76,8 @@ The web app is built to meet WCAG 2.1 AA. This documents what's in place and how
   action is operable without a mouse.
 - **Screen reader**: verify labels/roles are announced (NVDA/VoiceOver).
 - **axe DevTools / Lighthouse**: run on each route; target 0 serious/critical issues.
+- **Board (automated)**: `node "Web Portal/frontend/tools/board-a11y-e2e.mjs" --base http://localhost:4545`
+  against a running server with the demo seed: an axe scan (WCAG 2.1 AA) of a project's board,
+  Month view, the All projects board and the Move to column… window, plus a keyboard move, an
+  Escape, Move to column… and a mouse drag, each checked against the live region and the server.
+  It needs Playwright and axe-core (from `AUDIT_TOOLS_DIR`, default `D:/mico-release/audit-tools`).

@@ -516,7 +516,7 @@ describe('Board cards: moving a task to another project', () => {
     await new Promise((r) => setTimeout(r, 50));
     await userEvent.click(screen.getByRole('button', { name: 'More actions for MICO-1' }));
     const menu = await screen.findByRole('menu', { name: 'Actions for MICO-1' });
-    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Duplicate…']);
+    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Duplicate…', 'Move to column…']);
   });
 
   it('each card’s menu offers “Duplicate…”: the New task form opens filled in from the task (Duplicate Task)', async () => {
@@ -537,7 +537,7 @@ describe('Board cards: moving a task to another project', () => {
     await screen.findByRole('button', { name: 'MICO-1: Prepare report' });
     await userEvent.click(screen.getByRole('button', { name: 'More actions for MICO-1' }));
     const menu = await screen.findByRole('menu', { name: 'Actions for MICO-1' });
-    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Duplicate…', 'Move to another project…']);
+    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Duplicate…', 'Move to another project…', 'Move to column…']);
     await userEvent.click(within(menu).getByRole('menuitem', { name: 'Duplicate…' }));
     const form = await screen.findByRole('dialog', { name: 'Duplicate of MICO-1' });
     await waitFor(() => expect(within(form).getByLabelText(/^task title/i)).toHaveValue('Prepare report'));
