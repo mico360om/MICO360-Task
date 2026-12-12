@@ -14,6 +14,12 @@ export interface ActivityRecord {
   task?: { id: string; key: string; title: string } | null;
   /** The project the action was in (joined on list). */
   project?: { id: string; name: string } | null;
+  /**
+   * Sign in as (12 Dec 2026): the administrator who made the change while signed in as `userId`, and (a task's
+   * history) their name. Administrators only: the routes take it out for everyone else (the person isn't told).
+   */
+  actedById?: string | null;
+  actedBy?: { id: string; name: string } | null;
 }
 
 export interface CreateActivityData {

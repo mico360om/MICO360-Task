@@ -15,6 +15,9 @@ const KNOWN: Record<string, string> = {
   'user.password.ignored': 'Sent invitation instead of temporary password',
   'user.status': 'Changed account status',
   'user.unlock': 'Unlocked account',
+  // Sign in as (12 Dec 2026).
+  'user.impersonate.start': 'Signed in as this person',
+  'user.impersonate.end': 'Stopped signing in as this person',
   'user.data_exported': 'Exported personal data',
   'user.email.changed': 'Changed email address',
   'user.email.verified': 'Verified email address',

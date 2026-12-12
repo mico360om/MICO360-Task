@@ -7,7 +7,7 @@ export interface MemoryRefreshRow {
   familyId: string | null;
   revokedAt: Date | null;
   successorEnc?: string | null;
-  purpose?: 'biometric' | null;
+  purpose?: 'biometric' | 'impersonation' | null;
   /** Its session was ended by Log out (endSession). */
   signedOut?: boolean;
   userAgent?: string | null;
@@ -55,7 +55,7 @@ export function createMemoryRefreshTokenStore(): RefreshTokenStore & { rows: Mem
         if (r.revokedAt === null) r.revokedAt = at;
         return;
       }
-      const session = r.familyId ? rows.filter((x) => x.familyId === r.familyId && x.purpose !== 'biometric') : [r];
+      const session = r.familyId ? rows.filter((x) => x.familyId === r.familyId && (x.purpose ?? null) === (r.purpose ?? null)) : [r];
       for (const x of session) {
         if (x.revokedAt === null) x.revokedAt = at;
         x.signedOut = true;

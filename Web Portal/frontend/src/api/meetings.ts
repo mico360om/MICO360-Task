@@ -458,6 +458,8 @@ export interface MeetingHistoryEntry {
   action: string;
   oldValue: Record<string, unknown> | null;
   newValue: Record<string, unknown> | null;
+  /** Sign in as (12 Dec 2026): the administrator who made it as `actorId` (sent to administrators only). */
+  actedById?: string | null;
 }
 
 export interface MeetingHistoryPage {

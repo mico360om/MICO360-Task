@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { toPublicUser, type AuthService, type SessionUser } from './auth-service';
-import type { TokenService } from './token-service';
+import type { ActingAdmin, TokenService } from './token-service';
 import type { OtpService } from './otp-service';
 import type { PasswordResetService } from './password-reset-service';
 import type { SignInChallenges } from './sign-in-challenge';
@@ -44,6 +44,15 @@ export interface AuthRouteDeps {
    */
   websiteOrigin?: string;
   logger?: { warn(msg: string, ctx?: Record<string, unknown>): void };
+  /**
+   * Sign in as (12 Dec 2026): a renewal of a session an administrator started as someone goes on only while that
+   * administrator still may (impersonation.ts actingAdminStillValid); Log out with one of its tokens ends it as
+   * "Back to my account" does (the audit's user.impersonate.end).
+   */
+  impersonation?: {
+    adminStillValid(act: ActingAdmin): Promise<boolean>;
+    end(refreshToken: string, reason: 'signed-out', ip: string | null): Promise<unknown>;
+  };
 }
 
 const identifier = z.string().trim().min(1).max(191);
@@ -76,7 +85,8 @@ const biometricRevokeSchema = z.object({ refreshToken: z.string().min(1).max(200
 const clientOf = (req: FastifyRequest) => ({ userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : null, ip: req.ip ?? null });
 const SESSION_EXPIRED = { code: 'INVALID_REFRESH_TOKEN', message: 'Session expired. Please sign in again.' };
 
-export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): Promise<void> {
+export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps, extra: Pick<AuthRouteDeps, 'impersonation'> = {}): Promise<void> {
+  const impersonation = extra.impersonation ?? deps.impersonation;
   const challenges = deps.signInChallenges;
   const verification = deps.emailVerification;
   const firstPassword = deps.firstPassword;
@@ -231,6 +241,20 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDe
       await auditAuth(req, user.id, 'auth.two_step.app_refused', { via: 'refresh' });
       return reply.status(401).send({ error: { code: 'ADMIN_WEBSITE_ONLY', message: ADMIN_WEBSITE_ONLY_MESSAGE } });
     }
+    // Sign in as: the administrator behind the session must still stand behind it; its hour never moves.
+    const act = spent.act;
+    if (act) {
+      if (!impersonation || !(await impersonation.adminStillValid(act))) {
+        await deps.tokenService.endSession(refreshToken).catch(() => undefined);
+        return reply.status(401).send({ error: SESSION_EXPIRED });
+      }
+      if (spent.replay) {
+        return reply.send({ data: { user: toPublicUser(user), accessToken: deps.tokenService.issueAccessToken(user, spent.familyId, act), refreshToken: spent.replay.refreshToken } });
+      }
+      const next = await deps.tokenService.issueImpersonationTokens(user, act, { familyId: spent.familyId, client: clientOf(req) });
+      if (!(await deps.tokenService.completeRotation(refreshToken, next.refreshToken))) return reply.status(401).send({ error: SESSION_EXPIRED });
+      return reply.send({ data: { user: toPublicUser(user), accessToken: next.accessToken, refreshToken: next.refreshToken } });
+    }
     // A retry after a lost reply: the same refresh token it was rotated to, with a fresh access token.
     if (spent.replay) {
       return reply.send({ data: { user: toPublicUser(user), accessToken: deps.tokenService.issueAccessToken(user, spent.familyId), refreshToken: spent.replay.refreshToken } });
@@ -294,6 +318,11 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDe
   // (review fixes #4 and N2). Fingerprint keys stay. Idempotent and non-enumerating — always 200.
   app.post('/auth/logout', async (req, reply) => {
     const { refreshToken } = refreshSchema.parse(req.body);
+    // Sign in as: Log out with such a session's token ends it like "Back to my account" (written once).
+    if (impersonation && deps.tokenService.impersonationOf?.(refreshToken)) {
+      await impersonation.end(refreshToken, 'signed-out', req.ip ?? null);
+      return reply.send({ data: { ok: true } });
+    }
     await deps.tokenService.endSession(refreshToken);
     return reply.send({ data: { ok: true } });
   });

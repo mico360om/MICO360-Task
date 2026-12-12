@@ -12,7 +12,7 @@ import { assigneesApi } from '../api/assignees';
 import { membersApi } from '../api/members';
 import { usersApi } from '../api/users';
 import { columnsApi } from '../api/columns';
-import { activityApi } from '../api/activity';
+import { activityActorName, activityApi } from '../api/activity';
 import { watchersApi } from '../api/watchers';
 import { aiApi } from '../api/ai';
 import { tasksApi, type Priority, type RecurrenceRule } from '../api/tasks';
@@ -720,7 +720,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
             activity={(Array.isArray(activityQ.data) ? activityQ.data : []).map((a) => ({
               id: a.id,
               action: a.action,
-              actorName: a.actor?.name ?? authorName(a.userId),
+              actorName: activityActorName(a, authorName(a.userId)),
               createdAt: a.createdAt,
               meta: a.meta ?? null,
             }))}

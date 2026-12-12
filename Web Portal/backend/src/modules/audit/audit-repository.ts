@@ -1,3 +1,5 @@
+import { currentActedBy } from '../../lib/acted-by';
+
 export interface AuditRecord {
   id: string;
   userId: string | null;
@@ -8,6 +10,8 @@ export interface AuditRecord {
   newValue: unknown;
   ip: string | null;
   createdAt: Date;
+  /** Sign in as (12 Dec 2026): the administrator who did it while signed in as `userId`; null: the person themselves. */
+  actedById?: string | null;
 }
 
 export interface CreateAuditData {
@@ -18,6 +22,8 @@ export interface CreateAuditData {
   oldValue?: unknown;
   newValue?: unknown;
   ip?: string | null;
+  /** Sign in as: who really did it. Default: the administrator signed in as the person for the current work (lib/acted-by). */
+  actedById?: string | null;
 }
 
 /** A newest-first page of audit entries. */
@@ -60,6 +66,7 @@ export function createMemoryAuditRepository(now: () => Date = () => new Date()):
         newValue: data.newValue ?? null,
         ip: data.ip ?? null,
         createdAt: now(),
+        actedById: data.actedById ?? currentActedBy(),
       };
       rows.push(a);
       return a;

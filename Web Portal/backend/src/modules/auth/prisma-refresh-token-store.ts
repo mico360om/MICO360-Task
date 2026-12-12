@@ -60,7 +60,8 @@ export function createPrismaRefreshTokenStore(prisma: PrismaClient): RefreshToke
         return;
       }
       // The whole sign-in: every session token rotated from it (a renewal that raced the logout made one).
-      const session = row.familyId ? { familyId: row.familyId, purpose: null } : { tokenHash };
+      // Sign in as: a session started as someone is its own family of 'impersonation' tokens.
+      const session = row.familyId ? { familyId: row.familyId, purpose: row.purpose === 'impersonation' ? 'impersonation' : null } : { tokenHash };
       await prisma.$transaction([
         prisma.refreshToken.updateMany({ where: { ...session, revokedAt: null }, data: { revokedAt: at } }),
         prisma.refreshToken.updateMany({ where: session, data: { successorEnc: SIGNED_OUT_MARK } }),

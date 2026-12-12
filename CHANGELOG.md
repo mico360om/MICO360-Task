@@ -14,6 +14,12 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- Administrators can sign in as someone (User & Profile Management → Sign in as) to see and do exactly what they see, for up to 1 hour. A red bar shows whose account you are in and the time left; Back to my account returns you at once.
+
+### Security
+- Sign in as is for administrators only, from their own website session, and ends after 1 hour. Everything done meanwhile is recorded in the Audit log as "Admin X as User Y"; the person's password, email, two-step sign-in and devices can't be changed meanwhile.
+
 ## [1.38.0] - 2026-12-12
 
 ### New features

@@ -1,7 +1,7 @@
 import { dateTimeText } from '../../lib/day-words';
 import { useMemo, useState } from 'react';
 import { apiClient } from '../../api/client';
-import { activityApi, TASK_ACTIVITY_PAGE, type ApiActivity } from '../../api/activity';
+import { activityActorName, activityApi, TASK_ACTIVITY_PAGE, type ApiActivity } from '../../api/activity';
 import { type FeedEntry, type TimelineKind } from '../../lib/activity-feed';
 import { buildTaskTimeline } from '../../lib/task-history-extra';
 import { relativeTime } from './comments';
@@ -31,7 +31,7 @@ const DOT: Record<TimelineKind, string> = {
 /** An older page of a task's history, as the panel shows its lines. */
 export type OlderActivityPage = { rows: DrawerActivity[]; next: string | null };
 
-const asDrawerLine = (a: ApiActivity): DrawerActivity => ({ id: a.id, action: a.action, actorName: a.actor?.name ?? 'Someone', createdAt: a.createdAt, meta: a.meta ?? null });
+const asDrawerLine = (a: ApiActivity): DrawerActivity => ({ id: a.id, action: a.action, actorName: activityActorName(a, 'Someone'), createdAt: a.createdAt, meta: a.meta ?? null });
 
 /** 1.34.1 (review 7 Dec 2026, row 50): the lines before `before` (the last one shown), from the server. */
 async function fetchOlderLines(taskId: string, before: string): Promise<OlderActivityPage> {

@@ -9,7 +9,8 @@ export function createPrismaDeviceStore(prisma: PrismaClient): DeviceStore {
   return {
     async liveSignIns(userId, now) {
       const live = await prisma.refreshToken.findMany({
-        where: { userId, revokedAt: null, expiresAt: { gt: now }, familyId: { not: null } },
+        // Sign in as (12 Dec 2026): a session an administrator started as this person is never listed (they aren't told).
+        where: { userId, revokedAt: null, expiresAt: { gt: now }, familyId: { not: null }, OR: [{ purpose: null }, { purpose: { not: 'impersonation' } }] },
         select: { familyId: true, purpose: true, createdAt: true, userAgent: true, ip: true },
         orderBy: { createdAt: 'desc' },
       });

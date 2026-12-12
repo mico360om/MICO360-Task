@@ -355,7 +355,8 @@ import { createMapStore } from './modules/error-log/stack';
 // an administrator's "Send password reset", the forms' duplicate check.
 import { hkdfSync } from 'node:crypto';
 import { createSignInChallenges } from './modules/auth/sign-in-challenge';
-import { createTwoStep, noticeTime } from './modules/auth/two-step';
+import { createTwoStep, noticeTime, originOf } from './modules/auth/two-step';
+import { createPrismaSignInAs } from './modules/auth/prisma-impersonation';
 import { createAdminSignOutOnce } from './modules/auth/admin-sign-out-once';
 import { createPrismaTrustedBrowserStore } from './modules/auth/prisma-trusted-browser-store';
 import { createPrismaSignInChallengeStore, endEveryCode } from './modules/auth/prisma-sign-in-challenge-store';
@@ -3100,6 +3101,8 @@ async function main(): Promise<void> {
     twoStep,
     secureCookies: env.NODE_ENV === 'production',
     websiteOrigin: env.APP_URL,
+    // Sign in as (12 Dec 2026): administrators sign in as someone for an hour (modules/auth/impersonation.ts).
+    signInAs: { ...createPrismaSignInAs(prisma), seconds: env.IMPERSONATION_SECONDS, websiteOrigin: originOf(env.APP_URL) },
     invitationDays: () => settingsService.invitationDays(),
     adminPasswordReset: passwordResetService,
     identityLookup: createPrismaIdentityLookup(prisma),

@@ -978,6 +978,8 @@ model Comment {
   bookmarks     Bookmark[]
   /// Offline app (11 Dec 2026): the id the installed app gave this row when it made it offline; a retried send finds the row again (unique per author).
   clientId String? @db.VarChar(40)
+  /// Sign in as (12 Dec 2026): the administrator who wrote this while signed in as `userId` (kept for the record; never shown).
+  actedById String? @db.VarChar(191)
 
   @@index([taskId])
   @@index([parentId])
@@ -1203,6 +1205,8 @@ model Activity {
   user      User     @relation(fields: [userId], references: [id])
   /// Offline app: when a change made offline reached the server (createdAt is when it was made); null = made online.
   sentAt DateTime?
+  /// Sign in as (12 Dec 2026): the administrator who made this change while signed in as `userId` (shown to administrators only).
+  actedById String? @db.VarChar(191)
 
   @@index([taskId])
   @@index([projectId])
@@ -1439,12 +1443,15 @@ model AuditLog {
   oldValue  Json?
   newValue  Json?
   ip        String?
+  /// Sign in as (12 Dec 2026): the administrator who did this while signed in as `userId` (null: the person themselves). No relation on purpose: the app's own writes stay as they are.
+  actedById String?   @db.VarChar(191)
   createdAt DateTime @default(now())
   user      User?    @relation(fields: [userId], references: [id])
 
   @@index([userId])
   @@index([module])
   @@index([createdAt])
+  @@index([actedById])
   /// 1.26: a meeting's History (module 'meetings', entityId = the meeting), newest first.
   @@index([module, entityId, createdAt])
   @@map("audit_logs")
@@ -1650,6 +1657,8 @@ model ChatMessage {
   replyToId      String?
   /// The sender's own id for this message: a retried send with the same id is not stored twice.
   clientId       String?          @db.VarChar(64)
+  /// Sign in as (12 Dec 2026): the administrator who sent this while signed in as `userId` (kept for the record; never shown).
+  actedById      String?          @db.VarChar(191)
   conversation   Conversation     @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   reactions      ChatReaction[]
   attachments    ChatAttachment[]

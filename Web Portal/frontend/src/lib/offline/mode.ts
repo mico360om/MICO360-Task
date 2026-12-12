@@ -1,10 +1,16 @@
 import { useEffect, useState } from 'react';
 import { browserInstallWorld } from '../install-app';
+import { isImpersonating } from '../impersonation';
 
 export type OfflineMode = 'installed' | 'tab';
 
-/** Offline storage is only for the installed app; a normal browser tab stays online-only. */
+/**
+ * Offline storage is only for the installed app; a normal browser tab stays online-only. Sign in as (12 Dec 2026):
+ * while an administrator is signed in as someone, no offline copy is made or read (the administrator's own copy is
+ * left as it is) — the page works as a tab.
+ */
 export function offlineMode(): OfflineMode {
+  if (isImpersonating()) return 'tab';
   try {
     return browserInstallWorld().displayModeStandalone() ? 'installed' : 'tab';
   } catch {

@@ -950,11 +950,15 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
     const view = deps.viewOf ? await deps.viewOf(req.user!.id, req.user!.roles ?? [], id) : (await canView(req, id)) ? 'full' : null;
     if (view !== 'full') return reply.status(404).send(notFound);
     const q = historyQuery.parse(req.query);
-    const page = deps.history ? await deps.history.list(id, { before: q.before, limit: q.limit }) : { entries: [], next: null };
+    const listed = deps.history ? await deps.history.list(id, { before: q.before, limit: q.limit }) : { entries: [], next: null };
+    // Sign in as (12 Dec 2026): "(by Admin X)" is for administrators only — everyone else sees the change as the person's.
+    const admin = (req.user!.roles ?? []).includes('ADMIN');
+    const page = admin ? listed : { ...listed, entries: listed.entries.map(({ actedById: _by, ...e }) => e) };
     const userIds = new Set<string>();
     const projectIds = new Set<string>();
     for (const e of page.entries) {
       if (e.actorId) userIds.add(e.actorId);
+      if ('actedById' in e && typeof e.actedById === 'string') userIds.add(e.actedById);
       for (const v of [e.oldValue, e.newValue] as Array<Record<string, unknown> | null>) {
         if (!v || typeof v !== 'object') continue;
         for (const k of ['organizerId', 'userId', 'ownerId', 'assigneeId', 'authorId']) if (typeof v[k] === 'string') userIds.add(v[k] as string);

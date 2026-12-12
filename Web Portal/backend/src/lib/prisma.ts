@@ -3,6 +3,7 @@ import { withPoolDefaults } from './db-pool';
 import { createLogger } from './logger';
 import { trackDatabaseTime } from './request-timing';
 import { withSaveRetries } from './save-retry';
+import { withActedBy } from './acted-by';
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
@@ -15,7 +16,9 @@ const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
  */
 const url = withPoolDefaults(process.env.DATABASE_URL);
 const log = createLogger({ service: 'mico360-api', level: 'info' });
-export const prisma = withSaveRetries(trackDatabaseTime(globalForPrisma.prisma ?? (url ? new PrismaClient({ datasources: { db: { url } } }) : new PrismaClient())), {
+// Sign in as (12 Dec 2026): new audit, task-history, comment and chat rows keep the administrator signed in as
+// the person (lib/acted-by) — the first layer, so a retried save keeps it too.
+export const prisma = withSaveRetries(trackDatabaseTime(globalForPrisma.prisma ?? withActedBy(url ? new PrismaClient({ datasources: { db: { url } } }) : new PrismaClient())), {
   logger: log,
 });
 

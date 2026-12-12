@@ -889,4 +889,7 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'GET /sms/me': 'own',
   'PUT /sms/me': 'own',
   'POST /sms/webhook': 'public',
+  // Sign in as (12 Dec 2026): an administrator signs in as someone; the session's own refresh token ends it.
+  'POST /admin/users/:id/impersonate': 'admin',
+  'POST /auth/impersonation/end': 'public',
 };

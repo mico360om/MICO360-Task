@@ -28,8 +28,17 @@ export async function registerActivityRoutes(app: FastifyInstance, deps: Activit
   const { activityService, guard } = deps;
   const timeZone = deps.timeZone ?? 'Asia/Muscat';
   /** A blocker's name only for a reader who can open that task (see hidden-blockers.ts). */
-  const asSeenBy = <T extends ActivityRecord>(rows: T[], user: { id: string; roles?: string[] }) =>
-    deps.canViewTask ? withoutHiddenBlockers(rows, (taskId) => deps.canViewTask!(user.id, user.roles ?? [], taskId)) : rows;
+  // Sign in as (12 Dec 2026): who really made a change made while signed in as someone is for administrators only.
+  const asSeenBy = async <T extends ActivityRecord>(rows: T[], user: { id: string; roles?: string[] }): Promise<T[]> => {
+    const shown = deps.canViewTask ? await withoutHiddenBlockers(rows, (taskId) => deps.canViewTask!(user.id, user.roles ?? [], taskId)) : rows;
+    if ((user.roles ?? []).includes('ADMIN')) return shown;
+    return shown.map((r) => {
+      if (!('actedById' in r) && !('actedBy' in r)) return r;
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { actedById, actedBy, ...rest } = r;
+      return rest as T;
+    });
+  };
 
   app.get('/tasks/:id/activity', { preHandler: guard.authenticate }, async (req, reply) => {
     const { id } = req.params as { id: string };

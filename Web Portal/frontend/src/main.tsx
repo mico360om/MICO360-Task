@@ -12,7 +12,8 @@ import { createAppQueryClient } from './lib/query-client';
 import { bindFileLinkRefresh } from './lib/file-link-refresh';
 import { bindQueryCacheToSession } from './lib/session-lifecycle';
 import { bindQueryCacheToCompanyPick } from './lib/company-scope';
-import { initAuthSync, readStoredSession, useAuthStore } from './stores/auth-store';
+import { initAuthSync, readStoredSession, setLogoutInterceptor, useAuthStore } from './stores/auth-store';
+import { isImpersonating } from './lib/impersonation';
 import { bindCompanyPickToSession, companyPickFor, useCompanyStore } from './stores/company-store';
 import { installKeyboardAwareness } from './lib/keyboard-aware';
 import { browserServiceWorkerWorld, setUpServiceWorker } from './lib/service-worker';
@@ -49,6 +50,13 @@ const queryClient = createAppQueryClient();
 // Signing out (or another person signing in) drops every cached query; tabs share one session.
 bindQueryCacheToSession(queryClient);
 initAuthSync();
+// Sign in as (12 Dec 2026): Log out while signed in as someone (or that session ending) goes back to the
+// administrator's own account, never signs them out.
+setLogoutInterceptor((reason) => {
+  if (!isImpersonating()) return false;
+  void import('./lib/impersonation-actions').then((m) => m.returnToAdmin(reason === 'user' ? 'signed-out' : 'expired'));
+  return true;
+});
 // The company picked in the top bar: the signed-in person's own (kept on this device); changing it,
 // or the server saying their companies changed, resets every list read for the old company.
 bindCompanyPickToSession();

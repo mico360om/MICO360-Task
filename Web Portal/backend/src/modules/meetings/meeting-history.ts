@@ -26,6 +26,8 @@ export interface MeetingHistoryEntry {
   action: string;
   oldValue: unknown;
   newValue: unknown;
+  /** Sign in as (12 Dec 2026): the administrator who made the change as `actorId` (administrators only see it). */
+  actedById?: string | null;
 }
 
 export interface MeetingHistoryPage {
@@ -80,7 +82,7 @@ export function createMeetingHistory({ audit, now = () => new Date(), logger }: 
       const page = after.slice(0, limit);
       const last = page[page.length - 1];
       return {
-        entries: page.map((r) => ({ id: r.id, at: r.createdAt.toISOString(), actorId: r.userId, action: r.action, oldValue: r.oldValue, newValue: r.newValue })),
+        entries: page.map((r) => ({ id: r.id, at: r.createdAt.toISOString(), actorId: r.userId, action: r.action, oldValue: r.oldValue, newValue: r.newValue, actedById: r.actedById ?? null })),
         next: after.length > limit && last ? `${last.createdAt.toISOString()}|${last.id}` : null,
       };
     },

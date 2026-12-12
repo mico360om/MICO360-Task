@@ -228,7 +228,16 @@ export function AuditPage() {
                 return (
                   <tr key={a.id} className="border-b border-line align-top last:border-0">
                     <td className="whitespace-nowrap p-3 text-ink-2">{a.createdAt ? when(a.createdAt) : '—'}</td>
-                    <td dir="auto" className="p-3 font-medium text-ink">{nameOf(a.userId, a.userName)}</td>
+                    {/* Sign in as (12 Dec 2026): "Admin X as User Y" — the administrator, then the person they were signed in as. */}
+                    <td dir="auto" className="p-3 font-medium text-ink">
+                      {a.actedById ? (
+                        <span data-acted-by>
+                          {nameOf(a.actedById, a.actedByName)} <span className="font-normal text-ink-2">as</span> {nameOf(a.userId, a.userName)}
+                        </span>
+                      ) : (
+                        nameOf(a.userId, a.userName)
+                      )}
+                    </td>
                     <td className="w-44 p-3" title={a.action}>
                       <Badge tone={actionTone(a.action)} dot className="whitespace-normal break-words text-left normal-case leading-snug tracking-normal">{auditActionWords(a.action)}</Badge>
                     </td>

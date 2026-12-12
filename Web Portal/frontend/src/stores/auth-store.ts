@@ -6,6 +6,7 @@ import { localStorageQueueStore, removeOwnerItems } from '../lib/offline-queue';
 import { localDraftStorage, removeOwnerRecords } from '../lib/inspection-outbox';
 import { removeOutbox } from '../lib/chat-outbox';
 import { offlineSignedOut } from '../lib/offline/lock';
+import { keepAdminSession } from '../lib/impersonation';
 
 export interface AuthUser {
   id: string;
@@ -175,6 +176,16 @@ function broadcast(msg: AuthMessage): void {
   }
 }
 
+/**
+ * Sign in as (12 Dec 2026): Log out while an administrator is signed in as someone goes back to the administrator's
+ * own account instead (and a session as the person that the server ended does too). The app registers it at
+ * start (main.tsx); true = it took care of it.
+ */
+let logoutInterceptor: ((reason: Exclude<LogoutReason, 'remote'>) => boolean) | null = null;
+export function setLogoutInterceptor(fn: typeof logoutInterceptor): void {
+  logoutInterceptor = fn;
+}
+
 const initial = readStoredSession();
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -207,6 +218,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   logout: (arg) => {
     const reason: LogoutReason = arg === 'expired' || arg === 'remote' ? arg : 'user';
+    if (reason !== 'remote' && logoutInterceptor?.(reason)) return;
     const { refreshToken, user, isAuthenticated, accessToken } = get();
     // 1.28: signing out on this device turns its notices off (the server forgets this browser too).
     if (reason === 'user') forgetOnSignOut(API_BASE, accessToken);
@@ -327,6 +339,8 @@ export function handleAuthMessage(raw: unknown): void {
   // so a single-use refresh token copied between tabs keeps working in all of them.
   if (!isSession(msg.session) || typeof msg.remember !== 'boolean') return;
   const { session, remember } = msg as unknown as { session: Session; remember: boolean };
+  // Sign in as: another window renewed the administrator's own session — the token kept aside follows it.
+  keepAdminSession(session);
   if (!state.isAuthenticated || state.user?.id !== session.user.id || state.remember !== remember) return;
   if (state.refreshToken === session.refreshToken && state.accessToken === session.accessToken) return;
   // This tab's own sessionStorage copy must follow along (localStorage is already shared).

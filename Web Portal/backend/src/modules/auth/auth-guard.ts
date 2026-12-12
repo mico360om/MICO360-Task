@@ -1,5 +1,7 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import type { TokenService } from './token-service';
+import { actingAdminOf, type ActingAdmin, type TokenService } from './token-service';
+import { markActedBy } from '../../lib/acted-by';
+import { assertImpersonationMayCall, IMPERSONATION_WORDS } from './impersonation';
 import { ForbiddenError, UnauthorizedError } from './errors';
 import { HttpError } from '../../lib/http-errors';
 import { CLIENT_WORDS, isClientRoles } from '../clients/client-kind';
@@ -14,7 +16,8 @@ declare module 'fastify' {
      * `managerView`: an administrator with Manager View on (manager-view.ts). `ver`: the session's token
      * version, already checked against the account (1.23.29: file links are signed with it).
      */
-    user?: { id: string; roles: string[]; managerView?: boolean; ver?: number; sid?: string };
+    /** `actedBy` (Sign in as, 12 Dec 2026): the administrator signed in as this person for this session. */
+    user?: { id: string; roles: string[]; managerView?: boolean; ver?: number; sid?: string; actedBy?: string };
   }
 }
 
@@ -130,6 +133,18 @@ export function createAuthGuard(tokenService: TokenService, opts: AuthGuardOptio
     return state && state.active && state.tokenVersion === ver ? state : null;
   }
 
+  /**
+   * Sign in as (12 Dec 2026): a session an administrator started as someone stands only while that administrator
+   * does — still active, still an administrator, the same token version (a password change, deactivation or
+   * "sign out everywhere" ends it) — and only until its hour is up. Without live account state: its hour only.
+   */
+  async function actingAdminValid(act: ActingAdmin): Promise<boolean> {
+    if (act.endsAt.getTime() <= now()) return false;
+    if (!userState) return true;
+    const admin = await currentState(act.adminId, act.adminVer);
+    return !!admin && admin.roles.includes('ADMIN');
+  }
+
   /** The access token's claims, or null (no bearer token, a bad signature, expired, not an access token). */
   function accessClaims(req: FastifyRequest) {
     const header = req.headers.authorization;
@@ -152,6 +167,8 @@ export function createAuthGuard(tokenService: TokenService, opts: AuthGuardOptio
     const claims = accessClaims(req);
     if (!claims) return false;
     if (await sessionIsEnded(sidOf(claims)).catch(() => true)) return false;
+    const act = actingAdminOf(claims);
+    if (act && !(await actingAdminValid(act).catch(() => false))) return false;
     if (!userState) return true;
     return (await currentState(claims.sub!, typeof claims.ver === 'number' ? claims.ver : 0)) !== null;
   }
@@ -174,8 +191,11 @@ export function createAuthGuard(tokenService: TokenService, opts: AuthGuardOptio
     const sid = sidOf(claims);
     // 1.28 Your devices: a sign-in ended from the devices list is refused at once, not when its token expires.
     if (await asDatabaseTime(sessionIsEnded(sid))) throw new UnauthorizedError('You were signed out on this device. Please sign in again.');
+    const act = actingAdminOf(claims);
+    if (act && !(await asDatabaseTime(actingAdminValid(act)))) throw new UnauthorizedError(IMPERSONATION_WORDS.ended);
     if (!userState) {
-      req.user = { id: claims.sub, roles: tokenRoles, ver, ...(sid ? { sid } : {}) };
+      req.user = { id: claims.sub, roles: tokenRoles, ver, ...(sid ? { sid } : {}), ...(act ? { actedBy: act.adminId } : {}) };
+      actingChecks(req, act);
       assertRouteFor(req, tokenRoles);
       return;
     }
@@ -185,7 +205,8 @@ export function createAuthGuard(tokenService: TokenService, opts: AuthGuardOptio
       throw new UnauthorizedError('Your session has ended. Please sign in again.');
     }
     const managerView = inManagerView({ roles: state.roles, managerView: state.managerView });
-    req.user = { id: claims.sub, roles: state.roles, ver, ...(sid ? { sid } : {}), ...(managerView ? { managerView: true } : {}) };
+    req.user = { id: claims.sub, roles: state.roles, ver, ...(sid ? { sid } : {}), ...(managerView ? { managerView: true } : {}), ...(act ? { actedBy: act.adminId } : {}) };
+    actingChecks(req, act);
     assertRouteFor(req, state.roles);
     // Manager View: the one central check (manager-view.ts) — admin pages refused, project settings only for
     // a project they run, everything else as an administrator.
@@ -193,6 +214,16 @@ export function createAuthGuard(tokenService: TokenService, opts: AuthGuardOptio
       const key = routeKeyOf(req.method, req.routeOptions?.url ?? req.url);
       await assertManagerView({ key, userId: claims.sub, params: req.params as Record<string, unknown> | undefined }, managerViewLookup);
     }
+  }
+
+  /**
+   * Sign in as: everything this request writes keeps the administrator (lib/acted-by), and what only the person
+   * may do is refused (impersonation.ts IMPERSONATION_BLOCKED).
+   */
+  function actingChecks(req: FastifyRequest, act: ActingAdmin | null): void {
+    if (!act) return;
+    markActedBy(req, act.adminId);
+    assertImpersonationMayCall(routeKeyOf(req.method, req.routeOptions?.url ?? req.url), req.params as Record<string, unknown> | undefined, req.user!.id);
   }
 
   function requireRoles(...roles: string[]) {
