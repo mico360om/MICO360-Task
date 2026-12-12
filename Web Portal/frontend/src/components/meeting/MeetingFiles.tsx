@@ -53,6 +53,9 @@ interface Upload {
   error?: string;
 }
 
+/** ISO times in order (they sort as text). */
+const byTime = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
 const TAP = 'min-h-9 [@media(pointer:coarse)]:min-h-11';
 
 /** One file: a picture as a thumbnail, any other file as its type badge; opens in the viewer (or downloads). */
@@ -135,7 +138,7 @@ export function NoteFiles({
   const ids = useId();
   const mayAdd = canEdit && Boolean(onUpload);
   // Oldest first on a note: the order they were added.
-  const shown = [...files].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const shown = [...files].sort((a, b) => byTime(a.createdAt, b.createdAt));
 
   const uploadAll = (list: File[]) => {
     if (!onUpload) return;
@@ -223,7 +226,7 @@ export function noteLabel(note: Pick<MeetingNote, 'type' | 'body'> | undefined):
 export function MeetingFilesSection({ meetingId, notes, pollMs }: { meetingId: string; notes: Array<Pick<MeetingNote, 'id' | 'type' | 'body'>>; pollMs?: number | false }) {
   const filesQ = useMeetingFiles(meetingId, pollMs);
   const needsInternet = useFilesNeedInternet();
-  const files = [...(Array.isArray(filesQ.data) ? filesQ.data : [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const files = [...(Array.isArray(filesQ.data) ? filesQ.data : [])].sort((a, b) => byTime(b.createdAt, a.createdAt));
   const noteOf = new Map(notes.map((n) => [n.id, n]));
   return (
     <Section id="files" title="Files" count={files.length ? files.length : undefined}>
