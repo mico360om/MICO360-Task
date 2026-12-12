@@ -5,6 +5,7 @@ import type { KeyValue } from '../backups/drive-connection';
 import type { SecretBox } from '../settings/secret-box';
 import type { GatewayConfig } from './gateway-client';
 import { DEFAULT_SMS_COUNTRIES, SMS_COUNTRIES } from './phone';
+import { readKindSettings, smsKindSettingsSchema, type SmsKindSettings } from './sms-kinds';
 
 /**
  * SMS alerts: System Settings → SMS. The gateway's address, username, password and (optional) webhook signing key are
@@ -160,6 +161,8 @@ export interface SmsConfigDeps {
   reminders: KeyValue;
   /** The allowed countries (SMS_COUNTRIES_KEY). */
   countries: KeyValue;
+  /** More SMS (12 Dec 2026): "What sends an SMS" (SMS_KINDS_KEY); left out: the defaults. */
+  kinds?: KeyValue;
   box: SecretBox;
   /** API_BASE_URL/api/v1/sms/webhook. */
   webhookUrl: string;
@@ -354,7 +357,20 @@ export function createSmsConfig(deps: SmsConfigDeps) {
     return countries;
   }
 
-  return { view, save, detailsId, recordTest, setEnabled, setWebhooks, gatewayConfig, signingKey, usable, clear, isOn, reminders, saveReminders, allowedCountries, saveAllowedCountries };
+  /** More SMS: "What sends an SMS" — one switch per kind and the approval reminder's hours. */
+  async function kinds(): Promise<SmsKindSettings> {
+    return readKindSettings(deps.kinds ? await deps.kinds.read() : null);
+  }
+
+  async function saveKinds(value: unknown): Promise<SmsKindSettings> {
+    const parsed = smsKindSettingsSchema.safeParse(value);
+    if (!parsed.success) throw new ValidationError('Check the SMS kinds.');
+    if (!deps.kinds) throw new ValidationError('Check the SMS kinds.');
+    await deps.kinds.write(parsed.data);
+    return parsed.data;
+  }
+
+  return { view, save, detailsId, recordTest, setEnabled, setWebhooks, gatewayConfig, signingKey, usable, clear, isOn, reminders, saveReminders, allowedCountries, saveAllowedCountries, kinds, saveKinds };
 }
 
 export type SmsConfig = ReturnType<typeof createSmsConfig>;

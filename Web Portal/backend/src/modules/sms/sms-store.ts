@@ -40,11 +40,14 @@ export interface SmsRow {
   emailSentAt: Date | null;
   /** 12 Dec 2026: the phone that sent it (status checks ask that gateway); null before it was sent. */
   gateway: SmsGatewayRole | null;
+  /** More SMS (12 Dec 2026): what a message not about a task is about ("meeting:<id>"), and the moment it was planned for. */
+  refId: string | null;
+  refAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
 
-export type NewSmsRow = Pick<SmsRow, 'dedupeKey' | 'taskId' | 'userId' | 'kind' | 'beforeMinutes' | 'dueDay' | 'phone' | 'text' | 'status' | 'nextAttemptAt'> & { id?: string; createdAt?: Date; claimedAt?: Date | null };
+export type NewSmsRow = Pick<SmsRow, 'dedupeKey' | 'taskId' | 'userId' | 'kind' | 'beforeMinutes' | 'dueDay' | 'phone' | 'text' | 'status' | 'nextAttemptAt'> & { id?: string; createdAt?: Date; claimedAt?: Date | null; refId?: string | null; refAt?: Date | null };
 export type SmsPatch = Partial<Omit<SmsRow, 'id' | 'dedupeKey' | 'createdAt' | 'updatedAt'>>;
 
 export interface SmsLogFilter {
@@ -64,7 +67,7 @@ export interface SmsStore {
   get(id: string): Promise<SmsRow | null>;
   /** Patch a row; with `onlyIf`, only while its status is one of them. True when it changed. */
   update(id: string, patch: SmsPatch, onlyIf?: readonly SmsStatus[]): Promise<boolean>;
-  /** Waiting and held rows (not test messages). */
+  /** Waiting and held rows (not test messages or sign-in codes). */
   open(): Promise<SmsRow[]>;
   /** Waiting and held rows whose time came, oldest first (not test messages). */
   due(now: Date, limit: number): Promise<SmsRow[]>;
@@ -74,14 +77,16 @@ export interface SmsStore {
   staleClaims(before: Date, limit: number): Promise<SmsRow[]>;
   /** Patch a row only while it is still this claim (SENDING, claimed at `claimedAt`). True when it changed. */
   settleClaim(id: string, claimedAt: Date, patch: SmsPatch): Promise<boolean>;
-  /** Whether another row for this task and person is being sent now (claimed at or after `since`). */
-  otherSending(taskId: string, userId: string, exceptId: string, since: Date): Promise<boolean>;
+  /** Whether another row for this subject (a task id, or a row's refId) and person is being sent now (claimed at or after `since`). */
+  otherSending(subject: string, userId: string, exceptId: string, since: Date): Promise<boolean>;
   /** Test messages still waiting or sending since before `before`: cancelled. */
   expireTests(before: Date, at: Date, reason: string): Promise<number>;
   /** Sent rows whose status check is due. */
   toCheck(now: Date, limit: number): Promise<SmsRow[]>;
-  /** When the gateway last accepted a message for this task and person. */
-  lastAccepted(taskId: string, userId: string): Promise<Date | null>;
+  /** When the gateway last accepted a message for this subject (a task id, or a row's refId) and person. */
+  lastAccepted(subject: string, userId: string): Promise<Date | null>;
+  /** More SMS: rows of this kind made for the person since `since` (not cancelled or blocked) — the daily system limit. */
+  kindCountSince(kind: SmsKind, userId: string, since: Date): Promise<number>;
   /** Overdue messages made (not cancelled or blocked) for these tasks, by `${taskId}|${userId}|${dueDay}`. */
   overdueCounts(taskIds: string[]): Promise<Map<string, number>>;
   /** Cancel this task and person's other waiting/held reminders (BEFORE, OVERDUE). */

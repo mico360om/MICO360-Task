@@ -1,6 +1,6 @@
 import { Prisma, type PrismaClient, type SmsMessage } from '@prisma/client';
 import { OPEN_STATUSES, type SmsLogFilter, type SmsRow, type SmsStore } from './sms-store';
-import type { SmsKind } from './sms-text';
+import { ONE_SHOT_KINDS, TASK_SMS_KINDS, type SmsKind } from './sms-text';
 
 const toRow = (m: SmsMessage): SmsRow => ({ ...m, kind: m.kind as SmsKind, status: m.status as SmsRow['status'], gateway: m.gateway === 'BACKUP' ? 'BACKUP' : m.gateway === 'MAIN' ? 'MAIN' : null });
 
@@ -19,6 +19,8 @@ function whereOf(f: SmsLogFilter): Prisma.SmsMessageWhereInput {
 /** The outbox in sms_messages. */
 export function createPrismaSmsStore(prisma: PrismaClient): SmsStore {
   const open = { status: { in: [...OPEN_STATUSES] } };
+  /** Never the sweep's: test messages and sign-in codes. */
+  const swept = { kind: { notIn: [...ONE_SHOT_KINDS] } };
   return {
     async existingKeys(keys) {
       if (keys.length === 0) return new Set();
@@ -42,10 +44,10 @@ export function createPrismaSmsStore(prisma: PrismaClient): SmsStore {
       return count > 0;
     },
     async open() {
-      return (await prisma.smsMessage.findMany({ where: { ...open, kind: { not: 'TEST' } } })).map(toRow);
+      return (await prisma.smsMessage.findMany({ where: { ...open, ...swept } })).map(toRow);
     },
     async due(now, limit) {
-      return (await prisma.smsMessage.findMany({ where: { ...open, kind: { not: 'TEST' }, nextAttemptAt: { lte: now } }, orderBy: { nextAttemptAt: 'asc' }, take: limit })).map(toRow);
+      return (await prisma.smsMessage.findMany({ where: { ...open, ...swept, nextAttemptAt: { lte: now } }, orderBy: { nextAttemptAt: 'asc' }, take: limit })).map(toRow);
     },
     async claim(id, at) {
       // One conditional UPDATE: of two sweeps only one changes the row.
@@ -53,25 +55,28 @@ export function createPrismaSmsStore(prisma: PrismaClient): SmsStore {
       return count > 0;
     },
     async staleClaims(before, limit) {
-      return (await prisma.smsMessage.findMany({ where: { status: 'SENDING', kind: { not: 'TEST' }, claimedAt: { lt: before } }, orderBy: { claimedAt: 'asc' }, take: limit })).map(toRow);
+      return (await prisma.smsMessage.findMany({ where: { status: 'SENDING', ...swept, claimedAt: { lt: before } }, orderBy: { claimedAt: 'asc' }, take: limit })).map(toRow);
     },
     async settleClaim(id, claimedAt, patch) {
       const { count } = await prisma.smsMessage.updateMany({ where: { id, status: 'SENDING', claimedAt }, data: patch });
       return count > 0;
     },
-    async otherSending(taskId, userId, exceptId, since) {
-      return (await prisma.smsMessage.count({ where: { taskId, userId, id: { not: exceptId }, status: 'SENDING', claimedAt: { gte: since } } })) > 0;
+    async otherSending(subject, userId, exceptId, since) {
+      return (await prisma.smsMessage.count({ where: { OR: [{ taskId: subject }, { refId: subject }], userId, id: { not: exceptId }, status: 'SENDING', claimedAt: { gte: since } } })) > 0;
     },
     async expireTests(before, at, reason) {
-      const { count } = await prisma.smsMessage.updateMany({ where: { kind: 'TEST', status: { in: [...OPEN_STATUSES, 'SENDING'] }, createdAt: { lt: before } }, data: { status: 'CANCELLED', claimedAt: null, cancelledAt: at, reason } });
+      const { count } = await prisma.smsMessage.updateMany({ where: { kind: { in: [...ONE_SHOT_KINDS] }, status: { in: [...OPEN_STATUSES, 'SENDING'] }, createdAt: { lt: before } }, data: { status: 'CANCELLED', claimedAt: null, cancelledAt: at, reason } });
       return count;
     },
     async toCheck(now, limit) {
       return (await prisma.smsMessage.findMany({ where: { status: 'SENT', checkAfter: { lte: now } }, orderBy: { checkAfter: 'asc' }, take: limit })).map(toRow);
     },
-    async lastAccepted(taskId, userId) {
-      const m = await prisma.smsMessage.findFirst({ where: { taskId, userId, acceptedAt: { not: null } }, orderBy: { acceptedAt: 'desc' }, select: { acceptedAt: true } });
+    async lastAccepted(subject, userId) {
+      const m = await prisma.smsMessage.findFirst({ where: { OR: [{ taskId: subject }, { refId: subject }], userId, acceptedAt: { not: null } }, orderBy: { acceptedAt: 'desc' }, select: { acceptedAt: true } });
       return m?.acceptedAt ?? null;
+    },
+    async kindCountSince(kind, userId, since) {
+      return prisma.smsMessage.count({ where: { kind, userId, status: { notIn: ['CANCELLED', 'BLOCKED'] }, createdAt: { gte: since } } });
     },
     async overdueCounts(taskIds) {
       const out = new Map<string, number>();
@@ -91,7 +96,7 @@ export function createPrismaSmsStore(prisma: PrismaClient): SmsStore {
       return (
         await prisma.smsMessage.findMany({
           where: {
-            kind: { not: 'TEST' },
+            kind: { in: [...TASK_SMS_KINDS] },
             notDeliveredAt: null,
             OR: [{ status: 'FAILED', failedAt: { gte: q.failedSince } }, { status: 'SENT', acceptedAt: { gte: q.acceptedSince, lte: q.acceptedBefore } }],
           },

@@ -42,7 +42,18 @@ const STATUS_TONE: Record<SmsStatus, BadgeTone> = {
 
 /** What a message was: "Assigned", "Became Super Urgent", "2 h before due", "Overdue", "Test". */
 export function smsKindWords(r: Pick<SmsLogRow, 'kind' | 'beforeMinutes'>): string {
-  const k: Record<SmsKind, string> = { ASSIGNED: 'Assigned', BECAME: 'Became Super Urgent', BEFORE: 'Before due', OVERDUE: 'Overdue', TEST: 'Test' };
+  const k: Record<SmsKind, string> = {
+    ASSIGNED: 'Assigned',
+    BECAME: 'Became Super Urgent',
+    BEFORE: 'Before due',
+    OVERDUE: 'Overdue',
+    TEST: 'Test',
+    MEETING: 'Meeting soon',
+    SIGNIN: 'Sign-in code',
+    APPROVAL: 'Approval waiting',
+    URGENT_OVERDUE: 'Urgent task overdue',
+    SYSTEM: 'System alert',
+  };
   if (r.kind === 'BEFORE' && r.beforeMinutes) {
     const m = r.beforeMinutes;
     return `${m % 60 === 0 ? `${m / 60} h` : `${m} min`} before due`;

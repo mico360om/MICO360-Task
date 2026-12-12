@@ -17,12 +17,15 @@ import { monthRange, summarizeUsage, usageCounts } from './sms-usage';
 import { shiftDay, zonedDay } from '../../lib/working-days';
 import type { SmsKind } from './sms-text';
 import { verifyWebhookSignature } from './webhook-signature';
+import { DEFAULT_PERSON_KINDS, type PersonKindSwitches } from './sms-kinds';
 
 
 /** A person's own SMS details: the mobile number (E.164) and the "SMS for Super Urgent tasks" switch. */
 export interface SmsPersonSettings {
   smsPhone: string | null;
   smsUrgent: boolean;
+  /** More SMS (12 Dec 2026): the person's own switch per new kind (left out when saving: unchanged). */
+  kinds?: PersonKindSwitches;
 }
 
 export interface SmsPeoplePort {
@@ -86,7 +89,7 @@ export const SMS_LOG_PAGE = 50;
 export const SMS_EXPORT_MAX = 50_000;
 const EXPORT_CHUNK = 1000;
 const STATUSES: SmsStatus[] = ['WAITING', 'HELD', 'SENDING', 'SENT', 'DELIVERED', 'FAILED', 'CANCELLED', 'BLOCKED'];
-const KINDS: SmsKind[] = ['ASSIGNED', 'BECAME', 'BEFORE', 'OVERDUE', 'TEST'];
+const KINDS: SmsKind[] = ['ASSIGNED', 'BECAME', 'BEFORE', 'OVERDUE', 'TEST', 'MEETING', 'SIGNIN', 'APPROVAL', 'URGENT_OVERDUE', 'SYSTEM'];
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 const detailsBody = z
@@ -98,6 +101,9 @@ const detailsBody = z
   })
   .strict();
 const personBody = z.object({ smsPhone: z.string().max(40).nullable(), smsUrgent: z.boolean(), dial: z.string().regex(/^\d{1,4}$/).optional() }).strict();
+/** The person's own page also saves their switch per new kind (system alerts: administrators only). */
+const kindsBody = z.object({ smsMeeting: z.boolean(), smsApproval: z.boolean(), smsUrgentOverdue: z.boolean(), smsSystem: z.boolean().optional() }).strict();
+const meBody = personBody.extend({ kinds: kindsBody.optional() }).strict();
 
 function nextDay(day: string): string {
   const d = new Date(`${day}T00:00:00Z`);
@@ -123,7 +129,7 @@ function cleanPerson(body: z.infer<typeof personBody>): SmsPersonSettings {
 function personView(p: SmsPersonSettings | null, allowed: readonly string[], reader: 'self' | 'admin' | 'admin-self') {
   const smsPhone = p?.smsPhone ?? null;
   const note = reader === 'admin' ? SMS_ROUTE_WORDS.adminCountryNote : reader === 'admin-self' ? SMS_ROUTE_WORDS.adminSelfCountryNote : SMS_ROUTE_WORDS.countryNote;
-  return { smsPhone, smsUrgent: p?.smsUrgent ?? false, countryNote: smsPhone && !phoneAllowed(smsPhone, allowed) ? note(countryNames(allowed)) : null };
+  return { smsPhone, smsUrgent: p?.smsUrgent ?? false, countryNote: smsPhone && !phoneAllowed(smsPhone, allowed) ? note(countryNames(allowed)) : null, kinds: { ...DEFAULT_PERSON_KINDS, ...(p?.kinds ?? {}) } };
 }
 
 export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps): Promise<void> {
@@ -259,6 +265,16 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
     return { data: saved };
   });
 
+  // More SMS (owner, 12 Dec 2026): "What sends an SMS" — one switch per kind, and the approval reminder's hours.
+  api.get('/sms/kinds', admin, async () => ({ data: await deps.config.kinds() }));
+  api.put('/sms/kinds', admin, async (req) => {
+    const before = await deps.config.kinds();
+    const saved = await deps.config.saveKinds(req.body);
+    if (JSON.stringify(before) !== JSON.stringify(saved)) await record(req, 'sms.kinds.update', saved, before);
+    deps.kick?.();
+    return { data: saved };
+  });
+
   // Owner (11 Dec 2026): "Send SMS only to these countries" — Oman alone at first; at least one.
   api.get('/sms/countries', admin, async () => ({ data: { countries: await deps.config.allowedCountries() } }));
   api.put('/sms/countries', admin, async (req) => {
@@ -380,10 +396,15 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
   const selfReader = (req: FastifyRequest) => (req.user?.roles?.includes('ADMIN') ? 'admin-self' : 'self');
   api.get('/sms/me', own, async (req) => ({ data: personView(await deps.people.get(req.user!.id), await deps.config.allowedCountries(), selfReader(req)) }));
   api.put('/sms/me', own, async (req) => {
-    const value = cleanPerson(personBody.parse(req.body));
+    const body = meBody.parse(req.body);
+    const { kinds, ...rest } = body;
+    const before = await deps.people.get(req.user!.id);
+    const isAdmin = req.user?.roles?.includes('ADMIN') ?? false;
+    // System alerts are for administrators: anyone else's switch stays as it was.
+    const value: SmsPersonSettings = { ...cleanPerson(rest), ...(kinds ? { kinds: { ...kinds, smsSystem: isAdmin ? (kinds.smsSystem ?? before?.kinds?.smsSystem ?? true) : (before?.kinds?.smsSystem ?? true) } } : {}) };
     await deps.people.set(req.user!.id, value);
     deps.kick?.();
-    return { data: personView(value, await deps.config.allowedCountries(), selfReader(req)) };
+    return { data: personView({ ...value, kinds: value.kinds ?? before?.kinds }, await deps.config.allowedCountries(), selfReader(req)) };
   });
 
   api.get('/sms/users/:id', admin, async (req) => {

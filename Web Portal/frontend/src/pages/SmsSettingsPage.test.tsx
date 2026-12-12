@@ -22,6 +22,7 @@ let calls: { method: string; path: string; body: unknown }[];
 let me: { smsPhone: string | null; smsUrgent: boolean; countryNote?: string | null };
 let countries: string[];
 let backup: SmsGatewayView;
+let kinds: { meeting: boolean; signIn: boolean; approval: boolean; urgentOverdue: boolean; system: boolean; approvalHours: number };
 
 const NOTE = 'SMS is only sent to numbers in: Oman. Ask an administrator to add your country.';
 const ADMIN_NOTE = 'SMS is only sent to numbers in: Oman. To text this person, add their country in System Settings → SMS → Allowed countries.';
@@ -48,6 +49,7 @@ beforeEach(() => {
   downloads.calls = [];
   me = { smsPhone: null, smsUrgent: false };
   countries = ['OM'];
+  kinds = { meeting: false, signIn: true, approval: false, urgentOverdue: false, system: false, approvalHours: 24 };
   backup = { ...baseView(), configured: false, serverUrl: 'https://api.sms-gate.app/3rdparty/v1', username: '', passwordSaved: false };
   useAuthStore.setState({ user: { id: 'admin', email: 'a@x', username: 'admin', roles: ['ADMIN'] }, isAuthenticated: true, accessToken: 'at', refreshToken: 'rt' });
   vi.stubGlobal(
@@ -88,6 +90,10 @@ beforeEach(() => {
         return json({ data: { ok: true, reason: null, to: '+968 ••••4567', id: 'b1', ownNumber: false, message: 'The gateway accepted the test to +968 ••••4567. Check the phone.', view: backup } });
       }
       if (path === '/sms/reminders') return json({ data: method === 'PUT' ? body : { beforeMinutes: [1440, 120], overdueAt: '09:00', overdueMax: 7 } });
+      if (path === '/sms/kinds') {
+        if (method === 'PUT') kinds = body;
+        return json({ data: kinds });
+      }
       if (path === '/sms/me' && method === 'GET') return json({ data: me });
       if (path === '/sms/countries' && method === 'GET') return json({ data: { countries } });
       if (path === '/sms/countries' && method === 'PUT') {
@@ -99,7 +105,7 @@ beforeEach(() => {
         return json({ data: me });
       }
       if (path === '/sms/me' && method === 'PUT') {
-        me = { smsPhone: '+96891234567', smsUrgent: body.smsUrgent, countryNote: null };
+        me = { smsPhone: body.smsPhone === null && body.kinds ? me.smsPhone : '+96891234567', smsUrgent: body.smsUrgent, countryNote: null, ...(body.kinds ? { kinds: body.kinds } : {}) } as typeof me;
         return json({ data: me });
       }
       if (path.startsWith('/sms/usage')) {
@@ -340,5 +346,39 @@ describe('Settings → Notifications → SMS', () => {
   it('Edit user shows the administrator’s note for someone’s number of a country that isn’t allowed', async () => {
     wrap(<PersonSmsSettings userId="u9" name="Sara" />);
     expect(await screen.findByText(ADMIN_NOTE)).toBeInTheDocument();
+  });
+});
+
+describe('More SMS (12 Dec 2026)', () => {
+  it('System Settings → SMS lists what sends an SMS, each with one line; switching one on saves it', async () => {
+    wrap(<SmsSettingsPage />);
+    const card = await screen.findByRole('region', { name: 'What sends an SMS' });
+    await within(card).findByRole('switch', { name: 'Meeting starting soon' });
+    for (const name of ['Meeting starting soon', 'Sign-in code', 'Approval waiting too long', 'Urgent task overdue', 'System alerts']) expect(within(card).getByRole('switch', { name })).toBeInTheDocument();
+    expect(within(card).getByRole('switch', { name: 'Sign-in code' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(card).getByRole('switch', { name: 'Meeting starting soon' })).toHaveAttribute('aria-checked', 'false');
+    expect(within(card).getByText('For the site being completely down, use an outside uptime monitor.')).toBeInTheDocument();
+    await userEvent.click(within(card).getByRole('switch', { name: 'Meeting starting soon' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT' && c.path === '/sms/kinds' && (c.body as { meeting: boolean }).meeting === true)).toBe(true));
+    await userEvent.selectOptions(within(card).getByRole('combobox'), '8');
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT' && c.path === '/sms/kinds' && (c.body as { approvalHours: number }).approvalHours === 8)).toBe(true));
+  });
+
+  it('a person turns a kind off for themselves; system alerts show for admins only', async () => {
+    me = { smsPhone: '+96891234567', smsUrgent: true, countryNote: null };
+    wrap(<SmsSettings />);
+    const meeting = await screen.findByRole('switch', { name: 'Meeting starting soon' });
+    expect(meeting).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('switch', { name: 'System alerts' })).toBeInTheDocument();
+    await userEvent.click(meeting);
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT' && c.path === '/sms/me' && (c.body as { kinds?: { smsMeeting: boolean } }).kinds?.smsMeeting === false)).toBe(true));
+  });
+
+  it('an employee doesn’t see the system alerts switch', async () => {
+    useAuthStore.setState({ user: { id: 'e', email: 'e@x', username: 'e', roles: ['EMPLOYEE'] }, isAuthenticated: true, accessToken: 'at', refreshToken: 'rt' });
+    me = { smsPhone: '+96891234567', smsUrgent: true, countryNote: null };
+    wrap(<SmsSettings />);
+    await screen.findByRole('switch', { name: 'Meeting starting soon' });
+    expect(screen.queryByRole('switch', { name: 'System alerts' })).toBeNull();
   });
 });

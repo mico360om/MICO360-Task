@@ -46,7 +46,25 @@ export interface SmsReminderSettings {
 
 /** BLOCKED: not sent — the number's country isn't in Allowed countries. */
 export type SmsStatus = 'WAITING' | 'HELD' | 'SENDING' | 'SENT' | 'DELIVERED' | 'FAILED' | 'CANCELLED' | 'BLOCKED';
-export type SmsKind = 'ASSIGNED' | 'BECAME' | 'BEFORE' | 'OVERDUE' | 'TEST';
+export type SmsKind = 'ASSIGNED' | 'BECAME' | 'BEFORE' | 'OVERDUE' | 'TEST' | 'MEETING' | 'SIGNIN' | 'APPROVAL' | 'URGENT_OVERDUE' | 'SYSTEM';
+
+/** More SMS (owner, 12 Dec 2026): System Settings → SMS → "What sends an SMS". */
+export interface SmsKindSettings {
+  meeting: boolean;
+  signIn: boolean;
+  approval: boolean;
+  urgentOverdue: boolean;
+  system: boolean;
+  approvalHours: 4 | 8 | 24 | 48;
+}
+
+/** A person's own switch per new kind (on unless they turn it off; system alerts: administrators only). */
+export interface SmsPersonKinds {
+  smsMeeting: boolean;
+  smsApproval: boolean;
+  smsUrgentOverdue: boolean;
+  smsSystem: boolean;
+}
 
 export interface SmsLogRow {
   id: string;
@@ -130,6 +148,7 @@ export interface SmsPersonSettings {
   smsUrgent: boolean;
   /** Set when SMS can't go to the saved number's country ("SMS is only sent to numbers in: Oman. …"). */
   countryNote?: string | null;
+  kinds?: SmsPersonKinds;
 }
 
 export interface SmsPersonInput {
@@ -137,6 +156,8 @@ export interface SmsPersonInput {
   smsUrgent: boolean;
   /** The country's dialling code the number was typed for ("968"); a number starting with + or 00 says its own. */
   dial?: string;
+  /** Their own page only: the switch per new kind. */
+  kinds?: SmsPersonKinds;
 }
 
 function smsLogParams(q: SmsLogQuery): URLSearchParams {
@@ -179,6 +200,8 @@ export function smsApi(client: ApiClient) {
     registerBackupWebhooks: () => client.post<{ data: SmsGatewayView }>('/sms/backup/webhooks').then((r) => r.data),
     reminders: () => client.get<{ data: SmsReminderSettings }>('/sms/reminders').then((r) => r.data),
     saveReminders: (value: SmsReminderSettings) => client.put<{ data: SmsReminderSettings }>('/sms/reminders', value).then((r) => r.data),
+    kinds: () => client.get<{ data: SmsKindSettings }>('/sms/kinds').then((r) => r.data),
+    saveKinds: (value: SmsKindSettings) => client.put<{ data: SmsKindSettings }>('/sms/kinds', value).then((r) => r.data),
     countries: () => client.get<{ data: { countries: string[] } }>('/sms/countries').then((r) => r.data.countries),
     saveCountries: (countries: string[]) => client.put<{ data: { countries: string[] } }>('/sms/countries', { countries }).then((r) => r.data.countries),
     log: (q: SmsLogQuery) => client.get<{ data: SmsLogRow[]; meta: { total: number; page: number; pageSize: number } }>(smsLogPath(q)),

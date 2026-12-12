@@ -200,6 +200,8 @@ import { auditMinutesMovedAway } from './modules/client-view/client-view-events'
 import { createBackupsFromPrisma } from './modules/backups/backup-wiring';
 import { prismaSettingKeyValue } from './modules/backups/drive-connection';
 import { createSmsConfig, SMS_BACKUP_GATEWAY_KEY, SMS_COUNTRIES_KEY, SMS_GATEWAY_KEY, SMS_REMINDERS_KEY } from './modules/sms/sms-config';
+import { SMS_KINDS_KEY } from './modules/sms/sms-kinds';
+import { createPrismaMeetingSource } from './modules/sms/prisma-sms-kind-facts';
 import { createGatewayClient } from './modules/sms/gateway-client';
 import { createSmsService } from './modules/sms/sms-service';
 import { createPrismaSmsStore } from './modules/sms/prisma-sms-store';
@@ -2081,6 +2083,7 @@ async function main(): Promise<void> {
     gateway: prismaSettingKeyValue(prisma, SMS_GATEWAY_KEY),
     reminders: prismaSettingKeyValue(prisma, SMS_REMINDERS_KEY),
     countries: prismaSettingKeyValue(prisma, SMS_COUNTRIES_KEY),
+    kinds: prismaSettingKeyValue(prisma, SMS_KINDS_KEY),
     box: secretBoxFromEnv(env),
     webhookUrl: `${env.API_BASE_URL.replace(/\/+$/, '')}/api/v1/sms/webhook`,
     production: env.NODE_ENV === 'production',
@@ -2125,6 +2128,8 @@ async function main(): Promise<void> {
     backup: { gatewayConfig: () => smsBackupConfig.gatewayConfig(), usable: () => smsBackupConfig.usable(), mainOffline: () => smsHealth.isOffline('main') },
     facts: createPrismaSmsFacts({ prisma, timeZone: companyTz, workdayEnd: async (projectId) => (await companyBranding.forProject(projectId)).workingHours?.end ?? '17:00' }),
     config: smsConfig,
+    // More SMS (owner, 12 Dec 2026): the new kinds' sources.
+    extras: [createPrismaMeetingSource({ prisma, timeZone: companyTz, appUrl: env.APP_URL })],
     gateway: smsGateway,
     person: async (userId, at) => ({ prefs: await smsPreferences.get(userId), ctx: (await notifyWiring.contextFor(userId, at)).ctx }),
     timeZone: companyTz,
@@ -2188,8 +2193,11 @@ async function main(): Promise<void> {
     timeZone: companyTz,
     kick: () => smsKick(),
     people: {
-      get: (id) => prisma.user.findFirst({ where: { id, deletedAt: null }, select: { smsPhone: true, smsUrgent: true } }),
-      set: async (id, v) => void (await prisma.user.update({ where: { id }, data: { smsPhone: v.smsPhone, smsUrgent: v.smsUrgent } })),
+      get: async (id) => {
+        const u = await prisma.user.findFirst({ where: { id, deletedAt: null }, select: { smsPhone: true, smsUrgent: true, smsMeeting: true, smsApproval: true, smsUrgentOverdue: true, smsSystem: true } });
+        return u ? { smsPhone: u.smsPhone, smsUrgent: u.smsUrgent, kinds: { smsMeeting: u.smsMeeting, smsApproval: u.smsApproval, smsUrgentOverdue: u.smsUrgentOverdue, smsSystem: u.smsSystem } } : null;
+      },
+      set: async (id, v) => void (await prisma.user.update({ where: { id }, data: { smsPhone: v.smsPhone, smsUrgent: v.smsUrgent, ...(v.kinds ?? {}) } })),
     },
     lookup: {
       userNames: (ids) => resolveUserNames(ids),

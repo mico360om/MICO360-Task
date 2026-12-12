@@ -1,7 +1,7 @@
 import { zonedDay, zonedInstant } from '../../lib/working-days';
 import { quietEnd, quietSpecFor, type DeliveryContext, type PersonDeliveryPrefs } from '../notify-policy/delivery';
 import type { SmsReminderSettings } from './sms-config';
-import type { SmsKind } from './sms-text';
+import type { SmsKind, TaskSmsKind } from './sms-text';
 
 /**
  * SMS alerts: what to send and when (pure; the sweep in sms-service.ts reads the database and calls these).
@@ -47,7 +47,7 @@ export interface PlannedSms {
   dedupeKey: string;
   taskId: string;
   userId: string;
-  kind: Exclude<SmsKind, 'TEST'>;
+  kind: TaskSmsKind;
   beforeMinutes: number | null;
   dueDay: string | null;
 }
@@ -170,9 +170,12 @@ export function stopReason(row: { kind: SmsKind; userId: string | null; dueDay: 
  * holds both (my call: a held first message goes when the Pause ends, a held reminder after any quiet hours that follow).
  */
 export function holdUntil(kind: SmsKind, prefs: PersonDeliveryPrefs, ctx: DeliveryContext): { until: Date; why: 'quiet' | 'paused' } | null {
-  if (kind === 'TEST') return null;
+  // Sign-in codes are never held (owner, 12 Dec 2026).
+  if (kind === 'TEST' || kind === 'SIGNIN') return null;
   const now = ctx.now;
-  const first = kind === 'ASSIGNED' || kind === 'BECAME';
+  // Owner's ruling (12 Dec 2026): a meeting inside quiet hours still sends its "starting soon" SMS, because the person
+  // chose to attend. Pause still holds it (it is cancelled if the meeting starts meanwhile), like a first message.
+  const first = kind === 'ASSIGNED' || kind === 'BECAME' || kind === 'MEETING';
   const spec = quietSpecFor(prefs, ctx);
   const pause = prefs.pauseUntil ? new Date(prefs.pauseUntil) : null;
   if (pause && !Number.isNaN(pause.getTime()) && pause.getTime() > now.getTime()) {

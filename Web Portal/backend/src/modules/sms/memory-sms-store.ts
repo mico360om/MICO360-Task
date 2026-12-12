@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { OPEN_STATUSES, type NewSmsRow, type SmsRow, type SmsStore } from './sms-store';
+import { isTaskKind, ONE_SHOT_KINDS } from './sms-text';
 
 /** The outbox in memory (unit tests and the fake-gateway script). Same rules as the Prisma store. */
 export function createMemorySmsStore(now: () => Date = () => new Date()): SmsStore & { rows: SmsRow[] } {
   const rows: SmsRow[] = [];
   const open = (r: SmsRow) => OPEN_STATUSES.includes(r.status);
+  const oneShot = (r: SmsRow) => ONE_SHOT_KINDS.includes(r.kind);
   return {
     rows,
     async existingKeys(keys) {
@@ -31,6 +33,8 @@ export function createMemorySmsStore(now: () => Date = () => new Date()): SmsSto
         managersTold: null,
         emailSentAt: null,
         gateway: null,
+        refId: null,
+        refAt: null,
         createdAt: at,
         updatedAt: at,
         ...row,
@@ -49,11 +53,11 @@ export function createMemorySmsStore(now: () => Date = () => new Date()): SmsSto
       return true;
     },
     async open() {
-      return rows.filter((r) => open(r) && r.kind !== 'TEST').map((r) => ({ ...r }));
+      return rows.filter((r) => open(r) && !oneShot(r)).map((r) => ({ ...r }));
     },
     async due(at, limit) {
       return rows
-        .filter((r) => open(r) && r.kind !== 'TEST' && r.nextAttemptAt.getTime() <= at.getTime())
+        .filter((r) => open(r) && !oneShot(r) && r.nextAttemptAt.getTime() <= at.getTime())
         .sort((a, b) => a.nextAttemptAt.getTime() - b.nextAttemptAt.getTime())
         .slice(0, limit)
         .map((r) => ({ ...r }));
@@ -66,7 +70,7 @@ export function createMemorySmsStore(now: () => Date = () => new Date()): SmsSto
     },
     async staleClaims(before, limit) {
       return rows
-        .filter((r) => r.status === 'SENDING' && r.kind !== 'TEST' && r.claimedAt && r.claimedAt.getTime() < before.getTime())
+        .filter((r) => r.status === 'SENDING' && !oneShot(r) && r.claimedAt && r.claimedAt.getTime() < before.getTime())
         .sort((a, b) => a.claimedAt!.getTime() - b.claimedAt!.getTime())
         .slice(0, limit)
         .map((r) => ({ ...r }));
@@ -77,13 +81,13 @@ export function createMemorySmsStore(now: () => Date = () => new Date()): SmsSto
       Object.assign(r, patch, { updatedAt: now() });
       return true;
     },
-    async otherSending(taskId, userId, exceptId, since) {
-      return rows.some((r) => r.taskId === taskId && r.userId === userId && r.id !== exceptId && r.status === 'SENDING' && !!r.claimedAt && r.claimedAt.getTime() >= since.getTime());
+    async otherSending(subject, userId, exceptId, since) {
+      return rows.some((r) => (r.taskId === subject || r.refId === subject) && r.userId === userId && r.id !== exceptId && r.status === 'SENDING' && !!r.claimedAt && r.claimedAt.getTime() >= since.getTime());
     },
     async expireTests(before, at, reason) {
       let n = 0;
       for (const r of rows) {
-        if (r.kind === 'TEST' && (open(r) || r.status === 'SENDING') && r.createdAt.getTime() < before.getTime()) {
+        if (oneShot(r) && (open(r) || r.status === 'SENDING') && r.createdAt.getTime() < before.getTime()) {
           Object.assign(r, { status: 'CANCELLED', claimedAt: null, cancelledAt: at, reason, updatedAt: at });
           n++;
         }
@@ -93,9 +97,12 @@ export function createMemorySmsStore(now: () => Date = () => new Date()): SmsSto
     async toCheck(at, limit) {
       return rows.filter((r) => r.status === 'SENT' && r.checkAfter && r.checkAfter.getTime() <= at.getTime()).slice(0, limit).map((r) => ({ ...r }));
     },
-    async lastAccepted(taskId, userId) {
-      const times = rows.filter((r) => r.taskId === taskId && r.userId === userId && r.acceptedAt).map((r) => r.acceptedAt!.getTime());
+    async lastAccepted(subject, userId) {
+      const times = rows.filter((r) => (r.taskId === subject || r.refId === subject) && r.userId === userId && r.acceptedAt).map((r) => r.acceptedAt!.getTime());
       return times.length ? new Date(Math.max(...times)) : null;
+    },
+    async kindCountSince(kind, userId, since) {
+      return rows.filter((r) => r.kind === kind && r.userId === userId && r.status !== 'CANCELLED' && r.status !== 'BLOCKED' && r.createdAt.getTime() >= since.getTime()).length;
     },
     async overdueCounts(taskIds) {
       const ids = new Set(taskIds);
@@ -122,7 +129,7 @@ export function createMemorySmsStore(now: () => Date = () => new Date()): SmsSto
       return rows
         .filter(
           (r) =>
-            r.kind !== 'TEST' &&
+            isTaskKind(r.kind) &&
             !r.notDeliveredAt &&
             ((r.status === 'FAILED' && t(r.failedAt) >= q.failedSince.getTime()) || (r.status === 'SENT' && t(r.acceptedAt) >= q.acceptedSince.getTime() && t(r.acceptedAt) <= q.acceptedBefore.getTime())),
         )

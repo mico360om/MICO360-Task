@@ -49,7 +49,7 @@ async function makeApp() {
   });
   await app.register(rateLimit, { global: true, max: 1000, timeWindow: '1 minute' });
   const store = createMemorySmsStore(() => NOW);
-  const config = createSmsConfig({ gateway: memoryKv(), reminders: memoryKv(), countries: memoryKv(), box: createSecretBox([{ material: 'm', info: 'i' }]), webhookUrl: 'https://task.example.com/api/v1/sms/webhook', now: () => NOW });
+  const config = createSmsConfig({ gateway: memoryKv(), reminders: memoryKv(), countries: memoryKv(), kinds: memoryKv(), box: createSecretBox([{ material: 'm', info: 'i' }]), webhookUrl: 'https://task.example.com/api/v1/sms/webhook', now: () => NOW });
   const backup = createSmsConfig({ gateway: memoryKv(), reminders: memoryKv(), countries: memoryKv(), box: createSecretBox([{ material: 'm', info: 'i' }]), webhookUrl: 'https://task.example.com/api/v1/sms/webhook', now: () => NOW });
   await app.register(
     async (api) =>
@@ -73,7 +73,7 @@ async function makeApp() {
           },
         },
         store,
-        people: { get: async (id) => people.get(id) ?? null, set: async (id, v) => void people.set(id, v) },
+        people: { get: async (id) => people.get(id) ?? null, set: async (id, v) => void people.set(id, { ...v, ...((v.kinds ?? people.get(id)?.kinds) ? { kinds: v.kinds ?? people.get(id)?.kinds } : {}) }) },
         lookup: { userNames: async (ids) => new Map(ids.filter((i) => i === 'u1').map((i) => [i, 'Ada Lovelace'])), taskRefs: async (ids) => new Map(ids.filter((i) => i === 't1').map((i) => [i, { key: 'ACME-7', title: 'Fix the gate' }])), findTasks: async () => [], taskProjects: async (ids) => new Map(ids.filter((i) => i === 't1').map((i) => [i, { id: 'p1', name: 'Contoso tower' }])) },
         timeZone: 'Asia/Muscat',
         audit: { async record(d: Record<string, unknown>) { audited.push(d); return {} as never; } } as unknown as AuditService,
@@ -293,10 +293,10 @@ describe('SMS routes', () => {
     expect(bare.statusCode).toBe(400);
     expect(bare.json().error.message).toBe('Start the number with + and the country code, e.g. +968 9123 4567.');
     const ok = await app.inject({ method: 'PUT', url: '/api/v1/sms/me', headers: ada, payload: { smsPhone: '9123 4567', smsUrgent: true, dial: '968' } });
-    expect(ok.json().data).toEqual({ smsPhone: '+96891234567', smsUrgent: true, countryNote: null });
+    expect(ok.json().data).toMatchObject({ smsPhone: '+96891234567', smsUrgent: true, countryNote: null });
     // A number of a country that isn't allowed is still saved, with a note (owner).
     const uae = await app.inject({ method: 'PUT', url: '/api/v1/sms/me', headers: ada, payload: { smsPhone: '050 123 4567', dial: '971', smsUrgent: true } });
-    expect(uae.json().data).toEqual({ smsPhone: '+971501234567', smsUrgent: true, countryNote: 'SMS is only sent to numbers in: Oman. Ask an administrator to add your country.' });
+    expect(uae.json().data).toMatchObject({ smsPhone: '+971501234567', smsUrgent: true, countryNote: 'SMS is only sent to numbers in: Oman. Ask an administrator to add your country.' });
     expect(people.get('ada')?.smsPhone).toBe('+971501234567');
     expect((await app.inject({ method: 'GET', url: '/api/v1/sms/me', headers: ada })).json().data.countryNote).toBe(SMS_ROUTE_WORDS.countryNote('Oman'));
     expect((await app.inject({ method: 'PUT', url: '/api/v1/sms/me', headers: ada, payload: { smsPhone: '123', smsUrgent: false } })).statusCode).toBe(400);
@@ -306,7 +306,7 @@ describe('SMS routes', () => {
     const { app } = await makeApp();
     const adm = await bearer('admin', ['ADMIN']);
     const r = await app.inject({ method: 'PUT', url: '/api/v1/sms/users/ada', headers: adm, payload: { smsPhone: '+968 9123 4567', smsUrgent: false } });
-    expect(r.json().data).toEqual({ smsPhone: '+96891234567', smsUrgent: false, countryNote: null });
+    expect(r.json().data).toMatchObject({ smsPhone: '+96891234567', smsUrgent: false, countryNote: null });
     expect(audited.at(-1)).toMatchObject({ action: 'sms.person.update', entityId: 'ada', newValue: { phone: '+968 ••••4567', smsUrgent: false } });
     const uk = await app.inject({ method: 'PUT', url: '/api/v1/sms/users/ada', headers: adm, payload: { smsPhone: '+44 7700 900123', smsUrgent: true } });
     // An administrator is told where to add the country (owner).
@@ -418,5 +418,42 @@ describe('SMS routes', () => {
     expect(r.json().error.message).toBe('This number’s country isn’t allowed for SMS. Add it in Allowed countries first.');
     expect(SMS_ROUTE_WORDS.testCountry).toBe(r.json().error.message);
     expect(audited.at(-1)).toMatchObject({ action: 'sms.test', newValue: { to: '+971 ••••4567', ok: false, reason: 'Not sent: country not allowed (+971)' } });
+  });
+});
+
+describe('More SMS (12 Dec 2026): what sends an SMS, and the person’s own switches', () => {
+  it('administrators read and save one switch per kind (new kinds off, sign-in code on); audited; employees 403', async () => {
+    const { app } = await makeApp();
+    const admin = await bearer('boss', ['ADMIN']);
+    const emp = await bearer('ada', ['EMPLOYEE']);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/sms/kinds', headers: emp })).statusCode).toBe(403);
+    const read = await app.inject({ method: 'GET', url: '/api/v1/sms/kinds', headers: admin });
+    expect(read.json().data).toEqual({ meeting: false, signIn: true, approval: false, urgentOverdue: false, system: false, approvalHours: 24 });
+    const body = { meeting: true, signIn: true, approval: true, urgentOverdue: false, system: true, approvalHours: 8 };
+    const saved = await app.inject({ method: 'PUT', url: '/api/v1/sms/kinds', headers: admin, payload: body });
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json().data).toEqual(body);
+    expect(audited.at(-1)).toMatchObject({ action: 'sms.kinds.update', newValue: body });
+    expect(kicks).toBe(1);
+    const bad = await app.inject({ method: 'PUT', url: '/api/v1/sms/kinds', headers: admin, payload: { ...body, approvalHours: 5 } });
+    expect(bad.statusCode).toBe(400);
+  });
+
+  it('a person turns their own kinds off and on (default on); only administrators change system alerts', async () => {
+    const { app } = await makeApp();
+    const emp = await bearer('ada', ['EMPLOYEE']);
+    const me = await app.inject({ method: 'GET', url: '/api/v1/sms/me', headers: emp });
+    expect(me.json().data.kinds).toEqual({ smsMeeting: true, smsApproval: true, smsUrgentOverdue: true, smsSystem: true });
+    const r = await app.inject({ method: 'PUT', url: '/api/v1/sms/me', headers: emp, payload: { smsPhone: null, smsUrgent: false, kinds: { smsMeeting: false, smsApproval: true, smsUrgentOverdue: false, smsSystem: false } } });
+    expect(r.statusCode).toBe(200);
+    expect(r.json().data.kinds).toEqual({ smsMeeting: false, smsApproval: true, smsUrgentOverdue: false, smsSystem: true });
+    expect(people.get('ada')!.kinds).toEqual({ smsMeeting: false, smsApproval: true, smsUrgentOverdue: false, smsSystem: true });
+    const admin = await bearer('boss', ['ADMIN']);
+    people.set('boss', { smsPhone: null, smsUrgent: false });
+    const a = await app.inject({ method: 'PUT', url: '/api/v1/sms/me', headers: admin, payload: { smsPhone: null, smsUrgent: false, kinds: { smsMeeting: true, smsApproval: true, smsUrgentOverdue: true, smsSystem: false } } });
+    expect(a.json().data.kinds.smsSystem).toBe(false);
+    // Saving without the switches leaves them.
+    await app.inject({ method: 'PUT', url: '/api/v1/sms/me', headers: emp, payload: { smsPhone: null, smsUrgent: false } });
+    expect((await app.inject({ method: 'GET', url: '/api/v1/sms/me', headers: emp })).json().data.kinds.smsMeeting).toBe(false);
   });
 });
