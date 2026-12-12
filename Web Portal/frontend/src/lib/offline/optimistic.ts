@@ -415,6 +415,30 @@ export function applyChange(qc: QueryClient, change: QueuedChange, ctx: ApplyCon
       });
       return;
     }
+    case 'noteFile.upload': {
+      // Files on meetings: listed at once in the meeting's files (newest first), "Waiting to upload", shown from this device.
+      const fileId = change.clientId;
+      const meetingId = str(payloadOf(change).meetingId);
+      if (!fileId || !meetingId) return;
+      const row: Row = {
+        id: fileId,
+        noteId: id,
+        meetingId,
+        uploadedById: ctx.meId ?? '',
+        filename: str(p.name) ?? 'file',
+        mimeType: str(p.mimeType) ?? 'application/octet-stream',
+        sizeBytes: typeof p.sizeBytes === 'number' ? p.sizeBytes : 0,
+        url: '',
+        createdAt: change.madeAt ?? new Date().toISOString(),
+        ...(change.blobIds?.[0] ? { localBlobId: change.blobIds[0] } : {}),
+        [WAITING]: true,
+      };
+      qc.setQueryData<unknown[]>(['meeting', meetingId, 'files'], (old) => {
+        const list = Array.isArray(old) ? old : [];
+        return list.some((a) => isRecord(a) && a.id === fileId) ? list.map((a) => (isRecord(a) && a.id === fileId ? { ...a, [WAITING]: true } : a)) : [row, ...list];
+      });
+      return;
+    }
     default:
       return;
   }
@@ -534,6 +558,12 @@ export function revertChange(qc: QueryClient, change: QueuedChange & { base?: un
       if (fileId) qc.setQueryData<unknown[]>(['attachments', id], (old) => (Array.isArray(old) ? old.filter((a) => !(isRecord(a) && a.id === fileId)) : old));
       return;
     }
+    case 'noteFile.upload': {
+      const fileId = change.clientId;
+      const meetingId = str(payloadOf(change).meetingId);
+      if (fileId && meetingId) qc.setQueryData<unknown[]>(['meeting', meetingId, 'files'], (old) => (Array.isArray(old) ? old.filter((a) => !(isRecord(a) && a.id === fileId)) : old));
+      return;
+    }
     default:
       return;
   }
@@ -589,6 +619,15 @@ export function replaceCreated(qc: QueryClient, change: QueuedChange, answer: un
         Array.isArray(old) ? (old.some((a) => isRecord(a) && a.id === realId) ? old.filter((a) => !(isRecord(a) && a.id === clientId)) : old.map(swap)) : old,
       );
       return realId;
+    case 'noteFile.upload': {
+      const meetingId = str(payloadOf(change).meetingId);
+      if (meetingId) {
+        qc.setQueryData<unknown[]>(['meeting', meetingId, 'files'], (old) =>
+          Array.isArray(old) ? (old.some((a) => isRecord(a) && a.id === realId) ? old.filter((a) => !(isRecord(a) && a.id === clientId)) : old.map(swap)) : old,
+        );
+      }
+      return realId;
+    }
     default:
       return realId;
   }
@@ -596,6 +635,11 @@ export function replaceCreated(qc: QueryClient, change: QueuedChange, answer: un
 
 /** The query keys a change shows in: read again from the server once it is settled one way or the other. */
 export function keysOf(qc: QueryClient, change: QueuedChange): QueryKey[] {
+  if (change.kind === 'noteFile.upload') {
+    // Files on meetings: the meeting's files (its notes' file chips and the Files section read the one list).
+    const meetingId = str(payloadOf(change).meetingId);
+    return meetingId ? [['meeting', meetingId, 'files']] : [['meeting']];
+  }
   if (MEETING_KINDS.has(change.kind)) {
     // The meeting's own keys (its notes, action items, people); action items also show in My Action Items.
     const meetingId = meetingOf(qc, change);
