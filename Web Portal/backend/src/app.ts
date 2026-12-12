@@ -109,6 +109,8 @@ import type { AttendeeService } from './modules/meetings/attendee-service';
 import { registerAgendaRoutes } from './modules/meetings/agenda-routes';
 import type { AgendaService } from './modules/meetings/agenda-service';
 import { registerNoteRoutes } from './modules/meetings/note-routes';
+import { registerNoteFileRoutes } from './modules/meetings/note-file-routes';
+import type { NoteFileService } from './modules/meetings/note-file-service';
 import type { NoteService } from './modules/meetings/note-service';
 import type { NoteTaskService } from './modules/meetings/note-task-service';
 import { registerMinutesRoutes, type MinutesProjectSource } from './modules/meetings/minutes-routes';
@@ -443,6 +445,8 @@ export interface AppDeps extends AuthRouteDeps {
   attendeeService?: AttendeeService;
   agendaService?: AgendaService;
   noteService?: NoteService;
+  /** Files on meetings (12 Dec 2026): drawings, photos and documents on a meeting's notes. */
+  noteFileService?: NoteFileService;
   /** Enables ⭐ Create Task from Note (promotes a meeting note into a board task). */
   noteTaskService?: NoteTaskService;
   /** Calendar invitations, reminders, cancellations and minutes distribution for meetings. */
@@ -857,7 +861,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       if (deps.twoStep && deps.signInChallenges) await registerTwoStepRoutes(api, { twoStep: deps.twoStep, guard, audit: deps.auditService, secureCookies: deps.secureCookies });
       if (deps.about) await registerAboutRoutes(api, { release: deps.about.release, guard });
       // Register multipart ONCE for the whole API (task/chat attachments + avatar/project images use req.file()).
-      if (deps.attachmentService || deps.chatService || deps.chatAttachmentStorage || deps.companyService /* companies: logos */ || deps.portal /* 1.23.7: client uploads */ || deps.training /* Training Center files (25 MB per request) */ || deps.imports /* Excel/CSV import files */ || deps.roomPictures /* 1.29 room photos */) {
+      if (deps.attachmentService || deps.chatService || deps.chatAttachmentStorage || deps.companyService /* companies: logos */ || deps.portal /* 1.23.7: client uploads */ || deps.training /* Training Center files (25 MB per request) */ || deps.imports /* Excel/CSV import files */ || deps.roomPictures /* 1.29 room photos */ || deps.noteFileService /* meeting files */) {
         await api.register(multipart, { limits: { fileSize: deps.attachmentMaxSizeBytes ?? 10 * 1024 * 1024, files: 1 } });
       }
       // Per-project authorization (T2.7). Defaults to admin-only when no manager lookup is wired.
@@ -1461,6 +1465,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           resolveTaskKeys: deps.resolveTaskKeys,
           history: deps.meetingHistory,
         });
+        if (deps.noteFileService) {
+          await registerNoteFileRoutes(api, { noteFileService: deps.noteFileService, noteService: deps.noteService, guard, canViewMeeting, history: deps.meetingHistory, fileLinks: deps.fileLinks });
+        }
       }
       if (deps.meetingService && deps.attendeeService && deps.agendaService && deps.noteService && deps.resolveUserNames) {
         await registerMinutesRoutes(api, {

@@ -12,6 +12,7 @@ const TINY_PNG = solidPng(4, 4);
 const NOTES: Record<string, { meetingId: string }> = { n1: { meetingId: 'm1' }, n2: { meetingId: 'm1' }, n9: { meetingId: 'm2' } };
 
 function world(opts: { maxTotalBytesPerNote?: number; failCreate?: boolean } = {}) {
+  const changed: string[] = [];
   const rows = new Map<string, NoteFileRecord & { clientId?: string }>();
   const disk = new Map<string, Buffer>();
   const places: unknown[] = [];
@@ -63,8 +64,11 @@ function world(opts: { maxTotalBytesPerNote?: number; failCreate?: boolean } = {
     companyOfMeeting: async () => 'acme-co',
     ...(opts.maxTotalBytesPerNote !== undefined ? { maxTotalBytesPerNote: opts.maxTotalBytesPerNote } : {}),
     fileRetryPauseMs: 0,
+    onChanged: (meetingId) => {
+      changed.push(meetingId);
+    },
   });
-  return { service, rows, disk, places, shrinkImage };
+  return { service, rows, disk, places, shrinkImage, changed };
 }
 
 const text = (name = 'site notes.txt', body = 'Contoso tower, level 3') => ({ filename: name, mimeType: 'text/plain', content: Buffer.from(body) });
@@ -77,6 +81,8 @@ describe('meeting note files', () => {
     expect(w.places[0]).toMatchObject({ companyId: 'acme-co', userId: 'u1', type: 'meeting-files' });
     expect(await w.service.list('m1')).toHaveLength(1);
     expect(await w.service.list('m2')).toHaveLength(0);
+    // The meeting's open pages hear of it (its live event).
+    expect(w.changed).toEqual(['m1']);
   });
 
   it('a note of another meeting is not found (nothing stored)', async () => {
@@ -134,5 +140,6 @@ describe('meeting note files', () => {
     expect(gone.filename).toBe('site notes.txt');
     expect(w.rows.size).toBe(0);
     expect(w.disk.size).toBe(0);
+    expect(w.changed).toEqual(['m1', 'm1']);
   });
 });

@@ -26,6 +26,8 @@ export interface NoteFileServiceDeps {
   shrinkImage?: (content: Buffer, mimeType: string) => Promise<Buffer>;
   /** The company a meeting's files are kept under (its project's, else its own; null: shared). */
   companyOfMeeting?: (meetingId: string) => Promise<string | null>;
+  /** A file was added or removed: the meeting's open pages read its files again (its live event). */
+  onChanged?: (meetingId: string) => void;
   logger?: RemoveStoredFileOptions['logger'];
   /** The pause before trying a refused file delete again (ms; tests). */
   fileRetryPauseMs?: number;
@@ -54,14 +56,17 @@ export function createNoteFileService(deps: NoteFileServiceDeps) {
     }
     const companyId = deps.companyOfMeeting ? await deps.companyOfMeeting(meetingId) : null;
     const { storageKey, sizeBytes } = await storage.save({ ...file, filename, content }, { companyId, userId: uploadedById, type: 'meeting-files' });
+    let created: NoteFileRecord;
     try {
-      return await repo.create({ noteId, uploadedById, filename, mimeType: file.mimeType, sizeBytes, storageKey, ...(opts.clientId ? { clientId: opts.clientId } : {}) });
+      created = await repo.create({ noteId, uploadedById, filename, mimeType: file.mimeType, sizeBytes, storageKey, ...(opts.clientId ? { clientId: opts.clientId } : {}) });
     } catch (err) {
       await dropFile(storageKey, 'a meeting file whose record could not be saved');
       // Two sends of the same offline file at once: the one that lost answers with the first one's file.
       if (err instanceof ClientIdTakenError && opts.clientId) await repeatOf(noteId, uploadedById, opts.clientId);
       throw err;
     }
+    deps.onChanged?.(meetingId);
+    return created;
   }
 
   /** Every file on the meeting's notes, newest first. */
@@ -81,6 +86,7 @@ export function createNoteFileService(deps: NoteFileServiceDeps) {
     const rec = await get(meetingId, id);
     await repo.delete(id);
     await dropFile(rec.storageKey, 'a removed meeting file');
+    deps.onChanged?.(meetingId);
     return rec;
   }
 
