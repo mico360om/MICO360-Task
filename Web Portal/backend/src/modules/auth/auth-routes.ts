@@ -30,7 +30,7 @@ export interface AuthRouteDeps {
   /** 1.23.6: "changed at first sign-in" goes to the audit log (never a password). */
   auditService?: { record(entry: { userId: string | null; ip: string | null; module: string; action: string; entityId: string | null; newValue?: unknown }): Promise<unknown> };
   /**
-   * 1.24 two-step sign-in for administrators: their password, then an emailed code (the TWO_STEP sign-in
+   * 1.24 two-step sign-in for administrators (and company Managers since 12 Dec 2026): their password, then an emailed code (the TWO_STEP sign-in
    * challenge) unless this browser is trusted. Only the website can take the code step (it says so with
    * `acceptChallenge`), so the Android app and the extension are refused for administrators. Absent (or
    * without signInChallenges): no one is asked.
@@ -84,7 +84,7 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDe
   const passwordStep = async (userId: string, website: boolean | undefined, opts: { viaEmailCode?: boolean } = {}) =>
     firstPassword ? firstPassword.gate(userId, website === true, opts) : null;
 
-  // 1.24 two-step sign-in for administrators. It needs the sign-in challenge to email its code; without
+  // 1.24 two-step sign-in for administrators and company Managers (12 Dec 2026). It needs the sign-in challenge to email its code; without
   // one no one is asked.
   const twoStep = challenges ? deps.twoStep : undefined;
   const needsTwoStep = (user: { roles?: string[] }): boolean => twoStep?.required(user) === true;

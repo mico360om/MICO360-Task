@@ -1,17 +1,21 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
-import { TWO_STEP_KEY, twoStepApi, type TwoStepStatus } from '../../api/two-step';
+import { TWO_STEP_KEY, TWO_STEP_WHO, twoStepApi, type TwoStepStatus } from '../../api/two-step';
 import { useAuthStore } from '../../stores/auth-store';
+import { ADMIN_ROLE, isCompanyManager } from '../../lib/roles';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 
 /**
- * 1.24 two-step sign-in for administrators (Manager View too: it is their own sign-in). Settings →
+ * 1.24 two-step sign-in for administrators (Manager View too: it is their own sign-in) and, since 12 Dec 2026,
+ * company Managers: exactly the same step. Settings →
  * Security says whether it is on, how many browsers are trusted (and until when this one is), and offers
  * "Forget all trusted browsers" — every browser then asks for a code at its next sign-in; this page stays
  * signed in. The red banner on every page says when it is off on the server.
  */
-const useIsAdmin = () => useAuthStore((s) => (s.user?.roles ?? []).includes('ADMIN'));
+const useIsAdmin = () => useAuthStore((s) => (s.user?.roles ?? []).includes(ADMIN_ROLE));
+/** Who takes the two-step sign-in: administrators and company Managers. */
+const useTakesTwoStep = () => useAuthStore((s) => (s.user?.roles ?? []).includes(ADMIN_ROLE) || isCompanyManager(s.user?.roles));
 
 function useTwoStep(enabled: boolean) {
   return useQuery({ queryKey: TWO_STEP_KEY, queryFn: () => twoStepApi(apiClient).status(), enabled, staleTime: 5 * 60_000 });
@@ -25,9 +29,9 @@ function stateWords(s: TwoStepStatus): string {
 }
 
 export function TwoStepSettings() {
-  const isAdmin = useIsAdmin();
+  const takesTwoStep = useTakesTwoStep();
   const qc = useQueryClient();
-  const q = useTwoStep(isAdmin);
+  const q = useTwoStep(takesTwoStep);
   const [asking, setAsking] = useState(false);
   const [done, setDone] = useState(false);
   const forget = useMutation({
@@ -38,7 +42,7 @@ export function TwoStepSettings() {
       await qc.invalidateQueries({ queryKey: TWO_STEP_KEY });
     },
   });
-  if (!isAdmin) return null;
+  if (!takesTwoStep) return null;
   const s = q.data;
   return (
     <div data-two-step className="mt-4 border-t border-line pt-4">
@@ -53,7 +57,7 @@ export function TwoStepSettings() {
               {s.thisBrowserTrustedUntil ? <span> · This browser is trusted until {dayMonth(s.thisBrowserTrustedUntil)}</span> : null}
             </div>
           ) : null}
-          <div className="text-xs text-ink-2">Administrators confirm each new browser with a code we email. A trusted browser asks again after 30 days.</div>
+          <div className="text-xs text-ink-2">{TWO_STEP_WHO} A trusted browser asks again after 30 days.</div>
         </div>
         {s && s.trustedBrowsers > 0 ? (
           <button
@@ -91,7 +95,7 @@ export function TwoStepSettings() {
   );
 }
 
-/** The red banner above every page for administrators while two-step sign-in is off on the server. */
+/** The red banner above every page for administrators while two-step sign-in is off on the server (only they can fix it). */
 export function TwoStepOffBanner({ frameClass = '' }: { frameClass?: string }) {
   const isAdmin = useIsAdmin();
   const s = useTwoStep(isAdmin).data;
@@ -106,7 +110,7 @@ export function TwoStepOffBanner({ frameClass = '' }: { frameClass?: string }) {
         <p className="min-w-0 flex-1">
           {s.reason === 'email-not-set-up' ? (
             <>
-              <strong className="font-semibold text-danger">Two-step sign-in is off: email isn’t set up on the server.</strong> Administrators sign in with their password alone until email works.
+              <strong className="font-semibold text-danger">Two-step sign-in is off: email isn’t set up on the server.</strong> Admins and Managers sign in with their password alone until email works.
             </>
           ) : (
             <>

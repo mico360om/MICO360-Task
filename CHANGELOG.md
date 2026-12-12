@@ -24,6 +24,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - The Dashboard of the installed app shows whether you are ready to work offline, for example “Offline ready · synced 10:42”, “3 changes waiting to send” or “Offline copy is old — connect to sync”, so you know before going on site. Tap it to open the Sync panel.
 
 ### Improvements
+- Two-step sign-in now covers Managers too. Admins and Managers get a code by email when they sign in on a new browser. They can trust a browser for 30 days, and they sign in on the website (not the Android app or the extension). Someone made a Manager stays signed in; the code comes at their next sign-in on a new browser.
+- The email about a newly trusted browser now says “your account” instead of “your admin account”.
 - System Settings → SMS and the SMS log use the full width of the screen, like the other pages; the allowed countries list shows more columns on a wide screen.
 
 ## [1.36.0] - 2026-12-12

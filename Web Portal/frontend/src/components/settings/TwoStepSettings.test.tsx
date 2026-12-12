@@ -72,6 +72,20 @@ describe('Settings → Security: two-step sign-in (administrators)', () => {
     expect(await screen.findByText('Off (switched off on the server)')).toBeInTheDocument();
   });
 
+  it('says who gets the code: admins and Managers', async () => {
+    signIn(['ADMIN']);
+    wrap(<TwoStepSettings />);
+    expect(await screen.findByText('Admins and Managers get a code by email when they sign in on a new browser. A trusted browser asks again after 30 days.')).toBeInTheDocument();
+  });
+
+  it('a company Manager (12 Dec 2026) sees it too, and can forget their trusted browsers', async () => {
+    signIn(['MANAGER']);
+    wrap(<TwoStepSettings />);
+    expect(await screen.findByText('On (code by email)')).toBeInTheDocument();
+    expect(screen.getByText('Trusted browsers: 2')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Forget all trusted browsers' })).toBeInTheDocument();
+  });
+
   it('nothing for an employee (and nothing asked)', async () => {
     signIn(['EMPLOYEE']);
     const { container } = wrap(<TwoStepSettings />);
@@ -94,6 +108,15 @@ describe('the red banner while two-step sign-in is off', () => {
     signIn(['ADMIN']);
     wrap(<TwoStepOffBanner />);
     expect(await screen.findByRole('status')).toHaveTextContent('Two-step sign-in is off: email isn’t set up on the server.');
+    expect(screen.getByRole('status')).toHaveTextContent('Admins and Managers sign in with their password alone until email works.');
+  });
+
+  it('is an administrator’s notice (only they can fix the server): a Manager doesn’t see it', async () => {
+    status = { on: false, reason: 'switched-off', trustedBrowsers: 0, thisBrowserTrustedUntil: null };
+    signIn(['MANAGER']);
+    const { container } = wrap(<TwoStepOffBanner />);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(container).toBeEmptyDOMElement();
   });
 
   it('nothing while it is on, and nothing (not even asked) for an employee', async () => {

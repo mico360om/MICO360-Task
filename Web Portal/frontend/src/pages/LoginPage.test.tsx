@@ -186,12 +186,12 @@ describe('LoginPage', () => {
     });
 
     it('1.24: an administrator’s code alone is refused: the words show, and a reload no longer comes back to the code step', async () => {
-      otpVerify = () => json({ error: { code: 'ADMIN_PASSWORD_AND_CODE', message: 'Admins sign in with their password and a code.' } }, 403);
+      otpVerify = () => json({ error: { code: 'ADMIN_PASSWORD_AND_CODE', message: 'Admins and Managers sign in with their password and a code.' } }, 403);
       await askForCode();
       expect(JSON.stringify(sessionStorage)).toContain('ada@mico360.test');
       await userEvent.type(screen.getByLabelText(/one-time code/i), '482913');
       await userEvent.click(screen.getByRole('button', { name: /verify & sign in/i }));
-      expect(await screen.findByRole('alert')).toHaveTextContent('Admins sign in with their password and a code.');
+      expect(await screen.findByRole('alert')).toHaveTextContent('Admins and Managers sign in with their password and a code.');
       expect(JSON.stringify(sessionStorage)).not.toContain('ada@mico360.test');
       expect(useAuthStore.getState().isAuthenticated).toBe(false);
     });

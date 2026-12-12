@@ -96,10 +96,16 @@ const courseText = (c: StarterCourse) => plain(c.lessons, [c.title, c.summary, .
 
 describe('starter content (revision 3–7): the two built-in courses', () => {
   it('revision 3: the combined staff course first (position -1), then the client guide; stable unique keys', () => {
-    expect(STARTER_REVISION).toBe(8);
+    expect(STARTER_REVISION).toBe(9);
     expect(USER_TRAINING_KEY).toBe('starter:user-training');
     expect(STARTER_COURSES.map((c) => c.key)).toEqual(KEYS);
     expect(training().position).toBe(-1);
+  });
+
+  it('revision 9 (12 Dec 2026): two-step sign-in is for admins and Managers, in the sign-in and admin lessons', () => {
+    const text = courseText(training());
+    expect(text.split('Admins and Managers get a code by email when they sign in on a new browser.').length - 1).toBe(2);
+    expect(text).not.toMatch(/Administrators also type an emailed code|administrators type a code we email/);
   });
 
   it('the 1.23.24 keys and the retired video courses stay as they are (older sites still have them)', () => {

@@ -26,8 +26,9 @@ import type { StarterCourse, StarterLesson, StarterModule, StarterQuestion } fro
  * working on a meeting together (co-organizers, history, Import from previous MOM), appreciations and two-step
  * sign-in. Every lesson that was there keeps its title, so everyone's progress stays.
  * 8 (Manager role, 10 Dec 2026): the people lessons name the new Manager role.
+ * 9 (12 Dec 2026): two-step sign-in is for admins and Managers (the sign-in and admin lessons say so).
  */
-export const STARTER_REVISION = 8;
+export const STARTER_REVISION = 9;
 
 /** 1.23.30: the one staff course, "MICO360 Tasks User Training" (its starter key). */
 export const USER_TRAINING_KEY = 'starter:user-training';
@@ -104,7 +105,7 @@ const gettingStarted: StarterLesson[] = [
     steps: [
       {
         title: 'Sign in',
-        body: '<p>Type your email or username and your password, then click <strong>Sign in</strong>. The first time, you may be asked for a 6-digit code from your email and to choose your own password.</p><p>Administrators also type an emailed code on a new browser; <strong>Trust this browser for 30 days</strong> skips it for a month.</p>',
+        body: '<p>Type your email or username and password, then click <strong>Sign in</strong>. The first time, you may get a 6-digit code by email and choose your own password.</p><p>Admins and Managers get a code by email when they sign in on a new browser. <strong>Trust this browser for 30 days</strong> skips it.</p>',
         image: 'start-sign-in.webp',
         alt: 'The sign-in page: the Email or username and Password boxes and the Sign in button.',
       },
@@ -1209,7 +1210,7 @@ const admin: StarterLesson[] = [
       },
       {
         title: 'Two-step sign-in',
-        body: '<p>When email is set up, administrators type a code we email them on each new browser; a trusted browser asks again after 30 days. Lost a laptop? <strong>Settings → Security &amp; session → Forget all trusted browsers</strong>.</p>',
+        body: '<p>When email is set up: Admins and Managers get a code by email when they sign in on a new browser. A trusted browser asks again after 30 days. Lost a laptop? <strong>Settings → Security &amp; session → Forget all trusted browsers</strong>.</p>',
         image: 'admin-two-step.webp',
         alt: 'Settings → Security & session for an administrator: Two-step sign-in is on (code by email), how many browsers are trusted, and the Forget all trusted browsers button.',
       },

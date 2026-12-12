@@ -137,15 +137,15 @@ export interface TrustedBrowserParams {
   when: string;
 }
 
-/** 1.24 two-step sign-in: an administrator ticked "Trust this browser for 30 days" (no code, no link). */
+/** 1.24 two-step sign-in: an administrator or (12 Dec 2026) a Manager ticked "Trust this browser for 30 days" (no code, no link). */
 export function trustedBrowserEmail(params: TrustedBrowserParams, opts?: TemplateOptions): EmailContent {
   const product = productName(opts);
   return build(
-    `New trusted browser for your ${product} admin account`,
-    'Security notice: a browser was trusted for your admin account',
+    `New trusted browser for your ${product} account`,
+    'Security notice: a browser was trusted for your account',
     'New trusted browser',
     [
-      { kind: 'text', text: `New trusted browser for your admin account: ${params.browser}, ${params.when}. It won’t be asked for a sign-in code for 30 days.` },
+      { kind: 'text', text: `New trusted browser for your account: ${params.browser}, ${params.when}. It won’t be asked for a sign-in code for 30 days.` },
       { kind: 'callout', text: 'If this wasn’t you, change your password. That also ends every trusted browser.', tone: 'warning' },
     ],
     opts,

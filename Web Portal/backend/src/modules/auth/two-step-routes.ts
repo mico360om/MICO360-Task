@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { AuthGuard } from './auth-guard';
 import { ForbiddenError } from './errors';
-import { isAdminRoles, trustCookieHeader, type TwoStep } from './two-step';
+import { isTwoStepRoles, trustCookieHeader, type TwoStep } from './two-step';
 import { readCookie } from '../../lib/cookies';
 
 export interface TwoStepRouteDeps {
@@ -12,10 +12,10 @@ export interface TwoStepRouteDeps {
   secureCookies?: boolean;
 }
 
-const ADMINS_ONLY = 'Two-step sign-in is for administrators.';
+const ADMINS_ONLY = 'Two-step sign-in is for admins and Managers.';
 
 /**
- * 1.24 Settings → Security for administrators (Manager View too: it is their own sign-in, not a site
+ * 1.24 Settings → Security for administrators and (12 Dec 2026) company Managers (Manager View too: it is their own sign-in, not a site
  * setting): whether two-step sign-in is on (and, for the red banner, why not), how many browsers are
  * trusted, until when this one is, and "Forget all trusted browsers" (this page stays signed in). Under
  * /auth so the browser sends its trusted-browser cookie with them.
@@ -24,7 +24,7 @@ export async function registerTwoStepRoutes(app: FastifyInstance, deps: TwoStepR
   const { twoStep, guard } = deps;
   const secure = (req: FastifyRequest) => deps.secureCookies === true || req.protocol === 'https';
   const me = (req: FastifyRequest) => {
-    if (!isAdminRoles(req.user?.roles)) throw new ForbiddenError(ADMINS_ONLY);
+    if (!isTwoStepRoles(req.user?.roles)) throw new ForbiddenError(ADMINS_ONLY);
     return { id: req.user!.id, tokenVersion: req.user!.ver ?? 0 };
   };
 

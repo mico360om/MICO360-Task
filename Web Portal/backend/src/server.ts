@@ -2501,7 +2501,7 @@ async function main(): Promise<void> {
     logger,
     emailOptions: documentBrands.email.person, // companies: the person's primary company
   });
-  // 1.24 two-step sign-in for administrators: the trusted-browser cookie is signed with a key of its own,
+  // 1.24 two-step sign-in for administrators (and company Managers since 12 Dec 2026): the trusted-browser cookie is signed with a key of its own,
   // derived from the server's secret. ADMIN_TWO_STEP=off is the break-glass switch (warned about below).
   const trustedBrowserKey = Buffer.from(hkdfSync('sha256', env.SECRETS_ENCRYPTION_KEY || env.JWT_ACCESS_SECRET, 'mico360-trusted-browser', 'trusted-browser', 32)).toString('hex');
   const twoStep = createTwoStep({
@@ -2510,7 +2510,7 @@ async function main(): Promise<void> {
     store: createPrismaTrustedBrowserStore(prisma),
     key: trustedBrowserKey,
     logger,
-    // "New trusted browser for your admin account: Chrome on Windows, 14 Nov 10:12" in the company's time,
+    // "New trusted browser for your account: Chrome on Windows, 14 Nov 10:12" in the company's time,
     // under the person's company brand.
     notifyTrusted: async (user, info) =>
       emailService.sendTrustedBrowser(user.email, { browser: info.browser, when: noticeTime(info.at, companyTz) }, await documentBrands.email.person(user.id).catch(() => undefined)),
@@ -2523,8 +2523,8 @@ async function main(): Promise<void> {
       if (jobs.stopping || state.on) return;
       const words =
         state.reason === 'switched-off'
-          ? 'Two-step sign-in for administrators is switched off on the server (ADMIN_TWO_STEP=off): administrators sign in with their password alone. Remove the setting to switch it back on.'
-          : 'Two-step sign-in for administrators is off: email isn’t set up on the server, so no sign-in code can be sent. Administrators sign in with their password alone until email works.';
+          ? 'Two-step sign-in for admins and Managers is switched off on the server (ADMIN_TWO_STEP=off): they sign in with their password alone. Remove the setting to switch it back on.'
+          : 'Two-step sign-in for admins and Managers is off: email isn’t set up on the server, so no sign-in code can be sent. They sign in with their password alone until email works.';
       logger.job('two-step sign-in').error(words);
       await auditService.record({ userId: null, ip: null, module: 'auth', action: 'auth.two_step.switched_off', entityId: null, newValue: { reason: state.reason } });
     })

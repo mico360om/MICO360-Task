@@ -215,6 +215,7 @@ beforeEach(async () => {
   mailOn = true;
   person('boss', { roles: ['ADMIN'] });
   person('emma', { roles: ['EMPLOYEE'] });
+  person('mona', { roles: ['MANAGER'] });
 });
 
 describe('the website: an administrator’s password, then a code', () => {
@@ -439,7 +440,7 @@ describe('the Android app and the extension (they never send acceptChallenge): w
     const app = await makeApp();
     const admin = await post(app, '/auth/login', { identifier: 'boss', password: PW });
     expect(admin.statusCode).toBe(403);
-    expect(admin.json().error).toEqual({ code: 'ADMIN_WEBSITE_ONLY', message: 'Admins sign in on the website (two-step sign-in).' });
+    expect(admin.json().error).toEqual({ code: 'ADMIN_WEBSITE_ONLY', message: 'Admins and Managers sign in on the website (two-step sign-in).' });
     expect(mails).toEqual([]);
     expect(signIns).toEqual([]);
     expect(audit).toContainEqual(expect.objectContaining({ module: 'auth', action: 'auth.two_step.app_refused', userId: 'boss', newValue: { via: 'password' } }));
@@ -460,7 +461,7 @@ describe('the Android app and the extension (they never send acceptChallenge): w
     const web = (await signInWithCode(app, 'boss', false)).done.json().data;
     const refused = await post(app, '/auth/refresh', { refreshToken: web.refreshToken });
     expect(refused.statusCode).toBe(401);
-    expect(refused.json().error).toEqual({ code: 'ADMIN_WEBSITE_ONLY', message: 'Admins sign in on the website (two-step sign-in).' });
+    expect(refused.json().error).toEqual({ code: 'ADMIN_WEBSITE_ONLY', message: 'Admins and Managers sign in on the website (two-step sign-in).' });
     expect(audit).toContainEqual(expect.objectContaining({ action: 'auth.two_step.app_refused', userId: 'boss', newValue: { via: 'refresh' } }));
     // Over: the website's flag can't bring the spent token back.
     const after = await post(app, '/auth/refresh', { refreshToken: web.refreshToken, acceptChallenge: true });
@@ -514,7 +515,7 @@ describe('“Sign in with an emailed code” (no password) for administrators', 
     expect(wrong.json().error.code).toBe('INVALID_OTP');
     const res = await post(app, '/auth/otp/verify', { identifier: 'boss', code: right, acceptPasswordChange: true });
     expect(res.statusCode).toBe(403);
-    expect(res.json().error).toEqual({ code: 'ADMIN_PASSWORD_AND_CODE', message: 'Admins sign in with their password and a code.' });
+    expect(res.json().error).toEqual({ code: 'ADMIN_PASSWORD_AND_CODE', message: 'Admins and Managers sign in with their password and a code.' });
     expect(res.json().data).toBeUndefined();
     expect(signIns).toEqual([]);
     expect(audit).toContainEqual(expect.objectContaining({ action: 'auth.two_step.code_only_refused', userId: 'boss' }));
@@ -606,5 +607,86 @@ describe('Settings → Security: GET /auth/two-step and Forget all trusted brows
     // The old cookie no longer skips the code.
     const again = await post(app, '/auth/login', { identifier: 'boss', password: PW, ...WEBSITE }, { cookie });
     expect(again.json().data.challenge).toBeDefined();
+  });
+});
+
+describe('company Managers (owner, 12 Dec 2026): exactly the administrators’ two-step', () => {
+  it('the website: the right password gives the code step (no session), and the code signs in', async () => {
+    const app = await makeApp();
+    const { first, done } = await signInWithCode(app, 'mona', false);
+    expect(first.json().data.accessToken).toBeUndefined();
+    expect(first.json().data.challenge).toMatchObject({ kind: 'TWO_STEP', codeSent: true, trustOffered: true });
+    expect(mails[0]).toMatchObject({ to: 'mona@acme.com', kind: 'TWO_STEP' });
+    expect(done.statusCode).toBe(200);
+    expect(done.json().data).toMatchObject({ user: { id: 'mona', roles: ['MANAGER'] }, accessToken: expect.any(String) });
+    expect(actions()).toEqual(['auth.two_step.code_sent', 'auth.two_step.passed']);
+  });
+
+  it('“Trust this browser for 30 days” works for a Manager: a 30-day cookie, a notice, and no code next time', async () => {
+    const app = await makeApp();
+    const { done } = await signInWithCode(app, 'mona', true);
+    const c = trustCookie(done)!;
+    expect(c.raw).toMatch(/Max-Age=2592000; HttpOnly; SameSite=Strict$/);
+    expect(notices).toEqual([{ to: 'mona@acme.com', browser: 'Chrome on Windows' }]);
+    mails = [];
+    const again = await post(app, '/auth/login', { identifier: 'mona', password: PW, ...WEBSITE }, { cookie: c.pair });
+    expect(again.json().data).toMatchObject({ user: { id: 'mona' }, accessToken: expect.any(String) });
+    expect(mails).toEqual([]);
+  });
+
+  it('website only: the app and the extension are refused (password, renewal, fingerprint), like administrators', async () => {
+    const app = await makeApp();
+    const res = await post(app, '/auth/login', { identifier: 'mona', password: PW });
+    expect(res.statusCode).toBe(403);
+    expect(res.json().error).toEqual({ code: 'ADMIN_WEBSITE_ONLY', message: 'Admins and Managers sign in on the website (two-step sign-in).' });
+    const web = (await signInWithCode(app, 'mona', false)).done.json().data;
+    const key = (await post(app, '/auth/biometric-credential', { refreshToken: web.refreshToken })).json().data.refreshToken;
+    expect((await post(app, '/auth/biometric-sign-in', { credential: key })).json().error.code).toBe('ADMIN_WEBSITE_ONLY');
+    const renew = await post(app, '/auth/refresh', { refreshToken: web.refreshToken });
+    expect(renew.statusCode).toBe(401);
+    expect(renew.json().error.code).toBe('ADMIN_WEBSITE_ONLY');
+  });
+
+  it('an emailed code alone is refused (password and a code)', async () => {
+    const app = await makeApp();
+    await codeRequested(app, 'mona');
+    const res = await post(app, '/auth/otp/verify', { identifier: 'mona', code: lastMail().code });
+    expect(res.statusCode).toBe(403);
+    expect(res.json().error).toEqual({ code: 'ADMIN_PASSWORD_AND_CODE', message: 'Admins and Managers sign in with their password and a code.' });
+  });
+
+  it('the same ADMIN_TWO_STEP switch: off, a Manager signs in with the password alone anywhere', async () => {
+    switchedOn = false;
+    const app = await makeApp();
+    for (const extra of [WEBSITE, {}]) {
+      const res = await post(app, '/auth/login', { identifier: 'mona', password: PW, ...extra });
+      expect(res.json().data.accessToken).toEqual(expect.any(String));
+    }
+    expect(mails).toEqual([]);
+  });
+
+  it('Settings → Security: a Manager sees two-step sign-in and can forget their trusted browsers', async () => {
+    const app = await makeApp();
+    const { done } = await signInWithCode(app, 'mona', true);
+    const s = done.json().data;
+    const cookie = trustCookie(done)!.pair;
+    const res = await app.inject({ method: 'GET', url: '/api/v1/auth/two-step', headers: { authorization: `Bearer ${s.accessToken}`, cookie } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toEqual({ on: true, reason: null, trustedBrowsers: 1, thisBrowserTrustedUntil: expect.any(String) });
+    const forget = await app.inject({ method: 'POST', url: '/api/v1/auth/two-step/forget', headers: { authorization: `Bearer ${s.accessToken}`, cookie } });
+    expect(forget.json().data).toEqual({ forgotten: 1 });
+  });
+
+  it('someone made a Manager while signed in keeps that website session; their next sign-in on an untrusted browser asks for a code', async () => {
+    const app = await makeApp();
+    const s = (await post(app, '/auth/login', { identifier: 'emma', password: PW, ...WEBSITE })).json().data;
+    expect(s.accessToken).toEqual(expect.any(String));
+    people.get('emma')!.roles = ['MANAGER'];
+    const renewed = await post(app, '/auth/refresh', { refreshToken: s.refreshToken, acceptChallenge: true });
+    expect(renewed.statusCode).toBe(200);
+    expect(renewed.json().data.user).toMatchObject({ id: 'emma', roles: ['MANAGER'] });
+    const next = await post(app, '/auth/login', { identifier: 'emma', password: PW, ...WEBSITE });
+    expect(next.json().data.accessToken).toBeUndefined();
+    expect(next.json().data.challenge).toMatchObject({ kind: 'TWO_STEP' });
   });
 });
