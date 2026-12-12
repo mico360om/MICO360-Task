@@ -87,7 +87,7 @@ describe('ReportsPage', () => {
     }));
   });
   it('renders a report dashboard: project progress, status, workload and on-time delivery', async () => {
-    renderWithQuery(<ReportsPage />);
+    renderWithQuery(<MemoryRouter><ReportsPage /></MemoryRouter>);
     await waitFor(() => expect(screen.getByText('MICO360')).toBeInTheDocument()); // project progress row
     expect(screen.getByText('40%')).toBeInTheDocument(); // its completion %
     expect(screen.getByText('Tasks by status')).toBeInTheDocument();

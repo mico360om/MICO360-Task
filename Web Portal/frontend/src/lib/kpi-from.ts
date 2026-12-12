@@ -2,9 +2,9 @@
  * 1.24.6 (owner, 24 Nov: "the page they came from"): another person's KPI page (/performance/<id>) is no menu
  * item of its own, so the menu lights the page it was opened from. Links to it carry that page in their state.
  */
-export type KpiFrom = '/workload' | '/projects';
+export type KpiFrom = '/workload' | '/projects' | '/admin/users' | '/reports';
 
-const ORIGINS: readonly string[] = ['/workload', '/projects'];
+const ORIGINS: readonly string[] = ['/workload', '/projects', '/admin/users', '/reports'];
 
 /** The state a link to another person's KPI page carries. */
 export const kpiLinkState = (from: KpiFrom) => ({ kpiFrom: from });

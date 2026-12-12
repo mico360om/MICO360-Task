@@ -48,6 +48,24 @@ describe('user KPIs — who may see whose (owner 2)', () => {
     await expect(service.personKpis({ id: 'lead', roles: ['EMPLOYEE'] }, 'ann', { kind: 'month' })).rejects.toMatchObject({ status: 403 });
   });
 
+  it('12 Dec 2026: the people whose performance the viewer may open (the picker), never the viewer themselves', async () => {
+    const { service } = setup(world);
+    const ids = async (viewer: { id: string; roles: string[] }) => (await service.viewablePeople(viewer)).map((p) => p.id);
+    // An administrator: everyone active.
+    expect(await ids(v('boss', true))).toEqual(['ann', 'bob', 'mgr', 'other']);
+    // A project manager: the people on the projects they run.
+    expect(await ids(v('mgr'))).toEqual(['ann', 'bob']);
+    // A company Manager: the people in their companies (here ann), as personKpis allows.
+    expect(await ids({ id: 'lead', roles: ['MANAGER'] })).toEqual(['ann']);
+    // Without the role the company answer doesn't count; a colleague who runs nothing sees nobody.
+    expect(await ids({ id: 'lead', roles: ['EMPLOYEE'] })).toEqual([]);
+    expect(await ids(v('bob'))).toEqual([]);
+    // Everyone listed can really be opened.
+    for (const viewer of [v('mgr'), { id: 'lead', roles: ['MANAGER'] }]) {
+      for (const id of await ids(viewer)) await expect(service.personKpis(viewer, id, { kind: 'month' })).resolves.toBeTruthy();
+    }
+  });
+
   it('someone who isn’t a staff person (a client, a deleted account) is not found', async () => {
     const { service } = setup(world);
     await expect(service.personKpis(v('boss', true), 'client-1', { kind: 'month' })).rejects.toMatchObject({ status: 404 });

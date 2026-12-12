@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import { ReportsPage } from './ReportsPage';
 import { todayKey } from '../lib/due-date';
 
@@ -37,6 +38,7 @@ function renderPage() {
     <QueryClientProvider client={qc}>
       <ReportsPage />
     </QueryClientProvider>,
+    { wrapper: MemoryRouter },
   );
 }
 
@@ -44,6 +46,27 @@ async function pick(label: RegExp, option: RegExp) {
   await userEvent.click(screen.getByRole('button', { name: label }));
   await userEvent.click(await screen.findByRole('option', { name: option }));
 }
+
+describe('ReportsPage: a person’s performance (12 Dec 2026)', () => {
+  it('with a team member chosen, links to their performance', async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getAllByText('Omar Ahmed').length).toBeGreaterThan(0));
+    expect(screen.queryByRole('link', { name: /’s performance/ })).toBeNull();
+    await pick(/filter by team member/i, /Omar Ahmed/);
+    const link = await screen.findByRole('link', { name: 'View Omar Ahmed’s performance' });
+    expect(link).toHaveAttribute('href', '/performance/u2');
+    expect(link.className).toContain('[@media(pointer:coarse)]:!min-h-11');
+  });
+
+  it('each Employee workload name opens that person’s performance, as on the Workload page', async () => {
+    renderPage();
+    await screen.findAllByRole('link', { name: 'ada, open performance' });
+    const table = screen.getByRole('region', { name: 'Employee workload' });
+    const ada = within(table).getByRole('link', { name: 'ada, open performance' });
+    expect(ada).toHaveAttribute('href', '/performance/u1');
+    expect(within(table).getByRole('link', { name: 'Omar Ahmed, open performance' })).toHaveAttribute('href', '/performance/u2');
+  });
+});
 
 describe('ReportsPage filters (RPT-01)', () => {
   it('passes the project and team filters to every chart, tile and export', async () => {

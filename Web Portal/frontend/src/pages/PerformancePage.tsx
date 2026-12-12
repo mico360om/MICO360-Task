@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
-import { kpisApi, personKpiItemsKey, personKpisKey, type KpiTile } from '../api/kpis';
+import { kpiPeopleKey, kpisApi, personKpiItemsKey, personKpisKey, type KpiTile } from '../api/kpis';
+import { SearchableSelect, type SelectOption } from '../components/ui/SearchableSelect';
 import { PageHeader } from '../components/ui/PageHeader';
 import { DownloadPdfButton } from '../components/ui/DownloadPdfButton';
 import { pagePdfApi } from '../api/page-pdfs';
@@ -38,6 +39,11 @@ export function PerformancePage() {
   const [customOpen, setCustomOpen] = useState(false);
   const timeZone = useCompanyTimeZone();
   const [, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  // 12 Dec 2026 (owner): administrators, company Managers and project managers pick whose performance to see —
+  // only the people the server lets them open (an employee with nobody gets an empty list: no picker).
+  const peopleQ = useQuery({ queryKey: kpiPeopleKey, queryFn: () => kpisApi(apiClient).people(), staleTime: 60_000, retry: false });
   const q = useQuery({
     queryKey: personKpisKey(userId, period),
     queryFn: () => (self ? kpisApi(apiClient).me(period) : kpisApi(apiClient).person(userId, period)),
@@ -52,6 +58,21 @@ export function PerformancePage() {
   const opener = useRef<HTMLElement | null>(null);
   const today = data?.today ?? todayKey(timeZone);
   const refused = q.error instanceof ApiError && (q.error.status === 403 || q.error.status === 404);
+  const pickable = peopleQ.data ?? [];
+  const personOptions: SelectOption[] | null = pickable.length
+    ? [
+        { value: '', label: 'Me', hint: 'My performance' },
+        ...pickable.map((p) => ({ value: p.id, label: p.name, icon: <Avatar name={p.name} src={p.avatarUrl} size="sm" decorative /> })),
+        // Opened from a link (Workload, a project's team) for someone not in the list: still shown as chosen.
+        ...(!self && data && !pickable.some((p) => p.id === param) ? [{ value: param!, label: data.person.name }] : []),
+      ]
+    : null;
+  const pickPerson = (id: string) => {
+    const next = new URLSearchParams(location.search);
+    next.delete('task');
+    const search = next.toString() ? `?${next}` : '';
+    navigate(id && id !== myId ? `/performance/${encodeURIComponent(id)}${search}` : `/performance${search}`, { state: location.state });
+  };
   const openTask = (id: string) =>
     setParams((prev) => {
       const next = new URLSearchParams(prev);
@@ -73,7 +94,14 @@ export function PerformancePage() {
             Open my performance
           </Link>
         </div>
-      ) : (
+      ) : null}
+      {personOptions ? (
+        <div data-person-picker className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <span aria-hidden="true" className="text-sm font-semibold text-ink-2">View performance of</span>
+          <SearchableSelect ariaLabel="View performance of" value={self ? '' : param!} onChange={pickPerson} options={personOptions} size="lg" className="w-full sm:w-72" placeholder="Choose a person…" emptyText="No one by that name" />
+        </div>
+      ) : null}
+      {refused ? null : (
         <>
           <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">

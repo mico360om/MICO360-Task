@@ -72,3 +72,51 @@ describe('PerformancePage: Download PDF (1.24.3)', () => {
     await waitFor(() => expect(calls.some((u) => u.endsWith('/kpis/people/u1/export.pdf?period=custom&from=2026-11-01&to=2026-11-10'))).toBe(true));
   });
 });
+
+describe('PerformancePage: "View performance of" picker (12 Dec 2026)', () => {
+  const people = (list: unknown[]) => {
+    const base = (fetch as unknown as { getMockImplementation: () => (u: string) => Promise<Response> }).getMockImplementation();
+    vi.mocked(fetch).mockImplementation((async (input: string) => {
+      const url = String(input);
+      if (/\/kpis\/people(\?|$)/.test(url)) {
+        calls.push(url);
+        return json({ data: list });
+      }
+      return base(url);
+    }) as never);
+  };
+  const asRole = (roles: string[]) => useAuthStore.getState().setSession({ user: { id: 'me', email: 'me@x', username: 'me', roles }, accessToken: 'at', refreshToken: 'rt' });
+
+  it('an administrator picks a person, then "Me" goes back to My performance; the period stays', async () => {
+    asRole(['ADMIN']);
+    people([{ id: 'u1', name: 'Omar Said', avatarUrl: null }, { id: 'u2', name: 'Sara Ali', avatarUrl: null }]);
+    renderAt('/performance?period=week');
+    const picker = await screen.findByRole('button', { name: 'View performance of' });
+    expect(picker).toHaveTextContent('Me');
+    await userEvent.click(picker);
+    await userEvent.click(screen.getByRole('option', { name: /Omar Said/ }));
+    expect(await screen.findByRole('heading', { name: 'Omar Said' })).toBeInTheDocument();
+    await waitFor(() => expect(calls.some((u) => u.includes('/kpis/people/u1?period=week'))).toBe(true));
+    expect(screen.getByRole('button', { name: 'View performance of' })).toHaveTextContent('Omar Said');
+    await userEvent.click(screen.getByRole('button', { name: 'View performance of' }));
+    await userEvent.click(screen.getByRole('option', { name: /^Me/ }));
+    expect(await screen.findByRole('heading', { name: 'My performance' })).toBeInTheDocument();
+  });
+
+  it('a manager sees only the people the server lists (searchable)', async () => {
+    asRole(['MANAGER']);
+    people([{ id: 'u1', name: 'Omar Said', avatarUrl: null }]);
+    renderAt('/performance');
+    await userEvent.click(await screen.findByRole('button', { name: 'View performance of' }));
+    await userEvent.type(screen.getByRole('combobox'), 'omar');
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([expect.stringContaining('Omar Said')]);
+  });
+
+  it('an employee with nobody to see gets no picker', async () => {
+    people([]);
+    renderAt('/performance');
+    await screen.findByRole('heading', { name: 'My performance' });
+    await waitFor(() => expect(calls.some((u) => /\/kpis\/people(\?|$)/.test(u))).toBe(true));
+    expect(screen.queryByRole('button', { name: 'View performance of' })).not.toBeInTheDocument();
+  });
+});

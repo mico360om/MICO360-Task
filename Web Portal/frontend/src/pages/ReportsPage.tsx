@@ -14,6 +14,8 @@ import { downloadBlob, fileNameOf } from '../lib/download';
 import { RoomReportsSection } from '../components/rooms/RoomReportsSection';
 import { useRoomsEnabled } from '../lib/rooms-enabled';
 import { useAuthStore } from '../stores/auth-store';
+import { Link } from 'react-router-dom';
+import { kpiLinkState } from '../lib/kpi-from';
 import { isBackwards, isWholeDate } from '../lib/date-box';
 import { dayText } from '../lib/day-words';
 import { todayKey as companyTodayKey, shiftDayKey } from '../lib/due-date';
@@ -99,6 +101,7 @@ export function ReportsPage() {
   // Dec 2026: Reports › Rooms is hidden while meeting rooms are turned off (System Settings).
   // Manager role (10 Dec 2026): the rooms reports cover every building — administrators only.
   const companyManager = useAuthStore((st) => st.isCompanyManager());
+  const myId = useAuthStore((st) => st.user?.id);
   const roomsOn = useRoomsEnabled() && !companyManager;
   const timeZone = useCompanyTimeZone();
   const todayKey = () => companyTodayKey(timeZone);
@@ -253,6 +256,8 @@ export function ReportsPage() {
   const workload = teamFilter ? allWorkload.filter((w) => w.userId === teamFilter) : allWorkload;
   const workloadBars = workload.map((w) => ({ label: memberName(w), value: w.assigned }));
   const filtersActive = !!(projectFilter || teamFilter);
+  /** 12 Dec 2026: a person's performance page (yours: My performance), marked as opened from Reports. */
+  const performanceLink = (userId: string) => (userId === myId ? { to: '/performance' } : { to: `/performance/${encodeURIComponent(userId)}`, state: kpiLinkState('/reports') });
 
   // ── Time series (trends, burndown, velocity) ──
   const points = trendsQ.data?.points ?? [];
@@ -339,6 +344,12 @@ export function ReportsPage() {
                 Showing {projectFilter ? projectLabel(projectFilter) : 'all projects'}
                 {teamFilter ? ` · ${teamLabel(teamFilter)}’s tasks` : ''} — charts, tiles and exports
               </span>
+            ) : null}
+            {teamFilter ? (
+              <Link {...performanceLink(teamFilter)} className="col-span-2 inline-flex items-center gap-1 justify-self-start rounded-lg px-1 text-sm font-semibold text-brand hover:underline sm:col-span-1 [@media(pointer:coarse)]:!min-h-11">
+                <bdi>View {teamLabel(teamFilter)}’s performance</bdi>
+                <span aria-hidden="true">→</span>
+              </Link>
             ) : null}
             {/* Task archive: a finished archived task always counts (archiving never lowers a %); ticked, the unfinished
                 archived ones count too and every archived task is listed in the exports, marked Archived. */}
@@ -544,7 +555,12 @@ export function ReportsPage() {
                 <tbody>
                   {workload.map((w) => (
                     <tr key={w.userId} className="border-b border-line last:border-0">
-                      <td dir="auto" className="p-3 text-start font-medium text-ink">{memberName(w)}</td>
+                      <td dir="auto" className="p-3 text-start font-medium text-ink">
+                        {/* 12 Dec 2026: the person's performance, as on the Workload page (the rows are those you may see). */}
+                        <Link {...performanceLink(w.userId)} aria-label={`${memberName(w)}, open performance`} title={`${memberName(w)}: performance`} className="hover:text-brand hover:underline [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:items-center">
+                          {memberName(w)}
+                        </Link>
+                      </td>
                       <td className="p-3 text-right tabular-nums">{w.assigned}</td>
                       <td className={`p-3 text-right tabular-nums ${STATUS_CLASS.DONE.text}`}>{w.completed}</td>
                       <td className={`p-3 text-right tabular-nums ${OVERDUE_CLASS.text}`}>{w.overdue}</td>

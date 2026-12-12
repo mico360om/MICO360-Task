@@ -202,6 +202,12 @@ export async function registerKpiRoutes(app: FastifyInstance, deps: KpiRouteDeps
   });
 
   // ── People ────────────────────────────────────────────────────────────────
+  // 12 Dec 2026: whose performance I may open (the Performance page's picker) — never wider than /kpis/people/:userId.
+  app.get('/kpis/people', auth, async (req) => {
+    read(req);
+    return { data: await service.viewablePeople(viewer(req)) };
+  });
+
   app.get('/kpis/people/me', auth, async (req) => {
     read(req);
     return { data: await service.personKpis(viewer(req), req.user!.id, parsePeriod(req.query)) };

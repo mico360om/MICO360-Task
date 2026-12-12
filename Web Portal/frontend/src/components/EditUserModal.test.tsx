@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import { EditUserModal } from './EditUserModal';
 import { useAuthStore } from '../stores/auth-store';
 import { apiCompany, apiUser, companyServer, type ListedUser } from '../test/company-server';
@@ -39,6 +40,7 @@ function open(user: ListedUser) {
     <QueryClientProvider client={qc}>
       <EditUserModal user={user} onClose={onClose} />
     </QueryClientProvider>,
+    { wrapper: MemoryRouter },
   );
 }
 const save = () => userEvent.click(screen.getByRole('button', { name: /save changes/i }));
@@ -378,6 +380,7 @@ describe('EditUserModal: a client account (1.23)', () => {
       <QueryClientProvider client={qc}>
         <EditUserModal user={listed} onClose={onClose} />
       </QueryClientProvider>,
+      { wrapper: MemoryRouter },
     );
     await waitFor(() => expect(server.requests('GET', '/clients/c-huda')).toHaveLength(1));
     expect(await screen.findByLabelText('Account status')).toHaveValue('INACTIVE');
@@ -409,6 +412,24 @@ describe('EditUserModal: a client account (1.23)', () => {
     expect(left.parentElement!.contains(below)).toBe(false);
     expect(below).toContainElement(screen.getByRole('group', { name: 'Project access' }));
     expect(below).toContainElement(screen.getByRole('table', { name: 'Permissions for each project' }));
+  });
+});
+
+describe('EditUserModal: Performance link (12 Dec 2026)', () => {
+  it('a staff account’s header links to their performance', async () => {
+    companyServer({ companies: [alpha, beta] });
+    open(sam);
+    const link = await screen.findByRole('link', { name: 'Performance of sam' });
+    expect(link).toHaveAttribute('href', '/performance/u-sam');
+    expect(link.className).toContain('[@media(pointer:coarse)]:!min-h-11');
+  });
+
+  it('a client account has none', async () => {
+    const huda = apiClientAccount({ id: 'c-huda', username: 'huda', firstName: 'Huda', lastName: 'Saleh', organisation: 'Northwind', phone: '', projects: [] });
+    clientServer({ clients: [huda] });
+    open(apiUser({ id: 'c-huda', username: 'huda', firstName: 'Huda', lastName: 'Saleh', roles: ['CLIENT'], companies: [] }));
+    await screen.findByLabelText(/organisation/i);
+    expect(screen.queryByRole('link', { name: /Performance of/ })).toBeNull();
   });
 });
 
@@ -519,6 +540,7 @@ describe('EditUserModal: “Show my projects only” (1.22.3)', () => {
         <MyProjectsSettings />
         <EditUserModal user={me} onClose={onClose} />
       </QueryClientProvider>,
+      { wrapper: MemoryRouter },
     );
     // Settings' own "Projects" section (the dialog has one too).
     const settings = screen.getAllByRole('region', { name: 'Projects' }).find((r) => !r.closest('[role="dialog"]'))!;

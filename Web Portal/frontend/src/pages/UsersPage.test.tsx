@@ -108,6 +108,20 @@ describe('UsersPage (admin management)', () => {
     expect(screen.getByRole('button', { name: 'No, keep omar' })).toBeInTheDocument();
   });
 
+  it('12 Dec 2026: each staff row links to that person’s performance (marked as opened from Users)', async () => {
+    renderPage();
+    const link = await screen.findByRole('link', { name: 'Performance of omar' });
+    expect(link).toHaveAttribute('href', '/performance/u9');
+    expect(link.className).toContain('[@media(pointer:coarse)]:!min-h-11');
+  });
+
+  it('12 Dec 2026: a client account’s row has no performance link', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json({ data: [{ id: 'c1', email: 'li@contoso.test', username: 'li', firstName: 'Li', lastName: 'Contoso', status: 'ACTIVE', roles: ['CLIENT'] }] })));
+    renderPage();
+    await screen.findByText('li');
+    expect(screen.queryByRole('link', { name: /Performance of/ })).toBeNull();
+  });
+
   it('creates a new user from the modal', async () => {
     renderPage();
     await waitFor(() => expect(screen.getByText('omar')).toBeInTheDocument());
@@ -270,6 +284,7 @@ describe('UsersPage on a phone (below 768px): one card per person', () => {
     expect(within(omar!).getByRole('button', { name: 'Send invitation to omar' })).toHaveTextContent('Send invitation');
     expect(within(omar!).getByRole('button', { name: 'Send password reset to omar' })).toHaveTextContent('Send password reset');
     expect(within(omar!).getByRole('button', { name: 'Edit omar' })).toBeInTheDocument();
+    expect(within(omar!).getByRole('link', { name: 'Performance of omar' })).toHaveTextContent('Performance');
     expect(within(omar!).queryByRole('button', { name: /unlock/i })).toBeNull();
 
     await userEvent.click(within(sara!).getByRole('button', { name: 'Unlock sara' }));

@@ -14,6 +14,10 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Improvements
+
+- Administrators, Managers and project managers can now open another person's performance easily: a "View performance of" picker on the Performance page (only the people they may see), a Performance link on the Users list and in Manage account, and links from Reports (the chosen team member and each Employee workload name).
+
 ## [1.38.0] - 2026-12-12
 
 ### New features

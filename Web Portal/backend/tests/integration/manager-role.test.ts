@@ -114,6 +114,21 @@ describe('Manager role — projects of their companies (database rules)', () => 
     const weekly = await createPrismaWeeklySummaryPeople(prisma).find(miaId);
     expect(weekly?.roles).toEqual(['MANAGER']);
   });
+
+  it('12 Dec 2026 — the Performance picker: the people of their projects and companies, never wider than leadsPerson', async () => {
+    const kpi = createPrismaKpiAccess(prisma, { projectAccess: createProjectAccess({ projects: createPrismaProjectRepository(prisma), managers: createPrismaProjectManagerLookup(prisma) }), projectAuthz: createProjectAuthz({ managers: createPrismaProjectManagerLookup(prisma) }) });
+    const world = new Set([...Object.values(w.people), miaId]);
+    const ids = async (where: Parameters<NonNullable<typeof kpi.activePeople>>[0]) => sorted((await kpi.activePeople!(where)).map((p) => p.id).filter((id) => world.has(id)));
+    // Mia: the teams of PA and PAB (ana, cat, ben) and company A's people (amy, herself) — not bob (B) nor gus (archived C).
+    expect(await ids({ projectIds: await kpi.runProjectIds(miaId), ledBy: miaId })).toEqual(sorted([w.people.ana, w.people.cat, w.people.ben, w.people.amy, miaId]));
+    // Ben runs PB (its owner): PB's owner and team only; the company leg needs the role.
+    expect(await ids({ projectIds: [w.projects.PB], ledBy: null })).toEqual(sorted([w.people.ben, w.people.cat]));
+    expect(await ids({ projectIds: [], ledBy: w.people.ana })).toEqual([]);
+    // An administrator: everyone active.
+    expect(await ids(null)).toEqual(sorted([...world]));
+    // Every company-leg person is one leadsPerson agrees with.
+    for (const id of await ids({ projectIds: [], ledBy: miaId })) if (id !== miaId) expect(await kpi.leadsPerson!(miaId, id)).toBe(true);
+  });
 });
 
 describe('Manager role — over HTTP (the real routes)', () => {
