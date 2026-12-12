@@ -49,6 +49,13 @@ export function smsKindWords(r: Pick<SmsLogRow, 'kind' | 'beforeMinutes'>): stri
   return k[r.kind] ?? r.kind;
 }
 
+/** 12 Dec 2026: what was done about a message that wasn't delivered — "Manager told · Email sent"; null when nothing. */
+export function smsFollowUpWords(r: Pick<SmsLogRow, 'notDeliveredAt' | 'managersTold' | 'emailSentAt'>): string | null {
+  if (!r.notDeliveredAt) return null;
+  const told = r.managersTold ?? 0;
+  return `${told === 0 ? 'No manager to tell' : told === 1 ? 'Manager told' : 'Managers told'} · ${r.emailSentAt ? 'Email sent' : 'No email'}`;
+}
+
 /**
  * System Settings → SMS → SMS log (administrators, 11 Dec 2026): every SMS ever sent, newest first (owner, 12 Dec
  * 2026: records are kept forever) — the number masked, the task, what it was, the exact text sent, when, and its
@@ -189,6 +196,7 @@ export function SmsLogPage() {
                   <td className="p-3">
                     <Badge tone={STATUS_TONE[r.status]} dot>{SMS_STATUS_WORDS[r.status]}</Badge>
                     {r.reason ? <span className="mt-1 block max-w-xs text-xs text-ink-2">{r.reason}</span> : null}
+                    {smsFollowUpWords(r) ? <span className="mt-1 block max-w-xs text-xs font-medium text-ink">{smsFollowUpWords(r)}</span> : null}
                   </td>
                   <td className="whitespace-nowrap p-3 text-xs text-ink-2">
                     {r.acceptedAt ? <span className="block">Sent {when(r.acceptedAt)}</span> : null}

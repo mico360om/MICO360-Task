@@ -27,6 +27,9 @@ export function createMemorySmsStore(now: () => Date = () => new Date()): SmsSto
         checkAfter: null,
         gatewayState: null,
         claimedAt: null,
+        notDeliveredAt: null,
+        managersTold: null,
+        emailSentAt: null,
         createdAt: at,
         updatedAt: at,
         ...row,
@@ -112,6 +115,25 @@ export function createMemorySmsStore(now: () => Date = () => new Date()): SmsSto
         }
       }
       return n;
+    },
+    async notDeliveredDue(q, limit) {
+      const t = (d: Date | null) => d?.getTime() ?? NaN;
+      return rows
+        .filter(
+          (r) =>
+            r.kind !== 'TEST' &&
+            !r.notDeliveredAt &&
+            ((r.status === 'FAILED' && t(r.failedAt) >= q.failedSince.getTime()) || (r.status === 'SENT' && t(r.acceptedAt) >= q.acceptedSince.getTime() && t(r.acceptedAt) <= q.acceptedBefore.getTime())),
+        )
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+        .slice(0, limit)
+        .map((r) => ({ ...r }));
+    },
+    async markNotDelivered(id, at) {
+      const r = rows.find((x) => x.id === id);
+      if (!r || r.notDeliveredAt) return false;
+      Object.assign(r, { notDeliveredAt: at, updatedAt: now() });
+      return true;
     },
     async stuckCount(before) {
       return rows.filter((r) => r.status === 'SENT' && !r.sentAt && !!r.acceptedAt && r.acceptedAt.getTime() < before.getTime() && (r.gatewayState === 'Pending' || r.gatewayState === 'Processed')).length;

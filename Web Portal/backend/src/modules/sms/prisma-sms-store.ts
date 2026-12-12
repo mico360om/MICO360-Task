@@ -87,6 +87,23 @@ export function createPrismaSmsStore(prisma: PrismaClient): SmsStore {
       });
       return count;
     },
+    async notDeliveredDue(q, limit) {
+      return (
+        await prisma.smsMessage.findMany({
+          where: {
+            kind: { not: 'TEST' },
+            notDeliveredAt: null,
+            OR: [{ status: 'FAILED', failedAt: { gte: q.failedSince } }, { status: 'SENT', acceptedAt: { gte: q.acceptedSince, lte: q.acceptedBefore } }],
+          },
+          orderBy: { createdAt: 'asc' },
+          take: limit,
+        })
+      ).map(toRow);
+    },
+    async markNotDelivered(id, at) {
+      const { count } = await prisma.smsMessage.updateMany({ where: { id, notDeliveredAt: null }, data: { notDeliveredAt: at } });
+      return count > 0;
+    },
     async stuckCount(before) {
       return prisma.smsMessage.count({ where: { status: 'SENT', sentAt: null, acceptedAt: { lt: before }, gatewayState: { in: ['Pending', 'Processed'] } } });
     },

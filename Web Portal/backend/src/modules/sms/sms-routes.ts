@@ -401,6 +401,9 @@ function logRow(r: SmsRow, names: Map<string, string>, tasks: Map<string, { key:
     deliveredAt: r.deliveredAt?.toISOString() ?? null,
     failedAt: r.failedAt?.toISOString() ?? null,
     cancelledAt: r.cancelledAt?.toISOString() ?? null,
+    notDeliveredAt: r.notDeliveredAt?.toISOString() ?? null,
+    managersTold: r.managersTold,
+    emailSentAt: r.emailSentAt?.toISOString() ?? null,
   };
 }
 

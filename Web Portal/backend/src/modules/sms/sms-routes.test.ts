@@ -258,6 +258,8 @@ describe('SMS routes', () => {
     const r = await app.inject({ method: 'GET', url: '/api/v1/sms/log', headers: await bearer('admin', ['ADMIN']) });
     expect(r.json().meta.total).toBe(2);
     expect(r.json().data.map((x: { text: string }) => x.text)).toEqual(['Newer', 'MICO360 test message — اختبار']);
+    // 12 Dec 2026: the not-delivered follow-up (none here).
+    expect(r.json().data[0]).toMatchObject({ notDeliveredAt: null, managersTold: null, emailSentAt: null });
   });
 
   it('Export to Excel: the filtered log, numbers masked, administrators only, audited', async () => {

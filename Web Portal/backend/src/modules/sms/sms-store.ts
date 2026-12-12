@@ -33,6 +33,10 @@ export interface SmsRow {
   checkAfter: Date | null;
   gatewayState: string | null;
   claimedAt: Date | null;
+  /** 12 Dec 2026: not delivered — when the managers were told (once), how many, and when the person was emailed. */
+  notDeliveredAt: Date | null;
+  managersTold: number | null;
+  emailSentAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -79,6 +83,13 @@ export interface SmsStore {
   overdueCounts(taskIds: string[]): Promise<Map<string, number>>;
   /** Cancel this task and person's other waiting/held reminders (BEFORE, OVERDUE). */
   cancelOtherReminders(taskId: string, userId: string, exceptId: string, reason: string, at: Date): Promise<number>;
+  /**
+   * Task alerts (not tests) not delivered and not yet told about: FAILED since `failedSince`, or SENT (no report) and
+   * accepted between `acceptedSince` and `acceptedBefore`. Oldest first.
+   */
+  notDeliveredDue(q: { failedSince: Date; acceptedSince: Date; acceptedBefore: Date }, limit: number): Promise<SmsRow[]>;
+  /** Mark a row told about (only once): true when this call marked it. */
+  markNotDelivered(id: string, at: Date): Promise<boolean>;
   /** Accepted by the gateway before `before`, still Pending/Processed there, not sent by the phone (health warning). */
   stuckCount(before: Date): Promise<number>;
   list(filter: SmsLogFilter, page: { skip: number; take: number }): Promise<{ rows: SmsRow[]; total: number }>;

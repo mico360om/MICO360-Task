@@ -202,6 +202,7 @@ import { createSmsService } from './modules/sms/sms-service';
 import { createPrismaSmsStore } from './modules/sms/prisma-sms-store';
 import { createPrismaSmsFacts } from './modules/sms/prisma-sms-facts';
 import { createSmsHealth, SMS_HEALTH_KEY } from './modules/sms/sms-health';
+import { createSmsNotDeliveredAlerts } from './modules/sms/sms-not-delivered';
 import type { SmsRouteDeps } from './modules/sms/sms-routes';
 import { microsoftConfigFromEnv } from './modules/integrations/microsoft/microsoft-config';
 import { createMicrosoftClient } from './modules/integrations/microsoft/microsoft-client';
@@ -2052,8 +2053,31 @@ async function main(): Promise<void> {
   const smsGateway = createGatewayClient();
   const smsStore = createPrismaSmsStore(prisma);
   const smsPreferences = createPrismaPreferenceStore(prisma);
+  // 12 Dec 2026: a Super Urgent SMS that wasn't delivered — the task's managers get a bell, the person an email.
+  const smsNotDelivered = createSmsNotDeliveredAlerts({
+    appUrl: env.APP_URL,
+    task: async (taskId) => {
+      const t = await prisma.task.findUnique({ where: { id: taskId }, select: { key: true, title: true, projectId: true, superUrgentById: true } });
+      return t ? { key: t.key, title: t.title, projectId: t.projectId, superUrgentById: t.superUrgentById } : null;
+    },
+    projectManagerIds: async (projectId) => {
+      const p = await prisma.project.findUnique({ where: { id: projectId }, select: { managerId: true, members: { where: { role: 'MANAGER' }, select: { userId: true } } } });
+      return p ? [...(p.managerId ? [p.managerId] : []), ...p.members.map((m) => m.userId)] : [];
+    },
+    person: async (userId) => {
+      const u = await prisma.user.findFirst({ where: { id: userId, deletedAt: null }, select: { firstName: true, lastName: true, username: true, email: true, status: true } });
+      return u ? { name: `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim() || u.username, email: u.email || null, active: u.status === 'ACTIVE' } : null;
+    },
+    notify: async (n) => void (await notificationService.notify({ userId: n.userId, type: 'SMS_NOT_DELIVERED', title: n.title, entityType: 'task', entityId: n.taskId })),
+    email: {
+      isConfigured: () => emailService.isConfigured(),
+      send: async (to, params) => emailService.sendNotification(to, params),
+    },
+    logger: logger.job('sms-sweep'),
+  });
   const smsService = createSmsService({
     store: smsStore,
+    alerts: smsNotDelivered,
     facts: createPrismaSmsFacts({ prisma, timeZone: companyTz, workdayEnd: async (projectId) => (await companyBranding.forProject(projectId)).workingHours?.end ?? '17:00' }),
     config: smsConfig,
     gateway: smsGateway,

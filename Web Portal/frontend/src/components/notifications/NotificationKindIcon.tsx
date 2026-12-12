@@ -42,6 +42,8 @@ const LOOKS: Record<string, KindLook> = {
   MICO_AI_ANSWER: { id: 'ai', name: 'MICO AI answer', tone: 'text-brand bg-brand/10', paths: SPARKLE },
   // 12 Dec 2026: the SMS gateway phone went offline (or is back online).
   SMS_PHONE: { id: 'sms-phone', name: 'SMS phone', tone: 'text-warning bg-warning-soft', paths: <><rect x="6" y="2" width="12" height="20" rx="2" /><path d="M11 18h2" /></> },
+  // 12 Dec 2026: a Super Urgent SMS didn't reach the person (to the task's managers).
+  SMS_NOT_DELIVERED: { id: 'sms-not-delivered', name: 'SMS not delivered', tone: 'text-danger bg-danger-soft', paths: <><rect x="6" y="2" width="12" height="20" rx="2" /><path d="m10 9 4 4M14 9l-4 4" /></> },
   MICO_AI_FAILED: { id: 'ai-failed', name: 'MICO AI couldn’t answer', tone: 'text-danger bg-danger-soft', paths: SPARKLE },
   // Training Center: a course given to you, due soon, overdue (or an escalation about someone's), a certificate
   // expiring, and a question (or its answer).

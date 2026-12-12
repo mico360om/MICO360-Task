@@ -71,6 +71,10 @@ export interface SmsLogRow {
   deliveredAt: string | null;
   failedAt: string | null;
   cancelledAt: string | null;
+  /** 12 Dec 2026: not delivered — when the managers were told, how many, and when the person was emailed. */
+  notDeliveredAt?: string | null;
+  managersTold?: number | null;
+  emailSentAt?: string | null;
 }
 
 /** Is a gateway phone online? (12 Dec 2026) online null: not checked yet. */

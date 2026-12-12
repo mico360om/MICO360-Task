@@ -35,6 +35,10 @@ export const CHECK_FOR_MS = 24 * 60 * 60 * 1000;
 export const RUN_BUDGET_MS = 40 * 1000;
 /** A claim left by a run that never finished (the server stopped) is taken again after this. */
 export const CLAIM_STALE_MS = 10 * 60 * 1000;
+/** No delivery report this long after the gateway took a message: "not delivered" (12 Dec 2026). */
+export const NOT_DELIVERED_AFTER_MS = 10 * 60 * 1000;
+/** Older records are never alerted about (the first run after the upgrade, a long stop). */
+export const NOT_DELIVERED_LOOKBACK_MS = 24 * 60 * 60 * 1000;
 /** The gateway's states as stored (gatewayState is VARCHAR(16)); anything else is kept as "Unknown". */
 export const GATEWAY_STATES = ['Pending', 'Processed', 'Sent', 'Delivered', 'Failed', 'Cancelled'] as const;
 export const knownGatewayState = (s: unknown): string => (GATEWAY_STATES as readonly string[]).includes(String(s)) ? String(s) : 'Unknown';
@@ -50,6 +54,7 @@ export const SMS_WORDS = {
   phoneFailed: (reason: string | null) => `The phone couldn’t send it${reason ? `: ${reason}` : ''}.`,
   phoneCancelled: 'Cancelled on the phone.',
   noReport: 'No delivery report came within 24 hours.',
+  noReport10: 'No delivery report within 10 minutes.',
   notConfigured: 'The gateway details aren’t saved.',
   unfinished: 'The last try didn’t finish (the server stopped); trying again.',
   testExpired: 'The test didn’t finish.',
@@ -103,6 +108,8 @@ export interface SmsServiceDeps {
   /** How long one run keeps sending and checking (default RUN_BUDGET_MS). */
   budgetMs?: number;
   logger?: { info?(msg: string, meta?: Record<string, unknown>): void; warn?(msg: string, meta?: Record<string, unknown>): void };
+  /** 12 Dec 2026: a task alert that wasn't delivered — tell the task's managers and email the person (sms-not-delivered). */
+  alerts?: { notDelivered(input: { row: SmsRow; reason: string }): Promise<{ told: number; emailed: boolean }> };
 }
 
 const FINAL: readonly SmsStatus[] = ['DELIVERED', 'FAILED', 'CANCELLED', 'BLOCKED'];
@@ -355,7 +362,30 @@ export function createSmsService(deps: SmsServiceDeps) {
       }
     }
     out.checked = await check(at, outOfTime);
+    await notDelivered(at, outOfTime);
     return out;
+  }
+
+  /**
+   * 12 Dec 2026: a task alert that failed, or has no delivery report 10 minutes after the gateway took it — its managers
+   * are told and the person emailed, once per row (marked before telling, so two sweeps never tell twice). Tests and
+   * blocked messages never; records older than a day neither.
+   */
+  async function notDelivered(at: Date, outOfTime: () => boolean): Promise<void> {
+    if (!deps.alerts) return;
+    const since = new Date(at.getTime() - NOT_DELIVERED_LOOKBACK_MS);
+    const rows = await store.notDeliveredDue({ failedSince: since, acceptedSince: since, acceptedBefore: new Date(at.getTime() - NOT_DELIVERED_AFTER_MS) }, SEND_BATCH);
+    for (const row of rows) {
+      if (outOfTime()) break;
+      if (!row.taskId || !row.userId || !(await store.markNotDelivered(row.id, at))) continue;
+      const reason = row.status === 'FAILED' ? (row.reason ?? SMS_WORDS.phoneFailed(null)) : SMS_WORDS.noReport10;
+      try {
+        const r = await deps.alerts.notDelivered({ row, reason });
+        await store.update(row.id, { managersTold: r.told, emailSentAt: r.emailed ? at : null });
+      } catch (err) {
+        deps.logger?.warn?.('sms not-delivered alert failed', { id: row.id, err: String(err) });
+      }
+    }
   }
 
   /** System Settings → "Send test SMS": one try, now (works before SMS is switched on). */

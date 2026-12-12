@@ -57,5 +57,6 @@ describe('the Training notices’ icons', () => {
 describe('the SMS notices’ icon (12 Dec 2026)', () => {
   it('the SMS phone going offline or coming back has its own phone icon', () => {
     expect(notificationKindLook('SMS_PHONE')).toEqual({ id: 'sms-phone', name: 'SMS phone' });
+    expect(notificationKindLook('SMS_NOT_DELIVERED')).toEqual({ id: 'sms-not-delivered', name: 'SMS not delivered' });
   });
 });

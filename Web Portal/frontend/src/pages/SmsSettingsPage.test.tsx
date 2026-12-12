@@ -4,7 +4,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { SmsSettingsPage, healthLine, hoursText, parseHours } from './SmsSettingsPage';
-import { SmsLogPage, smsKindWords, SMS_STATUS_WORDS } from './SmsLogPage';
+import { SmsLogPage, smsFollowUpWords, smsKindWords, SMS_STATUS_WORDS } from './SmsLogPage';
 import { PersonSmsSettings, SmsSettings } from '../components/settings/SmsSettings';
 import { useAuthStore } from '../stores/auth-store';
 import type { SmsGatewayView } from '../api/sms';
@@ -92,7 +92,7 @@ beforeEach(() => {
       }
       if (path.startsWith('/sms/log')) {
         return json({
-          data: [{ id: 'r1', kind: 'BEFORE', beforeMinutes: 120, dueDay: '2026-12-12', phone: '+968 ••••4567', userId: 'u1', userName: 'Sara Ali', taskId: 't1', taskKey: 'RIG-7', taskTitle: 'Pump check', text: 'Acme: ACME-7 Pump check is due in 2 h. https://task.example.com/tasks/t1', status: 'FAILED', reason: 'The phone refused it.', attempts: 4, createdAt: '2026-12-11T08:00:00Z', nextAttemptAt: null, acceptedAt: null, deliveredAt: null, failedAt: '2026-12-11T08:40:00Z', cancelledAt: null }],
+          data: [{ id: 'r1', kind: 'BEFORE', beforeMinutes: 120, dueDay: '2026-12-12', phone: '+968 ••••4567', userId: 'u1', userName: 'Sara Ali', taskId: 't1', taskKey: 'RIG-7', taskTitle: 'Pump check', text: 'Acme: ACME-7 Pump check is due in 2 h. https://task.example.com/tasks/t1', status: 'FAILED', reason: 'The phone refused it.', notDeliveredAt: '2026-12-11T08:40:00Z', managersTold: 1, emailSentAt: '2026-12-11T08:40:00Z', attempts: 4, createdAt: '2026-12-11T08:00:00Z', nextAttemptAt: null, acceptedAt: null, deliveredAt: null, failedAt: '2026-12-11T08:40:00Z', cancelledAt: null }],
           meta: { total: 1, page: 1, pageSize: 50 },
         });
       }
@@ -221,6 +221,11 @@ describe('SMS log', () => {
     expect(screen.getByText('Pump check')).toBeInTheDocument();
     expect(screen.getByText('2 h before due')).toBeInTheDocument();
     expect(screen.getByText('The phone refused it.')).toBeInTheDocument();
+    // 12 Dec 2026: what was done about it.
+    expect(screen.getByText('Manager told · Email sent')).toBeInTheDocument();
+    expect(smsFollowUpWords({ notDeliveredAt: 'x', managersTold: 0, emailSentAt: null })).toBe('No manager to tell · No email');
+    expect(smsFollowUpWords({ notDeliveredAt: 'x', managersTold: 3, emailSentAt: null })).toBe('Managers told · No email');
+    expect(smsFollowUpWords({ notDeliveredAt: null, managersTold: null, emailSentAt: null })).toBeNull();
     expect(smsKindWords({ kind: 'BECAME', beforeMinutes: null })).toBe('Became Super Urgent');
     expect(SMS_STATUS_WORDS.BLOCKED).toBe('Not sent');
   });

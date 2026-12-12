@@ -65,10 +65,17 @@ function world(opts: { on?: boolean; sendResults?: SendResult[]; prefs?: PersonD
     ]),
     prefs: opts.prefs ?? ({ muted: [] } as PersonDeliveryPrefs),
   };
+  const alerted: { id: string; reason: string }[] = [];
   const policy = { quietHours: { mode: 'workingHours', start: '18:00', end: '07:00', meetings: true, mentions: true } } as unknown as NotificationPolicy;
   const service = createSmsService({
     store,
     gateway,
+    alerts: {
+      async notDelivered({ row, reason }) {
+        alerted.push({ id: row.id, reason });
+        return { told: 2, emailed: row.userId === 'u1' };
+      },
+    },
     timeZone: TZ,
     appUrl: 'https://task.example.com/',
     now,
@@ -106,6 +113,7 @@ function world(opts: { on?: boolean; sendResults?: SendResult[]; prefs?: PersonD
   return {
     store,
     sent,
+    alerted,
     service,
     state,
     statuses,
@@ -398,6 +406,54 @@ describe('SMS outbox sweep', () => {
     expect(r).not.toHaveProperty('cleaned');
     expect(w.store.rows.find((x) => x.dedupeKey === 'old')).toMatchObject({ text: 'Old message', status: 'DELIVERED' });
     expect('deleteOlderThan' in w.store).toBe(false);
+  });
+});
+
+describe('“Not delivered” alert (owner, 12 Dec 2026)', () => {
+  it('a message not delivered 10 minutes after the gateway took it: managers told and an email, once', async () => {
+    const w = world();
+    await w.service.run(); // sent at 06:00Z (the gateway keeps answering Processed)
+    const id = w.store.rows[0]!.id;
+    w.tick(9 * MIN);
+    await w.service.run();
+    expect(w.alerted).toEqual([]);
+    w.tick(MIN);
+    await w.service.run();
+    expect(w.alerted).toEqual([{ id, reason: SMS_WORDS.noReport10 }]);
+    expect(w.store.rows[0]).toMatchObject({ notDeliveredAt: w.at(), managersTold: 2, emailSentAt: w.at() });
+    w.tick(10 * MIN);
+    await w.service.run();
+    expect(w.alerted).toHaveLength(1);
+  });
+
+  it('a failed message: told at once with the reason; a delivered one never', async () => {
+    const w = world();
+    await w.service.run();
+    const id = w.store.rows[0]!.id;
+    w.statuses.set(id, { state: 'Failed', error: 'RESULT_ERROR_GENERIC_FAILURE' });
+    w.tick(10 * MIN); // the status check
+    await w.service.run();
+    expect(w.store.rows[0]!.status).toBe('FAILED');
+    expect(w.alerted).toEqual([{ id, reason: SMS_WORDS.phoneFailed('RESULT_ERROR_GENERIC_FAILURE') }]);
+    const ok = world();
+    await ok.service.run();
+    ok.statuses.set(ok.store.rows[0]!.id, { state: 'Delivered', error: null });
+    ok.tick(10 * MIN);
+    await ok.service.run();
+    ok.tick(10 * MIN);
+    await ok.service.run();
+    expect(ok.alerted).toEqual([]);
+  });
+
+  it('never for test messages, blocked messages, or old records', async () => {
+    const w = world({ on: false });
+    await w.service.sendTest('+96891234567');
+    await w.service.sendTest('+971501234567');
+    await w.store.insert({ dedupeKey: 'old', taskId: 't1', userId: 'u1', kind: 'ASSIGNED', beforeMinutes: null, dueDay: null, phone: '+96891234567', text: 'x', status: 'FAILED', nextAttemptAt: w.at(), createdAt: new Date(w.at().getTime() - 3 * 24 * 60 * MIN) });
+    await w.store.update(w.store.rows.at(-1)!.id, { failedAt: new Date(w.at().getTime() - 3 * 24 * 60 * MIN) });
+    w.tick(30 * MIN);
+    await w.service.run();
+    expect(w.alerted).toEqual([]);
   });
 });
 

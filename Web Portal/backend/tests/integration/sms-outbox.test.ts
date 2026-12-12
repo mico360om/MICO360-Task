@@ -179,6 +179,13 @@ describe('SMS outbox (database)', () => {
     // 12 Dec 2026 (phone status): accepted 20 minutes ago, still Pending at the gateway, not sent by the phone.
     await store.update(c!.id, { status: 'SENT', gatewayState: 'Pending', acceptedAt: new Date(Date.now() - 20 * 60_000), sentAt: null });
     expect(await store.stuckCount(new Date(Date.now() - 15 * 60_000))).toBeGreaterThanOrEqual(1);
+    // 12 Dec 2026 (not delivered): due once, marked once.
+    const since = new Date(Date.now() - 86_400_000);
+    const due = await store.notDeliveredDue({ failedSince: since, acceptedSince: since, acceptedBefore: new Date(Date.now() - 10 * 60_000) }, 50);
+    expect(due.map((r) => r.id)).toContain(c!.id);
+    expect(await store.markNotDelivered(c!.id, new Date())).toBe(true);
+    expect(await store.markNotDelivered(c!.id, new Date())).toBe(false);
+    expect((await store.notDeliveredDue({ failedSince: since, acceptedSince: since, acceptedBefore: new Date() }, 50)).map((r) => r.id)).not.toContain(c!.id);
   });
 
   it('allowed countries: Oman alone after the migration; saved and read back as JSON on this engine', async () => {

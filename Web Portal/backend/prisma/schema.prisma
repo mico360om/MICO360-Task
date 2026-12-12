@@ -3717,6 +3717,11 @@ model SmsMessage {
   gatewayState  String?   @db.VarChar(16)
   /// SENDING: when a sweep claimed it (a claim older than 10 minutes is taken again).
   claimedAt     DateTime?
+  /// 12 Dec 2026: a Super Urgent SMS that wasn't delivered (failed, or no report 10 min after the gateway took it): when its
+  /// managers were told, how many, and when the person was emailed instead. Once per row.
+  notDeliveredAt DateTime?
+  managersTold   Int?
+  emailSentAt    DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
