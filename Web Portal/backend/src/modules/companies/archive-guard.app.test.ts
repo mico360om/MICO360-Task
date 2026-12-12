@@ -52,6 +52,7 @@ beforeAll(async () => {
     'taskDuplicateService', // Duplicate Task
     'momImportStore', // Import from previous MOM
     'imports', // Excel/CSV import (importing tasks into a project)
+    'noteFileService', // Files on meeting notes
   ] as const;
   const deps = Object.fromEntries(services.map((s) => [s, untouched(s)])) as Partial<AppDeps>;
   app = await buildApp({
