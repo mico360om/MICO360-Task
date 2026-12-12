@@ -1,4 +1,4 @@
-/* global process, console, fetch, setTimeout, Buffer, window, document, indexedDB, localStorage, EventTarget */
+/* global process, console, fetch, setTimeout, Buffer, window, document, indexedDB, localStorage, EventTarget, FormData, Blob */
 // Files on meetings (owner, 12 Dec 2026), end to end in a real Chrome against a local server: a file and a photo
 // added to a meeting note on the page, thumbnails and the picture viewer, the page's Files section (newest first,
 // a link to the note), private links, who may add and remove, History, the minutes PDF's "Attachments", removing
