@@ -26,8 +26,12 @@ export interface SignInChallenge {
   kind: 'VERIFY_EMAIL' | 'TWO_STEP';
   /** 1.24: offer "Trust this browser for 30 days" under the code (an administrator's sign-in). */
   trustOffered?: boolean;
-  /** "a•••@acme.com" */
+  /** "a•••@acme.com", or the masked number ("+968 ••••4567") when it went by SMS. */
   sentTo: string;
+  /** More SMS (12 Dec 2026): how the code went. */
+  sentBy?: 'email' | 'sms';
+  /** "We sent your code by email because SMS isn't available right now." */
+  notice?: string | null;
   /** False when signing in again reused the open step: the code already sent still works. */
   codeSent: boolean;
   resendAt: string;
@@ -36,6 +40,9 @@ export interface SignInChallenge {
 
 export interface ChallengeResend {
   codeSent: boolean;
+  sentBy?: 'email' | 'sms';
+  sentTo?: string;
+  notice?: string | null;
   resendAt: string;
   expiresAt: string;
   retryAfterSeconds?: number;

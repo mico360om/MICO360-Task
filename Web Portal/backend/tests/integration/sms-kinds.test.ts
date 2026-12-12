@@ -4,6 +4,8 @@ import { createPrismaMeetingSource } from '../../src/modules/sms/prisma-sms-kind
 import { createPrismaSmsFacts } from '../../src/modules/sms/prisma-sms-facts';
 import { DEFAULT_SMS_KIND_SETTINGS, EXTRA_STOP_WORDS } from '../../src/modules/sms/sms-kinds';
 import type { SmsRow } from '../../src/modules/sms/sms-store';
+import { createPrismaSignInChallengeStore } from '../../src/modules/auth/prisma-sign-in-challenge-store';
+import { createPrismaSmsStore } from '../../src/modules/sms/prisma-sms-store';
 
 // More SMS (12 Dec 2026): the new kinds' database reads on a real database (TEST_DATABASE_URL, migrations applied) — run on
 // MySQL 8 and MariaDB 11.8. Only this file's people (@sms-kinds.test) and their meetings are made and removed.
@@ -15,6 +17,8 @@ async function clean() {
   const users = await prisma.user.findMany({ where: { email: { endsWith: '@sms-kinds.test' } }, select: { id: true } });
   const ids = users.map((u) => u.id);
   await prisma.meeting.deleteMany({ where: { organizerId: { in: ids } } });
+  await prisma.smsMessage.deleteMany({ where: { userId: { in: ids } } });
+  await prisma.signInChallenge.deleteMany({ where: { userId: { in: ids } } });
   await prisma.userRole.deleteMany({ where: { userId: { in: ids } } });
   await prisma.user.deleteMany({ where: { id: { in: ids } } });
 }
@@ -68,5 +72,30 @@ describe('More SMS: meeting starting soon (database)', () => {
     const p = (await facts.people([ada.id])).get(ada.id)!;
     expect(p.kinds).toEqual({ smsMeeting: false, smsApproval: true, smsUrgentOverdue: true, smsSystem: false });
     expect(p.admin).toBe(false);
+  });
+});
+
+describe('More SMS: the sign-in code by SMS (database)', () => {
+  it('a person chooses email by default; the challenge keeps the masked number, not counted as a send', async () => {
+    const boss = await person('boss3');
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: boss.id } })).signInCodeBy).toBe('EMAIL');
+    const store = createPrismaSignInChallengeStore(prisma);
+    const at = new Date();
+    await store.create({ id: `ch-${boss.id}`, userId: boss.id, kind: 'TWO_STEP', tokenHash: 't'.repeat(40) + boss.id.slice(0, 20), codeHash: 'c'.repeat(64), sentTo: 'boss3@sms-kinds.test', sends: 1, lastSentAt: at, expiresAt: new Date(at.getTime() + 600_000), createdAt: at });
+    await store.setSentVia(`ch-${boss.id}`, '+968 ••••4567');
+    const open = await store.findOpen(boss.id, 'TWO_STEP', 'boss3@sms-kinds.test', at);
+    expect(open?.sentVia).toBe('+968 ••••4567');
+    expect(await store.sendsSince(boss.id, new Date(at.getTime() - 1000))).toBe(1);
+  });
+
+  it('a sign-in code row is never the sweep’s (not open, not due, not a stale claim) and counts for the daily system limit apart', async () => {
+    const boss = await person('boss4');
+    const sms = createPrismaSmsStore(prisma);
+    const at = new Date(Date.now() - 60 * 60_000);
+    await sms.insert({ dedupeKey: `s:${boss.id}`, taskId: null, userId: boss.id, kind: 'SIGNIN', beforeMinutes: null, dueDay: null, phone: '+96891234567', text: 'Sign-in code (hidden)', status: 'SENDING', claimedAt: at, nextAttemptAt: at });
+    expect((await sms.open()).some((r) => r.userId === boss.id)).toBe(false);
+    expect((await sms.due(new Date(), 500)).some((r) => r.userId === boss.id)).toBe(false);
+    expect((await sms.staleClaims(new Date(), 500)).some((r) => r.userId === boss.id)).toBe(false);
+    expect(await sms.kindCountSince('SYSTEM', boss.id, new Date(0))).toBe(0);
   });
 });

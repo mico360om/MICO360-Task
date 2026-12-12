@@ -22,6 +22,11 @@ beforeEach(() => {
         status = { ...status, trustedBrowsers: 0, thisBrowserTrustedUntil: null };
         return json({ data: { forgotten: 2 } });
       }
+      if (url.endsWith('/auth/two-step/code-by')) {
+        const by = JSON.parse(String(init?.body)).by;
+        status = { ...status, codeBy: { ...(status.codeBy as object), choice: by } };
+        return json({ data: status.codeBy });
+      }
       if (url.endsWith('/auth/two-step')) return json({ data: status });
       return json({ data: null });
     }),
@@ -131,5 +136,37 @@ describe('the red banner while two-step sign-in is off', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(b.container).toBeEmptyDOMElement();
     expect(calls).toEqual([]);
+  });
+});
+
+describe('More SMS (owner, 12 Dec 2026): Send my sign-in code by Email / SMS', () => {
+  const offer = (o: Record<string, unknown> = {}) => ({ smsShown: true, smsAllowed: true, choice: 'EMAIL', phone: '+968 ••••4567', hint: null, ...o });
+
+  it('shown while SMS can take it; choosing SMS saves it', async () => {
+    status = { ...status, codeBy: offer() };
+    signIn(['ADMIN']);
+    wrap(<TwoStepSettings />);
+    const sms = await screen.findByRole('radio', { name: 'SMS (+968 ••••4567)' });
+    expect(screen.getByRole('radio', { name: 'Email' })).toBeChecked();
+    await userEvent.click(sms);
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'SMS (+968 ••••4567)' })).toBeChecked());
+    expect(calls.find((c) => c.url.endsWith('/auth/two-step/code-by'))!.method).toBe('PUT');
+    expect(screen.getByText('On (code by SMS)')).toBeInTheDocument();
+  });
+
+  it('hidden automatically when SMS is off or no phone is online', async () => {
+    status = { ...status, codeBy: offer({ smsShown: false }) };
+    signIn(['ADMIN']);
+    wrap(<TwoStepSettings />);
+    expect(await screen.findByText('On (code by email)')).toBeInTheDocument();
+    expect(screen.queryByRole('radio')).toBeNull();
+  });
+
+  it('no valid mobile number: SMS is disabled, with a hint', async () => {
+    status = { ...status, codeBy: offer({ smsAllowed: false, phone: null, hint: 'Add your mobile number under SMS first.' }) };
+    signIn(['ADMIN']);
+    wrap(<TwoStepSettings />);
+    expect(await screen.findByRole('radio', { name: 'SMS' })).toBeDisabled();
+    expect(screen.getByText('Add your mobile number under SMS first.')).toBeInTheDocument();
   });
 });

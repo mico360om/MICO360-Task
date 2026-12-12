@@ -5,7 +5,7 @@ import { isValidE164, maskPhone, phoneAllowed, phoneCountry } from './phone';
 import type { SmsConfig } from './sms-config';
 import { afterFailure, capWait, holdUntil, planSms, stopReason, STOP_WORDS, type PlanTask, type RowFacts } from './sms-plan';
 import { OPEN_STATUSES, type SmsGatewayRole, type SmsRow, type SmsStatus, type SmsStore } from './sms-store';
-import { buildSmsText, isExtraKind, isTaskKind, testSmsText, type SmsKind, type TaskSmsKind } from './sms-text';
+import { buildSmsText, isExtraKind, isTaskKind, SIGNIN_HIDDEN_TEXT, testSmsText, type SmsKind, type TaskSmsKind } from './sms-text';
 import { DEFAULT_SMS_KIND_SETTINGS, EXTRA_STOP_WORDS, kindOn, personKindOn, type PersonKindSwitches, type PlannedExtra, type SmsExtraSource, type SmsKindSettings } from './sms-kinds';
 import { zonedDay, zonedInstant } from '../../lib/working-days';
 
@@ -568,6 +568,20 @@ export function createSmsService(deps: SmsServiceDeps) {
   }
 
   /**
+   * More SMS (owner, 12 Dec 2026): a two-step sign-in code, now — one try (the main phone, or the next one when it can't
+   * be reached), never held for quiet hours or Pause, never limited per hour, but only to an allowed country. The row
+   * keeps "Sign-in code (hidden)": the code goes to the gateway only and is never stored, logged or exported.
+   */
+  async function sendSignInCode(userId: string, phone: string, text: string): Promise<{ ok: boolean; blocked: boolean; id: string }> {
+    const at = now();
+    // Made already claimed: no sweep ever sends it (or sends it again).
+    const row = await store.insert({ dedupeKey: `s:${randomUUID()}`, taskId: null, userId, kind: 'SIGNIN', beforeMinutes: null, dueDay: null, phone, text: SIGNIN_HIDDEN_TEXT, status: 'SENDING', claimedAt: at, nextAttemptAt: at });
+    if (!row) throw new Error('could not record the sign-in code SMS');
+    const r = await send(row, at, undefined, undefined, undefined, text);
+    return { ok: r === 'sent', blocked: r === 'blocked', id: row.id };
+  }
+
+  /**
    * A delivery report. `verified`: its signature was checked — its news is taken as it is. Otherwise it is only a hint:
    * the row (if it is ours) is checked with the gateway on the next run.
    */
@@ -589,7 +603,7 @@ export function createSmsService(deps: SmsServiceDeps) {
     return 'applied';
   }
 
-  return { run, sendTest, applyWebhook };
+  return { run, sendTest, sendSignInCode, applyWebhook };
 }
 
 export type SmsService = ReturnType<typeof createSmsService>;

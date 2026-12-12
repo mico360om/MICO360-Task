@@ -202,6 +202,7 @@ import { prismaSettingKeyValue } from './modules/backups/drive-connection';
 import { createSmsConfig, SMS_BACKUP_GATEWAY_KEY, SMS_COUNTRIES_KEY, SMS_GATEWAY_KEY, SMS_REMINDERS_KEY } from './modules/sms/sms-config';
 import { SMS_KINDS_KEY } from './modules/sms/sms-kinds';
 import { createPrismaMeetingSource } from './modules/sms/prisma-sms-kind-facts';
+import { createSmsSignIn } from './modules/sms/sms-signin';
 import { createGatewayClient } from './modules/sms/gateway-client';
 import { createSmsService } from './modules/sms/sms-service';
 import { createPrismaSmsStore } from './modules/sms/prisma-sms-store';
@@ -2587,8 +2588,25 @@ async function main(): Promise<void> {
   // Onboarding: the sign-in challenge's codes are keyed with a secret of their own, derived from the
   // server's (SECRETS_ENCRYPTION_KEY, else the JWT secret) — never a code itself.
   const signInCodeKey = Buffer.from(hkdfSync('sha256', env.SECRETS_ENCRYPTION_KEY || env.JWT_ACCESS_SECRET, 'mico360-sign-in-codes', 'sign-in-codes', 32)).toString('hex');
+  // More SMS (owner, 12 Dec 2026): the two-step code by SMS for those who chose it, while SMS can take it (else email).
+  const smsSignIn = createSmsSignIn({
+    isOn: () => smsConfig.isOn(),
+    kinds: () => smsConfig.kinds(),
+    anyPhoneOnline: async () => {
+      const h = await smsHealth.view();
+      return h.main.online === true || (h.backup?.online === true && (await smsBackupConfig.usable()));
+    },
+    person: async (userId) => {
+      const u = await prisma.user.findFirst({ where: { id: userId, deletedAt: null }, select: { smsPhone: true, signInCodeBy: true } });
+      return u ? { phone: u.smsPhone, codeBy: u.signInCodeBy === 'SMS' ? 'SMS' : 'EMAIL' } : null;
+    },
+    saveChoice: async (userId, by) => void (await prisma.user.update({ where: { id: userId }, data: { signInCodeBy: by } })),
+    send: (userId, phone, text) => smsService.sendSignInCode(userId, phone, text),
+    logger: logger.job('sms-sweep'),
+  });
   const signInChallenges = createSignInChallenges({
     store: createPrismaSignInChallengeStore(prisma),
+    sms: smsSignIn,
     mailer: emailService,
     key: signInCodeKey,
     logger,
@@ -3106,6 +3124,7 @@ async function main(): Promise<void> {
     // 1.24 two-step sign-in for administrators (the trusted-browser cookie is Secure in production; a
     // renewal from a page at APP_URL counts as the website's).
     twoStep,
+    codeBy: smsSignIn,
     secureCookies: env.NODE_ENV === 'production',
     websiteOrigin: env.APP_URL,
     invitationDays: () => settingsService.invitationDays(),

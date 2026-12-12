@@ -15,8 +15,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 ## [Unreleased]
 
 ### New features
-- SMS: System Settings → SMS has a new card, What sends an SMS, with one switch for each kind of SMS. New kinds start off. Each person can turn each kind off for themselves in Settings → Notifications.
+- SMS: System Settings → SMS has a new card, What sends an SMS, with one switch for each kind of SMS. New kinds start off, except the sign-in code. Each person can turn each kind off for themselves in Settings → Notifications.
 - SMS: Meeting starting soon. 15 minutes before a meeting, the organizer and everyone who accepted get an SMS with the time, the room or Online, and the link. It is sent even in quiet hours. A moved or cancelled meeting changes or cancels it.
+- SMS: Sign-in code by SMS. Admins and Managers can choose Email or SMS for their sign-in code in Settings → Security. The SMS choice only shows while SMS is on and the SMS phone is online. If SMS can't take it at sign-in, the code goes by email and the code screen says so. The code never appears in the SMS log or the Excel export.
 
 ## [1.38.0] - 2026-12-12
 
