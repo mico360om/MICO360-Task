@@ -113,16 +113,6 @@ export function createMemorySmsStore(now: () => Date = () => new Date()): SmsSto
       }
       return n;
     },
-    async deleteOlderThan(before) {
-      let n = 0;
-      for (let i = rows.length - 1; i >= 0; i--) {
-        if (rows[i]!.createdAt.getTime() < before.getTime()) {
-          rows.splice(i, 1);
-          n++;
-        }
-      }
-      return n;
-    },
     async list(filter, page) {
       const ids = filter.taskIds ? new Set(filter.taskIds) : null;
       const hit = rows

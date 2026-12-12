@@ -16,6 +16,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ### Improvements
 - System Settings → SMS and the SMS log use the full width of the screen, like the other pages; the allowed countries list shows more columns on a wide screen.
+- Every SMS is now kept for good. The SMS log lists every message ever sent (no longer only the last 90 days), and older records are never deleted.
+- The SMS log shows the exact message that was sent for each SMS.
+- "Export to Excel" on the SMS log downloads the messages with the filters you chose: when each was made, the number (last four digits only), the person, the task, what it was, the message, its status and reason, the tries and the times it was accepted, sent, delivered, failed or cancelled. Each export is recorded in the audit log.
 
 ## [1.36.0] - 2026-12-12
 

@@ -154,7 +154,7 @@ describe('SMS outbox (database)', () => {
     expect((await prisma.task.findUniqueOrThrow({ where: { id: t.id } })).superUrgentAt).toBeNull();
   });
 
-  it('counts overdue rows, cancels other reminders, lists a page and deletes old rows', async () => {
+  it('counts overdue rows, cancels other reminders, lists a page and keeps old rows forever', async () => {
     const w = await world();
     const t = await prisma.task.create({ data: { key: 'SMSDB-3', title: 'x', projectId: w.p.id, columnId: w.todo.id, createdById: w.boss.id } });
     const base = { taskId: t.id, userId: w.ada.id, beforeMinutes: null, phone: '+96891234567', text: 'x', nextAttemptAt: new Date() };
@@ -168,9 +168,13 @@ describe('SMS outbox (database)', () => {
     const page = await store.list({ taskIds: [t.id], statuses: ['SENT', 'WAITING'] }, { skip: 0, take: 1 });
     expect(page.total).toBe(2);
     expect(page.rows).toHaveLength(1);
-    await prisma.smsMessage.update({ where: { id: a!.id }, data: { createdAt: new Date(Date.now() - 91 * 86_400_000) } });
-    expect(await store.deleteOlderThan(new Date(Date.now() - 90 * 86_400_000))).toBeGreaterThanOrEqual(1);
-    expect(await store.get(a!.id)).toBeNull();
+    // Owner (12 Dec 2026): SMS records are kept forever; with no dates the log lists them all, newest first.
+    await prisma.smsMessage.update({ where: { id: a!.id }, data: { createdAt: new Date(Date.now() - 2 * 365 * 86_400_000) } });
+    expect('deleteOlderThan' in store).toBe(false);
+    expect((await store.get(a!.id))?.text).toBe('x');
+    const all = await store.list({ taskIds: [t.id] }, { skip: 0, take: 10 });
+    expect(all.total).toBe(3);
+    expect(all.rows.at(-1)?.id).toBe(a!.id);
   });
 
   it('allowed countries: Oman alone after the migration; saved and read back as JSON on this engine', async () => {

@@ -11,6 +11,7 @@ import type { KeyValue } from '../backups/drive-connection';
 import { createSecretBox } from '../settings/secret-box';
 import { createSmsConfig } from './sms-config';
 import { createMemorySmsStore } from './memory-sms-store';
+import { inspectXlsx } from '../../lib/xlsx-inspect';
 import { registerSmsRoutes, SMS_ROUTE_WORDS, type SmsPersonSettings } from './sms-routes';
 import type { GatewayWebhook } from './gateway-client';
 
@@ -69,7 +70,7 @@ async function makeApp() {
         },
         store,
         people: { get: async (id) => people.get(id) ?? null, set: async (id, v) => void people.set(id, v) },
-        lookup: { userNames: async () => new Map(), taskRefs: async () => new Map(), findTasks: async () => [] },
+        lookup: { userNames: async (ids) => new Map(ids.filter((i) => i === 'u1').map((i) => [i, 'Ada Lovelace'])), taskRefs: async (ids) => new Map(ids.filter((i) => i === 't1').map((i) => [i, { key: 'ACME-7', title: 'Fix the gate' }])), findTasks: async () => [] },
         timeZone: 'Asia/Muscat',
         audit: { async record(d: Record<string, unknown>) { audited.push(d); return {} as never; } } as unknown as AuditService,
         kick: () => void kicks++,
@@ -202,6 +203,45 @@ describe('SMS routes', () => {
     expect(r.json().meta).toMatchObject({ total: 3, page: 1 });
     expect(r.body).not.toContain('91234567');
     expect(r.json().data[0].phone).toBe('+968 ••••4567');
+  });
+
+  it('the log keeps every SMS (no date range by default) and shows the exact text sent', async () => {
+    const { app, store } = await makeApp();
+    const old = new Date(NOW.getTime() - 2 * 365 * 86_400_000);
+    await store.insert({ dedupeKey: 'old', taskId: null, userId: null, kind: 'TEST', beforeMinutes: null, dueDay: null, phone: '+96891234567', text: 'MICO360 test message — اختبار', status: 'DELIVERED', nextAttemptAt: old, createdAt: old });
+    await store.insert({ dedupeKey: 'new', taskId: null, userId: null, kind: 'TEST', beforeMinutes: null, dueDay: null, phone: '+96891234567', text: 'Newer', status: 'SENT', nextAttemptAt: NOW });
+    const r = await app.inject({ method: 'GET', url: '/api/v1/sms/log', headers: await bearer('admin', ['ADMIN']) });
+    expect(r.json().meta.total).toBe(2);
+    expect(r.json().data.map((x: { text: string }) => x.text)).toEqual(['Newer', 'MICO360 test message — اختبار']);
+  });
+
+  it('Export to Excel: the filtered log, numbers masked, administrators only, audited', async () => {
+    const { app, store } = await makeApp();
+    const adm = await bearer('admin', ['ADMIN']);
+    const base = { taskId: 't1', userId: 'u1', beforeMinutes: 120, dueDay: null, phone: '+96891234567', nextAttemptAt: NOW };
+    await store.insert({ ...base, dedupeKey: 'a', kind: 'BEFORE', text: 'Acme-7 Fix the Contoso gate is due in 2 h', status: 'DELIVERED', createdAt: new Date('2026-12-10T06:30:00Z') });
+    await store.update((await store.list({}, { skip: 0, take: 1 })).rows[0]!.id, { attempts: 2, acceptedAt: new Date('2026-12-10T06:31:00Z'), deliveredAt: new Date('2026-12-10T06:32:00Z') });
+    await store.insert({ ...base, dedupeKey: 'b', kind: 'OVERDUE', text: 'Failed one', status: 'FAILED', createdAt: new Date('2026-12-10T07:00:00Z') });
+    const emp = await bearer('ada', ['EMPLOYEE']);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/sms/log/export.xlsx' })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/sms/log/export.xlsx', headers: emp })).statusCode).toBe(403);
+    const r = await app.inject({ method: 'GET', url: '/api/v1/sms/log/export.xlsx?status=DELIVERED', headers: adm });
+    expect(r.statusCode).toBe(200);
+    expect(r.headers['content-type']).toContain('spreadsheetml');
+    expect(r.headers['content-disposition']).toBe('attachment; filename="SMS log 11 Dec 2026.xlsx"');
+    const { text, parts } = inspectXlsx(r.rawPayload);
+    const cells = text[0]!;
+    for (const h of ['Made', 'To', 'Person', 'Task', 'What', 'Message', 'Status', 'Reason', 'Attempts', 'Accepted', 'Sent', 'Delivered', 'Failed', 'Cancelled']) expect(cells).toContain(h);
+    expect(cells).toContain('+968 ••••4567');
+    expect(cells).toContain('Ada Lovelace');
+    expect(cells).toContain('ACME-7 Fix the gate');
+    expect(cells).toContain('2 h before due');
+    expect(cells).toContain('Acme-7 Fix the Contoso gate is due in 2 h');
+    expect(cells).toContain('Delivered');
+    expect(cells).not.toContain('Failed one');
+    expect(cells).toEqual(expect.arrayContaining(['Status: Delivered', 'Made 11 Dec 2026, 12:00']));
+    expect([...parts.values()].join('')).not.toContain('91234567');
+    expect(audited.at(-1)).toMatchObject({ module: 'sms', action: 'sms.log.export', newValue: { rows: 1, filters: { status: 'DELIVERED' } } });
   });
 
   it('delivery reports: with a signing key only signed ones count; without, they are hints', async () => {

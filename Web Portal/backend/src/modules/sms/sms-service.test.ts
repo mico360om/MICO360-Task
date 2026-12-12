@@ -387,12 +387,14 @@ describe('SMS outbox sweep', () => {
     expect(bad.store.rows[0]).toMatchObject({ kind: 'TEST', status: 'FAILED' });
   });
 
-  it('deletes rows older than 90 days', async () => {
+  it('keeps every SMS forever (owner, 12 Dec 2026): a two-year-old record is still there after runs', async () => {
     const w = world();
-    await w.store.insert({ dedupeKey: 'old', taskId: 't1', userId: 'u1', kind: 'ASSIGNED', beforeMinutes: null, dueDay: null, phone: '+96891234567', text: 'x', status: 'DELIVERED', nextAttemptAt: w.at(), createdAt: new Date(w.at().getTime() - 91 * 24 * 60 * MIN) });
+    await w.store.insert({ dedupeKey: 'old', taskId: 't1', userId: 'u1', kind: 'ASSIGNED', beforeMinutes: null, dueDay: null, phone: '+96891234567', text: 'Old message', status: 'DELIVERED', nextAttemptAt: w.at(), createdAt: new Date(w.at().getTime() - 2 * 365 * 24 * 60 * MIN) });
     const r = await w.service.run();
-    expect(r.cleaned).toBe(1);
-    expect(w.store.rows.some((x) => x.dedupeKey === 'old')).toBe(false);
+    await w.service.run();
+    expect(r).not.toHaveProperty('cleaned');
+    expect(w.store.rows.find((x) => x.dedupeKey === 'old')).toMatchObject({ text: 'Old message', status: 'DELIVERED' });
+    expect('deleteOlderThan' in w.store).toBe(false);
   });
 });
 

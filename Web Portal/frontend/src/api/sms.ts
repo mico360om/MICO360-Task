@@ -60,6 +60,8 @@ export interface SmsLogRow {
   taskId: string | null;
   taskKey: string | null;
   taskTitle: string | null;
+  /** The exact text sent (kept forever, owner 12 Dec 2026). */
+  text: string;
   status: SmsStatus;
   reason: string | null;
   attempts: number;
@@ -95,7 +97,7 @@ export interface SmsPersonInput {
   dial?: string;
 }
 
-export function smsLogPath(q: SmsLogQuery): string {
+function smsLogParams(q: SmsLogQuery): URLSearchParams {
   const p = new URLSearchParams();
   if (q.status?.length) p.set('status', q.status.join(','));
   if (q.kind?.length) p.set('kind', q.kind.join(','));
@@ -104,8 +106,18 @@ export function smsLogPath(q: SmsLogQuery): string {
   if (q.userId) p.set('userId', q.userId);
   if (q.task?.trim()) p.set('task', q.task.trim());
   if (q.page && q.page > 1) p.set('page', String(q.page));
-  const s = p.toString();
+  return p;
+}
+
+export function smsLogPath(q: SmsLogQuery): string {
+  const s = smsLogParams(q).toString();
   return s ? `/sms/log?${s}` : '/sms/log';
+}
+
+/** Export to Excel: the log with the same filters (every page). */
+export function smsLogExportPath(q: SmsLogQuery): string {
+  const s = smsLogParams({ ...q, page: undefined }).toString();
+  return s ? `/sms/log/export.xlsx?${s}` : '/sms/log/export.xlsx';
 }
 
 export function smsApi(client: ApiClient) {
@@ -121,6 +133,7 @@ export function smsApi(client: ApiClient) {
     countries: () => client.get<{ data: { countries: string[] } }>('/sms/countries').then((r) => r.data.countries),
     saveCountries: (countries: string[]) => client.put<{ data: { countries: string[] } }>('/sms/countries', { countries }).then((r) => r.data.countries),
     log: (q: SmsLogQuery) => client.get<{ data: SmsLogRow[]; meta: { total: number; page: number; pageSize: number } }>(smsLogPath(q)),
+    exportLog: (q: SmsLogQuery) => client.getBlob(smsLogExportPath(q)),
     me: () => client.get<{ data: SmsPersonSettings }>('/sms/me').then((r) => r.data),
     saveMe: (input: SmsPersonInput) => client.put<{ data: SmsPersonSettings }>('/sms/me', input).then((r) => r.data),
     person: (userId: string) => client.get<{ data: SmsPersonSettings }>(`/sms/users/${encodeURIComponent(userId)}`).then((r) => r.data),

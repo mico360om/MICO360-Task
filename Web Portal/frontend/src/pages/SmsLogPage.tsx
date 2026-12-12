@@ -15,6 +15,7 @@ import { TaskKey } from '../components/TaskKey';
 import { dateTimeText } from '../lib/day-words';
 import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { usePageName } from '../lib/page-meta';
+import { downloadBlob, fileNameOf } from '../lib/download';
 
 export const SMS_STATUS_WORDS: Record<SmsStatus, string> = {
   WAITING: 'Waiting',
@@ -49,8 +50,9 @@ export function smsKindWords(r: Pick<SmsLogRow, 'kind' | 'beforeMinutes'>): stri
 }
 
 /**
- * System Settings → SMS → SMS log (administrators, 11 Dec 2026): every SMS of the last 90 days, newest first — the
- * number masked, the task, what it was, when, and its status with the reason.
+ * System Settings → SMS → SMS log (administrators, 11 Dec 2026): every SMS ever sent, newest first (owner, 12 Dec
+ * 2026: records are kept forever) — the number masked, the task, what it was, the exact text sent, when, and its
+ * status with the reason. "Export to Excel" downloads the log with the current filters.
  */
 export function SmsLogPage() {
   usePageName('SMS log');
@@ -72,10 +74,34 @@ export function SmsLogPage() {
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const reset = () => setPage(1);
   const when = (iso: string | null) => (iso ? dateTimeText(iso, zone) : '—');
+  const [exporting, setExporting] = useState(false);
+  const [exportProblem, setExportProblem] = useState<string | null>(null);
+  async function exportExcel() {
+    setExporting(true);
+    setExportProblem(null);
+    try {
+      const blob = await smsApi(apiClient).exportLog(query);
+      downloadBlob(fileNameOf(blob) ?? 'SMS log.xlsx', blob);
+    } catch {
+      setExportProblem('Couldn’t make the Excel file. Please try again.');
+    } finally {
+      setExporting(false);
+    }
+  }
 
   return (
     <div>
-      <PageHeader eyebrow={<Link to="/admin/settings/sms" className="tap hover:text-ink hover:underline">SMS</Link>} title="SMS log" subtitle="Every SMS of the last 90 days. Numbers are shown with their last four digits only." />
+      <PageHeader
+        eyebrow={<Link to="/admin/settings/sms" className="tap hover:text-ink hover:underline">SMS</Link>}
+        title="SMS log"
+        subtitle="Every SMS ever sent, with the message. Numbers are shown with their last four digits only."
+        actions={
+          <Button type="button" variant="secondary" onClick={() => void exportExcel()} loading={exporting} disabled={exporting}>
+            Export to Excel
+          </Button>
+        }
+      />
+      {exportProblem ? <p role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{exportProblem}</p> : null}
       <form
         className="card card-pad mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5"
         aria-label="Filter the SMS log"
@@ -126,13 +152,14 @@ export function SmsLogPage() {
         ) : rows.length === 0 ? (
           <EmptyState bare title="No messages" description="Nothing matches these filters, or no SMS was sent yet." />
         ) : (
-          <table className="w-full min-w-[52rem] text-sm">
+          <table className="w-full min-w-[64rem] text-sm">
             <thead>
               <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-ink-2">
                 <th className="p-3">Made</th>
                 <th className="p-3">To</th>
                 <th className="p-3">Task</th>
                 <th className="p-3">What</th>
+                <th className="p-3">Message</th>
                 <th className="p-3">Status</th>
                 <th className="p-3">Times</th>
               </tr>
@@ -156,6 +183,9 @@ export function SmsLogPage() {
                     )}
                   </td>
                   <td className="p-3 text-ink-2">{smsKindWords(r)}</td>
+                  <td className="p-3">
+                    <p dir="auto" className="min-w-[14rem] max-w-sm whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{r.text}</p>
+                  </td>
                   <td className="p-3">
                     <Badge tone={STATUS_TONE[r.status]} dot>{SMS_STATUS_WORDS[r.status]}</Badge>
                     {r.reason ? <span className="mt-1 block max-w-xs text-xs text-ink-2">{r.reason}</span> : null}

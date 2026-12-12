@@ -9,6 +9,12 @@ import { PersonSmsSettings, SmsSettings } from '../components/settings/SmsSettin
 import { useAuthStore } from '../stores/auth-store';
 import type { SmsGatewayView } from '../api/sms';
 
+const downloads = vi.hoisted(() => ({ calls: [] as string[] }));
+vi.mock('../lib/download', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../lib/download')>();
+  return { ...real, downloadBlob: (name: string) => downloads.calls.push(name) };
+});
+
 // SMS alerts (owner, 11 Dec 2026): System Settings → SMS, the SMS log and a person's own number.
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 let view: SmsGatewayView;
@@ -38,6 +44,7 @@ const baseView = (): SmsGatewayView => ({
 beforeEach(() => {
   view = baseView();
   calls = [];
+  downloads.calls = [];
   me = { smsPhone: null, smsUrgent: false };
   countries = ['OM'];
   useAuthStore.setState({ user: { id: 'admin', email: 'a@x', username: 'admin', roles: ['ADMIN'] }, isAuthenticated: true, accessToken: 'at', refreshToken: 'rt' });
@@ -78,9 +85,12 @@ beforeEach(() => {
         me = { smsPhone: '+96891234567', smsUrgent: body.smsUrgent, countryNote: null };
         return json({ data: me });
       }
+      if (path.startsWith('/sms/log/export.xlsx')) {
+        return new Response(new Blob(['xlsx']), { status: 200, headers: { 'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'content-disposition': 'attachment; filename="SMS log 11 Dec 2026.xlsx"' } });
+      }
       if (path.startsWith('/sms/log')) {
         return json({
-          data: [{ id: 'r1', kind: 'BEFORE', beforeMinutes: 120, dueDay: '2026-12-12', phone: '+968 ••••4567', userId: 'u1', userName: 'Sara Ali', taskId: 't1', taskKey: 'RIG-7', taskTitle: 'Pump check', status: 'FAILED', reason: 'The phone refused it.', attempts: 4, createdAt: '2026-12-11T08:00:00Z', nextAttemptAt: null, acceptedAt: null, deliveredAt: null, failedAt: '2026-12-11T08:40:00Z', cancelledAt: null }],
+          data: [{ id: 'r1', kind: 'BEFORE', beforeMinutes: 120, dueDay: '2026-12-12', phone: '+968 ••••4567', userId: 'u1', userName: 'Sara Ali', taskId: 't1', taskKey: 'RIG-7', taskTitle: 'Pump check', text: 'Acme: ACME-7 Pump check is due in 2 h. https://task.example.com/tasks/t1', status: 'FAILED', reason: 'The phone refused it.', attempts: 4, createdAt: '2026-12-11T08:00:00Z', nextAttemptAt: null, acceptedAt: null, deliveredAt: null, failedAt: '2026-12-11T08:40:00Z', cancelledAt: null }],
           meta: { total: 1, page: 1, pageSize: 50 },
         });
       }
@@ -191,6 +201,26 @@ describe('SMS log', () => {
     expect(screen.getByText('The phone refused it.')).toBeInTheDocument();
     expect(smsKindWords({ kind: 'BECAME', beforeMinutes: null })).toBe('Became Super Urgent');
     expect(SMS_STATUS_WORDS.BLOCKED).toBe('Not sent');
+  });
+
+  it('keeps every SMS and shows the exact text sent (owner, 12 Dec 2026)', async () => {
+    wrap(<SmsLogPage />);
+    const text = await screen.findByText('Acme: ACME-7 Pump check is due in 2 h. https://task.example.com/tasks/t1');
+    expect(text).toHaveAttribute('dir', 'auto');
+    expect(screen.getByText(/Every SMS ever sent/)).toBeInTheDocument();
+    expect(screen.queryByText(/90 days/)).not.toBeInTheDocument();
+    // No date range unless one is chosen.
+    expect(calls.find((c) => c.path.startsWith('/sms/log'))?.path).toBe('/sms/log');
+  });
+
+  it('Export to Excel downloads the log with the current filters, under the server’s file name', async () => {
+    const user = userEvent.setup();
+    wrap(<SmsLogPage />);
+    await screen.findByText('Pump check');
+    await user.selectOptions(screen.getByLabelText('Status'), 'FAILED');
+    await user.click(screen.getByRole('button', { name: 'Export to Excel' }));
+    await waitFor(() => expect(downloads.calls).toEqual(['SMS log 11 Dec 2026.xlsx']));
+    expect(calls.find((c) => c.path.startsWith('/sms/log/export.xlsx'))?.path).toBe('/sms/log/export.xlsx?status=FAILED');
   });
 });
 

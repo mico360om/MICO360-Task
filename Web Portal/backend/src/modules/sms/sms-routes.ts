@@ -4,11 +4,14 @@ import type { AuditService } from '../audit/audit-service';
 import type { AuthGuard } from '../auth/auth-guard';
 import { ConflictError, HttpError, NotFoundError, ValidationError } from '../../lib/http-errors';
 import { zonedInstant } from '../../lib/working-days';
+import { formatDay, formatDateTime, wallClock } from '../../lib/export-format';
+import { XLSX_CONTENT_TYPE } from '../../lib/xlsx-writer';
 import type { GatewayClient } from './gateway-client';
 import { countryNames, DEFAULT_SMS_DIAL, maskPhone, normalizePhone, phoneAllowed } from './phone';
 import type { SmsConfig } from './sms-config';
 import type { SmsService } from './sms-service';
 import type { SmsLogFilter, SmsRow, SmsStatus, SmsStore } from './sms-store';
+import { SMS_STATUS_WORDS, smsKindWords, smsLogXlsx } from './sms-log-export';
 import type { SmsKind } from './sms-text';
 import { verifyWebhookSignature } from './webhook-signature';
 
@@ -65,6 +68,9 @@ export const SMS_ROUTE_WORDS = {
 /** Delivery reports the gateway posts here (owner: Sent, Delivered and Failed are registered). */
 export const SMS_WEBHOOK_EVENTS = ['sms:sent', 'sms:delivered', 'sms:failed'] as const;
 export const SMS_LOG_PAGE = 50;
+/** Export to Excel: rows read a thousand at a time, at most this many in one file (newest first). */
+export const SMS_EXPORT_MAX = 50_000;
+const EXPORT_CHUNK = 1000;
 const STATUSES: SmsStatus[] = ['WAITING', 'HELD', 'SENDING', 'SENT', 'DELIVERED', 'FAILED', 'CANCELLED', 'BLOCKED'];
 const KINDS: SmsKind[] = ['ASSIGNED', 'BECAME', 'BEFORE', 'OVERDUE', 'TEST'];
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -201,18 +207,19 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
   });
 
   // ---- SMS log (administrators): masked numbers, never the text's link of another site ----
-  api.get('/sms/log', admin, async (req) => {
-    const q = z
-      .object({
-        status: z.string().max(80).optional(),
-        kind: z.string().max(80).optional(),
-        from: z.string().regex(DAY).optional(),
-        to: z.string().regex(DAY).optional(),
-        userId: z.string().max(191).optional(),
-        task: z.string().max(200).optional(),
-        page: z.coerce.number().int().min(1).max(10_000).optional(),
-      })
-      .parse(req.query);
+  // Every SMS ever made is kept (owner, 12 Dec 2026): no date range unless one is chosen; always a page at a time.
+  const logQuery = z.object({
+    status: z.string().max(80).optional(),
+    kind: z.string().max(80).optional(),
+    from: z.string().regex(DAY).optional(),
+    to: z.string().regex(DAY).optional(),
+    userId: z.string().max(191).optional(),
+    task: z.string().max(200).optional(),
+    page: z.coerce.number().int().min(1).max(10_000).optional(),
+  });
+  type LogQuery = z.infer<typeof logQuery>;
+  /** The filter for these query words; null when the Task words match no task (nothing to list). */
+  const logFilter = async (q: LogQuery): Promise<SmsLogFilter | null> => {
     const filter: SmsLogFilter = {};
     const statuses = q.status?.split(',').filter((s): s is SmsStatus => STATUSES.includes(s as SmsStatus));
     if (statuses?.length) filter.statuses = statuses;
@@ -223,13 +230,53 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
     if (q.userId) filter.userId = q.userId;
     if (q.task?.trim()) {
       filter.taskIds = await deps.lookup.findTasks(q.task.trim());
-      if (filter.taskIds.length === 0) return { data: [], meta: { total: 0, page: q.page ?? 1, pageSize: SMS_LOG_PAGE } };
+      if (filter.taskIds.length === 0) return null;
     }
+    return filter;
+  };
+  const namesOf = async (rows: SmsRow[]) => ({
+    names: await deps.lookup.userNames([...new Set(rows.map((r) => r.userId).filter((x): x is string => !!x))]),
+    tasks: await deps.lookup.taskRefs([...new Set(rows.map((r) => r.taskId).filter((x): x is string => !!x))]),
+  });
+
+  api.get('/sms/log', admin, async (req) => {
+    const q = logQuery.parse(req.query);
     const page = q.page ?? 1;
+    const filter = await logFilter(q);
+    if (!filter) return { data: [], meta: { total: 0, page, pageSize: SMS_LOG_PAGE } };
     const { rows, total } = await deps.store.list(filter, { skip: (page - 1) * SMS_LOG_PAGE, take: SMS_LOG_PAGE });
-    const names = await deps.lookup.userNames([...new Set(rows.map((r) => r.userId).filter((x): x is string => !!x))]);
-    const tasks = await deps.lookup.taskRefs([...new Set(rows.map((r) => r.taskId).filter((x): x is string => !!x))]);
+    const { names, tasks } = await namesOf(rows);
     return { data: rows.map((r) => logRow(r, names, tasks)), meta: { total, page, pageSize: SMS_LOG_PAGE } };
+  });
+
+  // Export to Excel: the log with the same filters (all pages), numbers masked; audited.
+  api.get('/sms/log/export.xlsx', admin, async (req, reply) => {
+    const q = logQuery.omit({ page: true }).parse(req.query);
+    const filter = await logFilter(q);
+    const rows: SmsRow[] = [];
+    let total = 0;
+    if (filter) {
+      while (rows.length < SMS_EXPORT_MAX) {
+        const take = Math.min(EXPORT_CHUNK, SMS_EXPORT_MAX - rows.length);
+        const part = await deps.store.list(filter, { skip: rows.length, take });
+        total = part.total;
+        rows.push(...part.rows);
+        if (part.rows.length < take) break;
+      }
+    }
+    const { names, tasks } = await namesOf(rows);
+    const at = now();
+    const person = q.userId ? (names.get(q.userId) ?? (await deps.lookup.userNames([q.userId])).get(q.userId)) : undefined;
+    const notes = [...exportFilterWords(q, person), `Made ${formatDateTime(at, deps.timeZone)}`];
+    if (total > rows.length) notes.push(`The newest ${rows.length.toLocaleString('en-GB')} of ${total.toLocaleString('en-GB')} messages. Choose dates to export the rest.`);
+    const body = smsLogXlsx({ rows, names, tasks, timeZone: deps.timeZone, notes, now: at });
+    const filters = Object.fromEntries(Object.entries(q).filter(([, v]) => v !== undefined && v !== ''));
+    await record(req, 'sms.log.export', { rows: rows.length, filters });
+    return reply
+      .header('Content-Type', XLSX_CONTENT_TYPE)
+      .header('Content-Disposition', `attachment; filename="SMS log ${formatDay(wallClock(at, deps.timeZone).slice(0, 10))}.xlsx"`)
+      .header('Cache-Control', 'no-store')
+      .send(body);
   });
 
   // ---- A person's mobile number: their own (Settings → Notifications) and administrators' (Edit user) ----
@@ -317,6 +364,7 @@ function logRow(r: SmsRow, names: Map<string, string>, tasks: Map<string, { key:
     taskId: r.taskId,
     taskKey: t?.key ?? null,
     taskTitle: t?.title ?? null,
+    text: r.text,
     status: r.status,
     reason: r.reason,
     attempts: r.attempts,
@@ -329,3 +377,18 @@ function logRow(r: SmsRow, names: Map<string, string>, tasks: Map<string, { key:
   };
 }
 
+
+/** The export's filter lines, in the page's words ("Status: Delivered", "From 1 Dec 2026", "All messages"). */
+function exportFilterWords(q: { status?: string; kind?: string; from?: string; to?: string; userId?: string; task?: string }, person: string | undefined): string[] {
+  const out: string[] = [];
+  const statuses = q.status?.split(',').filter((s): s is SmsStatus => STATUSES.includes(s as SmsStatus)) ?? [];
+  if (statuses.length) out.push(`Status: ${statuses.map((s) => SMS_STATUS_WORDS[s]).join(', ')}`);
+  const kinds = q.kind?.split(',').filter((k): k is SmsKind => KINDS.includes(k as SmsKind)) ?? [];
+  if (kinds.length) out.push(`What: ${kinds.map((kind) => smsKindWords({ kind, beforeMinutes: null })).join(', ')}`);
+  if (q.from && q.to) out.push(`From ${formatDay(q.from)} to ${formatDay(q.to)}`);
+  else if (q.from) out.push(`From ${formatDay(q.from)}`);
+  else if (q.to) out.push(`Up to ${formatDay(q.to)}`);
+  if (q.userId) out.push(`Person: ${person ?? 'Unknown person'}`);
+  if (q.task?.trim()) out.push(`Task: ${q.task.trim()}`);
+  return out.length ? out : ['All messages'];
+}

@@ -15,7 +15,8 @@ import { buildSmsText, testSmsText, type SmsKind } from './sms-text';
  *   4. sends the rows whose time came: held in quiet hours / Pause, one per task per person per hour, retried after
  *      1, 5 and 30 minutes, then Failed with the reason; the gateway's message id is the row's id;
  *   5. asks the gateway about sent rows without news for 10 minutes, until Delivered / Failed or 24 hours;
- *   6. every 6 hours deletes rows older than 90 days.
+ * Every row is kept forever (owner, 12 Dec 2026: "make a record of all the sent SMS"): nothing deletes SMS records;
+ * System Settings → SMS → SMS log lists them all, with the text sent, and exports them to Excel.
  * Owner (11 Dec 2026): SMS go only to numbers of the countries in System Settings → SMS → Allowed countries (Oman at
  * first). A message to any other number is never given to the gateway: it is logged Blocked ("Not sent: country not
  * allowed (+971)") and never retried; blocked messages count toward neither the hourly nor the overdue limit.
@@ -29,8 +30,6 @@ import { buildSmsText, testSmsText, type SmsKind } from './sms-text';
 export const SEND_BATCH = 50;
 export const CHECK_AFTER_MS = 10 * 60 * 1000;
 export const CHECK_FOR_MS = 24 * 60 * 60 * 1000;
-export const KEEP_MS = 90 * 24 * 60 * 60 * 1000;
-const CLEANUP_EVERY_MS = 6 * 60 * 60 * 1000;
 /** How long one run keeps sending and checking (each gateway call can take up to 15 s); the rest waits for the next run. */
 export const RUN_BUDGET_MS = 40 * 1000;
 /** A claim left by a run that never finished (the server stopped) is taken again after this. */
@@ -122,7 +121,6 @@ export function createSmsService(deps: SmsServiceDeps) {
   const clock = deps.clock ?? (() => Date.now());
   const budgetMs = deps.budgetMs ?? RUN_BUDGET_MS;
   const { store, facts } = deps;
-  let lastCleanup = 0;
 
   const textFor = (kind: Exclude<SmsKind, 'TEST'>, taskId: string, t: { key: string; title: string; dueDay: string | null }, at: Date) =>
     buildSmsText({ kind, key: t.key, title: t.title, dueDay: t.dueDay, now: at, timeZone: deps.timeZone, link: taskLinkOf(deps.appUrl, taskId) });
@@ -310,11 +308,11 @@ export function createSmsService(deps: SmsServiceDeps) {
     }
   }
 
-  async function run(): Promise<{ planned: number; cancelled: number; sent: number; held: number; failed: number; checked: number; cleaned: number }> {
+  async function run(): Promise<{ planned: number; cancelled: number; sent: number; held: number; failed: number; checked: number }> {
     const at = now();
     const started = clock();
     const outOfTime = () => clock() - started > budgetMs;
-    const out = { planned: 0, cancelled: 0, sent: 0, held: 0, failed: 0, checked: 0, cleaned: 0 };
+    const out = { planned: 0, cancelled: 0, sent: 0, held: 0, failed: 0, checked: 0 };
     // Claims a run that never finished left behind, and test messages that never finished.
     const stale = new Date(at.getTime() - CLAIM_STALE_MS);
     await settleStale(stale, at, outOfTime);
@@ -349,10 +347,6 @@ export function createSmsService(deps: SmsServiceDeps) {
       }
     }
     out.checked = await check(at, outOfTime);
-    if (at.getTime() - lastCleanup >= CLEANUP_EVERY_MS) {
-      lastCleanup = at.getTime();
-      out.cleaned = await store.deleteOlderThan(new Date(at.getTime() - KEEP_MS));
-    }
     return out;
   }
 

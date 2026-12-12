@@ -87,9 +87,6 @@ export function createPrismaSmsStore(prisma: PrismaClient): SmsStore {
       });
       return count;
     },
-    async deleteOlderThan(before) {
-      return (await prisma.smsMessage.deleteMany({ where: { createdAt: { lt: before } } })).count;
-    },
     async list(filter, page) {
       const where = whereOf(filter);
       const [rows, total] = await Promise.all([
