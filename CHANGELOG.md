@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.37.0] - 2026-12-12
+
 ### New features
 - Files on meetings: add drawings, site photos and documents to any meeting note, decisions included. Pictures show as small pictures you can tap to see larger; on a phone, Take photo opens the camera. The same file types and size limit as task files, and pictures are made smaller to save space.
 - The meeting page has a Files section listing every file of the meeting, newest first, each with a link to its note. The meeting History says who added or removed a file.
