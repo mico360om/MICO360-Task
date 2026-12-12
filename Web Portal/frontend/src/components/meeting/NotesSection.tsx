@@ -18,6 +18,7 @@ import { TOUCH_TALL } from '../../lib/touch';
 import { DENSE_TEXT } from '../../lib/density-tokens';
 import { newClientId, runOrQueue } from '../../lib/offline/task-actions';
 import { noteAddAction, noteEditAction, type NoteSeen } from '../../lib/offline/meeting-actions';
+import { NoteFiles, useMeetingFiles, useNoteFileActions } from './MeetingFiles';
 
 const NOTE_TYPES: MeetingNoteType[] = ['DISCUSSION', 'DECISION', 'ACTION', 'ISSUE', 'QUESTION', 'INFORMATION'];
 
@@ -93,6 +94,10 @@ export function NotesSection({
   // Same query as the action items section: names the task a note became.
   const itemsQ = useQuery({ queryKey: ['meeting', meetingId, 'action-items'], queryFn: () => meetingsApi(apiClient).listActionItems(meetingId), enabled: !!meetingId, refetchInterval: pollMs });
   const notes = Array.isArray(notesQ.data) ? notesQ.data : [];
+  // Files on meetings (12 Dec 2026): each note's drawings, photos and documents, from the meeting's one files list.
+  const filesQ = useMeetingFiles(meetingId, pollMs);
+  const fileActions = useNoteFileActions(meetingId);
+  const filesOf = (noteId: string) => (Array.isArray(filesQ.data) ? filesQ.data.filter((f) => f.noteId === noteId) : []);
   // 1.22.3: the notes list names the task's number itself (also a task with no action item).
   const taskKeyOf = (note: MeetingNote) => note.taskKey ?? (Array.isArray(itemsQ.data) ? itemsQ.data : []).find((i) => i.taskId && i.taskId === note.taskId)?.taskKey ?? null;
   const counts = new Map<string, number>();
@@ -283,6 +288,12 @@ export function NotesSection({
                   ) : (
                     <p dir="auto" className={`whitespace-pre-wrap text-start text-sm text-ink ${DENSE_TEXT}`}>{note.body}</p>
                   )}
+                  <NoteFiles
+                    files={filesOf(note.id)}
+                    canEdit={canManage(note)}
+                    onUpload={(file, onProgress) => fileActions.upload(note, file, onProgress)}
+                    onRemove={fileActions.remove}
+                  />
                   <div className="mt-1.5 flex flex-wrap items-center gap-1 compact:mt-1">
                     {!note.taskId && note.type === 'ACTION' ? (
                       <button type="button" onClick={() => setTaskForNote(note)} className="inline-flex min-h-8 items-center gap-1 rounded-md border border-brand/30 px-2 text-xs font-medium text-brand hover:bg-brand/10 compact:min-h-7">

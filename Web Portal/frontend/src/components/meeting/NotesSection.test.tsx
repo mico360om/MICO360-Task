@@ -13,6 +13,7 @@ const note = (over: Record<string, unknown>) => ({
 });
 
 let notes: unknown[];
+let files: unknown[];
 let calls: { url: string; method: string; body?: unknown }[];
 let failAdd: boolean;
 /** While set, adding a note waits for it (a slow connection). */
@@ -20,6 +21,7 @@ let addGate: Promise<void> | null;
 
 beforeEach(() => {
   calls = [];
+  files = [];
   failAdd = false;
   addGate = null;
   notes = [
@@ -33,6 +35,7 @@ beforeEach(() => {
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
     calls.push({ url: u, method, body });
     if (u.endsWith('/meetings/m1/notes') && method === 'GET') return json({ data: notes });
+    if (u.endsWith('/meetings/m1/files') && method === 'GET') return json({ data: files });
     if (u.endsWith('/meetings/m1/notes') && method === 'POST') {
       if (addGate) await addGate;
       if (failAdd) return json({ error: { code: 'X', message: 'down' } }, 500);
@@ -53,12 +56,12 @@ afterEach(() => {
   useAuthStore.setState({ user: null, accessToken: null, refreshToken: null, isAuthenticated: false });
 });
 
-function renderSection(ended = false) {
+function renderSection(ended = false, canEdit = true) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
       <MemoryRouter>
-        <NotesSection meetingId="m1" meetingProjectId={null} directory={[]} canEdit pollMs={false} timeZone="Asia/Muscat" ended={ended} />
+        <NotesSection meetingId="m1" meetingProjectId={null} directory={[]} canEdit={canEdit} pollMs={false} timeZone="Asia/Muscat" ended={ended} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -77,6 +80,27 @@ describe('NotesSection — the task a note became (1.22.3)', () => {
     // Its number isn't known (yet): the word, as before.
     const other = (await screen.findByText('Call the vendor')).closest('li')!;
     expect(within(other).getByRole('button', { name: /^Task/ }).querySelector('[data-task-key]')).toBeNull();
+  });
+});
+
+describe('NotesSection — files on meeting notes (12 Dec 2026)', () => {
+  it('shows each note’s own files on it, a picture as a thumbnail', async () => {
+    files = [
+      { id: 'f1', noteId: 'rich', meetingId: 'm1', uploadedById: 'me', filename: 'north-gate.jpg', mimeType: 'image/jpeg', sizeBytes: 900, url: '/uploads/f1.jpg', createdAt: '2026-10-17T06:10:00.000Z' },
+    ];
+    renderSection();
+    const rich = (await screen.findByText('Pour')).closest('li')!;
+    expect(await within(rich).findByRole('img', { name: 'north-gate.jpg' })).toBeInTheDocument();
+    const plain = document.getElementById('note-plain')!;
+    expect(within(plain).queryByRole('img', { name: 'north-gate.jpg' })).toBeNull();
+  });
+
+  it('whoever may edit the note can add files to it; someone else (not its author) can’t', async () => {
+    notes = [note({ id: 'mine', body: 'My note' }), note({ id: 'theirs', body: 'Their note', authorId: 'other' })];
+    renderSection(false, false);
+    await screen.findByText('Their note');
+    expect(within(document.getElementById('note-mine')!).getByRole('button', { name: 'Add files' })).toBeInTheDocument();
+    expect(within(document.getElementById('note-theirs')!).queryByRole('button', { name: 'Add files' })).toBeNull();
   });
 });
 
