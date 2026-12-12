@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Improvements
+- System Settings has a new layout: settings are grouped by area (Company & people, Work, Meetings & rooms, Notifications, Security & sign-in, AI, Data & backups, Logs, Learning), with a search box (press /) and a menu of the areas that stays in view. Each card has an icon, a short description and, where known, its state (SMS, two-step sign-in, AI, last good backup). User Management, AI Management, Import, Appreciations, the SMS log and the Audit log can now be opened from here too. Nothing was removed.
+
 ## [1.38.0] - 2026-12-12
 
 ### New features

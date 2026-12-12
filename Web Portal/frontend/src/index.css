@@ -875,6 +875,12 @@
     overflow-x: clip;
   }
 }
+/* System Settings (12 Dec 2026 redesign): the category menu stays in view. */
+@supports (overflow-x: clip) {
+  main#main-content:has([data-settings-hub]) {
+    overflow-x: clip;
+  }
+}
 /* 1.24.2: the same for the Appreciations Send page — its preview column and action bar stay in view. */
 @supports (overflow-x: clip) {
   main#main-content:has([data-appreciation-send]) {
