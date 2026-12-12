@@ -1,4 +1,4 @@
-/* global process, console, fetch, setTimeout, document, window, localStorage, getComputedStyle */
+/* global process, console, fetch, setTimeout, document, window, localStorage, sessionStorage, getComputedStyle */
 // Sign in as (owner, 12 Dec 2026), end to end in a real Chrome against a local server: an administrator starts
 // "Sign in as" from User & Profile Management (the confirm words), the red bar on the page (who, time left, the
 // page moved down below it, a phone-sized screen too), acting as the person (saved as theirs, with the
