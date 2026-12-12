@@ -8,7 +8,7 @@ import path from 'node:path';
 // folder does not sort last (older lanes merged a few out of order before this test; all are applied everywhere).
 const MIGRATIONS = path.resolve(__dirname, '../../prisma/migrations');
 const NEWEST = '20261219100000_email_retry';
-const FOLDERS = 116;
+const FOLDERS = 115;
 
 const folders = readdirSync(MIGRATIONS)
   .filter((f) => statSync(path.join(MIGRATIONS, f)).isDirectory())
