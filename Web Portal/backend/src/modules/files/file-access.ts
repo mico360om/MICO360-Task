@@ -6,8 +6,9 @@ import { PROJECT_COMPANY_SELECT } from './upload-places';
  * 1.23.29 Private file links (design §7.2): what a stored file under /uploads is, and whether a person may
  * open it now.
  *
- *   protected  a task's or a chat's file (any task_attachments or chat_attachments row keeps its name):
- *              only through a signed link, for someone who can see that task or conversation now
+ *   protected  a task's or a chat's file (any task_attachments or chat_attachments row keeps its name), or (12 Dec
+ *              2026) a file on a meeting's note (meeting_note_attachments, the note and meeting not deleted):
+ *              only through a signed link, for someone who can see that task, conversation or meeting now
  *   public     the current value of someone's photo, a project's picture, a company's logo or (1.29) a room's
  *              photo or floor plan (emails and
  *              the share-link page show them): served as before, no link asked for
@@ -32,13 +33,15 @@ export type FileClass =
       kind: 'protected';
       taskIds: string[];
       chats: FileChatRow[];
+      /** Files on meetings: the meetings whose notes keep it (absent: none). */
+      meetingIds?: string[];
       /** 1.23.39: the companies of the projects behind the file's rows (absent: not read). */
       companyIds?: string[];
     };
 
 export interface FileRowsStore {
   /** The task and chat rows that keep this stored file (none: not a task's or a chat's file). */
-  rowsOf(storageKey: string): Promise<{ taskIds: string[]; chats: FileChatRow[]; companyIds?: string[] }>;
+  rowsOf(storageKey: string): Promise<{ taskIds: string[]; chats: FileChatRow[]; meetingIds?: string[]; companyIds?: string[] }>;
   /** 1.23.39 Upload folders: the key an old name moved to (file_key_aliases), or null. */
   aliasOf?(storageKey: string): Promise<string | null>;
   /** Is this '/uploads/<key>' someone's current photo, a project's picture or a company's logo? */
@@ -53,6 +56,8 @@ export interface FileAccessDeps {
   canViewTask: (userId: string, roles: string[], taskId: string) => Promise<boolean>;
   /** The chat's own rule: a project channel's live project and its people (or an administrator); a direct chat's participants. */
   canSeeConversation: (conversationId: string, userId: string) => Promise<boolean>;
+  /** Files on meetings: the meeting's own rule (the full view: organizer, people on it, its project's team, an administrator). Absent: refused. */
+  canViewMeeting?: (userId: string, roles: string[], meetingId: string) => Promise<boolean>;
   now?: () => number;
   /** How long a photo's or an unknown name's kind is remembered. Default a minute. */
   classifyTtlMs?: number;
@@ -125,8 +130,15 @@ export function createFileAccess(deps: FileAccessDeps) {
   function classify(storageKey: string): Promise<FileClass> {
     return kinds.get(storageKey, async () => {
       const rows = await deps.store.rowsOf(storageKey);
-      if (rows.taskIds.length > 0 || rows.chats.length > 0) {
-        return { kind: 'protected', taskIds: [...new Set(rows.taskIds)], chats: rows.chats, ...(rows.companyIds ? { companyIds: [...new Set(rows.companyIds)] } : {}) };
+      const meetingIds = [...new Set(rows.meetingIds ?? [])];
+      if (rows.taskIds.length > 0 || rows.chats.length > 0 || meetingIds.length > 0) {
+        return {
+          kind: 'protected',
+          taskIds: [...new Set(rows.taskIds)],
+          chats: rows.chats,
+          ...(meetingIds.length ? { meetingIds } : {}),
+          ...(rows.companyIds ? { companyIds: [...new Set(rows.companyIds)] } : {}),
+        };
       }
       return (await deps.store.isPublicPicture(`/uploads/${storageKey}`)) ? { kind: 'public' } : { kind: 'unknown' };
     }, undefined, kindTtl);
@@ -185,6 +197,13 @@ export function createFileAccess(deps: FileAccessDeps) {
       const ok = await decisions.get(`${person.id}|c|${chat.conversationId}`, () => deps.canSeeConversation(chat.conversationId, person.id), yes);
       if (ok) return true;
     }
+    const canViewMeeting = deps.canViewMeeting;
+    if (canViewMeeting) {
+      for (const meetingId of file.meetingIds ?? []) {
+        const ok = await decisions.get(`${person.id}|m|${meetingId}`, () => canViewMeeting(person.id, person.roles, meetingId), yes);
+        if (ok) return true;
+      }
+    }
     return false;
   }
 
@@ -205,19 +224,29 @@ export type FileAccess = ReturnType<typeof createFileAccess>;
 export function createPrismaFileRowsStore(prisma: PrismaClient): FileRowsStore {
   return {
     async rowsOf(storageKey) {
-      const [tasks, chats] = await Promise.all([
+      const [tasks, chats, meetingFiles] = await Promise.all([
         prisma.attachment.findMany({ where: { storageKey }, select: { taskId: true, task: { select: { projectId: true } } } }),
         prisma.chatAttachment.findMany({
           where: { storageKey },
           select: { message: { select: { conversationId: true, deletedAt: true, conversation: { select: { projectId: true } } } } },
         }),
+        // Files on meetings: a deleted note's (or deleted meeting's) file is refused, as a deleted message's is.
+        prisma.meetingNoteAttachment.findMany({
+          where: { storageKey, note: { deletedAt: null, meeting: { deletedAt: null } } },
+          select: { note: { select: { meeting: { select: { id: true, projectId: true, companyId: true } } } } },
+        }),
       ]);
+      const meetings = meetingFiles.map((m) => m.note.meeting);
       // 1.23.39: the companies of the projects behind the rows (the company check in the path).
       const projectIds = [
-        ...new Set([...tasks.map((t) => t.task?.projectId), ...chats.map((c) => c.message.conversation?.projectId)].filter((id): id is string => !!id)),
+        ...new Set(
+          [...tasks.map((t) => t.task?.projectId), ...chats.map((c) => c.message.conversation?.projectId), ...meetings.map((m) => m.projectId)].filter((id): id is string => !!id),
+        ),
       ];
       const projects = projectIds.length ? await prisma.project.findMany({ where: { id: { in: projectIds } }, select: PROJECT_COMPANY_SELECT }) : [];
       const companyIds = new Set<string>();
+      // A meeting without a project belongs to its own company.
+      for (const m of meetings) if (!m.projectId && m.companyId) companyIds.add(m.companyId);
       for (const p of projects) {
         if (p.mainCompanyId) companyIds.add(p.mainCompanyId);
         for (const c of p.companies) companyIds.add(c.companyId);
@@ -225,6 +254,7 @@ export function createPrismaFileRowsStore(prisma: PrismaClient): FileRowsStore {
       return {
         taskIds: tasks.map((t) => t.taskId),
         chats: chats.map((c) => ({ conversationId: c.message.conversationId, deleted: c.message.deletedAt !== null })),
+        ...(meetings.length ? { meetingIds: meetings.map((m) => m.id) } : {}),
         companyIds: [...companyIds],
       };
     },

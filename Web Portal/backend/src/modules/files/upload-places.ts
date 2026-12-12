@@ -9,9 +9,11 @@ export interface UploadPlaces {
   companyOfProject(projectId: string): Promise<string | null>;
   companyOfTask(taskId: string): Promise<string | null>;
   companyOfConversation(conversationId: string): Promise<string | null>;
+  /** Files on meetings (12 Dec 2026): a project meeting's project's company, else the meeting's own company. */
+  companyOfMeeting?(meetingId: string): Promise<string | null>;
 }
 
-type Db = Pick<PrismaClient, 'project' | 'task' | 'conversation'>;
+type Db = Pick<PrismaClient, 'project' | 'task' | 'conversation' | 'meeting'>;
 
 /** The company a project's files go under: its main company, else its first linked one (by id), else null. */
 export function projectCompanyOf(p: { mainCompanyId: string | null; companies: { companyId: string }[] } | null): string | null {
@@ -35,6 +37,11 @@ export function createUploadPlaces(db: Db): UploadPlaces {
     async companyOfConversation(conversationId) {
       const c = await db.conversation.findUnique({ where: { id: conversationId }, select: { projectId: true } });
       return ofProject(c?.projectId);
+    },
+    async companyOfMeeting(meetingId) {
+      const m = await db.meeting.findUnique({ where: { id: meetingId }, select: { projectId: true, companyId: true } });
+      if (!m) return null;
+      return m.projectId ? ofProject(m.projectId) : m.companyId;
     },
   };
 }
