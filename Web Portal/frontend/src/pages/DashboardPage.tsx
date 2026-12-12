@@ -45,6 +45,7 @@ import { dashboardColumns, dashboardSpans, rowsForHeight } from '../lib/dashboar
 import { useElementWidth, useWindowHeight } from '../lib/useElementWidth';
 import { OverdueTrainingLink } from '../components/training/OverdueTrainingLink';
 import { InstallAppCard } from '../components/install/InstallAppCard';
+import { OfflineReadyBadgeSlot } from '../components/offline/OfflineReadyBadgeSlot';
 import { AppreciationBanner } from '../components/appreciation/AppreciationBanner';
 import { useMyAppreciations } from '../components/appreciation/useMyAppreciations';
 import { themeStyle } from '../lib/appreciation';
@@ -471,6 +472,10 @@ export function DashboardPage() {
                 ? 'Your workspace is ready. A few steps and your team’s work will show up here.'
                 : 'Here’s a snapshot of your work. Jump into a board, review what’s due, and keep things moving.'}
             </p>
+            {/* Offline app (12 Dec 2026): "Offline ready · synced 10:42" — installed app only (a tab: nothing). */}
+            <div className="mt-2 flex min-w-0 empty:hidden">
+              <OfflineReadyBadgeSlot />
+            </div>
           </div>
           {/* On day one the board and My Tasks are empty: the first steps below take their place. */}
           {firstDay ? null : (

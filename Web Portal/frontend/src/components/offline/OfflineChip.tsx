@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { offlineMode } from '../../lib/offline/mode';
 import { useOfflineSyncState } from '../../lib/offline/sync-state';
 import { useDateSettings } from '../../lib/useDatePrefs';
@@ -7,33 +6,8 @@ import { SyncStatus } from '../SyncStatus';
 import { openSyncPanel } from './sync-panel-store';
 import { SYNC_WORDS, whenText } from './sync-words';
 import { useSyncItems } from './useSyncItems';
+import { useBrowserOffline, useMinuteTick } from './hooks';
 import { offlineUseOff } from '../../lib/offline/lock';
-
-/** The browser says there is no connection (following it). */
-function useBrowserOffline(): boolean {
-  const read = () => typeof navigator !== 'undefined' && navigator.onLine === false;
-  const [offline, setOffline] = useState(read);
-  useEffect(() => {
-    const update = () => setOffline(read());
-    update();
-    window.addEventListener('online', update);
-    window.addEventListener('offline', update);
-    return () => {
-      window.removeEventListener('online', update);
-      window.removeEventListener('offline', update);
-    };
-  }, []);
-  return offline;
-}
-
-/** Re-render every minute ("10:42" becomes "11 Dec, 10:42" after midnight). */
-function useMinuteTick(): void {
-  const [, setTick] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => setTick((n) => n + 1), 60_000);
-    return () => clearInterval(t);
-  }, []);
-}
 
 type Tone = 'danger' | 'warning' | 'neutral';
 type Part = { text: string; tone: Tone; icon: 'alert' | 'clock' | 'cloud-off' };

@@ -22,13 +22,15 @@ export interface OfflineSyncState {
   storeFailed: boolean;
   /** The server time of the last complete sync (ISO), null before the first. */
   lastSyncAt: string | null;
+  /** A sync is reading the server's copy right now (the dashboard's "Offline ready" badge says "Syncing…"). */
+  syncing: boolean;
   /** Sent from this window, newest first (the last 20; cleared when the person changes). */
   sent: SentEntry[];
 }
 
 export const SENT_KEPT = 20;
 
-const EMPTY: OfflineSyncState = { outbox: null, storeFailed: false, lastSyncAt: null, sent: [] };
+const EMPTY: OfflineSyncState = { outbox: null, storeFailed: false, lastSyncAt: null, syncing: false, sent: [] };
 
 export const useOfflineSyncState = create<OfflineSyncState>(() => ({ ...EMPTY }));
 

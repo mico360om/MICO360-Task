@@ -16,7 +16,7 @@ const OfflineChip = lazy(loadWithRecovery(() => import('./OfflineChip').then((m)
  * Hardening: a lazy part whose code can't be loaded (a deploy removed it, no connection and not kept) shows its
  * fallback — never an error that blanks the whole app.
  */
-class LoadFailed extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+export class LoadFailed extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };

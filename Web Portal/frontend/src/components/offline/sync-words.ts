@@ -1,4 +1,4 @@
-import { clockText, dateTimeText, dayKeyIn } from '../../lib/day-words';
+import { clockText, dateTimeText, dayKeyIn, instantDayText } from '../../lib/day-words';
 import { OFFLINE_SAVE_FAILED } from '../../lib/offline/online-only';
 
 /** Offline app (Task 15): the chip's and the Sync panel's words (the design's plain English, as briefed). */
@@ -37,4 +37,25 @@ export function whenText(at: string | number | Date | null | undefined, timeZone
   const d = at instanceof Date ? at : new Date(at);
   if (Number.isNaN(d.getTime())) return null;
   return dayKeyIn(d, timeZone) === dayKeyIn(now, timeZone) ? clockText(d, timeZone) : dateTimeText(d, timeZone, { year: false });
+}
+
+/** The dashboard's "Offline ready" badge (12 Dec 2026): is this device safe to take on site? */
+export const BADGE_WORDS = {
+  ready: (when: string) => `Offline ready · synced ${when}`,
+  firstSync: 'Getting your offline copy…',
+  syncing: 'Syncing…',
+  waiting: (n: number) => `${n} ${n === 1 ? 'change' : 'changes'} waiting to send`,
+  stale: 'Offline copy is old — connect to sync',
+  notReady: 'Not ready for offline — connect to the internet once',
+  open: 'Open the Sync panel',
+} as const;
+
+/** The badge's time: "10:42" today, "yesterday 18:05", else the day ("8 Dec") — in the given time zone. */
+export function badgeWhen(at: string | number | Date, timeZone: string, now: Date = new Date()): string {
+  const d = at instanceof Date ? at : new Date(at);
+  if (Number.isNaN(d.getTime())) return '';
+  const day = dayKeyIn(d, timeZone);
+  if (day === dayKeyIn(now, timeZone)) return clockText(d, timeZone);
+  if (day === dayKeyIn(new Date(now.getTime() - 24 * 3600_000), timeZone)) return `yesterday ${clockText(d, timeZone)}`;
+  return instantDayText(d, timeZone, { year: false });
 }

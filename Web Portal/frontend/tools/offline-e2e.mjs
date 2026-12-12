@@ -389,10 +389,17 @@ await block(
     const copy = JSON.stringify((await idbRead(omarId, 'queries')) ?? []);
     ck(8, 'the saved copy holds omar’s task, its checklist and comment, the meeting and its note', [T.main.title, 'Check seals', `Sara says hi ${stamp}`, M.title, `Sara opening note ${stamp}`].every((s) => copy.includes(s)), `copy ${copy.length} chars`);
     ck(9, 'meta: the server check time and the admin limit (7 days) are on the device', !!meta.lastServerCheckAt && meta.maxDays === 7, `maxDays ${meta.maxDays}`);
+    // 12 Dec 2026: the Dashboard's badge says the device is safe to take on site, with the last sync time.
+    await page.goto(`${BASE}/dashboard`);
+    const readyBadge = await until(async () => {
+      const t = await page.locator('[data-offline-ready]').first().innerText({ timeout: 1000 }).catch(() => null);
+      return t && /^Offline ready · synced \d/.test(t.trim()) ? t.trim() : null;
+    }, { timeout: 20000 });
+    ck(105, 'the Dashboard shows “Offline ready · synced <time>” after a sync', !!readyBadge, String(readyBadge ?? (await page.locator('[data-offline-ready]').first().innerText().catch(() => 'no badge'))));
   },
   [
     [1, 'installed mode'], [2, 'no Keep me signed in'], [3, 'sign in'], [4, 'own database'], [5, 'first sync by itself'],
-    [93, 'app shell'], [6, 'Sync now'], [7, 'meta kept'], [8, 'copy holds data'], [9, 'limit meta'],
+    [93, 'app shell'], [6, 'Sync now'], [7, 'meta kept'], [8, 'copy holds data'], [9, 'limit meta'], [105, 'dashboard Offline ready'],
   ],
 );
 

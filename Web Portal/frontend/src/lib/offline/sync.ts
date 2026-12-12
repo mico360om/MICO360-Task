@@ -438,7 +438,15 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
       if (!stopped && online() && !fresh && !tooSoon && !waitingOnBusy && (first || !lockBusy)) {
         lockBusy = false;
         try {
-          const ran = await outbox.exclusive(async () => ({ synced: await runSync(qc, store, api, { meId: userId, isCurrent }) }));
+          const ran = await outbox.exclusive(async () => {
+            // The dashboard badge: "Syncing…" only while this window reads the copy (not while another holds the lock).
+            if (isCurrent()) useOfflineSyncState.setState({ syncing: true });
+            try {
+              return { synced: await runSync(qc, store, api, { meId: userId, isCurrent }) };
+            } finally {
+              if (useOfflineSyncState.getState().syncing && isCurrent()) useOfflineSyncState.setState({ syncing: false });
+            }
+          });
           if (ran === null) lockBusy = true;
           else {
             busyFollowUpUsed = false;
@@ -507,7 +515,7 @@ export function startOfflineSync(qc: QueryClient, deps: OfflineSyncDeps): () => 
     // The copy follows the outbox: reads re-covered, refused/discarded changes taken back, creates swapped.
     const unfollow = followOutbox(qc, outbox, { meId: userId });
     // Task 15: the chip and the Sync panel read this session (its outbox, last sync, what it sent).
-    useOfflineSyncState.setState({ outbox, storeFailed: false, lastSyncAt: null, sent: [] });
+    useOfflineSyncState.setState({ outbox, storeFailed: false, lastSyncAt: null, syncing: false, sent: [] });
     void store
       .get<string>('meta', 'lastSyncAt')
       .then((at) => {

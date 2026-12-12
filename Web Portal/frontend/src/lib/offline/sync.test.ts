@@ -888,6 +888,24 @@ describe('Task 15: what the chip and the Sync panel read (sync-state)', () => {
     w.stop();
   });
 
+  it('the dashboard badge: syncing is true while a sync runs, false after', async () => {
+    const w = start();
+    const seen: boolean[] = [];
+    const run = w.outbox.exclusive.bind(w.outbox);
+    (w.outbox as { exclusive: unknown }).exclusive = async (fn: () => Promise<unknown>) => {
+      return run((async () => {
+        const result = fn();
+        seen.push(useOfflineSyncState.getState().syncing);
+        return result;
+      }) as never);
+    };
+    await w.settle();
+    expect(seen).toContain(true);
+    expect(useOfflineSyncState.getState().syncing).toBe(false);
+    expect(useOfflineSyncState.getState().lastSyncAt).toBe(NOW);
+    w.stop();
+  });
+
   it('the last sync time is read from the database when the session starts (before any new sync)', async () => {
     const store = memoryOfflineStore();
     await store.put('meta', 'lastSyncAt', '2026-12-10T07:00:00.000Z');
