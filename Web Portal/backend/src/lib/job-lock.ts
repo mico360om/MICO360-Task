@@ -41,6 +41,12 @@ export function runningJobs(): { name: string; ms: number }[] {
  * minutes instead of 5, guest conversion every 10 instead of 1). The lease is now only the most a run can
  * hold the job if its instance dies. The hand-back is best effort: if it fails, the lease runs out.
  */
+/** More SMS (12 Dec 2026): told how each job run ended (system alerts: a job failing 3 runs in a row). */
+let outcomeListener: ((name: string, ok: boolean) => void) | null = null;
+export function onJobOutcome(listener: ((name: string, ok: boolean) => void) | null): void {
+  outcomeListener = listener;
+}
+
 export async function runExclusive(
   store: JobLockStore,
   name: string,
@@ -56,6 +62,10 @@ export async function runExclusive(
   running.add(run);
   try {
     await attempt(fn);
+    outcomeListener?.(name, true);
+  } catch (err) {
+    outcomeListener?.(name, false);
+    throw err;
   } finally {
     running.delete(run);
     if (store.release) await attempt(() => store.release!(name, holder, now())).catch(() => undefined);

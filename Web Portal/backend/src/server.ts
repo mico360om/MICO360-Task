@@ -153,7 +153,7 @@ import { withWorkBlocks } from './modules/calendar/busy-blocks';
 import type { NotificationDelivery } from './modules/notifications/notification-service';
 import { isWorkingDay, workingDaysLate, type WorkCalendar } from './lib/working-days';
 import { channelsForType } from './modules/notify-policy/policy';
-import { runExclusive, createPrismaJobLockStore } from './lib/job-lock';
+import { runExclusive, createPrismaJobLockStore, onJobOutcome } from './lib/job-lock';
 import { assignedNoticeTitle, createPrismaStartingTasksSource, createStartDayReminders } from './modules/tasks/start-day-reminders';
 import { createJobGate } from './lib/job-gate';
 import { databaseConnectionCode } from './lib/db-connection';
@@ -203,6 +203,7 @@ import { createSmsConfig, SMS_BACKUP_GATEWAY_KEY, SMS_COUNTRIES_KEY, SMS_GATEWAY
 import { SMS_KINDS_KEY } from './modules/sms/sms-kinds';
 import { createPrismaApprovalFacts, createPrismaMeetingSource, createPrismaUrgentOverdueTasks } from './modules/sms/prisma-sms-kind-facts';
 import { createApprovalSource, createUrgentOverdueSource } from './modules/sms/sms-kinds';
+import { SYSTEM_WORDS, createCrashMarker, createJobStreaks, createSystemSource, noBackupEvent, phoneOfflineEvent } from './modules/sms/sms-system';
 import { createSmsSignIn } from './modules/sms/sms-signin';
 import { createGatewayClient } from './modules/sms/gateway-client';
 import { createSmsService } from './modules/sms/sms-service';
@@ -2124,6 +2125,29 @@ async function main(): Promise<void> {
     },
     logger: logger.job('sms-sweep'),
   });
+  // More SMS, kind 5 (owner, 12 Dec 2026): system alerts to administrators. Conditions checked at each sweep: no backup
+  // worked in 26 h (nightly backups on), the SMS phone offline over 30 min (only while another phone can carry it).
+  let phoneOfflineLogged: string | null = null;
+  const smsSystem = createSystemSource({
+    appUrl: env.APP_URL,
+    admins: async () =>
+      (await prisma.user.findMany({ where: { status: 'ACTIVE', deletedAt: null, ...STAFF_ONLY_WHERE, roles: { some: { role: { name: 'ADMIN' } } } }, select: { id: true } })).map((u) => u.id),
+    conditions: async (at) => {
+      const out = [];
+      if (env.BACKUP_NIGHTLY) {
+        const ok = await prisma.backupRun.findFirst({ where: { status: 'OK' }, orderBy: { finishedAt: 'desc' }, select: { finishedAt: true } });
+        const e = noBackupEvent(ok?.finishedAt ?? null, at);
+        if (e) out.push(e);
+      }
+      const h = await smsHealth.view();
+      const phone = phoneOfflineEvent({ offlineSince: h.main.online === false ? h.main.since : null, otherOnline: h.backup?.online === true && (await smsBackupConfig.usable()) }, at);
+      if (phone === 'log') {
+        if (phoneOfflineLogged !== h.main.since) logger.job('sms-sweep').warn(SYSTEM_WORDS.phoneOfflineLog, { since: h.main.since });
+        phoneOfflineLogged = h.main.since;
+      } else if (phone) out.push(phone);
+      return out;
+    },
+  });
   const smsService = createSmsService({
     store: smsStore,
     alerts: smsNotDelivered,
@@ -2144,6 +2168,7 @@ async function main(): Promise<void> {
         tasks: createPrismaUrgentOverdueTasks(prisma),
         superSent: async (ids) => new Set([...(await smsStore.overdueCounts(ids))].filter(([, n]) => n > 0).map(([k]) => k)),
       }),
+      smsSystem,
     ],
     gateway: smsGateway,
     person: async (userId, at) => ({ prefs: await smsPreferences.get(userId), ctx: (await notifyWiring.contextFor(userId, at)).ctx }),
@@ -2189,6 +2214,16 @@ async function main(): Promise<void> {
     return smsRunning;
   };
   jobs.every(60 * 1000, runSmsSweep, { firstAfterMs: 30 * 1000 });
+  // A background job failing 3 runs in a row (one SMS per job per 6 h; not while the server stops).
+  const jobStreaks = createJobStreaks({ now: () => new Date(), raise: (e) => smsSystem.raise(e), words: (job) => job.replace(/-/g, ' ') });
+  onJobOutcome((name, ok) => {
+    if (!jobs.stopping) jobStreaks.record(name, ok);
+  });
+  // The server restarted after a crash: the marker a clean stop clears was still there.
+  const crashMarker = createCrashMarker({ kv: prismaSettingKeyValue(prisma, 'sms.running'), now: () => new Date() });
+  void crashMarker.start().then((crashed) => {
+    if (crashed) smsSystem.raise({ key: `crash:${Date.now()}`, what: SYSTEM_WORDS.crashed, path: '/admin/error-log' });
+  });
   let smsKickTimer: ReturnType<typeof setTimeout> | null = null;
   smsKick = () => {
     if (smsKickTimer) return;
@@ -2859,6 +2894,9 @@ async function main(): Promise<void> {
     },
     // Failures go to every active administrator by email (when email is set up); success is quiet.
     alertAdmins: async ({ title, message }) => {
+      // More SMS: an SMS too (System alerts on; once a day).
+      smsSystem.raise({ key: `backup:${new Date().toISOString().slice(0, 10)}`, what: SYSTEM_WORDS.backupFailed, path: '/admin/settings#backups' });
+      smsKick();
       if (!emailService.isConfigured()) return;
       const { users, adminIds } = await sweepAudience();
       for (const u of users) {
@@ -3809,7 +3847,10 @@ async function main(): Promise<void> {
         })(),
         new Promise<void>((resolve) => setTimeout(resolve, 4000).unref()),
       ]),
-    flush: () => errorLog.settled(),
+    flush: async () => {
+      await crashMarker.clear();
+      await errorLog.settled();
+    },
     disconnect: () => prisma.$disconnect(),
     exit: (code) => process.exit(code),
     log: (message, meta) => baseLogger.info(message, meta),
