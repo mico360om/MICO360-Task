@@ -8,6 +8,7 @@ import { Button } from '../components/ui/Button';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { CreateUserModal } from '../components/CreateUserModal';
 import { EditUserModal } from '../components/EditUserModal';
+import { SignInAsButton } from '../components/impersonation/SignInAsButton';
 import { apiClient } from '../api/client';
 import { configApi } from '../api/config';
 import { usersApi, type ApiUser, type CreatedUser, type UserStatus } from '../api/users';
@@ -454,6 +455,8 @@ export function UsersPage() {
             Performance
           </Link>
         )}
+        {/* Sign in as (12 Dec 2026): see and do everything as them for up to an hour (asks first). */}
+        <SignInAsButton user={u} compact={!card} className={touch.trim()} />
         <select
           aria-label={`Status for ${u.username}`}
           value={u.status}

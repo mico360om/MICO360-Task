@@ -24,12 +24,22 @@ function toRecord(a: Row): ActivityRecord {
     meta: a.meta,
     createdAt: a.createdAt,
     sentAt: a.sentAt,
+    actedById: a.actedById ?? null,
     // 1.23: a client account's line reads "Fatma Al Harthy (client)" in the team's history.
     // Avatar hotfix (owner, 10 Nov): the line's face is their photo (null: initials), read with the row.
     actor: a.user ? { id: a.user.id, name: a.user.roles.some((r) => r.role.name === 'CLIENT') ? `${displayName(a.user)} (client)` : displayName(a.user), avatarUrl: photoOf(a.user.avatarUrl) } : null,
     task: a.task ? { id: a.task.id, key: a.task.key, title: a.task.title } : null,
     project: a.project ? { id: a.project.id, name: a.project.name } : null,
   };
+}
+
+/** Sign in as: the names of the administrators who made some of these changes as someone (one read, only when any did). */
+async function withActedByNames(prisma: PrismaClient, records: ActivityRecord[]): Promise<ActivityRecord[]> {
+  const ids = [...new Set(records.map((r) => r.actedById).filter((id): id is string => !!id))];
+  if (ids.length === 0) return records;
+  const people = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, firstName: true, lastName: true, username: true } });
+  const names = new Map(people.map((p) => [p.id, displayName(p)]));
+  return records.map((r) => (r.actedById ? { ...r, actedBy: { id: r.actedById, name: names.get(r.actedById) ?? 'An administrator' } } : r));
 }
 
 /**
@@ -69,7 +79,7 @@ export function createPrismaActivityRepository(prisma: PrismaClient): ActivityRe
       if (page.before && !last) return [];
       const after: Prisma.ActivityWhereInput = last ? { OR: [{ createdAt: { lt: last.createdAt } }, { createdAt: last.createdAt, id: { lt: last.id } }] } : {};
       const rows = await prisma.activity.findMany({ where: { AND: [{ taskId }, after] }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: page.limit ?? TASK_PAGE, include: withContext });
-      return rows.map(toRecord);
+      return withActedByNames(prisma, rows.map(toRecord));
     },
     async listRecent(limit, projectIds) {
       const rows = await prisma.activity.findMany({

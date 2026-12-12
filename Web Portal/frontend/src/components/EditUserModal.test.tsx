@@ -481,6 +481,16 @@ describe('EditUserModal: the wider design (12 Dec 2026)', () => {
     expect(within(header).getByRole('link', { name: 'Performance of sam' })).toBeInTheDocument();
   });
 
+  it('the header has Sign in as right beside Performance (1.39.0 merge)', async () => {
+    companyServer({ companies: [alpha, beta] });
+    open(sam);
+    const header = (await screen.findByRole('heading', { name: 'Sam Shared', level: 2 })).closest('header')!;
+    const perf = within(header).getByRole('link', { name: 'Performance of sam' });
+    const signIn = within(header).getByRole('button', { name: 'Sign in as sam' });
+    expect(perf.parentElement).toBe(signIn.parentElement);
+    expect(perf.nextElementSibling).toBe(signIn);
+  });
+
   it('roles are cards side by side when there is room', async () => {
     companyServer({ companies: [alpha, beta] });
     open(sam);

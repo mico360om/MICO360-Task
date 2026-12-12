@@ -15,6 +15,17 @@ export interface ApiActivity {
   task?: { id: string; key: string; title: string } | null;
   /** The project the action was in. */
   project?: { id: string; name: string } | null;
+  /**
+   * Sign in as (12 Dec 2026): the administrator who made the change while signed in as the person. The server sends
+   * it to administrators only (everyone else sees the change as the person's).
+   */
+  actedBy?: { id: string; name: string } | null;
+}
+
+/** The line's "who": the person, and "(by Admin X)" when an administrator made it signed in as them (administrators only). */
+export function activityActorName(a: Pick<ApiActivity, 'actor' | 'actedBy'>, fallback: string): string {
+  const who = a.actor?.name ?? fallback;
+  return a.actedBy ? `${who} (by ${a.actedBy.name})` : who;
 }
 
 /** 1.34.1 (row 50): how many of a task's history lines the server sends at a time (its TASK_PAGE). */

@@ -122,3 +122,24 @@ Meeting notes are soft-deleted (restorable with **Undo**), like tasks, projects 
 - Rotate `JWT_*` secrets and the **Mailjet secret** (shared in plaintext during planning) before
   go-live, and on any suspected exposure.
 - Restrict database and backup access to the minimum set of operators.
+
+## Sign in as (administrators)
+
+An administrator can open someone's account to see and do exactly what they see (User & Profile
+Management → **Sign in as**, on the person's row or in the Manage account window).
+
+- **Who**: administrators only, from their own website session (which already passed two-step sign-in).
+  Any active, verified, unlocked account except their own, other administrators included. At most 10
+  starts per administrator per hour. Not from the Android app or the extension.
+- **How long**: a separate session that ends after 1 hour (`IMPERSONATION_SECONDS`, default 3600);
+  renewing it never goes past the hour. **Back to my account**, Sign out or the hour ending returns to
+  the administrator's own session. It also ends at once if the administrator or the person is
+  deactivated, suspended or signed out everywhere.
+- **Recorded**: the start (`user.impersonate.start`) and the end (`user.impersonate.end`) are in the
+  Audit log. Every change made meanwhile is saved as the person's, with the administrator in
+  `actedById`; the Audit log shows "Admin X as User Y", and task and meeting history show
+  "(by Admin X)" to administrators only. The person is not told.
+- **Not allowed meanwhile** (403 "Not allowed while signed in as someone else."): changing the person's
+  password, email, two-step sign-in, trusted browsers, devices, push notices, calendar link or room
+  PIN; Sign in as again; Remove personal data. No offline copy is made in the installed app (the
+  administrator's own copy is left as it is). The session is not listed under Your devices.

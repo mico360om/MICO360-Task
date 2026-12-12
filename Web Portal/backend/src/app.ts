@@ -27,6 +27,8 @@ import { registerEmailWebhookRoutes } from './modules/email/email-webhook-routes
 import type { EmailWebhookService } from './modules/email/email-webhook-service';
 import { registerAuthRoutes, type AuthRouteDeps } from './modules/auth/auth-routes';
 import { registerTwoStepRoutes } from './modules/auth/two-step-routes';
+import { actingAdminStillValid, createImpersonationEnder, registerImpersonationRoutes, type ImpersonationRouteDeps } from './modules/auth/impersonation';
+import { registerActedBy } from './lib/acted-by';
 import { createAuthGuard, type AuthGuard, type UserStateLookup } from './modules/auth/auth-guard';
 import type { ManagerViewLookup } from './modules/auth/manager-view';
 import { registerManagerViewRoutes, type ManagerViewStore } from './modules/users/manager-view-routes';
@@ -194,6 +196,11 @@ import type { FileLinks, FileViewer } from './modules/files/file-links';
 import { registerRoomsGuard } from './modules/rooms/rooms-switch';
 
 export interface AppDeps extends AuthRouteDeps {
+  /**
+   * Sign in as (12 Dec 2026): administrators sign in as someone from User & Profile Management (one hour, every
+   * row written then keeps the administrator). Absent: the routes aren't there.
+   */
+  signInAs?: Omit<ImpersonationRouteDeps, 'guard' | 'tokenService' | 'audit'>;
   /** Offline app: checks the sync token that goes with a change made offline (the JWT access secret). */
   offlineSecret?: string;
   /** Offline app snapshot: what changed since a sync (deleted/archived tasks, changed meetings; modules/offline). */
@@ -631,6 +638,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   // 1.23.3: each API answer says the server's time and its time in the database (Server-Timing), first of all.
   // 1.34.2: and how long the server was stuck on other work while it waited (the event-loop watch).
   const requestTiming = registerRequestTiming(app, { watch: deps.eventLoopWatch });
+  // Sign in as: each request's holder for the administrator signed in as its person (lib/acted-by).
+  registerActedBy(app);
   if (deps.eventLoopWatch && deps.logger) {
     const logger = deps.logger;
     const stopListening = deps.eventLoopWatch.listen((stall) =>
@@ -870,7 +879,16 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   await app.register(
     async (api) => {
-      await registerAuthRoutes(api, deps);
+      // Sign in as: renewals and Log out of a session an administrator started as someone (impersonation.ts).
+      const signInAs = deps.signInAs;
+      const impersonationAuth = signInAs
+        ? {
+            adminStillValid: (act: Parameters<typeof actingAdminStillValid>[0]) => actingAdminStillValid(act, signInAs.admins),
+            end: createImpersonationEnder({ tokenService: deps.tokenService, endedSessions: signInAs.endedSessions, audit: deps.auditService, guard, now: signInAs.now }),
+          }
+        : deps.impersonation;
+      await registerAuthRoutes(api, deps, { impersonation: impersonationAuth });
+      if (signInAs) await registerImpersonationRoutes(api, { ...signInAs, guard, tokenService: deps.tokenService, audit: deps.auditService });
       // 1.24 two-step sign-in: Settings → Security (trusted browsers) and the red break-glass banner.
       if (deps.twoStep && deps.signInChallenges) await registerTwoStepRoutes(api, { twoStep: deps.twoStep, guard, audit: deps.auditService, secureCookies: deps.secureCookies });
       if (deps.about) await registerAboutRoutes(api, { release: deps.about.release, guard });

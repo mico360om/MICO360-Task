@@ -285,6 +285,8 @@ describe('UsersPage on a phone (below 768px): one card per person', () => {
     expect(within(omar!).getByRole('button', { name: 'Send password reset to omar' })).toHaveTextContent('Send password reset');
     expect(within(omar!).getByRole('button', { name: 'Edit omar' })).toBeInTheDocument();
     expect(within(omar!).getByRole('link', { name: 'Performance of omar' })).toHaveTextContent('Performance');
+    // 1.39.0 merge: Sign in as sits right beside Performance.
+    expect(within(omar!).getByRole('link', { name: 'Performance of omar' }).nextElementSibling).toBe(within(omar!).getByRole('button', { name: 'Sign in as omar' }));
     expect(within(omar!).queryByRole('button', { name: /unlock/i })).toBeNull();
 
     await userEvent.click(within(sara!).getByRole('button', { name: 'Unlock sara' }));

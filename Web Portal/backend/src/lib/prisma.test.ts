@@ -50,7 +50,7 @@ describe('the server’s Prisma client', () => {
     vi.resetModules();
     const again = await import('./prisma'); // the same client, kept on globalThis outside production
     expect(again.prisma).toBe(first.prisma);
-    expect(middlewares).toHaveLength(2); // the timing, then the save retry layer — once each
+    expect(middlewares).toHaveLength(3); // Sign in as's actedById, the timing, then the save retry layer — once each
   });
 
   // 1.23.29 — a save conflict (MariaDB 1020, a deadlock) is tried again by lib/save-retry, as the LAST
@@ -59,9 +59,9 @@ describe('the server’s Prisma client', () => {
     middlewares.length = 0;
     process.env.DATABASE_URL = 'mysql://u:p@db.example:3306/mico';
     const { prisma } = await import('./prisma');
-    expect(middlewares).toHaveLength(2);
+    expect(middlewares).toHaveLength(3);
     type Mw = (p: unknown, next: (p: unknown) => Promise<unknown>) => Promise<unknown>;
-    const [, retry] = middlewares as Mw[];
+    const [, , retry] = middlewares as Mw[];
     const conflict = Object.assign(new Error('Raw query failed. Code: `1020`.'), { code: 'P2010', meta: { code: '1020' } });
     let tries = 0;
     const out = await retry!({ model: 'Task', action: 'update', args: {}, dataPath: [], runInTransaction: false }, async () => {

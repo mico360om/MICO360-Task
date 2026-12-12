@@ -38,6 +38,8 @@ import { emailProblem, organisationProblem, phoneProblem, RULE_WORDS, sameEmail,
 import { YourDevices } from './settings/YourDevices';
 import { Link } from 'react-router-dom';
 import { kpiLinkState } from '../lib/kpi-from';
+import { SignInAsButton } from './impersonation/SignInAsButton';
+import { isImpersonating } from '../lib/impersonation';
 
 export interface EditUserModalProps {
   user: ApiUser;
@@ -126,6 +128,8 @@ function AccountDialog({ user, onClose, children, size = 'wide' }: { user: ApiUs
                     <span aria-hidden="true">→</span>
                   </Link>
                 )}
+                {/* Sign in as (12 Dec 2026): see and do everything as this person for up to an hour; beside Performance. */}
+                <SignInAsButton user={user} className="[@media(pointer:coarse)]:!min-h-11" />
               </div>
             </div>
             <button type="button" onClick={onClose} aria-label="Close" title="Close (Esc)" className="grid h-10 w-10 flex-none place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink [@media(pointer:coarse)]:!h-11 [@media(pointer:coarse)]:!w-11">
@@ -573,7 +577,8 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
   );
 
   // Data policy (12 Dec 2026): "Remove personal data…" for a deactivated former member of staff (never your own).
-  const dangerSection = isSelf ? null : (
+  // Sign in as: never while signed in as someone (the server refuses it too).
+  const dangerSection = isSelf || isImpersonating() ? null : (
     <RemovePersonalData
       person={user}
       onDone={() => {

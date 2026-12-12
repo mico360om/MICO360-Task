@@ -18,6 +18,9 @@ export interface ApiAuditLog {
   task?: { key: string; title: string } | null;
   /** Go-live: the person, project or meeting it is about, by name (null otherwise; an older server sends none). */
   entity?: { kind: 'user' | 'project' | 'meeting'; name: string } | null;
+  /** Sign in as (12 Dec 2026): the administrator who did it while signed in as `userName` (null: the person). */
+  actedById?: string | null;
+  actedByName?: string | null;
 }
 
 export interface AuditQuery {

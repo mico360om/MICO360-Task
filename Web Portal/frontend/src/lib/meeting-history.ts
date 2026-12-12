@@ -61,7 +61,9 @@ export function describeHistoryEntry(e: MeetingHistoryEntry, ctx: HistoryContext
   const changes = (fields: Array<[string, string]>, o: Record<string, unknown>, n: Record<string, unknown>) =>
     fields.filter(([f]) => f in n && JSON.stringify(o[f] ?? null) !== JSON.stringify(n[f] ?? null)).map(([f, label]) => `${label}: ${show(f, o[f])} → ${show(f, n[f])}`);
 
-  const who = (e.actorId && ctx.names[e.actorId]) || 'Someone';
+  const actorName = (e.actorId && ctx.names[e.actorId]) || 'Someone';
+  // Sign in as (12 Dec 2026): "(by Admin X)" — the server sends who really did it to administrators only.
+  const who = e.actedById ? `${actorName} (by ${ctx.names[e.actedById] || 'an administrator'})` : actorName;
   const o = e.oldValue ?? {};
   const n = e.newValue ?? {};
   const words = (what: string, details: string[] = []): HistoryWords => ({ who, what, details });

@@ -887,3 +887,29 @@
     overflow-x: clip;
   }
 }
+
+/* Sign in as (12 Dec 2026): while an administrator is signed in as someone, the red bar sits fixed at the top
+   (components/impersonation/ImpersonationBar.tsx sets --impersonation-bar to its height). The page moves down by
+   it, and what sticks to the top of the window (the top bar, the side menu, side panels) sticks below it. */
+html[data-impersonating] body {
+  padding-top: var(--impersonation-bar, 0px);
+}
+html[data-impersonating] .sticky.top-0 {
+  top: var(--impersonation-bar, 0px);
+}
+html[data-impersonating] .sticky.h-screen {
+  height: calc(100vh - var(--impersonation-bar, 0px));
+}
+@supports (height: 100dvh) {
+  html[data-impersonating] .sticky.h-screen {
+    height: calc(100dvh - var(--impersonation-bar, 0px));
+  }
+}
+html[data-impersonating] .sticky.top-\[4\.5rem\] {
+  top: calc(4.5rem + var(--impersonation-bar, 0px));
+}
+@media (min-width: 1024px) {
+  html[data-impersonating] .sticky.lg\:top-\[4\.5rem\] {
+    top: calc(4.5rem + var(--impersonation-bar, 0px));
+  }
+}

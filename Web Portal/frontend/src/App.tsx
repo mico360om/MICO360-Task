@@ -15,6 +15,7 @@ import { loadWithRecovery, pageUpdateWatcher } from './lib/update-recovery';
 // Dec 2026: Meeting rooms on/off (System Settings) — the rooms pages say "Meeting rooms are turned off" while off.
 import { RoomsGate } from './components/rooms-switch/RoomsGate';
 import { TabOfflineGate } from './components/offline/NeedsInternet';
+import { ImpersonationBar, ImpersonationNotice } from './components/impersonation/ImpersonationBar';
 
 // Eager: the auth flow + the landing dashboard (first paint on a slow device should not wait
 // on a second chunk). Everything else is code-split so a low-resource client only downloads
@@ -319,5 +320,12 @@ export function App() {
     </Suspense>
   );
   // Offline app (Task 16): a normal tab opened with no internet shows "This page needs internet…" (never the installed app).
-  return <TabOfflineGate path={pathname}>{routes}</TabOfflineGate>;
+  return (
+    <>
+      {/* Sign in as (12 Dec 2026): the red bar on every page while an administrator is signed in as someone. */}
+      <ImpersonationBar />
+      <ImpersonationNotice />
+      <TabOfflineGate path={pathname}>{routes}</TabOfflineGate>
+    </>
+  );
 }

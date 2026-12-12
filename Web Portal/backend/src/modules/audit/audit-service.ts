@@ -22,7 +22,13 @@ export interface AuditServiceDeps {
 export type AuditEntity = { kind: 'user' | 'project' | 'meeting'; name: string };
 
 /** An entry as the Audit page reads it: 1.22.3 adds the task it is about (its number now, and title), or null. */
-export type AuditEntry = AuditRecord & { task: { key: string; title: string } | null; userName: string | null; entity: AuditEntity | null };
+export type AuditEntry = AuditRecord & {
+  task: { key: string; title: string } | null;
+  userName: string | null;
+  entity: AuditEntity | null;
+  /** Sign in as (12 Dec 2026): the administrator who did it as `userName` ("Admin X as User Y"); null: the person. */
+  actedByName: string | null;
+};
 
 export const REDACTED = '[redacted]';
 
@@ -56,7 +62,7 @@ export function createAuditService({ audit, tasks, people, projects, meetings }:
     const rows = await audit.list(query);
     const ids = [...new Set(rows.map((r) => r.entityId).filter((id): id is string => !!id))];
     const found = new Map((tasks && ids.length ? await tasks(ids) : []).map((t) => [t.id, { key: t.key, title: t.title }]));
-    const userIds = [...new Set(rows.map((r) => r.userId).filter((id): id is string => !!id))];
+    const userIds = [...new Set(rows.flatMap((r) => [r.userId, r.actedById]).filter((id): id is string => !!id))];
     // One people lookup a page: who did it, and the people the entries are about (go-live: Entity by name).
     const otherIds = ids.filter((id) => !found.has(id));
     const personIds = [...new Set([...userIds, ...otherIds])];
@@ -78,6 +84,8 @@ export function createAuditService({ audit, tasks, people, projects, meetings }:
         newValue: redactSecrets(r.newValue),
         task,
         userName: (r.userId && names.get(r.userId)) || null,
+        actedById: r.actedById ?? null,
+        actedByName: r.actedById ? names.get(r.actedById) || 'An administrator' : null,
         entity: (!task && r.entityId && entities.get(r.entityId)) || null,
       };
     });

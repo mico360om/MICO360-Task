@@ -23,6 +23,7 @@ import { DensitySetting } from '../components/settings/DensitySetting';
 import { TwoStepSettings } from '../components/settings/TwoStepSettings';
 import { YourDevices } from '../components/settings/YourDevices';
 import { CalendarFeedSettings } from '../components/settings/CalendarFeedSettings';
+import { useImpersonation } from '../lib/impersonation';
 import { ColumnWidthSetting, SidebarSetting } from '../components/board/ColumnWidthButton';
 
 const THEME_OPTIONS: ThemeChoice[] = ['light', 'dark', 'system'];
@@ -83,6 +84,8 @@ export function SettingsPage() {
   useScrollToHash('time-zone', !prefsQ.isLoading);
 
   const initials = (user?.username ?? '?').slice(0, 2).toUpperCase();
+  // Sign in as (12 Dec 2026): the person's own password, two-step, devices and calendar link are theirs alone.
+  const impersonating = useImpersonation() !== null;
 
   return (
     <div>
@@ -195,12 +198,17 @@ export function SettingsPage() {
           <h2 className="eyebrow mb-4">Calendar &amp; dates</h2>
           <DatePreferences />
           {/* 1.28: a private calendar link for Outlook, Google Calendar or a phone. */}
-          <CalendarFeedSettings />
+          {impersonating ? null : <CalendarFeedSettings />}
         </section>
 
         {/* Security & session */}
         <section className="card card-pad lg:col-span-2">
           <h2 className="eyebrow mb-4">Security &amp; session</h2>
+          {impersonating ? (
+            <p className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
+              You’re signed in as someone else: their password, two-step sign-in, devices, notices and calendar link can’t be changed.
+            </p>
+          ) : null}
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               {remembered ? (
@@ -216,12 +224,12 @@ export function SettingsPage() {
               )}
             </div>
             <div className="flex items-center gap-2">
-              <Link
+              {impersonating ? null : <Link
                 to="/profile"
                 className="rounded-lg border border-line px-3 py-1.5 text-sm text-ink transition-all hover:-translate-y-0.5 hover:border-brand/30 hover:bg-ground"
               >
                 Change password
-              </Link>
+              </Link>}
               <button
                 onClick={() => signOut()}
                 className="rounded-lg border border-line px-3 py-1.5 text-sm text-danger transition-colors hover:bg-danger-soft"
@@ -232,9 +240,9 @@ export function SettingsPage() {
             {unsent !== null ? <SignOutWarning unsent={unsent} onConfirm={() => signOut({ force: true })} onCancel={cancel} className="mt-3" /> : null}
           </div>
           {/* 1.24: two-step sign-in and trusted browsers (administrators and company Managers). */}
-          <TwoStepSettings />
+          {impersonating ? null : <TwoStepSettings />}
           {/* 1.28: where I'm signed in, and signing other devices out. */}
-          <YourDevices />
+          {impersonating ? null : <YourDevices />}
         </section>
       </div>
     </div>

@@ -17,7 +17,7 @@ export interface RefreshTokenStore {
    * `familyId` groups every token rotated from one sign-in; `purpose` marks a fingerprint key; `client` is
    * where it came from (1.28 Your devices: browser and address, each at most 191 characters).
    */
-  save(userId: string, tokenHash: string, expiresAt: Date, familyId?: string, purpose?: 'biometric', client?: SessionClient): Promise<void>;
+  save(userId: string, tokenHash: string, expiresAt: Date, familyId?: string, purpose?: RefreshPurpose, client?: SessionClient): Promise<void>;
   /** Resolve a token hash to its owner iff it is still live (not expired, not revoked). */
   findValid(tokenHash: string): Promise<{ userId: string } | null>;
   /** Revoke a single token (logout). Idempotent. */
@@ -49,6 +49,20 @@ export interface RefreshTokenStore {
   revokeBiometricKeys?(userId: string): Promise<void>;
   /** Move the end of a user's live fingerprint keys on to `expiresAt` (never back, never reviving one). */
   extendBiometricKeys?(userId: string, expiresAt: Date, now: Date): Promise<void>;
+}
+
+/**
+ * What a stored refresh token is besides a person's own session: 'biometric' a phone's fingerprint key;
+ * 'impersonation' (Sign in as, 12 Dec 2026) a session an administrator started as someone — never listed in the
+ * person's Your devices, and its end is fixed when it starts.
+ */
+export type RefreshPurpose = 'biometric' | 'impersonation';
+
+/** Sign in as: who started the session as the person, their token version then, and its hard end. */
+export interface ActingAdmin {
+  adminId: string;
+  adminVer: number;
+  endsAt: Date;
 }
 
 /** 1.28 Your devices: where a sign-in came from (the request's user agent and address). */
@@ -92,11 +106,19 @@ export interface TokenServiceDeps {
 }
 
 export type RefreshOutcome =
-  | { ok: true; userId: string; familyId: string | undefined; replay?: { refreshToken: string } }
+  | { ok: true; userId: string; familyId: string | undefined; replay?: { refreshToken: string }; act?: ActingAdmin }
   | { ok: false; reason: 'invalid' | 'superseded' | 'reused' | 'signed-out' };
 
 /** The longest a fingerprint key's JWT is signed for (a year); its stored end slides (issueBiometricKey). */
 const BIOMETRIC_KEY_MAX_TTL = 365 * 24 * 3600;
+
+/** Sign in as: the acting administrator a token's claims name, or null (a person's own session). */
+export function actingAdminOf(claims: TokenClaims): ActingAdmin | null {
+  if (typeof claims.actBy !== 'string' || !claims.actBy || typeof claims.actEnd !== 'number') return null;
+  return { adminId: claims.actBy, adminVer: typeof claims.actVer === 'number' ? claims.actVer : 0, endsAt: new Date(claims.actEnd * 1000) };
+}
+
+const actClaims = (act: ActingAdmin) => ({ actBy: act.adminId, actVer: act.adminVer, actEnd: Math.floor(act.endsAt.getTime() / 1000) });
 
 /** Hash a refresh token for storage — we never persist the raw token. */
 export function hashRefreshToken(token: string): string {
@@ -132,9 +154,32 @@ export function createTokenService({
     return { accessToken, refreshToken };
   }
 
-  /** An access token alone (a replayed refresh hands back the stored refresh token with a fresh one). */
-  function issueAccessToken(user: TokenUser, sid?: string): string {
-    return signToken({ sub: user.id, type: 'access', roles: user.roles, ver: user.tokenVersion ?? 0, ...(sid ? { sid } : {}) }, accessSecret, accessTtl);
+  /**
+   * An access token alone (a replayed refresh hands back the stored refresh token with a fresh one). Sign in as:
+   * with `act`, it names the administrator and never lives past the session's end.
+   */
+  function issueAccessToken(user: TokenUser, sid?: string, act?: ActingAdmin): string {
+    const claims = { sub: user.id, type: 'access', roles: user.roles, ver: user.tokenVersion ?? 0, ...(sid ? { sid } : {}), ...(act ? actClaims(act) : {}) };
+    return signToken(claims, accessSecret, act ? Math.min(accessTtl, secondsLeft(act)) : accessTtl);
+  }
+
+  /** Whole seconds until a Sign in as session ends (at least 1: an ended one is refused before this is asked). */
+  function secondsLeft(act: ActingAdmin): number {
+    return Math.max(1, Math.floor((act.endsAt.getTime() - now().getTime()) / 1000));
+  }
+
+  /**
+   * Sign in as (12 Dec 2026): a session for `user` started by an administrator. Its own rotation family, stored
+   * as 'impersonation' (never in the person's Your devices; no fingerprint key is ever moved on by it), and it
+   * ends at `act.endsAt` whatever happens: renewals rotate it (familyId) but never past that moment.
+   */
+  async function issueImpersonationTokens(user: TokenUser, act: ActingAdmin, opts: { familyId?: string; client?: SessionClient } = {}): Promise<{ accessToken: string; refreshToken: string; familyId: string }> {
+    if (act.endsAt.getTime() <= now().getTime()) throw new Error('This Sign in as session has ended.');
+    const familyId = opts.familyId ?? randomUUID();
+    const accessToken = issueAccessToken(user, familyId, act);
+    const refreshToken = signToken({ sub: user.id, type: 'refresh', jti: randomUUID(), sid: familyId, ...actClaims(act) }, refreshSecret, Math.min(refreshTtl, secondsLeft(act)));
+    await refreshStore.save(user.id, hashRefreshToken(refreshToken), act.endsAt, familyId, 'impersonation', opts.client);
+    return { accessToken, refreshToken, familyId };
   }
 
   /** Remember what a spent token was rotated to, sealed, so a lost reply can be retried. */
@@ -184,6 +229,21 @@ export function createTokenService({
     }
   }
 
+  /**
+   * Sign in as: the person, session and administrator of a Sign in as refresh token this server signed — expired or
+   * not (ending a session that just timed out is still ending it). Null for any other token. Grants nothing.
+   */
+  function impersonationOf(refreshToken: string): { userId: string; sid: string; act: ActingAdmin } | null {
+    try {
+      const claims = verifyTokenSignature(refreshToken, refreshSecret);
+      const act = actingAdminOf(claims);
+      if (claims.type !== 'refresh' || !act || typeof claims.sub !== 'string' || typeof claims.sid !== 'string' || !claims.sid) return null;
+      return { userId: claims.sub, sid: claims.sid, act };
+    } catch {
+      return null;
+    }
+  }
+
   /** Is this refresh token still live in the store? (Catches revoked / rotated-away / reused tokens.) */
   async function refreshTokenValid(token: string): Promise<boolean> {
     return (await refreshStore.findValid(hashRefreshToken(token))) !== null;
@@ -220,7 +280,8 @@ export function createTokenService({
     } catch {
       return null;
     }
-    if (claims.purpose === 'biometric' || !claims.sub) return null;
+    // Sign in as: a session started as someone never makes a fingerprint key (nor cancels one) for them.
+    if (claims.purpose === 'biometric' || !claims.sub || actingAdminOf(claims)) return null;
     const live = await refreshStore.findValid(hashRefreshToken(refreshToken));
     return live && live.userId === claims.sub ? live.userId : null;
   }
@@ -253,24 +314,27 @@ export function createTokenService({
     }
     // A fingerprint sign-in key never refreshes a session (see issueBiometricKey).
     if (claims.purpose === 'biometric') return { ok: false, reason: 'invalid' };
+    // Sign in as: the session's administrator rides along on every renewal (the store keeps no claims).
+    const act = actingAdminOf(claims) ?? undefined;
+    if (act && act.endsAt.getTime() <= now().getTime()) return { ok: false, reason: 'invalid' };
     const hash = hashRefreshToken(token);
 
     if (!refreshStore.rotate) {
       const live = await refreshStore.findValid(hash);
       if (!live || live.userId !== claims.sub) return { ok: false, reason: 'invalid' };
       await refreshStore.revoke(hash);
-      return { ok: true, userId: live.userId, familyId: undefined };
+      return { ok: true, userId: live.userId, familyId: undefined, ...(act ? { act } : {}) };
     }
 
     const at = now();
     const result = await refreshStore.rotate(hash, at);
     if (result.status === 'invalid' || result.userId !== claims.sub) return { ok: false, reason: 'invalid' };
-    if (result.status === 'rotated') return { ok: true, userId: result.userId, familyId: result.familyId ?? undefined };
+    if (result.status === 'rotated') return { ok: true, userId: result.userId, familyId: result.familyId ?? undefined, ...(act ? { act } : {}) };
 
     // Logged out (review fix N2): a renewal or another tab arriving late — not a stolen copy.
     if (result.signedOut) return { ok: false, reason: 'signed-out' };
     const successor = await replayableSuccessor(result, at);
-    if (successor) return { ok: true, userId: result.userId, familyId: result.familyId ?? undefined, replay: { refreshToken: successor } };
+    if (successor) return { ok: true, userId: result.userId, familyId: result.familyId ?? undefined, replay: { refreshToken: successor }, ...(act ? { act } : {}) };
     if (at.getTime() - result.revokedAt.getTime() < reuseGraceMs) return { ok: false, reason: 'superseded' };
     if (result.familyId && refreshStore.revokeFamily) {
       await refreshStore.revokeFamily(result.familyId);
@@ -316,6 +380,7 @@ export function createTokenService({
   return {
     issueTokens,
     issueAccessToken,
+    issueImpersonationTokens,
     recordSuccessor,
     issueBiometricKey,
     verifyBiometricKey,
@@ -324,6 +389,7 @@ export function createTokenService({
     verifyAccess,
     verifyRefresh,
     refreshTokenSubject,
+    impersonationOf,
     refreshTokenValid,
     rotateRefreshToken,
     revokeRefreshToken,

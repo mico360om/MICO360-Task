@@ -9,6 +9,14 @@ export type TokenClaims = JwtPayload & {
   ver?: number;
   /** 1.28 Access tokens: the sign-in (refresh-token family) they belong to — Your devices ends it at once. */
   sid?: string;
+  /**
+   * Sign in as (12 Dec 2026), access and refresh tokens of a session an administrator started as someone else:
+   * `actBy` the administrator's id, `actVer` their token version then, `actEnd` the session's hard end (seconds
+   * since 1970 — one hour after it started; a renewal never moves it).
+   */
+  actBy?: string;
+  actVer?: number;
+  actEnd?: number;
 };
 
 /** Sign a JWT with an expiry given in seconds from now. */

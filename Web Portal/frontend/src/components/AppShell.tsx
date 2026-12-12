@@ -42,6 +42,7 @@ import { ArchivedProjectNotice } from './projects/ArchivedProjectNotice';
 import { DatabaseBusyNotice } from './DatabaseBusyNotice';
 import { TwoStepOffBanner } from './settings/TwoStepSettings';
 import { WebPushBanner } from './settings/WebPushSetting';
+import { isImpersonating } from '../lib/impersonation';
 import { ArchivedCompanyState } from './company/ArchivedCompanyState';
 import { TaskNoticeToast } from './TaskNoticeToast';
 import { BinUndoToast } from './recycle-bin/BinUndoToast';
@@ -301,7 +302,8 @@ export function AppShell() {
         {/* 1.24: "Two-step sign-in is switched off on the server." (administrators, while it is off). */}
         <TwoStepOffBanner frameClass={frame} />
         {/* 1.28: the installed app offers notices on this device once. */}
-        <WebPushBanner frameClass={frame} />
+        {/* (Never while an administrator is signed in as someone: notices stay the person's own choice.) */}
+        {isImpersonating() ? null : <WebPushBanner frameClass={frame} />}
 
         {/* At least a window tall (less the top bar), so the footer starts below the fold and
             isn't shoved down as the page's content arrives (a layout shift on every page that

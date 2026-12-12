@@ -1,5 +1,6 @@
 import type { PrismaClient, Prisma } from '@prisma/client';
 import type { AuditRepository, CreateAuditData } from './audit-repository';
+import { currentActedBy } from '../../lib/acted-by';
 
 /** 1.22.3: the tasks among some entity ids — their current number and title (also one in the trash). */
 export function createPrismaAuditTaskRefs(prisma: PrismaClient) {
@@ -33,9 +34,11 @@ export function createPrismaAuditRepository(prisma: PrismaClient): AuditReposito
           oldValue: (data.oldValue as Prisma.InputJsonValue) ?? undefined,
           newValue: (data.newValue as Prisma.InputJsonValue) ?? undefined,
           ip: data.ip ?? undefined,
+          // Sign in as: the server's client sets it too (lib/acted-by); said here for any other client.
+          actedById: data.actedById ?? currentActedBy() ?? undefined,
         },
       });
-      return { id: a.id, userId: a.userId, action: a.action, module: a.module, entityId: a.entityId, oldValue: a.oldValue, newValue: a.newValue, ip: a.ip, createdAt: a.createdAt };
+      return { id: a.id, userId: a.userId, action: a.action, module: a.module, entityId: a.entityId, oldValue: a.oldValue, newValue: a.newValue, ip: a.ip, createdAt: a.createdAt, actedById: a.actedById };
     },
     async list(q = {}) {
       // The cursor and the day range both bound createdAt from above: use the tighter one.
@@ -51,7 +54,7 @@ export function createPrismaAuditRepository(prisma: PrismaClient): AuditReposito
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: q.limit ?? 100,
       });
-      return rows.map((a) => ({ id: a.id, userId: a.userId, action: a.action, module: a.module, entityId: a.entityId, oldValue: a.oldValue, newValue: a.newValue, ip: a.ip, createdAt: a.createdAt }));
+      return rows.map((a) => ({ id: a.id, userId: a.userId, action: a.action, module: a.module, entityId: a.entityId, oldValue: a.oldValue, newValue: a.newValue, ip: a.ip, createdAt: a.createdAt, actedById: a.actedById }));
     },
     async modules() {
       // GROUP BY on the indexed column: one row per module, however long the log is.
