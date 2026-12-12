@@ -109,7 +109,7 @@ export function SignInSection({ user }: { user: ApiUser }) {
 
   return (
     <section aria-labelledby={`${id}-title`} className="flex flex-col gap-2 border-t border-line pt-4">
-      <p id={`${id}-title`} className={SECTION}>Sign-in &amp; email</p>
+      <h3 id={`${id}-title`} className={SECTION}>Sign-in &amp; email</h3>
       <div className="flex flex-wrap items-start gap-x-6 gap-y-2 rounded-lg border border-line p-3">
         <OnboardingStatusCell person={shown} />
         <dl className="grid min-w-0 gap-0.5 text-xs text-ink-2">

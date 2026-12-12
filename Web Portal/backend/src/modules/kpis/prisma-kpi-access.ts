@@ -1,4 +1,4 @@
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import { managedVisibleWhere } from '../projects/project-managers';
 import { STAFF_ONLY_WHERE } from '../clients/client-kind';
 import { COMPANY_MANAGER_USER_WHERE } from '../auth/company-manager';
@@ -60,6 +60,31 @@ export function createPrismaKpiAccess(prisma: PrismaClient, deps: { projectAcces
         where: { status: 'ACTIVE', AND: [{ members: { some: { userId: viewerId, user: COMPANY_MANAGER_USER_WHERE } } }, { members: { some: { userId } } }] },
       });
       return n > 0;
+    },
+    async activePeople(where) {
+      // 12 Dec 2026 (the Performance picker): never wider than personProjectIds + leadsPerson above.
+      const or: Prisma.UserWhereInput[] = [];
+      if (where?.projectIds.length) {
+        const ids = where.projectIds;
+        // The owner and the named manager (ownerId has no relation on User).
+        const heads = await prisma.project.findMany({ where: { id: { in: ids }, deletedAt: null }, select: { ownerId: true, managerId: true } });
+        const headIds = [...new Set(heads.flatMap((p) => [p.ownerId, p.managerId]).filter((id): id is string => !!id))];
+        if (headIds.length) or.push({ id: { in: headIds } });
+        or.push(
+          { memberships: { some: { projectId: { in: ids }, project: { deletedAt: null } } } },
+          { assignments: { some: { task: { projectId: { in: ids }, deletedAt: null, project: { deletedAt: null } } } } },
+        );
+      }
+      if (where?.ledBy) {
+        or.push({ companies: { some: { company: { status: 'ACTIVE', members: { some: { userId: where.ledBy, user: COMPANY_MANAGER_USER_WHERE } } } } } });
+      }
+      if (where && or.length === 0) return [];
+      const rows = await prisma.user.findMany({
+        where: { deletedAt: null, status: 'ACTIVE', ...STAFF_ONLY_WHERE, ...(where ? { OR: or } : {}) },
+        select: { id: true, firstName: true, lastName: true, username: true, avatarUrl: true },
+        take: 2000,
+      });
+      return rows.map((u) => ({ id: u.id, name: nameOf(u), avatarUrl: u.avatarUrl }));
     },
   };
 }

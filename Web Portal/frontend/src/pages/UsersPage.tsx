@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ROLE_LABELS } from '../lib/roles';
+import { kpiLinkState } from '../lib/kpi-from';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -442,6 +443,17 @@ export function UsersPage() {
         >
           Edit
         </button>
+        {/* 12 Dec 2026 (owner): an administrator opens anyone's performance from here (staff only: clients have none). */}
+        {isClientRoles(u.roles) ? null : (
+          <Link
+            to={isSelf ? '/performance' : `/performance/${encodeURIComponent(u.id)}`}
+            state={isSelf ? undefined : kpiLinkState('/admin/users')}
+            aria-label={`Performance of ${u.username}`}
+            className="inline-flex items-center whitespace-nowrap rounded-lg border border-line px-2 py-1 text-xs font-medium text-ink-2 transition-colors hover:border-brand/30 hover:bg-ground hover:text-ink [@media(pointer:coarse)]:!min-h-11"
+          >
+            Performance
+          </Link>
+        )}
         <select
           aria-label={`Status for ${u.username}`}
           value={u.status}

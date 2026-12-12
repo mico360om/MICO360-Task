@@ -578,6 +578,7 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'GET /kpis/management': 'list',
   'GET /kpis/management.xlsx': 'list',
   'GET /kpis/management.pdf': 'list',
+  'GET /kpis/people': 'people', // 12 Dec 2026: whose performance I may open (the KPI people rule)
   'GET /kpis/people/me': 'own',
   'GET /kpis/people/:userId': 'people',
   'GET /kpis/people/:userId/items': 'people',

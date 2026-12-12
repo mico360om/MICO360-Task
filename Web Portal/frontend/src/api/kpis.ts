@@ -114,6 +114,13 @@ export interface PersonKpis {
   workload: { openTasks: number; plannedHours: number | null; capacityHours: number; meetingHours: number };
 }
 
+/** Someone whose performance the reader may open. */
+export interface KpiPersonOption {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+}
+
 export interface ManagementKpis {
   scope: 'ALL' | 'RUN';
   period: KpiPeriod;
@@ -212,6 +219,7 @@ export const KPI_ROOT = ['kpis'] as const;
 export const projectKpisKey = (projectId: string, p: KpiPeriodAsk) => [...KPI_ROOT, 'project', projectId, periodKey(p)] as const;
 export const projectKpiItemsKey = (projectId: string, metric: string, p: KpiPeriodAsk) => [...KPI_ROOT, 'project-items', projectId, metric, periodKey(p)] as const;
 export const projectTargetsKey = (projectId: string) => [...KPI_ROOT, 'project-targets', projectId] as const;
+export const kpiPeopleKey = [...KPI_ROOT, 'people'] as const;
 export const personKpisKey = (userId: string, p: KpiPeriodAsk) => [...KPI_ROOT, 'person', userId, periodKey(p)] as const;
 export const personKpiItemsKey = (userId: string, metric: string, p: KpiPeriodAsk) => [...KPI_ROOT, 'person-items', userId, metric, periodKey(p)] as const;
 export const managementKpisKey = (f: ManagementFilters, p: KpiPeriodAsk) => [...KPI_ROOT, 'management', filterParams(f).toString(), periodKey(p)] as const;
@@ -240,6 +248,8 @@ export function kpisApi(client: ApiClient) {
     management: (f: ManagementFilters, p: KpiPeriodAsk) => client.get<{ data: ManagementKpis }>(`/kpis/management?${withPeriod(filterParams(f), p)}`).then((r) => r.data),
     managementXlsx: (f: ManagementFilters, p: KpiPeriodAsk) => client.getBlob(`/kpis/management.xlsx?${withPeriod(filterParams(f), p)}`),
     managementPdf: (f: ManagementFilters, p: KpiPeriodAsk) => client.getBlob(`/kpis/management.pdf?${withPeriod(filterParams(f), p)}`),
+    /** 12 Dec 2026: whose performance I may open (the Performance page's picker; never me). */
+    people: () => client.get<{ data: KpiPersonOption[] }>('/kpis/people').then((r) => r.data),
     me: (p: KpiPeriodAsk) => client.get<{ data: PersonKpis }>(`/kpis/people/me?${periodParams(p)}`).then((r) => r.data),
     person: (userId: string, p: KpiPeriodAsk) => client.get<{ data: PersonKpis }>(`/kpis/people/${enc(userId)}?${periodParams(p)}`).then((r) => r.data),
     personItems: (userId: string, metric: string, p: KpiPeriodAsk) => {

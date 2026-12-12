@@ -75,6 +75,17 @@ export interface KpiAccess {
    * never (a Manager then sees a person's KPIs only through the projects they run, like a project's manager).
    */
   leadsPerson?(viewerId: string, userId: string): Promise<boolean>;
+  /**
+   * 12 Dec 2026 (the Performance page's person picker): active staff people — everyone (null), or those on these
+   * projects (owner, manager, member or assigned a task) or in the active companies this Manager leads (ledBy).
+   */
+  activePeople?(where: { projectIds: string[]; ledBy: string | null } | null): Promise<KpiPersonOption[]>;
+}
+
+export interface KpiPersonOption {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
 }
 
 export interface KpiServiceDeps {
@@ -580,6 +591,25 @@ export function createKpiService(deps: KpiServiceDeps) {
   }
 
   /**
+   * 12 Dec 2026: the people whose performance the viewer may open (the picker), never the viewer themselves — never
+   * wider than personScope: an administrator everyone active; whoever runs projects the people on them; a company
+   * Manager also the people in their companies. Anyone else: nobody.
+   */
+  async function viewablePeople(viewer: KpiViewer): Promise<KpiPersonOption[]> {
+    if (!deps.access.activePeople) return [];
+    let people: KpiPersonOption[];
+    if (isAdmin(viewer)) people = await deps.access.activePeople(null);
+    else {
+      const projectIds = await deps.access.runProjectIds(viewer.id);
+      const ledBy = isCompanyManagerRoles(viewer.roles) && deps.access.leadsPerson ? viewer.id : null;
+      if (projectIds.length === 0 && !ledBy) return [];
+      people = await deps.access.activePeople({ projectIds, ledBy });
+    }
+    const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+    return people.filter((p) => p.id !== viewer.id).sort((x, y) => collator.compare(x.name, y.name) || x.id.localeCompare(y.id));
+  }
+
+  /**
    * Hours they have in the period: working hours × working days (holidays off), less their meetings. A
    * manager's view counts only the meetings of the projects they run (nothing about the rest leaks).
    */
@@ -829,6 +859,7 @@ export function createKpiService(deps: KpiServiceDeps) {
     personKpis,
     personItems,
     personScope,
+    viewablePeople,
     companyTargets,
     saveCompanyTargets,
     projectTargets,

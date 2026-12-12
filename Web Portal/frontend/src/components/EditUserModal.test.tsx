@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import { EditUserModal } from './EditUserModal';
 import { useAuthStore } from '../stores/auth-store';
 import { apiCompany, apiUser, companyServer, type ListedUser } from '../test/company-server';
@@ -39,6 +40,7 @@ function open(user: ListedUser) {
     <QueryClientProvider client={qc}>
       <EditUserModal user={user} onClose={onClose} />
     </QueryClientProvider>,
+    { wrapper: MemoryRouter },
   );
 }
 const save = () => userEvent.click(screen.getByRole('button', { name: /save changes/i }));
@@ -145,19 +147,19 @@ describe('EditUserModal: companies', () => {
   });
 });
 
-describe('EditUserModal: a big form (1.22)', () => {
-  it('960px from 1024px: the profile and password on the left, companies and access on the right; Close and Save stay in view', async () => {
+describe('EditUserModal: a big form (1.22; wider 12 Dec 2026)', () => {
+  it('three columns from 1280px (profile and sign-in; access and companies; password); Close and Save stay in view', async () => {
     windowWidth(1280);
     companyServer({ companies: [alpha, beta] });
     open(sam);
     const companies = await screen.findByRole('group', { name: 'Companies' });
     const dialog = screen.getByRole('dialog', { name: 'Edit sam' });
-    expect(dialog.className).toMatch(/lg:max-w-\[60rem\]/);
     const profile = dialog.querySelector<HTMLElement>('[data-form-column="profile"]')!;
     const access = dialog.querySelector<HTMLElement>('[data-form-column="access"]')!;
+    const more = dialog.querySelector<HTMLElement>('[data-form-column="more"]')!;
     expect(profile.parentElement!.className).toMatch(/grid-cols-/);
     for (const field of [/first name/i, /username/i, /^email/i]) expect(profile).toContainElement(screen.getByLabelText(field));
-    expect(profile).toContainElement(screen.getByRole('button', { name: 'Make a temporary password' }));
+    expect(more).toContainElement(screen.getByRole('button', { name: 'Make a temporary password' }));
     expect(access).toContainElement(companies);
     expect(access).toContainElement(screen.getByLabelText('Account status'));
     expect(access).toContainElement(screen.getByLabelText('Administrator'));
@@ -168,13 +170,13 @@ describe('EditUserModal: a big form (1.22)', () => {
     expect(scroller.contains(close[1]!)).toBe(false);
   });
 
-  it('below 1024px: one column — profile, companies, access, then the password', async () => {
-    windowWidth(800);
+  it('a phone: one column — profile, access, companies, then the password', async () => {
+    windowWidth(390);
     companyServer({ companies: [alpha, beta] });
     open(sam);
     const companies = await screen.findByRole('group', { name: 'Companies' });
     expect(screen.getByRole('dialog', { name: 'Edit sam' }).querySelector('[data-form-column]')).toBeNull();
-    const order = [screen.getByLabelText(/^email/i), companies, screen.getByLabelText('Account status'), screen.getByRole('button', { name: 'Make a temporary password' })];
+    const order = [screen.getByLabelText(/^email/i), screen.getByLabelText('Account status'), companies, screen.getByRole('button', { name: 'Make a temporary password' })];
     for (let i = 1; i < order.length; i++) expect(order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -378,6 +380,7 @@ describe('EditUserModal: a client account (1.23)', () => {
       <QueryClientProvider client={qc}>
         <EditUserModal user={listed} onClose={onClose} />
       </QueryClientProvider>,
+      { wrapper: MemoryRouter },
     );
     await waitFor(() => expect(server.requests('GET', '/clients/c-huda')).toHaveLength(1));
     expect(await screen.findByLabelText('Account status')).toHaveValue('INACTIVE');
@@ -409,6 +412,132 @@ describe('EditUserModal: a client account (1.23)', () => {
     expect(left.parentElement!.contains(below)).toBe(false);
     expect(below).toContainElement(screen.getByRole('group', { name: 'Project access' }));
     expect(below).toContainElement(screen.getByRole('table', { name: 'Permissions for each project' }));
+  });
+});
+
+describe('EditUserModal: Performance link (12 Dec 2026)', () => {
+  it('a staff account’s header links to their performance', async () => {
+    companyServer({ companies: [alpha, beta] });
+    open(sam);
+    const link = await screen.findByRole('link', { name: 'Performance of sam' });
+    expect(link).toHaveAttribute('href', '/performance/u-sam');
+    expect(link.className).toContain('[@media(pointer:coarse)]:!min-h-11');
+  });
+
+  it('a client account has none', async () => {
+    const huda = apiClientAccount({ id: 'c-huda', username: 'huda', firstName: 'Huda', lastName: 'Saleh', organisation: 'Northwind', phone: '', projects: [] });
+    clientServer({ clients: [huda] });
+    open(apiUser({ id: 'c-huda', username: 'huda', firstName: 'Huda', lastName: 'Saleh', roles: ['CLIENT'], companies: [] }));
+    await screen.findByLabelText(/organisation/i);
+    expect(screen.queryByRole('link', { name: /Performance of/ })).toBeNull();
+  });
+});
+
+describe('EditUserModal: the wider design (12 Dec 2026)', () => {
+  it('from 1280px: a very wide window, nearly full height, three columns — profile and sign-in; access, companies and projects; password, SMS and training', async () => {
+    windowWidth(1440);
+    companyServer({ companies: [alpha, beta] });
+    open(apiUser({ ...sam, roles: ['ADMIN'] }));
+    const companies = await screen.findByRole('group', { name: 'Companies' });
+    const dialog = screen.getByRole('dialog', { name: 'Edit sam' });
+    expect(dialog.className).toMatch(/max-w-\[min\(80rem,94vw\)\]/);
+    expect(dialog.className).toMatch(/h-\[min\(92vh/);
+    const col = (n: string) => dialog.querySelector<HTMLElement>(`[data-form-column="${n}"]`)!;
+    expect(col('profile')).toContainElement(screen.getByLabelText(/first name/i));
+    expect(col('profile')).toContainElement(screen.getByRole('heading', { name: 'Sign-in & email' }));
+    expect(col('access')).toContainElement(screen.getByLabelText('Account status'));
+    expect(col('access')).toContainElement(companies);
+    expect(col('access')).toContainElement(screen.getByRole('region', { name: 'Projects' }));
+    expect(col('more')).toContainElement(screen.getByRole('button', { name: 'Make a temporary password' }));
+    expect(col('more')).toContainElement(screen.getByRole('heading', { name: 'SMS' }));
+    expect(col('more')).toContainElement(screen.getByLabelText('Job title'));
+    // Access comes before Companies in its column.
+    expect(screen.getByLabelText('Account status').compareDocumentPosition(companies) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Each section has a heading.
+    for (const name of ['Profile', 'Sign-in & email', 'Access', 'Companies', 'Projects', 'Set a temporary password', 'SMS', 'Training', 'Devices']) expect(screen.getByRole('heading', { name })).toBeInTheDocument();
+  });
+
+  it('a tablet keeps two columns; a phone one', async () => {
+    windowWidth(800);
+    companyServer({ companies: [alpha, beta] });
+    const { unmount } = open(sam);
+    await screen.findByRole('group', { name: 'Companies' });
+    const dialog = screen.getByRole('dialog', { name: 'Edit sam' });
+    expect(dialog.querySelectorAll('[data-form-column]')).toHaveLength(2);
+    unmount();
+    windowWidth(390);
+    open(sam);
+    await screen.findByRole('group', { name: 'Companies' });
+    expect(screen.getByRole('dialog', { name: 'Edit sam' }).querySelector('[data-form-column]')).toBeNull();
+  });
+
+  it('the header shows their picture, name, @username, role and status', async () => {
+    companyServer({ companies: [alpha, beta] });
+    open(apiUser({ ...sam, roles: ['MANAGER'] }));
+    const header = (await screen.findByRole('heading', { name: 'Sam Shared', level: 2 })).closest('header')!;
+    expect(header).toHaveTextContent('@sam');
+    expect(within(header).getByText('Manager')).toBeInTheDocument();
+    expect(within(header).getByText('Active')).toBeInTheDocument();
+    expect(within(header).getByRole('link', { name: 'Performance of sam' })).toBeInTheDocument();
+  });
+
+  it('roles are cards side by side when there is room', async () => {
+    companyServer({ companies: [alpha, beta] });
+    open(sam);
+    await screen.findByRole('group', { name: 'Companies' });
+    const roles = screen.getByRole('group', { name: 'Roles & permissions' });
+    expect(roles.querySelector('[data-role-cards]')!.className).toMatch(/grid-cols-\[repeat\(auto-fit/);
+  });
+
+  it('companies: a count, Select all and Clear', async () => {
+    const server = companyServer({ companies: [alpha, beta] });
+    open(apiUser({ ...sam, companies: [ref(alpha)], primaryCompanyId: 'ca' }));
+    await screen.findByRole('group', { name: 'Companies' });
+    expect(screen.getByText('1 of 2 selected')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Select all companies' }));
+    expect(screen.getByRole('checkbox', { name: 'Beta Co' })).toBeChecked();
+    expect(screen.getByText('2 of 2 selected')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Clear companies' }));
+    expect(screen.getByRole('checkbox', { name: 'Alpha Co' })).not.toBeChecked();
+    expect(screen.getByText('0 of 2 selected')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Select all companies' }));
+    expect(screen.getByRole('combobox', { name: 'Primary company' })).toHaveValue('ca');
+    await save();
+    await waitFor(() => expect(server.requests('PUT', '/users/u-sam')).toHaveLength(1));
+    expect(server.lastBody('PUT', '/users/u-sam')).toMatchObject({ companyIds: ['ca', 'cb'], primaryCompanyId: 'ca' });
+  });
+
+  it('says when there are unsaved changes, and stops saying it when they are undone', async () => {
+    companyServer({ companies: [alpha, beta] });
+    open(sam);
+    await screen.findByRole('group', { name: 'Companies' });
+    expect(screen.queryByText('Unsaved changes')).toBeNull();
+    const first = screen.getByLabelText(/first name/i);
+    await userEvent.type(first, 'x');
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+    await userEvent.type(first, '{Backspace}');
+    expect(screen.queryByText('Unsaved changes')).toBeNull();
+    await userEvent.click(screen.getByLabelText('Manager'));
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+  });
+
+  it('says what each Save saves: SMS has its own', async () => {
+    companyServer({ companies: [alpha, beta] });
+    open(sam);
+    await screen.findByRole('group', { name: 'Companies' });
+    expect(screen.getByRole('region', { name: 'SMS' })).toHaveTextContent('Saved by its own Save button, not by Save changes.');
+    expect(screen.getByRole('button', { name: /save changes/i })).toHaveAccessibleDescription(/everything except SMS/i);
+  });
+
+  it('the Remove personal data danger zone stays last, set apart', async () => {
+    windowWidth(1440);
+    companyServer({ companies: [alpha, beta] });
+    open(apiUser({ ...sam, status: 'INACTIVE' }));
+    await screen.findByRole('group', { name: 'Companies' });
+    const dialog = screen.getByRole('dialog', { name: 'Edit sam' });
+    const danger = dialog.querySelector<HTMLElement>('[data-form-row="danger"]')!;
+    expect(danger).toContainElement(screen.getByText('Danger zone'));
+    for (const c of dialog.querySelectorAll('[data-form-column]')) expect(c.compareDocumentPosition(danger) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 
@@ -519,6 +648,7 @@ describe('EditUserModal: “Show my projects only” (1.22.3)', () => {
         <MyProjectsSettings />
         <EditUserModal user={me} onClose={onClose} />
       </QueryClientProvider>,
+      { wrapper: MemoryRouter },
     );
     // Settings' own "Projects" section (the dialog has one too).
     const settings = screen.getAllByRole('region', { name: 'Projects' }).find((r) => !r.closest('[role="dialog"]'))!;

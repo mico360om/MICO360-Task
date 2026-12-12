@@ -320,8 +320,16 @@ describe('1.24.5: the KPI pages highlight only their own menu item', () => {
     const { unmount } = at(null);
     expect(lit()).toEqual(['Workload']);
     unmount();
-    at({ kpiFrom: '/admin/users' });
+    at({ kpiFrom: '/admin/settings' });
     expect(lit()).toEqual(['Workload']);
+  });
+
+  it('12 Dec 2026: opened from User Management or Reports: that item is lit', () => {
+    const { unmount } = at({ kpiFrom: '/admin/users' });
+    expect(lit()).toEqual(['User Management']);
+    unmount();
+    at({ kpiFrom: '/reports' });
+    expect(lit()).toEqual(['Reports']);
   });
 
   it('my own page and other pages light nothing extra', () => {

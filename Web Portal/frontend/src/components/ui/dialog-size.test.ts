@@ -23,8 +23,14 @@ describe('the one window size scale (1.22)', () => {
     expect(TWO_COLUMNS_QUERY).toBe('(min-width: 64em)');
   });
 
+  it('12 Dec 2026: a very big form (Manage account) is up to min(1280px, 94vw) wide from 768px and nearly the screen’s height', () => {
+    const panel = classes(dialogPanel('xwide'));
+    expect(panel).toEqual(expect.arrayContaining(['sm:max-w-[45rem]', 'md:max-w-[min(80rem,94vw)]', 'md:h-[min(92vh,calc(var(--visible-height)-2rem))]']));
+    expect(classes(dialogLayer('xwide'))).toContain('sm:p-4');
+  });
+
   it('forms fill a phone’s screen (no margin, no rounded corners) and are a centred card from 640px, never taller than the window', () => {
-    for (const size of ['form', 'wide'] as DialogSize[]) {
+    for (const size of ['form', 'wide', 'xwide'] as DialogSize[]) {
       const panel = classes(dialogPanel(size));
       expect(panel).toEqual(expect.arrayContaining(['h-full', 'w-full', 'max-sm:rounded-none', 'max-sm:border-0', 'sm:h-auto', 'sm:max-h-[calc(var(--visible-height)-2rem)]']));
       const layer = classes(dialogLayer(size));
@@ -89,8 +95,8 @@ describe('windows use the scale', () => {
   });
 
   it.each(windows.map((w) => [w.at, w.text]))('%s takes its size and its layer from the scale', (_at, text) => {
-    expect(text).toMatch(/dialogPanel\(('(confirm|small|form|wide)'|size)/);
-    expect(text).toMatch(/dialogLayer\(('(confirm|small|form|wide)'|size)/);
+    expect(text).toMatch(/dialogPanel\(('(confirm|small|form|wide|xwide)'|size)/);
+    expect(text).toMatch(/dialogLayer\(('(confirm|small|form|wide|xwide)'|size)/);
     // …and no width of its own beside it.
     const own = text.split('\n').filter((line) => /animate-scale-in/.test(line) && /\b(sm:|md:|lg:)?max-w-(sm|md|lg|xl|2xl|3xl|4xl|\[)/.test(line));
     expect(own).toEqual([]);

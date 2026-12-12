@@ -117,6 +117,21 @@ describe('a person’s KPIs (owner 2)', () => {
   });
 });
 
+describe('GET /kpis/people — whose performance I may open (12 Dec 2026)', () => {
+  it('an administrator gets everyone else; a project manager their team; a colleague nobody; a client is refused', async () => {
+    const { a, as } = await app();
+    const list = async (id: string, roles?: string[]) => (await a.inject({ method: 'GET', url: '/api/v1/kpis/people', headers: await as(id, roles) })).json().data.map((p: { id: string }) => p.id);
+    expect(await list('boss', ['ADMIN'])).toEqual(['ann', 'bob', 'mgr', 'other']);
+    expect(await list('mgr')).toEqual(['ann', 'bob']);
+    expect(await list('lead', ['MANAGER'])).toEqual(['ann']);
+    expect(await list('bob')).toEqual([]);
+    const one = (await a.inject({ method: 'GET', url: '/api/v1/kpis/people', headers: await as('mgr') })).json().data[0];
+    expect(one).toEqual({ id: 'ann', name: 'ANN', avatarUrl: null });
+    expect((await a.inject({ method: 'GET', url: '/api/v1/kpis/people', headers: await as('cl', ['CLIENT']) })).statusCode).toBe(403);
+    expect((await a.inject({ method: 'GET', url: '/api/v1/kpis/people' })).statusCode).toBe(401);
+  });
+});
+
 describe('the Management KPI table and the company targets', () => {
   it('administrators and whoever runs a project; the table’s Excel and PDF', async () => {
     const { a, as } = await app();

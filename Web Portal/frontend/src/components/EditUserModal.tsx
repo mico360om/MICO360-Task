@@ -1,6 +1,6 @@
 import { PersonSmsSettings } from './settings/SmsSettings';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react';
-import { MANAGER_HINT } from '../lib/roles';
+import { MANAGER_HINT, ROLE_LABELS } from '../lib/roles';
 import { ME_KEY } from '../lib/own-user';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
@@ -13,7 +13,10 @@ import { FieldLabel, fieldClass } from './ui/Field';
 import { LoadError } from './ui/LoadError';
 import { useDialog } from '../hooks/useDialog';
 import { ModalPortal } from './ui/ModalPortal';
-import { dialogLayer, dialogPanel, useTwoColumns } from './ui/dialog-size';
+import { dialogLayer, dialogPanel, useTwoColumns, type DialogSize } from './ui/dialog-size';
+import { Avatar } from './ui/Avatar';
+import { Badge } from './ui/Badge';
+import { useMediaQuery } from '../lib/useMediaQuery';
 import { CompanyChecklist } from './company/CompanyChecklist';
 import { useCompanyChoices } from './company/company-admin';
 import { Toggle } from './ui/Toggle';
@@ -30,9 +33,11 @@ import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { EmailTaken, UsernameTaken, useIdentityCheck } from './onboarding/identity';
 import { statusChangeWords } from './onboarding/AccountStatusDialog';
 import { RemovePersonalData } from './admin/RemovePersonalData';
-import { EMAIL_CHANGE_NOTE } from '../lib/onboarding';
+import { EMAIL_CHANGE_NOTE, onboardingBadge } from '../lib/onboarding';
 import { emailProblem, organisationProblem, phoneProblem, RULE_WORDS, sameEmail, usernameProblem } from '../lib/account-rules';
 import { YourDevices } from './settings/YourDevices';
+import { Link } from 'react-router-dom';
+import { kpiLinkState } from '../lib/kpi-from';
 
 export interface EditUserModalProps {
   user: ApiUser;
@@ -76,30 +81,57 @@ export function EditUserModal({ user, onClose }: EditUserModalProps) {
   return isClientRoles(user.roles) ? <ClientAccountDialog user={user} onClose={onClose} /> : <StaffAccountDialog user={user} onClose={onClose} />;
 }
 
-/** The window every account shares: "Manage account", their name, ✕ — and the form its kind brings. */
-function AccountDialog({ user, onClose, children }: { user: ApiUser; onClose: () => void; children: ReactNode }) {
+/**
+ * The window every account shares: their picture, name, @username, role and status, Performance (staff), ✕ — and
+ * the form its kind brings. 12 Dec 2026 (owner): a staff account's window is 'xwide'.
+ */
+function AccountDialog({ user, onClose, children, size = 'wide' }: { user: ApiUser; onClose: () => void; children: ReactNode; size?: DialogSize }) {
   const dialogRef = useDialog(onClose);
+  const myId = useAuthStore((s) => s.user?.id);
+  const name = `${user.firstName} ${user.lastName}`.trim() || user.username;
+  const status = onboardingBadge(user);
   return (
     <ModalPortal>
-      <div className={dialogLayer('wide')}>
+      <div className={dialogLayer(size)}>
         <div className="absolute inset-0 bg-scrim animate-fade-in" onClick={onClose} aria-hidden="true" />
         <div
           ref={dialogRef}
           role="dialog"
           aria-modal="true"
           aria-label={`Edit ${user.username}`}
-          className={`keyboard-flow-cramped card relative flex ${dialogPanel('wide')} animate-scale-in flex-col overflow-hidden`}
+          className={`keyboard-flow-cramped card relative flex ${dialogPanel(size)} animate-scale-in flex-col overflow-hidden`}
         >
-          <div className="flex flex-none items-start justify-between gap-3 border-b border-line px-4 py-3.5 sm:px-6">
-            <div className="min-w-0">
+          <header className="flex flex-none items-start gap-3 border-b border-line px-4 py-3.5 sm:gap-4 sm:px-6">
+            <span className="hidden flex-none sm:block">
+              <Avatar name={name} src={user.avatarUrl ?? null} size="lg" decorative />
+            </span>
+            <div className="min-w-0 flex-1">
               <p className="text-[11px] font-bold uppercase tracking-wider text-ink-2">Manage account</p>
               <h2 dir="auto" className="font-display text-xl font-bold text-ink [overflow-wrap:anywhere]">{user.firstName} {user.lastName}</h2>
-              <p className="text-sm text-ink-2">@{user.username}</p>
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                <span className="text-sm text-ink-2">@{user.username}</span>
+                {user.roles.map((r) => (
+                  <Badge key={r} tone="brand">{ROLE_LABELS[r] ?? r}</Badge>
+                ))}
+                <Badge tone={status.tone} dot>{status.label}</Badge>
+                {/* 12 Dec 2026 (owner): their performance (staff only: a client account has none). */}
+                {isClientRoles(user.roles) ? null : (
+                  <Link
+                    to={user.id === myId ? '/performance' : `/performance/${encodeURIComponent(user.id)}`}
+                    state={user.id === myId ? undefined : kpiLinkState('/admin/users')}
+                    aria-label={`Performance of ${user.username}`}
+                    className="inline-flex items-center gap-1 rounded-lg px-1 text-sm font-semibold text-brand hover:underline [@media(pointer:coarse)]:!min-h-11"
+                  >
+                    Performance
+                    <span aria-hidden="true">→</span>
+                  </Link>
+                )}
+              </div>
             </div>
             <button type="button" onClick={onClose} aria-label="Close" title="Close (Esc)" className="grid h-10 w-10 flex-none place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink [@media(pointer:coarse)]:!h-11 [@media(pointer:coarse)]:!w-11">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
             </button>
-          </div>
+          </header>
           {children}
         </div>
       </div>
@@ -107,14 +139,30 @@ function AccountDialog({ user, onClose, children }: { user: ApiUser; onClose: ()
   );
 }
 
-/** Close and Save changes, in a footer that stays in view (above a phone's keyboard too). */
-function DialogFooter({ onClose, saving = false, disabled = false }: { onClose: () => void; saving?: boolean; disabled?: boolean }) {
+/**
+ * Close and Save changes, in a footer that stays in view (above a phone's keyboard too). 12 Dec 2026: `dirty` says
+ * there are unsaved changes; `saves` says what Save changes saves (a section with its own Save is left out).
+ */
+function DialogFooter({ onClose, saving = false, disabled = false, dirty, saves }: { onClose: () => void; saving?: boolean; disabled?: boolean; dirty?: boolean; saves?: string }) {
   return (
-    <div className="flex flex-none items-center gap-2 border-t border-line px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:justify-end sm:px-6">
+    <div className="flex flex-none flex-wrap items-center gap-2 border-t border-line px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:justify-end sm:px-6">
+      {dirty !== undefined || saves ? (
+        <div className="flex min-w-0 basis-full items-center gap-3 text-xs text-ink-2 sm:me-auto sm:basis-auto">
+          <p role="status" className="flex items-center gap-1.5 font-semibold text-ink">
+            {dirty ? (
+              <>
+                <span className="h-2 w-2 flex-none rounded-full bg-warning" aria-hidden="true" />
+                Unsaved changes
+              </>
+            ) : null}
+          </p>
+          {saves ? <p id="eu-saves" className="max-md:sr-only">{saves}</p> : null}
+        </div>
+      ) : null}
       <button type="button" onClick={onClose} className="!min-h-[44px] flex-1 rounded-xl border border-line px-4 text-sm font-semibold text-ink transition-colors hover:bg-ground sm:flex-none">
         Close
       </button>
-      <Button type="submit" shortcut="save" showShortcut disabled={disabled} loading={saving} className="!min-h-[44px] flex-[2] sm:min-w-[9.5rem] sm:flex-none">
+      <Button type="submit" shortcut="save" showShortcut disabled={disabled} loading={saving} aria-describedby={saves ? 'eu-saves' : undefined} className="!min-h-[44px] flex-[2] sm:min-w-[9.5rem] sm:flex-none">
         {saving ? 'Saving…' : 'Save changes'}
       </Button>
     </div>
@@ -144,6 +192,46 @@ function AccountColumns({ left, right, below, single }: { left: ReactNode; right
   );
 }
 
+/** 12 Dec 2026 (owner, Manage account): three columns from 1280px, two from 768px (a tablet), else one. */
+const THREE_COLUMNS_QUERY = '(min-width: 80em)';
+const STAFF_TWO_COLUMNS_QUERY = '(min-width: 48em)';
+
+/** A section of the staff form as a card (existing tokens); a section's own top rule is dropped inside it. */
+function SectionCard({ children }: { children: ReactNode }) {
+  return <div data-section-card className="flex min-w-0 flex-col gap-3 rounded-xl border border-line bg-surface p-4 [&>section]:border-t-0 [&>section]:pt-0">{children}</div>;
+}
+
+/**
+ * The staff form's sections in columns: `three` (wide screens), `two` (tablets) or `single` (phones), each in reading
+ * order; `below` across the whole form, set apart (the danger zone).
+ */
+function StaffColumns({ three, two, single, below }: { three: [ReactNode, ReactNode, ReactNode]; two: [ReactNode, ReactNode]; single: ReactNode; below?: ReactNode }) {
+  const wide = useMediaQuery(THREE_COLUMNS_QUERY);
+  const tablet = useMediaQuery(STAFF_TWO_COLUMNS_QUERY);
+  const names = ['profile', 'access', 'more'];
+  const columns: ReactNode[] | null = wide ? three : tablet ? two : null;
+  return (
+    <>
+      {columns ? (
+        <div className={`grid items-start gap-4 ${wide ? 'grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,1fr)]' : 'grid-cols-[repeat(2,minmax(0,1fr))]'}`}>
+          {columns.map((c, i) => (
+            <div key={names[i]} data-form-column={names[i]} className="flex min-w-0 flex-col gap-4">
+              {c}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-4">{single}</div>
+      )}
+      {below ? (
+        <div data-form-row="danger" className="mt-2 min-w-0 border-t-2 border-dashed border-danger/30 pt-4 [&>section]:border-t-0 [&>section]:pt-0">
+          {below}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 interface NameValues {
   firstName: string;
   lastName: string;
@@ -165,7 +253,7 @@ function ProfileFields({ values, onChange, firstRef, more, saved, userId, client
   const describe = (...ids: (string | false | null | undefined)[]) => ids.filter(Boolean).join(' ') || undefined;
   return (
     <fieldset className="flex flex-col gap-3">
-      <legend className={SECTION}>Profile</legend>
+      <legend className={SECTION}><h3>Profile</h3></legend>
       <div className="grid grid-cols-2 gap-3">
         <div className="flex flex-col gap-1.5">
           <FieldLabel htmlFor="eu-first" required>First name</FieldLabel>
@@ -224,7 +312,7 @@ function usePasswordReset(person: { id: string; firstName: string; lastName: str
 
   const section = (
     <section aria-labelledby="eu-reset-title" className="flex flex-col gap-2 border-t border-line pt-4">
-      <p id="eu-reset-title" className={SECTION}>Set a temporary password</p>
+      <h3 id="eu-reset-title" className={SECTION}>Set a temporary password</h3>
       {isSelf ? (
         <p className="text-xs text-ink-2">Change your own password in Settings → Security.</p>
       ) : (
@@ -423,21 +511,24 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
       onPrimaryChange={setPrimaryCompanyId}
       idPrefix="eu-companies"
       variant="section"
+      compact
     />
   ) : null;
   const accessFields = (
     <fieldset className="flex flex-col gap-3" disabled={isSelf} aria-describedby={isSelf ? 'eu-self-note' : undefined}>
-      <legend className={SECTION}>Access</legend>
+      <legend className={SECTION}><h3>Access</h3></legend>
       {isSelf ? (
         <p id="eu-self-note" className="rounded-lg bg-ground px-3 py-2 text-xs text-ink-2">
           You can’t change your own roles or account status. Ask another administrator if they need to change.
         </p>
       ) : null}
       <StatusField value={status} onChange={setStatus} saved={user.status} reason={statusReason} onReason={setStatusReason} name={`${user.firstName} ${user.lastName}`.trim() || user.username} neverSignedIn={!user.lastLoginAt && !user.activatedAt} />
-      <div className="flex flex-col gap-2">
-        <span className="text-sm font-medium text-ink">Roles &amp; permissions</span>
+      <div role="group" aria-labelledby="eu-roles-label" className="flex flex-col gap-2">
+        <span id="eu-roles-label" className="text-sm font-medium text-ink">Roles &amp; permissions</span>
+        {/* 12 Dec 2026: compact cards, all three side by side when there is room (31rem), else one per row (never 2 + 1). */}
+        <div data-role-cards className="grid grid-cols-[repeat(auto-fit,minmax(clamp(calc(33.333%_-_0.5rem),calc((31rem_-_100%)_*_999),100%),1fr))] gap-2">
         {ROLE_OPTIONS.map((r) => (
-          <label key={r.value} className={`flex items-start gap-2.5 rounded-lg border border-line p-2.5 transition-colors [@media(pointer:coarse)]:!min-h-11 ${isSelf ? 'opacity-60' : 'cursor-pointer hover:bg-ground'}`}>
+          <label key={r.value} className={`flex items-start gap-2.5 rounded-lg border p-2.5 transition-colors [@media(pointer:coarse)]:!min-h-11 ${roles.has(r.value) ? 'border-brand/40 bg-brand/[0.04]' : 'border-line'} ${isSelf ? 'opacity-60' : 'cursor-pointer hover:bg-ground'}`}>
             <input type="checkbox" aria-label={r.label} checked={roles.has(r.value)} onChange={() => toggleRole(r.value)} className="mt-0.5 h-4 w-4 flex-none accent-brand" />
             <span>
               <span className="block text-sm font-medium text-ink">{r.label}</span>
@@ -445,6 +536,7 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
             </span>
           </label>
         ))}
+        </div>
       </div>
     </fieldset>
   );
@@ -452,7 +544,7 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
   // Outside Access: on your own account the roles are locked, this isn't (Settings has it too).
   const projectsField = adminInForm ? (
     <section aria-labelledby="eu-projects-title" className="flex flex-col gap-2">
-      <p id="eu-projects-title" className={SECTION}>{MY_PROJECTS_WORDS.heading}</p>
+      <h3 id="eu-projects-title" className={SECTION}>{MY_PROJECTS_WORDS.heading}</h3>
       <div className="flex items-center justify-between gap-4 rounded-lg border border-line p-2.5">
         <div className="min-w-0">
           <div className="text-sm font-medium text-ink">{MY_PROJECTS_WORDS.label}</div>
@@ -466,7 +558,7 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
   // 1.28: where the person is signed in, with Sign out (immediate, audit-logged).
   const devicesSection = (
     <section aria-labelledby="eu-devices-title" className="flex flex-col gap-2 border-t border-line pt-4">
-      <p id="eu-devices-title" className={SECTION}>Devices</p>
+      <h3 id="eu-devices-title" className={SECTION}>Devices</h3>
       <YourDevices person={{ id: user.id, name: `${user.firstName} ${user.lastName}`.trim() || user.username }} />
     </section>
   );
@@ -474,7 +566,8 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
   // SMS alerts (11 Dec 2026): their mobile number and SMS for Super Urgent tasks (its own Save).
   const smsSection = (
     <section aria-labelledby="eu-sms-title" className="flex flex-col gap-2 border-t border-line pt-4">
-      <p id="eu-sms-title" className={SECTION}>SMS</p>
+      <h3 id="eu-sms-title" className={SECTION}>SMS</h3>
+      <p className="text-xs text-ink-2">Saved by its own Save button, not by Save changes.</p>
       <PersonSmsSettings userId={user.id} name={`${user.firstName} ${user.lastName}`.trim() || user.username} />
     </section>
   );
@@ -490,20 +583,32 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
     />
   );
 
-  // Big form (1.22): 960px and two columns from 1024px — the profile and the password on the left,
-  // companies and access on the right; Close and Save in a footer that stays in view.
+  // 12 Dec 2026 (owner: "improve the design and increase the width"): up to min(1280px, 94vw) and nearly the
+  // screen's height; each section a card — three columns from 1280px (profile and sign-in; access, companies and
+  // projects; password, SMS and training), two on a tablet, one on a phone; the danger zone last, set apart; Close
+  // and Save in a footer that stays in view, saying when something is unsaved.
+  const card = (node: ReactNode) => (node ? <SectionCard>{node}</SectionCard> : null);
+  const [cProfile, cSignIn, cDevices, cAccess, cCompanies, cProjects, cPassword, cSms, cTraining] = [profileFields, signIn, devicesSection, accessFields, companiesField, projectsField, password.section, smsSection, training.section].map(card);
+  const savedRoles = new Set(user.roles);
+  const dirty =
+    (Object.keys(savedNames) as (keyof NameValues)[]).some((k) => names[k] !== savedNames[k]) ||
+    (!isSelf && (status !== user.status || roles.size !== savedRoles.size || [...roles].some((r) => !savedRoles.has(r)))) ||
+    !!companiesChanged ||
+    mineChanged ||
+    Object.keys(training.patch).length > 0;
   return (
-    <AccountDialog user={user} onClose={onClose}>
+    <AccountDialog user={user} onClose={onClose} size="xwide">
       <form onSubmit={submit} className="keyboard-flow-body flex min-h-0 flex-1 flex-col">
         <div className="keyboard-flow-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
           {error ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p> : null}
-          <AccountColumns
-            left={<>{profileFields}{signIn}{password.section}{smsSection}{devicesSection}{dangerSection}</>}
-            right={<>{companiesField}{accessFields}{projectsField}{training.section}</>}
-            single={<>{profileFields}{companiesField}{accessFields}{projectsField}{training.section}{signIn}{password.section}{smsSection}{devicesSection}{dangerSection}</>}
+          <StaffColumns
+            three={[<>{cProfile}{cSignIn}{cDevices}</>, <>{cAccess}{cCompanies}{cProjects}</>, <>{cPassword}{cSms}{cTraining}</>]}
+            two={[<>{cProfile}{cSignIn}{cPassword}{cSms}{cDevices}</>, <>{cAccess}{cCompanies}{cProjects}{cTraining}</>]}
+            single={<>{cProfile}{cAccess}{cCompanies}{cProjects}{cSignIn}{cPassword}{cSms}{cTraining}{cDevices}</>}
+            below={dangerSection}
           />
         </div>
-        <DialogFooter onClose={onClose} saving={saveMut.isPending} />
+        <DialogFooter onClose={onClose} saving={saveMut.isPending} dirty={dirty} saves="Save changes saves everything except SMS (it has its own Save)." />
       </form>
       {password.form}
     </AccountDialog>
@@ -555,7 +660,7 @@ function useTrainingFields(user: ApiUser) {
   };
   const section = (
     <section aria-labelledby="eu-training-title" className="flex flex-col gap-3">
-      <p id="eu-training-title" className={SECTION}>Training</p>
+      <h3 id="eu-training-title" className={SECTION}>Training</h3>
       {/* Excel/CSV import (3 Dec 2026): the person's job title (the users import fills it in). */}
       <div className="flex flex-col gap-1.5">
         <FieldLabel htmlFor="eu-job-title">Job title</FieldLabel>
