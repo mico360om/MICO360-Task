@@ -23,7 +23,15 @@ export interface CompanyTickListProps {
   onChange: (ids: string[]) => void;
   /** One company only: round buttons instead of tick boxes. */
   single?: boolean;
+  /** 12 Dec 2026 (Manage account): a compact grid (two or more to a row when there's room). */
+  grid?: boolean;
+  /** 12 Dec 2026 (Manage account): "2 of 8 selected" with Select all and Clear. */
+  bulk?: boolean;
+  /** The legend as a heading of this level (a section of a big form). */
+  headingLevel?: 3;
 }
+
+const BULK_BUTTON = 'rounded-lg px-2 py-1 text-xs font-semibold text-brand transition-colors hover:bg-ground disabled:text-ink-3 disabled:hover:bg-transparent [@media(pointer:coarse)]:!min-h-11';
 
 const fold = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase('en');
 
@@ -33,7 +41,7 @@ const fold = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLocaleL
  * when it opens come first (A–Z), then the others (A–Z); ticking doesn't move a row under the pointer.
  * More than 6: a search box (part of the name, or the code) — what is ticked stays ticked while hidden.
  */
-export function CompanyTickList({ legend, legendClassName = 'mb-1.5 text-sm font-medium text-ink', companies, value, onChange, single = false }: CompanyTickListProps) {
+export function CompanyTickList({ legend, legendClassName = 'mb-1.5 text-sm font-medium text-ink', companies, value, onChange, single = false, grid = false, bulk = false, headingLevel }: CompanyTickListProps) {
   const id = useId();
   const [tickedAtOpen] = useState(() => new Set(value));
   const [query, setQuery] = useState('');
@@ -49,7 +57,22 @@ export function CompanyTickList({ legend, legendClassName = 'mb-1.5 text-sm font
 
   return (
     <fieldset className="flex min-w-0 flex-col gap-2">
-      <legend className={legendClassName}>{legend}</legend>
+      <legend className={legendClassName}>{headingLevel ? <h3>{legend}</h3> : legend}</legend>
+      {bulk && !single ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <p role="status" className="text-xs text-ink-2">
+            {companies.filter((c) => value.includes(c.id)).length} of {companies.length} selected
+          </p>
+          <span className="flex items-center gap-1">
+            <button type="button" aria-label="Select all companies" onClick={() => onChange([...value, ...companies.map((c) => c.id).filter((x) => !value.includes(x))])} disabled={companies.every((c) => value.includes(c.id))} className={BULK_BUTTON}>
+              Select all
+            </button>
+            <button type="button" aria-label="Clear companies" onClick={() => onChange([])} disabled={value.length === 0} className={BULK_BUTTON}>
+              Clear
+            </button>
+          </span>
+        </div>
+      ) : null}
       {searchable ? (
         <div className="relative">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-3">
@@ -71,13 +94,13 @@ export function CompanyTickList({ legend, legendClassName = 'mb-1.5 text-sm font
           />
         </div>
       ) : null}
-      <ul id={`${id}-list`} aria-label={typeof legend === 'string' ? legend : undefined} className="flex flex-col gap-1.5">
+      <ul id={`${id}-list`} aria-label={typeof legend === 'string' ? legend : undefined} className={grid ? 'grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-1.5' : 'flex flex-col gap-1.5'}>
         {shown.map((c) => {
           const checked = value.includes(c.id);
           return (
             <li key={c.id}>
               <label
-                className={`flex min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-2 transition-colors hover:bg-ground [@media(pointer:coarse)]:!min-h-11 ${checked ? 'border-brand/40 bg-brand/[0.04]' : 'border-line'}`}
+                className={`flex min-w-0 cursor-pointer items-center rounded-lg border py-2 transition-colors ${grid ? 'gap-2 px-2' : 'gap-2.5 px-2.5'} hover:bg-ground [@media(pointer:coarse)]:!min-h-11 ${checked ? 'border-brand/40 bg-brand/[0.04]' : 'border-line'}`}
               >
                 <input
                   type={single ? 'radio' : 'checkbox'}

@@ -15,6 +15,8 @@ export interface CompanyChecklistProps {
   idPrefix: string;
   /** 'section': the legend in the dialog's section style (Edit user's "PROFILE", "ACCESS"). */
   variant?: 'field' | 'section';
+  /** 12 Dec 2026 (Manage account): a compact grid with a count, Select all and Clear, under a heading. */
+  compact?: boolean;
 }
 
 /**
@@ -23,7 +25,7 @@ export interface CompanyChecklistProps {
  * ticked, "Primary company" — the one whose logo and name their emails carry. Ticking the first
  * company makes it primary; unticking the primary one makes the first one left primary.
  */
-export function CompanyChecklist({ companies, value, onChange, primaryId, onPrimaryChange, idPrefix, variant = 'field' }: CompanyChecklistProps) {
+export function CompanyChecklist({ companies, value, onChange, primaryId, onPrimaryChange, idPrefix, variant = 'field', compact = false }: CompanyChecklistProps) {
   const shown = companies.filter((c) => c.status === 'ACTIVE' || value.includes(c.id)).sort((a, b) => a.name.localeCompare(b.name, 'en'));
   const ticked = shown.filter((c) => value.includes(c.id));
 
@@ -40,6 +42,9 @@ export function CompanyChecklist({ companies, value, onChange, primaryId, onPrim
         companies={shown}
         value={value}
         onChange={change}
+        grid={compact}
+        bulk={compact}
+        headingLevel={compact ? 3 : undefined}
       />
       {ticked.length > 0 ? (
         <div className="flex flex-col gap-1.5">

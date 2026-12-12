@@ -37,7 +37,7 @@ export function RemovePersonalData({ person, onDone }: RemovePersonalDataProps) 
 
   return (
     <section aria-labelledby="eu-danger-title" className="flex flex-col gap-2 border-t border-line pt-4">
-      <p id="eu-danger-title" className="text-xs font-semibold uppercase tracking-wide text-danger">Danger zone</p>
+      <h3 id="eu-danger-title" className="text-xs font-semibold uppercase tracking-wide text-danger">Danger zone</h3>
       <div className="rounded-lg border border-danger/40 p-3">
         <p className="text-sm text-ink">Remove personal data</p>
         <p id="eu-danger-hint" className="mb-3 mt-1 text-xs text-ink-2">
