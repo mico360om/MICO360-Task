@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { readUserValue, writeUserValue } from '../lib/user-storage';
 import { ALL_PROJECTS, boardProjects } from '../lib/board';
 import { ProjectFilter } from '../components/board/ProjectFilter';
 import { Board } from '../components/board/Board';
 import { useCurrentProject } from '../components/CurrentProject';
 import { PageHeader } from '../components/ui/PageHeader';
+import { buttonClass } from '../components/ui/Button';
+import { TOUCH_TALL } from '../lib/touch';
 import { SearchableSelect } from '../components/ui/SearchableSelect';
 import { useAuthStore } from '../stores/auth-store';
 import { projectOption } from '../components/project-option';
@@ -108,7 +110,7 @@ export function BoardPage() {
       projectStrip
       header={(boardActions) => (
         <PageHeader
-          eyebrow="Workspace"
+          eyebrow={<Link to="/projects" className={`tap hover:text-ink hover:underline ${TOUCH_TALL} inline-flex items-center`}>Projects</Link>}
           title="Kanban Board"
           learn="board"
           // The chosen project is in the picker. A subtitle here would squeeze the title (a long project
@@ -128,6 +130,11 @@ export function BoardPage() {
                       options={[ALL_OPTION, ...projects.map(projectOption)]}
                     />
                   </div>
+                ) : null}
+                {project ? (
+                  <Link to={`/projects/${encodeURIComponent(project.id)}`} className={buttonClass('secondary', 'md', `min-h-10 flex-none whitespace-nowrap ${TOUCH_TALL}`)}>
+                    Open project
+                  </Link>
                 ) : null}
                 {isAll ? <ProjectFilter projects={shownProjects} hidden={hiddenProjects} onChange={chooseHidden} /> : null}
                 {boardActions}

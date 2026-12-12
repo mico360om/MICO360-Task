@@ -136,6 +136,13 @@ describe('Kanban Board: All projects', () => {
     expect(screen.queryByRole('button', { name: /manage columns/i })).not.toBeInTheDocument();
   });
 
+  it('keeps the Projects link but has no Open project button on All projects', async () => {
+    renderPage();
+    await screen.findByRole('region', { name: 'In Progress' });
+    expect(screen.getByRole('link', { name: 'Projects' })).toHaveAttribute('href', '/projects');
+    expect(screen.queryByRole('link', { name: 'Open project' })).not.toBeInTheDocument();
+  });
+
   it('offers All projects in the project picker and remembers the choice', async () => {
     renderPage('/board');
     await userEvent.click(await screen.findByRole('button', { name: 'Select project' }));

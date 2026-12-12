@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Improvements
+- The Kanban Board has a Projects link at the top and an Open project button beside the project picker.
+
 ## [1.38.0] - 2026-12-12
 
 ### New features

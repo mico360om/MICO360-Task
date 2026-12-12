@@ -113,6 +113,15 @@ async function fillNewTask() {
   await userEvent.click(within(dialog).getByRole('button', { name: 'Create task' }));
 }
 
+describe('BoardPage: links to the Projects page', () => {
+  it('has a Projects link at the top, and an Open project button for the chosen project', async () => {
+    renderPage();
+    await screen.findByRole('region', { name: 'To Do' });
+    expect(screen.getByRole('link', { name: 'Projects' })).toHaveAttribute('href', '/projects');
+    expect(screen.getAllByRole('link', { name: 'Open project' })[0]).toHaveAttribute('href', '/projects/p1');
+  });
+});
+
 describe('BoardPage: layout', () => {
   it('keeps the page title whole: the project’s name is in the picker (with its full name on hover), not squeezed beside the title', async () => {
     renderPage();
