@@ -7,16 +7,21 @@
  * receives it → a signed "delivered" report → the SMS log says Delivered → complete the task → nothing more waits.
  * Allowed countries (owner): Oman alone by default; a test SMS to a UAE number is refused, never reaches the gateway and is
  * logged Not sent; a person's UAE number is saved with a note.
- * 12 Dec 2026: the phone status (GET /devices, Check now), the Usage card's numbers, and a backup phone (BACK:PASS on the
- * same fake): its own test, and a Super Urgent SMS sent through it while the main phone answers 503.
- * Exit code 0 = all passed. It switches SMS off, removes the backup phone and clears omar's number at the end.
+ * 12 Dec 2026: the phone status (GET /devices, Check now), the Usage card's numbers, What sends an SMS, the sign-in code
+ * choice (shown only while a phone is online), and several gateways: three stand-ins on the same fake (GATE, BACK, THIRD
+ * logins) — the Default offline → gateway 2 sends; gateway 2 offline too → gateway 3; the SMS log names each one.
+ * Exit code 0 = all passed. It switches SMS off, deletes the added gateways and clears omar's number at the end.
  */
 import { createServer } from 'node:http';
 import { createHmac } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:4000/api/v1';
 const FAKE_PORT = Number(process.env.FAKE_PORT ?? 4590);
 const SIGNING_KEY = 'e2e-signing-key';
+/** Since 1.24 the administrator signs in with a code: the development server's EMAIL_OUTBOX_DIR holds the email. */
+const OUTBOX = process.env.EMAIL_OUTBOX_DIR ?? '';
 let pass = 0;
 let fail = 0;
 const ck = (name, cond, extra = '') => {
@@ -34,14 +39,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const received = [];
 const hooks = [];
 const states = new Map();
-/** 12 Dec 2026: which login sent each message (GATE = main, BACK = backup), and the main phone switched off. */
+/** 12 Dec 2026: which login sent each message (GATE = Default, BACK, THIRD), and which logins answer 503. */
 const via = new Map();
-let mainDown = false;
+const downs = new Set();
 const fake = createServer((req, res) => {
   let body = '';
   req.on('data', (c) => (body += c));
   req.on('end', () => {
-    const who = ['GATE', 'BACK'].find((u) => req.headers.authorization === `Basic ${Buffer.from(`${u}:PASS`).toString('base64')}`);
+    const who = ['GATE', 'BACK', 'THIRD'].find((u) => req.headers.authorization === `Basic ${Buffer.from(`${u}:PASS`).toString('base64')}`);
     const ok = Boolean(who);
     const send = (status, data) => {
       res.writeHead(status, { 'content-type': 'application/json' });
@@ -49,7 +54,7 @@ const fake = createServer((req, res) => {
     };
     if (!ok) return send(401, { message: 'Unauthorized' });
     const path = (req.url ?? '').replace(/^\/3rdparty\/v1/, '');
-    if (who === 'GATE' && mainDown) return send(503, { message: 'Service unavailable' });
+    if (downs.has(who)) return send(503, { message: 'Service unavailable' });
     if (req.method === 'GET' && path === '/devices') return send(200, [{ id: `${who}-phone`, name: who, lastSeen: new Date().toISOString() }]);
     if (req.method === 'POST' && path === '/messages') {
       const m = JSON.parse(body);
@@ -85,8 +90,23 @@ async function api(method, path, token, body) {
   return { status: r.status, body: json };
 }
 async function login(identifier) {
-  const r = await api('POST', '/auth/login', null, { identifier, password: 'Password1!' });
-  return r.body?.data?.accessToken;
+  const r = await api('POST', '/auth/login', null, { identifier, password: 'Password1!', acceptChallenge: true });
+  const ch = r.body?.data?.challenge;
+  if (!ch) return r.body?.data?.accessToken;
+  if (!OUTBOX) throw new Error('Set EMAIL_OUTBOX_DIR to the server\'s email outbox: the administrator signs in with a code.');
+  const file = readdirSync(OUTBOX).filter((n) => n.endsWith('.txt')).sort().pop();
+  const code = /\b(\d{6})\b/.exec(readFileSync(join(OUTBOX, file), 'utf8'))?.[1];
+  const v = await api('POST', '/auth/challenge/verify', null, { challenge: ch.token, code });
+  return v.body?.data?.accessToken;
+}
+/** Check now is limited to 5 a minute for each administrator: wait out a 429. */
+async function checkNow(token) {
+  for (let i = 0; i < 20; i++) {
+    const r = await api('POST', '/sms/health/check', token);
+    if (r.status !== 429) return r;
+    await sleep(5000);
+  }
+  throw new Error('Check now stayed rate-limited');
 }
 async function waitFor(what, test, ms = 100_000) {
   const end = Date.now() + ms;
@@ -223,31 +243,75 @@ async function main() {
   ck('usage: a day for each day of the month, and a Test messages line', u?.byDay?.length >= 28 && u.byPerson.some((l) => l.key === 'TEST' && l.name === 'Test messages'), JSON.stringify(u?.byPerson).slice(0, 200));
   ck('usage: a bad month is refused (400)', (await api('GET', '/sms/usage?month=2026-13', admin)).status === 400);
 
-  console.log('\nSMS: backup phone (12 Dec 2026)');
-  const bSaved = await api('PUT', '/sms/backup', admin, { serverUrl: `http://127.0.0.1:${FAKE_PORT}/3rdparty/v1`, username: 'BACK', password: 'PASS' });
-  ck('save the backup phone (200), the password not answered', bSaved.status === 200 && bSaved.body.data.configured === true && !JSON.stringify(bSaved.body).includes('"PASS"'), JSON.stringify(bSaved.body).slice(0, 200));
-  const bTest = await api('POST', '/sms/backup/test', admin, { phone: '9000 0003', dial: '968' });
-  const bTestMsg = received.find((m) => m.phoneNumbers[0] === '+96890000003');
-  ck('its test SMS goes through the backup phone', bTest.status === 200 && bTest.body.data.ok === true && bTestMsg && via.get(bTestMsg.id) === 'BACK', JSON.stringify(bTest.body).slice(0, 200));
-  mainDown = true;
-  const t2 = (await api('POST', '/tasks', admin, { title: 'SMS e2e backup phone', projectId: project.id, columnId: todo.id, priority: 'SUPER_URGENT', dueDate: due, assigneeIds: [omar.id] })).body.data;
+  console.log('\nSMS: What sends an SMS + the sign-in code choice (12 Dec 2026)');
+  const kinds = await api('GET', '/sms/kinds', admin);
+  ck('What sends an SMS: new kinds start off, the sign-in code on', kinds.status === 200 && kinds.body.data.signIn === true && kinds.body.data.meeting === false && kinds.body.data.system === false, JSON.stringify(kinds.body).slice(0, 200));
+  ck('employees can’t read it (403)', (await api('GET', '/sms/kinds', omarTok)).status === 403);
+  const putK = await api('PUT', '/sms/kinds', admin, { ...kinds.body.data, meeting: true, approval: true, urgentOverdue: true, system: true });
+  ck('switching the other kinds on saves them', putK.status === 200 && putK.body.data.meeting === true && putK.body.data.system === true, JSON.stringify(putK.body).slice(0, 200));
   await api('PUT', '/sms/config/enabled', admin, { enabled: true });
-  const viaBackup = await waitFor('the backup SMS', () => received.find((m) => m.phoneNumbers[0] === '+96890000002' && m.textMessage.text.includes(t2.key)));
-  ck('the main gateway answers 503: the Super Urgent SMS goes through the backup phone', viaBackup && via.get(viaBackup.id) === 'BACK', viaBackup ? via.get(viaBackup.id) : 'not received');
-  const bLog = await api('GET', `/sms/log?task=${encodeURIComponent(t2.key)}`, admin);
-  ck('the SMS log says the backup phone sent it', bLog.body?.data?.[0]?.gateway === 'BACKUP', JSON.stringify(bLog.body?.data?.[0]).slice(0, 200));
-  const down = await api('POST', '/sms/health/check', admin);
-  ck('Check now: the main phone is offline, the backup online', down.status === 200 && down.body.data.main.online === false && down.body.data.backup?.online === true, JSON.stringify(down.body).slice(0, 240));
+  await checkNow(admin);
+  const offerOn = (await api('GET', '/auth/two-step', admin)).body?.data?.codeBy;
+  ck('the sign-in code choice shows while a phone is online', offerOn?.smsShown === true, JSON.stringify(offerOn));
+  downs.add('GATE');
+  await checkNow(admin);
+  const offerOff = (await api('GET', '/auth/two-step', admin)).body?.data?.codeBy;
+  ck('and hides when every phone is offline', offerOff?.smsShown === false, JSON.stringify(offerOff));
+  downs.delete('GATE');
+  await checkNow(admin);
+  await api('PUT', '/sms/kinds', admin, kinds.body.data);
+
+  console.log('\nSMS: several gateways (12 Dec 2026)');
+  const url = `http://127.0.0.1:${FAKE_PORT}/3rdparty/v1`;
+  const list0 = await api('GET', '/sms/gateways', admin);
+  const def = list0.body?.data?.find((g) => g.isDefault);
+  ck('the saved gateway is the Default, named “Main phone”', list0.status === 200 && def?.name === 'Main phone', JSON.stringify(list0.body).slice(0, 200));
+  ck('employees can’t list gateways (403)', (await api('GET', '/sms/gateways', omarTok)).status === 403);
+  const g2 = (await api('POST', '/sms/gateways', admin, { name: 'Northwind site phone', serverUrl: url, username: 'BACK', password: 'PASS' })).body?.data;
+  const g3 = (await api('POST', '/sms/gateways', admin, { name: 'Fabrikam spare phone', serverUrl: url, username: 'THIRD', password: 'PASS' })).body?.data;
+  ck('two more gateways added, untested, no password answered', g2?.tested === false && g3?.tested === false && !JSON.stringify([g2, g3]).includes('"PASS"'), JSON.stringify([g2, g3]).slice(0, 200));
+  const t2r = await api('POST', `/sms/gateways/${g2.id}/test`, admin, { phone: '9000 0003', dial: '968' });
+  const t2msg = received.find((m) => m.phoneNumbers[0] === '+96890000003');
+  ck('gateway 2’s test goes through gateway 2', t2r.body?.data?.ok === true && t2msg && via.get(t2msg.id) === 'BACK', JSON.stringify(t2r.body).slice(0, 200));
+  const t3r = await api('POST', `/sms/gateways/${g3.id}/test`, admin, { phone: '9000 0004', dial: '968' });
+  const t3msg = received.find((m) => m.phoneNumbers[0] === '+96890000004');
+  ck('gateway 3’s test goes through gateway 3', t3r.body?.data?.ok === true && t3msg && via.get(t3msg.id) === 'THIRD', JSON.stringify(t3r.body).slice(0, 200));
+  const audits = (await api('GET', '/audit-logs?action=sms.gateway.add&limit=5', admin)).body;
+  ck('adding is audit-logged without the password', !JSON.stringify(audits ?? '').includes('"PASS"'));
+
+  downs.add('GATE');
+  await checkNow(admin);
+  const ta = (await api('POST', '/tasks', admin, { title: 'SMS e2e gateway two', projectId: project.id, columnId: todo.id, priority: 'SUPER_URGENT', dueDate: due, assigneeIds: [omar.id] })).body.data;
+  const viaTwo = await waitFor('the gateway-2 SMS', () => received.find((m) => m.phoneNumbers[0] === '+96890000002' && m.textMessage.text.includes(ta.key)));
+  ck('the Default offline: the Super Urgent SMS goes through gateway 2', viaTwo && via.get(viaTwo.id) === 'BACK', viaTwo ? via.get(viaTwo.id) : 'not received');
+  const logA = (await api('GET', `/sms/log?task=${encodeURIComponent(ta.key)}`, admin)).body?.data?.[0];
+  ck('the SMS log names gateway 2', logA?.gateway === g2.id && logA?.gatewayName === 'Northwind site phone', JSON.stringify(logA).slice(0, 200));
   const bells = (await api('GET', '/notifications?limit=20', admin)).body?.data ?? [];
-  ck('administrators get the bell “Main SMS phone is offline”', bells.some((n) => n.type === 'SMS_PHONE' && n.title === 'Main SMS phone is offline'), JSON.stringify(bells.slice(0, 3)).slice(0, 240));
-  mainDown = false;
-  await api('POST', '/sms/health/check', admin);
-  const bells2 = (await api('GET', '/notifications?limit=20', admin)).body?.data ?? [];
-  ck('and “back online” when it answers again', bells2.some((n) => n.type === 'SMS_PHONE' && /back online/.test(n.title)), JSON.stringify(bells2.slice(0, 3)).slice(0, 240));
-  const mv2 = done ? await api('PATCH', `/tasks/${t2.id}/move`, admin, { columnId: done.id }) : null;
-  ck('the backup task is completed', !done || mv2.status === 200);
-  const removed = await api('DELETE', '/sms/backup', admin);
-  ck('the backup phone is removed', removed.status === 200 && removed.body.data.configured === false);
+  ck('administrators get the bell naming the offline gateway', bells.some((n) => n.type === 'SMS_PHONE' && n.title === "SMS phone 'Main phone' is offline"), JSON.stringify(bells.slice(0, 3)).slice(0, 240));
+
+  downs.add('BACK');
+  await checkNow(admin);
+  const tb = (await api('POST', '/tasks', admin, { title: 'SMS e2e gateway three', projectId: project.id, columnId: todo.id, priority: 'SUPER_URGENT', dueDate: due, assigneeIds: [omar.id] })).body.data;
+  const viaThree = await waitFor('the gateway-3 SMS', () => received.find((m) => m.phoneNumbers[0] === '+96890000002' && m.textMessage.text.includes(tb.key)));
+  ck('gateway 2 offline too: it goes through gateway 3', viaThree && via.get(viaThree.id) === 'THIRD', viaThree ? via.get(viaThree.id) : 'not received');
+  const logB = (await api('GET', `/sms/log?task=${encodeURIComponent(tb.key)}`, admin)).body?.data?.[0];
+  ck('the SMS log names gateway 3', logB?.gateway === g3.id && logB?.gatewayName === 'Fabrikam spare phone', JSON.stringify(logB).slice(0, 200));
+  const xlsx = await fetch(`${BASE}/sms/log/export.xlsx?task=${encodeURIComponent(tb.key)}`, { headers: { authorization: `Bearer ${admin}` } });
+  ck('the Excel export downloads (200)', xlsx.status === 200);
+
+  downs.add('THIRD');
+  await checkNow(admin);
+  const bells3 = (await api('GET', '/notifications?limit=20', admin)).body?.data ?? [];
+  ck('all offline: one bell “All SMS phones are offline”', bells3.some((n) => n.type === 'SMS_PHONE' && n.title === 'All SMS phones are offline'), JSON.stringify(bells3.slice(0, 3)).slice(0, 240));
+  downs.clear();
+  await checkNow(admin);
+  const bells4 = (await api('GET', '/notifications?limit=20', admin)).body?.data ?? [];
+  ck('and “back online” when they answer again', bells4.some((n) => n.type === 'SMS_PHONE' && /back online/.test(n.title)), JSON.stringify(bells4.slice(0, 3)).slice(0, 240));
+  ck('the Default can’t be deleted', (await api('DELETE', `/sms/gateways/${def.id}`, admin)).status >= 400);
+  for (const t of [ta, tb]) if (done) await api('PATCH', `/tasks/${t.id}/move`, admin, { columnId: done.id });
+  const del2 = await api('DELETE', `/sms/gateways/${g2.id}`, admin);
+  const del3 = await api('DELETE', `/sms/gateways/${g3.id}`, admin);
+  ck('the added gateways are deleted', del2.status === 200 && del3.status === 200 && del3.body.data.length === 1, JSON.stringify(del3.body).slice(0, 160));
 
   // Tidy up: SMS off, omar's number cleared.
   await api('PUT', '/sms/config/enabled', admin, { enabled: false });
