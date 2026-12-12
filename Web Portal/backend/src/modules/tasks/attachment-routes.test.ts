@@ -197,4 +197,30 @@ describe('Attachment preview (Word / Excel / PowerPoint as text)', () => {
     expect(res.json().error.message).toMatch(/damaged/i);
     expect((await a.inject({ method: 'GET', url: '/api/v1/attachments/nope/preview', headers: auth })).statusCode).toBe(404);
   });
+
+  // 12 Dec 2026: a body that stops before the closing boundary (the client gave up halfway) was a 500.
+  it('answers a cut-off upload with a plain 400, not a server error', async () => {
+    const full = filePayload('notes.txt', 'text/plain', 'x'.repeat(600)).toString();
+    const cut = Buffer.from(full.slice(0, full.indexOf('xxx') + 100)); // ends inside the file, no closing boundary
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/tasks/t1/attachments',
+      headers: { authorization: `Bearer ${await token('u1')}`, 'content-type': `multipart/form-data; boundary=${BOUNDARY}` },
+      payload: cut,
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.code).toBe('UPLOAD_INCOMPLETE');
+    expect(res.json().error.message).toBe('The upload was cut off before it finished. Please try again.');
+  });
+
+  it('still says "too large" for an oversize file', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/tasks/t1/attachments',
+      headers: { authorization: `Bearer ${await token('u1')}`, 'content-type': `multipart/form-data; boundary=${BOUNDARY}` },
+      payload: filePayload('big.txt', 'text/plain', 'x'.repeat(5000)),
+    });
+    expect([400, 413]).toContain(res.statusCode);
+    expect(res.json().error.message).toMatch(/too large/i);
+  });
 });
