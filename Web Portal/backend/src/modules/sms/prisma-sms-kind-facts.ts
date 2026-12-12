@@ -1,6 +1,8 @@
 import type { PrismaClient } from '@prisma/client';
 import { STAFF_ONLY_WHERE } from '../clients/client-kind';
-import { MEETING_LEAD_MS, meetingStop, planMeetingSms, type MeetingFacts, type SmsExtraSource } from './sms-kinds';
+import { workingHoursBetween } from '../kpis/working-time';
+import type { WorkCalendar, WorkHours } from '../../lib/working-days';
+import { MEETING_LEAD_MS, approvalRef, meetingStop, planMeetingSms, type ApprovalFacts, type ApprovalFactsPort, type MeetingFacts, type SmsExtraSource } from './sms-kinds';
 
 /**
  * More SMS (12 Dec 2026): the database reads behind the new kinds' sources (sms-kinds.ts is the pure part). Each source
@@ -74,6 +76,88 @@ export function createPrismaMeetingSource(deps: { prisma: PrismaClient; timeZone
         if (why) out.set(r.id, why);
       }
       return out;
+    },
+  };
+}
+
+/**
+ * More SMS, kind 3: the approvals waiting for a decision — finished tasks waiting for approval (their project's
+ * approvers, never the one who asked) and room bookings waiting for an administrator (active administrators: they
+ * decide them). The wait starts when the task was finished / the booking was made.
+ */
+export function createPrismaApprovalFacts(deps: {
+  prisma: PrismaClient;
+  timeZone: string;
+  approvers(projectId: string, exceptId: string | null): Promise<string[]>;
+  rules(companyId: string | null): Promise<{ calendar: WorkCalendar; hours: WorkHours }>;
+}): ApprovalFactsPort {
+  const { prisma } = deps;
+  const taskSelect = { id: true, key: true, title: true, approvalRequestedAt: true, approvalRequestedById: true, deletedAt: true, archivedAt: true, mergedIntoId: true, projectId: true, project: { select: { mainCompanyId: true, deletedAt: true } } } as const;
+  const roomSelect = { id: true, status: true, createdAt: true, startAt: true, endAt: true, companyId: true, room: { select: { name: true } } } as const;
+
+  async function admins(): Promise<string[]> {
+    return (await prisma.user.findMany({ where: { status: 'ACTIVE', deletedAt: null, ...STAFF_ONLY_WHERE, roles: { some: { role: { name: 'ADMIN' } } } }, select: { id: true } })).map((u) => u.id);
+  }
+
+  type TaskRow = { id: string; key: string; title: string; approvalRequestedAt: Date | null; approvalRequestedById: string | null; deletedAt: Date | null; archivedAt: Date | null; mergedIntoId: string | null; projectId: string; project: { mainCompanyId: string | null; deletedAt: Date | null } };
+  async function ofTasks(rows: TaskRow[]): Promise<ApprovalFacts[]> {
+    return Promise.all(
+      rows.map(async (t) => {
+        const open = !!t.approvalRequestedAt && !t.deletedAt && !t.archivedAt && !t.mergedIntoId && !t.project.deletedAt;
+        return {
+          ref: approvalRef('TASK', t.id),
+          kind: 'TASK' as const,
+          taskId: t.id,
+          key: t.key,
+          title: t.title,
+          startAt: null,
+          requestedAt: t.approvalRequestedAt ?? new Date(0),
+          open,
+          approverIds: open ? await deps.approvers(t.projectId, t.approvalRequestedById) : [],
+          companyId: t.project.mainCompanyId,
+          timeZone: deps.timeZone,
+        };
+      }),
+    );
+  }
+  type RoomRow = { id: string; status: string; createdAt: Date; startAt: Date; endAt: Date; companyId: string | null; room: { name: string } };
+  function ofRooms(rows: RoomRow[], approverIds: string[], now: Date): ApprovalFacts[] {
+    return rows.map((b) => ({
+      ref: approvalRef('ROOM', b.id),
+      kind: 'ROOM' as const,
+      taskId: null,
+      key: null,
+      title: b.room.name,
+      startAt: b.startAt,
+      requestedAt: b.createdAt,
+      open: b.status === 'PENDING' && b.endAt > now,
+      approverIds,
+      companyId: b.companyId,
+      timeZone: deps.timeZone,
+    }));
+  }
+
+  return {
+    async waiting(before, since) {
+      const tasks = (await prisma.task.findMany({
+        where: { approvalRequestedAt: { lte: before, gte: since }, deletedAt: null, archivedAt: null, mergedIntoId: null },
+        select: taskSelect,
+        take: 500,
+      })) as TaskRow[];
+      const now = new Date();
+      const rooms = (await prisma.roomBooking.findMany({ where: { status: 'PENDING', createdAt: { lte: before, gte: since }, endAt: { gt: now } }, select: roomSelect, take: 500 })) as RoomRow[];
+      return [...(await ofTasks(tasks)), ...ofRooms(rooms, rooms.length ? await admins() : [], now)].filter((a) => a.open);
+    },
+    async byRefs(refs) {
+      const taskIds = refs.filter((r) => r.startsWith('task:')).map((r) => r.slice(5));
+      const roomIds = refs.filter((r) => r.startsWith('room:')).map((r) => r.slice(5));
+      const tasks = taskIds.length ? ((await prisma.task.findMany({ where: { id: { in: taskIds } }, select: taskSelect })) as TaskRow[]) : [];
+      const rooms = roomIds.length ? ((await prisma.roomBooking.findMany({ where: { id: { in: roomIds } }, select: roomSelect })) as RoomRow[]) : [];
+      return [...(await ofTasks(tasks)), ...ofRooms(rooms, rooms.length ? await admins() : [], new Date())];
+    },
+    async workingHours(companyId, from, to, timeZone) {
+      const r = await deps.rules(companyId);
+      return workingHoursBetween(from, to, timeZone, r.calendar, r.hours);
     },
   };
 }

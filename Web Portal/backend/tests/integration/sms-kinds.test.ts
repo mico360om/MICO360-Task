@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { PrismaClient } from '@prisma/client';
-import { createPrismaMeetingSource } from '../../src/modules/sms/prisma-sms-kind-facts';
+import { createPrismaApprovalFacts, createPrismaMeetingSource } from '../../src/modules/sms/prisma-sms-kind-facts';
 import { createPrismaSmsFacts } from '../../src/modules/sms/prisma-sms-facts';
 import { DEFAULT_SMS_KIND_SETTINGS, EXTRA_STOP_WORDS } from '../../src/modules/sms/sms-kinds';
 import type { SmsRow } from '../../src/modules/sms/sms-store';
@@ -16,6 +16,11 @@ const settings = { ...DEFAULT_SMS_KIND_SETTINGS, meeting: true };
 async function clean() {
   const users = await prisma.user.findMany({ where: { email: { endsWith: '@sms-kinds.test' } }, select: { id: true } });
   const ids = users.map((u) => u.id);
+  await prisma.roomBooking.deleteMany({ where: { organizerId: { in: ids } } });
+  await prisma.room.deleteMany({ where: { name: 'SMS kinds room' } });
+  await prisma.task.deleteMany({ where: { createdById: { in: ids } } });
+  await prisma.kanbanColumn.deleteMany({ where: { project: { createdById: { in: ids } } } });
+  await prisma.project.deleteMany({ where: { createdById: { in: ids } } });
   await prisma.meeting.deleteMany({ where: { organizerId: { in: ids } } });
   await prisma.smsMessage.deleteMany({ where: { userId: { in: ids } } });
   await prisma.signInChallenge.deleteMany({ where: { userId: { in: ids } } });
@@ -97,5 +102,30 @@ describe('More SMS: the sign-in code by SMS (database)', () => {
     expect((await sms.due(new Date(), 500)).some((r) => r.userId === boss.id)).toBe(false);
     expect((await sms.staleClaims(new Date(), 500)).some((r) => r.userId === boss.id)).toBe(false);
     expect(await sms.kindCountSince('SYSTEM', boss.id, new Date(0))).toBe(0);
+  });
+});
+
+describe('More SMS: approval waiting too long (database)', () => {
+  it('a finished task waiting for approval: its approvers, never the one who asked; decided: closed', async () => {
+    const boss = await person('boss5');
+    const ada = await person('ada5');
+    const project = await prisma.project.create({ data: { code: 'SMSKA', name: 'Acme approvals', createdById: boss.id, ownerId: boss.id } });
+    const col = await prisma.kanbanColumn.create({ data: { projectId: project.id, name: 'To do', category: 'TODO', position: 0 } });
+    const asked = new Date(Date.now() - 30 * 3_600_000);
+    const t = await prisma.task.create({ data: { key: 'SMSKA-1', title: 'Fabrikam drawings', projectId: project.id, columnId: col.id, createdById: boss.id, approvalRequestedAt: asked, approvalRequestedById: ada.id } });
+    const calls: [string, string | null][] = [];
+    const facts = createPrismaApprovalFacts({
+      prisma,
+      timeZone: TZ,
+      approvers: async (p, except) => (calls.push([p, except]), [boss.id]),
+      rules: async () => ({ calendar: { workingDays: [0, 1, 2, 3, 4, 5, 6], holidays: [] }, hours: { start: '00:00', end: '23:59' } }),
+    });
+    const list = (await facts.waiting(new Date(), new Date(Date.now() - 10 * 24 * 3_600_000))).filter((a) => a.ref === `task:${t.id}`);
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ kind: 'TASK', key: 'SMSKA-1', title: 'Fabrikam drawings', approverIds: [boss.id], open: true });
+    expect(calls).toContainEqual([project.id, ada.id]);
+    expect(await facts.workingHours(null, asked, new Date(asked.getTime() + 5 * 3_600_000), TZ)).toBeGreaterThan(4.9);
+    await prisma.task.update({ where: { id: t.id }, data: { approvalRequestedAt: null } });
+    expect((await facts.byRefs([`task:${t.id}`]))[0]!.open).toBe(false);
   });
 });

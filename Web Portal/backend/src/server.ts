@@ -201,7 +201,8 @@ import { createBackupsFromPrisma } from './modules/backups/backup-wiring';
 import { prismaSettingKeyValue } from './modules/backups/drive-connection';
 import { createSmsConfig, SMS_BACKUP_GATEWAY_KEY, SMS_COUNTRIES_KEY, SMS_GATEWAY_KEY, SMS_REMINDERS_KEY } from './modules/sms/sms-config';
 import { SMS_KINDS_KEY } from './modules/sms/sms-kinds';
-import { createPrismaMeetingSource } from './modules/sms/prisma-sms-kind-facts';
+import { createPrismaApprovalFacts, createPrismaMeetingSource } from './modules/sms/prisma-sms-kind-facts';
+import { createApprovalSource } from './modules/sms/sms-kinds';
 import { createSmsSignIn } from './modules/sms/sms-signin';
 import { createGatewayClient } from './modules/sms/gateway-client';
 import { createSmsService } from './modules/sms/sms-service';
@@ -2130,7 +2131,13 @@ async function main(): Promise<void> {
     facts: createPrismaSmsFacts({ prisma, timeZone: companyTz, workdayEnd: async (projectId) => (await companyBranding.forProject(projectId)).workingHours?.end ?? '17:00' }),
     config: smsConfig,
     // More SMS (owner, 12 Dec 2026): the new kinds' sources.
-    extras: [createPrismaMeetingSource({ prisma, timeZone: companyTz, appUrl: env.APP_URL })],
+    extras: [
+      createPrismaMeetingSource({ prisma, timeZone: companyTz, appUrl: env.APP_URL }),
+      createApprovalSource({
+        facts: createPrismaApprovalFacts({ prisma, timeZone: companyTz, approvers: (projectId, exceptId) => approvalSource.approvers(projectId, exceptId), rules: (companyId) => notifyPolicy.rules(companyId) }),
+        appUrl: env.APP_URL,
+      }),
+    ],
     gateway: smsGateway,
     person: async (userId, at) => ({ prefs: await smsPreferences.get(userId), ctx: (await notifyWiring.contextFor(userId, at)).ctx }),
     timeZone: companyTz,

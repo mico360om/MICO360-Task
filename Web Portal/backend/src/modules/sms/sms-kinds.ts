@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { SmsRow } from './sms-store';
-import { meetingSmsText, type ExtraSmsKind } from './sms-text';
+import { meetingSmsText, roomApprovalSmsText, taskApprovalSmsText, type ExtraSmsKind } from './sms-text';
 
 /**
  * More SMS (owner, approved 12 Dec 2026): five new kinds beside the Super Urgent task alerts — a meeting starting soon,
@@ -170,4 +170,113 @@ export function meetingStop(row: Pick<SmsRow, 'userId' | 'refAt'>, m: MeetingFac
   if (m.declinedIds.includes(row.userId)) return EXTRA_STOP_WORDS.declined;
   if (!meetingPeople(m).includes(row.userId)) return EXTRA_STOP_WORDS.notInvited;
   return null;
+}
+
+// ---- 3. Approval waiting too long ----
+
+/**
+ * Something waiting for a decision: a finished task waiting for approval, or a room booking waiting for an administrator.
+ * `ref` is "task:<id>" or "room:<id>"; `requestedAt` starts the wait (asked again: a new wait).
+ */
+export interface ApprovalFacts {
+  ref: string;
+  kind: 'TASK' | 'ROOM';
+  taskId: string | null;
+  /** A task's key ("MICO-142"); a room booking: null. */
+  key: string | null;
+  /** The task's title, or the room's name. */
+  title: string;
+  /** A room booking's start (for the text). */
+  startAt: Date | null;
+  requestedAt: Date;
+  /** Still waiting (not approved, sent back, declined, cancelled, deleted). */
+  open: boolean;
+  /** Who can decide it (never the one who asked). */
+  approverIds: string[];
+  companyId: string | null;
+  timeZone: string;
+}
+
+export const approvalRef = (kind: 'TASK' | 'ROOM', id: string) => `${kind === 'TASK' ? 'task' : 'room'}:${id}`;
+
+/**
+ * My call (not the owner's): only waits that crossed the threshold in the last 7 days get an SMS. Switching the kind on
+ * for the first time must not text every approver about months-old approvals.
+ */
+export const APPROVAL_LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
+
+export const APPROVAL_STOP_WORDS = {
+  decided: 'It was decided.',
+  askedAgain: 'It was asked again (a new wait).',
+  notApprover: 'The person can no longer decide it.',
+} as const;
+
+/**
+ * One SMS per approval wait to each approver, once it has waited `hours` working hours (the company's working days and
+ * hours, as the KPIs count them). Never repeated: the dedupe key has the wait's start.
+ */
+export function planApprovalSms(input: {
+  now: Date;
+  approvals: ApprovalFacts[];
+  hours: number;
+  /** Working hours between two moments for this approval's company. */
+  waited: (a: ApprovalFacts) => number;
+  appUrl: string;
+}): PlannedExtra[] {
+  const out: PlannedExtra[] = [];
+  const base = input.appUrl.replace(/\/+$/, '');
+  for (const a of input.approvals) {
+    if (!a.open || a.approverIds.length === 0) continue;
+    if (input.now.getTime() - a.requestedAt.getTime() > APPROVAL_LOOKBACK_MS + input.hours * 3_600_000) continue;
+    if (input.waited(a) < input.hours) continue;
+    const text =
+      a.kind === 'TASK'
+        ? taskApprovalSmsText({ key: a.key ?? '', title: a.title, hours: input.hours, link: `${base}/tasks/${encodeURIComponent(a.taskId ?? '')}` })
+        : roomApprovalSmsText({ room: a.title, startAt: a.startAt ?? a.requestedAt, timeZone: a.timeZone, hours: input.hours, link: `${base}/admin/room-approvals`, now: input.now });
+    for (const userId of new Set(a.approverIds)) {
+      out.push({ dedupeKey: `a:${a.ref}:${userId}:${a.requestedAt.getTime()}`, kind: 'APPROVAL', userId, taskId: a.taskId, refId: a.ref, refAt: a.requestedAt, dueDay: null, text });
+    }
+  }
+  return out;
+}
+
+/** Why a waiting approval SMS must not go any more (null: it may go). */
+export function approvalStop(row: Pick<SmsRow, 'userId' | 'refAt'>, a: ApprovalFacts | undefined): string | null {
+  if (!a || !a.open) return APPROVAL_STOP_WORDS.decided;
+  if (!row.refAt || row.refAt.getTime() !== a.requestedAt.getTime()) return APPROVAL_STOP_WORDS.askedAgain;
+  if (!row.userId || !a.approverIds.includes(row.userId)) return APPROVAL_STOP_WORDS.notApprover;
+  return null;
+}
+
+/** What an approval source reads: open waits that may have crossed the threshold, and the approvals of waiting rows. */
+export interface ApprovalFactsPort {
+  /** Open waits that started at or before `before` (and not before `since`). */
+  waiting(before: Date, since: Date): Promise<ApprovalFacts[]>;
+  byRefs(refs: string[]): Promise<ApprovalFacts[]>;
+  /** Working hours between two moments for a company (its calendar and hours). */
+  workingHours(companyId: string | null, from: Date, to: Date, timeZone: string): Promise<number>;
+}
+
+export function createApprovalSource(deps: { facts: ApprovalFactsPort; appUrl: string }): SmsExtraSource {
+  return {
+    kind: 'APPROVAL',
+    async plan(at, settings) {
+      const hours = settings.approvalHours;
+      // A wait can't have reached N working hours in fewer than N clock hours.
+      const list = await deps.facts.waiting(new Date(at.getTime() - hours * 3_600_000), new Date(at.getTime() - APPROVAL_LOOKBACK_MS - hours * 3_600_000));
+      const waited = new Map<string, number>();
+      for (const a of list) waited.set(a.ref, await deps.facts.workingHours(a.companyId, a.requestedAt, at, a.timeZone));
+      return planApprovalSms({ now: at, approvals: list, hours, waited: (a) => waited.get(a.ref) ?? 0, appUrl: deps.appUrl });
+    },
+    async stop(rows) {
+      const refs = [...new Set(rows.map((r) => r.refId).filter((x): x is string => !!x))];
+      const byRef = new Map((await deps.facts.byRefs(refs)).map((a) => [a.ref, a]));
+      const out = new Map<string, string>();
+      for (const r of rows) {
+        const why = approvalStop(r, r.refId ? byRef.get(r.refId) : undefined);
+        if (why) out.set(r.id, why);
+      }
+      return out;
+    },
+  };
 }
