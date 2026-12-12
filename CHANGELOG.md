@@ -26,6 +26,7 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - Administrators choose in System Settings whether the installed app keeps an offline copy, and for how many days it may be used without reaching the server. After that the copy locks until the app is online again; changes waiting to be sent are kept. Signing out removes the copy from the device (you are warned first if changes are still waiting).
 - Notes: a notification opened while offline stays unread until you open it again online. The first time the app opens after an update it reads your copy from the server again, so the first sync takes a little longer.
 - The Dashboard of the installed app shows whether you are ready to work offline, for example “Offline ready · synced 10:42”, “3 changes waiting to send” or “Offline copy is old — connect to sync”, so you know before going on site. Tap it to open the Sync panel.
+<<<<<<< HEAD
 - SMS phone status: while SMS alerts are on, the gateway phone is checked every 15 minutes. If it goes offline, every administrator gets one bell ("SMS phone is offline", with the reason; messages wait until it is back) and one more when it is back online. System Settings → SMS shows "Phone online · last seen 3 min ago" or "Phone offline since 10:42" with the reason, warns about messages the phone hasn't sent for over 15 minutes, and has a "Check now" button.
 - When a Super Urgent SMS isn't delivered (it fails, or no delivery report comes within 10 minutes), the task's project managers and the person who made it Super Urgent get a bell ("SMS to … about … wasn't delivered"), and the person gets the same message by email with a link to the task (if they have an email address). This happens once per message, and the SMS log shows what was done ("Manager told · Email sent").
 - SMS usage on the SMS log: how many messages were given to the gateway today, this month and last month (with delivered, failed and not sent beside them), and for a chosen month a chart by day and tables by person (top 20) and by project. Test messages are counted on their own line.
@@ -43,6 +44,15 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ### Bug fixes
 - An upload that stops halfway (a lost connection or a closed tab) now says “The upload was cut off before it finished. Please try again.” instead of “Something went wrong.”
+=======
+- Emails that fail for a temporary reason (no connection, a timeout, the mail service busy) are tried again automatically after 1, 5, 30 and 120 minutes. Only then are they marked as failed, with the reason in plain words.
+- System Settings → Email log shows every email of the last 90 days: when, to whom, subject, type, status, attempts and reason, with filters. Failed emails have a Send again button.
+- Administrators can remove a former member of staff’s personal data from Edit user (“Remove personal data…”, for deactivated accounts only). Their name becomes “Former user” and a number; their tasks, comments and meeting records stay.
+
+### Improvements
+- System Settings → SMS and the SMS log use the full width of the screen, like the other pages; the allowed countries list shows more columns on a wide screen.
+- The audit log is now kept for 1 year, the email log for 90 days, and notifications for 90 days after they are read (180 days if never read). Older entries are removed automatically once a day. System Settings shows these periods under Data keeping.
+>>>>>>> feat/data-email
 
 ## [1.36.0] - 2026-12-12
 

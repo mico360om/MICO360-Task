@@ -44,6 +44,25 @@ describe('SystemSettingsPage — Learning Hub', () => {
   });
 });
 
+// Data policy (owner, 12 Dec 2026): how long the logs and notifications are kept, read-only.
+describe('SystemSettingsPage — data keeping', () => {
+  it('shows the retention periods, with nothing to change', async () => {
+    renderPage();
+    const card = (await screen.findByRole('heading', { name: 'Data keeping' })).closest('section')!;
+    expect(card).toHaveTextContent('Audit log: 1 year · Email log: 90 days · Notifications: 90 days after read');
+    expect(card.querySelectorAll('input, button, select')).toHaveLength(0);
+  });
+});
+
+// Failed emails tried again (owner, 12 Dec 2026): the Email log is linked like the SMS log.
+describe('SystemSettingsPage — email log', () => {
+  it('links to the Email log page', async () => {
+    renderPage();
+    expect(await screen.findByRole('heading', { name: 'Email log' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open Email log' })).toHaveAttribute('href', '/admin/settings/email-log');
+  });
+});
+
 describe('SystemSettingsPage — backups', () => {
   it('has the Backups section', async () => {
     renderPage();

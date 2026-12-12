@@ -79,6 +79,7 @@ import { registerPreferenceRoutes, type PreferencesRepository } from './modules/
 import type { UserService } from './modules/users/user-service';
 import type { WelcomeService } from './modules/users/welcome-service';
 import type { Departments } from './modules/users/prisma-departments';
+import type { PersonalDataRemover } from './modules/data-policy/personal-data-removal';
 import { registerNotificationRoutes } from './modules/notifications/notification-routes';
 import { registerNotifyPolicyRoutes, type NotifyPolicyRouteDeps } from './modules/notify-policy/policy-routes';
 import { registerCalendarRoutes, type CalendarRoutesDeps } from './modules/calendar/calendar-routes';
@@ -160,6 +161,7 @@ import { registerTraining, type TrainingRoutesBundle } from './modules/training/
 import { registerAppreciationRoutes, type AppreciationRouteDeps } from './modules/appreciations/appreciation-routes';
 import { registerBackupRoutes, type BackupRouteDeps } from './modules/backups/backup-routes';
 import { registerSmsRoutes, type SmsRouteDeps } from './modules/sms/sms-routes';
+import { registerEmailLogRoutes, type EmailLogRouteDeps } from './modules/email/email-log-routes';
 import { registerMicrosoftRoutes, type MicrosoftRouteDeps } from './modules/integrations/microsoft/microsoft-routes';
 import type { MeetingTeamsLinks } from './modules/meetings/meeting-routes';
 import type { CompanyAccess } from './modules/companies/company-access';
@@ -351,6 +353,8 @@ export interface AppDeps extends AuthRouteDeps {
   welcomeService?: WelcomeService;
   /** Training Center (R16): departments for User Management's Department field. */
   userDepartments?: Departments;
+  /** Data policy (12 Dec 2026): "Remove personal data…" on Edit user (administrators). */
+  personalDataRemover?: Pick<PersonalDataRemover, 'remove'>;
   /** 1.23.6: System Settings → Accounts, "Invitation links last" (days; unused temporary passwords too). */
   invitationDays?: () => Promise<number>;
   /** Onboarding: the New / Manage account forms' duplicate check while typing. */
@@ -542,6 +546,8 @@ export interface AppDeps extends AuthRouteDeps {
   backups?: Omit<BackupRouteDeps, 'guard' | 'audit'>;
   /** SMS alerts (11 Dec 2026): System Settings → SMS, the SMS log, a person's mobile number, delivery reports. */
   sms?: Omit<SmsRouteDeps, 'guard' | 'audit'>;
+  /** Failed emails tried again (12 Dec 2026): System Settings → Email log and Send again (administrators). */
+  emailLog?: Omit<EmailLogRouteDeps, 'guard' | 'audit'>;
   /**
    * Companies: who belongs to which company and which projects each one sees (the access rule every
    * project and people query is built from), and the company a request picked (X-Company-Id).
@@ -1313,6 +1319,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           knownPeople: deps.companyAccess ? (viewer) => deps.companyAccess!.knownPeople(viewer) : undefined,
           // Training Center (R16): the Department field (pick or type a new name) and GET /users/departments.
           departments: deps.userDepartments,
+          personalDataRemover: deps.personalDataRemover,
         });
       }
       if (deps.notificationService) {
@@ -1585,6 +1592,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       }
       if (deps.sms) {
         await registerSmsRoutes(api, { ...deps.sms, guard, audit: deps.auditService });
+      }
+      if (deps.emailLog) {
+        await registerEmailLogRoutes(api, { ...deps.emailLog, guard, audit: deps.auditService });
       }
       // 1.23 Client accounts and the Client portal.
       if (deps.clientAccounts) {

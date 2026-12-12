@@ -191,6 +191,21 @@ export function SystemSettingsPage() {
           </div>
         </section>
 
+        {/* Failed emails tried again (owner, 12 Dec 2026): every email of the last 90 days, with Send again. */}
+        <section className="card card-pad lg:col-span-2" aria-labelledby="email-log-heading">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h2 id="email-log-heading" className="eyebrow mb-1">
+                Email log
+              </h2>
+              <p className="text-sm text-ink-2">Every email of the last 90 days: sent, waiting to retry or failed, with the reason. Failed emails can be sent again.</p>
+            </div>
+            <Link to="/admin/settings/email-log" className="inline-flex items-center rounded-lg border border-line bg-surface px-4 py-2 text-sm font-semibold text-ink transition-colors hover:bg-ground [@media(pointer:coarse)]:!min-h-11">
+              Open Email log
+            </Link>
+          </div>
+        </section>
+
         {/* Door screen templates (Dec 2026): how the meeting room door screens look. */}
         <section className="card card-pad lg:col-span-2" aria-labelledby="door-screens-heading">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -334,6 +349,15 @@ export function SystemSettingsPage() {
 
         {/* The morning task emails: who got which, and how it went. */}
         <DailyEmailLog />
+
+        {/* Data policy (owner, 12 Dec 2026): how long the logs and notifications are kept (docs/DATA-POLICY.md). Read-only. */}
+        <section className="card card-pad self-start" aria-labelledby="data-keeping-heading">
+          <h2 id="data-keeping-heading" className="eyebrow mb-1">
+            Data keeping
+          </h2>
+          <p className="text-sm font-medium text-ink">Audit log: 1 year · Email log: 90 days · Notifications: 90 days after read</p>
+          <p className="mt-1 text-xs text-ink-2">Older entries are removed automatically once a day. Unread notifications go after 180 days. SMS records are kept.</p>
+        </section>
 
         {/* Nightly backups: the copies, Back up now, downloads and Google Drive. */}
         <BackupSettings />

@@ -19,9 +19,10 @@ export function createPrismaEmailEventStore(prisma: PrismaClient): EmailEventSto
   };
 }
 
-/** Records every send attempt (SENT / FAILED) in email_log. */
+/** Records every send attempt (SENT / FAILED / QUEUED to be tried again, with its copy) in email_log. */
 export function createPrismaEmailLogStore(prisma: PrismaClient): EmailLogStore {
   return {
+    keepsContent: true,
     async record(e) {
       await prisma.emailLog.create({
         data: {
@@ -31,6 +32,9 @@ export function createPrismaEmailLogStore(prisma: PrismaClient): EmailLogStore {
           status: e.status,
           providerMessageId: e.providerMessageId,
           error: e.error,
+          ...(e.attempts !== undefined ? { attempts: e.attempts } : {}),
+          ...(e.nextAttemptAt ? { nextAttemptAt: e.nextAttemptAt } : {}),
+          ...(e.payload ? { payload: e.payload } : {}),
         },
       });
     },

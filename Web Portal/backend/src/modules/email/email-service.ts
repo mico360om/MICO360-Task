@@ -1,5 +1,6 @@
 import type { Transport, EmailAttachment, EmailAddress } from './mailer';
 import { EmailDeliveryError, EmailNotConfiguredError } from './delivery-error';
+import { classifyFailure, encodeStoredEmail, retryAt, type FailureVerdict } from './email-retry';
 import {
   meetingInviteEmail,
   meetingReminderEmail,
@@ -48,13 +49,22 @@ export interface EmailLogEntry {
   toAddress: string;
   template: string;
   subject: string;
-  status: 'SENT' | 'FAILED';
+  /** QUEUED: a temporary failure waiting to be tried again ("Waiting to retry"). */
+  status: 'SENT' | 'FAILED' | 'QUEUED';
   providerMessageId?: string;
   error?: string;
+  /** Tries so far (1 when absent). */
+  attempts?: number;
+  /** QUEUED: when the retry sweep tries it again. */
+  nextAttemptAt?: Date;
+  /** The rendered email (email-retry encodeStoredEmail), for a retry or Send again; never with a secret link or code. */
+  payload?: string;
 }
 
 export interface EmailLogStore {
   record(entry: EmailLogEntry): Promise<void>;
+  /** It keeps rendered copies (payload): temporary failures are queued and tried again, failed ones can be sent again. */
+  keepsContent?: boolean;
 }
 
 export interface EmailLogger {
@@ -69,6 +79,7 @@ export interface EmailServiceDeps {
   /** Where every send attempt is recorded (SENT / FAILED). */
   log?: EmailLogStore;
   logger?: EmailLogger;
+  now?: () => Date;
 }
 
 /** The To and Cc lines of one email to several people. */
@@ -88,6 +99,11 @@ interface DeliverOptions {
   secretLinks?: boolean;
   /** Companies: the sender name it goes out with (a company's); omitted = MAIL_FROM's. */
   fromName?: string;
+  /**
+   * False: a failure is never queued nor its copy kept (the daily and weekly emails keep their own retry and log).
+   * Emails with secretLinks are never kept either.
+   */
+  retry?: boolean;
 }
 
 /** Companies: the sender name in a send's options, when one is given (else nothing, as before). */
@@ -98,8 +114,11 @@ const sender = (opts?: { fromName?: string }): { fromName?: string } => (opts?.f
  * A send that doesn't reach the provider throws — `EmailNotConfiguredError` when no provider is
  * configured, `EmailDeliveryError` when the provider rejects it or can't be reached — so callers
  * can report real outcomes instead of "sent". Suppressed addresses are skipped without an error.
+ * Exception (12 Dec 2026): with a log that keeps copies, a one-person email that fails for a temporary reason
+ * (network, timeout, Mailjet 429/5xx) is queued and tried again by the retry sweep (email-retry.ts) instead of
+ * throwing — except emails with a secret link or code, the daily/weekly emails and the minutes, which fail as before.
  */
-export function createEmailService({ transport, isSuppressed, log, logger }: EmailServiceDeps) {
+export function createEmailService({ transport, isSuppressed, log, logger, now = () => new Date() }: EmailServiceDeps) {
   const isConfigured = () => transport.configured !== false;
 
   async function record(entry: EmailLogEntry): Promise<void> {
@@ -108,6 +127,31 @@ export function createEmailService({ transport, isSuppressed, log, logger }: Ema
     } catch (err) {
       logger?.warn('could not write the email log', { err });
     }
+  }
+
+  /**
+   * A failed one-person send. A temporary failure of an email that may be kept is queued: true, the caller sees no
+   * error and the retry sweep sends it later ('sent' means handed over for delivery). Otherwise it is recorded FAILED
+   * with its plain reason (with its copy, so an administrator can Send again, unless it carries a secret) and false is
+   * returned: the caller throws as before. A queued row that can't be written counts as failed, so no email is lost
+   * silently.
+   */
+  async function queueOrRecord(base: { toAddress: string; template: string; subject: string }, verdict: FailureVerdict, content: EmailContent, opts: DeliverOptions): Promise<boolean> {
+    const keep = Boolean(log?.keepsContent) && !opts.secretLinks && opts.retry !== false;
+    const payload = keep
+      ? encodeStoredEmail({ subject: content.subject, html: content.html, text: content.text, attachments: opts.attachments, fromName: opts.fromName, essential: opts.essential })
+      : undefined;
+    if (keep && verdict.kind === 'temporary') {
+      try {
+        await log!.record({ ...base, status: 'QUEUED', attempts: 1, nextAttemptAt: retryAt(1, now())!, error: verdict.reason, payload });
+        logger?.info('email queued to be tried again', { template: base.template, to: base.toAddress, reason: verdict.reason });
+        return true;
+      } catch (err) {
+        logger?.warn('could not queue the email to be tried again', { err });
+      }
+    }
+    await record({ ...base, status: 'FAILED', error: verdict.reason, ...(payload ? { payload } : {}) });
+    return false;
   }
 
   /** Sends one email: 'sent', or 'suppressed' when the address is blocked (and the email was skipped). */
@@ -138,16 +182,16 @@ export function createEmailService({ transport, isSuppressed, log, logger }: Ema
       });
     } catch (err) {
       const error = err instanceof Error ? err.message : String(err);
-      await record({ ...base, status: 'FAILED', error });
       logger?.warn('email could not be sent', { template, to: email, error });
+      if (await queueOrRecord(base, classifyFailure({ thrown: err }), content, opts)) return 'sent';
       if (err instanceof EmailDeliveryError) throw err;
       throw new EmailDeliveryError(email, undefined, `Email could not be delivered: ${error}`);
     }
 
     if (!result.ok) {
       const error = result.error ?? `HTTP ${result.status}`;
-      await record({ ...base, status: 'FAILED', error });
       logger?.warn('email rejected by the provider', { template, to: email, status: result.status, error });
+      if (await queueOrRecord(base, classifyFailure({ status: result.status, error: result.error }), content, opts)) return 'sent';
       throw new EmailDeliveryError(email, result.status, `Email could not be delivered (HTTP ${result.status}).`);
     }
     await record({ ...base, status: 'SENT', ...(result.messageId ? { providerMessageId: result.messageId } : {}) });
@@ -286,13 +330,14 @@ export function createEmailService({ transport, isSuppressed, log, logger }: Ema
      * 'suppressed': the address is blocked after a bounce or spam complaint, so nothing was sent.
      */
     sendPrepared: (template: string, email: string, content: EmailContent, opts?: { fromName?: string }): Promise<DeliveryResult> =>
-      deliverResult(template, email, content, sender(opts)),
+      deliverResult(template, email, content, { ...sender(opts), retry: false }),
 
     // Meetings — invitations, reminders, cancellations, minutes (with .ics / PDF attachments)
     sendMeetingInvite: (email: string, params: MeetingEmailParams, ics: EmailAttachment, opts?: TemplateOptions) =>
       deliver('meeting-invite', email, meetingInviteEmail(params, opts), { ...sender(opts), attachments: [ics] }),
+    // Meeting reminders keep their own retry (the next sweep, while the reminder is still due): never queued.
     sendMeetingReminder: (email: string, params: MeetingEmailParams & { startsInLabel: string }, opts?: TemplateOptions) =>
-      deliver('meeting-reminder', email, meetingReminderEmail(params, opts), sender(opts)),
+      deliver('meeting-reminder', email, meetingReminderEmail(params, opts), { ...sender(opts), retry: false }),
     sendMeetingCancelled: (email: string, params: MeetingEmailParams, ics: EmailAttachment, opts?: TemplateOptions) =>
       deliver('meeting-cancelled', email, meetingCancelledEmail(params, opts), { ...sender(opts), attachments: [ics] }),
     /** The minutes: ONE email to its To and Cc lines (everyone sees who got it); `suppressed`: blocked addresses left out. */

@@ -161,6 +161,8 @@ import { createShutdown } from './lib/shutdown';
 import { installProcessSafetyNet } from './lib/process-safety-net';
 import { createDatabaseHealth } from './lib/database-health';
 import { pruneSignInRecords } from './modules/auth/sign-in-retention';
+import { pruneByDataPolicy } from './modules/data-policy/retention';
+import { createPersonalDataRemover } from './modules/data-policy/personal-data-removal';
 import { createUpdateWindow } from './lib/update-window';
 import { createDatabaseCheck, prismaDatabaseReads } from './modules/error-log/database-check';
 import { databaseProbes } from './modules/error-log/database-probes';
@@ -337,6 +339,8 @@ import { configureBrand } from './modules/email/brand';
 import { chooseTransport } from './modules/email/outbox-transport';
 import { createEmailWebhookService } from './modules/email/email-webhook-service';
 import { createPrismaEmailEventStore, createPrismaEmailLogStore, createPrismaSuppressionChecker } from './modules/email/prisma-email-event-store';
+import { createPrismaEmailLogReader, createPrismaEmailRetryStore } from './modules/email/prisma-email-retry-store';
+import { createEmailRetrier } from './modules/email/email-retry';
 import { createRealtime } from './realtime/realtime';
 import { changesPriorities, createPrioritiesService } from './modules/dashboard/priorities-service';
 import { createActionItemPrioritySource, createApprovalPrioritySource, createChecklistPrioritySource, createPrismaTaskPrioritySource } from './modules/dashboard/prisma-priority-sources';
@@ -1918,12 +1922,24 @@ async function main(): Promise<void> {
     mailjet: { apiKey: env.MAILJET_API_KEY, secretKey: env.MAILJET_SECRET_KEY, from: env.MAIL_FROM },
     outboxDir: env.EMAIL_OUTBOX_DIR,
   });
+  const isEmailSuppressed = createPrismaSuppressionChecker(prisma);
   const emailService = createEmailService({
     transport: mail.transport,
-    isSuppressed: createPrismaSuppressionChecker(prisma),
+    isSuppressed: isEmailSuppressed,
     log: createPrismaEmailLogStore(prisma),
     logger,
   });
+  // Failed emails tried again (owner, 12 Dec 2026): a temporary failure waits in the email log (QUEUED); every
+  // minute one lease-locked instance tries the due ones again (after 1, 5, 30 and 120 minutes, then FAILED), each
+  // row claimed first so it is never sent twice (email-retry, prisma-email-retry-store).
+  const emailRetrier = createEmailRetrier({ transport: mail.transport, store: createPrismaEmailRetryStore(prisma), isSuppressed: isEmailSuppressed, logger });
+  const runEmailRetries = () =>
+    runExclusive(jobLock, 'email-retry', SWEEP_LEASE_MS, () => new Date(), async () => {
+      const r = await emailRetrier.run();
+      if (r.sent || r.waiting || r.failed) logger.info('Email retries', { ...r });
+    }).catch(sweepFailed('email-retry', 'email retry sweep'));
+  jobs.every(60 * 1000, runEmailRetries, { firstAfterMs: 45 * 1000 });
+  const emailLogRoutes = { reader: createPrismaEmailLogReader(prisma), retrier: emailRetrier, timeZone: companyTz };
   if (mail.kind === 'outbox') {
     logger.warn('Email is saved to a local test mailbox, not sent (EMAIL_OUTBOX_DIR)', { dir: env.EMAIL_OUTBOX_DIR });
   }
@@ -3190,6 +3206,11 @@ async function main(): Promise<void> {
     welcomeService,
     // Training Center (R16): User Management's Department field.
     userDepartments: createPrismaDepartments(prisma),
+    // Data policy (12 Dec 2026): "Remove personal data…" — their tasks are indexed again under the new name.
+    personalDataRemover: createPersonalDataRemover({
+      prisma,
+      onRenamed: (userId) => taskSearchIndex.refreshForUser(userId).then(() => undefined, (err) => logger.error('task search: indexing a removed person’s tasks failed', { err, userId })),
+    }),
     notificationService,
     // Notification & Scheduling centre: the panel, the person's rules, working time, project/task reminders.
     notifyPolicy: { service: notifyPolicy, timeZone: companyTz, ...notifyWiring.routes },
@@ -3435,6 +3456,7 @@ async function main(): Promise<void> {
     appreciations: { service: appreciations, timeZone: companyTz },
     backups: backups.routes,
     sms: smsRoutes,
+    emailLog: emailLogRoutes,
     // 1.23 automatic Teams links: Settings → Microsoft Teams, the meeting form's tick and Make Teams link.
     microsoft: {
       connections: microsoftConnections,
@@ -3651,6 +3673,16 @@ async function main(): Promise<void> {
       if (aiDays) logger.info('AI request counts: old days removed', { rows: aiDays });
     }).catch(sweepFailed('sign-in-retention', 'sign-in records clean-up'));
   jobs.every(24 * 60 * 60 * 1000, runSignInRetention);
+
+  // Data policy (docs/DATA-POLICY.md, owner 12 Dec 2026): once a day (and at start-up), on one instance, audit log
+  // entries older than 1 year, email log entries older than 90 days and old notifications go, 5,000 rows at a time
+  // (data-policy/retention). SMS records and everything else the policy doesn't name stay.
+  const runDataPolicyRetention = () =>
+    runExclusive(jobLock, 'data-policy-retention', SWEEP_LEASE_MS, () => new Date(), async () => {
+      const gone = await pruneByDataPolicy(prisma);
+      if (gone.auditLogs || gone.emailLogs || gone.notifications) logger.info('Data policy: old log entries and notifications removed', { ...gone });
+    }).catch(sweepFailed('data-policy-retention', 'data policy clean-up'));
+  jobs.every(24 * 60 * 60 * 1000, runDataPolicyRetention);
 
   // 1.24 Guests: today's external contacts (and any an older server added after a rollback) become guests of
   // their task's company list — once the database answers, then every minute (nothing to do on most runs).

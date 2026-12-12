@@ -835,3 +835,48 @@ describe('1.24.5: the audit log of a saved account lists only what really change
     expect(updates()).toEqual([]);
   });
 });
+
+// Data policy (owner, 12 Dec 2026): "Remove personal data…" on Edit user — administrators only, the current email typed
+// to confirm, audited without the old personal data.
+describe('Remove personal data', () => {
+  async function appWith(remover: { remove: (id: string, email: string) => Promise<{ formerName: string; oldAvatarUrl: string | null }> }) {
+    const recorded: { action: string; entityId: string | null; newValue: unknown; oldValue?: unknown }[] = [];
+    const auditService = {
+      async record(d: { action: string; entityId?: string | null; newValue?: unknown; oldValue?: unknown }) {
+        recorded.push({ action: d.action, entityId: d.entityId ?? null, newValue: d.newValue, ...(d.oldValue !== undefined ? { oldValue: d.oldValue } : {}) });
+        return {} as never;
+      },
+      async list() {
+        return [];
+      },
+    } as unknown as AuditService;
+    const users = createMemoryUserRepository();
+    const userService = createUserService({ users: users.repo });
+    const authService = createAuthService({
+      users: { async findByIdentifier() { return null; }, async findById() { return null; }, async applyFailedAttempt() {}, async resetFailedAttempts() {} },
+      maxAttempts: 5,
+    });
+    const built = await buildApp({ authService, tokenService, userService, auditService, personalDataRemover: remover });
+    return { app: built, recorded };
+  }
+
+  it('an administrator removes it with the current email; the audit log keeps only the new name', async () => {
+    const calls: [string, string][] = [];
+    const { app: a, recorded } = await appWith({ async remove(id, email) { calls.push([id, email]); return { formerName: 'Former user 4821', oldAvatarUrl: null }; } });
+    const res = await a.inject({ method: 'POST', url: '/api/v1/users/u-zee/personal-data/remove', headers: { authorization: `Bearer ${await token(['ADMIN'])}` }, payload: { confirmEmail: 'zee@contoso.test' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toEqual({ formerName: 'Former user 4821' });
+    expect(calls).toEqual([['u-zee', 'zee@contoso.test']]);
+    expect(recorded).toEqual([{ action: 'user.personal-data.remove', entityId: 'u-zee', newValue: { formerName: 'Former user 4821' } }]);
+    expect(JSON.stringify(recorded)).not.toContain('zee@contoso.test');
+  });
+
+  it('is for administrators only, and needs the email typed', async () => {
+    const { app: a, recorded } = await appWith({ async remove() { throw new Error('must not run'); } });
+    const employee = await a.inject({ method: 'POST', url: '/api/v1/users/u-zee/personal-data/remove', headers: { authorization: `Bearer ${await token(['EMPLOYEE'])}` }, payload: { confirmEmail: 'zee@contoso.test' } });
+    expect(employee.statusCode).toBe(403);
+    const empty = await a.inject({ method: 'POST', url: '/api/v1/users/u-zee/personal-data/remove', headers: { authorization: `Bearer ${await token(['ADMIN'])}` }, payload: {} });
+    expect(empty.statusCode).toBe(400);
+    expect(recorded).toEqual([]);
+  });
+});

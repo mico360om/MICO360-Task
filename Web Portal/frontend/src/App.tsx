@@ -68,6 +68,7 @@ const PerformancePage = lazyPage(() => import('./pages/PerformancePage'), 'Perfo
 const DoorScreensSettingsPage = lazyPage(() => import('./pages/DoorScreensSettingsPage'), 'DoorScreensSettingsPage');
 const SmsSettingsPage = lazyPage(() => import('./pages/SmsSettingsPage'), 'SmsSettingsPage');
 const SmsLogPage = lazyPage(() => import('./pages/SmsLogPage'), 'SmsLogPage');
+const EmailLogPage = lazyPage(() => import('./pages/EmailLogPage'), 'EmailLogPage');
 const RoomScreenPage = lazyPage(() => import('./pages/RoomScreenPage'), 'RoomScreenPage');
 const KpiTargetsPage = lazyPage(() => import('./pages/KpiTargetsPage'), 'KpiTargetsPage');
 const MeetingsPage = lazyPage(() => import('./pages/MeetingsPage'), 'MeetingsPage');
@@ -298,6 +299,8 @@ export function App() {
               {/* SMS alerts for Super Urgent tasks (11 Dec 2026). */}
               <Route path="/admin/settings/sms" element={<SmsSettingsPage />} />
               <Route path="/admin/settings/sms/log" element={<SmsLogPage />} />
+              {/* Failed emails tried again (12 Dec 2026): the Email log, with Send again. */}
+              <Route path="/admin/settings/email-log" element={<EmailLogPage />} />
               <Route path="/admin/ai" element={<AiSettingsPage />} />
               <Route path="/admin/audit" element={<AuditPage />} />
               <Route path="/admin/error-log" element={<ErrorLogPage />} />
