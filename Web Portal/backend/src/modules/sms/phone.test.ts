@@ -44,7 +44,7 @@ describe('SMS phone numbers', () => {
   it('refuses letters, empty input and an unknown country code', () => {
     expect(normalizePhone('9123abcd', '968')).toEqual({ ok: false, reason: 'Use digits only (spaces, dashes and a leading + are fine).' });
     expect(normalizePhone('   ', '968')).toEqual({ ok: false, reason: 'Enter a mobile number.' });
-    expect(normalizePhone('91234567')).toEqual({ ok: false, reason: 'Pick the country, or start the number with + and its country code.' });
+    expect(normalizePhone('91234567')).toEqual({ ok: false, reason: 'Start the number with + and the country code, e.g. +968 9123 4567.' });
     expect(normalizePhone('+999 1234567').ok).toBe(false);
   });
 
@@ -90,6 +90,11 @@ describe('SMS phone numbers', () => {
     expect(phoneAllowed('+5511912345678', ['OM', 'US'])).toBe(false);
     expect(phoneAllowed(null, ['OM'])).toBe(false);
     expect(phoneAllowed('+96891234567', [])).toBe(false);
+  });
+
+  it('a number without its country is refused in plain words; +1 is named for all its countries (12 Dec 2026)', () => {
+    expect(normalizePhone('9123 4567')).toEqual({ ok: false, reason: 'Start the number with + and the country code, e.g. +968 9123 4567.' });
+    expect(SMS_COUNTRIES.find((c) => c.dial === '1')?.name).toBe('United States, Canada and other +1 countries (Caribbean)');
   });
 
   it('names the allowed countries in list order', () => {

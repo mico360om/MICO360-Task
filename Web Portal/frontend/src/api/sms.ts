@@ -125,7 +125,7 @@ export function smsApi(client: ApiClient) {
     config: () => client.get<{ data: SmsGatewayView }>('/sms/config').then((r) => r.data),
     saveConfig: (input: SmsDetailsInput) => client.put<{ data: SmsGatewayView; meta: { changed: string[]; turnedOff: boolean } }>('/sms/config', input),
     test: (phone: string, dial?: string) =>
-      client.post<{ data: { ok: boolean; reason: string | null; to: string; id: string; view: SmsGatewayView } }>('/sms/config/test', dial ? { phone, dial } : { phone }).then((r) => r.data),
+      client.post<{ data: { ok: boolean; reason: string | null; to: string; id: string; ownNumber?: boolean; message?: string | null; view: SmsGatewayView } }>('/sms/config/test', dial ? { phone, dial } : { phone }).then((r) => r.data),
     setEnabled: (enabled: boolean) => client.put<{ data: SmsGatewayView }>('/sms/config/enabled', { enabled }).then((r) => r.data),
     registerWebhooks: () => client.post<{ data: SmsGatewayView }>('/sms/config/webhooks').then((r) => r.data),
     reminders: () => client.get<{ data: SmsReminderSettings }>('/sms/reminders').then((r) => r.data),

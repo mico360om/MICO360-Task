@@ -147,6 +147,27 @@ describe('SMS routes', () => {
     expect((await app.inject({ method: 'POST', url: '/api/v1/sms/config/test', headers: adm, payload: { phone: '91234567' } })).statusCode).toBe(429);
   });
 
+  it('a test to the administrator’s own number says so (12 Dec 2026)', async () => {
+    const { app } = await makeApp();
+    const adm = await bearer('admin', ['ADMIN']);
+    people.set('admin', { smsPhone: '+96891231337', smsUrgent: true });
+    await app.inject({ method: 'PUT', url: '/api/v1/sms/config', headers: adm, payload: DETAILS });
+    const own = await app.inject({ method: 'POST', url: '/api/v1/sms/config/test', headers: adm, payload: { phone: '9123 1337', dial: '968' } });
+    expect(own.json().data).toMatchObject({ ok: true, ownNumber: true, message: 'Test sent to your own number (+968 ••••1337). Check your phone.' });
+    const other = await app.inject({ method: 'POST', url: '/api/v1/sms/config/test', headers: adm, payload: { phone: '9123 4567', dial: '968' } });
+    expect(other.json().data).toMatchObject({ ok: true, ownNumber: false, message: 'The gateway accepted the test to +968 ••••4567. Check the phone.' });
+  });
+
+  it('an administrator’s own number of a country that isn’t allowed: the note speaks to them (12 Dec 2026)', async () => {
+    const { app } = await makeApp();
+    const adm = await bearer('admin', ['ADMIN']);
+    people.set('admin', { smsPhone: '+971501234567', smsUrgent: true });
+    const self = 'SMS is only sent to numbers in: Oman. To get SMS on your number, add its country in System Settings → SMS → Allowed countries.';
+    expect((await app.inject({ method: 'GET', url: '/api/v1/sms/me', headers: adm })).json().data.countryNote).toBe(self);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/sms/users/admin', headers: adm })).json().data.countryNote).toBe(self);
+    expect(SMS_ROUTE_WORDS.adminSelfCountryNote('Oman')).toBe(self);
+  });
+
   it('the test limit is per administrator, not per address', async () => {
     const { app } = await makeApp();
     const one = await bearer('admin', ['ADMIN']);
@@ -173,7 +194,11 @@ describe('SMS routes', () => {
     const ada = await bearer('ada', ['EMPLOYEE']);
     const none = await app.inject({ method: 'PUT', url: '/api/v1/sms/me', headers: ada, payload: { smsPhone: '', smsUrgent: true } });
     expect(none.json().error.message).toBe(SMS_ROUTE_WORDS.urgentNeedsPhone);
-    const ok = await app.inject({ method: 'PUT', url: '/api/v1/sms/me', headers: ada, payload: { smsPhone: '9123 4567', smsUrgent: true } });
+    // 12 Dec 2026: a number must say its country — picked (dial) or typed with + and the code.
+    const bare = await app.inject({ method: 'PUT', url: '/api/v1/sms/me', headers: ada, payload: { smsPhone: '9123 4567', smsUrgent: true } });
+    expect(bare.statusCode).toBe(400);
+    expect(bare.json().error.message).toBe('Start the number with + and the country code, e.g. +968 9123 4567.');
+    const ok = await app.inject({ method: 'PUT', url: '/api/v1/sms/me', headers: ada, payload: { smsPhone: '9123 4567', smsUrgent: true, dial: '968' } });
     expect(ok.json().data).toEqual({ smsPhone: '+96891234567', smsUrgent: true, countryNote: null });
     // A number of a country that isn't allowed is still saved, with a note (owner).
     const uae = await app.inject({ method: 'PUT', url: '/api/v1/sms/me', headers: ada, payload: { smsPhone: '050 123 4567', dial: '971', smsUrgent: true } });

@@ -64,7 +64,7 @@ beforeEach(() => {
       }
       if (path === '/sms/config/test') {
         view = { ...view, tested: true, testedAt: '2026-12-11T08:00:00Z', testedTo: '+968 ••••4567' };
-        return json({ data: { ok: true, reason: null, to: '+968 ••••4567', id: 't1', view } });
+        return json({ data: { ok: true, reason: null, to: '+968 ••••4567', id: 't1', ownNumber: true, message: 'Test sent to your own number (+968 ••••4567). Check your phone.', view } });
       }
       if (path === '/sms/config/enabled') {
         view = { ...view, enabled: body.enabled };
@@ -120,7 +120,8 @@ describe('System Settings → SMS', () => {
     expect(screen.getAllByText('Saved').length).toBeGreaterThan(0);
     await userEvent.type(screen.getByLabelText('Mobile number'), '9123 4567');
     await userEvent.click(screen.getByRole('button', { name: 'Send test SMS' }));
-    expect(await screen.findByText(/The gateway accepted the test to \+968 ••••4567/)).toBeInTheDocument();
+    // 12 Dec 2026: the server's words — to the administrator's own number it says so.
+    expect(await screen.findByText('Test sent to your own number (+968 ••••4567). Check your phone.')).toBeInTheDocument();
     expect(calls.find((c) => c.path === '/sms/config/test')?.body).toEqual({ phone: '9123 4567', dial: '968' });
     await waitFor(() => expect(screen.getByRole('switch', { name: 'SMS alerts' })).toBeEnabled());
     await userEvent.click(screen.getByRole('switch', { name: 'SMS alerts' }));
@@ -170,7 +171,7 @@ describe('System Settings → SMS → Allowed countries', () => {
     expect(group).toBeInTheDocument();
     expect(await screen.findByRole('checkbox', { name: 'Oman +968' })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'United Arab Emirates +971' })).not.toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'United States / Canada +1' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'United States, Canada and other +1 countries (Caribbean) +1' })).not.toBeChecked();
     expect(screen.getAllByRole('checkbox', { name: / \+\d+$/ })).toHaveLength(30);
   });
 

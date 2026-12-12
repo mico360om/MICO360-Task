@@ -39,7 +39,7 @@ export const SMS_COUNTRIES: readonly SmsCountry[] = [
   { code: 'IR', name: 'Iran', dial: '98', min: 10, max: 10 },
   { code: 'TR', name: 'Turkey', dial: '90', min: 10, max: 10 },
   { code: 'GB', name: 'United Kingdom', dial: '44', min: 10, max: 10 },
-  { code: 'US', name: 'United States / Canada', dial: '1', min: 10, max: 10 },
+  { code: 'US', name: 'United States, Canada and other +1 countries (Caribbean)', dial: '1', min: 10, max: 10 },
   { code: 'DE', name: 'Germany', dial: '49', min: 10, max: 11 },
   { code: 'FR', name: 'France', dial: '33', min: 9, max: 9 },
   { code: 'NL', name: 'Netherlands', dial: '31', min: 9, max: 9 },
@@ -58,7 +58,7 @@ export type PhoneResult = { ok: true; e164: string } | { ok: false; reason: stri
 export const PHONE_WORDS = {
   empty: 'Enter a mobile number.',
   digits: 'Use digits only (spaces, dashes and a leading + are fine).',
-  noCountry: 'Pick the country, or start the number with + and its country code.',
+  noCountry: 'Start the number with + and the country code, e.g. +968 9123 4567.',
   unknownCountry: 'That country code isn’t on the list. Pick the country instead.',
   oman: 'An Oman mobile number has 8 digits and starts with 7 or 9.',
   length: (c: SmsCountry) => (c.min === c.max ? `A ${c.name} number has ${c.min} digits after +${c.dial}.` : `A ${c.name} number has ${c.min} to ${c.max} digits after +${c.dial}.`),

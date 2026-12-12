@@ -432,6 +432,24 @@ describe('SMS allowed countries (owner: the administrator sets them; the server 
     expect(w.sent).toEqual([]);
   });
 
+  it('one “Not sent” row per person per task per day, however many messages were due (12 Dec 2026)', async () => {
+    const w = world();
+    w.state.people.set('u1', { active: true, smsUrgent: true, phone: UAE });
+    w.state.task.dueDay = '2026-12-14';
+    w.state.task.deadline = deadlineOf('2026-12-14', '17:00', TZ);
+    await w.service.run(); // 10:00 Muscat: the first message — blocked
+    w.set('2026-12-13T13:30:00Z'); // 17:30 Muscat the same day: the 24-hour reminder — blocked, not logged again
+    await w.service.run();
+    w.tick(MIN);
+    await w.service.run();
+    expect(w.store.rows).toHaveLength(1);
+    expect(w.store.rows[0]).toMatchObject({ status: 'BLOCKED', reason: SMS_WORDS.countryBlocked('971'), dedupeKey: 'b:t1:u1:2026-12-13' });
+    w.set('2026-12-14T11:30:00Z'); // the next day: the 2-hour reminder — one new row for that day
+    await w.service.run();
+    expect(w.store.rows.map((r) => r.dedupeKey)).toEqual(['b:t1:u1:2026-12-13', 'b:t1:u1:2026-12-14']);
+    expect(w.sent).toEqual([]);
+  });
+
   it('blocked overdue reminders don’t count toward the overdue limit: once the country is allowed they go', async () => {
     const w = world();
     w.state.people.set('u1', { active: true, smsUrgent: true, phone: UAE });

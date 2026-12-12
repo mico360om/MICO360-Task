@@ -292,7 +292,7 @@ function TestCard({ view, onView }: { view: SmsGatewayView; onView: (v: SmsGatew
         </Button>
       </div>
       <p role="status" className="mt-2 text-sm">
-        {local ? <span className="text-danger">{local}</span> : test.data ? (test.data.ok ? <span className="text-success">The gateway accepted the test to {test.data.to}. Check the phone.</span> : <span className="text-danger">The test didn’t go: {test.data.reason}</span>) : null}
+        {local ? <span className="text-danger">{local}</span> : test.data ? (test.data.ok ? <span className="text-success">{test.data.message ?? `The gateway accepted the test to ${test.data.to}. Check the phone.`}</span> : <span className="text-danger">The test didn’t go: {test.data.reason}</span>) : null}
       </p>
       {test.isError ? <p role="alert" className="text-sm text-danger">{words(test.error, 'Couldn’t send the test. Please try again.')}</p> : null}
     </section>

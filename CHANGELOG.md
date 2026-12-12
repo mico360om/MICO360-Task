@@ -19,6 +19,10 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - Every SMS is now kept for good. The SMS log lists every message ever sent (no longer only the last 90 days), and older records are never deleted.
 - The SMS log shows the exact message that was sent for each SMS.
 - "Export to Excel" on the SMS log downloads the messages with the filters you chose: when each was made, the number (last four digits only), the person, the task, what it was, the message, its status and reason, the tries and the times it was accepted, sent, delivered, failed or cancelled. Each export is recorded in the audit log.
+- A test SMS to your own number now says "Test sent to your own number (…). Check your phone." An administrator whose own number's country isn't allowed is told to add the country in Allowed countries.
+- A mobile number must say its country: pick it in the list or start the number with + and the country code (for example +968 9123 4567).
+- The +1 country is now called "United States, Canada and other +1 countries (Caribbean)".
+- A message that can't go because the number's country isn't allowed is logged once per person, per task, per day, instead of once for every message that was due.
 
 ## [1.36.0] - 2026-12-12
 

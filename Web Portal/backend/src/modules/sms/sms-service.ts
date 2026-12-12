@@ -6,6 +6,7 @@ import type { SmsConfig } from './sms-config';
 import { afterFailure, capWait, holdUntil, planSms, stopReason, STOP_WORDS, type PlanTask, type RowFacts } from './sms-plan';
 import { OPEN_STATUSES, type SmsRow, type SmsStatus, type SmsStore } from './sms-store';
 import { buildSmsText, testSmsText, type SmsKind } from './sms-text';
+import { zonedDay } from '../../lib/working-days';
 
 /**
  * SMS alerts: the outbox sweep. Each run (every minute, one server at a time, and at once after a task changes):
@@ -161,6 +162,11 @@ export function createSmsService(deps: SmsServiceDeps) {
     if (fresh.length === 0) return 0;
     const taskFacts = await facts.tasks([...new Set(fresh.map((p) => p.taskId))]);
     const allowed = await deps.config.allowedCountries();
+    // 12 Dec 2026: a number whose country isn't allowed is logged once per person per task per (company) day, however
+    // many messages were due — its row's dedupe key is the day's, not the message's.
+    const today = zonedDay(at, deps.timeZone);
+    const blockedKey = (p: { taskId: string; userId: string }) => `b:${p.taskId}:${p.userId}:${today}`;
+    const blockedToday = await store.existingKeys([...new Set(fresh.map(blockedKey))]);
     let made = 0;
     for (const p of fresh) {
       const t = taskFacts.get(p.taskId);
@@ -168,8 +174,9 @@ export function createSmsService(deps: SmsServiceDeps) {
       if (!t || !phone) continue;
       // A number of a country that isn't allowed: logged as not sent, never given to the gateway (nor retried).
       const blocked = countryBlock(phone, allowed);
+      if (blocked && blockedToday.has(blockedKey(p))) continue;
       const row = await store.insert({
-        dedupeKey: p.dedupeKey,
+        dedupeKey: blocked ? blockedKey(p) : p.dedupeKey,
         taskId: p.taskId,
         userId: p.userId,
         kind: p.kind,
@@ -182,6 +189,7 @@ export function createSmsService(deps: SmsServiceDeps) {
       });
       if (!row) continue;
       if (blocked) {
+        blockedToday.add(blockedKey(p));
         await store.update(row.id, { reason: blocked });
         continue;
       }
