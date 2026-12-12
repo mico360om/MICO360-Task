@@ -21,6 +21,9 @@ let mode: Mode = 'down';
 const live = sampleDoorStatus('FREE');
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(FIXED_NOW);
+  syncedAt = Date.now() - 20 * 60_000;
   handlers.clear();
   mode = 'down';
   localStorage.setItem(DOOR_TOKEN_KEY, 'tok-123');
@@ -35,11 +38,14 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   localStorage.clear();
 });
 
-const syncedAt = Date.now() - 20 * 60_000;
+// 12 Dec 2026: the clock is fixed (midday in Muscat and in UTC) so the test gives the same answer at any hour.
+const FIXED_NOW = new Date('2026-12-10T08:00:00Z');
+let syncedAt = 0;
 const saveBusy = () => saveDoorStatus('tok-123', sampleDoorStatus('BUSY'), syncedAt);
 
 describe('a door screen that starts with no network', () => {

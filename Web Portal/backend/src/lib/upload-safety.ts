@@ -123,3 +123,16 @@ export function fileContentMismatchMessage(fileName: string | undefined | null):
   return name && ext ? `“${name}” isn’t really a ${ext} file — it may be damaged or renamed.` : 'That file isn’t what its name says — it may be damaged or renamed.';
 }
 
+export const UPLOAD_INCOMPLETE_MESSAGE = 'The upload was cut off before it finished. Please try again.';
+
+/**
+ * A multipart body that ends early (the client stopped halfway): busboy/dicer throw a plain Error
+ * ("Unexpected end of multipart data" / "Unexpected end of form"), @fastify/multipart its own
+ * FST_MP_PREMATURE_CLOSE. Recognised here once so every upload route answers the same plain 400.
+ */
+export function isTruncatedUpload(err: unknown): boolean {
+  const e = err as { code?: unknown; message?: unknown } | null;
+  if (!e || typeof e !== 'object') return false;
+  if (e.code === 'FST_MP_PREMATURE_CLOSE') return true;
+  return typeof e.message === 'string' && /^Unexpected end of (multipart data|form)\b/i.test(e.message);
+}

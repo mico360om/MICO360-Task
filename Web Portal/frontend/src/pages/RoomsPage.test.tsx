@@ -76,6 +76,7 @@ beforeEach(() => {
   }));
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   useAuthStore.getState().logout();
 });
@@ -559,6 +560,9 @@ describe('who a booking is for, and changing a booking (owner, 5 Dec 2026)', () 
   });
 
   it('1.34: My bookings grouped by day with counts; time on the left; status badges; Cancel styled as a danger action', async () => {
+    // 12 Dec 2026: a fixed midday (UTC) clock, so "today" and "in 3 days" can't flip when the test runs near midnight.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-10T12:00:00Z'));
     const at = (min: number) => new Date(Date.now() + min * 60_000).toISOString();
     myBookings = [
       { ...mine, id: 'n1', title: 'Running now', status: 'CHECKED_IN', startAt: at(-30), endAt: at(25), roomLabel: 'Room 1 · HQ', timeZone: 'UTC' },

@@ -26,6 +26,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 ### Improvements
 - System Settings → SMS and the SMS log use the full width of the screen, like the other pages; the allowed countries list shows more columns on a wide screen.
 
+### Bug fixes
+- An upload that stops halfway (a lost connection or a closed tab) now says “The upload was cut off before it finished. Please try again.” instead of “Something went wrong.”
+
 ## [1.36.0] - 2026-12-12
 
 ### New features

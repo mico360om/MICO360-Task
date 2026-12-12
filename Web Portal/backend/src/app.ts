@@ -11,6 +11,7 @@ import { HttpError, NotFoundError } from './lib/http-errors';
 import { EditConflictError, type Clash } from './modules/offline/clash';
 import type { Logger } from './lib/logger';
 import { DATABASE_BUSY_MESSAGE, databaseConnectionCode } from './lib/db-connection';
+import { UPLOAD_INCOMPLETE_MESSAGE, isTruncatedUpload } from './lib/upload-safety';
 import { registerIdempotency, type IdempotencyStore } from './lib/idempotency';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { offlineConfigOf, offlineMaxDaysOf } from './modules/offline/offline-settings';
@@ -752,6 +753,13 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     }
     if (err instanceof ZodError) {
       return reply.status(400).send(validationErrorBody(err));
+    }
+    // 12 Dec 2026: an upload whose body ends before the closing boundary (the client stopped halfway) makes the
+    // multipart parser throw a plain Error ("Unexpected end of multipart data") that used to come out as a 500.
+    // It is the sender's cut-off connection, not a bug: a plain 400, logged as a warning only.
+    if (isTruncatedUpload(err)) {
+      deps.logger?.warn('upload cut off', { method: req.method, url: loggedUrl(req.url), route: req.routeOptions?.url, userId: req.user?.id });
+      return reply.status(400).send({ error: { code: 'UPLOAD_INCOMPLETE', message: UPLOAD_INCOMPLETE_MESSAGE } });
     }
     const mapped = prismaErrorResponse(err);
     if (mapped) return reply.status(mapped.status).send({ error: { code: mapped.code, message: mapped.message } });
