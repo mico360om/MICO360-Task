@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.37.0] - 2026-12-12
+
 ### New features
 - The installed app (Install App or Add to Home Screen) now works without internet. It keeps a copy of what you can see on this device: your tasks and My Tasks, the boards, the calendar, projects, meetings with their notes, agenda and action items, comments, checklists and the people list. Open it with no signal and your last copy is there.
 - While offline you can keep working: make and edit tasks, move them on the board, tick checklist items, add comments and files, and write meeting notes, agenda items and action items. Each change shows “Waiting to send” and goes to the server by itself as soon as you are back online. The chip in the top bar shows whether you are online, offline or sending, and opens the Sync panel with every waiting change, the last sync time and a “Sync now” button.
