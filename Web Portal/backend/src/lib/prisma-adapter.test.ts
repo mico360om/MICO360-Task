@@ -14,6 +14,8 @@ describe('mariadbConfig: DATABASE_URL as the driver’s settings', () => {
       connectionLimit: 10,
       acquireTimeout: 10_000,
       connectTimeout: 5_000,
+      initializationTimeout: 2_000,
+      minimumIdle: 0,
     });
   });
 
@@ -46,4 +48,25 @@ describe('mariadbConfig: DATABASE_URL as the driver’s settings', () => {
     const client = new PrismaClient({ adapter: prismaAdapter(undefined) });
     await expect(client.$queryRaw`SELECT 1`).rejects.toThrow(/DATABASE_URL is not set/);
   });
+});
+
+// 1.39 battery: with the database down, v1.38.0 (Prisma 5) answered at once with 503 DATABASE_BUSY; the driver's pool
+// kept retrying the connect for the whole pool_timeout (20 s on the server) before it said so.
+describe('a database that can’t be reached is said quickly (503 DATABASE_BUSY), not after the pool’s whole wait', () => {
+  it('a refused connect fails within 3 s as a connection blip (P1001), even with pool_timeout=20', async () => {
+    const { createPrismaClient } = await import('./prisma-adapter');
+    const { databaseConnectionCode } = await import('./db-connection');
+    const client = createPrismaClient('mysql://u:p@127.0.0.1:1/x?connection_limit=10&pool_timeout=20');
+    try {
+      for (const attempt of [1, 2]) {
+        const t0 = Date.now();
+        const err = await client.$queryRaw`SELECT 1`.then(() => null, (e: unknown) => e);
+        expect(err, `attempt ${attempt}`).not.toBeNull();
+        expect(Date.now() - t0, `attempt ${attempt}`).toBeLessThan(3000);
+        expect(databaseConnectionCode(err)).toBe('P1001');
+      }
+    } finally {
+      await client.$disconnect();
+    }
+  }, 20_000);
 });

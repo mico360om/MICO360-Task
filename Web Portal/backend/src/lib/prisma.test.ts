@@ -4,14 +4,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 // pool_timeout=20 added when it sets none (lib/db-pool); a value in the URL is kept.
 const made: unknown[] = [];
 // Prisma 7: through the MariaDB driver adapter (lib/prisma-adapter), whose pool settings say the same.
-const pools: unknown[] = [];
-vi.mock('@prisma/adapter-mariadb', () => ({
-  PrismaMariaDb: class {
-    constructor(public config: unknown) {
-      pools.push(config);
-    }
-  },
-}));
 // 1.23.3 — and it tells each request's timing about its database calls (lib/request-timing).
 // Prisma 6+: each layer is a client extension (lib/prisma-layer): a query extension, then a $transaction of its own.
 const middlewares: unknown[] = [];
@@ -34,7 +26,6 @@ describe('the server’s Prisma client', () => {
   const before = process.env.DATABASE_URL;
   beforeEach(() => {
     made.length = 0;
-    pools.length = 0;
     vi.resetModules();
     delete (globalThis as { prisma?: unknown }).prisma;
   });
@@ -47,14 +38,13 @@ describe('the server’s Prisma client', () => {
     process.env.DATABASE_URL = 'mysql://u:p@db.example:3306/mico';
     await import('./prisma');
     expect(made).toHaveLength(1);
-    expect(pools).toEqual([{ host: 'db.example', port: 3306, user: 'u', password: 'p', database: 'mico', connectionLimit: 10, acquireTimeout: 20_000, connectTimeout: 5_000 }]);
-    expect((made[0] as { adapter: { config: unknown } }).adapter.config).toBe(pools[0]);
+    expect((made[0] as { adapter: { config: unknown } }).adapter.config).toEqual({ host: 'db.example', port: 3306, user: 'u', password: 'p', database: 'mico', connectionLimit: 10, acquireTimeout: 20_000, connectTimeout: 5_000, initializationTimeout: 2_000, minimumIdle: 0 });
   });
 
   it('keeps a connection_limit set in DATABASE_URL', async () => {
     process.env.DATABASE_URL = 'mysql://u:p@db.example:3306/mico?connection_limit=4';
     await import('./prisma');
-    expect(pools).toEqual([expect.objectContaining({ connectionLimit: 4, acquireTimeout: 10_000 })]);
+    expect((made[0] as { adapter: { config: unknown } }).adapter.config).toEqual(expect.objectContaining({ connectionLimit: 4, acquireTimeout: 10_000 }));
   });
 
   it('measures each request’s time in the database (once, even when the module loads again)', async () => {
