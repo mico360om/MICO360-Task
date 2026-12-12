@@ -264,6 +264,9 @@ export function usersApi(client: ApiClient) {
     /** Admin-only: email one person a welcome (username + "Set your password" link). Refusals are errors with the reason. 1.23.6: `days` — this link's lifetime. */
     sendWelcome: (id: string, days?: number) => client.post<{ data: WelcomeOutcome }>(`/users/${id}/welcome-email`, days ? { days } : {}).then((r) => r.data),
     /** 1.23.6 "Cancel invitation": the link (and any unused temporary password) stops; no way in until a new one. */
+    /** Data policy (12 Dec 2026): a deactivated person's personal data replaced with "Former user NNNN" (irreversible). */
+    removePersonalData: (id: string, confirmEmail: string) =>
+      client.post<{ data: { formerName: string } }>(`/users/${encodeURIComponent(id)}/personal-data/remove`, { confirmEmail }).then((r) => r.data),
     cancelInvitation: (id: string) => client.post<{ data: ApiUser }>(`/users/${encodeURIComponent(id)}/invitation/cancel`).then((r) => r.data),
     /** 1.23.6: a temporary password made on the server, shown once (they must change it at the first sign-in). */
     makeTemporaryPassword: (id: string, style: TemporaryPasswordStyle, days?: number) =>

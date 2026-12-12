@@ -335,6 +335,15 @@ export function SystemSettingsPage() {
         {/* The morning task emails: who got which, and how it went. */}
         <DailyEmailLog />
 
+        {/* Data policy (owner, 12 Dec 2026): how long the logs and notifications are kept (docs/DATA-POLICY.md). Read-only. */}
+        <section className="card card-pad self-start" aria-labelledby="data-keeping-heading">
+          <h2 id="data-keeping-heading" className="eyebrow mb-1">
+            Data keeping
+          </h2>
+          <p className="text-sm font-medium text-ink">Audit log: 1 year · Email log: 90 days · Notifications: 90 days after read</p>
+          <p className="mt-1 text-xs text-ink-2">Older entries are removed automatically once a day. Unread notifications go after 180 days. SMS records are kept.</p>
+        </section>
+
         {/* Nightly backups: the copies, Back up now, downloads and Google Drive. */}
         <BackupSettings />
 

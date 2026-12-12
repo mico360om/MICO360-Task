@@ -161,6 +161,8 @@ import { createShutdown } from './lib/shutdown';
 import { installProcessSafetyNet } from './lib/process-safety-net';
 import { createDatabaseHealth } from './lib/database-health';
 import { pruneSignInRecords } from './modules/auth/sign-in-retention';
+import { pruneByDataPolicy } from './modules/data-policy/retention';
+import { createPersonalDataRemover } from './modules/data-policy/personal-data-removal';
 import { createUpdateWindow } from './lib/update-window';
 import { createDatabaseCheck, prismaDatabaseReads } from './modules/error-log/database-check';
 import { databaseProbes } from './modules/error-log/database-probes';
@@ -3121,6 +3123,11 @@ async function main(): Promise<void> {
     welcomeService,
     // Training Center (R16): User Management's Department field.
     userDepartments: createPrismaDepartments(prisma),
+    // Data policy (12 Dec 2026): "Remove personal data…" — their tasks are indexed again under the new name.
+    personalDataRemover: createPersonalDataRemover({
+      prisma,
+      onRenamed: (userId) => taskSearchIndex.refreshForUser(userId).then(() => undefined, (err) => logger.error('task search: indexing a removed person’s tasks failed', { err, userId })),
+    }),
     notificationService,
     // Notification & Scheduling centre: the panel, the person's rules, working time, project/task reminders.
     notifyPolicy: { service: notifyPolicy, timeZone: companyTz, ...notifyWiring.routes },
@@ -3579,6 +3586,16 @@ async function main(): Promise<void> {
       if (aiDays) logger.info('AI request counts: old days removed', { rows: aiDays });
     }).catch(sweepFailed('sign-in-retention', 'sign-in records clean-up'));
   jobs.every(24 * 60 * 60 * 1000, runSignInRetention);
+
+  // Data policy (docs/DATA-POLICY.md, owner 12 Dec 2026): once a day (and at start-up), on one instance, audit log
+  // entries older than 1 year, email log entries older than 90 days and old notifications go, 5,000 rows at a time
+  // (data-policy/retention). SMS records and everything else the policy doesn't name stay.
+  const runDataPolicyRetention = () =>
+    runExclusive(jobLock, 'data-policy-retention', SWEEP_LEASE_MS, () => new Date(), async () => {
+      const gone = await pruneByDataPolicy(prisma);
+      if (gone.auditLogs || gone.emailLogs || gone.notifications) logger.info('Data policy: old log entries and notifications removed', { ...gone });
+    }).catch(sweepFailed('data-policy-retention', 'data policy clean-up'));
+  jobs.every(24 * 60 * 60 * 1000, runDataPolicyRetention);
 
   // 1.24 Guests: today's external contacts (and any an older server added after a rollback) become guests of
   // their task's company list — once the database answers, then every minute (nothing to do on most runs).

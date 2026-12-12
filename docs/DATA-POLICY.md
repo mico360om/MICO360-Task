@@ -37,8 +37,17 @@ The app makes its own backups ([BACKUPS.md](BACKUPS.md)):
 - **Soft-deleted** tasks/projects/comments keep a `deletedAt` marker; purge rows older than
   **90 days** with a scheduled job if hard deletion is required.
 - **Login OTPs / password-reset tokens**: expire quickly (minutes–1 hour) and can be pruned daily.
-- **Audit logs**: retain **1 year** (adjust to your compliance needs), then archive or delete.
+- **Audit logs**: retain **1 year**, then delete.
 - **Email log**: retain **90 days** for deliverability debugging.
+- **Notifications**: a read notification is kept **90 days**; one never read, **180 days**.
+- **SMS records** (`sms_messages`) are kept (the owner keeps them); task, meeting and chat data are not removed
+  by age.
+
+**How it is enforced** (since 12 Dec 2026): a clean-up job in the server’s job scheduler runs once a day (and
+at start-up), on one server at a time (`data-policy-retention` lease). It deletes audit log entries older than
+1 year, email log entries older than 90 days, read notifications older than 90 days and unread ones older than
+180 days, in batches of at most 5,000 rows (`src/modules/data-policy/retention.ts`). System Settings shows the
+periods, read-only, under **Data keeping**.
 
 ## Subject requests (export / erasure)
 
@@ -48,9 +57,22 @@ The app makes its own backups ([BACKUPS.md](BACKUPS.md)):
   action items, recent activity, account events and their MICO AI chats. Deleted items are left
   out, each section is capped at the latest 5,000 entries, and every export is recorded in the
   audit log.
-- **Erasure**: on a verified erasure request, deactivate the account and anonymise PII
-  (replace name/email/username with tombstone values) while preserving referential integrity of
-  historical activity. Hard-delete attachments the user uploaded, and the user's MICO AI chats.
+- **Erasure**: on a verified erasure request, an administrator deactivates the account (and saves), then
+  uses **Remove personal data…** in Edit user (`POST /api/v1/users/:id/personal-data/remove`,
+  `src/modules/data-policy/personal-data-removal.ts`). It is irreversible, and the administrator must type the
+  person’s current email to confirm. It:
+  - renames the person **“Former user NNNN”** and replaces their email, username, password, photo (the file is
+    deleted), job title, SMS number, phone and organisation with placeholders;
+  - deletes their sign-ins (refresh tokens, ended sessions), emailed codes and sign-in challenges, trusted
+    browsers, phone push tokens, web push subscriptions, calendar link, bookmarks, room PIN, Microsoft Teams
+    connection, MICO AI chats and their own notifications;
+  - rewrites copies of their details the app made elsewhere to the placeholders: the audit log, task activity,
+    other people’s notifications, the email log, minutes “Sent” logs, meeting reminder sends, training
+    certificates and SMS records (the number is removed; the record stays);
+  - keeps their tasks, comments, files and meeting records, shown under the new name, so the history stays
+    intact (files they uploaded to tasks are project records and are not deleted);
+  - is recorded in the audit log (`user.personal-data.remove`) with the new name only, never the old details.
+  Text people typed themselves (a comment or description that names the person) is not rewritten.
 
 ## MICO AI
 

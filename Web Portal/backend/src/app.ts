@@ -78,6 +78,7 @@ import { registerPreferenceRoutes, type PreferencesRepository } from './modules/
 import type { UserService } from './modules/users/user-service';
 import type { WelcomeService } from './modules/users/welcome-service';
 import type { Departments } from './modules/users/prisma-departments';
+import type { PersonalDataRemover } from './modules/data-policy/personal-data-removal';
 import { registerNotificationRoutes } from './modules/notifications/notification-routes';
 import { registerNotifyPolicyRoutes, type NotifyPolicyRouteDeps } from './modules/notify-policy/policy-routes';
 import { registerCalendarRoutes, type CalendarRoutesDeps } from './modules/calendar/calendar-routes';
@@ -348,6 +349,8 @@ export interface AppDeps extends AuthRouteDeps {
   welcomeService?: WelcomeService;
   /** Training Center (R16): departments for User Management's Department field. */
   userDepartments?: Departments;
+  /** Data policy (12 Dec 2026): "Remove personal data…" on Edit user (administrators). */
+  personalDataRemover?: Pick<PersonalDataRemover, 'remove'>;
   /** 1.23.6: System Settings → Accounts, "Invitation links last" (days; unused temporary passwords too). */
   invitationDays?: () => Promise<number>;
   /** Onboarding: the New / Manage account forms' duplicate check while typing. */
@@ -1301,6 +1304,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           knownPeople: deps.companyAccess ? (viewer) => deps.companyAccess!.knownPeople(viewer) : undefined,
           // Training Center (R16): the Department field (pick or type a new name) and GET /users/departments.
           departments: deps.userDepartments,
+          personalDataRemover: deps.personalDataRemover,
         });
       }
       if (deps.notificationService) {

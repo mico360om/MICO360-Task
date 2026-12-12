@@ -29,6 +29,7 @@ import { LifetimeSelect, StyleChoice, TemporaryPasswordReveal, useInvitationDays
 import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { EmailTaken, UsernameTaken, useIdentityCheck } from './onboarding/identity';
 import { statusChangeWords } from './onboarding/AccountStatusDialog';
+import { RemovePersonalData } from './admin/RemovePersonalData';
 import { EMAIL_CHANGE_NOTE } from '../lib/onboarding';
 import { emailProblem, organisationProblem, phoneProblem, RULE_WORDS, sameEmail, usernameProblem } from '../lib/account-rules';
 import { YourDevices } from './settings/YourDevices';
@@ -478,6 +479,17 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
     </section>
   );
 
+  // Data policy (12 Dec 2026): "Remove personal data…" for a deactivated former member of staff (never your own).
+  const dangerSection = isSelf ? null : (
+    <RemovePersonalData
+      person={user}
+      onDone={() => {
+        void invalidate();
+        onClose();
+      }}
+    />
+  );
+
   // Big form (1.22): 960px and two columns from 1024px — the profile and the password on the left,
   // companies and access on the right; Close and Save in a footer that stays in view.
   return (
@@ -486,9 +498,9 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
         <div className="keyboard-flow-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
           {error ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p> : null}
           <AccountColumns
-            left={<>{profileFields}{signIn}{password.section}{smsSection}{devicesSection}</>}
+            left={<>{profileFields}{signIn}{password.section}{smsSection}{devicesSection}{dangerSection}</>}
             right={<>{companiesField}{accessFields}{projectsField}{training.section}</>}
-            single={<>{profileFields}{companiesField}{accessFields}{projectsField}{training.section}{signIn}{password.section}{smsSection}{devicesSection}</>}
+            single={<>{profileFields}{companiesField}{accessFields}{projectsField}{training.section}{signIn}{password.section}{smsSection}{devicesSection}{dangerSection}</>}
           />
         </div>
         <DialogFooter onClose={onClose} saving={saveMut.isPending} />

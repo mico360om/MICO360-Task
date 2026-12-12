@@ -114,6 +114,8 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   // Onboarding: "Send password reset", "Mark email as verified", the forms' duplicate check.
   'POST /users/:id/password-reset-email': 'admin',
   'POST /users/:id/email-verified': 'admin',
+  // Data policy (12 Dec 2026): "Remove personal data…" for a deactivated account.
+  'POST /users/:id/personal-data/remove': 'admin',
   'POST /users/identity-check': 'admin',
   'GET /ai/config': 'admin',
   'GET /ai/models': 'admin',

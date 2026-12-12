@@ -25,6 +25,7 @@ import { TEMPORARY_PASSWORD_STYLES } from '../../lib/temporary-password';
 import { invitationDaysSchema } from '../settings/settings-service';
 import { cleanDepartmentName, DEPARTMENT_NAME_MAX, type Departments } from './prisma-departments';
 import { viewerOfRequest, type FileLinks } from '../files/file-links';
+import type { PersonalDataRemover } from '../data-policy/personal-data-removal';
 
 /** Excel/CSV import (3 Dec 2026): the longest job title. */
 export const JOB_TITLE_MAX = 120;
@@ -181,6 +182,8 @@ export interface UserRouteDeps {
   invitationDays?: () => Promise<number>;
   /** Training Center (R16): the Department field (pick or type a new name); absent: names aren't taken. */
   departments?: Departments;
+  /** Data policy (12 Dec 2026): "Remove personal data…" for a deactivated account; absent: not offered. */
+  personalDataRemover?: Pick<PersonalDataRemover, 'remove'>;
 }
 
 export async function registerUserRoutes(app: FastifyInstance, deps: UserRouteDeps): Promise<void> {
@@ -576,6 +579,20 @@ export async function registerUserRoutes(app: FastifyInstance, deps: UserRouteDe
     app.post('/users/identity-check', adminOnly, async (req) => {
       const q = identitySchema.parse(req.body ?? {});
       return { data: await checkIdentity(identityLookup, q) };
+    });
+  }
+
+  // Data policy (owner, 12 Dec 2026): "Remove personal data…" on Edit user — a deactivated account only, the person's
+  // current email typed to confirm. Irreversible; the audit log keeps the new name only, never the old details.
+  const remover = deps.personalDataRemover;
+  if (remover) {
+    app.post('/users/:id/personal-data/remove', adminOnly, async (req) => {
+      const { id } = req.params as { id: string };
+      const { confirmEmail } = z.object({ confirmEmail: z.string().trim().min(1).max(191) }).parse(req.body ?? {});
+      const done = await remover.remove(id, confirmEmail);
+      if (done.oldAvatarUrl) await dropPhoto(req, done.oldAvatarUrl, 'a removed person’s profile photo');
+      await logAudit(req, 'user.personal-data.remove', id, { formerName: done.formerName });
+      return { data: { formerName: done.formerName } };
     });
   }
 
