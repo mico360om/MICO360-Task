@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { buildCompanyWorld, dropCompanyWorld, type CompanyWorld } from './company-world';
 import { buildCompanyApp, type CompanyApp } from './company-app';
 import { shiftDayKey, todayKey } from '../../src/lib/due-date';
@@ -13,6 +12,7 @@ import type { Viewer } from '../../src/modules/companies/company-access';
 import { projectChecklistItems } from '../../src/modules/project-health/checklist-next-actions';
 import { createChecklistPrioritySource } from '../../src/modules/dashboard/prisma-priority-sources';
 import { createPrismaChecklistQueries } from '../../src/modules/tasks/prisma-checklist-queries';
+import { createPrismaClient, createQueryLoggingClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // 1.23.5 Project overview & health on a real database: weighted completion (both modes, the project's
@@ -21,7 +21,7 @@ import { createPrismaChecklistQueries } from '../../src/modules/tasks/prisma-che
 // exemption); each risk with its accountable person; Next actions' order and permissions; the Management
 // page and its PDF by the same rule; and MariaDB-safe SQL.
 const url = process.env.TEST_DATABASE_URL!;
-const prisma = new PrismaClient({ datasources: { db: { url } } });
+const prisma = createPrismaClient(url);
 const TZ = 'Asia/Muscat';
 const today = todayKey(TZ);
 const due = (days: number) => new Date(`${shiftDayKey(today, days)}T00:00:00.000Z`);
@@ -383,7 +383,7 @@ describe('the Management page and its PDF use the same rule', () => {
 describe('MariaDB-safe SQL', () => {
   it('every statement the health extras send is portable, and the start-up check sends each once', async () => {
     const sent: string[] = [];
-    const client = new PrismaClient({ datasources: { db: { url } }, log: [{ emit: 'event', level: 'query' }] });
+    const client = createQueryLoggingClient(url);
     client.$on('query', (e) => void sent.push(e.query));
     try {
       const extras = await createHealthExtrasLoader(createPrismaHealthSource(client), TZ)(made);

@@ -4,11 +4,11 @@
 //   npm run backup:create [-- --env-file <settings file>]
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PrismaClient } from '@prisma/client';
 import { loadEnv } from '../config/env';
 import { createBackupsFromPrisma } from '../modules/backups/backup-wiring';
 import { formatBytes } from '../modules/backups/backup-service';
 import { UsageError, backendRoot, loadSettings } from './backup-cli';
+import { createPrismaClient } from '../lib/prisma-adapter';
 
 async function main(): Promise<number> {
   const argv = process.argv.slice(2);
@@ -20,7 +20,7 @@ async function main(): Promise<number> {
   const env = loadEnv(process.env);
   const pkg = join(root, 'package.json');
   const version = existsSync(pkg) ? (JSON.parse(readFileSync(pkg, 'utf8')) as { version: string }).version : 'unknown';
-  const prisma = new PrismaClient();
+  const prisma = createPrismaClient(process.env.DATABASE_URL);
   try {
     const { service, backupDir } = createBackupsFromPrisma(prisma, {
       env,

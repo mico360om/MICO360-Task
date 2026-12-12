@@ -545,7 +545,7 @@ namespace Mico360.Server
         {
             var env = ServerEnvironment(cfg);
             var r = RunTool(Paths.NodeExe,
-                Q(Path.Combine("node_modules", "prisma", "build", "index.js")) + " migrate deploy --schema " + Q(Path.Combine("prisma", "schema.prisma")),
+                Q(Path.Combine("node_modules", "prisma", "build", "index.js")) + " migrate deploy --config prisma.config.ts", // Prisma 7: schema, migrations and DATABASE_URL come from the config
                 Paths.BackendDir, env, 300);
             File.AppendAllText(Path.Combine(Paths.LogsDir, "migrate.log"), DateTime.Now.ToString("s") + Environment.NewLine + r.Output + Environment.NewLine);
             if (r.ExitCode != 0) throw new ServerException("Updating the database failed:\n" + LastLines(r.Output, 8));

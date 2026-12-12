@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { uniqueTarget } from '../../lib/driver-error';
 
 /**
  * Offline app: the id the installed app gives a row it makes offline (task, comment, checklist item), sent as
@@ -35,7 +36,6 @@ export class RepeatedCreateError<T = unknown> extends Error {
 /** A Prisma unique-index failure on a client-id index (MySQL names the index: `…_clientId_key`). */
 export function isClientIdConflict(err: unknown): boolean {
   if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== 'P2002') return false;
-  const target = (err.meta as { target?: unknown } | undefined)?.target;
-  const text = Array.isArray(target) ? target.join(',') : String(target ?? '');
+  const text = uniqueTarget(err);
   return /clientId/i.test(text);
 }

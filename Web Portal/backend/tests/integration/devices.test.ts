@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaDeviceStore } from '../../src/modules/devices/prisma-device-store';
 import { createPrismaRefreshTokenStore } from '../../src/modules/auth/prisma-refresh-token-store';
 import { createTokenService, hashRefreshToken } from '../../src/modules/auth/token-service';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // 1.28 Your devices on a real database (TEST_DATABASE_URL, migrations applied). Only this file's people
 // (emails ending in @pcd-dev.test) are made and removed.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const store = createPrismaDeviceStore(prisma);
 const tokens = createTokenService({ accessSecret: 'a', refreshSecret: 'r', accessTtl: 900, refreshTtl: 3600, refreshStore: createPrismaRefreshTokenStore(prisma) });
 const DOMAIN = '@pcd-dev.test';

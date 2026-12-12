@@ -1,14 +1,14 @@
 import { checklistTreeOf as tree, flatTexts } from '../../src/modules/tasks/checklist-tree';
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaTemplateRepository } from '../../src/modules/templates/prisma-template-repository';
 import { createPrismaPeopleLookup, createPrismaProjectRepository } from '../../src/modules/projects/prisma-project-repository';
 import { createProjectService } from '../../src/modules/projects/project-service';
 import { createTemplateService } from '../../src/modules/templates/template-service';
 import type { ProjectTemplateInput } from '../../src/modules/templates/template-repository';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const repo = createPrismaTemplateRepository(prisma);
 const projects = createPrismaProjectRepository(prisma);
 const people = createPrismaPeopleLookup(prisma);

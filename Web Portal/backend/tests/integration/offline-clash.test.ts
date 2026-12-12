@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createTaskService } from '../../src/modules/tasks/task-service';
 import { createPrismaProjectLookup, createPrismaTaskRepository } from '../../src/modules/tasks/prisma-task-repository';
 import { createCommentService } from '../../src/modules/tasks/comment-service';
@@ -9,10 +8,11 @@ import { createPrismaChecklistStore } from '../../src/modules/tasks/prisma-check
 import { ClientIdTakenError, RepeatedCreateError } from '../../src/modules/offline/client-id';
 import { EditConflictError } from '../../src/modules/offline/clash';
 import { createPrismaTaskFieldChanges } from '../../src/modules/offline/prisma-field-changes';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Offline app (Task 4): a create sent twice with the same client id returns the first row, and an edit sent with
 // `base` saves the fields nobody else changed and names the ones they did — on the real database (MySQL + MariaDB).
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const CODE = 'OFFLCLS';
 
 let ada: string;

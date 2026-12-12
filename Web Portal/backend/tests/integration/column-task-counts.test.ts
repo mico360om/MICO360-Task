@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaColumnRepository } from '../../src/modules/projects/prisma-column-repository';
 import { createColumnService } from '../../src/modules/projects/column-service';
 import { batch4aWorld } from './batch4a-helpers';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // s137 (1.23.37): Manage columns' task counts — each column's live tasks (not archived, not in the
 // Recycle Bin), the same tasks that keep a column from being deleted. Requires TEST_DATABASE_URL.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const world = batch4aWorld(prisma, 'CTC');
 const columns = createColumnService({ columns: createPrismaColumnRepository(prisma) });
 

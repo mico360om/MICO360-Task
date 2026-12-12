@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { withPoolDefaults } from '../../src/lib/db-pool';
 import { saveConflict, withSaveRetries } from '../../src/lib/save-retry';
 import { buildCompanyWorld, dropCompanyWorld, type CompanyWorld } from './company-world';
 import { buildCompanyApp, type CompanyApp } from './company-app';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL 8 or MariaDB 11.8 (TEST_DATABASE_URL) with migrations applied.
 // 1.23.29 — saving the same thing twice at once. Live runs MariaDB 11.8.9 with innodb_snapshot_isolation ON:
@@ -18,8 +18,8 @@ const logger = {
   info: (msg: string, ctx?: Record<string, unknown>) => void logged.push({ level: 'info', msg, ctx: ctx ?? {} }),
   warn: (msg: string, ctx?: Record<string, unknown>) => void logged.push({ level: 'warn', msg, ctx: ctx ?? {} }),
 };
-const prisma = withSaveRetries(new PrismaClient({ datasources: { db: { url: withPoolDefaults(url)! } } }), { logger });
-const plain = new PrismaClient({ datasources: { db: { url: withPoolDefaults(url)! } } });
+const prisma = withSaveRetries(createPrismaClient(withPoolDefaults(url)!), { logger });
+const plain = createPrismaClient(withPoolDefaults(url)!);
 
 let w: CompanyWorld;
 let mariadb = false;

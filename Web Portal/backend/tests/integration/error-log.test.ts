@@ -1,14 +1,14 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaErrorLogRepository } from '../../src/modules/error-log/prisma-error-log-repository';
 import { createErrorLogService } from '../../src/modules/error-log/error-log-service';
 import { createMapStore } from '../../src/modules/error-log/stack';
 import { createPrismaSettingsRepository } from '../../src/modules/settings/prisma-settings-repository';
 import { createSettingsService } from '../../src/modules/settings/settings-service';
 import type { NewOccurrence } from '../../src/modules/error-log/error-log-repository';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const repo = createPrismaErrorLogRepository(prisma);
 let clock = new Date('2026-11-05T08:00:00Z');
 const service = createErrorLogService({

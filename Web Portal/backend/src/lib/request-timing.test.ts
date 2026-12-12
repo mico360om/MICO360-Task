@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import Fastify from 'fastify';
-import { PrismaClient } from '@prisma/client';
 import { createRequestTiming, registerRequestTiming, requestTimingStorage, serverTimingValue, trackDatabaseTime } from './request-timing';
+import { createPrismaClient } from './prisma-adapter';
 
 // 1.23.3 — the Error log's slow requests say where the time went: the server's whole time on a request
 // and the part of it spent in the database, sent as a Server-Timing header the website reads.
@@ -151,10 +151,10 @@ describe('trackDatabaseTime: the database client tells the request’s timing', 
     expect(() => trackDatabaseTime(plain)).not.toThrow();
   });
 
-  // The real Prisma client, pointed at an address that can't be a database: every call fails at once,
+  // The real Prisma client, with no database address (Prisma 7: an adapter whose connect fails): every call fails at once,
   // but goes through the timing first — raw SQL, a model call, both kinds of transaction.
   it('with Prisma’s own client: raw SQL, model calls and transactions are all counted', async () => {
-    const prisma = trackDatabaseTime(new PrismaClient({ datasources: { db: { url: 'mysql://u:p@db.invalid:notaport/x' } } }));
+    const prisma = trackDatabaseTime(createPrismaClient(undefined));
     const timing = createRequestTiming();
     await requestTimingStorage.run(timing, async () => {
       await prisma.$queryRaw`SELECT 1`.catch(() => null);

@@ -1,3 +1,4 @@
+import { driverCause } from '../../lib/driver-error';
 import { redactText } from './error-redact';
 
 /**
@@ -144,7 +145,8 @@ function causeOf(message: string): string | null {
 
 /** "Raw query failed. Code: `1064`. Message: `…`" → its code and message. */
 function rawFailure(cause: string): { dbCode: string; message: string } | null {
-  const m = /^Raw query failed\. Code: `([^`]{0,40})`\. Message: `/.exec(cause);
+  // Prisma 7 says "Database error. Code: …" for a model call's driver error (P2039).
+  const m = /^(?:Raw query failed|Database error)\. Code: `([^`]{0,40})`\. Message: `/.exec(cause);
   if (!m) return null;
   const rest = cause.slice(m[0].length);
   return { dbCode: m[1]!, message: rest.endsWith('`') ? rest.slice(0, -1) : rest };
@@ -198,8 +200,11 @@ export function databaseDiagnosis(err: unknown): DatabaseDiagnosis | null {
     }
     const raw = cause ? rawFailure(cause) : null;
     const connector = raw ? null : connectorFailure(message);
-    const dbCode = dbCodeOf(meta.code) ?? dbCodeOf(raw?.dbCode) ?? dbCodeOf(connector?.dbCode);
-    const dbMessage = typeof meta.message === 'string' && meta.message.trim() ? meta.message : (raw?.message ?? connector?.message ?? null);
+    // Prisma 7: the driver's own code and words (lib/driver-error).
+    const driver = driverCause(err);
+    const dbCode = dbCodeOf(meta.code) ?? dbCodeOf(driver?.code) ?? dbCodeOf(raw?.dbCode) ?? dbCodeOf(connector?.dbCode);
+    const driverMessage = driver?.message ? (driver.detail ? `${driver.message} (${driver.detail})` : driver.message) : null;
+    const dbMessage = typeof meta.message === 'string' && meta.message.trim() ? meta.message : (driverMessage ?? raw?.message ?? connector?.message ?? null);
     const said = dbMessage ?? cause;
     const parts = [code, dbCode ? `code ${dbCode}` : null, said ? maskDatabaseText(said) : null].filter((p): p is string => !!p);
     return { code, dbCode, text: parts.join(' · ').slice(0, DIAGNOSIS_MAX) };

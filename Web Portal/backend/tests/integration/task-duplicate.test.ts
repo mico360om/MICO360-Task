@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { buildCompanyApp, type CompanyApp } from './company-app';
 import { buildCompanyWorld, dropCompanyWorld, type CompanyWorld } from './company-world';
 import { createAssigneeService } from '../../src/modules/tasks/assignee-service';
@@ -12,10 +11,11 @@ import { createPrismaTaskDuplicateSource } from '../../src/modules/tasks/prisma-
 import type { ProjectAccess } from '../../src/modules/projects/project-access';
 import type { ActivityService } from '../../src/modules/activity/activity-service';
 import type { TaskService } from '../../src/modules/tasks/task-service';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // Duplicate Task over the real database, through the real routes (buildApp) as server.ts wires them.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 
 /** Files kept in memory (the stored bytes the copy reads back). */
 const stored = new Map<string, Buffer>();

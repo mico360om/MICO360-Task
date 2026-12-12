@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { buildCompanyWorld, dropCompanyWorld, type CompanyWorld } from './company-world';
 import { buildCompanyApp, type CompanyApp } from './company-app';
 import { prioritiesFromBase } from './dashboard-helpers';
@@ -14,6 +13,7 @@ import type { CreateNotificationData } from '../../src/modules/notifications/not
 import { createPrismaDailyEmailSources } from '../../src/modules/daily-emails/prisma-daily-email-sources';
 import { writeStartingTasks } from '../../src/modules/projects/prisma-starting-content';
 import type { PrioritiesAnswer } from '../../src/modules/dashboard/priorities-service';
+import { createPrismaClient, createQueryLoggingClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // Tasks scheduled for the future (owner, 10 Nov 2026) on a real database: every way a task is created
@@ -21,7 +21,7 @@ import type { PrioritiesAnswer } from '../../src/modules/dashboard/priorities-se
 // today's board and the start day's, carry-forward, My Priorities, the daily email's source, and the
 // start-day reminder job (once; not for deleted, merged, done, under-way or archived ones; moved start).
 const url = process.env.TEST_DATABASE_URL!;
-const prisma = new PrismaClient({ datasources: { db: { url } } });
+const prisma = createPrismaClient(url);
 const TZ = 'Asia/Muscat';
 const today = todayKey(TZ);
 const later = shiftDayKey(today, 10);
@@ -223,7 +223,7 @@ describe('the start-day reminder', () => {
 
   it('its query is portable to MariaDB', async () => {
     const statements: string[] = [];
-    const client = new PrismaClient({ datasources: { db: { url } }, log: [{ emit: 'event', level: 'query' }] });
+    const client = createQueryLoggingClient(url);
     client.$on('query', (e) => void statements.push(e.query));
     try {
       await createPrismaStartingTasksSource(client).startingToday(startingWindow(TZ, new Date()));

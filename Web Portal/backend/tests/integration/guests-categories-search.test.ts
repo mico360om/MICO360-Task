@@ -1,14 +1,14 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createTaskSearchIndex } from '../../src/modules/search/task-search-index';
 import { createSearchEngine, type SearchAllInput } from '../../src/modules/search/search-engine';
 import { engineInput } from '../../src/modules/search/search-routes';
 import { readQuery } from '../../src/modules/search/search-reader';
 import type { SearchScopeAll } from '../../src/modules/search/search-scope';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // 1.24 Search: a task is found by its categories' and guests' words; "category:Electrical" and the page's
 // Guest / Guest company / Category filters narrow to tasks (MySQL here; the SQL is plain EXISTS — MariaDB-safe).
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const index = createTaskSearchIndex({ prisma });
 const engine = createSearchEngine({ prisma, timeZone: 'Asia/Muscat' });
 const everyone: SearchScopeAll = { projectIds: null, meetings: { full: null, invitee: [], editable: null } };

@@ -1,14 +1,14 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaMeetingRepository } from '../../src/modules/meetings/prisma-meeting-repository';
 import { createPrismaAttendeeRepository } from '../../src/modules/meetings/prisma-attendee-repository';
 import { createMeetingAccess } from '../../src/modules/meetings/meeting-access';
 import { createMeetingHistory } from '../../src/modules/meetings/meeting-history';
 import { createPrismaAuditRepository } from '../../src/modules/audit/prisma-audit-repository';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // 1.26.0 (owner, 2 Dec 2026) on the real database: the co-organizer column, the access facts read from the
 // people (co-organizers, who hasn't declined), a list's memberships in one query, and the meeting's History.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const meetings = createPrismaMeetingRepository(prisma);
 const attendees = createPrismaAttendeeRepository(prisma);
 const access = createMeetingAccess({ meetings, memberships: (u, ids) => meetings.memberships!(u, ids) });

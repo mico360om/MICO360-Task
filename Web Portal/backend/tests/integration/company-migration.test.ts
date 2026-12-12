@@ -1,13 +1,13 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { DEFAULT_COMPANY } from '../../src/modules/companies/default-company';
 import { createPrismaBootstrapRepo } from '../../src/modules/auth/prisma-bootstrap-repo';
 import { runBackfill as runBackfillOn } from './company-helpers';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied (`migrate deploy` has already run
 // the backfill once, on whatever the database held then). Rows made here afterwards have no company, as
 // rows on a site upgraded from 1.20 do; the backfill file is then run again, statement by statement.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 
 const TAG = 'cmig';
 const OTHER = `company_${TAG}_other`;

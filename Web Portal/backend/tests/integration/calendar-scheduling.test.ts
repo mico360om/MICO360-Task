@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import {
   blocksForWorkload,
   calendarTaskFacts,
@@ -14,12 +13,13 @@ import { withWorkBlocks } from '../../src/modules/calendar/busy-blocks';
 import { createPrismaMeetingRepository } from '../../src/modules/meetings/prisma-meeting-repository';
 import { createPrismaTaskRepository } from '../../src/modules/tasks/prisma-task-repository';
 import { runBackfill } from './company-helpers';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Calendar scheduling on a real database (TEST_DATABASE_URL, migrations applied): work blocks and personal
 // reminders through the Prisma stores, the reminder sweep (once across two "servers", in step with a moved
 // due date), the calendar's reads, Workload's and free times' reads, the Team view's projects, and that a
 // task erased for good takes its blocks and reminders with it.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const store = createPrismaCalendarStore(prisma);
 const sweepStore = createPrismaReminderSweepStore(prisma);
 const claims = createPrismaReminderClaims(prisma);

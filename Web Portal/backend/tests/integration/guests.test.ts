@@ -7,9 +7,10 @@ import { createPrismaExternalContactRepository } from '../../src/modules/tasks/p
 import { createExternalContactService } from '../../src/modules/tasks/external-contact-service';
 import { createPrismaTaskLookup } from '../../src/modules/tasks/prisma-assignee-repository';
 import { createPrismaTaskRepository } from '../../src/modules/tasks/prisma-task-repository';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // 1.24 Guests on tasks, on MySQL (TEST_DATABASE_URL, migrations applied).
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const lines: { taskId: string; userId: string; action: string; meta?: Record<string, unknown> }[] = [];
 const guests = createGuestService({ prisma, recordActivity: async (e) => void lines.push(e) });
 
@@ -314,7 +315,7 @@ describe('a transaction tried again after a save conflict (1.23.29)', () => {
   let flaky: PrismaClient;
   let tries = 0;
   beforeAll(() => {
-    const base = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+    const base = createPrismaClient(process.env.TEST_DATABASE_URL);
     const own = base.$transaction.bind(base) as (fn: (tx: unknown) => Promise<unknown>, opts?: unknown) => Promise<unknown>;
     // Prisma 6+: the refusing $transaction is a client extension BELOW the save retry layer (which returns a new client).
     const refusing = base.$extends({

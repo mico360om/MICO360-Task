@@ -1,6 +1,5 @@
 import { checklistTreeOf as tree } from '../../src/modules/tasks/checklist-tree';
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaProjectRepository } from '../../src/modules/projects/prisma-project-repository';
 import { createProjectService } from '../../src/modules/projects/project-service';
 import { createPrismaProjectLookup, createPrismaTaskRepository } from '../../src/modules/tasks/prisma-task-repository';
@@ -11,9 +10,10 @@ import { createPrismaApprovalSource } from '../../src/modules/tasks/prisma-appro
 import { managesProject } from '../../src/modules/projects/project-managers';
 import { runBackfill } from './company-helpers';
 import { createProjectCompanies } from '../../src/modules/companies/project-companies';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const projects = createPrismaProjectRepository(prisma);
 // companies: the rules choose a new project's companies, as on the server (here: its creator's primary company).
 const projectService = createProjectService({ projects, companies: createProjectCompanies(prisma, { site: async () => ({ timeZone: 'Asia/Muscat', weekStart: 0 }) }) });

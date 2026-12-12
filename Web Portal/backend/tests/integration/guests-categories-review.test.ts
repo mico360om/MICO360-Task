@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { buildCompanyApp, type CompanyApp } from './company-app';
 import { buildCompanyWorld, dropCompanyWorld, type CompanyWorld } from './company-world';
 import { createGuestService } from '../../src/modules/guests/guest-service';
@@ -10,11 +9,12 @@ import { createPrismaTaskLookup } from '../../src/modules/tasks/prisma-assignee-
 import { createTaskMergeService } from '../../src/modules/task-merge/merge-service';
 import { healGuestsAndCategories, runGuestConversion } from '../../src/modules/guests/guest-conversion';
 import { guestTextKey } from '../../src/modules/tasks/guest-contacts';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // 1.24 review fixes: what a project's viewers see of the company list, a shared project's other company,
 // a merge across companies and its Undo, the "Every task needs a category" lock-out, history lines of the
 // old way in, and the minute sweep's heals.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 let world: CompanyWorld;
 let api: CompanyApp;
 const lines: { action: string; taskId: string }[] = [];

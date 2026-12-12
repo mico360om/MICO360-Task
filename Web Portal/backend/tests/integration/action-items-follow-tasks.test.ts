@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied. Runs the one-time
 // correction again on fresh rows (it is safe to run twice).
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const SQL = readFileSync(resolve(__dirname, '../../prisma/migrations/20261021090000_action_items_follow_tasks/migration.sql'), 'utf8');
 
 let ids: Record<string, string> = {};

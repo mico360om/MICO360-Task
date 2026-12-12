@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaAgendaSources } from '../../src/modules/meetings/prisma-agenda-sources';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const store = createPrismaAgendaSources(prisma);
 const EMAIL = 'as-owner@mico360.test';
 const at = (local: string) => new Date(`${local.replace(' ', 'T')}:00+04:00`);

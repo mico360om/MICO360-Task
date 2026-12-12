@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { ZodError } from 'zod';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -11,6 +10,7 @@ import { createTrainingFileStore } from '../../src/modules/training/training-fil
 import { createTrainingSync } from '../../src/modules/training/training-sync';
 import { createTrainingLearner } from '../../src/modules/training/training-learner';
 import { createTrainingManage } from '../../src/modules/training/training-manage';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // The Learning Hub made simple (12 Nov design, rulings R2, R3; owner answers 2 and 4): a video lesson without its
@@ -20,7 +20,7 @@ import { createTrainingManage } from '../../src/modules/training/training-manage
 // onboarding rule underneath; switching it off freezes it); a project runner gets team Reports only when the team
 // has assigned courses; each card says which lesson Start / Continue opens.
 const url = process.env.TEST_DATABASE_URL!;
-const prisma = new PrismaClient({ datasources: { db: { url } } });
+const prisma = createPrismaClient(url);
 const TZ = 'Asia/Muscat';
 
 let w: CompanyWorld;

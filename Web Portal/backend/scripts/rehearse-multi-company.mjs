@@ -17,6 +17,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { URL, fileURLToPath } from 'node:url';
 import { PrismaClient } from '@prisma/client';
+import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Must match DEFAULT_COMPANY and BACKFILL_MIGRATION in src/modules/companies/default-company.ts
@@ -66,7 +67,7 @@ async function main() {
   const run = (cmd) => execFileSync(cmd, { cwd: ROOT, env, shell: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
   client(null, `DROP DATABASE IF EXISTS \`${db}\`; CREATE DATABASE \`${db}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`);
-  const prisma = new PrismaClient({ datasources: { db: { url } } });
+  const prisma = new PrismaClient({ adapter: new PrismaMariaDb(url) });
   const failures = [];
   const check = (ok, what) => {
     if (!ok) failures.push(what);

@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { buildApp } from '../../src/app';
 import { hashPassword, verifyPassword } from '../../src/lib/password';
 import { createTokenService } from '../../src/modules/auth/token-service';
@@ -11,12 +10,13 @@ import { createPrismaWelcomeTokenStore } from '../../src/modules/users/prisma-we
 import { createClientAccounts } from '../../src/modules/clients/client-accounts';
 import type { CreateAuditData } from '../../src/modules/audit/audit-repository';
 import type { WelcomeEmailParams } from '../../src/modules/email/email-templates';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // 1.23.6 (coordinator ruling, 7 Nov): the live Android app's New user screen sends "welcome email on" with
 // a typed password by default. On the real database, through POST /users and POST /clients: the server
 // uses the invitation link (the safer way) and ignores the typed password — nothing of it is stored, the
 // invitation goes, no forced change, and it is said and audited. Only this file's people (@owi.test).
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const DOMAIN = '@owi.test';
 const TYPED = 'Typed-Pass-11';
 

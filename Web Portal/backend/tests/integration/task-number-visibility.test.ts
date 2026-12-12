@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { buildCompanyWorld, dropCompanyWorld, type CompanyWorld } from './company-world';
 import { buildPeopleApp } from './company-people-app';
 import { createNotificationService } from '../../src/modules/notifications/notification-service';
 import { createPrismaNotificationRepository } from '../../src/modules/notifications/prisma-notification-repository';
 import { createPrismaTaskKeyResolver } from '../../src/modules/tasks/prisma-task-keys';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // 1.22.3 review: a task's number now (the chip on a notice, a meeting note, an action item) is shown
@@ -12,7 +12,7 @@ import { createPrismaTaskKeyResolver } from '../../src/modules/tasks/prisma-task
 // list follows the reader's whole company (no team rule). Ana is on PA, not on "HR" (company A too, Amy's
 // team); a task moved from PA to HR keeps its old notices, note and action items in Ana's lists, but its
 // new number isn't hers to see. An administrator sees every number — not one of a project in the trash.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 let w: CompanyWorld;
 let h: Awaited<ReturnType<typeof buildPeopleApp>>;
 let hr: string;

@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Offline app (11 Dec 2026): a client-made id (clientId) on the rows an installed app creates offline, so a
 // retried send returns the row it already made instead of a second one. Unique per creator + clientId.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 
 let a: string;
 let b: string;

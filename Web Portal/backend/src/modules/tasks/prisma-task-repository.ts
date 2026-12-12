@@ -28,6 +28,7 @@ import { checklistTreeOf, leafCounts } from './checklist-tree';
 import { rowsFromTree } from './checklist-service';
 import { NOT_ARCHIVED, archivedWhere } from './task-archive-where';
 import { PERSON_SUMMARY_SELECT, personSummary } from '../../lib/person-summary';
+import { uniqueTarget } from '../../lib/driver-error';
 
 type TagRelation = { tag: { id: string; name: string; color: string } };
 type AssigneeRelation = { user: { id: string; username: string; firstName: string | null; lastName: string | null; avatarUrl: string | null } };
@@ -166,8 +167,7 @@ export function monthWindowWhere(w: MonthWindow): Prisma.TaskWhereInput {
 /** True for a unique-constraint violation on the task key (a concurrent create took it). */
 export function isTaskKeyConflict(err: unknown): boolean {
   if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== 'P2002') return false;
-  const target = (err.meta as { target?: unknown } | undefined)?.target;
-  const text = Array.isArray(target) ? target.join(',') : String(target ?? '');
+  const text = uniqueTarget(err);
   // MySQL reports the index name, and every unique index is named …_key — so rule the others out.
   if (/recurrenceSourceId|clientId/i.test(text)) return false;
   return /key/i.test(text);
@@ -207,8 +207,7 @@ export async function firstFreeKey(db: Pick<PrismaClient, 'taskKeyAlias'> | Pris
 /** True for a unique-constraint violation on a recurring copy's source: that task already has its next copy. */
 export function isRecurrenceCopyConflict(err: unknown): boolean {
   if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== 'P2002') return false;
-  const target = (err.meta as { target?: unknown } | undefined)?.target;
-  return /recurrenceSourceId/i.test(Array.isArray(target) ? target.join(',') : String(target ?? ''));
+  return /recurrenceSourceId/i.test(uniqueTarget(err));
 }
 
 // Every scalar except the carry-forward history, which can grow long and is left out of lists.

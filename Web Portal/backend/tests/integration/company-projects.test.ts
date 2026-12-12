@@ -1,6 +1,5 @@
 import { checklistTreeOf as tree } from '../../src/modules/tasks/checklist-tree';
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { buildApp } from '../../src/app';
 import { createTokenService } from '../../src/modules/auth/token-service';
 import { createAuthService } from '../../src/modules/auth/auth-service';
@@ -17,10 +16,11 @@ import { createProjectAuthz } from '../../src/modules/projects/project-authz';
 import { createPrismaTemplateRepository } from '../../src/modules/templates/prisma-template-repository';
 import { createTemplateService } from '../../src/modules/templates/template-service';
 import { buildCompanyWorld, dropCompanyWorld, type CompanyWorld } from './company-world';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied. The whole HTTP stack for
 // projects, wired as server.ts wires it, over the companies test world.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const tokenService = createTokenService({
   accessSecret: 'cp-access',
   refreshSecret: 'cp-refresh',

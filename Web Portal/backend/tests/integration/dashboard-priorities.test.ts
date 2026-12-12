@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { buildCompanyWorld, dropCompanyWorld, type CompanyWorld } from './company-world';
 import { buildCompanyApp, type CompanyApp } from './company-app';
 import { shiftDayKey, todayKey } from '../../src/lib/due-date';
@@ -10,13 +9,14 @@ import { createActionItemService } from '../../src/modules/meetings/action-item-
 import { createPrismaActionItemRepository } from '../../src/modules/meetings/prisma-action-item-repository';
 import type { Viewer } from '../../src/modules/companies/company-access';
 import { prioritiesFromBase } from './dashboard-helpers';
+import { createPrismaClient, createQueryLoggingClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // 1.23.4 Smarter Dashboard — "My Priorities Today" on a real database, through GET /dashboard/priorities:
 // every inclusion rule and the order, the company pick and "Show my projects only", managers vs
 // employees, approvals, action items, both kinds of blocked, what stays hidden, and MariaDB-safe SQL.
 const url = process.env.TEST_DATABASE_URL!;
-const prisma = new PrismaClient({ datasources: { db: { url } } });
+const prisma = createPrismaClient(url);
 const TZ = 'Asia/Muscat';
 const today = todayKey(TZ);
 const due = (days: number) => new Date(`${shiftDayKey(today, days)}T00:00:00.000Z`);
@@ -417,7 +417,7 @@ describe('nothing hidden leaks', () => {
 describe('the SQL is portable to MariaDB, and quick', () => {
   it('every statement the priorities send (several people, picks, the start-up probe) holds nothing MariaDB reads otherwise or refuses', async () => {
     const sent: string[] = [];
-    const client = new PrismaClient({ datasources: { db: { url } }, log: [{ emit: 'event', level: 'query' }] });
+    const client = createQueryLoggingClient(url);
     client.$on('query', (e) => void sent.push(e.query));
     try {
       const own = await buildCompanyApp(client, (base) => ({ dashboardPriorities: prioritiesFromBase(client, base) }));

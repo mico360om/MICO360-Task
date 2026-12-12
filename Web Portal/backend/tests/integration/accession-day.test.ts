@@ -1,14 +1,14 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { randomBytes } from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
 import { ACCESSION_DAY_KEY, ACCESSION_DAY_NAME, createAccessionDayStep } from '../../src/modules/notify-policy/accession-day';
 import { OMAN_STARTER_HOLIDAYS } from '../../src/modules/notify-policy/oman-holidays';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL or MariaDB (TEST_DATABASE_URL) with migrations applied.
 // Owner decision (13 Nov 2026): Accession Day (11 January) is one of Oman's holidays. New companies get it
 // with the starter list; an existing site gets it once, at start-up — never twice, never where the year
 // already has a day off on 11 January, and never again after an administrator deleted it.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const tag = randomBytes(3).toString('hex');
 const companies: string[] = [];
 const NOW = new Date('2026-11-13T08:00:00.000Z');

@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { ZodError } from 'zod';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -18,6 +17,7 @@ import { registerTrainingReportRoutes } from '../../src/modules/training/trainin
 import type { Paper } from '../../src/modules/training/training-quiz';
 import { newCertificateCode } from '../../src/modules/training/training-certificates';
 import type { QuizReport, ReportRow, TrainingReport } from '../../src/modules/training/training-types';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // Training reports on a real database (R5): administrators see everyone (a client too); a Training manager
@@ -26,7 +26,7 @@ import type { QuizReport, ReportRow, TrainingReport } from '../../src/modules/tr
 // person, department, role, company and project; the period ("who got it then"); overdue training,
 // certificates expiring, quiz results per question; the Excel and PDF files.
 const url = process.env.TEST_DATABASE_URL!;
-const prisma = new PrismaClient({ datasources: { db: { url } } });
+const prisma = createPrismaClient(url);
 const TZ = 'Asia/Muscat';
 const today = todayKey(TZ);
 const DAY = 86_400_000;

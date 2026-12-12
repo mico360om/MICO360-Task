@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaSmsStore } from '../../src/modules/sms/prisma-sms-store';
 import { createPrismaSmsFacts } from '../../src/modules/sms/prisma-sms-facts';
 import { createSmsService } from '../../src/modules/sms/sms-service';
@@ -8,10 +7,11 @@ import { prismaSettingKeyValue } from '../../src/modules/backups/drive-connectio
 import { createSecretBox } from '../../src/modules/settings/secret-box';
 import type { GatewayClient } from '../../src/modules/sms/gateway-client';
 import type { NotificationPolicy } from '../../src/modules/notify-policy/policy';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // SMS alerts (11 Dec 2026): the outbox on a real database (TEST_DATABASE_URL, migrations applied) — run on MySQL 8 and
 // MariaDB 11.8. Only this file's people (@sms-db.test) and project (SMSDB…) are made and removed.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const TZ = 'Asia/Muscat';
 const store = createPrismaSmsStore(prisma);
 

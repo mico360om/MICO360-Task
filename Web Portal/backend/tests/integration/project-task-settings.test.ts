@@ -1,14 +1,14 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaProjectRepository } from '../../src/modules/projects/prisma-project-repository';
 import { createProjectService } from '../../src/modules/projects/project-service';
 import { createPrismaProjectLookup, createPrismaTaskRepository } from '../../src/modules/tasks/prisma-task-repository';
 import { createTaskService } from '../../src/modules/tasks/task-service';
 import { createPrismaRecurrencePort } from '../../src/modules/tasks/prisma-recurrence-port';
 import { createRecurrenceService } from '../../src/modules/tasks/recurrence-service';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const projects = createPrismaProjectRepository(prisma);
 const projectService = createProjectService({ projects });
 const TZ = 'Asia/Muscat';

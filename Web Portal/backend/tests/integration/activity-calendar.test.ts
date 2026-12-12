@@ -1,13 +1,13 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { buildCompanyWorld, dropCompanyWorld, type CompanyWorld } from './company-world';
 import { buildCompanyApp, type CompanyApp } from './company-app';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // 1.22: the Activity calendar — changes per day (`?from=&to=`) and one day's changes (`?day=`) — over
 // the real route and the real Prisma source, with the feed's own scope and the picked company. Days
 // are the site's (Asia/Muscat, UTC+4); the rows sit in 2031 so no other test's rows land on them.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 let w: CompanyWorld;
 let api: CompanyApp;
 const DAY = '2031-03-14';

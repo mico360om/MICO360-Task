@@ -9,9 +9,10 @@ import { createSearchIndex } from '../../src/modules/search/search-index';
 import { createTaskSearchEngine } from '../../src/modules/search/task-search-engine';
 import { databaseProbes } from '../../src/modules/error-log/database-probes';
 import { portabilityProblems } from '../../src/lib/sql-portability';
+import { createPrismaClient, createQueryLoggingClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const TZ = 'Asia/Muscat';
 const NOW = new Date('2026-11-05T06:00:00Z');
 const taskService = createTaskService({ tasks: createPrismaTaskRepository(prisma), projects: createPrismaProjectLookup(prisma), timeZone: TZ, now: () => NOW });
@@ -725,7 +726,7 @@ describe('Merging tasks — review round (integration)', () => {
 describe('Merging tasks on MariaDB as well as MySQL 8 (integration)', () => {
   it('every statement a merge, its preview, the panel, late writes and Undo send is portable', async () => {
     const sent: string[] = [];
-    const client = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } }, log: [{ emit: 'event', level: 'query' }] });
+    const client = createQueryLoggingClient(process.env.TEST_DATABASE_URL);
     client.$on('query', (e) => void sent.push(e.query));
     try {
       const logged = createTaskMergeService({ prisma: client, timeZone: TZ, now: () => NOW, readFile: async (k) => files.get(k) ?? null, canViewTask: async () => true });

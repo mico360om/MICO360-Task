@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaTaskRepository, createPrismaProjectLookup } from '../../src/modules/tasks/prisma-task-repository';
 import { createTaskService } from '../../src/modules/tasks/task-service';
 import { createPrismaTimelineSource } from '../../src/modules/planning/prisma-timeline-source';
@@ -18,11 +17,12 @@ import { createPrismaMicoAiData } from '../../src/modules/mico-ai/prisma-mico-ai
 import { createPrismaClientViewSource } from '../../src/modules/client-view/client-view-source';
 import { createPrismaProjectOverviewSource } from '../../src/modules/projects/prisma-project-overview-source';
 import { runBackfill } from './company-helpers';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied. Recycle Bin: a task in the bin is
 // out of every place that lists or counts tasks (one family per test), exactly as before the bin — every
 // place reads live tasks only (deletedAt): these guard it now that a deleted task can come back.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const TZ = 'Asia/Muscat';
 const NOW = new Date('2026-11-05T06:00:00Z');
 const day = (key: string) => new Date(`${key}T00:00:00.000Z`);

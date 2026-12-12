@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { randomBytes } from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
 import { createSearchService, createCachedSearchDataSource } from '../../src/modules/search/search-service';
 import { createPrismaSearchDataSource } from '../../src/modules/search/prisma-search-data-source';
 import { createTaskSearchIndex } from '../../src/modules/search/task-search-index';
@@ -14,13 +13,14 @@ import { createPrismaMeetingRepository } from '../../src/modules/meetings/prisma
 import { createMeetingAccess } from '../../src/modules/meetings/meeting-access';
 import type { SearchHit } from '../../src/modules/search/search-types';
 import { buildCompanyApp, type CompanyApp } from './company-app';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // Review findings #22, #10 and N3 (13 Nov 2026): the top bar's meetings (GET /search → meetings) come
 // from the search index with the person's access read on every request, as meeting-access.ts decides —
 // never from fixed slices of the oldest records, never from access facts kept for 15 seconds.
 // Wired as server.ts wires the search (the 15-second cache of the snapshot included).
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const TZ = 'Asia/Muscat';
 const tag = randomBytes(3).toString('hex');
 const index = createSearchIndex({ prisma });

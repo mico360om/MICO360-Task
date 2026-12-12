@@ -1,13 +1,13 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { buildCompanyApp, type CompanyApp } from './company-app';
 import { buildCompanyWorld, dropCompanyWorld, type CompanyWorld } from './company-world';
 import { createCategoryService } from '../../src/modules/categories/category-service';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Offline app: a task's categories changed offline merge category by category (POST /tasks/:id/categories/merge),
 // like assignees — someone else's change to the same category meanwhile is a clash; everything else goes through.
 // Requires MySQL / MariaDB (TEST_DATABASE_URL).
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 let world: CompanyWorld;
 let api: CompanyApp;
 let civil: string;

@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { driverCause } from './driver-error';
 import { addPrismaLayer, canLayer, inTransaction, markLayer } from './prisma-layer';
 
 /**
@@ -44,6 +45,10 @@ export function saveConflict(err: unknown): SaveConflict | null {
   if (!err || typeof err !== 'object') return null;
   const e = err as { name?: unknown; code?: unknown; meta?: unknown; message?: unknown };
   if (e.code === 'P2034') return 'P2034';
+  // Prisma 7 (the driver adapter): the server's own code is the driver's, in meta.driverAdapterError — raw SQL
+  // (P2010) and model calls (P2039 "Database error") alike.
+  const driver = driverCause(err);
+  if (driver && (e.code === 'P2010' || e.code === 'P2039')) return driver.code && CONFLICT_CODES.has(driver.code) ? (driver.code as SaveConflict) : null;
   if (e.code === 'P2010') {
     // Raw SQL ($executeRaw / $queryRaw): the server's code is in meta.
     const code = e.meta && typeof e.meta === 'object' ? String((e.meta as { code?: unknown }).code ?? '') : '';

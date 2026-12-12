@@ -1,16 +1,16 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { buildCompanyWorld, dropCompanyWorld, sorted, type CompanyWorld } from './company-world';
 import { buildPeopleApp } from './company-people-app';
 import { inspectPdf } from '../../src/lib/pdf-inspect';
 import { createPrismaMeetingReminderSource } from '../../src/modules/meetings/prisma-meeting-reminders';
 import { reminderRecipients } from '../../src/modules/meetings/meeting-reminders';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // Meetings and companies: a meeting without a project belongs to a company; an invitation lets
 // someone from outside the project's companies see that one meeting — its people, agenda, approved
 // minutes and their own action items — and nothing else of the project (spec §8.8, §9).
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 let w: CompanyWorld;
 let h: Awaited<ReturnType<typeof buildPeopleApp>>;
 

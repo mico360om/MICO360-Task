@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { buildCompanyWorld, dropCompanyWorld, sorted, type CompanyWorld } from './company-world';
 import { buildCompanyApp, type CompanyApp } from './company-app';
 import { createCompanyAccess, type Viewer } from '../../src/modules/companies/company-access';
@@ -11,11 +10,12 @@ import { projectAudienceIds } from '../../src/modules/tasks/prisma-assignee-repo
 import { createPrismaKpiAccess } from '../../src/modules/kpis/prisma-kpi-access';
 import { createPrismaWeeklySummaryPeople } from '../../src/modules/management/prisma-weekly-summary';
 import { managerCompanyIds, canLeadCompany } from '../../src/modules/auth/company-manager';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL / MariaDB (TEST_DATABASE_URL) with migrations applied (the MANAGER role row included).
 // Manager role (owner, approved 10 Dec 2026): mia is a company Manager in company A (and on no project's team). She sees
 // and runs every A project (PA, PAB), and nothing of B or C; Reports and Management show A only; admin pages are 403.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 let w: CompanyWorld;
 let app: CompanyApp;
 let mia: Viewer;

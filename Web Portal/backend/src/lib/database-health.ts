@@ -1,3 +1,5 @@
+import { databaseConnectionCode } from './db-connection';
+
 /**
  * 1.34.1 (review 7 Dec 2026, row 59): /api/v1/health said "ok" even with the database down. It now asks the
  * database (`SELECT 1`) — at most once per `ttlMs` (10 s), so the check stays fast and cheap however often it
@@ -22,7 +24,8 @@ const POOL_TIMEOUT = 'P2024';
 /** What a failed ping says: a pool timeout is busy; anything else (no connection at all) is down. */
 function stateOfFailure(err: unknown): DatabaseState {
   const e = err as { code?: unknown; errorCode?: unknown } | null;
-  return e?.code === POOL_TIMEOUT || e?.errorCode === POOL_TIMEOUT ? 'busy' : 'down';
+  // Prisma 7: a pool timeout is the driver's own error (lib/db-connection names it P2024).
+  return e?.code === POOL_TIMEOUT || e?.errorCode === POOL_TIMEOUT || databaseConnectionCode(err) === POOL_TIMEOUT ? 'busy' : 'down';
 }
 
 export function createDatabaseHealth(opts: DatabaseHealthOptions): () => Promise<DatabaseState> {

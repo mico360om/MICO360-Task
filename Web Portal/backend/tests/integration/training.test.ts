@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -12,6 +11,7 @@ import { createTrainingFileStore } from '../../src/modules/training/training-fil
 import { REMINDERS_SINCE_KEY } from '../../src/modules/training/training-sweeps';
 import type { Viewer } from '../../src/modules/companies/company-access';
 import type { AttemptPaper, AttemptResult, CourseDetail, LessonView, ManageCourse, ManageLesson, MyTraining, PortalTraining, TrainingReport, VerifyResult } from '../../src/modules/training/training-types';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // The Training Center end to end through the REAL app (buildApp: the auth guard, both route tables, the app's
@@ -23,7 +23,7 @@ import type { AttemptPaper, AttemptResult, CourseDetail, LessonView, ManageCours
 // Reports to), reports' scopes, and MariaDB-safe SQL. The detailed cases per area are in training-manage,
 // training-learner, training-reports, training-reminders and training-starter.test.ts.
 const url = process.env.TEST_DATABASE_URL!;
-const prisma = new PrismaClient({ datasources: { db: { url } } });
+const prisma = createPrismaClient(url);
 const TZ = 'Asia/Muscat';
 const MB = 1024 * 1024;
 const PNG = readFileSync(resolve(__dirname, '../../assets/logo-pdf.png'));

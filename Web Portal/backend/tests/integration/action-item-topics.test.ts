@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createActionItemService } from '../../src/modules/meetings/action-item-service';
 import { createPrismaActionItemRepository } from '../../src/modules/meetings/prisma-action-item-repository';
 import { createPrismaAgendaRepository } from '../../src/modules/meetings/prisma-agenda-repository';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // 1.23.0 Table view: an action item's agenda topic, stored and checked against the real database —
 // the service wired as server.ts wires it (the topic must be on the item's own meeting's agenda).
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const topics = createPrismaAgendaRepository(prisma);
 const service = createActionItemService({
   actionItems: createPrismaActionItemRepository(prisma),

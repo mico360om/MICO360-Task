@@ -1,13 +1,13 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { buildCompanyWorld, dropCompanyWorld, type CompanyWorld } from './company-world';
 import { createPrismaNoteRepository } from '../../src/modules/meetings/prisma-note-repository';
 import { createNoteService } from '../../src/modules/meetings/note-service';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // 1.22.1 (owner, 4 Nov): the organizer or an administrator may change a note someone else wrote; the
 // note keeps its author and remembers who last changed its words (meeting_notes.editedById).
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 let w: CompanyWorld;
 
 beforeAll(async () => {

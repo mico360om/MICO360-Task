@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createAiUsageLimiter } from '../../src/modules/ai/ai-limits';
 import { AI_USAGE_KEEP_DAYS, createPrismaAiUsageStore, pruneAiUsageDays } from '../../src/modules/ai/prisma-ai-usage-store';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // 1.34.1 (review 7 Dec 2026, row 60): the daily AI limit counted in the database (ai_usage_days) on a real
 // database (TEST_DATABASE_URL, migrations applied). Only this file's people (emails ending in @aud-dev.test) are
 // made and removed.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const DOMAIN = '@aud-dev.test';
 const TZ = 'Asia/Muscat';
 const NOON = new Date('2027-03-01T08:00:00Z'); // 12:00 in Muscat, 1 March

@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { PrismaClient } from '@prisma/client';
 import { createChecklistService } from '../../src/modules/tasks/checklist-service';
 import { createPrismaChecklistStore, checklistPercentOf, LOCK_TASK_SQL } from '../../src/modules/tasks/prisma-checklist-store';
 import { createPrismaChecklistQueries } from '../../src/modules/tasks/prisma-checklist-queries';
@@ -10,10 +9,11 @@ import { exportChecklist } from '../../src/modules/tasks/task-export';
 import type { ItemRow, ListRow } from '../../src/modules/tasks/checklist-tree';
 import { portabilityProblems } from '../../src/lib/sql-portability';
 import { runBackfill } from './company-helpers';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // 1.23.3 Nested checklists on a real database (TEST_DATABASE_URL, migrations applied): the backfill run
 // again (twice), the service over the Prisma store (two ticks at once), and the cross-task reads.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const BACKFILL = resolve(__dirname, '../../prisma/migrations/20261106100100_nested_checklists_backfill/migration.sql');
 const statements = () =>
   readFileSync(BACKFILL, 'utf8')

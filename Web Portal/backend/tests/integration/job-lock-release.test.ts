@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaJobLockStore, runExclusive } from '../../src/lib/job-lock';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // N7 + #34 (13 Nov 2026): job leases were never handed back, so a job ran at the slower of its lease and
 // its interval (meeting completion every 10 minutes instead of 5, guest conversion every 10 instead of 1).
 // A run now hands its lease back when it ends — even when it throws — and only while it still holds it.
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const store = createPrismaJobLockStore(prisma);
 const NAMES = ['sb4a-sweep', 'sb4a-throws', 'sb4a-owner'];
 

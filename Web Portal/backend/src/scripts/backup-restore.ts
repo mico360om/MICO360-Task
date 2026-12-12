@@ -11,11 +11,11 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { PrismaClient } from '@prisma/client';
 import { RestoreError, databaseName, restoreBackup } from '../modules/backups/restore';
 import { findCopyKey, verifyArchive } from '../modules/backups/backup-archive';
 import { formatBytes } from '../modules/backups/backup-service';
 import { UsageError, backendRoot, keyCandidates, loadSettings, parseRestoreArgs, restoreTargetUrl } from './backup-cli';
+import { createPrismaClient } from '../lib/prisma-adapter';
 
 const say = (line = '') => console.log(line);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -47,7 +47,7 @@ async function main(): Promise<number> {
   // A new database is made on the same server through the app's own connection, when it is allowed to.
   const createDatabase = live
     ? async (name: string) => {
-        const admin = new PrismaClient({ datasources: { db: { url: live } } });
+        const admin = createPrismaClient(live);
         try {
           await admin.$executeRawUnsafe(`CREATE DATABASE \`${name}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
         } finally {

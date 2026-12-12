@@ -39,6 +39,10 @@ npm run build            # builds all workspaces
 
 ## 3. Database
 
+Prisma 7: the CLI reads the database address (`DATABASE_URL`, from the environment or the backend's
+`.env`) through `Web Portal/backend/prisma.config.ts`; the server connects through the MariaDB driver
+adapter (`src/lib/prisma-adapter.ts`), which serves MariaDB and MySQL 8 alike.
+
 Committed SQL migrations under `Web Portal/backend/prisma/migrations/` are the **source of
 truth** for the production (MySQL) schema. Apply them with:
 
@@ -48,7 +52,7 @@ npx --workspace @mico360/backend prisma migrate deploy
 ```
 
 CI exercises this exact command against a throwaway MySQL 8 before every merge, then compares the
-migrated database with `schema.prisma` (`prisma migrate diff --from-url … --exit-code`), so a
+migrated database with `schema.prisma` (`prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code`), so a
 migration that fails to apply — or a schema change that no migration covers — fails the build
 rather than the deploy.
 
@@ -77,7 +81,7 @@ rather than the deploy.
 > ```
 > (`root:root` matches `docker-compose.yml`.) Commit the new folder under `prisma/migrations/`.
 > Without a database you can still generate the SQL by diffing the schema before and after your
-> edit: `prisma migrate diff --from-schema-datamodel <old schema file> --to-schema-datamodel prisma/schema.prisma --script`.
+> edit: `prisma migrate diff --from-schema <old schema file> --to-schema prisma/schema.prisma --script`.
 
 Do **not** run `db:seed` in production: it is demo data for development, and it wipes the database
 first. It refuses to run when `NODE_ENV=production` or when the database holds a real account

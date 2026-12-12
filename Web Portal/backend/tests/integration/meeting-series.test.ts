@@ -1,16 +1,16 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { buildCompanyWorld, dropCompanyWorld, sorted, type CompanyWorld } from './company-world';
 import { buildPeopleApp } from './company-people-app';
 import { inspectPdf } from '../../src/lib/pdf-inspect';
 import { createPrismaNamedSeriesStore } from '../../src/modules/meetings/prisma-named-series-store';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // 1.23 Meeting series over HTTP, wired as server.ts wires it, in the companies world: a series of PA
 // meetings (Alpha's project; team ana, cat). bob (Beta) is invited to two of them, amy (Alpha, not on
 // the team) to one; ben and gus to none. Each sees only the meetings they may open — and nothing
 // (titles, dates, counts) of the others.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 let w: CompanyWorld;
 let h: Awaited<ReturnType<typeof buildPeopleApp>>;
 const M: Record<'m1' | 'm2' | 'm3', string> = { m1: '', m2: '', m3: '' };

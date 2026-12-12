@@ -36,7 +36,8 @@ const PASSWORD = /const DEV_PASSWORD = '([^']+)'/.exec(fs.readFileSync(SEED, 'ut
 
 const backendRequire = createRequire(path.resolve(here, '../../backend/package.json'));
 const { PrismaClient } = backendRequire('@prisma/client');
-const prisma = new PrismaClient({ datasources: { db: { url: DB_URL } } });
+const { PrismaMariaDb } = backendRequire('@prisma/adapter-mariadb'); // Prisma 7: a driver adapter (MariaDB and MySQL 8)
+const prisma = new PrismaClient({ adapter: new PrismaMariaDb(DB_URL) });
 const count = async (q, ...params) => Number((await prisma.$queryRawUnsafe(q, ...params))[0]?.n ?? 0);
 // The minutes PDF's words, read with the backend's own PDF reader (its tests use it too).
 const { tsImport } = await import(pathToFileURL(backendRequire.resolve('tsx/esm/api')).href);

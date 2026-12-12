@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import {
   blocksForWorkload,
   calendarTaskFacts,
@@ -17,11 +16,12 @@ import { createPrismaKpiSource } from '../../src/modules/kpis/prisma-kpi-source'
 import { createPrismaBinStore } from '../../src/modules/recycle-bin/prisma-bin-store';
 import { createPrismaTaskRepository } from '../../src/modules/tasks/prisma-task-repository';
 import { boardDateFromKey } from '../../src/modules/tasks/board-date';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Release B (1.23.22) on a real database (TEST_DATABASE_URL, migrations applied): the seams between the four
 // features (Notification & Scheduling, Calendar scheduling, KPIs, Learning Hub) and the releases before them
 // (task archive, Recycle Bin, tasks for the future) — each read the integration changed.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const TAG = 'rbseam';
 const COMPANY = 'company_rbseam';
 const TZ = 'Asia/Muscat';

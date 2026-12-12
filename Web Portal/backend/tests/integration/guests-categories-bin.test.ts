@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { buildCompanyWorld, dropCompanyWorld, type CompanyWorld } from './company-world';
 import { createGuestService } from '../../src/modules/guests/guest-service';
 import { createCategoryService } from '../../src/modules/categories/category-service';
@@ -7,11 +6,12 @@ import { createPrismaTaskRepository, createPrismaProjectLookup } from '../../src
 import { createTaskService } from '../../src/modules/tasks/task-service';
 import { createPrismaBinStore } from '../../src/modules/recycle-bin/prisma-bin-store';
 import { createBinService, type BinViewer } from '../../src/modules/recycle-bin/bin-service';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // 1.24 × Recycle Bin (owner rule): a task in the bin still counts as using its categories, and its guests are
 // never removed from the list while it is there; restoring brings both back as they were; erasing it for good
 // takes its guest and category links with it (the guest and the category stay, and may then be removed).
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const TZ = 'Asia/Muscat';
 const guests = createGuestService({ prisma });
 const categories = createCategoryService({ prisma });

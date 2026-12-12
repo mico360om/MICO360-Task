@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { buildCompanyWorld, dropCompanyWorld, type CompanyWorld } from './company-world';
 import { buildPeopleApp } from './company-people-app';
 import { createPrismaMinutesSendRepository } from '../../src/modules/meetings/minutes-send-repository';
@@ -10,10 +9,11 @@ import { createAuditService } from '../../src/modules/audit/audit-service';
 import { createPrismaAuditRepository } from '../../src/modules/audit/prisma-audit-repository';
 import { inspectPdf } from '../../src/lib/pdf-inspect';
 import type { MailLines } from '../../src/modules/email/email-service';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // The minutes email's To, Cc and sent log (1.22) in MySQL, over HTTP in the companies world.
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 let w: CompanyWorld;
 
 beforeAll(async () => {

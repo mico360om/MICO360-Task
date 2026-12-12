@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaPolicyStore } from '../../src/modules/notify-policy/policy-store';
 import { createNotifyPolicyService } from '../../src/modules/notify-policy/policy-service';
 import { createPrismaHoldStore } from '../../src/modules/notify-policy/holds';
@@ -9,12 +8,13 @@ import { createPrismaApprovalSource } from '../../src/modules/tasks/prisma-appro
 import { createPrismaChecklistQueries } from '../../src/modules/tasks/prisma-checklist-queries';
 import { createPrismaPreferenceStore, pruneReminderLog } from '../../src/modules/notifications/prisma-notification-repository';
 import { portabilityProblems } from '../../src/lib/sql-portability';
+import { createPrismaClient, createQueryLoggingClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 const url = process.env.TEST_DATABASE_URL;
-const prisma = new PrismaClient({ datasources: { db: { url } } });
+const prisma = createPrismaClient(url);
 const queries: string[] = [];
-const watched = new PrismaClient({ datasources: { db: { url } }, log: [{ emit: 'event', level: 'query' }] });
+const watched = createQueryLoggingClient(url);
 watched.$on('query', (e) => void queries.push(e.query));
 
 const TAG = 'ntit';

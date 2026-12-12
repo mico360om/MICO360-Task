@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaAuditMeetings, createPrismaAuditPeople, createPrismaAuditProjects, createPrismaAuditRepository, createPrismaAuditTaskRefs } from '../../src/modules/audit/prisma-audit-repository';
 import { createAuditService } from '../../src/modules/audit/audit-service';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // 1.22.3: the Audit page names a task's entries by the task's current number and title (also a task in
 // the trash; one deleted for good keeps its raw id). Requires TEST_DATABASE_URL with migrations
 // applied. Only this file's person (@atr.test), project (ATR…) and entries (module "atr-…") are made.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const svc = createAuditService({ audit: createPrismaAuditRepository(prisma), tasks: createPrismaAuditTaskRefs(prisma) });
 
 async function clean() {

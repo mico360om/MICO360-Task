@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaArchiveLookup, PROJECT_ARCHIVED_MESSAGE } from '../../src/modules/companies/archive-guard';
 import { createTaskMoveService } from '../../src/modules/tasks/task-move-service';
 import { createPrismaTaskMoveRepository } from '../../src/modules/tasks/prisma-task-move-repository';
@@ -9,12 +8,13 @@ import { boardDateFromKey } from '../../src/modules/tasks/board-date';
 import type { Viewer } from '../../src/modules/companies/company-access';
 import { buildCompanyWorld, dropCompanyWorld, type CompanyWorld } from './company-world';
 import { buildCompanyApp, type CompanyApp } from './company-app';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // 1.22: an archived project is read-only on the server too — its own status ARCHIVED (PB here) or all
 // its companies archived (PC: Gamma is archived). The real route handlers over the real Prisma
 // sources, with the archive check wired as server.ts wires it; and the system sweeps skip it.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 let w: CompanyWorld;
 let api: CompanyApp;
 let pbColumn = '';

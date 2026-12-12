@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaCalendarFeedStore } from '../../src/modules/calendar-feed/prisma-calendar-feed-store';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // 1.28 Calendar feed on a real database (TEST_DATABASE_URL, migrations applied). Only this file's rows
 // (emails ending in @pcd-feed.test, project code PCDFEED) are made and removed.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const store = createPrismaCalendarFeedStore(prisma);
 const DOMAIN = '@pcd-feed.test';
 const FROM = new Date('2026-11-03T00:00:00Z');

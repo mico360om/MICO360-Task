@@ -1,13 +1,13 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaMomImportStore } from '../../src/modules/meetings/prisma-mom-import';
 import { planImport } from '../../src/modules/meetings/mom-import';
 import { createActionItemService } from '../../src/modules/meetings/action-item-service';
 import { createPrismaActionItemRepository } from '../../src/modules/meetings/prisma-action-item-repository';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Import from previous MOM (owner, 2–3 Dec 2026) on a real database: one transaction, duplicates skipped on a
 // second import, the original never changed, the chain of copies (done flows back; My Action Items shows the newest).
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const store = createPrismaMomImportStore(prisma, () => new Date('2026-12-03T08:00:00Z'));
 const TAG = 'momimp-test';
 

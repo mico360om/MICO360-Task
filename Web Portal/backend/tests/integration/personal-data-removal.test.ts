@@ -1,10 +1,11 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { createPersonalDataRemover } from '../../src/modules/data-policy/personal-data-removal';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Data policy (owner, 12 Dec 2026): "Remove personal data…" on a real database (TEST_DATABASE_URL, migrations applied).
 // Only this file's people (emails ending in @erase-dev.test) and rows are made and removed.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const DOMAIN = '@erase-dev.test';
 
 // Distinctive values, so a search of the whole database finds only what this test wrote.

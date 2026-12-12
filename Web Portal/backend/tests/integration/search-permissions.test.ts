@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createSearchService } from '../../src/modules/search/search-service';
 import { createPrismaSearchDataSource } from '../../src/modules/search/prisma-search-data-source';
 import { createTaskSearchIndex } from '../../src/modules/search/task-search-index';
@@ -12,11 +11,12 @@ import { createCompanyAccess, meetingViewsOf, type Viewer } from '../../src/modu
 import type { SearchHit } from '../../src/modules/search/search-types';
 import { buildCompanyWorld, dropCompanyWorld, sorted, type CompanyWorld } from './company-world';
 import { buildCompanyApp, type CompanyApp } from './company-app';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // 1.23 Search everything — the permission leak matrix: every role, company, picked company, "Show my
 // projects only" and the invitee view; nothing of an item a person can't open (titles, words, counts).
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const taskIndex = createTaskSearchIndex({ prisma });
 const index = createSearchIndex({ prisma });
 const engine = createSearchEngine({ prisma, timeZone: 'Asia/Muscat' });

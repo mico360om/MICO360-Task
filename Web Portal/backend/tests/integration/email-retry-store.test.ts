@@ -1,13 +1,13 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaEmailLogStore } from '../../src/modules/email/prisma-email-event-store';
 import { createPrismaEmailLogReader, createPrismaEmailRetryStore } from '../../src/modules/email/prisma-email-retry-store';
 import { createEmailRetrier } from '../../src/modules/email/email-retry';
 import { pruneByDataPolicy } from '../../src/modules/data-policy/retention';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Failed emails tried again + the Email log page (owner, 12 Dec 2026), on a real database (TEST_DATABASE_URL).
 // Only this file's rows (addresses ending in @retry-dev.test) are made and removed.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const DOMAIN = '@retry-dev.test';
 const T0 = new Date('2027-01-10T08:00:00.000Z');
 const min = (n: number) => new Date(T0.getTime() + n * 60_000);

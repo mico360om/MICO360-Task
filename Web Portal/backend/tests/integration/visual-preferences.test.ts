@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaPreferences } from '../../src/modules/users/user-preferences';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied. Only this file's people
 // (emails ending in @vis.test) are made and removed: the shared test database may hold others.
 // 1.23.8 Visual consistency: Detailed rows (users.density), the collapsed side menu (users.sidebarCollapsed)
 // and the board column width (users.boardColumnWidth) — each person's own, saved on their account.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const prefs = createPrismaPreferences(prisma);
 const DOMAIN = '@vis.test';
 

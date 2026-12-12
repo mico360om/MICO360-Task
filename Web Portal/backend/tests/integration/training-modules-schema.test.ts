@@ -1,10 +1,10 @@
 import { describe, it, expect, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL / MariaDB (TEST_DATABASE_URL) with migrations applied.
 // Learning Hub as one course (1.23.30): modules inside a course, recorded module completion, a lesson's
 // module, the certificate's completion day and module list, and an assignment batch.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL! } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL!);
 const TAG = `lhmod-${Date.now()}`;
 const ids: { course?: string } = {};
 

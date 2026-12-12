@@ -5,10 +5,12 @@
  * Idempotent: only touches rows where boardDate is still NULL. Run once after the migration:
  *   npx tsx src/scripts/backfill-board-date.ts
  */
-import { PrismaClient } from '@prisma/client';
+// Prisma 7 reads no .env by itself.
+import 'dotenv/config';
 import { boardDateFromKey, boardDateKey } from '../modules/tasks/board-date';
+import { createPrismaClient } from '../lib/prisma-adapter';
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient(process.env.DATABASE_URL);
 const tz = process.env.COMPANY_TIMEZONE || 'Asia/Muscat';
 
 async function main(): Promise<void> {

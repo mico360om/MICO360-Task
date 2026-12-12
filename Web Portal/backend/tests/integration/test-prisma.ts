@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { withSaveRetries } from '../../src/lib/save-retry';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 /**
  * The DB tests' Prisma client, as the server's own (src/lib/prisma.ts): with the 1.23.29 save-retry layer, so a
@@ -8,5 +9,5 @@ import { withSaveRetries } from '../../src/lib/save-retry';
  * (task-move's three concurrent moves flaked on MariaDB 11.8.9 that way).
  */
 export function testPrisma(url: string | undefined = process.env.TEST_DATABASE_URL): PrismaClient {
-  return withSaveRetries(new PrismaClient({ datasources: { db: { url } } }));
+  return withSaveRetries(createPrismaClient(url));
 }

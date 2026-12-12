@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { buildCompanyWorld, dropCompanyWorld, type CompanyWorld } from './company-world';
 import { buildCompanyApp, type CompanyApp } from './company-app';
 import { createPrismaUserStateLookup } from '../../src/modules/auth/prisma-user-state-lookup';
@@ -11,6 +10,7 @@ import { createAuditService } from '../../src/modules/audit/audit-service';
 import { createPrismaAuditRepository } from '../../src/modules/audit/prisma-audit-repository';
 import { MANAGER_VIEW_CODE } from '../../src/modules/auth/manager-view';
 import { createSearchScope } from '../../src/modules/search/search-scope';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // Manager View (owner, 10 Nov 2026) over the real route handlers and the real account state, wired as
@@ -18,7 +18,7 @@ import { createSearchScope } from '../../src/modules/search/search-scope';
 // the administrator's admin pages answer 403 MANAGER_VIEW, project settings open only for a project they
 // run (and there they act as its manager), and every project's work stays theirs — for the website, the
 // Android app and the extension alike (they call the same routes with the same session).
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 let w: CompanyWorld;
 let api: CompanyApp;
 

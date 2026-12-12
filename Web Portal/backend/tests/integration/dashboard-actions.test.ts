@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { buildCompanyWorld, dropCompanyWorld, type CompanyWorld } from './company-world';
 import { buildCompanyApp, type CompanyApp } from './company-app';
 import { prioritiesFromBase } from './dashboard-helpers';
@@ -15,6 +14,7 @@ import { createChecklistService } from '../../src/modules/tasks/checklist-servic
 import { createPrismaChecklistStore } from '../../src/modules/tasks/prisma-checklist-store';
 import type { PrioritiesAnswer, PrioritiesService } from '../../src/modules/dashboard/priorities-service';
 import type { Viewer } from '../../src/modules/companies/company-access';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // 1.23.4 Smarter Dashboard — each quick action through the routes the page calls (no new permissions):
@@ -22,7 +22,7 @@ import type { Viewer } from '../../src/modules/companies/company-access';
 // Approve / Send back, action items' Mark done and Reschedule, the refusals — the list follows each one,
 // also without asking fresh (a task event clears the cache) — and the widget arrangements kept in MySQL.
 const url = process.env.TEST_DATABASE_URL!;
-const prisma = new PrismaClient({ datasources: { db: { url } } });
+const prisma = createPrismaClient(url);
 const TZ = 'Asia/Muscat';
 const today = todayKey(TZ);
 const due = (days: number) => new Date(`${shiftDayKey(today, days)}T00:00:00.000Z`);

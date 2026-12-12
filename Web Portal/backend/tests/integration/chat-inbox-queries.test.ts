@@ -10,15 +10,16 @@ import {
 } from '../../src/modules/chat/prisma-chat-repository';
 import { createMessageService } from '../../src/modules/chat/message-service';
 import type { ChatMemberLookup, MessageRepository, ParticipantRepository } from '../../src/modules/chat/chat-repository';
+import { createPrismaClient, createQueryLoggingClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // Review finding #35 (13 Nov 2026): one GET /conversations made ~5 queries per conversation (60
 // conversations → 304). It is now a handful whatever the number — with exactly the same answer:
 // participants, unread counts, last messages, settings, read-only notes and order (the website, the
 // app and the extension read it).
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 let queries = 0;
-const counted = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } }, log: [{ emit: 'event', level: 'query' }] });
+const counted = createQueryLoggingClient(process.env.TEST_DATABASE_URL);
 counted.$on('query' as never, () => { queries += 1; });
 
 const tag = randomBytes(3).toString('hex');

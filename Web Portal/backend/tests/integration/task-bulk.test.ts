@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaTaskRepository, createPrismaProjectLookup } from '../../src/modules/tasks/prisma-task-repository';
 import { createTaskService } from '../../src/modules/tasks/task-service';
 import { createAssigneeService } from '../../src/modules/tasks/assignee-service';
@@ -22,11 +21,12 @@ import { createPrismaNotificationRepository } from '../../src/modules/notificati
 import { createTaskBulkService, type BulkActor } from '../../src/modules/tasks/bulk/task-bulk';
 import { createBulkPorts } from '../../src/modules/tasks/bulk/bulk-wiring';
 import type { TaskDuplicateService } from '../../src/modules/tasks/task-duplicate';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Bulk task changes on a real database (TEST_DATABASE_URL): each task through its single-task service,
 // approvals, the guests rule, archive / delete / move and their Undo (the old number back), one combined
 // notice per person, one audit line, Undo once only and only by its maker.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const TZ = 'Asia/Muscat';
 // Release B gate: the clock is the real time — a bulk record's createdAt is the database's own now(), and Undo compares
 // it with the archive/bin marks written by this clock; a fixed 2026-11-12T06:00Z made every run after 10:00 Muscat that

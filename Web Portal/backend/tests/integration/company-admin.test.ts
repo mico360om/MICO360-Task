@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createCompanyService } from '../../src/modules/companies/company-service';
 import { createPrismaCompanyRepository } from '../../src/modules/companies/prisma-company-repository';
 import { DEFAULT_COMPANY } from '../../src/modules/companies/default-company';
 import { buildCompanyWorld, dropCompanyWorld, sorted, type CompanyWorld } from './company-world';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const onAccess = vi.fn();
 const svc = createCompanyService({
   companies: createPrismaCompanyRepository(prisma),

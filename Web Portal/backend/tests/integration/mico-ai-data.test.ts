@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaMicoAiData } from '../../src/modules/mico-ai/prisma-mico-ai-data';
 import { createMicoAiTools } from '../../src/modules/mico-ai/mico-ai-tools';
 import { createProjectAccess } from '../../src/modules/projects/project-access';
@@ -17,11 +16,12 @@ import {
   createPrismaReactionRepository,
 } from '../../src/modules/chat/prisma-chat-repository';
 import { runBackfill } from './company-helpers';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied. MICO AI's tools over the real
 // queries and the app's own access rules: an employee never gets another project's tasks, meetings
 // or chat, and chat search reads only the conversations they are part of.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const NOW = new Date('2026-10-24T08:00:00Z');
 const day = (key: string) => new Date(`${key}T00:00:00.000Z`);
 const U = { admin: 'mai-admin', a: 'mai-amal', b: 'mai-badr', c: 'mai-chen' } as const;

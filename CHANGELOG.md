@@ -49,6 +49,7 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - A message that can't go because the number's country isn't allowed is logged once per person, per task, per day, instead of once for every message that was due.
 - Emails that fail for a temporary reason (no connection, a timeout, the mail service busy) are tried again automatically after 1, 5, 30 and 120 minutes. Only then are they marked as failed, with the reason in plain words.
 - The audit log is now kept for 1 year, the email log for 90 days, and notifications for 90 days after they are read (180 days if never read). Older entries are removed automatically once a day. System Settings shows these periods under Data keeping.
+- The database library was upgraded to the latest version (Prisma 7) for security and speed.
 
 ### Bug fixes
 - An upload that stops halfway (a lost connection or a closed tab) now says “The upload was cut off before it finished. Please try again.” instead of “Something went wrong.”

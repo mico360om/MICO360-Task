@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaChatMemberLookup } from '../../src/modules/chat/prisma-chat-repository';
 import { runBackfill } from './company-helpers';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // Since when someone has been on each project's team: what the chat's unread counts start from.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const lookup = createPrismaChatMemberLookup(prisma);
 const CODES = ['TSONE', 'TSTWO', 'TSTHREE'];
 const EMAILS = ['ts-owner@mico360.test', 'ts-member@mico360.test', 'ts-admin@mico360.test', 'ts-manager@mico360.test'];

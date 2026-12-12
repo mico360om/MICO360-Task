@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createTaskSearchIndex } from '../../src/modules/search/task-search-index';
 import { createSearchIndex } from '../../src/modules/search/search-index';
 import { createSearchEngine } from '../../src/modules/search/search-engine';
 import { createVocabulary } from '../../src/modules/search/search-fuzzy';
 import { createPrismaSearchWords } from '../../src/modules/search/prisma-search-words';
 import type { SearchScopeAll } from '../../src/modules/search/search-scope';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // 1.23 Search everything — the accuracy test set: 63 questions over a seeded set of projects, tasks,
@@ -15,7 +15,7 @@ import type { SearchScopeAll } from '../../src/modules/search/search-scope';
 // items, external contacts and the client named on a project as results of their own. Measured: recall@10
 // (the expected items among the first ten), precision@1 (the first result is one of them) and
 // precision@10 (of the first ten, how many are expected). The numbers are printed.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const words = createPrismaSearchWords(prisma);
 const vocabulary = createVocabulary({ load: words.load, store: words.store, ttlMs: 0 });
 const taskIndex = createTaskSearchIndex({ prisma, words: vocabulary });

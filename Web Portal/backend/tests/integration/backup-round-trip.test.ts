@@ -12,6 +12,7 @@ import { createTarWriter } from '../../src/modules/backups/tar';
 import { writeBackupArchive, readManifest, openArchiveEntries, verifyArchive, entryLines } from '../../src/modules/backups/backup-archive';
 import { restoreBackup, RestoreError } from '../../src/modules/backups/restore';
 import { prismaSqlRunner, type SqlRunner } from '../../src/modules/backups/sql-runner';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // The whole round trip on a real MySQL (TEST_DATABASE_URL): seed → back up → restore into an empty
 // database → identical row counts and contents for every table, files restored byte for byte.
@@ -30,7 +31,7 @@ const SCHEMA = join(BACKEND, 'prisma', 'schema.prisma');
 const PRISMA_CLI = createRequire(join(BACKEND, 'package.json')).resolve('prisma/build/index.js');
 const KEY = 'a test backup key, long enough';
 
-const prisma = new PrismaClient({ datasources: { db: { url: SOURCE_URL } } });
+const prisma = createPrismaClient(SOURCE_URL);
 const work = mkdtempSync(join(tmpdir(), 'mico-bk-rt-'));
 const uploads = join(work, 'uploads');
 const MARK = `bkrt${Date.now().toString(36)}`;
@@ -251,7 +252,7 @@ describe('Backup → restore round trip (integration)', () => {
   }, 120_000);
 
   it('leaves the app’s database connection as it found it (its time zone setting)', async () => {
-    const one = new PrismaClient({ datasources: { db: { url: `${SOURCE_URL}${SOURCE_URL.includes('?') ? '&' : '?'}connection_limit=1` } } });
+    const one = createPrismaClient(`${SOURCE_URL}${SOURCE_URL.includes('?') ? '&' : '?'}connection_limit=1`);
     try {
       await one.$executeRawUnsafe("SET time_zone = '+04:00'");
       await writeBackupArchive({ sql: prismaSqlRunner(one), uploadDir: uploads, outFile: join(work, 'tz.tar.gz'), workDir: join(work, 'w-tz'), appVersion: 't', trigger: 'manual' });
@@ -267,7 +268,7 @@ describe('Backup → restore round trip (integration)', () => {
     const report = await restoreBackup(opts);
     expect(report.tables).toBeGreaterThan(60);
     expect(report.files).toBe(4);
-    const target = new PrismaClient({ datasources: { db: { url: targetUrl } } });
+    const target = createPrismaClient(targetUrl);
     try {
       expect(await fingerprint(target)).toEqual(await fingerprint(prisma));
       expect(await migrationNames(target)).toEqual(await migrationNames(prisma));
@@ -298,7 +299,7 @@ describe('Backup → restore round trip (integration)', () => {
     const used = join(work, 'used-folder');
     mkdirSync(used, { recursive: true });
     writeFileSync(join(used, 'someone-elses.txt'), 'keep me');
-    const target = new PrismaClient({ datasources: { db: { url: targetUrl } } });
+    const target = createPrismaClient(targetUrl);
     try {
       const before = await fingerprint(target);
       await expect(restoreBackup(restoreOpts(plainCopy, { force: true, filesInto: used }))).rejects.toThrow(`The folder ${used} is not empty. Restore the files into a new, empty folder (or add --force-files to write into this one).`);
@@ -338,7 +339,7 @@ describe('Backup → restore round trip (integration)', () => {
 
     const opts = restoreOpts(sealed, { key: KEY, force: true });
     await restoreBackup(opts);
-    const target = new PrismaClient({ datasources: { db: { url: targetUrl } } });
+    const target = createPrismaClient(targetUrl);
     try {
       expect(await fingerprint(target)).toEqual(await fingerprint(prisma));
     } finally {
@@ -354,7 +355,7 @@ describe('Backup → restore round trip (integration)', () => {
     await rewriteCopy(plainCopy, old, 'tasks', (lines) => lines.map((l) => l.split(escaped(0x2028)).join(raw(0x2028)).split(escaped(0x2029)).join(raw(0x2029))));
     expect((await tableLines(old, 'tasks')).some((l) => l.includes(raw(0x2028)) && l.includes(raw(0x2029)))).toBe(true);
     await restoreBackup(restoreOpts(old, { force: true }));
-    const target = new PrismaClient({ datasources: { db: { url: targetUrl } } });
+    const target = createPrismaClient(targetUrl);
     try {
       expect((await target.task.findUnique({ where: { id: `aa${MARK}copy` } }))!.description).toBe(LINE_BREAKS);
       expect(await fingerprint(target)).toEqual(await fingerprint(prisma));
@@ -364,7 +365,7 @@ describe('Backup → restore round trip (integration)', () => {
   }, 240_000);
 
   it('a damaged or cut-short copy is refused before anything is changed (the whole copy is checked first)', async () => {
-    const target = new PrismaClient({ datasources: { db: { url: targetUrl } } });
+    const target = createPrismaClient(targetUrl);
     try {
       const before = await fingerprint(target);
       const buf = readFileSync(plainCopy);

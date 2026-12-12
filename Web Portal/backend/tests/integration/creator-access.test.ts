@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaProjectRepository } from '../../src/modules/projects/prisma-project-repository';
 import { createPrismaMemberRepository, createPrismaProjectExistsLookup, createPrismaProjectManagerLookup } from '../../src/modules/projects/prisma-member-repository';
 import { createMemberService } from '../../src/modules/projects/member-service';
@@ -9,11 +8,12 @@ import { projectAudienceIds } from '../../src/modules/tasks/prisma-assignee-repo
 import { activeCompaniesOf, taskAudienceSelect, toAudienceFacts } from '../../src/modules/notifications/prisma-task-audience';
 import { filterTaskRecipients } from '../../src/modules/notifications/recipient-access';
 import { runBackfill } from './company-helpers';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // Having created a project is not a way in: the creator is on its team (as a manager) instead, so
 // taking them off the team takes their access with it — project, tasks, chat and notifications.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const projects = createPrismaProjectRepository(prisma);
 const managers = createPrismaProjectManagerLookup(prisma);
 const members = createMemberService({ repo: createPrismaMemberRepository(prisma), projects: createPrismaProjectExistsLookup(prisma) });

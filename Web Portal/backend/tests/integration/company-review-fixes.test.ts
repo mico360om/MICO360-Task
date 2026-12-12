@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { buildCompanyWorld, dropCompanyWorld, type CompanyWorld } from './company-world';
 import { createCompanyAccess } from '../../src/modules/companies/company-access';
 import { projectRunnerIds } from '../../src/modules/projects/prisma-member-repository';
@@ -7,10 +6,11 @@ import { createPrismaActionItemRepository } from '../../src/modules/meetings/pri
 import { createPrismaMeetingInvitees } from '../../src/modules/meetings/meeting-invitees';
 import { createPrismaPersonOptions } from '../../src/modules/companies/person-options';
 import { buildPeopleApp } from './company-people-app';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // The final review's findings (MC1 Task 17), each a failing test first: escalation recipients, My Action
 // Items after a lost company, an organizer off the team inviting. Requires TEST_DATABASE_URL.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 let w: CompanyWorld;
 let catBetaItem: string;
 

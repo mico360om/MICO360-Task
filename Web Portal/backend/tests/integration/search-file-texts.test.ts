@@ -1,14 +1,14 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { PdfDocument } from '../../src/lib/pdf-document';
 import { createSearchIndex } from '../../src/modules/search/search-index';
 import { createFileTextService, OCR_PER_HOUR } from '../../src/modules/search/file-text-service';
 import { ProviderRefusedError } from '../../src/modules/ai/ai-completion';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // 1.23: the text inside task files is read in the background, older files by a sweep, scans and
 // pictures by AI OCR (only while an OCR model is set up), retried like 1.22's AI jobs.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const index = createSearchIndex({ prisma });
 const tag = Math.random().toString(36).slice(2, 8);
 const files = new Map<string, Buffer>();

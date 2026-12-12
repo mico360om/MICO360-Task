@@ -1,13 +1,13 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { buildCompanyWorld, dropCompanyWorld, sorted, type CompanyWorld } from './company-world';
 import { buildPeopleApp } from './company-people-app';
 import { keepKnownPeople } from '../../src/modules/companies/person-options';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // People see colleagues who share a company with them; inside a shared project its whole team works
 // together; a direct chat with someone you no longer share a company with stays readable but read-only.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 let w: CompanyWorld;
 let h: Awaited<ReturnType<typeof buildPeopleApp>>;
 

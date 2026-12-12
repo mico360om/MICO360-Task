@@ -1,13 +1,13 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { buildClientWorld, dropClientWorld, type ClientWorld } from './client-world';
 import { buildClientPortalApp } from './client-portal-app';
 import { inspectPdf } from '../../src/lib/pdf-inspect';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // 1.23 The Client portal over HTTP, on the real database: the leak matrix (two clients, three projects,
 // shown and hidden items, each module and action on and off) and the team's side of it.
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 let w: ClientWorld;
 let a: Awaited<ReturnType<typeof buildClientPortalApp>>;
 
