@@ -26,6 +26,9 @@ export function createPrismaSignInChallengeStore(prisma: PrismaClient): SignInCh
       const r = await prisma.signInChallenge.findUnique({ where: { tokenHash } });
       return r ? toRow(r) : null;
     },
+    async setSentVia(id, sentVia) {
+      await prisma.signInChallenge.updateMany({ where: { id }, data: { sentVia } });
+    },
     async recordSend(id, { codeHash, at, expiresAt }) {
       const { count } = await prisma.signInChallenge.updateMany({
         where: { id, consumedAt: null },

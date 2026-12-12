@@ -752,6 +752,8 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   // 1.24 two-step sign-in: an administrator's own sign-in (Settings → Security; the break-glass banner).
   'GET /auth/two-step': 'own',
   'POST /auth/two-step/forget': 'own',
+  // More SMS (12 Dec 2026): "Send my sign-in code by: Email / SMS" — their own choice.
+  'PUT /auth/two-step/code-by': 'own',
   // 1.24.3 "Download PDF" on the Workspace pages: each asks the page's own route as the caller (its class is the page's).
   'GET /kpis/people/me/export.pdf': 'own',
   'GET /kpis/people/:userId/export.pdf': 'people',
@@ -872,16 +874,24 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'PUT /sms/reminders': 'admin',
   'GET /sms/countries': 'admin',
   'PUT /sms/countries': 'admin',
+  // More SMS (12 Dec 2026): "What sends an SMS".
+  'GET /sms/kinds': 'admin',
+  'PUT /sms/kinds': 'admin',
   'GET /sms/log': 'admin',
   'GET /sms/log/export.xlsx': 'admin',
   'GET /sms/health': 'admin',
   'POST /sms/health/check': 'admin',
   'GET /sms/usage': 'admin',
-  'GET /sms/backup': 'admin',
-  'PUT /sms/backup': 'admin',
-  'DELETE /sms/backup': 'admin',
-  'POST /sms/backup/test': 'admin',
-  'POST /sms/backup/webhooks': 'admin',
+  // Several gateways (12 Dec 2026; replaced the backup phone's routes).
+  'GET /sms/gateways': 'admin',
+  'POST /sms/gateways': 'admin',
+  'PUT /sms/gateways/:id': 'admin',
+  'PUT /sms/gateways/:id/active': 'admin',
+  'POST /sms/gateways/:id/default': 'admin',
+  'POST /sms/gateways/:id/move': 'admin',
+  'DELETE /sms/gateways/:id': 'admin',
+  'POST /sms/gateways/:id/test': 'admin',
+  'POST /sms/gateways/:id/webhooks': 'admin',
   // Failed emails tried again (12 Dec 2026): System Settings → Email log and Send again.
   'GET /email-log': 'admin',
   'POST /email-log/:id/resend': 'admin',

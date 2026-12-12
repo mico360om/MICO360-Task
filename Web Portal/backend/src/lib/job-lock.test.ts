@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { runExclusive, runningJobs, type JobLockStore } from './job-lock';
+import { onJobOutcome, runExclusive, runningJobs, type JobLockStore } from './job-lock';
 
 /** In-memory lease lock (mirrors the DB store's semantics) for testing runExclusive. */
 function memStore(): JobLockStore {
@@ -177,5 +177,17 @@ describe('runningJobs: the jobs running on this server now (1.34.2)', () => {
       throw new Error('x');
     }).catch(() => undefined);
     expect(runningJobs()).toEqual([]);
+  });
+});
+
+describe('More SMS: how each run ended (system alerts)', () => {
+  it('tells the listener a good run and a failed one (the error still goes to the caller)', async () => {
+    const seen: [string, boolean][] = [];
+    onJobOutcome((n, ok) => void seen.push([n, ok]));
+    const free: JobLockStore = { tryAcquire: async () => true };
+    await runExclusive(free, 'a', 1000, () => new Date(), async () => {});
+    await expect(runExclusive(free, 'b', 1000, () => new Date(), async () => { throw new Error('x'); })).rejects.toThrow('x');
+    onJobOutcome(null);
+    expect(seen).toEqual([['a', true], ['b', false]]);
   });
 });

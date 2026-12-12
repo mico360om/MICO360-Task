@@ -5,7 +5,17 @@
  * so an English message stays GSM.
  */
 
-export type SmsKind = 'ASSIGNED' | 'BECAME' | 'BEFORE' | 'OVERDUE' | 'TEST';
+/** Super Urgent task alerts (11 Dec 2026). */
+export type TaskSmsKind = 'ASSIGNED' | 'BECAME' | 'BEFORE' | 'OVERDUE';
+/** More SMS (owner, 12 Dec 2026): meeting starting soon, sign-in code, approval waiting, overdue Urgent task, system alert. */
+export type ExtraSmsKind = 'MEETING' | 'SIGNIN' | 'APPROVAL' | 'URGENT_OVERDUE' | 'SYSTEM';
+export type SmsKind = TaskSmsKind | ExtraSmsKind | 'TEST';
+export const TASK_SMS_KINDS: readonly TaskSmsKind[] = ['ASSIGNED', 'BECAME', 'BEFORE', 'OVERDUE'];
+export const EXTRA_SMS_KINDS: readonly ExtraSmsKind[] = ['MEETING', 'SIGNIN', 'APPROVAL', 'URGENT_OVERDUE', 'SYSTEM'];
+/** Sent once, straight away, by the code that makes them (never by the sweep, never retried): tests and sign-in codes. */
+export const ONE_SHOT_KINDS: readonly SmsKind[] = ['TEST', 'SIGNIN'];
+export const isExtraKind = (k: SmsKind): k is ExtraSmsKind => (EXTRA_SMS_KINDS as readonly string[]).includes(k);
+export const isTaskKind = (k: SmsKind): k is TaskSmsKind => (TASK_SMS_KINDS as readonly string[]).includes(k);
 
 /** Two concatenated SMS: 2 × 153 GSM characters, or 2 × 67 UCS-2 characters. */
 export const SMS_LIMIT = { gsm: 306, ucs2: 134 } as const;
@@ -49,7 +59,7 @@ export function dueDayWords(dueDay: string, now: Date, timeZone: string): string
   return `${d} ${MONTHS[m - 1]}${y === thisYear ? '' : ` ${y}`}`;
 }
 
-const OPENING: Record<Exclude<SmsKind, 'TEST'>, string> = {
+const OPENING: Record<TaskSmsKind, string> = {
   ASSIGNED: 'MICO360 SUPER URGENT:',
   BECAME: 'MICO360 SUPER URGENT:',
   BEFORE: 'MICO360 SUPER URGENT reminder:',
@@ -57,7 +67,7 @@ const OPENING: Record<Exclude<SmsKind, 'TEST'>, string> = {
 };
 
 export interface SmsTextInput {
-  kind: Exclude<SmsKind, 'TEST'>;
+  kind: TaskSmsKind;
   /** The task's key ("PMP-482"), shown as "#PMP-482". */
   key: string;
   title: string;
@@ -91,4 +101,74 @@ export function buildSmsText(input: SmsTextInput): string {
 
 export function testSmsText(): string {
   return 'MICO360 Tasks: test message. SMS alerts for Super Urgent tasks can reach this phone.';
+}
+
+// ---- More SMS (owner, 12 Dec 2026) ----
+
+/** One SMS: 160 GSM characters, or 70 when anything in it is not GSM. */
+export const ONE_SMS_LIMIT = { gsm: 160, ucs2: 70 } as const;
+
+export function fitsOne(text: string): boolean {
+  const l = smsLength(text);
+  return l.length <= (l.unicode ? ONE_SMS_LIMIT.ucs2 : ONE_SMS_LIMIT.gsm);
+}
+
+/**
+ * Cut `title` so `make(title)` fits ONE SMS where it can (owner: under 160 characters where possible); when even an
+ * empty title can't (a long address), the two-SMS limit, as for task alerts.
+ */
+function fitOne(title: string, make: (t: string) => string): string {
+  const clean = title.replace(/\s+/g, ' ').trim();
+  if (fitsOne(make(clean))) return make(clean);
+  const chars = [...clean];
+  for (let n = chars.length - 1; n >= 1; n--) {
+    const cut = chars.slice(0, n).join('').trimEnd();
+    const text = make(`${cut}...`);
+    if (fitsOne(text)) return text;
+  }
+  return fitTitle(clean, make);
+}
+
+/** "10:30" in the time zone. */
+export function clockWords(at: Date, timeZone: string): string {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(at).map((p) => [p.type, p.value]));
+  return `${parts.hour}:${parts.minute}`;
+}
+
+/** Meeting starting soon: "MICO360: Site review starts at 10:30 (Room 2). https://…/meetings/…" */
+export function meetingSmsText(input: { title: string; startAt: Date; timeZone: string; where: string | null; link: string }): string {
+  const at = clockWords(input.startAt, input.timeZone);
+  const where = input.where?.replace(/\s+/g, ' ').trim();
+  return fitOne(input.title, (t) => `MICO360: ${t || 'Your meeting'} starts at ${at}${where ? ` (${where})` : ''}. ${input.link}`);
+}
+
+/** The text kept in the SMS log for a sign-in code: the code itself is never stored (owner, 12 Dec 2026). */
+export const SIGNIN_HIDDEN_TEXT = 'Sign-in code (hidden)';
+
+/** The sign-in code SMS (sent to the gateway only; never stored). */
+export function signInSmsText(code: string, minutes: number): string {
+  return `MICO360 sign-in code: ${code}. It works for ${minutes} minutes. Never share it.`;
+}
+
+/** Approval waiting too long, for a task: "MICO360: waiting for your approval for 24 h: #PMP-482 Pump check. https://…" */
+export function taskApprovalSmsText(input: { key: string; title: string; hours: number; link: string }): string {
+  return fitOne(input.title, (t) => `MICO360: waiting for your approval for ${input.hours} h: #${input.key}${t ? ` ${t}` : ''}. ${input.link}`);
+}
+
+/** Approval waiting too long, for a room booking: "MICO360: room booking waiting for your approval for 24 h: Room 2, 14 Dec 10:30. https://…" */
+export function roomApprovalSmsText(input: { room: string; startAt: Date; timeZone: string; hours: number; link: string; now: Date }): string {
+  const day = dueDayWords(new Intl.DateTimeFormat('en-CA', { timeZone: input.timeZone }).format(input.startAt), input.now, input.timeZone);
+  const when = `${day} ${clockWords(input.startAt, input.timeZone)}`;
+  return fitOne(input.room, (t) => `MICO360: room booking waiting for your approval for ${input.hours} h: ${t || 'a room'}, ${when}. ${input.link}`);
+}
+
+/** Overdue Urgent task: "MICO360 URGENT, OVERDUE: #PMP-482 Pump check - was due 12 Dec. https://…" */
+export function urgentOverdueSmsText(input: { key: string; title: string; dueDay: string; now: Date; timeZone: string; link: string }): string {
+  const when = dueDayWords(input.dueDay, input.now, input.timeZone);
+  return fitOne(input.title, (t) => `MICO360 URGENT, OVERDUE: #${input.key}${t ? ` ${t}` : ''} - was due ${when}. ${input.link}`);
+}
+
+/** A system alert to administrators: "MICO360 alert: Last night's backup failed. https://…/admin/settings" */
+export function systemSmsText(what: string, link: string): string {
+  return fitOne(what, (t) => `MICO360 alert: ${t} ${link}`);
 }

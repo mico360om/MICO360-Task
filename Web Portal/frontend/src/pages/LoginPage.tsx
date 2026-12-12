@@ -320,7 +320,7 @@ export function LoginPage() {
               </>
             ) : challenge ? (
               <>
-                <h1 className="font-display text-[1.7rem] font-extrabold tracking-tight text-ink">Check your email</h1>
+                <h1 className="font-display text-[1.7rem] font-extrabold tracking-tight text-ink">{challenge.sentBy === 'sms' ? 'Check your phone' : 'Check your email'}</h1>
                 <p className="mt-1 text-sm text-ink-2">
                   Enter the 6-digit code we sent to <bdi className="font-semibold text-ink">{challenge.sentTo}</bdi>{' '}
                   {challenge.kind === 'TWO_STEP' ? `to finish signing in. ${TWO_STEP_WHO}` : 'to confirm it’s your email address.'}

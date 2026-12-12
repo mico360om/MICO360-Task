@@ -8,6 +8,17 @@ export interface TwoStepStatus {
   trustedBrowsers: number;
   /** Until when this browser skips the code (ISO), or null. */
   thisBrowserTrustedUntil: string | null;
+  /** More SMS (12 Dec 2026): "Send my sign-in code by" — null when the server sends codes by email only. */
+  codeBy?: CodeByOffer | null;
+}
+
+/** The SMS choice is shown only while SMS can take it (owner rule); disabled, with a hint, without a mobile number. */
+export interface CodeByOffer {
+  smsShown: boolean;
+  smsAllowed: boolean;
+  choice: 'EMAIL' | 'SMS';
+  phone: string | null;
+  hint: string | null;
 }
 
 export const TWO_STEP_KEY = ['two-step'] as const;
@@ -19,6 +30,7 @@ export const TWO_STEP_WHO = 'Admins and Managers get a code by email when they s
 export function twoStepApi(client: ApiClient) {
   return {
     status: () => client.get<{ data: TwoStepStatus }>('/auth/two-step', { credentials: 'include' }).then((r) => r.data),
+    setCodeBy: (by: 'EMAIL' | 'SMS') => client.put<{ data: CodeByOffer }>('/auth/two-step/code-by', { by }).then((r) => r.data),
     forgetAll: () => client.post<{ data: { forgotten: number } }>('/auth/two-step/forget', undefined, { credentials: 'include' }).then((r) => r.data),
   };
 }

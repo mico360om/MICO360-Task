@@ -23,7 +23,18 @@ export const SMS_STATUS_WORDS: Record<SmsStatus, string> = {
 
 /** What a message was: "Assigned", "Became Super Urgent", "2 h before due", "Overdue", "Test" (as the web page says). */
 export function smsKindWords(r: Pick<SmsRow, 'kind' | 'beforeMinutes'>): string {
-  const k: Record<SmsKind, string> = { ASSIGNED: 'Assigned', BECAME: 'Became Super Urgent', BEFORE: 'Before due', OVERDUE: 'Overdue', TEST: 'Test' };
+  const k: Record<SmsKind, string> = {
+    ASSIGNED: 'Assigned',
+    BECAME: 'Became Super Urgent',
+    BEFORE: 'Before due',
+    OVERDUE: 'Overdue',
+    TEST: 'Test',
+    MEETING: 'Meeting soon',
+    SIGNIN: 'Sign-in code',
+    APPROVAL: 'Approval waiting',
+    URGENT_OVERDUE: 'Urgent task overdue',
+    SYSTEM: 'System alert',
+  };
   if (r.kind === 'BEFORE' && r.beforeMinutes) {
     const m = r.beforeMinutes;
     return `${m % 60 === 0 ? `${m / 60} h` : `${m} min`} before due`;
@@ -64,8 +75,8 @@ export function smsLogXlsx({ rows, names, tasks, timeZone, notes, now = new Date
           { header: 'Delivered', kind: 'datetime' },
           { header: 'Failed', kind: 'datetime' },
           { header: 'Cancelled', kind: 'datetime' },
-          // 12 Dec 2026: the phone that sent it.
-          { header: 'Phone' },
+          // 12 Dec 2026: the gateway that sent it (its name when it sent it).
+          { header: 'Gateway' },
         ],
         rows: rows.map((r) => {
           const t = r.taskId ? tasks.get(r.taskId) : undefined;
@@ -85,7 +96,7 @@ export function smsLogXlsx({ rows, names, tasks, timeZone, notes, now = new Date
             at(r.deliveredAt),
             at(r.failedAt),
             at(r.cancelledAt),
-            r.gateway === 'BACKUP' ? 'Backup' : r.gateway === 'MAIN' ? 'Main' : '',
+            r.gatewayName ?? (r.gateway === 'BACKUP' || r.gateway === 'backup' ? 'Backup phone' : r.gateway ? 'Main phone' : ''),
           ];
         }),
       },

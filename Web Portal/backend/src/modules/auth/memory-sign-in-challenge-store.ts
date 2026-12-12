@@ -14,7 +14,7 @@ export function createMemorySignInChallengeStore(): SignInChallengeStore & { row
       );
     },
     async create(row) {
-      rows.push({ ...row, attempts: 0, consumedAt: null });
+      rows.push({ sentVia: null, ...row, attempts: 0, consumedAt: null });
     },
     async rotateToken(id, tokenHash) {
       const r = byId(id);
@@ -30,6 +30,10 @@ export function createMemorySignInChallengeStore(): SignInChallengeStore & { row
       if (!r || r.consumedAt) return false;
       Object.assign(r, { codeHash, lastSentAt: at, expiresAt, sends: r.sends + 1 });
       return true;
+    },
+    async setSentVia(id, sentVia) {
+      const r = byId(id);
+      if (r) r.sentVia = sentVia;
     },
     async sendsSince(userId, since) {
       return rows.filter((r) => r.userId === userId && r.lastSentAt >= since).reduce((n, r) => n + r.sends, 0);

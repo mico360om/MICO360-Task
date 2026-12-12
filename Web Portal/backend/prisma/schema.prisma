@@ -172,6 +172,15 @@ model User {
   /// tasks" switch (off until they turn it on; it needs a valid number). Set by the person or an administrator.
   smsPhone                   String?    @db.VarChar(20)
   smsUrgent                  Boolean    @default(false)
+  /// More SMS (owner, 12 Dec 2026): the person's own switch for each new kind — on unless they turn it off (their
+  /// SMS switch and number above still apply). System alerts go to administrators only.
+  smsMeeting                 Boolean    @default(true)
+  smsApproval                Boolean    @default(true)
+  smsUrgentOverdue           Boolean    @default(true)
+  smsSystem                  Boolean    @default(true)
+  /// More SMS (12 Dec 2026): how two-step sign-in sends this person's code — EMAIL or SMS (Settings → Security; SMS only
+  /// while SMS alerts are on and a phone is online, else the code goes by email).
+  signInCodeBy               String     @default("EMAIL") @db.VarChar(8)
   createdAt                  DateTime   @default(now())
   updatedAt                  DateTime   @updatedAt
   deletedAt                  DateTime?
@@ -1509,6 +1518,8 @@ model SignInChallenge {
   tokenHash  String    @unique @db.VarChar(64)
   codeHash   String    @db.VarChar(64)
   sentTo     String    @db.VarChar(191)
+  /// More SMS (12 Dec 2026): the masked number the newest code went to by SMS ("+968 ••••4567"); null: by email.
+  sentVia    String?   @db.VarChar(40)
   attempts   Int       @default(0)
   sends      Int       @default(1)
   lastSentAt DateTime
@@ -3778,11 +3789,19 @@ model SmsMessage {
   notDeliveredAt DateTime?
   managersTold   Int?
   emailSentAt    DateTime?
-  /// 12 Dec 2026: the phone that sent it — MAIN or BACKUP (status checks ask that one); null before it was sent.
-  gateway        String?   @db.VarChar(8)
+  /// The gateway that sent it — its id in the gateway list (status checks ask that one); null before it was sent.
+  /// (12 Dec 2026: MAIN/BACKUP rows became `main`/`backup`, the gateways made from the old two.)
+  gateway        String?   @db.VarChar(40)
+  /// Several gateways (12 Dec 2026): the gateway's name when it sent it (the SMS log and its export).
+  gatewayName    String?   @db.VarChar(60)
+  /// More SMS (12 Dec 2026): what a message that isn't about a task is about — "meeting:<id>", "room:<id>", "system:backup"
+  /// — and the moment it was planned for (a meeting's start, an approval's request): a change cancels it.
+  refId          String?   @db.VarChar(191)
+  refAt          DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
+  @@index([refId, userId])
   @@index([status, nextAttemptAt])
   @@index([status, checkAfter])
   @@index([taskId, userId])

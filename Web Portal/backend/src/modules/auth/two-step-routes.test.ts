@@ -3,7 +3,8 @@ import { buildApp } from '../../app';
 import { createAuthService } from './auth-service';
 import { createTokenService } from './token-service';
 import { createMemoryRefreshTokenStore } from './memory-refresh-token-store';
-import { createSignInChallenges } from './sign-in-challenge';
+import { createSignInChallenges, type ChallengeSms } from './sign-in-challenge';
+import type { CodeByPort } from './two-step-routes';
 import { createMemorySignInChallengeStore } from './memory-sign-in-challenge-store';
 import { createEmailVerification, type VerificationPerson } from './email-verification';
 import { createOtpService } from './otp-service';
@@ -74,9 +75,10 @@ const authUsers = (): AuthUserRepository => ({
   },
 });
 
-async function makeApp(o: { secureCookies?: boolean; failTrust?: boolean } = {}) {
+async function makeApp(o: { secureCookies?: boolean; failTrust?: boolean; sms?: ChallengeSms; codeBy?: CodeByPort } = {}) {
   const signInChallenges = createSignInChallenges({
     store: createMemorySignInChallengeStore(),
+    sms: o.sms,
     key: 'route-test-key',
     mailer: { isConfigured: () => mailOn, async sendSignInCode(to, code, opts) { mails.push({ to, code, kind: opts.kind }); } },
   });
@@ -168,6 +170,7 @@ async function makeApp(o: { secureCookies?: boolean; failTrust?: boolean } = {})
     otpService,
     firstPassword,
     twoStep,
+    codeBy: o.codeBy,
     userState,
     websiteOrigin: 'https://tasks.acme.test',
     secureCookies: o.secureCookies ?? false,
@@ -574,7 +577,7 @@ describe('Settings → Security: GET /auth/two-step and Forget all trusted brows
     await signInWithCode(app, 'boss', true);
     const res = await get(app, session.accessToken, cookie);
     expect(res.statusCode).toBe(200);
-    expect(res.json().data).toEqual({ on: true, reason: null, trustedBrowsers: 2, thisBrowserTrustedUntil: expect.any(String) });
+    expect(res.json().data).toEqual({ on: true, reason: null, trustedBrowsers: 2, thisBrowserTrustedUntil: expect.any(String), codeBy: null });
     const without = await get(app, session.accessToken);
     expect(without.json().data.thisBrowserTrustedUntil).toBeNull();
   });
@@ -583,7 +586,7 @@ describe('Settings → Security: GET /auth/two-step and Forget all trusted brows
     switchedOn = false;
     const app = await makeApp();
     const s = (await post(app, '/auth/login', { identifier: 'boss', password: PW, ...WEBSITE })).json().data;
-    expect((await get(app, s.accessToken)).json().data).toEqual({ on: false, reason: 'switched-off', trustedBrowsers: 0, thisBrowserTrustedUntil: null });
+    expect((await get(app, s.accessToken)).json().data).toEqual({ on: false, reason: 'switched-off', trustedBrowsers: 0, thisBrowserTrustedUntil: null, codeBy: null });
   });
 
   it('is for administrators only (an employee is refused; no sign-in: 401)', async () => {
@@ -672,7 +675,7 @@ describe('company Managers (owner, 12 Dec 2026): exactly the administrators’ t
     const cookie = trustCookie(done)!.pair;
     const res = await app.inject({ method: 'GET', url: '/api/v1/auth/two-step', headers: { authorization: `Bearer ${s.accessToken}`, cookie } });
     expect(res.statusCode).toBe(200);
-    expect(res.json().data).toEqual({ on: true, reason: null, trustedBrowsers: 1, thisBrowserTrustedUntil: expect.any(String) });
+    expect(res.json().data).toEqual({ on: true, reason: null, trustedBrowsers: 1, thisBrowserTrustedUntil: expect.any(String), codeBy: null });
     const forget = await app.inject({ method: 'POST', url: '/api/v1/auth/two-step/forget', headers: { authorization: `Bearer ${s.accessToken}`, cookie } });
     expect(forget.json().data).toEqual({ forgotten: 1 });
   });
@@ -688,5 +691,42 @@ describe('company Managers (owner, 12 Dec 2026): exactly the administrators’ t
     const next = await post(app, '/auth/login', { identifier: 'emma', password: PW, ...WEBSITE });
     expect(next.json().data.accessToken).toBeUndefined();
     expect(next.json().data.challenge).toMatchObject({ kind: 'TWO_STEP' });
+  });
+});
+
+describe('More SMS (12 Dec 2026): the sign-in code by SMS', () => {
+  it('a person who chose SMS gets the code by SMS; the audit never holds the code', async () => {
+    const texted: string[] = [];
+    const app = await makeApp({ sms: { deliver: async (_u, code) => (texted.push(code), { by: 'sms', to: '+968 ••••4567' }) } });
+    const before = mails.length;
+    const first = await post(app, '/auth/login', { identifier: 'boss', password: PW, ...WEBSITE });
+    const ch = first.json().data.challenge;
+    expect(ch).toMatchObject({ sentBy: 'sms', sentTo: '+968 ••••4567', notice: null });
+    expect(mails.length).toBe(before);
+    const done = await post(app, '/auth/challenge/verify', { challenge: ch.token, code: texted[0] });
+    expect(done.json().data.accessToken).toEqual(expect.any(String));
+    expect(JSON.stringify(audit)).not.toContain(texted[0]!);
+  });
+
+  it('SMS not available: by email, and the code screen says so', async () => {
+    const app = await makeApp({ sms: { deliver: async () => ({ by: 'email', fallback: true }) } });
+    const ch = (await post(app, '/auth/login', { identifier: 'boss', password: PW, ...WEBSITE })).json().data.challenge;
+    expect(ch).toMatchObject({ sentBy: 'email', notice: 'We sent your code by email because SMS isn’t available right now.' });
+    expect(lastMail().kind).toBe('TWO_STEP');
+  });
+
+  it('Settings → Security shows the choice and saves it (audited, the choice only)', async () => {
+    let choice: 'EMAIL' | 'SMS' = 'EMAIL';
+    const offer = () => ({ smsShown: true, smsAllowed: true, choice, phone: '+968 ••••4567', hint: null });
+    const app = await makeApp({ codeBy: { offer: async () => offer(), choose: async (_u, by) => ((choice = by), offer()) } });
+    const { done } = await signInWithCode(app, 'boss', false);
+    const token = done.json().data.accessToken;
+    const got = await app.inject({ method: 'GET', url: '/api/v1/auth/two-step', headers: { authorization: `Bearer ${token}` } });
+    expect(got.json().data.codeBy).toMatchObject({ smsShown: true, choice: 'EMAIL' });
+    const put = await app.inject({ method: 'PUT', url: '/api/v1/auth/two-step/code-by', headers: { authorization: `Bearer ${token}` }, payload: { by: 'SMS' } });
+    expect(put.json().data.choice).toBe('SMS');
+    expect(audit.at(-1)).toMatchObject({ action: 'auth.two_step.code_by', newValue: { by: 'SMS' } });
+    const emma = (await post(app, '/auth/login', { identifier: 'emma', password: PW })).json().data;
+    expect((await app.inject({ method: 'PUT', url: '/api/v1/auth/two-step/code-by', headers: { authorization: `Bearer ${emma.accessToken}` }, payload: { by: 'SMS' } })).statusCode).toBe(403);
   });
 });

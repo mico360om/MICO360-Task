@@ -23,6 +23,7 @@ export interface EmailCheckStepProps {
 const ENDED = new Set(['SIGN_IN_EXPIRED', 'ACCOUNT_INACTIVE', 'TOO_MANY_WRONG_CODES']);
 const countdown = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const REUSED = 'We emailed you a code a moment ago — use that one. It works for 10 minutes.';
+const REUSED_SMS = 'We texted you a code a moment ago — use that one. It works for 10 minutes.';
 
 export function EmailCheckStep({ challenge, onVerify, onResend, onBack }: EmailCheckStepProps) {
   const [code, setCode] = useState('');
@@ -31,7 +32,10 @@ export function EmailCheckStep({ challenge, onVerify, onResend, onBack }: EmailC
   const trustOffered = challenge.trustOffered === true;
   const [error, setError] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState<string | null>(null);
-  const [info, setInfo] = useState<string | null>(challenge.codeSent ? null : REUSED);
+  // More SMS (12 Dec 2026): the code may come by SMS; a resend may go another way (SMS stopped working).
+  const [by, setBy] = useState<'email' | 'sms'>(challenge.sentBy ?? 'email');
+  const [notice, setNotice] = useState<string | null>(challenge.notice ?? null);
+  const [info, setInfo] = useState<string | null>(challenge.codeSent ? null : challenge.sentBy === 'sms' ? REUSED_SMS : REUSED);
   const [busy, setBusy] = useState(false);
   const [resendAt, setResendAt] = useState(() => Date.parse(challenge.resendAt) || 0);
   const [now, setNow] = useState(() => Date.now());
@@ -55,7 +59,7 @@ export function EmailCheckStep({ challenge, onVerify, onResend, onBack }: EmailC
     setError(null);
     const digits = code.replace(/\s+/g, '');
     if (!/^\d{6}$/.test(digits)) {
-      setFieldError('Enter the 6-digit code from the email.');
+      setFieldError(by === 'sms' ? 'Enter the 6-digit code from the SMS.' : 'Enter the 6-digit code from the email.');
       codeRef.current?.focus();
       return;
     }
@@ -86,7 +90,9 @@ export function EmailCheckStep({ challenge, onVerify, onResend, onBack }: EmailC
       const out = await onResend();
       setResendAt(Date.parse(out.resendAt) || Date.now() + 60_000);
       setNow(Date.now());
-      setInfo(out.codeSent ? NEW_CODE_SENT : askedTooSoon(out.retryAfterSeconds ?? 60));
+      if (out.sentBy) setBy(out.sentBy);
+      setNotice(out.notice ?? null);
+      setInfo(out.codeSent ? (out.sentTo ? `We’ve sent a new code to ${out.sentTo}. Use the newest one — the earlier code no longer works.` : NEW_CODE_SENT) : askedTooSoon(out.retryAfterSeconds ?? 60));
       setCode('');
       codeRef.current?.focus();
     } catch (err) {
@@ -125,7 +131,14 @@ export function EmailCheckStep({ challenge, onVerify, onResend, onBack }: EmailC
           }}
           className={fieldClass(invalid, 'text-center font-mono text-lg tracking-[0.4em] placeholder:font-sans placeholder:text-sm placeholder:tracking-normal')}
         />
-        <p id="email-check-hint" className="text-xs text-ink-2">The code works once, for 10 minutes. Check your spam folder if it hasn’t arrived.</p>
+        <p id="email-check-hint" className="text-xs text-ink-2">
+          {by === 'sms' ? 'The code works once, for 10 minutes.' : 'The code works once, for 10 minutes. Check your spam folder if it hasn’t arrived.'}
+        </p>
+        {notice ? (
+          <p data-code-notice role="status" className="text-sm text-warning">
+            {notice}
+          </p>
+        ) : null}
         <FieldError id="email-check-code-error">{fieldError}</FieldError>
       </div>
 

@@ -26,7 +26,7 @@ import { registerLongRequestWarning } from './lib/long-request';
 import { registerEmailWebhookRoutes } from './modules/email/email-webhook-routes';
 import type { EmailWebhookService } from './modules/email/email-webhook-service';
 import { registerAuthRoutes, type AuthRouteDeps } from './modules/auth/auth-routes';
-import { registerTwoStepRoutes } from './modules/auth/two-step-routes';
+import { registerTwoStepRoutes, type CodeByPort } from './modules/auth/two-step-routes';
 import { actingAdminStillValid, createImpersonationEnder, registerImpersonationRoutes, type ImpersonationRouteDeps } from './modules/auth/impersonation';
 import { registerActedBy } from './lib/acted-by';
 import { createAuthGuard, type AuthGuard, type UserStateLookup } from './modules/auth/auth-guard';
@@ -201,6 +201,8 @@ export interface AppDeps extends AuthRouteDeps {
    * row written then keeps the administrator). Absent: the routes aren't there.
    */
   signInAs?: Omit<ImpersonationRouteDeps, 'guard' | 'tokenService' | 'audit'>;
+  /** More SMS (12 Dec 2026): "Send my sign-in code by: Email / SMS" (Settings → Security). */
+  codeBy?: CodeByPort;
   /** Offline app: checks the sync token that goes with a change made offline (the JWT access secret). */
   offlineSecret?: string;
   /** Offline app snapshot: what changed since a sync (deleted/archived tasks, changed meetings; modules/offline). */
@@ -890,7 +892,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       await registerAuthRoutes(api, deps, { impersonation: impersonationAuth });
       if (signInAs) await registerImpersonationRoutes(api, { ...signInAs, guard, tokenService: deps.tokenService, audit: deps.auditService });
       // 1.24 two-step sign-in: Settings → Security (trusted browsers) and the red break-glass banner.
-      if (deps.twoStep && deps.signInChallenges) await registerTwoStepRoutes(api, { twoStep: deps.twoStep, guard, audit: deps.auditService, secureCookies: deps.secureCookies });
+      if (deps.twoStep && deps.signInChallenges) await registerTwoStepRoutes(api, { twoStep: deps.twoStep, guard, audit: deps.auditService, secureCookies: deps.secureCookies, codeBy: deps.codeBy });
       if (deps.about) await registerAboutRoutes(api, { release: deps.about.release, guard });
       // Register multipart ONCE for the whole API (task/chat attachments + avatar/project images use req.file()).
       if (deps.attachmentService || deps.chatService || deps.chatAttachmentStorage || deps.companyService /* companies: logos */ || deps.portal /* 1.23.7: client uploads */ || deps.training /* Training Center files (25 MB per request) */ || deps.imports /* Excel/CSV import files */ || deps.roomPictures /* 1.29 room photos */ || deps.noteFileService /* meeting files */) {

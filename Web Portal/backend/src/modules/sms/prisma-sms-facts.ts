@@ -122,6 +122,7 @@ export function createPrismaSmsFacts(deps: PrismaSmsFactsDeps): SmsFacts {
           projectArchived: !t.project || t.project.status === 'ARCHIVED' || !!t.project.deletedAt || (companies.length > 0 && companies.every((c) => c.company.status !== 'ACTIVE')),
           done: isTaskDone({ columnCategory: t.column?.category ?? null, completedAt: t.completedAt }),
           superUrgent: t.priority === 'SUPER_URGENT',
+          urgent: t.priority === 'URGENT',
           dueDay,
           deadline: await deadline(t.projectId, dueDay),
           assigneeIds: t.assignees.map((a) => a.userId),
@@ -133,9 +134,22 @@ export function createPrismaSmsFacts(deps: PrismaSmsFactsDeps): SmsFacts {
     async people(ids) {
       const out = new Map<string, SmsPersonFacts>();
       if (ids.length === 0) return out;
-      const rows = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, status: true, deletedAt: true, smsPhone: true, smsUrgent: true } });
+      const rows = await prisma.user.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, status: true, deletedAt: true, smsPhone: true, smsUrgent: true, smsMeeting: true, smsApproval: true, smsUrgentOverdue: true, smsSystem: true },
+      });
       const staff = new Set((await prisma.user.findMany({ where: { id: { in: ids }, ...STAFF_ONLY_WHERE }, select: { id: true } })).map((u) => u.id));
-      for (const u of rows) out.set(u.id, { active: !u.deletedAt && u.status === 'ACTIVE' && staff.has(u.id), smsUrgent: u.smsUrgent, phone: u.smsPhone });
+      // More SMS: system alerts go to administrators only.
+      const admins = new Set((await prisma.user.findMany({ where: { id: { in: ids }, roles: { some: { role: { name: 'ADMIN' } } } }, select: { id: true } })).map((u) => u.id));
+      for (const u of rows) {
+        out.set(u.id, {
+          active: !u.deletedAt && u.status === 'ACTIVE' && staff.has(u.id),
+          smsUrgent: u.smsUrgent,
+          phone: u.smsPhone,
+          kinds: { smsMeeting: u.smsMeeting, smsApproval: u.smsApproval, smsUrgentOverdue: u.smsUrgentOverdue, smsSystem: u.smsSystem },
+          admin: admins.has(u.id),
+        });
+      }
       return out;
     },
   };

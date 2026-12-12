@@ -147,8 +147,8 @@ export const SETTINGS: readonly SettingEntry[] = [
   },
   {
     id: 'sms', category: 'notifications', title: 'SMS', icon: 'sms', kind: 'link', href: '/admin/settings/sms', linkLabel: 'Open SMS',
-    description: 'Text messages for Super Urgent tasks, sent from an Android phone with the SMS Gateway app.',
-    keywords: ['sms', 'text message', 'gateway', 'phone', 'super urgent', 'android'],
+    description: 'Text messages for Super Urgent tasks, meetings, approvals, sign-in codes and system alerts, sent from up to 5 Android phones (gateways) with the SMS Gateway app.',
+    keywords: ['sms', 'text message', 'gateway', 'gateways', 'phone', 'super urgent', 'android', 'meeting', 'approval', 'sign-in code', 'system alerts', 'what sends an sms'],
   },
   {
     id: 'daily-email', category: 'notifications', title: 'Daily email', icon: 'mail', kind: 'inline', wide: true,

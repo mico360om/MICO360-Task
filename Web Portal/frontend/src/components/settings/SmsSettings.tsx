@@ -1,7 +1,8 @@
 import { useEffect, useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
-import { smsApi, type SmsPersonInput, type SmsPersonSettings } from '../../api/sms';
+import { smsApi, type SmsPersonInput, type SmsPersonKinds, type SmsPersonSettings } from '../../api/sms';
+import { useAuthStore } from '../../stores/auth-store';
 import { ApiError } from '../../lib/api-client';
 import { DEFAULT_SMS_DIAL, normalizePhone, splitPhone } from '../../lib/sms-phone';
 import { Button } from '../ui/Button';
@@ -109,8 +110,41 @@ export function SmsSettings() {
       ) : !q.data ? (
         <p className="text-sm text-ink-2">Loading…</p>
       ) : (
-        <SmsNumberForm value={q.data} onSave={(v) => save.mutate(v)} saving={save.isPending} error={save.isError ? words(save.error) : null} savedNote={save.isSuccess ? 'Saved.' : null} />
+        <>
+          <SmsNumberForm value={q.data} onSave={(v) => save.mutate(v)} saving={save.isPending} error={save.isError ? words(save.error) : null} savedNote={save.isSuccess ? 'Saved.' : null} />
+          <SmsKindSwitches value={q.data} onSave={(kinds) => q.data && save.mutate({ smsPhone: q.data.smsPhone, smsUrgent: q.data.smsUrgent, kinds })} saving={save.isPending} />
+        </>
       )}
+    </div>
+  );
+}
+
+/** More SMS (owner, 12 Dec 2026): the person's own switch per kind — on unless they turn it off. */
+const PERSON_KIND_ROWS: { key: keyof SmsPersonKinds; name: string; line: string; adminOnly?: boolean }[] = [
+  { key: 'smsMeeting', name: 'Meeting starting soon', line: '15 minutes before a meeting you organize or accepted.' },
+  { key: 'smsApproval', name: 'Approval waiting too long', line: 'When something you can approve has waited too long.' },
+  { key: 'smsUrgentOverdue', name: 'Urgent task overdue', line: 'The morning after an Urgent task of yours was due.' },
+  { key: 'smsSystem', name: 'System alerts', line: 'A failed backup, a failing job, a crash or the SMS phone offline.', adminOnly: true },
+];
+
+export function SmsKindSwitches({ value, onSave, saving }: { value: SmsPersonSettings; onSave: (kinds: SmsPersonKinds) => void; saving: boolean }) {
+  const admin = useAuthStore((s) => s.isAdmin());
+  const kinds: SmsPersonKinds = value.kinds ?? { smsMeeting: true, smsApproval: true, smsUrgentOverdue: true, smsSystem: true };
+  const hint = useId();
+  return (
+    <div data-sms-kinds-me className="mt-3 grid gap-2 border-t border-line pt-3">
+      <p id={hint} className="text-xs text-ink-2">
+        {value.smsUrgent ? 'Also text me about:' : 'Turn on SMS above to get these too.'} Only the ones your admin turned on are sent.
+      </p>
+      {PERSON_KIND_ROWS.filter((r) => !r.adminOnly || admin).map((r) => (
+        <div key={r.key} className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-ink">{r.name}</p>
+            <p id={`${hint}-${r.key}`} className="text-xs text-ink-2">{r.line}</p>
+          </div>
+          <Toggle on={kinds[r.key]} onChange={() => onSave({ ...kinds, [r.key]: !kinds[r.key] })} label={r.name} disabled={saving} describedBy={`${hint}-${r.key}`} />
+        </div>
+      ))}
     </div>
   );
 }

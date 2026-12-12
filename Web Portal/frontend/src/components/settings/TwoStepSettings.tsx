@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
-import { TWO_STEP_KEY, TWO_STEP_WHO, twoStepApi, type TwoStepStatus } from '../../api/two-step';
+import { TWO_STEP_KEY, TWO_STEP_WHO, twoStepApi, type CodeByOffer, type TwoStepStatus } from '../../api/two-step';
 import { useAuthStore } from '../../stores/auth-store';
 import { ADMIN_ROLE, isCompanyManager } from '../../lib/roles';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
@@ -24,7 +24,7 @@ function useTwoStep(enabled: boolean) {
 const dayMonth = (iso: string) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(new Date(iso));
 
 function stateWords(s: TwoStepStatus): string {
-  if (s.on) return 'On (code by email)';
+  if (s.on) return s.codeBy?.choice === 'SMS' && s.codeBy.smsShown ? 'On (code by SMS)' : 'On (code by email)';
   return s.reason === 'email-not-set-up' ? 'Off (email isn’t set up on the server)' : 'Off (switched off on the server)';
 }
 
@@ -58,6 +58,7 @@ export function TwoStepSettings() {
             </div>
           ) : null}
           <div className="text-xs text-ink-2">{TWO_STEP_WHO} A trusted browser asks again after 30 days.</div>
+          {s?.on && s.codeBy?.smsShown ? <CodeByChoice offer={s.codeBy} /> : null}
         </div>
         {s && s.trustedBrowsers > 0 ? (
           <button
@@ -92,6 +93,36 @@ export function TwoStepSettings() {
         </ConfirmDialog>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * More SMS (owner, 12 Dec 2026): "Send my sign-in code by: Email / SMS". Shown only while SMS can take it (SMS on, a phone
+ * online); the SMS choice is disabled, with a hint, without a mobile number.
+ */
+function CodeByChoice({ offer }: { offer: CodeByOffer }) {
+  const qc = useQueryClient();
+  const hint = useId();
+  const set = useMutation({
+    mutationFn: (by: 'EMAIL' | 'SMS') => twoStepApi(apiClient).setCodeBy(by),
+    onSuccess: (codeBy) => qc.setQueryData<TwoStepStatus>(TWO_STEP_KEY, (s) => (s ? { ...s, codeBy } : s)),
+  });
+  return (
+    <fieldset data-code-by className="mt-2">
+      <legend className="text-sm text-ink">Send my sign-in code by</legend>
+      <div className="mt-1 flex flex-wrap gap-4 text-sm">
+        <label className="inline-flex items-center gap-2 [@media(pointer:coarse)]:min-h-11">
+          <input type="radio" name="code-by" checked={offer.choice === 'EMAIL'} disabled={set.isPending} onChange={() => set.mutate('EMAIL')} />
+          Email
+        </label>
+        <label className="inline-flex items-center gap-2 [@media(pointer:coarse)]:min-h-11">
+          <input type="radio" name="code-by" checked={offer.choice === 'SMS'} disabled={set.isPending || !offer.smsAllowed} aria-describedby={hint} onChange={() => set.mutate('SMS')} />
+          SMS{offer.phone ? ` (${offer.phone})` : ''}
+        </label>
+      </div>
+      <p id={hint} className="text-xs text-ink-2">{offer.hint ?? 'If SMS isn’t working when you sign in, the code goes by email.'}</p>
+      {set.isError ? <p role="alert" className="text-xs text-danger">Couldn’t save it. Please try again.</p> : null}
+    </fieldset>
   );
 }
 
