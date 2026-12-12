@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { PrismaClient } from '@prisma/client';
-import { createPrismaApprovalFacts, createPrismaMeetingSource } from '../../src/modules/sms/prisma-sms-kind-facts';
+import { createPrismaApprovalFacts, createPrismaMeetingSource, createPrismaUrgentOverdueTasks } from '../../src/modules/sms/prisma-sms-kind-facts';
 import { createPrismaSmsFacts } from '../../src/modules/sms/prisma-sms-facts';
 import { DEFAULT_SMS_KIND_SETTINGS, EXTRA_STOP_WORDS } from '../../src/modules/sms/sms-kinds';
 import type { SmsRow } from '../../src/modules/sms/sms-store';
@@ -127,5 +127,24 @@ describe('More SMS: approval waiting too long (database)', () => {
     expect(await facts.workingHours(null, asked, new Date(asked.getTime() + 5 * 3_600_000), TZ)).toBeGreaterThan(4.9);
     await prisma.task.update({ where: { id: t.id }, data: { approvalRequestedAt: null } });
     expect((await facts.byRefs([`task:${t.id}`]))[0]!.open).toBe(false);
+  });
+});
+
+describe('More SMS: urgent task overdue (database)', () => {
+  it('open Urgent tasks due before today (within the window) with people; not Super Urgent, done or unassigned ones', async () => {
+    const boss = await person('boss6');
+    const ada = await person('ada6');
+    const project = await prisma.project.create({ data: { code: 'SMSKU', name: 'Acme urgent', createdById: boss.id, ownerId: boss.id } });
+    const todo = await prisma.kanbanColumn.create({ data: { projectId: project.id, name: 'To do', category: 'TODO', position: 0 } });
+    const done = await prisma.kanbanColumn.create({ data: { projectId: project.id, name: 'Done', category: 'DONE', position: 1 } });
+    const mk = (key: string, extra: Record<string, unknown>) => prisma.task.create({ data: { key, title: key, projectId: project.id, columnId: todo.id, createdById: boss.id, priority: 'URGENT', dueDate: new Date('2026-12-12T00:00:00Z'), assignees: { create: { userId: ada.id } }, ...extra } });
+    const hit = await mk('SMSKU-1', {});
+    await mk('SMSKU-2', { priority: 'SUPER_URGENT' });
+    await mk('SMSKU-3', { columnId: done.id });
+    await mk('SMSKU-4', { dueDate: new Date('2026-12-14T00:00:00Z') });
+    await mk('SMSKU-5', { dueDate: new Date('2026-12-01T00:00:00Z') });
+    await prisma.task.create({ data: { key: 'SMSKU-6', title: 'x', projectId: project.id, columnId: todo.id, createdById: boss.id, priority: 'URGENT', dueDate: new Date('2026-12-12T00:00:00Z') } });
+    const found = (await createPrismaUrgentOverdueTasks(prisma)('2026-12-14', '2026-12-07')).filter((t) => t.key.startsWith('SMSKU-'));
+    expect(found).toEqual([{ id: hit.id, key: 'SMSKU-1', title: 'SMSKU-1', dueDay: '2026-12-12', assigneeIds: [ada.id] }]);
   });
 });

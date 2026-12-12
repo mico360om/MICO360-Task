@@ -147,6 +147,8 @@ export function createSmsService(deps: SmsServiceDeps) {
   const clock = deps.clock ?? (() => Date.now());
   const budgetMs = deps.budgetMs ?? RUN_BUDGET_MS;
   const { store, facts } = deps;
+  // A source that checks tasks (overdue Urgent) uses the sweep's own task facts.
+  for (const src of deps.extras ?? []) src.useFacts?.((ids) => facts.tasks(ids));
 
   const textFor = (kind: TaskSmsKind, taskId: string, t: { key: string; title: string; dueDay: string | null }, at: Date) =>
     buildSmsText({ kind, key: t.key, title: t.title, dueDay: t.dueDay, now: at, timeZone: deps.timeZone, link: taskLinkOf(deps.appUrl, taskId) });

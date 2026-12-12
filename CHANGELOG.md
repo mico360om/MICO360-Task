@@ -19,6 +19,7 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - SMS: Meeting starting soon. 15 minutes before a meeting, the organizer and everyone who accepted get an SMS with the time, the room or Online, and the link. It is sent even in quiet hours. A moved or cancelled meeting changes or cancels it.
 - SMS: Sign-in code by SMS. Admins and Managers can choose Email or SMS for their sign-in code in Settings → Security. The SMS choice only shows while SMS is on and the SMS phone is online. If SMS can't take it at sign-in, the code goes by email and the code screen says so. The code never appears in the SMS log or the Excel export.
 - SMS: Approval waiting too long. When a task or a room booking has waited for approval longer than the time the admin picks (4, 8, 24 or 48 working hours; 24 to start), each person who can decide it gets one SMS. It is never repeated, and it is not sent if the approval is decided first.
+- SMS: Urgent task overdue. When an Urgent task goes past its due date, each person on it gets one SMS the next morning. A new due date can send one more. Done or archived tasks never send, and a task that already had a Super Urgent overdue SMS for that date doesn't get a second one.
 
 ## [1.38.0] - 2026-12-12
 

@@ -1,8 +1,11 @@
 import type { PrismaClient } from '@prisma/client';
 import { STAFF_ONLY_WHERE } from '../clients/client-kind';
+import { LIVE_PROJECT_WHERE } from '../companies/company-access';
+import { NOT_ARCHIVED } from '../tasks/task-archive-where';
+import { isTaskDone } from '../tasks/task-status';
 import { workingHoursBetween } from '../kpis/working-time';
 import type { WorkCalendar, WorkHours } from '../../lib/working-days';
-import { MEETING_LEAD_MS, approvalRef, meetingStop, planMeetingSms, type ApprovalFacts, type ApprovalFactsPort, type MeetingFacts, type SmsExtraSource } from './sms-kinds';
+import { MEETING_LEAD_MS, approvalRef, meetingStop, planMeetingSms, type ApprovalFacts, type ApprovalFactsPort, type MeetingFacts, type SmsExtraSource, type UrgentTaskFacts } from './sms-kinds';
 
 /**
  * More SMS (12 Dec 2026): the database reads behind the new kinds' sources (sms-kinds.ts is the pure part). Each source
@@ -159,5 +162,28 @@ export function createPrismaApprovalFacts(deps: {
       const r = await deps.rules(companyId);
       return workingHoursBetween(from, to, timeZone, r.calendar, r.hours);
     },
+  };
+}
+
+/** More SMS, kind 4: open Urgent tasks (not Super Urgent) whose due day is before today and not before `sinceDay`. */
+export function createPrismaUrgentOverdueTasks(prisma: PrismaClient) {
+  return async (today: string, sinceDay: string): Promise<UrgentTaskFacts[]> => {
+    const rows = await prisma.task.findMany({
+      where: {
+        priority: 'URGENT',
+        dueDate: { lt: new Date(`${today}T00:00:00.000Z`), gte: new Date(`${sinceDay}T00:00:00.000Z`) },
+        deletedAt: null,
+        mergedIntoId: null,
+        completedAt: null,
+        ...NOT_ARCHIVED,
+        project: { is: { deletedAt: null, ...LIVE_PROJECT_WHERE } },
+        assignees: { some: {} },
+      },
+      select: { id: true, key: true, title: true, dueDate: true, completedAt: true, column: { select: { category: true } }, assignees: { select: { userId: true } } },
+      take: 1000,
+    });
+    return rows
+      .filter((t) => !isTaskDone({ columnCategory: t.column?.category ?? null, completedAt: t.completedAt }))
+      .map((t) => ({ id: t.id, key: t.key, title: t.title, dueDay: t.dueDate!.toISOString().slice(0, 10), assigneeIds: t.assignees.map((a) => a.userId) }));
   };
 }

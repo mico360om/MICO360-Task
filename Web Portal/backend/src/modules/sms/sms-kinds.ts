@@ -1,6 +1,9 @@
 import { z } from 'zod';
+import { zonedDay, zonedInstant } from '../../lib/working-days';
+import { STOP_WORDS } from './sms-plan';
+import type { SmsTaskFacts } from './sms-service';
 import type { SmsRow } from './sms-store';
-import { meetingSmsText, roomApprovalSmsText, taskApprovalSmsText, type ExtraSmsKind } from './sms-text';
+import { meetingSmsText, roomApprovalSmsText, taskApprovalSmsText, urgentOverdueSmsText, type ExtraSmsKind } from './sms-text';
 
 /**
  * More SMS (owner, approved 12 Dec 2026): five new kinds beside the Super Urgent task alerts — a meeting starting soon,
@@ -97,6 +100,8 @@ export interface SmsExtraSource {
   kind: ExtraSmsKind;
   plan(at: Date, settings: SmsKindSettings): Promise<PlannedExtra[]>;
   stop(rows: SmsRow[], at: Date): Promise<Map<string, string>>;
+  /** Given the sweep's task facts at start (a source that checks tasks). */
+  useFacts?(f: (ids: string[]) => Promise<Map<string, SmsTaskFacts>>): void;
 }
 
 export const EXTRA_STOP_WORDS = {
@@ -274,6 +279,107 @@ export function createApprovalSource(deps: { facts: ApprovalFactsPort; appUrl: s
       const out = new Map<string, string>();
       for (const r of rows) {
         const why = approvalStop(r, r.refId ? byRef.get(r.refId) : undefined);
+        if (why) out.set(r.id, why);
+      }
+      return out;
+    },
+  };
+}
+
+// ---- 4. Urgent task overdue ----
+
+/** An open Urgent task (not Super Urgent) past its due day, with its people. */
+export interface UrgentTaskFacts {
+  id: string;
+  key: string;
+  title: string;
+  dueDay: string;
+  assigneeIds: string[];
+}
+
+export const URGENT_STOP_WORDS = { notUrgent: 'The task is no longer Urgent.' } as const;
+
+/**
+ * My call (not the owner's): an Urgent task more than 7 days past its due day gets no SMS — switching the kind on must
+ * not text people about tasks overdue for weeks.
+ */
+export const URGENT_OVERDUE_MAX_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * One SMS to each person on an Urgent task once it is overdue: at the Super Urgent overdue time (09:00 by default) from
+ * the day after the due day, once per task, person and due date (a new due date is a new episode). Never on top of a
+ * Super Urgent overdue SMS for the same task, person and due date (`superSent`: a task made Urgent from Super Urgent).
+ */
+export function planUrgentOverdueSms(input: {
+  now: Date;
+  timeZone: string;
+  overdueAt: string;
+  tasks: UrgentTaskFacts[];
+  superSent(taskId: string, userId: string, dueDay: string): boolean;
+  appUrl: string;
+}): PlannedExtra[] {
+  const today = zonedDay(input.now, input.timeZone);
+  if (input.now.getTime() < zonedInstant(today, input.overdueAt, input.timeZone).getTime()) return [];
+  const base = input.appUrl.replace(/\/+$/, '');
+  const out: PlannedExtra[] = [];
+  for (const t of input.tasks) {
+    if (!(today > t.dueDay)) continue;
+    if ((Date.parse(today) - Date.parse(t.dueDay)) / DAY_MS > URGENT_OVERDUE_MAX_DAYS) continue;
+    const text = urgentOverdueSmsText({ key: t.key, title: t.title, dueDay: t.dueDay, now: input.now, timeZone: input.timeZone, link: `${base}/tasks/${encodeURIComponent(t.id)}` });
+    for (const userId of new Set(t.assigneeIds)) {
+      if (input.superSent(t.id, userId, t.dueDay)) continue;
+      out.push({ dedupeKey: `uo:${t.id}:${userId}:${t.dueDay}`, kind: 'URGENT_OVERDUE', userId, taskId: t.id, refId: null, refAt: null, dueDay: t.dueDay, text });
+    }
+  }
+  return out;
+}
+
+/** Why a waiting Urgent-overdue SMS must not go any more (null: it may go). */
+export function urgentOverdueStop(row: Pick<SmsRow, 'userId' | 'dueDay'>, t: SmsTaskFacts | undefined): string | null {
+  if (!t || (t.deleted && !t.merged)) return STOP_WORDS.deleted;
+  if (t.merged) return STOP_WORDS.merged;
+  if (t.archived) return STOP_WORDS.archived;
+  if (t.projectArchived) return STOP_WORDS.projectArchived;
+  if (t.done) return STOP_WORDS.done;
+  if (!t.urgent) return URGENT_STOP_WORDS.notUrgent;
+  if (!row.userId || !t.assigneeIds.includes(row.userId)) return STOP_WORDS.unassigned;
+  if (row.dueDay !== t.dueDay) return STOP_WORDS.dueChanged;
+  return null;
+}
+
+export function createUrgentOverdueSource(deps: {
+  timeZone: string;
+  appUrl: string;
+  /** The Super Urgent overdue time ("09:00", SMS → reminders). */
+  overdueAt(): Promise<string>;
+  /** Open Urgent tasks past their due day (up to URGENT_OVERDUE_MAX_DAYS), with their people. */
+  tasks(today: string, sinceDay: string): Promise<UrgentTaskFacts[]>;
+  /** Super Urgent overdue SMS made (not cancelled) for these tasks, as `${taskId}|${userId}|${dueDay}`. */
+  superSent(taskIds: string[]): Promise<Set<string>>;
+  /** What is known now about the tasks of waiting rows (the sweep's own task facts). */
+  facts?(ids: string[]): Promise<Map<string, SmsTaskFacts>>;
+}): SmsExtraSource {
+  let facts = deps.facts;
+  return {
+    kind: 'URGENT_OVERDUE',
+    useFacts(f) {
+      facts = facts ?? f;
+    },
+    async plan(at) {
+      const today = zonedDay(at, deps.timeZone);
+      const since = new Date(Date.parse(today) - URGENT_OVERDUE_MAX_DAYS * DAY_MS).toISOString().slice(0, 10);
+      const tasks = await deps.tasks(today, since);
+      if (tasks.length === 0) return [];
+      const sent = await deps.superSent(tasks.map((t) => t.id));
+      return planUrgentOverdueSms({ now: at, timeZone: deps.timeZone, overdueAt: await deps.overdueAt(), tasks, superSent: (t, u, d) => sent.has(`${t}|${u}|${d}`), appUrl: deps.appUrl });
+    },
+    async stop(rows) {
+      const ids = [...new Set(rows.map((r) => r.taskId).filter((x): x is string => !!x))];
+      const known = facts ? await facts(ids) : new Map<string, SmsTaskFacts>();
+      const out = new Map<string, string>();
+      for (const r of rows) {
+        const why = urgentOverdueStop(r, r.taskId ? known.get(r.taskId) : undefined);
         if (why) out.set(r.id, why);
       }
       return out;

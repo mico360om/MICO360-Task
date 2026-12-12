@@ -201,8 +201,8 @@ import { createBackupsFromPrisma } from './modules/backups/backup-wiring';
 import { prismaSettingKeyValue } from './modules/backups/drive-connection';
 import { createSmsConfig, SMS_BACKUP_GATEWAY_KEY, SMS_COUNTRIES_KEY, SMS_GATEWAY_KEY, SMS_REMINDERS_KEY } from './modules/sms/sms-config';
 import { SMS_KINDS_KEY } from './modules/sms/sms-kinds';
-import { createPrismaApprovalFacts, createPrismaMeetingSource } from './modules/sms/prisma-sms-kind-facts';
-import { createApprovalSource } from './modules/sms/sms-kinds';
+import { createPrismaApprovalFacts, createPrismaMeetingSource, createPrismaUrgentOverdueTasks } from './modules/sms/prisma-sms-kind-facts';
+import { createApprovalSource, createUrgentOverdueSource } from './modules/sms/sms-kinds';
 import { createSmsSignIn } from './modules/sms/sms-signin';
 import { createGatewayClient } from './modules/sms/gateway-client';
 import { createSmsService } from './modules/sms/sms-service';
@@ -2136,6 +2136,13 @@ async function main(): Promise<void> {
       createApprovalSource({
         facts: createPrismaApprovalFacts({ prisma, timeZone: companyTz, approvers: (projectId, exceptId) => approvalSource.approvers(projectId, exceptId), rules: (companyId) => notifyPolicy.rules(companyId) }),
         appUrl: env.APP_URL,
+      }),
+      createUrgentOverdueSource({
+        timeZone: companyTz,
+        appUrl: env.APP_URL,
+        overdueAt: async () => (await smsConfig.reminders()).overdueAt,
+        tasks: createPrismaUrgentOverdueTasks(prisma),
+        superSent: async (ids) => new Set([...(await smsStore.overdueCounts(ids))].filter(([, n]) => n > 0).map(([k]) => k)),
       }),
     ],
     gateway: smsGateway,
