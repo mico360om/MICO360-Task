@@ -45,6 +45,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await clean();
+  await prisma.$disconnect();
 });
 
 describe('1.24.0: every administrator signs in again once (two-step sign-in)', () => {

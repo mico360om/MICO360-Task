@@ -79,6 +79,8 @@ function cantConnect(cause: unknown): Error {
  */
 export function guardedPool(pool: Pool, failMs = CONNECT_FAIL_MS): Pool {
   const events = pool as unknown as NodeJS.EventEmitter;
+  // One listener per waiting request (removed when it is answered): as many as the pool has waiting.
+  events.setMaxListeners(0);
   let failure: { error: unknown; at: number } | null = null;
   events.on('error', (err: Error & { cause?: unknown }) => {
     failure = { error: err.cause ?? err, at: Date.now() };

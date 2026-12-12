@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest';
 import { createCompanyAccess, type Viewer } from '../../src/modules/companies/company-access';
 import { createCompanyMembership, createPrismaMembershipStore } from '../../src/modules/companies/company-membership';
 import { createPrismaUserRepository } from '../../src/modules/users/prisma-user-repository';
@@ -24,6 +24,10 @@ beforeEach(async () => {
 afterEach(async () => {
   if (made.length) await prisma.user.deleteMany({ where: { id: { in: made.splice(0) } } });
   if (w) await dropCompanyWorld(prisma, w);
+});
+
+afterAll(async () => {
+  await prisma.$disconnect();
 });
 
 const visible = async (viewer: Viewer) => sorted(((await access.visibleProjectIds(viewer, null)) ?? []).filter((id) => Object.values(w.projects).includes(id)));
