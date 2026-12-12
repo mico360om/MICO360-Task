@@ -14,11 +14,31 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Improvements
+- The database library was upgraded to the latest version (Prisma 7) for security and speed.
+
+## [1.38.0] - 2026-12-12
+
 ### New features
 - Files on meetings: add drawings, site photos and documents to any meeting note, decisions included. Pictures show as small pictures you can tap to see larger; on a phone, Take photo opens the camera. The same file types and size limit as task files, and pictures are made smaller to save space.
 - The meeting page has a Files section listing every file of the meeting, newest first, each with a link to its note. The meeting History says who added or removed a file.
 - The minutes PDF lists the files under Attachments, by note, with small pictures (up to six per note, then "+N more").
 - In the installed app, a file added to a meeting note without internet shows "Waiting to upload" and is uploaded once you are back online.
+- The Kanban board works with the keyboard and screen readers. Tab to a card, press Space to pick it up, use the arrow keys to move it (left and right between columns, up and down in a column), and Space or Enter to drop it. Escape puts it back. Each step is read out in plain words, for example “Moved to In progress, position 1 of 3.” This works on a project’s board, the All projects board and Month view.
+- Each card’s ⋯ menu on the board has “Move to column…”: choose a column to move the card without dragging it.
+- A card that can’t be moved (for example in an archived project) says why when you try to pick it up.
+- System Settings → Email log shows every email of the last 90 days: when, to whom, subject, type, status, attempts and reason, with filters. Failed emails have a Send again button.
+- Administrators can remove a former member of staff’s personal data from Edit user (“Remove personal data…”, for deactivated accounts only). Their name becomes “Former user” and a number; their tasks, comments and meeting records stay.
+
+### Improvements
+- Two-step sign-in now covers Managers too. Admins and Managers get a code by email when they sign in on a new browser. They can trust a browser for 30 days, and they sign in on the website (not the Android app or the extension). Someone made a Manager stays signed in; the code comes at their next sign-in on a new browser.
+- The email about a newly trusted browser now says “your account” instead of “your admin account”.
+- Emails that fail for a temporary reason (no connection, a timeout, the mail service busy) are tried again automatically after 1, 5, 30 and 120 minutes. Only then are they marked as failed, with the reason in plain words.
+- The audit log is now kept for 1 year, the email log for 90 days, and notifications for 90 days after they are read (180 days if never read). Older entries are removed automatically once a day. System Settings shows these periods under Data keeping.
+
+## [1.37.0] - 2026-12-12
+
+### New features
 - The installed app (Install App or Add to Home Screen) now works without internet. It keeps a copy of what you can see on this device: your tasks and My Tasks, the boards, the calendar, projects, meetings with their notes, agenda and action items, comments, checklists and the people list. Open it with no signal and your last copy is there.
 - While offline you can keep working: make and edit tasks, move them on the board, tick checklist items, add comments and files, and write meeting notes, agenda items and action items. Each change shows “Waiting to send” and goes to the server by itself as soon as you are back online. The chip in the top bar shows whether you are online, offline or sending, and opens the Sync panel with every waiting change, the last sync time and a “Sync now” button.
 - If someone else changed the same thing while you were offline, the Sync panel shows both versions side by side so you can keep yours or theirs. A change the server can’t accept (for example the task was deleted, or only managers may set Super Urgent) is shown with the reason, and you can discard it.
@@ -30,15 +50,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - When a Super Urgent SMS isn't delivered (it fails, or no delivery report comes within 10 minutes), the task's project managers and the person who made it Super Urgent get a bell ("SMS to … about … wasn't delivered"), and the person gets the same message by email with a link to the task (if they have an email address). This happens once per message, and the SMS log shows what was done ("Manager told · Email sent").
 - SMS usage on the SMS log: how many messages were given to the gateway today, this month and last month (with delivered, failed and not sent beside them), and for a chosen month a chart by day and tables by person (top 20) and by project. Test messages are counted on their own line.
 - Backup SMS phone (optional): a second phone with its own server address, username, password and test SMS. Messages go through the main phone; the backup sends them when the main phone is offline or its gateway can't be reached. The phone status shows both phones, and the SMS log shows which phone sent each message.
-- The Kanban board works with the keyboard and screen readers. Tab to a card, press Space to pick it up, use the arrow keys to move it (left and right between columns, up and down in a column), and Space or Enter to drop it. Escape puts it back. Each step is read out in plain words, for example “Moved to In progress, position 1 of 3.” This works on a project’s board, the All projects board and Month view.
-- Each card’s ⋯ menu on the board has “Move to column…”: choose a column to move the card without dragging it.
-- A card that can’t be moved (for example in an archived project) says why when you try to pick it up.
-- System Settings → Email log shows every email of the last 90 days: when, to whom, subject, type, status, attempts and reason, with filters. Failed emails have a Send again button.
-- Administrators can remove a former member of staff’s personal data from Edit user (“Remove personal data…”, for deactivated accounts only). Their name becomes “Former user” and a number; their tasks, comments and meeting records stay.
 
 ### Improvements
-- Two-step sign-in now covers Managers too. Admins and Managers get a code by email when they sign in on a new browser. They can trust a browser for 30 days, and they sign in on the website (not the Android app or the extension). Someone made a Manager stays signed in; the code comes at their next sign-in on a new browser.
-- The email about a newly trusted browser now says “your account” instead of “your admin account”.
 - System Settings → SMS and the SMS log use the full width of the screen, like the other pages; the allowed countries list shows more columns on a wide screen.
 - Every SMS is now kept for good. The SMS log lists every message ever sent (no longer only the last 90 days), and older records are never deleted.
 - The SMS log shows the exact message that was sent for each SMS.
@@ -47,9 +60,6 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - A mobile number must say its country: pick it in the list or start the number with + and the country code (for example +968 9123 4567).
 - The +1 country is now called "United States, Canada and other +1 countries (Caribbean)".
 - A message that can't go because the number's country isn't allowed is logged once per person, per task, per day, instead of once for every message that was due.
-- Emails that fail for a temporary reason (no connection, a timeout, the mail service busy) are tried again automatically after 1, 5, 30 and 120 minutes. Only then are they marked as failed, with the reason in plain words.
-- The audit log is now kept for 1 year, the email log for 90 days, and notifications for 90 days after they are read (180 days if never read). Older entries are removed automatically once a day. System Settings shows these periods under Data keeping.
-- The database library was upgraded to the latest version (Prisma 7) for security and speed.
 
 ### Bug fixes
 - An upload that stops halfway (a lost connection or a closed tab) now says “The upload was cut off before it finished. Please try again.” instead of “Something went wrong.”
