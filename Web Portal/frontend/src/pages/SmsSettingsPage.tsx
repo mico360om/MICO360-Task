@@ -2,13 +2,16 @@ import { useEffect, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
-import { smsApi, type SmsGatewayView, type SmsReminderSettings } from '../api/sms';
+import { smsApi, type SmsGatewayHealth, type SmsGatewayView, type SmsReminderSettings } from '../api/sms';
+import { clockText } from '../lib/day-words';
+import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { PageHeader } from '../components/ui/PageHeader';
 import { LoadError } from '../components/ui/LoadError';
 import { Button } from '../components/ui/Button';
 import { Toggle } from '../components/ui/Toggle';
 import { fieldClass } from '../components/ui/Field';
 import { PhoneInput } from '../components/settings/PhoneInput';
+import { SmsBackupCard } from '../components/settings/SmsBackupCard';
 import { ApiError } from '../lib/api-client';
 import { usePageName } from '../lib/page-meta';
 import { DEFAULT_SMS_DIAL, normalizePhone, SMS_COUNTRIES } from '../lib/sms-phone';
@@ -16,6 +19,7 @@ import { DEFAULT_SMS_DIAL, normalizePhone, SMS_COUNTRIES } from '../lib/sms-phon
 export const SMS_CONFIG_KEY = ['sms', 'config'] as const;
 export const SMS_REMINDERS_KEY = ['sms', 'reminders'] as const;
 export const SMS_COUNTRIES_KEY = ['sms', 'countries'] as const;
+export const SMS_HEALTH_KEY = ['sms', 'health'] as const;
 export const PICK_A_COUNTRY = 'Pick at least one country.';
 
 const words = (e: unknown, fallback: string) => (e instanceof ApiError && e.message && e.status < 500 ? e.message : fallback);
@@ -35,6 +39,18 @@ export function parseHours(text: string): number[] | null {
     out.push(Math.round(n * 60));
   }
   return [...new Set(out)].sort((a, b) => b - a);
+}
+
+/** "Phone online · last seen 3 min ago" / "Phone offline since 10:42 — <reason>" (12 Dec 2026). */
+export function healthLine(h: SmsGatewayHealth, zone: string, now: Date = new Date(), name = 'Phone'): string {
+  if (h.online === null) return 'Not checked yet.';
+  if (h.online) {
+    if (!h.lastSeen) return `${name} online`;
+    const min = Math.max(0, Math.floor((now.getTime() - Date.parse(h.lastSeen)) / 60_000));
+    const ago = min < 1 ? 'just now' : min < 60 ? `${min} min ago` : `${Math.floor(min / 60)} h ago`;
+    return `${name} online · last seen ${ago}`;
+  }
+  return `${name} offline${h.since ? ` since ${clockText(h.since, zone)}` : ''}${h.reason ? ` — ${h.reason}` : ''}`;
 }
 
 /**
@@ -69,10 +85,12 @@ export function SmsSettingsPage() {
       ) : (
         <div className="grid gap-4">
           <SwitchCard view={view} onView={put} />
+          {view.configured ? <HealthCard /> : null}
           <DetailsCard view={view} onView={put} />
           <CountriesCard />
           <TestCard view={view} onView={put} />
           <WebhooksCard view={view} onView={put} />
+          <SmsBackupCard />
           <RemindersCard />
         </div>
       )}
@@ -103,6 +121,43 @@ function SwitchCard({ view, onView }: { view: SmsGatewayView; onView: (v: SmsGat
         <Toggle on={view.enabled} onChange={() => set.mutate(!view.enabled)} label="SMS alerts" disabled={set.isPending || (!view.enabled && !canTurnOn)} describedBy={hint} />
       </div>
       {set.isError ? <p role="alert" className="mt-2 text-sm text-danger">{words(set.error, 'Couldn’t change it. Please try again.')}</p> : null}
+    </section>
+  );
+}
+
+/** 12 Dec 2026: is the gateway phone online? Checked every 15 minutes while SMS alerts are on; "Check now" asks at once. */
+function HealthCard() {
+  const api = smsApi(apiClient);
+  const qc = useQueryClient();
+  const zone = useCompanyTimeZone();
+  const q = useQuery({ queryKey: SMS_HEALTH_KEY, queryFn: () => api.health() });
+  const check = useMutation({ mutationFn: () => api.checkHealth(), onSuccess: (v) => qc.setQueryData(SMS_HEALTH_KEY, v) });
+  const h = q.data;
+  const tone = (g: SmsGatewayHealth) => (g.online === false ? 'text-danger' : g.online ? 'text-success' : 'text-ink-2');
+  return (
+    <section className="card card-pad" aria-labelledby="sms-health-heading" data-sms-health>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 id="sms-health-heading" className="eyebrow mb-1">Phone status</h2>
+          {q.isError ? (
+            <LoadError what="the phone status" onRetry={() => void q.refetch()} />
+          ) : !h ? (
+            <p className="text-sm text-ink-2">Loading…</p>
+          ) : (
+            <div role="status" className="grid gap-0.5 text-sm">
+              <p className={tone(h.main)}>{healthLine(h.main, zone, new Date(), h.backup ? 'Main phone' : 'Phone')}</p>
+              {h.backup ? <p className={tone(h.backup)}>{healthLine(h.backup, zone, new Date(), 'Backup phone')}</p> : null}
+              {h.stuck > 0 ? (
+                <p className="text-warning">{h.stuck === 1 ? '1 message was' : `${h.stuck} messages were`} accepted by the gateway but the phone hasn’t sent {h.stuck === 1 ? 'it' : 'them'} for over 15 minutes.</p>
+              ) : null}
+            </div>
+          )}
+        </div>
+        <Button type="button" variant="secondary" onClick={() => check.mutate()} loading={check.isPending}>
+          Check now
+        </Button>
+      </div>
+      {check.isError ? <p role="alert" className="mt-2 text-sm text-danger">{words(check.error, 'Couldn’t check the phone. Please try again.')}</p> : null}
     </section>
   );
 }
@@ -292,7 +347,7 @@ function TestCard({ view, onView }: { view: SmsGatewayView; onView: (v: SmsGatew
         </Button>
       </div>
       <p role="status" className="mt-2 text-sm">
-        {local ? <span className="text-danger">{local}</span> : test.data ? (test.data.ok ? <span className="text-success">The gateway accepted the test to {test.data.to}. Check the phone.</span> : <span className="text-danger">The test didn’t go: {test.data.reason}</span>) : null}
+        {local ? <span className="text-danger">{local}</span> : test.data ? (test.data.ok ? <span className="text-success">{test.data.message ?? `The gateway accepted the test to ${test.data.to}. Check the phone.`}</span> : <span className="text-danger">The test didn’t go: {test.data.reason}</span>) : null}
       </p>
       {test.isError ? <p role="alert" className="text-sm text-danger">{words(test.error, 'Couldn’t send the test. Please try again.')}</p> : null}
     </section>

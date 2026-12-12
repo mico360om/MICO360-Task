@@ -11,20 +11,27 @@ const TZ = 'Asia/Muscat';
 const MIN = 60_000;
 
 /** A small world: one Super Urgent task, its people, a clock and a fake gateway. */
-function world(opts: { on?: boolean; sendResults?: SendResult[]; prefs?: PersonDeliveryPrefs; sendDelayMs?: number; allowed?: string[] } = {}) {
+function world(opts: { on?: boolean; sendResults?: SendResult[]; prefs?: PersonDeliveryPrefs; sendDelayMs?: number; allowed?: string[]; backup?: { usable: boolean; mainOffline: boolean } } = {}) {
   let clock = new Date('2026-12-13T06:00:00Z'); // Sunday 10:00 Muscat (a working day)
   const now = () => clock;
   const store = createMemorySmsStore(now);
   const sent: { id: string; phone: string; text: string }[] = [];
+  const servers: string[] = [];
+  const statusServers: string[] = [];
   const results = [...(opts.sendResults ?? [])];
   const statuses = new Map<string, { state: string; error: string | null }>();
   const gateway: GatewayClient = {
-    async send(_cfg, msg) {
+    async health() {
+      return { ok: true, online: true, lastSeen: null, reason: null };
+    },
+    async send(cfg, msg) {
       sent.push({ id: msg.id, phone: msg.phone, text: msg.text });
+      servers.push(cfg.serverUrl);
       if (opts.sendDelayMs) await new Promise((r) => setTimeout(r, opts.sendDelayMs));
       return results.shift() ?? { ok: true, state: 'Pending' };
     },
-    async status(_cfg, id) {
+    async status(cfg, id) {
+      statusServers.push(cfg.serverUrl);
       const s = statuses.get(id);
       if (s) return { ok: true, ...s };
       // The gateway knows only what it was given.
@@ -61,11 +68,28 @@ function world(opts: { on?: boolean; sendResults?: SendResult[]; prefs?: PersonD
       ['u2', { active: true, smsUrgent: true, phone: '+96871234567' }],
     ]),
     prefs: opts.prefs ?? ({ muted: [] } as PersonDeliveryPrefs),
+    mainOffline: opts.backup?.mainOffline ?? false,
   };
+  const alerted: { id: string; reason: string }[] = [];
   const policy = { quietHours: { mode: 'workingHours', start: '18:00', end: '07:00', meetings: true, mentions: true } } as unknown as NotificationPolicy;
   const service = createSmsService({
     store,
     gateway,
+    ...(opts.backup
+      ? {
+          backup: {
+            gatewayConfig: async () => ({ serverUrl: 'https://backup', username: 'b', password: 'p' }),
+            usable: async () => opts.backup!.usable,
+            mainOffline: async () => state.mainOffline,
+          },
+        }
+      : {}),
+    alerts: {
+      async notDelivered({ row, reason }) {
+        alerted.push({ id: row.id, reason });
+        return { told: 2, emailed: row.userId === 'u1' };
+      },
+    },
     timeZone: TZ,
     appUrl: 'https://task.example.com/',
     now,
@@ -103,6 +127,9 @@ function world(opts: { on?: boolean; sendResults?: SendResult[]; prefs?: PersonD
   return {
     store,
     sent,
+    servers,
+    statusServers,
+    alerted,
     service,
     state,
     statuses,
@@ -387,12 +414,109 @@ describe('SMS outbox sweep', () => {
     expect(bad.store.rows[0]).toMatchObject({ kind: 'TEST', status: 'FAILED' });
   });
 
-  it('deletes rows older than 90 days', async () => {
+  it('keeps every SMS forever (owner, 12 Dec 2026): a two-year-old record is still there after runs', async () => {
     const w = world();
-    await w.store.insert({ dedupeKey: 'old', taskId: 't1', userId: 'u1', kind: 'ASSIGNED', beforeMinutes: null, dueDay: null, phone: '+96891234567', text: 'x', status: 'DELIVERED', nextAttemptAt: w.at(), createdAt: new Date(w.at().getTime() - 91 * 24 * 60 * MIN) });
+    await w.store.insert({ dedupeKey: 'old', taskId: 't1', userId: 'u1', kind: 'ASSIGNED', beforeMinutes: null, dueDay: null, phone: '+96891234567', text: 'Old message', status: 'DELIVERED', nextAttemptAt: w.at(), createdAt: new Date(w.at().getTime() - 2 * 365 * 24 * 60 * MIN) });
     const r = await w.service.run();
-    expect(r.cleaned).toBe(1);
-    expect(w.store.rows.some((x) => x.dedupeKey === 'old')).toBe(false);
+    await w.service.run();
+    expect(r).not.toHaveProperty('cleaned');
+    expect(w.store.rows.find((x) => x.dedupeKey === 'old')).toMatchObject({ text: 'Old message', status: 'DELIVERED' });
+    expect('deleteOlderThan' in w.store).toBe(false);
+  });
+});
+
+describe('Backup gateway phone (owner, 12 Dec 2026)', () => {
+  const DOWN = { ok: false as const, retry: true, reason: 'Couldn’t reach the gateway (ECONNREFUSED).' };
+
+  it('the main phone offline (health check): sent through the backup, and the row says so', async () => {
+    const w = world({ backup: { usable: true, mainOffline: true } });
+    await w.service.run();
+    expect(w.servers).toEqual(['https://backup']);
+    expect(w.store.rows[0]).toMatchObject({ status: 'SENT', gateway: 'BACKUP' });
+    // Its status is asked of the phone that sent it.
+    w.state.mainOffline = false;
+    w.tick(10 * MIN);
+    await w.service.run();
+    expect(w.statusServers).toEqual(['https://backup']);
+  });
+
+  it('the main gateway can’t be reached: the backup sends it at once', async () => {
+    const w = world({ backup: { usable: true, mainOffline: false }, sendResults: [DOWN] });
+    await w.service.run();
+    expect(w.servers).toEqual(['https://gw', 'https://backup']);
+    expect(w.store.rows[0]).toMatchObject({ status: 'SENT', gateway: 'BACKUP', attempts: 1 });
+  });
+
+  it('a refused sign-in on the main gateway isn’t handed to the backup; normally the main phone sends', async () => {
+    const w = world({ backup: { usable: true, mainOffline: false }, sendResults: [{ ok: false, retry: true, status: 401, reason: 'The gateway refused the username or password.' }] });
+    await w.service.run();
+    expect(w.servers).toEqual(['https://gw']);
+    const ok = world({ backup: { usable: true, mainOffline: false } });
+    await ok.service.run();
+    expect(ok.store.rows[0]).toMatchObject({ status: 'SENT', gateway: 'MAIN' });
+  });
+
+  it('a backup that hasn’t passed a test is never used', async () => {
+    const w = world({ backup: { usable: false, mainOffline: true }, sendResults: [DOWN] });
+    await w.service.run();
+    expect(w.servers).toEqual(['https://gw']);
+    expect(w.store.rows[0]).toMatchObject({ status: 'WAITING' });
+  });
+
+  it('the backup phone’s own test SMS goes through it alone', async () => {
+    const w = world({ on: false, backup: { usable: false, mainOffline: false } });
+    const r = await w.service.sendTest('+96891234567', 'backup');
+    expect(r.ok).toBe(true);
+    expect(w.servers).toEqual(['https://backup']);
+    expect(w.store.rows[0]).toMatchObject({ kind: 'TEST', gateway: 'BACKUP' });
+  });
+});
+
+describe('“Not delivered” alert (owner, 12 Dec 2026)', () => {
+  it('a message not delivered 10 minutes after the gateway took it: managers told and an email, once', async () => {
+    const w = world();
+    await w.service.run(); // sent at 06:00Z (the gateway keeps answering Processed)
+    const id = w.store.rows[0]!.id;
+    w.tick(9 * MIN);
+    await w.service.run();
+    expect(w.alerted).toEqual([]);
+    w.tick(MIN);
+    await w.service.run();
+    expect(w.alerted).toEqual([{ id, reason: SMS_WORDS.noReport10 }]);
+    expect(w.store.rows[0]).toMatchObject({ notDeliveredAt: w.at(), managersTold: 2, emailSentAt: w.at() });
+    w.tick(10 * MIN);
+    await w.service.run();
+    expect(w.alerted).toHaveLength(1);
+  });
+
+  it('a failed message: told at once with the reason; a delivered one never', async () => {
+    const w = world();
+    await w.service.run();
+    const id = w.store.rows[0]!.id;
+    w.statuses.set(id, { state: 'Failed', error: 'RESULT_ERROR_GENERIC_FAILURE' });
+    w.tick(10 * MIN); // the status check
+    await w.service.run();
+    expect(w.store.rows[0]!.status).toBe('FAILED');
+    expect(w.alerted).toEqual([{ id, reason: SMS_WORDS.phoneFailed('RESULT_ERROR_GENERIC_FAILURE') }]);
+    const ok = world();
+    await ok.service.run();
+    ok.statuses.set(ok.store.rows[0]!.id, { state: 'Delivered', error: null });
+    ok.tick(10 * MIN);
+    await ok.service.run();
+    ok.tick(10 * MIN);
+    await ok.service.run();
+    expect(ok.alerted).toEqual([]);
+  });
+
+  it('never for test messages, blocked messages, or old records', async () => {
+    const w = world({ on: false });
+    await w.service.sendTest('+96891234567');
+    await w.service.sendTest('+971501234567');
+    await w.store.insert({ dedupeKey: 'old', taskId: 't1', userId: 'u1', kind: 'ASSIGNED', beforeMinutes: null, dueDay: null, phone: '+96891234567', text: 'x', status: 'FAILED', nextAttemptAt: w.at(), createdAt: new Date(w.at().getTime() - 3 * 24 * 60 * MIN) });
+    await w.store.update(w.store.rows.at(-1)!.id, { failedAt: new Date(w.at().getTime() - 3 * 24 * 60 * MIN) });
+    w.tick(30 * MIN);
+    await w.service.run();
+    expect(w.alerted).toEqual([]);
   });
 });
 
@@ -427,6 +551,24 @@ describe('SMS allowed countries (owner: the administrator sets them; the server 
     expect(w.store.rows).toEqual([expect.objectContaining({ kind: 'BEFORE', beforeMinutes: 1440, status: 'BLOCKED', reason: SMS_WORDS.countryBlocked('971') })]);
     w.set('2026-12-14T04:00:00Z');
     await w.service.run();
+    expect(w.sent).toEqual([]);
+  });
+
+  it('one “Not sent” row per person per task per day, however many messages were due (12 Dec 2026)', async () => {
+    const w = world();
+    w.state.people.set('u1', { active: true, smsUrgent: true, phone: UAE });
+    w.state.task.dueDay = '2026-12-14';
+    w.state.task.deadline = deadlineOf('2026-12-14', '17:00', TZ);
+    await w.service.run(); // 10:00 Muscat: the first message — blocked
+    w.set('2026-12-13T13:30:00Z'); // 17:30 Muscat the same day: the 24-hour reminder — blocked, not logged again
+    await w.service.run();
+    w.tick(MIN);
+    await w.service.run();
+    expect(w.store.rows).toHaveLength(1);
+    expect(w.store.rows[0]).toMatchObject({ status: 'BLOCKED', reason: SMS_WORDS.countryBlocked('971'), dedupeKey: 'b:t1:u1:2026-12-13' });
+    w.set('2026-12-14T11:30:00Z'); // the next day: the 2-hour reminder — one new row for that day
+    await w.service.run();
+    expect(w.store.rows.map((r) => r.dedupeKey)).toEqual(['b:t1:u1:2026-12-13', 'b:t1:u1:2026-12-14']);
     expect(w.sent).toEqual([]);
   });
 

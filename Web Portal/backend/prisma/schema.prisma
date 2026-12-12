@@ -3746,6 +3746,13 @@ model SmsMessage {
   gatewayState  String?   @db.VarChar(16)
   /// SENDING: when a sweep claimed it (a claim older than 10 minutes is taken again).
   claimedAt     DateTime?
+  /// 12 Dec 2026: a Super Urgent SMS that wasn't delivered (failed, or no report 10 min after the gateway took it): when its
+  /// managers were told, how many, and when the person was emailed instead. Once per row.
+  notDeliveredAt DateTime?
+  managersTold   Int?
+  emailSentAt    DateTime?
+  /// 12 Dec 2026: the phone that sent it — MAIN or BACKUP (status checks ask that one); null before it was sent.
+  gateway        String?   @db.VarChar(8)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -3753,6 +3760,8 @@ model SmsMessage {
   @@index([status, checkAfter])
   @@index([taskId, userId])
   @@index([userId, createdAt])
+  @@index([acceptedAt])
+  @@index([failedAt])
   @@index([createdAt])
   @@map("sms_messages")
 }

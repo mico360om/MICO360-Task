@@ -60,6 +60,8 @@ export interface SmsLogRow {
   taskId: string | null;
   taskKey: string | null;
   taskTitle: string | null;
+  /** The exact text sent (kept forever, owner 12 Dec 2026). */
+  text: string;
   status: SmsStatus;
   reason: string | null;
   attempts: number;
@@ -69,6 +71,48 @@ export interface SmsLogRow {
   deliveredAt: string | null;
   failedAt: string | null;
   cancelledAt: string | null;
+  /** 12 Dec 2026: the phone that sent it. */
+  gateway?: 'MAIN' | 'BACKUP' | null;
+  /** 12 Dec 2026: not delivered — when the managers were told, how many, and when the person was emailed. */
+  notDeliveredAt?: string | null;
+  managersTold?: number | null;
+  emailSentAt?: string | null;
+}
+
+/** Is a gateway phone online? (12 Dec 2026) online null: not checked yet. */
+export interface SmsGatewayHealth {
+  online: boolean | null;
+  since: string | null;
+  lastSeen: string | null;
+  reason: string | null;
+  checkedAt: string | null;
+}
+
+export interface SmsHealthView {
+  main: SmsGatewayHealth;
+  backup: SmsGatewayHealth | null;
+  /** Messages accepted but not sent by the phone for over 15 minutes. */
+  stuck: number;
+  checkedAt: string | null;
+}
+
+/** SMS usage (12 Dec 2026): given to the gateway (accepted) and, beside it, delivered, failed and not sent. */
+export interface SmsUsageCounts {
+  accepted: number;
+  delivered: number;
+  failed: number;
+  blocked: number;
+}
+export interface SmsUsageLine extends SmsUsageCounts {
+  key: string;
+  name: string;
+}
+export interface SmsUsage {
+  totals: { today: SmsUsageCounts; thisMonth: SmsUsageCounts; lastMonth: SmsUsageCounts };
+  month: string;
+  byDay: (SmsUsageCounts & { day: string })[];
+  byPerson: SmsUsageLine[];
+  byProject: SmsUsageLine[];
 }
 
 export interface SmsLogQuery {
@@ -95,7 +139,7 @@ export interface SmsPersonInput {
   dial?: string;
 }
 
-export function smsLogPath(q: SmsLogQuery): string {
+function smsLogParams(q: SmsLogQuery): URLSearchParams {
   const p = new URLSearchParams();
   if (q.status?.length) p.set('status', q.status.join(','));
   if (q.kind?.length) p.set('kind', q.kind.join(','));
@@ -104,8 +148,18 @@ export function smsLogPath(q: SmsLogQuery): string {
   if (q.userId) p.set('userId', q.userId);
   if (q.task?.trim()) p.set('task', q.task.trim());
   if (q.page && q.page > 1) p.set('page', String(q.page));
-  const s = p.toString();
+  return p;
+}
+
+export function smsLogPath(q: SmsLogQuery): string {
+  const s = smsLogParams(q).toString();
   return s ? `/sms/log?${s}` : '/sms/log';
+}
+
+/** Export to Excel: the log with the same filters (every page). */
+export function smsLogExportPath(q: SmsLogQuery): string {
+  const s = smsLogParams({ ...q, page: undefined }).toString();
+  return s ? `/sms/log/export.xlsx?${s}` : '/sms/log/export.xlsx';
 }
 
 export function smsApi(client: ApiClient) {
@@ -113,14 +167,25 @@ export function smsApi(client: ApiClient) {
     config: () => client.get<{ data: SmsGatewayView }>('/sms/config').then((r) => r.data),
     saveConfig: (input: SmsDetailsInput) => client.put<{ data: SmsGatewayView; meta: { changed: string[]; turnedOff: boolean } }>('/sms/config', input),
     test: (phone: string, dial?: string) =>
-      client.post<{ data: { ok: boolean; reason: string | null; to: string; id: string; view: SmsGatewayView } }>('/sms/config/test', dial ? { phone, dial } : { phone }).then((r) => r.data),
+      client.post<{ data: { ok: boolean; reason: string | null; to: string; id: string; ownNumber?: boolean; message?: string | null; view: SmsGatewayView } }>('/sms/config/test', dial ? { phone, dial } : { phone }).then((r) => r.data),
     setEnabled: (enabled: boolean) => client.put<{ data: SmsGatewayView }>('/sms/config/enabled', { enabled }).then((r) => r.data),
     registerWebhooks: () => client.post<{ data: SmsGatewayView }>('/sms/config/webhooks').then((r) => r.data),
+    // 12 Dec 2026: the optional backup phone.
+    backup: () => client.get<{ data: SmsGatewayView }>('/sms/backup').then((r) => r.data),
+    saveBackup: (input: SmsDetailsInput) => client.put<{ data: SmsGatewayView; meta: { changed: string[] } }>('/sms/backup', input),
+    removeBackup: () => client.del<{ data: SmsGatewayView }>('/sms/backup').then((r) => r.data),
+    testBackup: (phone: string, dial?: string) =>
+      client.post<{ data: { ok: boolean; reason: string | null; to: string; id: string; ownNumber?: boolean; message?: string | null; view: SmsGatewayView } }>('/sms/backup/test', dial ? { phone, dial } : { phone }).then((r) => r.data),
+    registerBackupWebhooks: () => client.post<{ data: SmsGatewayView }>('/sms/backup/webhooks').then((r) => r.data),
     reminders: () => client.get<{ data: SmsReminderSettings }>('/sms/reminders').then((r) => r.data),
     saveReminders: (value: SmsReminderSettings) => client.put<{ data: SmsReminderSettings }>('/sms/reminders', value).then((r) => r.data),
     countries: () => client.get<{ data: { countries: string[] } }>('/sms/countries').then((r) => r.data.countries),
     saveCountries: (countries: string[]) => client.put<{ data: { countries: string[] } }>('/sms/countries', { countries }).then((r) => r.data.countries),
     log: (q: SmsLogQuery) => client.get<{ data: SmsLogRow[]; meta: { total: number; page: number; pageSize: number } }>(smsLogPath(q)),
+    exportLog: (q: SmsLogQuery) => client.getBlob(smsLogExportPath(q)),
+    usage: (month?: string) => client.get<{ data: SmsUsage }>(month ? `/sms/usage?month=${encodeURIComponent(month)}` : '/sms/usage').then((r) => r.data),
+    health: () => client.get<{ data: SmsHealthView }>('/sms/health').then((r) => r.data),
+    checkHealth: () => client.post<{ data: SmsHealthView }>('/sms/health/check').then((r) => r.data),
     me: () => client.get<{ data: SmsPersonSettings }>('/sms/me').then((r) => r.data),
     saveMe: (input: SmsPersonInput) => client.put<{ data: SmsPersonSettings }>('/sms/me', input).then((r) => r.data),
     person: (userId: string) => client.get<{ data: SmsPersonSettings }>(`/sms/users/${encodeURIComponent(userId)}`).then((r) => r.data),

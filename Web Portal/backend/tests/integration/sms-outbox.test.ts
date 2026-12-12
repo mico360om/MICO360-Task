@@ -45,6 +45,7 @@ async function world() {
 
 function service(now: () => Date, sent: string[], delayMs = 0, allowed: string[] = ['OM']) {
   const gateway: GatewayClient = {
+    health: async () => ({ ok: true, online: true, lastSeen: null, reason: null }),
     send: async (_c, m) => {
       sent.push(m.id);
       if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
@@ -154,7 +155,7 @@ describe('SMS outbox (database)', () => {
     expect((await prisma.task.findUniqueOrThrow({ where: { id: t.id } })).superUrgentAt).toBeNull();
   });
 
-  it('counts overdue rows, cancels other reminders, lists a page and deletes old rows', async () => {
+  it('counts overdue rows, cancels other reminders, lists a page and keeps old rows forever', async () => {
     const w = await world();
     const t = await prisma.task.create({ data: { key: 'SMSDB-3', title: 'x', projectId: w.p.id, columnId: w.todo.id, createdById: w.boss.id } });
     const base = { taskId: t.id, userId: w.ada.id, beforeMinutes: null, phone: '+96891234567', text: 'x', nextAttemptAt: new Date() };
@@ -168,9 +169,28 @@ describe('SMS outbox (database)', () => {
     const page = await store.list({ taskIds: [t.id], statuses: ['SENT', 'WAITING'] }, { skip: 0, take: 1 });
     expect(page.total).toBe(2);
     expect(page.rows).toHaveLength(1);
-    await prisma.smsMessage.update({ where: { id: a!.id }, data: { createdAt: new Date(Date.now() - 91 * 86_400_000) } });
-    expect(await store.deleteOlderThan(new Date(Date.now() - 90 * 86_400_000))).toBeGreaterThanOrEqual(1);
-    expect(await store.get(a!.id)).toBeNull();
+    // Owner (12 Dec 2026): SMS records are kept forever; with no dates the log lists them all, newest first.
+    await prisma.smsMessage.update({ where: { id: a!.id }, data: { createdAt: new Date(Date.now() - 2 * 365 * 86_400_000) } });
+    expect('deleteOlderThan' in store).toBe(false);
+    expect((await store.get(a!.id))?.text).toBe('x');
+    const all = await store.list({ taskIds: [t.id] }, { skip: 0, take: 10 });
+    expect(all.total).toBe(3);
+    expect(all.rows.at(-1)?.id).toBe(a!.id);
+    // 12 Dec 2026 (phone status): accepted 20 minutes ago, still Pending at the gateway, not sent by the phone.
+    await store.update(c!.id, { status: 'SENT', gatewayState: 'Pending', acceptedAt: new Date(Date.now() - 20 * 60_000), sentAt: null });
+    expect(await store.stuckCount(new Date(Date.now() - 15 * 60_000))).toBeGreaterThanOrEqual(1);
+    // 12 Dec 2026 (backup phone): the phone that sent it is kept.
+    await store.update(a!.id, { gateway: 'BACKUP' });
+    expect((await store.get(a!.id))?.gateway).toBe('BACKUP');
+    // 12 Dec 2026 (usage): rows accepted, failed or made in a period.
+    expect((await store.usageRows(new Date(Date.now() - 3 * 365 * 86_400_000), new Date(Date.now() + 60_000))).map((r) => r.id)).toEqual(expect.arrayContaining([a!.id, c!.id]));
+    // 12 Dec 2026 (not delivered): due once, marked once.
+    const since = new Date(Date.now() - 86_400_000);
+    const due = await store.notDeliveredDue({ failedSince: since, acceptedSince: since, acceptedBefore: new Date(Date.now() - 10 * 60_000) }, 50);
+    expect(due.map((r) => r.id)).toContain(c!.id);
+    expect(await store.markNotDelivered(c!.id, new Date())).toBe(true);
+    expect(await store.markNotDelivered(c!.id, new Date())).toBe(false);
+    expect((await store.notDeliveredDue({ failedSince: since, acceptedSince: since, acceptedBefore: new Date() }, 50)).map((r) => r.id)).not.toContain(c!.id);
   });
 
   it('allowed countries: Oman alone after the migration; saved and read back as JSON on this engine', async () => {

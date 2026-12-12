@@ -77,3 +77,9 @@ describe('Mark all read: only what the reader was shown (5c review)', () => {
     ]);
   });
 });
+
+describe('notificationTarget — SMS (12 Dec 2026)', () => {
+  it('a bell about the SMS phone opens System Settings → SMS', () => {
+    expect(notificationTarget({ entityType: 'sms-settings', entityId: null })).toEqual({ kind: 'path', to: '/admin/settings/sms' });
+  });
+});

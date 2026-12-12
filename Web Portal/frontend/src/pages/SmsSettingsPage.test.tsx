@@ -1,13 +1,19 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { SmsSettingsPage, hoursText, parseHours } from './SmsSettingsPage';
-import { SmsLogPage, smsKindWords, SMS_STATUS_WORDS } from './SmsLogPage';
+import { SmsSettingsPage, healthLine, hoursText, parseHours } from './SmsSettingsPage';
+import { SmsLogPage, smsFollowUpWords, smsKindWords, SMS_STATUS_WORDS } from './SmsLogPage';
 import { PersonSmsSettings, SmsSettings } from '../components/settings/SmsSettings';
 import { useAuthStore } from '../stores/auth-store';
 import type { SmsGatewayView } from '../api/sms';
+
+const downloads = vi.hoisted(() => ({ calls: [] as string[] }));
+vi.mock('../lib/download', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../lib/download')>();
+  return { ...real, downloadBlob: (name: string) => downloads.calls.push(name) };
+});
 
 // SMS alerts (owner, 11 Dec 2026): System Settings → SMS, the SMS log and a person's own number.
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -15,6 +21,7 @@ let view: SmsGatewayView;
 let calls: { method: string; path: string; body: unknown }[];
 let me: { smsPhone: string | null; smsUrgent: boolean; countryNote?: string | null };
 let countries: string[];
+let backup: SmsGatewayView;
 
 const NOTE = 'SMS is only sent to numbers in: Oman. Ask an administrator to add your country.';
 const ADMIN_NOTE = 'SMS is only sent to numbers in: Oman. To text this person, add their country in System Settings → SMS → Allowed countries.';
@@ -38,8 +45,10 @@ const baseView = (): SmsGatewayView => ({
 beforeEach(() => {
   view = baseView();
   calls = [];
+  downloads.calls = [];
   me = { smsPhone: null, smsUrgent: false };
   countries = ['OM'];
+  backup = { ...baseView(), configured: false, serverUrl: 'https://api.sms-gate.app/3rdparty/v1', username: '', passwordSaved: false };
   useAuthStore.setState({ user: { id: 'admin', email: 'a@x', username: 'admin', roles: ['ADMIN'] }, isAuthenticated: true, accessToken: 'at', refreshToken: 'rt' });
   vi.stubGlobal(
     'fetch',
@@ -57,11 +66,26 @@ beforeEach(() => {
       }
       if (path === '/sms/config/test') {
         view = { ...view, tested: true, testedAt: '2026-12-11T08:00:00Z', testedTo: '+968 ••••4567' };
-        return json({ data: { ok: true, reason: null, to: '+968 ••••4567', id: 't1', view } });
+        return json({ data: { ok: true, reason: null, to: '+968 ••••4567', id: 't1', ownNumber: true, message: 'Test sent to your own number (+968 ••••4567). Check your phone.', view } });
       }
       if (path === '/sms/config/enabled') {
         view = { ...view, enabled: body.enabled };
         return json({ data: view });
+      }
+      if (path === '/sms/health' && method === 'GET') return json({ data: { main: { online: false, since: '2026-12-11T06:42:00Z', lastSeen: '2026-12-11T06:10:00Z', reason: 'Couldn’t reach the gateway (ECONNREFUSED).', checkedAt: '2026-12-11T06:45:00Z' }, backup: null, stuck: 2, checkedAt: '2026-12-11T06:45:00Z' } });
+      if (path === '/sms/health/check') return json({ data: { main: { online: true, since: '2026-12-11T07:00:00Z', lastSeen: new Date(Date.now() - 3 * 60_000).toISOString(), reason: null, checkedAt: '2026-12-11T07:00:00Z' }, backup: null, stuck: 0, checkedAt: '2026-12-11T07:00:00Z' } });
+      if (path === '/sms/backup' && method === 'GET') return json({ data: backup });
+      if (path === '/sms/backup' && method === 'PUT') {
+        backup = { ...backup, serverUrl: body.serverUrl, username: body.username, configured: true, passwordSaved: true, tested: false };
+        return json({ data: backup, meta: { changed: ['username'] } });
+      }
+      if (path === '/sms/backup' && method === 'DELETE') {
+        backup = { ...backup, configured: false, username: '', passwordSaved: false };
+        return json({ data: backup });
+      }
+      if (path === '/sms/backup/test') {
+        backup = { ...backup, tested: true, testedAt: '2026-12-11T08:00:00Z', testedTo: '+968 ••••4567' };
+        return json({ data: { ok: true, reason: null, to: '+968 ••••4567', id: 'b1', ownNumber: false, message: 'The gateway accepted the test to +968 ••••4567. Check the phone.', view: backup } });
       }
       if (path === '/sms/reminders') return json({ data: method === 'PUT' ? body : { beforeMinutes: [1440, 120], overdueAt: '09:00', overdueMax: 7 } });
       if (path === '/sms/me' && method === 'GET') return json({ data: me });
@@ -78,9 +102,25 @@ beforeEach(() => {
         me = { smsPhone: '+96891234567', smsUrgent: body.smsUrgent, countryNote: null };
         return json({ data: me });
       }
+      if (path.startsWith('/sms/usage')) {
+        const month = new URLSearchParams(path.split('?')[1] ?? '').get('month') ?? '2026-12';
+        const c = (accepted: number, delivered = 0, failed = 0, blocked = 0) => ({ accepted, delivered, failed, blocked });
+        return json({
+          data: {
+            totals: { today: c(3, 2, 1, 0), thisMonth: c(42, 40, 1, 1), lastMonth: c(17, 17) },
+            month,
+            byDay: [{ day: `${month}-01`, ...c(5, 5) }, { day: `${month}-02`, ...c(0) }],
+            byPerson: [{ key: 'u1', name: 'Sara Ali', ...c(30, 29, 1) }],
+            byProject: [{ key: 'p1', name: 'Contoso tower', ...c(40, 39, 1) }],
+          },
+        });
+      }
+      if (path.startsWith('/sms/log/export.xlsx')) {
+        return new Response(new Blob(['xlsx']), { status: 200, headers: { 'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'content-disposition': 'attachment; filename="SMS log 11 Dec 2026.xlsx"' } });
+      }
       if (path.startsWith('/sms/log')) {
         return json({
-          data: [{ id: 'r1', kind: 'BEFORE', beforeMinutes: 120, dueDay: '2026-12-12', phone: '+968 ••••4567', userId: 'u1', userName: 'Sara Ali', taskId: 't1', taskKey: 'RIG-7', taskTitle: 'Pump check', status: 'FAILED', reason: 'The phone refused it.', attempts: 4, createdAt: '2026-12-11T08:00:00Z', nextAttemptAt: null, acceptedAt: null, deliveredAt: null, failedAt: '2026-12-11T08:40:00Z', cancelledAt: null }],
+          data: [{ id: 'r1', kind: 'BEFORE', beforeMinutes: 120, dueDay: '2026-12-12', phone: '+968 ••••4567', userId: 'u1', userName: 'Sara Ali', taskId: 't1', taskKey: 'RIG-7', taskTitle: 'Pump check', text: 'Acme: ACME-7 Pump check is due in 2 h. https://task.example.com/tasks/t1', status: 'FAILED', reason: 'The phone refused it.', gateway: 'BACKUP', notDeliveredAt: '2026-12-11T08:40:00Z', managersTold: 1, emailSentAt: '2026-12-11T08:40:00Z', attempts: 4, createdAt: '2026-12-11T08:00:00Z', nextAttemptAt: null, acceptedAt: null, deliveredAt: null, failedAt: '2026-12-11T08:40:00Z', cancelledAt: null }],
           meta: { total: 1, page: 1, pageSize: 50 },
         });
       }
@@ -110,7 +150,8 @@ describe('System Settings → SMS', () => {
     expect(screen.getAllByText('Saved').length).toBeGreaterThan(0);
     await userEvent.type(screen.getByLabelText('Mobile number'), '9123 4567');
     await userEvent.click(screen.getByRole('button', { name: 'Send test SMS' }));
-    expect(await screen.findByText(/The gateway accepted the test to \+968 ••••4567/)).toBeInTheDocument();
+    // 12 Dec 2026: the server's words — to the administrator's own number it says so.
+    expect(await screen.findByText('Test sent to your own number (+968 ••••4567). Check your phone.')).toBeInTheDocument();
     expect(calls.find((c) => c.path === '/sms/config/test')?.body).toEqual({ phone: '9123 4567', dial: '968' });
     await waitFor(() => expect(screen.getByRole('switch', { name: 'SMS alerts' })).toBeEnabled());
     await userEvent.click(screen.getByRole('switch', { name: 'SMS alerts' }));
@@ -153,6 +194,45 @@ describe('System Settings → SMS', () => {
   });
 });
 
+describe('System Settings → SMS → Phone status (12 Dec 2026)', () => {
+  it('says whether the phone is online, in plain words', () => {
+    const now = new Date('2026-12-11T07:00:00Z');
+    expect(healthLine({ online: true, since: null, lastSeen: '2026-12-11T06:57:00Z', reason: null, checkedAt: null }, 'Asia/Muscat', now)).toBe('Phone online · last seen 3 min ago');
+    expect(healthLine({ online: true, since: null, lastSeen: '2026-12-11T06:59:40Z', reason: null, checkedAt: null }, 'Asia/Muscat', now)).toBe('Phone online · last seen just now');
+    expect(healthLine({ online: false, since: '2026-12-11T06:42:00Z', lastSeen: null, reason: 'Couldn’t reach the gateway (ECONNREFUSED).', checkedAt: null }, 'Asia/Muscat', now)).toBe('Phone offline since 10:42 — Couldn’t reach the gateway (ECONNREFUSED).');
+    expect(healthLine({ online: null, since: null, lastSeen: null, reason: null, checkedAt: null }, 'Asia/Muscat', now)).toBe('Not checked yet.');
+  });
+
+  it('shows the status and the stuck-message warning; Check now asks again', async () => {
+    wrap(<SmsSettingsPage />);
+    expect(await screen.findByText(/^Phone offline since .* — Couldn’t reach the gateway \(ECONNREFUSED\)\.$/)).toBeInTheDocument();
+    expect(screen.getByText('2 messages were accepted by the gateway but the phone hasn’t sent them for over 15 minutes.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Check now' }));
+    expect(await screen.findByText('Phone online · last seen 3 min ago')).toBeInTheDocument();
+    expect(calls.some((c) => c.method === 'POST' && c.path === '/sms/health/check')).toBe(true);
+  });
+});
+
+describe('System Settings → SMS → Backup phone (12 Dec 2026)', () => {
+  it('add a backup phone: its details, its own test, and remove it', async () => {
+    const user = userEvent.setup();
+    wrap(<SmsSettingsPage />);
+    const card = await screen.findByRole('region', { name: 'Backup phone (optional)' });
+    await user.click(await within(card).findByRole('button', { name: 'Add a backup phone' }));
+    await user.type(within(card).getByLabelText('Username'), 'BACKUP');
+    await user.type(within(card).getByLabelText('Password'), 'pw');
+    await user.click(within(card).getByRole('button', { name: 'Save backup phone' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT' && c.path === '/sms/backup')?.body).toMatchObject({ username: 'BACKUP', password: 'pw' }));
+    await user.type(await within(card).findByLabelText('Backup test number'), '9123 4567');
+    await user.click(within(card).getByRole('button', { name: 'Send test through the backup phone' }));
+    expect(await within(card).findByText('The gateway accepted the test to +968 ••••4567. Check the phone.')).toBeInTheDocument();
+    expect(calls.find((c) => c.path === '/sms/backup/test')?.body).toEqual({ phone: '9123 4567', dial: '968' });
+    await user.click(within(card).getByRole('button', { name: 'Remove backup phone' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.path === '/sms/backup')).toBe(true));
+    expect(await within(card).findByRole('button', { name: 'Add a backup phone' })).toBeInTheDocument();
+  });
+});
+
 describe('System Settings → SMS → Allowed countries', () => {
   it('shows Oman ticked, with every country of the number picker and its calling code', async () => {
     wrap(<SmsSettingsPage />);
@@ -160,7 +240,7 @@ describe('System Settings → SMS → Allowed countries', () => {
     expect(group).toBeInTheDocument();
     expect(await screen.findByRole('checkbox', { name: 'Oman +968' })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'United Arab Emirates +971' })).not.toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'United States / Canada +1' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'United States, Canada and other +1 countries (Caribbean) +1' })).not.toBeChecked();
     expect(screen.getAllByRole('checkbox', { name: / \+\d+$/ })).toHaveLength(30);
   });
 
@@ -189,8 +269,45 @@ describe('SMS log', () => {
     expect(screen.getByText('Pump check')).toBeInTheDocument();
     expect(screen.getByText('2 h before due')).toBeInTheDocument();
     expect(screen.getByText('The phone refused it.')).toBeInTheDocument();
+    // 12 Dec 2026: what was done about it.
+    expect(screen.getByText('Manager told · Email sent')).toBeInTheDocument();
+    expect(screen.getByText('Backup phone')).toBeInTheDocument();
+    expect(smsFollowUpWords({ notDeliveredAt: 'x', managersTold: 0, emailSentAt: null })).toBe('No manager to tell · No email');
+    expect(smsFollowUpWords({ notDeliveredAt: 'x', managersTold: 3, emailSentAt: null })).toBe('Managers told · No email');
+    expect(smsFollowUpWords({ notDeliveredAt: null, managersTold: null, emailSentAt: null })).toBeNull();
     expect(smsKindWords({ kind: 'BECAME', beforeMinutes: null })).toBe('Became Super Urgent');
     expect(SMS_STATUS_WORDS.BLOCKED).toBe('Not sent');
+  });
+
+  it('Usage: today, this month and last month; a chosen month by day, person and project (12 Dec 2026)', async () => {
+    wrap(<SmsLogPage />);
+    const usage = await screen.findByRole('region', { name: 'SMS usage' });
+    expect(await within(usage).findByText('42')).toBeInTheDocument();
+    expect(within(usage).getByText('40 delivered · 1 failed · 1 not sent')).toBeInTheDocument();
+    expect(within(usage).getByText('Sara Ali')).toBeInTheDocument();
+    expect(within(usage).getByText('Contoso tower')).toBeInTheDocument();
+    fireEvent.change(within(usage).getByLabelText('Month'), { target: { value: '2026-11' } });
+    await waitFor(() => expect(calls.some((c) => c.path === '/sms/usage?month=2026-11')).toBe(true));
+  });
+
+  it('keeps every SMS and shows the exact text sent (owner, 12 Dec 2026)', async () => {
+    wrap(<SmsLogPage />);
+    const text = await screen.findByText('Acme: ACME-7 Pump check is due in 2 h. https://task.example.com/tasks/t1');
+    expect(text).toHaveAttribute('dir', 'auto');
+    expect(screen.getByText(/Every SMS ever sent/)).toBeInTheDocument();
+    expect(screen.queryByText(/90 days/)).not.toBeInTheDocument();
+    // No date range unless one is chosen.
+    expect(calls.find((c) => c.path.startsWith('/sms/log'))?.path).toBe('/sms/log');
+  });
+
+  it('Export to Excel downloads the log with the current filters, under the server’s file name', async () => {
+    const user = userEvent.setup();
+    wrap(<SmsLogPage />);
+    await screen.findByText('Pump check');
+    await user.selectOptions(screen.getByLabelText('Status'), 'FAILED');
+    await user.click(screen.getByRole('button', { name: 'Export to Excel' }));
+    await waitFor(() => expect(downloads.calls).toEqual(['SMS log 11 Dec 2026.xlsx']));
+    expect(calls.find((c) => c.path.startsWith('/sms/log/export.xlsx'))?.path).toBe('/sms/log/export.xlsx?status=FAILED');
   });
 });
 

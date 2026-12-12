@@ -2,7 +2,7 @@ import { Prisma, type PrismaClient, type SmsMessage } from '@prisma/client';
 import { OPEN_STATUSES, type SmsLogFilter, type SmsRow, type SmsStore } from './sms-store';
 import type { SmsKind } from './sms-text';
 
-const toRow = (m: SmsMessage): SmsRow => ({ ...m, kind: m.kind as SmsKind, status: m.status as SmsRow['status'] });
+const toRow = (m: SmsMessage): SmsRow => ({ ...m, kind: m.kind as SmsKind, status: m.status as SmsRow['status'], gateway: m.gateway === 'BACKUP' ? 'BACKUP' : m.gateway === 'MAIN' ? 'MAIN' : null });
 
 const isUniqueViolation = (err: unknown) => err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
 
@@ -87,8 +87,29 @@ export function createPrismaSmsStore(prisma: PrismaClient): SmsStore {
       });
       return count;
     },
-    async deleteOlderThan(before) {
-      return (await prisma.smsMessage.deleteMany({ where: { createdAt: { lt: before } } })).count;
+    async notDeliveredDue(q, limit) {
+      return (
+        await prisma.smsMessage.findMany({
+          where: {
+            kind: { not: 'TEST' },
+            notDeliveredAt: null,
+            OR: [{ status: 'FAILED', failedAt: { gte: q.failedSince } }, { status: 'SENT', acceptedAt: { gte: q.acceptedSince, lte: q.acceptedBefore } }],
+          },
+          orderBy: { createdAt: 'asc' },
+          take: limit,
+        })
+      ).map(toRow);
+    },
+    async markNotDelivered(id, at) {
+      const { count } = await prisma.smsMessage.updateMany({ where: { id, notDeliveredAt: null }, data: { notDeliveredAt: at } });
+      return count > 0;
+    },
+    async usageRows(from, to) {
+      const range = { gte: from, lt: to };
+      return (await prisma.smsMessage.findMany({ where: { OR: [{ acceptedAt: range }, { failedAt: range }, { createdAt: range }] } })).map(toRow);
+    },
+    async stuckCount(before) {
+      return prisma.smsMessage.count({ where: { status: 'SENT', sentAt: null, acceptedAt: { lt: before }, gatewayState: { in: ['Pending', 'Processed'] } } });
     },
     async list(filter, page) {
       const where = whereOf(filter);

@@ -1,0 +1,64 @@
+import type { SmsRow } from './sms-store';
+
+/**
+ * SMS alerts: a Super Urgent SMS that wasn't delivered (owner, 12 Dec 2026) — it failed, or no delivery report came
+ * within 10 minutes of the gateway taking it. Once per message (the sweep marks the row first):
+ *   - a bell to the task's managers: the project's managers and whoever made the task Super Urgent — never the person
+ *     the SMS was for, nor anyone inactive;
+ *   - an email to the person with the same words as the SMS and the task's link. Ruling: sent even when the person
+ *     turned email notices off (it stands in for a Super Urgent SMS), but only to an active person with an address,
+ *     and only when email is set up (otherwise skipped and logged).
+ */
+
+export const NOT_DELIVERED_WORDS = {
+  bell: (name: string, key: string, reason: string) => `SMS to ${name} about ${key} wasn’t delivered (${reason.trim().replace(/[.\s]+$/, '')}).`,
+  emailHeading: 'A Super Urgent SMS didn’t reach you',
+  openTask: 'Open the task',
+  someone: 'someone',
+} as const;
+
+export interface SmsNotDeliveredDeps {
+  appUrl: string;
+  task(taskId: string): Promise<{ key: string; title: string; projectId: string; superUrgentById: string | null } | null>;
+  /** The project's managers (its manager and members with the Manager role). */
+  projectManagerIds(projectId: string): Promise<string[]>;
+  person(userId: string): Promise<{ name: string; email: string | null; active: boolean } | null>;
+  notify(n: { userId: string; title: string; taskId: string }): Promise<void>;
+  email: { isConfigured(): boolean; send(to: string, params: { heading: string; message: string; actionLabel?: string; actionLink?: string }): Promise<void> };
+  logger?: { info?(msg: string, meta?: Record<string, unknown>): void; warn?(msg: string, meta?: Record<string, unknown>): void };
+}
+
+export function createSmsNotDeliveredAlerts(deps: SmsNotDeliveredDeps) {
+  async function notDelivered({ row, reason }: { row: SmsRow; reason: string }): Promise<{ told: number; emailed: boolean }> {
+    if (!row.taskId || !row.userId) return { told: 0, emailed: false };
+    const task = await deps.task(row.taskId);
+    if (!task) return { told: 0, emailed: false };
+    const person = await deps.person(row.userId);
+    const title = NOT_DELIVERED_WORDS.bell(person?.name ?? NOT_DELIVERED_WORDS.someone, task.key, reason);
+    const managers = new Set(await deps.projectManagerIds(task.projectId));
+    if (task.superUrgentById) managers.add(task.superUrgentById);
+    managers.delete(row.userId);
+    let told = 0;
+    for (const userId of managers) {
+      const m = await deps.person(userId);
+      if (!m?.active) continue;
+      await deps.notify({ userId, title, taskId: row.taskId });
+      told++;
+    }
+    let emailed = false;
+    if (person?.active && person.email) {
+      if (!deps.email.isConfigured()) {
+        deps.logger?.info?.('sms not delivered: email is not set up, no email sent', { id: row.id });
+      } else {
+        try {
+          await deps.email.send(person.email, { heading: NOT_DELIVERED_WORDS.emailHeading, message: row.text, actionLabel: NOT_DELIVERED_WORDS.openTask, actionLink: `${deps.appUrl.replace(/\/+$/, '')}/tasks/${encodeURIComponent(row.taskId)}` });
+          emailed = true;
+        } catch (err) {
+          deps.logger?.warn?.('sms not delivered: the email failed', { id: row.id, err: String(err) });
+        }
+      }
+    }
+    return { told, emailed };
+  }
+  return { notDelivered };
+}

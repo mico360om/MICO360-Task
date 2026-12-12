@@ -4,11 +4,17 @@ import type { AuditService } from '../audit/audit-service';
 import type { AuthGuard } from '../auth/auth-guard';
 import { ConflictError, HttpError, NotFoundError, ValidationError } from '../../lib/http-errors';
 import { zonedInstant } from '../../lib/working-days';
+import { formatDay, formatDateTime, wallClock } from '../../lib/export-format';
+import { XLSX_CONTENT_TYPE } from '../../lib/xlsx-writer';
 import type { GatewayClient } from './gateway-client';
 import { countryNames, DEFAULT_SMS_DIAL, maskPhone, normalizePhone, phoneAllowed } from './phone';
 import type { SmsConfig } from './sms-config';
+import type { SmsHealth } from './sms-health';
 import type { SmsService } from './sms-service';
 import type { SmsLogFilter, SmsRow, SmsStatus, SmsStore } from './sms-store';
+import { SMS_STATUS_WORDS, smsKindWords, smsLogXlsx } from './sms-log-export';
+import { monthRange, summarizeUsage, usageCounts } from './sms-usage';
+import { shiftDay, zonedDay } from '../../lib/working-days';
 import type { SmsKind } from './sms-text';
 import { verifyWebhookSignature } from './webhook-signature';
 
@@ -29,14 +35,18 @@ export interface SmsLookupPort {
   userNames(ids: string[]): Promise<Map<string, string>>;
   taskRefs(ids: string[]): Promise<Map<string, { key: string; title: string }>>;
   findTasks(text: string): Promise<string[]>;
+  /** Each task's project (SMS usage by project). */
+  taskProjects(ids: string[]): Promise<Map<string, { id: string; name: string }>>;
 }
 
 export interface SmsRouteDeps {
   guard: AuthGuard;
   config: SmsConfig;
   service: Pick<SmsService, 'sendTest' | 'applyWebhook'>;
+  /** 12 Dec 2026: the optional backup phone's details (System Settings → SMS → Backup phone). */
+  backup?: SmsConfig;
   gateway: Pick<GatewayClient, 'listWebhooks' | 'registerWebhook'>;
-  store: Pick<SmsStore, 'list'>;
+  store: Pick<SmsStore, 'list' | 'usageRows'>;
   people: SmsPeoplePort;
   lookup: SmsLookupPort;
   timeZone: string;
@@ -46,11 +56,14 @@ export interface SmsRouteDeps {
   now?: () => Date;
   /** Test SMS per administrator per minute (default 5). */
   testsPerMinute?: number;
+  /** Is the gateway phone online? (12 Dec 2026) */
+  health?: Pick<SmsHealth, 'view' | 'check'>;
 }
 
 export const SMS_ROUTE_WORDS = {
   urgentNeedsPhone: 'Add a mobile number first to get SMS for Super Urgent tasks.',
   tooManyTests: 'Too many test messages. Please wait a minute and try again.',
+  tooManyChecks: 'Too many checks. Please wait a minute and try again.',
   webhookBad: 'The delivery report’s signature doesn’t match.',
   webhookOld: 'The delivery report is too old.',
   webhookMissing: 'The delivery report isn’t signed.',
@@ -60,11 +73,18 @@ export const SMS_ROUTE_WORDS = {
   countryNote: (names: string) => `SMS is only sent to numbers in: ${names}. Ask an administrator to add your country.`,
   /** The same, to an administrator editing someone (Edit user). */
   adminCountryNote: (names: string) => `SMS is only sent to numbers in: ${names}. To text this person, add their country in System Settings → SMS → Allowed countries.`,
+  /** An administrator's own number (12 Dec 2026): they can add the country themselves. */
+  adminSelfCountryNote: (names: string) => `SMS is only sent to numbers in: ${names}. To get SMS on your number, add its country in System Settings → SMS → Allowed countries.`,
+  testOwn: (masked: string) => `Test sent to your own number (${masked}). Check your phone.`,
+  testAccepted: (masked: string) => `The gateway accepted the test to ${masked}. Check the phone.`,
 } as const;
 
 /** Delivery reports the gateway posts here (owner: Sent, Delivered and Failed are registered). */
 export const SMS_WEBHOOK_EVENTS = ['sms:sent', 'sms:delivered', 'sms:failed'] as const;
 export const SMS_LOG_PAGE = 50;
+/** Export to Excel: rows read a thousand at a time, at most this many in one file (newest first). */
+export const SMS_EXPORT_MAX = 50_000;
+const EXPORT_CHUNK = 1000;
 const STATUSES: SmsStatus[] = ['WAITING', 'HELD', 'SENDING', 'SENT', 'DELIVERED', 'FAILED', 'CANCELLED', 'BLOCKED'];
 const KINDS: SmsKind[] = ['ASSIGNED', 'BECAME', 'BEFORE', 'OVERDUE', 'TEST'];
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -90,7 +110,8 @@ function cleanPerson(body: z.infer<typeof personBody>): SmsPersonSettings {
   const raw = body.smsPhone?.trim() ?? '';
   let smsPhone: string | null = null;
   if (raw) {
-    const r = normalizePhone(raw, body.dial ?? DEFAULT_SMS_DIAL);
+    // 12 Dec 2026: the country must be said — picked in the form (dial) or typed with + and its code.
+    const r = normalizePhone(raw, body.dial ?? null);
     if (!r.ok) throw new ValidationError(r.reason);
     smsPhone = r.e164;
   }
@@ -99,9 +120,9 @@ function cleanPerson(body: z.infer<typeof personBody>): SmsPersonSettings {
 }
 
 /** The person's settings as shown, with a note when SMS can't go to their number's country (null: it can, or no number). */
-function personView(p: SmsPersonSettings | null, allowed: readonly string[], reader: 'self' | 'admin') {
+function personView(p: SmsPersonSettings | null, allowed: readonly string[], reader: 'self' | 'admin' | 'admin-self') {
   const smsPhone = p?.smsPhone ?? null;
-  const note = reader === 'admin' ? SMS_ROUTE_WORDS.adminCountryNote : SMS_ROUTE_WORDS.countryNote;
+  const note = reader === 'admin' ? SMS_ROUTE_WORDS.adminCountryNote : reader === 'admin-self' ? SMS_ROUTE_WORDS.adminSelfCountryNote : SMS_ROUTE_WORDS.countryNote;
   return { smsPhone, smsUrgent: p?.smsUrgent ?? false, countryNote: smsPhone && !phoneAllowed(smsPhone, allowed) ? note(countryNames(allowed)) : null };
 }
 
@@ -109,8 +130,16 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
   const admin = { preHandler: deps.guard.requireRoles('ADMIN') };
   const own = { preHandler: deps.guard.authenticate };
   const now = deps.now ?? (() => new Date());
-  /** Test SMS times per administrator, the last minute. */
+  /** Test SMS (and "Check now") times per administrator, the last minute. */
   const testTimes = new Map<string, number[]>();
+  const checkTimes = new Map<string, number[]>();
+  /** Per signed-in administrator (the rate-limit plugin runs before sign-in is read, so it would count per address). */
+  const limit = (times: Map<string, number[]>, userId: string, message: string = SMS_ROUTE_WORDS.tooManyTests) => {
+    const t = now().getTime();
+    const recent = (times.get(userId) ?? []).filter((x) => t - x < 60_000);
+    if (recent.length >= (deps.testsPerMinute ?? 5)) throw new HttpError(message, 'RATE_LIMITED', 429);
+    times.set(userId, [...recent, t]);
+  };
   const record = (req: FastifyRequest, action: string, newValue: unknown = null, oldValue: unknown = null) =>
     deps.audit?.record({ userId: req.user?.id ?? null, ip: req.ip ?? null, module: 'sms', action, entityId: null, oldValue, newValue });
 
@@ -129,11 +158,7 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
     '/sms/config/test',
     admin,
     async (req) => {
-      // Per signed-in administrator (the rate-limit plugin runs before sign-in is read, so it would count per address).
-      const t = now().getTime();
-      const recent = (testTimes.get(req.user!.id) ?? []).filter((x) => t - x < 60_000);
-      if (recent.length >= (deps.testsPerMinute ?? 5)) throw new HttpError(SMS_ROUTE_WORDS.tooManyTests, 'RATE_LIMITED', 429);
-      testTimes.set(req.user!.id, [...recent, t]);
+      limit(testTimes, req.user!.id);
       const body = z.object({ phone: z.string().max(40), dial: z.string().regex(/^\d{1,4}$/).optional() }).strict().parse(req.body);
       const n = normalizePhone(body.phone, body.dial ?? DEFAULT_SMS_DIAL);
       if (!n.ok) throw new ValidationError(n.reason);
@@ -146,7 +171,9 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
       await deps.config.recordTest(r.ok, masked, forDetails);
       await record(req, 'sms.test', { to: masked, ok: r.ok, reason: r.reason });
       if (r.blocked) throw new ValidationError(SMS_ROUTE_WORDS.testCountry);
-      return { data: { ok: r.ok, reason: r.reason, to: masked, id: r.id, view: await deps.config.view() } };
+      const ownNumber = (await deps.people.get(req.user!.id))?.smsPhone === n.e164;
+      const message = r.ok ? (ownNumber ? SMS_ROUTE_WORDS.testOwn(masked) : SMS_ROUTE_WORDS.testAccepted(masked)) : null;
+      return { data: { ok: r.ok, reason: r.reason, to: masked, id: r.id, ownNumber, message, view: await deps.config.view() } };
     },
   );
 
@@ -160,10 +187,11 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
   });
 
   // "Register delivery reports": asks the gateway to post Sent, Delivered and Failed here (skips ones it has already).
-  api.post('/sms/config/webhooks', admin, async (req) => {
-    const cfg = await deps.config.gatewayConfig();
+  // "Register delivery reports" with a gateway (the main one, or the backup phone's).
+  const registerWebhooks = async (req: FastifyRequest, config: SmsConfig, action: string) => {
+    const cfg = await config.gatewayConfig();
     if (!cfg) throw new ConflictError(SMS_ROUTE_WORDS.gatewayNotSaved, 'SMS_NOT_CONFIGURED');
-    const url = (await deps.config.view()).webhookUrl;
+    const url = (await config.view()).webhookUrl;
     const existing = await deps.gateway.listWebhooks(cfg);
     if (!existing.ok) throw new ConflictError(existing.reason, 'SMS_GATEWAY_ERROR');
     const at = now().toISOString();
@@ -178,10 +206,50 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
       if (!r.ok) throw new ConflictError(r.reason, 'SMS_GATEWAY_ERROR');
       list.push({ id: r.id, event, url, registeredAt: at });
     }
-    await deps.config.setWebhooks(list);
-    await record(req, 'sms.webhooks', { events: list.map((h) => h.event), url });
-    return { data: await deps.config.view() };
+    await config.setWebhooks(list);
+    await record(req, action, { events: list.map((h) => h.event), url });
+    return { data: await config.view() };
+  };
+  api.post('/sms/config/webhooks', admin, (req) => registerWebhooks(req, deps.config, 'sms.webhooks'));
+
+  // ---- The backup phone (12 Dec 2026): its own details (the same rules, the password sealed the same way), its own
+  // test SMS and delivery reports. It is used once a test passed with its current details. ----
+  const backupOf = () => {
+    if (!deps.backup) throw new NotFoundError('Not found.');
+    return deps.backup;
+  };
+  api.get('/sms/backup', admin, async () => ({ data: await backupOf().view() }));
+  api.put('/sms/backup', admin, async (req) => {
+    const result = await backupOf().save(detailsBody.parse(req.body), req.user!.id);
+    if (result.changed.length) await record(req, 'sms.backup.update', { changed: result.changed });
+    return { data: result.view, meta: { changed: result.changed } };
   });
+  api.delete('/sms/backup', admin, async (req) => {
+    const b = backupOf();
+    if ((await b.view()).configured) {
+      await b.clear();
+      await record(req, 'sms.backup.remove');
+    }
+    return { data: await b.view() };
+  });
+  api.post('/sms/backup/test', admin, async (req) => {
+    const b = backupOf();
+    limit(testTimes, req.user!.id);
+    const body = z.object({ phone: z.string().max(40), dial: z.string().regex(/^\d{1,4}$/).optional() }).strict().parse(req.body);
+    const n = normalizePhone(body.phone, body.dial ?? DEFAULT_SMS_DIAL);
+    if (!n.ok) throw new ValidationError(n.reason);
+    if (!(await b.gatewayConfig())) throw new ConflictError(SMS_ROUTE_WORDS.gatewayNotSaved, 'SMS_NOT_CONFIGURED');
+    const masked = maskPhone(n.e164);
+    const forDetails = await b.detailsId();
+    const r = await deps.service.sendTest(n.e164, 'backup');
+    await b.recordTest(r.ok, masked, forDetails);
+    await record(req, 'sms.backup.test', { to: masked, ok: r.ok, reason: r.reason });
+    if (r.blocked) throw new ValidationError(SMS_ROUTE_WORDS.testCountry);
+    const ownNumber = (await deps.people.get(req.user!.id))?.smsPhone === n.e164;
+    const message = r.ok ? (ownNumber ? SMS_ROUTE_WORDS.testOwn(masked) : SMS_ROUTE_WORDS.testAccepted(masked)) : null;
+    return { data: { ok: r.ok, reason: r.reason, to: masked, id: r.id, ownNumber, message, view: await b.view() } };
+  });
+  api.post('/sms/backup/webhooks', admin, (req) => registerWebhooks(req, backupOf(), 'sms.backup.webhooks'));
 
   api.get('/sms/reminders', admin, async () => ({ data: await deps.config.reminders() }));
   api.put('/sms/reminders', admin, async (req) => {
@@ -200,19 +268,55 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
     return { data: { countries } };
   });
 
+  // ---- Is the gateway phone online? (12 Dec 2026): the last check, and "Check now" ----
+  const noHealth = { main: { online: null, since: null, lastSeen: null, reason: null, checkedAt: null }, backup: null, stuck: 0, checkedAt: null };
+  api.get('/sms/health', admin, async () => ({ data: deps.health ? await deps.health.view() : noHealth }));
+  api.post('/sms/health/check', admin, async (req) => {
+    limit(checkTimes, req.user!.id, SMS_ROUTE_WORDS.tooManyChecks);
+    if (!deps.health) return { data: noHealth };
+    const v = await deps.health.check();
+    await record(req, 'sms.health.check', { main: v.main.online, backup: v.backup ? v.backup.online : null, stuck: v.stuck });
+    return { data: v };
+  });
+
+  // ---- SMS usage (12 Dec 2026): today, this month, last month, and a chosen month by day, person and project ----
+  api.get('/sms/usage', admin, async (req) => {
+    const q = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional() }).parse(req.query);
+    const at = now();
+    const today = zonedDay(at, deps.timeZone);
+    const thisMonth = today.slice(0, 7);
+    const lastMonth = shiftDay(`${thisMonth}-01`, -1).slice(0, 7);
+    const month = q.month ?? thisMonth;
+    const span = { from: monthRange(lastMonth, deps.timeZone).from, to: monthRange(thisMonth, deps.timeZone).to };
+    const recent = await deps.store.usageRows(span.from, span.to);
+    const dayStart = zonedInstant(today, '00:00', deps.timeZone);
+    const dayEnd = zonedInstant(shiftDay(today, 1), '00:00', deps.timeZone);
+    const totals = {
+      today: usageCounts(recent, dayStart, dayEnd),
+      thisMonth: usageCounts(recent, monthRange(thisMonth, deps.timeZone).from, monthRange(thisMonth, deps.timeZone).to),
+      lastMonth: usageCounts(recent, monthRange(lastMonth, deps.timeZone).from, monthRange(lastMonth, deps.timeZone).to),
+    };
+    const range = monthRange(month, deps.timeZone);
+    const rows = month === thisMonth || month === lastMonth ? recent : await deps.store.usageRows(range.from, range.to);
+    const names = await deps.lookup.userNames([...new Set(rows.map((r) => r.userId).filter((x): x is string => !!x))]);
+    const projects = await deps.lookup.taskProjects([...new Set(rows.map((r) => r.taskId).filter((x): x is string => !!x))]);
+    return { data: { totals, ...summarizeUsage({ rows, month, timeZone: deps.timeZone, names, projects }) } };
+  });
+
   // ---- SMS log (administrators): masked numbers, never the text's link of another site ----
-  api.get('/sms/log', admin, async (req) => {
-    const q = z
-      .object({
-        status: z.string().max(80).optional(),
-        kind: z.string().max(80).optional(),
-        from: z.string().regex(DAY).optional(),
-        to: z.string().regex(DAY).optional(),
-        userId: z.string().max(191).optional(),
-        task: z.string().max(200).optional(),
-        page: z.coerce.number().int().min(1).max(10_000).optional(),
-      })
-      .parse(req.query);
+  // Every SMS ever made is kept (owner, 12 Dec 2026): no date range unless one is chosen; always a page at a time.
+  const logQuery = z.object({
+    status: z.string().max(80).optional(),
+    kind: z.string().max(80).optional(),
+    from: z.string().regex(DAY).optional(),
+    to: z.string().regex(DAY).optional(),
+    userId: z.string().max(191).optional(),
+    task: z.string().max(200).optional(),
+    page: z.coerce.number().int().min(1).max(10_000).optional(),
+  });
+  type LogQuery = z.infer<typeof logQuery>;
+  /** The filter for these query words; null when the Task words match no task (nothing to list). */
+  const logFilter = async (q: LogQuery): Promise<SmsLogFilter | null> => {
     const filter: SmsLogFilter = {};
     const statuses = q.status?.split(',').filter((s): s is SmsStatus => STATUSES.includes(s as SmsStatus));
     if (statuses?.length) filter.statuses = statuses;
@@ -223,29 +327,70 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
     if (q.userId) filter.userId = q.userId;
     if (q.task?.trim()) {
       filter.taskIds = await deps.lookup.findTasks(q.task.trim());
-      if (filter.taskIds.length === 0) return { data: [], meta: { total: 0, page: q.page ?? 1, pageSize: SMS_LOG_PAGE } };
+      if (filter.taskIds.length === 0) return null;
     }
+    return filter;
+  };
+  const namesOf = async (rows: SmsRow[]) => ({
+    names: await deps.lookup.userNames([...new Set(rows.map((r) => r.userId).filter((x): x is string => !!x))]),
+    tasks: await deps.lookup.taskRefs([...new Set(rows.map((r) => r.taskId).filter((x): x is string => !!x))]),
+  });
+
+  api.get('/sms/log', admin, async (req) => {
+    const q = logQuery.parse(req.query);
     const page = q.page ?? 1;
+    const filter = await logFilter(q);
+    if (!filter) return { data: [], meta: { total: 0, page, pageSize: SMS_LOG_PAGE } };
     const { rows, total } = await deps.store.list(filter, { skip: (page - 1) * SMS_LOG_PAGE, take: SMS_LOG_PAGE });
-    const names = await deps.lookup.userNames([...new Set(rows.map((r) => r.userId).filter((x): x is string => !!x))]);
-    const tasks = await deps.lookup.taskRefs([...new Set(rows.map((r) => r.taskId).filter((x): x is string => !!x))]);
+    const { names, tasks } = await namesOf(rows);
     return { data: rows.map((r) => logRow(r, names, tasks)), meta: { total, page, pageSize: SMS_LOG_PAGE } };
   });
 
+  // Export to Excel: the log with the same filters (all pages), numbers masked; audited.
+  api.get('/sms/log/export.xlsx', admin, async (req, reply) => {
+    const q = logQuery.omit({ page: true }).parse(req.query);
+    const filter = await logFilter(q);
+    const rows: SmsRow[] = [];
+    let total = 0;
+    if (filter) {
+      while (rows.length < SMS_EXPORT_MAX) {
+        const take = Math.min(EXPORT_CHUNK, SMS_EXPORT_MAX - rows.length);
+        const part = await deps.store.list(filter, { skip: rows.length, take });
+        total = part.total;
+        rows.push(...part.rows);
+        if (part.rows.length < take) break;
+      }
+    }
+    const { names, tasks } = await namesOf(rows);
+    const at = now();
+    const person = q.userId ? (names.get(q.userId) ?? (await deps.lookup.userNames([q.userId])).get(q.userId)) : undefined;
+    const notes = [...exportFilterWords(q, person), `Made ${formatDateTime(at, deps.timeZone)}`];
+    if (total > rows.length) notes.push(`The newest ${rows.length.toLocaleString('en-GB')} of ${total.toLocaleString('en-GB')} messages. Choose dates to export the rest.`);
+    const body = smsLogXlsx({ rows, names, tasks, timeZone: deps.timeZone, notes, now: at });
+    const filters = Object.fromEntries(Object.entries(q).filter(([, v]) => v !== undefined && v !== ''));
+    await record(req, 'sms.log.export', { rows: rows.length, filters });
+    return reply
+      .header('Content-Type', XLSX_CONTENT_TYPE)
+      .header('Content-Disposition', `attachment; filename="SMS log ${formatDay(wallClock(at, deps.timeZone).slice(0, 10))}.xlsx"`)
+      .header('Cache-Control', 'no-store')
+      .send(body);
+  });
+
   // ---- A person's mobile number: their own (Settings → Notifications) and administrators' (Edit user) ----
-  api.get('/sms/me', own, async (req) => ({ data: personView(await deps.people.get(req.user!.id), await deps.config.allowedCountries(), 'self') }));
+  const selfReader = (req: FastifyRequest) => (req.user?.roles?.includes('ADMIN') ? 'admin-self' : 'self');
+  api.get('/sms/me', own, async (req) => ({ data: personView(await deps.people.get(req.user!.id), await deps.config.allowedCountries(), selfReader(req)) }));
   api.put('/sms/me', own, async (req) => {
     const value = cleanPerson(personBody.parse(req.body));
     await deps.people.set(req.user!.id, value);
     deps.kick?.();
-    return { data: personView(value, await deps.config.allowedCountries(), 'self') };
+    return { data: personView(value, await deps.config.allowedCountries(), selfReader(req)) };
   });
 
   api.get('/sms/users/:id', admin, async (req) => {
     const { id } = req.params as { id: string };
     const p = await deps.people.get(id);
     if (!p) throw new NotFoundError('Person not found.');
-    return { data: personView(p, await deps.config.allowedCountries(), 'admin') };
+    return { data: personView(p, await deps.config.allowedCountries(), id === req.user!.id ? 'admin-self' : 'admin') };
   });
   api.put('/sms/users/:id', admin, async (req) => {
     const { id } = req.params as { id: string };
@@ -265,7 +410,7 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
       });
     }
     deps.kick?.();
-    return { data: personView(value, await deps.config.allowedCountries(), 'admin') };
+    return { data: personView(value, await deps.config.allowedCountries(), id === req.user!.id ? 'admin-self' : 'admin') };
   });
 
   // ---- Delivery reports from the gateway (public; the body is read raw for its signature) ----
@@ -280,21 +425,24 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
       } catch {
         return reply.status(400).send({ error: { code: 'VALIDATION', message: 'Invalid JSON.' } });
       }
-      const key = await deps.config.signingKey();
+      // The main gateway's signing key, and the backup phone's (12 Dec 2026): a report signed with either is taken as it
+      // is. While one saved gateway has no key, its reports can't be signed: an unsigned report is then only a hint.
+      const gateways = [deps.config, ...(deps.backup && (await deps.backup.view()).configured ? [deps.backup] : [])];
+      const keys: (string | null)[] = [];
+      for (const g of gateways) keys.push(await g.signingKey());
+      const signing = keys.filter((k): k is string => !!k);
       let verified = false;
-      if (key) {
-        const check = verifyWebhookSignature({
-          key,
-          body: raw,
-          timestamp: String(req.headers['x-timestamp'] ?? ''),
-          signature: String(req.headers['x-signature'] ?? ''),
-          now: now(),
-        });
-        if (check !== 'ok') {
+      if (signing.length) {
+        const checks = signing.map((key) =>
+          verifyWebhookSignature({ key, body: raw, timestamp: String(req.headers['x-timestamp'] ?? ''), signature: String(req.headers['x-signature'] ?? ''), now: now() }),
+        );
+        verified = checks.includes('ok');
+        const someUnsigned = keys.some((k) => !k);
+        if (!verified && !someUnsigned) {
+          const check = checks[0];
           const message = check === 'old' ? SMS_ROUTE_WORDS.webhookOld : check === 'missing' ? SMS_ROUTE_WORDS.webhookMissing : SMS_ROUTE_WORDS.webhookBad;
           return reply.status(401).send({ error: { code: 'UNAUTHORIZED', message } });
         }
-        verified = true;
       }
       // Without a signing key a report is only a hint: a known message is checked with the gateway (GET status).
       await deps.service.applyWebhook(event && typeof event === 'object' ? event : {}, verified);
@@ -317,6 +465,7 @@ function logRow(r: SmsRow, names: Map<string, string>, tasks: Map<string, { key:
     taskId: r.taskId,
     taskKey: t?.key ?? null,
     taskTitle: t?.title ?? null,
+    text: r.text,
     status: r.status,
     reason: r.reason,
     attempts: r.attempts,
@@ -326,6 +475,25 @@ function logRow(r: SmsRow, names: Map<string, string>, tasks: Map<string, { key:
     deliveredAt: r.deliveredAt?.toISOString() ?? null,
     failedAt: r.failedAt?.toISOString() ?? null,
     cancelledAt: r.cancelledAt?.toISOString() ?? null,
+    gateway: r.gateway,
+    notDeliveredAt: r.notDeliveredAt?.toISOString() ?? null,
+    managersTold: r.managersTold,
+    emailSentAt: r.emailSentAt?.toISOString() ?? null,
   };
 }
 
+
+/** The export's filter lines, in the page's words ("Status: Delivered", "From 1 Dec 2026", "All messages"). */
+function exportFilterWords(q: { status?: string; kind?: string; from?: string; to?: string; userId?: string; task?: string }, person: string | undefined): string[] {
+  const out: string[] = [];
+  const statuses = q.status?.split(',').filter((s): s is SmsStatus => STATUSES.includes(s as SmsStatus)) ?? [];
+  if (statuses.length) out.push(`Status: ${statuses.map((s) => SMS_STATUS_WORDS[s]).join(', ')}`);
+  const kinds = q.kind?.split(',').filter((k): k is SmsKind => KINDS.includes(k as SmsKind)) ?? [];
+  if (kinds.length) out.push(`What: ${kinds.map((kind) => smsKindWords({ kind, beforeMinutes: null })).join(', ')}`);
+  if (q.from && q.to) out.push(`From ${formatDay(q.from)} to ${formatDay(q.to)}`);
+  else if (q.from) out.push(`From ${formatDay(q.from)}`);
+  else if (q.to) out.push(`Up to ${formatDay(q.to)}`);
+  if (q.userId) out.push(`Person: ${person ?? 'Unknown person'}`);
+  if (q.task?.trim()) out.push(`Task: ${q.task.trim()}`);
+  return out.length ? out : ['All messages'];
+}

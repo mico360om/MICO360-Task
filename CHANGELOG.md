@@ -22,9 +22,20 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - Administrators choose in System Settings whether the installed app keeps an offline copy, and for how many days it may be used without reaching the server. After that the copy locks until the app is online again; changes waiting to be sent are kept. Signing out removes the copy from the device (you are warned first if changes are still waiting).
 - Notes: a notification opened while offline stays unread until you open it again online. The first time the app opens after an update it reads your copy from the server again, so the first sync takes a little longer.
 - The Dashboard of the installed app shows whether you are ready to work offline, for example “Offline ready · synced 10:42”, “3 changes waiting to send” or “Offline copy is old — connect to sync”, so you know before going on site. Tap it to open the Sync panel.
+- SMS phone status: while SMS alerts are on, the gateway phone is checked every 15 minutes. If it goes offline, every administrator gets one bell ("SMS phone is offline", with the reason; messages wait until it is back) and one more when it is back online. System Settings → SMS shows "Phone online · last seen 3 min ago" or "Phone offline since 10:42" with the reason, warns about messages the phone hasn't sent for over 15 minutes, and has a "Check now" button.
+- When a Super Urgent SMS isn't delivered (it fails, or no delivery report comes within 10 minutes), the task's project managers and the person who made it Super Urgent get a bell ("SMS to … about … wasn't delivered"), and the person gets the same message by email with a link to the task (if they have an email address). This happens once per message, and the SMS log shows what was done ("Manager told · Email sent").
+- SMS usage on the SMS log: how many messages were given to the gateway today, this month and last month (with delivered, failed and not sent beside them), and for a chosen month a chart by day and tables by person (top 20) and by project. Test messages are counted on their own line.
+- Backup SMS phone (optional): a second phone with its own server address, username, password and test SMS. Messages go through the main phone; the backup sends them when the main phone is offline or its gateway can't be reached. The phone status shows both phones, and the SMS log shows which phone sent each message.
 
 ### Improvements
 - System Settings → SMS and the SMS log use the full width of the screen, like the other pages; the allowed countries list shows more columns on a wide screen.
+- Every SMS is now kept for good. The SMS log lists every message ever sent (no longer only the last 90 days), and older records are never deleted.
+- The SMS log shows the exact message that was sent for each SMS.
+- "Export to Excel" on the SMS log downloads the messages with the filters you chose: when each was made, the number (last four digits only), the person, the task, what it was, the message, its status and reason, the tries and the times it was accepted, sent, delivered, failed or cancelled. Each export is recorded in the audit log.
+- A test SMS to your own number now says "Test sent to your own number (…). Check your phone." An administrator whose own number's country isn't allowed is told to add the country in Allowed countries.
+- A mobile number must say its country: pick it in the list or start the number with + and the country code (for example +968 9123 4567).
+- The +1 country is now called "United States, Canada and other +1 countries (Caribbean)".
+- A message that can't go because the number's country isn't allowed is logged once per person, per task, per day, instead of once for every message that was due.
 
 ### Bug fixes
 - An upload that stops halfway (a lost connection or a closed tab) now says “The upload was cut off before it finished. Please try again.” instead of “Something went wrong.”

@@ -8,6 +8,7 @@ import type { SmsKind } from './sms-text';
  * counted toward the hourly or overdue limits).
  */
 export type SmsStatus = 'WAITING' | 'HELD' | 'SENDING' | 'SENT' | 'DELIVERED' | 'FAILED' | 'CANCELLED' | 'BLOCKED';
+export type SmsGatewayRole = 'MAIN' | 'BACKUP';
 export const OPEN_STATUSES: readonly SmsStatus[] = ['WAITING', 'HELD'];
 
 export interface SmsRow {
@@ -33,6 +34,12 @@ export interface SmsRow {
   checkAfter: Date | null;
   gatewayState: string | null;
   claimedAt: Date | null;
+  /** 12 Dec 2026: not delivered — when the managers were told (once), how many, and when the person was emailed. */
+  notDeliveredAt: Date | null;
+  managersTold: number | null;
+  emailSentAt: Date | null;
+  /** 12 Dec 2026: the phone that sent it (status checks ask that gateway); null before it was sent. */
+  gateway: SmsGatewayRole | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -79,6 +86,16 @@ export interface SmsStore {
   overdueCounts(taskIds: string[]): Promise<Map<string, number>>;
   /** Cancel this task and person's other waiting/held reminders (BEFORE, OVERDUE). */
   cancelOtherReminders(taskId: string, userId: string, exceptId: string, reason: string, at: Date): Promise<number>;
-  deleteOlderThan(before: Date): Promise<number>;
+  /**
+   * Task alerts (not tests) not delivered and not yet told about: FAILED since `failedSince`, or SENT (no report) and
+   * accepted between `acceptedSince` and `acceptedBefore`. Oldest first.
+   */
+  notDeliveredDue(q: { failedSince: Date; acceptedSince: Date; acceptedBefore: Date }, limit: number): Promise<SmsRow[]>;
+  /** Mark a row told about (only once): true when this call marked it. */
+  markNotDelivered(id: string, at: Date): Promise<boolean>;
+  /** SMS usage: rows accepted, failed or made in [from, to). */
+  usageRows(from: Date, to: Date): Promise<SmsRow[]>;
+  /** Accepted by the gateway before `before`, still Pending/Processed there, not sent by the phone (health warning). */
+  stuckCount(before: Date): Promise<number>;
   list(filter: SmsLogFilter, page: { skip: number; take: number }): Promise<{ rows: SmsRow[]; total: number }>;
 }

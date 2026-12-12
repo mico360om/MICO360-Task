@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createGatewayClient, gatewayUrl } from './gateway-client';
+import { createGatewayClient, GATEWAY_WORDS, gatewayUrl } from './gateway-client';
 
 const cfg = { serverUrl: 'https://api.sms-gate.app/3rdparty/v1/', username: 'ABCD', password: 'p@ss' };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -70,5 +70,31 @@ describe('gateway client', () => {
     expect(await client.listWebhooks(cfg)).toEqual({ ok: true, hooks: [{ id: 'w1', url: 'https://x/sms/webhook', event: 'sms:failed' }] });
     expect(await client.registerWebhook(cfg, { url: 'https://x/sms/webhook', event: 'sms:sent' })).toEqual({ ok: true, id: 'w9' });
     expect(JSON.parse((fetch.mock.calls[1] as unknown as [string, RequestInit])[1].body as string)).toEqual({ url: 'https://x/sms/webhook', event: 'sms:sent' });
+  });
+});
+
+describe('gateway client: is the phone online? (12 Dec 2026)', () => {
+  const at = new Date('2026-12-12T10:00:00Z');
+  it('cloud / private server: GET devices — online when a phone was seen in the last 30 minutes', async () => {
+    const fetch = vi.fn(async () => json(200, [{ id: 'd1', name: 'Office phone', lastSeen: '2026-12-12T09:57:00Z' }, { id: 'd2', lastSeen: '2026-12-01T09:00:00Z' }]));
+    const client = createGatewayClient({ fetch });
+    expect(await client.health(cfg, at)).toEqual({ ok: true, online: true, lastSeen: '2026-12-12T09:57:00.000Z', reason: null });
+    expect((fetch.mock.calls[0] as unknown as [string])[0]).toBe('https://api.sms-gate.app/3rdparty/v1/devices');
+    const stale = createGatewayClient({ fetch: async () => json(200, [{ id: 'd1', lastSeen: '2026-12-12T09:00:00Z' }]) });
+    expect(await stale.health(cfg, at)).toEqual({ ok: true, online: false, lastSeen: '2026-12-12T09:00:00.000Z', reason: GATEWAY_WORDS.notSeen });
+    const none = createGatewayClient({ fetch: async () => json(200, []) });
+    expect(await none.health(cfg, at)).toEqual({ ok: true, online: false, lastSeen: null, reason: GATEWAY_WORDS.noPhone });
+  });
+
+  it('the phone itself (local address): GET health — a 2xx answer is online', async () => {
+    const fetch = vi.fn(async () => json(200, { status: 'pass' }));
+    const client = createGatewayClient({ fetch });
+    expect(await client.health({ ...cfg, serverUrl: 'http://192.168.1.5:8080' }, at)).toEqual({ ok: true, online: true, lastSeen: '2026-12-12T10:00:00.000Z', reason: null });
+    expect((fetch.mock.calls[0] as unknown as [string])[0]).toBe('http://192.168.1.5:8080/health');
+  });
+
+  it('a refused sign-in or no answer is offline with the plain reason', async () => {
+    expect(await createGatewayClient({ fetch: async () => json(401, {}) }).health(cfg, at)).toMatchObject({ ok: false, reason: GATEWAY_WORDS.signIn });
+    expect(await createGatewayClient({ fetch: async () => Promise.reject(Object.assign(new Error('x'), { cause: { code: 'ECONNREFUSED' } })) }).health(cfg, at)).toMatchObject({ ok: false, reason: GATEWAY_WORDS.unreachable('ECONNREFUSED') });
   });
 });

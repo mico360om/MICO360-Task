@@ -7,7 +7,9 @@
  * receives it → a signed "delivered" report → the SMS log says Delivered → complete the task → nothing more waits.
  * Allowed countries (owner): Oman alone by default; a test SMS to a UAE number is refused, never reaches the gateway and is
  * logged Not sent; a person's UAE number is saved with a note.
- * Exit code 0 = all passed. It switches SMS off and clears omar's number at the end.
+ * 12 Dec 2026: the phone status (GET /devices, Check now), the Usage card's numbers, and a backup phone (BACK:PASS on the
+ * same fake): its own test, and a Super Urgent SMS sent through it while the main phone answers 503.
+ * Exit code 0 = all passed. It switches SMS off, removes the backup phone and clears omar's number at the end.
  */
 import { createServer } from 'node:http';
 import { createHmac } from 'node:crypto';
@@ -32,20 +34,27 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const received = [];
 const hooks = [];
 const states = new Map();
+/** 12 Dec 2026: which login sent each message (GATE = main, BACK = backup), and the main phone switched off. */
+const via = new Map();
+let mainDown = false;
 const fake = createServer((req, res) => {
   let body = '';
   req.on('data', (c) => (body += c));
   req.on('end', () => {
-    const ok = req.headers.authorization === `Basic ${Buffer.from('GATE:PASS').toString('base64')}`;
+    const who = ['GATE', 'BACK'].find((u) => req.headers.authorization === `Basic ${Buffer.from(`${u}:PASS`).toString('base64')}`);
+    const ok = Boolean(who);
     const send = (status, data) => {
       res.writeHead(status, { 'content-type': 'application/json' });
       res.end(JSON.stringify(data));
     };
     if (!ok) return send(401, { message: 'Unauthorized' });
     const path = (req.url ?? '').replace(/^\/3rdparty\/v1/, '');
+    if (who === 'GATE' && mainDown) return send(503, { message: 'Service unavailable' });
+    if (req.method === 'GET' && path === '/devices') return send(200, [{ id: `${who}-phone`, name: who, lastSeen: new Date().toISOString() }]);
     if (req.method === 'POST' && path === '/messages') {
       const m = JSON.parse(body);
       received.push(m);
+      via.set(m.id, who);
       states.set(m.id, 'Pending');
       return send(202, { id: m.id, state: 'Pending', recipients: m.phoneNumbers.map((p) => ({ phoneNumber: p, state: 'Pending' })) });
     }
@@ -199,6 +208,46 @@ async function main() {
     const log = await api('GET', `/sms/log?task=${encodeURIComponent(task.key)}&status=WAITING,HELD`, admin);
     ck('nothing waits for it any more', log.status === 200 && log.body.meta.total === 0, JSON.stringify(log.body).slice(0, 200));
   }
+
+  console.log('\nSMS: phone status (12 Dec 2026)');
+  const checked = await api('POST', '/sms/health/check', admin);
+  ck('Check now: the main phone is online (seen just now)', checked.status === 200 && checked.body.data.main.online === true && checked.body.data.main.lastSeen, JSON.stringify(checked.body).slice(0, 200));
+  const health = await api('GET', '/sms/health', admin);
+  ck('the phone status is kept (GET /sms/health)', health.status === 200 && health.body.data.main.online === true);
+  ck('an employee can’t check the phone (403)', (await api('POST', '/sms/health/check', omarTok)).status === 403);
+
+  console.log('\nSMS: usage (12 Dec 2026)');
+  const usage = await api('GET', '/sms/usage', admin);
+  const u = usage.body?.data;
+  ck('usage: this month counts the messages given to the gateway, and the not-sent one', usage.status === 200 && u.totals.thisMonth.accepted >= 2 && u.totals.thisMonth.blocked >= 1 && u.totals.today.accepted >= 2, JSON.stringify(u?.totals));
+  ck('usage: a day for each day of the month, and a Test messages line', u?.byDay?.length >= 28 && u.byPerson.some((l) => l.key === 'TEST' && l.name === 'Test messages'), JSON.stringify(u?.byPerson).slice(0, 200));
+  ck('usage: a bad month is refused (400)', (await api('GET', '/sms/usage?month=2026-13', admin)).status === 400);
+
+  console.log('\nSMS: backup phone (12 Dec 2026)');
+  const bSaved = await api('PUT', '/sms/backup', admin, { serverUrl: `http://127.0.0.1:${FAKE_PORT}/3rdparty/v1`, username: 'BACK', password: 'PASS' });
+  ck('save the backup phone (200), the password not answered', bSaved.status === 200 && bSaved.body.data.configured === true && !JSON.stringify(bSaved.body).includes('"PASS"'), JSON.stringify(bSaved.body).slice(0, 200));
+  const bTest = await api('POST', '/sms/backup/test', admin, { phone: '9000 0003', dial: '968' });
+  const bTestMsg = received.find((m) => m.phoneNumbers[0] === '+96890000003');
+  ck('its test SMS goes through the backup phone', bTest.status === 200 && bTest.body.data.ok === true && bTestMsg && via.get(bTestMsg.id) === 'BACK', JSON.stringify(bTest.body).slice(0, 200));
+  mainDown = true;
+  const t2 = (await api('POST', '/tasks', admin, { title: 'SMS e2e backup phone', projectId: project.id, columnId: todo.id, priority: 'SUPER_URGENT', dueDate: due, assigneeIds: [omar.id] })).body.data;
+  await api('PUT', '/sms/config/enabled', admin, { enabled: true });
+  const viaBackup = await waitFor('the backup SMS', () => received.find((m) => m.phoneNumbers[0] === '+96890000002' && m.textMessage.text.includes(t2.key)));
+  ck('the main gateway answers 503: the Super Urgent SMS goes through the backup phone', viaBackup && via.get(viaBackup.id) === 'BACK', viaBackup ? via.get(viaBackup.id) : 'not received');
+  const bLog = await api('GET', `/sms/log?task=${encodeURIComponent(t2.key)}`, admin);
+  ck('the SMS log says the backup phone sent it', bLog.body?.data?.[0]?.gateway === 'BACKUP', JSON.stringify(bLog.body?.data?.[0]).slice(0, 200));
+  const down = await api('POST', '/sms/health/check', admin);
+  ck('Check now: the main phone is offline, the backup online', down.status === 200 && down.body.data.main.online === false && down.body.data.backup?.online === true, JSON.stringify(down.body).slice(0, 240));
+  const bells = (await api('GET', '/notifications?limit=20', admin)).body?.data ?? [];
+  ck('administrators get the bell “Main SMS phone is offline”', bells.some((n) => n.type === 'SMS_PHONE' && n.title === 'Main SMS phone is offline'), JSON.stringify(bells.slice(0, 3)).slice(0, 240));
+  mainDown = false;
+  await api('POST', '/sms/health/check', admin);
+  const bells2 = (await api('GET', '/notifications?limit=20', admin)).body?.data ?? [];
+  ck('and “back online” when it answers again', bells2.some((n) => n.type === 'SMS_PHONE' && /back online/.test(n.title)), JSON.stringify(bells2.slice(0, 3)).slice(0, 240));
+  const mv2 = done ? await api('PATCH', `/tasks/${t2.id}/move`, admin, { columnId: done.id }) : null;
+  ck('the backup task is completed', !done || mv2.status === 200);
+  const removed = await api('DELETE', '/sms/backup', admin);
+  ck('the backup phone is removed', removed.status === 200 && removed.body.data.configured === false);
 
   // Tidy up: SMS off, omar's number cleared.
   await api('PUT', '/sms/config/enabled', admin, { enabled: false });
