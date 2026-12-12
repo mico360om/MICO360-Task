@@ -65,6 +65,8 @@ export const IMPERSONATION_BLOCKED: ReadonlySet<string> = new Set([
   'POST /users/me/password',
   'GET /auth/two-step',
   'POST /auth/two-step/forget',
+  // 1.39.0: Send my sign-in code by Email / SMS (feat/sms-more).
+  'PUT /auth/two-step/code-by',
   'GET /users/me/devices',
   'POST /users/me/devices/:id/sign-out',
   'POST /users/me/devices/sign-out-others',

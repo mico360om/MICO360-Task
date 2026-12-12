@@ -243,6 +243,8 @@ describe('Sign in as: while signed in as someone', () => {
     };
     expect(await guardFor('POST', '/api/v1/users/me/password')).toBe(NOT_ALLOWED);
     expect(await guardFor('POST', '/api/v1/auth/two-step/forget')).toBe(NOT_ALLOWED);
+    // 1.39.0: the sign-in code by SMS choice (feat/sms-more) is the person's two-step too.
+    expect(await guardFor('PUT', '/api/v1/auth/two-step/code-by')).toBe(NOT_ALLOWED);
     expect(await guardFor('POST', '/api/v1/web-push/subscriptions')).toBe(NOT_ALLOWED);
     expect(await guardFor('GET', '/api/v1/offline/snapshot')).toBe(NOT_ALLOWED);
     expect(await guardFor('POST', '/api/v1/users/:id/personal-data/remove', { id: 'salim' })).toBe(NOT_ALLOWED);
@@ -251,7 +253,7 @@ describe('Sign in as: while signed in as someone', () => {
     expect(await guardFor('PUT', '/api/v1/users/:id', { id: 'admin2' })).toBe(NOT_ALLOWED);
     expect(await guardFor('PUT', '/api/v1/users/:id', { id: 'salim' })).toBe('ok');
     expect(await guardFor('GET', '/api/v1/tasks')).toBe('ok');
-    for (const key of ['POST /users/me/password', 'POST /auth/two-step/forget', 'POST /users/me/devices/:id/sign-out', 'POST /web-push/subscriptions', 'DELETE /device-tokens/:token', 'GET /offline/snapshot', 'POST /users/:id/personal-data/remove', 'POST /admin/users/:id/impersonate']) {
+    for (const key of ['POST /users/me/password', 'POST /auth/two-step/forget', 'PUT /auth/two-step/code-by', 'POST /users/me/devices/:id/sign-out', 'POST /web-push/subscriptions', 'DELETE /device-tokens/:token', 'GET /offline/snapshot', 'POST /users/:id/personal-data/remove', 'POST /admin/users/:id/impersonate']) {
       expect(IMPERSONATION_BLOCKED.has(key), key).toBe(true);
     }
     await app.close();
