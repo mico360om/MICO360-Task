@@ -52,6 +52,28 @@ export interface MinutesNote {
   agendaTitle?: string | null;
 }
 
+/**
+ * Files on meetings (owner, 12 Dec 2026): a file on one of the meeting's notes, as the minutes list it under
+ * "Attachments" — its name and its note; a picture as a small thumbnail (at most MAX_NOTE_PICTURES per note).
+ */
+export interface MinutesFile {
+  filename: string;
+  /** The note it belongs to, as the PDF names it: "Decision: Use the north gate…". */
+  noteLabel: string;
+  /** Groups a note's files (in the order the notes are listed). */
+  noteId: string;
+  /** A picture type (the PDF tries to show it). */
+  isPicture: boolean;
+  /** A picture the PDF can print (a small JPEG); null: it could not be read (listed by name); absent: not read. */
+  picture?: Buffer | null;
+  /** Where it is kept (read for its thumbnail; never printed). */
+  storageKey?: string;
+  mimeType?: string;
+}
+
+/** At most this many pictures of one note are shown in the minutes; the rest are named after "+N more". */
+export const MAX_NOTE_PICTURES = 6;
+
 /** A tracked action item of the meeting (the Action Items card), as opposed to a note of type "Action Item". */
 export interface MinutesActionItem {
   description: string;
@@ -142,6 +164,8 @@ export interface MinutesData {
   logo?: Buffer | null;
   /** 1.23: the series the meeting is in (null: none) — "Series: …" and "Open from earlier meetings". */
   series?: MinutesSeries | null;
+  /** Files on meetings: the files on the notes above, by note (absent or empty: no "Attachments"). */
+  files?: MinutesFile[];
 }
 
 /**
@@ -542,6 +566,36 @@ export function buildMinutesPdf(data: MinutesData): Buffer {
     }
   };
 
+  /**
+   * Files on meetings: "Attachments" — each note's files under its name; its pictures six to a row as small
+   * thumbnails (at most MAX_NOTE_PICTURES), the rest of them after "+N more"; every other file by name.
+   */
+  const attachments = () => {
+    const files = data.files ?? [];
+    if (files.length === 0) return;
+    const byNote = new Map<string, MinutesFile[]>();
+    for (const f of files) byNote.set(f.noteId, [...(byNote.get(f.noteId) ?? []), f]);
+    doc.heading('Attachments', { keepWith: 40, aside: files.length === 1 ? '1 file' : `${files.length} files` });
+    let first = true;
+    for (const group of byNote.values()) {
+      if (!first) doc.spacer(3);
+      first = false;
+      doc.text(group[0]!.noteLabel, { bold: true, color: INK, size: MINUTES_TYPE.small, gap: 1.5, direction: textDirection(group[0]!.noteLabel) });
+      const shown: Array<{ f: MinutesFile; image: Buffer }> = [];
+      const more: MinutesFile[] = [];
+      const listed: MinutesFile[] = [];
+      for (const f of group) {
+        const image = f.isPicture && f.picture && shown.length < MAX_NOTE_PICTURES ? doc.prepareImage(f.picture) : null;
+        if (image) shown.push({ f, image });
+        else if (f.isPicture && f.picture !== null && (f.picture === undefined || shown.length >= MAX_NOTE_PICTURES)) more.push(f);
+        else listed.push(f);
+      }
+      if (shown.length) doc.imageGrid(shown.map(({ f, image }) => ({ image, caption: shortName(f.filename) })), { columns: 6, height: 44 });
+      if (more.length) doc.text(`+${more.length} more: ${more.map((f) => f.filename).join(', ')}`, { color: MUTED, size: MINUTES_TYPE.small, gap: 1.5 });
+      for (const f of listed) doc.bullet(f.filename, { size: MINUTES_TYPE.small, direction: textDirection(f.filename) });
+    }
+  };
+
   if (final) {
     // ── The Final MOM first: what was agreed, as approved (or, in the organizer's copy, as drafted) ──
     doc.partBand('Final Minutes of Meeting', { keepWith: 70 });
@@ -584,6 +638,7 @@ export function buildMinutesPdf(data: MinutesData): Buffer {
         ['Information', talk.filter((n) => n.type === 'INFORMATION')],
       ]);
     }
+    attachments();
     return doc.build();
   }
 
@@ -641,7 +696,13 @@ export function buildMinutesPdf(data: MinutesData): Buffer {
     }
   }
 
+  attachments();
   return doc.build();
+}
+
+/** A file's name as a thumbnail's caption: short enough for a sixth of the page (its full name is in the app). */
+function shortName(name: string): string {
+  return name.length > 22 ? `${name.slice(0, 20)}…` : name;
 }
 
 /** 1.23: the series' earlier open items — what, from which meeting, who, when it is due, where it stands, its task. */

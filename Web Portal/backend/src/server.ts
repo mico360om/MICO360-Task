@@ -293,6 +293,8 @@ import { createPrismaAgendaRepository } from './modules/meetings/prisma-agenda-r
 import { createAgendaService } from './modules/meetings/agenda-service';
 import { createPrismaNoteRepository } from './modules/meetings/prisma-note-repository';
 import { createNoteService } from './modules/meetings/note-service';
+import { createNoteFileService } from './modules/meetings/note-file-service';
+import { createPrismaNoteFileRepository } from './modules/meetings/prisma-note-file-repository';
 import { createNoteTaskService } from './modules/meetings/note-task-service';
 import { createActionItemService } from './modules/meetings/action-item-service';
 import { actionHistoryValue, createActionItemUpdateRule, createOwnItemOpen } from './modules/meetings/action-item-access';
@@ -1098,6 +1100,19 @@ async function main(): Promise<void> {
     notes: createPrismaNoteRepository(prisma),
     canEditMeeting,
     onChanged: (meetingId) => broadcastMeetingChange(meetingId, 'meeting:notes'),
+  });
+  // Files on meetings (12 Dec 2026): a note's files, stored and checked as a task's (same limits, types, shrinking).
+  const noteFileService = createNoteFileService({
+    repo: createPrismaNoteFileRepository(prisma),
+    storage: attachmentStorage,
+    noteOf: (meetingId, noteId) => noteService.getNote(meetingId, noteId),
+    maxSizeBytes: env.UPLOAD_MAX_BYTES,
+    allowedMimeTypes: attachmentAllowedMime,
+    maxTotalBytesPerNote: env.UPLOAD_MAX_TOTAL_BYTES_PER_TASK,
+    shrinkImage: imageShrinker.shrink,
+    companyOfMeeting: (meetingId) => (uploadPlaces.companyOfMeeting ? uploadPlaces.companyOfMeeting(meetingId) : Promise.resolve(null)),
+    onChanged: (meetingId) => broadcastMeetingChange(meetingId, 'meeting:notes'),
+    logger,
   });
   // ⭐ Create Task from Note — promotes a meeting note into a board task.
   // 1.23.0: an action item's topic must be one of its own meeting's agenda topics.
@@ -3295,6 +3310,7 @@ async function main(): Promise<void> {
     attendeeService,
     agendaService,
     noteService,
+    noteFileService,
     noteTaskService,
     meetingLinkedTaskCount: (meetingId: string) => meetingDuplicator.linkedTaskCount(meetingId),
     // 1.26: each meeting's History (who changed what), kept in the audit log.
@@ -3448,6 +3464,8 @@ async function main(): Promise<void> {
     store: createPrismaFileRowsStore(prisma),
     canViewTask: (userId, roles, taskId) => projectAccess.canViewTask(userId, roles, taskId),
     canSeeConversation: (conversationId, userId) => chatService.canUserAccessConversation(conversationId, userId),
+    // Files on meetings: anyone who sees the meeting in full may open its files.
+    canViewMeeting: (userId, roles, meetingId) => meetingAccess.canViewMeeting(userId, roles, meetingId),
     // 1.23.39 Upload folders: the company in a file's path must be one the person may see.
     companiesOf: (userId) => companyAccess.activeCompanyIds(userId),
   });

@@ -322,6 +322,26 @@ export interface MeetingNote {
   offlinePending?: boolean;
 }
 
+/**
+ * Files on meetings (12 Dec 2026): a drawing, site photo or document on one of the meeting's notes (a decision is a
+ * note too). Its `url` is a private link signed for the reader (as a task's files).
+ */
+export interface MeetingFile {
+  id: string;
+  noteId: string;
+  meetingId: string;
+  uploadedById: string;
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  url: string;
+  createdAt: string;
+  /** Offline app: attached without a connection and not uploaded yet — "Waiting to upload" (never from the server). */
+  offlinePending?: boolean;
+  /** Offline app: the saved file on this device (its preview until it is uploaded). */
+  localBlobId?: string;
+}
+
 export interface NewNoteInput {
   body: string;
   /** RICH: `body` is the editor's HTML (the server cleans it). */
@@ -734,6 +754,22 @@ export function meetingsApi(client: ApiClient) {
     updateNote: (meetingId: string, noteId: string, patch: NotePatch) =>
       client.patch<{ data: MeetingNote }>(`/meetings/${meetingId}/notes/${noteId}`, patch).then((r) => r.data),
     removeNote: (meetingId: string, noteId: string) => client.del<void>(`/meetings/${meetingId}/notes/${noteId}`),
+    /** Files on meetings: every file on the meeting's notes, newest first. */
+    listFiles: (meetingId: string) => client.get<{ data: MeetingFile[] }>(`/meetings/${meetingId}/files`).then((r) => r.data),
+    /**
+     * Add one file to a note; `onProgress` hears how much has been sent (0–1). `ids` (offline app, installed): the
+     * file's X-Client-Id and Idempotency-Key, the same the kept copy is sent with later (one file, whatever happens).
+     */
+    uploadNoteFile: (meetingId: string, noteId: string, file: File, onProgress?: (fraction: number) => void, ids?: { clientId?: string; idempotencyKey?: string }) => {
+      const form = new FormData();
+      form.append('file', file, file.name);
+      const headers: Record<string, string> = {};
+      if (ids?.clientId) headers['X-Client-Id'] = ids.clientId;
+      if (ids?.idempotencyKey) headers['Idempotency-Key'] = ids.idempotencyKey;
+      const opts = { ...(onProgress ? { onProgress } : {}), ...(Object.keys(headers).length ? { headers } : {}) };
+      return client.upload<{ data: MeetingFile }>(`/meetings/${meetingId}/notes/${noteId}/files`, form, Object.keys(opts).length ? opts : undefined).then((r) => r.data);
+    },
+    removeFile: (meetingId: string, fileId: string) => client.del<void>(`/meetings/${meetingId}/files/${fileId}`),
     /** Undo a note delete (notes are soft-deleted on the server). */
     restoreNote: (meetingId: string, noteId: string) =>
       client.post<{ data: MeetingNote }>(`/meetings/${meetingId}/notes/${noteId}/restore`, {}).then((r) => r.data),

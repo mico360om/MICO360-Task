@@ -69,6 +69,9 @@ describe('offline sender', () => {
     expect(r({ kind: 'actionItem.update', target: { type: 'actionItem', id: 'ai1' }, payload: { status: 'DONE', baseVersion: 2 } })).toEqual({ method: 'PATCH', path: '/action-items/ai1', body: { status: 'DONE', baseVersion: 2 } });
     expect(r({ kind: 'attendance.set', target: { type: 'meeting', id: 'm1' }, payload: { attendeeId: 'at1', attendance: 'PRESENT' }, base: { attendance: 'ABSENT' } })).toEqual({ method: 'PATCH', path: '/meetings/m1/attendees/at1', body: { attendance: 'PRESENT', base: { attendance: 'ABSENT' } } });
     expect(r({ kind: 'file.upload', payload: { name: 'site.jpg' }, blobIds: ['b1'] })).toEqual({ method: 'POST', path: '/tasks/t1/attachments', upload: true });
+    // Files on meetings (12 Dec 2026): a file on a meeting note goes to the note, under its meeting.
+    expect(r({ kind: 'noteFile.upload', target: { type: 'note', id: 'n1' }, payload: { meetingId: 'm1', name: 'site.jpg' }, blobIds: ['b1'] })).toEqual({ method: 'POST', path: '/meetings/m1/notes/n1/files', upload: true });
+    expect(() => r({ kind: 'noteFile.upload', target: { type: 'note', id: 'n1' }, payload: { name: 'site.jpg' }, blobIds: ['b1'] })).toThrow();
     expect(() => r({ kind: 'note.edit', target: { type: 'note', id: 'n1' }, payload: { body: 'x' } })).toThrow();
   });
 

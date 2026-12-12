@@ -24,6 +24,8 @@ import type { FinalMinutesAi } from './final-minutes-ai';
 import { isClientRoles } from '../clients/client-kind';
 import type { MeetingRecord } from './meeting-repository';
 import type { MinutesSeries as SeriesFacts } from './named-series-service';
+import type { NoteFileRecord } from './note-file-repository';
+import { minutesFilesOf, withNotePictures } from './minutes-attachments';
 
 const STATUS_LABELS: Record<string, string> = {
   DRAFT: 'Draft', SCHEDULED: 'Scheduled', IN_PROGRESS: 'In Progress', COMPLETED: 'Completed', CANCELLED: 'Cancelled',
@@ -162,6 +164,12 @@ export interface MinutesRouteDeps {
    * `who` sees them (`ownOnly`: an invitee's own copy — only their own items). Absent: no series facts.
    */
   seriesFacts?: (meeting: MeetingRecord, who: { userId: string; ownOnly?: boolean; alsoVisibleTo?: string }) => Promise<SeriesFacts | null>;
+  /** Files on meetings: the files on the meeting's notes, listed under "Attachments" (only those of the notes printed). */
+  noteFiles?: (meetingId: string) => Promise<NoteFileRecord[]>;
+  /** The stored bytes of a file (its pictures' thumbnails in the PDF); absent: pictures are listed by name. */
+  readFile?: (storageKey: string) => Promise<Buffer | null>;
+  /** A small picture a PDF can print (a JPEG thumbnail) made from a stored one. */
+  pictureThumbnail?: (raw: Buffer) => Promise<Buffer | null>;
 }
 
 /**
@@ -190,7 +198,7 @@ const sendBody = z
  * person may see the meeting. (MICO AI drafts final minutes from the same facts.)
  */
 export function createMinutesData(
-  deps: Pick<MinutesRouteDeps, 'meetingService' | 'attendeeService' | 'agendaService' | 'noteService' | 'actionItemService' | 'resolveUserNames' | 'resolveProject' | 'readProjectImage' | 'printableProjectImage' | 'fitProjectImage' | 'resolveTaskKeys' | 'seriesFacts'>,
+  deps: Pick<MinutesRouteDeps, 'meetingService' | 'attendeeService' | 'agendaService' | 'noteService' | 'actionItemService' | 'resolveUserNames' | 'resolveProject' | 'readProjectImage' | 'printableProjectImage' | 'fitProjectImage' | 'resolveTaskKeys' | 'seriesFacts' | 'noteFiles'>,
 ) {
   const { meetingService, attendeeService, agendaService, noteService } = deps;
   /** The minutes data of a meeting, for the person `viewerId` (`alsoName`: more people to name; `seriesFor`: whose carry-over). */
@@ -211,6 +219,8 @@ export function createMinutesData(
       deps.actionItemService ? deps.actionItemService.listByMeeting(id) : Promise.resolve([]),
       deps.seriesFacts ? deps.seriesFacts(meeting, seriesWho) : Promise.resolve(null),
     ]);
+    // Files on meetings: the files of the notes printed (none when no live notes are, as in an invitee's copy).
+    const noteFiles = notes.length && deps.noteFiles ? await deps.noteFiles(id) : [];
 
     const ids = new Set<string>();
     ids.add(meeting.organizerId);
@@ -321,6 +331,7 @@ export function createMinutesData(
             })),
           }
         : null,
+      ...(noteFiles.length ? { files: minutesFilesOf(notes, noteFiles, NOTE_TYPE_LABELS) } : {}),
     };
 
     return { data, title: meeting.title, nameOf };
@@ -378,7 +389,9 @@ export async function registerMinutesRoutes(app: FastifyInstance, deps: MinutesR
       : null;
     // Companies: the meeting's company name in the footer (2+ companies) and its logo in the header.
     const company = deps.pdfBrand ? await deps.pdfBrand(id).catch(() => null) : null;
-    const branded = company?.companyName ? { ...data, brand: { ...data.brand, companyName: company.companyName } } : data;
+    const named = company?.companyName ? { ...data, brand: { ...data.brand, companyName: company.companyName } } : data;
+    // Files on meetings: the pictures' thumbnails (at most six per note), read only for the PDF.
+    const branded = named.files?.length && deps.readFile ? { ...named, files: await withNotePictures(named.files, { read: deps.readFile, thumbnail: deps.pictureThumbnail }) } : named;
     return { pdf: buildMinutesPdf({ ...branded, final, ...(company?.logo ? { logo: company.logo } : {}) }), title, final: approved };
   }
 

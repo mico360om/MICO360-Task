@@ -580,7 +580,7 @@ describe('MeetingDetailPage — attendees', () => {
     meetingData = meeting({ status: 'COMPLETED' });
     attendees = [attendee({ id: 'a-me', userId: 'me', externalName: null, externalEmail: null })];
     renderPage();
-    await screen.findByText('Me Myself');
+    await screen.findAllByText('Me Myself'); // the page is in (my name: on the people list, and on my notes)
     expect(screen.queryByRole('group', { name: /your response/i })).not.toBeInTheDocument();
   });
 

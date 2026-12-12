@@ -183,6 +183,32 @@ type Session = NonNullable<ReturnType<typeof currentOfflineSession>>;
  * upload finds none): the file is kept on the device and waits to upload — shown at once, 'queued'.
  */
 export async function uploadOrQueue<T>(taskId: string, file: File, online: (ids?: UploadIds) => Promise<T>): Promise<T | 'queued'> {
+  return sendOrKeep(file, online, (session) => {
+    const key = session.qc.getQueryData<{ key?: string }>(['task', taskId])?.key ?? 'a task';
+    return { kind: 'file.upload', target: { type: 'task', id: taskId }, routing: {}, label: key };
+  });
+}
+
+/**
+ * Files on meetings (12 Dec 2026): a file added to a meeting note — the same as a task's file (uploadOrQueue): a tab
+ * uploads as before; the installed app uploads with the ids a kept copy would use, or keeps it and waits to upload.
+ */
+export async function uploadNoteFileOrQueue<T>(meetingId: string, noteId: string, file: File, online: (ids?: UploadIds) => Promise<T>): Promise<T | 'queued'> {
+  return sendOrKeep(file, online, (session) => {
+    const title = session.qc.getQueryData<{ title?: string }>(['meeting', meetingId])?.title || 'A meeting';
+    return { kind: 'noteFile.upload', target: { type: 'note', id: noteId }, routing: { meetingId }, label: title };
+  });
+}
+
+/** Where a kept file goes: its outbox kind, its target, routing ids for its payload, and what the Sync panel calls its parent. */
+interface FilePlace {
+  kind: 'file.upload' | 'noteFile.upload';
+  target: { type: 'task' | 'note'; id: string };
+  routing: Record<string, string>;
+  label: string;
+}
+
+async function sendOrKeep<T>(file: File, online: (ids?: UploadIds) => Promise<T>, placeOf: (session: Session) => FilePlace): Promise<T | 'queued'> {
   const session = offlineMode() === 'installed' ? currentOfflineSession() : null;
   if (!session?.store) return online();
   const ids: UploadIds = { clientId: newClientId(), idempotencyKey: newKey() };
@@ -193,23 +219,22 @@ export async function uploadOrQueue<T>(taskId: string, file: File, online: (ids?
       if (!noConnection(e)) throw e;
     }
     // The try may have reached the server (its answer lost): the kept copy goes with the same ids.
-    return queueFile(session, taskId, file, ids, true);
+    return queueFile(session, placeOf(session), file, ids, true);
   }
-  return queueFile(session, taskId, file, ids);
+  return queueFile(session, placeOf(session), file, ids);
 }
 
-async function queueFile(session: Session, taskId: string, file: File, ids: UploadIds, triedOnline = false): Promise<'queued'> {
+async function queueFile(session: Session, place: FilePlace, file: File, ids: UploadIds, triedOnline = false): Promise<'queued'> {
   const store = session.store!;
   const { id: blobId, saved } = await keepFile(store, file);
-  const payload = { name: saved.name, mimeType: saved.type, sizeBytes: saved.size };
-  const target = { type: 'task' as const, id: taskId };
-  const key = session.qc.getQueryData<{ key?: string }>(['task', taskId])?.key ?? 'a task';
+  const payload = { ...place.routing, name: saved.name, mimeType: saved.type, sizeBytes: saved.size };
+  const { kind, target } = place;
   try {
     await session.outbox.add({
-      kind: 'file.upload',
+      kind,
       target,
       payload,
-      label: `${key}: attached “${saved.name}”`,
+      label: `${place.label}: attached “${saved.name}”`,
       clientId: ids.clientId,
       idempotencyKey: ids.idempotencyKey,
       blobIds: [blobId],
@@ -220,7 +245,7 @@ async function queueFile(session: Session, taskId: string, file: File, ids: Uplo
     await store.del('blobs', blobId).catch(() => {});
     throw new OfflineFileError(NO_SPACE_FOR_FILE);
   }
-  applyChange(session.qc, { kind: 'file.upload', target, payload, clientId: ids.clientId, blobIds: [blobId], madeAt: saved.savedAt }, { meId: session.userId });
+  applyChange(session.qc, { kind, target, payload, clientId: ids.clientId, blobIds: [blobId], madeAt: saved.savedAt }, { meId: session.userId });
   return 'queued';
 }
 

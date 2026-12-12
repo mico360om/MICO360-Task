@@ -42,7 +42,7 @@ export interface DrawerAttachment {
 export type SetFileClientVisible = (attachmentId: string, visible: boolean) => Promise<void> | void;
 
 /** API origin (without the /api/v1 prefix) — attachment files are served from the root. */
-const API_ORIGIN = (import.meta.env.VITE_API_URL ?? 'http://localhost:4000/api/v1').replace(/\/api\/v1\/?$/, '');
+export const API_ORIGIN = (import.meta.env.VITE_API_URL ?? 'http://localhost:4000/api/v1').replace(/\/api\/v1\/?$/, '');
 /** The server's upload limit, said up front. */
 const MAX_UPLOAD_MB = 10;
 
@@ -52,7 +52,7 @@ export function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-const KIND_STYLE: Record<FileKind, { label: string; className: string }> = {
+export const KIND_STYLE: Record<FileKind, { label: string; className: string }> = {
   image: { label: 'IMG', className: 'bg-info-soft text-info' },
   pdf: { label: 'PDF', className: 'bg-danger-soft text-danger' },
   sheet: { label: 'XLS', className: 'bg-success-soft text-success' },
@@ -64,8 +64,8 @@ const KIND_STYLE: Record<FileKind, { label: string; className: string }> = {
 };
 
 /** How a file can be shown inside the app (null: it can only be downloaded). */
-type PreviewMode = 'image' | 'pdf' | 'text' | 'office';
-function previewMode(kind: FileKind, filename: string, mimeType: string, canOffice: boolean): PreviewMode | null {
+export type PreviewMode = 'image' | 'pdf' | 'text' | 'office';
+export function previewMode(kind: FileKind, filename: string, mimeType: string, canOffice: boolean): PreviewMode | null {
   if (kind === 'image' || kind === 'pdf' || kind === 'text') return kind;
   if (canOffice && /\.(docx|xlsx|pptx)$/i.test(filename)) return 'office';
   if (mimeType === 'text/csv' || /\.csv$/i.test(filename)) return 'text';
@@ -79,7 +79,7 @@ const TEXT_PREVIEW_MAX = 200_000;
  * private copy, since the server always sends non-pictures as downloads), text and CSV as plain text
  * — never as markup. Escape closes the preview only, not the task panel.
  */
-function FilePreview({ a, href, mode, loadOffice, onClose }: { a: DrawerAttachment; href: string; mode: PreviewMode; loadOffice?: LoadOfficePreview; onClose: () => void }) {
+export function FilePreview({ a, href, mode, loadOffice, onClose }: { a: DrawerAttachment; href: string; mode: PreviewMode; loadOffice?: LoadOfficePreview; onClose: () => void }) {
   const ref = useDialog(onClose, { initialFocus: 'container' });
   const [view, setView] = useState<{ url?: string; text?: string; cut?: boolean; office?: OfficePreview; error?: string }>(mode === 'image' ? { url: href } : {});
   useEffect(() => {

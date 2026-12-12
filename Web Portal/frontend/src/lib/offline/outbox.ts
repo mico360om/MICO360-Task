@@ -27,7 +27,9 @@ export type OutboxKind =
   | 'actionItem.add'
   | 'actionItem.update'
   | 'attendance.set'
-  | 'file.upload';
+  | 'file.upload'
+  /** Files on meetings (12 Dec 2026): a file on a meeting note (target: the note; payload.meetingId routes it). */
+  | 'noteFile.upload';
 
 export type OutboxTargetType = 'task' | 'meeting' | 'note' | 'actionItem' | 'checklistItem' | 'comment';
 
@@ -188,6 +190,7 @@ const CREATED: Partial<Record<OutboxKind, string>> = {
   'note.add': 'note',
   'actionItem.add': 'action item',
   'file.upload': 'file',
+  'noteFile.upload': 'file',
 };
 
 function defaultId(): string {

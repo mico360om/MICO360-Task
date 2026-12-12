@@ -191,6 +191,26 @@ describe('Minutes PDF route', () => {
     expect(text.filter((l) => l === 'Order the banners')).toHaveLength(1);
   });
 
+  it('lists the files on the notes under "Attachments" (files on meetings, 12 Dec 2026)', async () => {
+    const files: Array<Record<string, unknown>> = [];
+    const noteFileService = { list: async () => files, upload: async () => null, get: async () => null, remove: async () => null };
+    const read: string[] = [];
+    const app = await makeApp({}, undefined, undefined, { noteFileService, readAttachment: async (key: string) => (read.push(key), null) });
+    const auth = `Bearer ${await tokenFor('u1', ['EMPLOYEE'])}`;
+    const id = (await app.inject({ method: 'POST', url: '/api/v1/meetings', headers: { authorization: auth }, payload: { title: 'Contoso site meeting', startAt: '2026-10-01T09:00:00Z' } })).json().data.id;
+    const note = (await app.inject({ method: 'POST', url: `/api/v1/meetings/${id}/notes`, headers: { authorization: auth }, payload: { body: 'Use the north gate', type: 'DECISION' } })).json().data;
+    files.push(
+      { id: 'f1', noteId: note.id, meetingId: id, uploadedById: 'u1', filename: 'gate-plan.pdf', mimeType: 'application/pdf', sizeBytes: 9, storageKey: 'k1', url: '/uploads/k1', createdAt: new Date('2026-10-01T09:10:00Z') },
+      { id: 'f2', noteId: note.id, meetingId: id, uploadedById: 'u1', filename: 'gate.jpg', mimeType: 'image/jpeg', sizeBytes: 9, storageKey: 'k2', url: '/uploads/k2', createdAt: new Date('2026-10-01T09:11:00Z') },
+    );
+    const text = inspectPdf((await app.inject({ method: 'GET', url: `/api/v1/meetings/${id}/minutes.pdf`, headers: { authorization: auth } })).rawPayload).pages.flat();
+    const at = text.indexOf('Attachments');
+    expect(at).toBeGreaterThan(-1);
+    expect(text.slice(at)).toEqual(expect.arrayContaining(['Decision: Use the north gate', 'gate-plan.pdf', 'gate.jpg']));
+    // The picture was read for its thumbnail (none came back: it is listed by name).
+    expect(read).toEqual(['k2']);
+  });
+
   it('hides the minutes from an outsider (404)', async () => {
     const app = await makeApp();
     const created = await app.inject({ method: 'POST', url: '/api/v1/meetings', headers: { authorization: `Bearer ${await tokenFor('u1', ['EMPLOYEE'])}` }, payload: { title: 'Private', startAt: '2026-10-01T09:00:00Z' } });

@@ -53,6 +53,11 @@ describe('describeHistoryEntry', () => {
     [entry('action.removed', { description: 'Order rebar' }), 'removed the action “Order rebar”'],
     [entry('note.changed', { authorId: 'u2' }), 'edited a note by Omar Said'],
     [entry('note.removed', { authorId: 'u2' }), 'removed a note by Omar Said'],
+    // Files on meetings (12 Dec 2026).
+    [entry('file.added', null, { filename: 'gate-plan.pdf', noteType: 'DECISION' }), 'added the file “gate-plan.pdf” to a decision'],
+    [entry('file.added', null, { filename: 'site.jpg', noteType: 'DISCUSSION' }), 'added the file “site.jpg” to a note'],
+    [entry('file.removed', { filename: 'site.jpg', noteType: 'ISSUE' }), 'removed the file “site.jpg” from a note'],
+    [entry('file.removed', { filename: 'gate-plan.pdf', noteType: 'DECISION' }), 'removed the file “gate-plan.pdf” from a decision'],
     [entry('minutes.sent', null, { final: true }), 'emailed the final minutes'],
     [entry('minutes.sent', null, { final: false }), 'emailed the minutes'],
     [entry('minutes.saved'), 'worked on the Final MOM'],

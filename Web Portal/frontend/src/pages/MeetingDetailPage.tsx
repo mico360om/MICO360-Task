@@ -19,6 +19,7 @@ import { MinutesEmailDialog, type MinutesPrefill } from '../components/meeting/M
 import { MinutesSentLog } from '../components/meeting/MinutesSentLog';
 import { FinalMinutesSection } from '../components/meeting/FinalMinutesSection';
 import { MeetingHistorySection } from '../components/meeting/MeetingHistorySection';
+import { MeetingFilesSection } from '../components/meeting/MeetingFiles';
 import { MomImportDialog, importSummary } from '../components/meeting/MomImportDialog';
 import { useAuthStore } from '../stores/auth-store';
 import { InviteeView } from '../components/meeting/InviteeView';
@@ -109,6 +110,8 @@ export function MeetingDetailPage() {
   // companies: invited from outside its project's companies — the server sends only their own action items.
   const invitee = meeting?.view === 'invitee';
   const myItemsQ = useQuery({ queryKey: ['meeting', id, 'action-items'], queryFn: () => meetingsApi(apiClient).listActionItems(id), enabled: !!id && invitee, refetchInterval: pollMs });
+  // Files on meetings: the Files section names the note each file is on (the notes section's own list; not an invitee's view).
+  const notesQ = useQuery({ queryKey: ['meeting', id, 'notes'], queryFn: () => meetingsApi(apiClient).listNotes(id), enabled: !!id && !!meeting && !invitee, refetchInterval: pollMs });
   // 1.23: its series — the meetings of it this person may open, where this one sits, and the carry-over.
   const seriesQ = useQuery({ queryKey: ['meeting', id, 'series'], queryFn: () => meetingSeriesApi(apiClient).ofMeeting(id), enabled: !!id && !!meeting?.seriesId });
   const seriesContext = meeting?.seriesId ? (seriesQ.data ?? null) : null;
@@ -132,6 +135,8 @@ export function MeetingDetailPage() {
       return;
     }
     void qc.invalidateQueries({ queryKey: ['meeting', id, kind] });
+    // Files on meetings: a file added or removed on a note comes as a notes change.
+    if (kind === 'notes') void qc.invalidateQueries({ queryKey: ['meeting', id, 'files'] });
     if (kind === 'action-items') void qc.invalidateQueries({ queryKey: ['my-action-items'] });
     if (kind === 'action-items') void qc.invalidateQueries({ queryKey: ['meeting', id, 'series'] });
   });
@@ -399,6 +404,8 @@ export function MeetingDetailPage() {
             onRetry={() => void attendeesQ.refetch()}
             canEdit={canManage}
           />
+          {/* Files on meetings (12 Dec 2026): every file on the notes, newest first. */}
+          <MeetingFilesSection meetingId={id} notes={Array.isArray(notesQ.data) ? notesQ.data : []} pollMs={pollMs} />
           {seriesContext ? <SeriesSection context={seriesContext} meetingId={id} timeZone={timeZone} canAddNew={seriesContext.canAdd !== false} /> : null}
         </aside>
       </div>

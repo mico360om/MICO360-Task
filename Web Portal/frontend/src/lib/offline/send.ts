@@ -69,7 +69,8 @@ function routeId(item: OutboxItem, key: (typeof ROUTING_KEYS)[number]): string {
  * Where each kind goes. Conventions for the callers (Tasks 11–13): a create's `target.id` is its parent (task or
  * meeting), or for `task.create` the task's own client id; `note.edit` carries `payload.meetingId` and
  * `attendance.set` `payload.attendeeId`; `assignees.merge`/`tags.merge` send `{ add, remove }` with `base` = the
- * list as the person saw it; `file.upload` sends `payload.name` and the saved file in `blobIds[0]`.
+ * list as the person saw it; `file.upload` (and `noteFile.upload`, with `payload.meetingId`) sends `payload.name`
+ * and the saved file in `blobIds[0]`.
  */
 export function requestFor(item: OutboxItem): OutboxRequest {
   const id = seg(item.target.id);
@@ -113,6 +114,8 @@ export function requestFor(item: OutboxItem): OutboxRequest {
       return { method: 'PATCH', path: `/meetings/${id}/attendees/${seg(routeId(item, 'attendeeId'))}`, body: bodyOf(item) };
     case 'file.upload':
       return { method: 'POST', path: `/tasks/${id}/attachments`, upload: true };
+    case 'noteFile.upload':
+      return { method: 'POST', path: `/meetings/${seg(routeId(item, 'meetingId'))}/notes/${id}/files`, upload: true };
     default:
       throw new Error(`Unknown change type ${String((item as { kind: unknown }).kind)}`);
   }

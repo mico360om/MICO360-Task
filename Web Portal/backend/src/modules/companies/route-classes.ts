@@ -267,6 +267,10 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'DELETE /meetings/:id/notes/:noteId': 'object',
   'POST /meetings/:id/notes/:noteId/restore': 'object',
   'POST /meetings/:id/notes/:noteId/task': 'object',
+  // Files on meetings (12 Dec 2026): a meeting's files, checked against the meeting.
+  'GET /meetings/:id/files': 'object',
+  'POST /meetings/:id/notes/:noteId/files': 'object',
+  'DELETE /meetings/:id/files/:fileId': 'object',
   'GET /meetings/:id/action-items': 'object',
   'POST /meetings/:id/action-items': 'object',
   'PATCH /action-items/:id': 'object',

@@ -143,6 +143,11 @@ export function describeHistoryEntry(e: MeetingHistoryEntry, ctx: HistoryContext
       return words(`edited a note by ${name(o.authorId)}`);
     case 'note.removed':
       return words(`removed a note by ${name(o.authorId)}`);
+    // Files on meetings (12 Dec 2026): a file added to (or removed from) a note or a decision.
+    case 'file.added':
+      return words(`added the file “${String(n.filename ?? '')}” to ${n.noteType === 'DECISION' ? 'a decision' : 'a note'}`);
+    case 'file.removed':
+      return words(`removed the file “${String(o.filename ?? '')}” from ${o.noteType === 'DECISION' ? 'a decision' : 'a note'}`);
     case 'minutes.sent':
       return words(n.final ? 'emailed the final minutes' : 'emailed the minutes');
     case 'minutes.saved':

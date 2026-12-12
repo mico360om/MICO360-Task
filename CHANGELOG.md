@@ -15,6 +15,10 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 ## [Unreleased]
 
 ### New features
+- Files on meetings: add drawings, site photos and documents to any meeting note, decisions included. Pictures show as small pictures you can tap to see larger; on a phone, Take photo opens the camera. The same file types and size limit as task files, and pictures are made smaller to save space.
+- The meeting page has a Files section listing every file of the meeting, newest first, each with a link to its note. The meeting History says who added or removed a file.
+- The minutes PDF lists the files under Attachments, by note, with small pictures (up to six per note, then "+N more").
+- In the installed app, a file added to a meeting note without internet shows "Waiting to upload" and is uploaded once you are back online.
 - The installed app (Install App or Add to Home Screen) now works without internet. It keeps a copy of what you can see on this device: your tasks and My Tasks, the boards, the calendar, projects, meetings with their notes, agenda and action items, comments, checklists and the people list. Open it with no signal and your last copy is there.
 - While offline you can keep working: make and edit tasks, move them on the board, tick checklist items, add comments and files, and write meeting notes, agenda items and action items. Each change shows “Waiting to send” and goes to the server by itself as soon as you are back online. The chip in the top bar shows whether you are online, offline or sending, and opens the Sync panel with every waiting change, the last sync time and a “Sync now” button.
 - If someone else changed the same thing while you were offline, the Sync panel shows both versions side by side so you can keep yours or theirs. A change the server can’t accept (for example the task was deleted, or only managers may set Super Urgent) is shown with the reason, and you can discard it.

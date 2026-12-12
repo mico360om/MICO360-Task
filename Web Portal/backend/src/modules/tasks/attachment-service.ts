@@ -1,8 +1,7 @@
 import { officePreview, type OfficePreview } from '../../lib/office-preview';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../lib/http-errors';
 import { ClientIdTakenError, RepeatedCreateError } from '../offline/client-id';
-import { sniffMime, SNIFFABLE } from '../../lib/magic-mime';
-import { fileContentMismatchMessage, fileTooLargeMessage, fileTypeNotAllowedMessage, safeUploadName } from '../../lib/upload-safety';
+import { checkUpload } from '../files/upload-check';
 import type {
   AttachmentRecord,
   AttachmentRepository,
@@ -69,22 +68,9 @@ export function createAttachmentService({
   async function upload(taskId: string, uploadedById: string, file: UploadedFile, opts: { fromClient?: boolean; clientId?: string } = {}): Promise<AttachmentRecord> {
     await ensureTask(taskId);
     if (opts.clientId) await repeatOf(taskId, uploadedById, opts.clientId);
-    if (file.content.length === 0) throw new ValidationError('File is empty.');
-    if (file.content.length > maxSizeBytes) {
-      throw new ValidationError(fileTooLargeMessage(maxSizeBytes));
-    }
-    if (allowedMimeTypes.length > 0 && !allowedMimeTypes.includes(file.mimeType)) {
-      throw new ValidationError(fileTypeNotAllowedMessage(file.filename));
-    }
-    // Reject a spoofed Content-Type: if we can sniff the declared type, the bytes must match.
-    if (SNIFFABLE.has(file.mimeType)) {
-      const actual = sniffMime(file.content);
-      if (actual !== file.mimeType) {
-        throw new ValidationError(fileContentMismatchMessage(file.filename));
-      }
-    }
-    // Pictures are stored smaller (checked above first, so only real pictures get this far).
-    const content = shrinkImage ? await shrinkImage(file.content, file.mimeType) : file.content;
+    // Empty, too large, a type not allowed, bytes that don't match the type; a picture made smaller; a safe name
+    // (modules/files/upload-check.ts — meeting files go through the same).
+    const { content, filename } = await checkUpload(file, { maxSizeBytes, allowedMimeTypes, shrinkImage }, { fromClient: opts.fromClient === true });
     // Per-task storage quota, on what is actually stored.
     if (maxTotalBytesPerTask !== undefined) {
       const existing = await repo.list(taskId);
@@ -93,9 +79,6 @@ export function createAttachmentService({
         throw new ValidationError('This task has reached its attachment storage limit.');
       }
     }
-    // 1.23.7 (security review): the name as kept — no hidden characters, it fits its column, and a client's
-    // file ends in the extension of the type it was checked as.
-    const filename = safeUploadName(file.filename, file.mimeType, { client: opts.fromClient === true });
     const { storageKey, url, sizeBytes } = await storage.save(
       { ...file, filename, content },
       { companyId: companyOfTask ? await companyOfTask(taskId) : null, userId: uploadedById, type: 'task-files' },
