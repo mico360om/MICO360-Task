@@ -231,7 +231,7 @@ export function SettingsPage() {
             </div>
             {unsent !== null ? <SignOutWarning unsent={unsent} onConfirm={() => signOut({ force: true })} onCancel={cancel} className="mt-3" /> : null}
           </div>
-          {/* 1.24: two-step sign-in and trusted browsers (administrators only). */}
+          {/* 1.24: two-step sign-in and trusted browsers (administrators and company Managers). */}
           <TwoStepSettings />
           {/* 1.28: where I'm signed in, and signing other devices out. */}
           <YourDevices />

@@ -58,11 +58,12 @@ describe('The two-step sign-in code email (1.24)', () => {
   });
 });
 
-describe('“New trusted browser for your admin account” (1.24)', () => {
+describe('“New trusted browser for your account” (1.24; admins and Managers since 12 Dec 2026)', () => {
   it('names the browser and when, and says what to do if it wasn’t them — never a code or a link with a secret', () => {
     const e = trustedBrowserEmail({ browser: 'Chrome on Windows', when: '14 Nov 10:12' }, { brand: { productName: 'MICO360 Tasks' } });
-    expect(e.subject).toBe('New trusted browser for your MICO360 Tasks admin account');
-    expect(e.text).toContain('New trusted browser for your admin account: Chrome on Windows, 14 Nov 10:12.');
+    expect(e.subject).toBe('New trusted browser for your MICO360 Tasks account');
+    expect(e.text).toContain('New trusted browser for your account: Chrome on Windows, 14 Nov 10:12.');
+    expect(e.text).not.toContain('admin account');
     expect(e.text).toContain('It won’t be asked for a sign-in code for 30 days.');
     expect(e.text).toContain('If this wasn’t you, change your password.');
     expect(e.text).not.toMatch(/\b\d{6}\b|token=/);

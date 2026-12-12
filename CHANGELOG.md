@@ -27,12 +27,20 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - Notes: a notification opened while offline stays unread until you open it again online. The first time the app opens after an update it reads your copy from the server again, so the first sync takes a little longer.
 - The Dashboard of the installed app shows whether you are ready to work offline, for example “Offline ready · synced 10:42”, “3 changes waiting to send” or “Offline copy is old — connect to sync”, so you know before going on site. Tap it to open the Sync panel.
 <<<<<<< HEAD
+<<<<<<< HEAD
 - SMS phone status: while SMS alerts are on, the gateway phone is checked every 15 minutes. If it goes offline, every administrator gets one bell ("SMS phone is offline", with the reason; messages wait until it is back) and one more when it is back online. System Settings → SMS shows "Phone online · last seen 3 min ago" or "Phone offline since 10:42" with the reason, warns about messages the phone hasn't sent for over 15 minutes, and has a "Check now" button.
 - When a Super Urgent SMS isn't delivered (it fails, or no delivery report comes within 10 minutes), the task's project managers and the person who made it Super Urgent get a bell ("SMS to … about … wasn't delivered"), and the person gets the same message by email with a link to the task (if they have an email address). This happens once per message, and the SMS log shows what was done ("Manager told · Email sent").
 - SMS usage on the SMS log: how many messages were given to the gateway today, this month and last month (with delivered, failed and not sent beside them), and for a chosen month a chart by day and tables by person (top 20) and by project. Test messages are counted on their own line.
 - Backup SMS phone (optional): a second phone with its own server address, username, password and test SMS. Messages go through the main phone; the backup sends them when the main phone is offline or its gateway can't be reached. The phone status shows both phones, and the SMS log shows which phone sent each message.
+=======
+- The Kanban board works with the keyboard and screen readers. Tab to a card, press Space to pick it up, use the arrow keys to move it (left and right between columns, up and down in a column), and Space or Enter to drop it. Escape puts it back. Each step is read out in plain words, for example “Moved to In progress, position 1 of 3.” This works on a project’s board, the All projects board and Month view.
+- Each card’s ⋯ menu on the board has “Move to column…”: choose a column to move the card without dragging it.
+- A card that can’t be moved (for example in an archived project) says why when you try to pick it up.
+>>>>>>> feat/mgr2fa-kanban
 
 ### Improvements
+- Two-step sign-in now covers Managers too. Admins and Managers get a code by email when they sign in on a new browser. They can trust a browser for 30 days, and they sign in on the website (not the Android app or the extension). Someone made a Manager stays signed in; the code comes at their next sign-in on a new browser.
+- The email about a newly trusted browser now says “your account” instead of “your admin account”.
 - System Settings → SMS and the SMS log use the full width of the screen, like the other pages; the allowed countries list shows more columns on a wide screen.
 - Every SMS is now kept for good. The SMS log lists every message ever sent (no longer only the last 90 days), and older records are never deleted.
 - The SMS log shows the exact message that was sent for each SMS.

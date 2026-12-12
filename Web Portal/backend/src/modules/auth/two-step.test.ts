@@ -32,7 +32,7 @@ beforeEach(() => {
 });
 
 describe('two-step sign-in: who and when', () => {
-  it('is asked of administrators only (Manager View is still an administrator), and only while it is on', () => {
+  it('is asked of administrators (Manager View is still an administrator), not employees or clients, and only while it is on', () => {
     const on = make();
     expect(on.state()).toEqual({ on: true, reason: null });
     expect(on.required({ roles: ['ADMIN'] })).toBe(true);
@@ -40,6 +40,16 @@ describe('two-step sign-in: who and when', () => {
     expect(on.required({ roles: ['EMPLOYEE'] })).toBe(false);
     expect(on.required({ roles: ['CLIENT'] })).toBe(false);
     expect(on.required({ roles: [] })).toBe(false);
+  });
+
+  it('is asked of company Managers too (12 Dec 2026), exactly like administrators, under the same switch', () => {
+    const on = make();
+    expect(on.required({ roles: ['MANAGER'] })).toBe(true);
+    expect(on.required({ roles: ['MANAGER', 'EMPLOYEE'] })).toBe(true);
+    expect(on.required({ roles: ['ADMIN', 'MANAGER'] })).toBe(true);
+    expect(make({ switchedOn: false }).required({ roles: ['MANAGER'] })).toBe(false);
+    mailOn = false;
+    expect(make().required({ roles: ['MANAGER'] })).toBe(false);
   });
 
   it('break-glass: ADMIN_TWO_STEP=off switches it off (said so), and no one is asked', () => {

@@ -1,9 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { signToken, verifyToken } from '../../lib/tokens';
 import { describeUserAgent } from '../error-log/user-agent';
+import { COMPANY_MANAGER_ROLE } from './company-manager';
 
 /**
- * 1.24 two-step sign-in for administrators (docs/superpowers/specs/2026-11-14-two-step-sign-in-design.md).
+ * 1.24 two-step sign-in for administrators (docs/superpowers/specs/2026-11-14-two-step-sign-in-design.md), and
+ * since 12 Dec 2026 (owner) for company Managers too: exactly the same steps, rules and switch.
  *
  * An administrator's right password is not enough on its own: the website's sign-in then asks for a
  * 6-digit code emailed to them (the onboarding sign-in challenge, kind TWO_STEP). "Trust this browser
@@ -53,7 +55,7 @@ export interface TwoStepDeps {
   /** The key the trusted-browser cookie is signed with (derived from the server's secret for this one use). */
   key: string;
   now?: () => Date;
-  /** "New trusted browser for your admin account" (best effort: a failure is only logged). */
+  /** "New trusted browser for your account" (best effort: a failure is only logged). */
   notifyTrusted?: (user: { id: string; email: string }, info: { browser: string; at: Date }) => Promise<unknown>;
   logger?: { warn(msg: string, ctx?: Record<string, unknown>): void };
 }
@@ -68,6 +70,9 @@ export function browserLabel(userAgent: string | null | undefined): string {
 
 export const isAdminRoles = (roles: readonly string[] | undefined): boolean => (roles ?? []).includes(ADMIN_ROLE);
 
+/** Who takes the two-step sign-in: administrators and company Managers (owner, 12 Dec 2026). */
+export const isTwoStepRoles = (roles: readonly string[] | undefined): boolean => isAdminRoles(roles) || (roles ?? []).includes(COMPANY_MANAGER_ROLE);
+
 const COOKIE_PREFIX = 'mico_tb_';
 
 export function createTwoStep(deps: TwoStepDeps) {
@@ -80,8 +85,8 @@ export function createTwoStep(deps: TwoStepDeps) {
     return { on: true, reason: null };
   }
 
-  /** Must this sign-in pass the code step (or a trusted browser)? Administrators, while it is on. */
-  const required = (user: { roles?: readonly string[] }): boolean => isAdminRoles(user.roles) && state().on;
+  /** Must this sign-in pass the code step (or a trusted browser)? Administrators and Managers, while it is on. */
+  const required = (user: { roles?: readonly string[] }): boolean => isTwoStepRoles(user.roles) && state().on;
 
   /**
    * One cookie per person (two administrators sharing a browser keep their own). Over https it carries

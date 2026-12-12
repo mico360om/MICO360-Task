@@ -158,20 +158,20 @@ export class SameAsTemporaryPasswordError extends AuthError {
 }
 
 /**
- * 1.24 two-step sign-in: an administrator signs in on the website (password, then an emailed code). The
+ * 1.24 two-step sign-in: an administrator (and, since 12 Dec 2026, a company Manager) signs in on the website (password, then an emailed code). The
  * Android app and the extension can't show the code step, so they are refused with these words — said
  * only after the right password, like ACCOUNT_INACTIVE.
  */
-export const ADMIN_WEBSITE_ONLY_MESSAGE = 'Admins sign in on the website (two-step sign-in).';
+export const ADMIN_WEBSITE_ONLY_MESSAGE = 'Admins and Managers sign in on the website (two-step sign-in).';
 export class AdminWebsiteOnlyError extends AuthError {
   constructor() {
     super(ADMIN_WEBSITE_ONLY_MESSAGE, 'ADMIN_WEBSITE_ONLY', 403);
   }
 }
 
-/** 1.24: "Sign in with an emailed code" alone is one factor (the mailbox): administrators use their password and a code. */
+/** 1.24: "Sign in with an emailed code" alone is one factor (the mailbox): administrators and Managers use their password and a code. */
 export class AdminPasswordAndCodeError extends AuthError {
   constructor() {
-    super('Admins sign in with their password and a code.', 'ADMIN_PASSWORD_AND_CODE', 403);
+    super('Admins and Managers sign in with their password and a code.', 'ADMIN_PASSWORD_AND_CODE', 403);
   }
 }

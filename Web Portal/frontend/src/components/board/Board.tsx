@@ -1013,6 +1013,8 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
           // 1.34.1 (review 7 Dec 2026, row 31): nor in Month view (the order is set on a day board).
           onReorder={canReorderCards({ isAll, isMonth, hiding: Boolean(filtering || hidingUndated || search), locked: Boolean(locked), selecting: Boolean(selecting) }) ? onReorder : undefined}
           select={boardSelect}
+          // 12 Dec 2026: why the cards can't be moved, said to the keyboard and screen readers (instead of a pick-up).
+          lockedReason={locked && readOnly ? READ_ONLY_NOTICE[readOnly] : selecting ? 'Turn off Select to move cards.' : undefined}
           onAddTask={locked ? undefined : (columnId) => openAddTask(columnId)}
           cardMenu={locked ? undefined : cardMenu}
           onTaskClick={(key) => {

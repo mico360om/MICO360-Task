@@ -7,6 +7,7 @@ import { WeakPasswordError } from '../auth/errors';
 import { assertRoleSet, assertSameKind, isClientRoles } from '../clients/client-kind';
 import type { AdminHeldUsers, NewUser, TemporaryPasswordMark, UpdateUserData, UserListFilter, UserRepository, UserStatus, UserSummary } from './user-repository';
 import { MY_PROJECTS_ONLY_REFUSED } from './user-preferences';
+import { COMPANY_MANAGER_ROLE, impliedRoles } from '../auth/company-manager';
 
 export interface SessionTokens {
   accessToken: string;
@@ -68,6 +69,19 @@ const DEFAULT_ROLES = ['EMPLOYEE'];
 
 const isActiveAdmin = (u: UserSummary) => u.status === 'ACTIVE' && u.roles.includes(ADMIN);
 const sameRoles = (a: string[], b: string[]) => a.length === b.length && a.every((r) => b.includes(r)) && b.every((r) => a.includes(r));
+/**
+ * Owner, 12 Dec 2026: someone made a company Manager while signed in keeps their current sessions — the Manager
+ * role added and nothing taken away (a Manager is an employee too, so Employee → Manager counts). The guard reads
+ * the current roles on every request, so the new rights work at once; the two-step code is asked at their next
+ * sign-in on an untrusted browser. Any other role change still ends their sessions.
+ */
+const onlyBecameManager = (before: string[], after: string[]) => {
+  const was = impliedRoles(before);
+  const now = impliedRoles(after);
+  const gained = now.filter((r) => !was.includes(r));
+  const lost = was.filter((r) => !now.includes(r));
+  return lost.length === 0 && (gained.length === 0 || (gained.length === 1 && gained[0] === COMPANY_MANAGER_ROLE));
+};
 
 /** How long after a self-service password change the old live sockets are closed (see revokeAccess). */
 const OWN_CHANGE_SOCKET_GRACE_MS = 5000;
@@ -250,7 +264,8 @@ export function createUserService({ users, revokeSessions, onSessionsRevoked, is
       }
     }
     // Roles are embedded in access tokens: a real change ends the user's current sessions.
-    if (next.roleNames !== undefined && !sameRoles(current.roles, updated.roles)) await revokeAccess(id);
+    // Owner, 12 Dec 2026: becoming a company Manager keeps them (the two-step code comes at the next sign-in).
+    if (next.roleNames !== undefined && !sameRoles(current.roles, updated.roles) && !onlyBecameManager(current.roles, updated.roles)) await revokeAccess(id);
     if (updated.firstName !== current.firstName || updated.lastName !== current.lastName || updated.username !== current.username) await onRenamed?.(id);
     return updated;
   }

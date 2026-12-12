@@ -14,6 +14,7 @@ import { BrandLogo } from '../components/ui/BrandLogo';
 import { EmailCheckStep } from '../features/auth/EmailCheckStep';
 import { ChoosePasswordStep } from '../features/auth/ChoosePasswordStep';
 import type { ChallengeResend, SignInChallenge } from '../api/auth';
+import { TWO_STEP_WHO } from '../api/two-step';
 
 const api = createApiClient({
   baseUrl: import.meta.env.VITE_API_URL ?? 'http://localhost:4000/api/v1',
@@ -322,7 +323,7 @@ export function LoginPage() {
                 <h1 className="font-display text-[1.7rem] font-extrabold tracking-tight text-ink">Check your email</h1>
                 <p className="mt-1 text-sm text-ink-2">
                   Enter the 6-digit code we sent to <bdi className="font-semibold text-ink">{challenge.sentTo}</bdi>{' '}
-                  {challenge.kind === 'TWO_STEP' ? 'to finish signing in. Administrators confirm each new browser with a code.' : 'to confirm it’s your email address.'}
+                  {challenge.kind === 'TWO_STEP' ? `to finish signing in. ${TWO_STEP_WHO}` : 'to confirm it’s your email address.'}
                 </p>
                 <div className="mt-6">
                   <EmailCheckStep key={challenge.token} challenge={challenge} onVerify={verifyChallenge} onResend={resendChallenge} onBack={leaveChallenge} />

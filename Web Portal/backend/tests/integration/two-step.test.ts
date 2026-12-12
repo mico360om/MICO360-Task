@@ -160,11 +160,26 @@ describe('trusted browsers on the database', () => {
     const app = await makeApp();
     const admin = await post(app, '/auth/login', { identifier: 'tstep-appadmin', password: PW });
     expect(admin.statusCode).toBe(403);
-    expect(admin.json().error).toEqual({ code: 'ADMIN_WEBSITE_ONLY', message: 'Admins sign in on the website (two-step sign-in).' });
+    expect(admin.json().error).toEqual({ code: 'ADMIN_WEBSITE_ONLY', message: 'Admins and Managers sign in on the website (two-step sign-in).' });
     const staff = await post(app, '/auth/login', { identifier: 'tstep-appstaff', password: PW });
     expect(staff.statusCode).toBe(200);
     const renewed = await post(app, '/auth/refresh', { refreshToken: staff.json().data.refreshToken });
     expect(renewed.statusCode).toBe(200);
+  });
+
+  it('a company Manager (12 Dec 2026) takes the same steps: refused on the app, a code on the website, a trusted browser in the database', async () => {
+    await person('mgr', ['MANAGER']);
+    const app = await makeApp();
+    expect((await post(app, '/auth/login', { identifier: 'tstep-mgr', password: PW })).json().error.code).toBe('ADMIN_WEBSITE_ONLY');
+    const done = await signInWithCode(app, 'tstep-mgr', true);
+    expect(done.statusCode).toBe(200);
+    expect(mails.map((m) => m.kind)).toEqual(['TWO_STEP']);
+    const cookie = cookieOf(done)!;
+    const user = await prisma.user.findFirstOrThrow({ where: { email: `mgr${DOMAIN}` } });
+    expect(await prisma.trustedBrowser.count({ where: { userId: user.id, revokedAt: null } })).toBe(1);
+    const again = await post(app, '/auth/login', { identifier: 'tstep-mgr', password: PW, ...WEBSITE }, { cookie });
+    expect(again.json().data.accessToken).toEqual(expect.any(String));
+    expect(mails).toHaveLength(1);
   });
 
   it('an administrator’s session from before 1.24 (the app) ends at its next renewal; one renewed by the website goes on', async () => {

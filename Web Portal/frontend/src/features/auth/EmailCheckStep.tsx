@@ -26,7 +26,7 @@ const REUSED = 'We emailed you a code a moment ago — use that one. It works fo
 
 export function EmailCheckStep({ challenge, onVerify, onResend, onBack }: EmailCheckStepProps) {
   const [code, setCode] = useState('');
-  // 1.24 two-step sign-in: "Trust this browser for 30 days", on by default (an administrator's step only).
+  // 1.24 two-step sign-in: "Trust this browser for 30 days", on by default (an administrator's or Manager's step only).
   const [trust, setTrust] = useState(true);
   const trustOffered = challenge.trustOffered === true;
   const [error, setError] = useState<string | null>(null);

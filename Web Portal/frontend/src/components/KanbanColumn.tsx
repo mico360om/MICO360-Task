@@ -42,6 +42,10 @@ export interface KanbanColumnProps {
   canDrag?: boolean;
   /** Bulk changes' Select mode (the board's Select button): boxes on the cards and the header. */
   select?: BoardSelect;
+  /** A read-only board: the hidden words that say why its cards can't be moved (read when one gets focus). */
+  lockedHintId?: string;
+  /** A read-only board: Space was pressed on this card (the board says why it can't be moved). */
+  onLockedKey?: (taskKey: string) => void;
 }
 
 const PLUS = <path d="M12 5v14M5 12h14" />;
@@ -81,7 +85,7 @@ function AddTaskButton({ name, onAddTask }: { name: string; onAddTask: () => voi
   );
 }
 
-export function KanbanColumn({ column, onTaskClick, onAddTask, timeZone, cardMenu, dragging = false, fit = false, canDrag = true, select }: KanbanColumnProps) {
+export function KanbanColumn({ column, onTaskClick, onAddTask, timeZone, cardMenu, dragging = false, fit = false, canDrag = true, select, lockedHintId, onLockedKey }: KanbanColumnProps) {
   const { setNodeRef, isOver } = useDroppable({ id: column.id });
   const [collapsed, setCollapsed] = useState(false);
   // Board search (10 Nov): the cards found, of all the column's ("3 of 12"); a card fading out (no longer
@@ -95,6 +99,7 @@ export function KanbanColumn({ column, onTaskClick, onAddTask, timeZone, cardMen
       <section
         ref={setNodeRef}
         aria-label={column.name}
+        data-column-id={column.id}
         className={`flex w-12 flex-none flex-col items-center gap-3 rounded-2xl border bg-surface/70 py-3 transition-all duration-200 ${
           isOver ? 'border-brand/40 bg-brand/5 ring-2 ring-brand/30' : 'border-line'
         }`}
@@ -118,6 +123,7 @@ export function KanbanColumn({ column, onTaskClick, onAddTask, timeZone, cardMen
     <section
       ref={setNodeRef}
       aria-label={column.name}
+      data-column-id={column.id}
       className={`flex min-w-[var(--board-col,15rem)] flex-1 basis-0 flex-col gap-2 overflow-hidden rounded-2xl border bg-surface/70 p-2.5 transition-all duration-200 ${fit ? 'min-h-0' : ''} ${
         isOver ? 'border-brand/40 bg-brand/5 shadow-card ring-2 ring-brand/30' : 'border-line'
       }`}
@@ -166,10 +172,10 @@ export function KanbanColumn({ column, onTaskClick, onAddTask, timeZone, cardMen
             const items = cardMenu?.(task.key) ?? null;
             const card =
               !items || items.length === 0 ? (
-                <DraggableTaskCard key={task.key} task={task} timeZone={timeZone} onClick={() => onTaskClick?.(task.key)} disabled={!canDrag} />
+                <DraggableTaskCard key={task.key} task={task} timeZone={timeZone} onClick={() => onTaskClick?.(task.key)} disabled={!canDrag} lockedHintId={lockedHintId} onLockedKey={() => onLockedKey?.(task.key)} />
               ) : (
                 <div key={task.key} className="group/card relative">
-                  <DraggableTaskCard task={task} timeZone={timeZone} onClick={() => onTaskClick?.(task.key)} menuSpace disabled={!canDrag} />
+                  <DraggableTaskCard task={task} timeZone={timeZone} onClick={() => onTaskClick?.(task.key)} menuSpace disabled={!canDrag} lockedHintId={lockedHintId} onLockedKey={() => onLockedKey?.(task.key)} />
                   {dragging ? null : <CardMenu taskKey={task.key} items={items} />}
                 </div>
               );

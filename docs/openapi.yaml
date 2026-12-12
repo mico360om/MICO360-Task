@@ -370,6 +370,13 @@ paths:
     post:
       security: []
       summary: Log in with email-or-username + password
+      description: >
+        Two-step sign-in: Admins and Managers get a code by email when they sign in on a new browser.
+        The website sends `acceptChallenge: true` and gets `{ challenge }` (kind TWO_STEP) instead of a
+        session; the code goes to /auth/challenge/verify, with `trustBrowser: true` for a 30-day trusted
+        browser (an httpOnly cookie under /api/v1/auth). Other clients (the Android app, the extension) are
+        refused for admins and Managers with 403 ADMIN_WEBSITE_ONLY. ADMIN_TWO_STEP=off on the server
+        switches it off for both.
       requestBody:
         required: true
         content:
@@ -380,11 +387,13 @@ paths:
               properties:
                 identifier: { type: string, description: email or username }
                 password: { type: string }
+                acceptChallenge: { type: boolean, description: 'The website: it can show the emailed-code step' }
       responses:
         '200':
-          description: Session issued
+          description: Session issued, or `{ challenge }` (the emailed-code step)
           content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Session' } } } } }
         '401': { description: Invalid credentials }
+        '403': { description: 'ADMIN_WEBSITE_ONLY: admins and Managers sign in on the website (two-step sign-in)' }
         '423': { description: Account locked (5 failed attempts) — reset password to unlock }
   /auth/otp/request:
     post:
@@ -401,7 +410,7 @@ paths:
       requestBody:
         required: true
         content: { application/json: { schema: { type: object, required: [identifier, code], properties: { identifier: { type: string }, code: { type: string } } } } }
-      responses: { '200': { description: Session issued }, '401': { description: Invalid/expired code } }
+      responses: { '200': { description: Session issued }, '401': { description: Invalid/expired code }, '403': { description: 'ADMIN_PASSWORD_AND_CODE: admins and Managers sign in with their password and a code' } }
   /auth/password/forgot:
     post:
       security: []
@@ -430,7 +439,16 @@ paths:
       requestBody:
         required: true
         content: { application/json: { schema: { type: object, required: [refreshToken], properties: { refreshToken: { type: string } } } } }
-      responses: { '200': { description: Session issued }, '401': { description: Invalid, expired, or already used } }
+      responses: { '200': { description: Session issued }, '401': { description: 'Invalid, expired, or already used; or ADMIN_WEBSITE_ONLY: an admin’s or Manager’s session renews on the website only (it sends acceptChallenge: true)' } }
+  /auth/two-step:
+    get:
+      summary: Two-step sign-in for the signed-in admin or Manager (Settings → Security)
+      description: Whether it is on (and why not), how many browsers are trusted, and until when this one is. Admins and Managers only.
+      responses: { '200': { description: '{ on, reason, trustedBrowsers, thisBrowserTrustedUntil }' }, '401': { $ref: '#/components/responses/Unauthorized' }, '403': { description: Not an admin or Manager } }
+  /auth/two-step/forget:
+    post:
+      summary: Forget all trusted browsers (each asks for a code at its next sign-in; this session stays)
+      responses: { '200': { description: '{ forgotten }' }, '401': { $ref: '#/components/responses/Unauthorized' }, '403': { description: Not an admin or Manager } }
   /auth/biometric-credential:
     post:
       security: []

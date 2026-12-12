@@ -117,6 +117,20 @@ describe('UserService', () => {
     expect(mem.tokenVersion(u.id)).toBe(1);
   });
 
+  it('becoming a company Manager keeps the current session (owner, 12 Dec 2026: the code comes at the next sign-in)', async () => {
+    const { svc, mem, revoked } = make();
+    const u = await svc.createUser(person());
+    await svc.updateUser(u.id, { roleNames: ['MANAGER'] });
+    await svc.updateUser(u.id, { roleNames: ['MANAGER', 'EMPLOYEE'] });
+    expect(revoked).toEqual([]);
+    expect(mem.tokenVersion(u.id)).toBe(0);
+    // Any other change still ends them: taken off Manager, or made an administrator.
+    await svc.updateUser(u.id, { roleNames: ['EMPLOYEE'] });
+    expect(revoked).toEqual([u.id]);
+    await svc.updateUser(u.id, { roleNames: ['ADMIN', 'MANAGER'] });
+    expect(revoked).toEqual([u.id, u.id]);
+  });
+
   it('requires at least one role on update', async () => {
     const { svc } = make();
     const u = await svc.createUser(person());

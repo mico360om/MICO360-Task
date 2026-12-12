@@ -85,6 +85,8 @@ describe('Sign-in: an administrator’s two-step code (1.24)', () => {
     await signIn();
     expect(await screen.findByRole('heading', { name: 'Check your email' })).toBeInTheDocument();
     expect(screen.getByText(/to finish signing in/)).toBeInTheDocument();
+    // 12 Dec 2026: company Managers take the same step.
+    expect(screen.getByText(/Admins and Managers get a code by email when they sign in on a new browser\./)).toBeInTheDocument();
     expect(screen.queryByText(/confirm it’s your email address/)).toBeNull();
     expect(screen.getByRole('checkbox', { name: /Trust this browser for 30 days/ })).toBeChecked();
     // The trust cookie (httpOnly) is sent and kept: the sign-in calls carry credentials.
