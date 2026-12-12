@@ -135,6 +135,9 @@ export const ARCHIVE_REFUSED: Readonly<Record<string, ArchiveTarget>> = {
   'PATCH /meetings/:id/notes/:noteId': 'meeting',
   'POST /meetings/:id/notes/:noteId/restore': 'meeting',
   'POST /meetings/:id/notes/:noteId/task': 'meeting',
+  // Files on meeting notes (12 Dec 2026): read-only once the project or company is archived.
+  'POST /meetings/:id/notes/:noteId/files': 'meeting',
+  'DELETE /meetings/:id/files/:fileId': 'meeting',
   'POST /meetings/:id/action-items': 'meeting',
   'PATCH /action-items/:id': 'actionItem',
   'PUT /meetings/:id/final-minutes': 'meeting',
