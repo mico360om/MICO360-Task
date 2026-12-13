@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.39.0] - 2026-12-13
+
 ### New features
 - Administrators can sign in as someone (User & Profile Management → Sign in as) to see and do exactly what they see, for up to 1 hour. A red bar shows whose account you are in and the time left; Back to my account returns you at once.
 - SMS: System Settings → SMS has a new card, What sends an SMS, with one switch for each kind of SMS. New kinds start off, except the sign-in code. Each person can turn each kind off for themselves in Settings → Notifications.
