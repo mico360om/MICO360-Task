@@ -5,7 +5,7 @@ import { LoadError } from '../../ui/LoadError';
 import { Toggle } from '../../ui/Toggle';
 import { Notice, problemText } from './manage-ui';
 import { manageKeys, tc } from './manage-queries';
-import { SettingCardTitle } from '../../admin/settings-hub/SettingCardTitle';
+import { SettingCardTitle } from '../../settings-hub/SettingCardTitle';
 
 /**
  * System Settings → Learning Hub (administrators; owner 17, moved here from Manage on 12 Nov — R8): the first-time

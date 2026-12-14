@@ -9,6 +9,7 @@ import { Button } from '../ui/Button';
 import { LoadError } from '../ui/LoadError';
 import { Toggle } from '../ui/Toggle';
 import { PhoneInput } from './PhoneInput';
+import { SettingCardTitle, type SettingChip } from '../settings-hub/SettingCardTitle';
 
 export const SMS_ME_KEY = ['sms', 'me'] as const;
 export const SMS_NEEDS_PHONE = 'Add a mobile number first to get SMS for Super Urgent tasks.';
@@ -96,15 +97,23 @@ export function SmsNumberForm({
 
 const words = (e: unknown) => (e instanceof ApiError && e.status < 500 && e.message ? e.message : 'Couldn’t save it. Please try again.');
 
-/** Settings → Notifications → SMS: the person's own number and switch. */
+/** The SMS card's chip: texts come (a number and the switch on) or not. */
+export function smsMeChip(v: SmsPersonSettings | undefined): SettingChip | null {
+  if (!v) return null;
+  return v.smsUrgent && v.smsPhone ? { text: 'On', tone: 'success' } : { text: 'Off', tone: 'neutral' };
+}
+
+/** Settings → Notifications & emails → SMS: the person's own number and switch. */
 export function SmsSettings() {
   const api = smsApi(apiClient);
   const qc = useQueryClient();
   const q = useQuery({ queryKey: SMS_ME_KEY, queryFn: () => api.me() });
   const save = useMutation({ mutationFn: (input: SmsPersonInput) => api.saveMe(input), onSuccess: (v) => qc.setQueryData(SMS_ME_KEY, v) });
   return (
-    <div data-sms-settings className="mb-4 rounded-xl border border-line p-3">
-      <h3 className="mb-2 text-sm font-medium text-ink">SMS</h3>
+    <section data-sms-settings className="card card-pad h-full" aria-labelledby="sms-me-heading">
+      <SettingCardTitle id="sms-me-heading" icon="sms" chip={smsMeChip(q.data)}>
+        SMS
+      </SettingCardTitle>
       {q.isError ? (
         <LoadError what="your SMS settings" onRetry={() => void q.refetch()} />
       ) : !q.data ? (
@@ -115,7 +124,7 @@ export function SmsSettings() {
           <SmsKindSwitches value={q.data} onSave={(kinds) => q.data && save.mutate({ smsPhone: q.data.smsPhone, smsUrgent: q.data.smsUrgent, kinds })} saving={save.isPending} />
         </>
       )}
-    </div>
+    </section>
   );
 }
 

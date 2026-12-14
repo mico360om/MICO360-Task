@@ -5,6 +5,7 @@ import { notificationsApi, type NotificationPreferences } from '../../api/notifi
 import { configApi } from '../../api/config';
 import { useManagementAccess } from '../../lib/useManagementAccess';
 import { Toggle } from '../ui/Toggle';
+import { SettingCardTitle } from '../settings-hub/SettingCardTitle';
 
 const PREFS_KEY = ['notification-prefs'];
 
@@ -38,8 +39,14 @@ export function WeeklySummarySettings() {
   });
   if (!allowed) return null;
   return (
-    <section className="card card-pad lg:col-span-2" aria-labelledby="weekly-summary-heading">
-      <h2 id="weekly-summary-heading" className="eyebrow mb-1">Weekly management summary</h2>
+    <section className="card card-pad h-full" aria-labelledby="weekly-summary-heading">
+      <SettingCardTitle
+        id="weekly-summary-heading"
+        icon="week"
+        chip={companyOff ? { text: 'Off for everyone', tone: 'warning' } : prefsQ.isSuccess ? (on ? { text: 'On', tone: 'success' } : { text: 'Off', tone: 'neutral' }) : null}
+      >
+        Weekly management summary
+      </SettingCardTitle>
       <p className="mb-4 text-sm text-ink-2">
         A short email on the first working morning of each week, at your daily email time: which projects are red or amber and why, late
         tasks, missing checks and who has the most late work — with a link to the Management page.

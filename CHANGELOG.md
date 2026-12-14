@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Improvements
+- The Settings page (your own: Employees, Managers and administrators) has the same look as System Settings: a “Find a setting” search box (the / shortcut), your settings grouped into Your profile, Sign-in & security, Notifications & emails, Calendar & time, App & display and Other, a menu of these groups that stays in view, and a card for each setting with a short status where it is known (for example two-step sign-in On, SMS Off, “Quiet hours 22:00–07:00”, daily email “On at 06:00”). Nothing was removed, and each person still sees only the settings for their role.
+
 ## [1.39.0] - 2026-12-13
 
 ### New features

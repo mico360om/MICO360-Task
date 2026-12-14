@@ -1,7 +1,6 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Toggle } from '../components/ui/Toggle';
-import { PageHeader } from '../components/ui/PageHeader';
 import { Button } from '../components/ui/Button';
 import { LoadError } from '../components/ui/LoadError';
 import { apiClient } from '../api/client';
@@ -21,9 +20,9 @@ import { ErrorLogSettings } from '../components/admin/ErrorLogSettings';
 import { TourSettingsCard } from '../components/training/manage/TourSettingsCard';
 import { RoomsSwitchSettings } from '../components/rooms-switch/RoomsSwitchSettings';
 import { SETTINGS, SETTINGS_CATEGORIES, matchesSetting } from '../components/admin/settings-hub/catalog';
-import { SettingCardTitle, type SettingChip } from '../components/admin/settings-hub/SettingCardTitle';
+import { SettingCardTitle, type SettingChip } from '../components/settings-hub/SettingCardTitle';
 import { SettingLinkCard } from '../components/admin/settings-hub/SettingLinkCard';
-import { SettingsCategoryNav, sectionId } from '../components/admin/settings-hub/SettingsCategoryNav';
+import { SettingsHub } from '../components/settings-hub/SettingsHub';
 
 const CARRY_STATUSES: { value: string; label: string }[] = [
   { value: 'BACKLOG', label: 'Backlog' },
@@ -187,18 +186,7 @@ export function SystemSettingsPage() {
     setMut.mutate({ key: 'carryForward.statuses', value: next });
   }
 
-  // Search: instant, on this page only. A card that doesn't match is hidden, not removed (what it was doing goes on).
-  const [query, setQuery] = useState('');
-  const searchRef = useRef<HTMLInputElement>(null);
   const entries = SETTINGS.filter((e) => e.id !== 'manage-rooms' || roomsOn);
-  const matching = new Set(entries.filter((e) => matchesSetting(e, query)).map((e) => e.id));
-  const categories = SETTINGS_CATEGORIES.filter((c) => entries.some((e) => e.category === c.id));
-  const shownCategories = categories.filter((c) => entries.some((e) => e.category === c.id && matching.has(e.id)));
-  const searching = query.trim() !== '';
-  const clearSearch = () => {
-    setQuery('');
-    searchRef.current?.focus();
-  };
 
   const inline: Record<string, ReactNode> = {
     accounts: <AccountSettings installedApp={false} />,
@@ -339,88 +327,13 @@ export function SystemSettingsPage() {
     ),
   };
 
-  const found = matching.size;
   return (
-    <div data-settings-hub>
-      <PageHeader
-        eyebrow="Admin"
-        title="System Settings"
-        subtitle="Company-wide settings, grouped by area."
-        learn="admin"
-        actions={
-          <div role="search" className="relative w-full min-w-0 sm:w-72">
-            <label htmlFor="settings-search" className="sr-only">
-              Find a setting
-            </label>
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-3">
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.5-3.5" />
-            </svg>
-            <input
-              ref={searchRef}
-              id="settings-search"
-              type="search"
-              data-page-search
-              dir="auto"
-              autoComplete="off"
-              placeholder="Find a setting…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                // Escape empties the box first; an empty box lets it through.
-                if (e.key === 'Escape' && query) {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setQuery('');
-                }
-              }}
-              aria-describedby="settings-search-result"
-              className="h-10 w-full rounded-lg border border-line bg-surface pe-3 ps-9 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-brand focus:ring-2 focus:ring-brand/20 [@media(pointer:coarse)]:h-11"
-            />
-          </div>
-        }
-      />
-      <p id="settings-search-result" role="status" className="sr-only">
-        {searching ? (found === 0 ? `No settings match “${query.trim()}”.` : `${found} setting${found === 1 ? '' : 's'} found.`) : ''}
-      </p>
-
-      <div className="xl:grid xl:grid-cols-[13rem_minmax(0,1fr)] xl:items-start xl:gap-6">
-        <SettingsCategoryNav categories={shownCategories} />
-
-        <div className="min-w-0 space-y-8">
-          {searching && found === 0 ? (
-            <div className="card card-pad flex flex-col items-center gap-3 text-center">
-              <p className="text-sm text-ink">No settings match “{query.trim()}”.</p>
-              <Button size="sm" variant="secondary" className={TOUCH_TALL} onClick={clearSearch}>
-                Clear search
-              </Button>
-            </div>
-          ) : null}
-          {categories.map((c) => {
-            const id = sectionId(c.id);
-            const visible = shownCategories.includes(c);
-            return (
-              <section key={c.id} id={id} aria-labelledby={`${id}-heading`} hidden={!visible} className="scroll-mt-32 xl:scroll-mt-20">
-                <h2 id={`${id}-heading`} tabIndex={-1} className="mb-3 font-display text-lg font-bold text-ink outline-none">
-                  {c.label}
-                </h2>
-                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                  {entries
-                    .filter((e) => e.category === c.id)
-                    .map((e) => {
-                      const on = matching.has(e.id);
-                      return (
-                        <div key={e.id} data-setting={e.id} hidden={!on} className={on ? `min-w-0 ${e.wide ? 'md:col-span-2 xl:col-span-3' : ''}` : undefined}>
-                          {e.kind === 'link' ? <SettingLinkCard entry={e} chip={chips[e.id]} /> : inline[e.id]}
-                        </div>
-                      );
-                    })}
-                </div>
-              </section>
-            );
-          })}
-        </div>
-      </div>
-    </div>
+    <SettingsHub
+      header={{ eyebrow: 'Admin', title: 'System Settings', subtitle: 'Company-wide settings, grouped by area.', learn: 'admin' }}
+      categories={SETTINGS_CATEGORIES}
+      entries={entries}
+      matches={matchesSetting}
+      render={(e) => (e.kind === 'link' ? <SettingLinkCard entry={e} chip={chips[e.id]} /> : inline[e.id])}
+    />
   );
 }

@@ -10,6 +10,7 @@ import { useScrollToHash } from '../../lib/useScrollToHash';
 import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { LoadError } from '../ui/LoadError';
+import { SettingCardTitle } from '../settings-hub/SettingCardTitle';
 
 type Note = { ok: boolean; text: string };
 
@@ -69,8 +70,14 @@ export function MicrosoftTeamsSettings({ open = (url: string) => window.location
 
   if (!available) return null;
   return (
-    <section id={MICROSOFT_TEAMS_ANCHOR} className="card scroll-mt-20 p-5 lg:col-span-2" aria-labelledby="microsoft-teams-heading">
-      <h2 id="microsoft-teams-heading" className="eyebrow mb-1">Microsoft Teams</h2>
+    <section id={MICROSOFT_TEAMS_ANCHOR} className="card card-pad h-full scroll-mt-32 xl:scroll-mt-20" aria-labelledby="microsoft-teams-heading">
+      <SettingCardTitle
+        id="microsoft-teams-heading"
+        icon="video"
+        chip={!status ? null : status.connected ? { text: 'Connected', tone: 'success' } : status.problem ? { text: 'Connect again', tone: 'warning' } : { text: 'Not connected', tone: 'neutral' }}
+      >
+        Microsoft Teams
+      </SettingCardTitle>
       <p className="mb-4 text-sm text-ink-2">Meetings you organize can get a Teams link by themselves, made with your own Microsoft account.</p>
       {note ? <p role="status" className={noteClass(note.ok)}>{note.text}</p> : null}
       {loading ? (

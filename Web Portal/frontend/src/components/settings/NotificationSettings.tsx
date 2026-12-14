@@ -1,4 +1,3 @@
-import { SmsSettings } from './SmsSettings';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
@@ -7,7 +6,7 @@ import { notificationSettingsApi, PERSON_POLICY_KEY, type Channels, type PersonP
 import { LoadError } from '../ui/LoadError';
 import { Toggle } from '../ui/Toggle';
 import { Button } from '../ui/Button';
-import { WebPushSetting } from './WebPushSetting';
+import { SettingCardTitle, type SettingChip } from '../settings-hub/SettingCardTitle';
 import { KIND_WORDS, momentText, pauseChoices, workingDaysText } from '../../lib/notify-kinds';
 
 export const PREFS_KEY = ['notification-prefs'] as const;
@@ -36,6 +35,14 @@ const field = 'rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text
 function companyQuietText(p: PersonPolicy): string {
   if (p.quietHours.mode === 'custom') return `From ${p.quietHours.start} to ${p.quietHours.end}, and on days off`;
   return `Outside working hours (${workingDaysText(p.workingDays)}, ${p.hours.start}–${p.hours.end}) and on days off`;
+}
+
+/** The card's chip: paused, or the quiet hours in use. */
+export function noticesChip(paused: boolean, quiet: PersonQuietHours | undefined | null): SettingChip {
+  if (paused) return { text: 'Paused', tone: 'warning' };
+  if (quiet?.mode === 'custom') return { text: `Quiet hours ${quiet.start}–${quiet.end}`, tone: 'info' };
+  if (quiet?.mode === 'off') return { text: 'No quiet hours', tone: 'neutral' };
+  return { text: 'Company quiet hours', tone: 'neutral' };
 }
 
 /**
@@ -100,16 +107,15 @@ export function NotificationSettings() {
   const setMode = (mode: PersonQuietHours['mode']) => save.mutate({ quietHours: mode === 'company' ? null : { mode, start: own.start, end: own.end, daysOff: own.daysOff } });
 
   return (
-    <section id="notifications" className="card scroll-mt-20 p-5 lg:col-span-2" aria-labelledby="notifications-heading">
-      <h2 id="notifications-heading" className="eyebrow mb-1">Notifications</h2>
+    <section id="notifications" className="card card-pad h-full scroll-mt-32 xl:scroll-mt-20" aria-labelledby="notifications-heading">
+      <SettingCardTitle id="notifications-heading" icon="bell" chip={policy && prefsQ.data ? noticesChip(paused !== null, prefs.quietHours) : null}>
+        Notifications
+      </SettingCardTitle>
       <p className="mb-4 text-sm text-ink-2">
         {policy?.companyName ? `${policy.companyName} sets` : 'Your company sets'} the defaults; change them for yourself here. Outside working hours the bell still fills, and phone
         pushes and emails wait for the next working morning — then come as one message.
       </p>
-      {/* 1.28: this browser's own notices (the installed website), by the Phone column below. */}
-      <WebPushSetting />
-      {/* SMS alerts (11 Dec 2026): a mobile number and SMS for Super Urgent tasks. */}
-      <SmsSettings />
+      {/* This device's notices and SMS are their own cards beside this one (Settings hub, 14 Dec 2026). */}
       {problem ? <p role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p> : null}
       {prefsQ.isError || policyQ.isError ? (
         <LoadError what="your notification settings" onRetry={() => void Promise.all([prefsQ.refetch(), policyQ.refetch()])} />

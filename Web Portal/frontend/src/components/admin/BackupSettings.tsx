@@ -8,7 +8,7 @@ import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { LoadError } from '../ui/LoadError';
 import { copyWhen, driveResultNote, scheduleText, sizeText } from './backup-words';
-import { SettingCardTitle, type SettingChip } from './settings-hub/SettingCardTitle';
+import { SettingCardTitle, type SettingChip } from '../settings-hub/SettingCardTitle';
 
 /** The section's address on the page: Google sends the administrator back to it. */
 export const BACKUPS_ANCHOR = 'backups';

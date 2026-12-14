@@ -1,9 +1,15 @@
 import type { ReactNode } from 'react';
-import { ACCOUNT_MENU_PAGES, APPRECIATIONS_PAGE, LEARNING_HUB_ICON, NAV_ICONS, ROOMS_ICON } from '../../Sidebar';
-import type { SettingIcon as IconName } from './catalog';
+import { ACCOUNT_MENU_PAGES, APPRECIATIONS_PAGE, LEARNING_HUB_ICON, NAV_ICONS, ROOMS_ICON } from '../Sidebar';
+
+/** The settings hubs' icon names (System Settings and the personal Settings page). */
+export type SettingIconName =
+  | 'companies' | 'users' | 'invite' | 'import' | 'carry' | 'week' | 'kpi' | 'appreciation' | 'rooms' | 'door' | 'clock' | 'bell'
+  | 'schedule' | 'sms' | 'mail' | 'lock' | 'ai' | 'backup' | 'phone' | 'keep' | 'list' | 'error' | 'audit' | 'learn'
+  | 'user' | 'key' | 'devices' | 'link' | 'palette' | 'projects' | 'video';
+type IconName = SettingIconName;
 
 /**
- * The System Settings cards' icons: the menu's own 24 × 24 stroke icons where there is one, and a few more drawn the
+ * The settings hubs' card icons: the menu's own 24 × 24 stroke icons where there is one, and a few more drawn the
  * same way (envelope, lock, phone, database, clock, arrows) for settings the menu has no page for.
  */
 const PATHS: Record<IconName, ReactNode> = {
@@ -71,6 +77,39 @@ const PATHS: Record<IconName, ReactNode> = {
   error: ACCOUNT_MENU_PAGES.errorLog.icon,
   audit: NAV_ICONS.audit,
   learn: LEARNING_HUB_ICON,
+  user: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21a8 8 0 0 1 16 0" />
+    </>
+  ),
+  key: (
+    <>
+      <circle cx="8" cy="15" r="4" />
+      <path d="M10.8 12.2 20 3M16 7l3 3M14 9l2 2" />
+    </>
+  ),
+  devices: (
+    <>
+      <rect x="2.5" y="4" width="14" height="10" rx="1.5" />
+      <path d="M6 18h7M9.5 14v4" />
+      <rect x="17" y="9" width="4.5" height="11" rx="1" />
+    </>
+  ),
+  link: <path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" />,
+  palette: (
+    <>
+      <path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-1 2-2 0-1.4-1.2-1.6-1.2-3 0-1 .8-2 2-2H17a4 4 0 0 0 4-4c0-3.9-4-7-9-7z" />
+      <path d="M7.5 11.5h.01M10 7.5h.01M15 7.5h.01" />
+    </>
+  ),
+  projects: NAV_ICONS.projects,
+  video: (
+    <>
+      <rect x="2.5" y="6" width="13" height="12" rx="2" />
+      <path d="m15.5 10.5 6-3.5v10l-6-3.5" />
+    </>
+  ),
 };
 
 /** The icon in its soft brand tile (decorative: the card's title says what it is). */

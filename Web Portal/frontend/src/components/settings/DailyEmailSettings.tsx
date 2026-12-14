@@ -9,6 +9,7 @@ import { SearchableSelect } from '../ui/SearchableSelect';
 import { timeOptions } from '../ui/DateTimeField';
 import { Toggle } from '../ui/Toggle';
 import { DailyEmailPreviewDialog } from './DailyEmailPreviewDialog';
+import { SettingCardTitle } from '../settings-hub/SettingCardTitle';
 
 const DEFAULTS: DailyEmailPrefs = { pending: true, completed: true, time: '06:00', schedule: true, urgent: true, managed: true, glance: true, week: true, priority: true, comingUp: true, projects: true };
 const PREFS_KEY = ['notification-prefs'];
@@ -95,8 +96,10 @@ export function DailyEmailSettings() {
   });
 
   return (
-    <section id={DAILY_EMAIL_ANCHOR} className="card scroll-mt-20 p-5 lg:col-span-2" aria-labelledby="daily-emails-heading">
-      <h2 id="daily-emails-heading" className="eyebrow mb-1">Daily email</h2>
+    <section id={DAILY_EMAIL_ANCHOR} className="card card-pad h-full scroll-mt-32 xl:scroll-mt-20" aria-labelledby="daily-emails-heading">
+      <SettingCardTitle id="daily-emails-heading" icon="mail" chip={prefsQ.isSuccess ? (on ? { text: `On at ${daily.time}`, tone: 'success' } : { text: 'Off', tone: 'neutral' }) : null}>
+        Daily email
+      </SettingCardTitle>
       <p className="mb-4 text-sm text-ink-2">
         One email each morning with your day: your numbers and this week’s progress, what’s overdue, due today and coming up, your
         meetings and what was completed — and, if you run a project, how it is going. A part with nothing in it is left out, and with

@@ -1,7 +1,6 @@
 import type { ReactNode, Ref } from 'react';
-import { Badge, type BadgeTone } from '../../ui/Badge';
-import type { SettingIcon as IconName } from './catalog';
-import { SettingIcon } from './SettingIcon';
+import { Badge, type BadgeTone } from '../ui/Badge';
+import { SettingIcon, type SettingIconName as IconName } from './SettingIcon';
 
 export interface SettingChip {
   text: string;
@@ -9,7 +8,7 @@ export interface SettingChip {
 }
 
 /**
- * A System Settings card's title row (owner, 12 Dec 2026 redesign): the icon, the title (an h3 under its category's
+ * A settings hub card's title row (System Settings; the personal Settings page since 14 Dec 2026) (owner, 12 Dec 2026 redesign): the icon, the title (an h3 under its category's
  * h2), and a status chip when the page knows the state. `action` sits at the row's end (a card's own button).
  */
 export function SettingCardTitle({

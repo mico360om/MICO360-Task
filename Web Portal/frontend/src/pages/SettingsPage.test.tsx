@@ -47,10 +47,10 @@ function renderPage() {
 }
 
 describe('SettingsPage — layout', () => {
-  it('keeps each card its own height (the short Profile card was stretched to the Notifications card’s)', () => {
+  it('gives the Profile card a row of its own (it was stretched to the Notifications card’s height, half empty)', () => {
     renderPage();
-    const grid = screen.getByRole('heading', { name: 'Profile' }).closest('section')!.parentElement!;
-    expect(grid.className).toMatch(/(^|\s)items-start(\s|$)/);
+    const cell = screen.getByRole('heading', { name: 'Profile' }).closest('[data-setting]')!;
+    expect(cell.className).toMatch(/(^|\s)md:col-span-2(\s|$)/);
   });
 });
 

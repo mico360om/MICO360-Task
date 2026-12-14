@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import { devicesApi, MY_DEVICES_KEY, personDevicesKey, type DeviceRow } from '../../api/devices';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { LoadError } from '../ui/LoadError';
 import { neighbourId, useFocusAfterRemove } from '../../lib/focus-after-remove';
+import { SettingCardTitle } from '../settings-hub/SettingCardTitle';
 
 /**
  * 1.28 Your devices: where a person is signed in — the browser or app, the address it was last used from,
@@ -40,6 +41,24 @@ function DeviceIcon({ kind }: { kind: DeviceRow['kind'] }) {
   );
 }
 
+function Frame({ person, headingRef, count, children }: { person: boolean; headingRef: RefObject<HTMLElement | null>; count: number | null; children: ReactNode }) {
+  if (person) return <div data-your-devices className="flex flex-col gap-2">{children}</div>;
+  return (
+    <section data-your-devices className="card card-pad flex h-full flex-col gap-2" aria-labelledby="your-devices-heading">
+      <SettingCardTitle
+        id="your-devices-heading"
+        icon="devices"
+        headingRef={headingRef as RefObject<HTMLHeadingElement>}
+        focusable
+        chip={count === null ? null : { text: count === 1 ? '1 device' : `${count} devices`, tone: 'neutral' }}
+      >
+        Your devices
+      </SettingCardTitle>
+      {children}
+    </section>
+  );
+}
+
 export function YourDevices({ person }: { person?: { id: string; name: string } }) {
   const qc = useQueryClient();
   const api = devicesApi(apiClient);
@@ -47,7 +66,7 @@ export function YourDevices({ person }: { person?: { id: string; name: string } 
   const q = useQuery({ queryKey: key, queryFn: () => (person ? api.ofPerson(person.id) : api.mine()) });
   const [asking, setAsking] = useState<null | { kind: 'one'; device: DeviceRow } | { kind: 'all' }>(null);
   const [done, setDone] = useState<string | null>(null);
-  const headingRef = useRef<HTMLDivElement>(null);
+  const headingRef = useRef<HTMLElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   // QA 1.28: after signing out, focus goes to the next device's Sign out (else the heading), never the page body.
   const focusLater = useFocusAfterRemove(asking !== null);
@@ -79,12 +98,15 @@ export function YourDevices({ person }: { person?: { id: string; name: string } 
   const listName = person ? `${person.name}’s devices` : 'Your devices';
 
   return (
-    <div data-your-devices className={person ? 'flex flex-col gap-2' : 'mt-4 border-t border-line pt-4'}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    // Their own (Settings → Sign-in & security): a hub card with its title and how many devices; a person's: a plain block.
+    <Frame person={!!person} headingRef={headingRef} count={q.isSuccess ? rows.length : null}>
+      <div className={`flex flex-wrap items-center justify-between gap-2 ${person ? '' : 'mb-3'}`}>
         <div>
-          <div ref={headingRef} tabIndex={-1} className="text-sm font-medium text-ink outline-none">
-            {person ? 'Devices' : 'Your devices'}
-          </div>
+          {person ? (
+            <div ref={headingRef as RefObject<HTMLDivElement>} tabIndex={-1} className="text-sm font-medium text-ink outline-none">
+              Devices
+            </div>
+          ) : null}
           <div className="text-xs text-ink-2">
             {person ? 'Where they are signed in. Signing a device out takes effect at once.' : 'Where you are signed in. Signing a device out takes effect at once.'}
           </div>
@@ -176,6 +198,6 @@ export function YourDevices({ person }: { person?: { id: string; name: string } 
           {person ? 'Every device they are signed in on is signed out at once.' : 'Every device but this one is signed out at once. You stay signed in here.'}
         </ConfirmDialog>
       ) : null}
-    </div>
+    </Frame>
   );
 }

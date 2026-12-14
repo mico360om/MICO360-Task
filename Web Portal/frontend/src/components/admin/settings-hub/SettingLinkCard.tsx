@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import type { SettingEntry } from './catalog';
-import { SettingCardTitle, type SettingChip } from './SettingCardTitle';
+import { SettingCardTitle, type SettingChip } from '../../settings-hub/SettingCardTitle';
 
 /**
  * A System Settings card that opens a settings page: icon, title, chip, one plain line, and its link. The link

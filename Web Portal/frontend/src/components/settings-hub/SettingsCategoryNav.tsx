@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import type { SettingsCategory } from './catalog';
+
+/** A category of a settings hub: its id (its section's) and its name. */
+export interface HubCategory {
+  id: string;
+  label: string;
+}
 
 /** A category section's element id ("settings-logs"). */
 export const sectionId = (id: string) => `settings-${id}`;
@@ -44,7 +49,7 @@ function useSectionInView(ids: string[], setActive: (id: string) => void) {
  * that stays under the top bar on a smaller one. A link goes to its section (smoothly, unless the person asked for
  * less motion) and puts the keyboard on the section's heading; the category in view is aria-current="location".
  */
-export function SettingsCategoryNav({ categories }: { categories: readonly SettingsCategory[] }) {
+export function SettingsCategoryNav({ categories }: { categories: readonly HubCategory[] }) {
   const ids: string[] = categories.map((c) => c.id);
   const [chosen, setChosen] = useState<string | null>(null);
   const active = chosen && ids.includes(chosen) ? chosen : (ids[0] ?? null);

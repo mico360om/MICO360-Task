@@ -6,7 +6,7 @@ import { DEFAULT_INVITATION_DAYS, INVITATION_DAY_CHOICES, lifetimeText } from '.
 import { DEFAULT_MAX_DAYS, MAX_DAY_CHOICES } from '../../lib/offline/lock';
 import { useAuthStore } from '../../stores/auth-store';
 import { Toggle } from '../ui/Toggle';
-import { SettingCardTitle } from './settings-hub/SettingCardTitle';
+import { SettingCardTitle } from '../settings-hub/SettingCardTitle';
 
 export const INVITATION_DAYS_KEY = 'accounts.invitationDays';
 export const OFFLINE_ENABLED_KEY = 'offline.enabled';

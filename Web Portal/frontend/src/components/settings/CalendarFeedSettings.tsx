@@ -5,6 +5,7 @@ import { CALENDAR_FEED_KEY, calendarFeedApi } from '../../api/calendar-feed';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Button } from '../ui/Button';
 import { LoadError } from '../ui/LoadError';
+import { SettingCardTitle } from '../settings-hub/SettingCardTitle';
 
 /**
  * 1.28 Settings → Calendar & dates → Calendar feed: the person's private iCal link. Calendar apps check it
@@ -45,8 +46,10 @@ export function CalendarFeedSettings() {
   };
 
   return (
-    <div data-calendar-feed className="mt-5 border-t border-line pt-4">
-      <h3 className="text-sm font-medium text-ink">Calendar feed</h3>
+    <section data-calendar-feed className="card card-pad h-full" aria-labelledby="calendar-feed-heading">
+      <SettingCardTitle id="calendar-feed-heading" icon="link" chip={q.isSuccess ? (url ? { text: 'On', tone: 'success' } : { text: 'Off', tone: 'neutral' }) : null}>
+        Calendar feed
+      </SettingCardTitle>
       <p className="text-xs text-ink-2">
         Add your tasks and meetings to Outlook, Google Calendar or your phone’s calendar: tasks you’re assigned with a due date (all day), and meetings you’re in. Finished tasks
         drop off. Calendar apps check for changes on their own schedule — some only once a day.
@@ -125,6 +128,6 @@ export function CalendarFeedSettings() {
           The link stops working at once, and your calendar app stops showing your tasks and meetings.
         </ConfirmDialog>
       ) : null}
-    </div>
+    </section>
   );
 }

@@ -22,7 +22,7 @@ import { LoadError } from '../ui/LoadError';
 import { ModalPortal } from '../ui/ModalPortal';
 import { dialogLayer, dialogPanel } from '../ui/dialog-size';
 import { DailyEmailPreviewDialog, touchTarget } from '../settings/DailyEmailPreviewDialog';
-import { SettingCardTitle } from './settings-hub/SettingCardTitle';
+import { SettingCardTitle } from '../settings-hub/SettingCardTitle';
 import {
   KIND_LABEL,
   KIND_NAME,

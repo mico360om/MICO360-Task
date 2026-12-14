@@ -5,6 +5,9 @@
  * Keep this list and the page in step — SystemSettingsPage.hub.test checks that nothing that was on the page is lost.
  */
 
+import type { SettingIconName } from '../../settings-hub/SettingIcon';
+import { matchesWords } from '../../settings-hub/search';
+
 export type SettingsCategoryId = 'company' | 'work' | 'meetings' | 'notifications' | 'security' | 'ai' | 'data' | 'logs' | 'learning';
 
 export interface SettingsCategory {
@@ -24,31 +27,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   { id: 'learning', label: 'Learning' },
 ];
 
-export type SettingIcon =
-  | 'companies'
-  | 'users'
-  | 'invite'
-  | 'import'
-  | 'carry'
-  | 'week'
-  | 'kpi'
-  | 'appreciation'
-  | 'rooms'
-  | 'door'
-  | 'clock'
-  | 'bell'
-  | 'schedule'
-  | 'sms'
-  | 'mail'
-  | 'lock'
-  | 'ai'
-  | 'backup'
-  | 'phone'
-  | 'keep'
-  | 'list'
-  | 'error'
-  | 'audit'
-  | 'learn';
+export type SettingIcon = SettingIconName;
 
 export interface SettingEntry {
   id: string;
@@ -217,21 +196,13 @@ export const SETTINGS: readonly SettingEntry[] = [
   },
 ];
 
-/** Lower case, without accents or extra spaces, so "Équipe" finds "equipe". */
-export function normaliseSearch(text: string): string {
-  return text.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
-}
-
-const WORD_BREAK = /[^\p{L}\p{N}]+/u;
+export { normaliseSearch } from '../../settings-hub/search';
 
 /**
  * Does this setting match the search? Every word typed must start a word of its title, description, keywords or
  * category ("log" finds the logs, not "backlog").
  */
 export function matchesSetting(entry: SettingEntry, query: string): boolean {
-  const words = normaliseSearch(query).split(WORD_BREAK).filter(Boolean);
-  if (words.length === 0) return true;
   const category = SETTINGS_CATEGORIES.find((c) => c.id === entry.category)?.label ?? '';
-  const haystack = normaliseSearch([entry.title, entry.description, entry.keywords.join(' '), category].join(' ')).split(WORD_BREAK);
-  return words.every((w) => haystack.some((h) => h.startsWith(w)));
+  return matchesWords([entry.title, entry.description, entry.keywords.join(' '), category], query);
 }

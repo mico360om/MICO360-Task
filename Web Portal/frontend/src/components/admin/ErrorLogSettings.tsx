@@ -6,7 +6,7 @@ import { systemSettingsApi } from '../../api/system-settings';
 import { Toggle } from '../ui/Toggle';
 import { buttonClass } from '../ui/Button';
 import { TOUCH_TALL } from '../../lib/touch';
-import { SettingCardTitle } from './settings-hub/SettingCardTitle';
+import { SettingCardTitle } from '../settings-hub/SettingCardTitle';
 
 export const COLLECT_KEY = 'errorLog.collectBrowserErrors';
 

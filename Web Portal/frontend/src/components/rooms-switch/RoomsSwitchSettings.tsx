@@ -4,7 +4,7 @@ import { apiClient } from '../../api/client';
 import { systemSettingsApi } from '../../api/system-settings';
 import { Toggle } from '../ui/Toggle';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
-import { SettingCardTitle } from '../admin/settings-hub/SettingCardTitle';
+import { SettingCardTitle } from '../settings-hub/SettingCardTitle';
 
 export const ROOMS_SETTING_KEY = 'rooms.enabled';
 
