@@ -54,7 +54,7 @@ export function MeetingAiSettings() {
 
   return (
     <section className="card card-pad h-full" aria-labelledby="meeting-ai-heading" data-testid="meeting-ai-settings">
-      <SettingCardTitle id="meeting-ai-heading" icon="ai">AI for meetings</SettingCardTitle>
+      <SettingCardTitle id="meeting-ai-heading" icon="ai">Meetings</SettingCardTitle>
       <p className="mb-2 text-sm text-ink-2">Each works without AI too (simpler rules); with AI it reads more. Text is written in each person’s language.</p>
       {problem ? <p role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p> : null}
       {ROWS.map((row) => (

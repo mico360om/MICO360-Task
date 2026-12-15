@@ -376,11 +376,11 @@ await block('Website: minutes export with the translation tick (Arabic user)', a
   await ctx.close();
 });
 
-await block('System Settings → AI: the switches, and AI off', async () => {
+await block('AI Management → AI features → Language & files: the switches, and AI off', async () => {
   const ctx = await newCtx();
   const pg = await signIn(ctx, 'admin');
-  await pg.goto(`${BASE}/admin/settings`);
-  const card = pg.locator('section[aria-labelledby="ai-file-features-heading"]');
+  await pg.goto(`${BASE}/admin/ai#ai-features`);
+  const card = pg.locator('[data-ai-feature-group="language-files"]');
   await card.waitFor({ timeout: 20000 });
   await card.scrollIntoViewIfNeeded();
   await shot(pg, '08-settings-ai-buttons');

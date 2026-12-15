@@ -319,11 +319,11 @@ try {
   });
   await ctx.close();
 
-  await block('Admin: System Settings → AI for meetings', async () => {
+  await block('Admin: AI Management → AI features → Meetings', async () => {
     const actx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const ap = await actx.newPage();
     await signIn(ap, 'admin');
-    await ap.goto(`${BASE}/admin/settings`);
+    await ap.goto(`${BASE}/admin/ai#ai-features`);
     const card = ap.getByTestId('meeting-ai-settings');
     await card.waitFor({ timeout: 20000 });
     check('the card has the three switches', (await card.getByRole('switch').count()) === 3);

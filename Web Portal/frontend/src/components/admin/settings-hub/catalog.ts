@@ -157,15 +157,10 @@ export const SETTINGS: readonly SettingEntry[] = [
     keywords: ['ai', 'model', 'openai', 'anthropic', 'mico360 ai', 'provider', 'automatic'],
   },
   {
-    // AI lane D (16 Dec 2026): Translate (Arabic users) and Read this file, on or off for everyone.
-    id: 'ai-file-features', category: 'ai', title: 'AI buttons', icon: 'ai', kind: 'inline',
-    description: 'Translate with AI and Read files with AI, on or off for everyone.',
-    keywords: ['translate', 'translation', 'arabic', 'english', 'read files', 'invoice', 'ocr', 'pdf', 'photo', 'custom fields', 'ترجمة'],
-  },
-  {
-    id: 'meeting-ai', category: 'ai', title: 'AI for meetings', icon: 'ai', kind: 'inline',
-    description: 'Action items from notes, the meeting prep brief and smart scheduling: on or off.',
-    keywords: ['ai', 'meeting', 'action items', 'prep brief', 'brief', 'schedule', 'find a time', 'room'],
+    // 1.41.0: every AI switch (Daily work, Projects, Meetings, Rooms, Language & files) is in one area on AI Management.
+    id: 'ai-features', category: 'ai', title: 'AI features', icon: 'ai', kind: 'link', href: '/admin/ai#ai-features', linkLabel: 'Open AI features',
+    description: 'Switch each AI feature on or off for everyone: daily work, projects, meetings, rooms, language and files.',
+    keywords: ['ai', 'morning brief', 'inbox', 'smart reply', 'catch me up', 'team update', 'early warnings', 'workload', 'plan', 'meeting', 'action items', 'prep brief', 'find a time', 'room', 'insights', 'translate', 'translation', 'arabic', 'read files', 'invoice', 'ocr', 'ترجمة'],
   },
   // Data & backups
   {
