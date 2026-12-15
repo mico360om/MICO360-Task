@@ -28,6 +28,7 @@ export const AI_REQUESTS: readonly AiRequest[] = [
   { method: 'POST', path: '/ai/providers', what: 'AI Management: add a provider (its models are loaded from it)' },
   { method: 'PUT', path: '/ai/providers/:id', what: 'AI Management: change a provider (a new key or address loads its models)' },
   { method: 'POST', path: '/ai/providers/:id/sync', what: 'AI Management: load the provider’s models again' },
+  { method: 'POST', path: '/rooms/find', what: 'Rooms: Find a room (the AI reads the typed request)' },
 ];
 
 const partsOf = (path: string) => path.split(/[?#]/)[0]!.replace(/^\/api\/v1(?=\/)/, '').split('/').filter(Boolean);

@@ -213,6 +213,8 @@ export interface DayBooking {
   companyName: string | null;
   projectId: string | null;
   projectName: string | null;
+  /** Room AI (16 Dec 2026): how many people it is for (null: not said, or not the viewer's booking). */
+  people?: number | null;
 }
 
 /** QA 1.28: My bookings — the room's name and time zone come along (it may no longer be one I can book). */
@@ -841,6 +843,8 @@ export function createRooms(deps: RoomDeps) {
         companyName: r.company?.name ?? null,
         projectId: r.projectId,
         projectName: seen ? (r.project?.name ?? null) : null,
+        // Room AI (16 Dec 2026): the booking's optional People (its own people only).
+        people: mine || isAdmin(v) ? r.peopleCount : null,
       };
     });
   }
@@ -977,7 +981,7 @@ export function createRooms(deps: RoomDeps) {
     };
   }
 
-  async function book(v: RoomViewer, input: { roomId: string; startAt: Date; endAt: Date; title: string; private?: boolean } & BookingFor): Promise<DayBooking> {
+  async function book(v: RoomViewer, input: { roomId: string; startAt: Date; endAt: Date; title: string; private?: boolean; people?: number | null } & BookingFor): Promise<DayBooking> {
     const title = input.title.trim();
     if (!title) throw new ValidationError('Give the booking a title.');
     const problem = validateSlot(input.startAt, input.endAt);
@@ -994,6 +998,7 @@ export function createRooms(deps: RoomDeps) {
         data: {
           roomId: input.roomId, title, organizerId: v.id, createdById: v.id, startAt: input.startAt, endAt: input.endAt,
           status: pending ? 'PENDING' : 'CONFIRMED', private: !!input.private && room.privateAllowed, ...whom,
+          peopleCount: input.people ?? null, // Room AI (16 Dec 2026): the optional People
           createdAt: now(), // 1.34.1 (row 4): the check-in time counts from it when booked after the start
         },
       });
@@ -1030,7 +1035,7 @@ export function createRooms(deps: RoomDeps) {
    * lock, like a new booking). A meeting's booking follows its meeting instead. On a room that needs approval, a new
    * room or time needs approval again (owner's answer); a new title or Private keeps the decision.
    */
-  async function editBooking(v: RoomViewer, id: string, input: { roomId: string; startAt: Date; endAt: Date; title: string; private?: boolean } & BookingFor): Promise<DayBooking> {
+  async function editBooking(v: RoomViewer, id: string, input: { roomId: string; startAt: Date; endAt: Date; title: string; private?: boolean; people?: number | null } & BookingFor): Promise<DayBooking> {
     const b = await prisma.roomBooking.findUnique({ where: { id } });
     if (!b || !HOLDING.has(b.status)) throw new NotFoundError('That booking no longer exists.');
     if (!isAdmin(v) && b.organizerId !== v.id && b.createdById !== v.id) throw new ForbiddenError('Only the person who booked the room can change it.');
@@ -1058,6 +1063,7 @@ export function createRooms(deps: RoomDeps) {
         where: { id, status: { in: [...HOLDING] }, checkedInAt: null, startAt: { gt: now() } },
         data: {
           roomId: input.roomId, startAt: input.startAt, endAt: input.endAt, title, private: !!input.private && room.privateAllowed, ...whom,
+          ...(input.people !== undefined ? { peopleCount: input.people } : {}),
           ...(moved ? { status: pending ? 'PENDING' : 'CONFIRMED', decidedAt: null, decidedById: null, declineReason: null, remindedAt: null } : {}),
         },
       });

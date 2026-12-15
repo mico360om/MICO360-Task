@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
@@ -8,6 +8,8 @@ import { BookRoomDialog } from '../components/rooms/BookRoomDialog';
 import { BookingBlock } from '../components/rooms/BookingBlock';
 import { MyBookingsList } from '../components/rooms/MyBookingsList';
 import { RoomPinCard } from '../components/rooms/RoomPinCard';
+import { RoomFinder } from '../components/rooms/RoomFinder';
+import { RoomChecks } from '../components/rooms/RoomChecks';
 import { RoomDayLane } from '../components/rooms/RoomDayLane';
 import { RoomCover, RoomDetailsButton } from '../components/rooms/RoomDetailsDialog';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
@@ -22,6 +24,10 @@ import { bookingStartFor, hhmm, nowMinutes } from '../lib/room-slot';
 import { neighbourId, useFocusAfterRemove } from '../lib/focus-after-remove';
 import { TOUCH_SQUARE, TOUCH_TALL } from '../lib/touch';
 import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
+
+// Room AI (16 Dec 2026): Rooms › Insights (administrators and Managers) — its own chunk.
+const RoomInsightsCard = lazy(() => import('../components/rooms/RoomInsightsPanel').then((m) => ({ default: m.RoomInsightsCard })));
+const RoomNoShowsCard = lazy(() => import('../components/rooms/RoomInsightsPanel').then((m) => ({ default: m.RoomNoShowsCard })));
 
 const ACTION = `rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-ink-2 transition-colors hover:border-brand/30 hover:bg-ground hover:text-ink ${TOUCH_TALL}`;
 const SELECT = `rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 ${TOUCH_TALL}`;
@@ -45,6 +51,7 @@ const ROOM_COL = 'w-[11rem] sm:w-[16rem] 2xl:w-[18rem]';
 const BOOK = `inline-flex items-center gap-1 rounded-lg border border-brand/30 bg-brand/5 px-2 py-1 sm:px-2.5 text-xs font-semibold text-brand transition-colors hover:bg-brand hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${TOUCH_TALL}`;
 /** Owner 4 Dec: finished bookings stay on the day, faded, saying how they ended. */
 const FINISHED_NOTE: Partial<Record<RoomBookingStatus, string>> = { ENDED_EARLY: 'Ended early', RELEASED: 'Released, nobody checked in' };
+type View = 'find' | 'mine' | 'insights';
 const hourLabel = (h: number) => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
 
 /**
@@ -61,9 +68,16 @@ export function RoomsPage() {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') ?? '') ? params.get('date')! : today;
   const [buildingId, setBuildingId] = useState('');
   const [freeNow, setFreeNow] = useState(false);
-  const [view, setView] = useState<'find' | 'mine'>('find');
+  // Room AI (16 Dec 2026): Insights for administrators and company Managers; `?tab=` and `?check=` from a bell.
+  const isAdmin = useAuthStore((st) => st.isAdmin());
+  const isManager = useAuthStore((st) => st.isCompanyManager());
+  const seesInsights = isAdmin || isManager;
+  const wanted = params.get('tab');
+  const [view, setView] = useState<View>(wanted === 'mine' ? 'mine' : wanted === 'insights' && seesInsights ? 'insights' : 'find');
+  const checkId = params.get('check');
   // 1.29.1: `start` — a clicked time on a room's lane (the form's local value, room time).
-  const [booking, setBooking] = useState<{ room: RoomOption; choices?: RoomOption[]; start?: string; editing?: DayBooking } | null>(null);
+  // Room AI: `minutes` / `people` — from a Find a room match.
+  const [booking, setBooking] = useState<{ room: RoomOption; choices?: RoomOption[]; start?: string; editing?: DayBooking; minutes?: number; people?: number | null } | null>(null);
   const [cancelling, setCancelling] = useState<DayBooking | null>(null);
   const [making, setMaking] = useState<DayBooking | null>(null);
 
@@ -72,7 +86,7 @@ export function RoomsPage() {
   const mine = useQuery({ queryKey: [...ROOMS_KEY, 'mine'], queryFn: () => api.mine() });
   const refresh = () => qc.invalidateQueries({ queryKey: ROOMS_KEY });
   const tabsId = useId();
-  const tabRefs = useRef(new Map<'find' | 'mine', HTMLButtonElement>());
+  const tabRefs = useRef(new Map<View, HTMLButtonElement>());
   const panelRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   // QA 1.28: after cancelling, focus goes to the next booking's first button (else the panel), not the page body.
@@ -120,11 +134,12 @@ export function RoomsPage() {
     date,
   );
   const HOURS = Array.from({ length: hours.to - hours.from }, (_, i) => hours.from + i);
-  const TABS = [
+  const TABS: ReadonlyArray<{ key: View; label: string }> = [
     { key: 'find', label: 'Find a room' },
     { key: 'mine', label: 'My bookings' },
-  ] as const;
-  const show = (key: 'find' | 'mine', focus = false) => {
+    ...(seesInsights ? [{ key: 'insights' as const, label: 'Insights' }] : []),
+  ];
+  const show = (key: View, focus = false) => {
     setView(key);
     if (focus) tabRefs.current.get(key)?.focus();
   };
@@ -141,7 +156,6 @@ export function RoomsPage() {
     else if (e.key === 'End') go(TABS.length - 1);
   }
 
-  const isAdmin = useAuthStore((st) => st.isAdmin());
   // When the timeline is wider than the screen (phones), start it at the working day (or the hour before now).
   const scrollRef = useRef<HTMLDivElement>(null);
   const showing = rooms.length > 0 && view === 'find';
@@ -210,8 +224,26 @@ export function RoomsPage() {
 
       <div className="grid items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div ref={panelRef} key={view} role="tabpanel" id={`${tabsId}-panel-${view}`} aria-labelledby={`${tabsId}-tab-${view}`} tabIndex={-1} className="min-w-0 outline-none">
-          {view === 'find' ? (
+          {view === 'insights' ? (
+            <Suspense fallback={<p className="text-sm text-ink-2">Loading…</p>}>
+              <div className="grid gap-4">
+                <RoomInsightsCard />
+                <RoomNoShowsCard />
+              </div>
+            </Suspense>
+          ) : view === 'find' ? (
             <>
+              <RoomFinder
+                onBook={(m, c) =>
+                  setBooking({
+                    room: m.room,
+                    choices: all.data?.some((r) => r.id === m.room.id) ? all.data : [m.room, ...(all.data ?? [])],
+                    start: `${c.date}T${new Intl.DateTimeFormat('en-GB', { timeZone: m.room.timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(m.startAt))}`,
+                    minutes: Math.round((Date.parse(m.endAt) - Date.parse(m.startAt)) / 60_000),
+                    people: c.people,
+                  })
+                }
+              />
               <div className="card mb-4 flex flex-wrap items-end gap-x-6 gap-y-3 p-3 sm:px-4">
                 <div className="flex min-w-0 flex-col gap-1">
                   <label htmlFor={dayId} className="text-xs font-semibold text-ink-2">
@@ -374,13 +406,18 @@ export function RoomsPage() {
               )}
             </>
           ) : mine.isError ? (
-            <LoadError what="your bookings" onRetry={() => void mine.refetch()} />
+            <>
+              <RoomChecks focusId={checkId} />
+              <LoadError what="your bookings" onRetry={() => void mine.refetch()} />
+            </>
           ) : mine.isLoading ? (
             <p className="text-sm text-ink-2">Loading your bookings…</p>
           ) : !(mine.data ?? []).length ? (
             <EmptyState compact title="No bookings" description="Rooms you book, on their own or for your meetings, are listed here." />
           ) : (
-            <MyBookingsList
+            <>
+              <RoomChecks focusId={checkId} />
+              <MyBookingsList
               listRef={listRef}
               bookings={mine.data ?? []}
               now={now}
@@ -391,6 +428,7 @@ export function RoomsPage() {
               onMakeMeeting={setMaking}
               onCancel={setCancelling}
             />
+            </>
           )}
         </div>
 
@@ -436,6 +474,8 @@ export function RoomsPage() {
           {...(booking.editing ? { editing: booking.editing } : {})}
           {...defaultSlot(date, todayKey(booking.room.timeZone), booking.room.timeZone)}
           {...(booking.start ? { start: booking.start } : {})}
+          {...(booking.minutes ? { minutes: booking.minutes } : {})}
+          {...(booking.people ? { people: booking.people } : {})}
           onClose={() => setBooking(null)}
           onBooked={() => {
             setBooking(null);

@@ -115,6 +115,11 @@ export const COMPANY_MANAGER_OPEN: Readonly<Record<string, string>> = {
   'DELETE /automation-rules/:id': 'Automatic rules: their companies’ rules only',
   'GET /automation-rules/:id/runs': 'Automatic rules: their companies’ rules only',
   'POST /automation-rules/test': 'Automatic rules: a rule for one of their companies only',
+  // Room AI (16 Dec 2026): Rooms › Insights — room-ai.ts scopeOf keeps a Manager to their companies' buildings.
+  'GET /admin/room-insights': 'Room insights: rooms in their companies’ buildings only',
+  'POST /admin/room-insights/write': 'Room insights: rooms in their companies’ buildings only',
+  'GET /admin/room-no-shows': 'Repeat room no-shows: rooms in their companies’ buildings only',
+  'POST /admin/room-no-shows/release': 'Repeat room no-shows: rooms in their companies’ buildings only',
 };
 
 export type CompanyManagerRule = 'refuse' | 'open';

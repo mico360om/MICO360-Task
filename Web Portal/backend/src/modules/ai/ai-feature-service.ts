@@ -18,7 +18,7 @@ import { embedTexts } from './ai-embeddings';
 import { AiTimeoutError, createSafeFetch, isMico360Provider } from './ai-network';
 import { idempotencyKey, nativeOcr, NATIVE_OCR_MAX_BYTES, NATIVE_OCR_TYPES, type OcrDocument } from './mico360-native';
 import { createWebpConverter, isWebp } from './mico360-webp';
-import { AGENDA_SCHEMA, MEETING_SCHEMA, MINUTES_SCHEMA, PRIORITY_SCHEMA, TASK_SCHEMA } from './ai-schemas';
+import { AGENDA_SCHEMA, MEETING_SCHEMA, MINUTES_SCHEMA, PRIORITY_SCHEMA, ROOM_INSIGHTS_SCHEMA, ROOM_REQUEST_SCHEMA, TASK_SCHEMA } from './ai-schemas';
 import { letterCount } from '../../lib/file-text';
 import { cutChars } from './ai-text';
 import { createAiUsageLimiter, createConcurrencyGate, type AiDailyUsageStore, type AiUsageLimits } from './ai-limits';
@@ -905,6 +905,57 @@ export function createAiFeatureService({
     return obj;
   }
 
+  /**
+   * Room AI (16 Dec 2026): read a typed room request into a strict shape — only what it says. The caller cleans every
+   * value (rooms/room-find cleanCriteria) and the server matches rooms itself: the AI never says which room is free.
+   * `wait`: how long the page waits (a slow provider: the page keeps the simple reading).
+   */
+  async function readRoomRequest(input: { text: string; today?: string; buildings: string[] }, requester?: AiRequester, opts: { wait?: number } = {}): Promise<Record<string, unknown>> {
+    const today = input.today ?? todayKey(timeZone, now());
+    const weekday = new Date(`${today}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' });
+    const text = await run(
+      [
+        `Read a request for a meeting room. Today is ${weekday} ${today}; times are local. It may be English or Arabic. Reply with ONLY JSON:`,
+        '{"date": "YYYY-MM-DD"|null, "start": "HH:MM" (24-hour)|null, "end": "HH:MM"|null, "minutes": number|null, "window": "morning"|"afternoon"|"evening"|null,',
+        ' "people": number|null, "equipment": ("screen"|"projector"|"video"|"phone"|"mic"|"whiteboard"|"flipchart"|"access")[], "building": string|null,',
+        ' "seatingStyle": "BOARDROOM"|"U_SHAPE"|"CLASSROOM"|"THEATRE"|"HOLLOW_SQUARE"|"OPEN_SPACE"|"L_SHAPE_LEFT"|"L_SHAPE_RIGHT"|"TABLE_SOFA"|null}.',
+        'Only what the request says; null or [] for anything it does not say. date: resolve "tomorrow", weekday names and dates. start/end: a time or range said; window: a part of the day said without a time.',
+        'minutes: how long, if said. people: how many people. equipment: items asked for (a TV or display is "screen"; Zoom, Teams or a video conference is "video").',
+        input.buildings.length ? `building: one of these names if the request names it: ${input.buildings.slice(0, 50).map((b) => cut(b, PROMPT_NAME_CHARS)).join(' | ')}.` : 'building: null.',
+      ].join('\n'),
+      input.text,
+      300,
+      requester,
+      { feature: 'find a room', schema: ROOM_REQUEST_SCHEMA, wait: opts.wait },
+    );
+    return parseJsonObject(text);
+  }
+
+  /**
+   * Room AI (16 Dec 2026): a month's room usage in 4–6 plain sentences from the numbers given ONLY. The caller checks
+   * every number in the text against the facts and keeps its own sentences otherwise. `background`: nobody waits at
+   * a page (the monthly email, the Insights card's background writing).
+   */
+  async function writeRoomInsights(facts: string, requester?: AiRequester, opts: { background?: boolean; wait?: number; lang?: 'en' | 'ar' } = {}): Promise<string[]> {
+    const text = await run(
+      [
+        'You write a short monthly summary of how meeting rooms were used, for the people who manage them.',
+        // Owner (16 Dec 2026): AI-written text is in the reader's language — Modern Standard Arabic for Arabic readers, Western digits.
+        opts.lang === 'ar'
+          ? 'Write 4 to 6 short sentences in Modern Standard Arabic, with Western digits (0-9) and room names as given. Use ONLY the facts given: every number you write must be one of the numbers in the facts, written the same way. Never invent rooms, numbers, causes or names.'
+          : 'Write 4 to 6 plain-English sentences. Use ONLY the facts given: every number you write must be one of the numbers in the facts, written the same way (digits). Never invent rooms, numbers, causes or names.',
+        'Point out busy times, under-used rooms, no-shows and group size against seats when the facts give them; suggest one practical step if the facts support it.',
+        'Reply with ONLY JSON: {"sentences": string[]}.',
+      ].join('\n'),
+      facts,
+      600,
+      requester,
+      { feature: 'room insights', schema: ROOM_INSIGHTS_SCHEMA, background: opts.background, wait: opts.wait },
+    );
+    const raw = parseJsonObject(text).sentences;
+    return (Array.isArray(raw) ? raw : []).filter((x): x is string => typeof x === 'string').map((x) => x.trim().slice(0, 400)).filter(Boolean).slice(0, 8);
+  }
+
   return {
     breakdownTask,
     parseTask,
@@ -914,6 +965,8 @@ export function createAiFeatureService({
     summarizeProject,
     suggestPriority,
     draftMinutes,
+    readRoomRequest,
+    writeRoomInsights,
     chatReady,
     chat,
     startMicoAiQuestion,

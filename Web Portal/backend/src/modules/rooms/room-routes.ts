@@ -119,6 +119,8 @@ export async function registerRoomRoutes(app: FastifyInstance, deps: RoomRouteDe
     .object({
       roomId: id, startAt: when, endAt: when, title: z.string().trim().min(1).max(200), private: z.boolean().optional(),
       companyId: id.nullable().optional(), projectId: id.nullable().optional(),
+      // Room AI (16 Dec 2026): how many people (optional; the right-size hint and the insights use it).
+      people: z.number().int().min(1).max(10000).nullable().optional(),
     })
     .strict();
 

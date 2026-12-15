@@ -942,4 +942,16 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'GET /admin/site-alerts': 'admin',
   'PUT /admin/site-alerts': 'admin',
   'POST /admin/site-alerts/test': 'admin',
+  // Room AI (16 Dec 2026): find a room by typing and the right-size hint (the person's bookable rooms), the
+  // organiser's "Still need the room?" answers, and Rooms › Insights — administrators, and (reviewed into
+  // COMPANY_MANAGER_OPEN) company Managers for their companies' buildings; the monthly email switch: administrators.
+  'POST /rooms/find': 'list',
+  'GET /rooms/right-size': 'list',
+  'GET /room-bookings/checks': 'own',
+  'POST /room-bookings/:id/still-needed': 'own',
+  'GET /admin/room-insights': 'admin',
+  'POST /admin/room-insights/write': 'admin',
+  'PUT /admin/room-insights/email': 'admin',
+  'GET /admin/room-no-shows': 'admin',
+  'POST /admin/room-no-shows/release': 'admin',
 };

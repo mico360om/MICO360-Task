@@ -38,6 +38,9 @@ export function notificationTarget(n: Pick<ApiNotification, 'entityType' | 'enti
   if (type === 'room-approvals') return { kind: 'path', to: '/admin/room-approvals' };
   if (type === 'rooms') return { kind: 'path', to: '/rooms' };
   if (type === 'room-tablets') return { kind: 'path', to: '/admin/rooms' };
+  // Room AI (16 Dec 2026): "Still need the room?" opens My bookings at that booking; the weekly no-show list, Insights.
+  if (type === 'room-check') return { kind: 'path', to: `/rooms?tab=mine${n.entityId ? `&check=${encodeURIComponent(n.entityId)}` : ''}` };
+  if (type === 'room-insights') return { kind: 'path', to: '/rooms?tab=insights' };
   // 1.24.1: "<name> accepted your appreciation: “…”" (the sender) opens that record in Scheduled & history.
   if (type === 'appreciation-note') return { kind: 'path', to: n.entityId ? `/admin/appreciations?tab=history&row=${encodeURIComponent(n.entityId)}` : '/admin/appreciations?tab=history' };
   return null;

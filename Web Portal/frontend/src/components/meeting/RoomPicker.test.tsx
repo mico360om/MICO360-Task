@@ -118,3 +118,14 @@ describe('the Room picker', () => {
   });
 });
 
+
+describe('Room AI right-size hint (16 Dec 2026)', () => {
+  it('3 people in a 12-seat room: the smallest free room in the same building that seats them, with Switch', async () => {
+    list = [room({ id: 'big', name: 'Big Hall', capacity: 12 }), room({ id: 'small', name: 'Meeting Room 2', capacity: 4 }), room({ id: 'other', name: 'Annex room', capacity: 3, buildingId: 'b2' })];
+    const { onChange } = renderPicker({ value: 'big', attendeeCount: 3 });
+    const hint = await screen.findByText(/A smaller room is free/);
+    expect(hint.closest('p')!.textContent).toContain('Meeting Room 2');
+    await userEvent.click(screen.getByRole('button', { name: 'Switch' }));
+    expect(onChange).toHaveBeenCalledWith('small', expect.objectContaining({ id: 'small' }));
+  });
+});

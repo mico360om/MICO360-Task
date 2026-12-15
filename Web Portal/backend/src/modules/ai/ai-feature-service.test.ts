@@ -817,3 +817,27 @@ describe('matchPeople: someone left out of the prompt', () => {
     expect(matchPeople([{ said: 'Zuhair Al Zadjali', ids: [] }], everyone, new Set()).notFound).toEqual(['Zuhair Al Zadjali']);
   });
 });
+
+describe('Room AI (16 Dec 2026)', () => {
+  function capture(content: string) {
+    const bodies: Array<{ messages: Array<{ content: string }> }> = [];
+    const fetchImpl = (async (_url: string, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init!.body)));
+      return new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+    return { svc: createAiFeatureService({ repo: createMemoryAiConfigRepository(config), fetchImpl, timeZone: 'Asia/Muscat' }), bodies };
+  }
+
+  it('reads a typed room request into its fields, with today’s weekday and the building names in the prompt', async () => {
+    const { svc, bodies } = capture('{"date":"2026-12-17","start":null,"end":null,"minutes":null,"window":"afternoon","people":8,"equipment":["screen"],"building":null,"seatingStyle":null}');
+    const out = await svc.readRoomRequest({ text: 'Room for 8 people tomorrow afternoon with a screen', today: '2026-12-16', buildings: ['Head Office', 'Annex'] }, { userId: 'u1' });
+    expect(out).toMatchObject({ date: '2026-12-17', window: 'afternoon', people: 8, equipment: ['screen'] });
+    expect(bodies[0]!.messages[0]!.content).toContain('Wednesday 2026-12-16');
+    expect(bodies[0]!.messages[0]!.content).toContain('Head Office | Annex');
+  });
+
+  it('writes insights sentences (strings only, at most 8)', async () => {
+    const { svc } = capture('{"sentences":["Big Hall is 85% booked on Sunday mornings.", 5, " ", "Room 2 is under-used."]}');
+    expect(await svc.writeRoomInsights('facts')).toEqual(['Big Hall is 85% booked on Sunday mornings.', 'Room 2 is under-used.']);
+  });
+});

@@ -83,3 +83,10 @@ describe('notificationTarget — SMS (12 Dec 2026)', () => {
     expect(notificationTarget({ entityType: 'sms-settings', entityId: null })).toEqual({ kind: 'path', to: '/admin/settings/sms' });
   });
 });
+
+describe('Room AI notices (16 Dec 2026)', () => {
+  it('"Still need the room?" opens My bookings at the booking; the weekly no-show list opens Rooms › Insights', () => {
+    expect(notificationTarget({ entityType: 'room-check', entityId: 'b1' })).toEqual({ kind: 'path', to: '/rooms?tab=mine&check=b1' });
+    expect(notificationTarget({ entityType: 'room-insights', entityId: null })).toEqual({ kind: 'path', to: '/rooms?tab=insights' });
+  });
+});

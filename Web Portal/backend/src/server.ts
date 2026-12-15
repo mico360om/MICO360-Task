@@ -293,6 +293,7 @@ import { createRoomPictures } from './modules/rooms/room-pictures';
 import { createDoor, forgetRoomPin } from './modules/rooms/room-door';
 import { createDoorTemplates } from './modules/rooms/door-templates';
 import { createRoomReports } from './modules/rooms/room-reports';
+import { createRoomAi } from './modules/rooms/room-ai';
 import { createRoomsSwitch, ROOMS_SETTING_KEY, whileRoomsOn } from './modules/rooms/rooms-switch';
 import { createPrismaMeetingRepository } from './modules/meetings/prisma-meeting-repository';
 import { createMeetingService } from './modules/meetings/meeting-service';
@@ -2176,6 +2177,29 @@ async function main(): Promise<void> {
       }),
     )().catch(sweepFailed('room-sweep', 'meeting rooms sweep'));
   jobs.every(60 * 1000, runRoomSweep);
+  // Room AI (16 Dec 2026): find a room by typing, the right-size hint, "Still need the room?" reminders to organisers who
+  // often don't check in (every 5 minutes), the weekly repeat no-show list and the monthly insights email.
+  const roomAi = createRoomAi({
+    prisma,
+    rooms,
+    timeZone: companyTz,
+    companyIdsOf: async (userId, roles) => (roles.includes('ADMIN') ? null : companyAccess.activeCompanyIds(userId)),
+    ai: {
+      ready: () => aiFeatureService.chatReady(),
+      readRoomRequest: (input, requester, opts) => aiFeatureService.readRoomRequest(input, requester, opts),
+      writeRoomInsights: (facts, requester, opts) => aiFeatureService.writeRoomInsights(facts, requester, opts),
+    },
+    notify: (n) => notificationService.notify({ ...roomNotice(n), entityId: n.entityId ?? n.meetingId }).then(() => undefined),
+    email: (n) => noticeEmails.sendNotice(n.userId, { ...roomNotice(n), entityId: n.entityId ?? n.meetingId }),
+    history: roomHistory,
+    logger: logger.job('room-ai'),
+  });
+  const runRoomAiSweep = () =>
+    whileRoomsOn(roomsSwitch, () => runExclusive(jobLock, 'room-ai-sweep', 4 * 60 * 1000, () => new Date(), async () => {
+      await roomAi.sweep();
+    }))().catch(sweepFailed('room-ai-sweep', 'room AI sweep'));
+  // ROOM_AI_SWEEP_MS: a shorter wait for local end-to-end checks only (never set on the live site).
+  jobs.every(Number(process.env.ROOM_AI_SWEEP_MS) > 0 ? Number(process.env.ROOM_AI_SWEEP_MS) : 5 * 60 * 1000, runRoomAiSweep);
 
   // ── SMS alerts for Super Urgent tasks (Android SMS Gateway; owner, 11 Dec 2026) ─────────────────────────────
   // System Settings → SMS keeps the gateway details sealed; the outbox (sms_messages) is planned, sent, retried and
@@ -3542,6 +3566,7 @@ async function main(): Promise<void> {
     roomDoor, // 1.28 stage 1b: PINs, door screens
     roomReports,
     doorTemplates,
+    roomAi, // Room AI (16 Dec 2026)
     roomTimeZone: companyTz,
     // Dec 2026: Meeting rooms on/off (System Settings); a saved change reaches open pages and door screens at once.
     roomsEnabled: () => roomsSwitch.enabled(),
