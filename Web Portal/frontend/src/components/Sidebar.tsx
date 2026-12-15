@@ -14,6 +14,7 @@ import { MenuDrawer } from './MenuDrawer';
 import { OVERDUE_CLASS } from '../lib/colour-classes';
 import { kpiMenuOrigin } from '../lib/kpi-from';
 import { msg, plural, t as tx } from '../lib/i18n';
+import { useGoToKeys } from './shortcuts/ShortcutProvider';
 
 interface NavItem {
   label: string;
@@ -898,6 +899,12 @@ function NavSubGroup({ item, rail, onNavigate }: { item: NavItem; rail: boolean;
 
 function NavGroup({ label, items, onNavigate, chatUnread = 0, trainingOverdue = 0, rail, first = false, flyout }: { label: string; items: NavItem[]; onNavigate?: () => void; chatUnread?: number; trainingOverdue?: number; rail: boolean; first?: boolean; /** 1.23.8: on the rail, one icon with a fly-out list (the Admin group). */ flyout?: ReactNode }) {
   const onRail = useOnRail();
+  const goKeys = useGoToKeys();
+  // "Dashboard (G then D)": the page's Go to keys in its tooltip (on the rail, its own label says them).
+  const goTitle = (to: string, text: string) => {
+    const keys = goKeys(to);
+    return keys && !onRail ? `${text} (${keys})` : undefined;
+  };
   const location = useLocation();
   const cameFrom = kpiMenuOrigin(location.pathname, location.state);
   if (rail && flyout && onRail) {
@@ -917,7 +924,7 @@ function NavGroup({ label, items, onNavigate, chatUnread = 0, trainingOverdue = 
       <div className="flex flex-col gap-0.5">
         {items.map((item) =>
           item.to === '/chat' ? (
-            <NavLink key={item.to} to={item.to} className={linkClass(rail)} onClick={onNavigate} aria-label={chatNavLabel(chatUnread)} data-rail-label={tx(item.label)}>
+            <NavLink key={item.to} to={item.to} className={linkClass(rail)} onClick={onNavigate} aria-label={chatNavLabel(chatUnread)} title={goTitle(item.to, tx(item.label))} data-rail-label={tx(item.label)} data-rail-keys={goKeys(item.to)}>
               {({ isActive }) => (
                 <>
                   <span className="relative flex shrink-0">
@@ -957,7 +964,9 @@ function NavGroup({ label, items, onNavigate, chatUnread = 0, trainingOverdue = 
               end={item.end}
               className={({ isActive }) => linkClass(rail)({ isActive: isActive || cameFrom === item.to })}
               onClick={onNavigate}
+              title={goTitle(item.to, tx(item.label))}
               data-rail-label={tx(item.label)}
+              data-rail-keys={goKeys(item.to)}
               data-tour={item.tour}
               data-came-from={cameFrom === item.to ? 'true' : undefined}
             >
@@ -1081,7 +1090,9 @@ function RailTooltip({ root }: { root: RefObject<HTMLElement> }) {
     const show = (link: HTMLElement | null) => {
       if (!link || !nav.contains(link)) return;
       const box = link.getBoundingClientRect();
-      setTip({ label: link.dataset.railLabel ?? '', top: box.top + box.height / 2, left: farEdge(box, 0) });
+      // A page with "Go to" keys says them too: "Dashboard · G then D".
+      const keys = link.dataset.railKeys;
+      setTip({ label: `${link.dataset.railLabel ?? ''}${keys ? ` · ${keys}` : ''}`, top: box.top + box.height / 2, left: farEdge(box, 0) });
     };
     const over = (e: PointerEvent) => {
       const link = linkOf(e.target);
@@ -1248,6 +1259,9 @@ export function SidebarBody({
   /** 1.23.8: the menu over the page (a tablet) closes with its own "Collapse the menu". */
   onCollapse?: () => void;
 }) {
+  // The Settings link's "Go to" keys (G then S), in its tooltip off the rail and in its rail label.
+  const settingsKeys = useGoToKeys()('/settings');
+  const settingsOnRail = useOnRail();
   const { pathname } = useLocation();
   const list = useRef<HTMLDivElement>(null);
   // 1.23.6: the pinned saved searches need the app's data layer (absent in a bare test render).
@@ -1298,7 +1312,7 @@ export function SidebarBody({
       </div>
 
       <div className={`border-t border-line px-3 py-2 ${rail ? 'rail:px-2' : ''}`}>
-        <NavLink to="/settings" className={linkClass(rail)} onClick={onNavigate} data-rail-label={tx('Settings')}>
+        <NavLink to="/settings" className={linkClass(rail)} onClick={onNavigate} title={settingsKeys && !settingsOnRail ? `${tx('Settings')} (${settingsKeys})` : undefined} data-rail-label={tx('Settings')} data-rail-keys={settingsKeys}>
           <NavIcon>{I.settings}</NavIcon>
           <span className={labelClass(rail)}>{tx('Settings')}</span>
         </NavLink>

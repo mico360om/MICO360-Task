@@ -14,6 +14,7 @@ import { BookmarkIcon } from '../bookmarks/TaskBookmarks';
 import { markFound } from '../../lib/useFoundAnchor';
 import { usePendingComments } from '../../hooks/usePendingComments';
 import { NeedsInternet } from '../offline/NeedsInternet';
+import { useShortcutHint } from '../shortcuts/ShortcutProvider';
 
 /** 1.25.0 Bookmarks: which of these comments the person has bookmarked, and how to change that. */
 export interface CommentBookmarks {
@@ -582,6 +583,9 @@ export function CommentsSection({
   const listRef = useRef<HTMLUListElement>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const mentions = useMentionAutocomplete({ people, value: draft, onChange: setDraft, inputRef: boxRef });
+  // C jumps to the comment box; the hint names Send's keys as this keyboard has them (⌘↩ on a Mac).
+  const commentHint = useShortcutHint('comment');
+  const submitKeys = useShortcutHint('submit')?.keys ?? 'Ctrl+Enter';
 
   const isMine = (c: DrawerComment) => c.mine ?? c.canEdit ?? false;
   const byId = new Map(comments.map((c) => [c.id, c]));
@@ -665,6 +669,9 @@ export function CommentsSection({
                 ref={boxRef}
                 dir="auto"
                 aria-label="Add a comment"
+                // C in the task panel jumps here (keyboard shortcuts, Dec 2026 update).
+                data-comment-box
+                aria-keyshortcuts={commentHint?.aria}
                 value={draft}
                 data-unsaved={draft.trim() !== '' || undefined}
                 {...mentions.inputProps}
@@ -681,7 +688,7 @@ export function CommentsSection({
               <MentionList mentions={mentions} emptyText={noOneOnProject} />
             </div>
             <div className="flex items-center justify-between gap-2">
-              <span className="hidden text-[11px] text-ink-3 sm:inline">@ to mention · Ctrl+Enter to send</span>
+              <span className="hidden text-[11px] text-ink-3 sm:inline">@ to mention · {submitKeys} to send</span>
               <button
                 type="submit"
                 disabled={draft.trim() === ''}

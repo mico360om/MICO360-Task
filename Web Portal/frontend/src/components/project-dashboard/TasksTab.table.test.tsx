@@ -85,7 +85,8 @@ describe('project Tasks tab: List | Table (1.23.0)', () => {
     localStorage.setItem(userStorageKey('u1', 'project-tasks.view'), 'table');
     const { onOpen } = show();
     await user.click(screen.getByRole('button', { name: 'Open MICO-2: Pump overhaul' }));
-    expect(onOpen).toHaveBeenCalledWith('MICO-2');
+    // With the table's rows in its order: J and K step through them (keyboard shortcuts, Dec 2026).
+    expect(onOpen).toHaveBeenCalledWith('MICO-2', ['MICO-1', 'MICO-2', 'MICO-3']);
   });
 
   it('an archived project’s table says why it takes no changes (the board’s notice)', () => {

@@ -7,6 +7,11 @@ import {
   matchShortcut,
   shortcutLabel,
   withShortcut,
+  shortcutKeys,
+  matchGoTo,
+  isSequence,
+  filterShortcuts,
+  GO_TO,
   type KeyLike,
 } from './shortcuts';
 
@@ -97,8 +102,8 @@ describe('matchShortcut: stepping through tasks (1.22)', () => {
   });
 
   it('are listed under “?” with their keys', () => {
-    expect(SHORTCUTS.find((s) => s.action === 'next')).toMatchObject({ label: 'Next task', single: true, group: 'On a page' });
-    expect(SHORTCUTS.find((s) => s.action === 'previous')).toMatchObject({ label: 'Previous task', single: true, group: 'On a page' });
+    expect(SHORTCUTS.find((s) => s.action === 'next')).toMatchObject({ label: 'Next task', single: true, group: 'Task panel' });
+    expect(SHORTCUTS.find((s) => s.action === 'previous')).toMatchObject({ label: 'Previous task', single: true, group: 'Task panel' });
     expect(shortcutLabel('next', 'other')).toBe('J');
     expect(shortcutLabel('previous', 'mac')).toBe('K');
     expect(ariaKeyshortcuts('next', 'other')).toBe('J');
@@ -180,5 +185,133 @@ describe('detectPlatform', () => {
     expect(detectPlatform({ platform: '', userAgent: 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)' })).toBe('mac');
     expect(detectPlatform({ platform: 'Win32', userAgent: 'Mozilla/5.0 (Windows NT 10.0)' })).toBe('other');
     expect(detectPlatform({ platform: 'Linux x86_64', userAgent: 'Mozilla/5.0 (X11; Linux x86_64)' })).toBe('other');
+  });
+});
+
+describe('Dec 2026 update: Go to (G then a letter)', () => {
+  it('G starts “Go to” when not typing and single keys are on', () => {
+    expect(matchShortcut(key({ key: 'g', code: 'KeyG' }), 'other', ON)).toBe('go');
+    expect(matchShortcut(key({ key: 'ل', code: 'KeyG' }), 'other', ON)).toBe('go');
+    expect(matchShortcut(key({ key: 'g', code: 'KeyG' }), 'other', TYPING)).toBeNull();
+    expect(matchShortcut(key({ key: 'g', code: 'KeyG' }), 'other', { typing: false, singleKeys: false })).toBeNull();
+    expect(matchShortcut(key({ key: 'G', code: 'KeyG', shiftKey: true }), 'other', ON)).toBeNull();
+    expect(matchShortcut(key({ key: 'g', code: 'KeyG', ctrlKey: true }), 'other', ON)).toBeNull();
+  });
+
+  it('the second key picks the page, by the key’s place', () => {
+    const go = (code: string, extra: Partial<KeyLike> = {}) => matchGoTo(key({ code, key: code.slice(3).toLowerCase(), ...extra }));
+    expect(go('KeyD')).toEqual({ action: 'go-dashboard', path: '/dashboard' });
+    expect(go('KeyT')?.path).toBe('/my-tasks');
+    expect(go('KeyP')?.path).toBe('/projects');
+    expect(go('KeyB')?.path).toBe('/board');
+    expect(go('KeyC')?.path).toBe('/calendar');
+    expect(go('KeyM')?.path).toBe('/meetings');
+    expect(go('KeyH')?.path).toBe('/chat');
+    expect(go('KeyN')?.path).toBe('/notifications');
+    expect(go('KeyS')?.path).toBe('/settings');
+    expect(go('KeyX')).toBeNull();
+    expect(go('KeyD', { ctrlKey: true })).toBeNull();
+    expect(go('KeyD', { altKey: true })).toBeNull();
+  });
+
+  it('every page of “Go to” is listed under its own group, shown as “G then D”', () => {
+    const goTo = SHORTCUTS.filter((s) => s.group === 'Go to');
+    expect(goTo.map((s) => s.action)).toEqual(GO_TO.map((g) => g.action));
+    expect(goTo.every((s) => s.single)).toBe(true);
+    expect(shortcutKeys('go-dashboard', 'other')).toEqual([['G', 'D']]);
+    expect(withShortcut('Dashboard', 'go-dashboard', 'other')).toBe('Dashboard (G then D)');
+    // aria-keyshortcuts can't say "one key, then another": a sequence has none.
+    expect(ariaKeyshortcuts('go-dashboard', 'other')).toBe('');
+    expect(isSequence('go-chat')).toBe(true);
+    expect(isSequence('new')).toBe(false);
+  });
+});
+
+describe('Dec 2026 update: task panel keys', () => {
+  it('M marks done, A assigns to me, C goes to the comment box, B bookmarks, Shift+D duplicates', () => {
+    expect(matchShortcut(key({ key: 'm', code: 'KeyM' }), 'other', ON)).toBe('done');
+    expect(matchShortcut(key({ key: 'a', code: 'KeyA' }), 'other', ON)).toBe('assignMe');
+    expect(matchShortcut(key({ key: 'c', code: 'KeyC' }), 'other', ON)).toBe('comment');
+    expect(matchShortcut(key({ key: 'b', code: 'KeyB' }), 'other', ON)).toBe('bookmark');
+    expect(matchShortcut(key({ key: 'D', code: 'KeyD', shiftKey: true }), 'other', ON)).toBe('duplicate');
+    expect(matchShortcut(key({ key: 'd', code: 'KeyD' }), 'other', ON)).toBeNull();
+    expect(matchShortcut(key({ key: 'M', code: 'KeyM', shiftKey: true }), 'other', ON)).toBeNull();
+  });
+
+  it('none of them while typing or switched off; Ctrl+C / Ctrl+A / Ctrl+B / Ctrl+D stay the browser’s', () => {
+    for (const code of ['KeyM', 'KeyA', 'KeyC', 'KeyB']) {
+      expect(matchShortcut(key({ code, key: code.slice(3).toLowerCase() }), 'other', TYPING)).toBeNull();
+      expect(matchShortcut(key({ code, key: code.slice(3).toLowerCase() }), 'other', { typing: false, singleKeys: false })).toBeNull();
+    }
+    expect(matchShortcut(key({ key: 'D', code: 'KeyD', shiftKey: true }), 'other', TYPING)).toBeNull();
+    for (const code of ['KeyC', 'KeyA', 'KeyB', 'KeyD', 'KeyM', 'KeyG', 'KeyL']) {
+      expect(matchShortcut(key({ code, key: code.slice(3).toLowerCase(), ctrlKey: true }), 'other', ON)).toBeNull();
+      expect(matchShortcut(key({ code, key: code.slice(3).toLowerCase(), metaKey: true }), 'mac', ON)).toBeNull();
+    }
+  });
+
+  it('are listed in the “Task panel” group, with J and K', () => {
+    const panel = SHORTCUTS.filter((s) => s.group === 'Task panel').map((s) => s.action);
+    expect(panel).toEqual(['next', 'previous', 'done', 'assignMe', 'comment', 'bookmark', 'duplicate']);
+    expect(shortcutLabel('duplicate', 'other')).toBe('Shift+D');
+    expect(shortcutLabel('duplicate', 'mac')).toBe('⇧D');
+    expect(ariaKeyshortcuts('duplicate', 'other')).toBe('Shift+D');
+    expect(ariaKeyshortcuts('done', 'mac')).toBe('M');
+  });
+});
+
+describe('Dec 2026 update: language, other keyboards, a Mac’s delete key', () => {
+  it('Alt+Shift+L switches the language (⌥⇧L on a Mac), not while typing', () => {
+    expect(matchShortcut(key({ key: 'L', code: 'KeyL', altKey: true, shiftKey: true }), 'other', ON)).toBe('language');
+    expect(matchShortcut(key({ key: 'Ò', code: 'KeyL', altKey: true, shiftKey: true }), 'mac', ON)).toBe('language');
+    expect(matchShortcut(key({ key: 'L', code: 'KeyL', altKey: true, shiftKey: true }), 'other', TYPING)).toBeNull();
+    // Not a single key: the single-key switch leaves it on.
+    expect(matchShortcut(key({ key: 'L', code: 'KeyL', altKey: true, shiftKey: true }), 'other', { typing: false, singleKeys: false })).toBe('language');
+    expect(matchShortcut(key({ key: 'l', code: 'KeyL', altKey: true }), 'other', ON)).toBeNull();
+    expect(matchShortcut(key({ key: 'L', code: 'KeyL', altKey: true, shiftKey: true, ctrlKey: true }), 'other', ON)).toBeNull();
+    expect(shortcutLabel('language', 'other')).toBe('Alt+Shift+L');
+    expect(shortcutLabel('language', 'mac')).toBe('⌥⇧L');
+    expect(ariaKeyshortcuts('language', 'other')).toBe('Alt+Shift+L');
+  });
+
+  it('there is no theme key: Alt+Shift+T is Chrome’s “focus the toolbar”', () => {
+    expect(matchShortcut(key({ key: 'T', code: 'KeyT', altKey: true, shiftKey: true }), 'other', ON)).toBeNull();
+  });
+
+  it('? opens the list on keyboards where ? is elsewhere (French: Shift+comma)', () => {
+    expect(matchShortcut(key({ key: '?', code: 'KeyM', shiftKey: true }), 'other', ON)).toBe('help');
+    expect(matchShortcut(key({ key: '?', code: 'KeyM', shiftKey: true }), 'other', TYPING)).toBeNull();
+    expect(matchShortcut(key({ key: '؟', code: 'Slash', shiftKey: true }), 'other', ON)).toBe('help');
+  });
+
+  it('a Mac’s ⌫ (Backspace) deletes too; elsewhere Backspace is left alone', () => {
+    expect(matchShortcut(key({ key: 'Backspace', code: 'Backspace' }), 'mac', ON)).toBe('delete');
+    expect(matchShortcut(key({ key: 'Backspace', code: 'Backspace' }), 'other', ON)).toBeNull();
+    expect(matchShortcut(key({ key: 'Backspace', code: 'Backspace' }), 'mac', TYPING)).toBeNull();
+    expect(shortcutKeys('delete', 'mac')).toEqual([['Delete'], ['⌫']]);
+    expect(shortcutKeys('delete', 'other')).toEqual([['Delete']]);
+    expect(ariaKeyshortcuts('delete', 'mac')).toBe('Delete Backspace');
+  });
+
+  it('every single key still does one thing', () => {
+    const singles = ['KeyN', 'KeyE', 'KeyR', 'Delete', 'KeyJ', 'KeyK', 'Slash', 'KeyG', 'KeyM', 'KeyA', 'KeyC', 'KeyB'];
+    const done = singles.map((code) => matchShortcut(key({ code, key: code }), 'other', ON));
+    expect(done.every(Boolean)).toBe(true);
+    expect(new Set(done).size).toBe(singles.length);
+  });
+});
+
+describe('filterShortcuts (the list’s search box)', () => {
+  it('finds by name, what it does, group or key; nothing typed shows all', () => {
+    expect(filterShortcuts(SHORTCUTS, '', 'other')).toHaveLength(SHORTCUTS.length);
+    expect(filterShortcuts(SHORTCUTS, 'bookmark', 'other').map((s) => s.action)).toEqual(['bookmark']);
+    expect(filterShortcuts(SHORTCUTS, 'CHAT', 'other').map((s) => s.action)).toContain('go-chat');
+    expect(filterShortcuts(SHORTCUTS, 'ctrl+s', 'other').map((s) => s.action)).toEqual(['save']);
+    expect(filterShortcuts(SHORTCUTS, 'go to', 'other').length).toBe(GO_TO.length);
+  });
+
+  it('matches the words as shown (the translated text)', () => {
+    const shown = (s: string) => (s === 'Bookmark' ? 'إشارة مرجعية' : s);
+    expect(filterShortcuts(SHORTCUTS, 'إشارة', 'other', shown).map((s) => s.action)).toEqual(['bookmark']);
   });
 });

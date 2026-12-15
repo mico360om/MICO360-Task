@@ -1,6 +1,6 @@
-import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Outlet, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
+import { Outlet, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import { Sidebar, SidebarBody } from './Sidebar';
 import { useManagementLink } from '../lib/useManagementLink';
 import { ChatSoundNotifier } from './ChatSoundNotifier';
@@ -31,6 +31,8 @@ import { invalidateTaskQueries } from '../lib/task-cache';
 import { useAuthStore } from '../stores/auth-store';
 import { MenuDrawer } from './MenuDrawer';
 import { ShortcutProvider } from './shortcuts/ShortcutProvider';
+import { LanguageShortcut } from './i18n/LanguageSwitch';
+import { useLanguageSwitchShown } from '../lib/i18n/preview';
 import { AppFooter } from './AppFooter';
 import { useChatBadge } from '../lib/useChatBadge';
 import { useQuery } from '@tanstack/react-query';
@@ -222,6 +224,11 @@ export function AppShell() {
   // Dec 2026: Meeting rooms on/off (System Settings) — the menu follows /config, read again when an administrator changes it.
   useLiveConfig();
   const roomsEnabled = useRoomsEnabled();
+  // Keyboard shortcuts (Dec 2026 update): G then a letter opens a page; Alt+Shift+L (the language) is listed only for
+  // the people the Arabic preview allows.
+  const navigate = useNavigate();
+  const languageShown = useLanguageSwitchShown();
+  const hiddenShortcuts = useMemo(() => (languageShown ? [] : (['language'] as const)), [languageShown]);
 
   // Offline sync (Epic C): replay the signed-in user's queued changes — on load, when the browser
   // comes back online and when the tab is shown again — then refresh the task views they changed.
@@ -248,7 +255,8 @@ export function AppShell() {
   }, [qc]);
 
   return (
-    <ShortcutProvider>
+    <ShortcutProvider navigate={navigate} hidden={hiddenShortcuts}>
+    <LanguageShortcut />
     {/* The project the open page shows: "New task" starts in it. */}
     <CurrentProjectProvider>
     <div className="flex min-h-screen">

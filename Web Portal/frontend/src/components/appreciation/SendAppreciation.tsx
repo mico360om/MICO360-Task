@@ -12,6 +12,7 @@ import {
 } from '../../api/appreciations';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
+import { useShortcut, useShortcutSettings } from '../shortcuts/ShortcutProvider';
 import { LoadError } from '../ui/LoadError';
 import { FieldLabel, fieldClass } from '../ui/Field';
 import { ContentFields } from './AppreciationFields';
@@ -155,6 +156,17 @@ export function SendTab({ today, onSent }: { today: string; onSent: () => void }
 
   const blocker = sendBlocker({ picked: picked.size, templateId, content, day, today });
   const dayOk = !!day && day >= today;
+  // Keyboard shortcuts (Dec 2026 update): no <form> here, so Ctrl+Enter and Ctrl+S schedule as the button does —
+  // blocked, they say why instead.
+  const { announce } = useShortcutSettings();
+  const scheduleNow = () => {
+    if (blocker) return announce(blocker);
+    if (schedule.isPending) return;
+    setDone(null);
+    schedule.mutate(day);
+  };
+  useShortcut('submit', scheduleNow);
+  useShortcut('save', scheduleNow);
   const label = picked.size ? `Schedule for ${peopleWord(picked.size)}${dayOk ? ` on ${dayShort(day)}` : ''}` : dayOk ? `Schedule on ${dayShort(day)}` : 'Schedule';
 
   const first = [...picked.values()][0];
@@ -390,6 +402,7 @@ export function SendTab({ today, onSent }: { today: string; onSent: () => void }
               setDone(null);
               schedule.mutate(day);
             }}
+            shortcut="submit"
             loading={schedule.isPending}
             // Not natively disabled: focus stays on it after a send, and its reason is read out when it is focused.
             aria-disabled={!!blocker || undefined}

@@ -300,3 +300,54 @@ describe('1.24.4: two columns by the page’s own room', () => {
     expect(sendTwoColumns(false, null)).toBe(false);
   });
 });
+
+// Keyboard shortcuts, Dec 2026 update: the Send tab has no <form>, so Ctrl+S / Ctrl+Enter did nothing here (Ctrl+S
+// even opened the browser's "Save page"). Now both schedule, as the button does — and a blocked one says why.
+describe('Send: Ctrl+Enter and Ctrl+S schedule', () => {
+  const showWithKeys = async () => {
+    const { ShortcutProvider } = await import('../shortcuts/ShortcutProvider');
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/admin/appreciations?tab=send']}>
+          <ShortcutProvider>
+            <Routes>
+              <Route path="/admin/appreciations" element={<AppreciationsPage />} />
+            </Routes>
+          </ShortcutProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  };
+  const key = (init: KeyboardEventInit) => {
+    const e = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+    act(() => {
+      document.body.dispatchEvent(e);
+    });
+    return e;
+  };
+
+  it('Ctrl+Enter schedules for the picked people; the button says its keys', async () => {
+    api.schedule.mockResolvedValue({ batchId: 'b1', ids: ['a1'] });
+    await showWithKeys();
+    await screen.findByRole('radiogroup', { name: 'Template' });
+    await waitFor(() => expect(screen.getByLabelText(/^Message/)).not.toHaveValue(''));
+    fireEvent.click(within(row('u-sara')).getByRole('checkbox'));
+    expect(scheduleButton()).toHaveAttribute('aria-keyshortcuts', 'Control+Enter');
+    let e!: KeyboardEvent;
+    await act(async () => {
+      e = key({ key: 'Enter', code: 'Enter', ctrlKey: true });
+    });
+    expect(e.defaultPrevented).toBe(true);
+    expect(api.schedule).toHaveBeenCalledWith(expect.objectContaining({ recipientIds: ['u-sara'] }));
+  });
+
+  it('Ctrl+S does too (not the browser’s Save page); blocked, nothing is sent and the reason is said', async () => {
+    await showWithKeys();
+    await screen.findByRole('radiogroup', { name: 'Template' });
+    const e = key({ key: 's', code: 'KeyS', ctrlKey: true });
+    expect(e.defaultPrevented).toBe(true);
+    expect(api.schedule).not.toHaveBeenCalled();
+    expect(await screen.findByText('Pick at least one person.', { selector: '[role="status"] *' })).toBeInTheDocument();
+  });
+});
