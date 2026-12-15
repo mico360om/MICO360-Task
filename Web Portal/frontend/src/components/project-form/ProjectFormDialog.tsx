@@ -826,7 +826,6 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
                     {tasksField}
                     {categoriesField}
                     {taskFieldsField}
-                  {taskFieldsField}
                   </div>
                 </div>
               ) : (
@@ -842,6 +841,7 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
                   {teamField}
                   {tasksField}
                   {categoriesField}
+                  {taskFieldsField}
                 </>
               )}
             </div>
