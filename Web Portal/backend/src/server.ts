@@ -213,6 +213,9 @@ import { createPrismaSmsFacts } from './modules/sms/prisma-sms-facts';
 import { createSmsHealth, SMS_HEALTH_KEY } from './modules/sms/sms-health';
 import { createSmsNotDeliveredAlerts } from './modules/sms/sms-not-delivered';
 import type { SmsRouteDeps } from './modules/sms/sms-routes';
+import { createWhatsAppConfig, WHATSAPP_CONFIG_KEY } from './modules/whatsapp/whatsapp-config';
+import { createWhatsAppClient } from './modules/whatsapp/whatsapp-client';
+import { createWhatsAppSender } from './modules/whatsapp/whatsapp-sender';
 import { microsoftConfigFromEnv } from './modules/integrations/microsoft/microsoft-config';
 import { createMicrosoftClient } from './modules/integrations/microsoft/microsoft-client';
 import { createPrismaConnectionStore } from './modules/integrations/microsoft/connection-store';
@@ -2098,6 +2101,14 @@ async function main(): Promise<void> {
     production: env.NODE_ENV === 'production',
   });
   const smsConfig = smsGateways.main;
+  // WhatsApp notifications (owner, 15 Dec 2026): Meta's WhatsApp Business Cloud API with approved templates. People who
+  // chose WhatsApp (or both) get their alerts that way; a failure falls back to SMS when they allow it. Same outbox.
+  const whatsappConfig = createWhatsAppConfig({
+    kv: prismaSettingKeyValue(prisma, WHATSAPP_CONFIG_KEY),
+    box: secretBoxFromEnv(env),
+    webhookUrl: `${env.API_BASE_URL.replace(/\/+$/, '')}/api/v1/whatsapp/webhook`,
+  });
+  const whatsappSender = createWhatsAppSender({ config: whatsappConfig, client: createWhatsAppClient({ graphUrl: env.WHATSAPP_GRAPH_URL }), appUrl: env.APP_URL });
   const smsGateway = createGatewayClient();
   const smsStore = createPrismaSmsStore(prisma);
   const smsPreferences = createPrismaPreferenceStore(prisma);
@@ -2177,6 +2188,7 @@ async function main(): Promise<void> {
       smsSystem,
     ],
     gateway: smsGateway,
+    whatsapp: whatsappSender,
     person: async (userId, at) => ({ prefs: await smsPreferences.get(userId), ctx: (await notifyWiring.contextFor(userId, at)).ctx }),
     timeZone: companyTz,
     appUrl: env.APP_URL,
@@ -2251,12 +2263,22 @@ async function main(): Promise<void> {
     store: smsStore,
     timeZone: companyTz,
     kick: () => smsKick(),
+    whatsappOn: () => whatsappConfig.isOn(),
     people: {
       get: async (id) => {
-        const u = await prisma.user.findFirst({ where: { id, deletedAt: null }, select: { smsPhone: true, smsUrgent: true, smsMeeting: true, smsApproval: true, smsUrgentOverdue: true, smsSystem: true } });
-        return u ? { smsPhone: u.smsPhone, smsUrgent: u.smsUrgent, kinds: { smsMeeting: u.smsMeeting, smsApproval: u.smsApproval, smsUrgentOverdue: u.smsUrgentOverdue, smsSystem: u.smsSystem } } : null;
+        const u = await prisma.user.findFirst({
+          where: { id, deletedAt: null },
+          select: { smsPhone: true, smsUrgent: true, smsMeeting: true, smsApproval: true, smsUrgentOverdue: true, smsSystem: true, urgentChannel: true, whatsappFallback: true },
+        });
+        if (!u) return null;
+        const urgentChannel = u.urgentChannel === 'WHATSAPP' || u.urgentChannel === 'BOTH' ? u.urgentChannel : 'SMS';
+        return { smsPhone: u.smsPhone, smsUrgent: u.smsUrgent, kinds: { smsMeeting: u.smsMeeting, smsApproval: u.smsApproval, smsUrgentOverdue: u.smsUrgentOverdue, smsSystem: u.smsSystem }, urgentChannel, whatsappFallback: u.whatsappFallback };
       },
-      set: async (id, v) => void (await prisma.user.update({ where: { id }, data: { smsPhone: v.smsPhone, smsUrgent: v.smsUrgent, ...(v.kinds ?? {}) } })),
+      set: async (id, v) =>
+        void (await prisma.user.update({
+          where: { id },
+          data: { smsPhone: v.smsPhone, smsUrgent: v.smsUrgent, ...(v.kinds ?? {}), ...(v.urgentChannel ? { urgentChannel: v.urgentChannel } : {}), ...(v.whatsappFallback !== undefined ? { whatsappFallback: v.whatsappFallback } : {}) },
+        })),
     },
     lookup: {
       userNames: (ids) => resolveUserNames(ids),
@@ -2654,10 +2676,12 @@ async function main(): Promise<void> {
     anyPhoneOnline: () => smsHealth.anyOnline(),
     person: async (userId) => {
       const u = await prisma.user.findFirst({ where: { id: userId, deletedAt: null }, select: { smsPhone: true, signInCodeBy: true } });
-      return u ? { phone: u.smsPhone, codeBy: u.signInCodeBy === 'SMS' ? 'SMS' : 'EMAIL' } : null;
+      return u ? { phone: u.smsPhone, codeBy: u.signInCodeBy === 'SMS' || u.signInCodeBy === 'WHATSAPP' ? u.signInCodeBy : 'EMAIL' } : null;
     },
     saveChoice: async (userId, by) => void (await prisma.user.update({ where: { id: userId }, data: { signInCodeBy: by } })),
     send: (userId, phone, text) => smsService.sendSignInCode(userId, phone, text),
+    // WhatsApp (15 Dec 2026): codes by WhatsApp while it is on, its sign-in kind is on and the template is named.
+    whatsapp: { available: async () => (await whatsappConfig.templateFor('signIn')) !== null, send: (userId, phone, code) => smsService.sendSignInCodeWhatsApp(userId, phone, code) },
     logger: logger.job('sms-sweep'),
   });
   const signInChallenges = createSignInChallenges({
@@ -3544,6 +3568,14 @@ async function main(): Promise<void> {
     appreciations: { service: appreciations, timeZone: companyTz },
     backups: backups.routes,
     sms: smsRoutes,
+    whatsapp: {
+      config: whatsappConfig,
+      service: smsService,
+      store: smsStore,
+      ownPhone: async (userId) => (await prisma.user.findFirst({ where: { id: userId, deletedAt: null }, select: { smsPhone: true } }))?.smsPhone ?? null,
+      timeZone: companyTz,
+      kick: () => smsKick(),
+    },
     emailLog: emailLogRoutes,
     // 1.23 automatic Teams links: Settings → Microsoft Teams, the meeting form's tick and Make Teams link.
     microsoft: {

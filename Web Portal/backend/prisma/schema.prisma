@@ -180,6 +180,10 @@ model User {
   /// More SMS (12 Dec 2026): how two-step sign-in sends this person's code — EMAIL or SMS (Settings → Security; SMS only
   /// while SMS alerts are on and a phone is online, else the code goes by email).
   signInCodeBy               String     @default("EMAIL") @db.VarChar(8)
+  /// WhatsApp (15 Dec 2026): how this person gets urgent alerts while WhatsApp is on — SMS, WHATSAPP or BOTH (smsUrgent
+  /// false is "Off"); with WHATSAPP, whatsappFallback sends an SMS when WhatsApp fails.
+  urgentChannel              String     @default("SMS") @db.VarChar(10)
+  whatsappFallback           Boolean    @default(true)
   createdAt                  DateTime   @default(now())
   updatedAt                  DateTime   @updatedAt
   deletedAt                  DateTime?
@@ -3797,9 +3801,14 @@ model SmsMessage {
   /// — and the moment it was planned for (a meeting's start, an approval's request): a change cancels it.
   refId          String?   @db.VarChar(191)
   refAt          DateTime?
+  /// WhatsApp (15 Dec 2026): how it went — SMS or WHATSAPP; null until it is sent (the person's choice decides then).
+  channel        String?   @db.VarChar(10)
+  /// WhatsApp: Meta's message id (wamid), for its delivery reports.
+  providerMessageId String? @db.VarChar(191)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
+  @@index([providerMessageId])
   @@index([refId, userId])
   @@index([status, nextAttemptAt])
   @@index([status, checkAfter])

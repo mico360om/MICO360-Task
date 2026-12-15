@@ -163,6 +163,7 @@ import { registerTraining, type TrainingRoutesBundle } from './modules/training/
 import { registerAppreciationRoutes, type AppreciationRouteDeps } from './modules/appreciations/appreciation-routes';
 import { registerBackupRoutes, type BackupRouteDeps } from './modules/backups/backup-routes';
 import { registerSmsRoutes, type SmsRouteDeps } from './modules/sms/sms-routes';
+import { registerWhatsAppRoutes, type WhatsAppRouteDeps } from './modules/whatsapp/whatsapp-routes';
 import { registerEmailLogRoutes, type EmailLogRouteDeps } from './modules/email/email-log-routes';
 import { registerMicrosoftRoutes, type MicrosoftRouteDeps } from './modules/integrations/microsoft/microsoft-routes';
 import type { MeetingTeamsLinks } from './modules/meetings/meeting-routes';
@@ -555,6 +556,8 @@ export interface AppDeps extends AuthRouteDeps {
   backups?: Omit<BackupRouteDeps, 'guard' | 'audit'>;
   /** SMS alerts (11 Dec 2026): System Settings → SMS, the SMS log, a person's mobile number, delivery reports. */
   sms?: Omit<SmsRouteDeps, 'guard' | 'audit'>;
+  /** WhatsApp notifications (15 Dec 2026): System Settings → WhatsApp and Meta's delivery reports. */
+  whatsapp?: Omit<WhatsAppRouteDeps, 'guard' | 'audit'>;
   /** Failed emails tried again (12 Dec 2026): System Settings → Email log and Send again (administrators). */
   emailLog?: Omit<EmailLogRouteDeps, 'guard' | 'audit'>;
   /**
@@ -1612,6 +1615,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       }
       if (deps.sms) {
         await registerSmsRoutes(api, { ...deps.sms, guard, audit: deps.auditService });
+      }
+      if (deps.whatsapp) {
+        await registerWhatsAppRoutes(api, { ...deps.whatsapp, guard, audit: deps.auditService });
       }
       if (deps.emailLog) {
         await registerEmailLogRoutes(api, { ...deps.emailLog, guard, audit: deps.auditService });

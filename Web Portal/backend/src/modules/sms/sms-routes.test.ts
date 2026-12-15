@@ -37,6 +37,7 @@ let hooks: GatewayWebhook[];
 let webhooksSeen: { event: unknown; verified: boolean }[];
 let kicks: number;
 let healthChecks = 0;
+let waOn = false;
 let healthOnline: boolean | null = null;
 
 async function makeApp() {
@@ -78,6 +79,7 @@ async function makeApp() {
         timeZone: 'Asia/Muscat',
         audit: { async record(d: Record<string, unknown>) { audited.push(d); return {} as never; } } as unknown as AuditService,
         kick: () => void kicks++,
+        whatsappOn: async () => waOn,
         now: () => NOW,
         testsPerMinute: 3,
         health: {
@@ -317,6 +319,31 @@ describe('SMS routes', () => {
     expect(people.get('ada')?.smsPhone).toBe('+971501234567');
     expect((await app.inject({ method: 'GET', url: '/api/v1/sms/me', headers: ada })).json().data.countryNote).toBe(SMS_ROUTE_WORDS.countryNote('Oman'));
     expect((await app.inject({ method: 'PUT', url: '/api/v1/sms/me', headers: ada, payload: { smsPhone: '123', smsUrgent: false } })).statusCode).toBe(400);
+  });
+
+  it('WhatsApp (15 Dec 2026): the channel is offered while WhatsApp is on; saved only when sent', async () => {
+    const { app } = await makeApp();
+    const ada = await bearer('ada', ['EMPLOYEE']);
+    waOn = false;
+    expect((await app.inject({ method: 'GET', url: '/api/v1/sms/me', headers: ada })).json().data).toMatchObject({ whatsappAvailable: false, urgentChannel: 'SMS', whatsappFallback: true });
+    waOn = true;
+    const r = await app.inject({ method: 'PUT', url: '/api/v1/sms/me', headers: ada, payload: { smsPhone: '+96891234567', smsUrgent: true, urgentChannel: 'WHATSAPP', whatsappFallback: false } });
+    expect(r.json().data).toMatchObject({ whatsappAvailable: true, urgentChannel: 'WHATSAPP', whatsappFallback: false });
+    const again = await app.inject({ method: 'PUT', url: '/api/v1/sms/me', headers: ada, payload: { smsPhone: '+96891234567', smsUrgent: true } });
+    expect(again.json().data).toMatchObject({ urgentChannel: 'WHATSAPP', whatsappFallback: false });
+    expect((await app.inject({ method: 'PUT', url: '/api/v1/sms/me', headers: ada, payload: { smsPhone: '+96891234567', smsUrgent: true, urgentChannel: 'PIGEON' } })).statusCode).toBe(400);
+    waOn = false;
+  });
+
+  it('the SMS log filters by channel', async () => {
+    const { app, store } = await makeApp();
+    await store.insert({ dedupeKey: 'c1', taskId: null, userId: 'u1', kind: 'BECAME', beforeMinutes: null, dueDay: null, phone: '+96891234567', text: 'a', status: 'SENT', nextAttemptAt: NOW, channel: 'WHATSAPP' });
+    await store.insert({ dedupeKey: 'c2', taskId: null, userId: 'u1', kind: 'BECAME', beforeMinutes: null, dueDay: null, phone: '+96891234567', text: 'b', status: 'SENT', nextAttemptAt: NOW });
+    const adm = await bearer('admin', ['ADMIN']);
+    const wa = (await app.inject({ method: 'GET', url: '/api/v1/sms/log?channel=WHATSAPP', headers: adm })).json();
+    expect(wa.data.map((r: { text: string; channel: string }) => [r.text, r.channel])).toEqual([['a', 'WHATSAPP']]);
+    const sms = (await app.inject({ method: 'GET', url: '/api/v1/sms/log?channel=SMS', headers: adm })).json();
+    expect(sms.data.map((r: { text: string }) => r.text)).toEqual(['b']);
   });
 
   it('an administrator edits someone’s number (audited masked)', async () => {

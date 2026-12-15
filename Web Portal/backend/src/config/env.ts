@@ -37,6 +37,8 @@ const EnvSchema = z.object({
   OTP_LENGTH: z.coerce.number().int().min(4).max(10).default(6),
   PASSWORD_RESET_TTL_SECONDS: z.coerce.number().int().positive().default(3600),
   APP_URL: z.string().url().default('http://localhost:5173'),
+  // WhatsApp (15 Dec 2026): Meta's Graph API (the WhatsApp Business Cloud API). Only tests change it (a fake Meta server).
+  WHATSAPP_GRAPH_URL: z.string().url().default('https://graph.facebook.com/v21.0'),
   // Sign in as (12 Dec 2026): how long an administrator's session as someone lasts, in seconds (30 to 3600).
   // Default and most: one hour. Shorter only for tests.
   IMPERSONATION_SECONDS: z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), z.coerce.number().int().min(30).max(3600).default(3600)),
