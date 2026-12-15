@@ -50,6 +50,13 @@ export interface MergeDifference {
   options: MergeOption[];
 }
 
+/** A task field the tasks differ in: one option per value, `value` = the task to take it from. */
+export interface MergeFieldDifference {
+  fieldId: string;
+  label: string;
+  options: { value: string; label: string; keys: string[] }[];
+}
+
 export interface MergeOutsider {
   id: string;
   name: string;
@@ -63,6 +70,8 @@ export interface MergePreview {
   canMerge: boolean;
   reason: string | null;
   differences: MergeDifference[];
+  /** Custom task fields: the task fields the tasks have different values for (an older server sends none). */
+  fieldDifferences?: MergeFieldDifference[];
   project: { id: string; name: string; code: string; changes: boolean; newKey: string | null } | null;
   duplicates: { checklist: number; files: number; contacts: number; assignees: number; watchers: number; tags: number; blockers: number };
   duplicatesText: string | null;
@@ -81,6 +90,8 @@ export interface MergeInput {
   mainTaskId: string;
   choices?: MergeChoices;
   people?: Record<string, PersonChoice>;
+  /** Custom task fields: field id → the task whose value to keep. */
+  fieldChoices?: Record<string, string>;
   versions?: Record<string, number>;
 }
 

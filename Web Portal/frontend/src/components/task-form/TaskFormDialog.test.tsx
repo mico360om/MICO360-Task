@@ -459,6 +459,23 @@ describe('Describe it in plain English', () => {
     expect(screen.queryByRole('group', { name: 'Suggested details' })).not.toBeInTheDocument();
   });
 
+  it('custom task fields: a value the note states as “Name: value” fills that field (an option of a dropdown only), and says so', async () => {
+    const fields = [
+      { id: 'fs', projectId: 'p1', name: 'Site', type: 'DROPDOWN', options: [{ id: 'o1', label: 'Rig 3' }, { id: 'o2', label: 'Yard' }], currency: null, required: false, helpText: null, showOnCard: false, clientVisible: false, position: 0, archived: false, archivedAt: null },
+      { id: 'fc', projectId: 'p1', name: 'Cost', type: 'MONEY', options: null, currency: 'OMR', required: false, helpText: null, showOnCard: false, clientVisible: false, position: 1, archived: false, archivedAt: null },
+    ];
+    override = (u) => (u.endsWith('/projects/p1/task-fields') ? json({ data: { fields, canManage: false } }) : undefined);
+    renderDialog();
+    await ready();
+    await userEvent.type(screen.getByLabelText(/describe it in plain english/i), 'review the report. Site: yard. Cost: lots');
+    await userEvent.click(screen.getByRole('button', { name: 'Fill task details' }));
+    const found = await screen.findByRole('group', { name: 'Suggested details' });
+    await userEvent.click(within(found).getByRole('button', { name: 'Use selected details' }));
+    expect(await screen.findByText('Filled in Site from your description.')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /^Site/ })).toHaveValue('Yard');
+    expect(screen.getByRole('textbox', { name: /^Cost/ })).toHaveValue('');
+  });
+
   it('never silently replaces what you typed yourself', async () => {
     renderDialog();
     await ready();

@@ -176,6 +176,8 @@ export interface DuplicatePrefill {
     guests?: { id: string; name: string; company: string | null; designation: string | null; email: string | null; phone: string | null; note: string | null }[];
     /** 1.24: its categories (an older server sends none). */
     categoryIds?: string[];
+    /** Custom task fields: the original's values by field id (its project's fields; an older server sends none). */
+    fields?: Record<string, string>;
     inspectionFormId: string | null;
     inspectionPlace: string | null;
   };

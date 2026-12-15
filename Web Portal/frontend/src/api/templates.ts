@@ -45,6 +45,8 @@ export interface ProjectTemplateSummary {
 
 export interface ProjectTemplate extends ProjectTemplateSummary {
   columns: TemplateColumn[];
+  /** Custom task fields: what a project made from it starts with (kept by "Save as template"; an older server sends none). */
+  taskFields?: { name: string; type: string }[];
   roles: TemplateRole[];
   tasks: ProjectTemplateTask[];
 }

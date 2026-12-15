@@ -14,6 +14,7 @@ import type {
   TemplateRepository,
 } from './template-repository';
 import { statusTones } from '../../lib/colour-scheme';
+import { templateTaskFields } from './template-task-fields';
 
 type Tx = Prisma.TransactionClient;
 
@@ -68,6 +69,7 @@ function toProjectTemplate(t: StoredTemplate): ProjectTemplateRecord {
     description: t.description,
     columns,
     categories: categoriesOf(t.categories),
+    taskFields: templateTaskFields(t.taskFields),
     roles: t.roles.map((r) => ({ id: r.id, name: r.name })),
     tasks: t.tasks.map((x) => ({
       id: x.id,
@@ -166,6 +168,7 @@ export function createPrismaTemplateRepository(prisma: PrismaClient): TemplateRe
             description: input.description,
             columns: input.columns as unknown as Prisma.InputJsonValue,
             ...(input.categories?.length ? { categories: input.categories as unknown as Prisma.InputJsonValue } : {}),
+            ...(input.taskFields?.length ? { taskFields: input.taskFields as unknown as Prisma.InputJsonValue } : {}),
             createdById: actorId,
             updatedById: actorId,
           },
@@ -185,6 +188,7 @@ export function createPrismaTemplateRepository(prisma: PrismaClient): TemplateRe
             description: input.description,
             columns: input.columns as unknown as Prisma.InputJsonValue,
             ...(input.categories !== undefined ? { categories: input.categories as unknown as Prisma.InputJsonValue } : {}),
+            ...(input.taskFields !== undefined ? { taskFields: input.taskFields as unknown as Prisma.InputJsonValue } : {}),
             updatedById: actorId,
           },
         });
@@ -234,6 +238,8 @@ export function createPrismaTemplateRepository(prisma: PrismaClient): TemplateRe
           columns: { where: { enabled: true }, orderBy: { position: 'asc' }, select: { name: true, category: true, color: true } },
           // 1.24: its categories in use, in order.
           categories: { where: { retiredAt: null }, orderBy: [{ position: 'asc' }, { name: 'asc' }], select: { name: true, color: true } },
+          // Custom task fields: its live ones, in order.
+          taskFields: { where: { archivedAt: null }, orderBy: [{ position: 'asc' }, { createdAt: 'asc' }] },
         },
       });
       if (!p) return null;
@@ -278,6 +284,7 @@ export function createPrismaTemplateRepository(prisma: PrismaClient): TemplateRe
         createdAt: p.createdAt,
         columns: p.columns.map((c) => ({ name: c.name, category: c.category as ColumnCategory, color: c.color })),
         categories: p.categories.map((c) => ({ name: c.name, color: c.color })),
+        taskFields: templateTaskFields(p.taskFields),
         tasks,
       };
     },

@@ -1,3 +1,4 @@
+import type { TemplateTaskField } from './template-task-fields';
 import type { ChecklistTree } from '../tasks/checklist-tree';
 import type { Priority } from '../tasks/task-repository';
 
@@ -46,6 +47,8 @@ export interface ProjectTemplateSummary {
   updatedAt: Date;
 }
 
+export type { TemplateTaskField };
+
 /** 1.24: a task category as a template keeps it (a project made from it starts with these, in order). */
 export interface TemplateCategory {
   name: string;
@@ -57,6 +60,8 @@ export interface ProjectTemplateRecord extends ProjectTemplateSummary {
   columns: TemplateColumn[];
   /** 1.24: its task categories, in order (empty for templates saved before 1.24). */
   categories: TemplateCategory[];
+  /** Custom task fields (15 Dec 2026): its task fields, in order (empty for templates saved before). */
+  taskFields: TemplateTaskField[];
   roles: TemplateRole[];
   tasks: ProjectTemplateTaskRecord[];
 }
@@ -71,6 +76,8 @@ export interface ProjectTemplateInput {
   columns: TemplateColumn[];
   /** 1.24: its task categories; left out, a template being replaced keeps the ones it has. */
   categories?: TemplateCategory[];
+  /** Custom task fields: its task fields; left out, a template being replaced keeps the ones it has. */
+  taskFields?: TemplateTaskField[];
   roles: { key: string; name: string }[];
   tasks: {
     title: string;
@@ -119,6 +126,8 @@ export interface ProjectSnapshot {
   columns: TemplateColumn[];
   /** 1.24: its task categories in use (not retired), in order. */
   categories?: TemplateCategory[];
+  /** Custom task fields: its live (not archived) task fields, in order. */
+  taskFields?: TemplateTaskField[];
   /** Its live tasks, oldest first — one per repeating series (its first live copy). */
   tasks: {
     id: string;

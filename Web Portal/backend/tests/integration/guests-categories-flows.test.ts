@@ -7,6 +7,7 @@ import { createGuestService } from '../../src/modules/guests/guest-service';
 import { createPrismaTemplateRepository } from '../../src/modules/templates/prisma-template-repository';
 import { createPrismaProjectRepository } from '../../src/modules/projects/prisma-project-repository';
 import { createPrismaClient } from '../../src/lib/prisma-adapter';
+import { createPrismaTaskDuplicateSource } from '../../src/modules/tasks/prisma-task-duplicate-source';
 
 // 1.24 Guests and categories through the task's other journeys: repeat copies, moves, merges and project templates.
 const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
@@ -16,7 +17,7 @@ const guests = createGuestService({ prisma });
 const moves = createTaskMoveService({ repo: createPrismaTaskMoveRepository(prisma), timeZone: TZ, now: () => NOW });
 const merges = createTaskMergeService({ prisma, timeZone: TZ, now: () => NOW, readFile: async () => null });
 
-const CODES = ['GCF1', 'GCF2', 'GCF3', 'GCF4'];
+const CODES = ['GCF1', 'GCF2', 'GCF3', 'GCF4', 'GCF5'];
 const COMPANIES = ['gcf_company_a', 'gcf_company_b'];
 let admin = { id: '', roles: ['ADMIN'] as string[] };
 let mate = '';
@@ -33,7 +34,7 @@ async function cleanup() {
   await prisma.task.deleteMany({ where: { projectId: { in: ids } } });
   await prisma.kanbanColumn.deleteMany({ where: { projectId: { in: ids } } });
   await prisma.project.deleteMany({ where: { id: { in: ids } } });
-  await prisma.projectTemplate.deleteMany({ where: { name: 'GCF template' } });
+  await prisma.projectTemplate.deleteMany({ where: { name: { in: ['GCF template', 'Fields template'] } } });
   await prisma.guestContact.deleteMany({ where: { companyId: { in: COMPANIES } } });
   await prisma.companyMember.deleteMany({ where: { companyId: { in: COMPANIES } } });
   await prisma.company.deleteMany({ where: { id: { in: COMPANIES } } });
@@ -180,6 +181,29 @@ describe('project templates', () => {
     const list = await prisma.projectCategory.findMany({ where: { projectId: made.id }, orderBy: { position: 'asc' } });
     expect(list.map((c) => [c.name, c.color, c.position])).toEqual([['Civil', 'teal', 0], ['HSE', 'pink', 1]]);
   });
+
+
+  it('custom task fields: “Save as template” keeps the live fields; a project made from it starts with them (15 Dec 2026)', async () => {
+    await prisma.projectTaskField.create({ data: { projectId: P.GCF3!.id, name: 'Site', nameKey: 'site', type: 'DROPDOWN', options: [{ id: 'o1', label: 'Rig 3' }, { id: 'o2', label: 'Yard' }], required: true, showOnCard: true, position: 0 } });
+    await prisma.projectTaskField.create({ data: { projectId: P.GCF3!.id, name: 'Cost', nameKey: 'cost', type: 'MONEY', currency: 'USD', clientVisible: true, helpText: 'Before tax', position: 1 } });
+    await prisma.projectTaskField.create({ data: { projectId: P.GCF3!.id, name: 'Old', nameKey: 'old', type: 'TEXT', position: 2, archivedAt: new Date() } });
+    const templates = createPrismaTemplateRepository(prisma);
+    const snap = await templates.projectSnapshot(P.GCF3!.id);
+    expect(snap?.taskFields?.map((f) => f.name)).toEqual(['Site', 'Cost']);
+    const saved = await templates.createProjectTemplate({ name: 'Fields template', description: null, columns: snap!.columns, roles: [], tasks: [], taskFields: snap!.taskFields }, admin.id);
+    expect(saved.taskFields).toEqual(snap!.taskFields);
+    const projects = createPrismaProjectRepository(prisma);
+    const made = await projects.create({
+      code: 'GCF5', name: 'Fields from template', createdById: admin.id, ownerId: admin.id, companyIds: [COMPANIES[0]!],
+      startWith: { columns: saved.columns, startColumn: 0, tasks: [], boardDate: NOW, templateName: 'Fields template', taskFields: saved.taskFields },
+    } as Parameters<typeof projects.create>[0]);
+    const list = await prisma.projectTaskField.findMany({ where: { projectId: made.id }, orderBy: { position: 'asc' } });
+    expect(list.map((f) => [f.name, f.type, f.currency, f.required, f.showOnCard, f.clientVisible, f.helpText])).toEqual([
+      ['Site', 'DROPDOWN', null, true, true, false, null],
+      ['Cost', 'MONEY', 'USD', false, false, true, 'Before tax'],
+    ]);
+    expect((list[0]!.options as { label: string }[]).map((o) => o.label)).toEqual(['Rig 3', 'Yard']);
+  });
 });
 
 describe('custom task fields through moves and merges (15 Dec 2026)', () => {
@@ -212,5 +236,34 @@ describe('custom task fields through moves and merges (15 Dec 2026)', () => {
     await merges.undo(admin, r.mergeId);
     expect(await valuesOf(main)).toEqual({ [site]: 'Rig 3' });
     expect(await valuesOf(other)).toEqual({ [site]: 'Yard', [po]: 'PO-9' });
+  });
+
+  it('Duplicate: the review form gets the original’s values; a copy made without it takes them by name and type (archived ones left out)', async () => {
+    const src = createPrismaTaskDuplicateSource(prisma);
+    const orig = await task('GCF1');
+    const site = await field('GCF1', 'Site', 'TEXT');
+    const old = await field('GCF1', 'Old', 'TEXT', 1);
+    await prisma.projectTaskField.update({ where: { id: old }, data: { archivedAt: new Date() } });
+    await prisma.taskFieldValue.createMany({ data: [{ taskId: orig, fieldId: site, value: 'Rig 3' }, { taskId: orig, fieldId: old, value: 'x' }] });
+    expect((await src.original(orig))?.fieldValues).toEqual({ [site]: 'Rig 3' });
+    const site2 = await field('GCF2', 'SITE', 'TEXT');
+    const copy = await task('GCF2');
+    await src.copyFieldValues!(orig, copy, admin.id);
+    expect(await valuesOf(copy)).toEqual({ [site2]: 'Rig 3' });
+  });
+
+  it('a merge whose tasks have different values: the preview lists them, and the value chosen is the one kept', async () => {
+    const main = await task('GCF1');
+    const other = await task('GCF1');
+    const cost = await field('GCF1', 'Cost', 'MONEY');
+    const site = await field('GCF1', 'Site', 'TEXT', 1);
+    await prisma.taskFieldValue.createMany({ data: [{ taskId: main, fieldId: cost, value: '10.000' }, { taskId: other, fieldId: cost, value: '25.500' }, { taskId: main, fieldId: site, value: 'Yard' }, { taskId: other, fieldId: site, value: 'Yard' }] });
+    const preview = await merges.preview(admin, { taskIds: [main, other], mainTaskId: main });
+    expect(preview.fieldDifferences).toEqual([
+      { fieldId: cost, label: 'Cost', options: [expect.objectContaining({ value: main, label: '10.000 OMR' }), expect.objectContaining({ value: other, label: '25.500 OMR' })] },
+    ]);
+    await expect(merges.merge(admin, { taskIds: [main, other], mainTaskId: main, fieldChoices: { [cost]: 'nope' } })).rejects.toMatchObject({ status: 400 });
+    await merges.merge(admin, { taskIds: [main, other], mainTaskId: main, fieldChoices: { [cost]: other } });
+    expect(await valuesOf(main)).toEqual({ [cost]: '25.500', [site]: 'Yard' });
   });
 });

@@ -364,6 +364,13 @@ export function ProjectTemplateEditor({ templateId, onClose, onSaved }: { templa
                     ) : null}
                   </Section>
 
+                  {/* Custom task fields: kept from the project it was saved from (read-only here; change them in a project). */}
+                  {loadQ.data?.taskFields?.length ? (
+                    <Section title="Task fields" label="Task fields" help="A project made from this template starts with these task fields. Change them in the project afterwards (Edit project).">
+                      <p className="text-sm text-ink">{loadQ.data.taskFields.map((f) => f.name).join(', ')}</p>
+                    </Section>
+                  ) : null}
+
                   <Section
                     title="Roles"
                     label="Roles"

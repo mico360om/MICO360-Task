@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'rea
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
 import { taskSearchApi } from '../api/search';
-import { taskMergeApi, type MergeChoices, type MergeDifference, type MergePreviewTask, type MergeResult, type PersonChoice } from '../api/task-merge';
+import { taskMergeApi, type MergeChoices, type MergeDifference, type MergeFieldDifference, type MergePreviewTask, type MergeResult, type PersonChoice } from '../api/task-merge';
 import { ApiError } from '../lib/api-client';
 import { countsLine, MAX_MERGE_TASKS } from '../lib/task-merge';
 import { useDialog } from '../hooks/useDialog';
@@ -51,6 +51,7 @@ export function MergeTasksDialog({ tasks: initial, onClose, onMerged, onTop = fa
   const [chosen, setChosen] = useState<MergeTaskRef[]>(() => initial.slice(0, MAX_MERGE_TASKS));
   const [mainId, setMainId] = useState<string | undefined>(undefined);
   const [choices, setChoices] = useState<MergeChoices>({});
+  const [fieldChoices, setFieldChoices] = useState<Record<string, string>>({});
   const [people, setPeople] = useState<Record<string, PersonChoice>>({});
   const [peopleError, setPeopleError] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -77,11 +78,14 @@ export function MergeTasksDialog({ tasks: initial, onClose, onMerged, onTop = fa
   const usable = preview?.tasks.filter((t) => t.canMerge) ?? [];
   const refused = preview?.tasks.filter((t) => !t.canMerge) ?? [];
   const differences = preview?.differences ?? [];
+  const fieldDiffs = preview?.fieldDifferences ?? [];
   const outsiders = preview?.outsiders ?? [];
 
   // Choices for fields that no longer differ (or tasks no longer chosen) are dropped.
   const valid = (d: MergeDifference, value: string | undefined) => value !== undefined && d.options.some((o) => o.value === value);
   const choiceOf = (d: MergeDifference) => (valid(d, choices[d.field]) ? choices[d.field]! : (d.options.find((o) => o.value === main)?.value ?? d.options[0]!.value));
+  // Custom task fields: the same rule (the main task's value, else the first listed).
+  const fieldChoiceOf = (d: MergeFieldDifference) => (d.options.some((o) => o.value === fieldChoices[d.fieldId]) ? fieldChoices[d.fieldId]! : (d.options.find((o) => o.value === main)?.value ?? d.options[0]!.value));
 
   // The task picker: tasks found by title or number, in projects the person may merge from.
   const targets = useMoveTargets();
@@ -101,7 +105,8 @@ export function MergeTasksDialog({ tasks: initial, onClose, onMerged, onTop = fa
       const keep: MergeChoices = {};
       for (const d of differences) keep[d.field] = choiceOf(d);
       const versions = Object.fromEntries(usable.map((t) => [t.id, t.version]));
-      return taskMergeApi(apiClient).merge({ taskIds: usable.map((t) => t.id), mainTaskId: main!, choices: keep, people, versions });
+      const fieldKeep = Object.fromEntries(fieldDiffs.map((d) => [d.fieldId, fieldChoiceOf(d)]));
+      return taskMergeApi(apiClient).merge({ taskIds: usable.map((t) => t.id), mainTaskId: main!, choices: keep, people, versions, ...(fieldDiffs.length ? { fieldChoices: fieldKeep } : {}) });
     },
     onSuccess: (result) => onMerged(result),
     onError: (e) => {
@@ -252,7 +257,7 @@ export function MergeTasksDialog({ tasks: initial, onClose, onMerged, onTop = fa
 
               {preview && preview.canMerge && mainTask ? (
                 <>
-                  {differences.length > 0 ? (
+                  {differences.length > 0 || fieldDiffs.length > 0 ? (
                     <section aria-labelledby={`${uid}-diff`} className="flex flex-col gap-3">
                       <div>
                         <h3 id={`${uid}-diff`} className="eyebrow">
@@ -276,6 +281,26 @@ export function MergeTasksDialog({ tasks: initial, onClose, onMerged, onTop = fa
                               <span className="min-w-0">
                                 <span dir="auto">{o.label}</span>{' '}
                                 {o.keys.length ? <span className="ms-1 text-xs text-ink-3">· {o.keys.join(', ')}</span> : null}
+                              </span>
+                            </label>
+                          ))}
+                        </fieldset>
+                      ))}
+                      {fieldDiffs.map((d) => (
+                        <fieldset key={`field-${d.fieldId}`} className="flex flex-col gap-0.5 rounded-lg border border-line p-2.5">
+                          <legend className="px-1 text-sm font-medium text-ink" dir="auto">{d.label}</legend>
+                          {d.options.map((o) => (
+                            <label key={o.value} className={optionRow}>
+                              <input
+                                type="radio"
+                                name={`${uid}-field-${d.fieldId}`}
+                                value={o.value}
+                                checked={fieldChoiceOf(d) === o.value}
+                                onChange={() => setFieldChoices((c) => ({ ...c, [d.fieldId]: o.value }))}
+                                className={`${radioClass} mt-0.5`}
+                              />
+                              <span className="min-w-0">
+                                <span dir="auto">{o.label}</span> <span className="ms-1 text-xs text-ink-3">· {o.keys.join(', ')}</span>
                               </span>
                             </label>
                           ))}

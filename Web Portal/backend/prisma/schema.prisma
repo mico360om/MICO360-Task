@@ -2795,6 +2795,8 @@ model ProjectTemplate {
   columns     Json
   /// 1.24: its task categories, in order: [{ name, color }] (a project made from it starts with them).
   categories  Json?
+  /// Custom task fields (15 Dec 2026): its task fields, in order: [{ name, type, options, currency, required, helpText, showOnCard, clientVisible }].
+  taskFields  Json?
   /// Who made it: they can change and delete it (administrators can change any). Kept when they're gone.
   createdById String?
   updatedById String?

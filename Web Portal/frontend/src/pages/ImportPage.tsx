@@ -1,4 +1,6 @@
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useProjectTaskFields } from '../lib/useProjectTaskFields';
+import { fieldImportOptions, withFieldMatches } from '../lib/import-field-matches';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
@@ -182,7 +184,7 @@ function UploadStep(props: {
 }
 
 /** Step 2: each column of the file and what it imports as. */
-function MatchStep({ file, matches, onChange, onBack, onPreview, busy, error }: { file: ReadFile; matches: Array<string | null>; onChange: (i: number, key: string | null) => void; onBack: () => void; onPreview: () => void; busy: boolean; error: string | null }) {
+function MatchStep({ file, matches, onChange, onBack, onPreview, busy, error, extraFields = [] }: { file: ReadFile; matches: Array<string | null>; onChange: (i: number, key: string | null) => void; onBack: () => void; onPreview: () => void; busy: boolean; error: string | null; extraFields?: ReadFile['fields'] }) {
   const missing = file.fields.filter((f) => f.required && !matches.includes(f.key));
   return (
     <Card className="flex flex-col gap-4 p-4 sm:p-5">
@@ -214,6 +216,10 @@ function MatchStep({ file, matches, onChange, onBack, onPreview, busy, error }: 
                       <option value="">Don’t import</option>
                       {file.fields.map((f) => (
                         <option key={f.key} value={f.key}>{f.required ? `${f.label} (required)` : f.label}</option>
+                      ))}
+                      {/* Custom task fields: the project's own fields. */}
+                      {extraFields.map((f) => (
+                        <option key={f.key} value={f.key}>{f.label}</option>
                       ))}
                     </select>
                   </td>
@@ -379,6 +385,16 @@ export function ImportPage() {
   const [outcome, setOutcome] = useState<ImportOutcome | null>(null);
   const [sendWelcome, setSendWelcome] = useState(true);
   const [filter, setFilter] = useState<Filter>('all');
+  // Custom task fields (15 Dec 2026): the project's fields are columns to match too; one named like a field is matched to it.
+  const projectFields = useProjectTaskFields(kind === 'tasks' && target ? target : undefined, kind === 'tasks');
+  const liveFields = useMemo(() => (projectFields?.fields ?? []).filter((f) => !f.archived), [projectFields]);
+  const fieldOptions = useMemo(() => fieldImportOptions(liveFields), [liveFields]);
+  const fieldsMatchedFor = useRef<ReadFile | null>(null);
+  useEffect(() => {
+    if (!file || fieldsMatchedFor.current === file || !liveFields.length) return;
+    fieldsMatchedFor.current = file;
+    setMatches((m) => withFieldMatches(liveFields, file.headers, m));
+  }, [file, liveFields]);
 
   const request = useMemo(
     () =>
@@ -467,6 +483,7 @@ export function ImportPage() {
         <MatchStep
           file={file}
           matches={matches}
+          extraFields={kind === 'tasks' ? fieldOptions : []}
           onChange={(i, key) => setMatches((m) => m.map((x, j) => (j === i ? key : x === key && key ? null : x)))}
           onBack={reset}
           onPreview={() => previewMut.mutate()}

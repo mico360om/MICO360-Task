@@ -112,6 +112,7 @@ function world(opts: { visible?: boolean; scope?: string[] | null; refuse?: Set<
   const watchersAdded: Record<string, string[]> = {};
   const uploads: { taskId: string; filename: string; bytes: number }[] = [];
   const activity: TaskActivityEvent[] = [];
+  const fieldCopies: [string, string][] = [];
   const team: Record<string, string[]> = { p1: ['omar', 'sara', 'nadia', 'me'], p2: ['omar', 'nadia', 'me'] };
   const codes: Record<string, string> = { p1: 'MSSP', p2: 'RIG' };
   let n = 40;
@@ -151,10 +152,11 @@ function world(opts: { visible?: boolean; scope?: string[] | null; refuse?: Set<
     },
     async recordActivity(e) { activity.push(e); },
     async maySetSuperUrgent(_userId, projectId) { return (opts.manages ?? []).includes(projectId); },
+    async copyFieldValues(from, to) { fieldCopies.push([from, to]); },
     pipeline: { taskService, assigneeService, scopeOf: async () => (opts.scope === undefined ? ['p1', 'p2'] : opts.scope) },
     timeZone: TZ,
   };
-  return { service: createTaskDuplicateService(ports), created, notified, watchersAdded, uploads, activity };
+  return { service: createTaskDuplicateService(ports), created, notified, watchersAdded, uploads, activity, fieldCopies };
 }
 
 const me = { id: 'me', roles: ['EMPLOYEE'] };
@@ -429,5 +431,19 @@ describe('guests and categories on a copy (Duplicate × Guests + categories)', (
     await w.service.duplicate(me, 'orig', { body: { ...reviewed({ assigneeIds: ['omar'] }), guests: [{ guestId: 'g1' }], categoryIds: [] } });
     expect(w.created[0]).toMatchObject({ guestLinks: [{ guestId: 'g1', note: 'Bring the permit' }] });
     expect(w.created[0]!.categoryIds).toBeUndefined();
+  });
+});
+
+describe('custom task fields on a copy (15 Dec 2026)', () => {
+  it('the review form is filled in with the original’s values (its project’s fields)', async () => {
+    const p = await world({ original: { fieldValues: { cost: '150.000', site: 'Yard' } } }).service.prefill(me, 'orig');
+    expect(p.task.fields).toEqual({ cost: '150.000', site: 'Yard' });
+  });
+  it('Bulk Duplicate (no review) copies the values by name and type; the reviewed form sends its own', async () => {
+    const w = world({ original: { fieldValues: { cost: '150.000' } } });
+    const bulk = await w.service.duplicate(me, 'orig', { markCopy: true });
+    expect(w.fieldCopies).toEqual([['orig', bulk.task.id]]);
+    await w.service.duplicate(me, 'orig', { body: reviewed() });
+    expect(w.fieldCopies).toHaveLength(1);
   });
 });

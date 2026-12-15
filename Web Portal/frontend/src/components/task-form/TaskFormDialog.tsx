@@ -65,6 +65,7 @@ import { statusColour } from '../../lib/colour-classes';
 import { taskFieldsApi } from '../../api/task-fields';
 import { fieldEdits, formFields as taskFormFields, type FieldDraft } from '../../lib/task-field-form';
 import { useProjectTaskFields } from '../../lib/useProjectTaskFields';
+import { fieldsStatedIn } from '../../lib/describe-fields';
 import { TaskFieldsSection } from '../task-fields/TaskFieldsSection';
 
 export interface TaskFormDialogProps {
@@ -234,6 +235,18 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
   const fieldsToSend = useRef<Record<string, string | null>>({});
   const projectFields = useProjectTaskFields(draft.projectId || undefined);
   const shownFields = taskFormFields(projectFields?.fields ?? [], fieldSaved);
+  // Describe it in plain English: the note's "Name: value" task fields, once the (new) project's fields are here.
+  const [noteForFields, setNoteForFields] = useState<string | null>(null);
+  const [fieldsFromNote, setFieldsFromNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (noteForFields === null || projectFields === undefined) return;
+    setNoteForFields(null);
+    const stated = Object.entries(fieldsStatedIn(noteForFields, projectFields?.fields ?? [])).filter(([id]) => !(fieldDraft[id] ?? '').trim());
+    if (!stated.length) return;
+    setFieldDraft((d) => ({ ...d, ...Object.fromEntries(stated) }));
+    const names = stated.map(([id]) => projectFields?.fields.find((f) => f.id === id)?.name ?? '').filter(Boolean);
+    setFieldsFromNote(`Filled in ${names.join(', ')} from your description.`);
+  }, [noteForFields, projectFields]);
   const filled = (d: FieldDraft) => JSON.stringify(Object.entries(d).filter(([, v]) => v.trim() !== '').sort());
   /** A value the form fills in itself (a default, data that loaded) — not a change of yours. */
   const settle = (patch: Partial<Draft>) => {
@@ -428,6 +441,8 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
       guests: (t.guests ?? []).map(pickedGuest),
       categoryIds: t.categoryIds ?? [],
     });
+    // Custom task fields: the original's values (its project's own fields; another project starts empty).
+    setFieldDraft(open ? { ...(t.fields ?? {}) } : {});
     const w = t.weight != null ? String(t.weight) : '';
     setWeight(w);
     setSavedWeight(w);
@@ -805,6 +820,16 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
       afterTry(null);
       copiedFiles.current = made.files;
       void invalidateTaskQueries(qc);
+      // Custom task fields: the values in the form, on the copy (a failure keeps the copy and says so).
+      if (Object.keys(fieldsToSend.current).length) {
+        try {
+          await taskFieldsApi(apiClient).setForTask(made.task.id, fieldsToSend.current);
+        } catch (err2) {
+          setCreated(made.task);
+          setBanner(`The copy was created, but its task fields weren’t saved: ${reasonOf(err2)} Fill them in from the task.`);
+          return;
+        }
+      }
       if (files.length) {
         const failed = await attachFiles(made.task);
         void invalidateTaskQueries(qc);
@@ -1087,13 +1112,17 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
       projects={projectFixed ? undefined : openProjects}
       projectChosen={placeChosen}
       repeatText={scheduleText}
-      onApply={({ projectId, ...patch }) => {
+      onApply={({ projectId, ...patch }, note) => {
         if (projectId) chooseProject(projectId); // its columns and people follow, as when picked by hand
         set(patch);
         if (patch.title) setTitleError(null);
+        // Custom task fields: only values the note states as "Name: value" (checked; never guessed).
+        setFieldsFromNote(null);
+        setNoteForFields(note);
       }}
     />
   ) : null;
+  const fieldsFromNoteText = fieldsFromNote ? <p role="status" className="mt-1 text-xs text-ink-2">{fieldsFromNote}</p> : null;
   const placeFields = (
     <div className="grid gap-4 sm:grid-cols-2">
       <div className="min-w-0">
@@ -1499,6 +1528,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
                   <div data-form-column="task" className="min-w-0 space-y-5">
                     {templateField}
                     {describeField}
+                    {fieldsFromNoteText}
                     {placeFields}
                     {noticeLine}
                     {alsoCopiedLine}
@@ -1524,6 +1554,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
                 <>
                   {templateField}
                   {describeField}
+                  {fieldsFromNoteText}
                   {placeFields}
                   {noticeLine}
                   {alsoCopiedLine}

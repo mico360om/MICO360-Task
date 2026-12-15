@@ -79,8 +79,14 @@ client view hidden, plus phone width.
 
 - Import: a value that does not fit its field ("lots" in Cost) is a problem on that row, so the row is not imported and is listed — the same rule as every other import column (not "left out and named").
 - Client view share links (read-only links) never show fields; only the Client portal does, for "Clients can see" fields.
-- Merge: the main task keeps its own values (in its final project, by name and type); an empty field takes the first merged task's value. No conflict picker yet (follow-up). Undo puts the main task's values back.
+- Merge: the main task keeps its own values (in its final project, by name and type); an empty field takes the first merged task's value. Where the tasks have different values, the merge dialog asks which to keep (see follow-ups). Undo puts the main task's values back.
 - Repeating tasks: each new copy starts with the same values (live fields).
 - Offline (installed app): field lists are kept with the saved copy; a field change made offline waits in the outbox as "fields.set" (last write wins: no clash check), sent as PUT /tasks/:id/fields.
 - Filters: Board, a project's Tasks tab and My Tasks have a "Task fields" filter panel; columns and filters join fields of the same name and type across projects (money: same currency).
-- Not yet: templates carrying fields, MICO AI / Describe task filling fields, duplicating a task copying its values.
+- Follow-ups built the same day (additive migration `20261222000100_template_task_fields`: project_templates.taskFields JSON):
+  - Project templates: "Save as template" keeps the project's live fields (settings and dropdown options); a project made from the template starts with them (read again defensively: a broken entry, a name used twice or anything over 25 fields / 2 on cards is left out). The template editor lists them read-only; changing them is done in a project.
+  - Duplicate: the review form is filled in with the original's values (its own project's fields; another project starts empty) and saves them on the copy; Bulk Duplicate copies them by name and type.
+  - Import: the project's live fields are "Imports as" choices ("Site (task field)"), and a column named like a field shows as matched to it.
+  - Merge: the preview lists the fields the tasks have different values for (`fieldDifferences`); the dialog asks which to keep (the main task's by default) and sends `fieldChoices` (field id → task id; a choice without a value is a 400). The main task's values for archived fields stay when it stays in its project.
+  - Describe it in plain English: fills a field only from "Name: value" or "Name = value" in the note, checked as the form checks it (a dropdown must be one of its options); the AI is not asked, so nothing is guessed. MICO AI chat actions do not set fields.
+  - Required stays website-only; client share links never show fields.

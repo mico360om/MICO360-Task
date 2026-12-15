@@ -104,6 +104,21 @@ describe('Merge tasks', () => {
     expect(merges()[0]!.body).toEqual({ taskIds: ['t12', 't14'], mainTaskId: 't12', choices: { title: 't12', priority: 't14' }, people: {}, versions: { t12: 1, t14: 4 } });
   });
 
+  it('custom task fields: a field with different values is a choice too (the main task’s by default), sent with the merge', async () => {
+    preview = (b) => ({ ...basePreview(b.taskIds, b.mainTaskId), fieldDifferences: [{ fieldId: 'fc', label: 'Cost', options: [{ value: 't12', label: '10.000 OMR', keys: ['MICO-12'] }, { value: 't14', label: '25.500 OMR', keys: ['MICO-14'] }] }] });
+    const { onMerged } = open([
+      { id: 't12', key: 'MICO-12', title: 'Service the pump', projectId: 'rig' },
+      { id: 't14', key: 'MICO-14', title: 'Pump check', projectId: 'rig' },
+    ]);
+    const dialog = screen.getByRole('dialog', { name: 'Merge tasks' });
+    const cost = await within(dialog).findByRole('group', { name: 'Cost' });
+    expect(within(cost).getByRole('radio', { name: /10\.000 OMR/ })).toBeChecked();
+    await userEvent.click(within(cost).getByRole('radio', { name: /25\.500 OMR/ }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Merge 2 tasks' }));
+    await waitFor(() => expect(onMerged).toHaveBeenCalled());
+    expect(merges()[0]!.body).toMatchObject({ fieldChoices: { fc: 't14' } });
+  });
+
   it('asks about each person not on the team before merging', async () => {
     preview = (b) => ({ ...basePreview(b.taskIds, b.mainTaskId), outsiders: [{ id: 'sara', name: 'Sara Al Balushi', canJoin: false, keys: ['MICO-14'] }] });
     open([

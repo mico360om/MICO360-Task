@@ -6,7 +6,8 @@
 // from 100) and shown as a Table column; full search finds it by its PO number and its amount; the task list Excel
 // export has a column per field; an Excel import fills them by column name; a move to a project without Cost keeps
 // Site and PO number and says Cost is left behind; the Client portal shows only "Clients can see" fields; and the form
-// and panel fit a phone-sized screen.
+// and panel fit a phone-sized screen. Follow-ups: a project template keeps the fields; Duplicate copies the values;
+// the import page shows field columns as matched; a merge asks which of two different values to keep.
 //
 //   node "Web Portal/backend/e2e/custom-fields-e2e.mjs" --base http://localhost:4855 [--headed]
 //
@@ -306,6 +307,103 @@ await block('Excel import fills fields by column name', async () => {
   const f = await fieldsOf(MICO.id);
   const t = await taskOf(made.id);
   check('Site, Cost and PO number filled', t.fields?.[f.find((x) => x.name === 'Site').id] === 'Rig 3' && t.fields?.[f.find((x) => x.name === 'Cost').id] === '1250.000' && t.fields?.[f.find((x) => x.name === 'PO number').id] === 'PO-1');
+});
+
+// ─────────────── Follow-ups (15 Dec 2026): templates, Duplicate, import matching, merge choices ───────────────
+const listTasks = async (projectId) => {
+  const list = must(await api(admin, 'GET', `/tasks?projectId=${projectId}`), 'tasks');
+  return Array.isArray(list) ? list : list.items ?? list.tasks ?? [];
+};
+// A page of its own, in the list view (the page above remembers the Table view, where a title click edits it).
+const listPage = async () => {
+  const c = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  await c.addInitScript(() => localStorage.setItem('mico360.theme', 'light'));
+  const p = await c.newPage();
+  p.on('pageerror', (e) => pageErrors.push(String(e)));
+  await signIn(p, 'admin');
+  return p;
+};
+// The open task panel's More actions (lists have their own).
+const drawerMore = (pg) => pg.locator('[data-task-fields-box]').locator('xpath=ancestor::*[.//button[@aria-label="More actions"]][1]').getByRole('button', { name: 'More actions' }).first();
+const byFieldName = async (projectId, t) => Object.fromEntries((await fieldsOf(projectId)).map((f) => [f.name, t.fields?.[f.id]]));
+
+await block('Project templates carry the task fields', async () => {
+  const tpl = must(await api(admin, 'POST', `/templates/projects/from-project/${MICO.id}`, { name: `Fields template ${stamp}`, description: null }), 'save as template');
+  check('“Save as template” keeps Site, Cost and PO number', JSON.stringify((tpl.taskFields ?? []).map((f) => f.name)) === JSON.stringify(['Site', 'Cost', 'PO number']), JSON.stringify(tpl.taskFields));
+  const code = `TF${stamp}`.slice(0, 10);
+  const made = must(await api(admin, 'POST', `/templates/projects/${tpl.id}/projects`, { code, name: `From template ${stamp}`, startDate: new Date().toISOString().slice(0, 10) }), 'project from template');
+  const f = await fieldsOf(made.id ?? made.project?.id);
+  check('a project made from it starts with them (Site a dropdown, Required, on cards; Cost in OMR)', JSON.stringify(f.map((x) => x.name)) === JSON.stringify(['Site', 'Cost', 'PO number']) && f[0].type === 'DROPDOWN' && f[0].required && f[0].showOnCard && f[1].currency === 'OMR', JSON.stringify(f.map((x) => [x.name, x.type, x.required, x.showOnCard, x.currency])));
+});
+
+await block('Duplicate copies the field values', async () => {
+  const pg = await listPage();
+  const pre = must(await api(admin, 'GET', `/tasks/${taskId}/duplicate`), 'duplicate prefill');
+  const f = await fieldsOf(MICO.id);
+  check('the review form gets the original’s values', pre.task.fields?.[f.find((x) => x.name === 'Site').id] === 'Yard' && pre.task.fields?.[f.find((x) => x.name === 'PO number').id] === PO, JSON.stringify(pre.task.fields));
+  await pg.goto(`${BASE}/projects/${MICO.id}?tab=tasks`);
+  await pg.getByText(`Fence repair ${stamp}`).first().click();
+  await drawerMore(pg).click();
+  await pg.getByRole('menuitem', { name: /Duplicate/ }).click();
+  const form = pg.getByRole('dialog', { name: /duplicate|new task|copy/i }).last();
+  await form.waitFor();
+  const fields = form.locator('[data-task-fields]');
+  await fields.waitFor();
+  check('the form shows them filled in', await until(async () => (await fields.locator('[data-field-name="Site"] select').inputValue()) === 'Yard'));
+  await fields.locator('[data-field-name="PO number"] input').fill(`${PO}-B`);
+  await shot(pg, '11-duplicate-form');
+  await form.getByRole('button', { name: /^Create|^Duplicate/ }).last().click();
+  await form.waitFor({ state: 'hidden', timeout: 20000 });
+  const copy = (await listTasks(MICO.id)).filter((t) => t.title === `Fence repair ${stamp}` && t.id !== taskId).at(-1);
+  const v = copy ? await byFieldName(MICO.id, await taskOf(copy.id)) : {};
+  check('the copy has Site, Cost and the changed PO number', v.Site === 'Yard' && v.Cost === '175.500' && v['PO number'] === `${PO}-B`, JSON.stringify(v));
+});
+
+await block('The import page shows field columns as matched', async () => {
+  const file = path.join(OUT, 'fields-import.csv');
+  fs.writeFileSync(file, `Title,Site,PO number\nMatched ${stamp},Rig 3,PO-2\n`);
+  await pg.goto(`${BASE}/import?kind=tasks&project=${MICO.id}`);
+  await pg.getByLabel('Choose a file').setInputFiles(file);
+  const site = pg.getByRole('combobox', { name: 'Site imports as' });
+  await site.waitFor();
+  check('Site and PO number are matched to the task fields', await until(async () => (await site.inputValue()).startsWith('field:') && (await pg.getByRole('combobox', { name: 'PO number imports as' }).inputValue()).startsWith('field:')));
+  check('the choice reads “Site (task field)”', (await site.locator('option:checked').innerText()) === 'Site (task field)');
+  await shot(pg, '12-import-matched');
+});
+
+await block('Merge: different values are a choice, the chosen one kept', async () => {
+  const f = await fieldsOf(MICO.id);
+  const cost = f.find((x) => x.name === 'Cost').id;
+  const site = f.find((x) => x.name === 'Site').id;
+  const cols = must(await api(admin, 'GET', `/projects/${MICO.id}/columns`), 'columns');
+  const make = async (title, value) => {
+    const t = must(await api(admin, 'POST', '/tasks', { title, projectId: MICO.id, columnId: cols[0].id }), 'task');
+    must(await api(admin, 'PUT', `/tasks/${t.id}/fields`, { values: { [site]: 'Yard', [cost]: value } }), 'fields');
+    return t;
+  };
+  const a = await make(`Merge A ${stamp}`, '10');
+  const b = await make(`Merge B ${stamp}`, '25.5');
+  const pg = await listPage();
+  const preview = must(await api(admin, 'POST', '/tasks/merge-preview', { taskIds: [a.id, b.id], mainTaskId: a.id }), 'merge preview');
+  const diffs = preview.fieldDifferences ?? [];
+  check('the preview lists Cost (10.000 OMR or 25.500 OMR) — not Site, which is the same', diffs.length === 1 && diffs[0].label === 'Cost' && diffs[0].options.map((o) => o.label).join('|') === '10.000 OMR|25.500 OMR', JSON.stringify(diffs));
+  await pg.goto(`${BASE}/projects/${MICO.id}?tab=tasks`);
+  await pg.getByText(`Merge A ${stamp}`).first().click();
+  await drawerMore(pg).click();
+  await pg.getByRole('menuitem', { name: /Merge/ }).click();
+  const dlg = pg.getByRole('dialog', { name: 'Merge tasks' });
+  await dlg.waitFor();
+  await dlg.getByRole('combobox', { name: 'Add a task to merge' }).fill(`Merge B ${stamp}`);
+  await pg.getByRole('option', { name: new RegExp(`Merge B ${stamp}`) }).click();
+  const group = dlg.getByRole('group', { name: 'Cost' });
+  await group.waitFor({ timeout: 15000 });
+  check('the dialog asks which Cost to keep', (await group.getByRole('radio').count()) === 2);
+  await group.getByRole('radio', { name: /25\.500 OMR/ }).check();
+  await shot(pg, '13-merge-choice');
+  await dlg.getByRole('button', { name: /^Merge 2 tasks$/ }).click();
+  await dlg.waitFor({ state: 'hidden', timeout: 20000 });
+  const v = await byFieldName(MICO.id, await taskOf(a.id));
+  check('the main task keeps the Cost chosen (25.500)', v.Cost === '25.500' && v.Site === 'Yard', JSON.stringify(v));
 });
 
 await block('Client portal shows only “Clients can see” fields', async () => {

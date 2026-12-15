@@ -8,7 +8,7 @@ import { draftFromTexts } from '../../lib/checklist-tree';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
-const stored = {
+const stored: Record<string, unknown> & { taskFields?: unknown } = {
   id: 'pt1', name: 'Rig inspection', description: 'Standard', columnCount: 2, roleCount: 1, taskCount: 2, createdById: 'admin', createdByName: 'Admin', canManage: true, createdAt: '', updatedAt: '',
   columns: [{ name: 'To Do', category: 'TODO', color: '#3A6EA5' }, { name: 'Done', category: 'DONE', color: '#2E7D53' }],
   roles: [{ id: 'r-insp', name: 'Inspector' }],
@@ -104,6 +104,20 @@ describe('Project template editor', () => {
         { title: 'Report', dueOffsetDays: 0, roleKey: null },
       ],
     });
+  });
+
+  it('lists the task fields a project made from it starts with, and keeps them when saved (custom task fields)', async () => {
+    stored.taskFields = [{ name: 'Site', type: 'DROPDOWN' }, { name: 'Cost', type: 'MONEY' }];
+    try {
+      const { onClose } = renderEditor('pt1');
+      const dialog = await screen.findByRole('dialog', { name: 'Edit project template' });
+      expect(await within(dialog).findByText('Site, Cost')).toBeInTheDocument();
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Save template' }));
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(requests.find((r) => r.method === 'PUT')!.body).not.toHaveProperty('taskFields');
+    } finally {
+      delete stored.taskFields;
+    }
   });
 
   it('says what is missing before saving: a name, task titles, a column tasks can start in, distinct role names', async () => {
