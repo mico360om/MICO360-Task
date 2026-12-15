@@ -68,6 +68,8 @@ beforeAll(async () => {
     kpis: { service: untouched('kpis') }, // Project KPIs: its targets and its own KPIs
     // Calendar scheduling: a task's planned time and reminders.
     calendarScheduling: untouched('calendarScheduling'),
+    // AI for meetings (16 Dec 2026): Create from a suggested action item.
+    aiMeetings: { ...untouched('aiMeetings'), viewOf: untouched('aiMeetings.viewOf').viewOf, settings: untouched('aiMeetings.settings').settings, jobs: { register() {}, enqueue: untouched('aiMeetings.jobs').enqueue, watch: untouched('aiMeetings.jobs').watch } },
     // 1.23: Make Teams link (the Teams routes).
     microsoft: { connections: null, teams: untouched('microsoft.teams'), appUrl: 'http://x', canEditMeeting: untouched('microsoft').canEdit, getMeeting: untouched('microsoft').getMeeting },
     authService,

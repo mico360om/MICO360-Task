@@ -162,6 +162,11 @@ export const SETTINGS: readonly SettingEntry[] = [
     description: 'AI services, their models, and which model each kind of work uses.',
     keywords: ['ai', 'model', 'openai', 'anthropic', 'mico360 ai', 'provider', 'automatic'],
   },
+  {
+    id: 'meeting-ai', category: 'ai', title: 'AI for meetings', icon: 'ai', kind: 'inline',
+    description: 'Action items from notes, the meeting prep brief and smart scheduling: on or off.',
+    keywords: ['ai', 'meeting', 'action items', 'prep brief', 'brief', 'schedule', 'find a time', 'room'],
+  },
   // Data & backups
   {
     id: 'backups', category: 'data', title: 'Backups', icon: 'backup', kind: 'inline', wide: true,

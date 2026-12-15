@@ -14,6 +14,12 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- Action items from notes: on a meeting page, “Suggest action items from notes” lists the things to do found in the notes, each with who and when (for example “Omar – send the drawings – Thursday”). “Ask the AI” reads the notes more fully (in the background; the notes’ own language). Nothing is added until you click Create: then the meeting gets the action item and, on a project’s meeting, a task linked to the meeting, assigned and due as suggested. The same item is never added twice.
+- Meeting prep brief: the “Prep brief” card on a meeting page shows what is still open from the previous meeting (in its series, else the project’s last meeting), the decisions made there and the project’s overdue tasks — only what you may see. “Summarize with AI” adds a short summary in your own language (Arabic for Arabic-language users). On the meeting day the briefs are written early in the morning, ready for the Morning brief.
+- Find a time: the meeting form takes a request such as “Next week with Omar and Sara, a room with a screen” and offers the best 3 times when everyone is free inside the meeting hours, each with a free room that fits (seats, equipment, opening hours, who may book). One click fills the time, room and people; nothing is booked until the meeting is saved. Works without AI too.
+- System Settings → AI → AI for meetings: an on/off switch for each of the three, and the prep brief per company.
+
 ## [1.40.0] - 2026-12-16
 
 ### New features

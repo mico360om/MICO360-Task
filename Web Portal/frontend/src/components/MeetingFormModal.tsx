@@ -42,6 +42,7 @@ import { ROOMS_KEY, type RoomClashInfo } from '../api/rooms';
 import { RoomPicker } from './meeting/RoomPicker';
 import { RoomClashes } from './meeting-form/RoomClashes';
 import { NeedsInternet, NeedsInternetArea } from './offline/NeedsInternet';
+import { MeetingScheduleFinder, type SchedulePick } from './meeting-ai/lazy';
 import { NEEDS_INTERNET, useNeedsInternet } from '../lib/offline/online-only';
 
 export interface MeetingFormModalProps {
@@ -248,6 +249,18 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
     timesTouched.current = true;
     setStart(toLocalInputValue(iso, timeZone));
     if (end && endIso && startIso) setEnd(toLocalInputValue(new Date(Date.parse(iso) + (Date.parse(endIso) - Date.parse(startIso))).toISOString(), timeZone));
+  };
+  /** Smart scheduling: a found time fills the start, end and room, and adds the people it read (a new meeting's). */
+  const pickSchedule = (pick: SchedulePick) => {
+    timesTouched.current = true;
+    setStart(toLocalInputValue(pick.startAt, timeZone));
+    setEnd(toLocalInputValue(pick.endAt, timeZone));
+    if (roomsOn && pick.roomId) setRoomId(pick.roomId);
+    if (!editing) {
+      const have = new Set([organizerId, ...people.flatMap((p) => (p.kind === 'user' ? [p.id] : []))]);
+      const add = pick.people.filter((p) => !have.has(p.id)).map((p): MeetingPerson => ({ kind: 'user', id: p.id, name: p.name }));
+      if (add.length) changePeople([...people, ...add]);
+    }
   };
   const changePeople = (next: MeetingPerson[]) => {
     setPeople(next);
@@ -498,6 +511,7 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
   const freeTimesField = (
               <NeedsInternetArea>
               <FreeTimes userIds={freeTimeUsers} startAt={startIso} minutes={lengthMinutes} rule={seriesId ? null : rule} excludeMeetingId={meeting?.id} projectId={target.projectId} companyId={target.companyId} onPick={pickTime} />
+              <MeetingScheduleFinder peopleIds={[...new Set([...freeTimeUsers, ...people.flatMap((p) => (p.kind === 'user' ? [p.id] : []))])]} minutes={lengthMinutes} projectId={target.projectId} companyId={target.companyId} excludeMeetingId={meeting?.id} roomsOn={roomsOn} onPick={pickSchedule} />
               </NeedsInternetArea>
   );
   const repeatFields = (

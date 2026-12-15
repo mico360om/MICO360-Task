@@ -121,8 +121,43 @@ export const MICO_AI_ACTION_SCHEMA: AnswerSchema = {
   ),
 };
 
+/**
+ * AI for meetings (lane C, 16 Dec 2026): action items from notes, the prep brief's summary, and reading a
+ * scheduling request (the server matches names, times and rooms; the AI only reads the words).
+ */
+export const ACTION_ITEMS_SCHEMA: AnswerSchema = {
+  name: 'action_items',
+  schema: object({
+    items: { type: 'array', items: object({ text: str, ownerId: nullable(str), due: nullable(day), noteNumber: nullable({ type: 'integer' }) }) },
+  }),
+};
+
+export const PREP_BRIEF_SCHEMA: AnswerSchema = {
+  name: 'prep_brief',
+  schema: object({ summary: str }),
+};
+
+const CLOCK = { type: 'string', description: 'HH:MM, 24-hour' };
+export const SCHEDULE_REQUEST_SCHEMA: AnswerSchema = {
+  name: 'schedule_request',
+  schema: object({
+    people: { type: 'array', items: str, description: 'names as written' },
+    minutes: nullable({ type: 'integer' }),
+    fromDay: nullable(day),
+    toDay: nullable(day),
+    earliest: nullable(CLOCK),
+    latest: nullable(CLOCK),
+    weekdays: nullable({ type: 'array', items: { type: 'integer' }, description: '0=Sunday … 6=Saturday' }),
+    room: { type: 'boolean' },
+    equipment: { type: 'array', items: str },
+    seats: nullable({ type: 'integer' }),
+  }),
+};
+
+export const MEETING_AI_SCHEMAS: AnswerSchema[] = [ACTION_ITEMS_SCHEMA, PREP_BRIEF_SCHEMA, SCHEDULE_REQUEST_SCHEMA];
+
 /** Every schema a feature sends (the size test reads them all). */
-export const ANSWER_SCHEMAS: AnswerSchema[] = [TASK_SCHEMA, MEETING_SCHEMA, PRIORITY_SCHEMA, AGENDA_SCHEMA, MINUTES_SCHEMA, MICO_AI_ACTION_SCHEMA];
+export const ANSWER_SCHEMAS: AnswerSchema[] = [TASK_SCHEMA, MEETING_SCHEMA, PRIORITY_SCHEMA, AGENDA_SCHEMA, MINUTES_SCHEMA, MICO_AI_ACTION_SCHEMA, ...MEETING_AI_SCHEMAS];
 
 /**
  * Safety net: does an answer fit the schema it was asked for? Read as the features read it (the first

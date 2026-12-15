@@ -22,6 +22,7 @@ import { ErrorLogSettings } from '../components/admin/ErrorLogSettings';
 import { SiteAlertSettings } from '../components/admin/SiteAlertSettings';
 import { TourSettingsCard } from '../components/training/manage/TourSettingsCard';
 import { RoomsSwitchSettings } from '../components/rooms-switch/RoomsSwitchSettings';
+import { MeetingAiSettingsCard } from '../components/meeting-ai/settings-lazy';
 import { ArabicPreviewSettings } from '../components/i18n/ArabicPreviewSettings';
 import { SETTINGS, SETTINGS_CATEGORIES, matchesSetting } from '../components/admin/settings-hub/catalog';
 import { SettingCardTitle, type SettingChip } from '../components/settings-hub/SettingCardTitle';
@@ -198,6 +199,7 @@ export function SystemSettingsPage() {
     accounts: <AccountSettings installedApp={false} />,
     'installed-app': <InstalledAppSettings />,
     'rooms-switch': <RoomsSwitchSettings />,
+    'meeting-ai': <MeetingAiSettingsCard />,
     'arabic-preview': <ArabicPreviewSettings />,
     'daily-email': <DailyEmailLog />,
     backups: <BackupSettings />,

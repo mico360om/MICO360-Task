@@ -164,6 +164,14 @@ const NOT_WAITING_ON_AI = new Set([
   'POST /meetings/:id/minutes/send',
   'GET /meetings/:id/minutes/sends',
   'GET /meetings/:id/minutes/suggestions',
+  // AI for meetings (16 Dec 2026): the AI runs as background jobs; these start, read or use them.
+  'GET /meetings/ai-features',
+  'GET /meetings/:id/action-suggestions',
+  'POST /meetings/:id/action-suggestions/ai',
+  'GET /meetings/:id/action-suggestions/ai',
+  'POST /meetings/:id/action-suggestions/create',
+  'GET /meetings/:id/prep-brief',
+  'POST /meetings/:id/prep-brief/ai',
 ]);
 
 describe.skipIf(!existsSync(backend))('the AI list covers every website request that can wait on the AI', async () => {
@@ -178,7 +186,7 @@ describe.skipIf(!existsSync(backend))('the AI list covers every website request 
 
   it('the server’s route files handed the AI are the known ones (a new one needs a look here)', () => {
     const names = files.map((f) => f.slice(backend.length + 1).replace(/\\/g, '/')).sort();
-    expect(names).toEqual(['ai/ai-config-routes.ts', 'ai/ai-feature-routes.ts', 'meetings/minutes-routes.ts', 'mico-ai/mico-ai-routes.ts', 'search/search-routes.ts']);
+    expect(names).toEqual(['ai/ai-config-routes.ts', 'ai/ai-feature-routes.ts', 'meetings/ai-meetings-routes.ts', 'meetings/minutes-routes.ts', 'mico-ai/mico-ai-routes.ts', 'search/search-routes.ts']);
   });
 
   it('the website’s requests were recorded (the API modules ran)', () => {

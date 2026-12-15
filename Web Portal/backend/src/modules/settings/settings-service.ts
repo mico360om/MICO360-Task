@@ -105,6 +105,12 @@ export const SETTING_SCHEMAS = {
   // Arabic version (Dec 2026): "Arabic (preview)" — who may switch the website to Arabic while it is being built:
   // nobody ('off', the default), administrators only, or everyone. The website reads it from /config.
   'language.arabicPreview': z.enum(['off', 'admins', 'everyone']),
+  // AI for meetings (16 Dec 2026, System Settings → AI): action items from notes, the prep brief (and the companies it is
+  // off for), smart scheduling. All on until an administrator changes them (modules/meetings/meeting-ai-settings.ts).
+  'meetings.ai': z
+    .object({ actionItems: z.boolean(), prepBrief: z.boolean(), smartScheduling: z.boolean(), prepBriefOffCompanies: z.array(z.string().min(1).max(64)).max(200) })
+    .strict()
+    .transform((v) => ({ ...v, prepBriefOffCompanies: [...new Set(v.prepBriefOffCompanies)] })),
 } as const;
 
 /** Arabic version: who may choose Arabic while it is a preview (off until an administrator changes it). */

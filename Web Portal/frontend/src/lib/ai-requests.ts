@@ -28,6 +28,8 @@ export const AI_REQUESTS: readonly AiRequest[] = [
   { method: 'POST', path: '/ai/providers', what: 'AI Management: add a provider (its models are loaded from it)' },
   { method: 'PUT', path: '/ai/providers/:id', what: 'AI Management: change a provider (a new key or address loads its models)' },
   { method: 'POST', path: '/ai/providers/:id/sync', what: 'AI Management: load the provider’s models again' },
+  // AI for meetings (16 Dec 2026): the request is read by the AI (up to 20 s) before the times are matched.
+  { method: 'POST', path: '/meetings/schedule-suggest', what: 'Meeting form: Find a time' },
 ];
 
 const partsOf = (path: string) => path.split(/[?#]/)[0]!.replace(/^\/api\/v1(?=\/)/, '').split('/').filter(Boolean);
