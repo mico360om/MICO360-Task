@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { useShortcut } from '../components/shortcuts/ShortcutProvider';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -46,6 +46,9 @@ import { VIEW_ICONS, ViewSwitch } from '../components/data-table/ViewSwitch';
 import { useViewChoice } from '../components/data-table/hooks';
 import { isProjectArchived } from '../lib/project-archive';
 import { NEEDS_INTERNET, useNeedsInternet } from '../lib/offline/online-only';
+import { useAiFiles } from '../components/ai-files/ai-files';
+
+const MinutesExportDialog = lazy(() => import('../components/ai-files/MinutesExportDialog'));
 
 /** While a meeting is running, poll its live parts so standalone meetings (no socket room) stay current too. */
 const LIVE_POLL_MS = 10_000;
@@ -158,8 +161,11 @@ export function MeetingDetailPage() {
     (text) => setNotice({ text, error: true }),
   );
   // One minutes PDF: the Final MOM first once it is approved (the file is then named as final).
+  // AI lane D: people whose language is Arabic get a small window first, with "Also include the translation".
+  const aiFiles = useAiFiles();
+  const [exporting, setExporting] = useState(false);
   const exportPdf = () =>
-    void exportMinutes(meeting!, finalQ.data?.status === 'FINAL' ? 'final' : 'working').catch((err) => setNotice({ text: meetingFailure(err, 'Couldn’t export the minutes.'), error: true }));
+    aiFiles?.translate ? setExporting(true) : void exportMinutes(meeting!, finalQ.data?.status === 'FINAL' ? 'final' : 'working').catch((err) => setNotice({ text: meetingFailure(err, 'Couldn’t export the minutes.'), error: true }));
 
   // E edits the meeting and Delete asks to delete it, for those who may.
   const mayEdit = !!meeting && meeting.canEdit !== false;
@@ -439,6 +445,11 @@ export function MeetingDetailPage() {
         />
       ) : null}
       {dialog === 'cancel' ? <CancelMeetingDialog meeting={meeting} onClose={() => setDialog(null)} onDone={(scope) => setNotice({ text: scope === 'series' ? 'The upcoming repeats of this meeting are cancelled.' : 'Meeting cancelled.' })} /> : null}
+      {exporting ? (
+        <Suspense fallback={null}>
+          <MinutesExportDialog meeting={meeting} version={finalQ.data?.status === 'FINAL' ? 'final' : 'working'} onClose={() => setExporting(false)} />
+        </Suspense>
+      ) : null}
       {dialog === 'delete' ? <DeleteMeetingDialog meeting={meeting} onClose={() => setDialog(null)} onDone={() => navigate('/meetings')} /> : null}
       {duplicate.dialog}
       {dialog === 'add-series' ? <AddToSeriesDialog meeting={meeting} onClose={() => setDialog(null)} onDone={(name) => setNotice({ text: `Added to the series “${name}”.` })} /> : null}

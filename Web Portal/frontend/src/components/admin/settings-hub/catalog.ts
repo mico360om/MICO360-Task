@@ -162,6 +162,12 @@ export const SETTINGS: readonly SettingEntry[] = [
     description: 'AI services, their models, and which model each kind of work uses.',
     keywords: ['ai', 'model', 'openai', 'anthropic', 'mico360 ai', 'provider', 'automatic'],
   },
+  {
+    // AI lane D (16 Dec 2026): Translate (Arabic users) and Read this file, on or off for everyone.
+    id: 'ai-file-features', category: 'ai', title: 'AI buttons', icon: 'ai', kind: 'inline',
+    description: 'Translate with AI and Read files with AI, on or off for everyone.',
+    keywords: ['translate', 'translation', 'arabic', 'english', 'read files', 'invoice', 'ocr', 'pdf', 'photo', 'custom fields', 'ترجمة'],
+  },
   // Data & backups
   {
     id: 'backups', category: 'data', title: 'Backups', icon: 'backup', kind: 'inline', wide: true,

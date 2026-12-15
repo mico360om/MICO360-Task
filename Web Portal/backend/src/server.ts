@@ -352,6 +352,7 @@ import { createMeetingNotifyService } from './modules/meetings/meeting-notify-se
 import { createMeetingReminderService } from './modules/meetings/meeting-reminder-service';
 import { createPrismaAiJobStore } from './modules/ai-jobs/prisma-ai-job-store';
 import { createAiJobRunner } from './modules/ai-jobs/ai-job-runner';
+import { createAiFilesService } from './modules/ai-files/ai-files-service';
 import { createFinalMinutesAi } from './modules/meetings/final-minutes-ai';
 import { createPrismaMeetingReminderSource, createPrismaMeetingReminderStore } from './modules/meetings/prisma-meeting-reminders';
 import { configureBrand } from './modules/email/brand';
@@ -1975,6 +1976,21 @@ async function main(): Promise<void> {
   });
   aiJobs.register('final-minutes', finalMinutesAi.handler);
   aiJobs.register('mico-ai', micoAiService.jobHandler);
+  // AI lane D (16 Dec 2026): "Translate" (Arabic users) and "Read this file" — on request only, as AI jobs.
+  const aiFilesService = createAiFilesService({
+    prisma,
+    ai: aiFeatureService,
+    jobs: aiJobs,
+    store: aiJobStore,
+    switches: () => settingsService.aiFileFeatures(),
+    storage: { read: (key) => (attachmentStorage.read ? attachmentStorage.read(key) : Promise.reject(new Error('no storage reader'))) },
+    fields: taskFieldService,
+    audit: auditService,
+    logger,
+  });
+  aiJobs.register('translate', aiFilesService.translateHandler);
+  aiJobs.register('read-file', aiFilesService.readHandler);
+  jobs.every(24 * 60 * 60 * 1000, () => aiFilesService.pruneTranslations().then(() => undefined).catch((err) => logger.error('AI: deleting old translations failed', { err })), { firstAfterMs: 10 * 60 * 1000 });
   // 1.23.1: once the database first answered (lib/job-gate), like every background job.
   void jobs.ready.then(() => {
     if (!jobs.stopping) aiJobs.startSweeps();
@@ -3646,6 +3662,16 @@ async function main(): Promise<void> {
     settingsService,
     aiConfigService,
     aiFeatureService,
+    aiFiles: {
+      service: aiFilesService,
+      prisma,
+      onTaskChanged: (taskId) => {
+        void taskService
+          .getTask(taskId)
+          .then((task) => broadcast(task.projectId, 'task:updated', task))
+          .catch(() => undefined);
+      },
+    },
     micoAiService,
     emailWebhookService,
     mailjetWebhookToken: env.MAILJET_WEBHOOK_TOKEN || undefined,

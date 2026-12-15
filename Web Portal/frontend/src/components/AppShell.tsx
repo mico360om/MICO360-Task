@@ -65,6 +65,7 @@ import { useEffectiveAdmin, useManagerViewSync } from '../lib/manager-view';
 import { useLiveConfig, useRoomsEnabled } from '../lib/rooms-enabled';
 import { NeedsInternetNotice } from './offline/NeedsInternetNotice';
 import { t } from '../lib/i18n';
+import { AiFilesProvider } from './ai-files/ai-files';
 
 /** The pages that still open when all of someone's companies are archived. */
 const OPEN_WHEN_ARCHIVED = ['/settings', '/profile', '/about'];
@@ -259,6 +260,8 @@ export function AppShell() {
     <LanguageShortcut />
     {/* The project the open page shows: "New task" starts in it. */}
     <CurrentProjectProvider>
+    {/* AI lane D: which AI buttons (Translate, Read this file) this person has. */}
+    <AiFilesProvider>
     <div className="flex min-h-screen">
       <ChatSoundNotifier />
       <a
@@ -383,6 +386,7 @@ export function AppShell() {
       <UpdateToast />
       <AddToHomeScreenGuide />
     </div>
+    </AiFilesProvider>
     </CurrentProjectProvider>
     </ShortcutProvider>
   );

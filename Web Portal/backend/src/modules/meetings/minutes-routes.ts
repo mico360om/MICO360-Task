@@ -12,7 +12,8 @@ import { resolveBrand } from '../email/brand';
 import { dueDayKey } from '../../lib/due-date';
 import { readProjectPicture } from '../../lib/pdf-image';
 import { shownMeetingStatus } from './meeting-end';
-import { ConflictError, NotFoundError, ValidationError } from '../../lib/http-errors';
+import { ConflictError, HttpError, NotFoundError, ValidationError } from '../../lib/http-errors';
+import { minutesPlainText } from '../ai-files/minutes-text';
 import { draftFromNotes, finalMinutesShown, minutesFacts, normalizeFinalMinutes, type FinalMinutesContent } from './final-minutes';
 import type { FinalMinutesRecord, FinalMinutesRepository } from './final-minutes-repository';
 import type { PdfBrand } from '../companies/company-branding';
@@ -119,6 +120,15 @@ export interface MinutesRouteDeps {
   rolesOf?: (userId: string) => Promise<string[]>;
   /** Companies: the meeting's company brand on its minutes PDF — its name (2+ companies) and logo; absent: the site's. */
   pdfBrand?: (meetingId: string) => Promise<PdfBrand>;
+  /**
+   * AI lane D (16 Dec 2026): "Also include the translation" — POST /meetings/:id/minutes/translate asks for the
+   * minutes' words in Arabic or English (an AI job; Arabic users only), and minutes.pdf?translation=ar|en adds them
+   * from the kept translation (never AI inside the PDF request). Absent: neither.
+   */
+  minutesTranslation?: {
+    translate(viewer: { userId: string; roles: string[] }, text: string, opts: { target?: 'en' | 'ar' | null; retry?: boolean }): Promise<unknown>;
+    cached(text: string, target: 'en' | 'ar'): Promise<string | null>;
+  };
   /** Email distribution of the minutes PDF (enables POST /meetings/:id/minutes/send). */
   notify?: {
     sendMinutes: (meetingId: string, pdf: Buffer, opts?: MinutesSendOptions) => Promise<{ sent: number; failed?: number; recipients?: RecipientResult[] }>;
@@ -373,7 +383,24 @@ export async function registerMinutesRoutes(app: FastifyInstance, deps: MinutesR
    * marked final; a Final MOM still being written goes only into an editor's own copy, marked as a
    * draft (`withDraft`), never to anyone else or into an email.
    */
-  async function buildPdf(req: FastifyRequest, id: string, opts: { withDraft?: boolean; invitee?: boolean; inviteeId?: string } = {}): Promise<{ pdf: Buffer; title: string; final: boolean }> {
+  async function buildPdf(
+    req: FastifyRequest,
+    id: string,
+    opts: { withDraft?: boolean; invitee?: boolean; inviteeId?: string; translation?: 'en' | 'ar' } = {},
+  ): Promise<{ pdf: Buffer; title: string; final: boolean }> {
+    const { data, title, final } = await pdfData(req, id, opts);
+    // AI lane D: the kept translation of these very minutes, as a last part (409 when it isn't ready).
+    let translation: MinutesData['translation'] = null;
+    if (opts.translation && deps.minutesTranslation) {
+      const text = await deps.minutesTranslation.cached(minutesPlainText(data), opts.translation);
+      if (!text) throw new HttpError('The translation isn’t ready yet. Ask for it again in a moment.', 'TRANSLATION_NOT_READY', 409);
+      translation = { language: opts.translation, text };
+    }
+    return { pdf: buildMinutesPdf({ ...data, translation }), title, final };
+  }
+
+  /** The minutes PDF's data, as the person asking gets it. */
+  async function pdfData(req: FastifyRequest, id: string, opts: { withDraft?: boolean; invitee?: boolean; inviteeId?: string } = {}): Promise<{ data: MinutesData; title: string; final: boolean }> {
     const rec = await finalOf(id);
     const approved = rec?.status === 'APPROVED';
     const shown = approved || (rec && opts.withDraft) ? rec : null;
@@ -392,7 +419,7 @@ export async function registerMinutesRoutes(app: FastifyInstance, deps: MinutesR
     const named = company?.companyName ? { ...data, brand: { ...data.brand, companyName: company.companyName } } : data;
     // Files on meetings: the pictures' thumbnails (at most six per note), read only for the PDF.
     const branded = named.files?.length && deps.readFile ? { ...named, files: await withNotePictures(named.files, { read: deps.readFile, thumbnail: deps.pictureThumbnail }) } : named;
-    return { pdf: buildMinutesPdf({ ...branded, final, ...(company?.logo ? { logo: company.logo } : {}) }), title, final: approved };
+    return { data: { ...branded, final, ...(company?.logo ? { logo: company.logo } : {}) }, title, final: approved };
   }
 
   // ?version=final (older links) gets the same document: the final minutes are in it once approved.
@@ -403,11 +430,27 @@ export async function registerMinutesRoutes(app: FastifyInstance, deps: MinutesR
     // companies: an invitee from another company gets the minutes once they are final.
     if (view === 'invitee' && (await finalOf(id))?.status !== 'APPROVED') return reply.status(404).send(notFound);
     const editor = view === 'full' && (await meetingService.canEditMeeting(req.user!.id, req.user!.roles ?? [], id));
-    const { pdf, title, final } = await buildPdf(req, id, { withDraft: editor, invitee: view === 'invitee' });
+    const asked = (req.query as { translation?: unknown } | undefined)?.translation;
+    const translation = asked === 'ar' || asked === 'en' ? asked : undefined;
+    const { pdf, title, final } = await buildPdf(req, id, { withDraft: editor, invitee: view === 'invitee', translation });
     return reply
       .header('Content-Type', 'application/pdf')
       .header('Content-Disposition', `attachment; filename="minutes-${final ? 'final-' : ''}${slugify(title)}.pdf"`)
       .send(pdf);
+  });
+
+  // AI lane D (16 Dec 2026): the minutes' words in Arabic or English, for "Also include the translation" — the same
+  // copy the PDF gives this person (so the PDF finds it again). An AI job: { status: working } until it is kept.
+  app.post('/meetings/:id/minutes/translate', { preHandler: guard.authenticate }, async (req: FastifyRequest, reply: FastifyReply) => {
+    const { id } = req.params as { id: string };
+    if (!deps.minutesTranslation) return reply.status(404).send(notFound);
+    const body = z.object({ target: z.enum(['en', 'ar']).nullable().optional(), retry: z.boolean().optional() }).parse(req.body ?? {});
+    const view = await viewOf(req, id);
+    if (!view) return reply.status(404).send(notFound);
+    if (view === 'invitee' && (await finalOf(id))?.status !== 'APPROVED') return reply.status(404).send(notFound);
+    const editor = view === 'full' && (await meetingService.canEditMeeting(req.user!.id, req.user!.roles ?? [], id));
+    const { data } = await pdfData(req, id, { withDraft: editor, invitee: view === 'invitee' });
+    return { data: await deps.minutesTranslation.translate({ userId: req.user!.id, roles: req.user!.roles ?? [] }, minutesPlainText(data), { target: body.target ?? null, retry: body.retry }) };
   });
 
   /**

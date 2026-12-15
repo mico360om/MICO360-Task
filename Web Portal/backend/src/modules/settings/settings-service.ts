@@ -105,6 +105,10 @@ export const SETTING_SCHEMAS = {
   // Arabic version (Dec 2026): "Arabic (preview)" — who may switch the website to Arabic while it is being built:
   // nobody ('off', the default), administrators only, or everyone. The website reads it from /config.
   'language.arabicPreview': z.enum(['off', 'admins', 'everyone']),
+  // AI lane D (16 Dec 2026): System Settings → AI — "Translate with AI" and "Read files with AI" (on by default; they
+  // also need a chat model in AI Management).
+  'aiFeature.translate': z.boolean(),
+  'aiFeature.readFiles': z.boolean(),
 } as const;
 
 /** Arabic version: who may choose Arabic while it is a preview (off until an administrator changes it). */
@@ -238,7 +242,14 @@ export function createSettingsService({ settings }: SettingsServiceDeps) {
     return { enabled: enabled.success ? enabled.data : DEFAULT_OFFLINE_SETTINGS.enabled, maxDays: maxDays.success ? maxDays.data : DEFAULT_OFFLINE_SETTINGS.maxDays };
   }
 
-  return { getAll, get, set, getCarryForward, workingHours, dailyLimit, companyWeekStart, weeklySummaryEnabled, companySettings, meetingReminders, collectBrowserErrors, invitationDays, roomsEnabled, offlineSettings, arabicPreview };
+  /** AI lane D: the two switches in one read (on unless an administrator turned one off; a broken value: on). */
+  async function aiFileFeatures(): Promise<{ translate: boolean; readFiles: boolean }> {
+    const all = await settings.getAll();
+    const on = (key: 'aiFeature.translate' | 'aiFeature.readFiles') => all.find((s) => s.key === key)?.value !== false;
+    return { translate: on('aiFeature.translate'), readFiles: on('aiFeature.readFiles') };
+  }
+
+  return { aiFileFeatures, getAll, get, set, getCarryForward, workingHours, dailyLimit, companyWeekStart, weeklySummaryEnabled, companySettings, meetingReminders, collectBrowserErrors, invitationDays, roomsEnabled, offlineSettings, arabicPreview };
 }
 
 export type SettingsService = ReturnType<typeof createSettingsService>;

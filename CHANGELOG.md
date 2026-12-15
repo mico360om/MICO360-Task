@@ -14,6 +14,11 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- Translate on the spot (people whose language is Arabic): a “Translate” button under task comments, task descriptions and meeting notes shows an Arabic translation under the original (English when the text is already Arabic), marked “Translated by AI”, with “Show original”. Nothing is translated until you press it; the original never changes, and a text translated once is shown again at once without asking the AI. Exporting meeting minutes offers “Also include the translation”, added at the end of the PDF.
+- Read this file: a “Read this file” button on a task’s PDFs and photos finds the amount and currency, invoice and PO numbers, dates, the supplier and reference numbers (“Found in this file”), and offers to fill the project’s matching task fields — you tick which ones and fill them in one click; nothing is filled by itself. The audit log notes, for example, “Filled Cost from invoice.pdf with AI”. Scans and photos need an OCR model in AI Management.
+- System Settings → AI → AI buttons: turn Translate with AI and Read files with AI on or off for everyone (both on by default).
+
 ## [1.40.0] - 2026-12-16
 
 ### New features

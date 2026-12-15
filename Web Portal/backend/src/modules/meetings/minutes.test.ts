@@ -639,3 +639,15 @@ describe('buildMinutesPdf: the compact layout (1.22.1)', () => {
     expect(text.some((l) => l.startsWith('Sam Admin ·'))).toBe(false); // no author or time under the notes
   });
 });
+
+describe('AI lane D: the translation part', () => {
+  it('adds the kept translation last, marked as translated by AI; nothing without one', () => {
+    const plain = lines(data).join('\n');
+    expect(plain).not.toMatch(/translation/i);
+    const withIt = lines({ ...data, translation: { language: 'en', text: 'The pump is delivered on Sunday.\n\nOmar follows up.' } }).join('\n');
+    expect(withIt).toContain('English translation');
+    expect(withIt).toContain('Translated by AI');
+    expect(withIt).toContain('The pump is delivered on Sunday.');
+    expect(withIt.indexOf('English translation')).toBeGreaterThan(withIt.indexOf('Attendees'));
+  });
+});

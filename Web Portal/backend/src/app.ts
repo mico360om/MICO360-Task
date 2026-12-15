@@ -146,6 +146,8 @@ import { registerAiRoutes } from './modules/ai/ai-config-routes';
 import type { AiConfigService } from './modules/ai/ai-config-service';
 import { registerAiFeatureRoutes } from './modules/ai/ai-feature-routes';
 import type { AiFeatureService } from './modules/ai/ai-feature-service';
+import { registerAiFilesRoutes } from './modules/ai-files/ai-files-routes';
+import type { AiFilesService } from './modules/ai-files/ai-files-service';
 import { registerPlanningRoutes } from './modules/planning/planning-routes';
 import type { TimelineSource } from './modules/planning/timeline';
 import type { WorkloadStore } from './modules/planning/workload-service';
@@ -512,6 +514,8 @@ export interface AppDeps extends AuthRouteDeps {
   aiConfigService?: AiConfigService;
   /** Product-facing AI features (task breakdown, NL capture, project summary, priority). */
   aiFeatureService?: AiFeatureService;
+  /** AI lane D (16 Dec 2026): Translate (Arabic users) and Read files — /ai/translate, /ai/files/*, minutes translation. */
+  aiFiles?: { service: AiFilesService; prisma: import('@prisma/client').PrismaClient; onTaskChanged?: (taskId: string) => void };
   /** MICO AI: each person's private chats with the read-only assistant. */
   micoAiService?: MicoAiService;
   onTaskEvent?: (projectId: string, event: string, payload: unknown) => void;
@@ -1560,6 +1564,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           clientMinutes: deps.clientMinutes,
           // companies: the meeting's company on its minutes PDF (MC1 Task 14).
           pdfBrand: brands ? (meetingId) => brands.meeting(meetingId) : undefined,
+          minutesTranslation: deps.aiFiles
+            ? { translate: (viewer, text, opts) => deps.aiFiles!.service.translate(viewer, text, opts), cached: (text, target) => deps.aiFiles!.service.cachedTranslation(text, target) }
+            : undefined,
           // 1.22: the minutes email's To and Cc — its "Sent" log, the audit log, and who may be picked or added.
           minutesSends: deps.minutesSendRepository,
           audit: deps.auditService,
@@ -1590,6 +1597,17 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       }
       if (deps.aiFeatureService) {
         await registerAiFeatureRoutes(api, { aiFeatureService: deps.aiFeatureService, guard, agendaSources: deps.meetingAgendaSources, userNames: deps.resolveUserNames, pickOf });
+      }
+      if (deps.aiFiles) {
+        await registerAiFilesRoutes(api, {
+          service: deps.aiFiles.service,
+          prisma: deps.aiFiles.prisma,
+          guard,
+          canViewTask,
+          canEditTask: canViewTask,
+          canViewMeetingFully: meetingViewOf ? async (u, r, m) => (await meetingViewOf(u, r, m)) === 'full' : canViewMeetingQuietly,
+          onTaskChanged: deps.aiFiles.onTaskChanged,
+        });
       }
       if (deps.micoAiService) {
         await registerMicoAiRoutes(api, { micoAiService: deps.micoAiService, guard, pickOf, pdfBrand: scopeBrand }); // companies: asking follows the pick; pdfBrand

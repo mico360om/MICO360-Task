@@ -23,6 +23,7 @@ import { SiteAlertSettings } from '../components/admin/SiteAlertSettings';
 import { TourSettingsCard } from '../components/training/manage/TourSettingsCard';
 import { RoomsSwitchSettings } from '../components/rooms-switch/RoomsSwitchSettings';
 import { ArabicPreviewSettings } from '../components/i18n/ArabicPreviewSettings';
+import { AiFileFeaturesSettings } from '../components/ai-files/AiFileFeaturesSettings';
 import { SETTINGS, SETTINGS_CATEGORIES, matchesSetting } from '../components/admin/settings-hub/catalog';
 import { SettingCardTitle, type SettingChip } from '../components/settings-hub/SettingCardTitle';
 import { SettingLinkCard } from '../components/admin/settings-hub/SettingLinkCard';
@@ -199,6 +200,7 @@ export function SystemSettingsPage() {
     'installed-app': <InstalledAppSettings />,
     'rooms-switch': <RoomsSwitchSettings />,
     'arabic-preview': <ArabicPreviewSettings />,
+    'ai-file-features': <AiFileFeaturesSettings />,
     'daily-email': <DailyEmailLog />,
     backups: <BackupSettings />,
     'error-log': <ErrorLogSettings />,

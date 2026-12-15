@@ -942,4 +942,12 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'GET /admin/site-alerts': 'admin',
   'PUT /admin/site-alerts': 'admin',
   'POST /admin/site-alerts/test': 'admin',
+  // AI lane D (16 Dec 2026): Translate (Arabic users) and Read this file — the comment, task, note, meeting or file is
+  // checked by canViewTask / the full meeting view; the status is the caller's own buttons.
+  'GET /ai/files/status': 'own',
+  'POST /ai/translate': 'object',
+  'GET /ai/files/:fileId/facts': 'object',
+  'POST /ai/files/:fileId/read': 'object',
+  'POST /ai/files/:fileId/fill': 'object',
+  'POST /meetings/:id/minutes/translate': 'object',
 };

@@ -1245,6 +1245,8 @@ model Attachment {
   uploadedBy    User            @relation(fields: [uploadedById], references: [id])
   /// 1.23: the text read from it for search (derived).
   searchText    SearchFileText?
+  /// AI lane D: the facts "Read with AI" found in it.
+  aiFacts       AiFileFacts?
   /// 1.23.7: uploaded by a client account in the Client portal (the team sees it marked "From client").
   fromClient    Boolean         @default(false)
   /// 1.23.7: "Show to client" — every client of the project who may view tasks sees it in the portal
@@ -3965,4 +3967,34 @@ model SiteWatch {
   updatedAt   DateTime  @updatedAt
 
   @@map("site_watch")
+}
+
+/// AI lane D (16 Dec 2026), "Translate on the spot": one translation of a text into English or Arabic, kept so a repeat
+/// is free. Keyed on the SHA-256 of the text as sent (the server reads the text itself from what the person may see);
+/// rows older than 90 days are deleted.
+model AiTranslation {
+  hash      String   @db.VarChar(64)
+  /// en | ar
+  lang      String   @db.VarChar(5)
+  text      String   @db.MediumText
+  createdAt DateTime @default(now())
+
+  @@id([hash, lang])
+  @@index([createdAt])
+  @@map("ai_translations")
+}
+
+/// AI lane D (16 Dec 2026), "Read files": the key facts the AI found in a task's PDF or photo (amount, invoice and PO
+/// numbers, dates, supplier…), shown in its "Found in this file" panel. Suggestions only: nothing is filled by itself.
+model AiFileFacts {
+  fileId   String     @id
+  /// The FileFacts object (modules/ai-files/file-facts.ts).
+  facts    Json
+  /// text (the file's own text) or ocr (read from its pictures).
+  method   String?    @db.VarChar(8)
+  readById String     @db.VarChar(191)
+  readAt   DateTime   @default(now())
+  file     Attachment @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@map("ai_file_facts")
 }

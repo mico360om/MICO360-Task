@@ -44,6 +44,7 @@ import { ArchivedBadge } from './task-archive/ArchivedBadge';
 import { ArchivedBanner } from './task-archive/ArchivedBanner';
 import { TaskBookmarkButton, type TaskBookmarks } from './bookmarks/TaskBookmarks';
 import { NeedsInternetArea } from './offline/NeedsInternet';
+import { AiTranslate } from './ai-files/ai-files';
 
 /** A carried-forward day ('YYYY-MM-DD') in words — "20 Oct 2026" — as the rest of the panel writes days. */
 const carriedDay = (key: string) => dayText(key) || key;
@@ -794,6 +795,7 @@ export function TaskDrawer({
               Description
             </h3>
             <InlineDescription description={task.description} onSave={saveField ? (description) => saveField({ description }) : undefined} />
+            {task.description?.trim() ? <AiTranslate key={task.description} kind="task" id={task.id} /> : null}
           </section>
           {/* The details sit right after the description in reading (and Tab) order — beside the
               work on a wide screen (spanning every row; the last row soaks up any extra height),

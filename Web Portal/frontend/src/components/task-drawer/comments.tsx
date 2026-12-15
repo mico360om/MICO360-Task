@@ -15,6 +15,7 @@ import { markFound } from '../../lib/useFoundAnchor';
 import { usePendingComments } from '../../hooks/usePendingComments';
 import { NeedsInternet } from '../offline/NeedsInternet';
 import { useShortcutHint } from '../shortcuts/ShortcutProvider';
+import { AiTranslate } from '../ai-files/ai-files';
 
 /** 1.25.0 Bookmarks: which of these comments the person has bookmarked, and how to change that. */
 export interface CommentBookmarks {
@@ -339,6 +340,9 @@ function CommentItem({
             <div dir="auto" data-comment-body className="mt-0.5 whitespace-pre-wrap break-words text-start text-sm leading-relaxed text-ink">
               <MentionText body={c.body} people={people} />
             </div>
+          ) : null}
+          {draft === null ? (
+            <AiTranslate key={c.body} kind="comment" id={c.id} />
           ) : (
             <div className="mt-1.5 flex flex-col gap-2">
               <div className="relative">
