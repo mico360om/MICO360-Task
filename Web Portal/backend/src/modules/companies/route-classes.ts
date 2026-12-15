@@ -709,6 +709,14 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'DELETE /project-categories/:categoryId': 'object',
   'PUT /tasks/:id/categories': 'object',
   'POST /tasks/:id/categories/merge': 'object',
+  // Custom task fields (15 Dec 2026): one project's fields (its managers change them) and a task's values.
+  'GET /projects/:id/task-fields': 'object',
+  'POST /projects/:id/task-fields': 'object',
+  'PUT /projects/:id/task-fields/order': 'object',
+  'POST /projects/:id/task-fields/copy': 'object',
+  'PUT /projects/:id/task-fields/:fieldId': 'object',
+  'DELETE /projects/:id/task-fields/:fieldId': 'object',
+  'PUT /tasks/:id/fields': 'object',
   // Recycle Bin: the bin lists the deleted tasks of the projects the person runs (an administrator's:
   // every project) in the picked company; one deleted task, restore
   // and Delete forever are checked task by task (Delete forever: administrators only).

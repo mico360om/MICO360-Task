@@ -89,6 +89,7 @@ import { createPrismaExternalContactRepository } from './modules/tasks/prisma-ex
 import { createGuestService, type GuestService } from './modules/guests/guest-service';
 import { healGuestsAndCategories, healedSomething, runGuestConversion } from './modules/guests/guest-conversion';
 import { createCategoryService } from './modules/categories/category-service';
+import { createTaskFieldService } from './modules/task-fields/task-field-service';
 import { createCommentService } from './modules/tasks/comment-service';
 import { createCommentNotifier } from './modules/tasks/comment-notifier';
 import { createPrismaCommentRepository } from './modules/tasks/prisma-comment-repository';
@@ -1211,6 +1212,8 @@ async function main(): Promise<void> {
   });
   guestServiceRef = guestService;
   const categoryService = createCategoryService({ prisma, recordActivity: recordTaskActivity, onTaskChanged: (taskId) => taskSearchIndex.taskChanged(taskId) });
+  // Custom task fields (15 Dec 2026): each project's own extra task fields; a value changes the task's words (search).
+  const taskFieldService = createTaskFieldService({ prisma, recordActivity: recordTaskActivity, onTaskChanged: (taskId) => taskSearchIndex.taskChanged(taskId) });
 
   /** Which task a notification is about ("MICO-12 · Title"), so the rows in the bell can be told apart. */
   const taskNotice = async (taskId: string): Promise<string | null> =>
@@ -3278,6 +3281,7 @@ async function main(): Promise<void> {
     externalContactService,
     guestService,
     categoryService,
+    taskFieldService,
     commentService,
     attachmentService,
     chatAttachmentStorage: attachmentStorage,

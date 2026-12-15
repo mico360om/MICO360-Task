@@ -2,6 +2,8 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import { SEARCH_INDEX_VERSION, buildSearchDocument } from './task-search-text';
 import type { TaskSearchLive } from './task-search-matches';
 import { vocabularyWords } from './search-docs';
+import { formatFieldValue } from '../tasks/task-fields';
+import { toFieldRecord } from '../task-fields/task-field-service';
 
 /**
  * Keeps the task search index (task_search_index) up to date: one normalised text per task, written
@@ -39,7 +41,8 @@ export const stampSql = Prisma.sql`CONCAT_WS('|',
   (SELECT CONCAT(COUNT(*), ':', COALESCE(SUM(CRC32(CONCAT(x.id, '/', x.updatedAt))), 0)) FROM task_external_contacts x WHERE x.taskId = t.id),
   (SELECT CONCAT(COUNT(*), ':', COALESCE(SUM(CRC32(CONCAT(g.id, '/', g.name))), 0)) FROM task_tags tt JOIN tags g ON g.id = tt.tagId WHERE tt.taskId = t.id),
   (SELECT CONCAT(COUNT(*), ':', COALESCE(SUM(CRC32(CONCAT(f.id, '/', f.filename))), 0)) FROM task_attachments f WHERE f.taskId = t.id),
-  (SELECT CONCAT(COUNT(*), ':', COALESCE(SUM(CRC32(k.\`key\`)), 0)) FROM task_key_aliases k WHERE k.taskId = t.id)
+  (SELECT CONCAT(COUNT(*), ':', COALESCE(SUM(CRC32(k.\`key\`)), 0)) FROM task_key_aliases k WHERE k.taskId = t.id),
+  (SELECT CONCAT(COUNT(*), ':', COALESCE(SUM(CRC32(CONCAT(v.fieldId, '/', v.value, '/', pf.name, '/', COALESCE(pf.currency, ''), '/', COALESCE(pf.archivedAt, '')))), 0)) FROM task_field_values v JOIN project_task_fields pf ON pf.id = v.fieldId WHERE v.taskId = t.id)
 )`;
 
 const person = { select: { firstName: true, lastName: true, username: true } } as const;
@@ -67,6 +70,8 @@ export async function loadTaskSearchLive(prisma: PrismaClient, ids: string[]): P
       // 1.24: its categories are searched with its tags.
       categories: { select: { category: { select: { name: true } } } },
       attachments: { orderBy: { createdAt: 'asc' }, select: { filename: true } },
+      // Custom task fields: its values of live fields, in the project's order.
+      fieldValues: { where: { field: { archivedAt: null } }, select: { value: true, field: true } },
     },
   });
   return new Map(
@@ -85,6 +90,9 @@ export async function loadTaskSearchLive(prisma: PrismaClient, ids: string[]): P
         contacts: t.externalContacts,
         tags: [...t.tags.map((x) => x.tag), ...t.categories.map((c) => c.category)].sort((a, b) => a.name.localeCompare(b.name)),
         files: t.attachments,
+        fields: t.fieldValues
+          .sort((a, b) => a.field.position - b.field.position)
+          .map((v) => ({ name: v.field.name, value: formatFieldValue(toFieldRecord(v.field), v.value), raw: v.value })),
       },
     ]),
   );

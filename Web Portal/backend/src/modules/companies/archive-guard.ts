@@ -179,6 +179,13 @@ export const ARCHIVE_REFUSED: Readonly<Record<string, ArchiveTarget>> = {
   'PUT /projects/:id/categories/order': 'project',
   'PUT /projects/:id/category-settings': 'project',
   'PUT /project-categories/:categoryId': 'category',
+  // Custom task fields (15 Dec 2026): the project's fields and a task's values.
+  'POST /projects/:id/task-fields': 'project',
+  'PUT /projects/:id/task-fields/order': 'project',
+  'POST /projects/:id/task-fields/copy': 'project',
+  'PUT /projects/:id/task-fields/:fieldId': 'project',
+  'DELETE /projects/:id/task-fields/:fieldId': 'project',
+  'PUT /tasks/:id/fields': 'task',
   // Duplicate Task: a copy is a new task in the chosen project (`body.projectId`, and its column's). The
   // original may be in an archived project: copying from it changes nothing there.
   'POST /tasks/:id/duplicate': 'newTask',

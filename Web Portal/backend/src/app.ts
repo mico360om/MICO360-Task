@@ -68,6 +68,8 @@ import { registerGuestRoutes } from './modules/guests/guest-routes';
 import type { GuestService } from './modules/guests/guest-service';
 import { registerCategoryRoutes } from './modules/categories/category-routes';
 import type { CategoryService } from './modules/categories/category-service';
+import { registerTaskFieldRoutes } from './modules/task-fields/task-field-routes';
+import type { TaskFieldService } from './modules/task-fields/task-field-service';
 import { registerCommentRoutes } from './modules/tasks/comment-routes';
 import type { CommentService } from './modules/tasks/comment-service';
 import { registerChatRoutes } from './modules/chat/chat-routes';
@@ -329,6 +331,8 @@ export interface AppDeps extends AuthRouteDeps {
   guestService?: GuestService;
   /** 1.24: each project's task categories and a task's categories. */
   categoryService?: CategoryService;
+  /** Custom task fields (15 Dec 2026): each project's own extra task fields and a task's values. */
+  taskFieldService?: TaskFieldService;
   commentService?: CommentService;
   chatService?: MessageService;
   /** Deliver a chat event to one user across their sockets (their DMs). */
@@ -1248,6 +1252,19 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           canManageProject: (u, r, p) => projectAuthz.canManageProject(u, r, p),
           canViewTask,
           canEditTask: canViewTask,
+          broadcast: deps.onTaskEvent,
+          taskOf: deps.taskService ? (taskId) => deps.taskService!.getTask(taskId) : undefined,
+        });
+      }
+      if (deps.taskFieldService) {
+        await registerTaskFieldRoutes(api, {
+          service: deps.taskFieldService,
+          guard,
+          canViewProject,
+          canManageProject: (u, r, p) => projectAuthz.canManageProject(u, r, p),
+          canViewTask,
+          canEditTask: canViewTask,
+          audit: deps.auditService,
           broadcast: deps.onTaskEvent,
           taskOf: deps.taskService ? (taskId) => deps.taskService!.getTask(taskId) : undefined,
         });

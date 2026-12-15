@@ -94,6 +94,8 @@ export interface TaskRecord {
   taskGuests?: TaskGuestRecord[];
   /** 1.24: its categories, in its project's order (retired ones marked). */
   categories?: { id: string; name: string; color: string; retired: boolean }[];
+  /** Custom task fields (15 Dec 2026): its values by field id, each in its type's stored form (task-fields.ts). */
+  fields?: Record<string, string>;
   /** Task archive: when it was archived (null: it isn't) — read-only and hidden from views until unarchived. */
   archivedAt?: Date | null;
   /** Who archived it. */
