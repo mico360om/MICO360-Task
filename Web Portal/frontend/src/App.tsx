@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, type ComponentType } from 'react';
 import { Routes, Route, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { TaskLinkRedirect } from './components/TaskLinkRedirect';
 import { ProtectedRoute, returnPathFrom } from './features/auth/ProtectedRoute';
-import { AdminRoute, AdminSettingsRoute, RoomApprovalsRoute } from './features/auth/AdminRoute';
+import { AdminRoute, AdminSettingsRoute, AutomaticRulesRoute, RoomApprovalsRoute } from './features/auth/AdminRoute';
 import { ClientRoute, HomeRedirect, StaffRoute } from './features/auth/RoleRoutes';
 import { landingPathFor } from './features/auth/client-routes';
 import { AppShell } from './components/AppShell';
@@ -300,13 +300,16 @@ export function App() {
             <Route element={<RoomApprovalsRoute />}>
               <Route path="/admin/room-approvals" element={<RoomsGate><RoomApprovalsPage /></RoomsGate>} />
             </Route>
+            {/* Automatic rules (owner, 15 Dec 2026): administrators and company Managers (their companies' rules). */}
+            <Route element={<AutomaticRulesRoute />}>
+              <Route path="/admin/settings/rules" element={<AutomaticRulesPage />} />
+            </Route>
             {/* The Admin menu's pages — closed while Manager View is on (it says so, with Turn off). */}
             <Route element={<AdminSettingsRoute />}>
               <Route path="/admin/settings" element={<SystemSettingsPage />} />
               <Route path="/admin/settings/notifications" element={<NotificationSchedulingPage />} />
               <Route path="/admin/settings/kpis" element={<KpiTargetsPage />} />
               <Route path="/admin/settings/door-screens" element={<DoorScreensSettingsPage />} />
-              <Route path="/admin/settings/rules" element={<AutomaticRulesPage />} />
               {/* SMS alerts for Super Urgent tasks (11 Dec 2026). */}
               <Route path="/admin/settings/sms" element={<SmsSettingsPage />} />
               <Route path="/admin/settings/sms/log" element={<SmsLogPage />} />

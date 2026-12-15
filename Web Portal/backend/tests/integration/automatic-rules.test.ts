@@ -4,6 +4,7 @@ import { batch4aWorld } from './batch4a-helpers';
 import { createPrismaRuleStore } from '../../src/modules/automation/prisma-rule-store';
 import { createPrismaRuleFacts, createPrismaRuleLookups } from '../../src/modules/automation/prisma-rule-ports';
 import { ruleInputSchema } from '../../src/modules/automation/rule-definition';
+import { createRuleService } from '../../src/modules/automation/rule-service';
 import { asRule, withRuleMarks } from '../../src/lib/rule-marks';
 import { ruleOfMeta } from '../../src/modules/activity/prisma-activity-repository';
 
@@ -25,6 +26,7 @@ async function cleanAll() {
   const projects = (await prisma.project.findMany({ where: { code: { startsWith: 'ARU' } }, select: { id: true } })).map((p) => p.id);
   await prisma.comment.deleteMany({ where: { task: { projectId: { in: projects } } } });
   await prisma.projectCompany.deleteMany({ where: { projectId: { in: projects } } });
+  await prisma.companyMember.deleteMany({ where: { companyId: { in: [C1, C2] } } });
   await w.clean();
   await prisma.company.deleteMany({ where: { id: { in: [C1, C2] } } });
 }
@@ -144,5 +146,46 @@ describe('the facts the rules read', () => {
     expect(await lookups.projectsInCompany(C1, [p1.p.id, p2.p.id])).toEqual([p1.p.id]);
     expect(await lookups.taskIdByKey(t.key)).toBe(t.id);
     expect(await lookups.taskIdByKey('ARU-NOPE-1')).toBeNull();
+  });
+
+  it('a company Manager (owner, 15 Dec 2026) manages only their own companies’ rules, read from the database', async () => {
+    const mgr = await w.user();
+    await prisma.userRole.create({ data: { userId: mgr.id, roleId: 'role_builtin_manager' } });
+    const colleague = await w.user();
+    const outsider = await w.user();
+    await prisma.companyMember.createMany({ data: [{ companyId: C1, userId: mgr.id }, { companyId: C1, userId: colleague.id }, { companyId: C2, userId: outsider.id }] });
+    const manager = { id: mgr.id, roles: ['MANAGER'] };
+    const rules = createRuleService({ store, lookups, engine: { test: async () => ({ matches: true, steps: [] }) as never } });
+
+    expect(await lookups.companiesLedBy({ id: admin.id, roles: ['ADMIN'] })).toBeNull();
+    expect(await lookups.companiesLedBy(manager)).toEqual([C1]);
+    expect(await lookups.companiesLedBy({ id: colleague.id, roles: ['EMPLOYEE'] })).toEqual([]);
+    expect((await lookups.peopleInCompany(C1, [colleague.id, outsider.id])).sort()).toEqual([colleague.id]);
+
+    // The form's choices: their company, its projects and its people only.
+    const opts = await lookups.options([C1]);
+    expect(opts.companies.map((c) => c.id).filter((id) => [C1, C2].includes(id))).toEqual([C1]);
+    expect(opts.projects.map((p) => p.id)).toContain(p1.p.id);
+    expect(opts.projects.map((p) => p.id)).not.toContain(p2.p.id);
+    expect(opts.people.map((p) => p.id)).toContain(colleague.id);
+    expect(opts.people.map((p) => p.id)).not.toContain(outsider.id);
+    expect((await lookups.options(null)).projects.map((p) => p.id)).toEqual(expect.arrayContaining([p1.p.id, p2.p.id]));
+
+    const theirs = await rules.create({ companyId: C2, name: 'Fabrikam rule', trigger: { type: 'TASK_DONE' }, actions: [{ type: 'SET_PRIORITY', priority: 'URGENT' }] }, { id: admin.id, roles: ['ADMIN'] });
+    const mine = await rules.create({ companyId: C1, name: 'Contoso rule', projectIds: [p1.p.id], trigger: { type: 'TASK_DONE' }, actions: [{ type: 'NOTIFY', userIds: [colleague.id] }] }, manager);
+    expect(mine.createdById).toBe(mgr.id);
+    expect((await rules.list(null, manager)).map((r) => r.id)).toEqual([mine.id]);
+    await expect(rules.create({ companyId: C1, name: 'x', trigger: { type: 'TASK_DONE' }, actions: [{ type: 'NOTIFY', userIds: [outsider.id] }] }, manager)).rejects.toMatchObject({ status: 400 });
+    await expect(rules.create({ companyId: C2, name: 'x', trigger: { type: 'TASK_DONE' }, actions: [{ type: 'SET_PRIORITY', priority: 'URGENT' }] }, manager)).rejects.toMatchObject({ status: 403 });
+    await expect(rules.update(theirs.id, { enabled: false }, manager)).rejects.toMatchObject({ status: 403 });
+    await expect(rules.remove(theirs.id, manager)).rejects.toMatchObject({ status: 403 });
+    expect((await store.get(theirs.id))!.enabled).toBe(true);
+    expect((await rules.update(mine.id, { enabled: false }, manager)).enabled).toBe(false);
+    await rules.remove(mine.id, manager);
+
+    // Leaving the company (or the company closing) ends it at once: read on every request, never cached.
+    await prisma.companyMember.deleteMany({ where: { companyId: C1, userId: mgr.id } });
+    expect(await lookups.companiesLedBy(manager)).toEqual([]);
+    expect(await rules.list(null, manager)).toEqual([]);
   });
 });

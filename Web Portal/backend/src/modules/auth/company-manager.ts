@@ -107,6 +107,14 @@ export const COMPANY_MANAGER_OPEN: Readonly<Record<string, string>> = {
   'GET /reports/export.${format}': 'Reports export (spec item 5)',
   'GET /admin/room-approvals': 'Room approvals (spec item 6): rooms in their companies’ buildings only',
   'POST /admin/room-approvals/decide': 'Room approvals (spec item 6): rooms in their companies’ buildings only',
+  // Automatic rules (owner, 15 Dec 2026): a Manager manages their own companies' rules; rule-service refuses others (403).
+  'GET /automation-rules': 'Automatic rules (owner, 15 Dec 2026): their companies’ rules only',
+  'GET /automation-rules/options': 'Automatic rules: their companies, projects and people only',
+  'POST /automation-rules': 'Automatic rules: a rule for one of their companies only',
+  'PATCH /automation-rules/:id': 'Automatic rules: their companies’ rules only',
+  'DELETE /automation-rules/:id': 'Automatic rules: their companies’ rules only',
+  'GET /automation-rules/:id/runs': 'Automatic rules: their companies’ rules only',
+  'POST /automation-rules/test': 'Automatic rules: a rule for one of their companies only',
 };
 
 export type CompanyManagerRule = 'refuse' | 'open';

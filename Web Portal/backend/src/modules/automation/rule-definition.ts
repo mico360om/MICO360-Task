@@ -36,6 +36,8 @@ export const RULE_WORDS = {
   projectNotInCompany: 'Some of the chosen projects aren’t in this company. Pick them again.',
   personGone: 'Some of the chosen people aren’t active any more. Pick them again.',
   notFound: 'This rule was deleted.',
+  notYourCompany: 'You can manage automatic rules only for your own companies.',
+  personNotInCompany: 'Some of the chosen people aren’t in this company. Pick them again.',
   taskNotFound: 'No task with that number. Type a task number such as ACME-12.',
   taskNotCovered: 'That task isn’t in a project this rule covers.',
 } as const;

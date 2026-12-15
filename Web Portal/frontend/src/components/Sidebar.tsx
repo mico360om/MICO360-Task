@@ -240,6 +240,9 @@ const ROOM_APPROVALS_ICON = (
   </>
 );
 
+/** Automatic rules: a lightning bolt (as on its System Settings card). */
+const AUTOMATIC_RULES_ICON = <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" />;
+
 /** 1.28 Meeting rooms: a door. */
 export const ROOMS_ICON = (
   <>
@@ -273,6 +276,8 @@ const WORKSPACE: NavItem[] = [
   { label: msg('Reports'), to: '/reports', icon: I.reports, companyLeads: true },
   // Manager role (owner, 10 Dec 2026): a company Manager decides their companies' room bookings (not in an Admin group).
   { label: msg('Room approvals'), to: '/admin/room-approvals', icon: ROOM_APPROVALS_ICON, rooms: true, managersOnly: true },
+  // Owner, 15 Dec 2026: a company Manager manages their companies' automatic rules (administrators: System Settings).
+  { label: msg('Automatic rules'), to: '/admin/settings/rules', icon: AUTOMATIC_RULES_ICON, managersOnly: true },
   // Owner, 13 Nov: the Recycle Bin moved to the account menu (ProfileMenu), with the same people.
 ];
 const COMMUNICATION: NavItem[] = [

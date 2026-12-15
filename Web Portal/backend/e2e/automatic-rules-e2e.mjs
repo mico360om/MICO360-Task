@@ -4,7 +4,9 @@
 // first (nothing changes), then a task is marked Done: Omar gets the notice, the task's history says
 // "Automatic rule: <name>", the comment is the rule's, and the Run history shows the run. Also: an overdue rule acted
 // on by the timed check (once only), no loops (a rule's own move never starts another rule), switching a rule off,
-// an employee kept out (page and API), and a phone-sized screen.
+// an employee kept out (page and API), a company Manager (owner, 15 Dec 2026) managing their own company's rules
+// and refused another company's (seed Manager hana; a second company made here and archived at the end), and a
+// phone-sized screen.
 //
 //   node "Web Portal/backend/e2e/automatic-rules-e2e.mjs" --base http://localhost:4857 [--headed]
 //
@@ -104,6 +106,7 @@ const activityOf = async (taskId) => {
 };
 const rulesNow = async () => must(await api(admin, 'GET', `/automation-rules?companyId=${company.id}`), 'rules');
 const made = [];
+let otherCompany = null;
 
 const browser = await chromium.launch({ channel: 'chrome', headless: !flag('headed') });
 const shot = (pg, name) => pg.screenshot({ path: path.join(OUT, `${name}.png`), fullPage: true }).catch(() => {});
@@ -136,6 +139,48 @@ await block('An employee is kept out', async () => {
   await sleep(1500);
   check('the page is not shown to an employee', (await ep.locator('[data-automatic-rules]').count()) === 0, ep.url());
   await ectx.close();
+});
+
+
+await block('A company Manager manages their own company’s rules, and only those (owner, 15 Dec 2026)', async () => {
+  const hana = await login('hana');
+  const other = must(await api(admin, 'POST', '/companies', { name: `Fabrikam rules ${stamp}`, code: `R${stamp}` }), 'second company');
+  otherCompany = other;
+  const theirs = must(await api(admin, 'POST', '/automation-rules', { companyId: other.id, name: `Fabrikam rule ${stamp}`, enabled: false, trigger: { type: 'TASK_DONE' }, actions: [{ type: 'SET_PRIORITY', priority: 'LOW' }] }), 'other company rule');
+  made.push(theirs.id);
+  const opts = must(await api(hana, 'GET', '/automation-rules/options'), 'Manager options');
+  check('the form offers the Manager only their company', opts.companies.length === 1 && opts.companies[0].id === company.id, JSON.stringify(opts.companies));
+  const mine = await api(hana, 'POST', '/automation-rules', { companyId: company.id, name: `Hana rule ${stamp}`, enabled: false, trigger: { type: 'TASK_DONE' }, actions: [{ type: 'SET_PRIORITY', priority: 'LOW' }] });
+  check('a Manager adds a rule for their company (201)', mine.status === 201, JSON.stringify(mine.body).slice(0, 200));
+  const id = mine.body?.data?.id;
+  if (id) made.push(id);
+  const list = must(await api(hana, 'GET', '/automation-rules'), 'Manager list');
+  check('…sees it, and not the other company’s rule', list.some((r) => r.id === id) && !list.some((r) => r.id === theirs.id));
+  check('…changes it', (await api(hana, 'PATCH', `/automation-rules/${id}`, { name: `Hana rule renamed ${stamp}` })).body?.data?.name === `Hana rule renamed ${stamp}`);
+  check('…reads its run history', (await api(hana, 'GET', `/automation-rules/${id}/runs`)).status === 200);
+  const blocked = [
+    await api(hana, 'GET', `/automation-rules?companyId=${other.id}`),
+    await api(hana, 'POST', '/automation-rules', { companyId: other.id, name: 'x', trigger: { type: 'TASK_DONE' }, actions: [{ type: 'SET_PRIORITY', priority: 'LOW' }] }),
+    await api(hana, 'PATCH', `/automation-rules/${theirs.id}`, { enabled: true }),
+    await api(hana, 'DELETE', `/automation-rules/${theirs.id}`),
+    await api(hana, 'GET', `/automation-rules/${theirs.id}/runs`),
+  ];
+  check('another company: list, add, change, delete and history are refused (403)', blocked.every((r) => r.status === 403), blocked.map((r) => r.status).join(','));
+  check('…and the other company’s rule is unchanged', must(await api(admin, 'GET', `/automation-rules?companyId=${other.id}`), 'admin list').find((r) => r.id === theirs.id)?.enabled === false);
+
+  const mctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+  const mp = await mctx.newPage();
+  await signIn(mp, 'hana');
+  const link = mp.getByRole('link', { name: 'Automatic rules' }).first();
+  check('the Manager’s menu has Automatic rules', (await link.count()) > 0);
+  await link.click();
+  await mp.locator('[data-automatic-rules]').waitFor({ timeout: 20000 });
+  await mp.getByText(`Hana rule renamed ${stamp}`).first().waitFor({ timeout: 15000 });
+  const text = await mp.locator('[data-automatic-rules]').innerText();
+  check('the page opens with their rule, without the other company', text.includes(`Hana rule renamed ${stamp}`) && !text.includes(`Fabrikam rule ${stamp}`) && !text.includes(`Fabrikam rules ${stamp}`));
+  await shot(mp, '00-manager');
+  await mctx.close();
+  check('a Manager deletes their own rule (204)', (await api(hana, 'DELETE', `/automation-rules/${id}`)).status === 204);
 });
 
 await block('System Settings → Automatic rules', async () => {
@@ -325,6 +370,7 @@ await block('Phone-sized screen', async () => {
 await block('Clean up', async () => {
   for (const id of made) await api(admin, 'DELETE', `/automation-rules/${id}`);
   check('the rules made here are deleted', (await rulesNow()).filter((r) => made.includes(r.id)).length === 0);
+  if (otherCompany) check('the second company is archived', (await api(admin, 'POST', `/companies/${otherCompany.id}/archive`)).status < 300);
 });
 
 await browser.close();

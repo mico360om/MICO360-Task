@@ -97,9 +97,11 @@ describe('Manager role — the routes (scanned from the source)', () => {
     expect(adminClass.length).toBeGreaterThan(100);
   });
 
-  it('the reviewed list is exactly Reports (spec item 5) and Room approvals (spec item 6), each with a reason, each a real route', () => {
+  it('the reviewed list is exactly Reports (spec item 5), Room approvals (spec item 6) and Automatic rules (owner, 15 Dec 2026), each with a reason, each a real route', () => {
     const keys = Object.keys(COMPANY_MANAGER_OPEN).sort();
-    expect(keys.every((k) => k.startsWith('GET /reports/') || k.startsWith('GET /admin/room-approvals') || k === 'POST /admin/room-approvals/decide')).toBe(true);
+    expect(keys.every((k) => k.startsWith('GET /reports/') || k.startsWith('GET /admin/room-approvals') || k === 'POST /admin/room-approvals/decide' || / \/automation-rules(\/|$)/.test(k))).toBe(true);
+    // Every Automatic rules route (all seven).
+    expect(keys.filter((k) => k.includes('/automation-rules')).sort()).toEqual([...new Set(scanned.filter((k) => k.includes('/automation-rules')))].sort());
     // Every Reports route except Reports › Meeting rooms (rooms reports stay administrators': every building).
     const reports = scanned.filter((k) => k.startsWith('GET /reports/') && !k.startsWith('GET /reports/rooms/'));
     expect(keys.filter((k) => k.startsWith('GET /reports/'))).toEqual([...new Set(reports)].sort());

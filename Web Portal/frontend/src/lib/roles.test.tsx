@@ -5,7 +5,7 @@ import { isCompanyManager, roleLabel, ROLE_LABELS } from './roles';
 import { matchNavCommands, parseCommand } from './commands';
 import { useAuthStore } from '../stores/auth-store';
 import { Sidebar } from '../components/Sidebar';
-import { AdminRoute, AdminSettingsRoute, RoomApprovalsRoute } from '../features/auth/AdminRoute';
+import { AdminRoute, AdminSettingsRoute, AutomaticRulesRoute, RoomApprovalsRoute } from '../features/auth/AdminRoute';
 
 // Manager role (owner, approved 10 Dec 2026): a company-wide account role between Employee and Administrator. The
 // website shows a Manager Management, Reports and Room approvals, never the Admin group; the server decides the rest.
@@ -51,6 +51,8 @@ describe('the menu for a Manager', () => {
     );
     expect(names()).toEqual(expect.arrayContaining(['Management', 'Reports', 'Room approvals']));
     expect(screen.getByRole('link', { name: 'Room approvals' })).toHaveAttribute('href', '/admin/room-approvals');
+    // Owner, 15 Dec 2026: a Manager manages their own companies' automatic rules.
+    expect(screen.getByRole('link', { name: 'Automatic rules' })).toHaveAttribute('href', '/admin/settings/rules');
     for (const admin of ['User Management', 'AI Management', 'System Settings', 'Manage rooms', 'Clients']) expect(names()).not.toContain(admin);
     expect(screen.queryByText('Admin')).toBeNull();
   });
@@ -61,7 +63,7 @@ describe('the menu for a Manager', () => {
         <Sidebar isAdmin={false} />
       </MemoryRouter>,
     );
-    for (const n of ['Management', 'Reports', 'Room approvals']) expect(names()).not.toContain(n);
+    for (const n of ['Management', 'Reports', 'Room approvals', 'Automatic rules']) expect(names()).not.toContain(n);
     unmount();
     render(
       <MemoryRouter>
@@ -69,6 +71,8 @@ describe('the menu for a Manager', () => {
       </MemoryRouter>,
     );
     expect(names().filter((n) => n === 'Room approvals')).toHaveLength(1);
+    // An administrator reaches Automatic rules from System Settings (not a Workspace link).
+    expect(names()).not.toContain('Automatic rules');
     expect(names()).toContain('Reports');
   });
 
@@ -94,6 +98,9 @@ describe('the pages a Manager may open', () => {
           <Route element={<RoomApprovalsRoute />}>
             <Route path="/admin/room-approvals" element={<div>Approvals page</div>} />
           </Route>
+          <Route element={<AutomaticRulesRoute />}>
+            <Route path="/admin/settings/rules" element={<div>Rules page</div>} />
+          </Route>
           <Route element={<AdminSettingsRoute />}>
             <Route path="/admin/users" element={<div>Users page</div>} />
           </Route>
@@ -112,6 +119,20 @@ describe('the pages a Manager may open', () => {
     signIn(['MANAGER']);
     at('/admin/room-approvals');
     expect(screen.getByText('Approvals page')).toBeInTheDocument();
+  });
+
+  it('a Manager (owner, 15 Dec 2026): Automatic rules opens; an employee: closed; an administrator: opens', () => {
+    signIn(['MANAGER']);
+    const { unmount } = at('/admin/settings/rules');
+    expect(screen.getByText('Rules page')).toBeInTheDocument();
+    unmount();
+    signIn(['EMPLOYEE']);
+    const second = at('/admin/settings/rules');
+    expect(screen.queryByText('Rules page')).toBeNull();
+    second.unmount();
+    signIn(['ADMIN']);
+    at('/admin/settings/rules');
+    expect(screen.getByText('Rules page')).toBeInTheDocument();
   });
 
   it('a Manager: User Management is closed', () => {

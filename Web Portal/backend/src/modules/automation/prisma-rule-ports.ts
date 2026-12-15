@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
+import { managerCompanyIds } from '../auth/company-manager';
 import { PRIORITY_LABEL } from '../../lib/export-format';
 import { taskNoticeBody } from '../notifications/task-notice';
 import { archivedOf, ARCHIVE_SELECT, liveProjectWhere } from '../companies/project-archive';
@@ -101,7 +102,7 @@ export function createPrismaRuleFacts(prisma: PrismaClient): EngineFacts {
 
 const displayName = (u: { firstName: string | null; lastName: string | null; username: string }) => [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username;
 
-export function createPrismaRuleLookups(prisma: PrismaClient): RuleLookups & { options(): Promise<RuleOptions> } {
+export function createPrismaRuleLookups(prisma: PrismaClient): RuleLookups & { options(companyIds?: string[] | null): Promise<RuleOptions> } {
   const names = async (ids: string[]) => {
     const users = ids.length ? await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, firstName: true, lastName: true, username: true } }) : [];
     return new Map(users.map((u) => [u.id, displayName(u)]));
@@ -126,12 +127,22 @@ export function createPrismaRuleLookups(prisma: PrismaClient): RuleLookups & { o
       return alias?.taskId ?? null;
     },
     names,
-    async options() {
+    async companiesLedBy(viewer) {
+      if (viewer.roles.includes('ADMIN')) return null;
+      return managerCompanyIds(prisma, viewer);
+    },
+    async peopleInCompany(companyId, userIds) {
+      const rows = await prisma.companyMember.findMany({ where: { companyId, userId: { in: userIds } }, select: { userId: true } });
+      return rows.map((r) => r.userId);
+    },
+    /** The form's choices; a company Manager's are limited to their companies (their projects and people). */
+    async options(companyIds: string[] | null = null) {
+      const inCo = companyIds ? { companies: { some: { companyId: { in: companyIds } } } } : {};
       const [companies, projects, people, tags] = await Promise.all([
-        prisma.company.findMany({ where: { status: 'ACTIVE' }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
-        prisma.project.findMany({ where: liveProjectWhere({ deletedAt: null }), select: { id: true, name: true, code: true, companies: { select: { companyId: true } } }, orderBy: { name: 'asc' } }),
+        prisma.company.findMany({ where: { status: 'ACTIVE', ...(companyIds ? { id: { in: companyIds } } : {}) }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+        prisma.project.findMany({ where: liveProjectWhere({ deletedAt: null, ...inCo }), select: { id: true, name: true, code: true, companies: { select: { companyId: true } } }, orderBy: { name: 'asc' } }),
         prisma.user.findMany({
-          where: { deletedAt: null, status: 'ACTIVE', ...STAFF_ONLY_WHERE },
+          where: { deletedAt: null, status: 'ACTIVE', ...STAFF_ONLY_WHERE, ...inCo },
           select: { id: true, firstName: true, lastName: true, username: true, companies: { select: { companyId: true } } },
           orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
         }),

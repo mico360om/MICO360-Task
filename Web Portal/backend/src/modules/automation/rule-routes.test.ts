@@ -53,10 +53,17 @@ async function makeApp() {
       activePeople: async (ids) => ids.filter((i) => i !== 'gone'),
       taskIdByKey: async (key) => (key === 'ACME-12' ? 't1' : null),
       names: async (ids) => new Map(ids.map((i) => [i, i === 'u1' ? 'Sara Ali' : i])),
+      // Company Manager 'hana' leads c1 only; u1 belongs to c1, u9 to c2.
+      companiesLedBy: async (v) => (v.roles.includes('ADMIN') ? null : v.id === 'hana' ? ['c1'] : []),
+      peopleInCompany: async (c, ids) => ids.filter((i) => (c === 'c1' ? ['u1'] : ['u9']).includes(i)),
     },
     audit: async (e) => void audited.push(e.action),
   });
-  await app.register(async (api) => registerRuleRoutes(api, { guard: createAuthGuard(tokenService), rules, options: async () => ({ companies: [{ id: 'c1', name: 'Contoso' }], projects: [], people: [], tags: [] }) }));
+  await app.register(async (api) => registerRuleRoutes(api, {
+    guard: createAuthGuard(tokenService),
+    rules,
+    options: async (companyIds) => ({ companies: [{ id: 'c1', name: 'Contoso' }, { id: 'c2', name: 'Fabrikam' }].filter((c) => !companyIds || companyIds.includes(c.id)), projects: [], people: [], tags: [] }),
+  }));
   return app;
 }
 
@@ -70,8 +77,8 @@ describe('Automatic rules routes', () => {
     admin = await bearer('admin1', ['ADMIN']);
   });
 
-  it('only administrators: employees, company Managers and signed-out callers are refused', async () => {
-    for (const roles of [['EMPLOYEE'], ['MANAGER']]) {
+  it('administrators and company Managers only: employees, client accounts and signed-out callers are refused', async () => {
+    for (const roles of [['EMPLOYEE'], ['CLIENT']]) {
       const headers = await bearer('x', roles);
       expect((await app.inject({ method: 'GET', url: '/automation-rules', headers })).statusCode).toBe(403);
       expect((await app.inject({ method: 'POST', url: '/automation-rules', headers, payload: body })).statusCode).toBe(403);
@@ -79,6 +86,52 @@ describe('Automatic rules routes', () => {
     }
     expect((await app.inject({ method: 'GET', url: '/automation-rules' })).statusCode).toBe(401);
     expect(store.all).toHaveLength(0);
+  });
+
+  it('a company Manager (owner, 15 Dec 2026) manages their own companies’ rules — and only those', async () => {
+    const hana = await bearer('hana', ['MANAGER']);
+    const theirs = await app.inject({ method: 'POST', url: '/automation-rules', headers: admin, payload: { ...body, companyId: 'c2', name: 'Fabrikam rule', actions: [{ type: 'NOTIFY', groups: ['PROJECT_MANAGERS'] }] } });
+    expect(theirs.statusCode).toBe(201);
+    const other = theirs.json().data.id;
+
+    // The form offers only their companies.
+    expect((await app.inject({ method: 'GET', url: '/automation-rules/options', headers: hana })).json().data.companies).toEqual([{ id: 'c1', name: 'Contoso' }]);
+    // Adds, changes, switches off, tests, reads the history and deletes a rule of their company.
+    const made = await app.inject({ method: 'POST', url: '/automation-rules', headers: hana, payload: body });
+    expect(made.statusCode).toBe(201);
+    const mine = made.json().data;
+    expect(mine.createdById).toBe('hana');
+    expect((await app.inject({ method: 'GET', url: '/automation-rules', headers: hana })).json().data.map((r: { id: string }) => r.id)).toEqual([mine.id]);
+    expect((await app.inject({ method: 'GET', url: '/automation-rules?companyId=c1', headers: hana })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'PATCH', url: `/automation-rules/${mine.id}`, headers: hana, payload: { enabled: false } })).json().data).toMatchObject({ enabled: false, updatedById: 'hana' });
+    expect((await app.inject({ method: 'POST', url: '/automation-rules/test', headers: hana, payload: { rule: body, task: 'ACME-12' } })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: `/automation-rules/${mine.id}/runs`, headers: hana })).statusCode).toBe(200);
+    // A person of another company can't be named in their rule.
+    const outsider = await app.inject({ method: 'POST', url: '/automation-rules', headers: hana, payload: { ...body, actions: [{ type: 'NOTIFY', userIds: ['u9'] }] } });
+    expect(outsider.statusCode).toBe(400);
+    expect(outsider.json().error.message).toBe('Some of the chosen people aren’t in this company. Pick them again.');
+    expect((await app.inject({ method: 'DELETE', url: `/automation-rules/${mine.id}`, headers: hana })).statusCode).toBe(204);
+
+    // Another company: refused everywhere (403), nothing changed.
+    const refused = 'You can manage automatic rules only for your own companies.';
+    for (const r of [
+      await app.inject({ method: 'GET', url: '/automation-rules?companyId=c2', headers: hana }),
+      await app.inject({ method: 'POST', url: '/automation-rules', headers: hana, payload: { ...body, companyId: 'c2' } }),
+      await app.inject({ method: 'PATCH', url: `/automation-rules/${other}`, headers: hana, payload: { enabled: false } }),
+      await app.inject({ method: 'DELETE', url: `/automation-rules/${other}`, headers: hana }),
+      await app.inject({ method: 'GET', url: `/automation-rules/${other}/runs`, headers: hana }),
+      await app.inject({ method: 'POST', url: '/automation-rules/test', headers: hana, payload: { rule: { ...body, companyId: 'c2' }, task: 'ACME-12' } }),
+    ]) {
+      expect(r.statusCode).toBe(403);
+      expect(r.json().error.message).toBe(refused);
+    }
+    expect(store.all.find((r) => r.id === other)).toMatchObject({ enabled: true });
+    // A Manager who leads no company sees no rules and can't add one.
+    const lone = await bearer('lone', ['MANAGER']);
+    expect((await app.inject({ method: 'GET', url: '/automation-rules', headers: lone })).json().data).toEqual([]);
+    expect((await app.inject({ method: 'POST', url: '/automation-rules', headers: lone, payload: body })).statusCode).toBe(403);
+    // Administrators still see every company's rules.
+    expect((await app.inject({ method: 'GET', url: '/automation-rules', headers: admin })).json().data.map((r: { id: string }) => r.id)).toEqual([other]);
   });
 
   it('adds a rule, lists it with its sentence, switches it off and deletes it — each in the audit log', async () => {

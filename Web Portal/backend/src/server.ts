@@ -3727,7 +3727,7 @@ async function main(): Promise<void> {
     backups: backups.routes,
     sms: smsRoutes,
     // Automatic rules (15 Dec 2026): System Settings → Automatic rules.
-    automationRules: { rules: ruleService, options: () => ruleLookups.options() },
+    automationRules: { rules: ruleService, options: (companyIds) => ruleLookups.options(companyIds) },
     whatsapp: {
       config: whatsappConfig,
       service: smsService,

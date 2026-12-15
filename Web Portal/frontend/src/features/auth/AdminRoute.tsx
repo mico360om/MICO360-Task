@@ -26,6 +26,14 @@ export function RoomApprovalsRoute() {
 }
 
 /**
+ * Automatic rules (owner, 15 Dec 2026): administrators (closed while Manager View is on, like System Settings) and
+ * company Managers (their own companies' rules only; the server decides) — the same people as Room approvals.
+ */
+export function AutomaticRulesRoute() {
+  return <RoomApprovalsRoute />;
+}
+
+/**
  * The Admin menu's pages (User Management, Clients, Companies, AI Management, System Settings, Error Log,
  * Audit Logs): administrators only (anyone else: "This page is for administrators"), and — while Manager View is on — "Manager View is on — turn it off to
  * open this page" with Turn off instead (the server refuses their requests then too).

@@ -39,6 +39,7 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { fieldClass } from '../components/ui/Field';
 import { ApiError } from '../lib/api-client';
 import { usePageName } from '../lib/page-meta';
+import { useAuthStore } from '../stores/auth-store';
 
 export const RULES_KEY = ['automation-rules'] as const;
 const OPTIONS_KEY = ['automation-rules', 'options'] as const;
@@ -58,6 +59,8 @@ export function AutomaticRulesPage() {
   const options = useQuery({ queryKey: OPTIONS_KEY, queryFn: () => api.options() });
   const [companyId, setCompanyId] = useState('');
   const [editing, setEditing] = useState<{ id: string | null; draft: RuleInput } | null>(null);
+  // A company Manager (owner, 15 Dec 2026) comes from the menu, not System Settings (administrators only).
+  const isAdmin = useAuthStore((s) => s.isAdmin());
   const companies = options.data?.companies ?? [];
   useEffect(() => {
     if (!companyId && companies.length) setCompanyId(companies[0]!.id);
@@ -68,7 +71,7 @@ export function AutomaticRulesPage() {
   return (
     <div data-automatic-rules>
       <PageHeader
-        eyebrow={<Link to="/admin/settings" className="tap hover:text-ink hover:underline">System Settings</Link>}
+        eyebrow={isAdmin ? <Link to="/admin/settings" className="tap hover:text-ink hover:underline">System Settings</Link> : undefined}
         title="Automatic rules"
         subtitle="When something happens to a task, do something for you."
         actions={
