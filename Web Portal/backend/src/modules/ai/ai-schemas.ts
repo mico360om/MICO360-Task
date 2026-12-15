@@ -236,8 +236,6 @@ export const CATCH_UP_SCHEMA: AnswerSchema = {
 /** The working-day schemas (kept apart so other lanes' additions merge cleanly). */
 export const DAILY_SCHEMAS: AnswerSchema[] = [BRIEF_SCHEMA, INBOX_SCHEMA, REPLY_SCHEMA, CATCH_UP_SCHEMA];
 
-/** Every schema a feature sends (the size test reads them all). */
-export const ANSWER_SCHEMAS: AnswerSchema[] = [TASK_SCHEMA, MEETING_SCHEMA, PRIORITY_SCHEMA, AGENDA_SCHEMA, MINUTES_SCHEMA, MICO_AI_ACTION_SCHEMA, ROOM_REQUEST_SCHEMA, ROOM_INSIGHTS_SCHEMA, TRANSLATION_SCHEMA, FILE_FACTS_SCHEMA, STATUS_SCHEMA, PLAN_SCHEMA, ...MEETING_AI_SCHEMAS, ...DAILY_SCHEMAS];
 /**
  * AI for meetings (lane C, 16 Dec 2026): action items from notes, the prep brief's summary, and reading a
  * scheduling request (the server matches names, times and rooms; the AI only reads the words).
@@ -274,6 +272,7 @@ export const SCHEDULE_REQUEST_SCHEMA: AnswerSchema = {
 export const MEETING_AI_SCHEMAS: AnswerSchema[] = [ACTION_ITEMS_SCHEMA, PREP_BRIEF_SCHEMA, SCHEDULE_REQUEST_SCHEMA];
 
 /** Every schema a feature sends (the size test reads them all). */
+export const ANSWER_SCHEMAS: AnswerSchema[] = [TASK_SCHEMA, MEETING_SCHEMA, PRIORITY_SCHEMA, AGENDA_SCHEMA, MINUTES_SCHEMA, MICO_AI_ACTION_SCHEMA, ROOM_REQUEST_SCHEMA, ROOM_INSIGHTS_SCHEMA, TRANSLATION_SCHEMA, FILE_FACTS_SCHEMA, STATUS_SCHEMA, PLAN_SCHEMA, ...MEETING_AI_SCHEMAS, ...DAILY_SCHEMAS];
 
 /**
  * Safety net: does an answer fit the schema it was asked for? Read as the features read it (the first
