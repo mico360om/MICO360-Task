@@ -5,6 +5,8 @@ import { AiTimeoutError } from '../ai/ai-network';
 import { AiRateLimitedError } from '../ai/ai-limits';
 import { plainSplit } from './ai-daily-facts';
 import type { ResultRow } from '../mico-ai/mico-ai-types';
+import { createPrepBriefs } from '../meetings/prep-brief';
+import { prepBriefsForDaily } from './prep-brief-link';
 
 const NOW = new Date('2026-12-16T05:00:00Z'); // 09:00 in Muscat
 const me: DailyViewer = { userId: 'u1', roles: ['EMPLOYEE'], pick: null };
@@ -145,6 +147,42 @@ describe('Morning brief', () => {
     expect(await svc.todaysMeetingsFor('u1', [])).toEqual([{ meetingId: 'm1', title: 'Site walk', time: '10:30', brief: 'Bring the crane quote.' }]);
     const plain = createAiDailyService(makeDeps(makeModel(() => '{}')));
     expect(await plain.todaysMeetingsFor('u1', [])).toEqual([{ meetingId: 'm1', title: 'Site walk', time: '10:30', brief: null }]);
+  });
+
+  it('1.41.0: today’s meetings carry the meetings lane’s real prep brief line — in the card and the daily email', async () => {
+    // The real prep briefs (modules/meetings/prep-brief.ts) over a small store, wired exactly as server.ts wires them.
+    const TZ = 'Asia/Muscat';
+    const meeting = { id: 'm1', title: 'Site walk', startAt: new Date('2026-12-16T06:30:00Z'), timeZone: TZ, status: 'SCHEDULED', projectId: 'p1', projectName: 'Contoso Tower', organizerId: 'u2', companyId: 'c1' };
+    let summary: string | null = null;
+    const prepBriefs = createPrepBriefs({
+      store: {
+        meeting: async (id) => (id === 'm1' ? meeting : null),
+        previousMeeting: async () => ({ id: 'm0', title: 'Site walk', startAt: new Date('2026-12-09T06:30:00Z') }),
+        openActionItems: async () => [{ id: 'a1', text: 'Send the crane quote', assigneeId: 'u1', dueDate: null }],
+        decisions: async () => [],
+        overdueTasks: async () => [],
+        meetingsOf: async (userId) => (userId === 'u1' ? ['m1'] : []),
+        meetingsBetween: async () => [{ id: 'm1', userIds: ['u1', 'u2'] }],
+        names: async () => new Map([['u1', 'Omar Said']]),
+      },
+      canViewMeeting: async () => true,
+      canSeeProject: async () => true,
+      reader: async (id) => ({ id, roles: ['EMPLOYEE'], locale: 'en' }),
+      enabled: async () => true,
+      cachedSummary: async () => summary,
+      timeZone: TZ,
+      now: () => NOW,
+    });
+    const svc = createAiDailyService(makeDeps(makeModel(() => '{}'), { prepBriefsForUserOnDate: async (userId, day) => prepBriefsForDaily(await prepBriefs.prepBriefsForUserOnDate(userId, day), TZ) }));
+    const rule = 'From the last meeting, “Site walk” (2026-12-09): 1 open action item.';
+    expect((await svc.brief(me)).facts.meetings[0]!.prep).toBe(rule);
+    expect(await svc.prepByMeeting('u1', '2026-12-16')).toEqual({ m1: rule });
+    expect(await svc.todaysMeetingsFor('u1', [])).toEqual([{ meetingId: 'm1', title: 'Site walk', time: '10:30', brief: rule }]);
+    // An AI summary written for these facts takes the place of the rule-written line.
+    summary = 'Omar still owes the crane quote.';
+    expect(await svc.prepByMeeting('u1', '2026-12-16')).toEqual({ m1: 'Omar still owes the crane quote.' });
+    // Someone with no meeting that day: the plain list, no prep.
+    expect(await svc.prepByMeeting('u9', '2026-12-16')).toEqual({});
   });
 
   it('prepares every person’s brief early, in small batches, once each', async () => {

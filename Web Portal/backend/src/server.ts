@@ -339,6 +339,7 @@ import { createPrismaMinutesSendRepository } from './modules/meetings/minutes-se
 import { createMicoAiService } from './modules/mico-ai/mico-ai-service';
 import { createMicoAiTools } from './modules/mico-ai/mico-ai-tools';
 import { createAiDailyService, readSwitches } from './modules/ai-daily/ai-daily-service';
+import { prepBriefsForDaily } from './modules/ai-daily/prep-brief-link';
 import { createNewTask } from './modules/tasks/task-create';
 import { projectArchived } from './modules/companies/project-archive';
 import { createPrismaMicoAiData } from './modules/mico-ai/prisma-mico-ai-data';
@@ -2133,9 +2134,10 @@ async function main(): Promise<void> {
     canViewTask: (viewer, taskId) => projectAccess.canViewTask(viewer.userId, viewer.roles, taskId),
     comments: (taskId) => commentService.listComments(taskId),
     userNames: resolveUserNames,
-    // Meeting prep briefs (meetings lane, feat/ai-meetings): wire at integration as
-    //   prepBriefsForUserOnDate: (userId, day) => prepBriefs.prepBriefsForUserOnDate(userId, day),
-    // Without it, Today's meetings is the plain list (the daily email and Dashboard read prep at send/view time).
+    // 1.41.0: each of today's meetings with its prep brief line (AI for meetings: the summary when written, else the
+    // rule-written text) in the Morning brief card and the daily email. `prepBriefs` is made further down (AI for
+    // meetings); this runs only when a brief or an email is read, long after start-up.
+    prepBriefsForUserOnDate: async (userId, day) => prepBriefsForDaily(await prepBriefs.prepBriefsForUserOnDate(userId, day), companyTz),
     localeOf: async (userId) => (await prisma.user.findUnique({ where: { id: userId }, select: { locale: true } }))?.locale ?? null,
     audit: auditService,
     logger,
