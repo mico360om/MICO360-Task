@@ -63,6 +63,8 @@ const NOT_ON_THE_SCALE = new Set([
   'components/rooms/door/DoorDialog.tsx',
   // Owner, 5 Dec 2026: the door's Next 7 days list, over the door screen's whole view (a tablet at a door).
   'components/rooms/door/DoorWeekView.tsx',
+  // Door designs pass (16 Dec 2026): the floor plan shown big over the door screen (Split + Clock + Layout).
+  'components/rooms/door/templates/room-layout.tsx',
   // Owner request (4 Dec 2026): View tablet screen — a large window that scales a whole 1280 × 800 tablet screen to fit.
   'components/rooms/RoomScreenView.tsx',
   'components/AppShell.tsx',

@@ -78,7 +78,8 @@ export function ClockTemplate({ ctl, orientation, size }: TemplateProps) {
       data-door-now
     >
       {wide ? <Pill ctl={ctl} /> : null}
-      <Eyebrow colour={look.solid}>{status.current ? 'In this room now' : featured ? 'Starting soon' : 'Right now'}</Eyebrow>
+      {/* Starting soon: the pill (and the ring) say it already — the card says what is coming. */}
+      <Eyebrow colour={look.solid}>{status.current ? 'In this room now' : featured ? 'Next meeting' : 'Right now'}</Eyebrow>
       {featured ? (
         <>
           <MeetingNow ctl={ctl} booking={featured} compact={compact} />
@@ -137,9 +138,9 @@ export function ClockTemplate({ ctl, orientation, size }: TemplateProps) {
       </header>
 
       {wide ? (
-        <div className="grid min-h-0 flex-1 overflow-hidden" style={{ gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)', alignContent: 'center', alignItems: 'stretch', gap: u(3), containerType: 'size' }}>
+        <div className="grid min-h-0 flex-1 overflow-hidden" style={{ gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)', gridTemplateRows: 'minmax(0, 1fr)', alignItems: 'stretch', gap: u(3), containerType: 'size' }}>
           {rightNow}
-          <DoorRing ctl={ctl} style={{ width: 'min(100cqh, 35cqw)' }} />
+          <DoorRing ctl={ctl} className="self-center" style={{ width: 'min(100cqh, 35cqw)' }} />
           {upNext}
         </div>
       ) : (

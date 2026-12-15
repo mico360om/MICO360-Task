@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type RefObject } from 'react';
 import { normalizeTemplate, type DoorTemplate } from './door/door-templates';
 import type { DoorOrientation } from './door/door-kit';
 import { DoorDialog } from './door/DoorDialog';
@@ -17,13 +17,13 @@ import { CardsTemplate } from './door/templates/Cards';
 import { PhotoTemplate } from './door/templates/Photo';
 import { InfoBoardTemplate } from './door/templates/InfoBoard';
 import { RibbonTemplate } from './door/templates/Ribbon';
-import { SplitClockTemplate } from './door/templates/SplitClock';
+import { SplitClockTemplate, SplitLayoutTemplate } from './door/templates/SplitClock';
 
 /**
  * 1.28 Meeting rooms: the door screen — on a paired tablet (/door, also inside the Room Display App's WebView), as the
  * preview in Admin › Manage rooms and in Settings → Door screens.
  *
- * Door screen templates (design 4 Dec 2026): 12 layouts of the same screen. One controller (useDoorController: the
+ * Door screen templates (design 4 Dec 2026): 13 layouts (the 13th, Split + Clock + Layout, 16 Dec) of the same screen. One controller (useDoorController: the
  * clock, the state, the buttons, who is at the door) and one dialog (DoorDialog) are shared, so the behaviour is
  * identical — only the arrangement differs. The screen measures itself: its shape picks the landscape or portrait
  * arrangement, and `--u` (1% of its short side) scales type and blocks from 7" tablets to 13" and browsers. The whole
@@ -43,6 +43,7 @@ export const DOOR_TEMPLATE_COMPONENTS: Record<DoorTemplate, ComponentType<Templa
   infoboard: InfoBoardTemplate,
   ribbon: RibbonTemplate,
   splitclock: SplitClockTemplate,
+  splitlayout: SplitLayoutTemplate,
 };
 
 export interface DoorScreenProps extends ControllerProps {
@@ -79,6 +80,22 @@ function useScreenSize(ref: RefObject<HTMLDivElement | null>) {
  * which door it is ("North door"), so people and administrators can tell them apart (the name to pick for
  * New code, Rename or Turn off in Manage rooms). One screen, or the preview: nothing.
  */
+/**
+ * Door designs pass (16 Dec 2026): when the room changes state (free → in use…) the screen settles in with a short
+ * fade instead of jumping — never when the device asks for less motion, and not on the first draw.
+ */
+function useStateChangeFade(ref: RefObject<HTMLDivElement | null>, state: string) {
+  const seen = useRef(state);
+  useEffect(() => {
+    if (seen.current === state) return;
+    seen.current = state;
+    const el = ref.current;
+    const reduce = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!el || reduce || typeof el.animate !== 'function') return;
+    el.animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: 450, easing: 'ease-out' });
+  }, [ref, state]);
+}
+
 function ScreenName({ screen }: { screen?: { name: string; count: number } | null }) {
   if (!screen || screen.count < 2) return null;
   return (
@@ -98,6 +115,7 @@ export function DoorScreen({ template, orientation, ...props }: DoorScreenProps)
   const ctl = useDoorController(props);
   const root = useRef<HTMLDivElement | null>(null);
   const size = useScreenSize(root);
+  useStateChangeFade(root, ctl.status.state);
   const name = normalizeTemplate(template ?? props.status.template);
   const shape: DoorOrientation = orientation ?? (size && size.h > size.w ? 'portrait' : 'landscape');
   // 1% of the short side, kept between a small phone's and a large screen's (px).
@@ -117,7 +135,7 @@ export function DoorScreen({ template, orientation, ...props }: DoorScreenProps)
       <ScreenName screen={props.status.screen} />
       {name !== 'classic' ? <DoorToast ctl={ctl} /> : null}
       <DoorDialog ctl={ctl} />
-      <DoorWeekView ctl={ctl} narrow={!!size && size.w < 640} />
+      <DoorWeekView ctl={ctl} narrow={!!size && size.w < 900} dark={name === 'executive' || name === 'photo'} />
     </div>
   );
 }

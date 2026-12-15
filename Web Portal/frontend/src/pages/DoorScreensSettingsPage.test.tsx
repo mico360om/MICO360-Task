@@ -9,7 +9,7 @@ import type { DoorTemplateOverview } from '../api/rooms';
 import { json } from '../test/company-server';
 import { sampleDoorStatus } from '../components/rooms/door/sample-status';
 
-// Door screen templates (design 4 Dec 2026): System Settings → Door screens — the 12 templates as live previews
+// Door screen templates (design 4 Dec 2026): System Settings → Door screens — the 13 templates as live previews
 // (sample or a room's real day, landscape or portrait), "Use for all rooms", and each room's own choice.
 let sent: Array<{ method: string; path: string; body: unknown }>;
 let overview: DoorTemplateOverview;
@@ -60,16 +60,16 @@ function renderPage() {
 }
 
 describe('System Settings → Door screens', () => {
-  it('shows all 12 templates as previews, the default marked', async () => {
+  it('shows all 13 templates as previews, the default marked', async () => {
     renderPage();
     const gallery = await screen.findByRole('list', { name: 'Door screen templates' });
     const cards = within(gallery).getAllByRole('listitem');
-    expect(cards).toHaveLength(12);
-    expect(cards.map((c) => c.getAttribute('data-template-card'))).toEqual(['classic', 'split', 'fullcolour', 'timeline', 'agenda', 'executive', 'clock', 'cards', 'photo', 'infoboard', 'ribbon', 'splitclock']);
+    expect(cards).toHaveLength(13);
+    expect(cards.map((c) => c.getAttribute('data-template-card'))).toEqual(['classic', 'split', 'fullcolour', 'timeline', 'agenda', 'executive', 'clock', 'cards', 'photo', 'infoboard', 'ribbon', 'splitclock', 'splitlayout']);
     expect(within(cards[0]!).getByText('Default')).toBeTruthy();
     expect((within(cards[0]!).getByRole('button', { name: 'Classic is used for all rooms' }) as HTMLButtonElement).disabled).toBe(true);
     // Live previews: each card draws the real door screen (loaded on its own), read-only.
-    await waitFor(() => expect(document.querySelectorAll('[data-door-template]').length).toBe(12));
+    await waitFor(() => expect(document.querySelectorAll('[data-door-template]').length).toBe(13));
     expect(document.querySelector('[data-door-template="ribbon"]')!.getAttribute('data-door-orientation')).toBe('landscape');
   });
 
@@ -78,7 +78,7 @@ describe('System Settings → Door screens', () => {
     renderPage();
     await screen.findByRole('list', { name: 'Door screen templates' });
     await user.click(screen.getByRole('button', { name: 'portrait' }));
-    await waitFor(() => expect(document.querySelectorAll('[data-door-orientation="portrait"]').length).toBe(12));
+    await waitFor(() => expect(document.querySelectorAll('[data-door-orientation="portrait"]').length).toBe(13));
   });
 
   it('Use for all rooms sets the default', async () => {
@@ -116,27 +116,27 @@ describe('System Settings → Door screens', () => {
     renderPage();
     const gallery = await screen.findByRole('list', { name: 'Door screen templates' });
     const order = () => within(gallery).getAllByRole('listitem').map((c) => c.getAttribute('data-template-card'));
-    expect(order()).toEqual(['timeline', 'classic', 'split', 'fullcolour', 'agenda', 'executive', 'clock', 'cards', 'photo', 'infoboard', 'ribbon', 'splitclock']);
+    expect(order()).toEqual(['timeline', 'classic', 'split', 'fullcolour', 'agenda', 'executive', 'clock', 'cards', 'photo', 'infoboard', 'ribbon', 'splitclock', 'splitlayout']);
     const filters = screen.getByRole('group', { name: 'Best for' });
     expect(within(filters).getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('true');
     await user.click(within(filters).getByRole('button', { name: 'Big and simple' }));
     expect(within(filters).getByRole('button', { name: 'Big and simple' }).getAttribute('aria-pressed')).toBe('true');
     expect(order()).toEqual(['fullcolour', 'executive', 'clock', 'cards', 'ribbon']);
     await user.click(within(filters).getByRole('button', { name: 'Shows the day' }));
-    expect(order()).toEqual(['timeline', 'classic', 'split', 'agenda', 'cards', 'splitclock']);
+    expect(order()).toEqual(['timeline', 'classic', 'split', 'agenda', 'cards', 'splitclock', 'splitlayout']);
     // Each card says what it is best for, in words.
     expect(within(gallery).getAllByRole('listitem')[0]!.textContent).toContain('Shows the day');
     await user.click(within(filters).getByRole('button', { name: 'All' }));
-    expect(order()).toHaveLength(12);
+    expect(order()).toHaveLength(13);
   });
 
   it('In use / Free switch for the sample previews', async () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByRole('list', { name: 'Door screen templates' });
-    await waitFor(() => expect(document.querySelectorAll('[data-door-state="BUSY"]').length).toBe(12));
+    await waitFor(() => expect(document.querySelectorAll('[data-door-state="BUSY"]').length).toBe(13));
     await user.click(within(screen.getByRole('group', { name: 'Preview the screen' })).getByRole('button', { name: 'Free' }));
-    await waitFor(() => expect(document.querySelectorAll('[data-door-state="FREE"]').length).toBe(12));
+    await waitFor(() => expect(document.querySelectorAll('[data-door-state="FREE"]').length).toBe(13));
   });
 
   it('the rooms list says what each room shows now', async () => {

@@ -54,8 +54,8 @@ function make(stored?: unknown) {
 }
 
 describe('door templates: names', () => {
-  it('has the 12 approved templates, Classic first and the default', () => {
-    expect(DOOR_TEMPLATES).toEqual(['classic', 'split', 'fullcolour', 'timeline', 'agenda', 'executive', 'clock', 'cards', 'photo', 'infoboard', 'ribbon', 'splitclock']);
+  it('has the 13 approved templates, Classic first and the default', () => {
+    expect(DOOR_TEMPLATES).toEqual(['classic', 'split', 'fullcolour', 'timeline', 'agenda', 'executive', 'clock', 'cards', 'photo', 'infoboard', 'ribbon', 'splitclock', 'splitlayout']);
     expect(DEFAULT_DOOR_TEMPLATE).toBe('classic');
   });
   it('an unknown or missing name falls back to Classic', () => {
@@ -82,7 +82,7 @@ describe('door templates: the admin service', () => {
     const { svc } = make('agenda');
     const o = await svc.overview(admin);
     expect(o.default).toBe('agenda');
-    expect(o.templates).toHaveLength(12);
+    expect(o.templates).toHaveLength(13);
     expect(o.rooms).toEqual([
       { id: 'r3', name: 'Old room', buildingName: 'Annex', doorTemplate: null, effective: 'agenda' },
       { id: 'r1', name: 'Room 1', buildingName: 'HQ', doorTemplate: null, effective: 'agenda' },

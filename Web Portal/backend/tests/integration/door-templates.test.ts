@@ -113,6 +113,21 @@ describe('door screen templates (database)', () => {
     expect((await rooms.listRooms(admin, {})).find((x) => x.id === r1.id)?.doorTemplate).toBeNull();
   });
 
+  // Owner, 16 Dec 2026: template 13 "Split + Clock + Layout" — stored (fits the column), as default and per room,
+  // and the door data carries the seating style and floor plan it draws.
+  it('Split + Clock + Layout: chosen for a room or for all; the door data has the room’s seating style and floor plan', async () => {
+    const r1 = await room('Room 1');
+    await prisma.room.update({ where: { id: r1.id }, data: { seatingStyle: 'U_SHAPE', capacity: 10, floorPlanUrl: '/uploads/plans/r1.png' } });
+    await templates.setRoom(admin, r1.id, 'splitlayout');
+    const d = await door.preview(admin, r1.id);
+    expect(d.template).toBe('splitlayout');
+    expect(d.room).toMatchObject({ seatingStyle: 'U_SHAPE', capacity: 10, floorPlanUrl: '/uploads/plans/r1.png' });
+    expect((await prisma.room.findUnique({ where: { id: r1.id } }))?.doorTemplate).toBe('splitlayout');
+    await templates.setRoom(admin, r1.id, null);
+    await templates.setDefault(admin, 'splitlayout');
+    expect((await door.preview(admin, r1.id)).template).toBe('splitlayout');
+  });
+
   it('a stored name that isn’t a template (removed later) shows Classic', async () => {
     const r = await room('Room 1');
     await prisma.room.update({ where: { id: r.id }, data: { doorTemplate: 'retired' } });

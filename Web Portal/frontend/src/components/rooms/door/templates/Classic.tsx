@@ -2,7 +2,7 @@ import type { DoorBooking } from '../../../../api/rooms';
 import { progressOf, timeRange, type AgendaRow, type StateLook } from '../../door-layout';
 import { BrandMark, CompanyBadge, DOOR_COLOURS as C, PRIVATE_BLOCK, ProjectTag, SOFT_CARD, VIEW_ONLY_NOTE, WeekButton } from '../parts';
 import { FitList } from '../fit';
-import type { TemplateProps } from './common';
+import { EmptyDay, type TemplateProps } from './common';
 
 /**
  * Template 1 "Classic" — the 1.30 door design, unchanged in look: a white top bar (logo, room, building and seats, a
@@ -106,7 +106,10 @@ export function ClassicTemplate({ ctl, orientation, size }: TemplateProps) {
   const wide = orientation === 'landscape';
   // Owner rule (4 Dec 2026): no scrolling at any size — on a short screen (measured, not the browser's window: the
   // previews draw a tablet inside a page) the status panel gets smaller type and spacing instead of a scrollbar.
-  const short = !!size && (wide ? size.h < 720 : size.h < 1100);
+  // Door designs pass (16 Dec 2026): at 1024 × 768 and 1280 × 800 a fourth button (Check in + three lengths) or the
+  // offline badge pushed the buttons out of the panel — those screens take the compact tier too.
+  const crowded = buttons.length > 3 || !online;
+  const short = !!size && (wide ? size.h < 720 || (crowded && size.h < 900) : size.h < 1100);
   // A small phone held upright: Today keeps its heading and list but not the mini timeline (the panel says what's next).
   const tiny = short && !wide && size!.h < 760;
   const current = status.current;
@@ -257,10 +260,8 @@ export function ClassicTemplate({ ctl, orientation, size }: TemplateProps) {
               )}
             />
           ) : (
-            <div className="mt-3 grid flex-1 place-items-center rounded-2xl px-4 py-8 text-center" style={SOFT_CARD}>
-              <p className="text-xl font-semibold" style={{ color: C.ink2 }}>
-                No more bookings today
-              </p>
+            <div className="mt-3 grid flex-1 place-items-center rounded-2xl px-4 py-4 text-center" style={SOFT_CARD}>
+              <EmptyDay size={short ? 2.6 : 3} walkIn={ctl.booking} />
             </div>
           )}
         </section>

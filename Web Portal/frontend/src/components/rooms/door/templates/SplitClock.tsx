@@ -3,20 +3,35 @@ import { DOOR_COLOURS as C, EquipmentList, BrandMark, OfflineBadge, fs, WeekButt
 import { Featured, type TemplateProps } from './common';
 import { DoorRing } from './ring';
 import { BookBar, SplitFooter, SplitSchedule } from './Split';
+import { RoomLayoutBlock, hasRoomLayout } from './room-layout';
 
 /**
  * Template 12 "Split + Clock" (owner, 4 Dec 2026) — Split's layout with the Clock's ring: Split's header, tinted
  * status card, "Today's schedule" card, Book this room bar and footer; in the status card the Clock's ring (the time,
  * the date, the state's word and the countdown; the arc shows the time left) with what is happening right now beside
  * it and the room's facilities along the bottom. No big header clock — the time is in the ring.
+ *
+ * Template 13 "Split + Clock + Layout" (owner, 16 Dec 2026: "copy this door screen design and add seating style
+ * also") is the same screen with the room's layout along the bottom of the status card: the seating drawing, its
+ * name and seats, and the floor plan picture (tap to see it big). No layout set: exactly Split + Clock.
  */
-export function SplitClockTemplate({ ctl, orientation, size }: TemplateProps) {
+export function SplitClockTemplate(props: TemplateProps) {
+  return <SplitClockScreen {...props} layout={false} />;
+}
+
+export function SplitLayoutTemplate(props: TemplateProps) {
+  return <SplitClockScreen {...props} layout />;
+}
+
+function SplitClockScreen({ ctl, orientation, size, layout }: TemplateProps & { layout: boolean }) {
   const { status, look, plan } = ctl;
   const wide = orientation === 'landscape';
   const featured = plan.featured;
   const freeLine = plan.freeLine === 'For the rest of today' ? 'Free for the rest of today' : plan.freeLine ? `Free ${plan.freeLine.toLowerCase()}` : 'Free';
   const small = !!size && Math.min(size.w, size.h) < 500;
-  const showFacilities = !!status.room.equipment?.length && (!featured || !small);
+  const withLayout = layout && hasRoomLayout(status.room);
+  // The layout takes the bottom of the card: on a small screen the facilities give way to it.
+  const showFacilities = !!status.room.equipment?.length && (!featured || !small) && !(withLayout && small);
   const now = (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col justify-center" style={{ gap: u(1.2) }} data-door-now>
       <p className="font-bold uppercase tracking-wider" style={{ ...fs(1.8), color: look.solid }}>
@@ -32,8 +47,16 @@ export function SplitClockTemplate({ ctl, orientation, size }: TemplateProps) {
       <OfflineBadge ctl={ctl} />
     </div>
   );
+  const facilities = showFacilities ? (
+    <div className="min-w-0" style={withLayout ? { flex: '1 1 0', minWidth: u(20) } : undefined}>
+      <p className="font-bold" style={{ ...fs(1.9), marginBottom: u(1) }}>
+        Room facilities
+      </p>
+      <EquipmentList items={status.room.equipment!} colour={look.solid} iconsOnly />
+    </div>
+  ) : null;
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden" style={{ backgroundColor: C.ground, color: C.ink, padding: `${u(2.4)} ${u(3)}`, gap: u(2) }}>
+    <div className="relative flex h-full w-full flex-col overflow-hidden" style={{ backgroundColor: C.ground, color: C.ink, padding: `${u(2.4)} ${u(3)}`, gap: u(2) }}>
       <header className="flex flex-none items-center" style={{ gap: u(2.4) }}>
         <BrandMark ctl={ctl} height={u(6)} />
         <span aria-hidden="true" className="w-px self-stretch" style={{ backgroundColor: C.line }} />
@@ -68,12 +91,10 @@ export function SplitClockTemplate({ ctl, orientation, size }: TemplateProps) {
             <DoorRing ctl={ctl} style={{ width: wide ? 'min(100cqh, 50cqw)' : 'min(100cqh, 46cqw)' }} />
             {now}
           </div>
-          {showFacilities ? (
-            <div className="flex-none border-t" style={{ borderColor: `${look.solid}26`, paddingTop: u(1.6) }}>
-              <p className="font-bold" style={{ ...fs(1.9), marginBottom: u(1) }}>
-                Room facilities
-              </p>
-              <EquipmentList items={status.room.equipment!} colour={look.solid} iconsOnly />
+          {withLayout || facilities ? (
+            <div className="flex flex-none flex-wrap items-start border-t" style={{ borderColor: `${look.solid}26`, paddingTop: u(1.6), gap: `${u(1.4)} ${u(3)}` }}>
+              {withLayout ? <RoomLayoutBlock ctl={ctl} compact={small} /> : null}
+              {facilities}
             </div>
           ) : null}
         </section>

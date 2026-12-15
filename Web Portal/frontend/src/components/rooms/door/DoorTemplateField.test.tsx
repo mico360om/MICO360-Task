@@ -25,10 +25,10 @@ function renderField(props: Parameters<typeof Harness>[0] = {}) {
 const cardOf = (key: string) => document.querySelector(`[data-template-card="${key}"]`) as HTMLElement;
 
 describe('Screen template picker', () => {
-  it('Default + the 12 templates, each with its short description', () => {
+  it('Default + the 13 templates, each with its short description', () => {
     renderField();
     const group = screen.getByRole('radiogroup', { name: 'Screen template' });
-    expect(within(group).getAllByRole('radio')).toHaveLength(13);
+    expect(within(group).getAllByRole('radio')).toHaveLength(14);
     for (const t of DOOR_TEMPLATES) {
       expect(DOOR_TEMPLATE_INFO[t].short.length, t).toBeLessThanOrEqual(48);
       expect(cardOf(t).textContent).toContain(DOOR_TEMPLATE_INFO[t].short);
@@ -52,14 +52,14 @@ describe('Screen template picker', () => {
     renderField();
     const sw = screen.getByRole('group', { name: 'Preview the screen' });
     expect(within(sw).getByRole('button', { name: 'In use' }).getAttribute('aria-pressed')).toBe('true');
-    await waitFor(() => expect(document.querySelectorAll('[data-door-state="BUSY"]').length).toBe(13));
+    await waitFor(() => expect(document.querySelectorAll('[data-door-state="BUSY"]').length).toBe(14), { timeout: 4000 });
     await user.click(within(sw).getByRole('button', { name: 'Free' }));
     expect(within(sw).getByRole('button', { name: 'Free' }).getAttribute('aria-pressed')).toBe('true');
-    await waitFor(() => expect(document.querySelectorAll('[data-door-state="FREE"]').length).toBe(13));
+    await waitFor(() => expect(document.querySelectorAll('[data-door-state="FREE"]').length).toBe(14), { timeout: 4000 });
   });
 
   it('the previews show the building’s company logo', async () => {
     renderField({ brand: { id: 'h1', name: 'Northwind Traders', logoUrl: '/uploads/company-logos/n.png' } });
-    await waitFor(() => expect(document.querySelectorAll('[data-door-brand="company"]').length).toBe(13));
+    await waitFor(() => expect(document.querySelectorAll('[data-door-brand="company"]').length).toBe(14), { timeout: 4000 });
   });
 });
