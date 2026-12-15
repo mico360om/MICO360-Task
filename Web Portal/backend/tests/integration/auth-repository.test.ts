@@ -13,11 +13,16 @@ beforeAll(async () => {
 afterAll(async () => {
   await prisma.$disconnect();
 });
-beforeEach(async () => {
-  await prisma.userRole.deleteMany();
-  await prisma.refreshToken.deleteMany();
-  await prisma.user.deleteMany();
-});
+// Only this file's own account is removed (its roles and tokens go with it, cascade). It used to empty the whole
+// users table, which failed ("Foreign key constraint violated on the fields: createdById") whenever any other file
+// had left a user who created something — after a worker crash, or when the runner put a file before this one
+// whose rows were still there — and wiped everyone else's sign-in data too.
+const OWN = { OR: [{ email: 'ada@mico360.test' }, { username: 'ada' }] };
+async function clean() {
+  await prisma.user.deleteMany({ where: OWN });
+}
+beforeEach(clean);
+afterAll(clean);
 
 async function seedUser(overrides: Record<string, unknown> = {}) {
   return prisma.user.create({
@@ -33,6 +38,21 @@ async function seedUser(overrides: Record<string, unknown> = {}) {
 }
 
 describe('PrismaAuthUserRepository (integration)', () => {
+  it('cleans up only its own account: someone else, and what they created, stay', async () => {
+    const grace = await prisma.user.create({ data: { email: 'grace@auth-repo.test', username: 'grace-auth-repo', passwordHash: 'x', firstName: 'Grace', lastName: 'Hopper' } });
+    // A project Grace created: its creator link (no cascade) is what made emptying the users table fail.
+    const project = await prisma.project.create({ data: { code: 'ARTP', name: 'Auth repo test project', createdById: grace.id } });
+    try {
+      await seedUser();
+      await clean();
+      expect(await prisma.user.findUnique({ where: { id: grace.id } })).not.toBeNull();
+      expect(await repo.findByIdentifier('ada')).toBeNull();
+    } finally {
+      await prisma.project.delete({ where: { id: project.id } });
+      await prisma.user.delete({ where: { id: grace.id } });
+    }
+  });
+
   it('finds a user by email', async () => {
     await seedUser();
     const u = await repo.findByIdentifier('ada@mico360.test');
