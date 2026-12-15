@@ -36,6 +36,8 @@ export const PERSISTED_KEY_ROOTS: readonly string[] = [
   'assignees',
   'task-activity',
   'bookmarks',
+  // Custom task fields (15 Dec 2026): each project's field list, so the form and panel show them offline.
+  'task-fields',
 ];
 
 /** Never saved on a device: only here so a test can stop anyone adding them to the list above. */

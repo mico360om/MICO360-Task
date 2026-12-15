@@ -20,7 +20,8 @@ import { allBoardFromCopy, boardFromCopy, failedWithoutCopy, orFromCopy } from '
 import { useAuthStore } from '../../stores/auth-store';
 import { invalidateTaskQueries } from '../../lib/task-cache';
 import { approvalNotice } from '../../lib/approvals';
-import { ALL_PROJECTS, BOARD_FIT_QUERY, boardFilterRows, boardProjects, composeAllProjectsBoard, composeBoard, filterBoard, fullColumnIndex, markNeedsCategory, moveTaskInBoard, reorderColumnInBoard, statusOfBoardColumn, targetColumnFor } from '../../lib/board';
+import { ALL_PROJECTS, BOARD_FIT_QUERY, boardFilterRows, boardProjects, composeAllProjectsBoard, composeBoard, filterBoard, fullColumnIndex, markCardFields, markNeedsCategory, moveTaskInBoard, reorderColumnInBoard, statusOfBoardColumn, targetColumnFor } from '../../lib/board';
+import { useTaskFieldsOf } from '../../lib/useProjectTaskFields';
 import { STATUS_META, type TaskCategory } from '../../lib/taskStatus';
 import { BoardPeople } from './BoardPeople';
 import type { KanbanColumnData } from '../KanbanColumn';
@@ -32,6 +33,8 @@ import { ColumnWidthButton } from './ColumnWidthButton';
 import { TaskFormDialog } from '../task-form/TaskFormDialog';
 import { Button } from '../ui/Button';
 import { GuestCategoryFilterBoxes, type GuestCategoryFilterState } from '../GuestCategoryFilters';
+import { FieldFilters, activeFieldFilters, type FieldFilterState } from '../task-fields/FieldFilters';
+import { fieldColumns, matchesFieldFilters } from '../../lib/task-field-columns';
 import { EMPTY_GUEST_CATEGORY_FILTERS, projectCategoryChoices } from '../../lib/guest-category-filter';
 import { useProjectCategories } from '../../lib/useProjectCategories';
 import { useBoardRealtime, type BoardEvent } from '../../lib/useBoardRealtime';
@@ -501,7 +504,14 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
   // 1.24 Filter by guest, guest company and category (in memory; the choices are the board's own cards' —
   // a project's board offers its whole category list, retired ones marked). They replace "External company".
   const [picked, setPicked] = useState<GuestCategoryFilterState>(EMPTY_GUEST_CATEGORY_FILTERS);
-  const filtering = Boolean(picked.guest || picked.guestCompany.trim() || picked.category);
+  // Custom task fields (15 Dec 2026): a filter per field of the board's projects.
+  const [fieldFilter, setFieldFilter] = useState<FieldFilterState>({});
+  const fieldAsk = useMemo(() => activeFieldFilters(fieldFilter), [fieldFilter]);
+  const filtering = Boolean(picked.guest || picked.guestCompany.trim() || picked.category) || Object.keys(fieldAsk).length > 0;
+  const clearFilters = () => {
+    setPicked(EMPTY_GUEST_CATEGORY_FILTERS);
+    setFieldFilter({});
+  };
   // Categories are each project's own: another project (or All projects) lets go of the one picked.
   const [pickedFor, setPickedFor] = useState(projectId);
   // Bulk changes: the board's Select mode (another board starts out of it, its selection empty).
@@ -528,7 +538,16 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
   const periodColumns = useMemo(() => (isMonth && !showUndated ? hideCards(fullColumns, noDate) : fullColumns), [isMonth, showUndated, fullColumns, noDate]);
   const filterRows = useMemo(() => boardFilterRows(periodColumns), [periodColumns]);
   // 1.24: the Guest, Guest company and Category filters (and "Needs a category" on a one-project board).
-  const filteredColumns = useMemo(() => markNeedsCategory(filterBoard(periodColumns, picked), needsOne), [periodColumns, picked, needsOne]);
+  // Custom task fields (15 Dec 2026): each card's "show on cards" fields, from its project's list.
+  const boardProjectIds = useMemo(() => [...new Set(fullColumns.flatMap((c) => c.tasks.map((t) => t.projectId ?? '')))].filter(Boolean), [fullColumns]);
+  const fieldsByProject = useTaskFieldsOf(boardProjectIds);
+  const fieldCols = useMemo(() => fieldColumns(fieldsByProject), [fieldsByProject]);
+  const filteredColumns = useMemo(() => {
+    const byFields = Object.keys(fieldAsk).length
+      ? filterBoard(periodColumns, picked).map((c) => ({ ...c, tasks: c.tasks.filter((t) => !!t.projectId && matchesFieldFilters({ projectId: t.projectId, fields: t.fields }, fieldCols, fieldAsk)) }))
+      : filterBoard(periodColumns, picked);
+    return markCardFields(markNeedsCategory(byFields, needsOne), (id) => fieldsByProject.get(id) ?? []);
+  }, [periodColumns, picked, needsOne, fieldsByProject, fieldCols, fieldAsk]);
   // Board search (10 Nov): over what the board is showing (its day or month, the filters), in
   // memory. Each card's text is read once per load of the board, not on every key.
   const words = useBoardSearchWords();
@@ -852,8 +871,9 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
           {view === 'board' ? <ColumnWidthButton /> : null}
           {/* 1.24: Guest, Guest company and Category — each only when the board has a choice for it. */}
           <GuestCategoryFilterBoxes rows={filterRows} value={picked} onChange={setPicked} categories={categoryChoices} box="min-w-0 max-sm:flex-[1_1_calc(50%-0.25rem)] sm:w-44" />
+          <FieldFilters columns={fieldCols} value={fieldFilter} onChange={setFieldFilter} />
           {filtering ? (
-            <button type="button" onClick={() => setPicked(EMPTY_GUEST_CATEGORY_FILTERS)} className={`rounded-lg px-2 py-1 text-xs font-medium text-ink-2 transition-colors hover:bg-ground hover:text-ink ${TOUCH_TALL}`}>
+            <button type="button" onClick={clearFilters} className={`rounded-lg px-2 py-1 text-xs font-medium text-ink-2 transition-colors hover:bg-ground hover:text-ink ${TOUCH_TALL}`}>
               Clear filters
             </button>
           ) : null}
@@ -952,7 +972,7 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
         {noneMatch ? (
           <p role="status" className="mb-3 flex flex-none items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink-2">
             <span>No cards on this board match these filters.</span>
-            <button type="button" onClick={() => setPicked(EMPTY_GUEST_CATEGORY_FILTERS)} className={`flex-none text-xs font-semibold text-brand underline ${TOUCH_TALL}`}>
+            <button type="button" onClick={clearFilters} className={`flex-none text-xs font-semibold text-brand underline ${TOUCH_TALL}`}>
               Show every card
             </button>
           </p>

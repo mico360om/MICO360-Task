@@ -1,6 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 import { TasksTab } from './TasksTab';
+// Custom task fields: the tab reads its projects' fields (none here).
+const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>;
 import type { ApiTask } from '../../api/tasks';
 import { taskPhase, taskStats, workload } from '../../lib/project-dashboard';
 
@@ -36,7 +40,7 @@ describe('the project’s numbers', () => {
 
 describe('the project’s Tasks tab', () => {
   const show = (filter: Parameters<typeof TasksTab>[0]['filter']) =>
-    render(<TasksTab groups={groups} today={TODAY} timeZone="Asia/Muscat" loading={false} filter={filter} onFilter={vi.fn()} onOpen={vi.fn()} />);
+    render(<TasksTab groups={groups} today={TODAY} timeZone="Asia/Muscat" loading={false} filter={filter} onFilter={vi.fn()} onOpen={vi.fn()} />, { wrapper });
 
   it('lists waiting tasks under “Upcoming” after the columns, soonest start first, each saying when it starts', () => {
     show('all');

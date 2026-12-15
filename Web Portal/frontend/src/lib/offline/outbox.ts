@@ -22,6 +22,8 @@ export type OutboxKind =
   | 'categories.merge'
   /** Only read (an earlier build queued it): sent through the merge with base null. */
   | 'categories.set'
+  /** Custom task fields (15 Dec 2026): a task's field values (payload.values: field id → value, null clears; base: the values as seen). */
+  | 'fields.set'
   | 'note.add'
   | 'note.edit'
   | 'actionItem.add'

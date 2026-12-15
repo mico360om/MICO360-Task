@@ -17,6 +17,8 @@ export function moveChangesWithExtras(preview: MovePreview, today: string, colum
     const dropped = t.categoriesDropped ?? [];
     if (dropped.length) extra.push(`${droppedText(dropped)} — ${project} has none of ${dropped.length === 1 ? 'that name' : 'those names'}.`);
     if ((t.guestsCopied ?? 0) > 0) extra.push(`Copies ${guestsCopiedText(t.guestsCopied!)}.`);
+    const fields = t.fieldsDropped ?? [];
+    if (fields.length) extra.push(`${fieldsDroppedText(fields)} — ${project} has no field of the same name and type, so ${fields.length === 1 ? 'its value is' : 'their values are'} left behind.`);
   } else {
     for (const t of movable) {
       const dropped = t.categoriesDropped ?? [];
@@ -24,6 +26,7 @@ export function moveChangesWithExtras(preview: MovePreview, today: string, colum
       if (dropped.length && copied > 0) extra.push(`${t.key} ${lowerFirst(droppedText(dropped))}, and copies ${guestsCopiedText(copied)}.`);
       else if (dropped.length) extra.push(`${t.key} ${lowerFirst(droppedText(dropped))}.`);
       else if (copied > 0) extra.push(`${t.key} copies ${guestsCopiedText(copied)}.`);
+      if (t.fieldsDropped?.length) extra.push(`${t.key} ${lowerFirst(fieldsDroppedText(t.fieldsDropped))}.`);
     }
   }
   return [...lines.slice(0, -1), ...extra, lines[lines.length - 1]!];
@@ -33,4 +36,6 @@ export function moveChangesWithExtras(preview: MovePreview, today: string, colum
 const droppedText = (names: string[]) => `Drops ${names.length === 1 ? 'category' : 'categories'}: ${names.join(', ')}`;
 /** "2 guests to the new company’s list" (moved to another company's project, they are copied onto its list). */
 const guestsCopiedText = (n: number) => `${n} ${n === 1 ? 'guest' : 'guests'} to the new company’s list`;
+/** "Drops task field: Cost" / "Drops task fields: Cost, Site". */
+const fieldsDroppedText = (names: string[]) => `Drops task ${names.length === 1 ? 'field' : 'fields'}: ${names.join(', ')}`;
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);

@@ -102,6 +102,8 @@ export function requestFor(item: OutboxItem): OutboxRequest {
       const ids = payloadOf(item).categoryIds;
       return { method: 'POST', path: `/tasks/${id}/categories/merge`, body: { add: Array.isArray(ids) ? ids : [], remove: [], base: null } };
     }
+    case 'fields.set':
+      return { method: 'PUT', path: `/tasks/${id}/fields`, body: bodyOf(item) };
     case 'note.add':
       return { method: 'POST', path: `/meetings/${id}/notes`, body: bodyOf(item) };
     case 'note.edit':

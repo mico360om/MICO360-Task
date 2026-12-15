@@ -228,6 +228,24 @@ export function assigneesAction<T>(taskId: string, diff: { add: string[]; remove
  * A task's categories added and removed (POST /tasks/:id/categories/merge), as assignees: base = the categories
  * the person saw (`seenIds` when the page knows them, else the cached task's), so a colleague's change isn't undone.
  */
+/** Custom task fields (15 Dec 2026): some of a task's field values (null clears); base = all its values as seen. */
+export function fieldsAction<T>(taskId: string, values: Record<string, string | null>, online: () => Promise<T>, seen?: Record<string, string>): OfflineAction<T> {
+  const change: QueuedChange = { kind: 'fields.set', target: { type: 'task', id: taskId }, payload: { values: { ...values } } };
+  const base = { ...(seen ?? taskOf(taskId)?.fields ?? {}) };
+  return {
+    ...change,
+    base,
+    online,
+    apply: applying(change),
+    label: `${keyOf(taskId)}: changed task fields`,
+    // Saved again while still waiting: one change, the later values over the earlier ones.
+    fold: {
+      match: (item) => item.kind === 'fields.set' && item.target.id === taskId,
+      merge: (item) => ({ payload: { values: { ...(((item.payload as { values?: Record<string, unknown> } | null)?.values) ?? {}), ...values } }, base: item.base }),
+    },
+  };
+}
+
 export function categoriesAction<T>(taskId: string, diff: { add: string[]; remove: string[] }, online: () => Promise<T>, seenIds?: string[]): OfflineAction<T> {
   const change: QueuedChange = { kind: 'categories.merge', target: { type: 'task', id: taskId }, payload: { add: [...diff.add], remove: [...diff.remove] } };
   const base = seenIds ? [...seenIds] : (taskOf(taskId)?.categories ?? []).map((c) => c.id);

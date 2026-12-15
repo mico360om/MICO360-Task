@@ -50,6 +50,8 @@ import { SelectAllBox, shiftHeld } from '../bulk/select-boxes';
 import { selectBoxName } from '../../lib/bulk-selection';
 import { moveTaskOnline } from '../../lib/offline-replay';
 import { runOrQueue, taskMoveAction, taskUpdateAction } from '../../lib/offline/task-actions';
+import { FIELD_COLUMN_PREFIX, fieldCellText, fieldColumns, fieldSortValue } from '../../lib/task-field-columns';
+import { useTaskFieldsOf } from '../../lib/useProjectTaskFields';
 
 export interface TaskTableProps {
   /** Which page's table (what it remembers for the person: sort, filters, columns). */
@@ -231,12 +233,20 @@ export function TaskTable({
   };
   // A sort on a column since hidden is let go too (unless the page keeps its own sort: My Tasks' menu says it).
   const OPTIONAL = new Set(['start', 'progress', 'tags', 'guests', 'categories']);
-  const shownSort = presorted || !sort || !OPTIONAL.has(sort.column) || shown.includes(sort.column) ? sort : null;
+  const optionalColumn = (id: string) => OPTIONAL.has(id) || id.startsWith(FIELD_COLUMN_PREFIX);
+  const shownSort = presorted || !sort || !optionalColumn(sort.column) || shown.includes(sort.column) ? sort : null;
+  // Custom task fields (15 Dec 2026): a column per field of the rows' projects (hidden until picked in Columns).
+  const fieldsByProject = useTaskFieldsOf(useMemo(() => [...new Set(tasks.map((t) => t.projectId))], [tasks]));
+  const fieldCols = useMemo(() => fieldColumns(fieldsByProject), [fieldsByProject]);
+  const sortValue = (t: ApiTask, c: string) => {
+    const fc = c.startsWith(FIELD_COLUMN_PREFIX) ? fieldCols.find((x) => x.id === c) : undefined;
+    return fc ? fieldSortValue(fc, t) : taskSortValue(t, c, ctx);
+  };
 
   const rawById = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
   const withEdits = edits.apply(tasks, (t) => t.id);
   const filtered = filterBar ? filterTaskRows(withEdits, filters, ctx) : withEdits;
-  const rows = presorted ? filtered : sortRows(filtered, shownSort, (t, c) => taskSortValue(t, c, ctx));
+  const rows = presorted ? filtered : sortRows(filtered, shownSort, sortValue);
   const ids = rows.map((t) => t.id);
   const idsKey = ids.join(',');
   const told = useRef(onRowsShown);
@@ -529,6 +539,20 @@ export function TaskTable({
       className: 'min-w-[8rem] max-w-[16rem]',
       cell: (t) => (t.categories?.length ? <CategoryChips categories={t.categories} density="detailed" /> : <span className="text-ink-3">—</span>),
     },
+    ...fieldCols.map(
+      (fc): DataColumn<ApiTask> => ({
+        id: fc.id,
+        label: fc.name,
+        optional: true,
+        sortable: true,
+        firstDir: fc.type === 'NUMBER' || fc.type === 'MONEY' ? 'desc' : 'asc',
+        className: `${fc.type === 'NUMBER' || fc.type === 'MONEY' ? 'text-end tabular-nums whitespace-nowrap' : fc.type === 'LONG_TEXT' ? 'min-w-[12rem] max-w-[20rem]' : 'min-w-[7rem] max-w-[16rem]'}`,
+        cell: (t) => {
+          const text = fieldCellText(fc, t);
+          return text ? <span className={`text-ink ${fc.type === 'LONG_TEXT' ? 'line-clamp-2' : ''} [overflow-wrap:anywhere]`}>{text}</span> : <span className="text-ink-3">—</span>;
+        },
+      }),
+    ),
     {
       id: 'open',
       label: 'Open',

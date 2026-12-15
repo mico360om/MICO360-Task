@@ -55,6 +55,7 @@ import { useRealId } from '../lib/offline/created-ids';
 import {
   assigneesAction,
   categoriesAction,
+  fieldsAction,
   checklistAddAction,
   checklistRemoveAction,
   checklistUpdateAction,
@@ -68,6 +69,9 @@ import {
 import { OfflineFileError, uploadOrQueue } from '../lib/offline/blobs';
 import { NEEDS_INTERNET, useNeedsInternet } from '../lib/offline/online-only';
 import { useTaskBookmarks } from './bookmarks/TaskBookmarks';
+import { taskFieldsApi } from '../api/task-fields';
+import { useProjectTaskFields } from '../lib/useProjectTaskFields';
+import { TaskFieldsBox } from './task-fields/TaskFieldsBox';
 
 export interface TaskDrawerContainerProps {
   taskId: string;
@@ -294,6 +298,8 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
     staleTime: 30_000,
   });
   const projectCategories = categoriesQ.data && Array.isArray(categoriesQ.data.categories) ? categoriesQ.data : null;
+  // Custom task fields (15 Dec 2026): the project's extra fields, shown and edited in the panel.
+  const projectTaskFields = useProjectTaskFields(taskQ.data?.projectId);
 
   const activityQ = useQuery({ queryKey: ['task-activity', taskId], queryFn: () => activityApi(apiClient).forTask(taskId) });
   const watchStatusQ = useQuery({ queryKey: ['task-watch', taskId], queryFn: () => watchersApi(apiClient).status(taskId) });
@@ -810,6 +816,22 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
                     const diff = { add: ids.filter((i) => !before.includes(i)), remove: before.filter((i) => !ids.includes(i)) };
                     return saveTaskPart(() => runOrQueue(categoriesAction(taskId, diff, () => categoriesApi(apiClient).setForTask(taskId, ids), before)), 'Couldn’t save the categories.');
                   }
+            }
+            taskFields={
+              projectTaskFields?.fields.length ? (
+                <TaskFieldsBox
+                  fields={projectTaskFields.fields}
+                  values={taskQ.data!.fields ?? {}}
+                  onSave={
+                    archived
+                      ? undefined
+                      : (values) => {
+                          const before = { ...(taskQ.data!.fields ?? {}) };
+                          return saveTaskPart(() => runOrQueue(fieldsAction(taskId, values, () => taskFieldsApi(apiClient).setForTask(taskId, values), before)), 'Couldn’t save the task fields.');
+                        }
+                  }
+                />
+              ) : undefined
             }
             inspections={
               projectId ? (

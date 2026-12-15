@@ -187,6 +187,8 @@ export interface TaskDrawerProps {
   onSetClientDescription?: (show: boolean) => Promise<void> | void;
   /** The task's inspections (carried out for it, or the one it follows up), beside its details. */
   inspections?: ReactNode;
+  /** Custom task fields (15 Dec 2026): the task's extra fields (the container's TaskFieldsBox). */
+  taskFields?: ReactNode;
   /** The "Approval" section (needs approval; Approve / Send back while it waits) — first while it waits. */
   approval?: ReactNode;
   /**
@@ -425,6 +427,7 @@ export function TaskDrawer({
   onSetClientVisible,
   onSetClientDescription,
   inspections,
+  taskFields,
   approval,
   onAddGuest,
   onRemoveGuest,
@@ -766,6 +769,7 @@ export function TaskDrawer({
               onSetGuestNote={onSetGuestNote}
             />
             {showCategories ? <CategoriesBox categories={categories ?? []} choices={categoryChoices} requireCategory={requireCategory} onSave={onSetCategories} /> : null}
+            {taskFields}
             {phone ? null : sideParts}
           </div>
           <div className="min-w-0 lg:col-start-1 lg:row-start-2">

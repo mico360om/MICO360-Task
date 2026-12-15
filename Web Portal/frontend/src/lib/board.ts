@@ -3,6 +3,7 @@ import type { ApiColumn } from '../api/columns';
 import type { ApiProject } from '../api/projects';
 import { STATUS_META, STATUS_ORDER, type TaskCategory } from './taskStatus';
 import type { KanbanColumnData } from '../components/KanbanColumn';
+import { MAX_CARD_FIELDS, formatFieldValue, type TaskFieldDef } from './task-fields';
 import { matchesGuestCategory, type GuestCategoryFilters, type GuestCategoryRow } from './guest-category-filter';
 
 /**
@@ -123,6 +124,8 @@ export function composeBoard(columns: ApiColumn[], tasks: ApiTask[]): KanbanColu
           // 1.24: its guests (the card's "Guest: …" line) and categories (its chips; the filters read both).
           guests: t.guests,
           categories: t.categories,
+          projectId: t.projectId,
+          fields: t.fields,
           description: t.description,
           tags: t.tags,
         })),
@@ -194,6 +197,8 @@ export function composeAllProjectsBoard(tasks: ApiTask[], projects: ApiProject[]
           external: t.externalSummary ?? null,
           guests: t.guests,
           categories: t.categories,
+          projectId: t.projectId,
+          fields: t.fields,
           description: t.description,
           tags: t.tags,
           project: { name: p.name, code: p.code, color: p.color, icon: p.icon ?? null, imageUrl: p.imageUrl },
@@ -223,6 +228,21 @@ export function filterBoard(columns: KanbanColumnData[], f: GuestCategoryFilters
 export function markNeedsCategory(columns: KanbanColumnData[], required: boolean): KanbanColumnData[] {
   if (!required) return columns;
   return columns.map((c) => ({ ...c, tasks: c.tasks.map((t) => (t.categories?.length ? t : { ...t, needsCategory: true })) }));
+}
+
+/** Custom task fields (15 Dec 2026): each card's "show on cards" fields (up to 2, its project's order), filled ones only. */
+export function markCardFields(columns: KanbanColumnData[], fieldsOf: (projectId: string) => readonly TaskFieldDef[]): KanbanColumnData[] {
+  return columns.map((c) => ({
+    ...c,
+    tasks: c.tasks.map((t) => {
+      if (!t.projectId || !t.fields) return t;
+      const shown = fieldsOf(t.projectId)
+        .filter((f) => f.showOnCard && !f.archived)
+        .slice(0, MAX_CARD_FIELDS)
+        .flatMap((f) => (t.fields![f.id] ? [{ name: f.name, value: formatFieldValue(f, t.fields![f.id]) }] : []));
+      return shown.length ? { ...t, cardFields: shown } : t;
+    }),
+  }));
 }
 
 /**

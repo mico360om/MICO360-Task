@@ -74,3 +74,13 @@ Unit (pure value rules, service with the DB suite on MySQL 8 and MariaDB 11.8.9,
 route-class and archive-guard scans), frontend component tests (editor, form, panel, filter, table, card), and the
 Playwright run `backend/e2e/custom-fields-e2e.mjs`: define → fill → filter → search → export → import → move →
 client view hidden, plus phone width.
+
+## Built (15 Dec 2026) — differences from the plan above
+
+- Import: a value that does not fit its field ("lots" in Cost) is a problem on that row, so the row is not imported and is listed — the same rule as every other import column (not "left out and named").
+- Client view share links (read-only links) never show fields; only the Client portal does, for "Clients can see" fields.
+- Merge: the main task keeps its own values (in its final project, by name and type); an empty field takes the first merged task's value. No conflict picker yet (follow-up). Undo puts the main task's values back.
+- Repeating tasks: each new copy starts with the same values (live fields).
+- Offline (installed app): field lists are kept with the saved copy; a field change made offline waits in the outbox as "fields.set" (last write wins: no clash check), sent as PUT /tasks/:id/fields.
+- Filters: Board, a project's Tasks tab and My Tasks have a "Task fields" filter panel; columns and filters join fields of the same name and type across projects (money: same currency).
+- Not yet: templates carrying fields, MICO AI / Describe task filling fields, duplicating a task copying its values.

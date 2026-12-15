@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- Task fields: each project can have its own extra fields on its tasks, such as Site, Cost or PO number (Text, Long text, Number, Money, Date, Dropdown, Yes/No or Link; up to 25). Administrators, Managers and the project's managers add them in the project's Edit window (Task fields), with help text, Required, Show on cards (up to 2) and Clients can see, and can copy them from another project. They are filled in on the task form and the task panel, shown in the Table view (pick them in Columns), filtered (Task fields filter), found by search, exported to Excel and the task PDF, read from Excel imports by column name, kept when a task moves to a project with the same field, and recorded in the task's history ("changed Cost from 120.000 OMR to 150.000 OMR").
+
 ### Improvements
 - The database library was upgraded to the latest version (Prisma 7) for security and speed.
 

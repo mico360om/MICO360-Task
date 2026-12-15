@@ -30,6 +30,9 @@ import { ChecklistCount, DescriptionLine, PeopleLine, TagChips } from '../Detail
 import { taskRef, useBulkSelection } from '../../lib/bulk-selection';
 import { BulkTools } from '../bulk/BulkTools';
 import { SelectAllBox, TaskSelectBox } from '../bulk/select-boxes';
+import { FieldFilters, activeFieldFilters, type FieldFilterState } from '../task-fields/FieldFilters';
+import { fieldColumns, matchesFieldFilters } from '../../lib/task-field-columns';
+import { useTaskFieldsOf } from '../../lib/useProjectTaskFields';
 
 export type TaskFilter = 'all' | TaskPhase | 'milestones';
 
@@ -164,6 +167,11 @@ export function TasksTab({
   const [chosenView, setView] = useViewChoice('project-tasks.view', ['list', 'table'] as const, 'list');
   const view = project && columns ? chosenView : 'list';
   const all = useMemo(() => groups.flatMap((g) => g.tasks), [groups]);
+  // Custom task fields (15 Dec 2026): a filter per field of the project.
+  const [fieldFilter, setFieldFilter] = useState<FieldFilterState>({});
+  const fieldsByProject = useTaskFieldsOf(useMemo(() => [...new Set(all.map((t) => t.projectId))], [all]));
+  const fieldCols = useMemo(() => fieldColumns(fieldsByProject), [fieldsByProject]);
+  const fieldAsk = activeFieldFilters(fieldFilter);
   const counts = useMemo(() => {
     const c: Record<TaskFilter, number> = { all: all.length, ongoing: 0, pending: 0, upcoming: 0, overdue: 0, completed: 0, milestones: 0 };
     for (const t of all) {
@@ -176,7 +184,8 @@ export function TasksTab({
   const keep = (t: ApiTask) =>
     (filter === 'all' || (filter === 'milestones' ? !!t.isMilestone : taskPhase(t, today, timeZone) === filter)) &&
     (!words || t.title.toLocaleLowerCase('en').includes(words) || t.key.toLocaleLowerCase('en').includes(words) || guestsMatchWords(t, words) || matchesTaskNumber(words, t.key, t.formerKeys)) &&
-    matchesGuestCategory(t, picked);
+    matchesGuestCategory(t, picked) &&
+    matchesFieldFilters(t, fieldCols, fieldAsk);
   // Tasks scheduled for the future: the waiting ones leave their columns for a last "Upcoming" group,
   // soonest start first (each row keeps its column's name).
   const columnOf = new Map(groups.flatMap((g) => g.tasks.map((t) => [t.id, g.name] as const)));
@@ -194,7 +203,7 @@ export function TasksTab({
   const shownIds = shownTasks.map((t) => t.id);
   const shownRefs = shownTasks.map(taskRef);
   const allState = sel.allState(shownIds);
-  const narrowed = filter !== 'all' || Boolean(words) || guestCategoryFiltersActive(picked) > 0;
+  const narrowed = filter !== 'all' || Boolean(words) || guestCategoryFiltersActive(picked) > 0 || Object.keys(fieldAsk).length > 0;
 
   // The bulk bar and a change's summary stay put whatever the tab shows: a change that empties the
   // project (all of it moved, archived or deleted) keeps its summary and Undo.
@@ -237,6 +246,7 @@ export function TasksTab({
       {/* 1.24: Guest, Guest company and Category — each only when the project's tasks give it a choice. */}
       <div className="flex flex-wrap items-center gap-2 empty:hidden">
         <GuestCategoryFilterBoxes rows={all} value={picked} onChange={setPicked} box="min-w-0 max-sm:flex-[1_1_calc(50%-0.25rem)] sm:w-48" />
+        <FieldFilters columns={fieldCols} value={fieldFilter} onChange={setFieldFilter} />
         {guestCategoryFiltersActive(picked) > 0 ? (
           <button type="button" onClick={() => setPicked(EMPTY_GUEST_CATEGORY_FILTERS)} className={`rounded-lg px-2 py-1 text-xs font-medium text-ink-2 transition-colors hover:bg-ground hover:text-ink ${TOUCH_TALL}`}>
             Clear
