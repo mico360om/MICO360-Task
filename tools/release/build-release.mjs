@@ -215,6 +215,24 @@ $w.Close(); $src.Dispose()
 `);
 }
 
+/**
+ * Copies a package and, recursively, its dependencies (and optional ones that are installed) from a flat
+ * node_modules (the monorepo's, hoisted) into another, skipping any already there (the production install's).
+ * A nested copy (pkg/node_modules/dep) is taken with its package.
+ */
+function copyWithDependencies(fromNm, toNm, name, seen = new Set()) {
+  if (seen.has(name)) return;
+  seen.add(name);
+  const src = path.join(fromNm, name);
+  if (!fs.existsSync(src)) return; // an optional dependency for another platform
+  const dst = path.join(toNm, name);
+  if (!fs.existsSync(dst)) copy(src, dst, (f) => !/\.tmp\d*$/.test(f));
+  const pkg = readJson(path.join(src, 'package.json'));
+  for (const dep of Object.keys({ ...pkg.dependencies, ...pkg.optionalDependencies })) {
+    if (!fs.existsSync(path.join(src, 'node_modules', dep))) copyWithDependencies(fromNm, toNm, dep, seen);
+  }
+}
+
 function buildWindows() {
   log('Building the Windows installer');
   const stage = path.join(STAGE, 'windows');
@@ -254,17 +272,17 @@ function buildWindows() {
   fs.mkdirSync(path.join(backendOut, 'prisma'));
   fs.copyFileSync(path.join(BACKEND, 'prisma', 'schema.prisma'), path.join(backendOut, 'prisma', 'schema.prisma'));
   copy(path.join(BACKEND, 'prisma', 'migrations'), path.join(backendOut, 'prisma', 'migrations'));
+  // Prisma 7: the CLI reads the schema, migrations folder and database address from prisma.config.ts.
+  fs.copyFileSync(path.join(BACKEND, 'prisma.config.ts'), path.join(backendOut, 'prisma.config.ts'));
   copy(path.join(BACKEND, 'assets'), path.join(backendOut, 'assets'));
 
   log('Installing production dependencies (exact versions from package-lock.json)');
   const nm = installBackendDeps(path.join(STAGE, 'npm-prod'), { dev: false });
   fs.renameSync(nm, path.join(backendOut, 'node_modules'));
-  // The Prisma CLI (a dev dependency) applies migrations on start; take it from the tested install.
+  // The Prisma CLI (a dev dependency) applies migrations on start; take it, and every package it needs
+  // (Prisma 7's CLI has many more than 5.x's), from the tested install.
   const rootNm = path.join(ROOT, 'node_modules');
-  for (const pkg of ['prisma', '@prisma/engines', '@prisma/engines-version', '@prisma/debug', '@prisma/fetch-engine', '@prisma/get-platform']) {
-    const dst = path.join(backendOut, 'node_modules', pkg);
-    if (!fs.existsSync(dst)) copy(path.join(rootNm, pkg), dst, (f) => !/\.tmp\d*$/.test(f));
-  }
+  copyWithDependencies(rootNm, path.join(backendOut, 'node_modules'), 'prisma');
   log('Generating the Prisma client for MySQL on Windows');
   run(process.execPath, [path.join(backendOut, 'node_modules', 'prisma', 'build', 'index.js'), 'generate', '--schema', path.join(backendOut, 'prisma', 'schema.prisma')], {
     cwd: backendOut,

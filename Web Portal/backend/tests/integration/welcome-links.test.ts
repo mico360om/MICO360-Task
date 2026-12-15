@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaPasswordResetStore } from '../../src/modules/auth/prisma-password-reset-store';
 import { createPrismaWelcomeTokenStore } from '../../src/modules/users/prisma-welcome-store';
 import { createPrismaUserRepository as createUserMgmt } from '../../src/modules/users/prisma-user-repository';
@@ -10,10 +9,11 @@ import { createAuthService } from '../../src/modules/auth/auth-service';
 import { createUserService } from '../../src/modules/users/user-service';
 import { createWelcomeService } from '../../src/modules/users/welcome-service';
 import { hashPassword } from '../../src/lib/password';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied. Only this file's people
 // (emails ending in @wlk.test) are made and removed: the shared test database may hold others.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const resets = createPrismaPasswordResetStore(prisma);
 const welcomes = createPrismaWelcomeTokenStore(prisma);
 const userMgmt = createUserMgmt(prisma);

@@ -10,6 +10,7 @@ import {
 } from '../../src/modules/chat/prisma-chat-repository';
 import { createMessageService } from '../../src/modules/chat/message-service';
 import type { ChatMemberLookup } from '../../src/modules/chat/chat-repository';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL or MariaDB (TEST_DATABASE_URL) with migrations applied.
 // Review batch 4b (13 Nov 2026), from the verification repros (verify35/repro/E chat-repro.ts, chat-repro-2.ts):
@@ -17,7 +18,7 @@ import type { ChatMemberLookup } from '../../src/modules/chat/chat-repository';
 //   N10  a project chat opened by two people at once gave the second a 500;
 //   #20  history paged by time alone skipped a message sent in the same millisecond as another;
 //   #18  a message was saved before its file: a failed file left an empty message.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const tag = randomBytes(3).toString('hex');
 const users: string[] = [];
 const projects: string[] = [];

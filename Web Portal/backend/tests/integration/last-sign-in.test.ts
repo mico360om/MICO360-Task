@@ -1,14 +1,14 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaUserRepository as createAuthUsers } from '../../src/modules/auth/prisma-user-repository';
 import { createPrismaUserRepository as createUserMgmt } from '../../src/modules/users/prisma-user-repository';
 import { createPrismaDataExporter } from '../../src/modules/users/data-export';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied. Only this file's people
 // (emails ending in @lsi.test) are made and removed: the shared test database may hold others.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const authUsers = createAuthUsers(prisma);
 const userMgmt = createUserMgmt(prisma);
 const DOMAIN = '@lsi.test';

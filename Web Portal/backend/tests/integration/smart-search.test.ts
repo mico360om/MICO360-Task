@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createSearchService } from '../../src/modules/search/search-service';
 import { createPrismaSearchDataSource } from '../../src/modules/search/prisma-search-data-source';
 import { createTaskSearchIndex } from '../../src/modules/search/task-search-index';
@@ -15,13 +14,14 @@ import { portabilityProblems } from '../../src/lib/sql-portability';
 import type { SearchHit } from '../../src/modules/search/search-types';
 import { buildCompanyWorld, dropCompanyWorld, sorted, type CompanyWorld } from './company-world';
 import { buildCompanyApp, type CompanyApp } from './company-app';
+import { createPrismaClient, createQueryLoggingClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // 1.23.6 Advanced search & smart filters, on the real database: the owner's example read and run for each
 // person, the two new kinds (checklist items; clients & contacts) and who may find each, and saved
 // searches (save, names, share with a team, use but not change, pin limit, counts per person).
 const TZ = 'Asia/Muscat';
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const taskIndex = createTaskSearchIndex({ prisma });
 const index = createSearchIndex({ prisma });
 const engine = createSearchEngine({ prisma, timeZone: TZ });
@@ -352,7 +352,7 @@ describe('saved searches', () => {
 describe('the new SQL reads alike on MySQL 8 and MariaDB', () => {
   it('every statement the reader’s filters, the new kinds and the counts send is portable', async () => {
     const sent: string[] = [];
-    const client = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } }, log: [{ emit: 'event', level: 'query' }] });
+    const client = createQueryLoggingClient(process.env.TEST_DATABASE_URL);
     client.$on('query', (e) => void sent.push(e.query));
     try {
       const e = createSearchEngine({ prisma: client, timeZone: TZ });

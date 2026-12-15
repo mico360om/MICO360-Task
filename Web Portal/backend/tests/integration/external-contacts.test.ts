@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { createPrismaExternalContactRepository } from '../../src/modules/tasks/prisma-external-contact-repository';
 import { createPrismaTaskRepository } from '../../src/modules/tasks/prisma-task-repository';
 import { createPrismaRecurrencePort } from '../../src/modules/tasks/prisma-recurrence-port';
@@ -8,9 +8,10 @@ import { createTaskSearchIndex } from '../../src/modules/search/task-search-inde
 import { createTaskSearchEngine } from '../../src/modules/search/task-search-engine';
 import { createPrismaMicoAiData } from '../../src/modules/mico-ai/prisma-mico-ai-data';
 import type { ExternalContactFields } from '../../src/modules/tasks/external-contacts';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const repo = createPrismaExternalContactRepository(prisma);
 const tasks = createPrismaTaskRepository(prisma);
 

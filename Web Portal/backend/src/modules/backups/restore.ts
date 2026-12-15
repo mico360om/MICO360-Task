@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, cpSync, createWriteStream, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { copyFileSync, cpSync, createWriteStream, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { Transform, type Readable } from 'node:stream';
@@ -11,7 +11,9 @@ import { isInside } from './backup-config';
 import { RestoreError } from './backup-errors';
 import { dumpRows, insertBatches, listTables, quoteId, type TableInfo } from './db-dump';
 import { prismaSqlRunner, type SqlRunner } from './sql-runner';
+import { driverCause } from '../../lib/driver-error';
 import { isSafeEntryName } from './tar';
+import { createPrismaClient } from '../../lib/prisma-adapter';
 
 export { RestoreError } from './backup-errors';
 
@@ -82,13 +84,28 @@ function localMigrations(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
 }
 
-/** "Unknown database": Prisma doesn't always tag it P1003, so its message is checked too. */
+/**
+ * Prisma 7 (the MariaDB driver adapter): a refused connection is "pool failed to retrieve a connection", with the
+ * server's own answer ("Unknown database 'x'", "Access denied…") as its cause in meta.driverAdapterError.
+ */
+function driverSaid(err: unknown): string | null {
+  const d = driverCause(err);
+  return d?.detail ?? d?.message ?? null;
+}
+
+/** "Unknown database": Prisma doesn't always tag it P1003, so its message (and the driver's cause) is checked too. */
 const isMissingDatabase = (err: unknown) =>
-  (err as { errorCode?: string } | null)?.errorCode === 'P1003' || /does not exist on the database server|unknown database/i.test(String((err as Error)?.message));
+  (err as { errorCode?: string } | null)?.errorCode === 'P1003' ||
+  /does not exist on the database server|Database `[^`]*` does not exist|unknown database/i.test(`${String((err as Error)?.message)} ${driverSaid(err) ?? ''}`);
 
 async function connect(url: string): Promise<PrismaClient> {
-  const client = new PrismaClient({ datasources: { db: { url } } });
-  await client.$queryRawUnsafe('SELECT 1');
+  const client = createPrismaClient(url);
+  try {
+    await client.$queryRawUnsafe('SELECT 1');
+  } catch (err) {
+    await client.$disconnect().catch(() => undefined);
+    throw err;
+  }
   return client;
 }
 
@@ -96,7 +113,7 @@ async function openTarget(url: string, name: string, create?: (name: string) => 
   try {
     return await connect(url);
   } catch (err) {
-    if (!isMissingDatabase(err)) throw new RestoreError(`The database server can't be reached with these settings (${(err as Error).message.split('\n').filter(Boolean).at(-1) ?? 'no answer'}).`);
+    if (!isMissingDatabase(err)) throw new RestoreError(`The database server can't be reached with these settings (${driverSaid(err) ?? (err as Error).message.split('\n').filter(Boolean).at(-1) ?? 'no answer'}).`);
   }
   const cantCreate = new RestoreError(`The database "${name}" doesn't exist, and it couldn't be made here. Create an empty database with that name first (on Hostinger: hPanel → Databases → MySQL Databases), then run this again.`);
   if (!create) throw cantCreate;
@@ -130,7 +147,12 @@ function createTables(opts: RestoreOptions, manifest: BackupManifest): void {
     const lock = join(opts.migrationsDir, 'migration_lock.toml');
     if (existsSync(lock)) copyFileSync(lock, join(tmp, 'migrations', 'migration_lock.toml'));
     for (const m of manifest.migrations) cpSync(join(opts.migrationsDir, m), join(tmp, 'migrations', m), { recursive: true });
-    const run = spawnSync(process.execPath, [opts.prismaCli, 'migrate', 'deploy', '--schema', join(tmp, 'schema.prisma')], {
+    // Prisma 7 takes the schema, the migrations folder and the database from a config file (the app's own
+    // prisma.config.ts names the app's full migrations folder): this one names the copy's. No imports, so it
+    // loads from the temporary folder.
+    const config = join(tmp, 'prisma.config.mjs');
+    writeFileSync(config, "export default { schema: './schema.prisma', migrations: { path: './migrations' }, datasource: { url: process.env.DATABASE_URL } };\n");
+    const run = spawnSync(process.execPath, [opts.prismaCli, 'migrate', 'deploy', '--config', config], {
       env: { ...process.env, DATABASE_URL: opts.targetUrl, CHECKPOINT_DISABLE: '1', PRISMA_HIDE_UPDATE_MESSAGE: '1' },
       encoding: 'utf8',
       windowsHide: true,

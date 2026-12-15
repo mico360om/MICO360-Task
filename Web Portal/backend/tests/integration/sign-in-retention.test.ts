@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { pruneSignInRecords } from '../../src/modules/auth/sign-in-retention';
 import { createPrismaDeviceStore } from '../../src/modules/devices/prisma-device-store';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // 1.34.1 (review 7 Dec 2026, row 14): the daily sign-in clean-up on a real database (TEST_DATABASE_URL,
 // migrations applied). Only this file's people (emails ending in @sir-dev.test) are made and removed.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const DOMAIN = '@sir-dev.test';
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = new Date('2027-03-01T08:00:00Z');

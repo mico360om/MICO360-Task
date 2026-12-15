@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import Fastify, { type FastifyInstance } from 'fastify';
 import multipart from '@fastify/multipart';
 import { ZodError } from 'zod';
@@ -17,6 +16,7 @@ import { createTrainingSync } from '../../src/modules/training/training-sync';
 import { createTrainingManage } from '../../src/modules/training/training-manage';
 import { registerTrainingManageRoutes } from '../../src/modules/training/training-manage-routes';
 import type { AssignmentRow, ManageCourse, ManageLesson, RuleRow } from '../../src/modules/training/training-types';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL / MariaDB (TEST_DATABASE_URL) with migrations applied.
 // Learning Hub review (Dec 2026, owner: "content management remains restricted"): every Manage route — create, edit,
@@ -26,7 +26,7 @@ import type { AssignmentRow, ManageCourse, ManageLesson, RuleRow } from '../../s
 // taken away; signed out it is 401. Administrators and Training managers may (the Training manager only for the
 // people of her companies).
 const url = process.env.TEST_DATABASE_URL!;
-const prisma = new PrismaClient({ datasources: { db: { url } } });
+const prisma = createPrismaClient(url);
 const PNG = readFileSync(resolve(__dirname, '../../assets/logo-pdf.png'));
 
 let w: CompanyWorld;

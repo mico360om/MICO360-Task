@@ -1,14 +1,14 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createMeetingService } from '../../src/modules/meetings/meeting-service';
 import { createPrismaMeetingRepository } from '../../src/modules/meetings/prisma-meeting-repository';
 import { createMeetingDuplicator } from '../../src/modules/meetings/meeting-duplicate';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // 1.25.3 (owner, 2 Dec): "Duplicate MOM does not copy all data". A duplicate carries everything written in the
 // meeting — attendees, agenda, discussion points, decisions, action items (and every other note), checklists,
 // comments, minutes — compared here field by field with the original, on the real database. Owner answers:
 // "Fresh start" (nothing answered / attended / done in the copy) and "Give Option" for tasks (none / link / new).
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const duplicator = createMeetingDuplicator(prisma);
 const service = createMeetingService({ meetings: createPrismaMeetingRepository(prisma), duplicator });
 

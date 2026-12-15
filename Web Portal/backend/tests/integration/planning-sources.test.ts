@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaTimelineSource } from '../../src/modules/planning/prisma-timeline-source';
 import { TIMELINE_TASK_LIMIT, buildTimelineTasks } from '../../src/modules/planning/timeline';
 import { createPrismaWorkloadStore } from '../../src/modules/planning/prisma-workload-store';
@@ -7,9 +6,10 @@ import { loadWorkload } from '../../src/modules/planning/workload-service';
 import { resolveWorkloadScope } from '../../src/modules/planning/workload';
 import { createPrismaAssigneeRepository, createPrismaTaskLookup } from '../../src/modules/tasks/prisma-assignee-repository';
 import { runBackfill } from './company-helpers';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const timeline = createPrismaTimelineSource(prisma);
 const workload = createPrismaWorkloadStore(prisma);
 const CODES = ['PLONE', 'PLTWO', 'PLOLD', 'PLDONE'];

@@ -9,12 +9,13 @@ import { createTaskSearchEngine } from '../../src/modules/search/task-search-eng
 import { createSearchEngine } from '../../src/modules/search/search-engine';
 import { constantOrderTerms, portabilityProblems } from '../../src/lib/sql-portability';
 import { createTaskMergeService } from '../../src/modules/task-merge/merge-service';
+import { createPrismaClient, createQueryLoggingClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // 1.23.1 — the database self-check on a real database (built by the migrations, as the live one is),
 // and the live search failure (1054) looked for under every sql_mode the live server might run with.
 const url = process.env.TEST_DATABASE_URL!;
-const prisma = new PrismaClient({ datasources: { db: { url } } });
+const prisma = createPrismaClient(url);
 const CODE = 'DBCHK';
 let owner = '';
 
@@ -81,7 +82,7 @@ describe('database check on a database the migrations built', () => {
 function singleConnection(): PrismaClient {
   const single = new URL(url);
   single.searchParams.set('connection_limit', '1');
-  return new PrismaClient({ datasources: { db: { url: single.toString() } } });
+  return createPrismaClient(single.toString());
 }
 
 // Ruling out the live server's settings (1.23.1): MySQL 8 runs every search the same under each of
@@ -127,7 +128,7 @@ describe('every search query under the sql_mode the live server might have', () 
 
   it('the statements those searches send hold no constant sort term (MariaDB reads one as a column position)', async () => {
     const sent: string[] = [];
-    const client = new PrismaClient({ datasources: { db: { url } }, log: [{ emit: 'event', level: 'query' }] });
+    const client = createQueryLoggingClient(url);
     client.$on('query', (e) => void sent.push(e.query));
     try {
       const { taskSearch, searchEngine } = engines(client);
@@ -150,7 +151,7 @@ describe('every search query under the sql_mode the live server might have', () 
 describe('the Management page’s SQL, as the start-up check sends it', () => {
   it('every raw form is sent, and every statement is portable', async () => {
     const sent: string[] = [];
-    const client = new PrismaClient({ datasources: { db: { url } }, log: [{ emit: 'event', level: 'query' }] });
+    const client = createQueryLoggingClient(url);
     client.$on('query', (e) => void sent.push(e.query));
     try {
       const { taskSearch } = engines(client);
@@ -176,7 +177,7 @@ describe('the Management page’s SQL, as the start-up check sends it', () => {
 describe('board and task holds, as the start-up check sends them', () => {
   it('the probe runs, sends each hold, and every statement is portable', async () => {
     const sent: string[] = [];
-    const client = new PrismaClient({ datasources: { db: { url } }, log: [{ emit: 'event', level: 'query' }] });
+    const client = createQueryLoggingClient(url);
     client.$on('query', (e) => void sent.push(e.query));
     try {
       const { taskSearch } = engines(client);
@@ -199,7 +200,7 @@ describe('board and task holds, as the start-up check sends them', () => {
 describe('the meaning search’s vectors, as the start-up check reads them', () => {
   it('the probe reads the vector column as the search does (quoted: a keyword in MariaDB 11.7+), portably', async () => {
     const sent: string[] = [];
-    const client = new PrismaClient({ datasources: { db: { url } }, log: [{ emit: 'event', level: 'query' }] });
+    const client = createQueryLoggingClient(url);
     client.$on('query', (e) => void sent.push(e.query));
     try {
       const { taskSearch } = engines(client);

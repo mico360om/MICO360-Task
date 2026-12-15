@@ -1,16 +1,16 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { buildCompanyWorld, dropCompanyWorld, type CompanyWorld } from './company-world';
 import { buildCompanyApp, type CompanyApp } from './company-app';
 import { shiftDayKey, todayKey } from '../../src/lib/due-date';
 import { boardDateFromKey } from '../../src/modules/tasks/board-date';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // Release B x tasks for the future (1.23.17): the Calendar moves a task's bar (start and due together, as
 // planShift sends them) and Undo sends both back (planDatesUndo). The server's start-day rule moves a task
 // nobody has started onto its new start day's board (it waits — "It will wait until …"), and Undo puts it on
 // TODAY's board, never back on an older, past board day (the calendar lane's merge note).
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL! } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL!);
 const TZ = 'Asia/Muscat';
 const today = todayKey(TZ);
 const anchorIso = (key: string) => `${key}T12:00:00.000Z`;

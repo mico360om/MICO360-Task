@@ -7,6 +7,7 @@ import { writeStartingTasks } from './prisma-starting-content';
 import { inCompanyWhere, pickedCompanyWhere, teamWhere, visibleProjectWhere } from '../companies/company-access';
 import { ARCHIVE_INCLUDE, archivedOf } from '../companies/project-archive';
 import { STAFF_ONLY_WHERE } from '../clients/client-kind';
+import { uniqueTarget } from '../../lib/driver-error';
 
 /** companies: a new project's company rows, as the rules chose them (`[0]`, its main company, is always one of them). */
 const companyLink = (companyIds: readonly string[] | undefined) =>
@@ -56,7 +57,8 @@ export function isProjectCodeConflict(err: unknown): boolean {
   if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== 'P2002') return false;
   const target = (err.meta as { target?: unknown } | undefined)?.target;
   if (Array.isArray(target)) return target.length === 1 && target[0] === 'code';
-  return typeof target === 'string' && /^projects_code_key$/i.test(target);
+  // Prisma 7: the index MySQL/MariaDB name, in meta.driverAdapterError (lib/driver-error).
+  return /^projects_code_key$/i.test(uniqueTarget(err));
 }
 
 /** A new project's own fields (left out ones take the database's defaults). */

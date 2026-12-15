@@ -6,7 +6,10 @@
 // databases where a column was added by hand. A fresh, empty database prints nothing.
 //
 // Usage (from the backend app root, after `prisma generate`): node scripts/baseline-migrations.mjs
+// Prisma 7: the connection is the MariaDB driver adapter (MariaDB and MySQL 8), and .env is read here.
+import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
+import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 
 /** Each migration and an object that exists only once that migration's changes are present. */
 const MARKERS = [
@@ -21,7 +24,7 @@ const MARKERS = [
   ['20261001120000_task_recurrence_source', { column: ['tasks', 'recurrenceSourceId'] }],
 ];
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({ adapter: new PrismaMariaDb(process.env.DATABASE_URL ?? '') });
 try {
   const tableRows = await prisma.$queryRawUnsafe(
     'SELECT TABLE_NAME AS t FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()',

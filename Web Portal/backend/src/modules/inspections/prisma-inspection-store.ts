@@ -274,7 +274,7 @@ export function createPrismaInspectionStore(prisma: PrismaClient): InspectionSto
         await tx.inspectionSignature.deleteMany({ where: { inspectionId: id, revision: r!.revision, supersededAt: null } });
         for (const s of input.signatures) {
           await tx.inspectionSignature.create({
-            data: { inspectionId: id, revision: r!.revision, role: s.role, name: s.name, method: s.method, image: s.image ?? null, signedAt: s.signedAt, capturedById: s.capturedById },
+            data: { inspectionId: id, revision: r!.revision, role: s.role, name: s.name, method: s.method, image: s.image ? new Uint8Array(s.image) : null, signedAt: s.signedAt, capturedById: s.capturedById },
           });
         }
         const row = await tx.inspection.update({

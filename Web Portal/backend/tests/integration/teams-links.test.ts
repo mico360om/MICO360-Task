@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { randomBytes } from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaMeetingRepository } from '../../src/modules/meetings/prisma-meeting-repository';
 import { createPrismaAttendeeRepository } from '../../src/modules/meetings/prisma-attendee-repository';
 import { createMeetingService } from '../../src/modules/meetings/meeting-service';
@@ -14,10 +13,11 @@ import { createTeamsMeetings, type TeamsMeetings } from '../../src/modules/integ
 import type { MicrosoftConfig } from '../../src/modules/integrations/microsoft/microsoft-config';
 import type { MeetingRecord } from '../../src/modules/meetings/meeting-repository';
 import type { MeetingChangeKind } from '../../src/modules/meetings/meeting-service';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // 1.23 Teams links against MySQL: the connection row (sealed token), the meetings' Teams columns, a
 // repeating family's one link, the API answers never carrying the Graph id. Requires TEST_DATABASE_URL.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const HOUR = 3_600_000;
 const at = (h: number) => new Date(Math.ceil(Date.now() / HOUR) * HOUR + h * HOUR);
 

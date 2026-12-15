@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaTaskRepository, createPrismaProjectLookup } from '../../src/modules/tasks/prisma-task-repository';
 import { createTaskService } from '../../src/modules/tasks/task-service';
 import { createTaskMergeService } from '../../src/modules/task-merge/merge-service';
@@ -19,11 +18,12 @@ import { createPrismaMicoAiData } from '../../src/modules/mico-ai/prisma-mico-ai
 import { createPrismaClientViewSource } from '../../src/modules/client-view/client-view-source';
 import { createPrismaProjectOverviewSource } from '../../src/modules/projects/prisma-project-overview-source';
 import { runBackfill } from './company-helpers';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied. Merged tasks disappear from every
 // place that lists or counts tasks (one family per test), and their numbers and content are found as
 // the main task. Every place reads live tasks only (deletedAt is set with mergedIntoId): these guard it.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const TZ = 'Asia/Muscat';
 const NOW = new Date('2026-11-05T06:00:00Z');
 const day = (key: string) => new Date(`${key}T00:00:00.000Z`);

@@ -7,30 +7,32 @@ import { withSaveRetries } from '../../lib/save-retry';
  * picked as a MySQL deadlock victim (P2034) and the Final MOM draft job failed. On the server's client (the save
  * retry layer, lib/save-retry) that update is simply tried again.
  *
- * The fake runs model calls the way Prisma 5.22's _request does: the middlewares in order with one shared index
- * per request; a `next` past the last one reaches the "engine" (`engine` below).
+ * The fake runs model calls the way Prisma 6+'s client extensions do: the query extensions in the order they were
+ * added, each `query(args)` running the rest and then the "engine" (`engine` below). Its $extends changes the fake
+ * in place (Prisma's returns a new client).
  */
 function fakePrisma(engine: (call: { model: string; action: string; args: unknown }) => Promise<unknown>) {
-  type Params = { model?: string; action: string; args: unknown; dataPath: string[]; runInTransaction: boolean };
-  type Mw = (p: Params, next: (p: Params) => Promise<unknown>) => Promise<unknown>;
-  const middlewares: Mw[] = [];
-  const request = (p: Params) => {
-    let index = -1;
-    const step = async (q: Params): Promise<unknown> => {
-      const mw = middlewares[++index];
-      return mw ? mw(q, step) : engine({ model: q.model!, action: q.action, args: q.args });
+  type Hook = (p: { model?: string; operation: string; args: unknown; query: (args: unknown) => Promise<unknown> }) => Promise<unknown>;
+  const hooks: Hook[] = [];
+  const request = (name: string, action: string, args: unknown) => {
+    const step = (index: number, a: unknown): Promise<unknown> => {
+      const hook = hooks[index];
+      return hook ? hook({ model: name, operation: action, args: a, query: (next) => step(index + 1, next) }) : engine({ model: name, action, args: a });
     };
-    return step(p);
+    return step(0, args);
   };
-  const model = (name: string) =>
-    new Proxy({}, { get: (_t, action: string) => (args: unknown) => request({ model: name, action, args, dataPath: [], runInTransaction: false }) });
-  return {
-    $use: (mw: Mw) => void middlewares.push(mw),
+  const model = (name: string) => new Proxy({}, { get: (_t, action: string) => (args: unknown) => request(name, action, args) });
+  const client = {
+    $extends: (ext: { query?: { $allOperations: Hook } }) => {
+      if (ext.query) hooks.push(ext.query.$allOperations);
+      return client;
+    },
     $transaction: async () => {
       throw new Error('not used');
     },
     aiJob: model('AiJob'),
   };
+  return client;
 }
 
 describe('the AI job store on the server’s client (save retry layer)', () => {

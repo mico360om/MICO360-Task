@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createTaskSearchIndex } from '../../src/modules/search/task-search-index';
 import { createSearchIndex } from '../../src/modules/search/search-index';
 import { createSearchEngine, type SearchAllInput } from '../../src/modules/search/search-engine';
@@ -7,10 +6,11 @@ import { createVocabulary } from '../../src/modules/search/search-fuzzy';
 import { createPrismaSearchWords } from '../../src/modules/search/prisma-search-words';
 import type { SearchScopeAll } from '../../src/modules/search/search-scope';
 import type { SearchKind } from '../../src/modules/search/search-types';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // 1.23 Search everything: every kind found, ranked, filtered, counted; spelling mistakes; some words.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const store = createPrismaSearchWords(prisma);
 const vocabulary = createVocabulary({ load: store.load, store: store.store, ttlMs: 0 });
 const taskIndex = createTaskSearchIndex({ prisma, words: vocabulary });

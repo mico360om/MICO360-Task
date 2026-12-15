@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createCompanyBranding, createDocumentBrands } from '../../src/modules/companies/company-branding';
 import { createCompanyTime } from '../../src/modules/companies/company-time';
 import { createDailyEmailService } from '../../src/modules/daily-emails/daily-email-service';
@@ -8,10 +7,11 @@ import { createPrismaDailyEmailSources } from '../../src/modules/daily-emails/pr
 import { createManagementFromPrisma, createWeeklySummaryFromPrisma } from '../../src/modules/management/management-wiring';
 import type { EmailContent, TemplateOptions } from '../../src/modules/email/email-templates';
 import { buildCompanyWorld, dropCompanyWorld, type CompanyWorld } from './company-world';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Companies (MC1 Task 16): one morning email and one weekly summary per person, grouped by company,
 // branded by their primary company. Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const siteHours = { days: [0, 1, 2, 3, 4], start: '08:00', end: '17:00' };
 const settings = {
   companyWeekStart: async () => 0 as const,

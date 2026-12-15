@@ -1,18 +1,18 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { randomBytes } from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaMeetingRepository } from '../../src/modules/meetings/prisma-meeting-repository';
 import { createMeetingAccess } from '../../src/modules/meetings/meeting-access';
 import { createMeetingService } from '../../src/modules/meetings/meeting-service';
 import { meetingListScope } from '../../src/modules/meetings/meeting-repository';
 import { createCompanyAccess } from '../../src/modules/companies/company-access';
 import { createSearchScope } from '../../src/modules/search/search-scope';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // Review finding #21 (13 Nov 2026): a meeting's creator may open it (meeting-access.ts), so every list
 // and search scope shows it to them too — after they hand it to another organizer, and for a meeting
 // they copied with "Duplicate" (its organizer stays the original one: finding N4, not changed here).
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const repo = createPrismaMeetingRepository(prisma);
 const companies = createCompanyAccess(prisma);
 const access = createMeetingAccess({ meetings: repo, meetingView: (v, m) => companies.meetingView(v, m) });

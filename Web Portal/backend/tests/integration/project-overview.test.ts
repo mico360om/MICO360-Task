@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaProjectOverviewSource } from '../../src/modules/projects/prisma-project-overview-source';
 import { buildProjectOverview } from '../../src/modules/projects/project-overview';
 import { createPrismaProjectRepository } from '../../src/modules/projects/prisma-project-repository';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const source = createPrismaProjectOverviewSource(prisma);
 const projects = createPrismaProjectRepository(prisma);
 const CODES = ['OVONE', 'OVTWO'];

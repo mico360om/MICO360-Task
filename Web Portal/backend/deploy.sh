@@ -193,7 +193,7 @@ if [ "${RESET_DATA:-0}" = "1" ]; then
     }
     note "Backup written ($(wc -c < "$BACKUP") bytes)."
   fi
-  npx prisma migrate reset --force --skip-seed
+  npx prisma migrate reset --force   # Prisma 7 never seeds on a reset (--skip-seed is gone)
 else
   log "Checking for migrations the database already contains"
   BASELINE="$(node scripts/baseline-migrations.mjs)"

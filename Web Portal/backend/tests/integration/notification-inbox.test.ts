@@ -1,14 +1,14 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaNotificationRepository } from '../../src/modules/notifications/prisma-notification-repository';
 import { createNotificationService } from '../../src/modules/notifications/notification-service';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // The Notifications page (1.22) on the database: pages by a cursor (rows of the same moment too), the
 // Unread tab and the type chips, the companies scope, counts per type, Mark unread, Remove and the
 // same for several at once — the caller's own only; 1.22.3: each task notice's current number. Requires
 // TEST_DATABASE_URL with migrations applied. Only this file's people (@ninbox.test), projects (code
 // NIB…) and their tasks are made and removed.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const repo = createPrismaNotificationRepository(prisma);
 const svc = createNotificationService({ notifications: repo });
 const DOMAIN = '@ninbox.test';

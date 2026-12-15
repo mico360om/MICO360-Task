@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -9,6 +8,7 @@ import { createTrainingFromPrisma } from '../../src/modules/training/training-wi
 import { createTrainingFileStore } from '../../src/modules/training/training-files';
 import type { Viewer } from '../../src/modules/companies/company-access';
 import type { AssignmentRow, AttemptPaper, AttemptResult, CourseDetail, ManageCourse, ManageLesson, RuleRow, TargetOptions } from '../../src/modules/training/training-types';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // The review's fixes (11 Nov night) on a real database through the real app: a big group assigned in one
@@ -18,7 +18,7 @@ import type { AssignmentRow, AttemptPaper, AttemptResult, CourseDetail, ManageCo
 // renewing after expiry leaves the old certificate expired, not revoked (M10); answered questions only from
 // colleagues (M16).
 const url = process.env.TEST_DATABASE_URL!;
-const prisma = new PrismaClient({ datasources: { db: { url } } });
+const prisma = createPrismaClient(url);
 const TZ = 'Asia/Muscat';
 const PNG = readFileSync(resolve(__dirname, '../../assets/logo-pdf.png'));
 

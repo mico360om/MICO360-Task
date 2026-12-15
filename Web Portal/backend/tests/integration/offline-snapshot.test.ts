@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { buildCompanyWorld, dropCompanyWorld, sorted, type CompanyWorld } from './company-world';
 import { buildCompanyApp, type CompanyApp } from './company-app';
 import { createPrismaSnapshotChanges } from '../../src/modules/offline/prisma-snapshot-changes';
@@ -19,11 +18,12 @@ import { createColumnService } from '../../src/modules/projects/column-service';
 import { createPrismaColumnRepository } from '../../src/modules/projects/prisma-column-repository';
 import { createAttendeeService } from '../../src/modules/meetings/attendee-service';
 import { createPrismaAttendeeRepository } from '../../src/modules/meetings/prisma-attendee-repository';
+import { createQueryLoggingClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL / MariaDB (TEST_DATABASE_URL) with migrations applied.
 // Offline app (Task 10): GET /offline/snapshot is built from the person's own scoped reads — the same rows the
 // task lists, the projects list and the meetings list give them — on the real routes over the real database.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } }, log: [{ emit: 'event', level: 'query' }] });
+const prisma = createQueryLoggingClient(process.env.TEST_DATABASE_URL);
 let queries = 0;
 prisma.$on('query', () => {
   queries++;

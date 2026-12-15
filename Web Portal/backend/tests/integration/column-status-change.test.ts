@@ -1,14 +1,14 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaColumnRepository, countWaitingTasksIn } from '../../src/modules/projects/prisma-column-repository';
 import { createColumnService } from '../../src/modules/projects/column-service';
 import { batch4aWorld } from './batch4a-helpers';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Review fix #13 (13 Nov 2026): a column changed To-do→Done left its tasks "done" with no completion
 // date; Done→To-do kept their old dates. A change into or out of Done is now refused while the column
 // holds tasks — live, archived or in the Recycle Bin — and other status changes keep working.
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const world = batch4aWorld(prisma, 'CSC');
 const columns = createColumnService({ columns: createPrismaColumnRepository(prisma), waitingTasksIn: (id) => countWaitingTasksIn(prisma, id) });
 const MESSAGE = 'Move the tasks out of this column first, then change its status.';

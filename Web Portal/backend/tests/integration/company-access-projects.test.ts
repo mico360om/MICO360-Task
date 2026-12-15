@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaProjectRepository } from '../../src/modules/projects/prisma-project-repository';
 import { createPrismaProjectManagerLookup } from '../../src/modules/projects/prisma-member-repository';
 import { createProjectAccess } from '../../src/modules/projects/project-access';
@@ -19,11 +18,12 @@ import { DEFAULT_COMPANY } from '../../src/modules/companies/default-company';
 import { createCompanyMembership, createPrismaMembershipStore } from '../../src/modules/companies/company-membership';
 import { createProjectCompanies } from '../../src/modules/companies/project-companies';
 import { buildCompanyWorld, dropCompanyWorld, sorted, type CompanyWorld } from './company-world';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // A project is visible to a non-admin only when they are on its team AND share an active company
 // with it — in every copy of the team rule.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const repo = createPrismaProjectRepository(prisma);
 const managers = createPrismaProjectManagerLookup(prisma);
 const projectAccess = createProjectAccess({ projects: repo, managers });

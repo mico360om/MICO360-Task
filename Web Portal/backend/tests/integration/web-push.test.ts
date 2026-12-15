@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaWebPushRepository } from '../../src/modules/web-push/prisma-web-push-repository';
 import { createVapidKeyStore, VAPID_SETTING_KEY } from '../../src/modules/web-push/vapid-key-store';
 import { createSecretBox } from '../../src/modules/settings/secret-box';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // 1.28 Web Push on a real database (TEST_DATABASE_URL, migrations applied). Only this file's people
 // (emails ending in @pcd-push.test) are made and removed; the VAPID setting row is put back as it was.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const repo = createPrismaWebPushRepository(prisma);
 const box = createSecretBox([{ material: 'pcd-push-test', info: 'test' }]);
 const DOMAIN = '@pcd-push.test';

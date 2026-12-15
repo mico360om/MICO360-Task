@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 import { createPrismaApprovalFacts, createPrismaMeetingSource, createPrismaUrgentOverdueTasks } from '../../src/modules/sms/prisma-sms-kind-facts';
 import { createPrismaSmsFacts } from '../../src/modules/sms/prisma-sms-facts';
 import { DEFAULT_SMS_KIND_SETTINGS, EXTRA_STOP_WORDS } from '../../src/modules/sms/sms-kinds';
@@ -9,7 +9,7 @@ import { createPrismaSmsStore } from '../../src/modules/sms/prisma-sms-store';
 
 // More SMS (12 Dec 2026): the new kinds' database reads on a real database (TEST_DATABASE_URL, migrations applied) — run on
 // MySQL 8 and MariaDB 11.8. Only this file's people (@sms-kinds.test) and their meetings are made and removed.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const TZ = 'Asia/Muscat';
 const settings = { ...DEFAULT_SMS_KIND_SETTINGS, meeting: true };
 

@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createTaskSearchIndex } from '../../src/modules/search/task-search-index';
 import { createTaskSearchEngine, type TaskSearchInput } from '../../src/modules/search/task-search-engine';
 import { createSearchService } from '../../src/modules/search/search-service';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const index = createTaskSearchIndex({ prisma });
 const engine = createTaskSearchEngine({ prisma, index, timeZone: 'Asia/Muscat' });
 

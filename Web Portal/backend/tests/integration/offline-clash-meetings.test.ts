@@ -1,16 +1,16 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createNoteService } from '../../src/modules/meetings/note-service';
 import { createPrismaNoteRepository } from '../../src/modules/meetings/prisma-note-repository';
 import { createActionItemService } from '../../src/modules/meetings/action-item-service';
 import { createPrismaActionItemRepository } from '../../src/modules/meetings/prisma-action-item-repository';
 import { RepeatedCreateError } from '../../src/modules/offline/client-id';
 import { EditConflictError } from '../../src/modules/offline/clash';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Offline app (Task 5): meeting notes and action items on the real database (MySQL + MariaDB) — the version counts
 // every update, a clash is found against the stored row, a repeated create answers the first row, and the
 // version-checked write only lands while the row is still at the version that was read.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 
 let ada: string;
 let omar: string;

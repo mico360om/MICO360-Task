@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { createPrismaRecurrencePort } from '../../src/modules/tasks/prisma-recurrence-port';
 import { createRecurrenceService } from '../../src/modules/tasks/recurrence-service';
 import type { RecurrenceRule } from '../../src/modules/tasks/recurrence';
@@ -24,6 +24,7 @@ import { createPrismaColumnRepository } from '../../src/modules/projects/prisma-
 import { runBackfill } from './company-helpers';
 import { portabilityProblems } from '../../src/lib/sql-portability';
 import { testPrisma } from './test-prisma';
+import { createQueryLoggingClient } from '../../src/lib/prisma-adapter';
 
 // Scheduled inspections on MySQL (TEST_DATABASE_URL, migrations applied). Only this file's project
 // (code SCHED), its forms and its people (*@sched.mico360.test) are made and removed.
@@ -115,7 +116,7 @@ describe('repeat copies of a scheduled check (MySQL)', () => {
   // which MariaDB refuses (1064), so a repeating check never got its next copy there.
   it('every statement making a copy is portable to MariaDB (no FOR SHARE)', async () => {
     const sent: string[] = [];
-    const client = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } }, log: [{ emit: 'event', level: 'query' }] });
+    const client = createQueryLoggingClient(process.env.TEST_DATABASE_URL);
     client.$on('query', (e) => void sent.push(e.query));
     try {
       const form = await newForm();

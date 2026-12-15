@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import Fastify from 'fastify';
-import { PrismaClient } from '@prisma/client';
 import { createRequestTiming, registerRequestTiming, requestTimingStorage, serverTimingValue, trackDatabaseTime } from './request-timing';
+import { createPrismaClient } from './prisma-adapter';
 
 // 1.23.3 — the Error log's slow requests say where the time went: the server's whole time on a request
 // and the part of it spent in the database, sent as a Server-Timing header the website reads.
@@ -70,24 +70,33 @@ describe('a request’s timing', () => {
   });
 });
 
-/** A stand-in for Prisma's client: middleware ($use) and $transaction, like the real one. */
+type Hook = (params: { operation: string; args: unknown; query: (args: unknown) => Promise<unknown> }) => Promise<unknown>;
+
+/**
+ * A stand-in for Prisma's client: client extensions ($extends — query extensions, and a $transaction of its own)
+ * and $transaction, like the real one. `$extends` changes it in place and returns it (Prisma's returns a new client).
+ */
 function fakeClient(clock: { t: number }) {
-  const middlewares: ((params: unknown, next: (p: unknown) => Promise<unknown>) => Promise<unknown>)[] = [];
+  const hooks: Hook[] = [];
   const client = {
     used: 0,
-    $use(mw: (params: unknown, next: (p: unknown) => Promise<unknown>) => Promise<unknown>) {
-      this.used += 1;
-      middlewares.push(mw);
+    $extends(ext: { query?: { $allOperations: Hook }; client?: { $transaction?: (...args: unknown[]) => unknown } }) {
+      if (ext.query) {
+        client.used += 1;
+        hooks.push(ext.query.$allOperations);
+      }
+      if (ext.client?.$transaction) client.$transaction = ext.client.$transaction as typeof client.$transaction;
+      return client;
     },
-    /** One query of `ms` milliseconds, through the middleware like Prisma's own. */
+    /** One query of `ms` milliseconds, through the query extensions like Prisma's own. */
     query(ms: number): Promise<unknown> {
       const run = (params: unknown) =>
         new Promise((resolve) => {
           clock.t += ms;
           resolve(params);
         });
-      const chain = middlewares.reduceRight<(p: unknown) => Promise<unknown>>((next, mw) => (p) => mw(p, next), run);
-      return chain({ action: 'findMany' });
+      const chain = hooks.reduceRight<(p: unknown) => Promise<unknown>>((next, hook) => (args) => hook({ operation: 'findMany', args, query: next }), run);
+      return chain({});
     },
     async $transaction(fn: (tx: unknown) => Promise<unknown>) {
       clock.t += 7; // waiting for a connection, BEGIN
@@ -137,15 +146,15 @@ describe('trackDatabaseTime: the database client tells the request’s timing', 
     expect(client.used).toBe(1);
   });
 
-  it('leaves a client without middleware as it is', () => {
+  it('leaves a client without client extensions as it is', () => {
     const plain = { $transaction: async () => 1 };
     expect(() => trackDatabaseTime(plain)).not.toThrow();
   });
 
-  // The real Prisma 5 client, pointed at an address that can't be a database: every call fails at once,
+  // The real Prisma client, with no database address (Prisma 7: an adapter whose connect fails): every call fails at once,
   // but goes through the timing first — raw SQL, a model call, both kinds of transaction.
   it('with Prisma’s own client: raw SQL, model calls and transactions are all counted', async () => {
-    const prisma = trackDatabaseTime(new PrismaClient({ datasources: { db: { url: 'mysql://u:p@db.invalid:notaport/x' } } }));
+    const prisma = trackDatabaseTime(createPrismaClient(undefined));
     const timing = createRequestTiming();
     await requestTimingStorage.run(timing, async () => {
       await prisma.$queryRaw`SELECT 1`.catch(() => null);

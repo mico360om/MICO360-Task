@@ -1,16 +1,16 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaDependencyRepository, DEPENDENCY_LOCK } from '../../src/modules/tasks/prisma-dependency-repository';
 import { createPrismaTaskLookup } from '../../src/modules/tasks/prisma-assignee-repository';
 import { createDependencyService } from '../../src/modules/tasks/dependency-service';
 import { createTaskMergeService } from '../../src/modules/task-merge/merge-service';
 import { batch4aWorld } from './batch4a-helpers';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Batch 4b (left over from 4a): a task merge moves dependency links onto the main task. It took no part in the
 // "task-dependencies" hold that adding a link takes, so a link added at the same moment could close a loop
 // through the merged task. The merge (and its undo) now take that hold first, in the same order as adding a link.
 // Requires a running MySQL or MariaDB (TEST_DATABASE_URL) with migrations applied.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const world = batch4aWorld(prisma, 'MDH');
 const links = createDependencyService({ repo: createPrismaDependencyRepository(prisma), taskLookup: createPrismaTaskLookup(prisma) });
 const merges = createTaskMergeService({ prisma, timeZone: 'Asia/Muscat' });

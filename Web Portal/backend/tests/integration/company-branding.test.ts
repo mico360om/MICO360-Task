@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createCompanyBranding } from '../../src/modules/companies/company-branding';
 import { DEFAULT_COMPANY } from '../../src/modules/companies/default-company';
 import { buildMinutesPdf, type MinutesData } from '../../src/modules/meetings/minutes';
@@ -11,10 +10,11 @@ import { createWelcomeService } from '../../src/modules/users/welcome-service';
 import { createPrismaWelcomeTokenStore } from '../../src/modules/users/prisma-welcome-store';
 import { createPrismaUserRepository } from '../../src/modules/users/prisma-user-repository';
 import { buildCompanyWorld, dropCompanyWorld, type CompanyWorld } from './company-world';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Companies (MC1 Task 14): each company's name, logo and sender name on its PDFs and emails.
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const alphaPng = solidPng(320, 96, [20, 120, 60]);
 const stored = new Map<string, Buffer>();
 const branding = createCompanyBranding({

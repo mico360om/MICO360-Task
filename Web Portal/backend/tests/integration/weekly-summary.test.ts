@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaWeeklySummaryPeople, createPrismaWeeklySummaryRepository } from '../../src/modules/management/prisma-weekly-summary';
 import { runBackfill } from './company-helpers';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const repo = createPrismaWeeklySummaryRepository(prisma);
 const people = createPrismaWeeklySummaryPeople(prisma);
 const EMAILS = ['ws-ann@mico360.test', 'ws-ben@mico360.test', 'ws-cat@mico360.test', 'ws-dan@mico360.test', 'ws-eve@mico360.test', 'ws-fay@mico360.test'];

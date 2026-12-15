@@ -2,18 +2,18 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PrismaClient } from '@prisma/client';
 import { buildCompanyWorld, dropCompanyWorld, type CompanyWorld } from './company-world';
 import { createUploadMover, ORIGINALS_KEPT_DAYS } from '../../src/modules/files/upload-move';
 import { createPrismaMoveStore } from '../../src/modules/files/prisma-upload-move';
 import { createFileAccess, createPrismaFileRowsStore } from '../../src/modules/files/file-access';
 import { createUploadPlaces } from '../../src/modules/files/upload-places';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // 1.23.39 Upload folders on a real database (MySQL 8 and MariaDB 11.8): every kind of stored file moves into
 // <company|shared>/<YYYY>/<MM>/<uploader>/<type>/, its rows follow, old names resolve through
 // file_key_aliases, a second run changes nothing, and originals go after 30 days.
 
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 let w: CompanyWorld;
 let root: string;
 let uploads: string;

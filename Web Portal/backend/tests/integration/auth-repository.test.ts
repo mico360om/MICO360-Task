@@ -1,12 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaUserRepository } from '../../src/modules/auth/prisma-user-repository';
 import { hashPassword } from '../../src/lib/password';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
-const prisma = new PrismaClient({
-  datasources: { db: { url: process.env.TEST_DATABASE_URL } },
-});
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const repo = createPrismaUserRepository(prisma);
 
 beforeAll(async () => {

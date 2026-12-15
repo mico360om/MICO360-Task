@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { testPrisma } from './test-prisma';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -17,6 +16,7 @@ import { createTrainingSweeps, REMINDERS_SINCE_KEY } from '../../src/modules/tra
 import { loadState } from '../../src/modules/training/training-read';
 import { stringList } from '../../src/modules/training/prisma-training-store';
 import type { StarterCourse, StarterLesson } from '../../src/modules/training/starter/starter-types';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL / MariaDB (TEST_DATABASE_URL) with migrations applied.
 // The one-time conversion (1.23.31): the built-in short courses become one course with modules. Untouched short
@@ -1039,7 +1039,7 @@ describe('one-course conversion: what it never holds up or loses', () => {
     const elsewhere = (await prisma.trainingProgress.create({ data: { userId: w.people.wd, courseId: w.extra, lessonId: safety, stepIndex: 0 } })).id;
     // A second connection that waits at most 2 s for a row lock.
     // Plain client on purpose: it must NOT retry, so the 2 s lock wait proves the conversion holds no lock.
-    const other = new PrismaClient({ datasources: { db: { url: `${url}${url.includes('?') ? '&' : '?'}connection_limit=1` } } });
+    const other = createPrismaClient(`${url}${url.includes('?') ? '&' : '?'}connection_limit=1`);
     let waited = -1;
     try {
       await other.$executeRawUnsafe('SET SESSION innodb_lock_wait_timeout = 2');

@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaPeopleLookup, createPrismaProjectRepository } from '../../src/modules/projects/prisma-project-repository';
 import { createPrismaMemberRepository, createPrismaProjectManagerLookup, projectRunnerIds } from '../../src/modules/projects/prisma-member-repository';
 import { runBackfill } from './company-helpers';
 import { DEFAULT_COMPANY } from '../../src/modules/companies/default-company';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const projects = createPrismaProjectRepository(prisma);
 const managers = createPrismaProjectManagerLookup(prisma);
 const members = createPrismaMemberRepository(prisma);

@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Improvements
+- The database library was upgraded to the latest version (Prisma 7) for security and speed.
+
 ## [1.39.1] - 2026-12-15
 
 ### Improvements

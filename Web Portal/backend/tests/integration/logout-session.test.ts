@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaRefreshTokenStore, SIGNED_OUT_MARK } from '../../src/modules/auth/prisma-refresh-token-store';
 import { createTokenService, hashRefreshToken } from '../../src/modules/auth/token-service';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Review fixes #4 (server part) and N2 (13 Nov 2026), against the database: Log out ends the whole
 // session — even a renewal racing it — and a late copy is refused plainly, leaving fingerprint keys and
 // other sign-ins alone. Only this file's people (emails ending in @logout.test) are made and removed.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const store = createPrismaRefreshTokenStore(prisma);
 const box = { encrypt: (s: string) => `enc:v1:${Buffer.from(s).toString('base64')}`, decrypt: (s: string) => Buffer.from(s.slice(7), 'base64').toString() };
 let clock = Date.now();

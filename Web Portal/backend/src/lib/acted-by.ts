@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { addPrismaLayer, canLayer, markLayer } from './prisma-layer';
 
 /**
  * Sign in as (owner, 12 Dec 2026): while an administrator is signed in as someone else, every row the app writes
@@ -51,8 +52,7 @@ export function actingAs<T>(adminId: string | null, fn: () => Promise<T>): Promi
   return store.run({ by: adminId }, fn);
 }
 
-type Params = { model?: string; action: string; args?: Record<string, unknown> };
-type UsableClient = { $use?: (mw: (params: Params, next: (p: Params) => Promise<unknown>) => Promise<unknown>) => void };
+const ACTED = Symbol.for('mico360.actedBy');
 
 const withBy = (data: unknown, by: string): unknown => {
   if (Array.isArray(data)) return data.map((d) => withBy(d, by));
@@ -61,26 +61,30 @@ const withBy = (data: unknown, by: string): unknown => {
 
 /**
  * The server's Prisma client writes `actedById` on every new audit, task-history, comment and chat row made while
- * an administrator is signed in as someone. ($use is deprecated but kept in Prisma 5, like request-timing's.)
+ * an administrator is signed in as someone, and returns that client — use what it returns. Prisma 6+: a client
+ * extension (lib/prisma-layer), so the calls inside a transaction made with the returned client go through it too.
+ * Put on a client once.
  */
 export function withActedBy<C extends object>(client: C): C {
-  const c = client as unknown as UsableClient;
-  if (typeof c.$use !== 'function') return client;
-  c.$use(async (params, next) => {
+  if ((client as { [ACTED]?: true })[ACTED] || !canLayer(client)) return client;
+  const out = addPrismaLayer(client, 'actedBy', async ({ model, operation, args, query }) => {
     const by = currentActedBy();
-    if (by && params.model && ACTED_BY_MODELS.has(params.model) && params.args) {
-      if (params.action === 'create' || params.action === 'createMany' || params.action === 'createManyAndReturn') {
-        params.args = { ...params.args, data: withBy(params.args.data, by) };
-      } else if (params.action === 'upsert') {
-        params.args = { ...params.args, create: withBy(params.args.create, by) };
+    let next = args;
+    if (by && model && ACTED_BY_MODELS.has(model) && args && typeof args === 'object') {
+      const a = args as Record<string, unknown>;
+      if (operation === 'create' || operation === 'createMany' || operation === 'createManyAndReturn') {
+        next = { ...a, data: withBy(a.data, by) };
+      } else if (operation === 'upsert') {
+        next = { ...a, create: withBy(a.create, by) };
       }
     }
-    const result = await next(params);
+    const result = await query(next);
     // Chat rows go out as they are read (to everyone in the conversation, the person too): who really sent one is
     // never in them. It stays in the table for the record.
-    return params.model === 'ChatMessage' ? withoutBy(result) : result;
+    return model === 'ChatMessage' ? withoutBy(result) : result;
   });
-  return client;
+  markLayer(out, ACTED);
+  return out;
 }
 
 const withoutBy = (result: unknown): unknown => {

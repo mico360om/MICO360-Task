@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient, type Prisma } from '@prisma/client';
+import { type Prisma } from '@prisma/client';
 import { createTaskSearchIndex } from '../../src/modules/search/task-search-index';
 import { createSearchIndex } from '../../src/modules/search/search-index';
 import { createSearchEngine } from '../../src/modules/search/search-engine';
@@ -12,13 +12,14 @@ import { createProjectAuthz } from '../../src/modules/projects/project-authz';
 import { createPrismaProjectRepository } from '../../src/modules/projects/prisma-project-repository';
 import { createPrismaProjectManagerLookup } from '../../src/modules/projects/prisma-member-repository';
 import { createCompanyAccess, readMyProjectsOnly } from '../../src/modules/companies/company-access';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // 1.23 Search everything — the performance test: standard search (the scope, both indexes, the
 // counts, the results read again) over 50,000 items, p95 under 300 ms. Slow to set up (it writes the
 // items and indexes them), so it runs only when asked, on a database of its own:
 //   SEARCH_PERF=1 TEST_DATABASE_URL=mysql://…/mico360_t_s123_perf npx vitest run --config vitest.integration.config.ts tests/integration/search-performance.test.ts
 const ON = process.env.SEARCH_PERF === '1';
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 
 const WORDS = (
   'pump valve rig mast derrick generator overhaul inspection scaffold permit welding crane lift plan drill pipe casing cement ' +

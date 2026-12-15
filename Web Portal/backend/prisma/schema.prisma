@@ -3,13 +3,12 @@
 // (task_assignees, task_watchers, project_members, task_tags) — never CSV columns.
 
 generator client {
-  provider        = "prisma-client-js"
-  previewFeatures = ["fullTextIndex"]
+  provider = "prisma-client-js"
 }
 
+// Prisma 7: the database address is in prisma.config.ts (the CLI) and lib/prisma-adapter.ts (the server).
 datasource db {
   provider = "mysql"
-  url      = env("DATABASE_URL")
 }
 
 // ---------------------------------------------------------------------------

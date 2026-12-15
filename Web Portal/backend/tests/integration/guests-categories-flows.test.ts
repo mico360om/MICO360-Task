@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaRecurrencePort } from '../../src/modules/tasks/prisma-recurrence-port';
 import { createPrismaTaskMoveRepository } from '../../src/modules/tasks/prisma-task-move-repository';
 import { createTaskMoveService } from '../../src/modules/tasks/task-move-service';
@@ -7,9 +6,10 @@ import { createTaskMergeService } from '../../src/modules/task-merge/merge-servi
 import { createGuestService } from '../../src/modules/guests/guest-service';
 import { createPrismaTemplateRepository } from '../../src/modules/templates/prisma-template-repository';
 import { createPrismaProjectRepository } from '../../src/modules/projects/prisma-project-repository';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // 1.24 Guests and categories through the task's other journeys: repeat copies, moves, merges and project templates.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const TZ = 'Asia/Muscat';
 const NOW = new Date('2026-11-10T06:00:00Z');
 const guests = createGuestService({ prisma });

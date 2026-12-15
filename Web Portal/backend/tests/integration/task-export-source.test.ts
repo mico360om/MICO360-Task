@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaTaskExportSource } from '../../src/modules/tasks/task-export';
 import { runBackfill } from './company-helpers';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const source = createPrismaTaskExportSource(prisma, 'Asia/Muscat');
 const EMAILS = ['tx-ada@mico360.test', 'tx-bo@mico360.test', 'tx-out@mico360.test'];
 const CODE = 'TXPDF';

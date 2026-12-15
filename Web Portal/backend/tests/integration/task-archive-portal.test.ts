@@ -1,14 +1,14 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { buildClientWorld, dropClientWorld, type ClientWorld } from './client-world';
 import { buildClientPortalApp } from './client-portal-app';
 import { inspectPdf } from '../../src/lib/pdf-inspect';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // Task archive (bulk lane): a client never sees an archived task — not on the project page, not by its
 // link (404), not in the task list PDF; the percentage follows the figures rule (an archived Done task
 // still counts as done, an archived open task leaves). Unarchived, it is back.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 let w: ClientWorld;
 let a: Awaited<ReturnType<typeof buildClientPortalApp>>;
 

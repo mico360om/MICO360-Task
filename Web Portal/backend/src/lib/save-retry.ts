@@ -1,4 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { driverCause } from './driver-error';
+import { addPrismaLayer, canLayer, inTransaction, markLayer } from './prisma-layer';
 
 /**
  * 1.23.29 — saving the same thing twice at once (a double click, two people together) just works.
@@ -43,6 +45,10 @@ export function saveConflict(err: unknown): SaveConflict | null {
   if (!err || typeof err !== 'object') return null;
   const e = err as { name?: unknown; code?: unknown; meta?: unknown; message?: unknown };
   if (e.code === 'P2034') return 'P2034';
+  // Prisma 7 (the driver adapter): the server's own code is the driver's, in meta.driverAdapterError — raw SQL
+  // (P2010) and model calls (P2039 "Database error") alike.
+  const driver = driverCause(err);
+  if (driver && (e.code === 'P2010' || e.code === 'P2039')) return driver.code && CONFLICT_CODES.has(driver.code) ? (driver.code as SaveConflict) : null;
   if (e.code === 'P2010') {
     // Raw SQL ($executeRaw / $queryRaw): the server's code is in meta.
     const code = e.meta && typeof e.meta === 'object' ? String((e.meta as { code?: unknown }).code ?? '') : '';
@@ -168,26 +174,15 @@ export interface SaveRetryOptions {
   laneWaitMs?: number;
 }
 
-type Next = (params: MiddlewareParams) => Promise<unknown>;
-interface MiddlewareParams {
-  model?: string;
-  action: string;
-  runInTransaction: boolean;
-}
-/** What is needed of Prisma's client: its middleware and $transaction (Prisma 5.x). */
-interface Retryable {
-  $use?: (middleware: (params: MiddlewareParams, next: Next) => Promise<unknown>) => void;
-  $transaction?: (...args: unknown[]) => unknown;
-}
 const INSTALLED = Symbol.for('mico360.saveRetries');
 
 /**
- * Puts the save retry layer on a Prisma client (once; the client keeps its type). It must be the LAST
- * middleware: Prisma's `next` runs the query again only past the last one, so a later $use is refused.
+ * Puts the save retry layer on a Prisma client (once) and returns the layered client — use what it returns
+ * (Prisma 6+: a client extension, lib/prisma-layer; Prisma 5 used a middleware). Added after the request timing
+ * (lib/prisma.ts), it runs inside it, so the timing counts every try.
  */
 export function withSaveRetries<C extends object>(client: C, opts: SaveRetryOptions = {}): C {
-  const c = client as unknown as Retryable & { [INSTALLED]?: true };
-  if (c[INSTALLED] || typeof c.$use !== 'function') return client;
+  if ((client as { [INSTALLED]?: true })[INSTALLED] || !canLayer(client)) return client;
   const pause = opts.pause ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const random = opts.random ?? Math.random;
   const logger = opts.logger;
@@ -223,22 +218,19 @@ export function withSaveRetries<C extends object>(client: C, opts: SaveRetryOpti
     }
   }
 
-  c.$use((params, next) => {
-    // Inside a transaction the transaction is the unit; inside a try the layer runs (or an opt-out), the
-    // outer one decides.
-    if (params.runInTransaction || inScope()) return next(params);
-    const model = params.model;
-    const lane = `model:${model ?? params.action}`;
-    return tried({ model, operation: params.action }, () => lane, () => next(params), params.action === 'upsert');
-  });
-  c.$use = () => {
-    throw new Error('Add Prisma middlewares before withSaveRetries: a retry runs the query again only past the last middleware.');
-  };
-
-  const transaction = c.$transaction;
-  if (typeof transaction === 'function') {
-    c.$transaction = function retriedTransaction(this: unknown, ...args: unknown[]) {
-      if (inScope()) return transaction.apply(this, args);
+  const out = addPrismaLayer(
+    client,
+    'saveRetries',
+    (params) => {
+      const { model, operation, args, query } = params;
+      // Inside a transaction the transaction is the unit (Prisma marks its calls; and every transaction runs in
+      // the layer's own scope while it runs); inside a try the layer runs (or an opt-out), the outer one decides.
+      if (inTransaction(params) || inScope()) return query(args);
+      const lane = `model:${model ?? operation}`;
+      return tried({ model, operation }, () => lane, () => query(args), operation === 'upsert');
+    },
+    (args, run) => {
+      if (inScope()) return run();
       const operation = Array.isArray(args[0]) ? 'batch transaction' : 'transaction';
       // Retried transactions wait their turn per table their conflict names (review #1), else together.
       const laneOf = (err: unknown) => {
@@ -246,9 +238,9 @@ export function withSaveRetries<C extends object>(client: C, opts: SaveRetryOpti
         return `tx:${n.table ?? n.model ?? '?'}`;
       };
       // Each try runs inside the layer's own scope: what it starts (while it runs) is not retried on its own.
-      return tried({ operation }, laneOf, () => scoped('outer try', () => Promise.resolve(transaction.apply(this, args))));
-    };
-  }
-  c[INSTALLED] = true;
-  return client;
+      return tried({ operation }, laneOf, () => scoped('outer try', () => Promise.resolve(run())));
+    },
+  );
+  markLayer(out, INSTALLED);
+  return out;
 }

@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaMicoAiRepository } from '../../src/modules/mico-ai/prisma-mico-ai-repository';
 import type { CreateTaskItem } from '../../src/modules/mico-ai/mico-ai-actions-types';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied. A card of proposed changes is
 // stored with its answer; Confirm and Undo move it from one state to the next in one statement, so a
 // double click (or two tabs) can never carry it out twice.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const repo = createPrismaMicoAiRepository(prisma);
 const OMAR = 'mico-ai-proposal-test-omar';
 

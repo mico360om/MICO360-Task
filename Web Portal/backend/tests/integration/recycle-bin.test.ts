@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaTaskRepository, createPrismaProjectLookup } from '../../src/modules/tasks/prisma-task-repository';
 import { createTaskService } from '../../src/modules/tasks/task-service';
 import { createPrismaColumnRepository } from '../../src/modules/projects/prisma-column-repository';
@@ -20,12 +19,13 @@ import { createPrismaRecurrencePort } from '../../src/modules/tasks/prisma-recur
 import { createPrismaInspectionStore } from '../../src/modules/inspections/prisma-inspection-store';
 import { createPrismaTaskDuplicateSource } from '../../src/modules/tasks/prisma-task-duplicate-source';
 import { runBackfill } from './company-helpers';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // The Recycle Bin on a real database (TEST_DATABASE_URL, migrations applied): delete → bin with who and
 // when, restore of everything under a task, a series restored as a whole, a column gone, an archived
 // project, merged tasks never in the bin, the nightly erase (files, search entry, notices, inspections,
 // numbers never given again), the upgrade's backfill, and who may do what.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const TZ = 'Asia/Muscat';
 let clock = new Date('2026-11-10T06:00:00Z');
 const tasks = createTaskService({ tasks: createPrismaTaskRepository(prisma), projects: createPrismaProjectLookup(prisma), timeZone: TZ, now: () => clock });

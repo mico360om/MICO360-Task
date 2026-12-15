@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import Fastify, { type FastifyInstance } from 'fastify';
 import multipart from '@fastify/multipart';
 import { ZodError } from 'zod';
@@ -18,6 +17,7 @@ import { createTrainingSync } from '../../src/modules/training/training-sync';
 import { createTrainingManage } from '../../src/modules/training/training-manage';
 import { registerTrainingManageRoutes } from '../../src/modules/training/training-manage-routes';
 import type { AssignmentRow, FileRef, ManageCourse, ManageLesson, RuleRow } from '../../src/modules/training/training-types';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // The Training Center (manage) on a real database: who may use it (Training managers and administrators;
@@ -27,7 +27,7 @@ import type { AssignmentRow, FileRef, ManageCourse, ManageLesson, RuleRow } from
 // company scope, onboarding rules (new accounts only, switched off, deleted), feedback, certificates and the
 // tour setting.
 const url = process.env.TEST_DATABASE_URL!;
-const prisma = new PrismaClient({ datasources: { db: { url } } });
+const prisma = createPrismaClient(url);
 const TZ = 'Asia/Muscat';
 const today = todayKey(TZ);
 const MB = 1024 * 1024;

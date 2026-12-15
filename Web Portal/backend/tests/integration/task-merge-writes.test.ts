@@ -2,7 +2,6 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PrismaClient } from '@prisma/client';
 import { buildCompanyApp, type CompanyApp } from './company-app';
 import { runBackfill } from './company-helpers';
 import { createTaskMergeService } from '../../src/modules/task-merge/merge-service';
@@ -19,12 +18,13 @@ import { createPrismaExternalContactRepository } from '../../src/modules/tasks/p
 import { createPrismaTaskLookup } from '../../src/modules/tasks/prisma-assignee-repository';
 import { createLocalDiskStorage } from '../../src/modules/tasks/local-disk-storage';
 import { createMemoryIdempotencyStore } from '../../src/lib/idempotency';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied. 1.23.1: something ADDED to a merged
 // task's id — from a stale screen, an old link or the phone app's offline queue (the app isn't updated) —
 // lands on the main task and the answer names it; a change to the merged task's own fields, or deleting
 // it, is refused (409 TASK_MERGED, naming the main task). The real routes over the real database.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const TZ = 'Asia/Muscat';
 const CODE = 'MGWRT';
 const EMAILS = ['mgw-manager@mico360.test', 'mgw-mate@mico360.test'];

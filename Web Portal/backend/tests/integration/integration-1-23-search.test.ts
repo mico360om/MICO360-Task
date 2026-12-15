@@ -1,18 +1,18 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createTaskSearchIndex } from '../../src/modules/search/task-search-index';
 import { createSearchIndex } from '../../src/modules/search/search-index';
 import { createSearchEngine } from '../../src/modules/search/search-engine';
 import { createVocabulary } from '../../src/modules/search/search-fuzzy';
 import { createPrismaSearchWords } from '../../src/modules/search/prisma-search-words';
 import type { SearchScopeAll } from '../../src/modules/search/search-scope';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // 1.23 integration: search with the other lanes of 1.23.0 —
 //  - a Teams link is a meeting field, not searchable text (only the meeting's own words find it);
 //  - a series' name isn't searchable (the search design has no series kind; its meetings are found by theirs);
 //  - a comment a client wrote in the Client portal is found like any comment, by staff.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const store = createPrismaSearchWords(prisma);
 const vocabulary = createVocabulary({ load: store.load, store: store.store, ttlMs: 0 });
 const taskIndex = createTaskSearchIndex({ prisma, words: vocabulary });

@@ -45,8 +45,10 @@ const SEED = path.resolve(here, '../../backend/prisma/seed.ts');
 const PASSWORD = /const DEV_PASSWORD = '([^']+)'/.exec(fs.readFileSync(SEED, 'utf8'))[1];
 
 // Rows are counted with SQL through the backend's own Prisma client.
-const { PrismaClient } = createRequire(path.resolve(here, '../../backend/package.json'))('@prisma/client');
-const prisma = new PrismaClient({ datasources: { db: { url: DB_URL } } });
+const backendRequire = createRequire(path.resolve(here, '../../backend/package.json'));
+const { PrismaClient } = backendRequire('@prisma/client');
+const { PrismaMariaDb } = backendRequire('@prisma/adapter-mariadb'); // Prisma 7: a driver adapter (MariaDB and MySQL 8)
+const prisma = new PrismaClient({ adapter: new PrismaMariaDb(DB_URL) });
 const sql = (q, ...params) => prisma.$queryRawUnsafe(q, ...params);
 const count = async (q, ...params) => Number((await sql(q, ...params))[0]?.n ?? 0);
 

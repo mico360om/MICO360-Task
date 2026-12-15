@@ -2,7 +2,6 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { PrismaClient } from '@prisma/client';
 import {
   createPrismaChatAttachmentRepository,
   createPrismaConversationRepository,
@@ -12,12 +11,13 @@ import {
 } from '../../src/modules/chat/prisma-chat-repository';
 import { createMessageService, directKeyOf } from '../../src/modules/chat/message-service';
 import { portabilityProblems } from '../../src/lib/sql-portability';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL or MariaDB (TEST_DATABASE_URL) with migrations applied.
 // Review fix #17 (batch 4b): the backfill gives each existing two-person direct conversation its pair's key —
 // and, where a pair already has several (made at the same moment before the key), keys ONE of them (the most
 // messages, then the oldest) and leaves the others exactly as they are. Nothing is deleted or merged.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const FILE = resolve(__dirname, '../../prisma/migrations/20261116010100_conversation_direct_key_backfill/migration.sql');
 const statements = () =>
   readFileSync(FILE, 'utf8')

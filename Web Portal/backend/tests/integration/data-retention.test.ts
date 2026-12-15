@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { pruneByDataPolicy, DATA_KEEPING } from '../../src/modules/data-policy/retention';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Data policy (owner, 12 Dec 2026): the daily clean-up on a real database (TEST_DATABASE_URL, migrations applied).
 // Only this file's people (emails ending in @keep-dev.test) and rows are made and removed.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const DOMAIN = '@keep-dev.test';
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = new Date('2028-06-01T08:00:00Z');

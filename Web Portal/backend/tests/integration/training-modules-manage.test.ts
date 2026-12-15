@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { testPrisma } from './test-prisma';
 import Fastify, { type FastifyInstance } from 'fastify';
 import multipart from '@fastify/multipart';
@@ -21,6 +20,7 @@ import { createModuleOps } from '../../src/modules/training/training-manage-modu
 import { registerTrainingManageRoutes } from '../../src/modules/training/training-manage-routes';
 import { untouchedStarter } from '../../src/modules/training/training-starter';
 import type { FileRef, ManageCourse, ManageCourseRow, ManageLesson } from '../../src/modules/training/training-types';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL / MariaDB (TEST_DATABASE_URL) with migrations applied.
 // Learning Hub as one course (1.23.31, D6/§9b): modules are a course-editor feature of any course — added, renamed,
@@ -810,7 +810,7 @@ describe('saving a guide’s steps (cleanup batch)', () => {
 
     // While the clamp's transaction is open, a second connection (waiting at most 2 s for a row lock) saves elsewhere.
     // Plain client on purpose: it must NOT retry, so the 2 s lock wait proves the clamp holds no lock.
-    const second = new PrismaClient({ datasources: { db: { url: `${url}${url.includes('?') ? '&' : '?'}connection_limit=1` } } });
+    const second = createPrismaClient(`${url}${url.includes('?') ? '&' : '?'}connection_limit=1`);
     let waited = -1;
     try {
       await second.$executeRawUnsafe('SET SESSION innodb_lock_wait_timeout = 2');

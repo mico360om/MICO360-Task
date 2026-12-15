@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaArchiveLookup, TASK_ARCHIVED_MESSAGE } from '../../src/modules/companies/archive-guard';
 import { createTaskArchiveService } from '../../src/modules/tasks/task-archive';
 import { createPrismaTaskArchiveStore } from '../../src/modules/tasks/prisma-task-archive-store';
@@ -32,13 +31,14 @@ import { shiftDayKey, todayKey } from '../../src/lib/due-date';
 import { buildCompanyWorld, dropCompanyWorld, type CompanyWorld } from './company-world';
 import { buildCompanyApp, type CompanyApp } from './company-app';
 import type { Viewer } from '../../src/modules/companies/company-access';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // Task archive (bulk lane; owner, 10 Nov 2026): an archived task is hidden from every board, list, sweep and
 // open count (the app's and the extension's lists too: they read the same routes), still found by search
 // (marked), in reports only when asked and in its project's "Archived tasks" list; read-only until
 // unarchived. Figures: an archived Done task still counts as done; an archived open task leaves them all.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const TZ = 'Asia/Muscat';
 const day = (key: string) => new Date(`${key}T00:00:00.000Z`);
 const lookup = createPrismaArchiveLookup(prisma);

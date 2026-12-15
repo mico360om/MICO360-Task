@@ -1,17 +1,18 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PrismaClient, type Prisma } from '@prisma/client';
+import { type Prisma } from '@prisma/client';
 import { buildClientWorld, dropClientWorld, type ClientWorld } from './client-world';
 import { buildClientPortalApp } from './client-portal-app';
 import { createPrismaClientViewSource } from '../../src/modules/client-view/client-view-source';
 import { NOT_SENT_WORDS } from '../../src/modules/clients/client-notices';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // 1.23.7 Granular Client Portal permissions, on the real database: the upgrade of existing grants, roles,
 // every permission checked per request (uploads and notifications too), "Show to client" on files, the
 // notification switches and the bell, and Preview as client never writing or sending anything.
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 let w: ClientWorld;
 let a: Awaited<ReturnType<typeof buildClientPortalApp>>;
 

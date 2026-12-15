@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaCarryForwardRepo } from '../../src/modules/tasks/prisma-task-repository';
 import { createCarryForwardService, type CarryForwardRepo } from '../../src/modules/tasks/carry-forward-service';
 import { boardDateFromKey, DEFAULT_CARRY_STATUSES } from '../../src/modules/tasks/board-date';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const TZ = 'Asia/Muscat';
 const NOW = new Date('2026-10-23T06:00:00Z'); // 10:00 on 23 Oct in Muscat
 const PAST = boardDateFromKey('2026-10-20');

@@ -1,16 +1,16 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaArchiveLookup } from '../../src/modules/companies/archive-guard';
 import { todayKey } from '../../src/lib/due-date';
 import { monthDays, shiftMonth } from '../../src/modules/tasks/board-month';
 import { buildCompanyWorld, dropCompanyWorld, type CompanyWorld } from './company-world';
 import { buildCompanyApp, type CompanyApp } from './company-app';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // Kanban Board: Monthly View — GET /tasks?month= over the real Prisma repository: the database window
 // plus the month rule, each date combination, the company time zone (Muscat, UTC+4) at month edges,
 // and who may see what (a project's board, All projects, an archived project read-only).
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const TZ = 'Asia/Muscat';
 const today = todayKey(TZ);
 const cur = today.slice(0, 7);

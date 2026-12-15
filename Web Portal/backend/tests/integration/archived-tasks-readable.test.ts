@@ -1,14 +1,14 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import type { Viewer } from '../../src/modules/companies/company-access';
 import { buildCompanyWorld, dropCompanyWorld, type CompanyWorld } from './company-world';
 import { buildCompanyApp, type CompanyApp } from './company-app';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // Go-live (owner 3 Dec 2026): a plain member keeps READING archived work — an archived task in a live
 // project, and the tasks of an archived project. Pinned so a later "tidy-up" can't hide them.
 // cat is a plain MEMBER (not a manager, not an assignee) of PA and PB.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 let w: CompanyWorld;
 let api: CompanyApp;
 

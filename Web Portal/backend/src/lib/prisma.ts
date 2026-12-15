@@ -1,8 +1,11 @@
-import { PrismaClient } from '@prisma/client';
+// Prisma 7 reads no .env by itself: the server's settings are loaded before its client is made.
+import 'dotenv/config';
+import type { PrismaClient } from '@prisma/client';
 import { withPoolDefaults } from './db-pool';
 import { createLogger } from './logger';
 import { trackDatabaseTime } from './request-timing';
 import { withSaveRetries } from './save-retry';
+import { createPrismaClient } from './prisma-adapter';
 import { withActedBy } from './acted-by';
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
@@ -13,14 +16,18 @@ const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
  * request's time in the database is measured (lib/request-timing — the answer's Server-Timing).
  * 1.23.29: a save conflict (MariaDB's 1020, a deadlock) is tried again (lib/save-retry) — added LAST, inside
  * the timing, so the timing counts every try; its one line per conflicted save goes to the server's log.
+ * Prisma 6+: both are client extensions, each returning a new client — the layered client is the one kept.
+ * Prisma 7: the connection is a driver adapter (lib/prisma-adapter — @prisma/adapter-mariadb, MariaDB and MySQL 8).
  */
 const url = withPoolDefaults(process.env.DATABASE_URL);
 const log = createLogger({ service: 'mico360-api', level: 'info' });
 // Sign in as (12 Dec 2026): new audit, task-history, comment and chat rows keep the administrator signed in as
 // the person (lib/acted-by) — the first layer, so a retried save keeps it too.
-export const prisma = withSaveRetries(trackDatabaseTime(globalForPrisma.prisma ?? withActedBy(url ? new PrismaClient({ datasources: { db: { url } } }) : new PrismaClient())), {
-  logger: log,
-});
+export const prisma: PrismaClient =
+  globalForPrisma.prisma ??
+  withSaveRetries(trackDatabaseTime(withActedBy(createPrismaClient(url))), {
+    logger: log,
+  });
 
 if (process.env.NODE_ENV !== 'production') {
   globalForPrisma.prisma = prisma;

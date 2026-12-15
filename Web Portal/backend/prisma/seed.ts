@@ -1,9 +1,12 @@
-import { PrismaClient, Priority, ProjectStatus, ColumnCategory, UserStatus } from '@prisma/client';
+// Prisma 7 reads no .env by itself.
+import 'dotenv/config';
+import { Priority, ProjectStatus, ColumnCategory, UserStatus } from '@prisma/client';
 import { hashPassword } from '../src/lib/password';
 import { demoSeedBlocker } from '../src/lib/seed-guard';
 import { DEFAULT_COMPANY } from '../src/modules/companies/default-company';
+import { createPrismaClient } from '../src/lib/prisma-adapter';
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient(process.env.DATABASE_URL);
 
 const DEV_PASSWORD = 'Password1!';
 const day = 86_400_000;

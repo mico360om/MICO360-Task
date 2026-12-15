@@ -1,15 +1,15 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createTaskSearchIndex } from '../../src/modules/search/task-search-index';
 import { createSemanticSearch } from '../../src/modules/search/search-semantic';
 import { EmbeddingModelChangedError } from '../../src/modules/ai/ai-embeddings';
 import { ProviderRefusedError } from '../../src/modules/ai/ai-completion';
 import { portabilityProblems } from '../../src/lib/sql-portability';
+import { createPrismaClient, createQueryLoggingClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // 1.23 meaning search: vectors made by a sweep (only with an embedding model), nearest items for a
 // question, unchanged text never embedded again (review M3), vectors of gone items removed.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const taskIndex = createTaskSearchIndex({ prisma });
 const tag = Math.random().toString(36).slice(2, 8);
 const WORDS = ['pump', 'valve', 'crane'];
@@ -133,7 +133,7 @@ describe('meaning search (database)', () => {
 describe('the meaning-search SQL is portable to MariaDB', () => {
   it('every statement the sweep, the clean-up and a question send holds nothing MariaDB refuses', async () => {
     const sent: string[] = [];
-    const client = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } }, log: [{ emit: 'event', level: 'query' }] });
+    const client = createQueryLoggingClient(process.env.TEST_DATABASE_URL);
     client.$on('query', (e) => void sent.push(e.query));
     const m = `emb3-${tag}`;
     try {

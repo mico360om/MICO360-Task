@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { buildCompanyWorld, dropCompanyWorld, type CompanyWorld } from './company-world';
 import { buildCompanyApp, type CompanyApp } from './company-app';
 import { shiftDayKey, todayKey } from '../../src/lib/due-date';
@@ -11,6 +10,7 @@ import { createProjectAuthz } from '../../src/modules/projects/project-authz';
 import { createPrismaProjectManagerLookup } from '../../src/modules/projects/prisma-member-repository';
 import { createPrismaProjectRepository } from '../../src/modules/projects/prisma-project-repository';
 import type { Viewer } from '../../src/modules/companies/company-access';
+import { createPrismaClient, createQueryLoggingClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // Project KPIs and User KPIs on a real database: the definitions over real task history (the agreed due
@@ -19,7 +19,7 @@ import type { Viewer } from '../../src/modules/companies/company-access';
 // and a client refused), targets and a project's own KPIs, the snapshots, the monthly reminder's projects,
 // and MariaDB-safe SQL.
 const url = process.env.TEST_DATABASE_URL!;
-const prisma = new PrismaClient({ datasources: { db: { url } } });
+const prisma = createPrismaClient(url);
 const TZ = 'Asia/Muscat';
 const today = todayKey(TZ);
 const ALL_DAYS = { calendar: { workingDays: [0, 1, 2, 3, 4, 5, 6], holidays: [] }, hours: { start: '08:00', end: '17:00' } };
@@ -249,7 +249,7 @@ describe('snapshots on the database', () => {
 describe('MariaDB-safe SQL', () => {
   it('every statement the KPIs send is portable, and the start-up check sends each once', async () => {
     const sent: string[] = [];
-    const client2 = new PrismaClient({ datasources: { db: { url } }, log: [{ emit: 'event', level: 'query' }] });
+    const client2 = createQueryLoggingClient(url);
     client2.$on('query', (e) => void sent.push(e.query));
     try {
       await kpiProbe(client2, '~database-check~');

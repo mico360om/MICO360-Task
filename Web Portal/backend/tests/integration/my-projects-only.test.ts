@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createSearchService } from '../../src/modules/search/search-service';
 import { createPrismaSearchDataSource } from '../../src/modules/search/prisma-search-data-source';
 import { createTaskSearchIndex } from '../../src/modules/search/task-search-index';
@@ -23,13 +22,14 @@ import { createUserService } from '../../src/modules/users/user-service';
 import { createPrismaUserRepository } from '../../src/modules/users/prisma-user-repository';
 import { createPrismaPreferences } from '../../src/modules/users/user-preferences';
 import type { AuditService } from '../../src/modules/audit/audit-service';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // 1.22 "Show my projects only": with the setting on, every LIST treats the administrator like a team
 // member (owner, named manager or member of the project; with a pick, in that company too); opening one
 // thing by its link stays admin-wide; employees and other administrators are unchanged. The real route
 // handlers over the real Prisma sources (company-app.ts), wired as server.ts wires them.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 let w: CompanyWorld;
 let api: CompanyApp;
 let tools: ReturnType<typeof createMicoAiTools>;

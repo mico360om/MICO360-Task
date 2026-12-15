@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { PrismaClient } from '@prisma/client';
 import { portabilityProblems } from '../../src/lib/sql-portability';
 import { hashPassword, verifyPassword } from '../../src/lib/password';
 import { createPrismaUserRepository as createUserMgmt } from '../../src/modules/users/prisma-user-repository';
@@ -16,11 +15,12 @@ import { createPrismaSettingsRepository } from '../../src/modules/settings/prism
 import { createAuthService } from '../../src/modules/auth/auth-service';
 import { createPrismaUserRepository as createAuthUsers } from '../../src/modules/auth/prisma-user-repository';
 import { PasswordChangeExpiredError } from '../../src/modules/auth/errors';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // 1.23.6 addendum on the real database (TEST_DATABASE_URL, migrations applied): temporary passwords,
 // the forced change, Cancel invitation, the daily send limit and the lifetime setting. Only this file's
 // people (emails ending in @ipw.test) are made and removed.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const DOMAIN = '@ipw.test';
 const DAY = 24 * 3600 * 1000;
 

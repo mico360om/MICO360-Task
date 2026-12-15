@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { Prisma, PrismaClient } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { buildClientWorld, dropClientWorld, type ClientWorld } from './client-world';
 import { buildClientPortalApp } from './client-portal-app';
 import { createPrismaTaskRepository } from '../../src/modules/tasks/prisma-task-repository';
@@ -11,15 +11,16 @@ import { createPrismaInspectionScheduleSource } from '../../src/modules/inspecti
 import { createClientAccounts } from '../../src/modules/clients/client-accounts';
 import { createPrismaTimelineSource } from '../../src/modules/planning/prisma-timeline-source';
 import { prismaIsAvatar } from '../../src/modules/users/avatar-faces';
+import { createPrismaClient, createQueryLoggingClient } from '../../src/lib/prisma-adapter';
 
 // Avatar hotfix (owner, 10 Nov: "Icon was not showing, fix it."): the payloads behind the website's
 // faces carry each person's photo (avatarUrl, null without one), read in the query each already makes —
 // never one more query per row. The Client portal is untouched: no route a client may call answers with
 // anybody's photo. Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 const url = process.env.TEST_DATABASE_URL;
-const prisma = new PrismaClient({ datasources: { db: { url } } });
+const prisma = createPrismaClient(url);
 // The same database, counting the statements each read sends (the no-N+1 checks).
-const counted = new PrismaClient({ datasources: { db: { url } }, log: [{ emit: 'event', level: 'query' }] });
+const counted = createQueryLoggingClient(url);
 let statements = 0;
 counted.$on('query', () => { statements += 1; });
 const countOf = async (read: () => Promise<unknown>) => {

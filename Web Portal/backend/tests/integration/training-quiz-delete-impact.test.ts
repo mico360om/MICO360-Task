@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,13 +8,14 @@ import { createTrainingFromPrisma } from '../../src/modules/training/training-wi
 import { createTrainingFileStore } from '../../src/modules/training/training-files';
 import type { Viewer } from '../../src/modules/companies/company-access';
 import type { AttemptPaper, AttemptResult, CourseDetail, ManageCourse, ManageLesson } from '../../src/modules/training/training-types';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL or MariaDB (TEST_DATABASE_URL) with migrations applied.
 // Owner, 13 Nov (batch 4b): deleting the quiz of a published course that gives a certificate first tells the
 // administrator how many people that finishes (and certifies) — the server works the number out from everyone's
 // progress, the same way the deletion then finishes them — and asks before deleting.
 const url = process.env.TEST_DATABASE_URL!;
-const prisma = new PrismaClient({ datasources: { db: { url } } });
+const prisma = createPrismaClient(url);
 const training = createTrainingFromPrisma(prisma, {
   files: createTrainingFileStore(join(mkdtempSync(join(tmpdir(), 'tr-impact-')), 'training-files')),
   timeZone: 'Asia/Muscat',

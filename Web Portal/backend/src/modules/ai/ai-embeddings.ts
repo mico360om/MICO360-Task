@@ -123,7 +123,9 @@ export function toVector(values: readonly number[]): Buffer {
   return buf;
 }
 
-export function fromVector(buf: Buffer): number[] {
+/** Prisma 6+ reads a binary column as a Uint8Array (5.x: a Buffer): either is taken. */
+export function fromVector(bytes: Uint8Array): number[] {
+  const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const out: number[] = [];
   for (let i = 0; i + 3 < buf.length; i += 4) out.push(buf.readFloatLE(i));
   return out;

@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createMicoAiActionsPort, WAITING_FOR_APPROVAL } from '../../src/modules/mico-ai/mico-ai-actions-port';
 import { createTaskService } from '../../src/modules/tasks/task-service';
 import { createPrismaProjectLookup, createPrismaTaskRepository } from '../../src/modules/tasks/prisma-task-repository';
@@ -14,12 +13,13 @@ import { createPrismaFinalMinutesRepository } from '../../src/modules/meetings/f
 import { taskChanges } from '../../src/modules/tasks/task-changes';
 import type { Viewer } from '../../src/modules/mico-ai/mico-ai-data';
 import { runBackfill } from './company-helpers';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied. MICO AI's changes through the
 // app's own task, assignee and history services, as the person: their access is checked on every
 // write, the history lines are the usual ones marked "via MICO AI", and a task's version and history
 // count say whether anyone changed it since.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const TZ = 'Asia/Muscat';
 const CODE = 'MAIP';
 const EMAILS = ['maip-owner@mico360.test', 'maip-sara@mico360.test', 'maip-out@mico360.test'];

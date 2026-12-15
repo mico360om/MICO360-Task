@@ -45,7 +45,9 @@ export interface SemanticDeps {
 
 const hash = (text: string) => createHash('sha1').update(text).digest('hex').slice(0, 16);
 // The body is cut whole characters only (never inside an emoji's pair: review I2).
-const textOf = (head: Buffer | null, body: Buffer | null) => `${(head ?? Buffer.alloc(0)).toString('utf8').trim()}\n${cutChars((body ?? Buffer.alloc(0)).toString('utf8'), TEXT_CHARS)}`.trim();
+/** Prisma 6+ reads a binary column as a Uint8Array (5.x: a Buffer). */
+const utf8 = (bytes: Uint8Array | null) => (bytes ? Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('utf8') : '');
+const textOf = (head: Uint8Array | null, body: Uint8Array | null) => `${utf8(head).trim()}\n${cutChars(utf8(body), TEXT_CHARS)}`.trim();
 
 /**
  * One page of a model's vectors, newest first. `vector` quoted: a keyword in MariaDB 11.7 and later (the live server;
@@ -72,10 +74,10 @@ export function createSemanticSearch({ prisma, ai, logger, now = () => new Date(
     const model = await ai.embeddingModel().catch(() => null);
     if (!model) return 0;
     if (now().getTime() - prunedAt > PRUNE_EVERY_MS) await prune().catch((err: unknown) => logger?.error('search: removing old meaning vectors failed', { err }));
-    const tasks = await prisma.$queryRaw<{ id: string; head: Buffer; body: Buffer; hash: string | null; model: string | null }[]>`SELECT si.taskId AS id, si.head AS head, si.doc AS body, e.textHash AS hash, e.model AS model
+    const tasks = await prisma.$queryRaw<{ id: string; head: Uint8Array; body: Uint8Array; hash: string | null; model: string | null }[]>`SELECT si.taskId AS id, si.head AS head, si.doc AS body, e.textHash AS hash, e.model AS model
       FROM task_search_index si LEFT JOIN search_embeddings e ON e.kind = 'task' AND e.recordId = si.taskId
       WHERE e.recordId IS NULL OR e.model <> ${model.id} OR e.embeddedAt < si.indexedAt LIMIT ${limit}`;
-    const others = tasks.length >= limit ? [] : await prisma.$queryRaw<{ kind: string; id: string; head: Buffer; body: Buffer | null; hash: string | null; model: string | null }[]>`SELECT si.kind AS kind, si.recordId AS id, si.head AS head,
+    const others = tasks.length >= limit ? [] : await prisma.$queryRaw<{ kind: string; id: string; head: Uint8Array; body: Uint8Array | null; hash: string | null; model: string | null }[]>`SELECT si.kind AS kind, si.recordId AS id, si.head AS head,
         (CASE WHEN si.kind = 'meeting' THEN si.limited ELSE si.doc END) AS body, e.textHash AS hash, e.model AS model
       FROM search_index si LEFT JOIN search_embeddings e ON e.kind = si.kind AND e.recordId = si.recordId
       WHERE si.kind IN (${Prisma.join([...MEANING_KINDS])}) AND (e.recordId IS NULL OR e.model <> ${model.id} OR e.embeddedAt < si.indexedAt) LIMIT ${limit - tasks.length}`;
@@ -127,7 +129,7 @@ export function createSemanticSearch({ prisma, ai, logger, now = () => new Date(
     const PAGE = 2000;
     for (let offset = 0; offset < MAX_COMPARED; offset += PAGE) {
       if (opts.signal?.aborted) break;
-      const rows = await prisma.$queryRaw<{ kind: string; id: string; vector: Buffer }[]>(vectorPageSql(model.id, q.length, PAGE, offset));
+      const rows = await prisma.$queryRaw<{ kind: string; id: string; vector: Uint8Array }[]>(vectorPageSql(model.id, q.length, PAGE, offset));
       for (const r of rows) {
         const score = cosine(q, fromVector(r.vector));
         if (best.length < limit || score > best[best.length - 1]!.score) {

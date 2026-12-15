@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaPreferences } from '../../src/modules/users/user-preferences';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied. Only this file's people
 // (emails ending in @dens.test) are made and removed: the shared test database may hold others.
 // 1.23.0 Compact / comfortable rows: each person's own, saved on their account (users.density).
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const prefs = createPrismaPreferences(prisma);
 const DOMAIN = '@dens.test';
 

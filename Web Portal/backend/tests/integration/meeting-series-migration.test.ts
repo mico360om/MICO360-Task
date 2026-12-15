@@ -1,13 +1,14 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { PrismaClient, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { SERIES_BACKFILL_SQL_PATH } from '../../src/modules/meetings/named-series';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied. `migrate deploy` has run the
 // series backfill once already (on whatever the database held then); meetings made here afterwards
 // have no series, as meetings on a site upgraded from 1.22 do. The backfill is then run again,
 // statement by statement — twice — and its results checked.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 
 const TAG = 'smig';
 const P1 = `${TAG}_p1`;

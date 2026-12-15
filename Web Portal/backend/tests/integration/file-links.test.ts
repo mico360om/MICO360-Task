@@ -3,7 +3,6 @@ import { mkdtempSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PrismaClient } from '@prisma/client';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../../src/app';
 import { createTokenService } from '../../src/modules/auth/token-service';
@@ -31,12 +30,13 @@ import { createFileAccess, createPrismaFileRowsStore } from '../../src/modules/f
 import { registerUploads } from '../../src/modules/files/file-route';
 import { portabilityProblems } from '../../src/lib/sql-portability';
 import { runBackfill } from './company-helpers';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // 1.23.29 Private file links on a real database (TEST_DATABASE_URL, migrations applied; MySQL 8 and
 // MariaDB 11.8): the storageKey indexes exist, and the N9 flows end to end through the file route —
 // Recycle Bin → refused (administrators too) → restore → allowed → erase → 404; a deleted project; a
 // removed member; a deactivated account; a password change; a direct chat; a deleted message; a replaced photo.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const TZ = 'Asia/Muscat';
 const SECRET = 'pf-db-access-secret-0123456789abcdef';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');

@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { createPrismaAuditRepository } from '../../src/modules/audit/prisma-audit-repository';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied. Only this file's entries
 // (modules starting "amt-") are made and removed: the shared test database may hold others.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const audit = createPrismaAuditRepository(prisma);
 const clean = () => prisma.auditLog.deleteMany({ where: { module: { startsWith: 'amt-' } } });
 

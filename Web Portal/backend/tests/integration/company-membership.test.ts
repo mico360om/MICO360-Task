@@ -1,14 +1,14 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { PrismaClient } from '@prisma/client';
+import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest';
 import { createCompanyAccess, type Viewer } from '../../src/modules/companies/company-access';
 import { createCompanyMembership, createPrismaMembershipStore } from '../../src/modules/companies/company-membership';
 import { createPrismaUserRepository } from '../../src/modules/users/prisma-user-repository';
 import { createUserService } from '../../src/modules/users/user-service';
 import { buildCompanyWorld, dropCompanyWorld, sorted, type CompanyWorld } from './company-world';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied. Every test changes
 // memberships, so each builds its own world.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const access = createCompanyAccess(prisma);
 const users = createPrismaUserRepository(prisma);
 const onAccess = vi.fn();
@@ -24,6 +24,10 @@ beforeEach(async () => {
 afterEach(async () => {
   if (made.length) await prisma.user.deleteMany({ where: { id: { in: made.splice(0) } } });
   if (w) await dropCompanyWorld(prisma, w);
+});
+
+afterAll(async () => {
+  await prisma.$disconnect();
 });
 
 const visible = async (viewer: Viewer) => sorted(((await access.visibleProjectIds(viewer, null)) ?? []).filter((id) => Object.values(w.projects).includes(id)));

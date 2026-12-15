@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { Prisma, PrismaClient } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { buildApp } from '../../src/app';
 import { createTokenService } from '../../src/modules/auth/token-service';
 import { createAuthService } from '../../src/modules/auth/auth-service';
@@ -23,12 +23,13 @@ import { createPrismaMicoAiData } from '../../src/modules/mico-ai/prisma-mico-ai
 import { createProjectAccess } from '../../src/modules/projects/project-access';
 import { createPrismaProjectManagerLookup } from '../../src/modules/projects/prisma-member-repository';
 import { buildCompanyWorld, dropCompanyWorld, type CompanyWorld } from './company-world';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // Requires a running MySQL (TEST_DATABASE_URL) with migrations applied.
 // companies (Task 4): a project counts as archived when its own status is ARCHIVED or ALL its
 // companies are — everywhere the server asks (Gamma is archived; PC lives only in Gamma; PX in Alpha
 // and Gamma). Nothing is written onto the project: unarchiving the company restores it.
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const tokenService = createTokenService({
   accessSecret: 'archive-access',
   refreshSecret: 'archive-refresh',

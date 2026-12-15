@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 import { withSaveRetries } from '../../src/lib/save-retry';
 import { actingAs, withActedBy } from '../../src/lib/acted-by';
 import { batch4aWorld } from './batch4a-helpers';
@@ -12,7 +12,7 @@ import { createPrismaSignInAs } from '../../src/modules/auth/prisma-impersonatio
 // Requires a running MySQL / MariaDB (TEST_DATABASE_URL) with migrations applied.
 // Sign in as (12 Dec 2026): rows written while an administrator is signed in as someone keep the administrator
 // (actedById) — through the server's own client layers — and such a session never shows in Your devices.
-const prisma = withSaveRetries(withActedBy(new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } })));
+const prisma = withSaveRetries(withActedBy(createPrismaClient(process.env.TEST_DATABASE_URL)));
 const w = batch4aWorld(prisma, 'IMP');
 const audit = createPrismaAuditRepository(prisma);
 const refresh = createPrismaRefreshTokenStore(prisma);

@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { PrismaClient } from '@prisma/client';
 import { buildCompanyApp, type CompanyApp } from './company-app';
 import { buildCompanyWorld, dropCompanyWorld, type CompanyWorld } from './company-world';
 import { createGuestService } from '../../src/modules/guests/guest-service';
@@ -8,9 +7,10 @@ import { createAssigneeService } from '../../src/modules/tasks/assignee-service'
 import { createPrismaAssigneeRepository, createPrismaTaskLookup } from '../../src/modules/tasks/prisma-assignee-repository';
 import { createExternalContactService } from '../../src/modules/tasks/external-contact-service';
 import { createPrismaExternalContactRepository } from '../../src/modules/tasks/prisma-external-contact-repository';
+import { createPrismaClient } from '../../src/lib/prisma-adapter';
 
 // 1.24 Guests and task categories through the real routes (buildApp over Prisma, wired as server.ts wires them).
-const prisma = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
+const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 let world: CompanyWorld;
 let api: CompanyApp;
 const lines: { action: string; taskId: string }[] = [];

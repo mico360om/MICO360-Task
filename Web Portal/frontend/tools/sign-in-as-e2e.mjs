@@ -35,7 +35,8 @@ const PASSWORD = /const DEV_PASSWORD = '([^']+)'/.exec(fs.readFileSync(SEED, 'ut
 
 const backendRequire = createRequire(path.resolve(here, '../../backend/package.json'));
 const { PrismaClient } = backendRequire('@prisma/client');
-const prisma = new PrismaClient({ datasources: { db: { url: DB_URL } } });
+const { PrismaMariaDb } = backendRequire('@prisma/adapter-mariadb'); // Prisma 7: a driver adapter (MariaDB and MySQL 8)
+const prisma = new PrismaClient({ adapter: new PrismaMariaDb(DB_URL) });
 
 let pass = 0;
 let fail = 0;
