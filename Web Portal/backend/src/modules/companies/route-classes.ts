@@ -903,4 +903,8 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   // Sign in as (12 Dec 2026): an administrator signs in as someone; the session's own refresh token ends it.
   'POST /admin/users/:id/impersonate': 'admin',
   'POST /auth/impersonation/end': 'public',
+  // Site-down alert (Dec 2026): System Settings → Site alerts.
+  'GET /admin/site-alerts': 'admin',
+  'PUT /admin/site-alerts': 'admin',
+  'POST /admin/site-alerts/test': 'admin',
 };

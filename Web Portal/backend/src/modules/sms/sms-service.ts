@@ -600,10 +600,10 @@ export function createSmsService(deps: SmsServiceDeps) {
   }
 
   /** System Settings → "Send test SMS": one try, now (works before SMS is switched on). */
-  async function sendTest(phone: string, which?: string): Promise<{ ok: boolean; blocked: boolean; id: string; reason: string | null }> {
+  async function sendTest(phone: string, which?: string, text?: string): Promise<{ ok: boolean; blocked: boolean; id: string; reason: string | null }> {
     const at = now();
-    // Made already claimed: no sweep ever sends a test message.
-    const row = await store.insert({ dedupeKey: `t:${randomUUID()}`, taskId: null, userId: null, kind: 'TEST', beforeMinutes: null, dueDay: null, phone, text: testSmsText(), status: 'SENDING', claimedAt: at, nextAttemptAt: at });
+    // Made already claimed: no sweep ever sends a test message. `text`: another test's words (Site alerts' test alert).
+    const row = await store.insert({ dedupeKey: `t:${randomUUID()}`, taskId: null, userId: null, kind: 'TEST', beforeMinutes: null, dueDay: null, phone, text: text ?? testSmsText(), status: 'SENDING', claimedAt: at, nextAttemptAt: at });
     if (!row) throw new Error('could not record the test SMS');
     const r = await send(row, at, undefined, undefined, which);
     const saved = await store.get(row.id);

@@ -220,6 +220,9 @@ Every 5 minutes, not 15: a meeting reminder is sent from its moment for 10 minut
 after that (so the 15-minute one never arrives as the meeting starts). If the app were stopped for
 longer than that, the reminders due meanwhile would be missed.
 
+**Site alerts:** add the second cron job in [SITE-ALERTS.md](SITE-ALERTS.md) too. It checks the site
+every 5 minutes and texts and emails the administrators when it stops answering.
+
 The jobs can safely run more than once: a recurring task never gets two copies for one date,
 due-date reminders are sent once a day, and each meeting reminder is sent once to each person.
 

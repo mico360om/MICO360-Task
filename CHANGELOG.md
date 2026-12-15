@@ -14,6 +14,10 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- Site alerts: administrators get an SMS and an email when errors pile up in the Error log — by default 10 server errors or 25 errors of any kind in 15 minutes, or a new server error that happens 5 times — at most once an hour for each. The limits and an on/off switch are in System Settings → Site alerts, with Send test alert.
+- Site alerts: a small site check, run by the host every 5 minutes, texts and emails the administrators when the site stops answering twice in a row, reminds them at most every 30 minutes, and says when it is back. The Site alerts card shows its last check and warns when it isn't running. It can't see the whole host going down. Setting it up: docs/SITE-ALERTS.md.
+
 ### Improvements
 - The database library was upgraded to the latest version (Prisma 7) for security and speed.
 

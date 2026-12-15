@@ -187,6 +187,8 @@ import type { CompanyTime } from './modules/companies/company-time';
 import { registerErrorLogRoutes } from './modules/error-log/error-log-routes';
 import type { ErrorLogService } from './modules/error-log/error-log-service';
 import type { DatabaseCheckResult } from './modules/error-log/database-check';
+import { registerSiteAlertRoutes } from './modules/site-alerts/site-alerts-routes';
+import type { SiteAlerts } from './modules/site-alerts/site-alerts-service';
 import { registerDashboardRoutes } from './modules/dashboard/dashboard-routes';
 import { registerHealthRoutes } from './modules/project-health/health-routes';
 import type { ProjectHealthService } from './modules/project-health/health-service';
@@ -591,6 +593,8 @@ export interface AppDeps extends AuthRouteDeps {
   errorLog?: ErrorLogService;
   /** 1.23.1: the database self-check's latest result (System Settings → Error log shows it). */
   databaseCheck?: { latest(): DatabaseCheckResult | null; run?(): Promise<DatabaseCheckResult> };
+  /** Site-down alert (Dec 2026): System Settings → Site alerts (errors piling up, the site check, a test alert). */
+  siteAlerts?: SiteAlerts;
   /** 1.23: Settings → Microsoft Teams (each person's own connection) and Make Teams link on a meeting. */
   microsoft?: Omit<MicrosoftRouteDeps, 'guard' | 'audit'>;
   /** 1.23: the meeting form's "Create a Teams link" (made, taken away or made plain after a save). */
@@ -1647,6 +1651,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       if (deps.errorLog) {
         await registerErrorLogRoutes(api, { service: deps.errorLog, guard, userIdOf, audit: deps.auditService, databaseCheck: deps.databaseCheck });
       }
+      // Site-down alert (Dec 2026): System Settings → Site alerts (administrators).
+      if (deps.siteAlerts) await registerSiteAlertRoutes(api, { service: deps.siteAlerts, guard, audit: deps.auditService });
       // companies: people for pickers inside projects — GET /people/candidates (MC1 Task 9).
       if (deps.companyAccess && deps.personOptions) {
         await registerPeopleRoutes(api, {

@@ -414,6 +414,14 @@ describe('SMS outbox sweep', () => {
     expect(bad.store.rows[0]).toMatchObject({ kind: 'TEST', status: 'FAILED' });
   });
 
+  it('a test with its own words (Site alerts: "Send test alert") sends and keeps those words', async () => {
+    const w = world();
+    const r = await w.service.sendTest('+96891234567', undefined, 'MICO360 test alert: site alerts reach this phone.');
+    expect(r.ok).toBe(true);
+    expect(w.sent[0]).toMatchObject({ text: 'MICO360 test alert: site alerts reach this phone.' });
+    expect(w.store.rows[0]).toMatchObject({ kind: 'TEST', text: 'MICO360 test alert: site alerts reach this phone.' });
+  });
+
   it('keeps every SMS forever (owner, 12 Dec 2026): a two-year-old record is still there after runs', async () => {
     const w = world();
     await w.store.insert({ dedupeKey: 'old', taskId: 't1', userId: 'u1', kind: 'ASSIGNED', beforeMinutes: null, dueDay: null, phone: '+96891234567', text: 'Old message', status: 'DELIVERED', nextAttemptAt: w.at(), createdAt: new Date(w.at().getTime() - 2 * 365 * 24 * 60 * MIN) });

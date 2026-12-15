@@ -3810,3 +3810,22 @@ model SmsMessage {
   @@index([createdAt])
   @@map("sms_messages")
 }
+
+/// Site-down alert (Dec 2026): the site check's last run — scripts/site-watchdog.mjs (the host's cron job, every 5 minutes)
+/// writes the one row (id "main") itself, with the database driver only; System Settings → Site alerts reads it.
+model SiteWatch {
+  id          String    @id @db.VarChar(16)
+  checkedAt   DateTime
+  ok          Boolean
+  /// Why the last check failed, in plain words.
+  detail      String?   @db.VarChar(300)
+  failsInARow Int       @default(0)
+  downSince   DateTime?
+  lastAlertAt DateTime?
+  /// DOWN or BACK: what the last alert said.
+  lastAlert   String?   @db.VarChar(16)
+  siteUrl     String?   @db.VarChar(300)
+  updatedAt   DateTime  @updatedAt
+
+  @@map("site_watch")
+}

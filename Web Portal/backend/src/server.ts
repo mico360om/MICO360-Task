@@ -205,9 +205,13 @@ import { SMS_KINDS_KEY } from './modules/sms/sms-kinds';
 import { createPrismaApprovalFacts, createPrismaMeetingSource, createPrismaUrgentOverdueTasks } from './modules/sms/prisma-sms-kind-facts';
 import { createApprovalSource, createUrgentOverdueSource } from './modules/sms/sms-kinds';
 import { SYSTEM_WORDS, createCrashMarker, createJobStreaks, createSystemSource, noBackupEvent, phoneOfflineEvent } from './modules/sms/sms-system';
+import { SITE_ALERTS_KEY, SITE_ALERTS_STATE_KEY, SITE_ALERT_TEST_EMAIL, SITE_ALERT_TEST_SMS } from './modules/site-alerts/site-alert-rules';
+import { createSiteAlerts, type TestOutcome } from './modules/site-alerts/site-alerts-service';
+import { createPrismaSiteAlertFacts } from './modules/site-alerts/prisma-site-alerts';
 import { createSmsSignIn } from './modules/sms/sms-signin';
 import { createGatewayClient } from './modules/sms/gateway-client';
 import { createSmsService } from './modules/sms/sms-service';
+import { isValidE164 } from './modules/sms/phone';
 import { createPrismaSmsStore } from './modules/sms/prisma-sms-store';
 import { createPrismaSmsFacts } from './modules/sms/prisma-sms-facts';
 import { createSmsHealth, SMS_HEALTH_KEY } from './modules/sms/sms-health';
@@ -2242,6 +2246,66 @@ async function main(): Promise<void> {
     }, 3000);
     smsKickTimer.unref?.();
   };
+  // ── Site-down alert (owner, Dec 2026): errors piling up in the Error log → SMS (System alerts) + email ─────────────
+  // Checked every 5 minutes on one server (lease lock); the limits are System Settings → Site alerts. The site not
+  // answering at all is told by scripts/site-watchdog.mjs (the host's cron job), whose last check the card shows.
+  const siteAlertFacts = createPrismaSiteAlertFacts(prisma);
+  const appBase = env.APP_URL.replace(/\/+$/, '');
+  const siteAlerts = createSiteAlerts({
+    settings: prismaSettingKeyValue(prisma, SITE_ALERTS_KEY),
+    state: prismaSettingKeyValue(prisma, SITE_ALERTS_STATE_KEY),
+    errors: (since, newSince) => siteAlertFacts.errors(since, newSince),
+    watch: () => siteAlertFacts.watch(),
+    // The same delivery as the other system alerts: an SMS to each administrator with System alerts on (quiet hours,
+    // at most 5 a day — the SMS outbox's rules), and an email to every active administrator when email is set up.
+    deliver: async (a) => {
+      smsSystem.raise({ key: a.key, what: a.what, path: a.path });
+      smsKick();
+      if (!emailService.isConfigured()) return;
+      const { users, adminIds } = await sweepAudience();
+      for (const u of users) {
+        if (!adminIds.includes(u.id) || !u.email) continue;
+        await emailService
+          .sendAlert(u.email, { title: a.title, message: a.message, tone: 'danger', actionLabel: 'Open the Error log', actionLink: `${appBase}${a.path}` })
+          .catch((err) => logger.job('site-alerts').warn('site alert email failed', { err, to: u.email }));
+      }
+    },
+    channels: async () => ({ sms: (await smsConfig.isOn()) && (await smsConfig.kinds()).system, email: emailService.isConfigured() }),
+    // "Send test alert": to the administrator who asked — their SMS number (now, as a test message) and email.
+    test: async (userId) => {
+      const u = await prisma.user.findFirst({ where: { id: userId, deletedAt: null }, select: { email: true, smsPhone: true, smsUrgent: true, smsSystem: true } });
+      let sms: TestOutcome['sms'] = 'off';
+      let smsReason: string | null = null;
+      if ((await smsConfig.isOn()) && (await smsConfig.kinds()).system) {
+        if (!u?.smsPhone || !isValidE164(u.smsPhone) || !u.smsUrgent || !u.smsSystem) sms = 'no-number';
+        else {
+          const r = await smsService.sendTest(u.smsPhone, undefined, SITE_ALERT_TEST_SMS);
+          sms = r.ok ? 'sent' : r.blocked ? 'blocked' : 'failed';
+          smsReason = r.reason;
+        }
+      }
+      let email: TestOutcome['email'] = 'off';
+      if (emailService.isConfigured()) {
+        if (!u?.email) email = 'no-email';
+        else {
+          email = await emailService
+            .sendAlert(u.email, { title: 'Test alert', message: SITE_ALERT_TEST_EMAIL, tone: 'info', actionLabel: 'Open System Settings', actionLink: `${appBase}/admin/settings#site-alerts` })
+            .then(() => 'sent' as const)
+            .catch(() => 'failed' as const);
+        }
+      }
+      return { sms, smsReason, email };
+    },
+  });
+  jobs.every(
+    5 * 60 * 1000,
+    () =>
+      runExclusive(jobLock, 'site-alerts', SWEEP_LEASE_MS, () => new Date(), async () => {
+        await siteAlerts.sweep();
+      }).catch(sweepFailed('site-alerts', 'site alerts check')),
+    { firstAfterMs: 2 * 60 * 1000 },
+  );
+
   const smsRoutes: Omit<SmsRouteDeps, 'guard' | 'audit'> = {
     config: smsConfig,
     gateways: smsGateways,
@@ -3171,6 +3235,7 @@ async function main(): Promise<void> {
     errorReporter,
     errorLog, // 1.22.4: browsers' reports and System Settings → Error log
     databaseCheck, // 1.23.1: its latest result, on System Settings → Error log
+    siteAlerts, // Site-down alert (Dec 2026): System Settings → Site alerts
     authService,
     tokenService,
     otpService,
