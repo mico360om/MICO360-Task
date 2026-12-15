@@ -30,7 +30,7 @@ async function world() {
   const sara = created.json().data as { id: string };
   await a.inject({ method: 'PUT', url: `/api/v1/users/${sara.id}`, headers: admin, payload: { jobTitle: 'Site engineer' } });
   const me = { authorization: `Bearer ${(await tokenService.issueTokens({ id: sara.id, roles: ['EMPLOYEE'] })).accessToken}` };
-  return { a, sara, me, audits };
+  return { a, sara, me, admin, audits };
 }
 
 describe('GET /users/me: the profile header’s facts', () => {
@@ -64,6 +64,28 @@ describe('PATCH /users/me: one’s own name', () => {
     expect(res.statusCode).toBe(400);
     const data = (await a.inject({ method: 'GET', url: '/api/v1/users/me', headers: me })).json().data;
     expect(data).toMatchObject({ email: 'sara@x.co', roles: ['EMPLOYEE'] });
+  });
+
+  it('never changes company membership, primary company, roles, team, job title, department or any access', async () => {
+    const { a, sara, me, admin } = await world();
+    const account = async () => (await a.inject({ method: 'GET', url: `/api/v1/users/${sara.id}`, headers: admin })).json().data;
+    const before = await account();
+    for (const payload of [
+      { companyIds: ['c-other'] },
+      { primaryCompanyId: 'c-other' },
+      { companies: [{ id: 'c-other' }] },
+      { roles: ['ADMIN'] },
+      { roleNames: ['MANAGER'] },
+      { teamIds: ['t1'] },
+      { departmentId: 'd1' },
+      { jobTitle: 'Director' },
+      { isActive: false },
+      { firstName: 'Sara', companyIds: ['c-other'], primaryCompanyId: 'c-other', roleNames: ['ADMIN'] },
+    ]) {
+      const res = await a.inject({ method: 'PATCH', url: '/api/v1/users/me', headers: me, payload });
+      expect(res.statusCode, JSON.stringify(payload)).toBe(400);
+    }
+    expect(await account()).toEqual(before);
   });
 
   it('needs a signed-in staff member', async () => {

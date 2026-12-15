@@ -38,6 +38,9 @@ const prefsSchema = z.object({
   weeklySummary: z.boolean().optional(),
   // Notification & Scheduling centre (the website; older apps never send these and keep them as they are).
   channels: z.unknown().optional(),
+  // My settings v2: Undo after a preset — the person's own choices exactly as they were (kinds left out go back to
+  // the company default) and the muted list older apps read. Replaces `channels`/`muted` when sent.
+  restoreChannels: z.object({ channels: z.unknown(), muted: z.array(z.string().max(60)).max(200) }).optional(),
   quietHours: z
     .object({ mode: z.enum(['company', 'custom', 'off']), start: z.string().max(5).optional(), end: z.string().max(5).optional(), daysOff: z.boolean().optional() })
     .nullable()
@@ -199,6 +202,10 @@ export async function registerNotificationRoutes(app: FastifyInstance, deps: Not
       channels = { ...(current.channels ?? {}) };
       for (const [k, v] of Object.entries(sent)) channels[k as keyof typeof channels] = { ...(channels[k as keyof typeof channels] ?? {}), ...v };
       muted = syncMutedWithChannels(muted, sent);
+    }
+    if (body.restoreChannels !== undefined) {
+      channels = cleanChannels(body.restoreChannels.channels) ?? {};
+      muted = body.restoreChannels.muted;
     }
     let pauseUntil = current.pauseUntil;
     if (body.pauseUntil === null) pauseUntil = undefined;

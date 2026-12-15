@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import { notificationsApi, type NotificationPreferences, type NotificationPreferencesSave, type PersonQuietHours } from '../../api/notifications';
@@ -88,7 +88,9 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
   const [problem, setProblem] = useState<string | null>(null);
   // A channel just switched, shown as switched until the server's answer comes back.
   const [pending, setPending] = useState<Partial<Record<PolicyKind, Partial<Channels>>>>({});
-  const [undo, setUndo] = useState<{ label: string; patch: Partial<Record<PolicyKind, Partial<Channels>>> } | null>(null);
+  // Undo after a preset: what the switches showed (`patch`) and the person's own choices exactly as stored (`restore`,
+  // so a kind that followed the company's default does so again).
+  const [undo, setUndo] = useState<{ label: string; patch: Partial<Record<PolicyKind, Partial<Channels>>>; restore: { channels: NonNullable<NotificationPreferences['channels']>; muted: string[] } } | null>(null);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const t = window.setInterval(() => setNow(new Date()), 60_000);
@@ -108,7 +110,7 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
       await Promise.all([qc.invalidateQueries({ queryKey: PREFS_KEY }), qc.invalidateQueries({ queryKey: PERSON_POLICY_KEY })]);
       // A kind goes back to the server's answer only when nothing was flipped since this save (a later flip
       // still waiting keeps showing its own value — never a flicker back).
-      const sent = (body?.channels ?? {}) as Record<string, Partial<Channels>>;
+      const sent = (body?.restoreChannels ? undoShown.current : (body?.channels ?? {})) as Record<string, Partial<Channels>>;
       setPending((p) =>
         Object.fromEntries(Object.entries(p).filter(([k, v]) => !(sent[k] && Object.entries(sent[k]!).every(([ch, on]) => v[ch as keyof Channels] === on)))),
       );
@@ -122,6 +124,7 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
     onSuccess: (v) => qc.setQueryData(SMS_ME_KEY, v),
     onError: () => setProblem('Couldn’t save that change. Please try again.'),
   });
+  const undoShown = useRef<Partial<Record<PolicyKind, Partial<Channels>>>>({});
   const test = useMutation({ meta: { quiet: true }, mutationFn: () => notificationsApi(apiClient).sendTest() });
 
   type Kind = PersonPolicy['kinds'][number];
@@ -145,14 +148,15 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
   const applyPreset = (p: NoticePreset) => {
     const patch = presetPatch(shownKinds, p);
     if (Object.keys(patch).length === 0) return;
-    setUndo({ label: NOTICE_PRESETS.find((x) => x.value === p)!.label, patch: undoPatch(shownKinds, patch) });
+    setUndo({ label: NOTICE_PRESETS.find((x) => x.value === p)!.label, patch: undoPatch(shownKinds, patch), restore: { channels: structuredClone(prefs.channels ?? {}), muted: [...prefs.muted] } });
     take(patch);
     save.mutate({ channels: patch });
   };
   const undoPreset = () => {
     if (!undo) return;
     take(undo.patch);
-    save.mutate({ channels: undo.patch });
+    undoShown.current = undo.patch;
+    save.mutate({ restoreChannels: undo.restore });
     setUndo(null);
   };
 

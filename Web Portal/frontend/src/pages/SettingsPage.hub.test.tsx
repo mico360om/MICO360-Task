@@ -165,15 +165,17 @@ describe('My settings — notifications', () => {
     const push = await screen.findByRole('switch', { name: 'Assigned to me: phone push' });
     expect(push).toHaveAttribute('aria-checked', 'true');
     await userEvent.click(screen.getByRole('button', { name: 'Quiet' }));
-    const saves = () => sent.filter((s) => s.url.endsWith('/notifications/preferences')).map((s) => (s.body as { channels: Record<string, unknown> }).channels);
+    const bodies = () => sent.filter((s) => s.url.endsWith('/notifications/preferences')).map((s) => s.body as { channels?: Record<string, unknown>; restoreChannels?: unknown });
+    const saves = () => bodies().map((b) => b.channels ?? {});
     await waitFor(() => expect(saves()).toHaveLength(1));
     // One save for every kind: phone and email off, the bell on.
     expect(saves()[0]!.assigned).toEqual({ push: false });
     expect(saves()[0]!.mentions).toEqual({ push: false, email: false });
     await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
-    await waitFor(() => expect(saves()).toHaveLength(2));
-    expect(saves()[1]!.assigned).toEqual({ push: true });
-    expect(saves()[1]!.mentions).toEqual({ push: true, email: true });
+    await waitFor(() => expect(bodies()).toHaveLength(2));
+    // Undo restores the stored choices exactly: here none of their own, so every kind follows the company again.
+    expect(bodies()[1]).toEqual({ restoreChannels: { channels: {}, muted: [] } });
+    await waitFor(() => expect(push).toHaveAttribute('aria-checked', 'true'));
   });
 
   it('"Send me a test notice" says where it went', async () => {

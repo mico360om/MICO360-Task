@@ -178,6 +178,9 @@ await block('Profile header and Edit profile', async () => {
   check('…and is saved on the server', after.lastName === 'Ahmed-Test');
   await page.screenshot({ path: path.join(OUT, 'omar-profile.png') });
   await call(people.omar, 'PATCH', '/users/me', { firstName: omarMe.firstName, lastName: omarMe.lastName });
+  const sneaky = await call(people.omar, 'PATCH', '/users/me', { firstName: omarMe.firstName, companyIds: ['x'], primaryCompanyId: 'x', roleNames: ['ADMIN'] });
+  const meAfter = (await call(people.omar, 'GET', '/users/me')).body.data;
+  check('the profile route refuses company, primary company and role changes', sneaky.status === 400 && JSON.stringify(meAfter.roles) === JSON.stringify(omarMe.roles) && meAfter.companyName === omarMe.companyName);
   await context.close();
 });
 
@@ -186,12 +189,15 @@ await block('Notifications: presets, Undo, Saved, quiet hours, test notice', asy
   const push = page.getByRole('switch', { name: 'Assigned to me: phone push' });
   await push.waitFor();
   const before = await push.getAttribute('aria-checked');
+  const stored = async () => JSON.stringify((await call(people.omar, 'GET', '/notifications/preferences')).body.data.channels ?? {});
+  const storedBefore = await stored();
   await page.getByRole('button', { name: 'Quiet', exact: true }).click();
   check('Quiet turns phone push off', await until(async () => (await push.getAttribute('aria-checked')) === 'false'));
   check('…and says Saved', await until(async () => (await page.getByText('Saved', { exact: true }).count()) > 0));
   check('the Quiet preset is marked as chosen', await until(async () => (await page.getByRole('button', { name: 'Quiet', exact: true }).getAttribute('aria-pressed')) === 'true'));
   await page.getByRole('button', { name: 'Undo' }).click();
   check('Undo puts it back', await until(async () => (await push.getAttribute('aria-checked')) === before));
+  check('…exactly as stored before (company defaults stay defaults)', await until(async () => (await stored()) === storedBefore), storedBefore);
   check('no “Save quiet hours” button', (await page.getByRole('button', { name: 'Save quiet hours' }).count()) === 0);
   await page.getByRole('radio', { name: 'My own hours (in my time zone)' }).click();
   await page.getByLabel('Quiet from').waitFor();

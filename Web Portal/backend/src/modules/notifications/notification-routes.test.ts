@@ -71,6 +71,23 @@ describe('Notification preferences: daily task emails', () => {
     return buildApp({ authService, tokenService, notificationService });
   }
 
+  it('My settings v2: Undo after a preset restores the own choices exactly (a kind that followed the company does again)', async () => {
+    const a = await appWithStore();
+    const auth = { authorization: `Bearer ${await token()}` };
+    const put = (payload: unknown) => a.inject({ method: 'PUT', url: '/api/v1/notifications/preferences', headers: auth, payload: payload as object });
+    await put({ channels: { mentions: { email: false } } });
+    const before = (await a.inject({ method: 'GET', url: '/api/v1/notifications/preferences', headers: auth })).json().data;
+    expect(before.channels).toEqual({ mentions: { email: false } });
+    // A preset: several kinds pinned.
+    await put({ channels: { assigned: { push: false }, mentions: { push: false, email: false } } });
+    // Undo: back to exactly what was there — assigned has no choice of its own again.
+    const res = await put({ restoreChannels: { channels: before.channels, muted: before.muted } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.channels).toEqual({ mentions: { email: false } });
+    expect(res.json().data.muted).toEqual(before.muted);
+    expect((await put({ restoreChannels: { channels: {}, muted: 'x' } })).statusCode).toBe(400);
+  });
+
   it('reads the daily email settings, on at 06:00 by default', async () => {
     const a = await appWithStore();
     const res = await a.inject({ method: 'GET', url: '/api/v1/notifications/preferences', headers: { authorization: `Bearer ${await token()}` } });
