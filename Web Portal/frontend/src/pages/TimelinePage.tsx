@@ -276,7 +276,7 @@ export function TimelinePage() {
                 type="button"
                 onClick={() => update({ view: v.value })}
                 aria-pressed={state.view === v.value}
-                className={`min-h-[2rem] rounded-lg px-3 text-sm font-semibold transition-colors ${TOUCH_TALL} ${state.view === v.value ? 'bg-ink text-surface' : 'text-ink-2 hover:bg-ground hover:text-ink'}`}
+                className={`min-h-[2rem] rounded-lg px-3 text-sm font-semibold transition-colors ${TOUCH_TALL} ${state.view === v.value ? 'bg-ink text-surface dark:bg-brand dark:text-white' : 'text-ink-2 hover:bg-ground hover:text-ink'}`}
               >
                 {v.label}
               </button>

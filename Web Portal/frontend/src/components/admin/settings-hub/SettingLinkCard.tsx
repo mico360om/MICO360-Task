@@ -11,7 +11,7 @@ export function SettingLinkCard({ entry, chip }: { entry: SettingEntry; chip?: S
   return (
     <section
       aria-labelledby={headingId}
-      className="card relative flex h-full flex-col p-4 transition-colors hover:border-brand/40 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-[rgb(var(--c-brand-text))] has-[a:focus-visible]:ring-offset-2"
+      className="card relative flex h-full flex-col p-4 transition-colors hover:border-brand/40 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-[rgb(var(--c-brand-text))] has-[a:focus-visible]:ring-offset-2 has-[a:focus-visible]:ring-offset-ground"
     >
       <SettingCardTitle id={headingId} icon={entry.icon} chip={chip}>
         {entry.title}

@@ -134,7 +134,7 @@ export function ImageCropper({ file, onCancel, onDone }: { file: File; onCancel:
         }}
         onPointerUp={() => { drag.current = null; }}
         onPointerCancel={() => { drag.current = null; }}
-        className="relative cursor-grab touch-none overflow-hidden rounded-2xl outline-none ring-offset-2 focus-visible:ring-2 focus-visible:ring-brand active:cursor-grabbing"
+        className="relative cursor-grab touch-none overflow-hidden rounded-2xl outline-none ring-offset-2 ring-offset-surface focus-visible:ring-2 focus-visible:ring-brand active:cursor-grabbing"
         style={{
           width: FRAME,
           height: FRAME,

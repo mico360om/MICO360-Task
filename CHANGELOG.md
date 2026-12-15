@@ -14,8 +14,16 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- Dark mode follows you: your look (Light, Dark or Auto) is saved on your account, so it is the same on every computer, phone and browser you sign in on. Auto (follow device) changes with your device’s own light or dark setting. Change it in Settings → Appearance, or straight from the account menu (top right) under Look.
+
 ### Improvements
 - The database library was upgraded to the latest version (Prisma 7) for security and speed.
+- Dark mode was checked on every page and dialog: the selected Timeline view and meeting-note filter now stand out clearly in dark, focus rings sit on the right background, and the loading screen and the installed app’s status bar match your look.
+- Client portal: Settings has a Look switch (Light, Dark or Auto), kept on that device.
+
+### Bug fixes
+- Printing a page while in dark mode now always prints in the light look, on white paper.
 
 ## [1.39.1] - 2026-12-15
 

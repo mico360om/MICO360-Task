@@ -38,6 +38,14 @@
       @media (prefers-reduced-motion: reduce) {
         #app-splash img { animation: none; }
       }
+      /* 1.40: the dark look — Auto on a dark device before the page's script runs, then the person's own choice
+         (lib/theme.ts stamps data-theme first thing). White-lettered logo on the dark ground. */
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme='light']) #app-splash { background: #181413; }
+        :root:not([data-theme='light']) #app-splash img { content: url('/brand/logo-w.png'); }
+      }
+      :root[data-theme='dark'] #app-splash { background: #181413; }
+      :root[data-theme='dark'] #app-splash img { content: url('/brand/logo-w.png'); }
     </style>
   </head>
   <body>

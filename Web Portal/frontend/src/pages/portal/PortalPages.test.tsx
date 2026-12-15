@@ -819,6 +819,16 @@ describe('1.23.7 Client portal: notification settings', () => {
     expect(screen.getByText(/The project team has turned notifications off for/)).toHaveTextContent('The project team has turned notifications off for: Rig survey.');
   });
 
+  it('1.40: Look on this device — Light, Dark or Auto (follow device), shown at once', async () => {
+    renderAt('/portal/settings');
+    const look = await screen.findByRole('group', { name: 'Look' });
+    expect(within(look).getAllByRole('button').map((b) => b.textContent)).toEqual(['Light', 'Dark', 'Auto (follow device)']);
+    await userEvent.click(within(look).getByRole('button', { name: 'Dark' }));
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    expect(within(look).getByRole('button', { name: 'Dark' })).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(within(look).getByRole('button', { name: 'Auto (follow device)' }));
+  });
+
   it('no line about projects when the team lets every project’s notices through', async () => {
     renderAt('/portal/settings');
     expect(await screen.findByRole('switch', { name: 'Replies to your comments' })).toBeInTheDocument();

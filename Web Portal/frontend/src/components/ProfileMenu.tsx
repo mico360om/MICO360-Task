@@ -14,6 +14,7 @@ import { FaceStar, useSpecialDayStore } from './appreciation/special-day-store';
 import { useTourStore } from './training/tour-store';
 import { offlineMode } from '../lib/offline/mode';
 import { openSyncPanel } from './offline/sync-panel-store';
+import { ThemeQuickSwitch } from './ThemeQuickSwitch';
 
 /** The account menu's small icons (16 px, the menu's own stroke). */
 function MenuIcon({ children }: { children: ReactNode }) {
@@ -140,6 +141,8 @@ export function ProfileMenu({ canLead }: ProfileMenuProps = {}) {
               </svg>
               Settings
             </Link>
+            {/* 1.40: light, dark or Auto, right here (the same choice as Settings → Appearance). */}
+            <ThemeQuickSwitch />
             {/* 1.24.0 Employee Appreciation: the person's own appreciations. */}
             <Link to="/appreciations/mine" role="menuitem" onClick={() => setOpen(false)} className={itemClass}>
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
