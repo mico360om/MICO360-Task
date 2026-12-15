@@ -113,7 +113,7 @@ describe.each(cases)('the %s template (%s)', (template, orientation) => {
     render(<DoorScreen status={free()} online act={act} template={template} orientation={orientation} fixedNow={NOW} />);
     expect(screen.getByRole('status').textContent).toContain(template === 'classic' ? 'Free' : 'Available');
     // Split (the owner's picture): pick a length, then Start meeting; the others: a button per length.
-    if (template === 'split' || template === 'splitclock' || template === 'clock') {
+    if (template === 'split' || template === 'splitclock' || template === 'splitlayout' || template === 'clock') {
       expect(screen.getByRole('button', { name: '30 min' }).getAttribute('aria-pressed')).toBe('true');
       await userEvent.click(screen.getByRole('button', { name: '15 min' }));
       await userEvent.click(screen.getByRole('button', { name: 'Start meeting →' }));
@@ -220,6 +220,66 @@ describe('door templates: choosing and helpers', () => {
     expect(screen.getByRole('region', { name: 'This meeting' })).toBeTruthy();
   });
 
+  // Owner, 16 Dec 2026: "copy this door screen design and add seating style also" — template 13.
+  it('Split + Clock + Layout: Split + Clock with the seating drawing, its name and the seats; facilities kept', () => {
+    const { container } = render(<DoorScreen status={status()} online template="splitlayout" fixedNow={NOW} />);
+    expect((container.firstElementChild as HTMLElement).dataset.doorTemplate).toBe('splitlayout');
+    expect(container.querySelector('[data-door-ring]')).toBeTruthy();
+    const block = container.querySelector('[data-door-layout]') as HTMLElement;
+    expect(block).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: 'Room status' })).getByText('Room layout')).toBeTruthy();
+    expect(block.querySelector('[data-door-seating="BOARDROOM"]')).toBeTruthy();
+    expect(within(block).getByRole('img', { name: 'Boardroom layout' })).toBeTruthy();
+    expect(block.querySelector('[data-door-seating-name]')?.textContent).toBe('Boardroom');
+    expect(block.textContent).toContain('12 seats');
+    expect(within(screen.getByRole('list', { name: 'Room facilities' })).getByRole('listitem', { name: 'Wi-Fi' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Today’s schedule' })).toBeTruthy();
+  });
+
+  it('Split + Clock + Layout: every seating style draws; none set (and no floor plan) hides the block', () => {
+    for (const style of ['BOARDROOM', 'U_SHAPE', 'CLASSROOM', 'THEATRE', 'HOLLOW_SQUARE', 'OPEN_SPACE', 'L_SHAPE_LEFT', 'L_SHAPE_RIGHT', 'TABLE_SOFA'] as const) {
+      const { container, unmount } = render(<DoorScreen status={status({ room: { ...status().room, seatingStyle: style } })} online template="splitlayout" fixedNow={NOW} />);
+      expect(container.querySelector(`[data-door-seating="${style}"] svg rect`), style).toBeTruthy();
+      unmount();
+    }
+    const { container } = render(<DoorScreen status={status({ room: { ...status().room, seatingStyle: null } })} online template="splitlayout" fixedNow={NOW} />);
+    expect(container.querySelector('[data-door-layout]')).toBeNull();
+    expect(screen.queryByText('Room layout')).toBeNull();
+    expect(screen.getByRole('list', { name: 'Room facilities' })).toBeTruthy();
+  });
+
+  it('Split + Clock + Layout: the floor plan — tap to see it big (Close, Escape); a view-only preview only shows it', async () => {
+    const room = { ...status().room, floorPlanUrl: '/uploads/plans/room1.png' };
+    const { container, unmount } = render(<DoorScreen status={status({ room })} online template="splitlayout" fixedNow={NOW} />);
+    const open = screen.getByRole('button', { name: 'Floor plan of Meeting Room 01 — show it big' });
+    expect(open.querySelector('img')?.getAttribute('src')).toContain('/uploads/plans/room1.png');
+    expect(container.querySelector('[data-door-seating="BOARDROOM"]')).toBeTruthy(); // the drawing stays beside it
+    await userEvent.click(open);
+    const big = screen.getByRole('dialog', { name: 'Floor plan' });
+    expect(within(big).getByRole('img', { name: 'Floor plan of Meeting Room 01' })).toBeTruthy();
+    expect(document.activeElement?.textContent).toBe('Close');
+    await userEvent.click(within(big).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog', { name: 'Floor plan' })).toBeNull();
+    await userEvent.click(open);
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Floor plan' })).toBeNull();
+    unmount();
+    const preview = render(<DoorScreen status={status({ room })} online readOnly template="splitlayout" fixedNow={NOW} />);
+    expect(screen.queryByRole('button', { name: /Floor plan/ })).toBeNull();
+    expect(preview.container.querySelector('[data-door-plan="thumb"] img')).toBeTruthy();
+  });
+
+  it('Split + Clock + Layout: a floor plan alone (no seating style) still shows; a broken picture goes away', async () => {
+    const room = { ...status().room, seatingStyle: null, floorPlanUrl: '/uploads/plans/room1.png' };
+    const { container } = render(<DoorScreen status={status({ room })} online template="splitlayout" fixedNow={NOW} />);
+    const img = container.querySelector('[data-door-plan] img') as HTMLImageElement;
+    expect(img).toBeTruthy();
+    await act(async () => {
+      img.dispatchEvent(new Event('error'));
+    });
+    expect(container.querySelector('[data-door-layout]')).toBeNull();
+  });
+
   it('Clock (redesigned): a status pill, the clock-face ring, Right now and Up next, and a labelled action bar', () => {
     for (const orientation of ['landscape', 'portrait'] as const) {
       // Free: the pill, a sweep to the next booking, "Free until 1:00 PM" with the next booking (private: Booked).
@@ -306,25 +366,60 @@ describe('door templates: choosing and helpers', () => {
 // Owner, 5 Dec 2026: the door's Next 7 days list — each day with its bookings (time, title, who, company, project;
 // private only "Booked"), Close, and back by itself after 60 seconds. Look only.
 describe('the door’s Next 7 days list', () => {
-  it('each day by name, its bookings with time, title, who, company and project; private only “Booked”; empty days say so', async () => {
+  // Redesigned 16 Dec 2026 (owner: "improve the design"): a strip of the 7 days — name, date, a bar of the day's
+  // bookings and how many ("Free all day" when none), today first and chosen — and the chosen day's bookings below.
+  it('a strip of the 7 days (today chosen) with each day’s count; the chosen day’s bookings below; private only “Booked”', async () => {
     render(<DoorScreen status={status()} online week={async () => weekData} fixedNow={NOW} />);
     await userEvent.click(screen.getByRole('button', { name: 'Next 7 days' }));
     const list = await screen.findByRole('dialog', { name: 'Next 7 days' });
-    const days = within(list).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
-    expect(days).toEqual(['Today', 'Tomorrow', 'Thursday, 14 January', 'Friday, 15 January', 'Saturday, 16 January', 'Sunday, 17 January', 'Monday, 18 January']);
-    const tomorrow = within(within(list).getByRole('list', { name: 'Tomorrow' }));
-    expect(tomorrow.getByText('9:00 AM – 10:30 AM')).toBeTruthy();
+    // The room in the header: its name, building, seats and layout.
+    expect(list.querySelector('[data-door-week-room]')?.textContent).toBe('Meeting Room 01 · Muscat HQ · 12 seats · Boardroom');
+    const strip = within(within(list).getByRole('group', { name: 'Pick a day' }));
+    const days = strip.getAllByRole('button');
+    expect(days.map((d) => d.getAttribute('aria-label'))).toEqual([
+      'Today, Tuesday, 12 January: 3 bookings',
+      'Tomorrow, Wednesday, 13 January: 1 booking',
+      'Thursday, 14 January: Free all day',
+      'Friday, 15 January: Free all day',
+      'Saturday, 16 January: Free all day',
+      'Sunday, 17 January: Free all day',
+      'Monday, 18 January: Free all day',
+    ]);
+    expect(days[0]!.getAttribute('aria-pressed')).toBe('true');
+    expect(days[0]!.dataset.today).toBe('yes');
+    expect(days[0]!.querySelectorAll('[data-week-bar] > span').length).toBeGreaterThanOrEqual(3); // three blocks (+ the now line)
+    // Today's bookings: the private one only "Booked", never its title or organizer.
+    const today = within(within(list).getByRole('group', { name: 'Today' }));
+    expect(today.getByText('Budget call')).toBeTruthy();
+    expect(today.getByText('Booked')).toBeTruthy();
+    expect(within(list).queryByText('Secret board')).toBeNull();
+    expect(within(list).queryByText('Hidden Person')).toBeNull();
+    // Tomorrow: time, title, who, company and project.
+    await userEvent.click(days[1]!);
+    expect(days[1]!.getAttribute('aria-pressed')).toBe('true');
+    const tomorrow = within(within(list).getByRole('group', { name: 'Tomorrow' }));
+    expect(tomorrow.getByText('9:00 AM')).toBeTruthy();
+    expect(tomorrow.getByText('to 10:30 AM')).toBeTruthy();
     expect(tomorrow.getByText('Harbour handover')).toBeTruthy();
     expect(tomorrow.getByText('Omar Haddad')).toBeTruthy();
     expect(tomorrow.getByText('Contoso Ltd')).toBeTruthy();
     expect(tomorrow.getByText('Harbour fit-out')).toBeTruthy();
-    const today = within(within(list).getByRole('list', { name: 'Today' }));
-    expect(today.getByText('Booked')).toBeTruthy();
-    expect(within(list).queryByText('Secret board')).toBeNull();
-    expect(within(list).queryByText('Hidden Person')).toBeNull();
-    expect(within(list).getAllByText('No bookings')).toHaveLength(5);
-    // Look only: no buttons but Close.
-    expect(within(list).getAllByRole('button').map((b) => b.textContent)).toEqual(['Close']);
+    // A free day: one calm "Free all day", not a list.
+    await userEvent.click(days[3]!);
+    expect(within(list).getByRole('heading', { level: 3 }).textContent).toBe('Friday, 15 January');
+    expect(list.querySelector('[data-week-free]')?.textContent).toContain('Free all day');
+    // Look only: Close and the days, nothing that changes a booking.
+    expect(within(list).getAllByRole('button').map((b) => b.textContent?.trim().split(/\s/)[0])).toContain('Close');
+  });
+
+  it('the dark templates (Executive, Photo) show it dark; the others light', async () => {
+    for (const [template, look] of [['executive', 'dark'], ['photo', 'dark'], ['split', 'light']] as const) {
+      const { unmount } = render(<DoorScreen status={status()} online week={async () => weekData} template={template} fixedNow={NOW} />);
+      await userEvent.click(screen.getByRole('button', { name: 'Next 7 days' }));
+      const list = await screen.findByRole('dialog', { name: 'Next 7 days' });
+      expect(list.getAttribute('data-door-week'), template).toBe(look);
+      unmount();
+    }
   });
 
   // Seen on View tablet screen (5 Dec): focusing Close scrolled the scaled preview's frame sideways — never scroll.

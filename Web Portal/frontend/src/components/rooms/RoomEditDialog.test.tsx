@@ -255,8 +255,8 @@ describe('Add room / Edit room (1.29)', () => {
     const { dialog, onSaved } = renderDialog({ ...existing, doorTemplate: 'ribbon' });
     await user.click(within(dialog).getByRole('tab', { name: 'Door screen' }));
     const group = within(dialog).getByRole('radiogroup', { name: 'Screen template' });
-    // Picture cards (5 Dec 2026, owner): Default + the 12 templates, each a radio with a preview.
-    expect(within(group).getAllByRole('radio')).toHaveLength(13);
+    // Picture cards (5 Dec 2026, owner): Default + the 13 templates, each a radio with a preview.
+    expect(within(group).getAllByRole('radio')).toHaveLength(14);
     expect(within(group).getByRole('radio', { name: /^Ribbon/ })).toBeChecked();
     expect(within(group).getByRole('img', { name: 'Ribbon preview' })).toBeTruthy();
     await waitFor(() => expect(within(group).getByRole('radio', { name: /^Default \(Agenda\)/ })).toBeTruthy());

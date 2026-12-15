@@ -45,6 +45,11 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ### Security
 - WhatsApp “Check connection” is for administrators only, limited to 5 a minute, and recorded in the audit log without the access token; the token is sent to Meta only and never shown back.
+- Door screens: a new design, Split + Clock + Layout — the same as Split + Clock with the room’s seating layout added to the status card: a small drawing of the seating style (Boardroom, U-shape, Classroom and the others), its name and the number of seats, and the room’s floor plan picture when it has one. On the door, tap the floor plan to see it over the whole screen (Close, or it goes back by itself after a minute). A room with no seating style or floor plan shows exactly Split + Clock. Choose it in System Settings → Door screens or in the room’s Door screen tab.
+
+### Improvements
+- Door screens: Next 7 days has a new look — a strip of the seven days, each with its date, a bar showing when the room is booked and how many bookings it has (“Free all day” when none), today marked. Tap a day to see its bookings (time, meeting, who booked it, company and project; private ones only say Booked). The top shows the room, its building, seats and layout, with a clear Close button. Executive and Photo screens show it dark.
+- Door screens, every design: the Classic screen no longer pushes its buttons off the bottom on 1024 × 768 and 1280 × 800 tablets when a room offers Check in and three booking lengths, or is offline; the Clock screen’s cards use the full height (Check in no longer cut off on 4:3 tablets) and no longer say Starting soon twice; Executive’s status word and time left are bigger, for reading from across a corridor; an empty rest of the day shows a calm calendar mark with “No more bookings today” (and “Walk in and book it here” when the room can be booked at the door); the Next 7 days button is at least 56 px tall for fingers; a change of state (free to in use…) fades in gently instead of jumping, and not at all when the device asks for less motion.
 
 ## [1.40.0] - 2026-12-16
 

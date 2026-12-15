@@ -1,9 +1,9 @@
 /**
- * Door screen templates (design 4 Dec 2026): the 12 layouts' names, words and one-line descriptions. Small and
+ * Door screen templates (design 4 Dec 2026): the 13 layouts' names, words and one-line descriptions. Small and
  * import-free so the room's Edit dialog can use it without loading the templates themselves. The server keeps the
  * same list (backend modules/rooms/door-templates.ts); an unknown name shows Classic.
  */
-export const DOOR_TEMPLATES = ['classic', 'split', 'fullcolour', 'timeline', 'agenda', 'executive', 'clock', 'cards', 'photo', 'infoboard', 'ribbon', 'splitclock'] as const;
+export const DOOR_TEMPLATES = ['classic', 'split', 'fullcolour', 'timeline', 'agenda', 'executive', 'clock', 'cards', 'photo', 'infoboard', 'ribbon', 'splitclock', 'splitlayout'] as const;
 export type DoorTemplate = (typeof DOOR_TEMPLATES)[number];
 export const DEFAULT_DOOR_TEMPLATE: DoorTemplate = 'classic';
 
@@ -29,6 +29,8 @@ export const DOOR_TEMPLATE_INFO: Record<DoorTemplate, { label: string; hint: str
   infoboard: { label: 'Info board', hint: 'Status plus the room’s facts: layout, seats, facilities and floor.', short: 'Status with the room’s facts.', bestFor: ['room'] },
   ribbon: { label: 'Ribbon', hint: 'A tall coloured ribbon down the left with the state written along it.', short: 'A coloured ribbon with the state.', bestFor: ['big'] },
   splitclock: { label: 'Split + Clock', hint: 'Split’s layout with the Clock’s ring: status and time left at a glance.', short: 'Split with the clock ring.', bestFor: ['day', 'room'] },
+  // Owner, 16 Dec 2026: “copy this door screen design and add seating style also”.
+  splitlayout: { label: 'Split + Clock + Layout', hint: 'Split + Clock with the room’s seating layout, seats and floor plan.', short: 'Split + Clock with the seating layout.', bestFor: ['day', 'room'] },
 };
 
 /** 1.34.0: the gallery's order — the default first, then the rest as listed; `use`: only those best for it. */

@@ -1,7 +1,7 @@
 import { timeRange } from '../../door-layout';
 import { u } from '../door-kit';
 import { ActionButtons, CompanyBadge, DOOR_COLOURS as C, BrandMark, OfflineBadge, ProjectTag, SOFT_CARD, fs, WeekButton } from '../parts';
-import { MoreLine, type TemplateProps } from './common';
+import { EmptyDay, MoreLine, type TemplateProps } from './common';
 import { FitList } from '../fit';
 
 /**
@@ -127,9 +127,7 @@ export function AgendaTemplate({ ctl, orientation }: TemplateProps) {
           />
         ) : (
           <div className="grid flex-1 place-items-center rounded-3xl text-center" style={SOFT_CARD}>
-            <p className="font-semibold" style={{ ...fs(2.6), color: C.ink2 }}>
-              No more bookings today
-            </p>
+            <EmptyDay size={2.8} walkIn={ctl.booking} />
           </div>
         )}
       </section>

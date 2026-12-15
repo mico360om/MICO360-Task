@@ -1,6 +1,6 @@
 import { u } from '../door-kit';
 import { ActionButtons, CompanyBadge, DOOR_COLOURS as C, BrandMark, OfflineBadge, ProjectTag, SOFT_CARD, fs, WeekButton } from '../parts';
-import type { TemplateProps } from './common';
+import { EmptyDay, type TemplateProps } from './common';
 
 /**
  * Template 8 "Cards" — a status band in the state's colour (the room, the word, the time left, the clock); today's
@@ -98,9 +98,7 @@ export function CardsTemplate({ ctl, orientation }: TemplateProps) {
           </ol>
         ) : (
           <div className="grid flex-1 place-items-center rounded-3xl text-center" style={SOFT_CARD}>
-            <p className="font-semibold" style={{ ...fs(2.8), color: C.ink2 }}>
-              No more bookings today
-            </p>
+            <EmptyDay size={3} walkIn={ctl.booking} />
           </div>
         )}
         {ctl.agenda.length > 3 ? <p style={{ ...fs(1.7), color: C.ink2 }}>And {ctl.agenda.length - 3} more later today</p> : null}

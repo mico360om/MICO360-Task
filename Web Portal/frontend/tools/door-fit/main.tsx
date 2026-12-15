@@ -14,6 +14,11 @@ import type { DoorBooking, DoorStaff, DoorStatus } from '../../src/api/rooms';
 const p = new URLSearchParams(location.search);
 const template = p.get('t') ?? 'classic';
 const s = p.get('s') ?? 'busy';
+// Door designs pass (Dec 2026): &seat=<SEATING_STYLE|none> (default BOARDROOM), &plan=1 (a floor plan picture),
+// &doors=2 (two screens: the door name chip), &display=1 (display only: every button off), &short=1 (short
+// titles), &cap=0 (no seats set), &week=1 (opens Next 7 days).
+const seat = p.get('seat') ?? 'BOARDROOM';
+const displayOnly = p.get('display') === '1';
 const NOW = new Date('2026-12-04T07:12:00.000Z'); // 11:12 AM in Muscat
 const at = (hhmm: string) => new Date(`2026-12-04T${hhmm}:00+04:00`).toISOString();
 const companies = [
@@ -22,7 +27,7 @@ const companies = [
   { id: 'c3', name: 'Northwind Traders', logoUrl: null },
 ];
 const names = ['Omar Haddad', 'Sara Nasser', 'Khalid Al Balushi', 'Mariam Al Hinai', 'Yusuf Rahman', 'Layla Hassan', 'Ahmed Al Farsi', 'Noor Saleh'];
-const titles = [
+const titles = p.get('short') ? ['Budget call', 'Design review', 'Stand-up', 'Site visit', 'Planning'] : [
   'Weekly site progress meeting with the main contractor and the design consultants',
   'Interview with the shortlisted structural engineering candidates for the new tower project',
   'Budget call',
@@ -61,22 +66,28 @@ const today = s === 'empty' ? [] : s === 'free' ? day.filter((_, i) => i !== 5 &
 const status: DoorStatus = {
   room: {
     id: 'r1', name: 'Executive Boardroom 01 — North Wing', label: 'Executive Boardroom 01 — North Wing · Muscat Headquarters Tower', colour: null,
-    timeZone: 'Asia/Muscat', capacity: 14, seatingStyle: 'BOARDROOM', floor: '12', equipment: ['Display', 'Video call', 'Wi-Fi', 'Whiteboard', 'Speakerphone'], coverUrl: null, floorPlanUrl: null,
+    timeZone: 'Asia/Muscat', capacity: p.get('cap') === '0' ? null : 14, seatingStyle: seat === 'none' ? null : (seat as NonNullable<DoorStatus['room']['seatingStyle']>), floor: '12',
+    equipment: ['Display', 'Video call', 'Wi-Fi', 'Whiteboard', 'Speakerphone'], coverUrl: null, floorPlanUrl: p.get('plan') ? '/tools/door-fit/floor-plan.svg' : null,
   },
-  door: { bookNow: true, checkIn: true, endEarly: true, extend: true, identify: s === 'qr' ? 'QR' : 'PIN', checkInGrace: 10 },
+  door: displayOnly
+    ? { bookNow: false, checkIn: false, endEarly: false, extend: false, identify: 'ANYONE', checkInGrace: 10 }
+    : { bookNow: true, checkIn: true, endEarly: true, extend: true, identify: s === 'qr' ? 'QR' : 'PIN', checkInGrace: 10 },
   now: NOW.toISOString(),
   state: current ? 'BUSY' : s === 'soon' ? 'SOON' : 'FREE',
   current,
   next: today.find((b) => new Date(b.startAt) > NOW) ?? null,
   today,
-  bookNow: current ? [] : [15, 30, 60],
+  bookNow: current || displayOnly ? [] : [15, 30, 60],
   bookNowUntil: null,
-  checkInId: s === 'soon' ? 'b6' : null,
-  extend: current ? [15, 30] : [],
+  checkInId: s === 'soon' && !displayOnly ? 'b6' : null,
+  extend: current && !displayOnly ? [15, 30] : [],
+  screen: p.get('doors') ? { name: 'North door', count: 2 } : null,
   template,
   homeCompany: p.get('brand') ? { id: 'h1', name: 'Northwind Traders', logoUrl: `${location.origin}/tools/door-fit/brand-logo.svg` } : null,
 };
 const staff: DoorStaff[] = Array.from({ length: 40 }, (_, i) => ({ id: `s${i}`, name: `${names[i % names.length]} ${i + 1}`, avatarUrl: null, jobTitle: i % 3 ? 'Senior Project Engineer — Mechanical' : null }));
+
+const shift = (iso: string, days: number) => new Date(Date.parse(iso) + days * 86_400_000).toISOString();
 
 function App() {
   if (s === 'pair') return <PairForm onPaired={() => {}} />;
@@ -96,7 +107,7 @@ function App() {
           timeZone: 'Asia/Muscat',
           days: ['2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10'].map((day, i) => ({
             day,
-            bookings: i % 3 === 2 ? [] : status.today.slice(0, i === 0 ? 6 : 2).map((b) => ({ ...b, id: `${day}-${b.id}` })),
+            bookings: i % 3 === 2 ? [] : status.today.slice(i === 0 ? 0 : i, i === 0 ? 6 : i + 2 + (i % 2)).map((b) => ({ ...b, id: `${day}-${b.id}`, startAt: shift(b.startAt, i), endAt: shift(b.endAt, i) })),
           })),
         })}
       />

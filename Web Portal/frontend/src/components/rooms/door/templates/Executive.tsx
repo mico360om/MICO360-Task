@@ -74,12 +74,12 @@ export function ExecutiveTemplate({ ctl, orientation }: TemplateProps) {
             </p>
           </div>
           <div style={{ marginTop: wide ? u(3) : undefined }}>
-            <p className="flex items-center font-display font-extrabold uppercase tracking-[0.08em]" style={{ ...fs(status.state === 'SOON' ? 3.8 : wide ? 5 : 4.6), color: accent, gap: u(1.2) }} role="status" aria-live="polite">
-              <span className="rounded-full" style={{ width: u(2), height: u(2), backgroundColor: accent }} aria-hidden="true" />
+            <p className="flex items-center font-display font-extrabold uppercase tracking-[0.08em]" style={{ ...fs(status.state === 'SOON' ? 4.4 : wide ? 6.4 : 5.6), color: accent, gap: u(1.4) }} role="status" aria-live="polite">
+              <span className="flex-none rounded-full" style={{ width: u(2.2), height: u(2.2), backgroundColor: accent }} aria-hidden="true" />
               {ctl.word}
             </p>
             {ctl.countdown ?? plan.freeLine ? (
-              <p className="font-normal" style={{ ...fs(2.5), color: 'rgba(255,255,255,0.9)' }} data-door-countdown>
+              <p className="font-semibold" style={{ ...fs(3), color: 'rgba(255,255,255,0.92)' }} data-door-countdown>
                 {ctl.countdown ?? plan.freeLine}
               </p>
             ) : null}

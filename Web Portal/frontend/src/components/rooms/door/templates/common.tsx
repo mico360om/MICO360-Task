@@ -103,13 +103,7 @@ export function UpcomingRow({ row, tone = 'light', highlight, big = false }: { r
 export function UpcomingList({ ctl, tone = 'light', max, label = 'Later today', includeNow = false, big = false, skip }: { ctl: DoorController; tone?: Tone; max?: number; label?: string; includeNow?: boolean; big?: boolean; skip?: string }) {
   const all = (includeNow ? ctl.agenda : ctl.upcoming).filter((r) => r.id !== skip);
   const rows = all.slice(0, max ?? 99);
-  if (!rows.length) {
-    return (
-      <p className="font-semibold" style={{ ...fs(2), color: sub(tone) }}>
-        No more bookings today
-      </p>
-    );
-  }
+  if (!rows.length) return <EmptyDay tone={tone} compact walkIn={ctl.booking} />;
   return (
     <FitList
       items={rows}
@@ -122,6 +116,36 @@ export function UpcomingList({ ctl, tone = 'light', max, label = 'Later today', 
       extra={all.length - rows.length}
       more={(n) => <MoreLine n={n} tone={tone} />}
     />
+  );
+}
+
+/**
+ * Door designs pass (16 Dec 2026): the rest of today is empty — a calm calendar mark, "No more bookings today" and,
+ * when the room can be booked at the door, how ("Walk in and book it here"). compact: one line (a small list box).
+ */
+export function EmptyDay({ tone = 'light', size = 2.6, compact = false, walkIn = false }: { tone?: Tone; size?: number; compact?: boolean; walkIn?: boolean }) {
+  const mark = (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="flex-none" style={{ width: u(compact ? 3.2 : size * 2.4), height: u(compact ? 3.2 : size * 2.4) }}>
+      <rect x="3.5" y="5" width="17" height="15" rx="2" />
+      <path d="M3.5 9.5h17M8 3v4M16 3v4M9 14.5l2 2 4-4" />
+    </svg>
+  );
+  if (compact) {
+    return (
+      <p className="flex items-center font-semibold" style={{ ...fs(2), color: sub(tone), gap: u(1.2) }} data-door-empty-day>
+        {mark}
+        No more bookings today
+      </p>
+    );
+  }
+  return (
+    <div className="flex flex-col items-center text-center" style={{ gap: u(1), color: sub(tone) }} data-door-empty-day>
+      {mark}
+      <p className="font-display font-bold" style={{ ...fs(size), color: tone === 'light' ? C.ink : '#FFFFFF' }}>
+        No more bookings today
+      </p>
+      {walkIn ? <p style={fs(size * 0.7)}>Walk in and book it here.</p> : null}
+    </div>
   );
 }
 

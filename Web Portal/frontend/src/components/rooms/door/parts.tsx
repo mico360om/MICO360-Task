@@ -376,7 +376,7 @@ export function WeekButton({ ctl, tone = 'light', iconOnly = false }: { ctl: Doo
       className={`inline-flex flex-none items-center whitespace-nowrap rounded-full font-semibold transition-[filter] enabled:hover:brightness-105 enabled:active:brightness-95 ${ctl.readOnly ? 'cursor-default' : 'disabled:cursor-not-allowed disabled:opacity-45'}`}
       aria-label={iconOnly ? 'Next 7 days' : undefined}
       title={iconOnly ? 'Next 7 days' : undefined}
-      style={{ ...look, minHeight: `max(48px, ${u(5.6)})`, minWidth: iconOnly ? 48 : undefined, justifyContent: 'center', padding: iconOnly ? 0 : `0 ${u(1.8)}`, gap: u(0.8), fontSize: `max(15px, ${u(1.9)})`, touchAction: 'manipulation' }}
+      style={{ ...look, minHeight: `max(56px, ${u(5.6)})`, minWidth: iconOnly ? 56 : undefined, justifyContent: 'center', padding: iconOnly ? 0 : `0 ${u(1.8)}`, gap: u(0.8), fontSize: `max(15px, ${u(1.9)})`, touchAction: 'manipulation' }}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true" className="flex-none" style={{ width: `max(18px, ${u(2.2)})`, height: `max(18px, ${u(2.2)})` }} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
         <rect x="3.5" y="5" width="17" height="15" rx="2" />
