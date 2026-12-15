@@ -357,15 +357,16 @@
     textarea {
       min-height: 2.75rem;
     }
-    input[type='checkbox']:not(.sr-only),
-    input[type='radio']:not(.sr-only) {
+    /* (Not a see-through input spread over its own label, as in a segmented control: the label is drawn instead.) */
+    input[type='checkbox']:not(.sr-only):not(.opacity-0),
+    input[type='radio']:not(.sr-only):not(.opacity-0) {
       width: 1.5rem;
       height: 1.5rem;
     }
     /* Design pass (10 Dec 2026): a tick box or radio button with its words in one label — the whole label
        is the target, at least 44px tall (an inline label is not stretched: min-height doesn't apply). */
-    label:has(> input[type='checkbox']:not(.sr-only)),
-    label:has(> input[type='radio']:not(.sr-only)) {
+    label:has(> input[type='checkbox']:not(.sr-only):not(.opacity-0)),
+    label:has(> input[type='radio']:not(.sr-only):not(.opacity-0)) {
       min-height: 2.75rem;
     }
     .tap {
@@ -400,14 +401,15 @@
   /* Phone app (owner 15 Dec 2026: "looks so big and zoomed — it should feel like a real app"): on a phone
      a control keeps its drawn size (a 32px chip, a 36px button, a bare icon) and its TARGET is made finger-sized
      instead — an invisible box centred on it, at least 44 × 44px (WCAG 2.5.5), that takes the tap. Only the
-     look gets smaller; nothing becomes harder to hit. A control whose ::after already stretches over its card
+     look gets smaller; nothing becomes harder to hit. A segmented control's option (a see-through radio spread over its
+     label) gets the same box on its label. A control whose ::after already stretches over its card
      (`after:absolute after:inset-0`, the cards' title links) is left alone: its whole card is the target.
      `:where()` (round the `:not()`s too) keeps this at no specificity, so a component's own `absolute`/`fixed`/`sticky` wins. */
   @media (pointer: coarse) and (max-width: 47.9375em) {
-    :where(button, a[href], [role='button'], [role='tab'], [role='menuitem'], [role='menuitemradio'], [role='menuitemcheckbox'], [role='option'], [role='switch'], summary):where(:not([data-touch-dense]):not([class*='after:']):not(p a)) {
+    :where(button, a[href], [role='button'], [role='tab'], [role='menuitem'], [role='menuitemradio'], [role='menuitemcheckbox'], [role='option'], [role='switch'], summary, label:has(> input.opacity-0)):where(:not([data-touch-dense]):not([class*='after:']):not(p a)) {
       position: relative;
     }
-    :where(button, a[href], [role='button'], [role='tab'], [role='menuitem'], [role='menuitemradio'], [role='menuitemcheckbox'], [role='option'], [role='switch'], summary):where(:not([data-touch-dense]):not([class*='after:']):not(p a))::after {
+    :where(button, a[href], [role='button'], [role='tab'], [role='menuitem'], [role='menuitemradio'], [role='menuitemcheckbox'], [role='option'], [role='switch'], summary, label:has(> input.opacity-0)):where(:not([data-touch-dense]):not([class*='after:']):not(p a))::after {
       content: '';
       position: absolute;
       top: 50%;
@@ -890,6 +892,41 @@
   }
   .phone-scroll-row::-webkit-scrollbar { display: none; }
   .phone-scroll-row > * { flex: none; }
+}
+
+/* Phone app (15 Dec 2026): the page reaches under a notch and the home bar (viewport-fit=cover in index.html), so
+   the parts at the edges keep out of them: the sides here, the top bar below, the tab bar, sheets and windows their
+   own (env(safe-area-inset-*) is 0 where there is nothing to avoid). */
+body {
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+
+/* The installed app (opened from the home screen) feels like one: the top bar sits below the status bar (its
+   height stays its own; the inset is added), and the page doesn't bounce or pull past its ends. */
+@media (display-mode: standalone) {
+  html,
+  body {
+    overscroll-behavior-y: none;
+  }
+  [data-app-header] {
+    box-sizing: content-box;
+    padding-top: env(safe-area-inset-top);
+  }
+}
+
+/* A long press on the app's own controls — tabs, menu links, the top bar's buttons, a sheet's grip — doesn't
+   select their words or open the link menu, as in an app. Never on the content or on a field. */
+@media (max-width: 47.9375em) {
+  [data-bottom-tabs],
+  [data-sheet-handle],
+  [data-app-header] :is(a, button),
+  nav a[href],
+  [role='tab'] {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
 }
 
 /* Respect users who prefer reduced motion: no transforms, no infinite loops, instant reveals. */
