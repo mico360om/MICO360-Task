@@ -166,6 +166,8 @@ export interface MinutesData {
   series?: MinutesSeries | null;
   /** Files on meetings: the files on the notes above, by note (absent or empty: no "Attachments"). */
   files?: MinutesFile[];
+  /** AI lane D (16 Dec 2026): "Also include the translation" — the minutes' words in the other language, printed last. */
+  translation?: { language: 'en' | 'ar'; text: string } | null;
 }
 
 /**
@@ -566,6 +568,18 @@ export function buildMinutesPdf(data: MinutesData): Buffer {
     }
   };
 
+  /** AI lane D: the translation asked for, last — each paragraph in its own direction (Arabic right to left). */
+  const translationPart = () => {
+    const t = data.translation;
+    if (!t?.text.trim()) return;
+    doc.partBand(t.language === 'ar' ? 'Arabic translation' : 'English translation', { keepWith: 70 });
+    doc.statusStrip('Translated by AI · the minutes above are the original', 'muted');
+    for (const para of t.text.replace(/\r\n?/g, '\n').split('\n')) {
+      if (!para.trim()) doc.spacer(2);
+      else doc.text(para.trim(), { gap: 1, direction: textDirection(para) });
+    }
+  };
+
   /**
    * Files on meetings: "Attachments" — each note's files under its name; its pictures six to a row as small
    * thumbnails (at most MAX_NOTE_PICTURES), the rest of them after "+N more"; every other file by name.
@@ -639,6 +653,7 @@ export function buildMinutesPdf(data: MinutesData): Buffer {
       ]);
     }
     attachments();
+    translationPart();
     return doc.build();
   }
 
@@ -697,6 +712,7 @@ export function buildMinutesPdf(data: MinutesData): Buffer {
   }
 
   attachments();
+  translationPart();
   return doc.build();
 }
 

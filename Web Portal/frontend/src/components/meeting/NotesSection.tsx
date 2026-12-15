@@ -20,6 +20,7 @@ import { newClientId, runOrQueue } from '../../lib/offline/task-actions';
 import { noteAddAction, noteEditAction, type NoteSeen } from '../../lib/offline/meeting-actions';
 import { NoteFiles, useMeetingFiles, useNoteFileActions } from './MeetingFiles';
 import { useShortcutHint } from '../shortcuts/ShortcutProvider';
+import { AiTranslate } from '../ai-files/ai-files';
 
 const NOTE_TYPES: MeetingNoteType[] = ['DISCUSSION', 'DECISION', 'ACTION', 'ISSUE', 'QUESTION', 'INFORMATION'];
 
@@ -291,6 +292,7 @@ export function NotesSection({
                   ) : (
                     <p dir="auto" className={`whitespace-pre-wrap text-start text-sm text-ink ${DENSE_TEXT}`}>{note.body}</p>
                   )}
+                  {!note.offlinePending ? <AiTranslate key={note.body} kind="note" id={note.id} /> : null}
                   <NoteFiles
                     files={filesOf(note.id)}
                     canEdit={canManage(note)}

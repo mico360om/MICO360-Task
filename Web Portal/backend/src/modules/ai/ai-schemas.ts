@@ -143,8 +143,31 @@ export const ROOM_INSIGHTS_SCHEMA: AnswerSchema = {
   schema: object({ sentences: { type: 'array', items: str } }),
 };
 
+/** AI lane D (16 Dec 2026): "Translate" — the translation alone. */
+export const TRANSLATION_SCHEMA: AnswerSchema = {
+  name: 'translation',
+  schema: object({ text: str }),
+};
+
+/** AI lane D (16 Dec 2026): "Read with AI" — a file's key facts (null: the document does not say). */
+export const FILE_FACTS_SCHEMA: AnswerSchema = {
+  name: 'file_facts',
+  schema: object({
+    amount: nullable({ type: 'number', description: 'The total to pay, a plain number' }),
+    currency: nullable({ type: 'string', description: 'Three-letter ISO code' }),
+    invoiceNumber: nullable(str),
+    poNumber: nullable(str),
+    invoiceDate: nullable(day),
+    dueDate: nullable(day),
+    supplier: nullable(str),
+    customer: nullable(str),
+    references: { type: 'array', items: str },
+    summary: nullable(str),
+  }),
+};
+
 /** Every schema a feature sends (the size test reads them all). */
-export const ANSWER_SCHEMAS: AnswerSchema[] = [TASK_SCHEMA, MEETING_SCHEMA, PRIORITY_SCHEMA, AGENDA_SCHEMA, MINUTES_SCHEMA, MICO_AI_ACTION_SCHEMA, ROOM_REQUEST_SCHEMA, ROOM_INSIGHTS_SCHEMA];
+export const ANSWER_SCHEMAS: AnswerSchema[] = [TASK_SCHEMA, MEETING_SCHEMA, PRIORITY_SCHEMA, AGENDA_SCHEMA, MINUTES_SCHEMA, MICO_AI_ACTION_SCHEMA, ROOM_REQUEST_SCHEMA, ROOM_INSIGHTS_SCHEMA, TRANSLATION_SCHEMA, FILE_FACTS_SCHEMA];
 
 /**
  * Safety net: does an answer fit the schema it was asked for? Read as the features read it (the first

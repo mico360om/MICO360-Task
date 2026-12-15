@@ -22,6 +22,7 @@ import { ErrorLogSettings } from '../components/admin/ErrorLogSettings';
 import { SiteAlertSettings } from '../components/admin/SiteAlertSettings';
 import { TourSettingsCard } from '../components/training/manage/TourSettingsCard';
 import { RoomsSwitchSettings } from '../components/rooms-switch/RoomsSwitchSettings';
+import { AiFileFeaturesSettings } from '../components/ai-files/AiFileFeaturesSettings';
 import { SETTINGS, SETTINGS_CATEGORIES, matchesSetting } from '../components/admin/settings-hub/catalog';
 import { SettingCardTitle, type SettingChip } from '../components/settings-hub/SettingCardTitle';
 import { SettingLinkCard } from '../components/admin/settings-hub/SettingLinkCard';
@@ -198,6 +199,7 @@ export function SystemSettingsPage() {
     accounts: <AccountSettings installedApp={false} />,
     'installed-app': <InstalledAppSettings />,
     'rooms-switch': <RoomsSwitchSettings />,
+    'ai-file-features': <AiFileFeaturesSettings />,
     'daily-email': <DailyEmailLog />,
     backups: <BackupSettings />,
     'error-log': <ErrorLogSettings />,

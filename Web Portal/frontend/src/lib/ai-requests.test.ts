@@ -174,6 +174,13 @@ const NOT_WAITING_ON_AI = new Set([
   'PUT /admin/room-insights/email',
   'GET /admin/room-no-shows',
   'POST /admin/room-no-shows/release',
+  // AI lane D (16 Dec 2026): each answers at once — the AI works in a background job the page asks after.
+  'GET /ai/files/status',
+  'POST /ai/translate',
+  'GET /ai/files/:fileId/facts',
+  'POST /ai/files/:fileId/read',
+  'POST /ai/files/:fileId/fill',
+  'POST /meetings/:id/minutes/translate',
 ]);
 
 describe.skipIf(!existsSync(backend))('the AI list covers every website request that can wait on the AI', async () => {
@@ -188,7 +195,7 @@ describe.skipIf(!existsSync(backend))('the AI list covers every website request 
 
   it('the server’s route files handed the AI are the known ones (a new one needs a look here)', () => {
     const names = files.map((f) => f.slice(backend.length + 1).replace(/\\/g, '/')).sort();
-    expect(names).toEqual(['ai/ai-config-routes.ts', 'ai/ai-feature-routes.ts', 'meetings/minutes-routes.ts', 'mico-ai/mico-ai-routes.ts', 'rooms/room-ai-routes.ts', 'search/search-routes.ts']);
+    expect(names).toEqual(['ai-files/ai-files-routes.ts', 'ai/ai-config-routes.ts', 'ai/ai-feature-routes.ts', 'meetings/minutes-routes.ts', 'mico-ai/mico-ai-routes.ts', 'rooms/room-ai-routes.ts', 'search/search-routes.ts']);
   });
 
   it('the website’s requests were recorded (the API modules ran)', () => {

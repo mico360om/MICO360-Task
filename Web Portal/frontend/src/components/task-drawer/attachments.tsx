@@ -14,6 +14,7 @@ import { dateTimeText } from '../../lib/day-words';
 import { reportFileLinkFailed } from '../../lib/file-link-refresh';
 import { NEEDS_INTERNET_TO_OPEN, WAITING_TO_UPLOAD, useFilesNeedInternet, useLocalFileUrl } from '../../lib/offline/blobs';
 import { NeedsInternet, NeedsInternetArea } from '../offline/NeedsInternet';
+import { AiReadFile } from '../ai-files/ai-files';
 
 /** Loads the text of a Word / Excel / PowerPoint attachment (the server unpacks it). */
 export type LoadOfficePreview = (attachmentId: string) => Promise<OfficePreview>;
@@ -406,6 +407,8 @@ function AttachmentRow({
           </NeedsInternetArea>
         </div>
       ) : null}
+      {/* AI lane D: "Read this file" (a PDF or a photo on the server; only when pressed). */}
+      {!local && !a.waiting && !unreachable ? <AiReadFile fileId={a.id} filename={a.filename} mimeType={a.mimeType ?? ''} /> : null}
       {confirming ? (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="text-ink-2">Delete this file?</span>

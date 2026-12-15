@@ -109,6 +109,10 @@ export interface ChatCall {
   user?: string;
   /** The caller logs its own failures (AI search): not logged here too. */
   quiet?: boolean;
+  /** AI lane D: the feature's name in the log (default MICO AI, or AI search without a requester). */
+  feature?: string;
+  /** AI lane D: background work (an AI job) — MICO360 AI is waited for as long as it waits itself. */
+  background?: boolean;
 }
 
 /** A model with its provider, ready to call. */
@@ -326,7 +330,7 @@ export function createAiFeatureService({
    */
   async function chat(input: ChatCall, requester?: AiRequester): Promise<string> {
     return run(input.system, input.prompt, input.maxTokens, requester, {
-      feature: requester ? 'MICO AI' : 'AI search',
+      feature: input.feature ?? (requester ? 'MICO AI' : 'AI search'),
       json: input.json,
       schema: input.schema,
       signal: input.signal,
@@ -335,6 +339,7 @@ export function createAiFeatureService({
       idempotencyKey: input.idempotencyKey,
       user: input.user,
       quiet: input.quiet,
+      background: input.background,
     });
   }
 

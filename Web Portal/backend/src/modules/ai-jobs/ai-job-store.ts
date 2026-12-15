@@ -7,7 +7,8 @@ import { randomUUID } from 'node:crypto';
  * (its result kept), FAILED or CANCELLED. Only one job per thing is active at a time: `activeKey` is
  * unique while it is queued or running, so a second request for the same thing joins the first.
  */
-export type AiJobKind = 'final-minutes' | 'mico-ai';
+// AI lane D (16 Dec 2026): `translate` (subject: text hash + language) and `read-file` (subject: the file).
+export type AiJobKind = 'final-minutes' | 'mico-ai' | 'translate' | 'read-file';
 export type AiJobStatus = 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED' | 'CANCELLED';
 
 /** A failed try as the person is told it, with the HTTP code and status the request would have had. */
