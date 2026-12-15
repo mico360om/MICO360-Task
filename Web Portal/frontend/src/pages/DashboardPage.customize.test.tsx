@@ -305,3 +305,98 @@ describe('1.25.3 no jump when the approvals answer comes later', () => {
     await waitFor(() => expect(order()).toEqual(['open-tasks', 'activity']));
   });
 });
+
+// 15 Dec 2026 (live Error log: "The page jumped around" on /dashboard, 1.39.1; measured on a first visit: 0.06 at a
+// computer's width, 0.35 on a phone): My Priorities Today starts as four placeholder rows and grows to its real length,
+// pushing every widget below it down. Where this device doesn't know its height yet (a first visit), the widgets wait
+// for the priorities answer too — at most two seconds, as for the approvals answer — so they show where they stay.
+describe('15 Dec 2026: no jump when the priorities answer comes later (a first visit)', () => {
+  beforeEach(() => {
+    try {
+      localStorage.clear();
+    } catch {
+      /* none */
+    }
+  });
+  const holdPriorities = () => {
+    let release: () => void = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    const base = (globalThis.fetch as ReturnType<typeof vi.fn>).getMockImplementation() as (i: string, init?: RequestInit) => Promise<Response>;
+    (globalThis.fetch as ReturnType<typeof vi.fn>).mockImplementation(async (input: string, init?: RequestInit) => {
+      if (String(input).includes('/dashboard/priorities')) await held;
+      return base(input, init);
+    });
+    return () => release();
+  };
+  const arrangement = () => answerOf({ widgets: [{ id: 'priorities', hidden: false, size: 'wide' }, { id: 'open-tasks', hidden: false, size: 'small' }, { id: 'activity', hidden: false, size: 'small' }] }, { customized: true });
+
+  it('a first visit: the placeholders until the priorities answer comes, then every widget at once', async () => {
+    signIn(false);
+    mine = arrangement();
+    const release = holdPriorities();
+    show();
+    expect(await screen.findByTestId('dashboard-widgets-loading')).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(order()).toEqual([]);
+    release();
+    await waitFor(() => expect(order()).toEqual(['priorities', 'open-tasks', 'activity']));
+  });
+
+  it('this device knows the list’s height (a return visit): the widgets don’t wait for it', async () => {
+    signIn(false);
+    localStorage.setItem('mico360.h.priorities.u1', '420');
+    mine = arrangement();
+    const release = holdPriorities();
+    show();
+    await waitFor(() => expect(order()).toEqual(['priorities', 'open-tasks', 'activity']));
+    release();
+  });
+
+  it('a slow priorities answer never keeps the page empty: the widgets show after two seconds anyway', async () => {
+    signIn(false);
+    mine = arrangement();
+    const release = holdPriorities();
+    show();
+    expect(await screen.findByTestId('dashboard-widgets-loading')).toBeInTheDocument();
+    await waitFor(() => expect(order()).toEqual(['priorities', 'open-tasks', 'activity']), { timeout: 4000 });
+    release();
+  });
+});
+
+// 15 Dec 2026: the notes above the widgets — "Overdue learning — N" and "Install MICO360 Tasks on this device" — come with
+// their own answers (the Learning Hub's, the browser's install offer) after the widgets are shown, and pushed them all
+// down. While they are on their way they keep the room they took last time on this device; none this time → forgotten.
+describe('15 Dec 2026: the notes above the widgets keep their room while they load', () => {
+  beforeEach(() => {
+    try {
+      localStorage.clear();
+    } catch {
+      /* none */
+    }
+  });
+
+  it('holds the room the notes took last time until the Learning Hub answers; nothing to say → nothing held next time', async () => {
+    signIn(false);
+    localStorage.setItem('mico360.h.priorities.u1', '420');
+    localStorage.setItem('mico360.h.dashboard-notes.u1', '64');
+    mine = answerOf({ widgets: [{ id: 'open-tasks', hidden: false, size: 'small' }] }, { customized: true });
+    let release: () => void = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    const base = (globalThis.fetch as ReturnType<typeof vi.fn>).getMockImplementation() as (i: string, init?: RequestInit) => Promise<Response>;
+    (globalThis.fetch as ReturnType<typeof vi.fn>).mockImplementation(async (input: string, init?: RequestInit) => {
+      if (String(input).endsWith('/training/access')) {
+        await held;
+        return json({ data: { overdue: 0 } });
+      }
+      return base(input, init);
+    });
+    show();
+    const notes = await screen.findByTestId('dashboard-notes');
+    expect(notes.style.minHeight).toBe('64px');
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(0);
+    release();
+    // No install offer in this browser: after the wait for one, nothing is held — and nothing next time.
+    await waitFor(() => expect(notes.style.minHeight).toBe(''), { timeout: 5000 });
+    await waitFor(() => expect(localStorage.getItem('mico360.h.dashboard-notes.u1')).toBe('0'));
+  });
+});

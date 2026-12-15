@@ -174,6 +174,17 @@ export function createRequestWatch(world: RequestWatchWorld) {
     // nearly all of it waiting for a connection: the device's network reconnecting, not the site.
     const sentAt = entry ? entry.startTime : info.startedAt;
     if (b && b.queueMs !== undefined && b.queueMs >= total * 0.8 && sentAt !== undefined && world.lifecycle?.justBack?.(sentAt)) return;
+    // 15 Dec 2026 (live Error log: "Slow request: GET …/unread-count 16.8 s — the browser waited 16.7 s before sending
+    // it", 3 people): nearly all of it before the request was even sent (getting a connection to the site ready),
+    // the server quick — the person's connection, never the site's speed: a Network row of its own. An HTTP/3
+    // connection that stopped answering (then HTTP/2) stays a slow request: that one may be the hosting's.
+    const protocol = protocolOf(entry);
+    const prior = entry ? priorProtocolOf(entry) : null;
+    const fellBack = !!prior && /^h3/i.test(prior) && !!protocol && !/^h3/i.test(protocol);
+    if (b && b.queueMs !== undefined && (b.queueMs + (b.connectMs ?? 0)) >= total * 0.8 && !fellBack) {
+      world.report({ kind: 'NETWORK', detail: 'wait', value: Math.round(total), resource: resourceOf(info) });
+      return;
+    }
     const timing = serverTimingOf(info.serverTiming) ?? serverTimingOfEntry(entry);
     const up = serverUpMs(info.serverTiming) ?? upOfEntry(entry);
     // Answered by a server that started after the request was sent: it waited for an update restart.
@@ -195,14 +206,18 @@ export function createRequestWatch(world: RequestWatchWorld) {
       report.waitMs = b.waitMs;
       report.downloadMs = b.downloadMs;
     }
-    const protocol = protocolOf(entry);
     if (entry && protocol) {
       report.protocol = protocol;
-      let prior: { end: number; protocol: string } | null = null;
-      for (const x of protocols) if (x.end <= entry.startTime && (!prior || x.end > prior.end)) prior = x;
-      if (prior) report.priorProtocol = prior.protocol;
+      if (prior) report.priorProtocol = prior;
     }
     world.report(report);
+  }
+
+  /** The protocol of the page's latest API request that ended before this one started (1.24.7). */
+  function priorProtocolOf(entry: ResourceTimingLike): string | null {
+    let prior: { end: number; protocol: string } | null = null;
+    for (const x of protocols) if (x.end <= entry.startTime && (!prior || x.end > prior.end)) prior = x;
+    return prior ? prior.protocol : null;
   }
 
   function forget(p: Pending): void {
@@ -306,6 +321,10 @@ export function createRequestWatch(world: RequestWatchWorld) {
           if (answered.size > 200) answered.delete(answered.keys().next().value!);
         }
         if (interrupted(info)) return;
+        // 15 Dec 2026 (live Error log: "Slow request: POST …/ai/parse-task 120.2 s" beside the server's "MICO360 AI:
+        // describe a task failed: The AI provider did not respond in time"): an AI request the server answered with
+        // a failure — its time was the AI's wait, and the server logs the AI's failure itself.
+        if (info.status >= 400 && isAiRequest(info.method, info.path)) return;
         if (info.status === 0) {
           if (info.aborted || !world.online()) return;
           // 1.34.2 (live Error log, 10 Dec 2026: 96 "blocked on the way", mostly a page's first requests): sent just

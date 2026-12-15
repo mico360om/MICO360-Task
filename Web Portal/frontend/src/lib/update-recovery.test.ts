@@ -30,10 +30,12 @@ describe('after the site’s code fails to load (a deploy replaced it)', () => {
     expect(w.store.get(RELOAD_KEY)).toBe(`${NEWER.version}|${NEWER.builtAt}`);
   });
 
-  it('never twice for the same version: the next failure shows the message instead (no loop)', async () => {
+  // 15 Dec 2026 (live Error log: a 1.36.0 page asking for a file of its own, gone with the update): still older than
+  // what is deployed after its one reload — 'stale', so it is told as the update's, never as a blocked file.
+  it('never twice for the same version: the next failure says the page is still on an older version (no loop)', async () => {
     const w = world();
     await recoverFromChunkFailure(w);
-    expect(await recoverFromChunkFailure(w)).toBe('failed');
+    expect(await recoverFromChunkFailure(w)).toBe('stale');
     expect(w.reloads).toBe(1);
   });
 

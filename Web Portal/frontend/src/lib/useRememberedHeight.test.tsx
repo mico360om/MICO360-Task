@@ -52,3 +52,43 @@ describe('useRememberedHeight', () => {
     expect(screen.getByTestId('box').style.minHeight).toBe('');
   });
 });
+
+// 15 Dec 2026 (live Error log: "The page jumped around" on My Tasks): the boxes above the list (To approve, Checklist
+// items for me) are there for some people and not for others, and come with their own answers. A box that is empty
+// once ready remembers that (0), so next time nothing is reserved (it never holds a gap for good) — and the page knows
+// it is known on this device (`known`), so a first visit can wait for it instead.
+function Slot({ storeKey, ready, height }: { storeKey: string; ready: boolean; height: number }) {
+  const { ref, style } = useRememberedHeight(storeKey, ready, { emptyForgets: true });
+  return (
+    <div data-testid="slot" ref={ref} style={style}>
+      <div style={{ height }} />
+    </div>
+  );
+}
+
+describe('useRememberedHeight: a box that may be empty', () => {
+  it('empty once ready: remembers it as nothing (no room held next time)', () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(0);
+    localStorage.setItem('mico360.h.top.u1', '240');
+    render(<Slot storeKey="mico360.h.top.u1" ready height={0} />);
+    expect(localStorage.getItem('mico360.h.top.u1')).toBe('0');
+  });
+
+  it('says whether this device knows the box’s height (a first visit doesn’t)', () => {
+    function Known({ k }: { k: string }) {
+      const { known } = useRememberedHeight(k, false, { emptyForgets: true });
+      return <p>{known ? 'known' : 'unknown'}</p>;
+    }
+    localStorage.setItem('a', '0');
+    localStorage.setItem('b', '120');
+    render(<><Known k="a" /><Known k="b" /><Known k="c" /></>);
+    expect(screen.getAllByText(/known/).map((e) => e.textContent)).toEqual(['known', 'known', 'unknown']);
+  });
+
+  it('…but while loading it still holds what it had last time', () => {
+    localStorage.setItem('mico360.h.top.u1', '240');
+    render(<Slot storeKey="mico360.h.top.u1" ready={false} height={0} />);
+    expect(screen.getByTestId('slot').style.minHeight).toBe('240px');
+    expect(localStorage.getItem('mico360.h.top.u1')).toBe('240');
+  });
+});

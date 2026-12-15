@@ -123,3 +123,30 @@ describe('update restarts', () => {
     expect(comesBack({ kind: 'SERVER', fixedInVersion: '1.23.13', fixedAt: new Date('2026-11-11T00:00:00Z') }, { version: '1.23.14', at: new Date('2026-11-12T00:00:00Z') })).toBe(true);
   });
 });
+
+// Error log of 15 Dec 2026 (live 1.39.1).
+describe('the Error log of 15 Dec 2026', () => {
+  it('a code file preloaded by a <link> is a script file, not a style file; a .css one stays a style file', () => {
+    const js = describeReport({ kind: 'BLOCKED', detail: 'resource', resource: '/assets/BookmarksPage-BIrtdP0N.js', tag: 'link' });
+    expect(js.title).toBe('A script file didn’t load: /assets/BookmarksPage-BIrtdP0N.js');
+    expect(describeReport({ kind: 'BLOCKED', detail: 'resource', resource: '/assets/index-Ab12Cd34.css', tag: 'link' }).title).toBe('A style file didn’t load: /assets/index-Ab12Cd34.css');
+    expect(describeReport({ kind: 'BLOCKED', detail: 'resource', resource: '/assets/logo-Ab12Cd34.png', tag: 'img' }).title).toBe('A picture file didn’t load: /assets/logo-Ab12Cd34.png');
+    // One row across releases, whichever tag asked for it.
+    expect(js.key).toBe(describeReport({ kind: 'BLOCKED', detail: 'resource', resource: '/assets/BookmarksPage-Zz99Yy88.js', tag: 'link' }).key);
+  });
+
+  it('a page left open on an older version that asks for a file the update removed: one calm update row', () => {
+    const a = describeReport({ kind: 'UPDATE', detail: 'code', resource: '/assets/BookmarksPage-BIrtdP0N.js' });
+    expect(a.title).toBe('After an update: a page still open on an older version couldn’t load one of its files');
+    expect(a.groupTitle).toBe(a.title);
+    expect(a.key).toBe(describeReport({ kind: 'UPDATE', detail: 'code', resource: '/assets/BoardPage-Aa11Bb22.js' }).key);
+  });
+
+  it('a request held up before it was sent (the person’s connection): a Network row, one for every request', () => {
+    const a = describeReport({ kind: 'NETWORK', detail: 'wait', value: 16_750, resource: 'GET /api/v1/notifications/unread-count' });
+    expect(a.groupTitle).toBe('Requests waited for the person’s connection before they were sent');
+    expect(a.title).toBe('GET /api/v1/notifications/unread-count waited 16.8 s for the person’s connection before it was sent');
+    expect(a.key).toBe(describeReport({ kind: 'NETWORK', detail: 'wait', value: 11_000, resource: 'GET /api/v1/tasks' }).key);
+    expect(a.key).not.toBe(describeReport({ kind: 'NETWORK', detail: 'api', resource: 'GET /api/v1/tasks' }).key);
+  });
+});

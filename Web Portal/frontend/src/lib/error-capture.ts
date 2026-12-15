@@ -30,6 +30,15 @@ export const SLOW = {
   aiApiMs: 60_000,
 };
 
+/**
+ * 15 Dec 2026: a page still on an older version after its one reload asked for one of its files (gone with the
+ * update): the update's row, with the file (/assets/…) when it is known.
+ */
+export function olderVersionCode(fileOrMessage: string | null | undefined): ErrorReport {
+  const file = /\/assets\/[^\s'"()?#]+/.exec(String(fileOrMessage ?? ''))?.[0];
+  return file ? { kind: 'UPDATE', detail: 'code', resource: file } : { kind: 'UPDATE', detail: 'code' };
+}
+
 /** A failed load of the site's own code — usually a page left open across a deployment. */
 export const CHUNK_FAILURE = /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS/i;
 /** A request that never got an answer: the network report covers it, not an error. */
@@ -89,6 +98,8 @@ export function requestReport(info: RequestDone, ctx: { online: boolean; leaving
   if (info.path.startsWith('/client-errors')) return null;
   const resource = `${info.method.toUpperCase()} /api/v1${info.path}`;
   if (info.status === 0) return ctx.online && !ctx.leaving ? { kind: 'NETWORK', detail: 'api', resource, ...triesOf(info) } : null;
+  // 15 Dec 2026: an AI request answered with a failure waited on the AI — the server logs that failure itself.
+  if (info.status >= 400 && isAiRequest(info.method, info.path)) return null;
   if (info.ms > (isAiRequest(info.method, info.path) ? SLOW.aiApiMs : SLOW.apiMs)) {
     const timing = serverTimingOf(info.serverTiming);
     const report: ErrorReport = { kind: 'SLOW', detail: 'api', value: Math.round(info.ms), resource };
@@ -316,9 +327,10 @@ export function installErrorCapture(
     /**
      * 1.23.2: the site's own code failed to load (a script or style of /assets/, a chunk error): does the
      * failure stand? A page that reloads to a newer build by itself (update-recovery) says no, and it isn't
-     * recorded. Absent: it always stands.
+     * recorded. Absent: it always stands. 15 Dec 2026: 'older-version' — the page already reloaded once for the newer
+     * build and is still the older one: told as the update's row (UPDATE code), never as a blocked file or an error.
      */
-    codeFailureStands?: () => Promise<boolean>;
+    codeFailureStands?: () => Promise<boolean | 'older-version'>;
     /** 1.23.14: whether the page was on screen (error-reporting shares one with the API requests); made here when absent. */
     lifecycle?: PageLifecycle;
     /**
@@ -337,7 +349,8 @@ export function installErrorCapture(
     if (!opts.codeFailureStands) return sink.report(report);
     void opts.codeFailureStands().then(
       (stands) => {
-        if (stands) sink.report(report);
+        if (stands === 'older-version') sink.report(olderVersionCode(report.resource ?? report.message));
+        else if (stands) sink.report(report);
       },
       () => sink.report(report),
     );

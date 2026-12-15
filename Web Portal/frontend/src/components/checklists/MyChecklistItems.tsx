@@ -26,9 +26,14 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
  * for the real to-do items (a parent ticks itself once its sub-items are done, so it says how many are
  * still open). An item opens its task at it. Not shown while nothing is assigned to me.
  */
+/** The open checklist items assigned to me (also read by My Tasks, to keep the room above its list while it loads). */
+export function useMyChecklistItems() {
+  return useQuery({ queryKey: MY_CHECKLIST_KEY, queryFn: () => checklistApi(apiClient).mine(), retry: false });
+}
+
 export function MyChecklistItems() {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: MY_CHECKLIST_KEY, queryFn: () => checklistApi(apiClient).mine(), retry: false });
+  const q = useMyChecklistItems();
   // Only well-formed items (an older server answers something else, or nothing).
   const items = (Array.isArray(q.data) ? q.data : []).filter((i) => i && typeof i.id === 'string' && typeof i.text === 'string' && typeof i.taskId === 'string' && typeof i.taskKey === 'string');
   const today = todayKey(useCompanyTimeZone());

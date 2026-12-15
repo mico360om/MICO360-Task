@@ -52,6 +52,9 @@ const DETAIL_WORDS: Record<string, string> = {
   chunk: 'The site’s code didn’t load (a page left open over an update?)',
   api: 'Request',
   socket: 'Live connection',
+  // 15 Dec 2026: a request the browser held back before sending it; a page of an older version missing a file.
+  wait: 'Waiting for the connection',
+  code: 'A page still open on an older version',
   resource: 'Site file',
   csp: 'Seen by the page',
   'csp-report': 'Reported by the browser',
@@ -189,6 +192,10 @@ const STUCK_SAID_MS = 1000;
  */
 export function groupNote(g: Pick<ErrorGroup, 'kind' | 'title'>): string {
   if (g.kind === 'NETWORK') {
+    // 15 Dec 2026: held back before it was sent — the person's connection.
+    if (/waited for the person’s connection/i.test(g.title)) {
+      return 'The browser held these requests back before sending them while it got a connection to the site ready; the server answered each one quickly once it came. That wait is the person’s network (Wi-Fi or mobile data, a VPN, an antivirus or a company proxy), not the site’s speed.';
+    }
     if (/live connection/i.test(g.title)) {
       return 'Live updates couldn’t connect for over a minute while the page was on screen. The pages still work; changes from others show when the person refreshes. Usually the person’s network, a VPN or a firewall.';
     }

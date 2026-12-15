@@ -183,3 +183,17 @@ describe('Error log words: a dropped request tried again (1.23.23)', () => {
     expect(triesText({ kind: 'NETWORK', detail: 'api', value: 2.5 })).toBe('');
   });
 });
+
+// 15 Dec 2026: the two new rows say what they mean.
+describe('Error log words: the rows of 15 Dec 2026', () => {
+  it('a request held up before it was sent says it is the person’s connection, not the site', () => {
+    expect(groupNote({ kind: 'NETWORK', title: 'Requests waited for the person’s connection before they were sent' })).toBe(
+      'The browser held these requests back before sending them while it got a connection to the site ready; the server answered each one quickly once it came. That wait is the person’s network (Wi-Fi or mobile data, a VPN, an antivirus or a company proxy), not the site’s speed.',
+    );
+    expect(detailText('wait')).toBe('Waiting for the connection');
+  });
+
+  it('a page of an older version missing a file after an update', () => {
+    expect(detailText('code')).toBe('A page still open on an older version');
+  });
+});
