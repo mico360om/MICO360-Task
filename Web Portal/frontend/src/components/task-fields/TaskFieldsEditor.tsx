@@ -111,7 +111,8 @@ function FieldForm({ initial, editing, cardsLeft, onSave, onCancel }: { initial:
     }
   };
   return (
-    <div onKeyDown={keys} className="space-y-2">
+    // data-shortcut-form: Ctrl+S / Ctrl+Enter in here saves this field (its own button), not the project form around it.
+    <div onKeyDown={keys} data-shortcut-form className="space-y-2">
       <div className="grid gap-2 sm:grid-cols-2">
         <div>
           <label htmlFor={ids.name} className="text-xs font-medium text-ink-2">Field name</label>
@@ -156,7 +157,7 @@ function FieldForm({ initial, editing, cardsLeft, onSave, onCancel }: { initial:
       </div>
       {problem ? <p role="alert" className="text-sm text-danger">{problem}</p> : null}
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => void save()} disabled={busy} className={`rounded-lg bg-brand-gradient px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60 ${TOUCH_TALL}`}>
+        <button type="button" data-shortcut-submit onClick={() => void save()} disabled={busy} className={`rounded-lg bg-brand-gradient px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60 ${TOUCH_TALL}`}>
           {busy ? 'Saving…' : editing ? 'Save field' : 'Add field'}
         </button>
         {onCancel ? (

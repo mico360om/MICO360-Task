@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import { BOOKMARKS_KEY, NOTE_MAX, bookmarkIdsKey, bookmarksApi, type TaskBookmarkIds } from '../../api/bookmarks';
 import { failureMessage } from '../task-drawer/save-state';
+import { useShortcutHint } from '../shortcuts/ShortcutProvider';
 
 /** 1.25.0 Bookmarks: the bookmark mark — an outline ribbon, filled when bookmarked. */
 export function BookmarkIcon({ filled = false, size = 14 }: { filled?: boolean; size?: number }) {
@@ -129,6 +130,7 @@ const buttonClass =
 /** The task panel's header button: bookmark the task (then, if wanted, a private note) or remove it. */
 export function TaskBookmarkButton({ bm, className = '' }: { bm: TaskBookmarks; className?: string }) {
   const on = Boolean(bm.taskBookmarkId);
+  const hint = useShortcutHint('bookmark');
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const noteId = useId();
@@ -167,7 +169,8 @@ export function TaskBookmarkButton({ bm, className = '' }: { bm: TaskBookmarks; 
         onClick={bm.toggleTask}
         aria-pressed={on}
         aria-label={on ? 'Remove bookmark' : 'Bookmark this task'}
-        title={on ? 'Remove bookmark' : 'Bookmark this task'}
+        title={hint ? hint.title(on ? 'Remove bookmark' : 'Bookmark this task') : on ? 'Remove bookmark' : 'Bookmark this task'}
+        aria-keyshortcuts={hint?.aria}
         className={`${buttonClass} ${on ? 'border-brand/40 bg-brand/10 text-brand' : 'border-line text-ink-2 hover:border-brand hover:text-brand'}`}
       >
         <BookmarkIcon filled={on} />

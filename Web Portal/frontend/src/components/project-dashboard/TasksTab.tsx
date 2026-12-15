@@ -153,7 +153,8 @@ export function TasksTab({
   loading: boolean;
   filter: TaskFilter;
   onFilter: (f: TaskFilter) => void;
-  onOpen: (taskId: string) => void;
+  /** Open a task; `ids`: the tasks shown, in order — J and K step through them (keyboard shortcuts, Dec 2026). */
+  onOpen: (taskId: string, ids: string[]) => void;
   /** s137: the project takes new work: the empty tab points to the top bar's New task (it has no button of its own). */
   canAdd?: boolean;
   /** The project and its columns, for the Table view (without them there is only the list). */
@@ -279,7 +280,7 @@ export function TasksTab({
           projects={[project]}
           columns={columns}
           readOnly={readOnly}
-          onOpen={(id) => onOpen(id)}
+          onOpen={(id, ids) => onOpen(id, ids)}
           empty={<EmptyNote>No tasks match.</EmptyNote>}
           // (Its "Select all" is the tab's own, above.)
           selection={selecting ? { selected: sel.selected, onToggle: (t, { shift, order }) => sel.toggle(taskRef(t), { shift, order: order.map(taskRef) }) } : undefined}
@@ -312,7 +313,7 @@ export function TasksTab({
                     phase={taskPhase(t, today, timeZone)}
                     dueText={formatDueDay(t.dueDate, timeZone)}
                     startsOn={startsOn ? startsText(startsOn, today) : null}
-                    onOpen={() => onOpen(t.id)}
+                    onOpen={() => onOpen(t.id, shownIds)}
                     selected={sel.has(t.id)}
                     onToggleSelect={selecting ? (shift) => sel.toggle(taskRef(t), { shift, order: shownRefs }) : undefined}
                   />

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArchiveIcon } from '../task-archive/ArchivedBadge';
 import { NeedsInternet } from '../offline/NeedsInternet';
 import { NEEDS_INTERNET, useNeedsInternet } from '../../lib/offline/online-only';
+import { ShortcutHint, useShortcutHint } from '../shortcuts/ShortcutProvider';
 
 /**
  * A small popup menu's open state: Escape closes it (and only it — not the drawer around it) and
@@ -191,6 +192,8 @@ export function MoreActionsMenu({
   // Offline app (Task 15): every action in this menu needs the server (fix round 1: Duplicate too — its form reads
   // the copy from the server) — shown, unavailable, "Needs internet".
   const offline = useNeedsInternet();
+  // Shift+D duplicates (keyboard shortcuts, Dec 2026 update): shown beside the item.
+  const duplicateHint = useShortcutHint('duplicate');
   if (!onToggleWatch && !onExport && !onDuplicate && !onMoveToProject && !onSaveAsTemplate && !onMerge && !onArchive) return null;
   // With the duplicate, the move, the template, the merge or the archive in it, the menu shows everywhere and these repeat header buttons on wider screens.
   const headerToo = onDuplicate || onMoveToProject || onSaveAsTemplate || onMerge || onArchive ? 'sm:hidden' : '';
@@ -209,13 +212,14 @@ export function MoreActionsMenu({
       </span>
     </button>
   );
-  const item = (label: string, act: () => void, icon: ReactNode, extra = '') =>
+  const item = (label: string, act: () => void, icon: ReactNode, extra = '', shortcut?: 'duplicate') =>
     offline ? (
       unavailable(label, icon, NEEDS_INTERNET, extra)
     ) : (
-      <button role="menuitem" type="button" onClick={() => choose(act)} className={`${menuItemClass} ${extra}`}>
+      <button role="menuitem" type="button" onClick={() => choose(act)} aria-keyshortcuts={shortcut ? duplicateHint?.aria : undefined} className={`${menuItemClass} ${extra}`}>
         {icon}
         {label}
+        {shortcut ? <ShortcutHint action={shortcut} className="ms-auto" /> : null}
       </button>
     );
   return (
@@ -241,7 +245,7 @@ export function MoreActionsMenu({
           {onToggleWatch ? item(watching ? 'Stop watching' : 'Watch this task', onToggleWatch, <EyeIcon filled={watching} />, headerToo) : null}
           {onExport ? item('Export as Excel', () => void onExport('xlsx').catch(() => {}), <DownloadIcon />, headerToo) : null}
           {onExport ? item('Export as PDF', () => void onExport('pdf').catch(() => {}), <DownloadIcon />, headerToo) : null}
-          {onDuplicate ? item('Duplicate…', onDuplicate, <DuplicateIcon />) : null}
+          {onDuplicate ? item('Duplicate…', onDuplicate, <DuplicateIcon />, '', 'duplicate') : null}
           {onMoveToProject ? (
             moveUnavailable ? (
               unavailable('Move to another project…', <MoveIcon />, moveUnavailable)

@@ -61,7 +61,7 @@ describe('project Tasks tab: bulk selection', () => {
     expect(onOpen).not.toHaveBeenCalled();
     expect(screen.getByRole('region', { name: 'Bulk actions' })).toHaveTextContent('1 selected');
     await user.click(screen.getByRole('button', { name: /Valve check/ }));
-    expect(onOpen).toHaveBeenCalledWith('MICO-1');
+    expect(onOpen).toHaveBeenCalledWith('MICO-1', expect.any(Array));
   });
 
   it('"Select all 4", Shift range in the list order, and what the words hide', async () => {
@@ -121,5 +121,16 @@ describe('project Tasks tab: bulk selection', () => {
   it('an archived or completed project has no boxes', () => {
     show({ readOnly: 'archived' });
     expect(screen.queryByRole('checkbox', { name: /^Select / })).toBeNull();
+  });
+});
+
+// Keyboard shortcuts, Dec 2026 update: J and K step through the tab's tasks — the list (column by column, as shown)
+// or the table (its own order) — so opening a task hands over the list it came from.
+describe('project Tasks tab: the list a task opens from (J / K)', () => {
+  it('a list row hands over every shown task, in the order shown', async () => {
+    const user = userEvent.setup();
+    const { onOpen } = show();
+    await user.click(screen.getByRole('button', { name: /Pump overhaul/ }));
+    expect(onOpen).toHaveBeenCalledWith('MICO-2', ['MICO-1', 'MICO-2', 'MICO-4', 'MICO-3']);
   });
 });

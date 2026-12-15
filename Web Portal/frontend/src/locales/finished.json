@@ -65,6 +65,9 @@
     "lib/task-notice.ts",
     "pages/ForgotPasswordPage.tsx",
     "pages/LoginPage.tsx",
-    "pages/ResetPasswordPage.tsx"
+    "pages/ResetPasswordPage.tsx",
+    "components/shortcuts/ShortcutsDialog.tsx",
+    "components/shortcuts/ShortcutProvider.tsx",
+    "lib/shortcuts.ts"
   ]
 }

@@ -29,7 +29,9 @@ import { AttachmentsSection, type DrawerAttachment, type LoadOfficePreview, type
 import { DependenciesSection, type DrawerDependencies, type DrawerTaskRef } from './task-drawer/dependencies';
 import { ExportMenu, MoreActionsMenu, WatchButton } from './task-drawer/menus';
 import { DuplicateLinks } from './task-drawer/duplicate-links';
-import { ShortcutHint, useShortcut, useShortcutHint } from './shortcuts/ShortcutProvider';
+import { ShortcutHint, useShortcut, useShortcutHint, useShortcutSettings } from './shortcuts/ShortcutProvider';
+import { t } from '../lib/i18n';
+import { NEEDS_INTERNET, useNeedsInternet } from '../lib/offline/online-only';
 import { ConfirmDialog } from './ui/ConfirmDialog';
 import { DELETE_ASK, seriesDeleteAsk } from '../lib/recycle-bin';
 import type { StepDirection, TaskStepper } from '../lib/task-steps';
@@ -83,6 +85,8 @@ export interface TaskDrawerProps {
   commentsLoaded?: boolean;
   /** Who I am, for my comment while it is on its way. */
   me?: { name: string; avatarUrl?: string | null };
+  /** My id: A (assign to me) adds me when I'm one of the people who can be assigned. */
+  myId?: string;
   onToggleChecklistItem?: (id: string, done: boolean) => Promise<void> | void;
   /** Add an item at a place (a checklist, under a parent, after a sibling); answers its id. */
   onAddChecklistItem?: (text: string, at: ChecklistAt) => Promise<string | void> | string | void;
@@ -385,6 +389,7 @@ export function TaskDrawer({
   onSuggestPriority,
   commentsLoaded,
   me,
+  myId,
   onAddComment,
   onEditComment,
   onDeleteComment,
@@ -472,6 +477,55 @@ export function TaskDrawer({
   useShortcut('previous', () => step('previous'), { scope: rootRef, enabled: !!stepper?.onPrevious });
   const nextHint = useShortcutHint('next');
   const previousHint = useShortcutHint('previous');
+  // Keyboard shortcuts, Dec 2026 update: M (done / not done again), A (assign to me), C (the comment box), B (bookmark),
+  // Shift+D (duplicate) — each only when this panel offers that action to the person; each says what it did.
+  const { announce } = useShortcutSettings();
+  const offline = useNeedsInternet();
+  const doneColumn = statusColumns.find((c) => c.category === 'DONE');
+  const isDone = task.columnCategory === 'DONE';
+  // Not done again: back to To Do (else the first column that isn't Done).
+  const reopenColumn = statusColumns.find((c) => c.category === 'TODO') ?? statusColumns.find((c) => c.category !== 'DONE');
+  const doneTarget = isDone ? reopenColumn : doneColumn;
+  useShortcut(
+    'done',
+    () => {
+      if (!doneTarget || !onChangeStatus) return;
+      void onChangeStatus(doneTarget.id);
+      announce(t('Status: {status}', { status: doneTarget.name }));
+    },
+    { scope: rootRef, enabled: !!onChangeStatus && !!doneTarget && doneTarget.id !== task.columnId },
+  );
+  const canAssignMe = !!onAssignUser && !!myId && assignableUsers.some((u) => u.id === myId);
+  useShortcut(
+    'assignMe',
+    () => {
+      if (!myId || !onAssignUser) return;
+      if ((assignees ?? []).some((a) => a.id === myId)) return announce(t('You’re already assigned'));
+      void onAssignUser(myId);
+      announce(t('Assigned to you'));
+    },
+    { scope: rootRef, enabled: canAssignMe },
+  );
+  useShortcut(
+    'comment',
+    () => {
+      const box = rootRef.current?.querySelector<HTMLTextAreaElement>('textarea[data-comment-box]');
+      box?.scrollIntoView?.({ block: 'center' });
+      box?.focus();
+    },
+    { scope: rootRef, enabled: !!onAddComment },
+  );
+  useShortcut(
+    'bookmark',
+    () => {
+      if (!bookmarks) return;
+      const was = Boolean(bookmarks.taskBookmarkId);
+      bookmarks.toggleTask();
+      announce(was ? t('Bookmark removed') : t('Bookmarked'));
+    },
+    { scope: rootRef, enabled: !!bookmarks },
+  );
+  useShortcut('duplicate', () => (offline ? announce(t(NEEDS_INTERNET)) : onDuplicate?.()), { scope: rootRef, enabled: !!onDuplicate });
   const placeId = useId();
   // The panel of the task just stepped to: focus stays on the step pressed (the other at the end).
   const stepFocus = useRef(stepper?.focus ?? null);

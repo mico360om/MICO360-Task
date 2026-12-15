@@ -649,6 +649,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
             onSuggestPriority={archived ? undefined : suggestPriority}
             commentsLoaded={commentsQ.isSuccess}
             me={myId ? { name: authorName(myId), avatarUrl: avatarOf(myId) } : undefined}
+            myId={myId ?? undefined}
             comments={(Array.isArray(commentsQ.data) ? commentsQ.data : []).map((c) => ({
               id: c.id,
               body: c.body,

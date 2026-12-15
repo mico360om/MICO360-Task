@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { useRef, type ReactNode } from 'react';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { ShortcutProvider, useShortcut } from './ShortcutProvider';
+import { ShortcutProvider, useShortcut, useShortcutSettings } from './ShortcutProvider';
 import type { ShortcutAction } from '../../lib/shortcuts';
 
 function wrap(ui: ReactNode, qc = new QueryClient()) {
@@ -14,7 +14,7 @@ function wrap(ui: ReactNode, qc = new QueryClient()) {
 }
 
 /** Press a key on the focused element (or the page), the way a person would. */
-function press(init: { key: string; code: string; ctrlKey?: boolean; shiftKey?: boolean }, target: Element = document.activeElement ?? document.body) {
+function press(init: { key: string; code: string; ctrlKey?: boolean; shiftKey?: boolean; metaKey?: boolean }, target: Element = document.activeElement ?? document.body) {
   const e = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
   act(() => {
     target.dispatchEvent(e);
@@ -264,7 +264,7 @@ describe('search, refresh and the list of shortcuts', () => {
     const list = screen.getByRole('dialog', { name: 'Keyboard shortcuts' });
     expect(list.textContent).toContain('Next task');
     expect(list.textContent).toContain('Previous task');
-    expect(document.getElementById('shortcuts-single-help')!.textContent).toMatch(/^N, E, Delete, R, \/, J, K and \? work when you’re not typing/);
+    expect(document.getElementById('shortcuts-single-help')!.textContent).toMatch(/^N, E, Delete, R, \/, J, K, M, A, C, B, Shift\+D, \? work when you’re not typing/);
   });
 
   // 1.22 QA: with J and K added the list is taller than the window, and only the dialog had the
@@ -316,5 +316,256 @@ describe('hints', () => {
     const button = screen.getByRole('button', { name: /save changes/i });
     expect(button.getAttribute('title')).toBe('Save changes (Ctrl+S)');
     expect(button.getAttribute('aria-keyshortcuts')).toBe('Control+S');
+  });
+});
+
+describe('Dec 2026 update: Go to (G then a letter)', () => {
+  function wrapNav(ui: ReactNode, navigate = vi.fn(), extra: { hidden?: ShortcutAction[] } = {}) {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ShortcutProvider navigate={navigate} {...extra}>
+          {ui}
+        </ShortcutProvider>
+      </QueryClientProvider>,
+    );
+    return navigate;
+  }
+  const G = { key: 'g', code: 'KeyG' };
+
+  it('G then D goes to the Dashboard, with a “G…” hint while it waits', () => {
+    const navigate = wrapNav(<p>Page</p>);
+    const e = press(G, document.body);
+    expect(e.defaultPrevented).toBe(true);
+    expect(screen.getByTestId('go-hint').textContent).toContain('G…');
+    const d = press({ key: 'd', code: 'KeyD' }, document.body);
+    expect(d.defaultPrevented).toBe(true);
+    expect(navigate).toHaveBeenCalledWith('/dashboard');
+    expect(screen.queryByTestId('go-hint')).toBeNull();
+  });
+
+  it('every page letter, by the key’s place (Arabic layout too)', () => {
+    const navigate = wrapNav(<p>Page</p>);
+    for (const [code, path] of [['KeyT', '/my-tasks'], ['KeyP', '/projects'], ['KeyB', '/board'], ['KeyC', '/calendar'], ['KeyM', '/meetings'], ['KeyH', '/chat'], ['KeyN', '/notifications'], ['KeyS', '/settings']] as [string, string][]) {
+      press({ key: 'ل', code: 'KeyG' }, document.body);
+      press({ key: 'x', code }, document.body);
+      expect(navigate).toHaveBeenLastCalledWith(path);
+    }
+    expect(navigate).toHaveBeenCalledTimes(8);
+  });
+
+  it('waits 1.5 seconds for the second key, then forgets the G', () => {
+    vi.useFakeTimers();
+    try {
+      const onNew = vi.fn();
+      const navigate = wrapNav(<Page on={onNew} />);
+      press(G, document.body);
+      act(() => {
+        vi.advanceTimersByTime(1600);
+      });
+      expect(screen.queryByTestId('go-hint')).toBeNull();
+      press(N, document.body);
+      expect(navigate).not.toHaveBeenCalled();
+      expect(onNew).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('another key after G does nothing (not the page’s own action); Escape just forgets the G', () => {
+    const onNew = vi.fn();
+    const navigate = wrapNav(<Page on={onNew} action="refresh" />);
+    press(G, document.body);
+    const x = press({ key: 'r', code: 'KeyR' }, document.body);
+    expect(x.defaultPrevented).toBe(true);
+    expect(onNew).not.toHaveBeenCalled();
+    press(G, document.body);
+    press({ key: 'Escape', code: 'Escape' }, document.body);
+    expect(screen.queryByTestId('go-hint')).toBeNull();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('not while typing, not in a dialog, not when single keys are off', () => {
+    const navigate = wrapNav(
+      <>
+        <input aria-label="Name" />
+        <div role="dialog" aria-modal="true" aria-label="New task">
+          <button type="button">Close</button>
+        </div>
+      </>,
+    );
+    screen.getByLabelText('Name').focus();
+    press(G);
+    press({ key: 'd', code: 'KeyD' });
+    screen.getByRole('button', { name: 'Close' }).focus();
+    press(G);
+    press({ key: 'd', code: 'KeyD' });
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('switched off: G does nothing', () => {
+    localStorage.setItem('mico360.shortcuts.singleKeys', 'off');
+    const navigate = wrapNav(<p>Page</p>);
+    expect(press(G, document.body).defaultPrevented).toBe(false);
+    press({ key: 'd', code: 'KeyD' }, document.body);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('without a way to move between pages (no navigate) there is no “Go to”', () => {
+    wrap(<p>Page</p>);
+    expect(press(G, document.body).defaultPrevented).toBe(false);
+  });
+});
+
+describe('Dec 2026 update: inline add/rename boxes inside a form', () => {
+  it('Ctrl+S in a box of its own (data-shortcut-form) presses its own button, not the outer form’s Save', () => {
+    const outer = vi.fn();
+    const addField = vi.fn();
+    wrap(
+      <div role="dialog" aria-modal="true" aria-label="Edit project">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            outer();
+          }}
+        >
+          <div data-shortcut-form>
+            <input aria-label="Field name" />
+            <button type="button" data-shortcut-submit onClick={addField}>
+              Add field
+            </button>
+          </div>
+          <input aria-label="Project name" />
+          <button type="submit">Save</button>
+        </form>
+      </div>,
+    );
+    screen.getByLabelText('Field name').focus();
+    const e = press(CTRL_S);
+    expect(e.defaultPrevented).toBe(true);
+    expect(addField).toHaveBeenCalledTimes(1);
+    expect(outer).not.toHaveBeenCalled();
+    press(CTRL_ENTER);
+    expect(addField).toHaveBeenCalledTimes(2);
+    screen.getByLabelText('Project name').focus();
+    press(CTRL_S);
+    expect(outer).toHaveBeenCalledTimes(1);
+  });
+
+  it('a disabled button of its own: nothing is saved (and not the outer form either)', () => {
+    const outer = vi.fn();
+    wrap(
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          outer();
+        }}
+      >
+        <div data-shortcut-form>
+          <input aria-label="Category name" />
+          <button type="button" data-shortcut-submit disabled>
+            Add
+          </button>
+        </div>
+        <button type="submit">Save</button>
+      </form>,
+    );
+    screen.getByLabelText('Category name').focus();
+    expect(press(CTRL_S).defaultPrevented).toBe(true);
+    expect(outer).not.toHaveBeenCalled();
+  });
+});
+
+describe('Dec 2026 update: the list of shortcuts', () => {
+  const open = () => press({ key: '/', code: 'Slash', ctrlKey: true }, document.body);
+
+  it('has the Go to and Task panel groups', () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ShortcutProvider navigate={vi.fn()}>
+          <p>Page</p>
+        </ShortcutProvider>
+      </QueryClientProvider>,
+    );
+    open();
+    const list = screen.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    expect(within(list).getByRole('heading', { name: 'Go to' })).toBeTruthy();
+    expect(within(list).getByRole('heading', { name: 'Task panel' })).toBeTruthy();
+    expect(list.textContent).toContain('Mark done');
+    expect(list.textContent).toContain('Assign to me');
+    expect(list.textContent).toContain('Duplicate');
+    expect(list.textContent).toContain('then');
+    expect(document.getElementById('shortcuts-single-help')!.textContent).toMatch(/Shift\+D, \? and G then a letter work when/);
+  });
+
+  it('a search box at the top narrows the list as you type; no match says so', () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ShortcutProvider navigate={vi.fn()}>
+          <p>Page</p>
+        </ShortcutProvider>
+      </QueryClientProvider>,
+    );
+    open();
+    const list = screen.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    const box = within(list).getByRole('searchbox', { name: 'Find a shortcut' });
+    expect(document.activeElement).toBe(box);
+    fireEvent.change(box, { target: { value: 'chat' } });
+    expect(list.textContent).toContain('Chat');
+    expect(list.textContent).not.toContain('Mark done');
+    expect(within(list).queryByRole('heading', { name: 'Task panel' })).toBeNull();
+    fireEvent.change(box, { target: { value: 'zzzz' } });
+    expect(list.textContent).toContain('No shortcut matches');
+    // Typing N, E or ? in the box types it (no shortcut runs).
+    fireEvent.change(box, { target: { value: '' } });
+    press({ key: 'n', code: 'KeyN' }, box);
+    expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeTruthy();
+  });
+
+  it('lists only what applies to the person: hidden actions are left out', () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ShortcutProvider navigate={vi.fn()} hidden={['language', 'delete']}>
+          <p>Page</p>
+        </ShortcutProvider>
+      </QueryClientProvider>,
+    );
+    open();
+    const list = screen.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    expect(list.textContent).not.toContain('Switch language');
+    expect(list.textContent).not.toMatch(/Delete the open/);
+    expect(list.textContent).toContain('Edit');
+  });
+
+  it('without page moves there is no Go to group', () => {
+    wrap(<p>Page</p>);
+    open();
+    expect(within(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).queryByRole('heading', { name: 'Go to' })).toBeNull();
+  });
+
+  it('shows ⌘ on a Mac', () => {
+    const nav = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+    try {
+      wrap(<p>Page</p>);
+      press({ key: '/', code: 'Slash', metaKey: true }, document.body);
+      const list = screen.getByRole('dialog', { name: 'Keyboard shortcuts' });
+      expect(list.textContent).toContain('⌘');
+      expect(list.textContent).not.toContain('Ctrl');
+      expect(list.textContent).toContain('⌫');
+    } finally {
+      nav.mockRestore();
+    }
+  });
+});
+
+describe('Dec 2026 update: panel actions say what they did', () => {
+  it('announce() puts a short notice in the status area', async () => {
+    function Panel() {
+      const { announce } = useShortcutSettings();
+      useShortcut('bookmark', () => announce('Bookmarked'));
+      return null;
+    }
+    wrap(<Panel />);
+    press({ key: 'b', code: 'KeyB' }, document.body);
+    expect(await screen.findByText('Bookmarked')).toBeTruthy();
   });
 });

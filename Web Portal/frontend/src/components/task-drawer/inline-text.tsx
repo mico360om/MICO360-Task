@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { SaveIndicator, useOwnEscape, useSaveState } from './save-state';
+import { useShortcutHint } from '../shortcuts/ShortcutProvider';
 
 /** The task title column's limit (VARCHAR 191) — enforced here so a save can't be rejected for it. */
 export const TITLE_MAX = 191;
@@ -120,6 +121,8 @@ export function InlineDescription({ description, onSave }: { description: string
   const [draft, setDraft] = useState<string | null>(null);
   const save = useSaveState();
   const boxRef = useRef<HTMLTextAreaElement>(null);
+  // "Ctrl+Enter to save", as this keyboard has it (⌘↩ on a Mac).
+  const submitKeys = useShortcutHint('submit')?.keys ?? 'Ctrl+Enter';
   useOwnEscape(boxRef, () => {
     setDraft(null);
     save.reset();
@@ -184,7 +187,7 @@ export function InlineDescription({ description, onSave }: { description: string
           >
             Cancel
           </button>
-          <span className="hidden text-[11px] text-ink-3 sm:inline">Ctrl+Enter to save · Esc to cancel</span>
+          <span className="hidden text-[11px] text-ink-3 sm:inline">{submitKeys} to save · Esc to cancel</span>
         </div>
         <SaveIndicator state={save.state} />
       </div>

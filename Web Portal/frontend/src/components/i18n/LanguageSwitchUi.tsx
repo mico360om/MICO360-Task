@@ -1,6 +1,7 @@
 import { LANG_NAMES, LANGS, type Lang } from '../../lib/i18n/core';
 import { t, useLanguage } from '../../lib/i18n';
 import { useSetLanguage } from '../../lib/i18n/language-sync';
+import { useShortcut, useShortcutSettings } from '../shortcuts/ShortcutProvider';
 
 /**
  * Arabic version (Dec 2026): the language switch. Each language is written in its own words (English · العربية) and
@@ -15,6 +16,19 @@ function GlobeIcon() {
       <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
     </svg>
   );
+}
+
+/** Keyboard shortcuts (Dec 2026 update): Alt+Shift+L (⌥⇧L) switches to the other language and says so. */
+export function ShortcutKey() {
+  const lang = useLanguage();
+  const { change } = useSetLanguage();
+  const { announce } = useShortcutSettings();
+  useShortcut('language', () => {
+    const other: Lang = lang === 'ar' ? 'en' : 'ar';
+    change(other);
+    announce(LANG_NAMES[other]);
+  });
+  return null;
 }
 
 /** The account menu's item: one click to the other language (named in that language). */

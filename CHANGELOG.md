@@ -29,6 +29,10 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - On a phone, a tab bar at the bottom of the screen goes to Home, My Tasks, Meetings and Chat, with the number of tasks due now and unread chat messages; More opens the whole menu as a sheet from the bottom (drag it down or tap Close to put it away). The top bar is slimmer, and New task is a round button above the tab bar. Both step aside while the on-screen keyboard is open.
 - Arabic (preview): administrators can switch on an Arabic version of the website in System Settings → Arabic (preview) — for nobody (the default), administrators only, or everyone. People it allows choose English or العربية in the account menu, in Settings → Appearance or on the sign-in page; the choice is saved on their account and the page turns right to left at once, without reloading. This first part covers the menus, top bar, account menu, dialogs, notices and the sign-in pages; the other pages follow.
 - Colleague appreciations: everyone on staff can now thank a colleague in their company. Choose Give appreciation on My appreciations (or in the account menu), pick a colleague, then a template or a short message of your own (up to 500 characters). It reaches them straight away, from you, with the same bell notice, special day and Accept as any appreciation. Up to 5 a week, and one a day to the same colleague; never to yourself, a client or another company. Administrators and Appreciation managers see them in Appreciations → Scheduled & history, marked Colleague (with a Sent by filter and a column in the Excel file), and can withdraw an unsuitable one.
+- Keyboard shortcuts: "Go to" keys. Press G, then D for the Dashboard, T My Tasks, P Projects, B Board, C Calendar, M Meetings, H Chat, N Notifications or S Settings. A small "G…" note shows while it waits for the second key (1.5 seconds). The menu's tooltips show each page's keys, for example "Dashboard (G then D)".
+- Keyboard shortcuts in the task panel: M marks the task done (again: back to To Do), A assigns you, C jumps to the comment box, B bookmarks it and Shift+D duplicates it. Each one works only where you may already do it, and says what happened.
+- Keyboard shortcuts: Alt+Shift+L switches between English and Arabic, for people the Arabic preview allows.
+- The list of keyboard shortcuts (Ctrl+/ or ?) has a search box ("bookmark", "chat" or "Ctrl+S" all work), the new Go to and Task panel groups, Mac keys (⌘, ⇧, ⌫) on a Mac, only the shortcuts that apply to you, and an Arabic version.
 
 ### Improvements
 - The database library was upgraded to the latest version (Prisma 7) for security and speed.
@@ -44,6 +48,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - On a phone, a task's details and every window (New task, Edit, questions such as "Delete this task?") open as a sheet rising from the bottom of the screen; drag the task sheet's grip down to close it. The installed app keeps clear of the notch and the home bar, no longer bounces past the top or bottom of a page, and a long press on its tabs and menu links no longer selects their words.
 - On a phone, pages are lighter: My Tasks starts on the compact List view (until you pick another), the status counts and saved views are one line you can swipe sideways, the Dashboard greeting is slimmer (the tab bar already has My Tasks), the install card is one short line, page titles drop the "Workspace /" part, and the website footer is gone (the version is in More).
 - On a phone, buttons, chips and tabs are their normal size again instead of 44px boxes, so pages no longer look zoomed in. Each one is still easy to tap: the area that takes a tap is at least 44 × 44px around it. Tablets keep their larger buttons.
+- Appreciations → Send: Ctrl+Enter or Ctrl+S schedules the appreciation, like the Schedule button. If something is missing, it says what.
+- The comment box, an open description and meeting notes show the right send keys on a Mac (⌘↩, not Ctrl+Enter). The Bookmark button and the menu's Duplicate show their keys (B, Shift+D).
 
 ### Security
 - Room PINs: wrong PINs for a person now add up across all the doors of a room. Five wrong PINs, at any of the room’s doors, lock that person at every door of the room for 5 minutes (others can still use the doors). Each screen still locks after five wrong PINs on it too.
@@ -55,6 +61,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - Error log: a code file that didn't load is called a script file, not a style file.
 - Printing a page while in dark mode now always prints in the light look, on white paper.
 - End early or Extend pressed at two doors of the same room at the same moment now counts once. The other door says “This meeting already ended.” (or that the booking was just changed at another door) instead of ending or extending it twice.
+- Keyboard shortcuts: on a project's Tasks tab (list and table), J and K now step through the tasks in the order shown, as on My Tasks and the board. Before, they did nothing there.
+- Keyboard shortcuts: Ctrl+S while adding a task field, adding a category or renaming one in the project form now saves just that field or category. Before, it saved and closed the whole project form.
+- Keyboard shortcuts: ? opens the list on keyboards where ? is on another key (such as French). On a Mac, the delete key (⌫) deletes the open task or meeting, after asking first, as Delete does elsewhere.
 
 ## [1.39.1] - 2026-12-15
 

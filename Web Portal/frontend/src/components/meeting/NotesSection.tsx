@@ -19,6 +19,7 @@ import { DENSE_TEXT } from '../../lib/density-tokens';
 import { newClientId, runOrQueue } from '../../lib/offline/task-actions';
 import { noteAddAction, noteEditAction, type NoteSeen } from '../../lib/offline/meeting-actions';
 import { NoteFiles, useMeetingFiles, useNoteFileActions } from './MeetingFiles';
+import { useShortcutHint } from '../shortcuts/ShortcutProvider';
 
 const NOTE_TYPES: MeetingNoteType[] = ['DISCUSSION', 'DECISION', 'ACTION', 'ISSUE', 'QUESTION', 'INFORMATION'];
 
@@ -71,6 +72,8 @@ export function NotesSection({
 }) {
   const qc = useQueryClient();
   const myId = useAuthStore((s) => s.user?.id);
+  // "Ctrl+Enter to add", as this keyboard has it (⌘↩ on a Mac).
+  const submitKeys = useShortcutHint('submit')?.keys ?? 'Ctrl+Enter';
   const [, setSearchParams] = useSearchParams();
   const [type, setType] = useState<MeetingNoteType>('DISCUSSION');
   // Opened by hand from its one-line form (a finished meeting with no notes).
@@ -198,7 +201,7 @@ export function NotesSection({
           onChange={setBody}
           onSubmit={() => void submitAdd()}
           ariaLabel="New note"
-          placeholder={`Write a ${NOTE_TYPE_LABELS[type].toLowerCase()}… (Ctrl+Enter to add)`}
+          placeholder={`Write a ${NOTE_TYPE_LABELS[type].toLowerCase()}… (${submitKeys} to add)`}
           invalid={compose.state.status === 'error'}
         />
         <div className="flex flex-wrap items-center justify-between gap-2">

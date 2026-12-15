@@ -1,4 +1,5 @@
 import { useEffectiveAdmin } from '../lib/manager-view';
+import { useOpenTask } from '../lib/useOpenTask';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -94,6 +95,7 @@ export function ProjectDetailPage() {
   const tab: Tab = TABS.some((t) => t.v === tabParam) ? tabParam! : 'overview';
   const [taskFilter, setTaskFilter] = useState<TaskFilter>('all');
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
+  const openTask = useOpenTask();
   const [newMeeting, setNewMeeting] = useState(false);
   const timeZone = useCompanyTimeZone();
   const today = todayKey(timeZone);
@@ -544,7 +546,9 @@ export function ProjectDetailPage() {
             loading={tasksQ.isLoading || columnsQ.isLoading}
             filter={taskFilter}
             onFilter={setTaskFilter}
-            onOpen={setOpenTaskId}
+            // Keyboard shortcuts (Dec 2026): opened as every list's task is (?task=, the app's panel), with the tab's
+            // tasks in their order, so J and K step through them as on My Tasks and the board.
+            onOpen={(taskId, ids) => openTask(taskId, ids)}
             canAdd={canSchedule}
             // 1.23.0: List | Table — the table changed in place, read-only on an archived or completed project.
             project={project}

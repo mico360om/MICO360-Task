@@ -471,7 +471,8 @@ export function CategoriesEditor({ projectId }: { projectId: string }) {
               </p>
             ) : null}
             {manage ? (
-              <div role="group" aria-labelledby={ids.add} className="space-y-2 rounded-xl bg-ground/60 p-3">
+              // data-shortcut-form: Ctrl+S / Ctrl+Enter in here adds the category, not the project form's Save.
+              <div role="group" aria-labelledby={ids.add} data-shortcut-form className="space-y-2 rounded-xl bg-ground/60 p-3">
                 <div id={ids.add} className="text-sm font-semibold text-ink">{CATEGORY_WORDS.add}</div>
                 <div className="flex flex-col gap-1">
                   <label htmlFor={ids.addName} className="text-xs font-medium text-ink-2">Category name</label>
@@ -497,7 +498,7 @@ export function CategoriesEditor({ projectId }: { projectId: string }) {
                       aria-describedby={addProblem ? ids.addProblem : undefined}
                       className={`${box(!!addProblem)} min-w-0 flex-1`}
                     />
-                    <button type="button" onClick={() => void add()} disabled={adding} className={`flex-none rounded-lg bg-brand px-4 py-1.5 text-sm font-semibold text-white transition-colors hover:brightness-95 disabled:opacity-60 ${TOUCH_TALL}`}>
+                    <button type="button" data-shortcut-submit onClick={() => void add()} disabled={adding} className={`flex-none rounded-lg bg-brand px-4 py-1.5 text-sm font-semibold text-white transition-colors hover:brightness-95 disabled:opacity-60 ${TOUCH_TALL}`}>
                       Add
                     </button>
                   </div>
@@ -539,7 +540,7 @@ function RenameBox({ name, value, problem, busy, onChange, onSave, onCancel }: {
   const problemId = useId();
   useOwnEscape(ref, onCancel);
   return (
-    <span className="flex min-w-0 flex-1 flex-col gap-1">
+    <span data-shortcut-form className="flex min-w-0 flex-1 flex-col gap-1">
       <span className="flex min-w-0 flex-wrap items-center gap-1.5">
         <input
           ref={ref}
@@ -559,7 +560,7 @@ function RenameBox({ name, value, problem, busy, onChange, onSave, onCancel }: {
           aria-describedby={problem ? problemId : undefined}
           className={`${box(!!problem)} min-w-[8rem] flex-1`}
         />
-        <button type="button" onClick={onSave} disabled={busy} className={`rounded-lg bg-brand px-3 py-1 text-xs font-semibold text-white disabled:opacity-60 ${TOUCH_TALL}`}>
+        <button type="button" data-shortcut-submit onClick={onSave} disabled={busy} className={`rounded-lg bg-brand px-3 py-1 text-xs font-semibold text-white disabled:opacity-60 ${TOUCH_TALL}`}>
           Save
         </button>
         <button type="button" onClick={onCancel} disabled={busy} className={ROW_BUTTON}>

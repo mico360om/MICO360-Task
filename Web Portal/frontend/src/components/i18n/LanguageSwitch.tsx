@@ -28,3 +28,5 @@ function gated<P extends object>(Inner: ComponentType<P>) {
 export const LanguageMenuItem = gated(lazy(() => ui().then((m) => ({ default: m.MenuItem }))));
 export const LanguageSetting = gated(lazy(() => ui().then((m) => ({ default: m.Setting }))));
 export const AuthLanguageSwitch = gated(lazy(() => ui().then((m) => ({ default: m.AuthSwitch }))));
+/** Keyboard shortcuts (Dec 2026 update): Alt+Shift+L switches the language — only where the switch shows. */
+export const LanguageShortcut = gated(lazy(() => ui().then((m) => ({ default: m.ShortcutKey }))));
