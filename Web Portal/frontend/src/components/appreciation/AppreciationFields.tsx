@@ -27,14 +27,30 @@ import { AppreciationIconSvg, CompanyMark } from './AppreciationArt';
 export const LIMITS = { name: 80, title: 120, message: 1000 } as const;
 export const PLACEHOLDER_HINT = 'Use {name}, {company} and {date} — each person sees their own.';
 
-export function ContentFields({ value, onChange, errors = {} }: { value: AppreciationContent; onChange: (v: AppreciationContent) => void; errors?: Partial<Record<keyof AppreciationContent, string>> }) {
+/**
+ * 16 Dec 2026 (the colleague window uses these too): `counter` shows how much of the message is used ("12 of 1000",
+ * the typed text only — a placeholder is never counted), `disabled` while sending.
+ */
+export function ContentFields({
+  value,
+  onChange,
+  errors = {},
+  counter = false,
+  disabled = false,
+}: {
+  value: AppreciationContent;
+  onChange: (v: AppreciationContent) => void;
+  errors?: Partial<Record<keyof AppreciationContent, string>>;
+  counter?: boolean;
+  disabled?: boolean;
+}) {
   const id = useId();
   const set = <K extends keyof AppreciationContent>(k: K, v: AppreciationContent[K]) => onChange({ ...value, [k]: v });
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
         <FieldLabel htmlFor={`${id}-title`} required>Title</FieldLabel>
-        <input id={`${id}-title`} className={fieldClass(!!errors.title)} maxLength={LIMITS.title} value={value.title} onChange={(e) => set('title', e.target.value)} />
+        <input id={`${id}-title`} dir="auto" className={fieldClass(!!errors.title)} maxLength={LIMITS.title} value={value.title} disabled={disabled} onChange={(e) => set('title', e.target.value)} />
         {errors.title ? <p className="text-xs text-danger" role="alert">{errors.title}</p> : null}
       </div>
       <div className="flex flex-col gap-1">
@@ -42,17 +58,26 @@ export function ContentFields({ value, onChange, errors = {} }: { value: Appreci
         <textarea
           id={`${id}-message`}
           rows={4}
-          aria-describedby={`${id}-hint`}
+          dir="auto"
+          aria-describedby={counter ? `${id}-hint ${id}-count` : `${id}-hint`}
           className={fieldClass(!!errors.message, 'resize-y')}
           maxLength={LIMITS.message}
           value={value.message}
+          disabled={disabled}
           onChange={(e) => set('message', e.target.value)}
         />
-        <p id={`${id}-hint`} className="text-xs text-ink-2">{PLACEHOLDER_HINT}</p>
+        <div className="flex items-start justify-between gap-3">
+          <p id={`${id}-hint`} className="text-xs text-ink-2">{PLACEHOLDER_HINT}</p>
+          {counter ? (
+            <p id={`${id}-count`} className="flex-none text-xs tabular-nums text-ink-2" data-message-count>
+              {messageCount(value.message)} of {LIMITS.message}
+            </p>
+          ) : null}
+        </div>
         {errors.message ? <p className="text-xs text-danger" role="alert">{errors.message}</p> : null}
       </div>
       <ThemePicker name={`${id}-theme`} value={value.theme} onChange={(t) => set('theme', t)} />
-      <fieldset>
+      <fieldset disabled={disabled}>
         <legend className="mb-1.5 text-sm font-medium text-ink">Icon</legend>
         <div className="flex flex-wrap gap-2">
           {APPRECIATION_ICONS.map((i) => (
@@ -65,7 +90,7 @@ export function ContentFields({ value, onChange, errors = {} }: { value: Appreci
       </fieldset>
       <div className="flex flex-col gap-1">
         <FieldLabel htmlFor={`${id}-animation`}>Animation</FieldLabel>
-        <select id={`${id}-animation`} className={fieldClass(false)} value={value.animation} onChange={(e) => set('animation', e.target.value as AppreciationAnimation)}>
+        <select id={`${id}-animation`} className={fieldClass(false)} value={value.animation} disabled={disabled} onChange={(e) => set('animation', e.target.value as AppreciationAnimation)}>
           {APPRECIATION_ANIMATIONS.map((a) => (
             <option key={a} value={a}>{ANIMATION_LABEL[a]}</option>
           ))}
@@ -75,6 +100,9 @@ export function ContentFields({ value, onChange, errors = {} }: { value: Appreci
     </div>
   );
 }
+
+/** The characters typed in a message (what the box's maxLength counts too). */
+export const messageCount = (message: string): number => message.length;
 
 const PICK = `relative inline-flex cursor-pointer items-center gap-2 rounded-xl border px-2.5 py-1.5 text-sm ${TOUCH_SQUARE} has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[rgb(var(--c-brand-text))]`;
 /** The Custom choice's first colour (the owner's example). */

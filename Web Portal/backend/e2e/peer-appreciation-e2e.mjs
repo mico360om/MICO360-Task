@@ -6,6 +6,11 @@
 // client — and a client's own session. An administrator sees it in Appreciations → Scheduled & history (Sent by:
 // Colleagues, the Colleague badge) and withdraws it (gone from Sara's day, its bell notice removed); an Appreciation
 // manager of the company sees it too, an employee can't. Finally the window on a phone-sized screen (a bottom sheet).
+// 16 Dec 2026 (owner: "This is not complete"): the window has the Send form's fields (title, message with a counter,
+// icon, colour theme — a custom colour too — animation; a template fills them, all editable), the real popup as its
+// live preview (Sara's popup is checked against it: colours, words, sender, icon), Play preview (off with less
+// motion), whole rows in the colleague list, picked colleagues as chips, Send's reason when greyed, Ctrl+Enter, and up
+// to five colleagues at once (each counted; partly sent reported per person). The phone check runs in the dark look.
 //
 //   node "Web Portal/backend/e2e/peer-appreciation-e2e.mjs" --base http://localhost:4875 --db mysql://mico:mico@127.0.0.1:3475/apprec_e2e [--headed]
 //
@@ -26,7 +31,7 @@ const arg = (name, fallback) => (process.argv.includes(`--${name}`) ? process.ar
 const flag = (name) => process.argv.includes(`--${name}`);
 const BASE = arg('base', 'http://localhost:4875').replace(/\/+$/, '');
 const DB = arg('db', 'mysql://mico:mico@127.0.0.1:3475/apprec_e2e');
-const OUT = path.resolve(process.env.APPREC_E2E_OUT || 'C:/mico-dev/tmp/apprec/e2e');
+const OUT = path.resolve(process.env.APPREC_E2E_OUT || 'C:/mico-dev/tmp/apprec2/e2e');
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
 const PW = process.env.PLAYWRIGHT_MODULE || 'D:/mico-release/audit-tools/node_modules/playwright/index.mjs';
@@ -130,7 +135,8 @@ const bilal = await login('bilal');
 let peerId = null;
 
 const browser = await chromium.launch({ channel: 'chrome', headless: !flag('headed') });
-const shot = (pg, name) => pg.screenshot({ path: path.join(OUT, `${name}.png`), fullPage: true }).catch(() => {});
+// The visible screen (a full-page capture resizes the window, which replays the window's opening animation).
+const shot = (pg, name) => sleep(400).then(() => pg.screenshot({ path: path.join(OUT, `${name}.png`) })).catch(() => {});
 async function signIn(pg, who) {
   await pg.goto(`${BASE}/login`);
   await pg.locator('#identifier').waitFor();
@@ -149,72 +155,146 @@ const newPage = async (who, viewport = { width: 1366, height: 900 }) => {
 };
 
 try {
-  await block('Omar gives Sara an appreciation from My appreciations', async () => {
+  // What the preview showed (to hold the real popup to it).
+  let shown = null;
+  const looks = (loc) =>
+    loc.evaluate((el) => {
+      const band = el.querySelector('[data-popup-band]');
+      const cs = band ? getComputedStyle(band) : null;
+      const txt = (s) => (el.querySelector(s)?.textContent ?? '').replace(/\s+/g, ' ').trim();
+      return { background: cs?.backgroundImage ?? '', ink: cs?.color ?? '', title: txt('[data-popup-band] > p[dir], [data-popup-band] h2'), message: txt('[data-popup-body] > p'), from: txt('[data-popup-body] > p + p'), icon: band?.querySelector('.ap-chip svg')?.innerHTML ?? '', company: txt('[data-popup-band] p.uppercase') };
+    });
+
+  await block('Omar gives Sara an appreciation with every field, and the preview is the real popup', async () => {
     const pg = await newPage('omar');
     await pg.goto(`${BASE}/appreciations/mine`);
     await pg.getByRole('button', { name: 'Give appreciation' }).click();
     const dlg = pg.getByRole('dialog', { name: 'Give an appreciation' });
     await dlg.waitFor();
     check('the window says five are left this week', /You can send 5 more this week/.test(await dlg.locator('[data-give-left]').innerText()));
+    await dlg.locator('[data-colleague]').first().waitFor();
     const list = (await dlg.locator('[data-give-colleagues]').innerText()).replace(/\s+/g, ' ');
     check('the colleague list has Sara, not Omar himself', list.includes(fullName('sara')) && !list.includes(fullName('omar')), list.slice(0, 200));
     check('…nor Layla (another company) nor Imran (a client)', !list.includes(fullName('layla')) && !list.includes(fullName('imran')));
+    // The list shows whole rows: exactly four, the next one starting at its foot (none cut in half).
+    const geo = await dlg.locator('[data-give-colleagues]').evaluate((el) => {
+      const rows = [...el.querySelectorAll('[data-colleague]')].map((r) => r.offsetHeight); // (not the rect: the window may still be scaling in)
+      return { inner: el.clientHeight, rows, scrolls: el.scrollHeight > el.clientHeight };
+    });
+    check('the list is exactly four whole rows tall, and scrolls for more', geo.rows.length > 4 && Math.abs(geo.inner - geo.rows.slice(0, 4).reduce((a, b) => a + b, 0)) <= 1 && geo.scrolls, JSON.stringify(geo));
+    check('…and says so under it', /scroll the list to see them all/.test(await dlg.locator('[data-give-list-note]').innerText()));
+    for (const f of [/^Title/, 'Animation', 'Start from']) check(`the field “${f}” is there`, (await dlg.getByLabel(f).count()) === 1);
+    check('the icon and colour theme pickers are there', (await dlg.getByRole('group', { name: 'Icon' }).count()) === 1 && (await dlg.getByRole('group', { name: 'Colour theme' }).count()) === 1);
+    const send = dlg.locator('[data-give-send]');
+    check('Send is greyed with its reason: pick a colleague', (await send.getAttribute('aria-disabled')) === 'true' && (await dlg.locator('[data-give-reason]').innerText()) === 'Pick at least one colleague.');
     await dlg.getByPlaceholder('Search by name').fill('Sara');
     await until(async () => (await dlg.locator('[data-colleague]').count()) === 1);
-    await dlg.getByRole('radio', { name: new RegExp(fullName('sara')) }).check();
-    check('Send is off until there is a message', await dlg.getByRole('button', { name: 'Send appreciation' }).isDisabled());
-    await dlg.getByLabel(/Your message/).fill('Thank you for covering the Contoso site visit this morning!');
-    check('the preview shows the words and who it is from', /Contoso site visit.*From Omar Ahmed/s.test(await dlg.locator('[data-give-preview]').innerText()));
+    await dlg.getByRole('checkbox', { name: new RegExp(fullName('sara')) }).check();
+    check('the colleague is shown as a chip with Remove', (await dlg.getByRole('button', { name: `Remove ${fullName('sara')}` }).count()) === 1);
+    check('…and the reason moves on: write a message', (await dlg.locator('[data-give-reason]').innerText()) === 'Write a message.');
+    const message = dlg.locator('[data-give-form] textarea').first();
+    check('the message box has no placeholder text, and counts 0', (await message.getAttribute('placeholder')) === null && (await dlg.locator('[data-message-count]').innerText()) === '0 of 1000');
+    const words = 'Thank you, {name}, for covering the Contoso site visit this morning!';
+    await message.fill(words);
+    check('the counter counts what is typed', (await dlg.locator('[data-message-count]').innerText()) === `${words.length} of 1000`);
+    await dlg.getByLabel(/^Title/).fill('Site visit hero');
+    await dlg.locator('label[title="Rocket"]').click();
+    await dlg.locator('[data-theme-picker] label', { hasText: 'Custom' }).click();
+    await dlg.getByLabel('Or type a colour code').fill('#1E6091');
+    await dlg.getByLabel('Animation').selectOption('confetti');
+    check('Send is ready (no reason shown)', (await send.getAttribute('aria-disabled')) === null);
+    const preview = dlg.getByRole('group', { name: 'Preview of the popup' });
+    const p = (await preview.innerText()).replace(/\s+/g, ' ');
+    check('the preview: title, the message with Sara’s name, from Omar', p.includes('Site visit hero') && p.includes(`Thank you, ${fullName('sara')}, for covering`) && p.includes('From Omar Ahmed'), p.slice(0, 300));
+    check('…in the custom colour', /rgb\(30, 96, 145\)|#1e6091/i.test(await preview.locator('[data-popup-band]').evaluate((el) => el.getAttribute('style') + getComputedStyle(el).backgroundImage)));
+    await dlg.getByRole('button', { name: 'Play preview' }).click();
+    check('Play preview plays the confetti again', (await preview.locator('[data-confetti]').count()) === 1);
+    shown = await looks(preview);
     await shot(pg, '01-give-window');
-    await dlg.getByRole('button', { name: 'Send appreciation' }).click();
+    // Ctrl+Enter sends (the window is a form).
+    await message.focus();
+    await pg.keyboard.press('Control+Enter');
     await dlg.locator('[data-give-sent]').waitFor({ timeout: 15000 });
     const sent = await dlg.locator('[data-give-sent]').innerText();
-    check('“Sent to Sara Ahmed”, four more this week', sent.includes(`Sent to ${fullName('sara')}`) && sent.includes('You can send 4 more this week.'), sent);
+    check('Ctrl+Enter sent it: “Sent to Sara Ahmed”, four more this week', sent.includes(`Sent to ${fullName('sara')}`) && sent.includes('You can send 4 more this week.'), sent);
     await shot(pg, '02-sent');
     await dlg.getByRole('button', { name: 'Done' }).click();
     await pg.context().close();
-    const row = await one('SELECT id, senderId, recipientId, title, message, peerKey FROM appreciations WHERE senderId = ? AND recipientId = ?', [people.omar.id, people.sara.id]);
+    const row = await one('SELECT id, title, message, theme, icon, animation, peerKey FROM appreciations WHERE senderId = ? AND recipientId = ?', [people.omar.id, people.sara.id]);
     peerId = row?.id;
-    check('saved: from Omar to Sara, today, own message, colleague key', !!row && row.title === 'Thank you' && row.message.startsWith('Thank you for covering') && !!row.peerKey);
+    check('saved with every field: title, words, #1e6091, rocket, confetti', !!row && row.title === 'Site visit hero' && row.message === words && row.theme === '#1e6091' && row.icon === 'rocket' && row.animation === 'confetti' && !!row.peerKey, JSON.stringify(row));
     const audit = await one("SELECT action, userId FROM audit_logs WHERE entityId = ? AND action = 'APPRECIATION_GIVEN'", [peerId]);
     check('audited as APPRECIATION_GIVEN by Omar', audit?.userId === people.omar.id);
   });
 
-  await block('Sara gets it straight away', async () => {
+  await block('Sara gets it straight away, looking exactly like the preview', async () => {
     const notes = must(await api(sara, 'GET', '/notifications?limit=50'), 'notices');
     const list = Array.isArray(notes) ? notes : (notes?.items ?? notes?.rows ?? []);
     const note = list.find((x) => x.entityId === peerId);
-    check('a bell notice “You’ve been appreciated: Thank you”, from Omar', !!note && note.title === "You've been appreciated: Thank you" && /From Omar Ahmed/.test(note.body ?? ''), JSON.stringify(note));
+    check('a bell notice “You’ve been appreciated: Site visit hero”, from Omar', !!note && note.title === "You've been appreciated: Site visit hero" && /From Omar Ahmed/.test(note.body ?? ''), JSON.stringify(note));
     const me = must(await api(sara, 'GET', '/appreciations/me'), 'me');
-    check('her day: live now, marked colleague', me.live.some((v) => v.id === peerId && v.colleague === true));
+    const mine = me.live.find((v) => v.id === peerId);
+    check('her day: live now, marked colleague, with the look Omar chose', !!mine && mine.colleague === true && mine.theme === '#1e6091' && mine.icon === 'rocket' && mine.animation === 'confetti');
     const pg = await newPage('sara');
+    await pg.goto(`${BASE}/dashboard`);
+    const popup = pg.locator(`[data-appreciation-popup="${peerId}"]`);
+    await popup.waitFor({ timeout: 20000 });
+    const real = await looks(popup);
+    check('the popup is what the preview showed: colours, company and day, title, words, sender, icon', !!shown && real.background === shown.background && real.ink === shown.ink && real.title === shown.title && real.message === shown.message && real.from === shown.from && !!real.icon && real.icon === shown.icon && !!real.company && real.company === shown.company, JSON.stringify({ real, shown }).slice(0, 600));
+    await shot(pg, '03-sara-popup');
+    await popup.getByRole('button', { name: 'Close' }).click();
     await pg.goto(`${BASE}/appreciations/mine`);
     const card = pg.locator(`[data-my-appreciation="${peerId}"]`);
     await card.waitFor();
     const text = await card.innerText();
-    check('My appreciations: “From a colleague”, from Omar', text.includes('From a colleague') && text.includes('Omar Ahmed'), text);
-    await shot(pg, '03-sara-my-appreciations');
+    check('My appreciations: “From a colleague”, from Omar, its title', text.includes('From a colleague') && text.includes('Omar Ahmed') && text.includes('Site visit hero'), text);
+    await shot(pg, '04-sara-my-appreciations');
     await pg.context().close();
     check('the same Accept works', must(await api(sara, 'POST', `/appreciations/me/${peerId}/accept`, { note: 'Any time, Omar!' }), 'accept').already === false);
   });
 
-  await block('limits', async () => {
-    const again = await api(omar, 'POST', '/appreciations/give', { recipientId: people.sara.id, message: 'Thanks again' });
-    check('a second one to Sara today: 409 with plain words', again.status === 409 && codeOf(again) === 'APPRECIATION_SAME_DAY' && messageOf(again).includes(`already thanked ${fullName('sara')} today`), `${again.status} ${messageOf(again)}`);
-    for (const u of ['bilal', 'zara', 'hassan', 'nadia']) must(await api(omar, 'POST', '/appreciations/give', { recipientId: people[u].id, message: `Thanks, ${people[u].firstName}` }), `give ${u}`);
-    const sixth = await api(omar, 'POST', '/appreciations/give', { recipientId: people.yusuf.id, message: 'Thanks' });
-    check('the sixth in seven days: 409 with when the next one frees up', sixth.status === 409 && codeOf(sixth) === 'APPRECIATION_WEEK_LIMIT' && /5 appreciations in the last 7 days.*You can send another on \d{1,2} \w{3} \d{4}\./.test(messageOf(sixth)), messageOf(sixth));
-    const status = must(await api(omar, 'GET', '/appreciations/give'), 'status');
-    check('give status: none left, five thanked today', status.leftThisWeek === 0 && status.thankedToday.length === 5);
+  await block('several colleagues at once, and the limits', async () => {
     const pg = await newPage('omar');
     await pg.goto(`${BASE}/appreciations/mine?give=1`);
     const dlg = pg.getByRole('dialog', { name: 'Give an appreciation' });
-    await dlg.locator('[data-give-left]').waitFor();
-    check('the window says the week is used up', /the most for a week/.test(await dlg.locator('[data-give-left]').innerText()));
     await dlg.locator('[data-colleague]').first().waitFor();
     check('Sara is greyed as “Thanked today”', await dlg.locator(`[data-colleague="${people.sara.id}"] input`).isDisabled() && (await dlg.locator(`[data-colleague="${people.sara.id}"]`).innerText()).includes('Thanked today'));
-    await shot(pg, '04-week-used');
+    for (const u of ['bilal', 'zara', 'hassan']) await dlg.locator(`[data-colleague="${people[u].id}"] input`).check();
+    check('three picked; one left this week after these', /3 of 4 picked · 1 left this week after these/.test(await dlg.locator('[data-give-picked]').innerText()), await dlg.locator('[data-give-picked]').innerText());
+    await dlg.locator('[data-give-form] select').first().selectOption({ label: 'Template: Helping Hand' });
+    check('a template fills the title (still editable)', (await dlg.getByLabel(/^Title/).inputValue()) === 'Helping Hand');
+    await dlg.getByLabel(/^Title/).fill('Helping hands, all three');
+    check('the button says how many', (await dlg.locator('[data-give-send]').innerText()).trim() === 'Send to 3 colleagues');
+    await dlg.locator('[data-give-send]').click();
+    await dlg.locator('[data-give-sent]').waitFor({ timeout: 15000 });
+    const sent = (await dlg.locator('[data-give-sent]').innerText()).replace(/\s+/g, ' ');
+    check('“Sent to 3 colleagues”, each listed as sent, one more this week', sent.includes('Sent to 3 colleagues') && (await dlg.locator('[data-give-result][data-ok="true"]').count()) === 3 && sent.includes('You can send 1 more this week.'), sent);
+    await shot(pg, '05-sent-three');
     await pg.context().close();
+    const three = (await db.query('SELECT recipientId, title, templateId FROM appreciations WHERE senderId = ? AND recipientId IN (?, ?, ?)', [people.omar.id, people.bilal.id, people.zara.id, people.hassan.id]))[0];
+    check('three saved, one each, the edited title on all', three.length === 3 && three.every((r) => r.title === 'Helping hands, all three' && r.templateId));
+    // Partly sent: Nadia (the fifth this week), Sara (thanked today), Yusuf (the week is then full).
+    const part = await api(omar, 'POST', '/appreciations/give', { recipientIds: [people.nadia.id, people.sara.id, people.yusuf.id], title: 'Thanks', message: 'Thank you!' });
+    const r = part.body?.data;
+    const by = Object.fromEntries((r?.results ?? []).map((x) => [x.recipientId, x]));
+    check('partly sent (201): Nadia sent; Sara “already thanked today”; Yusuf “5 appreciations in the last 7 days”', part.status === 201 && r.sent === 1 && by[people.nadia.id]?.ok && by[people.sara.id]?.code === 'APPRECIATION_SAME_DAY' && /already thanked/.test(by[people.sara.id]?.error) && by[people.yusuf.id]?.code === 'APPRECIATION_WEEK_LIMIT' && /5 appreciations in the last 7 days/.test(by[people.yusuf.id]?.error), JSON.stringify(part.body).slice(0, 400));
+    const six = await api(omar, 'POST', '/appreciations/give', { recipientIds: ['a', 'b', 'c', 'd', 'e', 'f'], message: 'Hi' });
+    check('more than five at once: 400 in plain words', six.status === 400 && /at most 5 colleagues/.test(JSON.stringify(six.body)), JSON.stringify(six.body).slice(0, 300));
+    const badLook = await api(omar, 'POST', '/appreciations/give', { recipientIds: [people.yusuf.id], message: 'Hi', theme: 'url(javascript:x)' });
+    check('a colour that isn’t a theme or #rrggbb: 400', badLook.status === 400);
+    const sixth = await api(omar, 'POST', '/appreciations/give', { recipientId: people.yusuf.id, message: 'Thanks' });
+    check('one colleague the old way, at the limit: 409 with when the next one frees up', sixth.status === 409 && codeOf(sixth) === 'APPRECIATION_WEEK_LIMIT' && /You can send another on \d{1,2} \w{3} \d{4}\./.test(messageOf(sixth)), messageOf(sixth));
+    const status = must(await api(omar, 'GET', '/appreciations/give'), 'status');
+    check('give status: none left, five thanked today', status.leftThisWeek === 0 && status.thankedToday.length === 5);
+    const pg2 = await newPage('omar');
+    await pg2.goto(`${BASE}/appreciations/mine?give=1`);
+    const dlg2 = pg2.getByRole('dialog', { name: 'Give an appreciation' });
+    await dlg2.locator('[data-give-left]').waitFor();
+    check('the window says the week is used up', /the most for a week/.test(await dlg2.locator('[data-give-left]').innerText()));
+    await dlg2.locator('[data-colleague]').first().waitFor();
+    check('…nobody can be picked, and Send says why', (await dlg2.locator('[data-colleague] input:not([disabled])').count()) === 0 && /used this week/.test(await dlg2.locator('[data-give-reason]').innerText()));
+    await shot(pg2, '06-week-used');
+    await pg2.context().close();
   });
 
   await block('who can’t be thanked, and who can’t give', async () => {
@@ -267,8 +347,10 @@ try {
     check('audited as APPRECIATION_CANCELLED by the administrator', audit?.userId === people.admin.id);
   });
 
-  await block('on a phone: a bottom sheet', async () => {
-    const pg = await newPage('mariam', { width: 390, height: 844 });
+  await block('on a phone, in the dark look: a bottom sheet', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, colorScheme: 'dark', reducedMotion: 'reduce' });
+    const pg = await ctx.newPage();
+    await signIn(pg, 'mariam');
     await pg.goto(`${BASE}/appreciations/mine`);
     const open = pg.getByRole('button', { name: 'Give appreciation' });
     await open.waitFor();
@@ -279,19 +361,23 @@ try {
     await sleep(600); // the sheet's rise
     const box = await dlg.boundingBox();
     check('full width and at the foot of the screen', !!box && Math.abs(box.width - 390) <= 1 && Math.abs(box.y + box.height - 844) <= 2, JSON.stringify(box));
+    const ground = await dlg.evaluate((el) => getComputedStyle(el).backgroundColor);
+    const lum = (ground.match(/\d+/g) ?? [255, 255, 255]).slice(0, 3).reduce((a, b) => a + Number(b), 0) / 3;
+    check('the dark look (a dark window)', lum < 80, ground);
     const overflow = await pg.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     check('no sideways scrolling', !overflow);
     await dlg.locator('[data-colleague]').first().waitFor();
-    const send = dlg.getByRole('button', { name: 'Send appreciation' });
+    const send = dlg.locator('[data-give-send]');
     check('Send is a 44px target and on screen', (await tapHeight(send)) >= 44 && ((await send.boundingBox())?.y ?? 9999) + ((await send.boundingBox())?.height ?? 0) <= 844, String(await tapHeight(send)));
-    await dlg.getByRole('radio', { name: new RegExp(fullName('omar')) }).check();
-    await dlg.getByLabel('Message', { exact: true }).selectOption({ label: 'Template: Helping Hand' });
-    check('a template shows its words with Omar’s name', (await dlg.locator('[data-give-preview]').innerText()).includes(`Thank you, ${fullName('omar')}`));
-    await shot(pg, '06-phone-sheet');
+    await dlg.locator(`[data-colleague="${people.omar.id}"] input`).check();
+    await dlg.locator('[data-give-form] select').first().selectOption({ label: 'Template: Helping Hand' });
+    check('a template shows its words with Omar’s name', (await dlg.getByRole('group', { name: 'Preview of the popup' }).innerText()).includes(`Thank you, ${fullName('omar')}`));
+    check('less motion asked for: Play preview is off and says why', (await dlg.getByRole('button', { name: 'Play preview' }).isDisabled()) && /asks for less motion/.test(await dlg.locator('[data-give-preview]').innerText()));
+    await shot(pg, '07-phone-dark-sheet');
     await send.click();
     await dlg.locator('[data-give-sent]').waitFor({ timeout: 15000 });
     check('sent from a phone with a template', (await dlg.locator('[data-give-sent]').innerText()).includes(`Sent to ${fullName('omar')}`));
-    await pg.context().close();
+    await ctx.close();
   });
 
   await block('the account menu opens it', async () => {

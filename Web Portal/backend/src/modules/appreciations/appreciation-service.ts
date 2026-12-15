@@ -7,6 +7,8 @@ import {
   APPRECIATION_WORDS as W,
   BUILT_IN_ICON_UPGRADES,
   BUILT_IN_TEMPLATES,
+  APPRECIATION_ANIMATIONS,
+  APPRECIATION_ICONS,
   LIMITS,
   canGiveAppreciation,
   canManageAppreciations,
@@ -18,6 +20,7 @@ import {
   fillPlaceholders,
   isLiveNow,
   isRealDay,
+  normaliseTheme,
   PEER_DEFAULT_LOOK,
   PEER_LIMITS,
   PEER_WORDS,
@@ -107,12 +110,28 @@ export interface ScheduleInput {
   animation: AppreciationAnimation;
   day: string;
 }
-/** A colleague appreciation: a template (its title, message and look), a short own message, or both (the message wins). */
-export interface GiveInput {
-  recipientId: string;
+/**
+ * A colleague appreciation: a template (its title, message and look), the Send form's own fields (16 Dec 2026), or
+ * both — each field given wins over the template's.
+ */
+export interface GiveContent {
   templateId?: string | null;
+  title?: string | null;
   message?: string | null;
+  theme?: string | null;
+  icon?: AppreciationIcon | null;
+  animation?: AppreciationAnimation | null;
 }
+export interface GiveInput extends GiveContent {
+  recipientId: string;
+}
+/** 16 Dec 2026: several colleagues at once (up to PEER_LIMITS.perSend). */
+export interface GiveManyInput extends GiveContent {
+  recipientIds: string[];
+}
+/** One person's result: sent, or why not (in plain words). name: null when they aren't the sender's colleague. */
+export type GiveResult = { recipientId: string; name: string | null; ok: true; id: string } | { recipientId: string; name: string | null; ok: false; error: string; code: string };
+type PeerContent = { templateId: string | null; title: string; message: string; theme: AppreciationTheme; icon: AppreciationIcon; animation: AppreciationAnimation; ownMessage: boolean };
 
 export type EditInput = Partial<Omit<ScheduleInput, 'recipientIds' | 'templateId'>>;
 
@@ -137,6 +156,11 @@ const nameOf = (u: { firstName: string; lastName: string; username: string } | n
   u ? `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim() || u.username : 'Someone';
 const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
 const PERSON = { id: true, firstName: true, lastName: true, username: true } as const;
+/** A colleague's active companies (oldest first) and primary one: which company a colleague appreciation is sent in. */
+const COLLEAGUE_COMPANIES = {
+  primaryCompanyId: true,
+  companies: { where: { company: { status: 'ACTIVE' } }, select: { companyId: true }, orderBy: [{ addedAt: 'asc' }, { companyId: 'asc' }] },
+} satisfies Prisma.UserSelect;
 
 export function createAppreciationService(d: AppreciationDeps) {
   const { prisma, timeZone } = d;
@@ -328,11 +352,17 @@ export function createAppreciationService(d: AppreciationDeps) {
           s ? { OR: [{ firstName: { contains: s } }, { lastName: { contains: s } }, { username: { contains: s } }] } : {},
         ],
       },
-      select: { ...PERSON, avatarUrl: true, jobTitle: true },
+      select: { ...PERSON, avatarUrl: true, jobTitle: true, ...COLLEAGUE_COMPANIES },
       orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }, { id: 'asc' }],
       take: 200,
     });
-    return rows.map((u) => ({ id: u.id, name: nameOf(u), avatarUrl: u.avatarUrl, jobTitle: u.jobTitle ?? null }));
+    // 16 Dec 2026: the company each would be thanked in (its name and logo), so the window's preview is the real popup.
+    return Promise.all(
+      rows.map(async (u) => {
+        const companyId = sharedCompany(f, { companyIds: u.companies.map((c) => c.companyId), primaryCompanyId: u.primaryCompanyId });
+        return { id: u.id, name: nameOf(u), avatarUrl: u.avatarUrl, jobTitle: u.jobTitle ?? null, company: companyId ? await brandOf(companyId) : null };
+      }),
+    );
   }
 
   /** The templates a colleague may pick (not archived), built-ins first. */
@@ -368,16 +398,79 @@ export function createAppreciationService(d: AppreciationDeps) {
    */
   async function give(userId: string, input: GiveInput, ip: string | null = null): Promise<{ id: string; leftThisWeek: number }> {
     const f = await giver(userId);
-    const at = now();
     if (input.recipientId === userId) throw new ValidationError(PEER_WORDS.self, { field: 'recipientId' });
+    return giveOne(userId, f, input.recipientId, await peerContent(input), ip);
+  }
+
+  /**
+   * 16 Dec 2026: what a colleague appreciation says and looks like — the Send form's fields, checked the same way.
+   * Each field given wins; else the template's; else the plain look (PEER_DEFAULT_LOOK). A message is required.
+   */
+  async function peerContent(input: GiveContent): Promise<PeerContent> {
     const message = cleanNote(input.message);
     if (message && [...message].length > PEER_LIMITS.message) throw new ValidationError(PEER_WORDS.tooLong, { field: 'message' });
+    const title = cleanNote(input.title)?.replace(/\s+/g, ' ') || null;
+    if (title && [...title].length > PEER_LIMITS.title) throw new ValidationError(PEER_WORDS.titleTooLong, { field: 'title' });
+    const theme = input.theme == null || input.theme === '' ? null : normaliseTheme(input.theme);
+    if (input.theme && !theme) throw new ValidationError(PEER_WORDS.badTheme, { field: 'theme' });
+    if (input.icon && !(APPRECIATION_ICONS as readonly string[]).includes(input.icon)) throw new ValidationError(PEER_WORDS.badIcon, { field: 'icon' });
+    if (input.animation && !(APPRECIATION_ANIMATIONS as readonly string[]).includes(input.animation)) throw new ValidationError(PEER_WORDS.badAnimation, { field: 'animation' });
     const template = input.templateId ? await prisma.appreciationTemplate.findFirst({ where: { id: input.templateId, archivedAt: null } }) : null;
     if (input.templateId && !template) throw new ValidationError(PEER_WORDS.templateGone, { field: 'templateId' });
     if (!template && !message) throw new ValidationError(PEER_WORDS.noMessage, { field: 'message' });
+    const look = template ?? PEER_DEFAULT_LOOK;
+    return {
+      templateId: template?.id ?? null,
+      title: title ?? look.title,
+      message: message ?? template!.message,
+      theme: theme ?? (look.theme as AppreciationTheme),
+      icon: input.icon ?? (look.icon as AppreciationIcon),
+      animation: input.animation ?? (look.animation as AppreciationAnimation),
+      ownMessage: !!message && message !== template?.message,
+    };
+  }
+
+  /**
+   * 16 Dec 2026: up to PEER_LIMITS.perSend colleagues at once. The words and look are checked first (refused as a
+   * whole: nothing is made); then one each, in order, each counting toward the week and the one-a-day rule — so a
+   * send can be partly made, and each person's result says why in plain words. A name is given only for a colleague.
+   */
+  async function giveMany(userId: string, input: GiveManyInput, ip: string | null = null): Promise<{ sent: number; leftThisWeek: number; results: GiveResult[] }> {
+    const f = await giver(userId);
+    const ids = [...new Set(input.recipientIds)];
+    if (ids.length === 0) throw new ValidationError(PEER_WORDS.noColleague, { field: 'recipientIds' });
+    if (ids.length > PEER_LIMITS.perSend) throw new ValidationError(PEER_WORDS.tooMany, { field: 'recipientIds' });
+    const content = await peerContent(input);
+    const known = new Map(
+      (
+        await prisma.user.findMany({
+          where: { AND: [{ id: { in: ids } }, { OR: [{ id: userId }, { AND: [STAFF_ACTIVE, { companies: { some: { companyId: { in: f.companyIds } } } }] }] }] },
+          select: PERSON,
+        })
+      ).map((u) => [u.id, nameOf(u)]),
+    );
+    const results: GiveResult[] = [];
+    for (const recipientId of ids) {
+      const name = known.get(recipientId) ?? null;
+      try {
+        if (recipientId === userId) throw new ValidationError(PEER_WORDS.self, { field: 'recipientIds' });
+        const { id } = await giveOne(userId, f, recipientId, content, ip);
+        results.push({ recipientId, name, ok: true, id });
+      } catch (e) {
+        if (!(e instanceof HttpError)) throw e;
+        results.push({ recipientId, name, ok: false, error: e.message, code: e.code ?? 'ERROR' });
+      }
+    }
+    const sent = results.filter((r) => r.ok).length;
+    return { sent, leftThisWeek: (await giveStatus(userId)).leftThisWeek, results };
+  }
+
+  /** One colleague: in a company both share, once a day, within the week's limit. */
+  async function giveOne(userId: string, f: Facts, recipientId: string, c: PeerContent, ip: string | null): Promise<{ id: string; leftThisWeek: number }> {
+    const at = now();
     const colleague = await prisma.user.findFirst({
-      where: { AND: [{ id: input.recipientId }, STAFF_ACTIVE] },
-      select: { ...PERSON, primaryCompanyId: true, companies: { where: { company: { status: 'ACTIVE' } }, select: { companyId: true }, orderBy: [{ addedAt: 'asc' }, { companyId: 'asc' }] } },
+      where: { AND: [{ id: recipientId }, STAFF_ACTIVE] },
+      select: { ...PERSON, ...COLLEAGUE_COMPANIES },
     });
     const companyId = colleague ? sharedCompany(f, { companyIds: colleague.companies.map((c) => c.companyId), primaryCompanyId: colleague.primaryCompanyId }) : null;
     if (!colleague || !companyId) throw new ValidationError(PEER_WORDS.out, { field: 'recipientId' });
@@ -388,7 +481,6 @@ export function createAppreciationService(d: AppreciationDeps) {
     const status = await giveStatus(userId);
     if (status.leftThisWeek === 0) throw new HttpError(PEER_WORDS.week(dayWords(status.nextFreeDay ?? day)), 'APPRECIATION_WEEK_LIMIT', 409);
     const { startsAt, endsAt } = dayWindow(day, timeZone);
-    const look = template ?? PEER_DEFAULT_LOOK;
     let id: string;
     try {
       id = (
@@ -397,12 +489,12 @@ export function createAppreciationService(d: AppreciationDeps) {
             batchId: randomUUID(),
             recipientId: colleague.id,
             companyId,
-            templateId: template?.id ?? null,
-            title: look.title,
-            message: message ?? template!.message,
-            theme: look.theme,
-            icon: look.icon,
-            animation: look.animation,
+            templateId: c.templateId,
+            title: c.title,
+            message: c.message,
+            theme: c.theme,
+            icon: c.icon,
+            animation: c.animation,
             day,
             startsAt,
             endsAt,
@@ -419,7 +511,7 @@ export function createAppreciationService(d: AppreciationDeps) {
     }
     // Saved: a failing audit write must not become an error (and a second send on retry). The words aren't audited.
     await d
-      .audit({ userId, action: 'APPRECIATION_GIVEN', entityId: id, newValue: { recipientId: colleague.id, companyId, day, title: look.title, templateId: template?.id ?? null, ownMessage: !!message, colleague: true }, ip })
+      .audit({ userId, action: 'APPRECIATION_GIVEN', entityId: id, newValue: { recipientId: colleague.id, companyId, day, title: c.title, templateId: c.templateId, ownMessage: c.ownMessage, colleague: true }, ip })
       .catch(() => undefined);
     await activate([id]);
     return { id, leftThisWeek: Math.max(0, status.leftThisWeek - 1) };
@@ -761,7 +853,7 @@ export function createAppreciationService(d: AppreciationDeps) {
   /** Today in the company time zone (file names). */
   const today = () => companyToday(now(), timeZone);
 
-  return { today, me, colleagues, giveTemplates, giveStatus, give, accept, closePopup, mine, ensureBuiltIns, templates, createTemplate, updateTemplate, duplicateTemplate, archiveTemplate, companies, people, schedule, update, cancel, list, exportRows, sweep, activate };
+  return { today, me, colleagues, giveTemplates, giveStatus, give, giveMany, accept, closePopup, mine, ensureBuiltIns, templates, createTemplate, updateTemplate, duplicateTemplate, archiveTemplate, companies, people, schedule, update, cancel, list, exportRows, sweep, activate };
 }
 
 export type AppreciationService = ReturnType<typeof createAppreciationService>;

@@ -14,6 +14,17 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- Give an appreciation (My appreciations, or the account menu): thank up to five colleagues at once. Each one counts toward your 5 a week and the one-a-day rule for that colleague; the window shows how many you have picked and how many are left, and stops you picking more than you can send. If some can’t be sent (for example you already thanked that person today), the result lists each person as sent or not sent, with the reason.
+
+### Improvements
+- Give an appreciation now has the same fields as the Appreciations page’s Send: Title, Message, Colour theme (a custom colour too), Icon and Animation. Picking a template fills them all in, and you can still change any of them. The colleague sees exactly what you chose — in their popup, their Dashboard banner and colours for the day, and My appreciations — and managers see it in the history and the Excel file.
+- Give an appreciation: the preview is now the real popup your colleague will see (their company, your words with their name, “From” you), and it changes as you type. Play preview shows the animation again; it is off when your device asks for less motion.
+- Give an appreciation: the colleagues you pick show as chips you can remove, the list always shows whole rows (and says when to scroll for more), and when Send is greyed out the reason is shown next to it (“Pick at least one colleague.”, “Write a message.”). Ctrl+Enter or Ctrl+S sends. Two columns on a wide screen, the bottom sheet on a phone, light and dark.
+
+### Bug fixes
+- Give an appreciation: the message counter counts the text you typed, and the message box no longer shows example text that looked like a message already written (an empty box said “0 of 500”). Own messages can now be as long as on the Appreciations page (1000 characters).
+
 ## [1.40.0] - 2026-12-16
 
 ### New features

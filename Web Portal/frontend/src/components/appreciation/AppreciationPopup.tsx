@@ -64,11 +64,11 @@ function PopupFor({ a, onAccept, onClose, problem }: { a: ApiAppreciation; onAcc
  * (not a window). Its note box and buttons are only a picture: they can't be reached, pressed or read out. The
  * confetti replays each time it is chosen, and never for people who ask for less motion.
  */
-export function AppreciationPopupPreview({ a }: { a: ApiAppreciation }) {
+export function AppreciationPopupPreview({ a, play = 0 }: { a: ApiAppreciation; play?: number }) {
   const id = useId();
   return (
     <div role="group" aria-label="Preview of the popup" className="card flex flex-col overflow-hidden p-0" data-appreciation-preview>
-      <PopupContent a={a} ids={{ title: `${id}-title`, message: `${id}-message` }} preview note="" onNote={() => {}} busy={false} problem={null} onClose={() => {}} onAccept={() => {}} />
+      <PopupContent a={a} ids={{ title: `${id}-title`, message: `${id}-message` }} preview play={play} note="" onNote={() => {}} busy={false} problem={null} onClose={() => {}} onAccept={() => {}} />
     </div>
   );
 }
@@ -84,6 +84,7 @@ function PopupContent({
   onClose,
   onAccept,
   preview = false,
+  play = 0,
 }: {
   a: ApiAppreciation;
   ids: { title: string; message: string };
@@ -94,6 +95,8 @@ function PopupContent({
   onClose: () => void;
   onAccept: () => void;
   preview?: boolean;
+  /** 16 Dec 2026: the preview's "Play preview" — each new number plays the animation again (never with less motion). */
+  play?: number;
 }) {
   const Title = preview ? 'p' : 'h2';
   // The preview's controls: shown, but out of the tab order and hidden from screen readers.
@@ -101,8 +104,8 @@ function PopupContent({
   return (
     <>
       <div className="ap-band relative flex-none overflow-hidden px-5 pb-5 pt-5" style={themeStyle(a.theme)} data-popup-band>
-        {a.animation === 'shimmer' ? <span className="appreciation-shimmer" aria-hidden="true" /> : null}
-        {preview ? <ConfettiBurst key={`${a.animation}-${isCustomColour(a.theme) ? 'custom' : a.theme}`} id={a.id} animation={a.animation} replay /> : <ConfettiBurst id={a.id} animation={a.animation} />}
+        {a.animation === 'shimmer' ? <span key={`shimmer-${play}`} className="appreciation-shimmer" aria-hidden="true" /> : null}
+        {preview ? <ConfettiBurst key={`${a.animation}-${isCustomColour(a.theme) ? 'custom' : a.theme}-${play}`} id={a.id} animation={a.animation} replay /> : <ConfettiBurst id={a.id} animation={a.animation} />}
         <div className="relative flex items-center gap-3">
           <CompanyMark company={a.company} />
           <div className="min-w-0">

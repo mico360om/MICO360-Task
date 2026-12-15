@@ -57,14 +57,22 @@ const acceptBody = z
   .nullable()
   .optional();
 
-// 15 Dec 2026: a colleague appreciation — a template, a short own message (plain text, cleaned by the service), or both.
+// 15 Dec 2026: a colleague appreciation — a template, an own message (plain text, cleaned by the service), or both.
+// 16 Dec 2026: with the Send form's fields (title, theme, icon, animation; the service checks and cleans them like the
+// Send form's) and up to PEER_LIMITS.perSend colleagues at once (recipientIds) — one colleague (recipientId) as before.
 const giveBody = z
   .object({
-    recipientId: z.string().regex(ID, 'Choose a colleague.'),
+    recipientId: z.string().regex(ID, PEER_WORDS.noColleague).optional(),
+    recipientIds: z.array(z.string().regex(ID, PEER_WORDS.noColleague)).min(1, PEER_WORDS.noColleague).max(PEER_LIMITS.perSend, PEER_WORDS.tooMany).optional(),
     templateId: z.string().regex(ID).nullable().optional(),
+    title: z.string().max(PEER_LIMITS.title * 2, PEER_WORDS.titleTooLong).nullable().optional(),
     message: z.string().max(PEER_LIMITS.message * 2, PEER_WORDS.tooLong).nullable().optional(),
+    theme: z.string().max(20, PEER_WORDS.badTheme).nullable().optional(),
+    icon: z.enum(APPRECIATION_ICONS, { message: PEER_WORDS.badIcon }).nullable().optional(),
+    animation: z.enum(APPRECIATION_ANIMATIONS, { message: PEER_WORDS.badAnimation }).nullable().optional(),
   })
-  .strict();
+  .strict()
+  .refine((b) => (b.recipientId === undefined) !== (b.recipientIds === undefined), PEER_WORDS.noColleague);
 
 const listQuery = z.object({
   id: z.string().regex(ID).optional(),
@@ -139,8 +147,13 @@ export async function registerAppreciationRoutes(app: FastifyInstance, deps: App
   });
   app.get('/appreciations/give/templates', auth, async (req) => ({ data: await service.giveTemplates(me(req)) }));
   app.post('/appreciations/give', auth, async (req, reply) => {
-    const body = giveBody.parse(req.body);
-    return reply.code(201).send({ data: await service.give(me(req), { recipientId: body.recipientId, templateId: body.templateId ?? null, message: body.message ?? null }, req.ip) });
+    const { recipientId, recipientIds, templateId, message, ...look } = giveBody.parse(req.body);
+    if (recipientIds) {
+      const out = await service.giveMany(me(req), { recipientIds, templateId: templateId ?? null, message: message ?? null, ...look }, req.ip);
+      // Partly sent is still sent (201); none sent says why for each person (200, nothing made).
+      return reply.code(out.sent > 0 ? 201 : 200).send({ data: out });
+    }
+    return reply.code(201).send({ data: await service.give(me(req), { recipientId: recipientId!, templateId: templateId ?? null, message: message ?? null, ...look }, req.ip) });
   });
 
   // ── Managing ────────────────────────────────────────────────────────────────

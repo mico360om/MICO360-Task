@@ -107,6 +107,16 @@ export interface ApiColleague {
   name: string;
   avatarUrl: string | null;
   jobTitle: string | null;
+  /** 16 Dec 2026: the company they would be thanked in (its name and logo, for the window's real preview). */
+  company?: { name: string; logoUrl: string | null } | null;
+}
+
+/** 16 Dec 2026: one colleague's result of a send to several — sent, or why not in plain words (name null: not a colleague). */
+export type ApiGiveResult = { recipientId: string; name: string | null; ok: true; id: string } | { recipientId: string; name: string | null; ok: false; error: string; code: string };
+export interface ApiGiveMany {
+  sent: number;
+  leftThisWeek: number;
+  results: ApiGiveResult[];
 }
 
 export const APPRECIATIONS_ME_KEY = ['appreciations', 'me'] as const;
@@ -125,6 +135,9 @@ export function appreciationsApi(client: ApiClient) {
     giveTemplates: () => client.get<{ data: ApiAppreciationTemplate[] }>('/appreciations/give/templates').then((r) => r.data),
     give: (input: { recipientId: string; templateId: string | null; message: string | null }) =>
       client.post<{ data: { id: string; leftThisWeek: number } }>('/appreciations/give', input).then((r) => r.data),
+    /** 16 Dec 2026: up to five colleagues at once, with the Send form's fields; each person's result. */
+    giveMany: (input: AppreciationContent & { recipientIds: string[]; templateId: string | null }) =>
+      client.post<{ data: ApiGiveMany }>('/appreciations/give', input).then((r) => r.data),
     // ---- managing ----
     templates: (archived = false) => client.get<{ data: ApiAppreciationTemplate[] }>(`/appreciations/manage/templates${archived ? '?archived=1' : ''}`).then((r) => r.data),
     createTemplate: (t: AppreciationContent & { name: string }) => client.post<{ data: ApiAppreciationTemplate }>('/appreciations/manage/templates', t).then((r) => r.data),
