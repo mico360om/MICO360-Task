@@ -3,7 +3,8 @@
  * (activity-feed.ts, which the Android app shares and words guest rows as external contacts):
  * "assigned guest Ahmed (Acme)", "removed guest Sara", "added category Electrical", "removed category
  * HSE", "added Omar Ahmed as the person responsible for the guests". A run by one person close together
- * reads as one line; any other line in between ends the run, as in the shared timeline. Shared
+ * reads as one line; any other line in between ends the run, as in the shared timeline. A custom task
+ * field's change (FIELD_CHANGED) is its own line, in the words saved with it. Shared
  * byte-for-byte by the website and the server (its task PDF, daily email and MICO AI read the history).
  */
 import { buildTimeline, type FeedEntry, type TimelineItem, type TimelineKind } from './activity-feed';
@@ -83,6 +84,15 @@ export function buildTaskTimeline(entries: FeedEntry[]): TimelineItem[] {
     group = null;
   };
   for (const entry of entries) {
+    // Custom task fields (15 Dec 2026): each change is its own line, worded when it was made
+    // ("changed Cost from 120.000 OMR to 150.000 OMR").
+    if (entry.action === 'FIELD_CHANGED') {
+      flushGroup();
+      flushPlain();
+      const text = str(entry.meta?.text) ?? 'changed a task field';
+      out.push({ id: entry.id, kind: 'other', actorName: entry.actorName, createdAt: entry.createdAt, count: 1, text });
+      continue;
+    }
     const run = runOf(entry);
     if (run === null) {
       flushGroup();

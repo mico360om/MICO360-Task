@@ -15,6 +15,8 @@ import { dueDayKey, isOverdue } from '../../lib/due-date';
 import { projectIconPaths, projectInitials } from '../projects/project-icons';
 import { projectAudienceIds } from './prisma-assignee-repository';
 import { buildTaskTimeline } from '../activity/task-history-extra';
+import { formatFieldValue } from './task-fields';
+import { toFieldRecord } from '../task-fields/task-field-service';
 import { guestLabel } from './guest-contacts';
 import { mentionTokens } from './mentions';
 import { recurrenceSummary } from './recurrence-summary';
@@ -101,6 +103,8 @@ export interface TaskExportData {
   externalContacts: ExternalContactFields[];
   /** 1.24: its categories' names, in its project's order. */
   categories?: string[];
+  /** Custom task fields (15 Dec 2026): its filled live fields, [name, value as people read it], in order. */
+  fields?: [string, string][];
   /**
    * Its checklist items in order. 1.23.3: each with its checklist's title (`list`), its level (`depth`, 0 =
    * top) and whether it is a real to-do item (`leaf`: no sub-items) — counts use those only.
@@ -179,6 +183,7 @@ function detailRows(t: TaskExportData, tz: string): [string, string][] {
     ['Tags', t.tags.join(', ')],
     ['Categories', (t.categories ?? []).join(', ')],
     ['Guests', t.externalContacts.map(guestLabel).join(', ')],
+    ...(t.fields ?? []),
     ['Start', day(t.startDate, tz)],
     ['Due', due && t.overdue ? `${due} · Overdue` : due],
     ['Completed', t.completedAt ? formatDateTime(t.completedAt, tz) : ''],
@@ -420,6 +425,15 @@ export function taskPdf(t: TaskExportData, ctx: TaskExportContext): Buffer {
     );
   });
 
+  // Custom task fields (15 Dec 2026): its filled fields, in two columns.
+  if (t.fields?.length) {
+    const half = Math.ceil(t.fields.length / 2);
+    doc.section(() => {
+      doc.heading('Task fields', { keepWith: 40 });
+      doc.keyValueColumns(t.fields!.slice(0, half), t.fields!.slice(half));
+    });
+  }
+
   // 1.23.11: the optional sections below are left out when they have nothing in them (design call 1).
 
   // Guests (1.24; the external contacts before): the people outside the company named on it, each with every
@@ -576,6 +590,8 @@ export function createPrismaTaskExportSource(prisma: PrismaClient, timeZone: str
           externalContacts: { orderBy: { position: 'asc' }, select: { name: true, company: true, designation: true, email: true, phone: true, remarks: true } },
           // 1.24: its categories.
           categories: { select: { category: { select: { name: true, position: true } } } },
+          // Custom task fields: its values of live fields.
+          fieldValues: { where: { field: { archivedAt: null } }, include: { field: true } },
           // Linked tasks that are deleted, or in a deleted project, are left out.
           dependencies: { where: { dependsOn: live }, include: { dependsOn: { select: link } } },
           dependedOnBy: { where: { task: live }, include: { task: { select: link } } },
@@ -626,6 +642,9 @@ export function createPrismaTaskExportSource(prisma: PrismaClient, timeZone: str
         meeting: t.meeting && !t.meeting.deletedAt ? { id: t.meeting.id, title: t.meeting.title, startAt: t.meeting.startAt } : null,
         externalContacts: t.externalContacts,
         categories: t.categories.map((c) => c.category).sort((a, b) => a.position - b.position || a.name.localeCompare(b.name, 'en')).map((c) => c.name),
+        fields: t.fieldValues
+          .sort((a, b) => a.field.position - b.field.position)
+          .map((v): [string, string] => [v.field.name, formatFieldValue(toFieldRecord(v.field), v.value)]),
         checklist: exportChecklist(t.checklistLists as ListRow[], t.checklist as ItemRow[]),
         blockedBy: t.dependencies.map((d) => linked(d.dependsOn)),
         blocks: t.dependedOnBy.map((d) => linked(d.task)),

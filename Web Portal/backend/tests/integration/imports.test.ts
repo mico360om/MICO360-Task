@@ -230,6 +230,18 @@ describe('tasks import', () => {
     await expect(svc.preview(admin, tasksInput([['A', '', '', '', '', '', '']]))).rejects.toThrow('This project is archived');
   });
 
+  it('custom task fields: columns named like a field fill it; a value that doesn’t fit is the row’s problem', async () => {
+    const site = await prisma.projectTaskField.create({ data: { projectId: proj.p.id, name: 'Site', nameKey: 'site', type: 'TEXT' } });
+    const cost = await prisma.projectTaskField.create({ data: { projectId: proj.p.id, name: 'Cost', nameKey: 'cost', type: 'MONEY', currency: 'OMR', position: 1 } });
+    const input = { ...tasksInput([['Fence', 'Rig 3', '1,250'], ['Gate', 'Yard', 'lots']], ['Title', 'Site', 'Cost (OMR)']), matches: ['title', null, null] };
+    const preview = await svc.preview(manager, input);
+    expect(preview.counts).toEqual({ ready: 1, skipped: 0, problems: 1 });
+    expect(preview.rows[1]!.problems).toEqual([expect.stringContaining('Cost must be an amount')]);
+    await svc.run(manager, input);
+    const made = await prisma.task.findFirstOrThrow({ where: { projectId: proj.p.id, title: 'Fence' }, include: { fieldValues: true } });
+    expect(Object.fromEntries(made.fieldValues.map((v) => [v.fieldId, v.value]))).toEqual({ [site.id]: 'Rig 3', [cost.id]: '1250.000' });
+  });
+
   it('refuses matches without Title, in words', async () => {
     await expect(svc.preview(manager, { ...tasksInput([['x']], ['Notes']), matches: ['description'] })).rejects.toThrow('Match a column to Title.');
   });

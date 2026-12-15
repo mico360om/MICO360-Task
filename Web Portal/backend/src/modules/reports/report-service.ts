@@ -1,3 +1,4 @@
+import type { ExportFieldValue } from './report-fields';
 import { completionOf } from '../project-health/completion';
 import { buildTimeSeries, type TimeSeriesResult } from './report-timeseries';
 import type { WeekStart } from '../planning/timeline';
@@ -26,6 +27,8 @@ export interface ReportTask {
   /** 1.24: its guests ("Ahmed (Acme)") and its categories' names, in order (the task list exports). */
   guests?: string[];
   categories?: string[];
+  /** Custom task fields (15 Dec 2026): its filled live fields (the task list exports). */
+  fields?: ExportFieldValue[];
   /** 1.23.5: the weight it counts with (its own, else its project's default for its priority)… */
   weight?: number;
   /** …and whether its project counts completion by weight. */
@@ -61,6 +64,8 @@ export interface TaskListRow {
   /** 1.24: its guests and categories. */
   guests?: string[];
   categories?: string[];
+  /** Custom task fields: its filled live fields. */
+  fields?: ExportFieldValue[];
   /** Task archive: it is archived (its status says so too: "Done · Archived"). */
   archived?: boolean;
 }
@@ -268,6 +273,7 @@ export function createReportService({ data, timeZone = defaultCompanyTimeZone(),
         mergedFrom: t.mergedFrom ?? [],
         guests: t.guests ?? [],
         categories: t.categories ?? [],
+        fields: t.fields ?? [],
         ...(t.archivedAt ? { archived: true } : {}),
       };
     });

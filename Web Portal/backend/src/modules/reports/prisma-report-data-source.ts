@@ -19,6 +19,8 @@ export function createPrismaReportDataSource(prisma: PrismaClient): ReportDataSo
           // 1.24: its guests and categories (the task list exports).
           externalContacts: { select: { name: true, company: true }, orderBy: { position: 'asc' } },
           categories: { select: { category: { select: { name: true, position: true } } } },
+          // Custom task fields: its values of live fields (the task list exports).
+          fieldValues: { where: { field: { archivedAt: null } }, select: { value: true, field: { select: { name: true, type: true, currency: true, position: true } } } },
         },
       });
       // 1.23.1: the main task's row says which tasks were merged into it.
@@ -50,6 +52,7 @@ export function createPrismaReportDataSource(prisma: PrismaClient): ReportDataSo
         // Task archive: reports leave it out unless "Include archived" is ticked.
         archivedAt: t.archivedAt,
         categories: t.categories.map((c) => c.category).sort((a, b) => a.position - b.position || a.name.localeCompare(b.name, 'en')).map((c) => c.name),
+        fields: t.fieldValues.map((v) => ({ ...v.field, value: v.value })),
       }));
     },
     async getUsers() {

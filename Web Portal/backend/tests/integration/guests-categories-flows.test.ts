@@ -181,3 +181,36 @@ describe('project templates', () => {
     expect(list.map((c) => [c.name, c.color, c.position])).toEqual([['Civil', 'teal', 0], ['HSE', 'pink', 1]]);
   });
 });
+
+describe('custom task fields through moves and merges (15 Dec 2026)', () => {
+  const field = (project: string, name: string, type: string, position = 0) =>
+    prisma.projectTaskField.create({ data: { projectId: P[project]!.id, name, nameKey: name.toLowerCase().replace(/\s+/g, ''), type, position, ...(type === 'MONEY' ? { currency: 'OMR' } : {}) } }).then((f) => f.id);
+  const valuesOf = async (taskId: string) => Object.fromEntries((await prisma.taskFieldValue.findMany({ where: { taskId } })).map((v) => [v.fieldId, v.value]));
+
+  it('a move keeps values of the same name and type, the preview names the dropped ones, the history says so', async () => {
+    const t = await task('GCF1');
+    const site1 = await field('GCF1', 'Site', 'TEXT');
+    const cost1 = await field('GCF1', 'Cost', 'MONEY', 1);
+    await prisma.taskFieldValue.createMany({ data: [{ taskId: t, fieldId: site1, value: 'Rig 3' }, { taskId: t, fieldId: cost1, value: '10.000' }] });
+    const site2 = await field('GCF2', 'site', 'TEXT');
+    const preview = await moves.preview(admin, [t], P.GCF2!.id);
+    expect(preview.tasks[0]).toMatchObject({ canMove: true, fieldsDropped: ['Cost'] });
+    await moves.moveTask(admin, t, { projectId: P.GCF2!.id });
+    expect(await valuesOf(t)).toEqual({ [site2]: 'Rig 3' });
+    const lines = await prisma.activity.findMany({ where: { taskId: t, action: 'FIELD_CHANGED' } });
+    expect(lines.map((l) => (l.meta as { text: string }).text)).toEqual(['removed Cost (the new project has no such field)']);
+  });
+
+  it('a merge keeps the main task’s values and fills its empty fields from the others; Undo puts them back', async () => {
+    const main = await task('GCF1');
+    const other = await task('GCF1');
+    const site = await field('GCF1', 'Site', 'TEXT');
+    const po = await field('GCF1', 'PO number', 'TEXT', 1);
+    await prisma.taskFieldValue.createMany({ data: [{ taskId: main, fieldId: site, value: 'Rig 3' }, { taskId: other, fieldId: site, value: 'Yard' }, { taskId: other, fieldId: po, value: 'PO-9' }] });
+    const r = await merges.merge(admin, { taskIds: [main, other], mainTaskId: main });
+    expect(await valuesOf(main)).toEqual({ [site]: 'Rig 3', [po]: 'PO-9' });
+    await merges.undo(admin, r.mergeId);
+    expect(await valuesOf(main)).toEqual({ [site]: 'Rig 3' });
+    expect(await valuesOf(other)).toEqual({ [site]: 'Yard', [po]: 'PO-9' });
+  });
+});

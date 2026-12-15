@@ -96,6 +96,20 @@ describe('tasks: only shown ones, only through their own project', () => {
     expect(text(two)).not.toMatch(/pump arrive|Visible reply|ZZSTAFF/);
   });
 
+  it('custom task fields: only those ticked “Clients can see” show, never the rest', async () => {
+    const t = await prisma.task.findUniqueOrThrow({ where: { id: w.tasks.S1 }, select: { projectId: true } });
+    const shown = await prisma.projectTaskField.create({ data: { projectId: t.projectId, name: 'Site', nameKey: 'site', type: 'TEXT', clientVisible: true } });
+    const hidden = await prisma.projectTaskField.create({ data: { projectId: t.projectId, name: 'Cost', nameKey: 'cost', type: 'MONEY', currency: 'OMR', position: 1 } });
+    await prisma.taskFieldValue.createMany({ data: [{ taskId: w.tasks.S1, fieldId: shown.id, value: 'Rig 3' }, { taskId: w.tasks.S1, fieldId: hidden.id, value: '987654.000' }] });
+    try {
+      const r = await a.get(w.as.c1, `/portal/projects/${w.projects.P1}/tasks/${w.tasks.S1}`);
+      expect(r.data.task.fields).toEqual([{ name: 'Site', value: 'Rig 3' }]);
+      expect(text(r)).not.toMatch(/987654|Cost/);
+    } finally {
+      await prisma.projectTaskField.deleteMany({ where: { id: { in: [shown.id, hidden.id] } } });
+    }
+  });
+
   it('the description shows once its own tick is on', async () => {
     const on = await a.put(w.as.omar, `/tasks/${w.tasks.S1}/client-visible`, { visible: true, showDescription: true });
     expect(on.status).toBe(200);

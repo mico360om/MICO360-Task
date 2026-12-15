@@ -40,6 +40,8 @@ import { TEXT_MAX } from '../tasks/checklist-tree';
 import { displayName, joinableOf, loadCounts, loadMergeTasks, teamOf, type Db, type MergeCounts, type MergeTask } from './merge-facts';
 import { alignTaskGuests, companyOfProject, findOrCreateGuest, guestColumns } from '../guests/guest-store';
 import { categoryPlanFor, setTaskCategories, taskCategoryNames } from '../categories/category-store';
+import { fieldsOfProject, valuesOfTask } from '../task-fields/task-field-service';
+import { fieldTransferPlan } from '../tasks/task-fields';
 import { TASK_ARCHIVED_CODE } from '../companies/archive-guard';
 
 /** 1.23.3: a merged task's checklist on the main task: "From MICO-14 · Electrical" (fits the title's 191 characters). */
@@ -1101,6 +1103,20 @@ export function createTaskMergeService(deps: MergeServiceDeps) {
       for (const c of before) if (!final.includes(c.id)) item('categoryDropped', c.id, main.id);
       await setTaskCategories(tx, main.id, final, actor.id);
     }
+    // Custom task fields (15 Dec 2026): the main task keeps its own values (in its final project, by name and type) and
+    // an empty field takes the first merged task's value. Undo puts back the main task's values as they were.
+    {
+      const before = await valuesOfTask(tx, main.id);
+      item('fieldValues', main.id, main.id, { values: before });
+      const target = await fieldsOfProject(tx, projectId);
+      const next: Record<string, string> = {};
+      for (const t of [main, ...others]) {
+        const plan = fieldTransferPlan(await fieldsOfProject(tx, t.projectId), target, t.id === main.id ? before : await valuesOfTask(tx, t.id));
+        for (const k of plan.keep) if (!(k.toId in next)) next[k.toId] = k.value;
+      }
+      await tx.taskFieldValue.deleteMany({ where: { taskId: main.id } });
+      if (Object.keys(next).length) await tx.taskFieldValue.createMany({ data: Object.entries(next).map(([fieldId, value]) => ({ taskId: main.id, fieldId, value, updatedById: actor.id })) });
+    }
     // 1.24 Guests: the rows that came from another company's task are linked to the main task's company list.
     await alignTaskGuests(tx, [main.id], actor.id);
     for (const m of plan.links.move) {
@@ -1580,6 +1596,14 @@ export function createTaskMergeService(deps: MergeServiceDeps) {
     for (const i of of('category')) await tx.taskCategory.deleteMany({ where: { taskId: main.id, categoryId: i.rowId } });
     for (const i of of('categoryDropped')) {
       if (await tx.projectCategory.findUnique({ where: { id: i.rowId }, select: { id: true } })) await tx.taskCategory.createMany({ data: [{ taskId: main.id, categoryId: i.rowId }], skipDuplicates: true });
+    }
+    // Custom task fields: the main task's values as they were before the merge (fields since deleted left out).
+    for (const i of of('fieldValues')) {
+      const values = ((i.data as { values?: Record<string, string> } | null)?.values ?? {}) as Record<string, string>;
+      const still = new Set((await tx.projectTaskField.findMany({ where: { id: { in: Object.keys(values) } }, select: { id: true } })).map((f) => f.id));
+      await tx.taskFieldValue.deleteMany({ where: { taskId: main.id } });
+      const rows = Object.entries(values).filter(([fieldId]) => still.has(fieldId));
+      if (rows.length) await tx.taskFieldValue.createMany({ data: rows.map(([fieldId, value]) => ({ taskId: main.id, fieldId, value })) });
     }
     // Numbers: the merged tasks' own numbers are theirs again (and the old ones they had).
     await backTo('alias', (from, rowIds) => tx.taskKeyAlias.updateMany({ where: { id: { in: rowIds } }, data: { taskId: from } }));

@@ -1,5 +1,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { createCompletionCounts } from '../project-health/completion-counts';
+import { formatFieldValue } from '../tasks/task-fields';
+import { toFieldRecord } from '../task-fields/task-field-service';
 import { ConflictError, ForbiddenError, HttpError, NotFoundError, ValidationError } from '../../lib/http-errors';
 import { ARCHIVE_SELECT, archivedOf } from '../companies/project-archive';
 import { readMinutesContent, peopleNames } from '../client-view/client-view-source';
@@ -159,6 +161,8 @@ const taskSelect = {
   approvalRequestedAt: true,
   clientAcceptedAt: true,
   column: { select: { category: true } },
+  // Custom task fields (15 Dec 2026): only the ones ticked "Clients can see" (and not archived).
+  fieldValues: { where: { field: { clientVisible: true, archivedAt: null } }, select: { value: true, field: true } },
 } as const satisfies Prisma.TaskSelect;
 type TaskRow = Prisma.TaskGetPayload<{ select: typeof taskSelect }>;
 const toTaskSource = (t: TaskRow): PortalTaskSource => ({
@@ -174,6 +178,9 @@ const toTaskSource = (t: TaskRow): PortalTaskSource => ({
   dueDate: t.dueDate,
   approvalRequestedAt: t.approvalRequestedAt,
   clientAcceptedAt: t.clientAcceptedAt,
+  fields: t.fieldValues
+    .sort((a, b) => a.field.position - b.field.position)
+    .map((v) => ({ name: v.field.name, value: formatFieldValue(toFieldRecord(v.field), v.value) })),
 });
 
 const projectSelect = {

@@ -1,3 +1,4 @@
+import { exportFieldCells, exportFieldColumns } from './report-fields';
 /**
  * Report exports: the same numbers as the Reports page, with the same filters, as an Excel
  * workbook (one sheet per section) or a branded PDF (logo header, summary tiles, status bars,
@@ -163,6 +164,8 @@ export function reportSheets(b: ReportBundle, meta: ReportMeta, sections: Report
         rows: b.series.points.map((p) => [{ date: p.date }, p.created, p.completed, p.overdue, p.remaining, Math.round(p.ideal * 10) / 10]),
       });
     } else if (section === 'tasks') {
+      // Custom task fields: one column per field of the listed tasks' projects.
+      const fieldCols = exportFieldColumns(b.tasks);
       sheets.push({
         name: 'Tasks',
         title: titled('tasks'),
@@ -180,6 +183,7 @@ export function reportSheets(b: ReportBundle, meta: ReportMeta, sections: Report
           { header: 'Completed', kind: 'datetime' },
           { header: 'Overdue' },
           { header: 'Merged from', wrap: true },
+          ...fieldCols.map((c) => c.column),
         ],
         rows: b.tasks.map((t): XlsxValue[] => [
           t.key,
@@ -194,6 +198,7 @@ export function reportSheets(b: ReportBundle, meta: ReportMeta, sections: Report
           t.completedAt ? { date: wallClock(t.completedAt, meta.timeZone) } : null,
           t.overdue ? 'Yes' : '',
           t.mergedFrom?.length ? t.mergedFrom.join(', ') : '',
+          ...exportFieldCells(fieldCols, t.fields),
         ]),
       });
     }
