@@ -91,6 +91,8 @@ export function createPrismaRecurrencePort(prisma: PrismaClient, opts: PrismaRec
           externalContacts: { orderBy: { position: 'asc' } },
           // 1.24: its categories (the same project's).
           categories: { select: { categoryId: true } },
+          // Custom task fields (15 Dec 2026): its values on live fields (each repeat starts with the same).
+          fieldValues: { where: { field: { archivedAt: null } }, select: { fieldId: true, value: true } },
           inspectionForm: { select: { deletedAt: true } },
         },
       });
@@ -169,6 +171,8 @@ export function createPrismaRecurrencePort(prisma: PrismaClient, opts: PrismaRec
                 tags: { create: source.tags.map((t) => ({ tagId: t.tagId })) },
                 // 1.24: the same categories.
                 categories: { create: (source.categories ?? []).map((c) => ({ categoryId: c.categoryId })) },
+                // Custom task fields: the same values.
+                fieldValues: { create: (source.fieldValues ?? []).map((v) => ({ fieldId: v.fieldId, value: v.value })) },
                 // Its guests: each copy links the same guests (rows of its own, with this task's notes).
                 externalContacts: {
                   create: (source.externalContacts ?? []).map((c) => ({

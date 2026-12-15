@@ -40,6 +40,9 @@ import { TEXT_MAX } from '../tasks/checklist-tree';
 import { displayName, joinableOf, loadCounts, loadMergeTasks, teamOf, type Db, type MergeCounts, type MergeTask } from './merge-facts';
 import { alignTaskGuests, companyOfProject, findOrCreateGuest, guestColumns } from '../guests/guest-store';
 import { categoryPlanFor, setTaskCategories, taskCategoryNames } from '../categories/category-store';
+import { fieldsOfProject, valuesOfTask } from '../task-fields/task-field-service';
+import { fieldTransferPlan } from '../tasks/task-fields';
+import { fieldDifferences, mergedFieldValues, type MergeFieldChoices, type MergeFieldDifference, type MergeFieldTask } from './merge-fields';
 import { TASK_ARCHIVED_CODE } from '../companies/archive-guard';
 
 /** 1.23.3: a merged task's checklist on the main task: "From MICO-14 · Electrical" (fits the title's 191 characters). */
@@ -65,6 +68,8 @@ export interface MergeInput {
   choices?: MergeChoices;
   /** For each person assigned who isn't on the main task's project team. */
   people?: Record<string, PersonChoice>;
+  /** Custom task fields: where the tasks have different values, whose to keep (field id → task id). */
+  fieldChoices?: MergeFieldChoices;
   /** The versions the dialog showed: a task changed since is refused (reload, try again). */
   versions?: Record<string, number>;
 }
@@ -121,6 +126,8 @@ export interface MergePreview {
   reason: string | null;
   /** Only the fields the tasks differ in. */
   differences: MergeDifference[];
+  /** Custom task fields (15 Dec 2026): the task fields the tasks have different values for. */
+  fieldDifferences: MergeFieldDifference[];
   /** The main task's project after the merge (the project choice), and its number then. */
   project: { id: string; name: string; code: string; changes: boolean; newKey: string | null } | null;
   duplicates: MergeDuplicates;
@@ -515,6 +522,20 @@ async function planRows(
  * trash, not already merged, not in an archived or completed project; a task holding merged tasks may
  * only be the main task (no chains).
  */
+/**
+ * Custom task fields (15 Dec 2026): the final project's fields and each task's values in them (main task first) —
+ * a value moves over by field name and type, as a move does (task-fields.ts fieldTransferPlan).
+ */
+async function fieldTasks(db: Prisma.TransactionClient | PrismaClient, tasks: { id: string; key: string; projectId: string }[], projectId: string): Promise<{ fields: Awaited<ReturnType<typeof fieldsOfProject>>; tasks: MergeFieldTask[] }> {
+  const fields = await fieldsOfProject(db, projectId);
+  const out: MergeFieldTask[] = [];
+  for (const t of tasks) {
+    const plan = fieldTransferPlan(await fieldsOfProject(db, t.projectId), fields, await valuesOfTask(db, t.id));
+    out.push({ id: t.id, key: t.key, values: Object.fromEntries(plan.keep.map((x) => [x.toId, x.value])) });
+  }
+  return { fields, tasks: out };
+}
+
 export function createTaskMergeService(deps: MergeServiceDeps) {
   const { prisma, now = () => new Date(), timeZone = defaultCompanyTimeZone() } = deps;
   const isAdmin = (a: MergeActor) => (a.roles ?? []).includes('ADMIN');
@@ -641,7 +662,7 @@ export function createTaskMergeService(deps: MergeServiceDeps) {
     for (const row of tasks) if (row.id !== mainId && holding.has(row.id) && row.canMerge) Object.assign(row, { canMerge: false, reason: `Tasks were merged into ${row.key}: it can only be the main task.` });
     const usable = mergeable.filter((t) => tasks.find((p) => p.id === t.id)?.canMerge);
     const empty: MergePreview = {
-      tasks, mainTaskId: mainId, canMerge: false, reason: null, differences: [], project: null,
+      tasks, mainTaskId: mainId, canMerge: false, reason: null, differences: [], fieldDifferences: [], project: null,
       duplicates: { checklist: 0, files: 0, contacts: 0, assignees: 0, watchers: 0, tags: 0, blockers: 0 }, duplicatesText: null, droppedLinks: [], outsiders: [], watchersLeftOff: 0, descriptionTooLong: false, clientDescriptionOff: false,
     };
     if (!mainId || usable.length < MIN_MERGE_TASKS) return { ...empty, reason: 'Choose at least 2 tasks you can merge.' };
@@ -687,6 +708,10 @@ export function createTaskMergeService(deps: MergeServiceDeps) {
       canMerge: !tooLong,
       reason: tooLong ? 'The descriptions together are too long for one task. Shorten one of them first.' : null,
       differences: differences(usable, mainId, timeZone),
+      fieldDifferences: await (async () => {
+        const f = await fieldTasks(prisma, [main, ...others], targetTask.projectId);
+        return fieldDifferences(f.fields, f.tasks);
+      })(),
       project: { id: targetTask.projectId, name: targetTask.projectName, code: targetTask.projectCode, changes: projectChanges, newKey },
       duplicates,
       duplicatesText: duplicatesText(duplicates),
@@ -1100,6 +1125,21 @@ export function createTaskMergeService(deps: MergeServiceDeps) {
       for (const id of final) if (!had.has(id)) item('category', id, from.get(id)!);
       for (const c of before) if (!final.includes(c.id)) item('categoryDropped', c.id, main.id);
       await setTaskCategories(tx, main.id, final, actor.id);
+    }
+    // Custom task fields (15 Dec 2026): the main task keeps its own values (in its final project, by name and type) and
+    // an empty field takes the first merged task's value. Undo puts back the main task's values as they were.
+    {
+      // Where they differ, the value the person chose (the merge picker); a choice that can't be taken is refused.
+      const before = await valuesOfTask(tx, main.id);
+      item('fieldValues', main.id, main.id, { values: before });
+      const f = await fieldTasks(tx, [main, ...others], projectId);
+      const merged = mergedFieldValues(f.fields, f.tasks, input.fieldChoices);
+      if (!merged.ok) throw new ValidationError(`That choice for ${merged.field} isn’t one of the values of the tasks being merged.`);
+      const next: Record<string, string> = { ...merged.values };
+      // The main task's values for archived fields stay when it stays in its project (they're kept, not shown in forms).
+      if (main.projectId === projectId) for (const a of f.fields) if (a.archived && before[a.id] !== undefined) next[a.id] = before[a.id]!;
+      await tx.taskFieldValue.deleteMany({ where: { taskId: main.id } });
+      if (Object.keys(next).length) await tx.taskFieldValue.createMany({ data: Object.entries(next).map(([fieldId, value]) => ({ taskId: main.id, fieldId, value, updatedById: actor.id })) });
     }
     // 1.24 Guests: the rows that came from another company's task are linked to the main task's company list.
     await alignTaskGuests(tx, [main.id], actor.id);
@@ -1580,6 +1620,14 @@ export function createTaskMergeService(deps: MergeServiceDeps) {
     for (const i of of('category')) await tx.taskCategory.deleteMany({ where: { taskId: main.id, categoryId: i.rowId } });
     for (const i of of('categoryDropped')) {
       if (await tx.projectCategory.findUnique({ where: { id: i.rowId }, select: { id: true } })) await tx.taskCategory.createMany({ data: [{ taskId: main.id, categoryId: i.rowId }], skipDuplicates: true });
+    }
+    // Custom task fields: the main task's values as they were before the merge (fields since deleted left out).
+    for (const i of of('fieldValues')) {
+      const values = ((i.data as { values?: Record<string, string> } | null)?.values ?? {}) as Record<string, string>;
+      const still = new Set((await tx.projectTaskField.findMany({ where: { id: { in: Object.keys(values) } }, select: { id: true } })).map((f) => f.id));
+      await tx.taskFieldValue.deleteMany({ where: { taskId: main.id } });
+      const rows = Object.entries(values).filter(([fieldId]) => still.has(fieldId));
+      if (rows.length) await tx.taskFieldValue.createMany({ data: rows.map(([fieldId, value]) => ({ taskId: main.id, fieldId, value })) });
     }
     // Numbers: the merged tasks' own numbers are theirs again (and the old ones they had).
     await backTo('alias', (from, rowIds) => tx.taskKeyAlias.updateMany({ where: { id: { in: rowIds } }, data: { taskId: from } }));

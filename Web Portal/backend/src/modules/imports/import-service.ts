@@ -7,6 +7,9 @@ import { binExpiryOf } from '../recycle-bin/bin-rules';
 import { normalizeTagNames } from '../tasks/tag-service';
 import { checkGuest, guestEmailKey, guestPhoneKey, isSameGuest } from '../tasks/guest-contacts';
 import { guestColumns, storedNameKey } from '../guests/guest-store';
+import { fieldsOfProject } from '../task-fields/task-field-service';
+import { parseFieldValue } from '../tasks/task-fields';
+import { importFieldColumns } from './import-task-fields';
 import { CODE_PATTERN, CODE_RULE, normalizeCode } from '../projects/project-icons';
 import { WelcomeEmailUnavailableError } from '../users/welcome-service';
 import type { NewTask } from '../tasks/task-service';
@@ -312,7 +315,8 @@ export function createImportService(deps: ImportServiceDeps) {
 
   // ---- tasks ------------------------------------------------------------------------------------------
 
-  type TaskValue = Omit<NewTask, 'createdById'>;
+  /** Custom task fields (15 Dec 2026): a row's field values (stored form, by field id), written after the task. */
+  type TaskValue = Omit<NewTask, 'createdById'> & { fieldValues?: Record<string, string> };
 
   async function taskProject(actor: ImportActor, projectId: string | undefined) {
     if (!projectId) throw new ValidationError('Pick the project the tasks go into.');
@@ -334,6 +338,8 @@ export function createImportService(deps: ImportServiceDeps) {
     const people = f.has('assignees') ? await peopleIndex() : null;
     const admin = isAdmin(actor.roles);
     const notOnTeam = (token: string) => `${token} isn’t on this project’s team.`;
+    // Custom task fields: a column matched to one ("field:<id>"), or not matched but named like one ("Cost", "Cost (OMR)").
+    const fieldCols = importFieldColumns(await fieldsOfProject(prisma, project.id), input.headers, input.matches);
 
     // First pass: every row's own checks; the assignees' team check is asked once for the whole file.
     const drafts = input.rows.map((row) => {
@@ -376,7 +382,13 @@ export function createImportService(deps: ImportServiceDeps) {
       const checklist = splitChecklist(f.get(row, 'checklist'));
       if (checklist.length > CHECKLIST_MAX) problems.push(`A checklist can have at most ${CHECKLIST_MAX} items.`);
       if (checklist.some((c) => c.length > VARCHAR)) problems.push(`A checklist item is longer than ${VARCHAR} characters.`);
-      return { row, title, description, assignees, due: due.ok ? due.day : null, priority: (priority ?? 'NORMAL') as Priority, columnId: column.id, tagNames, checklist, problems };
+      const fieldValues: Record<string, string> = {};
+      for (const c of fieldCols) {
+        const parsed = parseFieldValue(c.field, (row.cells[c.index] ?? '').trim());
+        if (!parsed.ok) problems.push(parsed.problem);
+        else if (parsed.value !== null) fieldValues[c.field.id] = parsed.value;
+      }
+      return { row, title, description, assignees, due: due.ok ? due.day : null, priority: (priority ?? 'NORMAL') as Priority, columnId: column.id, tagNames, checklist, problems, fieldValues };
     });
     const allIds = [...new Set(drafts.flatMap((d) => d.assignees.map((a) => a.id)))];
     const onTeam = new Set(allIds.length ? await deps.eligibleAssignees(project.id, allIds) : []);
@@ -395,6 +407,7 @@ export function createImportService(deps: ImportServiceDeps) {
         tagNames: d.tagNames,
         assigneeIds: d.assignees.map((a) => a.id),
         ...(d.checklist.length ? { checklist: d.checklist } : {}),
+        ...(Object.keys(d.fieldValues).length ? { fieldValues: d.fieldValues } : {}),
       };
       settle(rows, d.row, d.title || `Row ${d.row.rowNumber}`, d.title ? textKey(d.title) : null, (k) => existing.has(k), seen, d.problems, value);
     }
@@ -620,7 +633,9 @@ export function createImportService(deps: ImportServiceDeps) {
   /** Creates one ready row; returns the new record's id. */
   async function create(actor: ImportActor, kind: ImportKind, value: unknown, target: ImportTarget | null): Promise<string> {
     if (kind === 'tasks') {
-      const t = await deps.createTask({ ...(value as TaskValue), createdById: actor.id });
+      const { fieldValues, ...task } = value as TaskValue;
+      const t = await deps.createTask({ ...task, createdById: actor.id });
+      if (fieldValues) await prisma.taskFieldValue.createMany({ data: Object.entries(fieldValues).map(([fieldId, v]) => ({ taskId: t.id, fieldId, value: v, updatedById: actor.id })), skipDuplicates: true });
       return t.id;
     }
     if (kind === 'users') {

@@ -113,6 +113,8 @@ export interface PortalTaskSource {
   dueDate: Date | null;
   approvalRequestedAt: Date | null;
   clientAcceptedAt: Date | null;
+  /** Custom task fields (15 Dec 2026): only the filled fields ticked "Clients can see", as people read them. */
+  fields?: { name: string; value: string }[];
 }
 
 export interface PortalTaskItem {
@@ -294,7 +296,7 @@ export function portalFiles(rows: readonly PortalFileSource[], clientId: string)
 }
 
 export interface PortalTaskView {
-  task: PortalTaskItem & { description: string | null };
+  task: PortalTaskItem & { description: string | null; fields: { name: string; value: string }[] };
   /** Null without the Comment action (the thread isn't shown). */
   comments: PortalComment[] | null;
   /** 1.23.7: the files shown to clients and their own uploads. */
@@ -314,7 +316,7 @@ export function portalTaskView(
   const item = portalTask(t, timeZone, now);
   const actions = actionsOf(grant);
   return {
-    task: { ...item, description: item.hasDescription ? String(t.description) : null },
+    task: { ...item, description: item.hasDescription ? String(t.description) : null, fields: (t.fields ?? []).map((f) => ({ name: String(f.name), value: String(f.value) })) },
     comments: actions.comment && comments ? portalComments(comments, clientId) : null,
     files: portalFiles(files, clientId),
     can: { comment: actions.comment, signOff: actions.signOff && item.awaitingSignOff, upload: actions.upload },

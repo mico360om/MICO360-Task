@@ -1,9 +1,9 @@
 import { formatDay, wallClock } from '../../lib/export-format';
-import { displayText, findRanges, snippetAround, type SearchContact, type TaskSearchSource, type TextRange } from './task-search-text';
+import { displayText, fieldSearchText, findRanges, snippetAround, type SearchContact, type TaskSearchSource, type TextRange } from './task-search-text';
 import { normalizeForSearch } from './text-normalize';
 
 /** Where in a task a search matched. */
-export type MatchField = 'title' | 'key' | 'description' | 'comment' | 'checklist' | 'assignee' | 'contact' | 'tag' | 'file';
+export type MatchField = 'title' | 'key' | 'description' | 'comment' | 'checklist' | 'assignee' | 'contact' | 'tag' | 'file' | 'field';
 
 export interface TaskMatch {
   field: MatchField;
@@ -76,6 +76,8 @@ export function describeMatches(
     ...task.contacts.map((c) => ({ field: 'contact' as const, label: 'External contact', text: contactLine(c) })),
     ...task.tags.map((t) => ({ field: 'tag' as const, label: 'Tag', text: displayText(t.name) })),
     ...task.files.map((f) => ({ field: 'file' as const, label: 'File', text: displayText(f.filename) })),
+    // Custom task fields: "Site: Rig 3".
+    ...(task.fields ?? []).map((f) => ({ field: 'field' as const, label: displayText(f.name), text: displayText(fieldSearchText(f).slice(f.name.length + 2)) })),
     ...task.formerKeys.map((k) => ({ field: 'key' as const, label: 'Former key', text: displayText(k) })),
   ];
   const candidates: Candidate[] = [];

@@ -58,6 +58,11 @@ export interface TaskCardTask {
   guests?: { id: string; name: string; company?: string | null }[] | null;
   /** 1.24: its categories, in its project's order (Compact 1, Comfortable 2, Detailed all + "+N"). */
   categories?: CategoryChipData[] | null;
+  /** Custom task fields (15 Dec 2026): its project and its values by field id (read by markCardFields). */
+  projectId?: string;
+  fields?: Record<string, string>;
+  /** Up to 2 fields its project shows on cards, each "Name: value" (filled ones only). */
+  cardFields?: { name: string; value: string }[];
   /** 1.24: its project asks every task for a category and it has none ("Needs a category"). */
   needsCategory?: boolean;
   /** The board's month view: its dates in the month ("5–20 Nov", "Overdue · from Oct"), shown instead of the due date. */
@@ -232,6 +237,16 @@ export function TaskCard({ task, onClick, timeZone = DEFAULT_TIME_ZONE, interact
       ) : null}
       {/* 1.24: its categories (as many as the density shows), or "Needs a category" when its project asks for one. */}
       {task.categories?.length ? <CategoryChips categories={task.categories} density={density} /> : task.needsCategory ? <NeedsCategoryMark /> : null}
+      {task.cardFields?.length ? (
+        <dl data-card-fields className="-mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-ink-2">
+          {task.cardFields.map((f) => (
+            <div key={f.name} className="flex min-w-0 gap-1">
+              <dt className="text-ink-3">{f.name}:</dt>
+              <dd className="min-w-0 truncate font-medium text-ink">{f.value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
       <GuestsLine guests={task.guests} summary={task.external} />
       {detailed ? <TagChips tags={task.tags} marked={found?.tags} /> : foundTags.length ? <TagChips tags={foundTags} marked={found?.tags} /> : null}
 

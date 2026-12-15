@@ -425,6 +425,8 @@ model Project {
   categories     ProjectCategory[]
   /// Owner, 5 Dec 2026: room bookings made for this project.
   roomBookings   RoomBooking[]
+  /// Custom task fields (15 Dec 2026): its own extra fields on its tasks ("Site", "Cost"), in order.
+  taskFields     ProjectTaskField[]
 
   @@index([status])
   @@index([managerId])
@@ -590,6 +592,8 @@ model Task {
   reminders           TaskReminder[]
   /// Offline app (11 Dec 2026): the id the installed app gave this row when it made it offline; a retried send finds the row again (unique per creator).
   clientId String? @db.VarChar(40)
+  /// Custom task fields (15 Dec 2026): its values for its project's fields.
+  fieldValues         TaskFieldValue[]
 
   @@index([projectId])
   /// A project's checks (scheduled inspections): its tasks that carry a form.
@@ -1163,6 +1167,56 @@ model TaskCategory {
   @@id([taskId, categoryId])
   @@index([categoryId])
   @@map("task_categories")
+}
+
+/// Custom task fields (15 Dec 2026): one of a project's own extra fields on its tasks. Types and value rules:
+/// modules/tasks/task-fields.ts. Archived: hidden everywhere, values kept.
+model ProjectTaskField {
+  id            String    @id @default(cuid())
+  projectId     String
+  name          String    @db.VarChar(60)
+  /// The name as compared (task-fields.ts fieldNameKey): one per project.
+  nameKey       String    @db.VarChar(160)
+  /// TEXT | LONG_TEXT | NUMBER | MONEY | DATE | DROPDOWN | YES_NO | LINK
+  type          String    @db.VarChar(20)
+  /// Dropdown: [{ id, label }] in order.
+  options       Json?
+  /// Money: a three-letter currency code.
+  currency      String?   @db.VarChar(3)
+  /// Checked by the website's task form only (never blocks an old task or an import).
+  required      Boolean   @default(false)
+  helpText      String?   @db.VarChar(200)
+  position      Int       @default(0)
+  showOnCard    Boolean   @default(false)
+  clientVisible Boolean   @default(false)
+  archivedAt    DateTime?
+  createdById   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  project Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  values  TaskFieldValue[]
+
+  @@unique([projectId, nameKey])
+  @@index([projectId, position])
+  @@map("project_task_fields")
+}
+
+/// Custom task fields: a task's value for one field, stored as text in the type's one form (task-fields.ts).
+model TaskFieldValue {
+  id          String   @id @default(cuid())
+  taskId      String
+  fieldId     String
+  value       String   @db.Text
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+
+  task  Task             @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  field ProjectTaskField @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, fieldId])
+  @@index([fieldId])
+  @@map("task_field_values")
 }
 
 model TaskDependency {
@@ -2752,6 +2806,8 @@ model ProjectTemplate {
   columns     Json
   /// 1.24: its task categories, in order: [{ name, color }] (a project made from it starts with them).
   categories  Json?
+  /// Custom task fields (15 Dec 2026): its task fields, in order: [{ name, type, options, currency, required, helpText, showOnCard, clientVisible }].
+  taskFields  Json?
   /// Who made it: they can change and delete it (administrators can change any). Kept when they're gone.
   createdById String?
   updatedById String?

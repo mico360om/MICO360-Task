@@ -50,6 +50,8 @@ type EnrichedTask = Omit<Task, 'carryForwardLog' | 'mergedIntoId' | 'mergedAt' |
   externalContacts?: { id?: string; name: string; company: string | null; guestId?: string | null }[];
   /** 1.24: its categories. */
   categories?: { category: { id: string; name: string; color: string; retiredAt: Date | null; position: number } }[];
+  /** Custom task fields: its values. */
+  fieldValues?: { fieldId: string; value: string }[];
 };
 
 function toRecord(t: EnrichedTask): TaskRecord {
@@ -118,6 +120,7 @@ function toRecord(t: EnrichedTask): TaskRecord {
         }
       : {}),
     ...(t.categories ? { categories: categoriesOf(t.categories) } : {}),
+    ...(t.fieldValues ? { fields: Object.fromEntries(t.fieldValues.map((v) => [v.fieldId, v.value])) } : {}),
   };
 }
 
@@ -339,6 +342,8 @@ export function createPrismaTaskRepository(prisma: PrismaClient): TaskRepository
     externalContacts: { select: { id: true, name: true, company: true, guestId: true }, orderBy: { position: 'asc' } },
     // 1.24: its categories.
     categories: { select: { category: { select: { id: true, name: true, color: true, retiredAt: true, position: true } } } },
+    // Custom task fields (15 Dec 2026): its values (cards, the table, filters, the form).
+    fieldValues: { select: { fieldId: true, value: true } },
   } as const;
   const contactsInFull = { orderBy: { position: 'asc' }, include: { guest: { select: { retiredAt: true } } } } as const;
   // Enrich list rows for card display: assignees + lightweight aggregate counts. `_count`

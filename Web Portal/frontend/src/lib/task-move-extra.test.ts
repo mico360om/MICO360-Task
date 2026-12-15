@@ -54,3 +54,11 @@ describe('What a move will change: categories and guests (1.24)', () => {
     ]);
   });
 });
+
+describe('What a move will change: custom task fields (15 Dec 2026)', () => {
+  it('names the fields a task leaves behind (no field of the same name and type there)', () => {
+    const lines = moveChangesWithExtras(preview([task({ fieldsDropped: ['Cost'] })]), TODAY);
+    expect(lines).toContain('Drops task field: Cost — Operations has no field of the same name and type, so its value is left behind.');
+    expect(moveChangesWithExtras(preview([task({ fieldsDropped: ['Cost', 'Site'] }), task({ id: 't5', key: 'RIG-5' })]), TODAY)).toContain('RIG-4 drops task fields: Cost, Site.');
+  });
+});

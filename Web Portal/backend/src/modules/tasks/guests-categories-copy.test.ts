@@ -12,6 +12,8 @@ const COPIES: [web: string, server: string][] = [
   ['Web Portal/frontend/src/lib/guest-contacts.ts', 'Web Portal/backend/src/modules/tasks/guest-contacts.ts'],
   ['Web Portal/frontend/src/lib/task-categories.ts', 'Web Portal/backend/src/modules/tasks/task-categories.ts'],
   ['Web Portal/frontend/src/lib/task-history-extra.ts', 'Web Portal/backend/src/modules/activity/task-history-extra.ts'],
+  // Custom task fields (15 Dec 2026): types, values, filters and the history line.
+  ['Web Portal/frontend/src/lib/task-fields.ts', 'Web Portal/backend/src/modules/tasks/task-fields.ts'],
 ];
 
 describe('guest and category rules shared with the website', () => {

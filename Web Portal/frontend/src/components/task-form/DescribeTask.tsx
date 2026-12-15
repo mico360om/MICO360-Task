@@ -62,7 +62,8 @@ export function DescribeTask({ onParse, current, initial, onApply, projects, pro
   /** The form's values now, and when it opened (what isn't yours, e.g. a day picked on the calendar). */
   current: DescribedFields;
   initial: DescribedFields;
-  onApply: (patch: Partial<DescribedFields>) => void;
+  /** `text`: the note as read (custom task fields take the values it states). */
+  onApply: (patch: Partial<DescribedFields>, text: string) => void;
   /** The projects the task may go to; omitted when its project is fixed (a board, editing). */
   projects?: DescribeProject[];
   /** The project was picked by hand (even if it is the one the form started with): it is yours. */
@@ -138,7 +139,7 @@ export function DescribeTask({ onParse, current, initial, onApply, projects, pro
   function apply() {
     const patch: Partial<DescribedFields> = {};
     for (const s of found ?? []) if (s.checked) (patch as Record<Key, unknown>)[s.key] = s.value;
-    onApply(patch);
+    onApply(patch, text.trim());
     setFound(null);
   }
 

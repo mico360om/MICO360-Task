@@ -55,6 +55,9 @@ import { StatusPill as SchemeStatusPill } from '../components/ui/StatusPill';
 import { OVERDUE_CLASS, STATUS_CLASS, dueTone } from '../lib/colour-classes';
 import { useDensity } from '../lib/density';
 import { ChecklistCount, DescriptionLine, PeopleLine, TagChips } from '../components/DetailLines';
+import { FieldFilters, activeFieldFilters, type FieldFilterState } from '../components/task-fields/FieldFilters';
+import { fieldColumns, matchesFieldFilters } from '../lib/task-field-columns';
+import { useTaskFieldsOf } from '../lib/useProjectTaskFields';
 
 const CheckIcon = (
   <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -151,6 +154,11 @@ export function MyTasksPage() {
   const [due, setDue] = useState('');
   // 1.24 Guest, Guest company and Category (in place of "External company"; like it, not part of saved views).
   const [picked, setPicked] = useState<GuestCategoryFilterState>(EMPTY_GUEST_CATEGORY_FILTERS);
+  // Custom task fields (15 Dec 2026): one filter per field of the projects these tasks are in.
+  const [fieldFilter, setFieldFilter] = useState<FieldFilterState>({});
+  const fieldsByProject = useTaskFieldsOf(useMemo(() => [...new Set(tasks.map((t) => t.projectId))], [tasks]));
+  const fieldCols = useMemo(() => fieldColumns(fieldsByProject), [fieldsByProject]);
+  const fieldAsk = useMemo(() => activeFieldFilters(fieldFilter), [fieldFilter]);
   const [sort, setSort] = useState<Sort>('due');
   const [view, setView] = useState<View>(() => {
     const saved = readUserValue(useAuthStore.getState().user?.id, 'mytasks.view') as View | null;
@@ -235,9 +243,10 @@ export function MyTasksPage() {
       if (due === 'none' && e.task.dueDate) return false;
       if (due === 'upcoming' && !e.waits) return false;
       if (!matchesGuestCategory(e.task, picked)) return false;
+      if (!matchesFieldFilters(e.task, fieldCols, fieldAsk)) return false;
       return true;
     });
-  }, [enriched, project, status, priority, assignee, due, picked, timeZone]);
+  }, [enriched, project, status, priority, assignee, due, picked, timeZone, fieldCols, fieldAsk]);
 
   // The Sort menu's choice — or a table header's (the same sort): due date with undated last, priority
   // most urgent first, progress most done first, title A–Z, and each the other way round.
@@ -278,8 +287,8 @@ export function MyTasksPage() {
     return { total: enriched.length, open, overdue, upcoming, done };
   }, [enriched]);
 
-  const filtersActive = !!(project || status || priority || assignee || due) || guestCategoryFiltersActive(picked) > 0;
-  const clearFilters = () => { setProject(''); setStatus(''); setPriority(''); setAssignee(''); setDue(''); setPicked(EMPTY_GUEST_CATEGORY_FILTERS); };
+  const filtersActive = !!(project || status || priority || assignee || due) || guestCategoryFiltersActive(picked) > 0 || Object.keys(fieldAsk).length > 0;
+  const clearFilters = () => { setProject(''); setStatus(''); setPriority(''); setAssignee(''); setDue(''); setPicked(EMPTY_GUEST_CATEGORY_FILTERS); setFieldFilter({}); };
 
   // Saved views: snapshot the filter state and apply a preset back onto it — 1.23.0: with the table's
   // columns (a view saved before keeps the columns as they are).
@@ -310,7 +319,7 @@ export function MyTasksPage() {
   const tasksById = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
 
   // The toolbar's parts: laid out in a row (tablet and up), or behind "Filters" on a phone.
-  const activeFilters = [project, status, priority, assignee, due].filter(Boolean).length + guestCategoryFiltersActive(picked);
+  const activeFilters = [project, status, priority, assignee, due].filter(Boolean).length + guestCategoryFiltersActive(picked) + Object.keys(fieldAsk).length;
   const filterBoxes = (box: string) => (
     <>
       <div className={box}><SearchableSelect ariaLabel="Filter by project" value={project} onChange={setProject} options={projectOptions} /></div>
@@ -320,6 +329,7 @@ export function MyTasksPage() {
       <div className={box}><SearchableSelect ariaLabel="Filter by due date" value={due} onChange={setDue} options={DUE_OPTIONS} /></div>
       {/* 1.24: each only when the tasks give it a choice; categories named by project (they are each project's own). */}
       <GuestCategoryFilterBoxes rows={tasks} value={picked} onChange={setPicked} projectName={projectNameOf} box={box} />
+      <FieldFilters columns={fieldCols} value={fieldFilter} onChange={setFieldFilter} />
     </>
   );
   const clearButton = filtersActive ? (

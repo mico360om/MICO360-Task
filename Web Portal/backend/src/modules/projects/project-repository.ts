@@ -1,3 +1,4 @@
+import type { TemplateTaskField } from '../templates/template-task-fields';
 import type { CompletionMode } from '../project-health/completion';
 import type { ChecklistTree } from '../tasks/checklist-tree';
 import { STATUS_TONES } from '../../lib/colour-scheme';
@@ -106,6 +107,8 @@ export interface StartingContent {
   templateName: string;
   /** 1.24: the template's task categories, in order. */
   categories?: { name: string; color: string }[];
+  /** Custom task fields (15 Dec 2026): the template's task fields, in order. */
+  taskFields?: TemplateTaskField[];
 }
 
 /** A person put on a new project's team. */

@@ -10,6 +10,7 @@ import { useAuthStore } from '../stores/auth-store';
 // welcome emails for users, Recent imports and Undo.
 type Call = { method: string; url: string; body?: unknown };
 let calls: Call[];
+let taskFields: unknown[] = [];
 let batches: unknown[];
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
@@ -41,6 +42,7 @@ const batch = { id: 'b1', kind: 'tasks', fileName: 'tasks.csv', createdAt: '2026
 
 beforeEach(() => {
   calls = [];
+  taskFields = [];
   batches = [];
   vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:x'), revokeObjectURL: vi.fn() }));
   vi.stubGlobal(
@@ -53,6 +55,7 @@ beforeEach(() => {
       if (method === 'GET' && url.includes('/imports/batches')) return json({ data: batches });
       // A company zone unlike any test machine's (row 67 item 8 checks the times are said in it).
       if (method === 'GET' && url.endsWith('/config')) return json({ data: { timeZone: 'America/New_York' } });
+      if (method === 'GET' && url.includes('/projects/p1/task-fields')) return json({ data: { fields: taskFields, canManage: true } });
       if (method === 'GET' && url.includes('/projects')) return json({ data: [{ id: 'p1', code: 'NWF', name: 'Northwind Fit-out', canManage: true, status: 'ACTIVE' }, { id: 'p2', code: 'FAB', name: 'Fabrikam Depot', canManage: false, status: 'ACTIVE' }] });
       if (method === 'GET' && url.includes('/companies')) return json({ data: [{ id: 'c1', name: 'Contoso', code: 'CON', status: 'ACTIVE' }] });
       if (method === 'GET' && url.includes('/imports/templates/')) return new Response('Title\n', { status: 200, headers: { 'content-disposition': 'attachment; filename="MICO360 tasks import template.csv"' } });
@@ -127,6 +130,19 @@ describe('ImportPage', () => {
     const sent = calls.find((c) => c.url.endsWith('/projects/p1/imports/tasks/preview'))!.body as { matches: unknown; rows: unknown[] };
     expect(sent.matches).toEqual(['title', 'dueDate', 'description']);
     expect(sent.rows).toHaveLength(3);
+  });
+
+  it('custom task fields: a column named like one of the project’s fields shows as matched to it, and is sent so', async () => {
+    taskFields = [{ id: 'fs', projectId: 'p1', name: 'Notes', type: 'TEXT', options: null, currency: null, required: false, helpText: null, showOnCard: false, clientVisible: false, position: 0, archived: false, archivedAt: null }];
+    renderPage();
+    await userEvent.upload(await screen.findByLabelText('Choose a file'), csv());
+    const notes = await screen.findByRole('combobox', { name: 'Notes imports as' });
+    await waitFor(() => expect(notes).toHaveValue('field:fs'));
+    expect(within(notes).getByRole('option', { name: 'Notes (task field)' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    await screen.findByRole('heading', { name: 'Preview' });
+    const sent = calls.find((c) => c.url.endsWith('/projects/p1/imports/tasks/preview'))!.body as { matches: unknown };
+    expect(sent.matches).toEqual(['title', 'dueDate', 'field:fs']);
   });
 
   it('previews ready, already here and problems with counts, and downloads the problem rows', async () => {

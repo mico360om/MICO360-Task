@@ -116,7 +116,8 @@ export interface PortalFile {
 }
 
 export interface PortalTaskView {
-  task: PortalTaskItem & { description: string | null };
+  /** fields: custom task fields its project lets clients see (15 Dec 2026; an older server sends none). */
+  task: PortalTaskItem & { description: string | null; fields?: { name: string; value: string }[] };
   /** Null without the Comment action: no thread is shown. */
   comments: PortalComment[] | null;
   /** 1.23.7 (an older server sends none). */

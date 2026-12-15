@@ -346,6 +346,19 @@ export function applyChange(qc: QueryClient, change: QueuedChange, ctx: ApplyCon
       });
       return;
     }
+    case 'fields.set': {
+      // Custom task fields: the values typed, on the task at once (null clears).
+      const values = isRecord(p.values) ? p.values : {};
+      patchTask(qc, id, (t) => {
+        const next: Record<string, string> = { ...(t.fields ?? {}) };
+        for (const [k, v] of Object.entries(values)) {
+          if (typeof v === 'string' && v !== '') next[k] = v;
+          else delete next[k];
+        }
+        return { ...t, fields: next, [WAITING]: true };
+      });
+      return;
+    }
     case 'tags.merge': {
       const add = strs(p.add);
       const remove = new Set(strs(p.remove).map((n) => n.toLowerCase()));
@@ -517,6 +530,10 @@ export function revertChange(qc: QueryClient, change: QueuedChange & { base?: un
       return;
     case 'task.create':
       dropTaskRow(qc, change.clientId ?? id);
+      return;
+    case 'fields.set':
+      // The task's field values as the person saw them before.
+      if (base) patchTask(qc, id, (t) => ({ ...t, fields: Object.fromEntries(Object.entries(base).filter((e): e is [string, string] => typeof e[1] === 'string')) }));
       return;
     case 'checklist.add': {
       const itemId = change.clientId;

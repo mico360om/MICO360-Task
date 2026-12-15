@@ -16,6 +16,8 @@ const mergeSchema = z.object({
   mainTaskId: idString,
   choices: choices.optional(),
   people: people.optional(),
+  /** Custom task fields: field id → the task whose value to keep. */
+  fieldChoices: z.record(idString, idString).refine((r) => Object.keys(r).length <= 50).optional(),
   versions: z.record(idString, z.number().int()).optional(),
 });
 

@@ -49,6 +49,7 @@ beforeAll(async () => {
     'attendeeService', 'agendaService', 'actionItemService', 'noteService', 'clientView',
     'namedSeriesService', // 1.23 Meeting series
     'guestService', 'categoryService', // 1.24 Guests on tasks, task categories
+    'taskFieldService', // Custom task fields
     'taskDuplicateService', // Duplicate Task
     'momImportStore', // Import from previous MOM
     'imports', // Excel/CSV import (importing tasks into a project)

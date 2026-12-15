@@ -110,6 +110,12 @@ function TaskBody({ projectId, taskId, view, timeZone }: { projectId: string; ta
             <dt className="text-xs text-ink-2">Status</dt>
             <dd className="font-semibold text-ink">{task.status}</dd>
           </div>
+          {(task.fields ?? []).map((f) => (
+            <div key={f.name} data-portal-field={f.name}>
+              <dt className="text-xs text-ink-2">{f.name}</dt>
+              <dd className="whitespace-pre-line break-words font-semibold text-ink">{f.value}</dd>
+            </div>
+          ))}
         </dl>
         {task.description ? (
           <div className="mt-4 border-t border-line pt-4">

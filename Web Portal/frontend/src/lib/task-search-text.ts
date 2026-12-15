@@ -42,6 +42,13 @@ export interface TaskSearchSource {
   contacts: SearchContact[];
   tags: { name: string }[];
   files: { filename: string }[];
+  /** Custom task fields (15 Dec 2026): its filled fields (live ones), the value as people read it. */
+  fields?: { name: string; value: string; raw?: string }[];
+}
+
+/** A field as search reads it: "Cost: 98,765.000 OMR (98765.000)" — the stored form too when it reads differently. */
+export function fieldSearchText(f: { name: string; value: string; raw?: string }): string {
+  return `${f.name}: ${f.value}${f.raw && f.raw !== f.value ? ` (${f.raw})` : ""}`;
 }
 
 export interface SearchDocument {
@@ -68,6 +75,7 @@ export function buildSearchDocument(src: TaskSearchSource): SearchDocument {
     ...src.contacts.flatMap((c) => [c.name, c.company, c.designation, c.email, c.phone, c.remarks]),
     ...src.tags.map((t) => t.name),
     ...src.files.map((f) => f.filename),
+    ...(src.fields ?? []).map(fieldSearchText),
   ];
   const body = items.map(normalizeForSearch).filter(Boolean).join('\n');
   const doc = body ? `${head}\n${body}` : head;

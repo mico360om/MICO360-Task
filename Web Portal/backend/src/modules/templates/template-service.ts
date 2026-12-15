@@ -253,6 +253,8 @@ export function createTemplateService(deps: TemplateServiceDeps) {
       columns: usableColumns(snap.columns),
       // 1.24: the project's categories in use.
       categories: snap.categories ?? [],
+      // Custom task fields (15 Dec 2026): the project's live task fields.
+      taskFields: snap.taskFields ?? [],
       roles,
       tasks: snap.tasks.map((t) => {
         const offset = offsetBetween(base, dueDayKey(t.dueDate, timeZone));
@@ -351,6 +353,8 @@ export function createTemplateService(deps: TemplateServiceDeps) {
       columns: template.columns.map((c) => ({ ...c })),
       // 1.24: the template's task categories.
       categories: (template.categories ?? []).map((c) => ({ ...c })),
+      // Custom task fields: the template's task fields.
+      taskFields: structuredClone(template.taskFields ?? []),
       startColumn: startColumnIndex(template.columns),
       boardDate,
       templateName: template.name,

@@ -57,6 +57,8 @@ export interface OriginalTask {
   guests: OriginalGuest[];
   /** 1.24: its categories (a retired one is kept on the task but can't be given to a new one). */
   categories: { id: string; retired: boolean }[];
+  /** Custom task fields (15 Dec 2026): its values on its project's live fields, by field id. */
+  fieldValues?: Record<string, string>;
   files: OriginalFile[];
 }
 
@@ -176,6 +178,8 @@ export interface DuplicatePrefill {
     guests: { id: string; name: string; company: string | null; designation: string | null; email: string | null; phone: string | null; note: string | null }[];
     /** 1.24: its categories. */
     categoryIds: string[];
+    /** Custom task fields: the original's values (its project's fields), by field id. */
+    fields: Record<string, string>;
     inspectionFormId: string | null;
     inspectionPlace: string | null;
   };
@@ -229,6 +233,8 @@ export interface TaskDuplicatePorts {
   recordActivity?: RecordTaskActivity;
   /** SMS alerts: may this person set Super Urgent in this project (administrators and whoever runs it)? */
   maySetSuperUrgent?(userId: string, projectId: string): Promise<boolean>;
+  /** Custom task fields: put the original's values on a copy (fields of the same name and type in its project). */
+  copyFieldValues?(fromTaskId: string, toTaskId: string, actorId: string): Promise<void>;
   /** The new task's pipeline (task-create.ts): the target project's rules, as for any new task. */
   pipeline: NewTaskPipeline;
   /** Company time zone: the review form's dates are its calendar days. */
@@ -288,6 +294,7 @@ export function createTaskDuplicateService(ports: TaskDuplicatePorts) {
           .filter((g) => !g.retired)
           .map((g) => ({ id: g.guestId, name: g.name, company: g.company, designation: g.designation, email: g.email, phone: g.phone, note: g.note })),
         categoryIds: copy.categoryIds,
+        fields: { ...(original.fieldValues ?? {}) },
         inspectionFormId: copy.inspectionFormId,
         inspectionPlace: copy.inspectionPlace,
       },
@@ -391,6 +398,14 @@ export function createTaskDuplicateService(ports: TaskDuplicatePorts) {
       if (watchers.length) await ports.addWatchers(task.id, watchers);
     } catch (err) {
       ports.onError?.(err, 'copying the watchers');
+    }
+    // Custom task fields: a copy made without the review form takes the original's values (the form sends its own).
+    if (!opts.body && ports.copyFieldValues) {
+      try {
+        await ports.copyFieldValues(original.id, task.id, actor.id);
+      } catch (err) {
+        ports.onError?.(err, 'copying the task fields');
+      }
     }
     // Not ticked: no files were to be copied.
     const files = opts.copyFiles === false ? { total: 0, copied: 0, failed: [] } : await copyFiles(copy.files, task.id, actor.id);

@@ -73,6 +73,8 @@ export interface TaskMovePreview {
   outsiders: Outsider[];
   /** 1.24: its categories the new project has none of the same name for (the move drops them). */
   categoriesDropped?: string[];
+  /** Custom task fields: its values the new project has no field of the same name and type for (the move drops them). */
+  fieldsDropped?: string[];
   /** 1.24: how many of its guests are copied onto the new project's company list (another company's project). */
   guestsCopied?: number;
 }

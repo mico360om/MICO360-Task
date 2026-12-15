@@ -140,7 +140,7 @@ export interface TaskMoveRepository {
    * has no category of the same name for (dropped), and how many guests are another company's (copied onto
    * that project's company list). Absent: neither.
    */
-  categoryAndGuestChanges?(taskId: string, projectId: string): Promise<{ categoriesDropped: string[]; guestsCopied: number }>;
+  categoryAndGuestChanges?(taskId: string, projectId: string): Promise<{ categoriesDropped: string[]; guestsCopied: number; fieldsDropped?: string[] }>;
   /**
    * Move the task in one transaction: the new key, project, column and fields; the old key kept as an
    * alias; people added to the team or taken off; its history filed under the new project, with the

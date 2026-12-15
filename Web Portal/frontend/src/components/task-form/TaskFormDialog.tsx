@@ -19,7 +19,7 @@ import { useCompanyTimeZone } from '../../lib/company-clock';
 import { dueDayWarning, useWorkingTime } from '../../lib/useWorkingTime';
 import { notificationSettingsApi } from '../../api/notification-settings';
 import { enqueueOffline, moveTaskOnline } from '../../lib/offline-replay';
-import { assigneesAction, categoriesAction, newClientId, noConnection, offlineSession, queueChange, runOrQueue, taskCreateAction, taskMoveAction, taskUpdateAction, wouldQueue } from '../../lib/offline/task-actions';
+import { assigneesAction, categoriesAction, fieldsAction, newClientId, noConnection, offlineSession, queueChange, runOrQueue, taskCreateAction, taskMoveAction, taskUpdateAction, wouldQueue } from '../../lib/offline/task-actions';
 import { newIdempotencyKey } from '../../lib/offline-queue';
 import { invalidateTaskQueries } from '../../lib/task-cache';
 import { useDialog } from '../../hooks/useDialog';
@@ -62,6 +62,11 @@ import { showTaskNotice, taskCreatedNotice } from '../../lib/task-notice';
 import { alsoCopiedText, carriedStart, duplicatedNotice } from '../../lib/task-duplicate';
 import { formatSize } from '../task-drawer/attachments';
 import { statusColour } from '../../lib/colour-classes';
+import { taskFieldsApi } from '../../api/task-fields';
+import { fieldEdits, formFields as taskFormFields, type FieldDraft } from '../../lib/task-field-form';
+import { useProjectTaskFields } from '../../lib/useProjectTaskFields';
+import { fieldsStatedIn } from '../../lib/describe-fields';
+import { TaskFieldsSection } from '../task-fields/TaskFieldsSection';
 
 export interface TaskFormDialogProps {
   onClose: () => void;
@@ -223,6 +228,26 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
   const [saved, setSaved] = useState<Draft>(start);
   const [draft, setDraft] = useState<Draft>(start);
   const set = (patch: Partial<Draft>) => setDraft((d) => asCheck({ ...d, ...patch }));
+  // Custom task fields (15 Dec 2026): the project's extra fields, as typed and as the server has them (by field id).
+  const [fieldDraft, setFieldDraft] = useState<FieldDraft>(() => ({ ...(task?.fields ?? {}) }));
+  const [fieldSaved, setFieldSaved] = useState<FieldDraft>(() => ({ ...(task?.fields ?? {}) }));
+  const [fieldProblems, setFieldProblems] = useState<Record<string, string>>({});
+  const fieldsToSend = useRef<Record<string, string | null>>({});
+  const projectFields = useProjectTaskFields(draft.projectId || undefined);
+  const shownFields = taskFormFields(projectFields?.fields ?? [], fieldSaved);
+  // Describe it in plain English: the note's "Name: value" task fields, once the (new) project's fields are here.
+  const [noteForFields, setNoteForFields] = useState<string | null>(null);
+  const [fieldsFromNote, setFieldsFromNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (noteForFields === null || projectFields === undefined) return;
+    setNoteForFields(null);
+    const stated = Object.entries(fieldsStatedIn(noteForFields, projectFields?.fields ?? [])).filter(([id]) => !(fieldDraft[id] ?? '').trim());
+    if (!stated.length) return;
+    setFieldDraft((d) => ({ ...d, ...Object.fromEntries(stated) }));
+    const names = stated.map(([id]) => projectFields?.fields.find((f) => f.id === id)?.name ?? '').filter(Boolean);
+    setFieldsFromNote(`Filled in ${names.join(', ')} from your description.`);
+  }, [noteForFields, projectFields]);
+  const filled = (d: FieldDraft) => JSON.stringify(Object.entries(d).filter(([, v]) => v.trim() !== '').sort());
   /** A value the form fills in itself (a default, data that loaded) — not a change of yours. */
   const settle = (patch: Partial<Draft>) => {
     setSaved((s) => asCheck({ ...s, ...patch }));
@@ -292,6 +317,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
     files.length > 0 ||
     JSON.stringify({ ...draft, projectId: '', columnId: '' }) !== JSON.stringify({ ...saved, projectId: '', columnId: '' }) ||
     draft.columnId !== saved.columnId ||
+    filled(fieldDraft) !== filled(fieldSaved) ||
     weight !== savedWeight;
   // Duplicate Task: how the copy's files went (said in the notice once the form closes).
   const copiedFiles = useRef<DuplicateFiles | null>(null);
@@ -415,6 +441,8 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
       guests: (t.guests ?? []).map(pickedGuest),
       categoryIds: t.categoryIds ?? [],
     });
+    // Custom task fields: the original's values (its project's own fields; another project starts empty).
+    setFieldDraft(open ? { ...(t.fields ?? {}) } : {});
     const w = t.weight != null ? String(t.weight) : '';
     setWeight(w);
     setSavedWeight(w);
@@ -515,6 +543,9 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
     setPlaceChosen(true);
     // Categories are each project's own: the ones picked go.
     set({ projectId: id, columnId: '', categoryIds: [] });
+    // Task fields are each project's own too.
+    setFieldDraft({});
+    setFieldProblems({});
     const next = allProjects.find((p) => p.id === id);
     const sameCompany = !!project?.mainCompanyId && project.mainCompanyId === next?.mainCompanyId;
     if (draft.guests.length > 0 && !sameCompany) void recheckGuests(id, draft.guests, next?.name ?? 'that project');
@@ -628,6 +659,15 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
       categoriesRef.current?.querySelector<HTMLElement>('button')?.focus();
       return;
     }
+    // Custom task fields: each value checked by its type, and a Required one filled in (the website's form only).
+    const fe = fieldEdits(shownFields, fieldDraft, fieldSaved);
+    setFieldProblems(fe.problems);
+    if (Object.keys(fe.problems).length) {
+      const first = shownFields.find((f) => fe.problems[f.id]);
+      dialogRef.current?.querySelector<HTMLElement>(`[data-task-fields] [data-field-name="${CSS.escape(first?.name ?? '')}"] input, [data-task-fields] [data-field-name="${CSS.escape(first?.name ?? '')}"] select, [data-task-fields] [data-field-name="${CSS.escape(first?.name ?? '')}"] textarea`)?.focus();
+      return;
+    }
+    fieldsToSend.current = fe.values;
     if (!draft.projectId || !draft.columnId) {
       setBanner(noProjects ? 'Create a project first.' : 'Choose where the task goes: its project and column.');
       return;
@@ -689,9 +729,22 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
       const created = files.length ? await online() : await runOrQueue(taskCreateAction(input, { clientId, idempotencyKey }, online));
       afterTry(null);
       if (created === 'queued') {
+        // Its fields wait behind it (pointed at the real task once it is sent).
+        if (Object.keys(fieldsToSend.current).length) await queueChange(fieldsAction(clientId, fieldsToSend.current, async () => undefined, {}));
         onQueued?.();
         onClose();
         return;
+      }
+      // Custom task fields: saved on the new task (a failure keeps the task and says so).
+      if (Object.keys(fieldsToSend.current).length) {
+        try {
+          await taskFieldsApi(apiClient).setForTask(created.id, fieldsToSend.current);
+        } catch (err) {
+          void invalidateTaskQueries(qc);
+          setCreated(created);
+          setBanner(`The task was created, but its task fields weren’t saved: ${reasonOf(err)} Fill them in from the task.`);
+          return;
+        }
       }
       if (!fixedProjectId) {
         try { localStorage.setItem(LAST_PROJECT, draft.projectId); } catch { /* storage unavailable */ }
@@ -767,6 +820,16 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
       afterTry(null);
       copiedFiles.current = made.files;
       void invalidateTaskQueries(qc);
+      // Custom task fields: the values in the form, on the copy (a failure keeps the copy and says so).
+      if (Object.keys(fieldsToSend.current).length) {
+        try {
+          await taskFieldsApi(apiClient).setForTask(made.task.id, fieldsToSend.current);
+        } catch (err2) {
+          setCreated(made.task);
+          setBanner(`The copy was created, but its task fields weren’t saved: ${reasonOf(err2)} Fill them in from the task.`);
+          return;
+        }
+      }
       if (files.length) {
         const failed = await attachFiles(made.task);
         void invalidateTaskQueries(qc);
@@ -849,7 +912,9 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
     const cats = !series && categoriesKnown && JSON.stringify(draft.categoryIds) !== JSON.stringify(done.categoryIds);
     const add = series ? [] : draft.assigneeIds.filter((id) => !done.assigneeIds.includes(id));
     const remove = series ? [] : done.assigneeIds.filter((id) => !draft.assigneeIds.includes(id));
-    const queueable = Object.keys(fields).length > 0 || move || cats || add.length > 0 || remove.length > 0;
+    const fieldValues = fieldsToSend.current;
+    const fieldsChanged = !series && Object.keys(fieldValues).length > 0;
+    const queueable = Object.keys(fields).length > 0 || move || cats || fieldsChanged || add.length > 0 || remove.length > 0;
     if (!queueable) {
       setBanner(onlineOnly ? 'Needs internet' : null);
       if (!onlineOnly) onClose();
@@ -870,6 +935,10 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
         const diff = { add: draft.categoryIds.filter((c) => !done.categoryIds.includes(c)), remove: done.categoryIds.filter((c) => !draft.categoryIds.includes(c)) };
         await queueChange(categoriesAction(t.id, diff, () => categoriesApi(apiClient).setForTask(t.id, draft.categoryIds), done.categoryIds));
         keep({ categoryIds: draft.categoryIds });
+      }
+      if (fieldsChanged) {
+        await queueChange(fieldsAction(t.id, fieldValues, () => taskFieldsApi(apiClient).setForTask(t.id, fieldValues), fieldSaved));
+        setFieldSaved({ ...fieldDraft });
       }
       if (add.length || remove.length) {
         await queueChange(assigneesAction(t.id, { add, remove }, async () => undefined, done.assigneeIds));
@@ -943,6 +1012,12 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
       if (categoriesKnown && JSON.stringify(draft.categoryIds) !== JSON.stringify(done.categoryIds)) {
         await categoriesApi(apiClient).setForTask(t.id, draft.categoryIds);
         keep({ categoryIds: draft.categoryIds });
+      }
+      // Custom task fields: only the ones changed (not for a whole series: they are each task's own).
+      if (!series && Object.keys(fieldsToSend.current).length) {
+        await taskFieldsApi(apiClient).setForTask(t.id, fieldsToSend.current);
+        fieldsToSend.current = {};
+        setFieldSaved({ ...fieldDraft });
       }
       // People: team members added first, then guests added and removed, team members removed last —
       // so a task with guests always keeps someone from the team (the server refuses otherwise). Each
@@ -1037,13 +1112,17 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
       projects={projectFixed ? undefined : openProjects}
       projectChosen={placeChosen}
       repeatText={scheduleText}
-      onApply={({ projectId, ...patch }) => {
+      onApply={({ projectId, ...patch }, note) => {
         if (projectId) chooseProject(projectId); // its columns and people follow, as when picked by hand
         set(patch);
         if (patch.title) setTitleError(null);
+        // Custom task fields: only values the note states as "Name: value" (checked; never guessed).
+        setFieldsFromNote(null);
+        setNoteForFields(note);
       }}
     />
   ) : null;
+  const fieldsFromNoteText = fieldsFromNote ? <p role="status" className="mt-1 text-xs text-ink-2">{fieldsFromNote}</p> : null;
   const placeFields = (
     <div className="grid gap-4 sm:grid-cols-2">
       <div className="min-w-0">
@@ -1342,6 +1421,18 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
       ) : null}
     </div>
   ) : null;
+  const taskFieldsField = (
+    <TaskFieldsSection
+      fields={shownFields}
+      value={fieldDraft}
+      onChange={(next) => {
+        setFieldDraft(next);
+        setFieldProblems({});
+      }}
+      problems={fieldProblems}
+      disabled={saving || !!created}
+    />
+  );
   const attachmentsField = !editing ? (
     <div>
       <Label optional>Attachments</Label>
@@ -1437,6 +1528,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
                   <div data-form-column="task" className="min-w-0 space-y-5">
                     {templateField}
                     {describeField}
+                    {fieldsFromNoteText}
                     {placeFields}
                     {noticeLine}
                     {alsoCopiedLine}
@@ -1451,6 +1543,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
                     {repeatSchedule}
                     {assigneesField}
                     {categoriesField}
+                    {taskFieldsField}
                     {formFields}
                     {milestoneField}
                     {approvalField}
@@ -1461,6 +1554,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
                 <>
                   {templateField}
                   {describeField}
+                  {fieldsFromNoteText}
                   {placeFields}
                   {noticeLine}
                   {alsoCopiedLine}
@@ -1472,6 +1566,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
                   {repeatSchedule}
                   {assigneesField}
                   {categoriesField}
+                  {taskFieldsField}
                   {copyFilesField}
                   {attachmentsField}
                   {milestoneField}

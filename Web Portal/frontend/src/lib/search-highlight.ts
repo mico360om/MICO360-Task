@@ -18,7 +18,7 @@ export interface HighlightPart {
 
 /** Where a task matched, as the server describes it. */
 export interface TaskSearchMatch {
-  field: 'title' | 'key' | 'description' | 'comment' | 'checklist' | 'assignee' | 'contact' | 'tag' | 'file';
+  field: 'title' | 'key' | 'description' | 'comment' | 'checklist' | 'assignee' | 'contact' | 'tag' | 'file' | 'field';
   /** "Comment by Bilal · 28 Oct 2026", "Checklist item", "External contact"… */
   label: string;
   /** About 140 characters around the match. */

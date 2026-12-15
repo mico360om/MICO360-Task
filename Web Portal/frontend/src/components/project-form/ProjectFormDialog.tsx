@@ -35,6 +35,7 @@ import { useMyCompanies } from '../../hooks/useMyCompanies';
 import { CompanyChipsField } from '../company/CompanyChipsField';
 import { projectCompaniesOf, useTeamCandidateState } from '../company/team-candidates';
 import { NeedsInternetArea } from '../offline/NeedsInternet';
+import { TaskFieldsEditor } from '../task-fields/TaskFieldsEditor';
 
 const NAME_MAX = 191;
 const DESCRIPTION_MAX = 20_000;
@@ -780,6 +781,13 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
     <p className="rounded-2xl border border-dashed border-line px-4 py-3 text-xs text-ink-2">Categories are added once the project is saved.</p>
   );
 
+  // Custom task fields (15 Dec 2026): the project's extra task fields, saved one change at a time like categories.
+  const taskFieldsField = editing ? (
+    <NeedsInternetArea>
+      <TaskFieldsEditor projectId={saved!.id} />
+    </NeedsInternetArea>
+  ) : null;
+
   return (
     <ModalPortal>
       <div className={dialogLayer('wide')}>
@@ -817,6 +825,7 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
                     {teamField}
                     {tasksField}
                     {categoriesField}
+                    {taskFieldsField}
                   </div>
                 </div>
               ) : (
@@ -832,6 +841,7 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
                   {teamField}
                   {tasksField}
                   {categoriesField}
+                  {taskFieldsField}
                 </>
               )}
             </div>

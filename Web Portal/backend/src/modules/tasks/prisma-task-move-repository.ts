@@ -8,6 +8,7 @@ import { ARCHIVE_SELECT, archivedOf, liveProjectWhere } from '../companies/proje
 import { sharesProjectCompanyWhere } from '../companies/company-access';
 import { alignTaskGuests, guestsToCopy } from '../guests/guest-store';
 import { categoryPlanFor, setTaskCategories, taskCategoryNames } from '../categories/category-store';
+import { fieldMovePlan, moveFieldValues } from '../task-fields/task-field-service';
 
 // companies: with its companies' statuses, so it says whether it counts as archived.
 const projectSelect = { id: true, code: true, name: true, status: true, defaultDueToday: true, color: true, icon: true, imageUrl: true, companies: ARCHIVE_SELECT.companies } as const;
@@ -66,7 +67,10 @@ export function createPrismaTaskMoveRepository(prisma: PrismaClient): TaskMoveRe
 
     async categoryAndGuestChanges(taskId, projectId) {
       const plan = await categoryPlanFor(prisma, await taskCategoryNames(prisma, taskId), projectId);
-      return { categoriesDropped: plan.drop.map((c) => c.name), guestsCopied: await guestsToCopy(prisma, taskId, projectId) };
+      // Custom task fields: the values the new project has no field of the same name and type for.
+      const now = await prisma.task.findUnique({ where: { id: taskId }, select: { projectId: true } });
+      const fieldsDropped = now && now.projectId !== projectId ? (await fieldMovePlan(prisma, taskId, now.projectId, projectId)).drop : [];
+      return { categoriesDropped: plan.drop.map((c) => c.name), guestsCopied: await guestsToCopy(prisma, taskId, projectId), fieldsDropped };
     },
 
     async findProject(id) {
@@ -159,6 +163,8 @@ export function createPrismaTaskMoveRepository(prisma: PrismaClient): TaskMoveRe
           const plan = await categoryPlanFor(tx, await taskCategoryNames(tx, w.taskId), w.to.projectId);
           await setTaskCategories(tx, w.taskId, plan.keep, w.actorId);
           await alignTaskGuests(tx, [w.taskId], w.actorId);
+          // Custom task fields: values kept where the new project has a field of the same name and type.
+          const fieldsDropped = await moveFieldValues(tx, w.taskId, w.from.projectId, w.to.projectId, w.actorId);
 
           // Its history goes with it: every line is filed under the new project. Then the move's own
           // lines (task-move-history), a millisecond apart so they read in the order they are written.
@@ -168,6 +174,11 @@ export function createPrismaTaskMoveRepository(prisma: PrismaClient): TaskMoveRe
           for (const line of moveHistory(w, key)) {
             await tx.activity.create({
               data: { taskId: line.taskId, projectId: line.projectId, userId: w.actorId, action: line.action, meta: line.meta as Prisma.InputJsonValue, createdAt: new Date(at + i++) },
+            });
+          }
+          for (const name of fieldsDropped) {
+            await tx.activity.create({
+              data: { taskId: w.taskId, projectId: w.to.projectId, userId: w.actorId, action: 'FIELD_CHANGED', meta: { name, moved: true, text: `removed ${name} (the new project has no such field)` }, createdAt: new Date(at + i++) },
             });
           }
           for (const c of plan.drop) {

@@ -1,7 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 import { TasksTab } from './TasksTab';
+// Custom task fields: the tab reads its projects' fields (none here).
+const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>;
 import type { ApiTask } from '../../api/tasks';
 
 // tgc: 1.24 — external contacts are guests now: each row says "Guest: …" (from the row's `guests`), finding a
@@ -24,7 +28,7 @@ const groups = [
     ],
   },
 ];
-const renderTab = () => render(<TasksTab groups={groups} today="2026-10-31" timeZone="Asia/Muscat" loading={false} filter="all" onFilter={vi.fn()} onOpen={vi.fn()} />);
+const renderTab = () => render(<TasksTab groups={groups} today="2026-10-31" timeZone="Asia/Muscat" loading={false} filter="all" onFilter={vi.fn()} onOpen={vi.fn()} />, { wrapper });
 
 describe('project Tasks tab: guests and categories', () => {
   it('each row says who outside the company is named on it (an older server’s row from its contacts in short)', () => {

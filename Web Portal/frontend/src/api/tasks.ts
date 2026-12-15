@@ -140,6 +140,8 @@ export interface ApiTask {
   taskGuests?: ApiTaskGuest[];
   /** 1.24: its categories, in its project's order (retired ones marked). */
   categories?: TaskCategoryChip[];
+  /** Custom task fields (15 Dec 2026): its values by field id, each in its type's stored form (lib/task-fields). */
+  fields?: Record<string, string>;
   /** 1.23.1: the tasks merged into it (single-task responses): its "Merged from" panel opens from them. */
   mergedFrom?: { id: string; key: string; mergeId: string }[];
   /** 1.23.1: opened by a merged task's id (an old link or notice): which one, when and by whom. */
@@ -174,6 +176,8 @@ export interface DuplicatePrefill {
     guests?: { id: string; name: string; company: string | null; designation: string | null; email: string | null; phone: string | null; note: string | null }[];
     /** 1.24: its categories (an older server sends none). */
     categoryIds?: string[];
+    /** Custom task fields: the original's values by field id (its project's fields; an older server sends none). */
+    fields?: Record<string, string>;
     inspectionFormId: string | null;
     inspectionPlace: string | null;
   };
@@ -302,6 +306,8 @@ export interface TaskMovePreview {
 export interface TaskMoveExtras {
   /** Its categories the new project has no category of the same name for (dropped by the move). */
   categoriesDropped?: string[];
+  /** Custom task fields (15 Dec 2026): its filled fields the new project has none of the same name and type for. */
+  fieldsDropped?: string[];
   /** How many of its guests are copied onto the new project's company list (another company's project). */
   guestsCopied?: number;
 }

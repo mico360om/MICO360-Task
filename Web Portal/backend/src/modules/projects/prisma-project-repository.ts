@@ -1,5 +1,7 @@
 import { isCategoryColor, CATEGORY_NAME_MAX } from '../tasks/task-categories';
 import { storedCategoryKey } from '../categories/category-store';
+import { templateTaskFields } from '../templates/template-task-fields';
+import { fieldNameKey } from '../tasks/task-fields';
 import { Prisma, type PrismaClient, type Project } from '@prisma/client';
 import { ConflictError } from '../../lib/http-errors';
 import { DEFAULT_COLUMNS, type CreateProjectData, type PeopleLookup, type ProjectRecord, type ProjectRepository, type UpdateProjectData } from './project-repository';
@@ -122,6 +124,13 @@ export function createPrismaProjectRepository(prisma: PrismaClient): ProjectRepo
               if (categories.length) {
                 await tx.projectCategory.createMany({
                   data: categories.map((c, position) => ({ projectId: p.id, name: c.name.slice(0, CATEGORY_NAME_MAX), nameKey: storedCategoryKey(c.name), color: isCategoryColor(c.color) ? c.color : 'teal', position, createdById: p.createdById })),
+                });
+              }
+              // Custom task fields (15 Dec 2026): the template's task fields, checked again as they are written.
+              const taskFields = templateTaskFields(start.taskFields ?? []);
+              if (taskFields.length) {
+                await tx.projectTaskField.createMany({
+                  data: taskFields.map((f, position) => ({ projectId: p.id, name: f.name, nameKey: fieldNameKey(f.name).slice(0, 160), type: f.type, ...(f.options ? { options: f.options as unknown as Prisma.InputJsonValue } : {}), currency: f.currency, required: f.required, helpText: f.helpText, showOnCard: f.showOnCard, clientVisible: f.clientVisible, position, createdById: p.createdById })),
                 });
               }
               await writeStartingTasks(tx, { id: p.id, code: p.code, ownerId: p.ownerId, createdById: p.createdById, newTasksNeedApproval: p.newTasksNeedApproval }, column, start);
