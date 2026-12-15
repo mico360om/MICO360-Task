@@ -263,6 +263,42 @@ export const canManageAppreciations = (p: ManagerFacts): boolean => p.active && 
 /** Every company (null) for an administrator; the manager's own companies otherwise. */
 export const scopeOfManager = (p: ManagerFacts & { companyIds: readonly string[] }): string[] | null => (p.admin && !p.managerView ? null : [...p.companyIds]);
 
+/**
+ * Colleague appreciations (owner, 15 Dec 2026): any active staff member — employee, manager or administrator (Manager
+ * View too: thanking someone is work, not a setting) — may thank an active staff colleague who shares a company with
+ * them. It goes straight to the colleague, today. At most PEER_LIMITS.perWeek in any 7 days and one to the same
+ * colleague a day; a manager's sends from the Appreciations page don't count.
+ */
+export const PEER_LIMITS = { perWeek: 5, windowDays: 7, message: 500 } as const;
+/** The look of an appreciation written without a template. */
+export const PEER_DEFAULT_LOOK = { title: 'Thank you', theme: 'ocean', icon: 'heart', animation: 'confetti' } as const satisfies Pick<TemplateContent, 'title' | 'theme' | 'icon' | 'animation'>;
+export const canGiveAppreciation = (p: Pick<ManagerFacts, 'active' | 'client'>): boolean => p.active && !p.client;
+/** The once-a-day key: one colleague → the same colleague → one company-time-zone day. */
+export const peerKeyOf = (senderId: string, recipientId: string, day: string): string => `${senderId}:${recipientId}:${day}`;
+/**
+ * The company a colleague appreciation is sent within: one both share — the colleague's primary company if shared,
+ * else the sender's primary if shared, else the first shared (in the colleague's order). Null: none shared.
+ */
+export function sharedCompany(sender: { companyIds: readonly string[]; primaryCompanyId: string | null }, colleague: { companyIds: readonly string[]; primaryCompanyId: string | null }): string | null {
+  const shared = colleague.companyIds.filter((c) => sender.companyIds.includes(c));
+  if (shared.length === 0) return null;
+  if (colleague.primaryCompanyId && shared.includes(colleague.primaryCompanyId)) return colleague.primaryCompanyId;
+  if (sender.primaryCompanyId && shared.includes(sender.primaryCompanyId)) return sender.primaryCompanyId;
+  return shared[0]!;
+}
+
+export const PEER_WORDS = {
+  notAllowed: 'Only active staff can give appreciations.',
+  self: 'You can’t appreciate yourself. Choose a colleague.',
+  out: 'You can only appreciate active colleagues in your own company.',
+  noMessage: 'Choose a template or write a short message.',
+  tooLong: `A message can be at most ${PEER_LIMITS.message} characters.`,
+  templateGone: 'That template is no longer available. Choose another one.',
+  sameDay: (name: string) => `You’ve already thanked ${name} today. You can thank them again tomorrow.`,
+  week: (nextDay: string) =>
+    `You’ve sent ${PEER_LIMITS.perWeek} appreciations in the last ${PEER_LIMITS.windowDays} days, the most for a week. You can send another on ${nextDay}.`,
+} as const;
+
 export const APPRECIATION_WORDS = {
   notAllowed: 'Only administrators and Appreciation managers can manage appreciations.',
   notFound: 'That appreciation was not found.',

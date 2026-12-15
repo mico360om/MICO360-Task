@@ -7,8 +7,8 @@ import path from 'node:path';
 // When you add a migration, set NEWEST to its folder name and add one to FOLDERS: the test fails if the new
 // folder does not sort last (older lanes merged a few out of order before this test; all are applied everywhere).
 const MIGRATIONS = path.resolve(__dirname, '../../prisma/migrations');
-const NEWEST = '20261222120100_template_task_fields';
-const FOLDERS = 125;
+const NEWEST = '20261223100000_peer_appreciations';
+const FOLDERS = 126;
 
 const folders = readdirSync(MIGRATIONS)
   .filter((f) => statSync(path.join(MIGRATIONS, f)).isDirectory())

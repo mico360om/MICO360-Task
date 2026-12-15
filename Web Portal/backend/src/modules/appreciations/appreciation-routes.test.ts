@@ -32,12 +32,16 @@ async function app() {
   const calls: Array<[string, unknown[]]> = [];
   const rec = (name: string, out: unknown) => async (...args: unknown[]) => {
     calls.push([name, args]);
-    if (args[0] === 'emp' && !['me', 'mine', 'accept', 'closePopup'].includes(name)) throw new ForbiddenError();
+    if (args[0] === 'emp' && !['me', 'mine', 'accept', 'closePopup', 'giveStatus', 'colleagues', 'giveTemplates', 'give'].includes(name)) throw new ForbiddenError();
     return out;
   };
   const service = {
     me: rec('me', { canManage: false, today: '2026-11-18', serverNow: '2026-11-18T05:00:00.000Z', live: [] }),
     mine: rec('mine', []),
+    giveStatus: rec('giveStatus', { perWeek: 5, leftThisWeek: 5, thankedToday: [], nextFreeDay: null }),
+    colleagues: rec('colleagues', []),
+    giveTemplates: rec('giveTemplates', []),
+    give: rec('give', { id: 'a9', leftThisWeek: 4 }),
     accept: rec('accept', { acceptedAt: '2026-11-18T05:00:00.000Z', already: false }),
     closePopup: rec('closePopup', { popupClosedAt: '2026-11-18T05:00:00.000Z' }),
     templates: rec('templates', []),
@@ -143,5 +147,36 @@ describe('appreciation routes', () => {
     const xml = unzipText(appreciationXlsx([row as never], 'Asia/Muscat', new Date('2026-11-18T06:00:00.000Z'))).get('xl/worksheets/sheet1.xml')!;
     expect(xml).toContain('Note');
     expect(xml).toContain('Thank you, it means a lot');
+  });
+
+  // 15 Dec 2026: colleague appreciations.
+  it('colleague appreciations: any staff member reaches the service as themselves; a client is refused; the body is checked', async () => {
+    const { a, as, calls } = await app();
+    for (const url of ['/api/v1/appreciations/give', '/api/v1/appreciations/give/colleagues?search=Sara', '/api/v1/appreciations/give/templates']) {
+      expect((await a.inject({ method: 'GET', url, headers: await as('emp') })).statusCode).toBe(200);
+      const cl = await a.inject({ method: 'GET', url, headers: await as('cl', ['CLIENT']) });
+      expect(cl.statusCode).toBe(403);
+    }
+    const post = async (payload: object) => a.inject({ method: 'POST', url: '/api/v1/appreciations/give', headers: await as('emp'), payload });
+    expect((await post({ recipientId: 'sara', message: 'Thank you!' })).statusCode).toBe(201);
+    expect((await post({ recipientId: 'sara', templateId: 't1' })).statusCode).toBe(201);
+    for (const bad of [{}, { recipientId: 'bad id!' }, { recipientId: 'sara', message: 5 }, { recipientId: 'sara', message: 'x'.repeat(1001) }, { recipientId: 'sara', day: '2026-12-20' }, { recipientIds: ['sara'] }]) {
+      expect((await post(bad)).statusCode).toBe(400);
+    }
+    expect(calls.filter(([n]) => n === 'give').map(([, args]) => args.slice(0, 2))).toEqual([
+      ['emp', { recipientId: 'sara', templateId: null, message: 'Thank you!' }],
+      ['emp', { recipientId: 'sara', templateId: 't1', message: null }],
+    ]);
+    expect(calls.find(([n]) => n === 'colleagues')![1]).toEqual(['emp', 'Sara']);
+    // The history's Colleague filter.
+    expect((await a.inject({ method: 'GET', url: '/api/v1/appreciations/manage?kind=colleague', headers: await as('mgr') })).statusCode).toBe(200);
+    expect(calls.find(([n]) => n === 'list')![1][1]).toMatchObject({ kind: 'colleague' });
+    expect((await a.inject({ method: 'GET', url: '/api/v1/appreciations/manage?kind=other', headers: await as('mgr') })).statusCode).toBe(400);
+  });
+
+  it('the Excel file says which came from a colleague', () => {
+    const xml = unzipText(appreciationXlsx([{ ...row, colleague: true } as never], 'Asia/Muscat', new Date('2026-11-18T06:00:00.000Z'))).get('xl/worksheets/sheet1.xml')!;
+    expect(xml).toContain('From a colleague');
+    expect(xml).toMatch(/>Yes</);
   });
 });

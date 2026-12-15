@@ -8,15 +8,22 @@ import {
   BUILT_IN_ICON_UPGRADES,
   BUILT_IN_TEMPLATES,
   LIMITS,
+  canGiveAppreciation,
   canManageAppreciations,
   cleanNote,
   companyToday,
   noteNoticeTitle,
   dayWindow,
+  dayWords,
   fillPlaceholders,
   isLiveNow,
   isRealDay,
+  PEER_DEFAULT_LOOK,
+  PEER_LIMITS,
+  PEER_WORDS,
+  peerKeyOf,
   scopeOfManager,
+  sharedCompany,
   statusOf,
   type AppreciationAnimation,
   type AppreciationIcon,
@@ -68,6 +75,8 @@ export interface AppreciationView {
   popupClosedAt: string | null;
   sender: { id: string; name: string };
   company: { name: string; logoUrl: string | null };
+  /** 15 Dec 2026: given by a colleague (not from the Appreciations page). */
+  colleague: boolean;
 }
 
 export interface ManagedRow extends AppreciationView {
@@ -98,6 +107,13 @@ export interface ScheduleInput {
   animation: AppreciationAnimation;
   day: string;
 }
+/** A colleague appreciation: a template (its title, message and look), a short own message, or both (the message wins). */
+export interface GiveInput {
+  recipientId: string;
+  templateId?: string | null;
+  message?: string | null;
+}
+
 export type EditInput = Partial<Omit<ScheduleInput, 'recipientIds' | 'templateId'>>;
 
 export interface ListFilters {
@@ -106,6 +122,8 @@ export interface ListFilters {
   personId?: string;
   status?: AppreciationStatus;
   templateId?: string;
+  /** 15 Dec 2026: only colleagues' appreciations, or only the Appreciations page's. */
+  kind?: 'colleague' | 'manager';
   from?: string;
   to?: string;
   page?: number;
@@ -199,6 +217,7 @@ export function createAppreciationService(d: AppreciationDeps) {
         popupClosedAt: iso(r.popupClosedAt),
         sender: { id: r.senderId, name: nameOf(people.get(r.senderId)) },
         company: brand,
+        colleague: r.peerKey !== null,
       });
     }
     return out;
@@ -217,7 +236,7 @@ export function createAppreciationService(d: AppreciationDeps) {
       take: 20,
     });
     const live = (await views(rows, at)).filter((v) => isLiveNow(v.row, at)).map(strip);
-    return { canManage: canManageAppreciations(f), today: companyToday(at, timeZone), serverNow: at.toISOString(), live };
+    return { canManage: canManageAppreciations(f), canGive: canGiveAppreciation(f), today: companyToday(at, timeZone), serverNow: at.toISOString(), live };
   }
 
   async function ownRow(userId: string, id: string): Promise<Row> {
@@ -288,6 +307,124 @@ export function createAppreciationService(d: AppreciationDeps) {
     return (await views(rows, at)).map(strip);
   }
 
+  // ── Colleague appreciations (15 Dec 2026) ──────────────────────────────────────────────────────
+  async function giver(userId: string): Promise<Facts> {
+    const f = await factsOf(userId);
+    if (!f || !canGiveAppreciation(f)) throw new ForbiddenError(PEER_WORDS.notAllowed);
+    return f;
+  }
+
+  /** Active staff who share at least one (active) company with the person, never themselves. */
+  async function colleagues(userId: string, search = '') {
+    const f = await giver(userId);
+    if (f.companyIds.length === 0) return [];
+    const s = search.trim().slice(0, 80);
+    const rows = await prisma.user.findMany({
+      where: {
+        AND: [
+          STAFF_ACTIVE,
+          { id: { not: userId } },
+          { companies: { some: { companyId: { in: f.companyIds } } } },
+          s ? { OR: [{ firstName: { contains: s } }, { lastName: { contains: s } }, { username: { contains: s } }] } : {},
+        ],
+      },
+      select: { ...PERSON, avatarUrl: true, jobTitle: true },
+      orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }, { id: 'asc' }],
+      take: 200,
+    });
+    return rows.map((u) => ({ id: u.id, name: nameOf(u), avatarUrl: u.avatarUrl, jobTitle: u.jobTitle ?? null }));
+  }
+
+  /** The templates a colleague may pick (not archived), built-ins first. */
+  async function giveTemplates(userId: string): Promise<TemplateView[]> {
+    await giver(userId);
+    return sortedTemplates(await prisma.appreciationTemplate.findMany({ where: { archivedAt: null } }));
+  }
+
+  const weekStart = (at: Date) => new Date(at.getTime() - PEER_LIMITS.windowDays * 86_400_000);
+  /** The person's colleague sends in the last 7 days (withdrawn ones too), oldest first. */
+  const sentThisWeek = (userId: string, at: Date) =>
+    prisma.appreciation.findMany({ where: { senderId: userId, peerKey: { not: null }, createdAt: { gt: weekStart(at) } }, select: { recipientId: true, day: true, createdAt: true }, orderBy: { createdAt: 'asc' } });
+
+  /** What is left this week, who they already thanked today, and (at the limit) the day the next one frees up. */
+  async function giveStatus(userId: string): Promise<{ perWeek: number; leftThisWeek: number; thankedToday: string[]; nextFreeDay: string | null }> {
+    await giver(userId);
+    const at = now();
+    const sent = await sentThisWeek(userId, at);
+    const today = companyToday(at, timeZone);
+    const left = Math.max(0, PEER_LIMITS.perWeek - sent.length);
+    const free = left === 0 ? sent[sent.length - PEER_LIMITS.perWeek]! : null;
+    return {
+      perWeek: PEER_LIMITS.perWeek,
+      leftThisWeek: left,
+      thankedToday: [...new Set(sent.filter((r) => r.day === today).map((r) => r.recipientId))],
+      nextFreeDay: free ? companyToday(new Date(free.createdAt.getTime() + PEER_LIMITS.windowDays * 86_400_000), timeZone) : null,
+    };
+  }
+
+  /**
+   * Give a colleague an appreciation: today, straight to them (the bell notice at once, their special day, My
+   * appreciations), within a company they share. The once-a-day rule is the unique peerKey, so a double tap makes one.
+   */
+  async function give(userId: string, input: GiveInput, ip: string | null = null): Promise<{ id: string; leftThisWeek: number }> {
+    const f = await giver(userId);
+    const at = now();
+    if (input.recipientId === userId) throw new ValidationError(PEER_WORDS.self, { field: 'recipientId' });
+    const message = cleanNote(input.message);
+    if (message && [...message].length > PEER_LIMITS.message) throw new ValidationError(PEER_WORDS.tooLong, { field: 'message' });
+    const template = input.templateId ? await prisma.appreciationTemplate.findFirst({ where: { id: input.templateId, archivedAt: null } }) : null;
+    if (input.templateId && !template) throw new ValidationError(PEER_WORDS.templateGone, { field: 'templateId' });
+    if (!template && !message) throw new ValidationError(PEER_WORDS.noMessage, { field: 'message' });
+    const colleague = await prisma.user.findFirst({
+      where: { AND: [{ id: input.recipientId }, STAFF_ACTIVE] },
+      select: { ...PERSON, primaryCompanyId: true, companies: { where: { company: { status: 'ACTIVE' } }, select: { companyId: true }, orderBy: [{ addedAt: 'asc' }, { companyId: 'asc' }] } },
+    });
+    const companyId = colleague ? sharedCompany(f, { companyIds: colleague.companies.map((c) => c.companyId), primaryCompanyId: colleague.primaryCompanyId }) : null;
+    if (!colleague || !companyId) throw new ValidationError(PEER_WORDS.out, { field: 'recipientId' });
+    const day = companyToday(at, timeZone);
+    const key = peerKeyOf(userId, colleague.id, day);
+    const sameDay = () => new HttpError(PEER_WORDS.sameDay(nameOf(colleague)), 'APPRECIATION_SAME_DAY', 409);
+    if (await prisma.appreciation.count({ where: { peerKey: key } })) throw sameDay();
+    const status = await giveStatus(userId);
+    if (status.leftThisWeek === 0) throw new HttpError(PEER_WORDS.week(dayWords(status.nextFreeDay ?? day)), 'APPRECIATION_WEEK_LIMIT', 409);
+    const { startsAt, endsAt } = dayWindow(day, timeZone);
+    const look = template ?? PEER_DEFAULT_LOOK;
+    let id: string;
+    try {
+      id = (
+        await prisma.appreciation.create({
+          data: {
+            batchId: randomUUID(),
+            recipientId: colleague.id,
+            companyId,
+            templateId: template?.id ?? null,
+            title: look.title,
+            message: message ?? template!.message,
+            theme: look.theme,
+            icon: look.icon,
+            animation: look.animation,
+            day,
+            startsAt,
+            endsAt,
+            senderId: userId,
+            peerKey: key,
+            createdAt: at, // the service's clock: the weekly window counts by it
+          },
+          select: { id: true },
+        })
+      ).id;
+    } catch (e) {
+      if ((e as { code?: string }).code === 'P2002') throw sameDay();
+      throw e;
+    }
+    // Saved: a failing audit write must not become an error (and a second send on retry). The words aren't audited.
+    await d
+      .audit({ userId, action: 'APPRECIATION_GIVEN', entityId: id, newValue: { recipientId: colleague.id, companyId, day, title: look.title, templateId: template?.id ?? null, ownMessage: !!message, colleague: true }, ip })
+      .catch(() => undefined);
+    await activate([id]);
+    return { id, leftThisWeek: Math.max(0, status.leftThisWeek - 1) };
+  }
+
   // ── Templates ───────────────────────────────────────────────────────────────────────────────────
   const templateView = (t: Prisma.AppreciationTemplateGetPayload<object>): TemplateView => ({
     id: t.id,
@@ -301,6 +438,12 @@ export function createAppreciationService(d: AppreciationDeps) {
     archived: !!t.archivedAt,
     updatedAt: t.updatedAt.toISOString(),
   });
+
+  /** Built-ins first, in their own order; then the others by name. */
+  const TEMPLATE_ORDER = new Map(BUILT_IN_TEMPLATES.map((t, i) => [t.key, i]));
+  const rank = (t: { builtInKey: string | null }) => (t.builtInKey ? TEMPLATE_ORDER.get(t.builtInKey) ?? 99 : 100);
+  const sortedTemplates = (rows: Array<Prisma.AppreciationTemplateGetPayload<object>>): TemplateView[] =>
+    [...rows].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)).map(templateView);
 
   /** The built-ins, each added once (new ones join on the next start-up) (a second server starting at the same time adds nothing twice). */
   async function ensureBuiltIns(): Promise<number> {
@@ -318,15 +461,7 @@ export function createAppreciationService(d: AppreciationDeps) {
 
   async function templates(userId: string, opts: { archived?: boolean } = {}): Promise<TemplateView[]> {
     await manager(userId);
-    const rows = await prisma.appreciationTemplate.findMany({
-      where: opts.archived ? {} : { archivedAt: null },
-      orderBy: [{ builtInKey: 'desc' }, { name: 'asc' }, { id: 'asc' }],
-    });
-    // Built-ins first, in their own order; then the others by name.
-    const order = new Map(BUILT_IN_TEMPLATES.map((t, i) => [t.key, i]));
-    return rows
-      .sort((a, b) => (a.builtInKey ? order.get(a.builtInKey) ?? 99 : 100) - (b.builtInKey ? order.get(b.builtInKey) ?? 99 : 100) || a.name.localeCompare(b.name))
-      .map(templateView);
+    return sortedTemplates(await prisma.appreciationTemplate.findMany({ where: opts.archived ? {} : { archivedAt: null } }));
   }
 
   async function createTemplate(userId: string, t: TemplateContent, ip: string | null = null): Promise<TemplateView> {
@@ -483,7 +618,7 @@ export function createAppreciationService(d: AppreciationDeps) {
     const data: Prisma.AppreciationUpdateManyMutationInput = { ...patch };
     if (patch.day !== undefined) Object.assign(data, dayWindow(patch.day, timeZone));
     // Only before it starts (and not cancelled): the condition is in the write itself.
-    const done = await prisma.appreciation.updateMany({ where: { id, cancelledAt: null, acceptedAt: null, startsAt: { gt: at } }, data });
+    const done = await prisma.appreciation.updateMany({ where: { id, cancelledAt: null, acceptedAt: null, startsAt: { gt: at }, peerKey: null }, data });
     if (done.count === 0) throw new ConflictError(before.cancelledAt ? W.cancelled : W.started);
     const changed = (Object.keys(patch) as Array<keyof EditInput>).filter((k) => patch[k] !== undefined && patch[k] !== before[k]);
     await d.audit({ userId, action: 'APPRECIATION_EDITED', entityId: id, oldValue: Object.fromEntries(changed.map((k) => [k, before[k]])), newValue: Object.fromEntries(changed.map((k) => [k, patch[k]])), ip });
@@ -495,9 +630,16 @@ export function createAppreciationService(d: AppreciationDeps) {
   async function cancel(userId: string, id: string, ip: string | null = null): Promise<ManagedRow> {
     const before = await managedRow(userId, id);
     const at = now();
-    const done = await prisma.appreciation.updateMany({ where: { id, cancelledAt: null, acceptedAt: null, startsAt: { gt: at } }, data: { cancelledAt: at, cancelledById: userId } });
+    // 15 Dec 2026: a colleague's appreciation starts at once, so a manager may withdraw it at any time (accepted too);
+    // the Appreciations page's own only before its day, as before. The colleague isn't told (as before); the bell
+    // notice that pointed at it is removed so it doesn't open a withdrawn one.
+    const done = await prisma.appreciation.updateMany({
+      where: { id, cancelledAt: null, OR: [{ acceptedAt: null, startsAt: { gt: at } }, { peerKey: { not: null } }] },
+      data: { cancelledAt: at, cancelledById: userId },
+    });
     if (done.count === 0) throw new ConflictError(before.cancelledAt ? W.cancelled : W.started);
-    await d.audit({ userId, action: 'APPRECIATION_CANCELLED', entityId: id, oldValue: { day: before.day, recipientId: before.recipientId }, ip });
+    await d.audit({ userId, action: 'APPRECIATION_CANCELLED', entityId: id, oldValue: { day: before.day, recipientId: before.recipientId, ...(before.peerKey ? { colleague: true, senderId: before.senderId } : {}) }, ip });
+    if (before.peerKey) await prisma.notification.deleteMany({ where: { userId: before.recipientId, type: NOTICE_TYPE, entityType: 'appreciation', entityId: id } }).catch(() => undefined);
     return (await managedViews([await prisma.appreciation.findUniqueOrThrow({ where: { id } })], at))[0]!;
   }
 
@@ -528,6 +670,7 @@ export function createAppreciationService(d: AppreciationDeps) {
         f.id ? { id: f.id } : {},
         f.personId ? { recipientId: f.personId } : {},
         f.templateId ? { templateId: f.templateId } : {},
+        f.kind === 'colleague' ? { peerKey: { not: null } } : f.kind === 'manager' ? { peerKey: null } : {},
         f.from ? { day: { gte: f.from } } : {},
         f.to ? { day: { lte: f.to } } : {},
       ],
@@ -618,7 +761,7 @@ export function createAppreciationService(d: AppreciationDeps) {
   /** Today in the company time zone (file names). */
   const today = () => companyToday(now(), timeZone);
 
-  return { today, me, accept, closePopup, mine, ensureBuiltIns, templates, createTemplate, updateTemplate, duplicateTemplate, archiveTemplate, companies, people, schedule, update, cancel, list, exportRows, sweep, activate };
+  return { today, me, colleagues, giveTemplates, giveStatus, give, accept, closePopup, mine, ensureBuiltIns, templates, createTemplate, updateTemplate, duplicateTemplate, archiveTemplate, companies, people, schedule, update, cancel, list, exportRows, sweep, activate };
 }
 
 export type AppreciationService = ReturnType<typeof createAppreciationService>;

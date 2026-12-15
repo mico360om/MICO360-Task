@@ -3723,9 +3723,15 @@ model Appreciation {
   popupClosedAt DateTime?
   cancelledAt   DateTime?
   cancelledById String?   @db.VarChar(191)
+  /// Colleague appreciations (15 Dec 2026): set when a colleague (not the Appreciations page) gave it —
+  /// `<sender>:<recipient>:<day>`, unique, so a colleague thanks the same person at most once a day (a double tap
+  /// too). Null: sent from the Appreciations page.
+  peerKey       String?   @unique @db.VarChar(100)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
+  /// Colleague appreciations: a person's sends in the last 7 days (the weekly limit).
+  @@index([senderId, createdAt])
   @@index([recipientId, startsAt])
   @@index([batchId])
   @@index([startsAt])
