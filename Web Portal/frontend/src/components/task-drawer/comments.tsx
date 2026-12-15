@@ -101,6 +101,7 @@ function ReplyBox({
   offerClientTick,
   onSend,
   onCancel,
+  onSuggest,
 }: {
   to: string;
   people: MentionPerson[];
@@ -109,8 +110,12 @@ function ReplyBox({
   offerClientTick: boolean;
   onSend: (body: string, clientVisible: boolean) => Promise<void> | void;
   onCancel: () => void;
+  /** Dec 2026 Smart reply: a short suggested answer (null: none), put in the box to edit — never sent by itself. */
+  onSuggest?: () => Promise<{ text: string | null; note: string | null }>;
 }) {
   const [draft, setDraft] = useState(initial);
+  const [suggesting, setSuggesting] = useState(false);
+  const [suggestNote, setSuggestNote] = useState<string | null>(null);
   const [visible, setVisible] = useState(false);
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -122,6 +127,25 @@ function ReplyBox({
     const el = boxRef.current;
     if (el && initial) el.setSelectionRange(initial.length, initial.length);
   }, [initial]);
+
+  async function suggest() {
+    if (!onSuggest || suggesting) return;
+    setSuggesting(true);
+    setSuggestNote(null);
+    try {
+      const s = await onSuggest();
+      if (s.text) {
+        const base = draft.trim() === initial.trim() ? initial : `${draft.trimEnd()} `;
+        setDraft(`${base}${s.text}`);
+        boxRef.current?.focus();
+        setSuggestNote('Suggested by AI — check and edit it before sending.');
+      } else setSuggestNote(s.note ?? 'No suggestion this time — write your own reply.');
+    } catch (err) {
+      setSuggestNote(failureMessage(err, 'Couldn’t suggest a reply just now.'));
+    } finally {
+      setSuggesting(false);
+    }
+  }
 
   async function send() {
     const body = draft.trim();
@@ -187,7 +211,17 @@ function ReplyBox({
           {problem}
         </p>
       ) : null}
+      {suggestNote ? (
+        <p role="status" className="text-xs text-ink-2">
+          {suggestNote}
+        </p>
+      ) : null}
       <div className="flex items-center justify-end gap-2 text-xs">
+        {onSuggest ? (
+          <button type="button" onClick={() => void suggest()} disabled={suggesting || sending} className="me-auto h-8 rounded-lg px-2.5 font-semibold text-brand hover:bg-ground disabled:opacity-50 touch-wide:h-11" data-testid="suggest-reply">
+            {suggesting ? 'Suggesting…' : 'Suggest a reply'}
+          </button>
+        ) : null}
         <button type="button" onClick={onCancel} aria-label="Cancel reply" className="h-8 rounded-lg px-2.5 text-ink-2 hover:bg-ground touch-wide:h-11">
           Cancel
         </button>
@@ -485,6 +519,7 @@ function ThreadItem({
   fresh,
   newReply,
   bookmarks,
+  onSuggestReply,
 }: {
   thread: CommentThread;
   people: MentionPerson[];
@@ -494,6 +529,7 @@ function ThreadItem({
   fresh: Set<string>;
   newReply: boolean;
   bookmarks?: CommentBookmarks;
+  onSuggestReply?: (commentId: string) => Promise<{ text: string | null; note: string | null }>;
 }) {
   const { comment: root, replies, deleted } = thread;
   const [answering, setAnswering] = useState<DrawerComment | null>(null);
@@ -531,6 +567,7 @@ function ThreadItem({
               people={people}
               initial={initial}
               offerClientTick={!deleted && root.fromClient === true}
+              onSuggest={onSuggestReply ? () => onSuggestReply(answering.id) : undefined}
               onCancel={() => setAnswering(null)}
               onSend={async (body, visible) => {
                 await onReply(answering.id, body, visible);
@@ -561,6 +598,7 @@ export function CommentsSection({
   onReply,
   bookmarks,
   focusCommentId,
+  onSuggestReply,
 }: {
   /** The server's comments (any order; replies too). */
   comments: DrawerComment[];
@@ -578,6 +616,8 @@ export function CommentsSection({
   bookmarks?: CommentBookmarks;
   /** 1.25.0: opened at a comment (…&comment=<id>): it is shown, brought into view and marked. */
   focusCommentId?: string | null;
+  /** Dec 2026 Smart reply (its switch on): a suggested answer to a comment, for the reply box. */
+  onSuggestReply?: (commentId: string) => Promise<{ text: string | null; note: string | null }>;
 }) {
   const [draft, setDraft] = useState('');
   const [limit, setLimit] = useState(COMMENTS_PAGE);
@@ -735,6 +775,7 @@ export function CommentsSection({
               onDelete={onDelete}
               onReply={onReply}
               fresh={arrivals.fresh}
+              onSuggestReply={onSuggestReply}
               newReply={t.replies.some((r) => arrivals.arrived.has(r.id) && !isMine(r))}
             />
           ))}

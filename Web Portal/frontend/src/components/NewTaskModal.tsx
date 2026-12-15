@@ -1,7 +1,12 @@
+import { Suspense, lazy, useState } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { TaskFormDialog } from './task-form/TaskFormDialog';
 import { useCurrentProjectId } from './CurrentProject';
+import { loadWithRecovery } from '../lib/update-recovery';
+import { useAiDailyStatus } from './ai-daily/useAiDailyStatus';
 
+// Dec 2026 Inbox to tasks: its own chunk, loaded when chosen.
+const InboxToTasksSheet = lazy(loadWithRecovery(() => import('./ai-daily/InboxToTasksSheet')));
 export interface NewTaskModalProps {
   onClose: () => void;
   onCreated?: () => void;
@@ -27,6 +32,15 @@ export function refreshTaskLists(qc: QueryClient): void {
 export function NewTaskModal({ onClose, onCreated, projectId, defaultDueDate }: NewTaskModalProps) {
   const pageProjectId = useCurrentProjectId();
   const qc = useQueryClient();
+  const ai = useAiDailyStatus();
+  const [inbox, setInbox] = useState(false);
+  if (inbox) {
+    return (
+      <Suspense fallback={null}>
+        <InboxToTasksSheet onClose={onClose} defaultProjectId={projectId ?? pageProjectId ?? null} photosOn={!!ai?.photos} />
+      </Suspense>
+    );
+  }
   return (
     <TaskFormDialog
       onClose={onClose}
@@ -37,6 +51,13 @@ export function NewTaskModal({ onClose, onCreated, projectId, defaultDueDate }: 
       projectId={projectId}
       defaultProjectId={pageProjectId ?? undefined}
       defaultDueDate={defaultDueDate}
+      aside={
+        ai?.inboxToTasks ? (
+          <button type="button" onClick={() => setInbox(true)} className="tap -mt-2 inline-flex min-h-9 items-center text-sm font-semibold text-brand hover:underline touch-wide:min-h-11" data-testid="open-inbox">
+            Several tasks from an email, chat or photo…
+          </button>
+        ) : null
+      }
     />
   );
 }

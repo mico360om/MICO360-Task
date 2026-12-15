@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
@@ -71,6 +71,12 @@ import { OfflineFileError, uploadOrQueue } from '../lib/offline/blobs';
 import { NEEDS_INTERNET, useNeedsInternet } from '../lib/offline/online-only';
 import { useTaskBookmarks } from './bookmarks/TaskBookmarks';
 import { taskFieldsApi } from '../api/task-fields';
+import { loadWithRecovery } from '../lib/update-recovery';
+import { useAiDailyStatus } from './ai-daily/useAiDailyStatus';
+import { aiDailyApi } from '../api/ai-daily';
+
+// Dec 2026 Catch me up: its own chunk, loaded when the task opens with the switch on.
+const CatchUpPanel = lazy(loadWithRecovery(() => import('./ai-daily/CatchUpPanel')));
 import { useProjectTaskFields } from '../lib/useProjectTaskFields';
 import { TaskFieldsBox } from './task-fields/TaskFieldsBox';
 
@@ -220,6 +226,8 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
   }
 
   const taskQ = useQuery({ queryKey: ['task', taskId], queryFn: () => tasksApi(apiClient).get(taskId) });
+  // Dec 2026 AI helpers on a task (each with its switch in AI Management).
+  const aiDaily = useAiDailyStatus();
   const checklistQ = useQuery({ queryKey: ['checklist', taskId], queryFn: () => checklistApi(apiClient).list(taskId) });
   // 1.23.3: deleted items and checklists that can still be restored (Restore in the history). An older
   // server has no such list: nothing to restore, asked once.
@@ -644,6 +652,8 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
             checklistFocusItemId={focusItemId}
             bookmarks={bookmarks}
             focusCommentId={focusCommentId}
+            onSuggestReply={aiDaily?.smartReply ? (commentId) => aiDailyApi(apiClient).reply(taskId, commentId) : undefined}
+            catchUp={aiDaily?.catchUp ? <Suspense fallback={null}><CatchUpPanel key={taskId} taskId={taskId} /></Suspense> : undefined}
             checklistRestorable={restorable}
             onSuggestChecklist={archived ? undefined : suggestChecklist}
             onSuggestPriority={archived ? undefined : suggestPriority}

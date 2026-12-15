@@ -101,6 +101,8 @@ export interface DailyMeeting {
   /** Their answer to the invitation (null: the organizer). */
   response: 'PENDING' | 'ACCEPTED' | 'TENTATIVE' | 'DECLINED' | null;
   status: 'DRAFT' | 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+  /** AI for the working day: the meetings lane's prep brief for it, when written (else none). */
+  prep?: string | null;
 }
 
 /** The person's week's figures, from their tasks. */
@@ -172,6 +174,8 @@ export interface DailyEmailInput {
   lateDays?: (task: DailyTask, dueKey: string, toKey: string) => number;
   /** …and the notices held for them outside working hours, folded into this email ("While you were away"). */
   held?: { title: string; body: string | null }[];
+  /** AI for the working day: the Morning brief's AI sentence for today, when written (in the person's language). */
+  brief?: string | null;
 }
 
 const base = (appUrl: string) => appUrl.replace(/\/+$/, '');
@@ -594,6 +598,7 @@ function blocksFor(input: DailyEmailInput, m: Model, limits: Limits, brand: Bran
     sections.push(join([heading('While you were away', m.held.length), boxed(rows, c), ...(left > 0 ? [moreLine(`and ${left} more in your notifications`, notificationsLink(app), c)] : [])]));
   }
 
+  if (input.brief) sections.push(briefLine(input.brief));
   if (p.glance && (m.numbers.open > 0 || m.numbers.doneThisWeek > 0)) sections.push(join([heading('Today at a glance', null), tiles(m, c)]));
   if (m.approvals > 0) sections.push(approvalLine(m.approvals, app));
   const weekShown = p.week && m.week.any;
@@ -684,6 +689,15 @@ function tiles(m: Model, c: Brand['colors']): Piece {
   return {
     html: `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%"><tr>${cells}</tr></table>`,
     text: `${n.open} open · ${n.inProgress} in progress · ${n.notStarted} not started · ${n.overdue} overdue · ${n.doneThisWeek} done this week`,
+  };
+}
+
+/** AI for the working day: the Morning brief's sentence, marked as written by AI. */
+function briefLine(sentence: string): Piece {
+  const s = clip(sentence, 400);
+  return {
+    html: `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;margin:14px 0 0"><tr><td class="em-callout" bgcolor="#EEF3EF" style="background:#EEF3EF;border-left:4px solid #3F7D5A;border-radius:8px;padding:10px 14px;font-size:14px;line-height:1.5;color:#244a35"><div style="font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase">Your day · written by AI</div><div dir="auto" style="font-size:14px;line-height:1.5">${escapeHtml(s)}</div></td></tr></table>`,
+    text: `Your day (written by AI): ${s}`,
   };
 }
 
@@ -950,10 +964,10 @@ function meetingRow(mt: DailyMeeting, input: DailyEmailInput, c: Brand['colors']
   const html =
     `<tr><td class="email-card" style="padding:9px 12px;background:${c.surface}${first ? '' : `;border-top:1px solid ${c.line}`}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%"><tr>` +
     `<td class="em-time" width="70" valign="top" style="width:70px;padding-right:10px;white-space:nowrap"><div class="email-text" style="font-size:15px;line-height:1.35;font-weight:800;color:${c.ink}">${time}</div>${until ? `<div class="email-muted" style="font-size:12px;line-height:1.3;color:${c.ink2}">to ${until}</div>` : ''}</td>` +
-    `<td valign="top" style="padding:0"><a href="${safeHref(href)}" target="_blank" dir="auto" class="email-text" style="font-size:15px;line-height:1.35;font-weight:700;color:${c.ink};text-decoration:none">${escapeHtml(clip(mt.title, 140))}</a>${details.length ? muted(details.join(' · '), c) : ''}${marks.length ? `<div style="font-size:0;line-height:0">${marks.map((x) => badge(x.text, x.token, x.tones)).join(' ')}</div>` : ''}</td>` +
+    `<td valign="top" style="padding:0"><a href="${safeHref(href)}" target="_blank" dir="auto" class="email-text" style="font-size:15px;line-height:1.35;font-weight:700;color:${c.ink};text-decoration:none">${escapeHtml(clip(mt.title, 140))}</a>${details.length ? muted(details.join(' · '), c) : ''}${mt.prep ? muted(`Prep: ${clip(mt.prep, 300)}`, c) : ''}${marks.length ? `<div style="font-size:0;line-height:0">${marks.map((x) => badge(x.text, x.token, x.tones)).join(' ')}</div>` : ''}</td>` +
     `</tr></table></td></tr>`;
   const extra = [...details, ...marks.map((x) => x.text)].join(' · ');
-  return { html, text: [`${until ? `${time}–${until}` : time}  ${clip(mt.title, 140)}`, ...(extra ? [`  ${extra}`] : []), `  ${href}`].join('\n') };
+  return { html, text: [`${until ? `${time}–${until}` : time}  ${clip(mt.title, 140)}`, ...(extra ? [`  ${extra}`] : []), ...(mt.prep ? [`  Prep: ${clip(mt.prep, 300)}`] : []), `  ${href}`].join('\n') };
 }
 
 /** A task completed recently: when, and whether it was on time. */

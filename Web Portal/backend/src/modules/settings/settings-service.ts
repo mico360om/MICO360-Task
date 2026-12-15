@@ -124,6 +124,11 @@ export const SETTING_SCHEMAS = {
     .object({ actionItems: z.boolean(), prepBrief: z.boolean(), smartScheduling: z.boolean(), prepBriefOffCompanies: z.array(z.string().min(1).max(64)).max(200) })
     .strict()
     .transform((v) => ({ ...v, prepBriefOffCompanies: [...new Set(v.prepBriefOffCompanies)] })),
+  // AI for the working day (Dec 2026, AI Management → AI features): each helper on (the default) or off for everyone.
+  'aiFeatures.morningBrief': z.boolean(),
+  'aiFeatures.inboxToTasks': z.boolean(),
+  'aiFeatures.smartReply': z.boolean(),
+  'aiFeatures.catchUp': z.boolean(),
 } as const;
 
 /** Offline app: until an administrator changes them, offline use is on and a copy may be used 7 days. */

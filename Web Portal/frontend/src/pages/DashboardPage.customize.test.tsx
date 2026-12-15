@@ -28,7 +28,7 @@ beforeEach(() => {
   calls = [];
   canApprove = false;
   // An employee who approves nothing: the server leaves Approvals out of their arrangement.
-  mine = answerOf({ widgets: builtInLayout(false).widgets.filter((w) => w.id !== 'approvals') });
+  mine = answerOf({ widgets: builtInLayout(false).widgets.filter((w) => w.id !== 'approvals' && w.id !== 'your-day') });
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: string, init?: RequestInit) => {
@@ -88,7 +88,7 @@ describe('the widgets in the person’s arrangement', () => {
     signIn(false);
     mine = answerOf({ widgets: [...builtInLayout(false).widgets, { id: 'status-chart', hidden: false, size: 'small' }] });
     show();
-    await waitFor(() => expect(order()).toEqual(['priorities', 'stats', 'open-tasks', 'due-soon', 'activity']));
+    await waitFor(() => expect(order()).toEqual(['your-day', 'priorities', 'stats', 'open-tasks', 'due-soon', 'activity']));
   });
 
   it('the account’s arrangement can’t be read: the built-in default (never an empty page)', async () => {
@@ -98,7 +98,7 @@ describe('the widgets in the person’s arrangement', () => {
     f.mockImplementation(async (input: string, init?: RequestInit) => (String(input).endsWith('/dashboard-layout') ? json({ error: { code: 'X', message: 'down' } }, 500) : base(input, init)));
     canApprove = true;
     show();
-    await waitFor(() => expect(order()).toEqual(['priorities', 'stats', 'status-chart', 'completion', 'approvals', 'due-soon', 'activity']));
+    await waitFor(() => expect(order()).toEqual(['your-day', 'priorities', 'stats', 'status-chart', 'completion', 'approvals', 'due-soon', 'activity']));
   });
 });
 
@@ -141,10 +141,10 @@ describe('Customize dashboard', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Customize dashboard' }));
     await userEvent.click(screen.getByRole('button', { name: /Move Recent activity down/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(order()).toEqual(['activity', 'due-soon', 'open-tasks', 'stats', 'priorities']));
+    await waitFor(() => expect(order()).toEqual(['activity', 'due-soon', 'open-tasks', 'stats', 'priorities', 'your-day']));
     await userEvent.click(screen.getByRole('button', { name: 'Customize dashboard' }));
     await userEvent.click(screen.getByRole('button', { name: 'Reset to default' }));
-    expect(order()).toEqual(['priorities', 'stats', 'open-tasks', 'due-soon', 'activity']);
+    expect(order()).toEqual(['your-day', 'priorities', 'stats', 'open-tasks', 'due-soon', 'activity']);
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ layout: null }));
   });
@@ -159,14 +159,14 @@ describe('Customize dashboard', () => {
     const arranging = within(panel).getByRole('group', { name: 'Arranging' });
     expect(within(arranging).getByRole('radio', { name: 'My dashboard' })).toBeChecked();
     await userEvent.click(within(arranging).getByRole('radio', { name: 'Default for everyone else' }));
-    await waitFor(() => expect(within(panel).getAllByRole('listitem').map((li) => li.getAttribute('data-widget-row'))).toEqual(['activity', 'priorities', 'stats', 'open-tasks', 'approvals', 'due-soon']));
+    await waitFor(() => expect(within(panel).getAllByRole('listitem').map((li) => li.getAttribute('data-widget-row'))).toEqual(['activity', 'your-day', 'priorities', 'stats', 'open-tasks', 'approvals', 'due-soon']));
     expect(within(panel).getByText(/People who never customized/)).toBeInTheDocument();
     await userEvent.click(within(panel).getByRole('button', { name: 'Move Recent activity down' }));
     await userEvent.click(within(panel).getByRole('button', { name: 'Save as the default for everyone else' }));
     await waitFor(() => expect(calls.filter((c) => c.method === 'PUT' && c.url.endsWith('/settings/dashboard-default'))).toHaveLength(1));
     const put = calls.find((c) => c.method === 'PUT' && c.url.endsWith('/settings/dashboard-default'))!;
     expect(put.body).toMatchObject({ group: 'everyone' });
-    expect((put.body as { layout: DashboardLayout }).layout.widgets.map((w) => w.id)).toEqual(['priorities', 'activity', 'stats', 'open-tasks', 'approvals', 'due-soon']);
+    expect((put.body as { layout: DashboardLayout }).layout.widgets.map((w) => w.id)).toEqual(['your-day', 'activity', 'priorities', 'stats', 'open-tasks', 'approvals', 'due-soon']);
     expect(await screen.findByText('Saved the default for everyone else.')).toBeInTheDocument();
     // Their own arrangement was not touched.
     expect(calls.some((c) => c.method === 'PUT' && c.url.endsWith('/users/me/dashboard-layout'))).toBe(false);

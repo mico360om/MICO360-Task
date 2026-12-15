@@ -343,6 +343,22 @@ export function createAiFeatureService({
     });
   }
 
+  /**
+   * AI for the working day (Dec 2026, modules/ai-daily): one feature call with the default chat model, held to
+   * `schema`, counted against the person's limits (the minute and the day; 429 when used up). `background`: a
+   * job nobody waits for at a page (the morning brief) — MICO360 AI is waited for as long as it waits itself.
+   */
+  async function ask(input: ChatCall & { feature: string; background?: boolean }, requester: AiRequester): Promise<string> {
+    return run(input.system, input.prompt, input.maxTokens, requester, {
+      feature: input.feature,
+      json: input.json,
+      schema: input.schema,
+      signal: input.signal,
+      background: input.background,
+      idempotencyKey: input.idempotencyKey,
+    });
+  }
+
   /** A MICO AI question starts: it counts once against the minute; throws (429) when the minute or the day is used up. */
   async function startMicoAiQuestion(userId: string): Promise<void> {
     await usage.startQuestion(userId);
@@ -974,6 +990,7 @@ export function createAiFeatureService({
     writeRoomInsights,
     chatReady,
     chat,
+    ask,
     startMicoAiQuestion,
     checkLimits,
     startSearchQuestion,

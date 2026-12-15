@@ -24,6 +24,10 @@ export const AI_REQUESTS: readonly AiRequest[] = [
   { method: 'POST', path: '/mico-ai/chats/:chatId/messages', what: 'MICO AI: a question and its answer' },
   { method: 'POST', path: '/mico-ai/chats/:chatId/messages/:messageId/confirm', what: 'MICO AI: doing what it proposed (a Final MOM draft asks the AI)' },
   { method: 'POST', path: '/search/ai', what: 'Search results: the AI panel' },
+  // Dec 2026 AI for the working day.
+  { method: 'POST', path: '/ai/inbox/propose', what: 'New task: several tasks from an email, chat or photo' },
+  { method: 'POST', path: '/tasks/:id/ai/catch-up', what: 'Task: Catch me up' },
+  { method: 'POST', path: '/tasks/:id/ai/reply', what: 'Task comments: Suggest a reply' },
   { method: 'POST', path: '/ai/models/:id/test', what: 'AI Management: Test' },
   { method: 'POST', path: '/ai/providers', what: 'AI Management: add a provider (its models are loaded from it)' },
   { method: 'PUT', path: '/ai/providers/:id', what: 'AI Management: change a provider (a new key or address loads its models)' },

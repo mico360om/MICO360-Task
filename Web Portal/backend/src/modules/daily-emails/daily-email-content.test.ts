@@ -849,3 +849,16 @@ describe('Release B: the Notification & Scheduling centre on the new daily email
     expect(dailyEmail(input({ tasks: [late], lateDays: () => 0 }))!.text).toMatch(/overdue/);
   });
 });
+
+describe('AI for the working day in the daily email', () => {
+  it('shows the Morning brief sentence (marked as AI) and a meeting’s prep brief, and nothing when absent', () => {
+    const withAi = dailyEmail(input({ tasks: [task('RIG-1')], meetings: [meeting('m1', { prep: 'Bring the crane quote.' })], brief: 'RIG-1 is due today; one meeting at 09:00.' }))!;
+    expect(withAi.html).toContain('Your day · written by AI');
+    expect(withAi.html).toContain('RIG-1 is due today; one meeting at 09:00.');
+    expect(withAi.text).toContain('Prep: Bring the crane quote.');
+    expect(emailSafetyProblems(withAi.html)).toEqual([]);
+    const plain = dailyEmail(input({ tasks: [task('RIG-1')], meetings: [meeting('m1')] }))!;
+    expect(plain.html).not.toContain('written by AI');
+    expect(plain.text).not.toContain('Prep:');
+  });
+});

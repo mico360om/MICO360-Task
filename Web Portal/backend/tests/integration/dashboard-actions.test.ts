@@ -323,7 +323,7 @@ describe('checklist items (1.23.3): Tick and Reschedule, with Undo', () => {
 
 describe('widget arrangements are kept in MySQL', () => {
   it('a person’s own arrangement round-trips through the users row; Reset to default empties it', async () => {
-    const mine = { widgets: [{ id: 'due-soon', hidden: false, size: 'wide' }, { id: 'priorities', hidden: false, size: 'wide' }, { id: 'stats', hidden: true, size: 'small' }, { id: 'open-tasks', hidden: false, size: 'small' }, { id: 'activity', hidden: false, size: 'small' }] };
+    const mine = { widgets: [{ id: 'due-soon', hidden: false, size: 'wide' }, { id: 'priorities', hidden: false, size: 'wide' }, { id: 'stats', hidden: true, size: 'small' }, { id: 'open-tasks', hidden: false, size: 'small' }, { id: 'activity', hidden: false, size: 'small' }, { id: 'your-day', hidden: false, size: 'small' }] };
     const put = await send('PUT', w.as.ana, '/users/me/dashboard-layout', { layout: mine });
     expect(put.status).toBe(200);
     expect((await prisma.user.findUniqueOrThrow({ where: { id: w.people.ana }, select: { dashboardLayout: true } })).dashboardLayout).toEqual(mine);
@@ -334,12 +334,12 @@ describe('widget arrangements are kept in MySQL', () => {
   });
 
   it('the administrators’ two defaults are kept in system_settings and every change is in the audit log', async () => {
-    const everyone = { widgets: [{ id: 'priorities', hidden: false, size: 'wide' }, { id: 'activity', hidden: false, size: 'wide' }, { id: 'stats', hidden: false, size: 'wide' }, { id: 'open-tasks', hidden: false, size: 'small' }, { id: 'approvals', hidden: false, size: 'small' }, { id: 'due-soon', hidden: false, size: 'small' }] };
+    const everyone = { widgets: [{ id: 'priorities', hidden: false, size: 'wide' }, { id: 'activity', hidden: false, size: 'wide' }, { id: 'stats', hidden: false, size: 'wide' }, { id: 'open-tasks', hidden: false, size: 'small' }, { id: 'approvals', hidden: false, size: 'small' }, { id: 'due-soon', hidden: false, size: 'small' }, { id: 'your-day', hidden: false, size: 'small' }] };
     expect((await send('PUT', w.as.admin, '/settings/dashboard-default', { group: 'everyone', layout: everyone })).status).toBe(200);
     expect(((await prisma.systemSetting.findUniqueOrThrow({ where: { key: DEFAULTS_KEY } })).value as { everyone: unknown }).everyone).toEqual(everyone);
     // ben (runs PB) follows it, with Approvals; ana can't approve: without it.
     expect(((await app.get(w.as.ben, '/users/me/dashboard-layout')) as { layout: unknown }).layout).toEqual(everyone);
-    expect(((await app.get(w.as.ana, '/users/me/dashboard-layout')) as { layout: { widgets: { id: string }[] } }).layout.widgets.map((x) => x.id)).toEqual(['priorities', 'activity', 'stats', 'open-tasks', 'due-soon']);
+    expect(((await app.get(w.as.ana, '/users/me/dashboard-layout')) as { layout: { widgets: { id: string }[] } }).layout.widgets.map((x) => x.id)).toEqual(['priorities', 'activity', 'stats', 'open-tasks', 'due-soon', 'your-day']);
     const log = await prisma.auditLog.findFirst({ where: { userId: w.people.admin, action: 'dashboard.default.update' }, orderBy: { createdAt: 'desc' } });
     expect(log).toMatchObject({ module: 'settings', entityId: 'everyone' });
     // The generic settings list never shows it.

@@ -99,7 +99,7 @@ export interface PrioritiesAnswer {
   watch: string[];
 }
 
-export const WIDGET_IDS = ['priorities', 'stats', 'open-tasks', 'approvals', 'due-soon', 'activity', 'status-chart', 'completion'] as const;
+export const WIDGET_IDS = ['priorities', 'stats', 'open-tasks', 'approvals', 'due-soon', 'activity', 'status-chart', 'completion', 'your-day'] as const;
 export type WidgetId = (typeof WIDGET_IDS)[number];
 export type WidgetSize = 'small' | 'wide';
 export interface WidgetPlace {

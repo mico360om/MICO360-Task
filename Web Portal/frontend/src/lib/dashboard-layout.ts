@@ -16,6 +16,7 @@ export const WIDGET_NAME: Record<WidgetId, string> = {
   activity: 'Recent activity',
   'status-chart': 'Tasks by status',
   completion: 'Project completion',
+  'your-day': 'Your day',
 };
 
 /** Only administrators see these (owner call 1). */
@@ -47,8 +48,8 @@ const place = (id: WidgetId, size: WidgetSize = 'small', hidden = false): Widget
 /** The built-in defaults (the server's), for while the account's arrangement is loading or can't be read. */
 export function builtInLayout(admin: boolean): DashboardLayout {
   return admin
-    ? { widgets: [place('priorities', 'wide'), place('stats', 'wide'), place('status-chart'), place('completion'), place('approvals'), place('due-soon'), place('activity'), place('open-tasks', 'small', true)] }
-    : { widgets: [place('priorities', 'wide'), place('stats', 'wide'), place('open-tasks'), place('approvals'), place('due-soon'), place('activity')] };
+    ? { widgets: [place('your-day', 'wide'), place('priorities', 'wide'), place('stats', 'wide'), place('status-chart'), place('completion'), place('approvals'), place('due-soon'), place('activity'), place('open-tasks', 'small', true)] }
+    : { widgets: [place('your-day', 'wide'), place('priorities', 'wide'), place('stats', 'wide'), place('open-tasks'), place('approvals'), place('due-soon'), place('activity')] };
 }
 
 const isPlace = (v: unknown): v is WidgetPlace => {

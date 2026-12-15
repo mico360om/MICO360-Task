@@ -20,10 +20,10 @@ const ids = (l: DashboardLayout) => l.widgets.map((w) => w.id);
 
 describe('the built-in defaults (the server’s, used while the account’s is loading or unreadable)', () => {
   it('administrators: priorities, tiles, the charts, approvals, due soon, activity, open tasks hidden; everyone else without the charts', () => {
-    expect(ids(builtInLayout(true))).toEqual(['priorities', 'stats', 'status-chart', 'completion', 'approvals', 'due-soon', 'activity', 'open-tasks']);
+    expect(ids(builtInLayout(true))).toEqual(['your-day', 'priorities', 'stats', 'status-chart', 'completion', 'approvals', 'due-soon', 'activity', 'open-tasks']);
     expect(builtInLayout(true).widgets.find((w) => w.id === 'open-tasks')!.hidden).toBe(true);
-    expect(ids(builtInLayout(false))).toEqual(['priorities', 'stats', 'open-tasks', 'approvals', 'due-soon', 'activity']);
-    expect(builtInLayout(false).widgets[0]).toEqual({ id: 'priorities', hidden: false, size: 'wide' });
+    expect(ids(builtInLayout(false))).toEqual(['your-day', 'priorities', 'stats', 'open-tasks', 'approvals', 'due-soon', 'activity']);
+    expect(builtInLayout(false).widgets[1]).toEqual({ id: 'priorities', hidden: false, size: 'wide' });
   });
 
   it('an answer that isn’t a layout is the built-in default', () => {
@@ -42,12 +42,14 @@ describe('the built-in defaults (the server’s, used while the account’s is l
       activity: 'Recent activity',
       'status-chart': 'Tasks by status',
       completion: 'Project completion',
+      'your-day': 'Your day',
     });
   });
 });
 
 describe('arranging', () => {
-  const base = builtInLayout(false);
+  // The six widgets everyone had before Your day (Dec 2026), which comes first.
+  const base = { widgets: builtInLayout(false).widgets.filter((w) => w.id !== 'your-day') };
 
   it('Move up / Move down: one place, never past either end', () => {
     expect(ids(moveBy(base, 'due-soon', -1))).toEqual(['priorities', 'stats', 'open-tasks', 'due-soon', 'approvals', 'activity']);
@@ -79,7 +81,7 @@ describe('arranging', () => {
   it('the “everyone else” default, previewed by an administrator, simply leaves out the admin-only charts', () => {
     const admin = builtInLayout(true);
     expect([...ADMIN_ONLY_WIDGETS]).toEqual(['status-chart', 'completion']);
-    expect(ids(previewFor(admin, 'everyone'))).toEqual(['priorities', 'stats', 'approvals', 'due-soon', 'activity', 'open-tasks']);
+    expect(ids(previewFor(admin, 'everyone'))).toEqual(['your-day', 'priorities', 'stats', 'approvals', 'due-soon', 'activity', 'open-tasks']);
     expect(previewFor(admin, 'admins')).toBe(admin);
   });
 });

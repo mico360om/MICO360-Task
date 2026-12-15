@@ -338,6 +338,9 @@ import { createPrismaFinalMinutesRepository } from './modules/meetings/final-min
 import { createPrismaMinutesSendRepository } from './modules/meetings/minutes-send-repository';
 import { createMicoAiService } from './modules/mico-ai/mico-ai-service';
 import { createMicoAiTools } from './modules/mico-ai/mico-ai-tools';
+import { createAiDailyService, readSwitches } from './modules/ai-daily/ai-daily-service';
+import { createNewTask } from './modules/tasks/task-create';
+import { projectArchived } from './modules/companies/project-archive';
 import { createPrismaMicoAiData } from './modules/mico-ai/prisma-mico-ai-data';
 import { createPrismaMicoAiRepository } from './modules/mico-ai/prisma-mico-ai-repository';
 import { createMicoAiActions } from './modules/mico-ai/mico-ai-actions';
@@ -361,7 +364,7 @@ import { createAiJobRunner } from './modules/ai-jobs/ai-job-runner';
 import { createAiFilesService } from './modules/ai-files/ai-files-service';
 import { createPrismaAiProjectsSource } from './modules/ai-projects/prisma-ai-projects-source';
 import { createAiProjectsJobs } from './modules/ai-projects/ai-projects-jobs';
-import { readSwitches } from './modules/ai-projects/ai-projects-settings';
+import { readSwitches as readAiProjectSwitches } from './modules/ai-projects/ai-projects-settings';
 import { createWeeklyRiskNotice, WEEKLY_MARK_KEY } from './modules/ai-projects/weekly-notice';
 import { managedVisibleWhere as aiManagedWhere } from './modules/projects/project-managers';
 import { createFinalMinutesAi } from './modules/meetings/final-minutes-ai';
@@ -2067,7 +2070,7 @@ async function main(): Promise<void> {
   const aiProjectsJobs = createAiProjectsJobs({ chat: (call, who) => aiFeatureService.chat(call, who) });
   aiJobs.register('project-status', aiProjectsJobs.status);
   aiJobs.register('project-plan', aiProjectsJobs.plan);
-  const aiProjectSwitches = () => readSwitches((key) => settingsService.get(key));
+  const aiProjectSwitches = () => readAiProjectSwitches((key) => settingsService.get(key));
   const aiProjectsMarks = createPrismaSettingsRepository(prisma);
   const weeklyRiskNotice = createWeeklyRiskNotice({
     source: aiProjectsSource,
@@ -2087,6 +2090,74 @@ async function main(): Promise<void> {
   void jobs.ready.then(() => {
     if (!jobs.stopping) weeklyRiskNotice.start(15 * 60_000, (err) => logger.error('AI for projects: the weekly early-warning notice failed', { err }));
   });
+  // AI for the working day (Dec 2026, modules/ai-daily): Morning brief, Inbox to tasks, Smart reply, Catch me up.
+  // Facts come through MICO AI's read-only tools and data port (the person's own access); new tasks go through the
+  // New task pipeline as the person; each helper has its switch in AI Management → AI features.
+  const aiDailyService = createAiDailyService({
+    model: {
+      ready: () => aiFeatureService.chatReady(),
+      ask: (call, requester) => aiFeatureService.ask(call, requester),
+      photoReady: () => aiFeatureService.ocrReady(),
+      readPhoto: async (doc, opts) => (await aiFeatureService.readDocument(doc, { signal: opts?.signal, pictures: async () => (doc.mimeType === 'application/pdf' ? [] : [{ data: doc.data, mimeType: doc.mimeType }]) })).text,
+      checkLimits: (userId) => aiFeatureService.checkLimits(userId),
+    },
+    tools: createMicoAiTools({ data: micoAiData, timeZone: companyTz }),
+    data: micoAiData,
+    switches: () => readSwitches((key) => settingsService.get(key)),
+    jobs: { enqueue: (job) => aiJobs.enqueue(job), latest: (kind, subjectId) => aiJobStore.latest(kind, subjectId) },
+    projectsFor: async (viewer) =>
+      (await projectService.listVisibleProjects({ id: viewer.userId, roles: viewer.roles }, viewer.pick))
+        .filter((p) => !projectArchived(p))
+        .map((p) => ({ id: p.id, code: p.code, number: p.number ?? null, name: p.name })),
+    projectFields: async (projectId) => (await taskFieldService.list(projectId)).filter((f) => !f.archived),
+    firstColumn: async (projectId) => {
+      const cols = (await columnService.listColumns(projectId)).filter((c) => c.enabled !== false).sort((a, b) => a.position - b.position);
+      return (cols.find((c) => c.category === 'TODO') ?? cols.find((c) => c.category !== 'DONE') ?? cols[0])?.id ?? null;
+    },
+    createTask: (actor, body) =>
+      createNewTask(
+        {
+          taskService,
+          scopeOf: (a) => projectAccess.accessibleProjectIds(a.id, a.roles),
+          assigneeService,
+          projectOwnerOf: async (projectId) => (await projectService.getProject(projectId)).ownerId,
+          broadcast: (projectId, event, payload) => broadcast(projectId, event, payload),
+          guestService,
+          categoryService,
+          onError: (err, what, taskId) => logger.error(`inbox to tasks: ${what} failed`, { err, taskId }),
+        },
+        actor,
+        body as Parameters<typeof createNewTask>[2],
+      ),
+    setFields: (taskId, values, actorId) => taskFieldService.setForTask(taskId, values, actorId),
+    canViewTask: (viewer, taskId) => projectAccess.canViewTask(viewer.userId, viewer.roles, taskId),
+    comments: (taskId) => commentService.listComments(taskId),
+    userNames: resolveUserNames,
+    // Meeting prep briefs (meetings lane, feat/ai-meetings): wire at integration as
+    //   prepBriefsForUserOnDate: (userId, day) => prepBriefs.prepBriefsForUserOnDate(userId, day),
+    // Without it, Today's meetings is the plain list (the daily email and Dashboard read prep at send/view time).
+    localeOf: async (userId) => (await prisma.user.findUnique({ where: { id: userId }, select: { locale: true } }))?.locale ?? null,
+    audit: auditService,
+    logger,
+    timeZone: companyTz,
+  });
+  aiJobs.register('morning-brief', aiDailyService.briefJobHandler);
+  // Owner (16 Dec 2026): every active staff member's brief is written early each morning (from 04:00 company time,
+  // before the daily emails), a small batch every 5 minutes so a slow AI never holds anything up.
+  const runMorningBriefs = () =>
+    runExclusive(jobLock, 'morning-briefs', SWEEP_LEASE_MS, () => new Date(), async () => {
+      const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: companyTz, hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
+      if (hour < 4 || hour >= 12) return;
+      const people = await prisma.user.findMany({
+        where: { deletedAt: null, status: 'ACTIVE', ...STAFF_ONLY_WHERE },
+        select: { id: true, roles: { select: { role: { select: { name: true } } } } },
+        orderBy: { id: 'asc' },
+        take: 5000,
+      });
+      const queued = await aiDailyService.prepareBriefs(people.map((p) => ({ id: p.id, roles: p.roles.map((r) => r.role.name) })), { batch: 25 });
+      if (queued) logger.info('Morning briefs queued', { queued });
+    }).catch(sweepFailed('morning-briefs', 'morning brief sweep'));
+  jobs.every(5 * 60 * 1000, runMorningBriefs, { firstAfterMs: 2 * 60 * 1000 });
   // 1.23.1: once the database first answered (lib/job-gate), like every background job.
   void jobs.ready.then(() => {
     if (!jobs.stopping) aiJobs.startSweeps();
@@ -2693,6 +2764,8 @@ async function main(): Promise<void> {
   const dailyEmailRepository = createPrismaDailyEmailRepository(prisma);
   const dailyEmailSources = createPrismaDailyEmailSources(prisma);
   const dailyEmailService = createDailyEmailService({
+    // AI for the working day: the Morning brief sentence and meeting prep briefs written early this morning, when ready.
+    aiBrief: async (userId, day) => ({ sentence: await aiDailyService.sentenceFor(userId, day), prep: await aiDailyService.prepByMeeting(userId, day) }),
     repo: dailyEmailRepository,
     people: dailyEmailSources.people,
     // Their tasks, their day's meetings and the projects they run; also how many tasks wait for their approval.
@@ -3855,6 +3928,7 @@ async function main(): Promise<void> {
       },
     },
     aiMeetings,
+    aiDailyService,
     micoAiService,
     emailWebhookService,
     mailjetWebhookToken: env.MAILJET_WEBHOOK_TOKEN || undefined,
