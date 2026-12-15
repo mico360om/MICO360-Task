@@ -313,3 +313,31 @@ describe('review M10: the person’s rules can’t be read', () => {
     expect(await svc3.notify({ userId: 'u1', type: 'TASK_COMMENT', title: 'A comment' })).toBeNull();
   });
 });
+
+describe('“Send me a test notice” (My settings v2, Dec 2026)', () => {
+  it('puts a test notice in the bell and sends it to every phone/browser of the person, whatever their rules say', async () => {
+    const sendToUser = vi.fn(async () => 2);
+    const delivery = { decide: vi.fn(), hold: vi.fn(), email: vi.fn() };
+    const s = createNotificationService({ notifications: inMemory(), push: { sendToUser }, delivery: delivery as never });
+    const result = await s.sendTest('u1');
+    expect(result).toEqual({ bell: true, devices: 2 });
+    const list = await s.listForUser('u1');
+    expect(list).toHaveLength(1);
+    expect(list[0]!.type).toBe('TEST_NOTICE');
+    expect(sendToUser).toHaveBeenCalledWith('u1', expect.objectContaining({ title: list[0]!.title, notificationId: list[0]!.id }));
+    // Quiet hours, Pause and the person's channels are not asked: a test always comes.
+    expect(delivery.decide).not.toHaveBeenCalled();
+  });
+
+  it('says no device when there is no phone push, or when it fails', async () => {
+    expect(await svc.sendTest('u1')).toEqual({ bell: true, devices: 0 });
+    const failing = createNotificationService({ notifications: inMemory(), push: { sendToUser: async () => Promise.reject(new Error('down')) } });
+    expect(await failing.sendTest('u1')).toEqual({ bell: true, devices: 0 });
+  });
+
+  it('never reaches a client account', async () => {
+    const s = createNotificationService({ notifications: inMemory(), isClient: async () => true });
+    expect(await s.sendTest('u1')).toEqual({ bell: false, devices: 0 });
+    expect(await s.listForUser('u1')).toHaveLength(0);
+  });
+});

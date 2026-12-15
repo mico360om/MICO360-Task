@@ -43,6 +43,9 @@ export interface NotificationPageQuery {
   kinds?: NotificationKind[];
 }
 
+/** A "Send me a test notice" notice's type. */
+export const TEST_NOTICE_TYPE = 'TEST_NOTICE';
+
 /** At most this many in one "several at once" request. */
 export const MAX_BULK_NOTIFICATIONS = 200;
 
@@ -331,7 +334,27 @@ export function createNotificationService({ notifications, preferences, push, lo
     return preferences ? preferences.set(userId, prefs) : prefs;
   }
 
-  return { notify, notifyOnce, markEntityRead, listForUser, listPage, counts, unreadCount, markRead, markUnread, remove, bulk, markAllRead, getPreferences, setPreferences };
+  /**
+   * "Send me a test notice" (Settings → Notifications, Dec 2026): one notice in the person's own bell and on each of
+   * their phones and browsers with notices on, now — their channels, quiet hours and Pause are not asked (a test that
+   * waits until morning tests nothing). `devices`: how many phones/browsers it went to (0: none, or the push failed).
+   */
+  async function sendTest(userId: string): Promise<{ bell: boolean; devices: number }> {
+    if (isClient && (await isClient(userId))) return { bell: false, devices: 0 };
+    const input: CreateNotificationData = { userId, type: TEST_NOTICE_TYPE, title: 'Test notice', body: 'This is how your notices look. There is nothing to do.' };
+    const record = await notifications.create(input);
+    let devices = 0;
+    if (push) {
+      devices = await push.sendToUser(userId, { title: input.title, body: input.body ?? null, notificationId: record.id }).catch((err: unknown) => {
+        logger?.error('test push failed', { err, userId });
+        return 0;
+      });
+    }
+    live(input, record);
+    return { bell: true, devices };
+  }
+
+  return { notify, notifyOnce, markEntityRead, listForUser, listPage, counts, unreadCount, markRead, markUnread, remove, bulk, markAllRead, getPreferences, setPreferences, sendTest };
 }
 
 export type NotificationService = ReturnType<typeof createNotificationService>;

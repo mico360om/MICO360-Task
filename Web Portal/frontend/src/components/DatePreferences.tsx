@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Segmented } from './ui/Segmented';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
 import { PREFERENCES_SCOPE, preferencesApi, type DatePreferences as Prefs } from '../api/preferences';
@@ -73,19 +74,7 @@ export function DatePreferences() {
             </button>
           ) : null}
         </div>
-        <div role="group" aria-label="Week starts on" className="inline-flex rounded-lg border border-line p-0.5">
-          {WEEK_STARTS.map((w) => (
-            <button
-              key={w.value}
-              type="button"
-              onClick={() => save.mutate({ weekStart: w.value })}
-              aria-pressed={weekStart === w.value}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors touch-wide:!min-h-11 ${weekStart === w.value ? 'bg-brand text-white shadow-brand' : 'text-ink-2 hover:text-ink'}`}
-            >
-              {w.label}
-            </button>
-          ))}
-        </div>
+        <Segmented label="Week starts on" value={weekStart} options={WEEK_STARTS} onPick={(v) => save.mutate({ weekStart: v })} />
       </div>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 max-w-md">
@@ -106,7 +95,7 @@ export function DatePreferences() {
             />
           </div>
           {ownTimeZone ? (
-            <button type="button" onClick={() => save.mutate({ timeZone: null })} className="text-xs font-semibold text-brand hover:underline">
+            <button type="button" onClick={() => save.mutate({ timeZone: null })} className="tap text-xs font-semibold text-brand hover:underline touch-wide:!min-h-11">
               Use the company time zone
             </button>
           ) : null}

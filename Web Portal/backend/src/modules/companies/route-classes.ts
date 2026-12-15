@@ -62,6 +62,7 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
 
   // ---- own ------------------------------------------------------------------------------------
   'GET /users/me': 'own',
+  'PATCH /users/me': 'own',
   'GET /users/me/export': 'own',
   'POST /users/me/password': 'own',
   'POST /users/me/avatar': 'own',
@@ -76,6 +77,7 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'DELETE /device-tokens/:token': 'own',
   'GET /notifications/preferences': 'own',
   'PUT /notifications/preferences': 'own',
+  'POST /notifications/test': 'own',
   'PUT /notifications/:id/read': 'own',
   'POST /notifications/read-all': 'own',
   'POST /notifications/daily-emails/test': 'own',

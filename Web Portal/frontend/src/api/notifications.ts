@@ -146,6 +146,8 @@ export function notificationsApi(client: ApiClient) {
      */
     setPreferences: (prefs: NotificationPreferencesSave) =>
       client.put<{ data: NotificationPreferences }>('/notifications/preferences', prefs).then((r) => r.data),
+    /** "Send me a test notice": one in the bell and on each of the person's phones and browsers, now. */
+    sendTest: () => client.post<{ data: { bell: boolean; devices: number } }>('/notifications/test').then((r) => r.data),
     sendDailyTest: () => client.post<{ data: DailyEmailTestResult }>('/notifications/daily-emails/test').then((r) => r.data),
     /** "Preview my email": your own daily email as it would be sent now (the server only ever builds the caller's own). */
     previewDailyEmail: () => client.get<{ data: DailyEmailMyPreview }>('/notifications/daily-emails/preview').then((r) => r.data),

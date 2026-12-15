@@ -40,7 +40,7 @@ describe('one page header layout (1.23.8)', () => {
   const pages = files(resolve(SRC, 'pages')).filter((p) => !rel(p).startsWith('pages/portal/'));
   // A settings hub (System Settings, Settings) draws its PageHeader through SettingsHub.
   it('every other page uses PageHeader (or its title, PageTitle, in a toolbar row of the same layout)', () => {
-    const missing = pages.filter((p) => !OWN_HEADER[rel(p)] && !/<(Page(Header|Title)|SettingsHub)\b/.test(readFileSync(p, 'utf8'))).map(rel);
+    const missing = pages.filter((p) => !OWN_HEADER[rel(p)] && !/<(Page(Header|Title)|SettingsHub|MySettingsShell)\b/.test(readFileSync(p, 'utf8'))).map(rel);
     expect(missing).toEqual([]);
   });
   it('the list of pages with their own header is still true', () => {

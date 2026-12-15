@@ -68,6 +68,11 @@
     "pages/ResetPasswordPage.tsx",
     "components/shortcuts/ShortcutsDialog.tsx",
     "components/shortcuts/ShortcutProvider.tsx",
-    "lib/shortcuts.ts"
+    "lib/shortcuts.ts",
+    "components/my-settings/MySettingsShell.tsx",
+    "components/my-settings/SaveStatus.tsx",
+    "components/my-settings/ProfileHeader.tsx",
+    "components/my-settings/EditProfileDialog.tsx",
+    "components/settings/my-settings-catalog.ts"
   ]
 }

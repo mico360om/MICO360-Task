@@ -253,3 +253,26 @@ describe('Mark all read up to the newest shown (5c review)', () => {
     expect(markAllRead).not.toHaveBeenCalled();
   });
 });
+
+describe('POST /notifications/test (My settings v2)', () => {
+  it('sends the signed-in person a test notice, and only to themselves', async () => {
+    const auth = { authorization: `Bearer ${await token()}` };
+    const res = await app.inject({ method: 'POST', url: '/api/v1/notifications/test', headers: auth });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toEqual({ bell: true, devices: 0 });
+    const list = (await app.inject({ method: 'GET', url: '/api/v1/notifications', headers: auth })).json().data as { type: string }[];
+    expect(list.map((n) => n.type)).toContain('TEST_NOTICE');
+  });
+
+  it('needs a signed-in person', async () => {
+    expect((await app.inject({ method: 'POST', url: '/api/v1/notifications/test' })).statusCode).toBe(401);
+  });
+
+  it('allows a few tests a minute, then says to wait', async () => {
+    const auth = { authorization: `Bearer ${await token()}` };
+    const codes: number[] = [];
+    for (let i = 0; i < 6; i++) codes.push((await app.inject({ method: 'POST', url: '/api/v1/notifications/test', headers: auth })).statusCode);
+    expect(codes.slice(0, 5)).toEqual([200, 200, 200, 200, 200]);
+    expect(codes[5]).toBe(429);
+  });
+});

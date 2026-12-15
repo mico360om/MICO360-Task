@@ -502,3 +502,23 @@ describe('More SMS (12 Dec 2026): what sends an SMS, and the person’s own swit
     expect((await app.inject({ method: 'GET', url: '/api/v1/sms/me', headers: emp })).json().data.kinds.smsMeeting).toBe(false);
   });
 });
+
+describe('GET /sms/me: what applies to this site (My settings v2, Dec 2026)', () => {
+  it('says whether SMS goes out at all, and which extra kinds the administrator turned on', async () => {
+    const { app } = await makeApp();
+    const ada = await bearer('ada', ['EMPLOYEE']);
+    const off = (await app.inject({ method: 'GET', url: '/api/v1/sms/me', headers: ada })).json().data;
+    expect(off.smsAvailable).toBe(false);
+    expect(off.kindsOn).toMatchObject({ meeting: expect.any(Boolean), approval: expect.any(Boolean), urgentOverdue: expect.any(Boolean) });
+    const adm = await bearer('admin', ['ADMIN']);
+    await app.inject({ method: 'PUT', url: '/api/v1/sms/config', headers: adm, payload: DETAILS });
+    await app.inject({ method: 'POST', url: '/api/v1/sms/config/test', headers: adm, payload: { phone: '9123 4567' } });
+    await app.inject({ method: 'PUT', url: '/api/v1/sms/config/enabled', headers: adm, payload: { enabled: true } });
+    await app.inject({ method: 'PUT', url: '/api/v1/sms/kinds', headers: adm, payload: { meeting: true, signIn: false, approval: false, urgentOverdue: true, system: false, approvalHours: 8 } });
+    const on = (await app.inject({ method: 'GET', url: '/api/v1/sms/me', headers: ada })).json().data;
+    expect(on.smsAvailable).toBe(true);
+    expect(on.kindsOn).toEqual({ meeting: true, approval: false, urgentOverdue: true });
+    // The admin's view of someone else's settings doesn't carry them.
+    expect((await app.inject({ method: 'GET', url: '/api/v1/sms/users/ada', headers: adm })).json().data).not.toHaveProperty('smsAvailable');
+  });
+});

@@ -1,10 +1,11 @@
 import { BOARD_COLUMN_WIDTHS, useBoardColumnWidth, useSetAppearance, useSidebarCollapsed, type BoardColumnWidth } from '../../lib/appearance';
+import { Segmented } from '../ui/Segmented';
 import { ChoiceMenu } from '../ui/ChoiceMenu';
 
 /** 1.23.8 The words of the board's column width (the board's button and Settings → Appearance). */
 export const COLUMN_WIDTH_WORDS = {
   label: 'Column width',
-  hint: 'How wide the board’s columns are: narrow fits more side by side, wide gives each card more room. Saved to your account.',
+  hint: 'Narrow fits more of the board’s columns side by side; wide gives each card more room.',
   failed: 'Couldn’t save that change. Please try again.',
   names: { narrow: 'Narrow', normal: 'Normal', wide: 'Wide' } as Record<BoardColumnWidth, string>,
 } as const;
@@ -12,7 +13,7 @@ export const COLUMN_WIDTH_WORDS = {
 /** 1.23.8 The words of the side menu's fold (Settings → Appearance; the menu's own « button says the same). */
 export const SIDEBAR_WORDS = {
   label: 'Side menu',
-  hint: 'Icons only gives the page more room; each icon names itself when you point at it. On computers (tablets always show icons). Saved to your account.',
+  hint: 'Icons only gives the page more room (computers; tablets always show icons).',
   full: 'Full',
   icons: 'Icons only',
   failed: 'Couldn’t save that change. Please try again.',
@@ -55,24 +56,6 @@ export function ColumnWidthButton() {
         </span>
       ) : null}
     </span>
-  );
-}
-
-function Segmented<T extends string>({ label, value, options, onPick }: { label: string; value: T; options: { value: T; label: string }[]; onPick: (v: T) => void }) {
-  return (
-    <div role="group" aria-label={label} className="inline-flex rounded-lg border border-line p-0.5">
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          onClick={() => onPick(o.value)}
-          aria-pressed={value === o.value}
-          className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors touch-wide:!min-h-11 ${value === o.value ? 'bg-brand text-white shadow-brand' : 'text-ink-2 hover:text-ink'}`}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
   );
 }
 

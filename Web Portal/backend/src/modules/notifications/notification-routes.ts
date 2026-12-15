@@ -8,7 +8,7 @@ import type { AuthGuard } from '../auth/auth-guard';
 import { dailyEmailOn, dailyEmailPrefs, normalizePreferences, weeklySummaryOn, DAILY_EMAIL_TIME, MAX_REMINDER_LEAD_MINUTES, NEW_DAILY_EMAIL_PARTS, NEW_PART_MATCH, OLD_DAILY_EMAIL_PARTS, type DailyEmailPrefs, type NotificationPreferences } from './notification-preferences';
 import { legacyMutedView, mergeLegacyMuted, type NotificationPolicy } from '../notify-policy/policy';
 import { cleanBreakThrough, cleanChannels, cleanPauseUntil, cleanQuietHours, syncMutedWithChannels } from '../notify-policy/person-prefs';
-import { ValidationError } from '../../lib/http-errors';
+import { HttpError, ValidationError } from '../../lib/http-errors';
 
 const prefsSchema = z.object({
   muted: z.array(z.string()).optional(),
@@ -218,6 +218,17 @@ export async function registerNotificationRoutes(app: FastifyInstance, deps: Not
       pauseUntil,
     };
     return { data: await readable(userId, await notificationService.setPreferences(userId, normalizePreferences(merged))) };
+  });
+
+  // "Send me a test notice" (Settings → Notifications, Dec 2026): to the signed-in person only, a few a minute.
+  const testTimes = new Map<string, number[]>();
+  app.post('/notifications/test', { preHandler: guard.authenticate }, async (req) => {
+    const userId = req.user!.id;
+    const now = Date.now();
+    const recent = (testTimes.get(userId) ?? []).filter((t) => now - t < 60_000);
+    if (recent.length >= 5) throw new HttpError('Too many test notices. Please wait a minute and try again.', 'RATE_LIMITED', 429);
+    testTimes.set(userId, [...recent, now]);
+    return { data: await notificationService.sendTest(userId) };
   });
 
   app.get('/notifications/unread-count', { preHandler: guard.authenticate }, async (req) => {
