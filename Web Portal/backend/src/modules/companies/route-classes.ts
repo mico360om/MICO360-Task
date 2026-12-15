@@ -983,4 +983,15 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'POST /projects/:id/ai/workload/decline': 'object',
   'POST /ai-projects/plan': 'own',
   'POST /ai-projects/plan/save': 'own',
+  // AI for meetings (16 Dec 2026): which features are on; action items from notes and the prep brief (one meeting, its
+  // full view); my prep briefs (the Morning brief); smart scheduling (known people, the rooms the asker may book).
+  'GET /meetings/ai-features': 'own',
+  'GET /meetings/:id/action-suggestions': 'object',
+  'POST /meetings/:id/action-suggestions/ai': 'object',
+  'GET /meetings/:id/action-suggestions/ai': 'object',
+  'POST /meetings/:id/action-suggestions/create': 'object',
+  'GET /meetings/:id/prep-brief': 'object',
+  'POST /meetings/:id/prep-brief/ai': 'object',
+  'GET /me/prep-briefs': 'own',
+  'POST /meetings/schedule-suggest': 'people',
 };

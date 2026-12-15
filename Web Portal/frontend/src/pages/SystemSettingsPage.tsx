@@ -23,6 +23,7 @@ import { SiteAlertSettings } from '../components/admin/SiteAlertSettings';
 import { TourSettingsCard } from '../components/training/manage/TourSettingsCard';
 import { RoomsSwitchSettings } from '../components/rooms-switch/RoomsSwitchSettings';
 import { AiFileFeaturesSettings } from '../components/ai-files/AiFileFeaturesSettings';
+import { MeetingAiSettingsCard } from '../components/meeting-ai/settings-lazy';
 import { SETTINGS, SETTINGS_CATEGORIES, matchesSetting } from '../components/admin/settings-hub/catalog';
 import { SettingCardTitle, type SettingChip } from '../components/settings-hub/SettingCardTitle';
 import { SettingLinkCard } from '../components/admin/settings-hub/SettingLinkCard';
@@ -200,6 +201,7 @@ export function SystemSettingsPage() {
     'installed-app': <InstalledAppSettings />,
     'rooms-switch': <RoomsSwitchSettings />,
     'ai-file-features': <AiFileFeaturesSettings />,
+    'meeting-ai': <MeetingAiSettingsCard />,
     'daily-email': <DailyEmailLog />,
     backups: <BackupSettings />,
     'error-log': <ErrorLogSettings />,

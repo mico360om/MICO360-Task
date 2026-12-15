@@ -118,6 +118,12 @@ export const SETTING_SCHEMAS = {
   'aiProjects.workload': z.boolean(),
   'aiProjects.plan': z.boolean(),
   'aiProjects.weeklyNotice': z.boolean(),
+  // AI for meetings (16 Dec 2026, System Settings → AI): action items from notes, the prep brief (and the companies it is
+  // off for), smart scheduling. All on until an administrator changes them (modules/meetings/meeting-ai-settings.ts).
+  'meetings.ai': z
+    .object({ actionItems: z.boolean(), prepBrief: z.boolean(), smartScheduling: z.boolean(), prepBriefOffCompanies: z.array(z.string().min(1).max(64)).max(200) })
+    .strict()
+    .transform((v) => ({ ...v, prepBriefOffCompanies: [...new Set(v.prepBriefOffCompanies)] })),
 } as const;
 
 /** Offline app: until an administrator changes them, offline use is on and a copy may be used 7 days. */

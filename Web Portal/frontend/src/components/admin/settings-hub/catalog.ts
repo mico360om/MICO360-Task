@@ -162,6 +162,11 @@ export const SETTINGS: readonly SettingEntry[] = [
     description: 'Translate with AI and Read files with AI, on or off for everyone.',
     keywords: ['translate', 'translation', 'arabic', 'english', 'read files', 'invoice', 'ocr', 'pdf', 'photo', 'custom fields', 'ترجمة'],
   },
+  {
+    id: 'meeting-ai', category: 'ai', title: 'AI for meetings', icon: 'ai', kind: 'inline',
+    description: 'Action items from notes, the meeting prep brief and smart scheduling: on or off.',
+    keywords: ['ai', 'meeting', 'action items', 'prep brief', 'brief', 'schedule', 'find a time', 'room'],
+  },
   // Data & backups
   {
     id: 'backups', category: 'data', title: 'Backups', icon: 'backup', kind: 'inline', wide: true,

@@ -9,8 +9,8 @@ import { randomUUID } from 'node:crypto';
  */
 // AI lane D (16 Dec 2026): `translate` (subject: text hash + language) and `read-file` (subject: the file).
 // AI for projects (lane B): `project-status` (a project's Team update) and `project-plan` (a plan from a sentence).
-export type AiJobKind = 'final-minutes' | 'mico-ai' | 'translate' | 'read-file' | 'project-status' | 'project-plan';
-// AI for projects (lane B): a project's Team update and a plan from a sentence.
+// AI for meetings (lane C): `meeting-actions` (suggestions from notes) and `prep-brief` (a brief's summary).
+export type AiJobKind = 'final-minutes' | 'mico-ai' | 'translate' | 'read-file' | 'project-status' | 'project-plan' | 'meeting-actions' | 'prep-brief';
 export type AiJobStatus = 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED' | 'CANCELLED';
 
 /** A failed try as the person is told it, with the HTTP code and status the request would have had. */

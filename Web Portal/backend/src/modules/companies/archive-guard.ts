@@ -189,6 +189,8 @@ export const ARCHIVE_REFUSED: Readonly<Record<string, ArchiveTarget>> = {
   // Duplicate Task: a copy is a new task in the chosen project (`body.projectId`, and its column's). The
   // original may be in an archived project: copying from it changes nothing there.
   'POST /tasks/:id/duplicate': 'newTask',
+  // AI for meetings (16 Dec 2026): Create from a suggested action item makes the meeting's action item (and a task).
+  'POST /meetings/:id/action-suggestions/create': 'meeting',
 };
 
 /** Write routes (one project's, task's or meeting's) an archived project does not refuse, and why. */
@@ -299,6 +301,9 @@ export const ARCHIVE_ALLOWED: Readonly<Record<string, string>> = {
   'POST /projects/:id/ai/warnings/meeting': 'made through POST /meetings, which refuses an archived project itself',
   'POST /projects/:id/ai/workload/apply': 'made through the task’s assignee swap, which the archive guard checks',
   'POST /projects/:id/ai/workload/decline': 'an audit line only — nothing in the project changes',
+  // AI for meetings (16 Dec 2026): the AI only reads (suggestions, a brief's summary) — nothing in the project changes.
+  'POST /meetings/:id/action-suggestions/ai': 'AI suggestions only read the notes; nothing is saved',
+  'POST /meetings/:id/prep-brief/ai': 'a prep brief summary only reads; nothing in the project changes',
 };
 
 /** What a refused write is about: a project, and the meeting when it is one (its people may see it without the project). */

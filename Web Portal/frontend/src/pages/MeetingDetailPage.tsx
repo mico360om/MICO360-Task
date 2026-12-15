@@ -47,6 +47,7 @@ import { useViewChoice } from '../components/data-table/hooks';
 import { isProjectArchived } from '../lib/project-archive';
 import { NEEDS_INTERNET, useNeedsInternet } from '../lib/offline/online-only';
 import { useAiFiles } from '../components/ai-files/ai-files';
+import { MeetingActionSuggestions, MeetingPrepBrief } from '../components/meeting-ai/lazy';
 
 const MinutesExportDialog = lazy(() => import('../components/ai-files/MinutesExportDialog'));
 
@@ -296,7 +297,14 @@ export function MeetingDetailPage() {
       }}
     />
   );
-  const notes = <NotesSection key="notes" meetingId={id} meetingProjectId={meeting.projectId} directory={directory} canEdit={canEdit} pollMs={pollMs} timeZone={timeZone} ended={finished} />;
+  const notesCount = Array.isArray(notesQ.data) ? notesQ.data.length : 0;
+  const notes = (
+    <div key="notes" className="flex flex-col gap-3">
+      <NotesSection meetingId={id} meetingProjectId={meeting.projectId} directory={directory} canEdit={canEdit} pollMs={pollMs} timeZone={timeZone} ended={finished} />
+      {/* AI for meetings (16 Dec 2026): action items suggested from the notes; nothing is made until Create. */}
+      {canEdit && !(project && isProjectArchived(project)) ? <MeetingActionSuggestions meetingId={id} notesCount={notesCount} /> : null}
+    </div>
+  );
   const actions = <ActionItemsSection key="actions" meetingId={id} directory={directory} canEdit={canEdit} pollMs={pollMs} timeZone={timeZone} ended={finished} />;
   // 1.23: the open action items of the series' earlier meetings (the same items: their status changes everywhere).
   const carryOver = seriesContext ? <CarryOverSection key="carry-over" context={seriesContext} meetingId={id} timeZone={timeZone} editable /> : null;
@@ -413,6 +421,8 @@ export function MeetingDetailPage() {
           {/* Files on meetings (12 Dec 2026): every file on the notes, newest first. */}
           <MeetingFilesSection meetingId={id} notes={Array.isArray(notesQ.data) ? notesQ.data : []} pollMs={pollMs} />
           {seriesContext ? <SeriesSection context={seriesContext} meetingId={id} timeZone={timeZone} canAddNew={seriesContext.canAdd !== false} /> : null}
+          {/* The prep brief: open items, overdue tasks, last decisions (also in the morning email on the day). */}
+          {!finished ? <MeetingPrepBrief meetingId={id} /> : null}
         </aside>
       </div>
 

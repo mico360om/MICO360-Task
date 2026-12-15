@@ -146,6 +146,7 @@ import type { SettingsService } from './modules/settings/settings-service';
 import { registerAiRoutes } from './modules/ai/ai-config-routes';
 import type { AiConfigService } from './modules/ai/ai-config-service';
 import { registerAiFeatureRoutes } from './modules/ai/ai-feature-routes';
+import { registerAiMeetingRoutes, type AiMeetingsDeps } from './modules/meetings/ai-meetings-routes';
 import type { AiFeatureService } from './modules/ai/ai-feature-service';
 import { registerAiFilesRoutes } from './modules/ai-files/ai-files-routes';
 import type { AiFilesService } from './modules/ai-files/ai-files-service';
@@ -520,6 +521,8 @@ export interface AppDeps extends AuthRouteDeps {
   aiFeatureService?: AiFeatureService;
   /** AI lane D (16 Dec 2026): Translate (Arabic users) and Read files — /ai/translate, /ai/files/*, minutes translation. */
   aiFiles?: { service: AiFilesService; prisma: import('@prisma/client').PrismaClient; onTaskChanged?: (taskId: string) => void };
+  /** AI for meetings (16 Dec 2026): action items from notes, prep brief, smart scheduling. `viewOf` defaults to the meeting access rule. */
+  aiMeetings?: Omit<AiMeetingsDeps, 'guard' | 'viewOf'> & Partial<Pick<AiMeetingsDeps, 'viewOf'>>;
   /** MICO AI: each person's private chats with the read-only assistant. */
   micoAiService?: MicoAiService;
   onTaskEvent?: (projectId: string, event: string, payload: unknown) => void;
@@ -1616,6 +1619,13 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           canViewMeetingFully: meetingViewOf ? async (u, r, m) => (await meetingViewOf(u, r, m)) === 'full' : canViewMeetingQuietly,
           onTaskChanged: deps.aiFiles.onTaskChanged,
         });
+      }
+      if (deps.aiMeetings) {
+        const viewOf =
+          deps.aiMeetings.viewOf ??
+          meetingViewOf ??
+          (canViewMeetingQuietly ? async (u: string, r: string[], m: string) => ((await canViewMeetingQuietly(u, r, m)) ? ('full' as const) : null) : async () => null);
+        await registerAiMeetingRoutes(api, { ...deps.aiMeetings, guard, viewOf });
       }
       if (deps.micoAiService) {
         await registerMicoAiRoutes(api, { micoAiService: deps.micoAiService, guard, pickOf, pdfBrand: scopeBrand }); // companies: asking follows the pick; pdfBrand

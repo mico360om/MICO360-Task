@@ -156,6 +156,11 @@ import { blocksForWorkload, calendarTaskFacts, createCalendarPlannedHours, creat
 import { createCalendarExtras } from './modules/calendar/calendar-extras';
 import { createReminderSweep } from './modules/calendar/reminder-sweep';
 import { withWorkBlocks } from './modules/calendar/busy-blocks';
+import { cachedBriefSummary, createSuggestedAction, prepBriefOnFor, runPrepBriefMorning, scheduleReader } from './modules/meetings/ai-meetings-routes';
+import { createPrismaAiMeetings } from './modules/meetings/prisma-ai-meetings';
+import { createPrepBriefs } from './modules/meetings/prep-brief';
+import { createMeetingScheduler } from './modules/meetings/meeting-scheduler';
+import { MEETING_AI_KEY, readMeetingAiSettings } from './modules/meetings/meeting-ai-settings';
 import type { NotificationDelivery } from './modules/notifications/notification-service';
 import { isWorkingDay, workingDaysLate, type WorkCalendar } from './lib/working-days';
 import { channelsForType } from './modules/notify-policy/policy';
@@ -3426,6 +3431,69 @@ async function main(): Promise<void> {
   // and a long stretch is written to the Error log with what was running then (lib/event-loop-watch, stall-report).
   const eventLoopWatch = createEventLoopWatch();
   eventLoopWatch.start();
+  // AI for meetings (16 Dec 2026): action items from notes, the prep brief (the Morning brief calls
+  // aiMeetingsData.prepBriefs.prepBriefsForUserOnDate), smart scheduling of people and rooms.
+  const aiMeetingsStore = createPrismaAiMeetings(prisma, { timeZone: companyTz });
+  const meetingAiSettings = async () => readMeetingAiSettings(await settingsService.get(MEETING_AI_KEY).catch(() => undefined));
+  const prepBriefs = createPrepBriefs({
+    store: aiMeetingsStore.briefStore,
+    canViewMeeting: (userId, roles, meetingId) => meetingAccess.canViewMeeting(userId, roles, meetingId),
+    canSeeProject: (user, projectId) => companyAccess.canSeeProject(user, projectId),
+    reader: (userId) => aiMeetingsStore.reader(userId),
+    enabled: async (meeting) => prepBriefOnFor(await meetingAiSettings(), meeting.companyId),
+    cachedSummary: cachedBriefSummary(aiJobStore),
+    timeZone: companyTz,
+  });
+  const meetingScheduler = createMeetingScheduler({
+    timeZone: companyTz,
+    busy: withWorkBlocks(meetingRepository, (userIds, from, to) => blocksForWorkload(prisma, { userIds, from, to, projectIds: null })).busyBetween,
+    workingHours: async (target) =>
+      companyTime.hoursFor(
+        await usableHoursTarget(target, {
+          seeProject: (viewer, projectId) => companyAccess.canSeeProject(viewer, projectId),
+          companyIds: (userId) => companyAccess.activeCompanyIds(userId),
+          openMeeting: (viewer, meetingId) => meetingAccess.canViewMeeting(viewer.id, viewer.roles, meetingId),
+        }),
+      ),
+    knownPeople: async (viewer) => keepKnownPeople(companyAccess, viewer, await aiMeetingsStore.activeStaff()),
+    weekStart: () => settingsService.companyWeekStart(),
+    rooms: {
+      enabled: () => roomsSwitch.enabled(),
+      availability: (viewer, slot) => rooms.availability(viewer, { startAt: slot.startAt, endAt: slot.endAt, excludeMeetingId: slot.excludeMeetingId }),
+    },
+    readWithAi: scheduleReader(aiFeatureService),
+  });
+  const aiMeetings = {
+    settings: meetingAiSettings,
+    viewOf: (userId: string, roles: string[], meetingId: string) => meetingAccess.viewOf(userId, roles, meetingId),
+    suggestionData: (meetingId: string) => aiMeetingsStore.suggestionData(meetingId),
+    createAction: createSuggestedAction({
+      actionItems: actionItemService,
+      taskService,
+      columnService,
+      assignees: assigneeService,
+      canUseProject: async (viewer, projectId) => {
+        const ids = await meetingAccess.accessibleProjectIds(viewer.id, viewer.roles);
+        return !ids || ids.includes(projectId);
+      },
+    }),
+    ai: aiFeatureService,
+    jobs: aiJobs,
+    jobStore: aiJobStore,
+    prepBriefs,
+    reader: (userId: string) => aiMeetingsStore.reader(userId),
+    scheduler: meetingScheduler,
+    history: meetingHistory,
+    audit: auditService,
+    timeZone: companyTz,
+  };
+  // The prep brief's AI summaries are written early on the meeting day (owner, 16 Dec 2026): every 15 minutes from
+  // 05:00 company time, one lease-locked instance starts the day's missing ones (facts only when AI is off or slow).
+  const runPrepBriefMorningSweep = () =>
+    runExclusive(jobLock, 'prep-brief-morning', SWEEP_LEASE_MS, () => new Date(), async () => {
+      await runPrepBriefMorning({ settings: meetingAiSettings, ai: aiFeatureService, prepBriefs, jobs: aiJobs, jobStore: aiJobStore });
+    }).catch(sweepFailed('prep-brief-morning', 'prep brief morning sweep'));
+  jobs.every(15 * 60 * 1000, runPrepBriefMorningSweep);
   const app = await buildApp({
     about: { release },
     // Offline app: the secret that checks the sync token a phone sends with changes made offline.
@@ -3786,6 +3854,7 @@ async function main(): Promise<void> {
           .catch(() => undefined);
       },
     },
+    aiMeetings,
     micoAiService,
     emailWebhookService,
     mailjetWebhookToken: env.MAILJET_WEBHOOK_TOKEN || undefined,
