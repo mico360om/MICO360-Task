@@ -5,8 +5,9 @@ import { createAuthService } from '../auth/auth-service';
 import { createSettingsService } from './settings-service';
 import type { SettingRecord, SettingsRepository } from './settings-repository';
 
-// Arabic version (Dec 2026): System Settings → "Arabic (preview)" reaches the website through the public /config,
-// and a change tells open pages at once (the server's onSettingChanged → config:changed).
+// Owner, Dec 2026 (1.41): every staff member may always choose English or Arabic; the System Settings card is gone.
+// An old stored value is kept but nothing reads it. /config still says 'everyone', so a page opened before the
+// update (which reads it) keeps its language switch until it reloads.
 const tokenService = createTokenService({
   accessSecret: 'ar-access',
   refreshSecret: 'ar-refresh',
@@ -32,25 +33,21 @@ function inMemory(): SettingsRepository {
   };
 }
 
-describe('/config arabicPreview', () => {
-  it('off by default; an administrator changes it, /config says so and open pages are told', async () => {
-    const told: Array<[string, unknown]> = [];
-    const app = await buildApp({ authService, tokenService, settingsService: createSettingsService({ settings: inMemory() }), onSettingChanged: (k, v) => void told.push([k, v]) });
+describe('/config arabicPreview (retired, 1.41)', () => {
+  it('says everyone, whatever is stored', async () => {
+    const app = await buildApp({ authService, tokenService, settingsService: createSettingsService({ settings: inMemory() }) });
     const config = async () => (await app.inject({ method: 'GET', url: '/api/v1/config' })).json().data.arabicPreview;
-    expect(await config()).toBe('off');
+    expect(await config()).toBe('everyone');
     const admin = { authorization: `Bearer ${(await tokenService.issueTokens({ id: 'a1', roles: ['ADMIN'] })).accessToken}` };
-    const res = await app.inject({ method: 'PUT', url: '/api/v1/system-settings/language.arabicPreview', headers: admin, payload: { value: 'admins' } });
-    expect(res.statusCode).toBe(200);
-    expect(await config()).toBe('admins');
-    expect(told).toEqual([['language.arabicPreview', 'admins']]);
-    const emp = { authorization: `Bearer ${(await tokenService.issueTokens({ id: 'e1', roles: ['EMPLOYEE'] })).accessToken}` };
-    expect((await app.inject({ method: 'PUT', url: '/api/v1/system-settings/language.arabicPreview', headers: emp, payload: { value: 'everyone' } })).statusCode).toBe(403);
+    // The old value still saves (harmless) and changes nothing.
+    expect((await app.inject({ method: 'PUT', url: '/api/v1/system-settings/language.arabicPreview', headers: admin, payload: { value: 'off' } })).statusCode).toBe(200);
+    expect(await config()).toBe('everyone');
     await app.close();
   });
 
-  it('a server without the settings service says off', async () => {
+  it('a server without the settings service says everyone too', async () => {
     const app = await buildApp({ authService, tokenService });
-    expect((await app.inject({ method: 'GET', url: '/api/v1/config' })).json().data.arabicPreview).toBe('off');
+    expect((await app.inject({ method: 'GET', url: '/api/v1/config' })).json().data.arabicPreview).toBe('everyone');
     await app.close();
   });
 });

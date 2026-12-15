@@ -457,3 +457,16 @@ describe('AppShell', () => {
   });
 });
 
+
+// Owner, Dec 2026: Language and Look on the top bar's right side, before the account menu.
+describe('the top bar’s Language and Look switches', () => {
+  it('sit in the header, before the account menu', async () => {
+    renderShell();
+    const header = document.querySelector('[data-app-header]') as HTMLElement;
+    const lang = await within(header).findByRole('button', { name: 'Language: English' });
+    const look = within(header).getByRole('button', { name: /^Look: / });
+    const account = within(header).getByRole('button', { name: 'Account menu' });
+    expect(lang.compareDocumentPosition(look) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(look.compareDocumentPosition(account) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});

@@ -11,8 +11,7 @@
 //   ADMIN_TWO_STEP=off; the website on --web (Vite, VITE_API_URL pointing at --api) — or both on one port (WEB_ROOT).
 // - Playwright: PLAYWRIGHT_MODULE (default the audit tools' copy); Chrome: the installed one (channel 'chrome');
 //   axe-core from the audit tools.
-// - Screens: KEYS_E2E_OUT, default C:/mico-dev/tmp/keys/e2e. Exit code 0 = all passed. It deletes what it made and
-//   puts the Arabic preview setting back.
+// - Screens: KEYS_E2E_OUT, default C:/mico-dev/tmp/keys/e2e. Exit code 0 = all passed. It deletes what it made.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -113,8 +112,6 @@ const hour = 36e5;
 const at = (ms) => new Date(Math.floor((Date.now() + ms) / hour) * hour).toISOString();
 const meeting = must(await call(admin, 'POST', '/meetings', { title: `Keys meeting ${stamp}`, projectId: mico.id, status: 'SCHEDULED', startAt: at(30 * hour), endAt: at(31 * hour), timeZone: 'Asia/Muscat' }), 'meeting');
 made.meetings.push(meeting.id);
-const settingsBefore = must(await call(admin, 'GET', '/system-settings'), 'settings');
-const previewBefore = settingsBefore.find((s) => s.key === 'language.arabicPreview')?.value ?? 'off';
 
 const browser = await chromium.launch({ channel: 'chrome', headless: !flag('headed') });
 const errors = [];
@@ -192,7 +189,7 @@ await block('the list of shortcuts (Ctrl+/ and ?)', async () => {
   check('keys are shown as this keyboard has them (Ctrl, not ⌘)', text.includes('Ctrl') && !text.includes('⌘'));
   const searchBox = list.getByRole('searchbox', { name: 'Find a shortcut' });
   check('focus starts in the search box', await searchBox.evaluate((el) => el === document.activeElement));
-  check('the Arabic preview is off: no "Switch language" row for anyone', !text.includes('Switch language'));
+  check('1.41: everyone may switch language — the list has "Switch language"', text.includes('Switch language'));
   await searchBox.fill('chat');
   const chatOnly = await list.innerText();
   check('the search box narrows the list ("chat" → Chat, not Mark done)', chatOnly.includes('Chat') && !chatOnly.includes('Mark done'));
@@ -760,11 +757,10 @@ await block('a Mac: ⌘ keys and ⌫', async () => {
 
 // ═══════════════════════════════════════ 12. Arabic (right to left) and Alt+Shift+L ═══════════════════════════════════════
 await block('Arabic: Alt+Shift+L, right to left, the list in Arabic', async () => {
-  must(await call(admin, 'PUT', '/system-settings/language.arabicPreview', { value: 'admins' }), 'arabic preview');
   const { context, page: ar } = await open(admin);
   await go(ar, '/dashboard');
   await ar.keyboard.press('Control+/');
-  check('with the preview on, the list has "Switch language" (Alt+Shift+L)', (await shortcutList(ar).innerText()).includes('Switch language'));
+  check('the list has "Switch language" (Alt+Shift+L)', (await shortcutList(ar).innerText()).includes('Switch language'));
   await ar.keyboard.press('Escape');
   await blur(ar);
   await ar.keyboard.press('Alt+Shift+L');
@@ -797,14 +793,18 @@ await block('Arabic: Alt+Shift+L, right to left, the list in Arabic', async () =
   await ar.keyboard.press('Alt+Shift+L');
   check('Alt+Shift+L switches back to English', !!(await until(async () => (await ar.evaluate(() => document.documentElement.dir)) !== 'rtl')));
   await context.close();
-  // An employee the preview doesn't allow ("administrators only"): no language key, not in the list.
+  // 1.41 (owner): an employee may switch too — the key works and is listed (then back to English).
   const { context: c2, page: em } = await open(omar);
   await go(em, '/dashboard');
   await em.keyboard.press('Alt+Shift+L');
   await settle(em, 800);
   await em.keyboard.press('Control+/');
   const emText = await shortcutList(em).innerText();
-  check('an employee the preview doesn’t allow: Alt+Shift+L does nothing and isn’t listed', (await em.evaluate(() => document.documentElement.dir)) !== 'rtl' && !emText.includes('Switch language'));
+  check('an employee: Alt+Shift+L switches to Arabic and is listed', (await em.evaluate(() => document.documentElement.dir)) === 'rtl' && emText.includes('تبديل اللغة'));
+  await em.keyboard.press('Escape');
+  await blur(em);
+  await em.keyboard.press('Alt+Shift+L');
+  await until(async () => (await em.evaluate(() => document.documentElement.dir)) !== 'rtl');
   await c2.close();
 });
 
@@ -847,7 +847,6 @@ await block('phone layout: Esc closes the sheets; a tablet with a keyboard', asy
 // ═══════════════════════════════════════ clean-up ═══════════════════════════════════════
 await ctxA.close();
 await browser.close();
-await call(admin, 'PUT', '/system-settings/language.arabicPreview', { value: previewBefore });
 for (const id of made.fields) {
   await call(admin, 'PUT', `/projects/${mico.id}/task-fields/${id}`, { archived: true });
   await call(admin, 'DELETE', `/projects/${mico.id}/task-fields/${id}`);

@@ -29,7 +29,7 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
           {subtitle ? <p className="mt-1 text-sm text-ink-2">{subtitle}</p> : null}
           <div className="mt-6">{children}</div>
         </div>
-        {/* Arabic version (Dec 2026): English · العربية, while System Settings → Arabic (preview) is on. */}
+        {/* Arabic version (Dec 2026): English · العربية (kept on this device; after signing in, the account’s language wins). */}
         <AuthLanguageSwitch className="mt-6 justify-center" />
       </div>
     </main>

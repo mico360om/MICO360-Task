@@ -64,12 +64,6 @@ export const SETTINGS: readonly SettingEntry[] = [
     keywords: ['invitation', 'invite', 'link', 'temporary password', 'new people', 'sign up'],
   },
   {
-    // Arabic version (Dec 2026): who may switch the website to Arabic while it is a preview.
-    id: 'arabic-preview', category: 'company', title: 'Arabic (preview)', icon: 'language', kind: 'inline',
-    description: 'Who can switch the website to Arabic while it is being finished.',
-    keywords: ['arabic', 'language', 'العربية', 'translation', 'rtl', 'preview', 'locale'],
-  },
-  {
     id: 'import', category: 'company', title: 'Import', icon: 'import', kind: 'link', href: '/import', linkLabel: 'Open Import',
     description: 'Bring in tasks, people, guests or projects from an Excel or CSV file.',
     keywords: ['excel', 'csv', 'spreadsheet', 'upload', 'bulk', 'users', 'guests', 'projects', 'tasks'],

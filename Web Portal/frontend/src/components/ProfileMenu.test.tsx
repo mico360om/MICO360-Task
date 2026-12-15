@@ -80,28 +80,14 @@ describe('Tour of the site', () => {
   });
 });
 
-describe('the account menu’s Look switch (1.40)', () => {
-  it('offers Light, Dark and Auto (follow device); a pick shows at once and is saved on the account', async () => {
-    const puts: unknown[] = [];
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: string, init?: RequestInit) => {
-        if (String(input).endsWith('/users/me/preferences') && init?.method === 'PUT') puts.push(JSON.parse(String(init.body)));
-        return new Response(JSON.stringify({ data: me() }), { status: 200, headers: { 'content-type': 'application/json' } });
-      }),
-    );
+// Owner, Dec 2026: Look and Language moved to the top bar (and stay in Settings) — not a third place here.
+describe('the account menu has no Look or Language switch', () => {
+  it('neither appears in the menu', async () => {
+    answer(me());
     show(me());
     fireEvent.click(face());
-    const look = screen.getByRole('group', { name: 'Look' });
-    const items = Array.from(look.querySelectorAll('[role="menuitemradio"]')).map((b) => b.getAttribute('aria-label'));
-    expect(items).toEqual(['Light', 'Dark', 'Auto (follow device)']);
-    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Dark' }));
-    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
-    expect(screen.getByRole('menuitemradio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true');
-    // The menu stays open to show the new look.
-    expect(screen.getByRole('menu')).toBeInTheDocument();
-    await waitFor(() => expect(puts).toEqual([{ theme: 'dark' }]));
-    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Auto (follow device)' }));
-    await waitFor(() => expect(puts).toEqual([{ theme: 'dark' }, { theme: 'system' }]));
+    expect(screen.queryByRole('group', { name: 'Look' })).toBeNull();
+    expect(screen.queryByRole('menuitemradio')).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: /العربية|English/ })).toBeNull();
   });
 });

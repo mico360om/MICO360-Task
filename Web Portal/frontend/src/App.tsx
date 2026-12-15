@@ -26,7 +26,7 @@ const lazyPage = <T extends string>(load: () => Promise<Record<T, ComponentType>
   lazy(loadWithRecovery(() => load().then((m) => ({ default: m[name] }))));
 
 // 1.25.2: the Dashboard loads with its own code too (it was in the script every page loads first).
-// Arabic version (Dec 2026): following the account's language — only for the people Arabic (preview) allows.
+// Arabic version (Dec 2026): following the account's language (the staff site; 1.41: anyone may choose Arabic).
 const LanguageSync = lazyPage(() => import('./lib/i18n/language-sync'), 'LanguageSync');
 const DashboardPage = lazyPage(() => import('./pages/DashboardPage'), 'DashboardPage');
 const ForgotPasswordPage = lazyPage(() => import('./pages/ForgotPasswordPage'), 'ForgotPasswordPage');
@@ -189,7 +189,7 @@ export function App() {
   useFullLoadAfterUpdate();
   // 1.28: a tapped notice moves this page inside the app (public/sw.js asks), so unsaved work stays.
   useNoticeOpen();
-  // Arabic version (Dec 2026): the page's language follows the account and System Settings → Arabic (preview); a
+  // Arabic version (Dec 2026): the page's language follows the account (anyone may choose Arabic, 1.41); a
   // change draws the whole page again in the new language (no reload).
   const followAccountLanguage = useLanguageGate();
   const { pathname } = useLocation();
@@ -341,7 +341,7 @@ export function App() {
       <ImpersonationBar />
       <ImpersonationNotice />
       <TabOfflineGate path={pathname}>{routes}</TabOfflineGate>
-      {/* Arabic version: the account’s language, followed only for the people Arabic (preview) allows (its code loads then). */}
+      {/* Arabic version: the account’s language, followed on the staff site (its code loads then). */}
       {followAccountLanguage ? (
         <Suspense fallback={null}>
           <LanguageSync />

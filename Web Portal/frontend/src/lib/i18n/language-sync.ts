@@ -11,26 +11,22 @@ import { useLanguageGate } from './preview';
 /**
  * The language on the person's account (Arabic version, Dec 2026). Like the row mode (lib/density.ts): the choice
  * shows at once and is remembered on this device, then saved on the account (User.locale), so it follows them to
- * every computer. While Arabic is a preview, System Settings → "Arabic (preview)" decides who may use it; anyone
- * else sees English, whatever their account or device says (nothing on the account changes).
+ * every computer. Owner, 1.41: anyone on the staff site may choose English or Arabic (the top bar, Settings, the
+ * sign-in page); the account's language wins once they are signed in.
  */
-
-/** A language picked on the sign-in page before signing in: saved on the account once they are in. */
-export const PENDING_LANG_KEY = 'mico360.lang.pending';
 
 const MUTATION_KEY = ['language'] as const;
 
 /**
- * Once, at the app's root: keeps the page's language in step with the account and the preview setting.
- * - Not allowed (any more): English, and this device forgets Arabic (development's pseudo-locales are left alone).
- * - Allowed and signed in: a language picked on the sign-in page is saved on the account; otherwise the account's
- *   language is shown and remembered here. While a change is being saved, the answer read before it is ignored.
+ * Once, at the app's root: keeps the page's language in step with the account. Signed in, the account's language
+ * is shown and remembered on this device (a language picked on the sign-in page gives way to it; development's
+ * pseudo-locales are left alone). While a change is being saved, the answer read before it is ignored.
  */
 export function useLanguageSync(): void {
   useAccountLanguage(useLanguageGate());
 }
 
-/** The app root's lazy part: follows the account's language (mounted only while the preview allows this person). */
+/** The app root's lazy part: follows the account's language (mounted on the staff site, App.tsx). */
 export function LanguageSync() {
   useAccountLanguage(true);
   return null;
@@ -41,21 +37,9 @@ function useAccountLanguage(allowed: boolean): void {
   const prefs = useQuery({ queryKey: DATE_PREFS_KEY, queryFn: () => preferencesApi(apiClient).get(), staleTime: 5 * 60_000, enabled: signedIn && allowed });
   const fromAccount = (prefs.data as DatePreferences | undefined)?.locale;
   const saving = useIsMutating({ mutationKey: MUTATION_KEY }) > 0;
-  const save = useSaveLanguage();
   useEffect(() => {
     const choice = currentChoice();
     if (!allowed || !signedIn || saving) return;
-    let pending: string | null = null;
-    try {
-      pending = sessionStorage.getItem(PENDING_LANG_KEY);
-      sessionStorage.removeItem(PENDING_LANG_KEY);
-    } catch {
-      /* storage blocked */
-    }
-    if (isLang(pending)) {
-      if (pending !== fromAccount) save.mutate(pending);
-      return;
-    }
     if (!isLang(fromAccount) || choice === 'en-XA' || choice === 'ar-XB' || fromAccount === choice) return;
     rememberChoice(fromAccount);
     void setLanguage(fromAccount);
@@ -83,9 +67,9 @@ function useSaveLanguage() {
 }
 
 /**
- * Change the language (the account menu, Settings, the sign-in page): shown at once and remembered on this device;
- * signed in, also saved on the account (a refused save puts the old language back and `failed` says so); signed
- * out, saved on the account right after signing in.
+ * Change the language (the top bar, Settings, the sign-in page): shown at once and remembered on this device (so the
+ * next load starts in it, no flash); signed in, also saved on the account (a refused save puts the old language back
+ * and `failed` says so). Signed out, this device only: after signing in the account's language wins.
  */
 export function useSetLanguage() {
   const signedIn = useAuthStore((s) => s.isAuthenticated);
@@ -95,14 +79,7 @@ export function useSetLanguage() {
       const before = currentLang();
       rememberChoice(to);
       void setLanguage(to);
-      if (!signedIn) {
-        try {
-          sessionStorage.setItem(PENDING_LANG_KEY, to);
-        } catch {
-          /* storage blocked */
-        }
-        return;
-      }
+      if (!signedIn) return;
       save.mutate(to, {
         onError: () => {
           rememberChoice(before);

@@ -24,6 +24,12 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ### Bug fixes
 - Give an appreciation: the message counter counts the text you typed, and the message box no longer shows example text that looked like a message already written (an empty box said “0 of 500”). Own messages can now be as long as on the Appreciations page (1000 characters).
+- Language and Look on the top bar: two small buttons on the right of the top bar, before your picture. **EN** / **ع** opens English / العربية; the sun, moon or half circle opens Light, Dark or Auto (follow device). Your choice shows at once (no reload), is saved on your account and follows you to every computer, phone and browser you sign in on. Alt+Shift+L still switches the language. On a phone both are at the top of the More menu.
+
+### Improvements
+- Everyone can choose Arabic: the System Settings card “Arabic (preview)” is gone — every staff member can always pick English or العربية (the top bar, Settings, the sign-in page). An old saved value is kept but no longer used.
+- The account menu no longer has the Look and Language switches (they are on the top bar and in Settings, so they are not in three places).
+- The sign-in page keeps its own language choice on that device; after you sign in, the language saved on your account is used.
 
 ## [1.40.0] - 2026-12-16
 

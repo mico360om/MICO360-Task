@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
-import { currentChoice, currentLang, initLanguage, languageAllowed, LANG_STORAGE_KEY, msg, plural, rememberChoice, setLanguage, storedChoice, t, useLanguage } from './index';
+import { currentChoice, currentLang, initLanguage, LANG_STORAGE_KEY, msg, plural, rememberChoice, setLanguage, storedChoice, t, useLanguage } from './index';
 
 afterEach(async () => {
   await setLanguage('en');
@@ -65,12 +65,3 @@ describe('the website’s language', () => {
   });
 });
 
-describe('who may choose Arabic while it is a preview', () => {
-  it('off: nobody; admins: administrators only; everyone: everyone', () => {
-    expect(languageAllowed('off', true)).toBe(false);
-    expect(languageAllowed(undefined, true)).toBe(false);
-    expect(languageAllowed('admins', true)).toBe(true);
-    expect(languageAllowed('admins', false)).toBe(false);
-    expect(languageAllowed('everyone', false)).toBe(true);
-  });
-});

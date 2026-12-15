@@ -1,53 +1,27 @@
-import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { apiClient } from '../../api/client';
-import { configApi } from '../../api/config';
 import { useAuthStore } from '../../stores/auth-store';
-import { currentChoice, isArabicPreview, languageAllowed, rememberChoice, setLanguage, useLanguage, type ArabicPreview } from './index';
+import { useLanguage } from './index';
 
 /**
- * Who may use Arabic while it is a preview (Arabic version, Dec 2026) — the small part every page loads. The account
- * sync and the switches themselves load only for the people the preview allows (language-sync.ts, LanguageSwitch).
+ * Where the language switch and the account's language apply (Arabic version, Dec 2026). Owner, 1.41: every staff
+ * member may always choose English or Arabic — the "Arabic (preview)" site setting that decided it was retired.
+ * The client portal, shared client links, door screens and certificate checks are a later stage (and must make no
+ * staff request): there nothing is shown, read or changed.
  */
+const OUTSIDE = /^\/(portal|client|door|verify)(\/|$)/;
 
-/** System Settings → "Arabic (preview)" from the public /config (undefined until it answers; an older server: off). */
-export function useArabicPreview(enabled = true): ArabicPreview | undefined {
-  const { data } = useQuery({ queryKey: ['app-config'], queryFn: () => configApi(apiClient).get(), staleTime: Infinity, refetchOnWindowFocus: false, enabled });
-  if (!data) return undefined;
-  const v = (data as { arabicPreview?: unknown }).arabicPreview;
-  return isArabicPreview(v) ? v : 'off';
+/** May the language switch show here? Everyone but a signed-in client account (the sign-in pages: always). */
+export function useLanguageSwitchShown(): boolean {
+  return !useAuthStore((s) => s.isAuthenticated && s.isClient());
 }
 
 /**
- * May the language switch show here? Signed in: the setting with their role. Signed out (the sign-in pages): unless
- * it is off — nobody is known yet.
- */
-export function useLanguageSwitchShown(enabled = true): boolean {
-  const preview = useArabicPreview(enabled);
-  const signedIn = useAuthStore((s) => s.isAuthenticated);
-  const admin = useAuthStore((s) => s.isAdmin());
-  if (!signedIn) return preview === 'admins' || preview === 'everyone';
-  return languageAllowed(preview, admin);
-}
-
-/**
- * Once, at the app's root: draws the page again when the language changes, and puts English back (this device
- * forgetting Arabic) for anyone the preview doesn't allow (any more). True when the account's language should be
- * followed (language-sync.ts). The client portal, shared client links, door screens and certificate checks are a
- * later stage (and must make no staff request): nothing is read or changed there.
+ * Once, at the app's root: draws the page again when the language changes. True when the account's language should
+ * be followed (language-sync.ts) — anywhere but the client portal and the other pages outside the staff site.
  */
 export function useLanguageGate(): boolean {
   useLanguage();
   const { pathname } = useLocation();
   const client = useAuthStore((s) => s.isClient());
-  const outside = client || /^\/(portal|client|door|verify)(\/|$)/.test(pathname);
-  const preview = useArabicPreview(!outside);
-  const allowed = useLanguageSwitchShown(!outside);
-  useEffect(() => {
-    if (outside || preview === undefined || allowed || currentChoice() !== 'ar') return;
-    rememberChoice('en');
-    void setLanguage('en');
-  }, [outside, preview, allowed]);
-  return !outside && allowed;
+  return !client && !OUTSIDE.test(pathname);
 }

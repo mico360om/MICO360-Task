@@ -875,8 +875,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       roomsEnabled: deps.roomsEnabled ? await deps.roomsEnabled().catch(() => true) : true,
       // Offline app (Dec 2026): whether the installed app may keep an offline copy, and for how many days (0 = no limit).
       offline: await offlineConfigOf(deps.settingsService ? () => deps.settingsService!.offlineSettings() : undefined),
-      // Arabic version (Dec 2026): who may switch the website to Arabic while it is a preview (off / admins / everyone).
-      arabicPreview: deps.settingsService ? await deps.settingsService.arabicPreview().catch(() => 'off' as const) : 'off',
+      // Arabic version: 1.41 retired the "Arabic (preview)" setting — everyone may choose Arabic. Still sent, so a page
+      // opened before the update (it reads this) keeps its language switch until it reloads.
+      arabicPreview: 'everyone' as const,
       serverTime: new Date().toISOString(),
     },
   }));
