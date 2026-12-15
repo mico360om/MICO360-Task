@@ -106,7 +106,6 @@ const activityOf = async (taskId) => {
 };
 const rulesNow = async () => must(await api(admin, 'GET', `/automation-rules?companyId=${company.id}`), 'rules');
 const made = [];
-let otherCompany = null;
 
 const browser = await chromium.launch({ channel: 'chrome', headless: !flag('headed') });
 const shot = (pg, name) => pg.screenshot({ path: path.join(OUT, `${name}.png`), fullPage: true }).catch(() => {});
@@ -145,7 +144,6 @@ await block('An employee is kept out', async () => {
 await block('A company Manager manages their own company’s rules, and only those (owner, 15 Dec 2026)', async () => {
   const hana = await login('hana');
   const other = must(await api(admin, 'POST', '/companies', { name: `Fabrikam rules ${stamp}`, code: `R${stamp}` }), 'second company');
-  otherCompany = other;
   const theirs = must(await api(admin, 'POST', '/automation-rules', { companyId: other.id, name: `Fabrikam rule ${stamp}`, enabled: false, trigger: { type: 'TASK_DONE' }, actions: [{ type: 'SET_PRIORITY', priority: 'LOW' }] }), 'other company rule');
   made.push(theirs.id);
   const opts = must(await api(hana, 'GET', '/automation-rules/options'), 'Manager options');
@@ -172,7 +170,7 @@ await block('A company Manager manages their own company’s rules, and only tho
   const mp = await mctx.newPage();
   await signIn(mp, 'hana');
   const link = mp.getByRole('link', { name: 'Automatic rules' }).first();
-  check('the Manager’s menu has Automatic rules', (await link.count()) > 0);
+  check('the Manager’s menu has Automatic rules', await link.waitFor({ timeout: 15000 }).then(() => true, () => false));
   await link.click();
   await mp.locator('[data-automatic-rules]').waitFor({ timeout: 20000 });
   await mp.getByText(`Hana rule renamed ${stamp}`).first().waitFor({ timeout: 15000 });
@@ -181,6 +179,9 @@ await block('A company Manager manages their own company’s rules, and only tho
   await shot(mp, '00-manager');
   await mctx.close();
   check('a Manager deletes their own rule (204)', (await api(hana, 'DELETE', `/automation-rules/${id}`)).status === 204);
+  // The second company goes now (archived, with its rule deleted), so the administrator's page below starts on the seed's company.
+  must(await api(admin, 'DELETE', `/automation-rules/${theirs.id}`), 'delete the other company’s rule');
+  check('the second company is archived', (await api(admin, 'POST', `/companies/${other.id}/archive`)).status < 300);
 });
 
 await block('System Settings → Automatic rules', async () => {
@@ -370,7 +371,6 @@ await block('Phone-sized screen', async () => {
 await block('Clean up', async () => {
   for (const id of made) await api(admin, 'DELETE', `/automation-rules/${id}`);
   check('the rules made here are deleted', (await rulesNow()).filter((r) => made.includes(r.id)).length === 0);
-  if (otherCompany) check('the second company is archived', (await api(admin, 'POST', `/companies/${otherCompany.id}/archive`)).status < 300);
 });
 
 await browser.close();
