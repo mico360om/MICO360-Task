@@ -143,7 +143,7 @@ export const SETTINGS: readonly SettingEntry[] = [
   {
     id: 'whatsapp', category: 'notifications', title: 'WhatsApp', icon: 'whatsapp', kind: 'link', href: '/admin/settings/whatsapp', linkLabel: 'Open WhatsApp',
     description: 'Urgent alerts by WhatsApp as well as by text, through Meta’s WhatsApp Business Cloud API with approved message templates.',
-    keywords: ['whatsapp', 'meta', 'facebook', 'urgent', 'super urgent', 'template', 'templates', 'business', 'cloud api', 'delivery reports', 'webhook', 'what sends a whatsapp message'],
+    keywords: ['whatsapp', 'meta', 'facebook', 'urgent', 'super urgent', 'template', 'templates', 'business', 'cloud api', 'delivery reports', 'webhook', 'what sends a whatsapp message', 'check connection', 'setup guide', 'message kinds', 'recent messages'],
   },
   {
     id: 'daily-email', category: 'notifications', title: 'Daily email', icon: 'mail', kind: 'inline', wide: true,

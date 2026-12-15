@@ -923,6 +923,8 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'PUT /whatsapp/templates': 'admin',
   'PUT /whatsapp/kinds': 'admin',
   'POST /whatsapp/config/test': 'admin',
+  'POST /whatsapp/config/check': 'admin',
+  'GET /whatsapp/recent': 'admin',
   'GET /whatsapp/usage': 'admin',
   'GET /whatsapp/webhook': 'public',
   'POST /whatsapp/webhook': 'public',

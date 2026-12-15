@@ -70,6 +70,9 @@ export const SMS_WORDS = {
   waFailed: (reason: string) => `WhatsApp: ${reason}`,
 } as const;
 
+/** A failed WhatsApp message that went by SMS instead (its reason says so): the WhatsApp page counts them. */
+export const isWaFallbackReason = (reason: string | null): boolean => !!reason && reason.startsWith('WhatsApp failed (') && reason.endsWith('sent by SMS instead.');
+
 /** WhatsApp (15 Dec 2026): a person's channel for urgent alerts while WhatsApp is on. */
 export type UrgentChannel = 'SMS' | 'WHATSAPP' | 'BOTH';
 /** A follow-up SMS made after (or beside) a WhatsApp message: its dedupe key starts with this; it skips the hourly limit. */

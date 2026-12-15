@@ -44,6 +44,67 @@ export interface WhatsAppView {
   lastError: string | null;
   lastErrorAt: string | null;
   problem: string | null;
+  /** 16 Dec 2026: the last Check connection with the current details (null: not checked since they changed). */
+  check: WaCheck | null;
+  /** The last test with the current details, passed or not (null: none yet). */
+  lastTest: WaLastTest | null;
+}
+
+/** A template as Meta lists it. */
+export interface WaMetaTemplate {
+  name: string;
+  language: string;
+  /** Meta's words: APPROVED, PENDING, REJECTED, PAUSED, DISABLED… */
+  status: string;
+  category: string;
+}
+
+/** Check connection: what Meta said about the phone number and the templates (never the token). */
+export interface WaCheck {
+  ok: boolean;
+  at: string;
+  displayPhoneNumber: string | null;
+  verifiedName: string | null;
+  /** GREEN · YELLOW · RED · UNKNOWN */
+  qualityRating: string | null;
+  /** null: couldn't be read (templatesReason says why). */
+  templates: WaMetaTemplate[] | null;
+  templatesReason: string | null;
+  /** Why the check failed. */
+  reason: string | null;
+}
+
+export interface WaLastTest {
+  ok: boolean;
+  at: string;
+  to: string | null;
+  reason: string | null;
+}
+
+/** A template's last real send (a message that went, or failed). */
+export interface WaLastSend {
+  ok: boolean;
+  at: string;
+  reason: string | null;
+}
+
+export interface WaRecentMessage {
+  id: string;
+  kind: string;
+  template: WaTemplateKey | null;
+  status: string;
+  reason: string | null;
+  /** Masked. */
+  phone: string;
+  userId: string | null;
+  userName: string | null;
+  taskId: string | null;
+  at: string;
+}
+
+export interface WhatsAppRecent {
+  messages: WaRecentMessage[];
+  templates: Record<WaTemplateKey, WaLastSend | null>;
 }
 
 export interface WhatsAppDetailsInput {
@@ -74,6 +135,8 @@ export interface WhatsAppUsage {
   today: WaUsageCounts;
   thisMonth: WaUsageCounts;
   lastMonth: WaUsageCounts;
+  /** 16 Dec 2026: the last 30 days; `fallback`: failed WhatsApp messages that went by SMS instead. */
+  last30Days?: WaUsageCounts & { fallback: number };
 }
 
 export function whatsappApi(client: ApiClient) {
@@ -85,6 +148,9 @@ export function whatsappApi(client: ApiClient) {
     saveKinds: (kinds: WaKinds) => client.put<{ data: WhatsAppView }>('/whatsapp/kinds', kinds).then((r) => r.data),
     /** The test template to the administrator's own mobile number (Settings → Notifications). */
     test: () => client.post<{ data: WhatsAppTestResult }>('/whatsapp/config/test', {}).then((r) => r.data),
+    /** Check connection: Meta reads back the phone number and the templates (nothing is sent). */
+    check: () => client.post<{ data: { check: WaCheck | null; view: WhatsAppView } }>('/whatsapp/config/check', {}).then((r) => r.data),
+    recent: () => client.get<{ data: WhatsAppRecent }>('/whatsapp/recent').then((r) => r.data),
     usage: () => client.get<{ data: WhatsAppUsage }>('/whatsapp/usage').then((r) => r.data),
   };
 }

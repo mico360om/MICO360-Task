@@ -14,6 +14,15 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Improvements
+- System Settings → WhatsApp is now easy to set up. The top of the page says in plain words whether WhatsApp is Not set up, Set up but off, Working or has a Problem, with the one next thing to do and a “Go to step” button. Below it, a seven-step setup guide ticks itself as each step is done: the Meta business account and phone number, the Meta app and permanent token (with links to Meta’s pages), pasting the IDs and token here, a test message, the message templates, delivery reports (optional) and switching on.
+- WhatsApp: “Check connection” asks Meta about your number with the saved details — it shows the business name, the number and Meta’s quality rating, or why Meta refused them — without sending anything to anyone. Each template now shows its status: Approved at Meta, Waiting for Meta’s approval, Rejected, Not found at Meta, Sent OK or Failed with the reason (from the last check or the last real message), with Copy buttons for its name and text.
+- WhatsApp: each detail has a “Where do I find this?” help, and the details are checked before saving with plain messages (the IDs are only digits, the token has no spaces, a gentle hint when a token doesn’t look like Meta’s). The last test stays on the page, also when it failed and why. If you have no mobile number yet, you can add it right in the test step (Oman by default).
+- WhatsApp: the message kinds show the template each one uses and who gets it; Usage now shows this month, the last 30 days, failures and messages that went by SMS instead; a new Recent messages list shows the last 10 WhatsApp messages (numbers hidden) with a link to the messages log already filtered to WhatsApp. Ctrl+S saves the details. Once everything is done and on, the setup steps fold away.
+
+### Security
+- WhatsApp “Check connection” is for administrators only, limited to 5 a minute, and recorded in the audit log without the access token; the token is sent to Meta only and never shown back.
+
 ## [1.40.0] - 2026-12-16
 
 ### New features

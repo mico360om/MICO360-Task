@@ -2202,7 +2202,8 @@ async function main(): Promise<void> {
     box: secretBoxFromEnv(env),
     webhookUrl: `${env.API_BASE_URL.replace(/\/+$/, '')}/api/v1/whatsapp/webhook`,
   });
-  const whatsappSender = createWhatsAppSender({ config: whatsappConfig, client: createWhatsAppClient({ graphUrl: env.WHATSAPP_GRAPH_URL }), appUrl: env.APP_URL });
+  const whatsappClient = createWhatsAppClient({ graphUrl: env.WHATSAPP_GRAPH_URL });
+  const whatsappSender = createWhatsAppSender({ config: whatsappConfig, client: whatsappClient, appUrl: env.APP_URL });
   const smsGateway = createGatewayClient();
   const smsStore = createPrismaSmsStore(prisma);
   const smsPreferences = createPrismaPreferenceStore(prisma);
@@ -3733,6 +3734,8 @@ async function main(): Promise<void> {
       service: smsService,
       store: smsStore,
       ownPhone: async (userId) => (await prisma.user.findFirst({ where: { id: userId, deletedAt: null }, select: { smsPhone: true } }))?.smsPhone ?? null,
+      client: whatsappClient, // Check connection (16 Dec 2026)
+      userNames: (ids) => resolveUserNames(ids),
       timeZone: companyTz,
       kick: () => smsKick(),
     },

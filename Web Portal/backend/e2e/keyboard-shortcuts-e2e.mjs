@@ -658,6 +658,11 @@ await block('Ctrl+S / Ctrl+Enter in forms (project, meeting, new task, custom fi
 
   // WhatsApp: Ctrl+S in its details form submits it.
   await go(page, '/admin/settings/whatsapp');
+  // 16 Dec 2026: the details form sits in setup step 3 (folded once everything is done): open it first.
+  const showSteps = page.getByRole('button', { name: /show the setup steps/ });
+  if (await showSteps.count()) await showSteps.click();
+  const step3 = page.locator('[data-wa-step="details"] button[aria-expanded="false"]');
+  if (await step3.count()) await step3.click();
   const firstBox = page.locator('main form input:not([type="hidden"]):not([type="checkbox"])').first();
   if (await firstBox.count()) {
     await firstBox.focus();

@@ -9,6 +9,9 @@
  * task reaches the fake Meta as the template with its two parameters → signed delivery report → Delivered → WhatsApp
  * refuses (not on WhatsApp) → the SMS fallback → "both" → a failure reported later by the webhook → fallback again →
  * the status chip (Last error / Working) → usage → the sign-in code choice. Tidies up at the end. Exit 0 = all passed.
+ * 16 Dec 2026 (the page made easy to set up): Check connection (the fake Meta answers the phone number's name and
+ * quality and the templates with their approval; a wrong token in plain words), the last test kept (also a failed one),
+ * recent messages (masked, no text) with each template's last send, and usage for the last 30 days with SMS fallbacks.
  */
 import { createServer } from 'node:http';
 import { createHmac } from 'node:crypto';
@@ -38,22 +41,35 @@ const readBody = (req) => new Promise((r) => { let b = ''; req.on('data', (c) =>
 
 // ── Fake Meta: POST /v21.0/{phone-number-id}/messages (Bearer TOKEN) ──
 const metaGot = [];
+/** Check connection's reads (never a message). */
+const metaReads = [];
 /** The next answers (an error code), else success. */
 const metaNext = [];
 let metaSeq = 0;
+/** Meta's message ids differ from run to run (the outbox keeps the old ones: a re-run on the same database). */
+const RUN = Date.now().toString(36);
 const meta = createServer(async (req, res) => {
   const body = await readBody(req);
   const send = (status, data) => {
     res.writeHead(status, { 'content-type': 'application/json' });
     res.end(JSON.stringify(data));
   };
-  if (req.method !== 'POST' || req.url !== `/v21.0/${PHONE_ID}/messages`) return send(404, { error: { code: 100, message: 'Unknown path' } });
   if (req.headers.authorization !== `Bearer ${TOKEN}`) return send(401, { error: { code: 190, message: 'Invalid OAuth access token.' } });
+  // Check connection (16 Dec 2026): the phone number and the business account's templates.
+  if (req.method === 'GET' && req.url === `/v21.0/${PHONE_ID}?fields=display_phone_number,verified_name,quality_rating`) {
+    metaReads.push(req.url);
+    return send(200, { id: PHONE_ID, display_phone_number: '+968 9000 0009', verified_name: 'Contoso Projects', quality_rating: 'GREEN' });
+  }
+  if (req.method === 'GET' && req.url === '/v21.0/2098765432/message_templates?fields=name,language,status,category&limit=200') {
+    metaReads.push(req.url);
+    return send(200, { data: [{ name: 'hello_world', language: 'en_US', status: 'APPROVED', category: 'UTILITY' }, { name: 'mico360_super_urgent', language: 'en', status: 'APPROVED', category: 'UTILITY' }, { name: 'mico360_meeting_soon', language: 'en', status: 'PENDING', category: 'UTILITY' }] });
+  }
+  if (req.method !== 'POST' || req.url !== `/v21.0/${PHONE_ID}/messages`) return send(404, { error: { code: 100, message: 'Unknown path' } });
   const m = JSON.parse(body);
   metaGot.push(m);
   const code = metaNext.shift();
   if (code) return send(400, { error: { code, message: `fake error ${code}` } });
-  send(200, { messaging_product: 'whatsapp', contacts: [{ input: m.to, wa_id: m.to }], messages: [{ id: `wamid.E2E${++metaSeq}` }] });
+  send(200, { messaging_product: 'whatsapp', contacts: [{ input: m.to, wa_id: m.to }], messages: [{ id: `wamid.E2E${RUN}_${++metaSeq}` }] });
 });
 
 // ── Fake SMS gateway (only what the sweep uses) ──
@@ -133,9 +149,21 @@ async function main() {
   const meOff = await api('GET', '/sms/me', omarTok);
   ck('while WhatsApp is off people aren’t offered it', meOff.body?.data?.whatsappAvailable === false);
   await api('PUT', '/whatsapp/config', admin, { phoneNumberId: PHONE_ID, businessAccountId: '2098765432', token: 'EAAGanOLDtokenThatIsLongEnough000', appSecret: null });
+  const badCheck = await api('POST', '/whatsapp/config/check', admin, {});
+  ck('Check connection with a wrong token: Meta’s refusal in plain words', badCheck.status === 200 && badCheck.body?.data?.check?.ok === false && /access token/.test(badCheck.body.data.check.reason ?? ''), JSON.stringify(badCheck.body).slice(0, 200));
+  ck('… and the page keeps it', (await api('GET', '/whatsapp/config', admin)).body?.data?.check?.ok === false);
   const saved = await api('PUT', '/whatsapp/config', admin, { phoneNumberId: PHONE_ID, businessAccountId: '2098765432', token: TOKEN, appSecret: APP_SECRET });
   ck('details saved; the token and app secret never come back', saved.status === 200 && !saved.text.includes(TOKEN) && !saved.text.includes(APP_SECRET) && saved.body.data.tokenSaved && saved.body.data.appSecretSaved, saved.text.slice(0, 200));
   ck('the verify token and webhook address are shown', /^[\w-]{20,}$/.test(saved.body.data.verifyToken ?? '') && /\/api\/v1\/whatsapp\/webhook$/.test(saved.body.data.webhookUrl));
+  ck('a new token forgets the old check', saved.body.data.check === null);
+  ck('an employee can’t check the connection (403)', (await api('POST', '/whatsapp/config/check', omarTok, {})).status === 403);
+  const sentBefore = metaGot.length;
+  const check = await api('POST', '/whatsapp/config/check', admin, {});
+  const c = check.body?.data?.check;
+  ck('Check connection: the business name, number and quality from Meta', c?.ok === true && c.verifiedName === 'Contoso Projects' && c.displayPhoneNumber === '+968 9000 0009' && c.qualityRating === 'GREEN', JSON.stringify(check.body).slice(0, 300));
+  ck('… with the templates and their approval', c?.templates?.length === 3 && c.templates.find((t) => t.name === 'mico360_meeting_soon')?.status === 'PENDING');
+  ck('… the token never in the answer, nothing sent to anyone', !check.text.includes(TOKEN) && metaGot.length === sentBefore && metaReads.length === 2);
+  ck('… kept on the page', check.body?.data?.view?.check?.verifiedName === 'Contoso Projects');
   ck('switching on before a test is refused (409)', (await api('PUT', '/whatsapp/config/enabled', admin, { enabled: true })).status === 409);
   const test = await api('POST', '/whatsapp/config/test', admin, {});
   ck('the test goes to the admin’s own number (masked)', test.body?.data?.ok === true && test.body.data.to === '+968 ••••0001', JSON.stringify(test.body).slice(0, 200));
@@ -180,7 +208,7 @@ async function main() {
   ck('no SMS for it (WhatsApp only)', !smsFor(t1));
   const row1 = (await logOf(t1))[0];
   ck('the log: channel WhatsApp, Sent, the number masked', row1?.channel === 'WHATSAPP' && row1.status === 'SENT' && row1.phone === '+968 ••••0002', JSON.stringify(row1));
-  const wamid1 = 'wamid.E2E' + metaSeq;
+  const wamid1 = `wamid.E2E${RUN}_${metaSeq}`;
   const delivered = report(wamid1, 'delivered');
   ck('an unsigned report is refused (401)', (await fetch(`${BASE}/whatsapp/webhook`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: delivered })).status === 401);
   ck('a signed report is taken (200)', (await fetch(`${BASE}/whatsapp/webhook`, { method: 'POST', headers: signed(delivered), body: delivered })).status === 200);
@@ -206,7 +234,7 @@ async function main() {
   await api('PUT', '/sms/me', omarTok, { smsPhone: '+96890000002', smsUrgent: true, urgentChannel: 'WHATSAPP', whatsappFallback: true });
   const t4 = await superUrgent('WhatsApp e2e late failure');
   ck('sent by WhatsApp first', Boolean(await waitFor(() => metaFor(t4))));
-  const failed = report('wamid.E2E' + metaSeq, 'failed', [{ code: 131026, title: 'Message undeliverable' }]);
+  const failed = report(`wamid.E2E${RUN}_${metaSeq}`, 'failed', [{ code: 131026, title: 'Message undeliverable' }]);
   await fetch(`${BASE}/whatsapp/webhook`, { method: 'POST', headers: signed(failed), body: failed });
   await fetch(`${BASE}/whatsapp/webhook`, { method: 'POST', headers: signed(failed), body: failed });
   ck('then the SMS fallback (once)', Boolean(await waitFor(() => smsFor(t4), 15_000)) && smsGot.filter((m) => m.textMessage?.text?.includes(t4.key)).length === 1);
@@ -215,12 +243,23 @@ async function main() {
   metaNext.push(190);
   const badTest = await api('POST', '/whatsapp/config/test', admin, {});
   ck('a refused token: the test says so in plain words', badTest.body?.data?.ok === false && /access token/.test(badTest.body.data.message ?? ''), JSON.stringify(badTest.body).slice(0, 200));
+  const afterBad = (await api('GET', '/whatsapp/config', admin)).body?.data;
+  ck('the failed test is kept for the page (lastTest), still allowed on (an earlier test passed)', afterBad?.lastTest?.ok === false && /access token/.test(afterBad.lastTest.reason ?? '') && afterBad.tested === true, JSON.stringify(afterBad?.lastTest));
   ck('the chip: Last error', (await api('GET', '/whatsapp/config', admin)).body?.data?.status === 'ERROR');
   await sleep(1100);
   await api('POST', '/whatsapp/config/test', admin, {});
   ck('a good message: Working again', (await api('GET', '/whatsapp/config', admin)).body?.data?.status === 'WORKING');
   const usage = await api('GET', '/whatsapp/usage', admin);
   ck('usage counts WhatsApp messages', usage.body?.data?.today?.accepted >= 5 && usage.body.data.today.failed >= 2, JSON.stringify(usage.body));
+  const l30 = usage.body?.data?.last30Days;
+  ck('usage: the last 30 days with failures and SMS fallbacks', l30?.accepted >= 5 && l30.failed >= 2 && l30.fallback >= 2, JSON.stringify(l30));
+  const recent = await api('GET', '/whatsapp/recent', admin);
+  const msgs = recent.body?.data?.messages ?? [];
+  ck('recent: the last WhatsApp messages, newest first, numbers masked, no text', msgs.length >= 5 && msgs.length <= 10 && msgs.every((m) => /••••/.test(m.phone)) && !recent.text.includes('96890000002') && !recent.text.includes('pump check'), recent.text.slice(0, 300));
+  ck('… with the person’s name', msgs.some((m) => m.userId === omar.id && typeof m.userName === 'string' && m.userName.length > 0));
+  const lastSend = recent.body?.data?.templates ?? {};
+  ck('each template’s last send: Super Urgent failed (went by SMS), the test went, Meeting never', lastSend.superUrgent?.ok === false && /sent by SMS instead/.test(lastSend.superUrgent.reason ?? '') && lastSend.test?.ok === true && lastSend.meeting === null, JSON.stringify(lastSend));
+  ck('an employee can’t read recent messages (403)', (await api('GET', '/whatsapp/recent', omarTok)).status === 403);
   const view = (await api('GET', '/whatsapp/config', admin)).body.data;
   const tpl = await api('PUT', '/whatsapp/templates', admin, { ...view.templates, signIn: { name: 'mico360_sign_in_code', language: 'en' } });
   ck('the sign-in template is saved', tpl.body?.data?.templates?.signIn?.name === 'mico360_sign_in_code');
