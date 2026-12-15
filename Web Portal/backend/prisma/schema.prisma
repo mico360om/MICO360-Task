@@ -2060,6 +2060,11 @@ model RoomBooking {
   /// Several doors per room (Dec 2026): the door screen a Book now was made at (null: not made at a door, made
   /// before this was kept, or the screen's record is gone).
   doorTabletId  String?
+  /// Room AI (16 Dec 2026): how many people it is for (the Book dialog's optional People; null: not said); the one
+  /// "Still need the room?" reminder sent to an organiser who often doesn't check in, and their "Keep it" answer.
+  peopleCount      Int?
+  noShowRemindedAt DateTime?
+  stillNeededAt    DateTime?
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
   /// The record is kept for good: a room or person with bookings can't be removed from the database (rooms are
@@ -2077,6 +2082,33 @@ model RoomBooking {
   @@index([organizerId, startAt])
   @@index([status, startAt])
   @@map("room_bookings")
+}
+
+/// Room AI (16 Dec 2026): a month's room usage summary for one scope ("all", or a Manager's companies) — the AI's
+/// sentences (checked against the numbers) or the standard ones; numbersHash says which numbers they were written from.
+model RoomInsightSummary {
+  id          String   @id @default(cuid())
+  scopeKey    String   @db.VarChar(191)
+  /// "YYYY-MM".
+  month       String   @db.VarChar(7)
+  sentences   Json
+  /// "ai" or "template".
+  source      String   @db.VarChar(20)
+  numbersHash String   @db.VarChar(64)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([scopeKey, month])
+  @@map("room_insight_summaries")
+}
+
+/// Room AI (16 Dec 2026): things done once — the weekly no-show list ("no-show-week:2026-W51"), a monthly insights
+/// email ("insights-email:2026-11:<userId>"). The key is the primary key, so two servers can't both do one.
+model RoomAiMark {
+  key String   @id @db.VarChar(191)
+  at  DateTime @default(now())
+
+  @@map("room_ai_marks")
 }
 
 /// 1.28 stage 1b: a person's room PIN for door screens. Owner change 3 Dec: the person chooses it (4–6 digits,

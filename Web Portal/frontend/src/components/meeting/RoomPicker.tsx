@@ -71,6 +71,14 @@ export function RoomPicker({
   if (!list.length && !keepCurrent) return null;
   const chosen = list.find((r) => r.id === value) ?? null;
   const tooSmall = chosen?.capacity != null && attendeeCount > chosen.capacity;
+  // Room AI (16 Dec 2026): a much bigger room than the meeting needs (people ≤ 40% of the seats, 4+ spare) — the
+  // smallest free room in the same building that seats everyone. A gentle hint; it never blocks.
+  const smaller =
+    chosen?.capacity && attendeeCount > 0 && attendeeCount <= chosen.capacity * 0.4 && chosen.capacity - attendeeCount >= 4
+      ? (list
+          .filter((r) => r.free && r.id !== chosen.id && r.buildingId === chosen.buildingId && r.capacity != null && r.capacity >= attendeeCount && r.capacity < chosen.capacity!)
+          .sort((a, b) => a.capacity! - b.capacity!)[0] ?? null)
+      : null;
   const hintId = `${id}-hint`;
   const approvalId = `${id}-approval`;
   // QA 1.28: an approval room says so here too, as the Book dialog does.
@@ -105,6 +113,16 @@ export function RoomPicker({
       ) : tooSmall ? (
         <p id={hintId} className="text-xs font-medium text-warning">
           {chosen!.label} has {chosen!.capacity} seats — fewer than the {attendeeCount} people in this meeting.
+        </p>
+      ) : null}
+      {smaller && chosen?.free ? (
+        <p role="status" data-right-size className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-brand/20 bg-brand/5 px-3 py-1.5 text-xs text-ink">
+          <span>
+            A smaller room is free: <strong>{smaller.name}</strong> ({smaller.capacity} seats)
+          </span>
+          <button type="button" className="tap rounded-md px-2 font-semibold text-brand hover:underline" onClick={() => onChange(smaller.id, smaller)}>
+            Switch
+          </button>
         </p>
       ) : null}
       {needsApproval ? (

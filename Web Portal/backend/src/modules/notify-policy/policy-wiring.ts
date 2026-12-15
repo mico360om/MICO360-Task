@@ -321,6 +321,9 @@ export function createNoticeEmails(deps: {
     if (entityType === 'room-approvals') return `${base}/admin/room-approvals`;
     if (entityType === 'rooms') return `${base}/rooms`;
     if (entityType === 'room-tablets') return `${base}/admin/rooms`;
+    // Room AI (16 Dec 2026): "Still need the room?" (My bookings, that booking) and Rooms › Insights.
+    if (entityType === 'room-check') return `${base}/rooms?tab=mine${entityId ? `&check=${encodeURIComponent(entityId)}` : ''}`;
+    if (entityType === 'room-insights') return `${base}/rooms?tab=insights`;
     if (entityType === 'conversation' && entityId) return `${base}/chat?conversation=${encodeURIComponent(entityId)}`;
     return `${base}/notifications`;
   };

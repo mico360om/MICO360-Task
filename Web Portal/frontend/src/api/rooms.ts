@@ -87,6 +87,8 @@ export interface DayBooking {
   companyName?: string | null;
   projectId?: string | null;
   projectName?: string | null;
+  /** Room AI (16 Dec 2026): how many people (yours only; null: not said). */
+  people?: number | null;
 }
 
 /** Owner, 5 Dec 2026: a room booking to make or change. companyId / projectId null: none. */
@@ -98,6 +100,8 @@ export interface RoomBookingInput {
   private?: boolean;
   companyId?: string | null;
   projectId?: string | null;
+  /** Room AI (16 Dec 2026): how many people (optional). */
+  people?: number | null;
 }
 
 /** QA 1.28: My bookings — the server names the room and its time zone (it may no longer be one I can book). */

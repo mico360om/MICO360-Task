@@ -98,6 +98,8 @@ export const SETTING_SCHEMAS = {
     }),
   // Dec 2026 System Settings → "Meeting rooms: On/Off" (on by default; off hides Rooms for everyone, nothing is deleted).
   'rooms.enabled': z.boolean(),
+  // Room AI (16 Dec 2026): last month's room usage summary by email to administrators and Managers (off by default).
+  'rooms.insightsEmail': z.boolean(),
   // Offline app (Dec 2026): "Allow offline use in the installed app" (on by default) and how many days an offline
   // copy may be used without reaching the server (1 / 7 / 14 / 30, or 0 = no limit; 7 by default).
   'offline.enabled': z.boolean(),

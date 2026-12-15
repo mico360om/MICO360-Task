@@ -121,8 +121,30 @@ export const MICO_AI_ACTION_SCHEMA: AnswerSchema = {
   ),
 };
 
+/** Room AI (16 Dec 2026): a typed room request ("Room for 8 people tomorrow afternoon with a screen"). */
+export const ROOM_REQUEST_SCHEMA: AnswerSchema = {
+  name: 'room_request',
+  schema: object({
+    date: nullable(day),
+    start: nullable({ type: 'string', description: 'HH:MM, 24-hour' }),
+    end: nullable({ type: 'string', description: 'HH:MM, 24-hour' }),
+    minutes: nullable({ type: 'integer' }),
+    window: nullable({ type: 'string', enum: ['morning', 'afternoon', 'evening'] }),
+    people: nullable({ type: 'integer' }),
+    equipment: { type: 'array', items: { type: 'string', enum: ['screen', 'projector', 'video', 'phone', 'mic', 'whiteboard', 'flipchart', 'access'] } },
+    building: nullable({ type: 'string', description: 'A building name from the list' }),
+    seatingStyle: nullable({ type: 'string', enum: ['BOARDROOM', 'U_SHAPE', 'CLASSROOM', 'THEATRE', 'HOLLOW_SQUARE', 'OPEN_SPACE', 'L_SHAPE_LEFT', 'L_SHAPE_RIGHT', 'TABLE_SOFA'] }),
+  }),
+};
+
+/** Room AI (16 Dec 2026): a month's room usage in plain English, from the numbers given only. */
+export const ROOM_INSIGHTS_SCHEMA: AnswerSchema = {
+  name: 'room_insights',
+  schema: object({ sentences: { type: 'array', items: str } }),
+};
+
 /** Every schema a feature sends (the size test reads them all). */
-export const ANSWER_SCHEMAS: AnswerSchema[] = [TASK_SCHEMA, MEETING_SCHEMA, PRIORITY_SCHEMA, AGENDA_SCHEMA, MINUTES_SCHEMA, MICO_AI_ACTION_SCHEMA];
+export const ANSWER_SCHEMAS: AnswerSchema[] = [TASK_SCHEMA, MEETING_SCHEMA, PRIORITY_SCHEMA, AGENDA_SCHEMA, MINUTES_SCHEMA, MICO_AI_ACTION_SCHEMA, ROOM_REQUEST_SCHEMA, ROOM_INSIGHTS_SCHEMA];
 
 /**
  * Safety net: does an answer fit the schema it was asked for? Read as the features read it (the first

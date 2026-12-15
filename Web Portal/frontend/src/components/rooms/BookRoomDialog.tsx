@@ -17,6 +17,8 @@ import { Toggle } from '../ui/Toggle';
 import { BookingTimeline } from './BookingTimeline';
 import { RoomFormDialog } from './RoomFormDialog';
 import { FacilityChips } from './room-facilities';
+import { RightSizeHint } from './RightSizeHint';
+import { RoomFinder } from './RoomFinder';
 
 const HOLDING = new Set(['PENDING', 'CONFIRMED', 'CHECKED_IN']);
 const chip = (on: boolean) =>
@@ -44,6 +46,8 @@ export function BookRoomDialog({
   onClose,
   onBooked,
   editing,
+  minutes: firstMinutes,
+  people: firstPeople,
 }: {
   room: RoomOption;
   /** Owner, 5 Dec 2026: change this booking instead of making a new one. */
@@ -53,12 +57,17 @@ export function BookRoomDialog({
   start: string;
   /** Kept for callers; the length starts on the room's default length. */
   end?: string;
+  /** Room AI (16 Dec 2026): from Find a room — how long (minutes) and how many people. */
+  minutes?: number;
+  people?: number | null;
   onClose: () => void;
   onBooked: () => void;
 }) {
   const id = useId();
   const [roomId, setRoomId] = useState(firstRoom.id);
-  const room = choices?.find((r) => r.id === roomId) ?? firstRoom;
+  // Room AI: "A smaller room is free — Switch" (or a room picked from Find a room) may be one not in `choices`.
+  const [picked, setPicked] = useState<RoomOption | null>(null);
+  const room = (picked?.id === roomId ? picked : null) ?? choices?.find((r) => r.id === roomId) ?? firstRoom;
   const tz = room.timeZone;
   // Changing a booking: its own day, time and length (a length without a chip: Custom with its end).
   const was = editing ? { start: toLocalInputValue(editing.startAt, tz), end: toLocalInputValue(editing.endAt, tz), minutes: Math.round((Date.parse(editing.endAt) - Date.parse(editing.startAt)) / 60_000) } : null;
@@ -66,10 +75,25 @@ export function BookRoomDialog({
   const [title, setTitle] = useState(editing?.title ?? '');
   const [date, setDate] = useState((was?.start ?? firstStart).slice(0, 10));
   const [time, setTime] = useState((was?.start ?? firstStart).slice(11, 16));
+  const asked = !was && firstMinutes && firstMinutes > 0 ? { minutes: firstMinutes, end: toLocalInputValue(addMinutes(fromLocalInputValue(firstStart, firstRoom.timeZone) ?? new Date().toISOString(), firstMinutes), firstRoom.timeZone) } : null;
   const [length, setLength] = useState<number | 'custom'>(
-    was ? (firstLengths.includes(was.minutes) ? was.minutes : 'custom') : firstRoom.defaultLength > 0 ? firstRoom.defaultLength : 30,
+    was
+      ? firstLengths.includes(was.minutes)
+        ? was.minutes
+        : 'custom'
+      : asked
+        ? firstLengths.includes(asked.minutes)
+          ? asked.minutes
+          : 'custom'
+        : firstRoom.defaultLength > 0
+          ? firstRoom.defaultLength
+          : 30,
   );
-  const [endTime, setEndTime] = useState(was && !firstLengths.includes(was.minutes) ? was.end.slice(11, 16) : '');
+  const [endTime, setEndTime] = useState(
+    was && !firstLengths.includes(was.minutes) ? was.end.slice(11, 16) : asked && !firstLengths.includes(asked.minutes) ? asked.end.slice(11, 16) : '',
+  );
+  // Room AI (16 Dec 2026): how many people (optional) — the right-size hint and the room insights use it.
+  const [people, setPeople] = useState<number | null>(editing?.people ?? firstPeople ?? null);
   const [problem, setProblem] = useState<string | null>(null);
   const [isPrivate, setPrivate] = useState(!!editing?.private);
 
@@ -144,6 +168,7 @@ export function BookRoomDialog({
         roomId: room.id,
         ...input,
         ...(isPrivate || editing ? { private: isPrivate } : {}),
+        ...(people || editing ? { people } : {}),
         // An older server lists no companies for the room: nothing to send.
         ...(room.companies ? { companyId, projectId: projectId || null } : {}),
       };
@@ -180,6 +205,25 @@ export function BookRoomDialog({
       onSubmit={submit}
       onClose={onClose}
     >
+      {/* Room AI (16 Dec 2026): type what you need; picking a match fills in the room, the time and the people. */}
+      {choices && !editing ? (
+        <RoomFinder
+          compact
+          onBook={(m, c) => {
+            setPicked(m.room);
+            setRoomId(m.room.id);
+            const at = toLocalInputValue(m.startAt, m.room.timeZone);
+            setDate(at.slice(0, 10));
+            setTime(at.slice(11, 16));
+            if (LENGTHS.includes(c.minutes)) setLength(c.minutes);
+            else {
+              setLength('custom');
+              setEndTime(toLocalInputValue(m.endAt, m.room.timeZone).slice(11, 16));
+            }
+            if (c.people) setPeople(c.people);
+          }}
+        />
+      ) : null}
       {/* The room: name · building, seats, equipment (and which room, from "Book a room"). */}
       <div className="rounded-xl border border-line bg-ground/60 p-3">
         {choices ? (
@@ -188,7 +232,7 @@ export function BookRoomDialog({
               Room
             </FieldLabel>
             <select id={`${id}-r`} value={roomId} onChange={(e) => setRoomId(e.target.value)} className={fieldClass(false, 'w-full')}>
-              {choices.map((r) => (
+              {[...(picked && !choices.some((r) => r.id === picked.id) ? [picked] : []), ...choices].map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.label}
                   {r.capacity ? ` (${r.capacity} seats)` : ''}
@@ -215,6 +259,26 @@ export function BookRoomDialog({
           Title
         </FieldLabel>
         <input id={`${id}-t`} dir="auto" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} className={fieldClass(false, 'w-full')} />
+      </div>
+
+      <div className="space-y-1.5">
+        <FieldLabel htmlFor={`${id}-n`}>
+          People <span className="font-normal text-ink-3">(optional)</span>
+        </FieldLabel>
+        <input
+          id={`${id}-n`}
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={10000}
+          value={people ?? ''}
+          onChange={(e) => setPeople(e.target.value ? Math.max(1, Math.round(Number(e.target.value))) : null)}
+          aria-describedby={`${id}-nh`}
+          className={fieldClass(false, 'w-32')}
+        />
+        <p id={`${id}-nh`} className="text-xs text-ink-2">
+          How many will come — helps pick the right-sized room.
+        </p>
       </div>
 
       {/* Owner, 5 Dec 2026: who it is for — the company, and optionally a project (its name shows on the door). */}
@@ -345,6 +409,18 @@ export function BookRoomDialog({
           />
         </div>
       </section>
+
+      <RightSizeHint
+        room={room}
+        startAt={ok ? startAt : null}
+        endAt={ok ? endAt : null}
+        people={people}
+        {...(editing ? { bookingId: editing.id } : {})}
+        onSwitch={(r) => {
+          setPicked(r);
+          setRoomId(r.id);
+        }}
+      />
 
       {room.privateAllowed !== false ? (
         <div className="flex items-center justify-between gap-3">

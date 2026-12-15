@@ -16,6 +16,8 @@ import { LoadError } from '../ui/LoadError';
 // 1.34.0: the summaries and charts, and a booking's history — their own chunk, loaded with the bookings list.
 const RoomBookingInsights = lazy(() => import('./RoomBookingInsights'));
 const RoomBookingHistoryPanel = lazy(() => import('./RoomBookingHistoryPanel'));
+// Room AI (16 Dec 2026): last month's room use in a few sentences (its own chunk).
+const RoomInsightsCard = lazy(() => import('./RoomInsightsPanel').then((m) => ({ default: m.RoomInsightsCard })));
 
 const KINDS: Array<[RoomReportKind, string]> = [
   ['usage', 'Room usage'],
@@ -143,7 +145,13 @@ export function RoomReportsSection() {
     );
   }
   return (
-    <section className="card card-pad mt-4 min-w-0" aria-labelledby={`${id}-h`}>
+    <>
+      <div className="mt-4">
+        <Suspense fallback={null}>
+          <RoomInsightsCard />
+        </Suspense>
+      </div>
+      <section className="card card-pad mt-4 min-w-0" aria-labelledby={`${id}-h`}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 id={`${id}-h`} className="eyebrow">
           Meeting rooms
@@ -361,5 +369,6 @@ export function RoomReportsSection() {
         </Suspense>
       ) : null}
     </section>
+    </>
   );
 }

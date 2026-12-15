@@ -104,6 +104,7 @@ import { registerSearchRoutes } from './modules/search/search-routes';
 import { registerBookmarkRoutes } from './modules/bookmarks/bookmark-routes';
 import { registerImportRoutes } from './modules/imports/import-routes';
 import { registerRoomRoutes } from './modules/rooms/room-routes';
+import { registerRoomAiRoutes } from './modules/rooms/room-ai-routes';
 import type { SearchService } from './modules/search/search-service';
 import { registerMeetingRoutes, type MeetingListCounts } from './modules/meetings/meeting-routes';
 import type { MeetingHistory } from './modules/meetings/meeting-history';
@@ -448,6 +449,8 @@ export interface AppDeps extends AuthRouteDeps {
   onSettingChanged?: (key: string, value: unknown) => void | Promise<void>;
   /** Door screen templates (Dec 2026): the site default and each room's own (Settings → Door screens). */
   doorTemplates?: import('./modules/rooms/door-templates').DoorTemplates;
+  /** Room AI (16 Dec 2026): find a room by typing, right-size hint, no-show warnings, insights. */
+  roomAi?: import('./modules/rooms/room-ai').RoomAi;
   meetingService?: MeetingService;
   /** 1.25.3 Duplicate: how many tasks a meeting is linked to (asks what to do with them). */
   meetingLinkedTaskCount?: (meetingId: string) => Promise<number>;
@@ -1431,6 +1434,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           userName: deps.reportNames ? (id) => deps.reportNames!.user(id) : undefined,
           pdfBrand: scopeBrand ? (req) => scopeBrand(req, null) : undefined,
         });
+        if (deps.roomAi) await registerRoomAiRoutes(api, { roomAi: deps.roomAi, guard });
       }
       if (deps.meetingService) {
         await registerMeetingRoutes(api, {

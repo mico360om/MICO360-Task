@@ -58,6 +58,11 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 ### Improvements
 - Automatic rules: the rule form opens in its own window (a sheet from the bottom on a phone) laid out as WHEN, ONLY IF and DO, with the whole rule read back as one plain-English sentence as you type, for example “When a task is overdue by 3 days in any Contoso project, if the priority is High, set the priority to Urgent and notify the project’s managers.” Ctrl+S saves it. The rules’ sentences now name the company or projects they cover. The run history keeps the last 1,000 runs per rule (was 50).
 
+- **Find a room by typing.** On the Rooms page (and in Book a room), type what you need — “Room for 8 people tomorrow afternoon with a screen”, in English or Arabic. The details it understood show as chips you can change, and the free rooms you may book are listed best fit first, ready to book. With AI set up, the AI reads the request; the server still decides which rooms are free and allowed.
+- **Right-sized rooms.** Bookings have an optional People field. When a room is much bigger than the group and a smaller suitable room in the same building is free, a gentle hint offers to switch. It never blocks.
+- **No-show warnings.** In rooms with door check-in, organisers whose rooms are often left empty get a “Still need the room?” reminder before the start, with Keep it or Release it. Administrators and managers see repeating meetings that often leave rooms empty (Rooms › Insights, and a weekly bell on Sundays) and can release their future dates — always after asking, never automatically.
+- **Room usage insights.** Rooms › Insights (and Reports › Meeting rooms) sums up last month’s room use in a few plain sentences, worked out from the bookings; “Write with AI” has the AI word them from those numbers only, in the reader’s language. Administrators can turn on a monthly email to administrators and managers. Managers see their companies’ buildings.
+
 ## [1.40.0] - 2026-12-16
 
 ### New features
