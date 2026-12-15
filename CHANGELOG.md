@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- Arabic (preview): administrators can switch on an Arabic version of the website in System Settings → Arabic (preview) — for nobody (the default), administrators only, or everyone. People it allows choose English or العربية in the account menu, in Settings → Appearance or on the sign-in page; the choice is saved on their account and the page turns right to left at once, without reloading. This first part covers the menus, top bar, account menu, dialogs, notices and the sign-in pages; the other pages follow.
+
 ### Improvements
 - The database library was upgraded to the latest version (Prisma 7) for security and speed.
 
