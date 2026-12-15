@@ -165,6 +165,10 @@ export interface TaskDrawerProps {
   bookmarks?: TaskBookmarks;
   /** 1.25.0: opened at a comment (…&comment=<id>): it is shown, brought into view and marked. */
   focusCommentId?: string | null;
+  /** Dec 2026 Smart reply (its switch on): a suggested answer to a comment, put in the reply box to edit. */
+  onSuggestReply?: (commentId: string) => Promise<{ text: string | null; note: string | null }>;
+  /** Dec 2026 "Catch me up" (its switch on): shown under the description. */
+  catchUp?: ReactNode;
   /** Download the task as an Excel workbook or a PDF. */
   onExport?: (format: 'xlsx' | 'pdf') => Promise<void>;
   /** Open the full edit form (every field at once). */
@@ -394,6 +398,8 @@ export function TaskDrawer({
   onEditComment,
   onDeleteComment,
   onReplyComment,
+  onSuggestReply,
+  catchUp,
   mentionable = NO_PEOPLE,
   assignees,
   assignableUsers = [],
@@ -794,6 +800,7 @@ export function TaskDrawer({
               Description
             </h3>
             <InlineDescription description={task.description} onSave={saveField ? (description) => saveField({ description }) : undefined} />
+            {catchUp}
           </section>
           {/* The details sit right after the description in reading (and Tab) order — beside the
               work on a wide screen (spanning every row; the last row soaks up any extra height),
@@ -840,7 +847,7 @@ export function TaskDrawer({
             />
           </div>
           <div className="min-w-0 lg:col-start-1 lg:row-start-3">
-            <CommentsSection comments={comments} loaded={commentsLoaded} me={me} people={mentionable} onAdd={onAddComment} onEdit={onEditComment} onDelete={onDeleteComment} onReply={onReplyComment} bookmarks={bookmarks ? { isBookmarked: bookmarks.isCommentBookmarked, toggle: bookmarks.toggleComment } : undefined} focusCommentId={focusCommentId} />
+            <CommentsSection comments={comments} loaded={commentsLoaded} me={me} people={mentionable} onAdd={onAddComment} onEdit={onEditComment} onDelete={onDeleteComment} onReply={onReplyComment} bookmarks={bookmarks ? { isBookmarked: bookmarks.isCommentBookmarked, toggle: bookmarks.toggleComment } : undefined} focusCommentId={focusCommentId} onSuggestReply={onSuggestReply} />
           </div>
           {phone ? <div className="flex min-w-0 flex-col gap-5">{sideParts}</div> : null}
           {activity.length > 0 ? (

@@ -14,6 +14,13 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- Your day (Morning brief): a new card at the top of the Dashboard lists what is late, due today and blocked for you, today's meetings (with each meeting's prep brief when one is written) and what others changed on your projects since yesterday evening. A short AI summary is written for every active staff member early each morning, in their own language (Arabic or English), and also opens the daily email. The facts always show straight away, even when the AI is slow or switched off.
+- Inbox to tasks: in the New task form, "Several tasks from an email, chat or photo…" turns a pasted email or WhatsApp message, or a photo of handwritten notes, into suggested tasks — who, when and which project, only among the projects and people you may assign. Tick the ones you want, change anything, then Create; nothing is saved before. Numbers the AI used that aren't in the message are flagged, and each task is recorded as "Created from pasted text with AI" (or "…from a photo with AI"). When the AI can't answer, each line becomes a task to check.
+- Smart reply: "Suggest a reply" in a comment's reply box puts a short suggested answer, in the comment's language, into the box for you to edit and send. It is never sent by itself.
+- Catch me up: a button on every task shows where it stands, what's next and what to watch, from the task's own history. When the AI is off or slow, or names a number that isn't on the task, you get the plain facts instead.
+- AI Management → AI helpers: administrators switch each of the four helpers on or off for everyone. They only ever read what each person may see.
+
 ## [1.40.0] - 2026-12-16
 
 ### New features

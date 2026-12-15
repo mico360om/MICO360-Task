@@ -121,8 +121,50 @@ export const MICO_AI_ACTION_SCHEMA: AnswerSchema = {
   ),
 };
 
+// ── AI for the working day (Dec 2026, lane A: modules/ai-daily) ──────────────
+
+/** Morning brief: one or two sentences about the person's day, from the facts given. */
+export const BRIEF_SCHEMA: AnswerSchema = {
+  name: 'morning_brief',
+  schema: object({ sentence: str }),
+};
+
+/** Inbox to tasks: the tasks a pasted message or a photo of notes asks for (people by id, project by code). */
+export const INBOX_SCHEMA: AnswerSchema = {
+  name: 'inbox_tasks',
+  schema: object({
+    tasks: {
+      type: 'array',
+      items: object({
+        title: str,
+        description: nullable(str),
+        assigneeIds: { type: 'array', items: str, description: 'ids from the people list; empty if nobody is named' },
+        dueDate: nullable(day),
+        priority: nullable(PRIORITY),
+        project: nullable({ type: 'string', description: 'The code of a project from the list' }),
+        fields: { type: 'array', items: object({ field: str, value: str }), description: 'only values the text clearly states' },
+      }),
+    },
+  }),
+};
+
+/** Smart reply: a short answer to a comment, in the comment's language. */
+export const REPLY_SCHEMA: AnswerSchema = {
+  name: 'comment_reply',
+  schema: object({ reply: str }),
+};
+
+/** Catch me up: where a task stands and what comes next. */
+export const CATCH_UP_SCHEMA: AnswerSchema = {
+  name: 'catch_up',
+  schema: object({ where: str, next: { type: 'array', items: str }, risks: { type: 'array', items: str } }),
+};
+
+/** The working-day schemas (kept apart so other lanes' additions merge cleanly). */
+export const DAILY_SCHEMAS: AnswerSchema[] = [BRIEF_SCHEMA, INBOX_SCHEMA, REPLY_SCHEMA, CATCH_UP_SCHEMA];
+
 /** Every schema a feature sends (the size test reads them all). */
-export const ANSWER_SCHEMAS: AnswerSchema[] = [TASK_SCHEMA, MEETING_SCHEMA, PRIORITY_SCHEMA, AGENDA_SCHEMA, MINUTES_SCHEMA, MICO_AI_ACTION_SCHEMA];
+export const ANSWER_SCHEMAS: AnswerSchema[] = [TASK_SCHEMA, MEETING_SCHEMA, PRIORITY_SCHEMA, AGENDA_SCHEMA, MINUTES_SCHEMA, MICO_AI_ACTION_SCHEMA, ...DAILY_SCHEMAS];
 
 /**
  * Safety net: does an answer fit the schema it was asked for? Read as the features read it (the first

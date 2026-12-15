@@ -12,7 +12,7 @@ import { z } from 'zod';
  */
 
 /** Every widget, in catalogue order. A later release adds its new ones at the end of this list. */
-export const WIDGETS = ['priorities', 'stats', 'open-tasks', 'approvals', 'due-soon', 'activity', 'status-chart', 'completion'] as const;
+export const WIDGETS = ['priorities', 'stats', 'open-tasks', 'approvals', 'due-soon', 'activity', 'status-chart', 'completion', 'your-day'] as const;
 export type WidgetId = (typeof WIDGETS)[number];
 export const WIDGET_SIZES = ['small', 'wide'] as const;
 export type WidgetSize = (typeof WIDGET_SIZES)[number];
@@ -43,10 +43,10 @@ const place = (id: WidgetId, size: WidgetSize = 'small', hidden = false): Widget
  */
 export const BUILT_IN_DEFAULTS: Readonly<Record<LayoutGroup, DashboardLayout>> = {
   admins: {
-    widgets: [place('priorities', 'wide'), place('stats', 'wide'), place('status-chart'), place('completion'), place('approvals'), place('due-soon'), place('activity'), place('open-tasks', 'small', true)],
+    widgets: [place('your-day', 'wide'), place('priorities', 'wide'), place('stats', 'wide'), place('status-chart'), place('completion'), place('approvals'), place('due-soon'), place('activity'), place('open-tasks', 'small', true)],
   },
   everyone: {
-    widgets: [place('priorities', 'wide'), place('stats', 'wide'), place('open-tasks'), place('approvals'), place('due-soon'), place('activity')],
+    widgets: [place('your-day', 'wide'), place('priorities', 'wide'), place('stats', 'wide'), place('open-tasks'), place('approvals'), place('due-soon'), place('activity')],
   },
 };
 

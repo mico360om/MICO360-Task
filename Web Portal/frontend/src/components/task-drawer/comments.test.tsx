@@ -260,3 +260,35 @@ describe('CommentsSection: replies on every comment (owner addition)', () => {
     expect(within(top[0] as HTMLElement).getAllByRole('button', { name: /^Reply to/ })).toHaveLength(2);
   });
 });
+
+describe('CommentsSection: Smart reply (Dec 2026)', () => {
+  it('puts the suggestion in the reply box to edit — it is never sent by itself', async () => {
+    const onReply = vi.fn(async () => {});
+    const onSuggestReply = vi.fn(async () => ({ text: 'سأرسل الرسومات اليوم.', note: null }));
+    render(<CommentsSection comments={[comment('a', 1, { body: 'متى الرسومات؟' })]} people={NOBODY} onAdd={vi.fn()} onReply={onReply} onSuggestReply={onSuggestReply} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Reply to Omar Ahmed' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Suggest a reply' }));
+    expect(onSuggestReply).toHaveBeenCalledWith('a');
+    const box = screen.getByRole('textbox', { name: 'Reply to Omar Ahmed' });
+    expect(box).toHaveValue('سأرسل الرسومات اليوم.');
+    expect(screen.getByText(/check and edit it before sending/)).toBeInTheDocument();
+    expect(onReply).not.toHaveBeenCalled();
+    await userEvent.type(box, ' شكراً');
+    await userEvent.keyboard('{Control>}{Enter}{/Control}');
+    expect(onReply).toHaveBeenCalledWith('a', 'سأرسل الرسومات اليوم. شكراً', false);
+  });
+
+  it('no suggestion: says why and leaves the box as it was', async () => {
+    render(<CommentsSection comments={[comment('a', 1)]} people={NOBODY} onAdd={vi.fn()} onReply={vi.fn()} onSuggestReply={async () => ({ text: null, note: 'AI took too long — write your reply.' })} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Reply to Omar Ahmed' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Suggest a reply' }));
+    expect(await screen.findByText('AI took too long — write your reply.')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Reply to Omar Ahmed' })).toHaveValue('');
+  });
+
+  it('without the switch there is no Suggest button', async () => {
+    render(<CommentsSection comments={[comment('a', 1)]} people={NOBODY} onAdd={vi.fn()} onReply={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Reply to Omar Ahmed' }));
+    expect(screen.queryByRole('button', { name: 'Suggest a reply' })).toBeNull();
+  });
+});

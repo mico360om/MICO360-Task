@@ -146,6 +146,8 @@ import { registerAiRoutes } from './modules/ai/ai-config-routes';
 import type { AiConfigService } from './modules/ai/ai-config-service';
 import { registerAiFeatureRoutes } from './modules/ai/ai-feature-routes';
 import type { AiFeatureService } from './modules/ai/ai-feature-service';
+import { registerAiDailyRoutes } from './modules/ai-daily/ai-daily-routes';
+import type { AiDailyService } from './modules/ai-daily/ai-daily-service';
 import { registerPlanningRoutes } from './modules/planning/planning-routes';
 import type { TimelineSource } from './modules/planning/timeline';
 import type { WorkloadStore } from './modules/planning/workload-service';
@@ -512,6 +514,8 @@ export interface AppDeps extends AuthRouteDeps {
   aiConfigService?: AiConfigService;
   /** Product-facing AI features (task breakdown, NL capture, project summary, priority). */
   aiFeatureService?: AiFeatureService;
+  /** AI for the working day (Dec 2026): Morning brief, Inbox to tasks, Smart reply, Catch me up. */
+  aiDailyService?: AiDailyService;
   /** MICO AI: each person's private chats with the read-only assistant. */
   micoAiService?: MicoAiService;
   onTaskEvent?: (projectId: string, event: string, payload: unknown) => void;
@@ -911,7 +915,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       if (deps.twoStep && deps.signInChallenges) await registerTwoStepRoutes(api, { twoStep: deps.twoStep, guard, audit: deps.auditService, secureCookies: deps.secureCookies, codeBy: deps.codeBy });
       if (deps.about) await registerAboutRoutes(api, { release: deps.about.release, guard });
       // Register multipart ONCE for the whole API (task/chat attachments + avatar/project images use req.file()).
-      if (deps.attachmentService || deps.chatService || deps.chatAttachmentStorage || deps.companyService /* companies: logos */ || deps.portal /* 1.23.7: client uploads */ || deps.training /* Training Center files (25 MB per request) */ || deps.imports /* Excel/CSV import files */ || deps.roomPictures /* 1.29 room photos */ || deps.noteFileService /* meeting files */) {
+      if (deps.attachmentService || deps.chatService || deps.chatAttachmentStorage || deps.companyService /* companies: logos */ || deps.portal /* 1.23.7: client uploads */ || deps.training /* Training Center files (25 MB per request) */ || deps.imports /* Excel/CSV import files */ || deps.roomPictures /* 1.29 room photos */ || deps.noteFileService /* meeting files */ || deps.aiDailyService /* Inbox to tasks photos */) {
         await api.register(multipart, { limits: { fileSize: deps.attachmentMaxSizeBytes ?? 10 * 1024 * 1024, files: 1 } });
       }
       // Per-project authorization (T2.7). Defaults to admin-only when no manager lookup is wired.
@@ -1590,6 +1594,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       }
       if (deps.aiFeatureService) {
         await registerAiFeatureRoutes(api, { aiFeatureService: deps.aiFeatureService, guard, agendaSources: deps.meetingAgendaSources, userNames: deps.resolveUserNames, pickOf });
+      }
+      if (deps.aiDailyService) {
+        await registerAiDailyRoutes(api, { service: deps.aiDailyService, guard, pickOf });
       }
       if (deps.micoAiService) {
         await registerMicoAiRoutes(api, { micoAiService: deps.micoAiService, guard, pickOf, pdfBrand: scopeBrand }); // companies: asking follows the pick; pdfBrand

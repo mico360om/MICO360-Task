@@ -7,6 +7,7 @@ import { AI_CONFIG_KEY } from '../components/ai-settings/shared';
 import { ProvidersSection } from '../components/ai-settings/ProvidersSection';
 import { ModelsSection } from '../components/ai-settings/ModelsSection';
 import { DefaultsSection } from '../components/ai-settings/DefaultsSection';
+import { AiFeaturesSection } from '../components/ai-settings/AiFeaturesSection';
 
 /**
  * AI Management (admin): connect providers (their models load by themselves), choose which models
@@ -37,6 +38,7 @@ export function AiSettingsPage() {
           <ProvidersSection config={config} apply={apply} api={api} />
           <ModelsSection config={config} apply={apply} api={api} />
           <DefaultsSection config={config} apply={apply} api={api} />
+          <AiFeaturesSection />
         </div>
       ) : null}
     </div>

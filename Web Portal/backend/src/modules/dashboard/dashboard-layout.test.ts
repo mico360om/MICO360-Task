@@ -7,16 +7,17 @@ const ids = (l: DashboardLayout) => l.widgets.map((w) => w.id);
 
 describe('who sees which widget (today’s visibility)', () => {
   it('administrators: every widget; everyone else: no admin-only charts; Approvals only for people who can approve', () => {
-    expect(allowedWidgets({ admin: true, canApprove: true })).toEqual(['priorities', 'stats', 'open-tasks', 'approvals', 'due-soon', 'activity', 'status-chart', 'completion']);
-    expect(allowedWidgets({ admin: false, canApprove: true })).toEqual(['priorities', 'stats', 'open-tasks', 'approvals', 'due-soon', 'activity']);
-    expect(allowedWidgets({ admin: false, canApprove: false })).toEqual(['priorities', 'stats', 'open-tasks', 'due-soon', 'activity']);
+    expect(allowedWidgets({ admin: true, canApprove: true })).toEqual(['priorities', 'stats', 'open-tasks', 'approvals', 'due-soon', 'activity', 'status-chart', 'completion', 'your-day']);
+    expect(allowedWidgets({ admin: false, canApprove: true })).toEqual(['priorities', 'stats', 'open-tasks', 'approvals', 'due-soon', 'activity', 'your-day']);
+    expect(allowedWidgets({ admin: false, canApprove: false })).toEqual(['priorities', 'stats', 'open-tasks', 'due-soon', 'activity', 'your-day']);
     expect(groupOf(['ADMIN'])).toBe('admins');
     expect(groupOf(['EMPLOYEE'])).toBe('everyone');
-    expect(groupWidgets('everyone')).toEqual(['priorities', 'stats', 'open-tasks', 'approvals', 'due-soon', 'activity']);
+    expect(groupWidgets('everyone')).toEqual(['priorities', 'stats', 'open-tasks', 'approvals', 'due-soon', 'activity', 'your-day']);
   });
 
   it('the two built-in defaults: My Priorities first and wide; today’s cards after; Your open tasks hidden for administrators', () => {
     expect(BUILT_IN_DEFAULTS.admins.widgets).toEqual([
+      { id: 'your-day', hidden: false, size: 'wide' },
       { id: 'priorities', hidden: false, size: 'wide' },
       { id: 'stats', hidden: false, size: 'wide' },
       { id: 'status-chart', hidden: false, size: 'small' },
@@ -26,7 +27,7 @@ describe('who sees which widget (today’s visibility)', () => {
       { id: 'activity', hidden: false, size: 'small' },
       { id: 'open-tasks', hidden: true, size: 'small' },
     ]);
-    expect(ids(BUILT_IN_DEFAULTS.everyone)).toEqual(['priorities', 'stats', 'open-tasks', 'approvals', 'due-soon', 'activity']);
+    expect(ids(BUILT_IN_DEFAULTS.everyone)).toEqual(['your-day', 'priorities', 'stats', 'open-tasks', 'approvals', 'due-soon', 'activity']);
     expect(BUILT_IN_DEFAULTS.everyone.widgets.every((w) => !w.hidden)).toBe(true);
   });
 });
@@ -37,21 +38,22 @@ describe('reading a saved arrangement back', () => {
 
   it('keeps the person’s order, sizes and hidden widgets', () => {
     const saved = { widgets: [{ id: 'activity', hidden: false, size: 'wide' }, { id: 'priorities', hidden: false, size: 'small' }, { id: 'stats', hidden: true, size: 'wide' }, { id: 'open-tasks', hidden: false, size: 'small' }, { id: 'approvals', hidden: false, size: 'small' }, { id: 'due-soon', hidden: true, size: 'small' }] };
-    expect(normalizeLayout(saved, base, allowed)).toEqual(saved);
+    // Dec 2026: Your day (new) comes in at the default's place, first and wide.
+    expect(normalizeLayout(saved, base, allowed)).toEqual({ widgets: [{ id: 'your-day', hidden: false, size: 'wide' }, ...saved.widgets] });
   });
 
   it('a widget it doesn’t name (new in a later release, or newly allowed) comes in at the default’s place, as the default has it', () => {
     const saved = { widgets: [{ id: 'activity', hidden: false, size: 'small' }, { id: 'stats', hidden: false, size: 'wide' }, { id: 'due-soon', hidden: false, size: 'small' }] };
     // priorities (first in the default) goes first; open-tasks after stats; approvals after open-tasks.
-    expect(ids(normalizeLayout(saved, base, allowed))).toEqual(['priorities', 'activity', 'stats', 'open-tasks', 'approvals', 'due-soon']);
-    expect(normalizeLayout(saved, base, allowed).widgets[0]).toEqual({ id: 'priorities', hidden: false, size: 'wide' });
+    expect(ids(normalizeLayout(saved, base, allowed))).toEqual(['your-day', 'priorities', 'activity', 'stats', 'open-tasks', 'approvals', 'due-soon']);
+    expect(normalizeLayout(saved, base, allowed).widgets[1]).toEqual({ id: 'priorities', hidden: false, size: 'wide' });
   });
 
   it('leaves out what the person may not see, unknown names and repeats', () => {
     const saved = { widgets: [{ id: 'status-chart', hidden: false, size: 'small' }, { id: 'nope', hidden: false, size: 'small' }, { id: 'stats', hidden: false, size: 'wide' }, { id: 'stats', hidden: true, size: 'small' }] };
     const out = normalizeLayout(saved, base, allowedWidgets({ admin: false, canApprove: false }));
-    expect(ids(out)).toEqual(['priorities', 'stats', 'open-tasks', 'due-soon', 'activity']);
-    expect(out.widgets[1]).toEqual({ id: 'stats', hidden: false, size: 'wide' });
+    expect(ids(out)).toEqual(['your-day', 'priorities', 'stats', 'open-tasks', 'due-soon', 'activity']);
+    expect(out.widgets[2]).toEqual({ id: 'stats', hidden: false, size: 'wide' });
   });
 
   it('anything unreadable is the default', () => {

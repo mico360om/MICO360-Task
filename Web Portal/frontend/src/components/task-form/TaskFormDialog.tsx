@@ -96,6 +96,8 @@ export interface TaskFormDialogProps {
    * "Copy files" is ticked). It needs the connection.
    */
   duplicateOfId?: string;
+  /** Dec 2026 Inbox to tasks: a way into "several tasks from a message or photo", shown under Describe (new tasks only). */
+  aside?: ReactNode;
 }
 
 interface Draft {
@@ -193,7 +195,7 @@ function Label({ htmlFor, required, optional, children }: { htmlFor?: string; re
  * can be started from a plain-English description. Saving shows progress and is never sent twice;
  * what was entered stays after a failure, and closing with changes asks first.
  */
-export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: fixedProjectId, defaultProjectId, defaultColumnId, defaultColumnCategory, defaultDueDate, boardDate, onQueued, taskTemplateId, duplicateOfId }: TaskFormDialogProps) {
+export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: fixedProjectId, defaultProjectId, defaultColumnId, defaultColumnCategory, defaultDueDate, boardDate, onQueued, taskTemplateId, duplicateOfId, aside }: TaskFormDialogProps) {
   const editing = !!task;
   // Duplicate Task: the form for a copy of another task (a new task, filled in from it).
   const duplicating = !editing && !!duplicateOfId;
@@ -1122,6 +1124,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
       }}
     />
   ) : null;
+  const asideField = !editing && !duplicating && !noProjects ? aside : null;
   const fieldsFromNoteText = fieldsFromNote ? <p role="status" className="mt-1 text-xs text-ink-2">{fieldsFromNote}</p> : null;
   const placeFields = (
     <div className="grid gap-4 sm:grid-cols-2">
@@ -1528,6 +1531,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
                   <div data-form-column="task" className="min-w-0 space-y-5">
                     {templateField}
                     {describeField}
+                    {asideField}
                     {fieldsFromNoteText}
                     {placeFields}
                     {noticeLine}
@@ -1554,6 +1558,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
                 <>
                   {templateField}
                   {describeField}
+                    {asideField}
                   {fieldsFromNoteText}
                   {placeFields}
                   {noticeLine}

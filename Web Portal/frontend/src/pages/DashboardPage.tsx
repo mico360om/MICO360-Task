@@ -2,7 +2,7 @@ import { useWorkingTime } from '../lib/useWorkingTime';
 import { workingDaysLate, type WorkCalendar } from '../lib/working-days';
 import { useEffectiveAdmin } from '../lib/manager-view';
 import { dayText, instantDayText } from '../lib/day-words';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { apiClient } from '../api/client';
@@ -38,6 +38,10 @@ import { dashboardApi, LAYOUT_DEFAULTS_KEY, MY_LAYOUT_KEY, PRIORITIES_KEY, type 
 import { builtInLayout, CUSTOMIZE_WORDS, layoutOrDefault, previewFor, sameLayout } from '../lib/dashboard-layout';
 import { ApprovalChip } from '../components/approvals/ApprovalChip';
 import { isWaitingForApproval } from '../lib/approvals';
+import { loadWithRecovery } from '../lib/update-recovery';
+
+// Dec 2026 Morning brief: its own chunk, loaded when the card shows.
+const YourDayWidget = lazy(loadWithRecovery(() => import('../components/ai-daily/YourDayWidget')));
 import { myDueCounts } from '../lib/dashboard-tiles';
 import { useCompanyWeekStart } from '../lib/useDatePrefs';
 import { OVERDUE_CLASS, healthColour, statusColour } from '../lib/colour-classes';
@@ -301,6 +305,12 @@ export function DashboardPage() {
   /** One widget, Small or Wide. */
   function widget(id: WidgetId, size: WidgetSize): ReactNode {
     switch (id) {
+      case 'your-day':
+        return (
+          <Suspense fallback={<section className="card card-pad" aria-busy="true"><h2 className="eyebrow">Your day</h2></section>}>
+            <YourDayWidget onOpenTask={openTask} size={size} />
+          </Suspense>
+        );
       case 'priorities':
         return <PrioritiesWidget onOpenTask={openTask} />;
       case 'stats':

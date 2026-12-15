@@ -373,6 +373,15 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'GET /inspection-forms/:id/usage': 'list',
   'POST /mico-ai/chats/:chatId/messages': 'list',
   'POST /ai/parse-task': 'list',
+  // Dec 2026 AI for the working day: the brief reads through the person's own lists; Inbox to tasks offers only
+  // the projects and people they may assign; the task helpers are checked per task (canViewTask).
+  'GET /ai/daily/status': 'own',
+  'GET /ai/brief': 'list',
+  'GET /ai/brief/sentence': 'own',
+  'POST /ai/inbox/propose': 'list',
+  'POST /ai/inbox/create': 'list',
+  'POST /tasks/:id/ai/catch-up': 'object',
+  'POST /tasks/:id/ai/reply': 'object',
 
   // ---- people ---------------------------------------------------------------------------------
   'GET /users/directory': 'people',

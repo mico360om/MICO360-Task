@@ -77,6 +77,11 @@ export interface DailyEmailServiceDeps {
    * covers everything since. Absent: every day.
    */
   workingDay?(userId: string, day: string): Promise<boolean>;
+  /**
+   * AI for the working day (Dec 2026): the person's Morning brief sentence for `day` and the prep briefs of their
+   * meetings (by meeting id), when written early that morning. Absent, or a failure: the email as before.
+   */
+  aiBrief?(userId: string, day: string): Promise<{ sentence: string | null; prep: Record<string, string> }>;
   /** …working days late of a task (its company's calendar), for the email's "N working days late". */
   lateDays?(task: DailyTask, dueKey: string, toKey: string): number;
   /** …the companies' calendars that `lateDays` reads, loaded before an email is built. */
@@ -403,7 +408,7 @@ export function createDailyEmailService(deps: DailyEmailServiceDeps) {
       doneFrom: zonedStartOfDay(shiftDayKey(day, -14), timeZone),
       now: at,
     };
-    const [tasks, awaitingApproval, meetings, completed, managed, week, projects] = await Promise.all([
+    const [tasks, awaitingApproval, plainMeetings, completed, managed, week, projects, aiBrief] = await Promise.all([
       deps.tasks.pending(person.id),
       deps.tasks.awaitingApproval?.(person.id) ?? Promise.resolve(0),
       parts.schedule && deps.tasks.meetingsBetween ? deps.tasks.meetingsBetween(person.id, zonedStartOfDay(day, timeZone), zonedStartOfDay(shiftDayKey(day, 1), timeZone)) : Promise.resolve([]),
@@ -411,7 +416,10 @@ export function createDailyEmailService(deps: DailyEmailServiceDeps) {
       parts.managed && deps.tasks.managed ? deps.tasks.managed(person.id, at) : Promise.resolve([]),
       wantWeek ? deps.tasks.weekFigures!(person.id, weekRange) : Promise.resolve(null),
       parts.projects && deps.tasks.projectFigures ? deps.tasks.projectFigures(person.id, { now: at, timeZone, companyTimeZone: deps.companyTimeZone }) : Promise.resolve([]),
+      deps.aiBrief ? deps.aiBrief(person.id, day).catch(() => null) : Promise.resolve(null),
     ]);
+    // AI for the working day: each meeting's prep brief beside it, when written.
+    const meetings = aiBrief ? plainMeetings.map((m) => (aiBrief.prep[m.id] ? { ...m, prep: aiBrief.prep[m.id] } : m)) : plainMeetings;
     // Notification & Scheduling: the notices held overnight fold in ("While you were away"; a test or a preview
     // shows them but leaves them), and overdue counts working days (each task's company's calendar).
     const peekOnly = o.test || o.peekHeld;
@@ -447,6 +455,7 @@ export function createDailyEmailService(deps: DailyEmailServiceDeps) {
         groupByCompany: inSeveralCompanies([...tasks, ...managed, ...completed]),
         ...(deps.lateDays ? { lateDays: deps.lateDays } : {}),
         ...(held.length ? { held } : {}),
+        ...(aiBrief?.sentence ? { brief: aiBrief.sentence } : {}),
       },
       brand ?? undefined,
     );

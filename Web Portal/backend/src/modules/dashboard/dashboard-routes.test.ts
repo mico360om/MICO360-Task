@@ -62,10 +62,10 @@ describe('GET/PUT /users/me/dashboard-layout — each person’s own arrangement
     const { app, as } = await setup({ approvers: ['boss'] });
     const emp = (await app.inject({ method: 'GET', url: '/api/v1/users/me/dashboard-layout', headers: await as('e1') })).json().data;
     expect(emp).toMatchObject({ customized: false, group: 'everyone' });
-    expect(ids(emp.layout)).toEqual(['priorities', 'stats', 'open-tasks', 'due-soon', 'activity']);
-    expect(emp.widgets).toEqual(['priorities', 'stats', 'open-tasks', 'due-soon', 'activity']);
+    expect(ids(emp.layout)).toEqual(['your-day', 'priorities', 'stats', 'open-tasks', 'due-soon', 'activity']);
+    expect(emp.widgets).toEqual(['priorities', 'stats', 'open-tasks', 'due-soon', 'activity', 'your-day']);
     const boss = (await app.inject({ method: 'GET', url: '/api/v1/users/me/dashboard-layout', headers: await as('boss') })).json().data;
-    expect(ids(boss.layout)).toEqual(['priorities', 'stats', 'open-tasks', 'approvals', 'due-soon', 'activity']);
+    expect(ids(boss.layout)).toEqual(['your-day', 'priorities', 'stats', 'open-tasks', 'approvals', 'due-soon', 'activity']);
     const admin = (await app.inject({ method: 'GET', url: '/api/v1/users/me/dashboard-layout', headers: await as('a1', ['ADMIN']) })).json().data;
     expect(admin.group).toBe('admins');
     expect(admin.layout).toEqual(BUILT_IN_DEFAULTS.admins);
@@ -73,7 +73,7 @@ describe('GET/PUT /users/me/dashboard-layout — each person’s own arrangement
 
   it('saves it to the account, reads it back on any computer, and Reset to default (null) returns to the default', async () => {
     const { app, as } = await setup();
-    const mine = { widgets: [{ id: 'activity', hidden: false, size: 'wide' }, { id: 'priorities', hidden: false, size: 'small' }, { id: 'stats', hidden: true, size: 'wide' }, { id: 'open-tasks', hidden: false, size: 'small' }, { id: 'due-soon', hidden: false, size: 'small' }] };
+    const mine = { widgets: [{ id: 'activity', hidden: false, size: 'wide' }, { id: 'priorities', hidden: false, size: 'small' }, { id: 'stats', hidden: true, size: 'wide' }, { id: 'open-tasks', hidden: false, size: 'small' }, { id: 'due-soon', hidden: false, size: 'small' }, { id: 'your-day', hidden: false, size: 'small' }] };
     const put = await app.inject({ method: 'PUT', url: '/api/v1/users/me/dashboard-layout', headers: await as('e1'), payload: { layout: mine } });
     expect(put.statusCode).toBe(200);
     expect(put.json().data).toMatchObject({ customized: true, layout: mine });
@@ -82,7 +82,7 @@ describe('GET/PUT /users/me/dashboard-layout — each person’s own arrangement
     expect((await app.inject({ method: 'GET', url: '/api/v1/users/me/dashboard-layout', headers: await as('e2') })).json().data.customized).toBe(false);
     const reset = await app.inject({ method: 'PUT', url: '/api/v1/users/me/dashboard-layout', headers: await as('e1'), payload: { layout: null } });
     expect(reset.json().data).toMatchObject({ customized: false });
-    expect(ids(reset.json().data.layout)).toEqual(['priorities', 'stats', 'open-tasks', 'due-soon', 'activity']);
+    expect(ids(reset.json().data.layout)).toEqual(['your-day', 'priorities', 'stats', 'open-tasks', 'due-soon', 'activity']);
   });
 
   it('refuses a widget the person may not see, an unknown one, a repeat, or a bad size', async () => {
@@ -107,8 +107,8 @@ describe('GET/PUT /users/me/dashboard-layout — each person’s own arrangement
     // Saved before they ran a project: no Approvals.
     await layouts.setOwn('m1', { widgets: [{ id: 'activity', hidden: false, size: 'small' }, { id: 'priorities', hidden: false, size: 'wide' }, { id: 'stats', hidden: false, size: 'wide' }, { id: 'open-tasks', hidden: false, size: 'small' }, { id: 'due-soon', hidden: true, size: 'small' }] });
     const data = (await app.inject({ method: 'GET', url: '/api/v1/users/me/dashboard-layout', headers: await as('m1') })).json().data;
-    expect(ids(data.layout)).toEqual(['activity', 'priorities', 'stats', 'open-tasks', 'approvals', 'due-soon']);
-    expect(data.layout.widgets[5]).toEqual({ id: 'due-soon', hidden: true, size: 'small' });
+    expect(ids(data.layout)).toEqual(['your-day', 'activity', 'priorities', 'stats', 'open-tasks', 'approvals', 'due-soon']);
+    expect(data.layout.widgets[6]).toEqual({ id: 'due-soon', hidden: true, size: 'small' });
   });
 
   it('a client account is refused', async () => {
@@ -118,8 +118,8 @@ describe('GET/PUT /users/me/dashboard-layout — each person’s own arrangement
 });
 
 describe('GET/PUT /settings/dashboard-default — the administrators’ two defaults', () => {
-  const adminLayout = { widgets: [{ id: 'status-chart', hidden: false, size: 'wide' }, { id: 'priorities', hidden: false, size: 'wide' }, { id: 'stats', hidden: false, size: 'wide' }, { id: 'completion', hidden: true, size: 'small' }, { id: 'approvals', hidden: false, size: 'small' }, { id: 'due-soon', hidden: false, size: 'small' }, { id: 'activity', hidden: false, size: 'small' }, { id: 'open-tasks', hidden: true, size: 'small' }] };
-  const everyoneLayout = { widgets: [{ id: 'priorities', hidden: false, size: 'wide' }, { id: 'due-soon', hidden: false, size: 'wide' }, { id: 'stats', hidden: false, size: 'wide' }, { id: 'open-tasks', hidden: false, size: 'small' }, { id: 'approvals', hidden: false, size: 'small' }, { id: 'activity', hidden: true, size: 'small' }] };
+  const adminLayout = { widgets: [{ id: 'status-chart', hidden: false, size: 'wide' }, { id: 'priorities', hidden: false, size: 'wide' }, { id: 'stats', hidden: false, size: 'wide' }, { id: 'completion', hidden: true, size: 'small' }, { id: 'approvals', hidden: false, size: 'small' }, { id: 'due-soon', hidden: false, size: 'small' }, { id: 'activity', hidden: false, size: 'small' }, { id: 'open-tasks', hidden: true, size: 'small' }, { id: 'your-day', hidden: false, size: 'small' }] };
+  const everyoneLayout = { widgets: [{ id: 'priorities', hidden: false, size: 'wide' }, { id: 'due-soon', hidden: false, size: 'wide' }, { id: 'stats', hidden: false, size: 'wide' }, { id: 'open-tasks', hidden: false, size: 'small' }, { id: 'approvals', hidden: false, size: 'small' }, { id: 'activity', hidden: true, size: 'small' }, { id: 'your-day', hidden: false, size: 'small' }] };
 
   it('administrators only (an employee 403, nobody 401)', async () => {
     const { app, as } = await setup();
@@ -132,7 +132,7 @@ describe('GET/PUT /settings/dashboard-default — the administrators’ two defa
     const { app, as, audits } = await setup({ approvers: ['m1'] });
     const admin = await as('a1', ['ADMIN']);
     // e2 customized before the default changed.
-    const own = { widgets: [{ id: 'activity', hidden: false, size: 'small' }, { id: 'priorities', hidden: false, size: 'wide' }, { id: 'stats', hidden: false, size: 'wide' }, { id: 'open-tasks', hidden: false, size: 'small' }, { id: 'due-soon', hidden: false, size: 'small' }] };
+    const own = { widgets: [{ id: 'activity', hidden: false, size: 'small' }, { id: 'priorities', hidden: false, size: 'wide' }, { id: 'stats', hidden: false, size: 'wide' }, { id: 'open-tasks', hidden: false, size: 'small' }, { id: 'due-soon', hidden: false, size: 'small' }, { id: 'your-day', hidden: false, size: 'small' }] };
     await app.inject({ method: 'PUT', url: '/api/v1/users/me/dashboard-layout', headers: await as('e2'), payload: { layout: own } });
 
     const a = await app.inject({ method: 'PUT', url: '/api/v1/settings/dashboard-default', headers: admin, payload: { group: 'admins', layout: adminLayout } });
@@ -143,12 +143,12 @@ describe('GET/PUT /settings/dashboard-default — the administrators’ two defa
 
     expect((await app.inject({ method: 'GET', url: '/api/v1/users/me/dashboard-layout', headers: await as('a2', ['ADMIN']) })).json().data.layout).toEqual(adminLayout);
     // The "everyone else" default as each one may see it: no Approvals for someone who can't approve.
-    expect(ids((await app.inject({ method: 'GET', url: '/api/v1/users/me/dashboard-layout', headers: await as('e1') })).json().data.layout)).toEqual(['priorities', 'due-soon', 'stats', 'open-tasks', 'activity']);
-    expect(ids((await app.inject({ method: 'GET', url: '/api/v1/users/me/dashboard-layout', headers: await as('m1') })).json().data.layout)).toEqual(['priorities', 'due-soon', 'stats', 'open-tasks', 'approvals', 'activity']);
+    expect(ids((await app.inject({ method: 'GET', url: '/api/v1/users/me/dashboard-layout', headers: await as('e1') })).json().data.layout)).toEqual(['priorities', 'due-soon', 'stats', 'open-tasks', 'activity', 'your-day']);
+    expect(ids((await app.inject({ method: 'GET', url: '/api/v1/users/me/dashboard-layout', headers: await as('m1') })).json().data.layout)).toEqual(['priorities', 'due-soon', 'stats', 'open-tasks', 'approvals', 'activity', 'your-day']);
     expect((await app.inject({ method: 'GET', url: '/api/v1/users/me/dashboard-layout', headers: await as('e2') })).json().data.layout).toEqual(own);
     // Reset to default goes to the new default.
     const reset = await app.inject({ method: 'PUT', url: '/api/v1/users/me/dashboard-layout', headers: await as('e2'), payload: { layout: null } });
-    expect(ids(reset.json().data.layout)).toEqual(['priorities', 'due-soon', 'stats', 'open-tasks', 'activity']);
+    expect(ids(reset.json().data.layout)).toEqual(['priorities', 'due-soon', 'stats', 'open-tasks', 'activity', 'your-day']);
 
     expect(audits).toHaveLength(2);
     expect(audits[0]).toMatchObject({ userId: 'a1', module: 'settings', action: 'dashboard.default.update', entityId: 'admins', oldValue: BUILT_IN_DEFAULTS.admins, newValue: adminLayout });

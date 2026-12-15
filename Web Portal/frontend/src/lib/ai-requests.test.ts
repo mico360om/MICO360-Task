@@ -164,6 +164,11 @@ const NOT_WAITING_ON_AI = new Set([
   'POST /meetings/:id/minutes/send',
   'GET /meetings/:id/minutes/sends',
   'GET /meetings/:id/minutes/suggestions',
+  // Dec 2026 AI for the working day: the brief is written in the background (the page reads what is ready).
+  'GET /ai/daily/status',
+  'GET /ai/brief',
+  'GET /ai/brief/sentence',
+  'POST /ai/inbox/create',
 ]);
 
 describe.skipIf(!existsSync(backend))('the AI list covers every website request that can wait on the AI', async () => {
@@ -178,7 +183,7 @@ describe.skipIf(!existsSync(backend))('the AI list covers every website request 
 
   it('the server’s route files handed the AI are the known ones (a new one needs a look here)', () => {
     const names = files.map((f) => f.slice(backend.length + 1).replace(/\\/g, '/')).sort();
-    expect(names).toEqual(['ai/ai-config-routes.ts', 'ai/ai-feature-routes.ts', 'meetings/minutes-routes.ts', 'mico-ai/mico-ai-routes.ts', 'search/search-routes.ts']);
+    expect(names).toEqual(['ai-daily/ai-daily-routes.ts', 'ai/ai-config-routes.ts', 'ai/ai-feature-routes.ts', 'meetings/minutes-routes.ts', 'mico-ai/mico-ai-routes.ts', 'search/search-routes.ts']);
   });
 
   it('the website’s requests were recorded (the API modules ran)', () => {
