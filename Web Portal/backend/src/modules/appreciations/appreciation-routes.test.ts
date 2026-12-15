@@ -32,7 +32,7 @@ async function app() {
   const calls: Array<[string, unknown[]]> = [];
   const rec = (name: string, out: unknown) => async (...args: unknown[]) => {
     calls.push([name, args]);
-    if (args[0] === 'emp' && !['me', 'mine', 'accept', 'closePopup', 'giveStatus', 'colleagues', 'giveTemplates', 'give'].includes(name)) throw new ForbiddenError();
+    if (args[0] === 'emp' && !['me', 'mine', 'accept', 'closePopup', 'giveStatus', 'colleagues', 'giveTemplates', 'give', 'giveMany'].includes(name)) throw new ForbiddenError();
     return out;
   };
   const service = {
@@ -42,6 +42,7 @@ async function app() {
     colleagues: rec('colleagues', []),
     giveTemplates: rec('giveTemplates', []),
     give: rec('give', { id: 'a9', leftThisWeek: 4 }),
+    giveMany: rec('giveMany', { sent: 1, leftThisWeek: 3, results: [{ recipientId: 'sara', name: 'Sara', ok: true, id: 'a9' }] }),
     accept: rec('accept', { acceptedAt: '2026-11-18T05:00:00.000Z', already: false }),
     closePopup: rec('closePopup', { popupClosedAt: '2026-11-18T05:00:00.000Z' }),
     templates: rec('templates', []),
@@ -160,9 +161,26 @@ describe('appreciation routes', () => {
     const post = async (payload: object) => a.inject({ method: 'POST', url: '/api/v1/appreciations/give', headers: await as('emp'), payload });
     expect((await post({ recipientId: 'sara', message: 'Thank you!' })).statusCode).toBe(201);
     expect((await post({ recipientId: 'sara', templateId: 't1' })).statusCode).toBe(201);
-    for (const bad of [{}, { recipientId: 'bad id!' }, { recipientId: 'sara', message: 5 }, { recipientId: 'sara', message: 'x'.repeat(1001) }, { recipientId: 'sara', day: '2026-12-20' }, { recipientIds: ['sara'] }]) {
-      expect((await post(bad)).statusCode).toBe(400);
+    for (const bad of [
+      {},
+      { recipientId: 'bad id!' },
+      { recipientId: 'sara', message: 5 },
+      { recipientId: 'sara', message: 'x'.repeat(2001) },
+      { recipientId: 'sara', day: '2026-12-20' },
+      // 16 Dec 2026: several colleagues at once (up to 5), with the full look — never both ways of naming them.
+      { recipientId: 'sara', recipientIds: ['sara'] },
+      { recipientIds: [] },
+      { recipientIds: ['a', 'b', 'c', 'd', 'e', 'f'] },
+      { recipientIds: ['sara'], icon: 'unicorn' },
+      { recipientIds: ['sara'], animation: 'fireworks' },
+      { recipientIds: ['sara'], title: 'x'.repeat(241) },
+    ]) {
+      expect((await post(bad)).statusCode, JSON.stringify(bad).slice(0, 80)).toBe(400);
     }
+    const many = await post({ recipientIds: ['sara', 'ali'], title: 'Well done', message: 'Thanks', theme: '#1E6091', icon: 'star', animation: 'shimmer', templateId: 't1' });
+    expect(many.statusCode).toBe(201);
+    expect(many.json().data).toMatchObject({ sent: 1, results: [{ recipientId: 'sara', ok: true }] });
+    expect(calls.find(([n]) => n === 'giveMany')![1].slice(0, 2)).toEqual(['emp', { recipientIds: ['sara', 'ali'], templateId: 't1', title: 'Well done', message: 'Thanks', theme: '#1E6091', icon: 'star', animation: 'shimmer' }]);
     expect(calls.filter(([n]) => n === 'give').map(([, args]) => args.slice(0, 2))).toEqual([
       ['emp', { recipientId: 'sara', templateId: null, message: 'Thank you!' }],
       ['emp', { recipientId: 'sara', templateId: 't1', message: null }],

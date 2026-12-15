@@ -159,10 +159,10 @@ describe('giving', () => {
     await prisma.appreciationTemplate.delete({ where: { id: custom.id } });
   });
 
-  it('the message: required without a template, plain text up to 500 characters, cleaned', async () => {
+  it('the message: required without a template, plain text up to 1000 characters (the Send form’s limit), cleaned', async () => {
     expect(await code(s.give(w.people.ana, { recipientId: w.people.cat }))).toBe('400');
     expect(await code(s.give(w.people.ana, { recipientId: w.people.cat, message: ' ​ ' }))).toBe('400');
-    expect(await messageOf(s.give(w.people.ana, { recipientId: w.people.cat, message: 'x'.repeat(501) }))).toMatch(/500 characters/);
+    expect(await messageOf(s.give(w.people.ana, { recipientId: w.people.cat, message: 'x'.repeat(1001) }))).toMatch(/1000 characters/);
     const r = await s.give(w.people.ana, { recipientId: w.people.cat, message: 'Well‮ done\u0007' });
     expect((await prisma.appreciation.findUniqueOrThrow({ where: { id: r.id } })).message).toBe('Well done');
   });
@@ -250,5 +250,89 @@ describe('managers see and withdraw colleague appreciations', () => {
   it('a colleague appreciation can’t be edited by a manager (only withdrawn)', async () => {
     const peer = await s.give(w.people.ana, { recipientId: w.people.cat, message: 'Thanks' });
     expect(await code(s.update(w.people.amy, peer.id, { title: 'Changed' }))).toBe('409');
+  });
+});
+
+// 16 Dec 2026 (owner: "This is not complete"): the colleague window has the Send form's fields — title, message, icon,
+// animation and colour theme (a template fills them, all still editable) — stored and shown exactly like a manager's;
+// and up to five colleagues at once, each counting toward the weekly limit and the one-a-day rule, reported per person.
+describe('the full window', () => {
+  it('title, message, theme (a custom colour kept in lower case), icon and animation: stored and shown to the colleague', async () => {
+    const r = await s.give(w.people.ana, { recipientId: w.people.cat, title: '  Site report\nhero ', message: 'Thanks, {name}!', theme: '#1E6091', icon: 'rocket', animation: 'shimmer' });
+    const row = await prisma.appreciation.findUniqueOrThrow({ where: { id: r.id } });
+    expect(row).toMatchObject({ title: 'Site report hero', message: 'Thanks, {name}!', theme: '#1e6091', icon: 'rocket', animation: 'shimmer', templateId: null });
+    const [live] = (await s.me(w.people.cat)).live;
+    expect(live).toMatchObject({ title: 'Site report hero', theme: '#1e6091', icon: 'rocket', animation: 'shimmer', colleague: true });
+    expect(live!.message).toMatch(/^Thanks, Cat Both \w+!$/);
+    expect(notices[0]!.title).toBe("You've been appreciated: Site report hero");
+    // The managers' history and Excel rows carry the same.
+    expect((await s.list(w.people.amy, { kind: 'colleague' })).rows[0]).toMatchObject({ title: 'Site report hero', theme: '#1e6091', icon: 'rocket', animation: 'shimmer' });
+  });
+
+  it('a template fills the fields, and what was changed wins', async () => {
+    const t = (await s.giveTemplates(w.people.ana)).find((x) => x.name === 'Helping Hand')!;
+    const r = await s.give(w.people.ana, { recipientId: w.people.amy, templateId: t.id, title: 'Real helping hand', theme: 'emerald', animation: 'none' });
+    expect(await prisma.appreciation.findUniqueOrThrow({ where: { id: r.id } })).toMatchObject({ templateId: t.id, title: 'Real helping hand', message: t.message, theme: 'emerald', icon: t.icon, animation: 'none' });
+  });
+
+  it('checked like the Send form: title up to 120, a real theme, icon and animation — nothing is made', async () => {
+    expect(await messageOf(s.give(w.people.ana, { recipientId: w.people.cat, title: 'x'.repeat(121), message: 'Hi' }))).toMatch(/120 characters/);
+    expect(await code(s.give(w.people.ana, { recipientId: w.people.cat, title: ' ​ ', message: 'Hi' }))).toBe('OK'); // an empty title: the template's or "Thank you"
+    await reset();
+    for (const bad of [{ theme: 'plaid' }, { theme: '#12345' }, { theme: 'url(x)' }, { icon: 'unicorn' }, { animation: 'fireworks' }] as const) {
+      expect(await code(s.give(w.people.ana, { recipientId: w.people.cat, message: 'Hi', ...(bad as object) }))).toBe('400');
+    }
+    expect(await prisma.appreciation.count({ where: { senderId: w.people.ana } })).toBe(0);
+  });
+
+  it('several colleagues at once: one each, the same words and look, each counts toward the week', async () => {
+    const out = await s.giveMany(w.people.cat, { recipientIds: [w.people.ana, w.people.ben, w.people.bob, w.people.ben], title: 'Team win', message: 'Thank you, {name}', theme: 'amber', icon: 'trophy', animation: 'confetti' });
+    expect(out.sent).toBe(3);
+    expect(out.leftThisWeek).toBe(2);
+    expect(out.results.map((x) => [x.recipientId, x.ok])).toEqual([[w.people.ana, true], [w.people.ben, true], [w.people.bob, true]]);
+    const rows = await prisma.appreciation.findMany({ where: { senderId: w.people.cat }, orderBy: { createdAt: 'asc' } });
+    expect(rows.map((x) => [x.recipientId, x.title, x.theme, x.icon])).toEqual(expect.arrayContaining([[w.people.ana, 'Team win', 'amber', 'trophy'], [w.people.bob, 'Team win', 'amber', 'trophy']]));
+    expect(new Set(rows.map((x) => x.peerKey)).size).toBe(3);
+    // Each in a company both share: ana in A, ben and bob in B.
+    expect(Object.fromEntries(rows.map((x) => [x.recipientId, x.companyId]))).toEqual({ [w.people.ana]: w.companies.A, [w.people.ben]: w.companies.B, [w.people.bob]: w.companies.B });
+    expect(notices.map((n) => n.userId).sort()).toEqual([w.people.ana, w.people.ben, w.people.bob].sort());
+  });
+
+  it('partly sent: each person’s result in plain words (thanked today, not a colleague, themselves, the week full)', async () => {
+    await s.give(w.people.cat, { recipientId: w.people.ana, message: 'Earlier' });
+    const out = await s.giveMany(w.people.cat, { recipientIds: [w.people.ana, w.people.amy, w.people.gus, w.people.cat], message: 'Thanks' });
+    expect(out.sent).toBe(1);
+    const by = Object.fromEntries(out.results.map((x) => [x.recipientId, x]));
+    expect(by[w.people.amy]).toMatchObject({ ok: true, name: 'Amy Alphaonly' });
+    expect(by[w.people.ana]).toMatchObject({ ok: false, code: 'APPRECIATION_SAME_DAY' });
+    expect((by[w.people.ana] as { error?: string }).error).toMatch(/already thanked Ana Alpha/);
+    expect(by[w.people.gus]).toMatchObject({ ok: false, name: null }); // another company: their name isn't given out
+    expect((by[w.people.cat] as { error?: string }).error).toMatch(/yourself/);
+    // The week: 2 sent, 3 left — five asked for, the last two are refused.
+    const more = await s.giveMany(w.people.cat, { recipientIds: [w.people.ben, w.people.bob], message: 'Thanks' });
+    expect(more.sent).toBe(2);
+    await prisma.appreciation.deleteMany({ where: { senderId: w.people.cat, recipientId: w.people.amy } }); // amy free again today, but the week still counts 3
+    const last = await s.giveMany(w.people.cat, { recipientIds: [w.people.amy], message: 'Thanks' });
+    expect(last.results[0]).toMatchObject({ ok: true });
+    clock = new Date('2026-12-16T06:00:00.000Z');
+    const full = await s.giveMany(w.people.cat, { recipientIds: [w.people.ana, w.people.ben], message: 'Thanks' });
+    expect(full.results.map((x) => (x.ok ? 'ok' : x.code))).toEqual(['ok', 'APPRECIATION_WEEK_LIMIT']);
+    expect(full.leftThisWeek).toBe(0);
+  });
+
+  it('refused as a whole before anything is made: none, more than five, a bad template or look, no message', async () => {
+    expect(await code(s.giveMany(w.people.cat, { recipientIds: [], message: 'x' }))).toBe('400');
+    expect(await messageOf(s.giveMany(w.people.cat, { recipientIds: ['a', 'b', 'c', 'd', 'e', 'f'], message: 'x' }))).toMatch(/at most 5 colleagues/);
+    expect(await code(s.giveMany(w.people.cat, { recipientIds: [w.people.ana], message: 'x', theme: 'plaid' }))).toBe('400');
+    expect(await code(s.giveMany(w.people.cat, { recipientIds: [w.people.ana] }))).toBe('400');
+    expect(await code(s.giveMany(clientId, { recipientIds: [w.people.ana], message: 'x' }))).toBe('403');
+    expect(await prisma.appreciation.count({ where: { senderId: w.people.cat } })).toBe(0);
+  });
+
+  it('the colleague list says the company each would be thanked in (for the real preview)', async () => {
+    const list = await s.colleagues(w.people.cat);
+    const by = Object.fromEntries(list.map((p) => [p.id, p.company?.name ?? '']));
+    expect(by[w.people.ana]).toMatch(/^Alpha /);
+    expect(by[w.people.ben]).toMatch(/^Beta /);
   });
 });

@@ -269,7 +269,8 @@ export const scopeOfManager = (p: ManagerFacts & { companyIds: readonly string[]
  * them. It goes straight to the colleague, today. At most PEER_LIMITS.perWeek in any 7 days and one to the same
  * colleague a day; a manager's sends from the Appreciations page don't count.
  */
-export const PEER_LIMITS = { perWeek: 5, windowDays: 7, message: 500 } as const;
+// 16 Dec 2026: the same title and message limits as the Send form (LIMITS), and up to perSend colleagues in one go.
+export const PEER_LIMITS = { perWeek: 5, windowDays: 7, perSend: 5, title: LIMITS.title, message: LIMITS.message } as const;
 /** The look of an appreciation written without a template. */
 export const PEER_DEFAULT_LOOK = { title: 'Thank you', theme: 'ocean', icon: 'heart', animation: 'confetti' } as const satisfies Pick<TemplateContent, 'title' | 'theme' | 'icon' | 'animation'>;
 export const canGiveAppreciation = (p: Pick<ManagerFacts, 'active' | 'client'>): boolean => p.active && !p.client;
@@ -293,6 +294,12 @@ export const PEER_WORDS = {
   out: 'You can only appreciate active colleagues in your own company.',
   noMessage: 'Choose a template or write a short message.',
   tooLong: `A message can be at most ${PEER_LIMITS.message} characters.`,
+  titleTooLong: `A title can be at most ${PEER_LIMITS.title} characters.`,
+  badTheme: 'Choose one of the colour themes, or a colour code like #1E6091.',
+  badIcon: 'Choose one of the icons.',
+  badAnimation: 'Choose one of the animations.',
+  noColleague: 'Choose a colleague.',
+  tooMany: `Choose at most ${PEER_LIMITS.perSend} colleagues at once.`,
   templateGone: 'That template is no longer available. Choose another one.',
   sameDay: (name: string) => `You’ve already thanked ${name} today. You can thank them again tomorrow.`,
   week: (nextDay: string) =>

@@ -167,8 +167,10 @@ describe('colleague appreciations (15 Dec 2026)', () => {
   });
 
   it('the limits and their plain words', () => {
-    expect(PEER_LIMITS).toMatchObject({ perWeek: 5, windowDays: 7, message: 500 });
-    expect(PEER_WORDS.sameDay('Sara Khan')).toBe('You’ve already thanked Sara Khan today. You can thank them again tomorrow.');
+    // 16 Dec 2026: the Send form's title and message limits; up to five colleagues in one go.
+    expect(PEER_LIMITS).toMatchObject({ perWeek: 5, windowDays: 7, perSend: 5, title: 120, message: 1000 });
+    expect(PEER_WORDS.tooMany).toBe('Choose at most 5 colleagues at once.');
+    expect(PEER_WORDS.sameDay('Avery Northwind')).toBe('You’ve already thanked Avery Northwind today. You can thank them again tomorrow.');
     expect(PEER_WORDS.week('22 Dec 2026')).toMatch(/5 appreciations in the last 7 days.*22 Dec 2026\.$/);
   });
 });
