@@ -34,7 +34,7 @@ import { ApprovalsCard } from '../components/approvals/ApprovalsCard';
 import { useApprovals } from '../components/approvals/ToApproveSection';
 import { PrioritiesWidget } from '../components/dashboard/PrioritiesWidget';
 import { CustomizeIcon, CustomizePanel, type LayoutTarget } from '../components/dashboard/CustomizePanel';
-import { dashboardApi, LAYOUT_DEFAULTS_KEY, MY_LAYOUT_KEY, type DashboardLayout, type LayoutGroup, type MyLayoutAnswer, type WidgetId, type WidgetSize } from '../api/dashboard';
+import { dashboardApi, LAYOUT_DEFAULTS_KEY, MY_LAYOUT_KEY, PRIORITIES_KEY, type DashboardLayout, type LayoutGroup, type MyLayoutAnswer, type WidgetId, type WidgetSize } from '../api/dashboard';
 import { builtInLayout, CUSTOMIZE_WORDS, layoutOrDefault, previewFor, sameLayout } from '../lib/dashboard-layout';
 import { ApprovalChip } from '../components/approvals/ApprovalChip';
 import { isWaitingForApproval } from '../lib/approvals';
@@ -45,6 +45,9 @@ import { dashboardColumns, dashboardSpans, rowsForHeight } from '../lib/dashboar
 import { useElementWidth, useWindowHeight } from '../lib/useElementWidth';
 import { OverdueTrainingLink } from '../components/training/OverdueTrainingLink';
 import { InstallAppCard } from '../components/install/InstallAppCard';
+import { useTrainingAccess } from '../components/training/training-queries';
+import { useInstallApp } from '../lib/install-app';
+import { useRememberedHeight } from '../lib/useRememberedHeight';
 import { OfflineReadyBadgeSlot } from '../components/offline/OfflineReadyBadgeSlot';
 import { AppreciationBanner } from '../components/appreciation/AppreciationBanner';
 import { useMyAppreciations } from '../components/appreciation/useMyAppreciations';
@@ -445,7 +448,40 @@ export function DashboardPage() {
     const t = setTimeout(() => setApprovalsWaitOver(true), 1000);
     return () => clearTimeout(t);
   }, [layoutKnown, approvalsKnown]);
-  const widgetsReady = layoutKnown && (approvalsKnown || approvalsWaitOver);
+  // 15 Dec 2026 (live Error log: "The page jumped around" on the Dashboard; a first visit measured 0.35 on a phone):
+  // My Priorities Today grows from its placeholder rows to its real length and pushed every widget below it down.
+  // Where this device doesn't know the list's height yet, the widgets wait for its answer too (asked for here, so it
+  // starts at once; the widget then shows it from the cache) — never longer than two seconds after the arrangement.
+  const prioritiesShown = layout.widgets.some((w) => w.id === 'priorities' && !w.hidden);
+  const prioritiesHeightKnown = useMemo(() => {
+    if (!user?.id) return true;
+    try {
+      return Number(localStorage.getItem(`mico360.h.priorities.${user.id}`)) > 0;
+    } catch {
+      return true;
+    }
+  }, [user?.id]);
+  const waitForPriorities = prioritiesShown && !prioritiesHeightKnown;
+  const prioritiesQ = useQuery({ queryKey: PRIORITIES_KEY, queryFn: () => dashboardApi(apiClient).priorities(false), staleTime: 15_000, enabled: waitForPriorities });
+  const prioritiesKnown = !waitForPriorities || prioritiesQ.isSuccess || prioritiesQ.isError;
+  const [prioritiesWaitOver, setPrioritiesWaitOver] = useState(false);
+  useEffect(() => {
+    if (!layoutKnown || prioritiesKnown) return;
+    const t = setTimeout(() => setPrioritiesWaitOver(true), 2000);
+    return () => clearTimeout(t);
+  }, [layoutKnown, prioritiesKnown]);
+  const widgetsReady = layoutKnown && (approvalsKnown || approvalsWaitOver) && (prioritiesKnown || prioritiesWaitOver);
+  // 15 Dec 2026: the notes above the widgets (Overdue learning, Install the app) are known once the Learning Hub has
+  // answered and the browser has offered the install (or three seconds have passed: a browser that never does).
+  const trainingQ = useTrainingAccess();
+  const installOffer = useInstallApp();
+  const [installWaitOver, setInstallWaitOver] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setInstallWaitOver(true), 3000);
+    return () => clearTimeout(t);
+  }, []);
+  const notesKnown = !trainingQ.isLoading && (installOffer.showCard || installOffer.installed || installWaitOver);
+  const notesRoom = useRememberedHeight(user?.id ? `mico360.h.dashboard-notes.${user.id}` : null, notesKnown, { emptyForgets: true });
   const visible = layout.widgets.filter((w) => !w.hidden && canShow(w.id) && (!firstDay || w.id === 'stats'));
   // 1.23.8: the grid's columns from the room it has (before it is measured, a guess from the window).
   const gridWidth = useElementWidth(gridRef);
@@ -504,13 +540,18 @@ export function DashboardPage() {
         </div>
       </div>
 
-      {/* Training Center: courses past their due day (red), opening My training. */}
-      <OverdueTrainingLink />
-
       {appreciation ? <AppreciationBanner a={appreciation} more={appreciations.live.length - 1} onAccept={appreciations.accept} problem={appreciations.problem} /> : null}
 
-      {/* Installable website (13 Nov): "Install MICO360 Tasks on this device", until installed or Not now. */}
-      <InstallAppCard />
+      {/* 15 Dec 2026 (live Error log: "The page jumped around"): these notes come with their own answers after the widgets
+          show; while they are on their way they keep the room they took last time on this device (none: no room, and
+          no gap — the empty box takes back the space between the page's parts). */}
+      <div ref={notesRoom.ref} style={notesRoom.style} data-testid="dashboard-notes" className={`flex flex-col gap-6${notesRoom.style ? '' : ' empty:-mt-6'}`}>
+        {/* Training Center: courses past their due day (red), opening My training. */}
+        <OverdueTrainingLink />
+
+        {/* Installable website (13 Nov): "Install MICO360 Tasks on this device", until installed or Not now. */}
+        <InstallAppCard />
+      </div>
 
       {editing ? (
         <div id="customize-dashboard">

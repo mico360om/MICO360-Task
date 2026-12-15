@@ -36,8 +36,9 @@ import { useAuthStore } from '../stores/auth-store';
 import { LoadError } from '../components/ui/LoadError';
 import { InspectionChip } from '../components/inspections/inspection-ui';
 import { ApprovalChip } from '../components/approvals/ApprovalChip';
-import { ToApproveSection } from '../components/approvals/ToApproveSection';
-import { MyChecklistItems } from '../components/checklists/MyChecklistItems';
+import { ToApproveSection, useApprovals } from '../components/approvals/ToApproveSection';
+import { MyChecklistItems, useMyChecklistItems } from '../components/checklists/MyChecklistItems';
+import { useRememberedHeight } from '../lib/useRememberedHeight';
 import { ProjectAvatar, type ProjectLook } from '../components/ProjectAvatar';
 import { TaskKey } from '../components/TaskKey';
 import { projectOption } from '../components/project-option';
@@ -117,6 +118,19 @@ export function MyTasksPage() {
     if (tasksQ.isSuccess && !tasksQ.isPlaceholderData && Array.isArray(tasksQ.data)) writeRemembered(meId, 'my-tasks', tasksQ.data);
   }, [meId, tasksQ.data, tasksQ.isSuccess, tasksQ.isPlaceholderData]);
   const tasks = useMemo(() => (Array.isArray(tasksQ.data) ? tasksQ.data : []), [tasksQ.data]);
+  // 15 Dec 2026: the room the boxes above the list (To approve, Checklist items for me) took last time, kept while they load.
+  const approvalsQ = useApprovals();
+  const myItemsQ = useMyChecklistItems();
+  const topReady = !approvalsQ.isLoading && !myItemsQ.isLoading;
+  const topRoom = useRememberedHeight(meId ? `mico360.h.my-tasks-top.${meId}` : null, topReady, { emptyForgets: true });
+  // A first visit on this device (that room not known yet): the list waits for those boxes too — never over two seconds.
+  const [topWaitOver, setTopWaitOver] = useState(false);
+  useEffect(() => {
+    if (topReady || topRoom.known) return;
+    const t = setTimeout(() => setTopWaitOver(true), 2000);
+    return () => clearTimeout(t);
+  }, [topReady, topRoom.known]);
+  const topSettled = topReady || topRoom.known || topWaitOver;
   // Names and colours for every task's project — an administrator's own tasks show from projects
   // off their "Show my projects only" list too (owner, 4 Nov).
   const { projects } = useProjectsWithAll(useMemo(() => tasks.map((t) => t.projectId), [tasks]));
@@ -404,17 +418,21 @@ export function MyTasksPage() {
         }
       />
 
-      {/* Tasks waiting for my approval (people who run a project, and admins). */}
-      <ToApproveSection onOpen={(id) => openTask(id)} />
+      {/* 15 Dec 2026 (live Error log: "The page jumped around"): the boxes above the list come with their own answers —
+          while they load they keep the room they took last time on this device, so the list below doesn't jump. */}
+      <div ref={topRoom.ref} style={topRoom.style} className="flow-root" data-testid="my-tasks-top">
+        {/* Tasks waiting for my approval (people who run a project, and admins). */}
+        <ToApproveSection onOpen={(id) => openTask(id)} />
 
-      {/* 1.23.3: checklist items of other tasks given to me (each opens its task at the item). */}
-      <MyChecklistItems />
+        {/* 1.23.3: checklist items of other tasks given to me (each opens its task at the item). */}
+        <MyChecklistItems />
+      </div>
 
       {/* Saved filter presets */}
-      {counts.total > 0 ? <SavedViewsBar current={currentFilters} onApply={applyView} /> : null}
+      {counts.total > 0 && topSettled ? <SavedViewsBar current={currentFilters} onApply={applyView} /> : null}
 
       {/* Quick stat chips */}
-      {counts.total > 0 ? (
+      {counts.total > 0 && topSettled ? (
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <Chip active={!filtersActive} onClick={clearFilters} label="All" value={counts.total} />
           <Chip active={status === OPEN_STATUS} onClick={() => setStatus(status === OPEN_STATUS ? '' : OPEN_STATUS)} label="Open" value={counts.open} tone="info" />
@@ -428,7 +446,7 @@ export function MyTasksPage() {
 
       {/* Toolbar: filters + sort + view toggle. On a phone the filters and the sort wait behind one
           "Filters" button (with how many are in use), as on the Calendar: five boxes took a screenful. */}
-      {counts.total > 0 ? (
+      {counts.total > 0 && topSettled ? (
         phone ? (
           <div className="card mb-4 p-2.5">
             <div className="flex items-center gap-2">
@@ -474,7 +492,7 @@ export function MyTasksPage() {
       ) : null}
 
       {/* Results */}
-      {tasksQ.isLoading ? (
+      {tasksQ.isLoading || !topSettled ? (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {Array.from({ length: 8 }).map((_, i) => <div key={i} className="skeleton h-32 rounded-2xl" />)}
         </div>

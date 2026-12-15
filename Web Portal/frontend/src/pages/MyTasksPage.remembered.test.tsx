@@ -56,3 +56,65 @@ describe('My Tasks: the last list at once, then the fresh one', () => {
     expect(await screen.findByText('New inspection')).toBeInTheDocument();
   });
 });
+
+// 15 Dec 2026 (live Error log: "The page jumped around" on /my-tasks, 1.39.1): the remembered list shows at once, but the
+// boxes above it — To approve, and Checklist items for me — came with their own answers a moment later and pushed the
+// whole list down (measured: 0.11 on a phone with one checklist item). While they load, they keep the room they took
+// last time on this device; once both have answered, the room they take now is remembered.
+describe('My Tasks: the boxes above the list keep their room while they load', () => {
+  it('holds the height they had last time until both have answered, then remembers it', async () => {
+    let checklist: (v: Response) => void = () => {};
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url).includes('/me/checklist-items')) return new Promise<Response>((r) => { checklist = r; });
+      return json({ data: [] });
+    }));
+    localStorage.setItem('mico360.h.my-tasks-top.u1', '176');
+    renderPage();
+    const slot = await screen.findByTestId('my-tasks-top');
+    expect(slot.style.minHeight).toBe('176px');
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(0);
+    checklist(json({ data: [] }));
+    await waitFor(() => expect(slot.style.minHeight).toBe(''));
+    // Nothing above the list this time: nothing is held next time.
+    await waitFor(() => expect(localStorage.getItem('mico360.h.my-tasks-top.u1')).toBe('0'));
+  });
+});
+
+// 15 Dec 2026: a first visit on this device (the boxes' room not known yet): the list waits for their answers too —
+// at most two seconds — so nothing shows and then moves; a device that knows the room (even "none") never waits.
+describe('My Tasks, a first visit: the list waits for the boxes above it', () => {
+  it('shows the list only once the boxes above it have answered', async () => {
+    let checklist: (v: Response) => void = () => {};
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url).includes('/me/checklist-items')) return new Promise<Response>((r) => { checklist = r; });
+      if (String(url).includes('/tasks/mine')) return json({ data: [task('2', 'New inspection')] });
+      return json({ data: [] });
+    }));
+    renderPage();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(screen.queryByText('New inspection')).not.toBeInTheDocument();
+    checklist(json({ data: [] }));
+    expect(await screen.findByText('New inspection')).toBeInTheDocument();
+  });
+
+  it('a device that knows the room (here: none) shows the remembered list at once', async () => {
+    localStorage.setItem('mico360.h.my-tasks-top.u1', '0');
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url).includes('/me/checklist-items')) return new Promise<Response>(() => {});
+      if (String(url).includes('/tasks/mine')) return json({ data: [task('2', 'New inspection')] });
+      return json({ data: [] });
+    }));
+    renderPage();
+    expect(await screen.findByText('New inspection')).toBeInTheDocument();
+  });
+
+  it('never more than two seconds', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url).includes('/me/checklist-items')) return new Promise<Response>(() => {});
+      if (String(url).includes('/tasks/mine')) return json({ data: [task('2', 'New inspection')] });
+      return json({ data: [] });
+    }));
+    renderPage();
+    expect(await screen.findByText('New inspection', undefined, { timeout: 4000 })).toBeInTheDocument();
+  });
+});
