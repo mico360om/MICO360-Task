@@ -14,17 +14,23 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- Dark mode follows you: your look (Light, Dark or Auto) is saved on your account, so it is the same on every computer, phone and browser you sign in on. Auto (follow device) changes with your device’s own light or dark setting. Change it in Settings → Appearance, or straight from the account menu (top right) under Look.
+
 ### Improvements
 - The database library was upgraded to the latest version (Prisma 7) for security and speed.
 - Error log: a request the browser held back before sending it while it got a connection ready (the server itself answered quickly) is now listed as the person's connection, "Requests waited for the person's connection before they were sent", not as a slow request of the site.
 - Error log: an AI request that failed because the AI provider didn't answer in time is listed once, as the server's AI failure, not also as a slow request.
 - Error log: the live connection being unable to connect while the site restarts for an update is no longer counted as a network problem; it is only listed when the site was running all along.
 - Error log: a page left open on an older version that can't load one of its files after an update now says "A new version of MICO360 Tasks is ready" with Reload, and the Error log lists it calmly under the update instead of as a blocked file.
+- Dark mode was checked on every page and dialog: the selected Timeline view and meeting-note filter now stand out clearly in dark, focus rings sit on the right background, and the loading screen and the installed app’s status bar match your look.
+- Client portal: Settings has a Look switch (Light, Dark or Auto), kept on that device.
 
 ### Bug fixes
 - My Tasks and the Dashboard no longer jump while they load: the boxes above the list (To approve, Checklist items for me, Overdue learning, Install the app) keep their room, and on a first visit the list and the widgets wait a moment for them.
 - The daily email and minutes email previews open their links (such as "Visit website") in a new tab; before, the link was blocked inside the preview.
 - Error log: a code file that didn't load is called a script file, not a style file.
+- Printing a page while in dark mode now always prints in the light look, on white paper.
 
 ## [1.39.1] - 2026-12-15
 

@@ -29,7 +29,7 @@ afterAll(async () => {
 describe('Detailed rows, the collapsed menu and board column width (1.23.8)', () => {
   it('everyone starts with the menu open and Normal columns (the migration’s defaults)', async () => {
     const ada = await person('ada');
-    expect(await prefs.get(ada.id)).toEqual({ timeZone: null, weekStart: null, myProjectsOnly: false, density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal' });
+    expect(await prefs.get(ada.id)).toEqual({ timeZone: null, weekStart: null, myProjectsOnly: false, density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal', theme: 'system' });
     expect(await prisma.user.findUnique({ where: { id: ada.id }, select: { sidebarCollapsed: true, boardColumnWidth: true } })).toEqual({ sidebarCollapsed: false, boardColumnWidth: 'normal' });
   });
 
@@ -44,8 +44,9 @@ describe('Detailed rows, the collapsed menu and board column width (1.23.8)', ()
       density: 'detailed',
       sidebarCollapsed: true,
       boardColumnWidth: 'wide',
+      theme: 'system',
     });
-    expect(await prefs.get(bo.id)).toMatchObject({ density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal' });
+    expect(await prefs.get(bo.id)).toMatchObject({ density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal', theme: 'system' });
     await prefs.set(ada.id, { weekStart: 6 });
     expect(await prefs.get(ada.id)).toMatchObject({ weekStart: 6, density: 'detailed', sidebarCollapsed: true, boardColumnWidth: 'wide' });
     await prefs.set(ada.id, { boardColumnWidth: 'narrow', sidebarCollapsed: false });
@@ -55,6 +56,23 @@ describe('Detailed rows, the collapsed menu and board column width (1.23.8)', ()
   it('an unexpected stored word reads as the default', async () => {
     const ada = await person('ada');
     await prisma.user.update({ where: { id: ada.id }, data: { density: 'spacious', boardColumnWidth: 'huge' } });
-    expect(await prefs.get(ada.id)).toMatchObject({ density: 'comfortable', boardColumnWidth: 'normal' });
+    expect(await prefs.get(ada.id)).toMatchObject({ density: 'comfortable', boardColumnWidth: 'normal', theme: 'system' });
+  });
+});
+
+describe('Light, dark or Auto (1.40) — the users.theme column', () => {
+  it('starts on Auto (the column’s SYSTEM default) and keeps each person’s pick', async () => {
+    const ada = await person('ada');
+    const bo = await person('bo');
+    expect((await prefs.get(ada.id)).theme).toBe('system');
+    expect(await prefs.set(ada.id, { theme: 'dark' })).toMatchObject({ theme: 'dark' });
+    expect(await prisma.user.findUnique({ where: { id: ada.id }, select: { theme: true } })).toEqual({ theme: 'DARK' });
+    await prefs.set(ada.id, { density: 'compact' });
+    expect(await prefs.get(ada.id)).toMatchObject({ theme: 'dark', density: 'compact' });
+    expect((await prefs.get(bo.id)).theme).toBe('system');
+    await prefs.set(ada.id, { theme: 'light' });
+    expect((await prefs.get(ada.id)).theme).toBe('light');
+    await prefs.set(ada.id, { theme: 'system' });
+    expect(await prisma.user.findUnique({ where: { id: ada.id }, select: { theme: true } })).toEqual({ theme: 'SYSTEM' });
   });
 });

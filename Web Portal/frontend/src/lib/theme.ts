@@ -1,9 +1,27 @@
-import { useState } from 'react';
+import { useEffect } from 'react';
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { create } from 'zustand';
+import { apiClient } from '../api/client';
+import { PREFERENCES_SCOPE, preferencesApi, type DatePreferences } from '../api/preferences';
+import { useAuthStore } from '../stores/auth-store';
+import { DATE_PREFS_KEY } from './useDatePrefs';
 
-/** The user's theme preference. 'system' follows the OS via prefers-color-scheme. */
+/** The user's theme preference. 'system' (shown as "Auto (follow device)") follows the OS via prefers-color-scheme. */
 export type ThemeChoice = 'light' | 'dark' | 'system';
 
+export const THEME_OPTIONS: ThemeChoice[] = ['light', 'dark', 'system'];
+/** The words people see for each choice (Settings → Appearance and the account menu). */
+export const THEME_LABELS: Record<ThemeChoice, string> = { light: 'Light', dark: 'Dark', system: 'Auto (follow device)' };
+
+export const isThemeChoice = (v: unknown): v is ThemeChoice => v === 'light' || v === 'dark' || v === 'system';
+
 const KEY = 'mico360.theme';
+
+/**
+ * The installed app's status bar / the browser's toolbar colour (<meta name="theme-color">): the brand red
+ * on the light look (as index.html and the manifest say), the dark look's page ground on the dark one.
+ */
+export const THEME_COLOURS = { light: '#8B1E1E', dark: '#181413' } as const;
 
 /** Read the persisted choice (defaults to 'system'). Safe if storage is unavailable. */
 export function getStoredTheme(): ThemeChoice {
@@ -32,9 +50,17 @@ export function resolveSystem(): 'light' | 'dark' {
 export function applyTheme(choice: ThemeChoice): void {
   const effective = choice === 'system' ? resolveSystem() : choice;
   document.documentElement.setAttribute('data-theme', effective);
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', THEME_COLOURS[effective]));
 }
 
-/** Persist + apply a choice. */
+interface ThemeState {
+  /** The choice in force on this page (what Settings and the account menu show as picked). */
+  choice: ThemeChoice;
+}
+
+export const useThemeStore = create<ThemeState>(() => ({ choice: getStoredTheme() }));
+
+/** Persist (this device) + apply a choice. */
 export function setTheme(choice: ThemeChoice): void {
   try {
     if (choice === 'system') localStorage.removeItem(KEY);
@@ -43,33 +69,82 @@ export function setTheme(choice: ThemeChoice): void {
     /* ignore — still apply in-memory */
   }
   applyTheme(choice);
+  useThemeStore.setState({ choice });
 }
 
 let systemListenerAttached = false;
 
 /** Apply the stored theme on app start, and keep 'system' in sync with live OS changes. */
 export function initTheme(): void {
-  applyTheme(getStoredTheme());
+  setTheme(getStoredTheme());
   if (!systemListenerAttached) {
     systemListenerAttached = true;
     try {
       window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-        if (getStoredTheme() === 'system') applyTheme('system');
+        if (useThemeStore.getState().choice === 'system') applyTheme('system');
       });
     } catch {
       /* matchMedia unavailable — ignore */
     }
+    // Printing (Ctrl+P, a page's Print button) is always on the light look: white paper, dark words.
+    window.addEventListener('beforeprint', () => document.documentElement.setAttribute('data-theme', 'light'));
+    window.addEventListener('afterprint', () => applyTheme(useThemeStore.getState().choice));
   }
 }
 
-/** React state for a theme toggle: current choice + a setter that persists + applies it. */
+const MUTATION_KEY = ['theme'] as const;
+
+/**
+ * 1.40: once per page (the app shell): the account's choice, when it arrives, is put on the page and kept on
+ * this device for the next load. While a change is being saved, an answer read before it is ignored.
+ */
+export function useThemeSync(): void {
+  const signedIn = useAuthStore((s) => s.isAuthenticated);
+  const { data } = useQuery({ queryKey: DATE_PREFS_KEY, queryFn: () => preferencesApi(apiClient).get(), staleTime: 5 * 60_000, enabled: signedIn });
+  const saving = useIsMutating({ mutationKey: MUTATION_KEY }) > 0;
+  const fromAccount = (data as DatePreferences | undefined)?.theme;
+  useEffect(() => {
+    if (saving || !signedIn || !isThemeChoice(fromAccount)) return;
+    if (fromAccount !== useThemeStore.getState().choice) setTheme(fromAccount);
+  }, [fromAccount, saving, signedIn]);
+}
+
+/**
+ * The theme switch (Settings → Appearance, the account menu): the choice in force and a setter that shows it at
+ * once, keeps it on this device and saves it on the account (after any other settings change). A refused save
+ * puts the look back.
+ */
 export function useThemeChoice(): [ThemeChoice, (c: ThemeChoice) => void] {
-  const [choice, setChoice] = useState<ThemeChoice>(() => getStoredTheme());
+  const choice = useThemeStore((s) => s.choice);
+  const qc = useQueryClient();
+  const m = useMutation({
+    mutationKey: MUTATION_KEY,
+    scope: PREFERENCES_SCOPE,
+    mutationFn: ({ to }: { to: ThemeChoice; before: ThemeChoice }) => preferencesApi(apiClient).set({ theme: to }),
+    onMutate: async ({ to }) => {
+      await qc.cancelQueries({ queryKey: DATE_PREFS_KEY });
+      const cached = qc.getQueryData<DatePreferences>(DATE_PREFS_KEY);
+      if (cached) qc.setQueryData<DatePreferences>(DATE_PREFS_KEY, { ...cached, theme: to });
+      return { cached };
+    },
+    onError: (_err, { before }, ctx) => {
+      if (ctx?.cached) qc.setQueryData(DATE_PREFS_KEY, ctx.cached);
+      setTheme(before);
+    },
+    onSuccess: (prefs) => {
+      qc.setQueryData(DATE_PREFS_KEY, prefs);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: DATE_PREFS_KEY }),
+  });
   return [
     choice,
-    (c: ThemeChoice) => {
-      setTheme(c);
-      setChoice(c);
+    (to: ThemeChoice) => {
+      const before = useThemeStore.getState().choice;
+      if (to === before && !m.isError) return;
+      setTheme(to);
+      // A client account keeps it on this device only (the server keeps settings for staff accounts).
+      const s = useAuthStore.getState();
+      if (s.isAuthenticated && !s.isClient()) m.mutate({ to, before });
     },
   ];
 }

@@ -10,7 +10,7 @@ import { apiClient, assetUrl } from '../api/client';
 import { notificationsApi } from '../api/notifications';
 import { NotificationSettings, PREFS_KEY } from '../components/settings/NotificationSettings';
 import { usersApi } from '../api/users';
-import { useThemeChoice, type ThemeChoice } from '../lib/theme';
+import { THEME_LABELS, THEME_OPTIONS, useThemeChoice } from '../lib/theme';
 import { DatePreferences } from '../components/DatePreferences';
 import { photoUploadProblem } from '../lib/photo-upload';
 import { DAILY_EMAIL_ANCHOR, DailyEmailSettings } from '../components/settings/DailyEmailSettings';
@@ -33,7 +33,6 @@ import { useManagementAccess } from '../lib/useManagementAccess';
 import { useMicrosoftTeams } from '../lib/useMicrosoftTeams';
 import { TOUCH_TALL } from '../lib/touch';
 
-const THEME_OPTIONS: ThemeChoice[] = ['light', 'dark', 'system'];
 
 export function SettingsPage() {
   const qc = useQueryClient();
@@ -228,7 +227,7 @@ export function SettingsPage() {
         <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-4">
           <div>
             <div className="text-sm font-medium text-ink">Theme</div>
-            <div className="text-xs text-ink-2">Choose light, dark, or match your system.</div>
+            <div className="text-xs text-ink-2">Light, Dark, or Auto to follow your device. Saved on your account, so it goes with you.</div>
           </div>
           <div role="group" aria-label="Theme" className="inline-flex rounded-lg border border-line p-0.5">
             {THEME_OPTIONS.map((t) => (
@@ -237,11 +236,11 @@ export function SettingsPage() {
                 type="button"
                 onClick={() => setTheme(t)}
                 aria-pressed={theme === t}
-                className={`rounded-md px-3 py-1.5 text-xs font-semibold capitalize transition-colors [@media(pointer:coarse)]:!min-h-11 ${
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors [@media(pointer:coarse)]:!min-h-11 ${
                   theme === t ? 'bg-brand text-white shadow-brand' : 'text-ink-2 hover:text-ink'
                 }`}
               >
-                {t}
+                {THEME_LABELS[t]}
               </button>
             ))}
           </div>

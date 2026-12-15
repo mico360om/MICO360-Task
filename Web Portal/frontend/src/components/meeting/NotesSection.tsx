@@ -231,7 +231,7 @@ export function NotesSection({
               type="button"
               onClick={() => setFilter(f.key)}
               aria-pressed={filter === f.key}
-              className={`min-h-8 rounded-full px-2.5 text-xs font-medium transition-colors ${filter === f.key ? 'bg-ink text-surface' : 'text-ink-2 hover:bg-ground hover:text-ink'}`}
+              className={`min-h-8 rounded-full px-2.5 text-xs font-medium transition-colors ${filter === f.key ? 'bg-ink text-surface dark:bg-brand dark:text-white' : 'text-ink-2 hover:bg-ground hover:text-ink'}`}
             >
               {f.label} <span className="tabular-nums opacity-70">{f.n}</span>
             </button>

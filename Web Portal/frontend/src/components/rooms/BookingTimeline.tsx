@@ -225,7 +225,7 @@ export function BookingTimeline({
             aria-valuetext={words}
             aria-describedby={`${hintId} ${othersId}`}
             aria-invalid={clash || undefined}
-            className={`absolute inset-y-1 cursor-grab touch-none rounded-md border-2 shadow-sm outline-none transition-colors active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-offset-2 ${
+            className={`absolute inset-y-1 cursor-grab touch-none rounded-md border-2 shadow-sm outline-none transition-colors active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-offset-2 ring-offset-surface ${
               clash ? 'border-danger bg-danger/20 focus-visible:ring-danger' : 'border-brand bg-brand/20 focus-visible:ring-brand'
             }`}
             style={{ insetInlineStart: `${pct(start!)}%`, width: `max(${((end! - start!) / vs) * 100}%, 10px)` }}

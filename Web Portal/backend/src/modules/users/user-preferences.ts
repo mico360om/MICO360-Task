@@ -30,6 +30,11 @@ export interface UserPreferences {
   sidebarCollapsed: boolean;
   /** 1.23.8: how wide the Kanban board's columns are for this person (Normal by default). */
   boardColumnWidth: BoardColumnWidth;
+  /**
+   * 1.40: light, dark or Auto ('system' = follow the device), anyone's own, so it follows them to every
+   * browser. Kept in users.theme (LIGHT/DARK/SYSTEM, SYSTEM by default — the column was always there).
+   */
+  theme: ThemeChoice;
 }
 
 /**
@@ -43,6 +48,12 @@ export type Density = (typeof DENSITIES)[number];
 export const BOARD_COLUMN_WIDTHS = ['narrow', 'normal', 'wide'] as const;
 export type BoardColumnWidth = (typeof BOARD_COLUMN_WIDTHS)[number];
 
+export const THEME_CHOICES = ['light', 'dark', 'system'] as const;
+export type ThemeChoice = (typeof THEME_CHOICES)[number];
+const THEME_TO_COLUMN = { light: 'LIGHT', dark: 'DARK', system: 'SYSTEM' } as const;
+/** The stored word as the API's; anything unexpected reads as Auto. */
+const themeFromColumn = (v: string | null | undefined): ThemeChoice => (v === 'LIGHT' ? 'light' : v === 'DARK' ? 'dark' : 'system');
+
 /** Said to someone who isn't an administrator asking to turn "Show my projects only" on. */
 export const MY_PROJECTS_ONLY_REFUSED = 'Only administrators have this setting.';
 
@@ -51,7 +62,7 @@ export interface PreferencesRepository {
   set(userId: string, patch: Partial<UserPreferences>): Promise<UserPreferences>;
 }
 
-const NONE: UserPreferences = { timeZone: null, weekStart: null, myProjectsOnly: false, density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal' };
+const NONE: UserPreferences = { timeZone: null, weekStart: null, myProjectsOnly: false, density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal', theme: 'system' };
 
 /** True when the runtime knows `tz` as an IANA time zone. */
 function isTimeZone(tz: string): boolean {
@@ -71,6 +82,7 @@ const patchSchema = z
     density: z.enum(DENSITIES).optional(),
     sidebarCollapsed: z.boolean().optional(),
     boardColumnWidth: z.enum(BOARD_COLUMN_WIDTHS).optional(),
+    theme: z.enum(THEME_CHOICES).optional(),
   })
   .strict();
 
@@ -89,7 +101,7 @@ export function createMemoryPreferences(): PreferencesRepository {
 }
 
 export function createPrismaPreferences(prisma: PrismaClient): PreferencesRepository {
-  type Row = { preferredTimeZone: string | null; weekStart: number | null; myProjectsOnly: boolean; density: string; sidebarCollapsed: boolean; boardColumnWidth: string };
+  type Row = { preferredTimeZone: string | null; weekStart: number | null; myProjectsOnly: boolean; density: string; sidebarCollapsed: boolean; boardColumnWidth: string; theme: string };
   // An unexpected stored word reads as the default.
   const toPrefs = (u: Row | null): UserPreferences => ({
     timeZone: u?.preferredTimeZone ?? null,
@@ -98,20 +110,22 @@ export function createPrismaPreferences(prisma: PrismaClient): PreferencesReposi
     density: (DENSITIES as readonly string[]).includes(u?.density ?? '') ? (u!.density as Density) : 'comfortable',
     sidebarCollapsed: u?.sidebarCollapsed === true,
     boardColumnWidth: (BOARD_COLUMN_WIDTHS as readonly string[]).includes(u?.boardColumnWidth ?? '') ? (u!.boardColumnWidth as BoardColumnWidth) : 'normal',
+    theme: themeFromColumn(u?.theme),
   });
-  const select = { preferredTimeZone: true, weekStart: true, myProjectsOnly: true, density: true, sidebarCollapsed: true, boardColumnWidth: true } as const;
+  const select = { preferredTimeZone: true, weekStart: true, myProjectsOnly: true, density: true, sidebarCollapsed: true, boardColumnWidth: true, theme: true } as const;
   return {
     async get(userId) {
       return toPrefs(await prisma.user.findUnique({ where: { id: userId }, select }));
     },
     async set(userId, patch) {
-      const data: { preferredTimeZone?: string | null; weekStart?: number | null; myProjectsOnly?: boolean; density?: Density; sidebarCollapsed?: boolean; boardColumnWidth?: BoardColumnWidth } = {};
+      const data: { preferredTimeZone?: string | null; weekStart?: number | null; myProjectsOnly?: boolean; density?: Density; sidebarCollapsed?: boolean; boardColumnWidth?: BoardColumnWidth; theme?: (typeof THEME_TO_COLUMN)[ThemeChoice] } = {};
       if (patch.timeZone !== undefined) data.preferredTimeZone = patch.timeZone;
       if (patch.weekStart !== undefined) data.weekStart = patch.weekStart;
       if (patch.myProjectsOnly !== undefined) data.myProjectsOnly = patch.myProjectsOnly;
       if (patch.density !== undefined) data.density = patch.density;
       if (patch.sidebarCollapsed !== undefined) data.sidebarCollapsed = patch.sidebarCollapsed;
       if (patch.boardColumnWidth !== undefined) data.boardColumnWidth = patch.boardColumnWidth;
+      if (patch.theme !== undefined) data.theme = THEME_TO_COLUMN[patch.theme];
       return toPrefs(await prisma.user.update({ where: { id: userId }, data, select }));
     },
   };
@@ -120,7 +134,7 @@ export function createPrismaPreferences(prisma: PrismaClient): PreferencesReposi
 /**
  * GET / PUT /users/me/preferences — each person's own; a PUT changes only what it names. Turning on
  * "Show my projects only" is an administrator's alone (anyone may send it off); the row mode, the collapsed
- * menu and the board column width (1.23.8) are anyone's.
+ * menu, the board column width (1.23.8) and light/dark/Auto (1.40) are anyone's.
  */
 export async function registerPreferenceRoutes(app: FastifyInstance, deps: { repo: PreferencesRepository; guard: AuthGuard }): Promise<void> {
   const { repo, guard } = deps;

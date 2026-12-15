@@ -54,7 +54,7 @@ const EMPLOYEE = {
   radios: ['My company’s — Outside working hours (Sun–Thu, 08:00–17:00) and on days off', 'My own hours (in my time zone)', 'None — let everything through'],
   buttons: [
     'Upload photo', 'Save', '1 hour', 'Rest of today', 'Until Sunday', 'Send it at: 06:00', 'Send me a test', 'Preview my email', 'Connect Microsoft account',
-    'light', 'dark', 'system', 'Compact', 'Comfortable', 'Detailed', 'Full', 'Icons only', 'Narrow', 'Normal', 'Wide', 'Saturday', 'Sunday', 'Monday',
+    'Light', 'Dark', 'Auto (follow device)', 'Compact', 'Comfortable', 'Detailed', 'Full', 'Icons only', 'Narrow', 'Normal', 'Wide', 'Saturday', 'Sunday', 'Monday',
     'Time zone', 'Make my calendar link', 'Sign out', 'Sign out all other devices', 'Sign out Phone app',
   ],
   groups: ['Pause notifications', 'Quiet hours', 'What’s in the daily email', 'Theme', 'Rows', 'Side menu', 'Column width', 'Week starts on'],

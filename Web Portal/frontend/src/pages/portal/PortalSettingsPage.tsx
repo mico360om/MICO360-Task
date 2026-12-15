@@ -5,6 +5,7 @@ import { Toggle } from '../../components/ui/Toggle';
 import { usePortalApi, usePreviewOff } from '../../components/portal/portal-context';
 import { portalKeys, usePortalSettings } from '../../components/portal/portal-queries';
 import { BackLink, Chip, LoadFailed, Loading, Section, usePortalPageName } from '../../components/portal/portal-ui';
+import { THEME_LABELS, THEME_OPTIONS, useThemeChoice } from '../../lib/theme';
 
 /** The kinds of notice a client may switch off, in the server's order and words. */
 const KINDS: { key: keyof PortalNoticeSwitches; label: string; hint: string }[] = [
@@ -27,6 +28,7 @@ export function PortalSettingsPage() {
   const qc = useQueryClient();
   const [status, setStatus] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [theme, setTheme] = useThemeChoice();
   usePortalPageName('Notification settings');
 
   const save = useMutation({
@@ -113,6 +115,26 @@ export function PortalSettingsPage() {
           ) : null}
         </>
       )}
+
+      {/* 1.40: light, dark or Auto — kept on this device (a client's settings stay on the device). */}
+      <Section title="Look on this device">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="min-w-0 flex-1 text-xs text-ink-2">Light, Dark, or Auto to follow your device’s own setting.</p>
+          <div role="group" aria-label="Look" className="inline-flex rounded-lg border border-line p-0.5">
+            {THEME_OPTIONS.map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setTheme(t)}
+                aria-pressed={theme === t}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors [@media(pointer:coarse)]:!min-h-11 ${theme === t ? 'bg-brand text-white shadow-brand' : 'text-ink-2 hover:text-ink'}`}
+              >
+                {THEME_LABELS[t]}
+              </button>
+            ))}
+          </div>
+        </div>
+      </Section>
     </div>
   );
 }

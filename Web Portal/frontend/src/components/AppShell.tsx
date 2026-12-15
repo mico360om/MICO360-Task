@@ -49,6 +49,7 @@ import { BinUndoToast } from './recycle-bin/BinUndoToast';
 import { ArchiveUndoToast } from './task-archive/ArchiveUndoToast';
 import { useDensitySync } from '../lib/density';
 import { useAppearanceSync } from '../lib/appearance';
+import { useThemeSync } from '../lib/theme';
 import { useTrainingAccess } from './training/training-queries';
 import { StaffTour } from './training/Tour';
 import { ManagerViewBadge } from './ManagerViewBadge';
@@ -117,6 +118,8 @@ export function AppShell() {
   // account's choices, put on <html> once they arrive.
   useDensitySync();
   useAppearanceSync();
+  // 1.40: light, dark or Auto — the account's choice, so it follows the person to every browser.
+  useThemeSync();
   // Manager View (owner, 10 Nov): an administrator's switch, read once per sign-in; while on, no Admin menu.
   useManagerViewSync();
   const adminMenu = useEffectiveAdmin();

@@ -12,6 +12,8 @@ export interface DatePreferences {
   sidebarCollapsed?: boolean;
   /** 1.23.8: the board's column width for this person (normal by default) — lib/appearance.ts. */
   boardColumnWidth?: 'narrow' | 'normal' | 'wide';
+  /** 1.40: light, dark or Auto ('system' = follow the device), anyone's own — lib/theme.ts. */
+  theme?: 'light' | 'dark' | 'system';
 }
 
 /**

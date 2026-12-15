@@ -79,3 +79,29 @@ describe('Tour of the site', () => {
     useTourStore.setState({ open: false });
   });
 });
+
+describe('the account menu’s Look switch (1.40)', () => {
+  it('offers Light, Dark and Auto (follow device); a pick shows at once and is saved on the account', async () => {
+    const puts: unknown[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string, init?: RequestInit) => {
+        if (String(input).endsWith('/users/me/preferences') && init?.method === 'PUT') puts.push(JSON.parse(String(init.body)));
+        return new Response(JSON.stringify({ data: me() }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }),
+    );
+    show(me());
+    fireEvent.click(face());
+    const look = screen.getByRole('group', { name: 'Look' });
+    const items = Array.from(look.querySelectorAll('[role="menuitemradio"]')).map((b) => b.getAttribute('aria-label'));
+    expect(items).toEqual(['Light', 'Dark', 'Auto (follow device)']);
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Dark' }));
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    expect(screen.getByRole('menuitemradio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true');
+    // The menu stays open to show the new look.
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    await waitFor(() => expect(puts).toEqual([{ theme: 'dark' }]));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Auto (follow device)' }));
+    await waitFor(() => expect(puts).toEqual([{ theme: 'dark' }, { theme: 'system' }]));
+  });
+});
