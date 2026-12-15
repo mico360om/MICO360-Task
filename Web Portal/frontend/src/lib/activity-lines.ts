@@ -24,6 +24,8 @@ export const ACTION_VERB: Record<string, string> = {
   // Recycle Bin.
   DELETED: 'deleted',
   RESTORED: 'restored',
+  // Automatic rules (15 Dec 2026): "Automatic rule: Late work ran on <task>".
+  RULE_RAN: 'ran on',
 };
 /** Lines about a project itself: they name the project, not "a task". */
 export const PROJECT_LINES = new Set(['PROJECT_COMPANIES_CHANGED']);
@@ -81,6 +83,10 @@ export function detailOf(a: ApiActivity): string {
       return 'to the Recycle Bin';
     case 'RESTORED':
       return 'from the Recycle Bin';
+    case 'RULE_RAN': {
+      const did = Array.isArray(m.did) ? m.did.filter((d): d is string => typeof d === 'string') : [];
+      return did.join(' ');
+    }
     case 'PROJECT_CHANGED': {
       // To another project: from where, by the key it had there ("from Rig Inspection (RIG-4) to Operations").
       const fromProject = str(m.fromProject);

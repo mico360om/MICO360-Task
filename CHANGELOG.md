@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- Automatic rules (System Settings → Automatic rules, administrators): simple “when this happens, do that” rules for each company — for example, when a task is marked Done, notify the project’s managers; or when a task is overdue by 3 days, set its priority to Urgent. A rule can start when a task is created, marked Done, moved to a status, overdue by some days, due in some days, assigned or unassigned, commented on, or its priority changes; can be limited to chosen projects, priorities, tags, categories, assignees or creators; and can notify people, set the priority, move the task, assign someone, add a watcher, a tag, a category or a comment. Each rule has an on/off switch, when it last ran, its last 50 runs and “Test on a task” (shows what it would do without changing anything). The task’s history and comments show “Automatic rule: <name>”. A rule’s own changes never start other rules, and an overdue or due-soon rule acts once per task for each due date. Up to 50 rules per company.
+
 ### Improvements
 - The database library was upgraded to the latest version (Prisma 7) for security and speed.
 

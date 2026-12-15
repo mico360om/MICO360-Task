@@ -151,7 +151,7 @@ describe('preferences: older apps and the website side by side', () => {
     const h = await bearer('old', ['EMPLOYEE']);
     const got = (await app.inject({ method: 'GET', url: '/api/v1/notifications/preferences', headers: h })).json().data;
     // The company (here) defaults "Task moved" off: an older app shows it off.
-    expect(got.muted).toEqual(['TASK_STATUS']);
+    expect(got.muted).toEqual(['TASK_STATUS', 'TASK_RULE']); // automatic rules' notices go as status changes do
     expect(got.dailyEmails).toBeDefined();
     // The older app turns "Task moved" on and comments off, with its lead time.
     const saved = (await app.inject({ method: 'PUT', url: '/api/v1/notifications/preferences', headers: h, payload: { muted: ['TASK_COMMENT'], reminderLeadMinutes: 1440 } })).json().data;

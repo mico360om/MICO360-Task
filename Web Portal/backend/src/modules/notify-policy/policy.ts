@@ -54,7 +54,8 @@ export const KIND_TYPES: Record<PolicyKind, readonly string[]> = {
   inactivity: ['TASK_INACTIVE'],
   mentions: ['MENTION', 'CHAT_MENTION'],
   comments: ['TASK_COMMENT'],
-  status: ['TASK_STATUS'],
+  // Automatic rules (15 Dec 2026): a rule's notice goes as status changes do.
+  status: ['TASK_STATUS', 'TASK_RULE'],
   projectAdded: ['PROJECT_ADDED'],
   meetings: ['MEETING_REMINDER', 'MEETING_ROOM'],
   training: ['TRAINING_ASSIGNED', 'TRAINING_DUE_SOON', 'TRAINING_OVERDUE', 'TRAINING_EXPIRING', 'TRAINING_QUESTION'],

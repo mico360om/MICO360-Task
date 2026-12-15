@@ -7,6 +7,7 @@ import { trackDatabaseTime } from './request-timing';
 import { withSaveRetries } from './save-retry';
 import { createPrismaClient } from './prisma-adapter';
 import { withActedBy } from './acted-by';
+import { withRuleMarks } from './rule-marks';
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
@@ -22,10 +23,11 @@ const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 const url = withPoolDefaults(process.env.DATABASE_URL);
 const log = createLogger({ service: 'mico360-api', level: 'info' });
 // Sign in as (12 Dec 2026): new audit, task-history, comment and chat rows keep the administrator signed in as
-// the person (lib/acted-by) — the first layer, so a retried save keeps it too.
+// the person (lib/acted-by) — the first layer, so a retried save keeps it too. Automatic rules (15 Dec 2026): rows a
+// rule writes are marked as the rule's (lib/rule-marks).
 export const prisma: PrismaClient =
   globalForPrisma.prisma ??
-  withSaveRetries(trackDatabaseTime(withActedBy(createPrismaClient(url))), {
+  withSaveRetries(trackDatabaseTime(withRuleMarks(withActedBy(createPrismaClient(url)))), {
     logger: log,
   });
 

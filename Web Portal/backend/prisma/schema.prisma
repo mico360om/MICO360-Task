@@ -988,6 +988,8 @@ model Comment {
   clientId String? @db.VarChar(40)
   /// Sign in as (12 Dec 2026): the administrator who wrote this while signed in as `userId` (kept for the record; never shown).
   actedById String? @db.VarChar(191)
+  /// Automatic rules (15 Dec 2026): written by this rule (its name then), shown as "Automatic rule: <name>", not the person.
+  byRule    String? @db.VarChar(120)
 
   @@index([taskId])
   @@index([parentId])
@@ -3809,4 +3811,63 @@ model SmsMessage {
   @@index([failedAt])
   @@index([createdAt])
   @@map("sms_messages")
+}
+
+// ---------------------------------------------------------------------------
+// Automatic rules (15 Dec 2026): "when this happens, do that", made by administrators for one company.
+// ---------------------------------------------------------------------------
+
+/// One rule: its trigger, its conditions and its actions (JSON, checked by modules/automation/rule-definition.ts).
+model AutomationRule {
+  id          String    @id @default(cuid())
+  /// The company it belongs to (all its projects, or the chosen ones of them).
+  companyId   String    @db.VarChar(191)
+  name        String    @db.VarChar(120)
+  enabled     Boolean   @default(true)
+  trigger     Json
+  conditions  Json
+  actions     Json
+  /// Chosen projects of the company; null = all its projects.
+  projectIds  Json?
+  createdById String    @db.VarChar(191)
+  updatedById String?   @db.VarChar(191)
+  lastRunAt   DateTime?
+  runCount    Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  runs  AutomationRuleRun[]
+  fires AutomationRuleFire[]
+
+  @@index([companyId])
+  @@map("automation_rules")
+}
+
+/// What a rule did on a task (the last 50 per rule are kept).
+model AutomationRuleRun {
+  id        String         @id @default(cuid())
+  ruleId    String
+  taskId    String?        @db.VarChar(191)
+  taskKey   String?        @db.VarChar(40)
+  /// DONE | PARTLY | NOTHING | FAILED
+  result    String         @db.VarChar(12)
+  summary   String         @db.Text
+  createdAt DateTime       @default(now())
+  rule      AutomationRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+
+  @@index([ruleId, createdAt])
+  @@map("automation_rule_runs")
+}
+
+/// A time rule (overdue, due soon) acted on this task for this due date: never again for the same one.
+model AutomationRuleFire {
+  ruleId    String
+  taskId    String         @db.VarChar(191)
+  fireKey   String         @db.VarChar(40)
+  createdAt DateTime       @default(now())
+  rule      AutomationRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+
+  @@id([ruleId, taskId, fireKey])
+  @@index([taskId])
+  @@map("automation_rule_fires")
 }

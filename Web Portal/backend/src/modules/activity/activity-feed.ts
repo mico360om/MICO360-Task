@@ -424,12 +424,21 @@ function lineOf(kind: TimelineKind, entries: FeedEntry[]): TimelineItem | null {
       if (newest.action === 'APPROVAL_WITHDRAWN') return { ...base, text: 'withdrew the approval request', path: statusPath([newest]) };
       // 1.23: a client's sign-off in the Client portal (their name ends "(client)" from the server).
       if (newest.action === 'CLIENT_ACCEPTED') return { ...base, text: 'accepted this task (client sign-off)' };
+      // Automatic rules (15 Dec 2026): what a rule did that has no line of its own (notices, tags, watchers).
+      if (newest.action === 'RULE_RAN') return { ...base, text: ruleRanText(newest) };
       if (newest.action === 'CLIENT_SENT_BACK') {
         const reason = str(newest.meta?.reason);
         return { ...base, text: reason ? `sent this task back: ${quote(reason)}` : 'sent this task back' };
       }
       return { ...base, text: OTHER_TEXT[newest.action] ?? (newest.action || '').toLowerCase().replace(/[._]/g, ' ') };
   }
+}
+
+/** "notified Sara Ali; added the tag “Site”" — a rule's steps as it recorded them ("Notified Sara Ali."). */
+export function ruleRanText(e: FeedEntry): string {
+  const did = Array.isArray(e.meta?.did) ? e.meta.did.filter((d): d is string => typeof d === 'string' && d.trim() !== '') : [];
+  const parts = did.map((d) => d.trim().replace(/\.$/, '')).map((d) => d.charAt(0).toLowerCase() + d.slice(1));
+  return parts.length ? parts.join('; ') : 'ran on this task';
 }
 
 /** A checklist line's words (and, for a delete that may be restored, its batch). */

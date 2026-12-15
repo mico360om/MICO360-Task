@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { aiJobRetryDelays, getEnv, parseTrustProxy } from './config/env';
+import { aiJobRetryDelays, getEnv, parseTrustProxy, rulesSweepEvery } from './config/env';
 import { prisma } from './lib/prisma';
 import { poolSizeOf, withPoolDefaults } from './lib/db-pool';
 import { buildApp } from './app';
@@ -68,6 +68,11 @@ import { createTaskMergeService, type MergeResult, type UndoResult } from './mod
 import { mergedNoticeTitle } from './modules/task-merge/merge-rules';
 import { createStatusChangeEffects, type StatusChangeEffects } from './modules/tasks/task-status-effects';
 import { createPrismaApprovalSource } from './modules/tasks/prisma-approval-source';
+import { createRuleEngine } from './modules/automation/rule-engine';
+import { createRuleService } from './modules/automation/rule-service';
+import { createPrismaRuleStore } from './modules/automation/prisma-rule-store';
+import { createPrismaRuleActions, createPrismaRuleFacts, createPrismaRuleLookups } from './modules/automation/prisma-rule-ports';
+import type { RuleEvent } from './modules/automation/rule-match';
 import { createPrismaTaskKeyResolver } from './modules/tasks/prisma-task-keys';
 import type { MoveExtra } from './modules/tasks/task-service';
 import { directMessageTitle } from './modules/chat/chat-notices';
@@ -1428,6 +1433,13 @@ async function main(): Promise<void> {
     runExclusive(jobLock, 'reminder-sweep', SWEEP_LEASE_MS, () => new Date(), runReminderSweep).catch(sweepFailed('reminder-sweep', 'deadline reminder sweep'));
   // Hourly, so each working morning's reminders come in the morning (their pushes wait for working hours).
   jobs.every(60 * 60 * 1000, runReminders, { firstAfterMs: 60 * 1000 });
+  // Automatic rules (15 Dec 2026): the time rules (overdue, due soon) — each acts once per task per due date.
+  const runRuleSweep = () =>
+    runExclusive(jobLock, 'automatic-rules-sweep', SWEEP_LEASE_MS, () => new Date(), async () => {
+      await ruleEngine.sweep();
+    }).catch(sweepFailed('automatic-rules-sweep', 'automatic rules (overdue and due soon)'));
+  const ruleSweepMs = rulesSweepEvery(env);
+  jobs.every(ruleSweepMs ?? 60 * 60 * 1000, runRuleSweep, { firstAfterMs: ruleSweepMs ?? 2 * 60 * 1000 });
 
   // A comment @mention notifies each mentioned user who can open the task (never the author): in
   // the app and, unless they muted mentions, by email quoting the comment (best-effort).
@@ -1460,6 +1472,81 @@ async function main(): Promise<void> {
     },
     notify: (n) => notificationService.notify(n),
   });
+
+  // ── Automatic rules (15 Dec 2026) ─────────────────────────────────────────
+  // Administrators' "when this happens, do that" rules (modules/automation, System Settings → Automatic rules). Each
+  // task change below starts them once it is saved and its own steps are done — never waited for, so a save is never
+  // slowed or broken; a rule's own changes start no rule (lib/rule-marks). The time rules run in the hourly sweep.
+  const ruleStore = createPrismaRuleStore(prisma);
+  const ruleLookups = createPrismaRuleLookups(prisma);
+  const ruleEngine = createRuleEngine({
+    store: ruleStore,
+    facts: createPrismaRuleFacts(prisma),
+    actions: createPrismaRuleActions({
+      prisma,
+      projectRunners: (projectId) => approvalSource.approvers(projectId, null),
+      canOpen: (taskId, userIds) => visibleTaskRecipients(taskId, userIds, null),
+      notify: (n) => notificationService.notify(n),
+      setPriority: (taskId, priority, actorId) => taskService.updateTask(taskId, { priority: priority as TaskRec['priority'] }, undefined, 'one', actorId),
+      moveTo: (taskId, columnId, actorId) => taskService.moveTask(taskId, columnId, undefined, actorId),
+      assign: (taskId, userId, actorId) => assigneeService.assignUsers(taskId, [userId], actorId),
+      assignable: (projectId, userIds) => assigneeService.eligibleAssignees(projectId, userIds),
+      watch: (taskId, userId) => watcherService.watch(taskId, userId),
+      setTags: (taskId, names) => tagService.setTaskTags(taskId, names),
+      setCategories: (taskId, ids, actorId) => categoryService.setForTask(taskId, ids, actorId),
+      comment: async (taskId, actorId, body) => {
+        const c = await commentService.addComment(taskId, actorId, body);
+        await recordTaskActivity({ taskId, userId: actorId, action: 'COMMENTED', meta: { commentId: c.id } });
+        broadcast((await taskService.getTask(taskId)).projectId, 'comment:created', { taskId, comment: c });
+        return c;
+      },
+      history: (entry) => activityService.record(entry),
+      changed: async (taskId) => {
+        const t = await taskService.getTask(taskId);
+        broadcast(t.projectId, 'task:updated', t);
+      },
+    }),
+    timeZone: companyTz,
+    calendarOf: async (companyId) => (await notifyPolicy.rules(companyId)).calendar,
+    onError: (message, err, meta) => logger.job('automatic-rules').error(message, { err, ...meta }),
+  });
+  const ruleService = createRuleService({
+    store: ruleStore,
+    lookups: ruleLookups,
+    engine: ruleEngine,
+    audit: async (e) => void (await auditService.record({ userId: e.actorId, ip: null, module: 'automation', action: e.action, entityId: e.ruleId, oldValue: e.oldValue ?? null, newValue: e.newValue ?? null })),
+  });
+  const ruleEvent = (event: RuleEvent) => void ruleEngine.handle(event);
+  {
+    // Each hook's own steps first (history line, notices), then the rules.
+    const created = onTaskCreated, updated = onTaskUpdated, assigned = onTaskAssigned, unassigned = onTaskUnassigned, moved = onTaskMoved, commented = onComment;
+    onTaskCreated = async (task, info) => {
+      try { await created(task, info); } finally { ruleEvent({ type: 'TASK_CREATED', taskId: task.id, actorId: task.createdById }); }
+    };
+    onTaskUpdated = async (before, after, actorId, offline) => {
+      try { await updated(before, after, actorId, offline); } finally {
+        if (before.priority !== after.priority) ruleEvent({ type: 'PRIORITY_CHANGED', taskId: after.id, actorId, from: before.priority, to: after.priority });
+      }
+    };
+    onTaskAssigned = async (taskId, userIds, actorId, offline) => {
+      try { await assigned(taskId, userIds, actorId, offline); } finally { ruleEvent({ type: 'ASSIGNED', taskId, actorId, userIds }); }
+    };
+    onTaskUnassigned = async (taskId, userId, actorId, offline) => {
+      try { await unassigned(taskId, userId, actorId, offline); } finally { ruleEvent({ type: 'UNASSIGNED', taskId, actorId, userId }); }
+    };
+    onTaskMoved = async (task, prevColumnId, actorId, extra) => {
+      try { await moved(task, prevColumnId, actorId, extra); } finally {
+        if (prevColumnId !== task.columnId) {
+          void Promise.all([prisma.kanbanColumn.findUnique({ where: { id: prevColumnId }, select: { category: true } }), prisma.kanbanColumn.findUnique({ where: { id: task.columnId }, select: { category: true } })])
+            .then(([from, to]) => ruleEvent({ type: 'MOVED', taskId: task.id, actorId, fromCategory: from?.category ?? null, toCategory: to?.category ?? null }))
+            .catch((err) => logger.job('automatic-rules').error('automatic rules: reading a moved task’s columns failed', { err, taskId: task.id }));
+        }
+      }
+    };
+    onComment = async (taskId, authorId, commentId, info) => {
+      try { await commented(taskId, authorId, commentId, info); } finally { ruleEvent({ type: 'COMMENT_ADDED', taskId, actorId: authorId }); }
+    };
+  }
 
   // A task moved to another project: the people following it (assignees and watchers who can still
   // open it) hear where it went — never the person who moved it.
@@ -3544,6 +3631,8 @@ async function main(): Promise<void> {
     appreciations: { service: appreciations, timeZone: companyTz },
     backups: backups.routes,
     sms: smsRoutes,
+    // Automatic rules (15 Dec 2026): System Settings → Automatic rules.
+    automationRules: { rules: ruleService, options: () => ruleLookups.options() },
     emailLog: emailLogRoutes,
     // 1.23 automatic Teams links: Settings → Microsoft Teams, the meeting form's tick and Make Teams link.
     microsoft: {

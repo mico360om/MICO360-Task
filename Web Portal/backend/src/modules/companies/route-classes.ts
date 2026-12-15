@@ -903,4 +903,12 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   // Sign in as (12 Dec 2026): an administrator signs in as someone; the session's own refresh token ends it.
   'POST /admin/users/:id/impersonate': 'admin',
   'POST /auth/impersonation/end': 'public',
+  // Automatic rules (15 Dec 2026): System Settings → Automatic rules — administrators only (every company's rules).
+  'GET /automation-rules': 'admin',
+  'GET /automation-rules/options': 'admin',
+  'POST /automation-rules': 'admin',
+  'PATCH /automation-rules/:id': 'admin',
+  'DELETE /automation-rules/:id': 'admin',
+  'GET /automation-rules/:id/runs': 'admin',
+  'POST /automation-rules/test': 'admin',
 };

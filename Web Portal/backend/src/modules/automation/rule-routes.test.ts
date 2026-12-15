@@ -1,0 +1,150 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import Fastify from 'fastify';
+import { ZodError } from 'zod';
+import { createAuthGuard } from '../auth/auth-guard';
+import { createTokenService } from '../auth/token-service';
+import { HttpError } from '../../lib/http-errors';
+import { registerRuleRoutes } from './rule-routes';
+import { createRuleService } from './rule-service';
+import { createMemoryRuleStore } from './rule-store';
+import { createRuleEngine } from './rule-engine';
+import type { TaskFacts } from './rule-match';
+
+const tokenService = createTokenService({
+  accessSecret: 'rules-access',
+  refreshSecret: 'rules-refresh',
+  accessTtl: 900,
+  refreshTtl: 1000,
+  refreshStore: { async save() {}, async findValid() { return null; }, async revoke() {}, async revokeAllForUser() {} },
+});
+const bearer = async (id: string, roles: string[]) => ({ authorization: `Bearer ${(await tokenService.issueTokens({ id, roles })).accessToken}` });
+
+const facts: TaskFacts = {
+  id: 't1', key: 'ACME-12', title: 'Fix the gate', projectId: 'p1', projectName: 'Contoso tower', projectClosed: false, companyIds: ['c1'],
+  priority: 'NORMAL', category: 'DONE', done: true, dueDate: null, tags: [], categories: [], assigneeIds: [], watcherIds: [], createdById: 'u2',
+};
+
+let store: ReturnType<typeof createMemoryRuleStore>;
+let audited: string[];
+
+async function makeApp() {
+  const app = Fastify();
+  app.setErrorHandler((err, _req, reply) => {
+    if (err instanceof HttpError) return reply.status(err.status).send({ error: { code: err.code, message: err.message } });
+    if (err instanceof ZodError) return reply.status(400).send({ error: { code: 'VALIDATION', message: err.issues[0]?.message } });
+    return reply.status(500).send({ error: { code: 'ERR', message: (err as Error).message } });
+  });
+  store = createMemoryRuleStore();
+  audited = [];
+  const engine = createRuleEngine({
+    store,
+    facts: { task: async (id) => (id === 't1' ? facts : null), timeCandidates: async () => [] },
+    actions: { run: async (a) => ({ status: 'done', words: `Would ${a.type.toLowerCase()}.` }), historyLine: async () => {} },
+    timeZone: 'Asia/Muscat',
+    calendarOf: async () => null,
+    onError: () => {},
+  });
+  const rules = createRuleService({
+    store,
+    engine,
+    lookups: {
+      companyActive: async (id) => id === 'c1' || id === 'c2',
+      projectsInCompany: async (c, ids) => ids.filter((p) => (c === 'c1' ? ['p1', 'p2'] : ['p9']).includes(p)),
+      activePeople: async (ids) => ids.filter((i) => i !== 'gone'),
+      taskIdByKey: async (key) => (key === 'ACME-12' ? 't1' : null),
+      names: async (ids) => new Map(ids.map((i) => [i, i === 'u1' ? 'Sara Ali' : i])),
+    },
+    audit: async (e) => void audited.push(e.action),
+  });
+  await app.register(async (api) => registerRuleRoutes(api, { guard: createAuthGuard(tokenService), rules, options: async () => ({ companies: [{ id: 'c1', name: 'Contoso' }], projects: [], people: [], tags: [] }) }));
+  return app;
+}
+
+const body = { companyId: 'c1', name: 'Tell the manager', trigger: { type: 'TASK_DONE' }, actions: [{ type: 'NOTIFY', groups: ['PROJECT_MANAGERS'], userIds: ['u1'] }] };
+
+describe('Automatic rules routes', () => {
+  let app: Awaited<ReturnType<typeof makeApp>>;
+  let admin: Record<string, string>;
+  beforeEach(async () => {
+    app = await makeApp();
+    admin = await bearer('admin1', ['ADMIN']);
+  });
+
+  it('only administrators: employees, company Managers and signed-out callers are refused', async () => {
+    for (const roles of [['EMPLOYEE'], ['MANAGER']]) {
+      const headers = await bearer('x', roles);
+      expect((await app.inject({ method: 'GET', url: '/automation-rules', headers })).statusCode).toBe(403);
+      expect((await app.inject({ method: 'POST', url: '/automation-rules', headers, payload: body })).statusCode).toBe(403);
+      expect((await app.inject({ method: 'POST', url: '/automation-rules/test', headers, payload: { rule: body, task: 'ACME-12' } })).statusCode).toBe(403);
+    }
+    expect((await app.inject({ method: 'GET', url: '/automation-rules' })).statusCode).toBe(401);
+    expect(store.all).toHaveLength(0);
+  });
+
+  it('adds a rule, lists it with its sentence, switches it off and deletes it — each in the audit log', async () => {
+    const made = await app.inject({ method: 'POST', url: '/automation-rules', headers: admin, payload: body });
+    expect(made.statusCode).toBe(201);
+    const rule = made.json().data;
+    expect(rule).toMatchObject({ name: 'Tell the manager', enabled: true, projectIds: null, createdById: 'admin1', summary: 'When a task is marked Done: notify the project’s managers and Sara Ali.' });
+
+    const list = (await app.inject({ method: 'GET', url: '/automation-rules?companyId=c1', headers: admin })).json().data;
+    expect(list.map((r: { id: string }) => r.id)).toEqual([rule.id]);
+    expect((await app.inject({ method: 'GET', url: '/automation-rules?companyId=c2', headers: admin })).json().data).toEqual([]);
+
+    const off = await app.inject({ method: 'PATCH', url: `/automation-rules/${rule.id}`, headers: admin, payload: { enabled: false } });
+    expect(off.json().data).toMatchObject({ enabled: false, name: 'Tell the manager', updatedById: 'admin1' });
+
+    expect((await app.inject({ method: 'DELETE', url: `/automation-rules/${rule.id}`, headers: admin })).statusCode).toBe(204);
+    expect((await app.inject({ method: 'PATCH', url: `/automation-rules/${rule.id}`, headers: admin, payload: { enabled: true } })).json().error.message).toBe('This rule was deleted.');
+    expect(audited).toEqual(['automation.rule.create', 'automation.rule.off', 'automation.rule.delete']);
+  });
+
+  it('a rule names only its company’s projects and active people', async () => {
+    const wrong = await app.inject({ method: 'POST', url: '/automation-rules', headers: admin, payload: { ...body, projectIds: ['p9'] } });
+    expect(wrong.statusCode).toBe(400);
+    expect(wrong.json().error.message).toMatch(/aren’t in this company/);
+    const gone = await app.inject({ method: 'POST', url: '/automation-rules', headers: admin, payload: { ...body, actions: [{ type: 'ADD_WATCHER', userId: 'gone' }] } });
+    expect(gone.json().error.message).toMatch(/aren’t active any more/);
+    const noCompany = await app.inject({ method: 'POST', url: '/automation-rules', headers: admin, payload: { ...body, companyId: 'c9' } });
+    expect(noCompany.json().error.message).toBe('Pick a company that is still active.');
+    const bad = await app.inject({ method: 'POST', url: '/automation-rules', headers: admin, payload: { ...body, actions: [] } });
+    expect(bad.statusCode).toBe(400);
+  });
+
+  it('at most 50 rules per company', async () => {
+    for (let i = 0; i < 50; i++) await store.create('c1', { ...body, name: `R${i}`, enabled: true, projectIds: null, trigger: { type: 'TASK_DONE' }, conditions: { priorities: [], tags: [], categories: [], assigneeIds: [], createdByIds: [] }, actions: [{ type: 'ADD_TAG', tag: 'x' }] }, 'a');
+    const res = await app.inject({ method: 'POST', url: '/automation-rules', headers: admin, payload: body });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error.message).toMatch(/up to 50/);
+    expect((await app.inject({ method: 'POST', url: '/automation-rules', headers: admin, payload: { ...body, companyId: 'c2' } })).statusCode).toBe(201);
+  });
+
+  it('Test on a task: what would happen, changing nothing', async () => {
+    const res = await app.inject({ method: 'POST', url: '/automation-rules/test', headers: admin, payload: { rule: body, task: 'acme-12' } });
+    expect(res.json().data).toEqual({ matches: true, reason: null, task: { id: 't1', key: 'ACME-12', title: 'Fix the gate' }, steps: [{ words: 'Would notify.', status: 'done' }] });
+    const other = await app.inject({ method: 'POST', url: '/automation-rules/test', headers: admin, payload: { rule: { ...body, trigger: { type: 'COMMENT_ADDED' } }, task: 'ACME-12' } });
+    expect(other.json().data).toMatchObject({ matches: false, reason: 'It is done.' });
+    const none = await app.inject({ method: 'POST', url: '/automation-rules/test', headers: admin, payload: { rule: body, task: 'ACME-99' } });
+    expect(none.statusCode).toBe(404);
+    expect(store.all).toHaveLength(0);
+    expect(store.runRows).toHaveLength(0);
+  });
+
+  it('the run history of a rule, newest first', async () => {
+    const rule = (await app.inject({ method: 'POST', url: '/automation-rules', headers: admin, payload: body })).json().data;
+    await store.recordRun(rule.id, { taskId: 't1', taskKey: 'ACME-12', result: 'DONE', summary: 'Told Sara Ali.' }, new Date('2026-12-15T05:00:00Z'));
+    await store.recordRun(rule.id, { taskId: 't1', taskKey: 'ACME-12', result: 'NOTHING', summary: 'Nothing to do.' }, new Date('2026-12-15T06:00:00Z'));
+    const runs = (await app.inject({ method: 'GET', url: `/automation-rules/${rule.id}/runs`, headers: admin })).json().data;
+    expect(runs.map((r: { result: string }) => r.result)).toEqual(['NOTHING', 'DONE']);
+    const after = (await app.inject({ method: 'GET', url: '/automation-rules', headers: admin })).json().data[0];
+    expect(after).toMatchObject({ runCount: 2, lastRunAt: '2026-12-15T06:00:00.000Z' });
+  });
+
+  it('keeps the newest 50 runs', async () => {
+    const rule = (await app.inject({ method: 'POST', url: '/automation-rules', headers: admin, payload: body })).json().data;
+    for (let i = 0; i < 55; i++) await store.recordRun(rule.id, { taskId: 't1', taskKey: 'ACME-12', result: 'DONE', summary: `run ${i}` }, new Date(Date.UTC(2026, 11, 15, 0, i)));
+    const runs = (await app.inject({ method: 'GET', url: `/automation-rules/${rule.id}/runs`, headers: admin })).json().data;
+    expect(runs).toHaveLength(50);
+    expect(runs[0].summary).toBe('run 54');
+  });
+});

@@ -149,7 +149,7 @@ describe('older apps’ muted list', () => {
 
   it('reads as every type whose bell is off, required kinds never in it', () => {
     const view = legacyMutedView({ muted: ['TASK_COMMENT', 'TASK_ESCALATION'], channels: { overdue: { bell: false } } }, policy);
-    expect(view.sort()).toEqual(['TASK_COMMENT', 'TASK_OVERDUE', 'TASK_STATUS'].sort());
+    expect(view.sort()).toEqual(['TASK_COMMENT', 'TASK_OVERDUE', 'TASK_STATUS', 'TASK_RULE'].sort());
   });
 
   it('a save from an older app: a type taken off the list turns that kind’s bell on; a kind all on the list turns it off', () => {
