@@ -89,6 +89,11 @@ export const SETTINGS: readonly SettingEntry[] = [
     description: 'Thank your people on a day of your choice.',
     keywords: ['appreciation', 'thank', 'thanks', 'recognition', 'special day', 'employee'],
   },
+  {
+    id: 'automatic-rules', category: 'work', title: 'Automatic rules', icon: 'rules', kind: 'link', href: '/admin/settings/rules', linkLabel: 'Open Automatic rules',
+    description: 'When something happens to a task, do something: notify people, raise the priority, move, assign, tag or comment.',
+    keywords: ['automatic', 'automation', 'rules', 'workflow', 'when', 'trigger', 'if this then that', 'overdue', 'done', 'priority', 'notify'],
+  },
   // Meetings & rooms
   {
     id: 'rooms-switch', category: 'meetings', title: 'Meeting rooms', icon: 'rooms', kind: 'inline',

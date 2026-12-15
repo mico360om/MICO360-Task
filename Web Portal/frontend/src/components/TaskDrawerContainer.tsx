@@ -639,11 +639,12 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
               id: c.id,
               body: c.body,
               // 1.23: a client's comment names its writer itself (clients aren't in the directory).
-              authorName: c.fromClient ? c.clientAuthor?.name || 'Client' : authorName(c.userId),
+              // Automatic rules (15 Dec 2026): a rule's comment names the rule, not the administrator it acts as.
+              authorName: c.byRule ? `Automatic rule: ${c.byRule}` : c.fromClient ? c.clientAuthor?.name || 'Client' : authorName(c.userId),
               // A reply to their reply starts "@username" (clients can't be mentioned).
-              authorUsername: c.fromClient ? null : (directory.find((d) => d.id === c.userId)?.username ?? null),
-              mine: !c.fromClient && c.userId === myId,
-              authorAvatar: c.fromClient ? null : avatarOf(c.userId),
+              authorUsername: c.fromClient || c.byRule ? null : (directory.find((d) => d.id === c.userId)?.username ?? null),
+              mine: !c.fromClient && !c.byRule && c.userId === myId,
+              authorAvatar: c.fromClient || c.byRule ? null : avatarOf(c.userId),
               createdAt: c.createdAt,
               edited: Boolean(c.editedAt),
               waiting: c.offlinePending === true,
@@ -653,7 +654,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
               clientVisible: c.clientVisible === true,
               fromKey: labels?.comments[c.id] ?? null,
               // The server allows the author to edit, and the author or an admin to delete.
-              canEdit: c.userId === myId,
+              canEdit: !c.byRule && c.userId === myId,
               canDelete: c.userId === myId || isAdmin,
             }))}
             onAddComment={archived ? undefined : (body) => attempt(() => addCommentM.mutateAsync({ body }), 'Couldn’t post the comment.').then((saved) => saved?.id)}

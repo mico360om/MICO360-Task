@@ -16,6 +16,8 @@ function toRecord(c: Comment & { user?: Author }) {
     fromClient: c.fromClient,
     clientVisible: c.clientVisible,
     // 1.23: a client's comment carries its writer's name (client accounts aren't in the people directory).
+    // Automatic rules (15 Dec 2026): a comment a rule added names the rule.
+    ...(c.byRule ? { byRule: c.byRule } : {}),
     ...(c.fromClient && c.user ? { clientAuthor: { name: `${c.user.firstName} ${c.user.lastName}`.trim() || c.user.username, organisation: c.user.organisation ?? null } } : {}),
   };
 }

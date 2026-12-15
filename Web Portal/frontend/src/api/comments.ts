@@ -19,6 +19,8 @@ export interface ApiComment {
   clientVisible?: boolean;
   /** 1.23: a client's comment names its writer (clients aren't in the people directory). */
   clientAuthor?: { name: string; organisation: string | null } | null;
+  /** Automatic rules (15 Dec 2026): added by this rule — shown as "Automatic rule: <name>". */
+  byRule?: string | null;
 }
 
 /** A reply: the comment it answers, and (a client's comment only) whether the client sees it — and is emailed. */

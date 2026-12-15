@@ -14,7 +14,16 @@ type Row = Prisma.ActivityGetPayload<{ include: typeof withContext }>;
 const displayName = (u: { firstName: string | null; lastName: string | null; username: string }) =>
   [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username;
 
+/** Automatic rules (15 Dec 2026): a line a rule wrote names the rule, not the administrator it acted as. */
+export function ruleOfMeta(meta: unknown): { id: string; name: string } | null {
+  const r = meta && typeof meta === 'object' ? (meta as { byRule?: unknown }).byRule : null;
+  if (!r || typeof r !== 'object') return null;
+  const { id, name } = r as { id?: unknown; name?: unknown };
+  return typeof id === 'string' && typeof name === 'string' ? { id, name } : null;
+}
+
 function toRecord(a: Row): ActivityRecord {
+  const rule = ruleOfMeta(a.meta);
   return {
     id: a.id,
     taskId: a.taskId,
@@ -27,7 +36,7 @@ function toRecord(a: Row): ActivityRecord {
     actedById: a.actedById ?? null,
     // 1.23: a client account's line reads "Fatma Al Harthy (client)" in the team's history.
     // Avatar hotfix (owner, 10 Nov): the line's face is their photo (null: initials), read with the row.
-    actor: a.user ? { id: a.user.id, name: a.user.roles.some((r) => r.role.name === 'CLIENT') ? `${displayName(a.user)} (client)` : displayName(a.user), avatarUrl: photoOf(a.user.avatarUrl) } : null,
+    actor: rule ? { id: `rule:${rule.id}`, name: `Automatic rule: ${rule.name}`, avatarUrl: null } : a.user ? { id: a.user.id, name: a.user.roles.some((r) => r.role.name === 'CLIENT') ? `${displayName(a.user)} (client)` : displayName(a.user), avatarUrl: photoOf(a.user.avatarUrl) } : null,
     task: a.task ? { id: a.task.id, key: a.task.key, title: a.task.title } : null,
     project: a.project ? { id: a.project.id, name: a.project.name } : null,
   };

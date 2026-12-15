@@ -133,6 +133,8 @@ const EnvSchema = z.object({
    * background tries again, in ms ("2000,2000,2000"); empty = 30 s, 2 min, 5 min (1.22 §10).
    */
   AI_JOB_RETRY_DELAYS_MS: z.string().optional().default(''),
+  /** Development and tests only (ignored in production): how often the automatic rules' overdue / due-soon check runs, in ms; empty = hourly. */
+  RULES_SWEEP_EVERY_MS: z.string().optional().default(''),
   // 1.23 automatic Teams links (docs/microsoft-teams-setup.md): the app registered in Microsoft Entra.
   // Without MS_CLIENT_ID, MS_CLIENT_SECRET, MS_TENANT_ID and MS_TOKEN_KEY the feature is hidden everywhere.
   MS_CLIENT_ID: z.string().optional().default(''),
@@ -156,6 +158,13 @@ export function aiJobRetryDelays(env: Pick<Env, 'NODE_ENV' | 'AI_JOB_RETRY_DELAY
   if (env.NODE_ENV === 'production' || !env.AI_JOB_RETRY_DELAYS_MS.trim()) return undefined;
   const waits = env.AI_JOB_RETRY_DELAYS_MS.split(',').map((x) => Number(x.trim()));
   return waits.length && waits.every((w) => Number.isInteger(w) && w >= 0) ? waits : undefined;
+}
+
+/** Automatic rules (15 Dec 2026): the overdue / due-soon check's interval from RULES_SWEEP_EVERY_MS (never in production); undefined = hourly. */
+export function rulesSweepEvery(env: Pick<Env, 'NODE_ENV' | 'RULES_SWEEP_EVERY_MS'>): number | undefined {
+  if (env.NODE_ENV === 'production' || !env.RULES_SWEEP_EVERY_MS.trim()) return undefined;
+  const ms = Number(env.RULES_SWEEP_EVERY_MS.trim());
+  return Number.isInteger(ms) && ms >= 1000 ? ms : undefined;
 }
 
 /**

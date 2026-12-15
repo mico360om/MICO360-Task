@@ -68,6 +68,8 @@ const PerformancePage = lazyPage(() => import('./pages/PerformancePage'), 'Perfo
 // Door screen templates (Dec 2026): System Settings → Door screens (administrators).
 const DoorScreensSettingsPage = lazyPage(() => import('./pages/DoorScreensSettingsPage'), 'DoorScreensSettingsPage');
 const SmsSettingsPage = lazyPage(() => import('./pages/SmsSettingsPage'), 'SmsSettingsPage');
+// Automatic rules (15 Dec 2026): System Settings → Automatic rules (administrators).
+const AutomaticRulesPage = lazyPage(() => import('./pages/AutomaticRulesPage'), 'AutomaticRulesPage');
 const SmsLogPage = lazyPage(() => import('./pages/SmsLogPage'), 'SmsLogPage');
 const EmailLogPage = lazyPage(() => import('./pages/EmailLogPage'), 'EmailLogPage');
 const RoomScreenPage = lazyPage(() => import('./pages/RoomScreenPage'), 'RoomScreenPage');
@@ -297,6 +299,7 @@ export function App() {
               <Route path="/admin/settings/notifications" element={<NotificationSchedulingPage />} />
               <Route path="/admin/settings/kpis" element={<KpiTargetsPage />} />
               <Route path="/admin/settings/door-screens" element={<DoorScreensSettingsPage />} />
+              <Route path="/admin/settings/rules" element={<AutomaticRulesPage />} />
               {/* SMS alerts for Super Urgent tasks (11 Dec 2026). */}
               <Route path="/admin/settings/sms" element={<SmsSettingsPage />} />
               <Route path="/admin/settings/sms/log" element={<SmsLogPage />} />

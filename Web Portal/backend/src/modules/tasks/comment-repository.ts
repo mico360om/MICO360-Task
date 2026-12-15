@@ -13,6 +13,8 @@ export interface CommentRecord {
   clientVisible?: boolean;
   /** 1.23: a client's comment names its writer here (client accounts aren't in the people directory). */
   clientAuthor?: { name: string; organisation: string | null } | null;
+  /** Automatic rules (15 Dec 2026): added by this rule (its name then) — shown as "Automatic rule: <name>". */
+  byRule?: string | null;
 }
 
 /** Someone who can be @mentioned in a task's comments (shown in the suggestion list). */

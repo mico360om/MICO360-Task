@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { aiJobRetryDelays, loadEnv } from './env';
+import { aiJobRetryDelays, loadEnv, rulesSweepEvery } from './env';
 
 const base = {
   DATABASE_URL: 'postgres://localhost/db',
@@ -50,6 +50,13 @@ describe('loadEnv', () => {
     expect(aiJobRetryDelays(loadEnv({ ...base, NODE_ENV: 'development', AI_JOB_RETRY_DELAYS_MS: '2000, 3000,4000' } as NodeJS.ProcessEnv))).toEqual([2000, 3000, 4000]);
     expect(aiJobRetryDelays(loadEnv({ ...base, NODE_ENV: 'development', AI_JOB_RETRY_DELAYS_MS: '2000,soon' } as NodeJS.ProcessEnv))).toBeUndefined();
     expect(aiJobRetryDelays({ NODE_ENV: 'production', AI_JOB_RETRY_DELAYS_MS: '1,1,1' })).toBeUndefined();
+  });
+
+  it('RULES_SWEEP_EVERY_MS: outside production only, at least a second; anything else is hourly', () => {
+    expect(rulesSweepEvery(loadEnv({ ...base, NODE_ENV: 'development' } as NodeJS.ProcessEnv))).toBeUndefined();
+    expect(rulesSweepEvery(loadEnv({ ...base, NODE_ENV: 'development', RULES_SWEEP_EVERY_MS: '5000' } as NodeJS.ProcessEnv))).toBe(5000);
+    expect(rulesSweepEvery(loadEnv({ ...base, NODE_ENV: 'development', RULES_SWEEP_EVERY_MS: '10' } as NodeJS.ProcessEnv))).toBeUndefined();
+    expect(rulesSweepEvery({ NODE_ENV: 'production', RULES_SWEEP_EVERY_MS: '5000' })).toBeUndefined();
   });
 
   it('reads AI_ALLOW_PRIVATE_HOSTS as a real boolean ("false" stays false)', () => {
