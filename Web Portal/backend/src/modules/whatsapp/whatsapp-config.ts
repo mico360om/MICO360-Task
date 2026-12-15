@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { ConflictError, ValidationError } from '../../lib/http-errors';
 import type { KeyValue } from '../backups/drive-connection';
 import type { SecretBox } from '../settings/secret-box';
-import type { WaCredentials } from './whatsapp-client';
+import type { WaCheckResult, WaCredentials, WaMetaTemplate } from './whatsapp-client';
 import { DEFAULT_WA_KINDS, DEFAULT_WA_TEMPLATES, WA_KINDS, WA_TEMPLATE_KEYS, type WaKind, type WaKindSwitches, type WaTemplate, type WaTemplates } from './whatsapp-text';
 
 /**
@@ -40,8 +40,31 @@ interface Stored {
   lastOkAt: string | null;
   lastErrorAt: string | null;
   lastError: string | null;
+  /** 16 Dec 2026: the last Check connection and the last test, each for the details it was made with. */
+  lastCheck: (WaCheckView & { detailsId: string }) | null;
+  lastTest: (WaTestView & { detailsId: string }) | null;
   updatedAt: string;
   updatedById: string | null;
+}
+
+/** Check connection's answer as the page shows it (no token, ever). */
+export interface WaCheckView {
+  ok: boolean;
+  at: string;
+  displayPhoneNumber: string | null;
+  verifiedName: string | null;
+  qualityRating: string | null;
+  templates: WaMetaTemplate[] | null;
+  templatesReason: string | null;
+  reason: string | null;
+}
+
+/** The last test message (passed or not), for the current details. */
+export interface WaTestView {
+  ok: boolean;
+  at: string;
+  to: string | null;
+  reason: string | null;
 }
 
 export interface WhatsAppView {
@@ -64,6 +87,10 @@ export interface WhatsAppView {
   lastErrorAt: string | null;
   /** Set when the saved token can't be read on this server. */
   problem: string | null;
+  /** The last Check connection with the current details, or null. */
+  check: WaCheckView | null;
+  /** The last test with the current details (also a failed one), or null. */
+  lastTest: WaTestView | null;
 }
 
 export interface WaDetailsInput {
@@ -112,6 +139,13 @@ function readTemplates(raw: unknown): WaTemplates {
   return out;
 }
 
+/** A kept check or test without its details id (the page doesn't need it). */
+function stripId<T extends { detailsId: string }>(x: T): Omit<T, 'detailsId'> {
+  const { detailsId: _id, ...rest } = x;
+  void _id;
+  return rest;
+}
+
 function readKinds(raw: unknown): WaKindSwitches {
   const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   return Object.fromEntries(WA_KINDS.map((k) => [k, typeof o[k] === 'boolean' ? o[k] : DEFAULT_WA_KINDS[k]])) as WaKindSwitches;
@@ -147,6 +181,8 @@ export function createWhatsAppConfig(deps: WhatsAppConfigDeps) {
       lastOkAt: raw.lastOkAt ?? null,
       lastErrorAt: raw.lastErrorAt ?? null,
       lastError: raw.lastError ?? null,
+      lastCheck: raw.lastCheck && typeof raw.lastCheck === 'object' ? raw.lastCheck : null,
+      lastTest: raw.lastTest && typeof raw.lastTest === 'object' ? raw.lastTest : null,
       updatedAt: raw.updatedAt ?? now().toISOString(),
       updatedById: raw.updatedById ?? null,
     };
@@ -176,7 +212,7 @@ export function createWhatsAppConfig(deps: WhatsAppConfigDeps) {
       return {
         configured: false, phoneNumberId: '', businessAccountId: '', tokenSaved: false, appSecretSaved: false, verifyToken: null, webhookUrl: deps.webhookUrl,
         enabled: false, tested: false, testedAt: null, testedTo: null, templates: { ...DEFAULT_WA_TEMPLATES }, kinds: { ...DEFAULT_WA_KINDS },
-        status: 'NOT_SET_UP', lastOkAt: null, lastError: null, lastErrorAt: null, problem: null,
+        status: 'NOT_SET_UP', lastOkAt: null, lastError: null, lastErrorAt: null, problem: null, check: null, lastTest: null,
       };
     }
     const unreadable = 'unreadable' in o;
@@ -201,6 +237,8 @@ export function createWhatsAppConfig(deps: WhatsAppConfigDeps) {
       lastError: o.s.lastError,
       lastErrorAt: o.s.lastErrorAt,
       problem: unreadable ? WA_CONFIG_WORDS.unreadable : null,
+      check: !unreadable && o.s.lastCheck && o.s.lastCheck.detailsId === o.s.detailsId ? stripId(o.s.lastCheck) : null,
+      lastTest: !unreadable && o.s.lastTest && o.s.lastTest.detailsId === o.s.detailsId ? stripId(o.s.lastTest) : null,
     };
   }
 
@@ -245,6 +283,8 @@ export function createWhatsAppConfig(deps: WhatsAppConfigDeps) {
       lastOkAt: same ? (prev?.lastOkAt ?? null) : null,
       lastErrorAt: same ? (prev?.lastErrorAt ?? null) : null,
       lastError: same ? (prev?.lastError ?? null) : null,
+      lastCheck: same ? (prev?.lastCheck ?? null) : null,
+      lastTest: same ? (prev?.lastTest ?? null) : null,
       updatedAt: now().toISOString(),
       updatedById: actorId,
     };
@@ -256,11 +296,24 @@ export function createWhatsAppConfig(deps: WhatsAppConfigDeps) {
     return (await stored())?.detailsId || null;
   }
 
-  /** A passed test, for the details it was sent with. */
-  async function recordTest(ok: boolean, maskedTo: string, forDetailsId: string | null): Promise<void> {
+  /** A test's result, for the details it was sent with: a passed one allows switching on; a failed one is shown. */
+  async function recordTest(ok: boolean, maskedTo: string, forDetailsId: string | null, reason: string | null = null): Promise<void> {
     const s = await stored();
-    if (!s || !ok || !s.detailsId || forDetailsId !== s.detailsId) return;
-    await deps.kv.write({ ...s, testedDetailsId: s.detailsId, testedAt: now().toISOString(), testedTo: maskedTo });
+    if (!s || !s.detailsId || forDetailsId !== s.detailsId) return;
+    const at = now().toISOString();
+    const lastTest = { ok, at, to: maskedTo, reason: ok ? null : (reason ?? 'unknown error').slice(0, 300), detailsId: s.detailsId };
+    await deps.kv.write(ok ? { ...s, testedDetailsId: s.detailsId, testedAt: at, testedTo: maskedTo, lastTest } : { ...s, lastTest });
+  }
+
+  /** Check connection's answer, for the details it was made with (dropped when they changed meanwhile). */
+  async function recordCheck(r: WaCheckResult, forDetailsId: string | null): Promise<WaCheckView | null> {
+    const s = await stored();
+    if (!s || !s.detailsId || forDetailsId !== s.detailsId) return null;
+    const check: WaCheckView = r.ok
+      ? { ok: true, at: now().toISOString(), displayPhoneNumber: r.displayPhoneNumber, verifiedName: r.verifiedName, qualityRating: r.qualityRating, templates: r.templates, templatesReason: r.templatesReason, reason: null }
+      : { ok: false, at: now().toISOString(), displayPhoneNumber: null, verifiedName: null, qualityRating: null, templates: null, templatesReason: null, reason: r.reason.slice(0, 300) };
+    await deps.kv.write({ ...s, lastCheck: { ...check, detailsId: s.detailsId } });
+    return check;
   }
 
   /**
@@ -319,6 +372,12 @@ export function createWhatsAppConfig(deps: WhatsAppConfigDeps) {
     return o && !('unreadable' in o) ? { phoneNumberId: o.s.phoneNumberId, token: o.token } : null;
   }
 
+  /** The credentials and business account ID (Check connection), or null. */
+  async function checkCredentials(): Promise<(WaCredentials & { businessAccountId: string }) | null> {
+    const o = await opened();
+    return o && !('unreadable' in o) ? { phoneNumberId: o.s.phoneNumberId, businessAccountId: o.s.businessAccountId, token: o.token } : null;
+  }
+
   async function appSecret(): Promise<string | null> {
     const o = await opened();
     return o && !('unreadable' in o) ? o.appSecret : null;
@@ -349,7 +408,7 @@ export function createWhatsAppConfig(deps: WhatsAppConfigDeps) {
     return (await stored())?.templates.test ?? DEFAULT_WA_TEMPLATES.test;
   }
 
-  return { view, save, detailsId, recordTest, recordResult, setEnabled, saveTemplates, saveKinds, credentials, appSecret, verifyToken, isOn, templateFor, kindOn, testTemplate };
+  return { view, save, detailsId, recordTest, recordCheck, checkCredentials, recordResult, setEnabled, saveTemplates, saveKinds, credentials, appSecret, verifyToken, isOn, templateFor, kindOn, testTemplate };
 }
 
 export type WhatsAppConfig = ReturnType<typeof createWhatsAppConfig>;

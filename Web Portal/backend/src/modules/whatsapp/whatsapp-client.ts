@@ -39,7 +39,27 @@ export const WA_WORDS = {
   limited: 'Meta is limiting messages from this number right now.',
   other: (what: string) => `WhatsApp refused it: ${what}`,
   badAnswer: 'WhatsApp gave an answer this site doesn’t understand.',
+  wrongPhoneId: 'Meta doesn’t know this Phone number ID, or the access token can’t see it. Check the Phone number ID.',
+  wrongBusinessId: 'Meta doesn’t know this WhatsApp Business account ID, or the access token can’t see it. Check the ID and the token’s whatsapp_business_management permission.',
 } as const;
+
+/** A template as Meta lists it (Check connection). */
+export interface WaMetaTemplate {
+  name: string;
+  language: string;
+  /** APPROVED · PENDING · REJECTED · PAUSED · DISABLED · … (Meta's words). */
+  status: string;
+  category: string;
+}
+
+/**
+ * Check connection (16 Dec 2026): Meta reads back the phone number (its display number, verified business name and
+ * quality rating) and the business account's templates. `templates` null: the number answered but the templates
+ * couldn't be read (`templatesReason` says why). Nothing is sent to anyone.
+ */
+export type WaCheckResult =
+  | { ok: true; displayPhoneNumber: string | null; verifiedName: string | null; qualityRating: string | null; templates: WaMetaTemplate[] | null; templatesReason: string | null }
+  | { ok: false; reason: string };
 
 const RECIPIENT_CODES = new Set([131026, 131030, 131021, 131050, 131049, 131047]);
 
@@ -105,7 +125,49 @@ export function createWhatsAppClient(deps: WaClientDeps = {}) {
     return { ok: false, ...explainMetaError(body.error, msg) };
   }
 
-  return { sendTemplate };
+  type MetaError = { code?: unknown; message?: unknown; error_data?: { details?: unknown } };
+  /** A GET to Meta: the answer's body, or plain words for why not. */
+  async function read(path: string, token: string, wrongId: string): Promise<{ ok: true; body: Record<string, unknown> } | { ok: false; reason: string }> {
+    let res: Response;
+    try {
+      res = await fetchFn(`${base}/${path}`, { method: 'GET', headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(deps.timeoutMs ?? WA_TIMEOUT_MS) });
+    } catch {
+      return { ok: false, reason: WA_WORDS.noAnswer };
+    }
+    const body = (await res.json().catch(() => null)) as (Record<string, unknown> & { error?: MetaError }) | null;
+    if (res.ok && body && typeof body === 'object') return { ok: true, body };
+    if (!body?.error) return { ok: false, reason: res.status >= 500 ? WA_WORDS.noAnswer : WA_WORDS.badAnswer };
+    // 100 / 803: the object doesn't exist or this token can't see it (a wrong ID); the rest as for a send.
+    if (body.error.code === 100 || body.error.code === 803) return { ok: false, reason: wrongId };
+    return { ok: false, reason: explainMetaError(body.error, { name: '', language: '' }).reason };
+  }
+
+  const text = (v: unknown, max = 200): string | null => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+
+  /** Check connection: reads only, nothing is sent to anyone. The token goes in the header only. */
+  async function checkConnection(cred: WaCredentials & { businessAccountId: string }): Promise<WaCheckResult> {
+    const phone = await read(`${encodeURIComponent(cred.phoneNumberId)}?fields=display_phone_number,verified_name,quality_rating`, cred.token, WA_WORDS.wrongPhoneId);
+    if (!phone.ok) return { ok: false, reason: phone.reason };
+    const list = await read(`${encodeURIComponent(cred.businessAccountId)}/message_templates?fields=name,language,status,category&limit=200`, cred.token, WA_WORDS.wrongBusinessId);
+    let templates: WaMetaTemplate[] | null = null;
+    if (list.ok) {
+      const data = Array.isArray(list.body.data) ? (list.body.data as Record<string, unknown>[]) : [];
+      templates = data
+        .filter((t) => t && typeof t.name === 'string')
+        .slice(0, 200)
+        .map((t) => ({ name: text(t.name, 512) ?? '', language: text(t.language, 20) ?? '', status: text(t.status, 40) ?? 'UNKNOWN', category: text(t.category, 40) ?? '' }));
+    }
+    return {
+      ok: true,
+      displayPhoneNumber: text(phone.body.display_phone_number, 40),
+      verifiedName: text(phone.body.verified_name),
+      qualityRating: text(phone.body.quality_rating, 20),
+      templates,
+      templatesReason: list.ok ? null : list.reason,
+    };
+  }
+
+  return { sendTemplate, checkConnection };
 }
 
 export type WhatsAppClient = ReturnType<typeof createWhatsAppClient>;

@@ -1,6 +1,6 @@
 import { SMS_GATEWAYS_KEY } from '../components/settings/SmsGatewaysCard';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
 import { smsApi, type SmsChannel, type SmsKind, type SmsLogQuery, type SmsLogRow, type SmsStatus } from '../api/sms';
@@ -88,7 +88,9 @@ export function SmsLogPage() {
   const [to, setTo] = useState('');
   const [userId, setUserId] = useState('');
   const [task, setTask] = useState('');
-  const [channel, setChannel] = useState<SmsChannel | ''>('');
+  // 16 Dec 2026: the WhatsApp page links here with ?channel=WHATSAPP (the log opens filtered to WhatsApp).
+  const [params] = useSearchParams();
+  const [channel, setChannel] = useState<SmsChannel | ''>(() => (params.get('channel') === 'WHATSAPP' || params.get('channel') === 'SMS' ? (params.get('channel') as SmsChannel) : ''));
   const [taskText, setTaskText] = useState('');
   const [page, setPage] = useState(1);
   const query: SmsLogQuery = { ...(status ? { status: [status] } : {}), from: from || undefined, to: to || undefined, userId: userId || undefined, task: task || undefined, ...(channel ? { channel } : {}), page };

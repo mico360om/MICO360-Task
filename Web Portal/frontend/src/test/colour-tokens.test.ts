@@ -47,6 +47,7 @@ const MEANING =
  */
 const ALLOWED: Array<[file: string, includes: string, why: string]> = [
   ['components/StatTile.tsx', "type Tone = 'brand' | 'success' | 'warning' | 'info' | 'danger' | 'overdue'", 'the list of tile tones: the general ones beside the scheme’s'],
+  ['components/whatsapp/WaCards.tsx', "BLOCKED: { text: 'Not sent', tone: 'warning' }", 'a WhatsApp message not sent (country not allowed), not a task status'],
   ['components/admin/error-log-words.ts', "BLOCKED: { label: 'Blocked', tone: 'warning' }", 'the Error log’s “blocked file” kind, not a task status'],
   ['components/chat/MessageItem.tsx', "const seen = onBubble ? 'text-sky-200' : 'text-info';", 'a chat message’s read tick on the brand bubble, not a status'],
   ['components/templates/TemplateStart.tsx', 'rounded-xl bg-warning-soft px-3 py-2 text-xs font-medium text-warning', 'a caution before creating a project (tasks would start overdue), not a task’s state'],
