@@ -380,7 +380,7 @@ export function LoginPage() {
           {/* The quiet links. The store badges went on 13 Nov (owner, P1): the website installs as an
               app, and the Android APK is a plain link here and on About. */}
           <div className="mt-6 flex flex-col items-center gap-3">
-            {/* Arabic version (Dec 2026): English · العربية, while System Settings → Arabic (preview) is on. */}
+            {/* Arabic version (Dec 2026): English · العربية (kept on this device; after signing in, the account’s language wins). */}
             <AuthLanguageSwitch />
             <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-ink-3">
               {canReset ? (

@@ -8,6 +8,8 @@ export interface Choice<T extends string> {
   /** A short line under the label ("computers only"). */
   hint?: string;
   icon?: ReactNode;
+  /** The label's own language (العربية in the language menu), so a screen reader says it right. */
+  lang?: string;
 }
 
 /**
@@ -25,6 +27,8 @@ export function ChoiceMenu<T extends string>({
   title,
   size = 'md',
   menuLabel,
+  buttonClassName,
+  keyshortcuts,
 }: {
   /** The button's name: "Rows: Comfortable". */
   label: string;
@@ -37,6 +41,10 @@ export function ChoiceMenu<T extends string>({
   size?: 'md' | 'sm';
   /** The menu's name ("Rows"). */
   menuLabel: string;
+  /** The button's size and frame instead of the toolbar's (the top bar's 36px framed buttons). */
+  buttonClassName?: string;
+  /** The button's keyboard shortcut (aria-keyshortcuts: "Alt+Shift+L"). */
+  keyshortcuts?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [place, setPlace] = useState<{ top: number; right?: number; left?: number } | null>(null);
@@ -109,10 +117,11 @@ export function ChoiceMenu<T extends string>({
         aria-label={label}
         title={title ?? label}
         aria-haspopup="menu"
+        aria-keyshortcuts={keyshortcuts}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={toggle}
-        className={`grid flex-none place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink aria-expanded:bg-ground aria-expanded:text-ink touch-wide:h-11 touch-wide:w-11 ${size === 'sm' ? 'h-7 w-7' : 'h-8 w-8'}`}
+        className={`grid flex-none place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink aria-expanded:bg-ground aria-expanded:text-ink touch-wide:h-11 touch-wide:w-11 ${buttonClassName ?? (size === 'sm' ? 'h-7 w-7' : 'h-8 w-8')}`}
       >
         {icon}
       </button>
@@ -150,7 +159,7 @@ export function ChoiceMenu<T extends string>({
                   </span>
                   {c.icon ? <span aria-hidden="true" className="flex-none text-ink-2">{c.icon}</span> : null}
                   <span className="min-w-0">
-                    <span className="block font-medium">{c.label}</span>
+                    <span lang={c.lang} className="block font-medium">{c.label}</span>
                     {c.hint ? <span className="block text-xs text-ink-2">{c.hint}</span> : null}
                   </span>
                 </button>

@@ -384,15 +384,11 @@ describe('SettingsService: Meeting rooms on/off (Dec 2026, System Settings)', ()
   });
 });
 
-describe('SettingsService: Arabic (preview) (Arabic version, Dec 2026)', () => {
-  it('off until an administrator changes it; off, admins or everyone only; junk reads as off', async () => {
+describe('SettingsService: the retired Arabic (preview) setting (1.41)', () => {
+  // Owner, Dec 2026: everyone may always choose English or Arabic. An old stored value stays valid; nothing reads it.
+  it('an old value still saves, but the service no longer reads it', async () => {
     const svc = createSettingsService({ settings: inMemory() });
-    expect(await svc.arabicPreview()).toBe('off');
-    for (const v of ['admins', 'everyone', 'off'] as const) {
-      await svc.set('language.arabicPreview', v);
-      expect(await svc.arabicPreview()).toBe(v);
-    }
-    for (const bad of [true, 'on', 'Admins', null, 1]) await expect(svc.set('language.arabicPreview', bad)).rejects.toMatchObject({ code: 'VALIDATION' });
-    expect(await createSettingsService({ settings: inMemory({ 'language.arabicPreview': 'yes' }) }).arabicPreview()).toBe('off');
+    for (const v of ['admins', 'everyone', 'off'] as const) await svc.set('language.arabicPreview', v);
+    expect('arabicPreview' in svc).toBe(false);
   });
 });

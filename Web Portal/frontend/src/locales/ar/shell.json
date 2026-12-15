@@ -448,7 +448,6 @@
   "That code didn’t work. Please try again.": "لم يعمل هذا الرمز. يُرجى المحاولة مرة أخرى.",
   "The code works once, for 10 minutes.": "يعمل الرمز مرة واحدة، لمدة 10 دقائق.",
   "The code works once, for 10 minutes. Check your spam folder if it hasn’t arrived.": "يعمل الرمز مرة واحدة، لمدة 10 دقائق. تحقّق من مجلد الرسائل غير المرغوب فيها إذا لم يصل.",
-  "The language of the website. Saved to your account. Arabic is a preview while it is being finished.": "لغة الموقع. تُحفظ في حسابك. العربية معاينة إلى أن يكتمل العمل عليها.",
   "The MICO360 Tasks app for Android phones": "تطبيق MICO360 Tasks لهواتف Android",
   "The MICO360 Tasks app for Android phones (an .apk file to install)": "تطبيق MICO360 Tasks لهواتف Android (ملف ‎.apk للتثبيت)",
   "the server couldn’t be reached. Please try again.": "تعذّر الوصول إلى الخادم. يرجى المحاولة مرة أخرى.",
@@ -514,7 +513,6 @@
   "Web · Mobile · Extension": "الويب · الجوال · الإضافة",
   "Welcome back": "مرحبًا بعودتك",
   "Welcome to {product}. Choose a password to finish setting up your account.": "مرحبًا بك في {product}. اختر كلمة مرور لإكمال إعداد حسابك.",
-  "Who can switch the website to Arabic while it is being finished. Pages not translated yet stay in English.": "من يمكنه تحويل الموقع إلى العربية أثناء استكمالها. تبقى الصفحات غير المترجمة بعد باللغة الإنجليزية.",
   "Workload": "عبء العمل",
   "Workspace": "مساحة العمل",
   "You asked for a code less than a minute ago, so we haven’t sent another. Check your email — and your spam folder — or ask again in {seconds} s.": "طلبت رمزًا قبل أقل من دقيقة، لذا لم نرسل رمزًا آخر. تحقّق من بريدك الإلكتروني — ومن مجلد الرسائل غير المرغوب فيها — أو اطلب مرة أخرى بعد {seconds} ث.",
@@ -528,5 +526,8 @@
   "Your password has been changed and your account is unlocked. You can sign in now.": "تم تغيير كلمة المرور وإلغاء قفل حسابك. يمكنك تسجيل الدخول الآن.",
   "Your password is set. Sign in with your username or email address and your new password.": "تم تعيين كلمة المرور. سجّل الدخول باسم المستخدم أو البريد الإلكتروني وكلمة المرور الجديدة.",
   "Your profile": "ملفك الشخصي",
-  "Your work is saved on the server. Reload to pick up where you left off.": "عملك محفوظ على الخادم. أعد التحميل لتكمل من حيث توقفت."
+  "Your work is saved on the server. Reload to pick up where you left off.": "عملك محفوظ على الخادم. أعد التحميل لتكمل من حيث توقفت.",
+  "Language: {name}": "اللغة: {name}",
+  "Look: {name}": "المظهر: {name}",
+  "The language of the website. Saved to your account, so it follows you to every device.": "لغة الموقع. تُحفظ في حسابك، فتنتقل معك إلى كل أجهزتك."
 }

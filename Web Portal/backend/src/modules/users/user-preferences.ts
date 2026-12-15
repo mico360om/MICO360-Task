@@ -36,8 +36,8 @@ export interface UserPreferences {
    */
   theme: ThemeChoice;
   /**
-   * Arabic version (Dec 2026): the language the website shows this person (User.locale; English by default). While
-   * Arabic is a preview, the site setting "Arabic (preview)" decides who may use it — the website reads both.
+   * Arabic version (Dec 2026): the language the website shows this person (User.locale; English by default). Anyone may
+   * choose it (1.41: the "Arabic (preview)" site setting was retired); the website follows it on every device.
    */
   locale: Locale;
 }

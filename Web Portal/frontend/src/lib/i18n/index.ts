@@ -9,9 +9,9 @@ import type { PseudoLang } from './pseudo';
  * Sans Arabic). A change shows at once without a reload: `<html lang dir>` turn, and every component that called
  * `useLanguage()` (the app root does, so the whole page) draws again.
  *
- * Who may choose Arabic: while it is a preview, the site setting "Arabic (preview)" (System Settings) decides —
- * off, administrators only, or everyone (`languageAllowed`). The choice is kept on this device (`mico360.lang`, so
- * the sign-in page and the next load start in it) and saved on the person's account (lib/i18n/language-sync).
+ * Who may choose Arabic: anyone on the staff site (owner, 1.41 — the "Arabic (preview)" site setting was retired).
+ * The choice is kept on this device (`mico360.lang`, so the sign-in page and the next load start in it) and saved on
+ * the person's account (lib/i18n/language-sync), whose language wins once they are signed in.
  */
 
 export type { Lang, Vars, PluralForms } from './core';
@@ -152,18 +152,4 @@ export function initLanguage(): Promise<void> {
   if (start === 'en') return Promise.resolve();
   applyToPage(start === 'ar' ? 'ar' : 'en', start === 'ar' ? null : start);
   return setLanguage(start).catch(() => undefined);
-}
-
-/**
- * May this person use another language yet? While Arabic is a preview the site setting decides: 'off' (nobody),
- * 'admins' (administrators only), 'everyone'. Pseudo-locales: development builds only.
- */
-export type ArabicPreview = 'off' | 'admins' | 'everyone';
-
-export function languageAllowed(preview: ArabicPreview | undefined, isAdmin: boolean): boolean {
-  return preview === 'everyone' || (preview === 'admins' && isAdmin);
-}
-
-export function isArabicPreview(v: unknown): v is ArabicPreview {
-  return v === 'off' || v === 'admins' || v === 'everyone';
 }

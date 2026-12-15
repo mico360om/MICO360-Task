@@ -32,6 +32,7 @@ import { useAuthStore } from '../stores/auth-store';
 import { MenuDrawer } from './MenuDrawer';
 import { ShortcutProvider } from './shortcuts/ShortcutProvider';
 import { LanguageShortcut } from './i18n/LanguageSwitch';
+import { SheetSwitches, TopBarSwitches } from './topbar/TopBarSwitches';
 import { useLanguageSwitchShown } from '../lib/i18n/preview';
 import { AppFooter } from './AppFooter';
 import { useChatBadge } from '../lib/useChatBadge';
@@ -95,6 +96,8 @@ function MoreSheet({ isAdmin, adminMenu, canLead, companyManager, chatUnread, tr
               </svg>
             </button>
           </div>
+          {/* Owner, Dec 2026: Language and Look — on a phone the top bar has room for three icons, so they are here. */}
+          <SheetSwitches />
           <nav aria-label={t('Main')} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
             <SidebarBody isAdmin={isAdmin} adminMenu={adminMenu} canLead={canLead} companyManager={companyManager} chatUnread={chatUnread} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} onNavigate={close} sheet />
           </nav>
@@ -302,6 +305,8 @@ export function AppShell() {
                 <NewTaskButton size="sm" compact fab={isPhone} shortcutPriority={0} openFromAddress className="touch-wide:!min-h-11 touch-wide:!min-w-11" />
               </span>
               <span className="hidden h-6 w-px bg-line sm:block" aria-hidden="true" />
+              {/* Owner, Dec 2026: Language and Look, each person's own (a phone has them at the top of More). */}
+              {isPhone ? null : <TopBarSwitches />}
               <span data-tour="notifications" className="inline-flex">
                 <NotificationsBell />
               </span>

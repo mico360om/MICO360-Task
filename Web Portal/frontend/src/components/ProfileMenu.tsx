@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { InstallAppMenuItem } from './install/InstallAppMenuItem';
-import { LanguageMenuItem } from './i18n/LanguageSwitch';
 import { personInitials } from '../lib/initials';
 import { ownName, useOwnUserRefresh } from '../lib/own-user';
 import { usePersonPhoto } from './ui/Avatar';
@@ -15,7 +14,6 @@ import { FaceStar, useSpecialDayStore } from './appreciation/special-day-store';
 import { useTourStore } from './training/tour-store';
 import { offlineMode } from '../lib/offline/mode';
 import { openSyncPanel } from './offline/sync-panel-store';
-import { ThemeQuickSwitch } from './ThemeQuickSwitch';
 import { t } from '../lib/i18n';
 
 /** The account menu's small icons (16 px, the menu's own stroke). */
@@ -39,6 +37,7 @@ export interface ProfileMenuProps {
  * Header account button + dropdown menu: identity, profile, settings, the tour of the site and log out. Owner, 13 Nov: also the
  * Recycle Bin (administrators and the people who run a project, as its menu link was) and the Error Log and
  * Audit Logs (the Admin group's people: administrators, while Manager View is off) — moved from the left menu.
+ * Owner, Dec 2026: Look and Language moved out to the top bar (components/topbar), so they are not in three places.
  */
 export function ProfileMenu({ canLead }: ProfileMenuProps = {}) {
   const { user, isAdmin } = useAuthStore();
@@ -143,8 +142,6 @@ export function ProfileMenu({ canLead }: ProfileMenuProps = {}) {
               </svg>
               {t('Settings')}
             </Link>
-            {/* 1.40: light, dark or Auto, right here (the same choice as Settings → Appearance). */}
-            <ThemeQuickSwitch />
             {/* 1.24.0 Employee Appreciation: the person's own appreciations. */}
             <Link to="/appreciations/mine" role="menuitem" onClick={() => setOpen(false)} className={itemClass}>
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -248,8 +245,6 @@ export function ProfileMenu({ canLead }: ProfileMenuProps = {}) {
                 {t(MANAGER_VIEW_WORDS.failed)}
               </p>
             ) : null}
-            {/* Arabic version (Dec 2026): one click to العربية / English, while System Settings → Arabic (preview) allows it. */}
-            <LanguageMenuItem className={itemClass} onDone={() => setOpen(false)} />
             {/* Installable website (13 Nov): while the site can be installed here. */}
             <InstallAppMenuItem className={itemClass} onDone={() => setOpen(false)} />
             <Link to="/about" role="menuitem" onClick={() => setOpen(false)} className={itemClass}>

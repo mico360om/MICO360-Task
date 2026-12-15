@@ -4,12 +4,10 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useAuthStore } from '../../stores/auth-store';
 import { currentLang, setLanguage } from '../../lib/i18n';
-import { PENDING_LANG_KEY } from '../../lib/i18n/language-sync';
-import { AuthLanguageSwitch, LanguageMenuItem } from './LanguageSwitch';
+import { AuthLanguageSwitch, LanguageSetting } from './LanguageSwitch';
 
-function mount(ui: React.ReactNode, preview: string) {
+function mount(ui: React.ReactNode) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  qc.setQueryData(['app-config'], { arabicPreview: preview });
   return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
 }
 const signIn = (roles: string[]) => useAuthStore.getState().setSession({ user: { id: 'u1', email: 'a@b.c', username: 'ada', roles }, accessToken: 'at', refreshToken: 'rt' });
@@ -22,35 +20,32 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+// 1.41 (owner): every staff member may always choose English or Arabic; no site setting hides the switch.
 describe('the language switch (Arabic version)', () => {
-  it('the account menu offers العربية to an administrator while the preview is for administrators', async () => {
-    signIn(['ADMIN']);
+  it('Settings offers English | العربية to an employee; العربية turns the page right to left', async () => {
+    signIn(['EMPLOYEE']);
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ data: { locale: 'ar' } }), { status: 200, headers: { 'content-type': 'application/json' } }));
-    mount(<LanguageMenuItem className="item" />, 'admins');
-    const item = await screen.findByRole('menuitem', { name: /العربية/ });
-    expect(item.querySelector('[lang="ar"]')).not.toBeNull();
-    await userEvent.click(item);
+    mount(<LanguageSetting />);
+    const ar = await screen.findByRole('button', { name: 'العربية' });
+    expect(ar).toHaveAttribute('lang', 'ar');
+    await userEvent.click(ar);
     await vi.waitFor(() => expect(currentLang()).toBe('ar'));
     expect(document.documentElement.dir).toBe('rtl');
   });
 
-  it('nothing for an employee then, nor for anyone while it is off', async () => {
-    signIn(['EMPLOYEE']);
-    const { unmount } = mount(<LanguageMenuItem className="item" />, 'admins');
+  it('nothing for a client account (the client portal is a later stage)', async () => {
+    signIn(['CLIENT']);
+    mount(<LanguageSetting />);
     await new Promise((r) => setTimeout(r, 30));
-    expect(screen.queryByRole('menuitem')).toBeNull();
-    unmount();
-    signIn(['ADMIN']);
-    mount(<LanguageMenuItem className="item" />, 'off');
-    await new Promise((r) => setTimeout(r, 30));
-    expect(screen.queryByRole('menuitem')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('the sign-in page: English · العربية while the preview is on; the pick is saved on the account after signing in', async () => {
-    mount(<AuthLanguageSwitch />, 'everyone');
+  it('the sign-in page: English · العربية, always; the pick is kept on this device (the account wins after signing in)', async () => {
+    mount(<AuthLanguageSwitch />);
     await userEvent.click(await screen.findByRole('button', { name: 'العربية' }));
     await vi.waitFor(() => expect(currentLang()).toBe('ar'));
-    expect(sessionStorage.getItem(PENDING_LANG_KEY)).toBe('ar');
+    expect(localStorage.getItem('mico360.lang')).toBe('ar');
+    expect(sessionStorage.length).toBe(0);
     expect(screen.getByRole('button', { name: 'العربية' })).toHaveAttribute('aria-pressed', 'true');
   });
 });

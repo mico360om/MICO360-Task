@@ -4,9 +4,9 @@ import { useLanguageSwitchShown } from '../../lib/i18n/preview';
 import { loadWithRecovery } from '../../lib/update-recovery';
 
 /**
- * Arabic version (Dec 2026): where the language switch goes — the account menu, Settings → Appearance, the sign-in
- * pages. Each shows only while System Settings → "Arabic (preview)" allows this person, and its code
- * (LanguageSwitchUi.tsx, with the account saving) is downloaded only then: the English site doesn't carry it.
+ * Arabic version (Dec 2026): where the language switch goes — Settings → Appearance and the sign-in pages (the top
+ * bar has its own, components/topbar). Owner, 1.41: shown to everyone but client accounts. Its code
+ * (LanguageSwitchUi.tsx, with the account saving) is a chunk of its own, downloaded when a switch is drawn.
  */
 const ui = loadWithRecovery(() => import('./LanguageSwitchUi'));
 
@@ -25,7 +25,6 @@ function gated<P extends object>(Inner: ComponentType<P>) {
   };
 }
 
-export const LanguageMenuItem = gated(lazy(() => ui().then((m) => ({ default: m.MenuItem }))));
 export const LanguageSetting = gated(lazy(() => ui().then((m) => ({ default: m.Setting }))));
 export const AuthLanguageSwitch = gated(lazy(() => ui().then((m) => ({ default: m.AuthSwitch }))));
 /** Keyboard shortcuts (Dec 2026 update): Alt+Shift+L switches the language — only where the switch shows. */

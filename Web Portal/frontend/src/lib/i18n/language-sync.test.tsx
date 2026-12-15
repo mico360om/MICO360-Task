@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach, beforeEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { act, render, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
@@ -12,9 +12,8 @@ function Sync() {
   return null;
 }
 
-function mount(preview: string, locale: 'en' | 'ar' | undefined, path = '/dashboard') {
+function mount(locale: 'en' | 'ar' | undefined, path = '/dashboard') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  qc.setQueryData(['app-config'], { arabicPreview: preview });
   if (locale) qc.setQueryData(DATE_PREFS_KEY, { timeZone: null, weekStart: null, locale });
   return render(
     <QueryClientProvider client={qc}>
@@ -31,37 +30,47 @@ beforeEach(() => useAuthStore.getState().logout());
 afterEach(async () => {
   await act(() => setLanguage('en'));
   localStorage.clear();
+  vi.unstubAllGlobals();
 });
 
-describe('the page follows the account and System Settings → Arabic (preview)', () => {
-  it('preview for administrators: an administrator whose account says Arabic gets Arabic, remembered here', async () => {
-    signIn(['ADMIN']);
-    mount('admins', 'ar');
+// 1.41 (owner): every staff member may always choose English or Arabic — no site setting decides any more.
+describe('the page follows the account’s language', () => {
+  it('an employee whose account says Arabic gets Arabic, remembered here', async () => {
+    signIn(['EMPLOYEE']);
+    mount('ar');
     await waitFor(() => expect(currentLang()).toBe('ar'));
     expect(localStorage.getItem(LANG_STORAGE_KEY)).toBe('ar');
     expect(document.documentElement.dir).toBe('rtl');
   });
 
-  it('preview for administrators: an employee stays in English, and this device forgets Arabic', async () => {
-    signIn(['EMPLOYEE']);
+  it('the account wins over this device: English on the account puts English back', async () => {
+    signIn(['ADMIN']);
     rememberChoice('ar');
     await act(() => setLanguage('ar'));
-    mount('admins', 'ar');
+    mount('en');
     await waitFor(() => expect(currentLang()).toBe('en'));
     expect(localStorage.getItem(LANG_STORAGE_KEY)).toBeNull();
   });
 
-  it('preview off: English for everyone', async () => {
-    signIn(['ADMIN']);
+  it('a language picked on the sign-in page gives way to the account’s after signing in (nothing is saved)', async () => {
+    const puts: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_u: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') puts.push(JSON.parse(String(init.body)));
+      return new Response(JSON.stringify({ data: { locale: 'en' } }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }));
+    rememberChoice('ar');
     await act(() => setLanguage('ar'));
-    mount('off', 'ar');
+    signIn(['EMPLOYEE']);
+    mount('en');
     await waitFor(() => expect(currentLang()).toBe('en'));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(puts).toEqual([]);
   });
 
   it('the client portal and door screens are left alone (a later stage)', async () => {
     signIn(['CLIENT']);
     await act(() => setLanguage('ar'));
-    mount('off', undefined, '/portal');
+    mount(undefined, '/portal');
     await new Promise((r) => setTimeout(r, 30));
     expect(currentLang()).toBe('ar');
   });
