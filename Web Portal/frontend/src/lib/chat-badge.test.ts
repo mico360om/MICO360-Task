@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { chatBadgeCount, chatBadgeText, chatNavLabel, menuButtonLabel, withConversationRead } from './chat-badge';
+import { chatBadgeCount, chatBadgeText, chatNavLabel, withConversationRead } from './chat-badge';
 import type { ConversationSummary } from '../api/chat';
 
 const summary = (id: string, unread: number, prefs: Partial<ConversationSummary['prefs']> = {}): ConversationSummary =>
@@ -67,9 +67,4 @@ describe('what screen readers hear', () => {
     expect(chatNavLabel(3)).toBe('Chat, 3 unread messages');
   });
 
-  it('the phone’s menu button, which hides the sidebar: "Open menu, 3 unread chat messages"', () => {
-    expect(menuButtonLabel(0)).toBe('Open menu');
-    expect(menuButtonLabel(1)).toBe('Open menu, 1 unread chat message');
-    expect(menuButtonLabel(3)).toBe('Open menu, 3 unread chat messages');
-  });
 });

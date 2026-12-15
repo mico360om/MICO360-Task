@@ -24,7 +24,7 @@ export interface TourStep {
 }
 
 export const STAFF_TOUR: TourStep[] = [
-  { anchor: 'menu', title: 'The side menu', body: 'Every part of the site is here: your tasks, boards, projects, meetings, chat and more. On a phone, open it with the ☰ button.' },
+  { anchor: 'menu', title: 'The side menu', body: 'Every part of the site is here: your tasks, boards, projects, meetings, chat and more. On a phone, it is behind More at the bottom of the screen.' },
   { anchor: 'my-tasks', title: 'My Tasks', body: 'Everything given to you, across your projects — what is due first is at the top.' },
   { anchor: 'new-task', title: 'New task', body: 'Add a task from any page. It starts in the project you are looking at.' },
   { anchor: 'board', title: 'Kanban board', body: 'A project’s tasks as cards in columns — move them along as the work moves on.' },

@@ -33,7 +33,3 @@ export function chatNavLabel(n: number): string {
   return n > 0 ? `Chat, ${messages(n)}` : 'Chat';
 }
 
-/** What screen readers hear for the phone's menu button (the sidebar, and its badge, are hidden behind it). */
-export function menuButtonLabel(n: number): string {
-  return n > 0 ? `Open menu, ${n} unread chat ${n === 1 ? 'message' : 'messages'}` : 'Open menu';
-}

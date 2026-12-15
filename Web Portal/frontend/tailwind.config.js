@@ -117,6 +117,9 @@ export default {
         'menu-in': { '0%': { transform: 'translateX(-100%)' }, '100%': { transform: 'none' } },
         'menu-out': { '0%': { transform: 'none' }, '100%': { transform: 'translateX(-100%)' } },
         'scrim-out': { '0%': { opacity: '1' }, '100%': { opacity: '0' } },
+        // Phone app (15 Dec 2026): a sheet rises from the bottom of the screen and sinks back.
+        'sheet-in': { '0%': { transform: 'translateY(100%)' }, '100%': { transform: 'none' } },
+        'sheet-out': { '0%': { transform: 'none' }, '100%': { transform: 'translateY(100%)' } },
       },
       animation: {
         'fade-in': 'fade-in 0.4s ease both',
@@ -129,6 +132,8 @@ export default {
         'menu-in': 'menu-in 0.2s cubic-bezier(0.22,1,0.36,1) both',
         'menu-out': 'menu-out 0.2s cubic-bezier(0.4,0,1,1) both',
         'scrim-out': 'scrim-out 0.2s ease both',
+        'sheet-in': 'sheet-in 0.28s cubic-bezier(0.22,1,0.36,1) both',
+        'sheet-out': 'sheet-out 0.2s cubic-bezier(0.4,0,1,1) both',
       },
     },
   },

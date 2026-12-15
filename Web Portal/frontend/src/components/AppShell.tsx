@@ -33,7 +33,12 @@ import { MenuDrawer } from './MenuDrawer';
 import { ShortcutProvider } from './shortcuts/ShortcutProvider';
 import { AppFooter } from './AppFooter';
 import { useChatBadge } from '../lib/useChatBadge';
-import { menuButtonLabel } from '../lib/chat-badge';
+import { useQuery } from '@tanstack/react-query';
+import { BottomTabs } from './phone/BottomTabs';
+import { SheetHandle } from './phone/SheetHandle';
+import { myTasksDue, useIsPhone } from '../lib/phone';
+import { dashboardApi, PRIORITIES_KEY } from '../api/dashboard';
+import { apiClient } from '../api/client';
 import { pageFrameClass, pageLayout } from '../lib/page-layout';
 import { useMyCompanies } from '../hooks/useMyCompanies';
 import { CompanyPicker } from './company/CompanyPicker';
@@ -62,29 +67,32 @@ const OPEN_WHEN_ARCHIVED = ['/settings', '/profile', '/about'];
 const opensWhenArchived = (path: string) => OPEN_WHEN_ARCHIVED.some((p) => path === p || path.startsWith(`${p}/`));
 
 /**
- * The phone's navigation menu: a dialog over the page. Focus moves into it and stays there, Escape
- * and the Close button dismiss it, and focus then returns to the menu button. (It used to be a
- * plain panel: Escape did nothing and Tab went to the page hidden behind it.)
+ * The phone's full menu (owner 15 Dec 2026: a real app on a phone): More on the tab bar opens it as a sheet rising
+ * from the bottom — everything the side menu has (the tab bar holds Home, My Tasks, Meetings and Chat). A dialog:
+ * focus moves into it and stays there, Escape, the Close button, a tap outside, dragging it down or choosing a page
+ * dismiss it, and focus then returns to More.
  */
-function MobileMenu({ isAdmin, adminMenu, canLead, companyManager, chatUnread, trainingOverdue, appreciations, roomsEnabled, onClose }: { isAdmin: boolean; adminMenu: boolean; canLead: boolean; companyManager: boolean; chatUnread: number; trainingOverdue: number; appreciations: boolean; roomsEnabled: boolean; onClose: () => void }) {
-  // 1.23.8: it slides in and out (components/MenuDrawer), as a tablet's unfolded menu does.
+function MoreSheet({ isAdmin, adminMenu, canLead, companyManager, chatUnread, trainingOverdue, appreciations, roomsEnabled, onClose }: { isAdmin: boolean; adminMenu: boolean; canLead: boolean; companyManager: boolean; chatUnread: number; trainingOverdue: number; appreciations: boolean; roomsEnabled: boolean; onClose: () => void }) {
   return (
-    <MenuDrawer className="md:hidden" onClose={onClose}>
+    <MenuDrawer className="md:hidden" placement="sheet" label="Menu" onClose={onClose}>
       {(close) => (
         <>
-          {/* Centred on the logo row (56px, like the top bar). */}
-          <button
-            type="button"
-            onClick={close}
-            aria-label="Close menu"
-            className="absolute end-2 top-2.5 z-10 grid h-9 w-9 place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink touch-wide:top-1.5 touch-wide:h-11 touch-wide:w-11"
-          >
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-              <path d="M6 6l12 12M18 6L6 18" />
-            </svg>
-          </button>
-          <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col">
-            <SidebarBody isAdmin={isAdmin} adminMenu={adminMenu} canLead={canLead} companyManager={companyManager} chatUnread={chatUnread} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} onNavigate={close} />
+          <SheetHandle onClose={close} />
+          <div className="flex flex-none items-center justify-between px-4 pb-1">
+            <h2 className="font-display text-lg font-bold text-ink">More</h2>
+            <button
+              type="button"
+              onClick={close}
+              aria-label="Close menu"
+              className="-me-2 grid h-10 w-10 place-items-center rounded-full text-ink-2 transition-colors hover:bg-ground hover:text-ink"
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+          </div>
+          <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+            <SidebarBody isAdmin={isAdmin} adminMenu={adminMenu} canLead={canLead} companyManager={companyManager} chatUnread={chatUnread} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} onNavigate={close} sheet />
           </nav>
           {/* Companies: on the smallest phones the top bar has no room for the picker — it is here. */}
           <CompanyPicker place="menu" />
@@ -111,6 +119,13 @@ export function AppShell() {
   }, [location.pathname]);
   const qc = useQueryClient();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // Phone app (15 Dec 2026): the tab bar, its More sheet, and the My Tasks badge (what is due now — the Dashboard's
+  // priority counts, asked for on a phone only).
+  const isPhone = useIsPhone();
+  const dueCounts = useQuery({ queryKey: PRIORITIES_KEY, queryFn: () => dashboardApi(apiClient).priorities(), enabled: isPhone, staleTime: 60_000 }).data?.counts;
+  const tasksDue = myTasksDue(dueCounts);
+  // No floating New task over a conversation (its box is at the bottom).
+  const fabHidden = /^\/(chat|mico-ai)(\/|$)/.test(location.pathname);
   // Unread chat messages, live: on the sidebar's Chat icon and, on a phone, the menu button.
   const chatUnread = useChatBadge();
   // Rows (compact / comfortable / detailed) and, 1.23.8, the folded menu and board column width: the
@@ -243,28 +258,16 @@ export function AppShell() {
       <Sidebar isAdmin={isAdmin()} adminMenu={adminMenu} canLead={canLead} companyManager={companyManager} chatUnread={chatUnread} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} />
 
       {/* Mobile drawer */}
-      {drawerOpen ? <MobileMenu isAdmin={isAdmin()} adminMenu={adminMenu} canLead={canLead} companyManager={companyManager} chatUnread={chatUnread} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} onClose={() => setDrawerOpen(false)} /> : null}
+      {drawerOpen ? <MoreSheet isAdmin={isAdmin()} adminMenu={adminMenu} canLead={canLead} companyManager={companyManager} chatUnread={chatUnread} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} onClose={() => setDrawerOpen(false)} /> : null}
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* 56px tall, like the sidebar's logo row beside it: their bottom lines meet as one. Its
             contents sit in the page's frame (same edges as the page and the footer). On a touch
             screen its buttons are 44px (a finger's size); on a phone the gaps are a little tighter
             so the search box keeps room for a word at 320px. */}
-        <header data-app-header className="keyboard-unstick glass sticky top-0 z-30 h-14 flex-none border-b border-line">
+        <header data-app-header className="keyboard-unstick glass sticky top-0 z-30 h-14 flex-none border-b border-line phone:h-[3.25rem]">
           <div className={`${frame} flex h-full items-center justify-between gap-2 sm:gap-3`}>
             <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
-              <button
-                onClick={() => setDrawerOpen(true)}
-                className="relative grid h-9 w-9 flex-none place-items-center rounded-lg border border-line text-ink transition-colors hover:bg-ground md:hidden touch-wide:h-11 touch-wide:w-11"
-                aria-label={menuButtonLabel(chatUnread)}
-                data-tour="menu"
-              >
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                  <path d="M4 7h16M4 12h16M4 17h16" />
-                </svg>
-                {/* The sidebar, and Chat's count, are folded away behind this button on a phone. */}
-                {chatUnread > 0 ? <span data-chat-dot aria-hidden="true" className="absolute -end-1 -top-1 h-2.5 w-2.5 rounded-full bg-brand ring-2 ring-surface" /> : null}
-              </button>
               {/* Beside the slim tablet menu there is room for the clock again (it was hidden at 768–1023). */}
               <span className="hidden sm:block">
                 <SystemClock />
@@ -280,8 +283,10 @@ export function AppShell() {
               {/* Offline app (Task 15): the installed app's offline chip (opens the Sync panel); a tab keeps SyncStatus. */}
               <SyncIndicator />
               {/* The header's N is the fallback: a page with its own "New …" takes the key. */}
-              <span data-tour="new-task" className="inline-flex">
-                <NewTaskButton size="sm" compact shortcutPriority={0} openFromAddress className="touch-wide:!min-h-11 touch-wide:!min-w-11" />
+              {/* On a phone it floats above the tab bar (a real app's "+"), bottom right — one button, so N and ?new=task
+                  still have one home. The top bar there has no blur: a blurred bar would hold it inside itself. */}
+              <span data-tour="new-task" data-phone-fab className={`inline-flex phone:fixed phone:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] phone:end-4 phone:z-30 ${fabHidden ? 'phone:hidden' : ''}`}>
+                <NewTaskButton size="sm" compact fab={isPhone} shortcutPriority={0} openFromAddress className="touch-wide:!min-h-11 touch-wide:!min-w-11" />
               </span>
               <span className="hidden h-6 w-px bg-line sm:block" aria-hidden="true" />
               <span data-tour="notifications" className="inline-flex">
@@ -330,7 +335,11 @@ export function AppShell() {
         </main>
         {/* The version and when it was last updated, on every page (below the page, never over it). */}
         <AppFooter frameClass={frame} />
+        {/* Room under the page for the tab bar and the floating New task (phone); a page sized to the window ends above the bar. */}
+        <div aria-hidden="true" data-tab-space className={`${fitsWindow ? 'h-[calc(3.5rem+env(safe-area-inset-bottom))]' : 'h-[calc(7.5rem+env(safe-area-inset-bottom))]'} flex-none md:hidden`} />
       </div>
+
+      <BottomTabs chatUnread={chatUnread} tasksDue={tasksDue} moreOpen={drawerOpen} onMore={() => setDrawerOpen(true)} />
 
       {/* Global task drawer — opened from search/command palette or any ?task= link */}
       {openTaskId ? (

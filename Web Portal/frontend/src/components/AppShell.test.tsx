@@ -177,33 +177,36 @@ describe('AppShell', () => {
     it('shows the total on the sidebar’s Chat link (muted conversations left out)', async () => {
       vi.stubGlobal('fetch', vi.fn(async (url: string) => answer(url)));
       renderShell();
-      const chat = await screen.findByRole('link', { name: 'Chat, 5 unread messages' });
+      // The sidebar's (the phone's tab bar has its own: below).
+      const links = await screen.findAllByRole('link', { name: 'Chat, 5 unread messages' });
+      const chat = links.find((l) => !l.closest('[data-bottom-tabs]'))!;
       expect(chat.querySelector('[data-chat-badge]')).toHaveTextContent('5');
     });
 
-    it('marks the phone’s menu button, which hides the sidebar, and shows the count inside the menu', async () => {
+    it('on a phone, the tab bar’s Chat shows it (the side menu is hidden), and so does the More menu', async () => {
       vi.stubGlobal('fetch', vi.fn(async (url: string) => answer(url)));
       renderShell();
-      const opener = await screen.findByRole('button', { name: 'Open menu, 5 unread chat messages' });
-      expect(opener.querySelector('[data-chat-dot]')).not.toBeNull();
-      await userEvent.click(opener);
+      const tabs = screen.getByRole('navigation', { name: 'Quick menu' });
+      const chatTab = await within(tabs).findByRole('link', { name: 'Chat, 5 unread messages' });
+      expect(chatTab.querySelector('[data-tab-badge]')).toHaveTextContent('5');
+      await userEvent.click(within(tabs).getByRole('button', { name: 'More' }));
       const menu = screen.getByRole('dialog', { name: 'Menu' });
       expect(menu.querySelector('a[href="/chat"]')).toHaveAccessibleName('Chat, 5 unread messages');
     });
 
     it('shows nothing when every message is read', async () => {
       renderShell();
-      expect(await screen.findByRole('button', { name: 'Open menu' })).toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: 'More' })).toBeInTheDocument();
       expect(document.querySelector('[data-chat-badge]')).toBeNull();
-      expect(document.querySelector('[data-chat-dot]')).toBeNull();
+      expect(document.querySelector('[data-tab-badge]')).toBeNull();
     });
   });
 
-  describe('phone menu', () => {
+  describe('phone menu: More on the tab bar (phone app, 15 Dec 2026)', () => {
     it('opens as a dialog with focus inside it, and closes with Escape', async () => {
       renderShell();
       expect(screen.queryByRole('dialog', { name: 'Menu' })).not.toBeInTheDocument();
-      const opener = screen.getByRole('button', { name: 'Open menu' });
+      const opener = screen.getByRole('button', { name: 'More' });
       await userEvent.click(opener);
       const menu = screen.getByRole('dialog', { name: 'Menu' });
       expect(menu).toHaveAttribute('aria-modal', 'true');
@@ -212,26 +215,41 @@ describe('AppShell', () => {
       await userEvent.keyboard('{Escape}');
       // 1.23.8: it slides away (200 ms), then is gone and focus is back on its button.
       expect(menu).toHaveAttribute('data-state', 'closing');
-      expect(menu.className).toContain('animate-menu-out');
+      expect(menu.className).toContain('animate-sheet-out');
       await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Menu' })).not.toBeInTheDocument());
       expect(opener).toHaveFocus();
     });
 
-    it('slides in from the left (1.23.8)', async () => {
+    it('rises from the bottom as a sheet, with a grip to drag it down and the More button saying it is open', async () => {
       renderShell();
-      await userEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+      await userEvent.click(screen.getByRole('button', { name: 'More' }));
       const menu = screen.getByRole('dialog', { name: 'Menu' });
       expect(menu).toHaveAttribute('data-state', 'open');
-      expect(menu.className).toContain('animate-menu-in');
+      expect(menu).toHaveAttribute('data-placement', 'sheet');
+      expect(menu.className).toContain('animate-sheet-in');
+      expect(menu.querySelector('[data-sheet-handle]')).not.toBeNull();
+      expect(screen.getByRole('button', { name: 'More' })).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it('no ☰ button in the top bar any more: the tab bar has the menu', () => {
+      renderShell();
+      expect(screen.queryByRole('button', { name: /^Open menu/ })).not.toBeInTheDocument();
+    });
+
+    it('New task floats above the tab bar on a phone (one button: N and ?new=task keep one home)', () => {
+      renderShell();
+      const fab = document.querySelector('[data-phone-fab]')!;
+      expect(fab.className).toContain('phone:fixed');
+      expect(fab.querySelectorAll('button[aria-haspopup="dialog"]')).toHaveLength(1);
     });
 
     it('has a Close button, and closes when a page is chosen', async () => {
       renderShell();
-      await userEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+      await userEvent.click(screen.getByRole('button', { name: 'More' }));
       await userEvent.click(screen.getByRole('button', { name: 'Close menu' }));
       await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Menu' })).not.toBeInTheDocument());
 
-      await userEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+      await userEvent.click(screen.getByRole('button', { name: 'More' }));
       const menu = screen.getByRole('dialog', { name: 'Menu' });
       await userEvent.click(menu.querySelector('a[href="/dashboard"]')!);
       await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Menu' })).not.toBeInTheDocument());
@@ -378,11 +396,11 @@ describe('AppShell', () => {
       setWidth(320);
       renderCompanyShell({ companies: [alpha, beta], siteCompanyCount: 2 });
       const inBar = await screen.findByRole('button', { name: 'Company: All my companies' });
-      // The top bar has no room for it beside the menu button, the search box, New task, the bell
+      // The top bar has no room for it beside the search box, the bell
       // and the account button: hidden there below 22.5em, shown in the menu instead (and only there).
       expect(inBar.closest('[data-company-picker-place="bar"]')!.className).toContain('hidden');
       expect(inBar.closest('[data-company-picker-place="bar"]')!.className).toContain('[@media(min-width:22.5em)]:block');
-      await user.click(screen.getByRole('button', { name: 'Open menu' }));
+      await user.click(screen.getByRole('button', { name: 'More' }));
       const menu = screen.getByRole('dialog', { name: 'Menu' });
       const inMenu = within(menu).getByRole('button', { name: 'Company: All my companies' });
       expect(inMenu).toHaveTextContent('All my companies');

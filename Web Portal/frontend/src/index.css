@@ -402,12 +402,12 @@
      instead — an invisible box centred on it, at least 44 × 44px (WCAG 2.5.5), that takes the tap. Only the
      look gets smaller; nothing becomes harder to hit. A control whose ::after already stretches over its card
      (`after:absolute after:inset-0`, the cards' title links) is left alone: its whole card is the target.
-     `:where()` keeps this at no specificity, so a component's own `absolute`/`fixed`/`sticky` wins. */
+     `:where()` (round the `:not()`s too) keeps this at no specificity, so a component's own `absolute`/`fixed`/`sticky` wins. */
   @media (pointer: coarse) and (max-width: 47.9375em) {
-    :where(button, a[href], [role='button'], [role='tab'], [role='menuitem'], [role='menuitemradio'], [role='menuitemcheckbox'], [role='option'], [role='switch'], summary):not([data-touch-dense]):not([class*='after:']):not(p a) {
+    :where(button, a[href], [role='button'], [role='tab'], [role='menuitem'], [role='menuitemradio'], [role='menuitemcheckbox'], [role='option'], [role='switch'], summary):where(:not([data-touch-dense]):not([class*='after:']):not(p a)) {
       position: relative;
     }
-    :where(button, a[href], [role='button'], [role='tab'], [role='menuitem'], [role='menuitemradio'], [role='menuitemcheckbox'], [role='option'], [role='switch'], summary):not([data-touch-dense]):not([class*='after:']):not(p a)::after {
+    :where(button, a[href], [role='button'], [role='tab'], [role='menuitem'], [role='menuitemradio'], [role='menuitemcheckbox'], [role='option'], [role='switch'], summary):where(:not([data-touch-dense]):not([class*='after:']):not(p a))::after {
       content: '';
       position: absolute;
       top: 50%;
@@ -498,7 +498,7 @@
   /* The chat fills the window under the top bar (--chat-top), above any part a phone's keyboard
      covers (--visible-height, see :root), leaving room for the page footer (--app-footer-space). */
   .chat-frame {
-    height: calc(var(--visible-height) - var(--chat-top, 56px) - var(--app-footer-space, 0px));
+    height: calc(var(--visible-height) - var(--chat-top, 56px) - var(--app-footer-space, 0px) - var(--app-bottom-bar, 0px));
     min-height: 22rem;
   }
   /* MICO AI on a phone: the conversation reaches the bottom of the screen, with the box at the
@@ -507,7 +507,7 @@
      (data-keyboard, see lib/keyboard-aware.ts) on any screen: the box sits right above the keys. */
   @media (max-width: 39.9375em) {
     .chat-frame.chat-frame-keyboard {
-      height: calc(var(--visible-height) - var(--chat-top, 56px));
+      height: calc(var(--visible-height) - var(--chat-top, 56px) - var(--app-bottom-bar, 0px));
       min-height: 18rem;
     }
   }
@@ -519,7 +519,7 @@
   /* A page sized to the window the same way (the calendar on a wide screen): under the top bar and
      the page's padding (--page-top, measured), above the footer. A short window scrolls instead. */
   .page-fill {
-    height: calc(var(--visible-height) - var(--page-top, 96px) - var(--app-footer-space, 0px));
+    height: calc(var(--visible-height) - var(--page-top, 96px) - var(--app-footer-space, 0px) - var(--app-bottom-bar, 0px));
     min-height: 32rem;
   }
 
@@ -850,6 +850,29 @@
 }
 .ap-ghost:hover { background-color: rgb(var(--ap-veil, 0 0 0) / 0.2); }
 .ap-band .ap-focus:focus-visible { outline-color: rgb(var(--ap-ink, 255 255 255)); }
+
+/* Phone app (owner 15 Dec 2026: "it should feel like a real app"). Under 48em the side menu is replaced by the tab
+   bar (components/phone/BottomTabs) and New task floats above it. --app-bottom-bar is the room the tab bar takes at
+   the bottom of the screen: pages sized to the window (.chat-frame, .page-fill) end above it. While a keyboard is
+   open the tab bar and the floating button step aside (the keys need the room). */
+@media (max-width: 47.9375em) {
+  :root {
+    --app-bottom-bar: calc(3.5rem + env(safe-area-inset-bottom));
+  }
+  html[data-keyboard] {
+    --app-bottom-bar: 0px;
+  }
+  html[data-keyboard] [data-bottom-tabs],
+  html[data-keyboard] [data-phone-fab] {
+    display: none;
+  }
+  /* The top bar is solid on a phone: a blurred bar (backdrop-filter) would hold the floating New task inside itself. */
+  [data-app-header].glass {
+    background-color: rgb(var(--c-surface) / 0.97);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
 
 /* Respect users who prefer reduced motion: no transforms, no infinite loops, instant reveals. */
 @media (prefers-reduced-motion: reduce) {

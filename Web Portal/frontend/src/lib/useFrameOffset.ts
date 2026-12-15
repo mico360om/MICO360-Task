@@ -55,8 +55,11 @@ export function useRoomBelow(ref: RefObject<HTMLElement | null>, frame: RefObjec
     }
     const measure = () => {
       const footer = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-footer-space')) || 0;
+      // Phone app (15 Dec 2026): the tab bar at the bottom of the screen takes its room too (none while hidden).
+      const tabs = document.querySelector<HTMLElement>('[data-bottom-tabs]');
+      const bar = tabs && getComputedStyle(tabs).display !== 'none' ? tabs.getBoundingClientRect().height : 0;
       const below = frame.current ? spaceBelow(frame.current) : 0;
-      setRoom(Math.round(window.innerHeight - (el.getBoundingClientRect().top + window.scrollY) - below - footer));
+      setRoom(Math.round(window.innerHeight - (el.getBoundingClientRect().top + window.scrollY) - below - footer - bar));
     };
     measure();
     void document.fonts?.ready.then(measure);

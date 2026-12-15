@@ -50,8 +50,11 @@ describe('touch screens: 44px buttons and links (go-live)', () => {
     // A card's stretched title link (after:absolute after:inset-0) keeps its own ::after; a link in a sentence is left alone.
     expect(block).toContain(":not([class*='after:'])");
     expect(block).toContain(':not(p a)');
-    // No specificity, so a component's own position (absolute, fixed, sticky) wins.
+    // No specificity at all — the :not()s too (a :not() counts its argument) — so a component's own position
+    // (absolute, fixed, sticky) wins: the chat list's ⋯ button stayed in its corner only with this.
     expect(block).toMatch(/:where\(button,/);
+    expect(block).toContain(":where(:not([data-touch-dense]):not([class*='after:']):not(p a))");
+    expect(block.replace(/:where\([^{]*?\)\)/g, '')).not.toMatch(/\]:not\(/);
   });
 
   it('text fields, list boxes and summaries stay 44px tall on every touch screen (typing needs the room)', () => {

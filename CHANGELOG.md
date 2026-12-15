@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- On a phone, a tab bar at the bottom of the screen goes to Home, My Tasks, Meetings and Chat, with the number of tasks due now and unread chat messages; More opens the whole menu as a sheet from the bottom (drag it down or tap Close to put it away). The top bar is slimmer, and New task is a round button above the tab bar. Both step aside while the on-screen keyboard is open.
+
 ### Improvements
 - The database library was upgraded to the latest version (Prisma 7) for security and speed.
 - On a phone, buttons, chips and tabs are their normal size again instead of 44px boxes, so pages no longer look zoomed in. Each one is still easy to tap: the area that takes a tap is at least 44 × 44px around it. Tablets keep their larger buttons.
