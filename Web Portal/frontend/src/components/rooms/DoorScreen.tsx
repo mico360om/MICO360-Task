@@ -87,7 +87,7 @@ function ScreenName({ screen }: { screen?: { name: string; count: number } | nul
       aria-label={`This screen: ${screen.name}`}
       data-door-screen-name=""
       className="pointer-events-none absolute left-1/2 max-w-[40%] -translate-x-1/2 truncate rounded-full"
-      style={{ bottom: 'calc(var(--u) * 0.5)', fontSize: 'calc(var(--u) * 1.25)', lineHeight: 1.3, padding: '0.15em 0.8em', backgroundColor: 'rgba(33,27,26,0.55)', color: '#FFFFFF' }}
+      style={{ bottom: 'calc(var(--u) * 0.5)', fontSize: 'calc(var(--u) * 1.25)', lineHeight: 1.3, padding: '0.15em 0.8em', backgroundColor: 'rgba(33,27,26,0.75)', color: '#FFFFFF' }}
     >
       {screen.name}
     </p>

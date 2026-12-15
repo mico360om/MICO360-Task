@@ -58,6 +58,18 @@ describe('the door screen', () => {
     expect(screen.queryByLabelText(/This screen/)).toBeNull();
   });
 
+  // 1.40.0 battery (axe): the name's see-through chip over a light page was #807c7a under white words (4.13:1).
+  // Its white words must stay at least 4.5:1 over the lightest ground (white), whatever is behind it.
+  it('the screen name stays readable (≥ 4.5:1) over any ground, white included', () => {
+    render(<DoorScreen status={status({ template: 'split', screen: { name: 'North door', count: 2 } })} online />);
+    const bg = screen.getByLabelText('This screen: North door').style.backgroundColor;
+    const [r, g, b, a = 1] = bg.match(/[\d.]+/g)!.map(Number);
+    const over = (c: number) => c * a + 255 * (1 - a);
+    const lin = (c: number) => ((c /= 255) <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    const L = 0.2126 * lin(over(r!)) + 0.7152 * lin(over(g!)) + 0.0722 * lin(over(b!));
+    expect(1.05 / (L + 0.05)).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('a PIN room: the person taps their name from the booking’s people, then types their PIN (4–6 digits) and OK', async () => {
     const act = vi.fn(async () => ({ message: 'Extended until 11:15 AM.' }));
     render(<DoorScreen status={status()} online act={act} />);
