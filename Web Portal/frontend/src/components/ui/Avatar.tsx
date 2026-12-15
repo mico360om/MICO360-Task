@@ -4,6 +4,7 @@ import { faceUrlOf } from '../../lib/person-photo';
 import { personInitials } from '../../lib/initials';
 import { DENSE_FACE } from '../../lib/density-tokens';
 import { FaceStar, useStarredFace } from '../appreciation/special-day-store';
+import { t } from '../../lib/i18n';
 
 export interface AvatarProps {
   name: string;
@@ -43,7 +44,7 @@ export function Avatar(props: AvatarProps) {
   if (!starred) return <Face {...props} />;
   return (
     <span className="relative inline-flex flex-none">
-      <Face {...props} label={`${props.name}, appreciated today`} />
+      <Face {...props} label={t('{name}, appreciated today', { name: props.name })} />
       <FaceStar />
     </span>
   );

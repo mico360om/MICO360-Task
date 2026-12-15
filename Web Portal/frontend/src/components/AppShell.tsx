@@ -62,6 +62,7 @@ import { SpecialDayChip, SpecialDayKeeper, SpecialDayRibbon } from './appreciati
 import { useEffectiveAdmin, useManagerViewSync } from '../lib/manager-view';
 import { useLiveConfig, useRoomsEnabled } from '../lib/rooms-enabled';
 import { NeedsInternetNotice } from './offline/NeedsInternetNotice';
+import { t } from '../lib/i18n';
 
 /** The pages that still open when all of someone's companies are archived. */
 const OPEN_WHEN_ARCHIVED = ['/settings', '/profile', '/about'];
@@ -80,11 +81,11 @@ function MoreSheet({ isAdmin, adminMenu, canLead, companyManager, chatUnread, tr
         <>
           <SheetHandle onClose={close} />
           <div className="flex flex-none items-center justify-between px-4 pb-1">
-            <h2 className="font-display text-lg font-bold text-ink">More</h2>
+            <h2 className="font-display text-lg font-bold text-ink">{t('More')}</h2>
             <button
               type="button"
               onClick={close}
-              aria-label="Close menu"
+              aria-label={t('Close menu')}
               className="-me-2 grid h-10 w-10 place-items-center rounded-full text-ink-2 transition-colors hover:bg-ground hover:text-ink"
             >
               <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -92,7 +93,7 @@ function MoreSheet({ isAdmin, adminMenu, canLead, companyManager, chatUnread, tr
               </svg>
             </button>
           </div>
-          <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+          <nav aria-label={t('Main')} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
             <SidebarBody isAdmin={isAdmin} adminMenu={adminMenu} canLead={canLead} companyManager={companyManager} chatUnread={chatUnread} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} onNavigate={close} sheet />
           </nav>
           {/* Companies: on the smallest phones the top bar has no room for the picker — it is here. */}
@@ -253,9 +254,9 @@ export function AppShell() {
       <ChatSoundNotifier />
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-md focus:bg-brand focus:px-3 focus:py-2 focus:text-sm focus:text-white"
+        className="sr-only focus:not-sr-only focus:absolute focus:start-2 focus:top-2 focus:z-50 focus:rounded-md focus:bg-brand focus:px-3 focus:py-2 focus:text-sm focus:text-white"
       >
-        Skip to content
+        {t('Skip to content')}
       </a>
 
       <Sidebar isAdmin={isAdmin()} adminMenu={adminMenu} canLead={canLead} companyManager={companyManager} chatUnread={chatUnread} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} />
@@ -346,7 +347,7 @@ export function AppShell() {
 
       {/* Global task drawer — opened from search/command palette or any ?task= link */}
       {openTaskId ? (
-        <Suspense fallback={<div role="status" aria-label="Opening the task" className="fixed inset-0 z-40 bg-scrim animate-fade-in" />}>
+        <Suspense fallback={<div role="status" aria-label={t('Opening the task')} className="fixed inset-0 z-40 bg-scrim animate-fade-in" />}>
           <TaskDrawerContainer taskId={openTaskId} onClose={closeTask} stepper={stepper} focusItemId={searchParams.get('item')} focusCommentId={focusCommentId} />
         </Suspense>
       ) : null}

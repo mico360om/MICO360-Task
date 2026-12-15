@@ -13,6 +13,7 @@ import { useSetAppearance, useSidebarCollapsed } from '../lib/appearance';
 import { MenuDrawer } from './MenuDrawer';
 import { OVERDUE_CLASS } from '../lib/colour-classes';
 import { kpiMenuOrigin } from '../lib/kpi-from';
+import { msg, plural, t as tx } from '../lib/i18n';
 
 interface NavItem {
   label: string;
@@ -251,34 +252,34 @@ const BOOKMARK_ICON = <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 
 
 // Grouped so the rail reads as a few short sections rather than one long list.
 const WORKSPACE: NavItem[] = [
-  { label: 'Dashboard', to: '/dashboard', icon: I.dashboard },
-  { label: 'My Tasks', to: '/my-tasks', icon: I.tasks, tour: 'my-tasks' },
+  { label: msg('Dashboard'), to: '/dashboard', icon: I.dashboard },
+  { label: msg('My Tasks'), to: '/my-tasks', icon: I.tasks, tour: 'my-tasks' },
   // 1.25.0: the person's own bookmarked tasks and comments.
-  { label: 'Bookmarks', to: '/bookmarks', icon: BOOKMARK_ICON },
-  { label: 'Kanban Board', to: '/board', icon: I.board, tour: 'board' },
-  { label: 'Projects', to: '/projects', icon: I.projects },
-  { label: 'Calendar', to: '/calendar', icon: I.calendar },
-  { label: 'Timeline', to: '/timeline', icon: I.timeline },
-  { label: 'Workload', to: '/workload', icon: I.workload },
-  { label: 'Meetings', to: '/meetings', icon: I.meetings },
+  { label: msg('Bookmarks'), to: '/bookmarks', icon: BOOKMARK_ICON },
+  { label: msg('Kanban Board'), to: '/board', icon: I.board, tour: 'board' },
+  { label: msg('Projects'), to: '/projects', icon: I.projects },
+  { label: msg('Calendar'), to: '/calendar', icon: I.calendar },
+  { label: msg('Timeline'), to: '/timeline', icon: I.timeline },
+  { label: msg('Workload'), to: '/workload', icon: I.workload },
+  { label: msg('Meetings'), to: '/meetings', icon: I.meetings },
   // 1.28: find and book a meeting room.
-  { label: 'Rooms', to: '/rooms', icon: ROOMS_ICON, rooms: true },
-  { label: 'My Action Items', to: '/my-action-items', icon: I.actionItems },
-  { label: 'Templates', to: '/templates', icon: I.templates },
-  { label: 'My performance', to: '/performance', icon: PERFORMANCE_ICON, end: true },
+  { label: msg('Rooms'), to: '/rooms', icon: ROOMS_ICON, rooms: true },
+  { label: msg('My Action Items'), to: '/my-action-items', icon: I.actionItems },
+  { label: msg('Templates'), to: '/templates', icon: I.templates },
+  { label: msg('My performance'), to: '/performance', icon: PERFORMANCE_ICON, end: true },
   // The Learning Hub (the owner's name for the Training Center, 11 Nov).
-  { label: 'Learning Hub', to: '/training', icon: TRAINING_ICON, tour: 'training' },
-  { label: 'Management', to: '/management', icon: I.management, leadsOnly: true },
-  { label: 'Reports', to: '/reports', icon: I.reports, companyLeads: true },
+  { label: msg('Learning Hub'), to: '/training', icon: TRAINING_ICON, tour: 'training' },
+  { label: msg('Management'), to: '/management', icon: I.management, leadsOnly: true },
+  { label: msg('Reports'), to: '/reports', icon: I.reports, companyLeads: true },
   // Manager role (owner, 10 Dec 2026): a company Manager decides their companies' room bookings (not in an Admin group).
-  { label: 'Room approvals', to: '/admin/room-approvals', icon: ROOM_APPROVALS_ICON, rooms: true, managersOnly: true },
+  { label: msg('Room approvals'), to: '/admin/room-approvals', icon: ROOM_APPROVALS_ICON, rooms: true, managersOnly: true },
   // Owner, 13 Nov: the Recycle Bin moved to the account menu (ProfileMenu), with the same people.
 ];
 const COMMUNICATION: NavItem[] = [
-  { label: 'Chat', to: '/chat', icon: I.chat },
-  { label: 'MICO AI', to: '/mico-ai', icon: I.ai },
-  { label: 'Notifications', to: '/notifications', icon: I.notifications },
-  { label: 'Activity', to: '/activity', icon: I.activity },
+  { label: msg('Chat'), to: '/chat', icon: I.chat },
+  { label: msg('MICO AI'), to: '/mico-ai', icon: I.ai },
+  { label: msg('Notifications'), to: '/notifications', icon: I.notifications },
+  { label: msg('Activity'), to: '/activity', icon: I.activity },
 ];
 /**
  * 1.24: an address card with a person on it — Guest contacts, each company's list of people outside it
@@ -310,22 +311,22 @@ const THIRD_PARTY_ICON = (
  * and Guest contacts are together under Third Party. Their routes and page titles are unchanged.
  */
 const ADMIN: NavItem[] = [
-  { label: 'User Management', to: '/admin/users', icon: I.users },
+  { label: msg('User Management'), to: '/admin/users', icon: I.users },
   {
-    label: 'Third Party',
+    label: msg('Third Party'),
     to: '/admin/third-party',
     icon: THIRD_PARTY_ICON,
     children: [
-      { label: 'Clients', to: '/admin/clients', icon: I.clients },
-      { label: 'Guest contacts', to: '/admin/guests', icon: GUEST_CONTACTS_ICON },
+      { label: msg('Clients'), to: '/admin/clients', icon: I.clients },
+      { label: msg('Guest contacts'), to: '/admin/guests', icon: GUEST_CONTACTS_ICON },
     ],
   },
   // 1.28: the buildings and meeting rooms.
-  { label: 'Manage rooms', to: '/admin/rooms', icon: ROOMS_ADMIN_ICON, rooms: true },
+  { label: msg('Manage rooms'), to: '/admin/rooms', icon: ROOMS_ADMIN_ICON, rooms: true },
   // 1.28 stage 1b: bookings of rooms that need an administrator's approval.
-  { label: 'Room approvals', to: '/admin/room-approvals', icon: ROOM_APPROVALS_ICON, rooms: true },
-  { label: 'AI Management', to: '/admin/ai', icon: I.aiManagement },
-  { label: 'System Settings', to: '/admin/settings', icon: I.sliders },
+  { label: msg('Room approvals'), to: '/admin/room-approvals', icon: ROOM_APPROVALS_ICON, rooms: true },
+  { label: msg('AI Management'), to: '/admin/ai', icon: I.aiManagement },
+  { label: msg('System Settings'), to: '/admin/settings', icon: I.sliders },
 ];
 
 /** 1.24.0 Employee Appreciation: a ribbon medal — kept out of `I`, the icon set the Android app copies (its menu has no such page). */
@@ -336,7 +337,7 @@ const APPRECIATIONS_ICON = (
     <path d="M12 12l.9 1.8 2 .3-1.4 1.4.3 2-1.8-.9-1.8.9.3-2-1.4-1.4 2-.3z" />
   </>
 );
-export const APPRECIATIONS_PAGE: NavItem = { label: 'Appreciations', to: '/admin/appreciations', icon: APPRECIATIONS_ICON };
+export const APPRECIATIONS_PAGE: NavItem = { label: msg('Appreciations'), to: '/admin/appreciations', icon: APPRECIATIONS_ICON };
 
 /** Recycle Bin: a bin — kept out of `I`, the icon set the Android app copies (its menu has no such page). */
 const RECYCLE_BIN_ICON = (
@@ -363,11 +364,18 @@ const ERROR_LOG_ICON = (
  * The Android app's menu still lists Companies and Audit Logs; its drift test holds them to these rows.
  */
 export const ACCOUNT_MENU_PAGES = {
-  recycleBin: { label: 'Recycle Bin', to: '/recycle-bin', icon: RECYCLE_BIN_ICON, leadsOnly: true },
-  errorLog: { label: 'Error Log', to: '/admin/error-log', icon: ERROR_LOG_ICON, adminOnly: true },
-  auditLogs: { label: 'Audit Logs', to: '/admin/audit', icon: I.audit, adminOnly: true },
+  recycleBin: { label: msg('Recycle Bin'), to: '/recycle-bin', icon: RECYCLE_BIN_ICON, leadsOnly: true },
+  errorLog: { label: msg('Error Log'), to: '/admin/error-log', icon: ERROR_LOG_ICON, adminOnly: true },
+  auditLogs: { label: msg('Audit Logs'), to: '/admin/audit', icon: I.audit, adminOnly: true },
 } satisfies Record<string, NavItem>;
-export const COMPANIES_PAGE: NavItem = { label: 'Companies', to: '/admin/companies', icon: I.companies };
+export const COMPANIES_PAGE: NavItem = { label: msg('Companies'), to: '/admin/companies', icon: I.companies };
+
+/** The page reads right to left (Arabic): the rail is on the right, and what opens beside it opens to its left. */
+const rtlPage = () => typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
+/** A spot `x` px from the rail's side of the window: `left` normally, `right` on a right-to-left page. */
+const fromSide = (x: number) => (rtlPage() ? { right: x } : { left: x });
+/** How far an element's far edge (from the rail's side) is from that side of the window. */
+const farEdge = (r: DOMRect | undefined, fallback: number) => (r ? (rtlPage() ? window.innerWidth - r.left : r.right) : fallback);
 
 /** Is the page you are on this link's (or inside it)? */
 const isHere = (pathname: string, to: string) => pathname === to || pathname.startsWith(`${to}/`);
@@ -408,7 +416,8 @@ export interface SidebarProps {
   roomsEnabled?: boolean;
 }
 
-function NavIcon({ children }: { children: ReactNode }) {
+/** `mirror`: a direction icon (« / ») — flipped when the page reads right to left. */
+function NavIcon({ children, mirror = false }: { children: ReactNode; mirror?: boolean }) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -420,7 +429,7 @@ function NavIcon({ children }: { children: ReactNode }) {
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
-      className="shrink-0"
+      className={mirror ? 'shrink-0 rtl:-scale-x-100' : 'shrink-0'}
     >
       {children}
     </svg>
@@ -531,7 +540,7 @@ function FlyoutGroup({ label, icon, items, onNavigate }: { label: string; icon: 
     const r = button.current?.getBoundingClientRect();
     const height = 48 + items.length * 40;
     const top = Math.max(8, Math.min(r?.top ?? 0, window.innerHeight - height - 8));
-    setPlace({ top, left: (r?.right ?? 64) + 6 });
+    setPlace({ top, left: farEdge(r, 64) + 6 });
   };
   const show = (withFocus: boolean) => {
     if (leave.current) clearTimeout(leave.current);
@@ -558,7 +567,7 @@ function FlyoutGroup({ label, icon, items, onNavigate }: { label: string; icon: 
     const m = menu.current?.getBoundingClientRect();
     const count = items.find((i) => i.key === key)?.children?.length ?? 1;
     const top = Math.max(8, Math.min((r?.top ?? 0) - 4, window.innerHeight - (16 + count * 40) - 8));
-    return { key, top, left: (m?.right ?? r?.right ?? 0) + 4 };
+    return { key, top, left: farEdge(m ?? r, 0) + 4 };
   };
   const placeSub = (key: string) => {
     if (subRef.current?.key === key) setSub(subPlace(key));
@@ -679,7 +688,7 @@ function FlyoutGroup({ label, icon, items, onNavigate }: { label: string; icon: 
     }
   };
   const onSubKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'Escape' || e.key === 'ArrowLeft') {
+    if (e.key === 'Escape' || e.key === (rtlPage() ? 'ArrowRight' : 'ArrowLeft')) {
       e.preventDefault();
       e.stopPropagation();
       hideSub(true);
@@ -731,7 +740,7 @@ function FlyoutGroup({ label, icon, items, onNavigate }: { label: string; icon: 
         data-current={current ? 'true' : undefined}
         onClick={() => (open && !byHover.current ? hide(false) : show(true))}
         onKeyDown={(e) => {
-          if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+          if (e.key === 'ArrowDown' || e.key === (rtlPage() ? 'ArrowLeft' : 'ArrowRight')) {
             e.preventDefault();
             show(true);
           }
@@ -758,7 +767,7 @@ function FlyoutGroup({ label, icon, items, onNavigate }: { label: string; icon: 
                 onKeyDown={onMenuKey}
                 onPointerEnter={() => leave.current && clearTimeout(leave.current)}
                 onPointerLeave={pointerLeft}
-                style={{ top: place.top, left: place.left }}
+                style={{ top: place.top, ...fromSide(place.left) }}
                 className="fixed z-[60] w-60 max-w-[calc(100vw-5rem)] overflow-hidden rounded-xl border border-line bg-surface py-1 shadow-lift animate-scale-in"
               >
                 <p aria-hidden="true" className="px-3 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-3">
@@ -777,7 +786,7 @@ function FlyoutGroup({ label, icon, items, onNavigate }: { label: string; icon: 
                       data-current={itemHere(pathname, item) ? 'true' : undefined}
                       onClick={() => showSub(item.key, true)}
                       onKeyDown={(e) => {
-                        if (e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ') {
+                        if (e.key === (rtlPage() ? 'ArrowLeft' : 'ArrowRight') || e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
                           e.stopPropagation();
                           showSub(item.key, true);
@@ -789,7 +798,7 @@ function FlyoutGroup({ label, icon, items, onNavigate }: { label: string; icon: 
                       className={look(itemHere(pathname, item))}
                     >
                       {inner(item)}
-                      <SmallChevron className="ms-auto">{CHEVRON_RIGHT}</SmallChevron>
+                      <SmallChevron className="ms-auto rtl:-scale-x-100">{CHEVRON_RIGHT}</SmallChevron>
                     </button>
                   ) : (
                     linkOf(item, leaveSubSoon)
@@ -808,7 +817,7 @@ function FlyoutGroup({ label, icon, items, onNavigate }: { label: string; icon: 
                     if (subLeave.current) clearTimeout(subLeave.current);
                   }}
                   onPointerLeave={pointerLeft}
-                  style={{ top: sub.top, left: sub.left }}
+                  style={{ top: sub.top, ...fromSide(sub.left) }}
                   className="fixed z-[61] w-56 max-w-[calc(100vw-5rem)] overflow-hidden rounded-xl border border-line bg-surface py-1 shadow-lift animate-scale-in"
                 >
                   {(openSubItem.children ?? []).map((child) => linkOf(child))}
@@ -839,7 +848,7 @@ function TrainingBadge({ count, active }: { count: number; active: boolean }) {
 }
 
 /** A menu item as the rail's fly-out list draws it (a sub-menu's links with it). */
-const flyoutOf = (i: NavItem): FlyoutItem => ({ key: i.to, to: i.to, label: i.label, icon: i.icon, ...(i.children ? { children: i.children.map(flyoutOf) } : {}) });
+const flyoutOf = (i: NavItem): FlyoutItem => ({ key: i.to, to: i.to, label: tx(i.label), icon: i.icon, ...(i.children ? { children: i.children.map(flyoutOf) } : {}) });
 
 /**
  * Owner, 13 Nov: a sub-menu in the open menu (Third Party): a button that opens and closes its links below it,
@@ -860,20 +869,20 @@ function NavSubGroup({ item, rail, onNavigate }: { item: NavItem; rail: boolean;
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen((o) => !o)}
-        data-rail-label={item.label}
+        data-rail-label={tx(item.label)}
         className={`${linkClass(rail)({ isActive: false })} w-full`}
       >
         <NavIcon>{item.icon}</NavIcon>
-        <span className={`${labelClass(rail)} min-w-0 flex-1 text-start`}>{item.label}</span>
+        <span className={`${labelClass(rail)} min-w-0 flex-1 text-start`}>{tx(item.label)}</span>
         <SmallChevron className={`transition-transform duration-150 ${open ? 'rotate-180' : ''} ${rail ? 'rail:hidden' : ''}`}>{CHEVRON_DOWN}</SmallChevron>
       </button>
       {/* Drawn only while open: a closed sub-menu's links are not on the page (nor in a list of its links). */}
       {open ? (
         <div id={id} className="ms-5 mt-0.5 flex flex-col gap-0.5 border-s border-line ps-2">
           {(item.children ?? []).map((c) => (
-            <NavLink key={c.to} to={c.to} className={linkClass(rail)} onClick={onNavigate} data-rail-label={c.label}>
+            <NavLink key={c.to} to={c.to} className={linkClass(rail)} onClick={onNavigate} data-rail-label={tx(c.label)}>
               <NavIcon>{c.icon}</NavIcon>
-              <span className={labelClass(rail)}>{c.label}</span>
+              <span className={labelClass(rail)}>{tx(c.label)}</span>
             </NavLink>
           ))}
         </div>
@@ -903,14 +912,14 @@ function NavGroup({ label, items, onNavigate, chatUnread = 0, trainingOverdue = 
       <div className="flex flex-col gap-0.5">
         {items.map((item) =>
           item.to === '/chat' ? (
-            <NavLink key={item.to} to={item.to} className={linkClass(rail)} onClick={onNavigate} aria-label={chatNavLabel(chatUnread)} data-rail-label={item.label}>
+            <NavLink key={item.to} to={item.to} className={linkClass(rail)} onClick={onNavigate} aria-label={chatNavLabel(chatUnread)} data-rail-label={tx(item.label)}>
               {({ isActive }) => (
                 <>
                   <span className="relative flex shrink-0">
                     <NavIcon>{item.icon}</NavIcon>
                     <ChatBadge count={chatUnread} active={isActive} />
                   </span>
-                  <span className={labelClass(rail)}>{item.label}</span>
+                  <span className={labelClass(rail)}>{tx(item.label)}</span>
                 </>
               )}
             </NavLink>
@@ -920,8 +929,8 @@ function NavGroup({ label, items, onNavigate, chatUnread = 0, trainingOverdue = 
               to={item.to}
               className={linkClass(rail)}
               onClick={onNavigate}
-              aria-label={trainingOverdue > 0 ? `${item.label}, ${trainingOverdue} overdue` : undefined}
-              data-rail-label={item.label}
+              aria-label={trainingOverdue > 0 ? tx('{label}, {count} overdue', { label: tx(item.label), count: trainingOverdue }) : undefined}
+              data-rail-label={tx(item.label)}
               data-tour={item.tour}
             >
               {({ isActive }) => (
@@ -930,7 +939,7 @@ function NavGroup({ label, items, onNavigate, chatUnread = 0, trainingOverdue = 
                     <NavIcon>{item.icon}</NavIcon>
                     <TrainingBadge count={trainingOverdue} active={isActive} />
                   </span>
-                  <span className={labelClass(rail)}>{item.label}</span>
+                  <span className={labelClass(rail)}>{tx(item.label)}</span>
                 </>
               )}
             </NavLink>
@@ -943,12 +952,12 @@ function NavGroup({ label, items, onNavigate, chatUnread = 0, trainingOverdue = 
               end={item.end}
               className={({ isActive }) => linkClass(rail)({ isActive: isActive || cameFrom === item.to })}
               onClick={onNavigate}
-              data-rail-label={item.label}
+              data-rail-label={tx(item.label)}
               data-tour={item.tour}
               data-came-from={cameFrom === item.to ? 'true' : undefined}
             >
               <NavIcon>{item.icon}</NavIcon>
-              <span className={labelClass(rail)}>{item.label}</span>
+              <span className={labelClass(rail)}>{tx(item.label)}</span>
             </NavLink>
           ),
         )}
@@ -961,6 +970,12 @@ function NavGroup({ label, items, onNavigate, chatUnread = 0, trainingOverdue = 
  * 1.23.6 "Saved": the searches the person pinned (up to 5, their own or shared with them), each with how
  * many items it finds now — asked for again every minute. The one shown on the Search page is marked.
  */
+/** A pinned search's name with how many items it finds ("Open tasks, 3 results"; the count may be "99+"). */
+const savedName = (name: string, count: string) => {
+  const n = Number(count);
+  return plural(Number.isFinite(n) ? n : 100, { one: '{name}, {count} result', other: '{name}, {count} results' }, { name, count });
+};
+
 function SavedNav({ onNavigate, rail }: { onNavigate?: () => void; rail: boolean }) {
   const { pinned } = useSavedSearches();
   const counts = useSavedCounts(pinned.map((s) => s.id));
@@ -973,9 +988,9 @@ function SavedNav({ onNavigate, rail }: { onNavigate?: () => void; rail: boolean
     return (
       <>
         <div data-rail-divider aria-hidden="true" className="mx-1.5 my-2 hidden border-t border-line rail:block" />
-        <SectionLabel rail={rail}>Saved</SectionLabel>
+        <SectionLabel rail={rail}>{tx('Saved')}</SectionLabel>
         <FlyoutGroup
-          label="Saved"
+          label={tx('Saved')}
           icon={SAVED_ICON}
           onNavigate={onNavigate}
           items={pinned.map((s) => {
@@ -984,7 +999,7 @@ function SavedNav({ onNavigate, rail }: { onNavigate?: () => void; rail: boolean
               key: s.id,
               to: `/search?${savedAddress(s)}`,
               label: count ? `${s.name} · ${count}` : s.name,
-              name: count ? `${s.name}, ${count} ${count === '1' ? 'result' : 'results'}` : s.name,
+              name: count ? savedName(s.name, count) : s.name,
               current: here ? isSavedSearch(here, s) : false,
               icon: SAVED_ICON,
             };
@@ -996,7 +1011,7 @@ function SavedNav({ onNavigate, rail }: { onNavigate?: () => void; rail: boolean
   return (
     <>
       {rail ? <div data-rail-divider aria-hidden="true" className="mx-1.5 my-2 hidden border-t border-line rail:block" /> : null}
-      <SectionLabel rail={rail}>Saved</SectionLabel>
+      <SectionLabel rail={rail}>{tx('Saved')}</SectionLabel>
       <div className="flex flex-col gap-0.5" data-saved-nav>
         {pinned.map((s) => {
           const active = here ? isSavedSearch(here, s) : false;
@@ -1007,7 +1022,7 @@ function SavedNav({ onNavigate, rail }: { onNavigate?: () => void; rail: boolean
               to={`/search?${savedAddress(s)}`}
               className={linkClass(rail)({ isActive: active })}
               aria-current={active ? 'page' : undefined}
-              aria-label={count ? `${s.name}, ${count} ${count === '1' ? 'result' : 'results'}` : s.name}
+              aria-label={count ? savedName(s.name, count) : s.name}
               onClick={onNavigate}
               data-rail-label={s.name}
             >
@@ -1061,7 +1076,7 @@ function RailTooltip({ root }: { root: RefObject<HTMLElement> }) {
     const show = (link: HTMLElement | null) => {
       if (!link || !nav.contains(link)) return;
       const box = link.getBoundingClientRect();
-      setTip({ label: link.dataset.railLabel ?? '', top: box.top + box.height / 2, left: box.right });
+      setTip({ label: link.dataset.railLabel ?? '', top: box.top + box.height / 2, left: farEdge(box, 0) });
     };
     const over = (e: PointerEvent) => {
       const link = linkOf(e.target);
@@ -1106,7 +1121,7 @@ function RailTooltip({ root }: { root: RefObject<HTMLElement> }) {
         if (!(e.relatedTarget instanceof Element && e.relatedTarget.closest('[data-rail-label]'))) setTip(null);
       }}
       className="fixed z-[60] flex -translate-y-1/2 items-center ps-3"
-      style={{ top: tip.top, left: tip.left }}
+      style={{ top: tip.top, ...fromSide(tip.left) }}
     >
       <span className="whitespace-nowrap rounded-md bg-ink px-2 py-1 text-xs font-medium text-surface shadow-lift">{tip.label}</span>
     </div>,
@@ -1124,7 +1139,7 @@ function FoldButton({ onTabletOpen, tabletOpen = false }: { onTabletOpen?: () =>
   const { change, failed } = useSetAppearance();
   // A tablet (owner, 10 Nov): folded by default; unfolding opens the whole menu over the page (not saved).
   const tablet = useMediaQuery(RAIL_WIDTHS);
-  const label = tablet || folded ? 'Expand the menu' : 'Collapse the menu';
+  const label = tablet || folded ? tx('Expand the menu') : tx('Collapse the menu');
   const toggle = () => {
     if (tablet) return onTabletOpen?.();
     change({ sidebarCollapsed: !folded });
@@ -1143,14 +1158,14 @@ function FoldButton({ onTabletOpen, tabletOpen = false }: { onTabletOpen?: () =>
       data-rail-label={label}
       className={`${linkClass(true)({ isActive: false })} hidden w-full md:flex`}
     >
-      <NavIcon>{tablet || folded ? <path d="M6 7l5 5-5 5M13 7l5 5-5 5" /> : <path d="M18 7l-5 5 5 5M11 7l-5 5 5 5" />}</NavIcon>
+      <NavIcon mirror>{tablet || folded ? <path d="M6 7l5 5-5 5M13 7l5 5-5 5" /> : <path d="M18 7l-5 5 5 5M11 7l-5 5 5 5" />}</NavIcon>
       <span className={labelClass(true)}>{label}</span>
     </button>
     {/* The menu narrows back when the fold can't be saved — and says why (the menu itself is too narrow to). */}
     {failed
       ? createPortal(
           <p role="alert" className="fixed bottom-4 start-4 z-[60] max-w-xs rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-xs font-medium text-danger shadow-lift">
-            Couldn’t save the menu’s fold. Please try again.
+            {tx('Couldn’t save the menu’s fold. Please try again.')}
           </p>,
           document.body,
         )
@@ -1179,8 +1194,8 @@ export function Sidebar({ isAdmin, adminMenu = isAdmin, chatUnread = 0, canLead 
       ref={nav}
       id="main-menu"
       data-tour="menu"
-      aria-label="Main"
-      className="sticky top-0 hidden h-screen w-16 flex-none flex-col overflow-hidden border-r border-line bg-surface/95 transition-[width] duration-200 ease-out md:flex lg:w-60 rail:w-16 supports-[height:100dvh]:h-dvh"
+      aria-label={tx('Main')}
+      className="sticky top-0 hidden h-screen w-16 flex-none flex-col overflow-hidden border-e border-line bg-surface/95 transition-[width] duration-200 ease-out md:flex lg:w-60 rail:w-16 supports-[height:100dvh]:h-dvh"
     >
       <SidebarBody isAdmin={isAdmin} adminMenu={adminMenu} chatUnread={chatUnread} canLead={canLead} companyManager={companyManager} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} rail onTabletOpen={() => setOverlay(true)} tabletOpen={overlay} />
       <RailTooltip root={nav} />
@@ -1188,7 +1203,7 @@ export function Sidebar({ isAdmin, adminMenu = isAdmin, chatUnread = 0, canLead 
     {overlay ? (
       <MenuDrawer className="hidden md:block lg:hidden" onClose={() => setOverlay(false)}>
         {(close) => (
-          <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col">
+          <nav aria-label={tx('Main')} className="flex min-h-0 flex-1 flex-col">
             <SidebarBody isAdmin={isAdmin} adminMenu={adminMenu} chatUnread={chatUnread} canLead={canLead} companyManager={companyManager} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} onNavigate={close} onCollapse={close} />
           </nav>
         )}
@@ -1259,7 +1274,7 @@ export function SidebarBody({
         {/* The rail is too narrow for the wordmark: the app's tile mark instead. */}
         {rail ? (
           <span data-rail-mark className="hidden rail:block">
-            <Logo size={34} title="MICO360 Tasks" />
+            <Logo size={34} title={tx('MICO360 Tasks')} />
           </span>
         ) : null}
       </div>
@@ -1269,31 +1284,31 @@ export function SidebarBody({
           there is more, and the current page's link is scrolled into view (above). */}
       {/* Design pass (10 Dec 2026): 8px sides on the rail, so its links are a full 44px wide (they were 43). */}
       <div ref={list} className={`scroll-shadows flex-1 overflow-y-auto px-3 py-3 ${rail ? 'rail:px-2 rail:[scrollbar-width:none] rail:[&::-webkit-scrollbar]:hidden' : ''}`}>
-        <NavGroup label="Workspace" items={WORKSPACE.filter((i) => (isAdmin || !i.adminOnly) && (isAdmin || companyManager || !i.companyLeads) && (companyManager || !i.managersOnly) && (isAdmin || canLead || companyManager || !i.leadsOnly) && (roomsEnabled || !i.rooms))} onNavigate={onNavigate} trainingOverdue={trainingOverdue} rail={rail} first />
+        <NavGroup label={tx('Workspace')} items={WORKSPACE.filter((i) => (isAdmin || !i.adminOnly) && (isAdmin || companyManager || !i.companyLeads) && (companyManager || !i.managersOnly) && (isAdmin || canLead || companyManager || !i.leadsOnly) && (roomsEnabled || !i.rooms))} onNavigate={onNavigate} trainingOverdue={trainingOverdue} rail={rail} first />
         {withData ? <SavedNav onNavigate={onNavigate} rail={rail} /> : null}
-        <NavGroup label="Communication" items={COMMUNICATION} onNavigate={onNavigate} chatUnread={chatUnread} rail={rail} />
+        <NavGroup label={tx('Communication')} items={COMMUNICATION} onNavigate={onNavigate} chatUnread={chatUnread} rail={rail} />
         {adminMenu || appreciations ? (
-          <NavGroup label="Admin" items={[...(adminMenu ? ADMIN.filter((i) => roomsEnabled || !i.rooms) : []), ...(appreciations ? [APPRECIATIONS_PAGE] : [])]} onNavigate={onNavigate} rail={rail} flyout={ADMIN_GROUP_ICON} />
+          <NavGroup label={tx('Admin')} items={[...(adminMenu ? ADMIN.filter((i) => roomsEnabled || !i.rooms) : []), ...(appreciations ? [APPRECIATIONS_PAGE] : [])]} onNavigate={onNavigate} rail={rail} flyout={ADMIN_GROUP_ICON} />
         ) : null}
       </div>
 
       <div className={`border-t border-line px-3 py-2 ${rail ? 'rail:px-2' : ''}`}>
-        <NavLink to="/settings" className={linkClass(rail)} onClick={onNavigate} data-rail-label="Settings">
+        <NavLink to="/settings" className={linkClass(rail)} onClick={onNavigate} data-rail-label={tx('Settings')}>
           <NavIcon>{I.settings}</NavIcon>
-          <span className={labelClass(rail)}>Settings</span>
+          <span className={labelClass(rail)}>{tx('Settings')}</span>
         </NavLink>
         {rail && withData ? <FoldButton onTabletOpen={onTabletOpen} tabletOpen={tabletOpen} /> : null}
         {onCollapse ? (
           <button type="button" onClick={onCollapse} className={`${linkClass(false)({ isActive: false })} w-full`}>
-            <NavIcon>
+            <NavIcon mirror>
               <path d="M18 7l-5 5 5 5M11 7l-5 5 5 5" />
             </NavIcon>
-            <span className={labelClass(false)}>Collapse the menu</span>
+            <span className={labelClass(false)}>{tx('Collapse the menu')}</span>
           </button>
         ) : null}
         <div className={`px-3 pt-2 text-[11px] text-ink-3 ${rail ? 'rail:px-0 rail:text-center' : ''}`}>
           <span data-rail-version-brand className={rail ? 'rail:hidden' : ''}>
-            <span className="gradient-text font-semibold">MICO360</span> ·{' '}
+            <span className="gradient-text font-semibold">{tx('MICO360')}</span> ·{' '}
           </span>
           v{RUNNING_BUILD.version}
         </div>

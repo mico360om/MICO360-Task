@@ -7,7 +7,7 @@ import type { LabelHTMLAttributes, ReactNode } from 'react';
  */
 export function RequiredMark() {
   return (
-    <span aria-hidden="true" className="ml-0.5 font-semibold text-danger">
+    <span aria-hidden="true" className="ms-0.5 font-semibold text-danger">
       *
     </span>
   );

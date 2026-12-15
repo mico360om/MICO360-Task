@@ -7,15 +7,16 @@ import { ApiError } from '../lib/api-client';
 import { FieldLabel, FieldError, fieldClass } from '../components/ui/Field';
 import { isStrongPassword, PASSWORD_RULE_ERROR, PASSWORD_RULE_HINT } from '../lib/passwordPolicy';
 import { PRODUCT_NAME, usePageName } from '../lib/page-meta';
+import { msg, t } from '../lib/i18n';
 
 /** A welcome email's "Set your password" link opens this page with ?welcome=1: its own words. */
-const WELCOME_LINK_REFUSED = 'This welcome link has expired or has already been used. Ask your administrator to send a new one, or get a password reset link.';
+const WELCOME_LINK_REFUSED = msg('This welcome link has expired or has already been used. Ask your administrator to send a new one, or get a password reset link.');
 
 export function ResetPasswordPage() {
   const [params] = useSearchParams();
   const token = params.get('token') ?? '';
   const welcome = params.get('welcome') === '1';
-  usePageName(welcome ? 'Set your password' : null);
+  usePageName(welcome ? t('Set your password') : null);
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [loading, setLoading] = useState(false);
@@ -47,9 +48,9 @@ export function ResetPasswordPage() {
     setError(null);
     setLinkRefused(false);
     const next: { password?: string; confirm?: string } = {};
-    if (!password) next.password = 'New password is required.';
-    else if (!isStrongPassword(password)) next.password = PASSWORD_RULE_ERROR;
-    if (!confirm) next.confirm = 'Please confirm your password.';
+    if (!password) next.password = t('New password is required.');
+    else if (!isStrongPassword(password)) next.password = t(PASSWORD_RULE_ERROR);
+    if (!confirm) next.confirm = t('Please confirm your password.');
     if (Object.keys(next).length > 0) {
       setErrors(next);
       (next.password ? passwordRef : confirmRef).current?.focus();
@@ -57,7 +58,7 @@ export function ResetPasswordPage() {
     }
     setErrors({});
     if (password !== confirm) {
-      setError('The two passwords don’t match.');
+      setError(t('The two passwords don’t match.'));
       return;
     }
     setLoading(true);
@@ -67,7 +68,7 @@ export function ResetPasswordPage() {
     } catch (err) {
       // The server refused the link itself (used, expired or wrong): only a new link will do.
       const refused = err instanceof ApiError && err.status === 400 && /link|token|expired/i.test(`${err.code} ${err.message}`);
-      setError(refused && welcome ? WELCOME_LINK_REFUSED : err instanceof ApiError ? err.message : 'Unable to reach the server. Try again.');
+      setError(refused && welcome ? t(WELCOME_LINK_REFUSED) : err instanceof ApiError ? err.message : t('Unable to reach the server. Try again.'));
       setLinkRefused(refused);
     } finally {
       setLoading(false);
@@ -75,13 +76,13 @@ export function ResetPasswordPage() {
   }
 
   const newLink = (
-    <Link to="/forgot" className="tap text-sm font-semibold text-brand hover:underline">{welcome ? 'Get a password reset link' : 'Request a new reset link'}</Link>
+    <Link to="/forgot" className="tap text-sm font-semibold text-brand hover:underline">{welcome ? t('Get a password reset link') : t('Request a new reset link')}</Link>
   );
 
   if (!token && welcome) {
     return (
-      <AuthShell title="Invalid link">
-        <p className="text-sm text-ink-2">This link is missing its token. Ask your administrator to send a new welcome email, or get a password reset link.</p>
+      <AuthShell title={t('Invalid link')}>
+        <p className="text-sm text-ink-2">{t('This link is missing its token. Ask your administrator to send a new welcome email, or get a password reset link.')}</p>
         <div className="mt-6">{newLink}</div>
       </AuthShell>
     );
@@ -89,85 +90,83 @@ export function ResetPasswordPage() {
 
   if (!token) {
     return (
-      <AuthShell title="Invalid reset link">
-        <p className="text-sm text-ink-2">This link is missing its reset token. Request a new one to continue.</p>
+      <AuthShell title={t('Invalid reset link')}>
+        <p className="text-sm text-ink-2">{t('This link is missing its reset token. Request a new one to continue.')}</p>
         <Link to="/forgot" className="tap mt-6 inline-block text-sm font-medium text-brand hover:underline">
-          Request a new reset link
-        </Link>
+          {t('Request a new reset link')}</Link>
       </AuthShell>
     );
   }
 
   const signInLink = (
     <Link to="/login" className="tap mt-6 inline-block text-sm font-medium text-brand hover:underline">
-      Go to sign in
-    </Link>
+      {t('Go to sign in')}</Link>
   );
   if (!done && link?.kind === 'welcome' && link.state === 'expired') {
+    // One whole sentence, split where the company goes (Arabic word order differs).
+    const [before = '', after = ''] = t('This invitation has expired — ask {company} to send a new one.').split('{company}');
     return (
-      <AuthShell title="This invitation has expired">
+      <AuthShell title={t('This invitation has expired')}>
         <p className="text-sm text-ink-2">
-          This invitation has expired — ask <bdi>{link.company ?? 'your administrator'}</bdi> to send a new one.
+          {before}
+          <bdi>{link.company ?? t('your administrator')}</bdi>
+          {after}
         </p>
-        <p className="mt-2 text-sm text-ink-2">Already set a password? Sign in with it.</p>
+        <p className="mt-2 text-sm text-ink-2">{t('Already set a password? Sign in with it.')}</p>
         {signInLink}
       </AuthShell>
     );
   }
   if (!done && link?.kind === 'welcome' && link.state === 'used') {
     return (
-      <AuthShell title="Your account is ready">
-        <p className="text-sm text-ink-2">This invitation has already been used. Sign in with your username or email address and your password.</p>
+      <AuthShell title={t('Your account is ready')}>
+        <p className="text-sm text-ink-2">{t('This invitation has already been used. Sign in with your username or email address and your password.')}</p>
         <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2">
-          <Link to="/login" className="tap text-sm font-medium text-brand hover:underline">Go to sign in</Link>
-          <Link to="/forgot" className="tap text-sm font-medium text-brand hover:underline">Forgot your password?</Link>
+          <Link to="/login" className="tap text-sm font-medium text-brand hover:underline">{t('Go to sign in')}</Link>
+          <Link to="/forgot" className="tap text-sm font-medium text-brand hover:underline">{t('Forgot your password?')}</Link>
         </div>
       </AuthShell>
     );
   }
   if (!done && link?.kind === 'reset' && link.state !== 'live' && link.state !== 'unknown') {
     return (
-      <AuthShell title="This link has expired">
-        <p className="text-sm text-ink-2">This reset link has expired or was already used. Reset links work once, for an hour.</p>
+      <AuthShell title={t('This link has expired')}>
+        <p className="text-sm text-ink-2">{t('This reset link has expired or was already used. Reset links work once, for an hour.')}</p>
         <Link to="/forgot" className="tap mt-6 inline-block text-sm font-medium text-brand hover:underline">
-          Request a new reset link
-        </Link>
+          {t('Request a new reset link')}</Link>
       </AuthShell>
     );
   }
 
   if (done && welcome) {
     return (
-      <AuthShell title="Password set">
-        <p className="text-sm text-ink-2">Your password is set. Sign in with your username or email address and your new password.</p>
+      <AuthShell title={t('Password set')}>
+        <p className="text-sm text-ink-2">{t('Your password is set. Sign in with your username or email address and your new password.')}</p>
         <Link to="/login" className="tap mt-6 inline-block text-sm font-medium text-brand hover:underline">
-          Go to sign in →
-        </Link>
+          {t('Go to sign in →')}</Link>
       </AuthShell>
     );
   }
 
   if (done) {
     return (
-      <AuthShell title="Password updated">
-        <p className="text-sm text-ink-2">Your password has been changed and your account is unlocked. You can sign in now.</p>
+      <AuthShell title={t('Password updated')}>
+        <p className="text-sm text-ink-2">{t('Your password has been changed and your account is unlocked. You can sign in now.')}</p>
         <Link to="/login" className="tap mt-6 inline-block text-sm font-medium text-brand hover:underline">
-          Go to sign in →
-        </Link>
+          {t('Go to sign in →')}</Link>
       </AuthShell>
     );
   }
 
   return (
     <AuthShell
-      title={welcome ? 'Set your password' : 'Choose a new password'}
-      subtitle={welcome ? `Welcome to ${PRODUCT_NAME}. Choose a password to finish setting up your account.` : 'Pick a strong password you don’t use elsewhere.'}
+      title={welcome ? t('Set your password') : t('Choose a new password')}
+      subtitle={welcome ? t('Welcome to {product}. Choose a password to finish setting up your account.', { product: PRODUCT_NAME }) : t('Pick a strong password you don’t use elsewhere.')}
     >
       <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
         <div className="flex flex-col gap-1.5">
           <FieldLabel htmlFor="password" required>
-            New password
-          </FieldLabel>
+            {t('New password')}</FieldLabel>
           <input
             id="password"
             ref={passwordRef}
@@ -184,14 +183,13 @@ export function ResetPasswordPage() {
             }}
             className={fieldClass(!!errors.password, 'w-full')}
           />
-          <p id="password-hint" className="text-xs text-ink-2">{PASSWORD_RULE_HINT}</p>
+          <p id="password-hint" className="text-xs text-ink-2">{t(PASSWORD_RULE_HINT)}</p>
           <FieldError id="password-error">{errors.password}</FieldError>
         </div>
 
         <div className="flex flex-col gap-1.5">
           <FieldLabel htmlFor="confirm" required>
-            Confirm new password
-          </FieldLabel>
+            {t('Confirm new password')}</FieldLabel>
           <input
             id="confirm"
             ref={confirmRef}
@@ -223,7 +221,7 @@ export function ResetPasswordPage() {
           disabled={loading}
           className={AUTH_SUBMIT_CLASS}
         >
-          {loading ? (welcome ? 'Saving…' : 'Updating…') : welcome ? 'Set password' : 'Update password'}
+          {loading ? (welcome ? t('Saving…') : t('Updating…')) : welcome ? t('Set password') : t('Update password')}
         </button>
       </form>
     </AuthShell>

@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Keyb
 import { createPortal } from 'react-dom';
 import { TOUCH_TALL } from '../../lib/touch';
 import { useTruncated } from '../../lib/useTruncated';
+import { t as tx } from '../../lib/i18n';
 
 interface PanelRect {
   left: number;
@@ -57,10 +58,10 @@ export function SearchableSelect({
   options,
   value,
   onChange,
-  placeholder = 'Select…',
+  placeholder = tx('Select…'),
   ariaLabel,
   disabled,
-  emptyText = 'No matches',
+  emptyText = tx('No matches'),
   className,
   id,
   invalid,
@@ -88,7 +89,9 @@ export function SearchableSelect({
     const PANEL_MAX = 300; // filter input + max list height
     const dropUp = below < PANEL_MAX && r.top > below;
     const width = Math.max(r.width, chip ? CHIP_PANEL_MIN : PANEL_MIN);
-    const left = width > r.width ? Math.max(8, Math.min(r.left, window.innerWidth - width - 8)) : r.left;
+    // A list wider than its trigger keeps its start edge on the trigger's: the left edges, or (right to left) the right edges.
+    const rtl = document.documentElement.dir === 'rtl';
+    const left = width > r.width ? Math.max(8, Math.min(rtl ? r.right - width : r.left, window.innerWidth - width - 8)) : r.left;
     setRect(dropUp ? { left, width, bottom: window.innerHeight - r.top + 4 } : { left, width, top: r.bottom + 4 });
   };
 
@@ -206,7 +209,7 @@ export function SearchableSelect({
         className={
           chip
             ? `inline-flex min-h-7 max-w-full items-center gap-1 rounded-full px-2.5 text-xs font-medium outline-none compact:min-h-6 transition-[filter] hover:brightness-95 focus-visible:ring-2 focus-visible:ring-brand/40 disabled:opacity-60 ${chipClassName} ${TOUCH_TALL}`
-            : `flex w-full items-center justify-between gap-2 border bg-surface text-left text-sm text-ink ${size === 'lg' ? '!min-h-[44px] rounded-xl px-3.5 py-2' : `rounded-lg px-3 py-2 ${TOUCH_TALL}`} outline-none transition-colors focus:ring-2 disabled:opacity-50 ${invalid ? 'border-danger focus:border-danger focus:ring-danger/20' : 'border-line focus:border-brand focus:ring-brand/20'}`
+            : `flex w-full items-center justify-between gap-2 border bg-surface text-start text-sm text-ink ${size === 'lg' ? '!min-h-[44px] rounded-xl px-3.5 py-2' : `rounded-lg px-3 py-2 ${TOUCH_TALL}`} outline-none transition-colors focus:ring-2 disabled:opacity-50 ${invalid ? 'border-danger focus:border-danger focus:ring-danger/20' : 'border-line focus:border-brand focus:ring-brand/20'}`
         }
       >
         <span className="flex min-w-0 items-center gap-2">
@@ -237,13 +240,13 @@ export function SearchableSelect({
             ref={inputRef}
             type="text"
             role="combobox"
-            aria-label={`Filter ${ariaLabel ?? 'options'}`}
+            aria-label={tx('Filter {what}', { what: ariaLabel ?? tx('options') })}
             aria-controls={listId}
             aria-expanded
             aria-autocomplete="list"
             aria-activedescendant={filtered[active] ? `${listId}-${active}` : undefined}
             value={query}
-            placeholder="Type to filter…"
+            placeholder={tx('Type to filter…')}
             dir="auto"
             onChange={(e) => {
               setQuery(e.target.value);
@@ -268,7 +271,7 @@ export function SearchableSelect({
                     title={o.disabled ? o.hint : undefined}
                     onClick={() => !o.disabled && choose(o.value)}
                     onMouseEnter={() => setActive(i)}
-                    className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm ${
+                    className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-start text-sm ${
                       o.disabled ? 'cursor-not-allowed text-ink-2 opacity-60' : i === active ? 'bg-brand/10 text-brand' : 'text-ink hover:bg-ground'
                     }`}
                   >

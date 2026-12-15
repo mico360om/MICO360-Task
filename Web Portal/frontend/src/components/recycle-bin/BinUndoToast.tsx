@@ -8,6 +8,7 @@ import { invalidateTaskQueries } from '../../lib/task-cache';
 import { showTaskNotice } from '../../lib/task-notice';
 import { ApiError } from '../../lib/api-client';
 import { TOUCH_SQUARE, TOUCH_TALL } from '../../lib/touch';
+import { plural, t as tx } from '../../lib/i18n';
 
 /** How long Undo is offered (it can be dismissed sooner). */
 export const UNDO_MS = 10_000;
@@ -41,13 +42,17 @@ export function BinUndoToast() {
       void queryClient.invalidateQueries({ queryKey: BIN_KEY });
       if (result.restored.length) {
         clearBinNotice();
-        const what = result.restored.length > 1 ? `Task ${notice.key} and its series (${result.restored.length} tasks)` : `Task ${notice.key}`;
-        showTaskNotice({ text: `${what} restored`, taskId: notice.taskId, key: notice.key });
+        const count = result.restored.length;
+        const text =
+          count > 1
+            ? plural(count, { one: 'Task {key} and its series ({count} task) restored', other: 'Task {key} and its series ({count} tasks) restored' }, { key: notice.key })
+            : tx('Task {key} restored', { key: notice.key });
+        showTaskNotice({ text, taskId: notice.taskId, key: notice.key });
       } else {
         setProblem(restoreText(result));
       }
     } catch (e) {
-      setProblem(e instanceof ApiError && e.message ? e.message : 'Couldn’t restore it. Check your connection, then restore it from the Recycle Bin.');
+      setProblem(e instanceof ApiError && e.message ? e.message : tx('Couldn’t restore it. Check your connection, then restore it from the Recycle Bin.'));
     } finally {
       setBusy(false);
     }
@@ -65,11 +70,11 @@ export function BinUndoToast() {
       >
         <span>{problem ?? notice.text}</span>
         {problem ? null : (
-          <button type="button" onClick={() => void undo()} disabled={busy} aria-label={`Undo: restore ${notice.key}`} className={`rounded-full px-2 font-semibold text-brand hover:underline disabled:opacity-60 ${TOUCH_TALL}`}>
-            {busy ? 'Restoring…' : 'Undo'}
+          <button type="button" onClick={() => void undo()} disabled={busy} aria-label={tx('Undo: restore {key}', { key: notice.key })} className={`rounded-full px-2 font-semibold text-brand hover:underline disabled:opacity-60 ${TOUCH_TALL}`}>
+            {busy ? tx('Restoring…') : tx('Undo')}
           </button>
         )}
-        <button type="button" onClick={clearBinNotice} aria-label="Dismiss" className={`text-ink-2 hover:text-ink ${TOUCH_SQUARE}`}>
+        <button type="button" onClick={clearBinNotice} aria-label={tx('Dismiss')} className={`text-ink-2 hover:text-ink ${TOUCH_SQUARE}`}>
           ✕
         </button>
       </p>

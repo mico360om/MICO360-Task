@@ -7,6 +7,7 @@ import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { RUNNING_BUILD, formatLastUpdated } from '../lib/release';
 import { checkHostedApk } from '../lib/android-app-link';
 import { EXTENSION_INSTALL_HINT, HOSTED_EXTENSION_PATH } from '../lib/app-downloads';
+import { t } from '../lib/i18n';
 
 /** The footer's links: 28px tall for a mouse, 44px on a touch screen (a finger's size). */
 const FOOTER_LINK = 'inline-flex min-h-[28px] items-center gap-1 font-medium text-brand hover:underline touch-wide:min-h-11';
@@ -31,6 +32,8 @@ export function AppFooter({ frameClass = 'mx-auto w-[95%]' }: { frameClass?: str
     refetchOnWindowFocus: true,
   });
   const version = versionQ.data?.version ?? RUNNING_BUILD.version;
+  // One whole phrase each (Arabic puts its words in its own order); the version number keeps its own markup.
+  const [beforeVersion = '', afterVersion = ''] = t('Version: {version}').split('{version}');
 
   // The apps: the Chrome extension every web build carries (left out when the site doesn't have the
   // file, rather than a link that fails; until the site answers, it is offered). The Android app moved
@@ -63,33 +66,35 @@ export function AppFooter({ frameClass = 'mx-auto w-[95%]' }: { frameClass?: str
       >
         <p className="min-w-0">
           <span className="whitespace-nowrap">
-            Version: <span className="font-semibold text-ink">v{version}</span>
+            {beforeVersion}
+            <span className="font-semibold text-ink">v{version}</span>
+            {afterVersion}
           </span>
           {/* On a phone the two go on two lines: no "|" left hanging at the end of the first. */}
           <span aria-hidden="true" className="text-ink-3 max-sm:hidden">{' | '}</span>
           <span className="whitespace-nowrap max-sm:block">
-            Last Updated: {versionQ.data ? formatLastUpdated(versionQ.data.deployedAt, timeZone) : versionQ.isError ? 'not available' : '…'}
+            {t('Last Updated: {date}', { date: versionQ.data ? formatLastUpdated(versionQ.data.deployedAt, timeZone) : versionQ.isError ? t('not available') : '…' })}
           </span>
         </p>
         {/* The links stay together: when the line is too short they move down as one group
             ("About and version history" used to drop alone to the start of a new line). */}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           {showExtension ? (
-            <nav aria-label="Get the apps" className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span>Get the apps:</span>
+            <nav aria-label={t('Get the apps')} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span>{t('Get the apps:')}</span>
               <a
                 href={HOSTED_EXTENSION_PATH}
                 download=""
-                title={EXTENSION_INSTALL_HINT}
+                title={t(EXTENSION_INSTALL_HINT)}
                 className={FOOTER_LINK}
               >
                 <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3.5" /><path d="M12 8.5h8.2M8.97 13.75 4.85 6.6M15.03 13.75l-4.1 7.12" /></svg>
-                Chrome extension
+                {t('Chrome extension')}
               </a>
             </nav>
           ) : null}
           <Link to="/about" className={FOOTER_LINK}>
-            About and version history
+            {t('About and version history')}
           </Link>
         </div>
       </footer>

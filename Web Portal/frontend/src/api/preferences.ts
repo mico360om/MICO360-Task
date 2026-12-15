@@ -14,6 +14,8 @@ export interface DatePreferences {
   boardColumnWidth?: 'narrow' | 'normal' | 'wide';
   /** 1.40: light, dark or Auto ('system' = follow the device), anyone's own — lib/theme.ts. */
   theme?: 'light' | 'dark' | 'system';
+  /** Arabic version (Dec 2026): the website's language for this person (English by default) — lib/i18n/language-sync.ts. */
+  locale?: 'en' | 'ar';
 }
 
 /**

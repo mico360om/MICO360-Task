@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { offlineMode } from './mode';
+import { msg } from '../i18n';
 
 /**
  * Offline app (Task 15, design §7, owner answer Q2): what can't work without a connection is shown, disabled and
@@ -10,10 +11,10 @@ import { offlineMode } from './mode';
 export const OFFLINE_SAVE_FAILED = 'Can’t save offline on this device';
 
 /** The tooltip (and accessible description) on every online-only control while offline. */
-export const NEEDS_INTERNET = 'Needs internet';
+export const NEEDS_INTERNET = msg('Needs internet');
 
 /** The card an online-only page shows offline. */
-export const PAGE_NEEDS_INTERNET = 'This page needs internet. You’re offline — it opens when you’re back online.';
+export const PAGE_NEEDS_INTERNET = msg('This page needs internet. You’re offline — it opens when you’re back online.');
 
 /**
  * Pages the offline copy doesn't serve: administration, reports, MICO AI, the server's search, meeting rooms,
@@ -81,7 +82,7 @@ export function useNeedsInternet(): boolean {
 }
 
 /** Fix round 1: what the app says when a change that isn't marked is tried offline (the api client's safety net). */
-export const NEEDS_INTERNET_NOW = 'Needs internet — this works when you’re back online.';
+export const NEEDS_INTERNET_NOW = msg('Needs internet — this works when you’re back online.');
 
 /**
  * Fix round 1 (the safety net): the api client refused a change in the installed app offline — before any network

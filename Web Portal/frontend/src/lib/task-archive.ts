@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { msg, t } from './i18n';
 import { dayKeyIn, instantDayText } from './day-words';
 import { isProjectArchived } from './project-archive';
 import type { RecurrenceRule } from './recurrence';
@@ -55,13 +56,14 @@ export interface ArchiveNotice {
 export const useArchiveNotice = create<{ notice: ArchiveNotice | null }>(() => ({ notice: null }));
 
 /** 1.34.1 (final review, 10 Dec 2026): what archiving the newest copy of a repeating task does (row 47's pause). */
-export const ARCHIVE_PAUSES_REPEAT_TEXT = 'Its repeat stops while it’s archived. Unarchive it to start again.';
+export const ARCHIVE_PAUSES_REPEAT_TEXT = msg('Its repeat stops while it’s archived. Unarchive it to start again.');
 
 export function showArchiveNotice(task: { id: string; key: string; recurrenceRule?: RecurrenceRule | null }): void {
   // 1.34.1 (final review, 10 Dec 2026): the task that carries the repeat (its newest copy) makes no copies while
   // it is archived — say so, so the pause is never a surprise.
   const repeats = !!task.recurrenceRule && !task.recurrenceRule.paused;
-  const text = repeats ? `${task.key} archived. ${ARCHIVE_PAUSES_REPEAT_TEXT}` : `${task.key} archived`;
+  const archived = t('{key} archived', { key: task.key });
+  const text = repeats ? `${archived}. ${t(ARCHIVE_PAUSES_REPEAT_TEXT)}` : archived;
   useArchiveNotice.setState({ notice: { text, taskId: task.id, key: task.key } });
 }
 

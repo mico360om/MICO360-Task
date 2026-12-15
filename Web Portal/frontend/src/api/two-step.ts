@@ -1,4 +1,5 @@
 import type { ApiClient } from '../lib/api-client';
+import { msg } from '../lib/i18n';
 
 /** 1.24 two-step sign-in for administrators and (12 Dec 2026) company Managers: its state, for Settings → Security and the red banner. */
 export interface TwoStepStatus {
@@ -31,7 +32,7 @@ export type CodeBy = 'EMAIL' | 'SMS' | 'WHATSAPP';
 export const TWO_STEP_KEY = ['two-step'] as const;
 
 /** Who gets the code, in one sentence (Settings → Security and the sign-in page; owner, 12 Dec 2026). */
-export const TWO_STEP_WHO = 'Admins and Managers get a code by email when they sign in on a new browser.';
+export const TWO_STEP_WHO = msg('Admins and Managers get a code by email when they sign in on a new browser.');
 
 /** Under /auth: the browser's trusted-browser cookie (httpOnly) goes with them. */
 export function twoStepApi(client: ApiClient) {

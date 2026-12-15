@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { plural, t } from './i18n';
 
 /**
  * Recycle Bin: "RIG-12 moved to the Recycle Bin · Undo" at the foot of the window for a few seconds after
@@ -28,6 +29,13 @@ export function clearBinNotice(): void {
  * "RIG-12 and its series (12 tasks) moved to the Recycle Bin". Null: just this task.
  */
 export function binNoticeFor(task: { id: string; key: string }, series: number | null): BinNotice {
-  const what = series !== null && series > 1 ? `${task.key} and its series (${series} tasks)` : series !== null ? `${task.key} and its series` : task.key;
-  return { text: `${what} moved to the Recycle Bin`, taskId: task.id, key: task.key, wholeBatch: series !== null };
+  // Whole sentences, in the language in force when the notice is made.
+  const vars = { key: task.key };
+  const text =
+    series !== null && series > 1
+      ? plural(series, { one: '{key} and its series ({count} task) moved to the Recycle Bin', other: '{key} and its series ({count} tasks) moved to the Recycle Bin' }, vars)
+      : series !== null
+        ? t('{key} and its series moved to the Recycle Bin', vars)
+        : t('{key} moved to the Recycle Bin', vars);
+  return { text, taskId: task.id, key: task.key, wholeBatch: series !== null };
 }

@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import { BrandLogo } from './ui/BrandLogo';
+import { AuthLanguageSwitch } from './i18n/LanguageSwitch';
+import { t } from '../lib/i18n';
 
 export interface AuthShellProps {
   title: string;
@@ -21,12 +23,14 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
       <div className="w-full max-w-md">
         <div className="rounded-[1.75rem] border border-line bg-surface p-6 shadow-lift sm:p-9">
           <div className="mb-6 flex">
-            <BrandLogo className="h-11" alt="MICO360 Tasks" />
+            <BrandLogo className="h-11" alt={t('MICO360 Tasks')} />
           </div>
           <h1 className="font-display text-[1.7rem] font-extrabold leading-tight tracking-tight text-ink">{title}</h1>
           {subtitle ? <p className="mt-1 text-sm text-ink-2">{subtitle}</p> : null}
           <div className="mt-6">{children}</div>
         </div>
+        {/* Arabic version (Dec 2026): English · العربية, while System Settings → Arabic (preview) is on. */}
+        <AuthLanguageSwitch className="mt-6 justify-center" />
       </div>
     </main>
   );

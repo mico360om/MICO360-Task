@@ -1,5 +1,7 @@
 import { dayKeyIn, dayText } from './day-words';
 import type { EraseResult, RestoreResult } from '../api/recycle-bin';
+import { plural, t } from './i18n';
+import { fmtList } from './i18n/format';
 
 /**
  * Recycle Bin words (the bin page, a deleted task's banner, the delete question and its Undo). A deleted
@@ -52,20 +54,20 @@ export function seriesDeleteAsk(size: number | null): string {
 
 /** "OPS-4", "OPS-4 and OPS-5", "OPS-4, OPS-5 and OPS-6", or "4 tasks". */
 function keysText(keys: string[]): string {
-  if (keys.length > 3) return `${keys.length} tasks`;
-  return keys.length < 2 ? (keys[0] ?? '') : `${keys.slice(0, -1).join(', ')} and ${keys[keys.length - 1]}`;
+  if (keys.length > 3) return plural(keys.length, { one: '{count} task', other: '{count} tasks' });
+  return keys.length < 2 ? (keys[0] ?? '') : fmtList(keys);
 }
 
 /** What a restore did, and why any weren't restored. */
 export function restoreText(r: RestoreResult): string {
   const parts: string[] = [];
-  if (r.restored.length) parts.push(r.restored.length === 1 ? `Restored ${r.restored[0]!.key}.` : `Restored ${r.restored.length} tasks.`);
+  if (r.restored.length) parts.push(r.restored.length === 1 ? t('Restored {key}.', { key: r.restored[0]!.key }) : plural(r.restored.length, { one: 'Restored {count} task.', other: 'Restored {count} tasks.' }));
   const archived = r.notRestored.filter((x) => x.reason === 'archived');
   const gone = r.notRestored.filter((x) => x.reason !== 'archived');
-  if (archived.length === 1) parts.push(`${archived[0]!.key ?? 'One task'} wasn’t restored: its project is archived. Unarchive the project first.`);
-  else if (archived.length > 1) parts.push(`${keysText(archived.map((x) => x.key ?? '?'))} weren’t restored: their projects are archived. Unarchive them first.`);
-  if (gone.length === 1) parts.push(parts.length ? '1 was no longer in the Recycle Bin.' : (gone[0]!.message || 'It isn’t in the Recycle Bin any more.'));
-  else if (gone.length > 1) parts.push(`${gone.length} were no longer in the Recycle Bin.`);
+  if (archived.length === 1) parts.push(t('{what} wasn’t restored: its project is archived. Unarchive the project first.', { what: archived[0]!.key ?? t('One task') }));
+  else if (archived.length > 1) parts.push(t('{what} weren’t restored: their projects are archived. Unarchive them first.', { what: keysText(archived.map((x) => x.key ?? '?')) }));
+  if (gone.length === 1) parts.push(parts.length ? t('1 was no longer in the Recycle Bin.') : (gone[0]!.message || t('It isn’t in the Recycle Bin any more.')));
+  else if (gone.length > 1) parts.push(plural(gone.length, { one: '{count} was no longer in the Recycle Bin.', other: '{count} were no longer in the Recycle Bin.' }));
   return parts.join(' ');
 }
 

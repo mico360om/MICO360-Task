@@ -106,7 +106,7 @@ export const MY_SETTINGS: readonly MySettingEntry[] = [
   {
     id: 'appearance', category: 'display', title: 'Appearance', wide: true,
     description: 'Theme, row spacing, the side menu and the board’s column width.',
-    keywords: ['theme', 'dark', 'light', 'mode', 'rows', 'density', 'compact', 'detailed', 'side menu', 'sidebar', 'columns', 'width', 'display'],
+    keywords: ['theme', 'dark', 'light', 'mode', 'rows', 'density', 'compact', 'detailed', 'side menu', 'sidebar', 'columns', 'width', 'display', 'language', 'arabic', 'العربية'],
   },
   {
     id: 'my-projects', category: 'other', title: 'Projects',

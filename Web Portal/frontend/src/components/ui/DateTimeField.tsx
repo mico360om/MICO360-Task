@@ -5,10 +5,13 @@ import { shiftDayKey } from '../../lib/due-date';
 import { monthWeeks, weekdayLabels, type WeekStart } from '../../lib/calendar';
 import { TOUCH_SQUARE, TOUCH_TALL } from '../../lib/touch';
 import { SearchableSelect } from './SearchableSelect';
+import { t as tx } from '../../lib/i18n';
+import { fmtDate } from '../../lib/i18n/format';
 
-const MONTH = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-/** "November 2026" for a 'YYYY-MM'. */
-const monthText = (ym: string) => MONTH.format(new Date(`${ym}-01T12:00:00.000Z`));
+/** "November 2026" for a 'YYYY-MM' (in the language in force). */
+const monthText = (ym: string) => fmtDate(new Date(`${ym}-01T12:00:00.000Z`), { month: 'long', year: 'numeric', timeZone: 'UTC' });
+/** Right to left: the arrow keys and the month arrows mirror. */
+const isRtl = () => typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
 /** 'YYYY-MM' a number of months from another. */
 function shiftMonth(ym: string, by: number): string {
   const d = new Date(`${ym}-01T12:00:00.000Z`);
@@ -126,7 +129,8 @@ function CalendarPopover({ anchor, onClose, children }: { anchor: RefObject<HTML
       // Below its button, else above it; with room for neither (a phone), as low as still fits on the screen.
       const fits = below + h <= window.innerHeight - 8;
       const top = fits ? below : above >= 8 ? above : Math.max(8, window.innerHeight - 8 - h);
-      setPos({ top, left: Math.max(8, Math.min(a.left, window.innerWidth - w - 8)) });
+      // Its start edge on the button's: the left edges, or (right to left) the right edges.
+      setPos({ top, left: Math.max(8, Math.min(isRtl() ? a.right - w : a.left, window.innerWidth - w - 8)) });
     };
     place();
     window.addEventListener('resize', place);
@@ -160,7 +164,7 @@ function CalendarPopover({ anchor, onClose, children }: { anchor: RefObject<HTML
     <div
       ref={root}
       role="dialog"
-      aria-label="Choose a day"
+      aria-label={tx('Choose a day')}
       onBlur={(e) => {
         const to = e.relatedTarget as Node | null;
         if (to && !root.current?.contains(to) && !anchor.current?.contains(to)) close.current();
@@ -201,7 +205,8 @@ export function DayCalendar({ value, today, weekStart, onPick, clearLabel }: { v
     setFocus(`${next}-${pad(day)}`);
   };
   const onKey = (e: KeyboardEvent<HTMLTableElement>) => {
-    const step: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+    const back = isRtl() ? 1 : -1;
+    const step: Record<string, number> = { ArrowLeft: back, ArrowRight: -back, ArrowUp: -7, ArrowDown: 7 };
     if (e.key in step) {
       e.preventDefault();
       go(shiftDayKey(focus, step[e.key]!));
@@ -214,12 +219,12 @@ export function DayCalendar({ value, today, weekStart, onPick, clearLabel }: { v
   return (
     <div data-month={month}>
       <div className="mb-2 flex items-center justify-between gap-2">
-        <button type="button" aria-label="Previous month" onClick={() => turn(-1)} className={`grid h-9 w-9 place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink ${TOUCH_SQUARE}`}>
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+        <button type="button" aria-label={tx('Previous month')} onClick={() => turn(-1)} className={`grid h-9 w-9 place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink ${TOUCH_SQUARE}`}>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" className="rtl:-scale-x-100"><path d="M15 6l-6 6 6 6" /></svg>
         </button>
         <p aria-live="polite" className="font-semibold text-ink">{monthText(month)}</p>
-        <button type="button" aria-label="Next month" onClick={() => turn(1)} className={`grid h-9 w-9 place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink ${TOUCH_SQUARE}`}>
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+        <button type="button" aria-label={tx('Next month')} onClick={() => turn(1)} className={`grid h-9 w-9 place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink ${TOUCH_SQUARE}`}>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" className="rtl:-scale-x-100"><path d="M9 6l6 6-6 6" /></svg>
         </button>
       </div>
       <table ref={grid} onKeyDown={onKey} className="w-full table-fixed border-collapse text-center">
@@ -260,7 +265,7 @@ export function DayCalendar({ value, today, weekStart, onPick, clearLabel }: { v
         </tbody>
       </table>
       <div className="mt-2 flex items-center justify-between gap-2 border-t border-line pt-2 text-xs">
-        <button type="button" onClick={() => onPick(today)} className={`rounded-md px-2 font-medium text-brand hover:underline ${TOUCH_TALL} min-h-8`}>Today</button>
+        <button type="button" onClick={() => onPick(today)} className={`rounded-md px-2 font-medium text-brand hover:underline ${TOUCH_TALL} min-h-8`}>{tx('Today')}</button>
         {clearLabel ? (
           <button type="button" onClick={() => onPick(null)} className={`rounded-md px-2 font-medium text-ink-2 hover:text-ink hover:underline ${TOUCH_TALL} min-h-8`}>{clearLabel}</button>
         ) : null}
@@ -269,7 +274,7 @@ export function DayCalendar({ value, today, weekStart, onPick, clearLabel }: { v
   );
 }
 
-const BOX = 'flex min-h-[44px] w-full items-center gap-2 rounded-xl border border-line bg-surface px-3 text-left text-sm outline-none transition-colors hover:border-ink-3 focus:border-brand focus:ring-2 focus:ring-brand/20';
+const BOX = 'flex min-h-[44px] w-full items-center gap-2 rounded-xl border border-line bg-surface px-3 text-start text-sm outline-none transition-colors hover:border-ink-3 focus:border-brand focus:ring-2 focus:ring-brand/20';
 
 /**
  * A day and a time as the site writes them — "Wed 4 Nov 2026" · "13:00", on the 24-hour clock —
@@ -307,10 +312,10 @@ export function DateTimeField({
   return (
     <div role="group" aria-labelledby={labelId} aria-describedby={describedBy} data-value={value} className="flex min-w-0 items-center gap-1.5">
       <DayPickerButton
-        ariaLabel={`${label}: day, ${day ? dayText(day, { weekday: 'short' }) : 'not set'}`}
+        ariaLabel={tx('{label}: day, {day}', { label, day: day ? dayText(day, { weekday: 'short' }) : tx('not set') })}
         value={day}
         weekday
-        placeholder="Not set"
+        placeholder={tx('Not set')}
         today={today}
         weekStart={weekStart}
         onPick={(d) => d && onChange(`${d}T${time || fillTime}`)}
@@ -320,18 +325,18 @@ export function DateTimeField({
       <SearchableSelect
         size="lg"
         className="w-[5.75rem] flex-none"
-        ariaLabel={`${label}: time, ${time || 'not set'}`}
+        ariaLabel={tx('{label}: time, {time}', { label, time: time || tx('not set') })}
         placeholder="--:--"
         options={timeOptions(time)}
         value={time}
         onChange={(t) => onChange(`${day || fillDay}T${t}`)}
-        emptyText="No such time"
+        emptyText={tx('No such time')}
       />
       {clearable && value ? (
         <button
           type="button"
-          aria-label={`Clear ${label}`}
-          title={`Clear ${label}`}
+          aria-label={tx('Clear {label}', { label })}
+          title={tx('Clear {label}', { label })}
           onClick={() => onChange('')}
           className={`grid h-10 w-10 flex-none place-items-center rounded-lg text-ink-3 hover:bg-ground hover:text-ink ${TOUCH_SQUARE} ${TOUCH_TALL}`}
         >

@@ -29,6 +29,7 @@ import { SmsSettings } from '../components/settings/SmsSettings';
 import { SettingsHub } from '../components/settings-hub/SettingsHub';
 import { SettingCardTitle } from '../components/settings-hub/SettingCardTitle';
 import { MY_SETTINGS_CATEGORIES, matchesMySetting, mySettingsEntries, type MySettingId } from '../components/settings/my-settings-catalog';
+import { LanguageSetting } from '../components/i18n/LanguageSwitch';
 import { useManagementAccess } from '../lib/useManagementAccess';
 import { useMicrosoftTeams } from '../lib/useMicrosoftTeams';
 import { TOUCH_TALL } from '../lib/touch';
@@ -224,6 +225,8 @@ export function SettingsPage() {
         <SettingCardTitle id="appearance-heading" icon="palette">
           Appearance
         </SettingCardTitle>
+        {/* Arabic version (Dec 2026): Language — English | العربية, while System Settings → Arabic (preview) allows it. */}
+        <LanguageSetting />
         <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-4">
           <div>
             <div className="text-sm font-medium text-ink">Theme</div>

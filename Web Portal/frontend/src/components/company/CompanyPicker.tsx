@@ -7,6 +7,7 @@ import { useCompanyStore } from '../../stores/company-store';
 import { CompanyLogo } from './CompanyLogo';
 import { NeedsInternet } from '../offline/NeedsInternet';
 import { useNeedsInternet } from '../../lib/offline/online-only';
+import { t } from '../../lib/i18n';
 
 /** "All my companies": several buildings. */
 function AllCompaniesIcon() {
@@ -119,7 +120,8 @@ export function CompanyPicker({ place = 'bar' }: { place?: 'bar' | 'menu' } = {}
     } else if (e.key === 'Tab') setOpen(false);
   };
 
-  const label = pickLabel(pick, companies);
+  // A company's name as typed; "All my companies" (no company picked) in the language in force.
+  const label = current ? pickLabel(pick, companies) : t(ALL_COMPANIES_LABEL);
   return (
     <div
       ref={root}
@@ -131,7 +133,7 @@ export function CompanyPicker({ place = 'bar' }: { place?: 'bar' | 'menu' } = {}
           ref={button}
           type="button"
           data-company-picker
-          aria-label={`Company: ${label}`}
+          aria-label={t('Company: {name}', { name: label })}
           aria-haspopup="menu"
           aria-expanded={open}
           aria-controls={open ? menuId : undefined}
@@ -163,7 +165,7 @@ export function CompanyPicker({ place = 'bar' }: { place?: 'bar' | 'menu' } = {}
           id={menuId}
           ref={menu}
           role="menu"
-          aria-label="Company"
+          aria-label={t('Company')}
           onKeyDown={onMenuKey}
           style={shift ? { translate: `${shift}px 0` } : undefined}
           className={`absolute start-0 z-40 max-h-[min(24rem,calc(100vh-5rem))] overflow-y-auto rounded-xl border border-line bg-surface p-1.5 shadow-lift animate-scale-in ${inMenu ? 'bottom-full mb-2 w-full' : 'mt-2 w-80 max-w-[calc(100vw-1.5rem)]'}`}
@@ -183,7 +185,7 @@ export function CompanyPicker({ place = 'bar' }: { place?: 'bar' | 'menu' } = {}
             >
               {o.id === null ? <AllCompaniesIcon /> : <CompanyLogo company={o} size={20} />}
               {/* The whole name, wrapping (1.22): long company names were cut off. */}
-              {o.id === null ? <span className="min-w-0 flex-1 leading-snug">{o.name}</span> : <bdi className="min-w-0 flex-1 leading-snug [overflow-wrap:anywhere]">{o.name}</bdi>}
+              {o.id === null ? <span className="min-w-0 flex-1 leading-snug">{t(o.name)}</span> : <bdi className="min-w-0 flex-1 leading-snug [overflow-wrap:anywhere]">{o.name}</bdi>}
               <svg className={`flex-none text-brand ${i === checked ? '' : 'invisible'}`} viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M5 12.5l4.5 4.5L19 7.5" />
               </svg>

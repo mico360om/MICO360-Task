@@ -1,4 +1,5 @@
 import { useInstallApp } from '../../lib/install-app';
+import { t } from '../../lib/i18n';
 
 /**
  * The account menu's "Install App" (installable website, 13 Nov 2026): while the site can be installed
@@ -26,7 +27,7 @@ export function InstallAppMenuItem({ className, onDone }: { className: string; o
         <rect x="6" y="2.5" width="12" height="19" rx="2.5" />
         <path d="M12 7.5v7M9 11.5l3 3 3-3M10.5 18.5h3" />
       </svg>
-      Install App
+      {t('Install App')}
     </button>
   );
 }

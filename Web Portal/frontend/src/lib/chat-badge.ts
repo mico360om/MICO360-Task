@@ -1,4 +1,5 @@
 import type { ConversationSummary } from '../api/chat';
+import { plural, t } from './i18n';
 
 /**
  * The Chat menu's number: unread messages, without muted conversations (their rows say Muted),
@@ -26,10 +27,8 @@ export function chatBadgeText(n: number): string | null {
   return n > 99 ? '99+' : String(n);
 }
 
-const messages = (n: number) => `${n} unread ${n === 1 ? 'message' : 'messages'}`;
-
 /** What screen readers hear for the Chat link. */
 export function chatNavLabel(n: number): string {
-  return n > 0 ? `Chat, ${messages(n)}` : 'Chat';
+  return n > 0 ? plural(n, { one: 'Chat, {count} unread message', other: 'Chat, {count} unread messages' }) : t('Chat');
 }
 

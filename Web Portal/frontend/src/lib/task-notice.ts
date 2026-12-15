@@ -1,4 +1,6 @@
 import { create } from 'zustand';
+import { t } from './i18n';
+import { fmtList } from './i18n/format';
 
 /**
  * 1.22.3: the app's one notice about a task just made — "Task MICO-143 created" (the task form, from
@@ -27,13 +29,13 @@ type Made = { id: string; key: string };
 
 /** "Task MICO-143 created". */
 export function taskCreatedNotice(task: Made): TaskNotice {
-  return { text: `Task ${task.key} created`, taskId: task.id, key: task.key };
+  return { text: t('Task {key} created', { key: task.key }), taskId: task.id, key: task.key };
 }
 
 /** "Task MICO-143 saved"; several at once: "Tasks MICO-143 and MICO-144 saved" (no Open). Nothing synced: none. */
 export function taskSavedNotice(tasks: Made[]): TaskNotice | null {
   if (tasks.length === 0) return null;
-  if (tasks.length === 1) return { text: `Task ${tasks[0]!.key} saved`, taskId: tasks[0]!.id, key: tasks[0]!.key };
-  const keys = tasks.map((t) => t.key);
-  return { text: `Tasks ${keys.slice(0, -1).join(', ')} and ${keys.at(-1)} saved`, taskId: null, key: null };
+  if (tasks.length === 1) return { text: t('Task {key} saved', { key: tasks[0]!.key }), taskId: tasks[0]!.id, key: tasks[0]!.key };
+  // "A, B and C" in the language in force (English: en-GB, no comma before "and").
+  return { text: t('Tasks {keys} saved', { keys: fmtList(tasks.map((x) => x.key)) }), taskId: null, key: null };
 }

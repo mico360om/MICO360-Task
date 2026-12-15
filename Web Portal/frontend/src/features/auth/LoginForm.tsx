@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { Link } from 'react-router-dom';
 import { FieldLabel, FieldError, fieldClass } from '../../components/ui/Field';
 import { useOfflineMode } from '../../lib/offline/mode';
+import { plural, t } from '../../lib/i18n';
 
 export interface LoginFormProps {
   /** `keepSignedIn` false = keep the session for this browser window only (not after it's closed). */
@@ -35,11 +36,11 @@ export interface LoginFormProps {
 function IconField({ icon, trailing, children }: { icon: ReactNode; trailing?: ReactNode; children: ReactNode }) {
   return (
     <div className="relative">
-      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" aria-hidden="true">
+      <span className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-3" aria-hidden="true">
         {icon}
       </span>
       {children}
-      {trailing ? <span className="absolute right-2 top-1/2 -translate-y-1/2">{trailing}</span> : null}
+      {trailing ? <span className="absolute end-2 top-1/2 -translate-y-1/2">{trailing}</span> : null}
     </div>
   );
 }
@@ -187,9 +188,9 @@ export function LoginForm({
   /** Validate the fields active in the current step; focus + return the first invalid. */
   function validate(): boolean {
     const next: Errors = {};
-    if (!identifier.trim()) next.identifier = 'Email or username is required.';
-    if (mode === 'password' && !password) next.password = 'Password is required.';
-    if (mode === 'code' && codeSent && !code.trim()) next.code = 'Enter the code we emailed you.';
+    if (!identifier.trim()) next.identifier = t('Email or username is required.');
+    if (mode === 'password' && !password) next.password = t('Password is required.');
+    if (mode === 'code' && codeSent && !code.trim()) next.code = t('Enter the code we emailed you.');
     setErrors(next);
     if (next.identifier) identifierRef.current?.focus();
     else if (next.password) passwordRef.current?.focus();
@@ -217,27 +218,30 @@ export function LoginForm({
         onChange={(e) => setKeepSignedIn(e.target.checked)}
         className="h-4 w-4 rounded border-line accent-brand"
       />
-      Keep me signed in
-    </label>
+      {t('Keep me signed in')}</label>
   );
 
   const submitLabel =
     mode === 'password'
       ? loading
-        ? 'Signing in…'
-        : 'Sign in'
+        ? t('Signing in…')
+        : t('Sign in')
       : !codeSent
         ? loading
-          ? 'Sending…'
-          : 'Email me a code'
+          ? t('Sending…')
+          : t('Email me a code')
         : loading
-          ? 'Verifying…'
-          : 'Verify & sign in';
+          ? t('Verifying…')
+          : t('Verify & sign in');
+
+  // Whole sentences, split where the inline element goes (Arabic word order differs).
+  const [resendBefore = '', resendAfter = ''] = t('Resend code in {time}').split('{time}');
+  const [unlockBefore = '', unlockAfter = ''] = t('Or {link} to unlock now — ask your administrator to send a reset if you can’t access it.').split('{link}');
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
       {otpAvailable ? (
-        <div role="tablist" aria-label="Sign-in method" className="grid grid-cols-2 gap-1 rounded-xl bg-ground p-1">
+        <div role="tablist" aria-label={t('Sign-in method')} className="grid grid-cols-2 gap-1 rounded-xl bg-ground p-1">
           {(['password', 'code'] as Mode[]).map((m) => (
             <button
               key={m}
@@ -250,7 +254,7 @@ export function LoginForm({
               }`}
             >
               <span aria-hidden="true">{m === 'password' ? LockSmall : MailIcon}</span>
-              {m === 'password' ? 'Password' : 'Email code'}
+              {m === 'password' ? t('Password') : t('Email code')}
             </button>
           ))}
         </div>
@@ -258,8 +262,7 @@ export function LoginForm({
 
       <div className="flex flex-col gap-1.5">
         <FieldLabel htmlFor="identifier" required>
-          Email or username
-        </FieldLabel>
+          {t('Email or username')}</FieldLabel>
         <IconField icon={UserIcon}>
           <input
             id="identifier"
@@ -279,7 +282,7 @@ export function LoginForm({
               setIdentifier(e.target.value);
               if (errors.identifier) setErrors((p) => ({ ...p, identifier: undefined }));
             }}
-            className={fieldClass(!!errors.identifier, 'w-full pl-10 read-only:bg-ground read-only:text-ink-2')}
+            className={fieldClass(!!errors.identifier, 'w-full ps-10 read-only:bg-ground read-only:text-ink-2')}
           />
         </IconField>
         <FieldError id="identifier-error">{errors.identifier}</FieldError>
@@ -288,8 +291,7 @@ export function LoginForm({
       {mode === 'password' ? (
         <div className="flex flex-col gap-1.5">
           <FieldLabel htmlFor="password" required>
-            Password
-          </FieldLabel>
+            {t('Password')}</FieldLabel>
           <IconField
             icon={LockIcon}
             trailing={
@@ -298,7 +300,7 @@ export function LoginForm({
                 onClick={() => setShowPw((v) => !v)}
                 className="rounded px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-ink-3 hover:text-brand"
               >
-                {showPw ? 'Hide' : 'Show'}
+                {showPw ? t('Hide') : t('Show')}
               </button>
             }
           >
@@ -308,7 +310,7 @@ export function LoginForm({
               ref={passwordRef}
               type={showPw ? 'text' : 'password'}
               autoComplete="current-password"
-              placeholder="Enter your password"
+              placeholder={t('Enter your password')}
               required
               aria-required="true"
               aria-invalid={errors.password ? true : undefined}
@@ -318,7 +320,7 @@ export function LoginForm({
                 setPassword(e.target.value);
                 if (errors.password) setErrors((p) => ({ ...p, password: undefined }));
               }}
-              className={fieldClass(!!errors.password, 'w-full pl-10 pr-16')}
+              className={fieldClass(!!errors.password, 'w-full ps-10 pe-16')}
             />
           </IconField>
           <FieldError id="password-error">{errors.password}</FieldError>
@@ -327,24 +329,22 @@ export function LoginForm({
             {keepSignedInBox}
             {forgotTo ? (
               <Link to={forgotTo} className="tap whitespace-nowrap text-sm font-semibold text-brand hover:underline">
-                Forgot password?
-              </Link>
+                {t('Forgot password?')}</Link>
             ) : null}
           </div>
-          {!canResetByEmail ? <p className="text-xs text-ink-2">Forgot your password? Ask your administrator to reset it.</p> : null}
+          {!canResetByEmail ? <p className="text-xs text-ink-2">{t('Forgot your password? Ask your administrator to reset it.')}</p> : null}
         </div>
       ) : codeSent ? (
         <div className="flex flex-col gap-1.5">
           <FieldLabel htmlFor="code" required>
-            One-time code
-          </FieldLabel>
+            {t('One-time code')}</FieldLabel>
           <input
             id="code"
             name="code"
             ref={codeRef}
             inputMode="numeric"
             autoComplete="one-time-code"
-            placeholder="6-digit code"
+            placeholder={t('6-digit code')}
             required
             aria-required="true"
             aria-invalid={errors.code || codeRefused ? true : undefined}
@@ -367,35 +367,39 @@ export function LoginForm({
               >
                 {waiting ? (
                   <>
-                    Resend code in <span className="tabular-nums">{countdown(resendIn)}</span>
+                    {resendBefore}
+                    <span className="tabular-nums">{countdown(resendIn)}</span>
+                    {resendAfter}
                   </>
                 ) : (
-                  'Resend code'
+                  t('Resend code')
                 )}
               </button>
             ) : null}
             <button type="button" onClick={useDifferentAddress} className="tap text-xs font-medium text-ink-2 hover:text-brand hover:underline">
-              Use a different email
-            </button>
+              {t('Use a different email')}</button>
           </div>
           {keepSignedInBox ? <div className="mt-1">{keepSignedInBox}</div> : null}
         </div>
       ) : (
-        <p className="text-sm text-ink-2">We’ll email you a one-time code — no password needed.</p>
+        <p className="text-sm text-ink-2">{t('We’ll email you a one-time code — no password needed.')}</p>
       )}
 
       {locked ? (
         <div role="alert" className="rounded-lg border border-danger/30 bg-danger/5 p-3 text-sm">
-          <p className="font-semibold text-danger">Account locked</p>
+          <p className="font-semibold text-danger">{t('Account locked')}</p>
           <p className="mt-1 text-ink-2">
-            {lockMinutes ? `Too many attempts. Try again in ${lockMinutes} minute${lockMinutes === 1 ? '' : 's'}.` : 'Too many failed attempts.'}{' '}
+            {lockMinutes
+              ? plural(lockMinutes, { one: 'Too many attempts. Try again in {count} minute.', other: 'Too many attempts. Try again in {count} minutes.' })
+              : t('Too many failed attempts.')}{' '}
             {canResetByEmail ? (
               <>
-                Or <span className="font-medium text-ink">reset your password</span> to unlock now — ask your administrator to send a
-                reset if you can’t access it.
+                {unlockBefore}
+                <span className="font-medium text-ink">{t('reset your password')}</span>
+                {unlockAfter}
               </>
             ) : (
-              'Your administrator can unlock your account or reset your password.'
+              t('Your administrator can unlock your account or reset your password.')
             )}
           </p>
         </div>
@@ -423,8 +427,7 @@ export function LoginForm({
           onClick={() => switchMode('code')}
           className="text-center text-xs font-medium text-ink-2 hover:text-brand"
         >
-          Trouble signing in? Get a one-time email code
-        </button>
+          {t('Trouble signing in? Get a one-time email code')}</button>
       ) : null}
     </form>
   );

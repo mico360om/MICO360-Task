@@ -39,7 +39,7 @@ export function ChoiceMenu<T extends string>({
   menuLabel: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [place, setPlace] = useState<{ top: number; right: number } | null>(null);
+  const [place, setPlace] = useState<{ top: number; right?: number; left?: number } | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -51,7 +51,13 @@ export function ChoiceMenu<T extends string>({
   const toggle = () => {
     if (open) return setOpen(false);
     const r = trigger.current?.getBoundingClientRect();
-    setPlace({ top: (r?.bottom ?? 0) + 4, right: Math.max(8, window.innerWidth - (r?.right ?? window.innerWidth)) });
+    const top = (r?.bottom ?? 0) + 4;
+    // Its end edge on the button's end edge: the right edges, or (right to left) the left edges.
+    setPlace(
+      document.documentElement.dir === 'rtl'
+        ? { top, left: Math.max(8, r?.left ?? 0) }
+        : { top, right: Math.max(8, window.innerWidth - (r?.right ?? window.innerWidth)) },
+    );
     setOpen(true);
   };
 
@@ -118,7 +124,7 @@ export function ChoiceMenu<T extends string>({
               role="menu"
               aria-label={menuLabel}
               onKeyDown={onMenuKey}
-              style={{ top: place.top, right: place.right }}
+              style={{ top: place.top, right: place.right, left: place.left }}
               className="fixed z-50 w-56 max-w-[calc(100vw-1rem)] overflow-hidden rounded-xl border border-line bg-surface py-1 shadow-lift animate-scale-in"
             >
               <p aria-hidden="true" className="px-3 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-3">

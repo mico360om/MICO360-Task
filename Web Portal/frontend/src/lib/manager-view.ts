@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
 import { useAuthStore } from '../stores/auth-store';
 import { useManagerViewStore } from '../stores/manager-view-store';
+import { msg } from './i18n';
 
 export { MANAGER_VIEW_CODE, isManagerViewRefusal, noteManagerViewRefusal, useManagerViewStore } from '../stores/manager-view-store';
 
@@ -19,18 +20,19 @@ export { MANAGER_VIEW_CODE, isManagerViewRefusal, noteManagerViewRefusal, useMan
  * it on here too.
  */
 
+/** English kept with msg(): the places that show these call t() (the language can change while the page is open). */
 export const MANAGER_VIEW_WORDS = {
-  label: 'Manager View',
-  hint: 'Hides settings and admin pages',
-  badge: 'Manager View',
-  badgeTitle: 'Manager View is on: settings and admin pages are hidden. Turn it off in your account menu.',
-  blockedTitle: 'Manager View is on',
-  blockedText: 'Manager View is on — turn it off to open this page.',
-  turnOff: 'Turn off Manager View',
-  turningOff: 'Turning off…',
-  turnedOn: 'Manager View is on. Settings and admin pages are hidden.',
-  turnedOff: 'Manager View is off.',
-  failed: 'Couldn’t change Manager View. Please try again.',
+  label: msg('Manager View'),
+  hint: msg('Hides settings and admin pages'),
+  badge: msg('Manager View'),
+  badgeTitle: msg('Manager View is on: settings and admin pages are hidden. Turn it off in your account menu.'),
+  blockedTitle: msg('Manager View is on'),
+  blockedText: msg('Manager View is on — turn it off to open this page.'),
+  turnOff: msg('Turn off Manager View'),
+  turningOff: msg('Turning off…'),
+  turnedOn: msg('Manager View is on. Settings and admin pages are hidden.'),
+  turnedOff: msg('Manager View is off.'),
+  failed: msg('Couldn’t change Manager View. Please try again.'),
 } as const;
 
 /** This administrator's Manager View: on, and whether that is known yet. Never on for anyone else. */

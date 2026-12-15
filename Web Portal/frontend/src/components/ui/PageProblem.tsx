@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ApiError } from '../../lib/api-client';
 import { Button } from './Button';
+import { t } from '../../lib/i18n';
 
 /** True when the server said the record is not there (or not visible to this person). */
 export function isMissing(error: unknown): boolean {
@@ -36,8 +37,7 @@ export function PageProblem({ title, message, backTo, backLabel, onRetry, retryi
       <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
         {onRetry ? (
           <Button onClick={onRetry} loading={retrying}>
-            Try again
-          </Button>
+            {t('Try again')}</Button>
         ) : null}
         <Link
           to={backTo}

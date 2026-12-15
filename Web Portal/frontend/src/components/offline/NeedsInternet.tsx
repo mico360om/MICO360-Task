@@ -2,6 +2,7 @@ import { cloneElement, useEffect, useId, useState, type MouseEvent, type ReactEl
 import { isOnlineOnlyRoute, isTabOfflineRoute, NEEDS_INTERNET, PAGE_NEEDS_INTERNET, tabOpenedOffline, useNeedsInternet } from '../../lib/offline/online-only';
 import { Button } from '../ui/Button';
 import { TOUCH_TALL } from '../../lib/touch';
+import { t } from '../../lib/i18n';
 
 type ChildProps = {
   onClick?: (e: MouseEvent<HTMLElement>) => void;
@@ -29,14 +30,14 @@ export function NeedsInternet({ children, when = true }: { children: ReactElemen
     <>
       {cloneElement(children, {
         onClick: block,
-        title: NEEDS_INTERNET,
+        title: t(NEEDS_INTERNET),
         'aria-disabled': 'true',
         'aria-describedby': [own['aria-describedby'], id].filter(Boolean).join(' '),
         'data-needs-internet': '',
         className: `${own.className ?? ''} cursor-not-allowed opacity-50`.trim(),
       } as Partial<ChildProps>)}
       <span id={id} hidden>
-        {NEEDS_INTERNET}
+        {t(NEEDS_INTERNET)}
       </span>
     </>
   );
@@ -50,12 +51,12 @@ export function NeedsInternetArea({ children, when = true }: { children: ReactNo
   const offline = useNeedsInternet();
   if (!offline || !when) return <>{children}</>;
   return (
-    <fieldset disabled title={NEEDS_INTERNET} data-needs-internet-area className="m-0 min-w-0 border-0 p-0">
+    <fieldset disabled title={t(NEEDS_INTERNET)} data-needs-internet-area className="m-0 min-w-0 border-0 p-0">
       <p data-needs-internet className="mb-2 inline-flex items-center gap-1.5 rounded-md bg-ground px-2 py-1 text-xs font-medium text-ink-2">
         <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
           <path d="M3 3l18 18M8.5 8.6A5 5 0 0 0 7 12.1 4 4 0 0 0 7.5 20H17" />
         </svg>
-        {NEEDS_INTERNET}
+        {t(NEEDS_INTERNET)}
       </p>
       {children}
     </fieldset>
@@ -70,7 +71,7 @@ export function NeedsInternetCard() {
         <path d="M3 3l18 18M8.5 8.6A5 5 0 0 0 7 12.1 4 4 0 0 0 7.5 20H17m3.2-1.6A3.5 3.5 0 0 0 18 12a6 6 0 0 0-7.7-5.7" />
       </svg>
       <p role="status" className="text-sm text-ink-2">
-        {PAGE_NEEDS_INTERNET}
+        {t(PAGE_NEEDS_INTERNET)}
       </p>
     </section>
   );
@@ -97,8 +98,7 @@ export function TabOfflineGate({ path, children }: { path: string; children: Rea
       <NeedsInternetCard />
       <div className="mt-3 flex justify-center">
         <Button variant="secondary" onClick={() => setOpenedOffline(false)} className={TOUCH_TALL}>
-          Try again
-        </Button>
+          {t('Try again')}</Button>
       </div>
     </div>
   );

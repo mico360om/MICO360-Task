@@ -102,7 +102,14 @@ export const SETTING_SCHEMAS = {
   // copy may be used without reaching the server (1 / 7 / 14 / 30, or 0 = no limit; 7 by default).
   'offline.enabled': z.boolean(),
   'offline.maxDays': z.union([z.literal(1), z.literal(7), z.literal(14), z.literal(30), z.literal(0)]),
+  // Arabic version (Dec 2026): "Arabic (preview)" — who may switch the website to Arabic while it is being built:
+  // nobody ('off', the default), administrators only, or everyone. The website reads it from /config.
+  'language.arabicPreview': z.enum(['off', 'admins', 'everyone']),
 } as const;
+
+/** Arabic version: who may choose Arabic while it is a preview (off until an administrator changes it). */
+export type ArabicPreview = 'off' | 'admins' | 'everyone';
+export const ARABIC_PREVIEW_KEY = 'language.arabicPreview';
 
 /** Offline app: until an administrator changes them, offline use is on and a copy may be used 7 days. */
 export const DEFAULT_OFFLINE_SETTINGS = { enabled: true, maxDays: 7 } as const;
@@ -208,6 +215,12 @@ export function createSettingsService({ settings }: SettingsServiceDeps) {
     return parsed.success ? parsed.data : true;
   }
 
+  /** Arabic version: "Arabic (preview)" — off unless an administrator changed it (a broken value: off). */
+  async function arabicPreview(): Promise<ArabicPreview> {
+    const parsed = SETTING_SCHEMAS['language.arabicPreview'].safeParse(await get('language.arabicPreview'));
+    return parsed.success ? parsed.data : 'off';
+  }
+
   async function companySettings(): Promise<{ weekStart: 0 | 1 | 6; weeklySummaryEnabled: boolean }> {
     const all = await settings.getAll();
     const raw = (key: SettingKey) => all.find((s) => s.key === key)?.value;
@@ -225,7 +238,7 @@ export function createSettingsService({ settings }: SettingsServiceDeps) {
     return { enabled: enabled.success ? enabled.data : DEFAULT_OFFLINE_SETTINGS.enabled, maxDays: maxDays.success ? maxDays.data : DEFAULT_OFFLINE_SETTINGS.maxDays };
   }
 
-  return { getAll, get, set, getCarryForward, workingHours, dailyLimit, companyWeekStart, weeklySummaryEnabled, companySettings, meetingReminders, collectBrowserErrors, invitationDays, roomsEnabled, offlineSettings };
+  return { getAll, get, set, getCarryForward, workingHours, dailyLimit, companyWeekStart, weeklySummaryEnabled, companySettings, meetingReminders, collectBrowserErrors, invitationDays, roomsEnabled, offlineSettings, arabicPreview };
 }
 
 export type SettingsService = ReturnType<typeof createSettingsService>;
