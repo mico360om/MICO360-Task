@@ -299,6 +299,11 @@ export interface DoorStatus {
   extend: number[];
   /** The room's open hours (the door app dims outside them); nulls: no limit. */
   hours?: { openFrom: number | null; openUntil: number | null; openDays: number[] | null };
+  /**
+   * Several doors per room (Dec 2026): this screen's own name and how many screens the room has — shown on the door
+   * when there are several. null/absent: the preview, or an older server.
+   */
+  screen?: { name: string; count: number } | null;
 }
 
 export interface TabletRow {
@@ -457,6 +462,8 @@ export function roomsApi(client: ApiClient) {
         client.post<{ data: { tablet: TabletRow; code: string; expiresAt: string } }>('/admin/room-tablets', input).then((r) => r.data),
       newCode: (id: string) => client.post<{ data: { code: string; expiresAt: string } }>(`/admin/room-tablets/${id}/code`, {}).then((r) => r.data),
       revokeTablet: (id: string) => client.del<void>(`/admin/room-tablets/${id}`),
+      /** Several doors per room (Dec 2026): a screen's new name (unique in its room). */
+      renameTablet: (id: string, name: string) => client.patch<{ data: TabletRow }>(`/admin/room-tablets/${id}`, { name }).then((r) => r.data),
       // Door screen templates (Dec 2026): the site default and each room's own.
       doorTemplates: () => client.get<{ data: DoorTemplateOverview }>('/admin/door-templates').then((r) => r.data),
       setDoorTemplateDefault: (template: string) => client.put<{ data: { default: string } }>('/admin/door-templates/default', { template }).then((r) => r.data),

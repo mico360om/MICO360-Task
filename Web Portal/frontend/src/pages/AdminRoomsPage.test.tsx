@@ -389,6 +389,14 @@ describe('Manage rooms layout (1.29.1)', () => {
     expect(screen.getByRole('listitem', { name: 'Store room' })).toHaveTextContent('Everyone in the building’s companies');
   });
 
+  // Several doors per room (Dec 2026): a room whose screens are not all in touch says so on its card.
+  it('a room card warns when some of its screens are offline (“1 of 2 screens offline”)', async () => {
+    renderPage();
+    const one = await screen.findByRole('listitem', { name: 'Room 1' });
+    await waitFor(() => expect(within(one).getByRole('status')).toHaveTextContent('1 of 2 screens offline'));
+    expect(screen.getByRole('listitem', { name: 'Store room' })).not.toHaveTextContent('offline');
+  });
+
   it('archived rooms show (muted) with Bring back when asked', async () => {
     rooms[1]!.archived = true;
     const user = userEvent.setup();

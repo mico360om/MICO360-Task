@@ -96,6 +96,8 @@ function world(opts: { privateAllowed?: boolean; users?: User[]; bookings?: Book
   const staffQueries: unknown[] = [];
   const prisma = {
     roomTablet: {
+      // Several doors per room (Dec 2026): the status counts the room’s screens (this one).
+      async count() { await tick(); return 1; },
       async findUnique({ where }: { where: { id?: string; pairingCodeHash?: string; tokenHash?: string } }) {
         await tick();
         const hit = (where.id && where.id === tablet.id) || (where.pairingCodeHash && where.pairingCodeHash === tablet.pairingCodeHash) || (where.tokenHash && where.tokenHash === tablet.tokenHash);

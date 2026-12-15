@@ -1999,6 +1999,9 @@ model RoomBooking {
   /// organizer's company). Removing a company or project for good leaves the booking (SET NULL).
   companyId     String?
   projectId     String?
+  /// Several doors per room (Dec 2026): the door screen a Book now was made at (null: not made at a door, made
+  /// before this was kept, or the screen's record is gone).
+  doorTabletId  String?
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
   /// The record is kept for good: a room or person with bookings can't be removed from the database (rooms are
@@ -2010,6 +2013,7 @@ model RoomBooking {
   cancelledBy User?             @relation("RoomBookingCanceller", fields: [cancelledById], references: [id], onDelete: SetNull)
   company     Company?          @relation(fields: [companyId], references: [id], onDelete: SetNull)
   project     Project?          @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  doorTablet  RoomTablet?       @relation(fields: [doorTabletId], references: [id], onDelete: SetNull)
 
   @@index([roomId, startAt, endAt])
   @@index([organizerId, startAt])
@@ -2051,6 +2055,7 @@ model RoomTablet {
   updatedAt        DateTime  @updatedAt
   room             Room      @relation(fields: [roomId], references: [id], onDelete: Cascade)
   requests         RoomDoorRequest[]
+  bookings         RoomBooking[]
 
   @@index([roomId])
   @@map("room_tablets")

@@ -270,6 +270,11 @@ export async function registerRoomRoutes(app: FastifyInstance, deps: RoomRouteDe
       reply.code(201);
       return { data: await door.createTablet(viewerOf(req), body) };
     });
+    // Several doors per room (Dec 2026): a screen's new name (unique in its room).
+    app.patch('/admin/room-tablets/:id', own, async (req) => {
+      const body = z.object({ name: z.string().trim().min(1).max(80) }).strict().parse(req.body ?? {});
+      return { data: await door.renameTablet(viewerOf(req), idParam.parse(req.params).id, body) };
+    });
     app.post('/admin/room-tablets/:id/code', own, async (req) => ({ data: await door.newPairingCode(viewerOf(req), idParam.parse(req.params).id) }));
     app.delete('/admin/room-tablets/:id', own, async (req, reply) => {
       await door.revokeTablet(viewerOf(req), idParam.parse(req.params).id);

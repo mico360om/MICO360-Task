@@ -232,6 +232,28 @@ describe('a booking’s history', () => {
     expect(desk.steps.map((s) => [s.what, s.where])).toEqual([['Booked now', 'From the desk']]);
   });
 
+  // Several doors per room (Dec 2026): each step at a door says which door.
+  it('which door: Book now, check in, extend and end early name the screen (older steps without it say nothing)', () => {
+    const opts = { cancelRecordSince: since, changesRecordedFrom: recordedFrom };
+    const booked = bookingTimeline(tb({ atDoor: true, status: 'CHECKED_IN', checkedInAt: at('03:00', '2027-01-10'), doorScreen: 'North door' }), [], names, opts);
+    expect(booked.steps[0]!.details).toContain('At North door');
+    const steps = bookingTimeline(
+      tb({ status: 'ENDED_EARLY', checkedInAt: at('05:01'), freedAt: at('05:40') }),
+      [
+        fact('room.checked_in', at('05:01'), 'u-sara', { room: 'Room 1 · HQ', atDoor: true, screen: 'North door' }),
+        fact('room.extended', at('05:30'), null, { room: 'Room 1 · HQ', from: at('06:00').toISOString(), to: at('06:15').toISOString(), screen: 'South door' }),
+        fact('room.ended_early', at('05:40'), 'u-sara', { room: 'Room 1 · HQ', at: at('05:40').toISOString() }),
+      ],
+      names,
+      opts,
+    ).steps;
+    expect(steps.slice(1).map((s) => [s.what, s.details])).toEqual([
+      ['Checked in', ['At North door']],
+      ['Extended', ['Ends: 10:00 AM → 10:15 AM', 'At South door']],
+      ['Ended early', []],
+    ]);
+  });
+
   it('a website booking from before changes were recorded says so (when it could have been changed); a recorded one doesn’t', () => {
     const touched = new Date('2026-12-05T12:00:00Z');
     const legacy = bookingTimeline(tb({ createdAt: new Date('2026-12-01T08:00:00Z'), updatedAt: touched }), [], names, { cancelRecordSince: since, changesRecordedFrom: recordedFrom });

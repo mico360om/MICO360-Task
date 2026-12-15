@@ -17,6 +17,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 ### New features
 - Dark mode follows you: your look (Light, Dark or Auto) is saved on your account, so it is the same on every computer, phone and browser you sign in on. Auto (follow device) changes with your device’s own light or dark setting. Change it in Settings → Appearance, or straight from the account menu (top right) under Look.
 - Automatic rules (System Settings → Automatic rules, administrators): simple “when this happens, do that” rules for each company — for example, when a task is marked Done, notify the project’s managers; or when a task is overdue by 3 days, set its priority to Urgent. A rule can start when a task is created, marked Done, moved to a status, overdue by some days, due in some days, assigned or unassigned, commented on, or its priority changes; can be limited to chosen projects, priorities, tags, categories, assignees or creators; and can notify people, set the priority, move the task, assign someone, add a watcher, a tag, a category or a comment. Each rule has an on/off switch, when it last ran, its last 50 runs and “Test on a task” (shows what it would do without changing anything). The task’s history and comments show “Automatic rule: <name>”. A rule’s own changes never start other rules, and an overdue or due-soon rule acts once per task for each due date. Up to 50 rules per company.
+- Meeting rooms with several doors: a room can have a door screen at each door, and they all work as one. Each screen in a room has its own name (such as North door or South door; the same name twice in one room is refused). When a room has several screens, each one shows its name at the bottom. A booking made at a door, and every check in, extend and end early, says which door it was done at in the booking’s history and the meeting’s History.
+- Manage rooms → Door screens: Rename a screen, Turn off now asks first, and turned-off screens are hidden (tick off “Hide turned-off screens” to see them). A room card says when some of its screens are offline, for example “1 of 2 screens offline”.
 
 ### Improvements
 - The database library was upgraded to the latest version (Prisma 7) for security and speed.
@@ -26,12 +28,18 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - Error log: a page left open on an older version that can't load one of its files after an update now says "A new version of MICO360 Tasks is ready" with Reload, and the Error log lists it calmly under the update instead of as a blocked file.
 - Dark mode was checked on every page and dialog: the selected Timeline view and meeting-note filter now stand out clearly in dark, focus rings sit on the right background, and the loading screen and the installed app’s status bar match your look.
 - Client portal: Settings has a Look switch (Light, Dark or Auto), kept on that device.
+- Door screen health (Room reports) lists each room’s screens together: by room, then by screen name.
+- Clearer words: Door screens explains how to unpair a screen in the Room Display app (hold the top-left corner for 3 seconds), and View tablet screen says the buttons work on the room’s door screens.
+
+### Security
+- Room PINs: wrong PINs for a person now add up across all the doors of a room. Five wrong PINs, at any of the room’s doors, lock that person at every door of the room for 5 minutes (others can still use the doors). Each screen still locks after five wrong PINs on it too.
 
 ### Bug fixes
 - My Tasks and the Dashboard no longer jump while they load: the boxes above the list (To approve, Checklist items for me, Overdue learning, Install the app) keep their room, and on a first visit the list and the widgets wait a moment for them.
 - The daily email and minutes email previews open their links (such as "Visit website") in a new tab; before, the link was blocked inside the preview.
 - Error log: a code file that didn't load is called a script file, not a style file.
 - Printing a page while in dark mode now always prints in the light look, on white paper.
+- End early or Extend pressed at two doors of the same room at the same moment now counts once. The other door says “This meeting already ended.” (or that the booking was just changed at another door) instead of ending or extending it twice.
 
 ## [1.39.1] - 2026-12-15
 

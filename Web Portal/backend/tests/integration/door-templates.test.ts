@@ -153,7 +153,9 @@ describe('door screen templates (database)', () => {
     await rooms.reconcile([now.id, secret.id]);
     const onTablet = await door.status(tablet);
     const viewed = await door.preview(admin, r.id);
-    expect(viewed).toEqual(onTablet);
+    // Several doors per room (Dec 2026): only the paired screen says which screen it is.
+    expect(onTablet.screen).toEqual({ name: 'Door 1', count: 1 });
+    expect(viewed).toEqual({ ...onTablet, screen: null });
     expect(viewed).toMatchObject({ template: 'split', state: 'BUSY', current: { title: 'Site review' } });
     expect(JSON.stringify(viewed)).not.toContain('Secret merger');
     expect(viewed.today.find((b) => b.private)).toMatchObject({ title: 'Booked', organizerName: null });

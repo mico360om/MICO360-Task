@@ -208,6 +208,8 @@ export interface TimelineBooking {
   private: boolean;
   company: string | null;
   project: string | null;
+  /** Several doors per room (Dec 2026): the door screen a Book now was made at (null/absent: none, or not kept). */
+  doorScreen?: string | null;
 }
 
 export interface BookingStep {
@@ -302,6 +304,8 @@ export function bookingTimeline(b: TimelineBooking, facts: ReadonlyArray<AuditFa
   const doorWhere = (v: Record<string, unknown>): StepWhere => (v.fromDesk ? 'From the desk' : 'Door screen');
   const doorWho = (id: string | null) => nameOf(id) ?? 'Someone at the door';
   const byPerson = (id: string | null): StepWhere => (id ? 'Website' : 'By itself');
+  // Several doors per room (Dec 2026): which door (steps from before it was kept say nothing).
+  const atScreen = (v: Record<string, unknown>): string[] => (typeof v.screen === 'string' && v.screen ? [`At ${v.screen}`] : []);
 
   const sorted = [...facts].sort((x, y) => x.at.getTime() - y.at.getTime());
   const bookedFact = sorted.find((f) => f.action === 'room.booked');
@@ -325,6 +329,7 @@ export function bookingTimeline(b: TimelineBooking, facts: ReadonlyArray<AuditFa
       ...(pick('private', b.private) ? ['Private'] : []),
       ...(b.organizerId !== b.createdById ? [`For ${nameOf(b.organizerId)}`] : []),
       ...(instant ? ['Checked in at once'] : []),
+      ...(b.atDoor && b.doorScreen ? [`At ${b.doorScreen}`] : []),
     ];
     add(b.createdAt, instant ? 'Booked now' : 'Booked', details, nameOf(b.createdById), way);
     // Without the entry: it waited for approval when it was ever decided (or waits now), unless a change sent it.
@@ -355,16 +360,16 @@ export function bookingTimeline(b: TimelineBooking, facts: ReadonlyArray<AuditFa
         break;
       }
       case 'room.checked_in':
-        add(f.at, 'Checked in', [], doorWho(f.userId), nv.atDoor === false ? 'From the desk' : doorWhere(nv));
+        add(f.at, 'Checked in', atScreen(nv), doorWho(f.userId), nv.atDoor === false ? 'From the desk' : doorWhere(nv));
         break;
       case 'room.extended': {
         const from = dateOf(nv.from);
         const to = dateOf(nv.to);
-        add(f.at, 'Extended', from && to ? [`Ends: ${clockIn(from, tz)} → ${clockIn(to, tz)}`] : [], doorWho(f.userId), doorWhere(nv));
+        add(f.at, 'Extended', [...(from && to ? [`Ends: ${clockIn(from, tz)} → ${clockIn(to, tz)}`] : []), ...atScreen(nv)], doorWho(f.userId), doorWhere(nv));
         break;
       }
       case 'room.ended_early':
-        add(f.at, 'Ended early', [], doorWho(f.userId), doorWhere(nv));
+        add(f.at, 'Ended early', atScreen(nv), doorWho(f.userId), doorWhere(nv));
         break;
       default:
         // room.booked (the first step), room.booked_now (Book now: the first step), room.released (from the row).

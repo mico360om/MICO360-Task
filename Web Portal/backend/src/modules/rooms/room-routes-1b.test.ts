@@ -42,6 +42,7 @@ async function makeApp() {
     async createTablet(v: { roles: string[] }, input: unknown) { adminOnly(v); calls.push(['createTablet', input]); return { code: 'ABCD-EFGH' }; },
     async newPairingCode(v: { roles: string[] }) { adminOnly(v); return { code: 'ABCD-EFGH' }; },
     async revokeTablet(v: { roles: string[] }, id: string) { adminOnly(v); calls.push(['revoke', id]); },
+    async renameTablet(v: { roles: string[] }, id: string, input: unknown) { adminOnly(v); calls.push(['rename', id, input]); return { id, name: 'Garden door' }; },
     async preview(v: { roles: string[] }) { adminOnly(v); return { state: 'FREE' }; },
     async pair(code: string) { calls.push(['pair', code]); return { token: 'rdt_x', tablet }; },
     async checkAdminCode(code: string, t: { id: string } | null) { calls.push(['checkAdminCode', code, t?.id ?? null]); },
@@ -80,6 +81,19 @@ describe('meeting rooms stage 1b — the routes', () => {
     expect(calls).toContainEqual(['decide', { ids: ['b1'], decision: 'decline', reason: 'Board meeting' }]);
     expect((await app.inject({ method: 'POST', url: '/api/v1/admin/room-tablets', headers: await auth('a1', ['ADMIN']), payload: { roomId: 'r1', name: 'Lobby' } })).statusCode).toBe(201);
     expect((await app.inject({ method: 'DELETE', url: '/api/v1/admin/room-tablets/t1', headers: await auth('a1', ['ADMIN']) })).statusCode).toBe(204);
+  });
+
+  // Several doors per room (Dec 2026): an administrator renames a screen.
+  it('rename a door screen: administrators only, a name of 1 to 80 characters', async () => {
+    const { app, calls } = await makeApp();
+    const url = '/api/v1/admin/room-tablets/t1';
+    expect((await app.inject({ method: 'PATCH', url, payload: { name: 'Garden door' } })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'PATCH', url, headers: await auth(), payload: { name: 'Garden door' } })).statusCode).toBe(403);
+    for (const name of ['', '   ', 'x'.repeat(81)]) expect((await app.inject({ method: 'PATCH', url, headers: await auth('a1', ['ADMIN']), payload: { name } })).statusCode, name).toBe(400);
+    const res = await app.inject({ method: 'PATCH', url, headers: await auth('a1', ['ADMIN']), payload: { name: ' Garden door ' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ data: { id: 't1', name: 'Garden door' } });
+    expect(calls).toContainEqual(['rename', 't1', { name: 'Garden door' }]);
   });
 
   it('a person’s own room PIN and the QR confirm page need a sign-in', async () => {

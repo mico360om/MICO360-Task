@@ -44,6 +44,20 @@ describe('the door screen', () => {
     expect(panel.getByRole('button', { name: 'End now' })).toBeTruthy();
   });
 
+  // Several doors per room (Dec 2026): a room with several screens — each says which door it is (any template).
+  it('a room with several screens: the screen shows its own name; one screen, or the preview, shows none', () => {
+    for (const template of ['classic', 'split', 'clock', 'photo']) {
+      const { unmount } = render(<DoorScreen status={status({ template, screen: { name: 'North door', count: 2 } })} online />);
+      expect(screen.getByLabelText('This screen: North door'), template).toHaveTextContent('North door');
+      unmount();
+    }
+    const { unmount } = render(<DoorScreen status={status({ screen: { name: 'North door', count: 1 } })} online />);
+    expect(screen.queryByLabelText('This screen: North door')).toBeNull();
+    unmount();
+    render(<DoorScreen status={status({ screen: null })} online readOnly />);
+    expect(screen.queryByLabelText(/This screen/)).toBeNull();
+  });
+
   it('a PIN room: the person taps their name from the booking’s people, then types their PIN (4–6 digits) and OK', async () => {
     const act = vi.fn(async () => ({ message: 'Extended until 11:15 AM.' }));
     render(<DoorScreen status={status()} online act={act} />);
@@ -174,7 +188,7 @@ describe('the door screen', () => {
     await userEvent.click(b);
     expect(act).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByText('View only — the buttons work on the room’s tablet.')).toBeTruthy();
+    expect(screen.getByText('View only — the buttons work on the room’s door screens.')).toBeTruthy();
   });
 
   it('offline: “Reconnecting”, and the buttons wait', () => {
