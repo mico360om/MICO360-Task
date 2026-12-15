@@ -1,18 +1,34 @@
 import { useEffect, useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
-import { smsApi, type SmsPersonInput, type SmsPersonKinds, type SmsPersonSettings } from '../../api/sms';
+import { smsApi, type SmsPersonInput, type SmsPersonKinds, type SmsPersonSettings, type UrgentChannel } from '../../api/sms';
 import { useAuthStore } from '../../stores/auth-store';
 import { ApiError } from '../../lib/api-client';
 import { DEFAULT_SMS_DIAL, normalizePhone, splitPhone } from '../../lib/sms-phone';
 import { Button } from '../ui/Button';
 import { LoadError } from '../ui/LoadError';
 import { Toggle } from '../ui/Toggle';
+import { fieldClass } from '../ui/Field';
 import { PhoneInput } from './PhoneInput';
 import { SettingCardTitle, type SettingChip } from '../settings-hub/SettingCardTitle';
 
 export const SMS_ME_KEY = ['sms', 'me'] as const;
 export const SMS_NEEDS_PHONE = 'Add a mobile number first to get SMS for Super Urgent tasks.';
+export const URGENT_NEEDS_PHONE = 'Add a mobile number first to get urgent alerts.';
+
+/** WhatsApp notifications (15 Dec 2026): "Urgent alerts by" — Off is the existing smsUrgent false. */
+export type UrgentChoice = 'OFF' | UrgentChannel;
+export const URGENT_CHOICES: { value: UrgentChoice; label: string }[] = [
+  { value: 'OFF', label: 'Off' },
+  { value: 'SMS', label: 'SMS' },
+  { value: 'WHATSAPP', label: 'WhatsApp' },
+  { value: 'BOTH', label: 'SMS and WhatsApp' },
+];
+
+/** The select's value from what the server says. */
+export function urgentChoiceOf(v: Pick<SmsPersonSettings, 'smsUrgent' | 'urgentChannel'>): UrgentChoice {
+  return v.smsUrgent ? (v.urgentChannel ?? 'SMS') : 'OFF';
+}
 
 /** The number form's starting values from a saved number (+968… → Oman, "91234567"). */
 export function phoneDraft(saved: string | null | undefined): { dial: string; national: string } {
@@ -44,13 +60,20 @@ export function SmsNumberForm({
   const [dial, setDial] = useState(start.dial);
   const [phone, setPhone] = useState(start.national);
   const [urgent, setUrgent] = useState(value.smsUrgent);
+  const [choice, setChoice] = useState<UrgentChoice>(urgentChoiceOf(value));
+  const [fallback, setFallback] = useState(value.whatsappFallback ?? true);
   const [local, setLocal] = useState<string | null>(null);
   useEffect(() => {
     const d = phoneDraft(value.smsPhone);
     setDial(d.dial);
     setPhone(d.national);
     setUrgent(value.smsUrgent);
-  }, [value.smsPhone, value.smsUrgent]);
+    setChoice(urgentChoiceOf({ smsUrgent: value.smsUrgent, urgentChannel: value.urgentChannel }));
+    setFallback(value.whatsappFallback ?? true);
+  }, [value.smsPhone, value.smsUrgent, value.urgentChannel, value.whatsappFallback]);
+  const own = who === 'you';
+  // While WhatsApp is on, a person's own card chooses the channel; otherwise it is exactly the SMS switch.
+  const whatsapp = own && value.whatsappAvailable === true;
 
   const submit = () => {
     const typed = phone.trim();
@@ -58,25 +81,52 @@ export function SmsNumberForm({
       const n = normalizePhone(typed, dial);
       if (!n.ok) return setLocal(n.reason);
     }
+    if (whatsapp) {
+      const on = choice !== 'OFF';
+      if (on && !typed) return setLocal(URGENT_NEEDS_PHONE);
+      setLocal(null);
+      return onSave({ smsPhone: typed || null, smsUrgent: on, dial, urgentChannel: on ? (choice as UrgentChannel) : (value.urgentChannel ?? 'SMS'), whatsappFallback: fallback });
+    }
     if (urgent && !typed) return setLocal(SMS_NEEDS_PHONE);
     setLocal(null);
     onSave({ smsPhone: typed || null, smsUrgent: urgent, dial });
   };
 
-  const own = who === 'you';
   return (
     // Not a <form>: it also sits inside the Edit user form (its own Save).
     <div data-sms-number className="grid gap-3">
       <PhoneInput dial={dial} onDial={setDial} value={phone} onChange={setPhone} label="Mobile number" invalid={Boolean(local)} describedBy={hint} />
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-ink">SMS for Super Urgent tasks</p>
+      {whatsapp ? (
+        <div className="grid gap-2">
+          <label className="grid gap-1 text-sm">
+            <span className="font-medium text-ink">Urgent alerts by</span>
+            <select className={fieldClass(false, 'w-auto')} value={choice} onChange={(e) => setChoice(e.target.value as UrgentChoice)} aria-describedby={hint}>
+              {URGENT_CHOICES.map((c) => (
+                <option key={c.value} value={c.value}>{c.label}</option>
+              ))}
+            </select>
+          </label>
           <p id={hint} className="text-xs text-ink-2">
-            {own ? 'A text when you’re given a Super Urgent task, before it’s due and while it’s overdue. Your quiet hours and Pause hold the reminders.' : `Texts ${who} about Super Urgent tasks they’re given.`}
+            A message when you’re given a Super Urgent task, before it’s due and while it’s overdue, to the number above. Your quiet hours and Pause hold the reminders.
           </p>
+          {choice === 'WHATSAPP' ? (
+            <label className="flex items-center gap-2 text-sm text-ink [@media(pointer:coarse)]:min-h-11">
+              <input type="checkbox" checked={fallback} onChange={(e) => setFallback(e.target.checked)} className="h-4 w-4 cursor-pointer accent-brand [@media(pointer:coarse)]:h-6 [@media(pointer:coarse)]:w-6" />
+              If WhatsApp doesn’t work, send an SMS instead
+            </label>
+          ) : null}
         </div>
-        <Toggle on={urgent} onChange={() => setUrgent(!urgent)} label="SMS for Super Urgent tasks" describedBy={hint} />
-      </div>
+      ) : (
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-ink">SMS for Super Urgent tasks</p>
+            <p id={hint} className="text-xs text-ink-2">
+              {own ? 'A text when you’re given a Super Urgent task, before it’s due and while it’s overdue. Your quiet hours and Pause hold the reminders.' : `Texts ${who} about Super Urgent tasks they’re given.`}
+            </p>
+          </div>
+          <Toggle on={urgent} onChange={() => setUrgent(!urgent)} label="SMS for Super Urgent tasks" describedBy={hint} />
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-3">
         <Button type="button" onClick={submit} size="sm" variant="secondary" loading={saving} className="[@media(pointer:coarse)]:!min-h-11">
           Save
@@ -112,7 +162,7 @@ export function SmsSettings() {
   return (
     <section data-sms-settings className="card card-pad h-full" aria-labelledby="sms-me-heading">
       <SettingCardTitle id="sms-me-heading" icon="sms" chip={smsMeChip(q.data)}>
-        SMS
+        {q.data?.whatsappAvailable ? 'SMS & WhatsApp' : 'SMS'}
       </SettingCardTitle>
       {q.isError ? (
         <LoadError what="your SMS settings" onRetry={() => void q.refetch()} />

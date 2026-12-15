@@ -170,3 +170,39 @@ describe('More SMS (owner, 12 Dec 2026): Send my sign-in code by Email / SMS', (
     expect(screen.getByText('Add your mobile number under SMS first.')).toBeInTheDocument();
   });
 });
+
+describe('WhatsApp (15 Dec 2026): Send my sign-in code by Email / SMS / WhatsApp', () => {
+  const offer = (o: Record<string, unknown> = {}) => ({ smsShown: true, smsAllowed: true, whatsappShown: true, choice: 'EMAIL', phone: '+968 ••••4567', hint: null, ...o });
+
+  it('a third choice while WhatsApp can take it; choosing it saves WHATSAPP', async () => {
+    status = { ...status, codeBy: offer() };
+    signIn(['ADMIN']);
+    wrap(<TwoStepSettings />);
+    const wa = await screen.findByRole('radio', { name: 'WhatsApp (+968 ••••4567)' });
+    expect(screen.getByRole('radio', { name: 'SMS (+968 ••••4567)' })).toBeInTheDocument();
+    await userEvent.click(wa);
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'WhatsApp (+968 ••••4567)' })).toBeChecked());
+    expect(screen.getByText('On (code by WhatsApp)')).toBeInTheDocument();
+  });
+
+  it('shown with only WhatsApp on (no SMS choice), and not shown without whatsappShown', async () => {
+    status = { ...status, codeBy: offer({ smsShown: false }) };
+    signIn(['ADMIN']);
+    const { unmount } = wrap(<TwoStepSettings />);
+    expect(await screen.findByRole('radio', { name: 'WhatsApp (+968 ••••4567)' })).toBeEnabled();
+    expect(screen.queryByRole('radio', { name: /^SMS/ })).toBeNull();
+    unmount();
+    status = { ...status, codeBy: offer({ whatsappShown: false }) };
+    wrap(<TwoStepSettings />);
+    await screen.findByRole('radio', { name: 'SMS (+968 ••••4567)' });
+    expect(screen.queryByRole('radio', { name: /WhatsApp/ })).toBeNull();
+  });
+
+  it('no mobile number: WhatsApp is disabled, like SMS', async () => {
+    status = { ...status, codeBy: offer({ smsAllowed: false, phone: null }) };
+    signIn(['ADMIN']);
+    wrap(<TwoStepSettings />);
+    expect(await screen.findByRole('radio', { name: 'WhatsApp' })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: 'SMS' })).toBeDisabled();
+  });
+});

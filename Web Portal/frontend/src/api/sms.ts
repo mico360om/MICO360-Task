@@ -66,9 +66,14 @@ export interface SmsPersonKinds {
   smsSystem: boolean;
 }
 
+/** WhatsApp notifications (15 Dec 2026): one outbox; null = not sent yet (the person's choice decides when it goes). */
+export type SmsChannel = 'SMS' | 'WHATSAPP';
+
 export interface SmsLogRow {
   id: string;
   kind: SmsKind;
+  /** How it went: by SMS or WhatsApp; null while not sent yet. Older servers leave it out. */
+  channel?: SmsChannel | null;
   beforeMinutes: number | null;
   dueDay: string | null;
   /** Masked: "+968 ••••4567". */
@@ -161,6 +166,8 @@ export interface SmsLogQuery {
   to?: string;
   userId?: string;
   task?: string;
+  /** WhatsApp notifications (15 Dec 2026): only SMS or only WhatsApp messages. */
+  channel?: SmsChannel;
   page?: number;
 }
 
@@ -170,7 +177,16 @@ export interface SmsPersonSettings {
   /** Set when SMS can't go to the saved number's country ("SMS is only sent to numbers in: Oman. …"). */
   countryNote?: string | null;
   kinds?: SmsPersonKinds;
+  /** WhatsApp (15 Dec 2026): how urgent alerts go — SMS, WhatsApp or both (smsUrgent false = off). */
+  urgentChannel?: UrgentChannel;
+  /** WhatsApp chosen: if WhatsApp doesn't work, send an SMS instead. */
+  whatsappFallback?: boolean;
+  /** WhatsApp alerts are on: the person may choose it (their own page only). */
+  whatsappAvailable?: boolean;
 }
+
+/** WhatsApp notifications (15 Dec 2026): the channel a person's urgent alerts go by. */
+export type UrgentChannel = 'SMS' | 'WHATSAPP' | 'BOTH';
 
 export interface SmsPersonInput {
   smsPhone: string | null;
@@ -179,6 +195,9 @@ export interface SmsPersonInput {
   dial?: string;
   /** Their own page only: the switch per new kind. */
   kinds?: SmsPersonKinds;
+  /** Their own page, while WhatsApp is on: SMS, WhatsApp or both. */
+  urgentChannel?: UrgentChannel;
+  whatsappFallback?: boolean;
 }
 
 function smsLogParams(q: SmsLogQuery): URLSearchParams {
@@ -189,6 +208,7 @@ function smsLogParams(q: SmsLogQuery): URLSearchParams {
   if (q.to) p.set('to', q.to);
   if (q.userId) p.set('userId', q.userId);
   if (q.task?.trim()) p.set('task', q.task.trim());
+  if (q.channel) p.set('channel', q.channel);
   if (q.page && q.page > 1) p.set('page', String(q.page));
   return p;
 }

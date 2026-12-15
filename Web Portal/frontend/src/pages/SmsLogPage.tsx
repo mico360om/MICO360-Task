@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
-import { smsApi, type SmsKind, type SmsLogQuery, type SmsLogRow, type SmsStatus } from '../api/sms';
+import { smsApi, type SmsChannel, type SmsKind, type SmsLogQuery, type SmsLogRow, type SmsStatus } from '../api/sms';
 import { usersApi } from '../api/users';
 import { PageHeader } from '../components/ui/PageHeader';
 import { LoadError } from '../components/ui/LoadError';
@@ -62,6 +62,12 @@ export function smsKindWords(r: Pick<SmsLogRow, 'kind' | 'beforeMinutes'>): stri
   return k[r.kind] ?? r.kind;
 }
 
+/** WhatsApp notifications (15 Dec 2026): how a message went — "SMS", "WhatsApp", or "—" while not sent yet. */
+export const SMS_CHANNEL_WORDS: Record<SmsChannel, string> = { SMS: 'SMS', WHATSAPP: 'WhatsApp' };
+export function smsChannelWords(r: Pick<SmsLogRow, 'channel'>): string {
+  return r.channel ? (SMS_CHANNEL_WORDS[r.channel] ?? r.channel) : '—';
+}
+
 /** 12 Dec 2026: what was done about a message that wasn't delivered — "Manager told · Email sent"; null when nothing. */
 export function smsFollowUpWords(r: Pick<SmsLogRow, 'notDeliveredAt' | 'managersTold' | 'emailSentAt'>): string | null {
   if (!r.notDeliveredAt) return null;
@@ -82,9 +88,10 @@ export function SmsLogPage() {
   const [to, setTo] = useState('');
   const [userId, setUserId] = useState('');
   const [task, setTask] = useState('');
+  const [channel, setChannel] = useState<SmsChannel | ''>('');
   const [taskText, setTaskText] = useState('');
   const [page, setPage] = useState(1);
-  const query: SmsLogQuery = { ...(status ? { status: [status] } : {}), from: from || undefined, to: to || undefined, userId: userId || undefined, task: task || undefined, page };
+  const query: SmsLogQuery = { ...(status ? { status: [status] } : {}), from: from || undefined, to: to || undefined, userId: userId || undefined, task: task || undefined, ...(channel ? { channel } : {}), page };
   const q = useQuery({ queryKey: ['sms', 'log', query], queryFn: () => smsApi(apiClient).log(query), placeholderData: keepPreviousData });
   const dirQ = useQuery({ queryKey: ['directory'], queryFn: () => usersApi(apiClient).directory() });
   // Several gateways (12 Dec 2026): a row not sent by the Default says which gateway sent it.
@@ -117,7 +124,7 @@ export function SmsLogPage() {
       <PageHeader
         eyebrow={<Link to="/admin/settings/sms" className="tap hover:text-ink hover:underline">SMS</Link>}
         title="SMS log"
-        subtitle="Every SMS ever sent, with the message. Numbers are shown with their last four digits only."
+        subtitle="Every SMS ever sent, and every WhatsApp message, with the message. Numbers are shown with their last four digits only."
         actions={
           <Button type="button" variant="secondary" onClick={() => void exportExcel()} loading={exporting} disabled={exporting}>
             Export to Excel
@@ -127,7 +134,7 @@ export function SmsLogPage() {
       <SmsUsageCard />
       {exportProblem ? <p role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{exportProblem}</p> : null}
       <form
-        className="card card-pad mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5"
+        className="card card-pad mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
         aria-label="Filter the SMS log"
         onSubmit={(e) => {
           e.preventDefault();
@@ -141,6 +148,15 @@ export function SmsLogPage() {
             <option value="">Any status</option>
             {(Object.keys(SMS_STATUS_WORDS) as SmsStatus[]).map((s) => (
               <option key={s} value={s}>{SMS_STATUS_WORDS[s]}</option>
+            ))}
+          </select>
+        </label>
+        <label className="grid gap-1 text-sm">
+          <span className="font-medium text-ink">Channel</span>
+          <select className={fieldClass()} value={channel} onChange={(e) => (setChannel(e.target.value as SmsChannel | ''), reset())}>
+            <option value="">SMS and WhatsApp</option>
+            {(Object.keys(SMS_CHANNEL_WORDS) as SmsChannel[]).map((c) => (
+              <option key={c} value={c}>{SMS_CHANNEL_WORDS[c]}</option>
             ))}
           </select>
         </label>
@@ -183,6 +199,7 @@ export function SmsLogPage() {
                 <th className="p-3">To</th>
                 <th className="p-3">Task</th>
                 <th className="p-3">What</th>
+                <th className="p-3">Channel</th>
                 <th className="p-3">Message</th>
                 <th className="p-3">Status</th>
                 <th className="p-3">Times</th>
@@ -207,6 +224,7 @@ export function SmsLogPage() {
                     )}
                   </td>
                   <td className="p-3 text-ink-2">{smsKindWords(r)}</td>
+                  <td className="whitespace-nowrap p-3 text-ink-2" data-sms-channel={r.channel ?? ''}>{smsChannelWords(r)}</td>
                   <td className="p-3">
                     <p dir="auto" className="min-w-[14rem] max-w-sm whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{r.text}</p>
                   </td>

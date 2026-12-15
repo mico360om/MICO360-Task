@@ -16,10 +16,17 @@ export interface TwoStepStatus {
 export interface CodeByOffer {
   smsShown: boolean;
   smsAllowed: boolean;
-  choice: 'EMAIL' | 'SMS';
+  /** WhatsApp (15 Dec 2026): shown only while WhatsApp is on, its sign-in kind on and a sign-in template is named. */
+  whatsappShown?: boolean;
+  /** Left out: allowed when the person has a mobile number (like SMS). */
+  whatsappAllowed?: boolean;
+  choice: CodeBy;
   phone: string | null;
   hint: string | null;
 }
+
+/** How the sign-in code goes. */
+export type CodeBy = 'EMAIL' | 'SMS' | 'WHATSAPP';
 
 export const TWO_STEP_KEY = ['two-step'] as const;
 
@@ -30,7 +37,7 @@ export const TWO_STEP_WHO = 'Admins and Managers get a code by email when they s
 export function twoStepApi(client: ApiClient) {
   return {
     status: () => client.get<{ data: TwoStepStatus }>('/auth/two-step', { credentials: 'include' }).then((r) => r.data),
-    setCodeBy: (by: 'EMAIL' | 'SMS') => client.put<{ data: CodeByOffer }>('/auth/two-step/code-by', { by }).then((r) => r.data),
+    setCodeBy: (by: CodeBy) => client.put<{ data: CodeByOffer }>('/auth/two-step/code-by', { by }).then((r) => r.data),
     forgetAll: () => client.post<{ data: { forgotten: number } }>('/auth/two-step/forget', undefined, { credentials: 'include' }).then((r) => r.data),
   };
 }
