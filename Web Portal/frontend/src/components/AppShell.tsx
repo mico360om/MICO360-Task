@@ -56,6 +56,7 @@ import { SpecialDayChip, SpecialDayKeeper, SpecialDayRibbon } from './appreciati
 import { useEffectiveAdmin, useManagerViewSync } from '../lib/manager-view';
 import { useLiveConfig, useRoomsEnabled } from '../lib/rooms-enabled';
 import { NeedsInternetNotice } from './offline/NeedsInternetNotice';
+import { t } from '../lib/i18n';
 
 /** The pages that still open when all of someone's companies are archived. */
 const OPEN_WHEN_ARCHIVED = ['/settings', '/profile', '/about'];
@@ -76,14 +77,14 @@ function MobileMenu({ isAdmin, adminMenu, canLead, companyManager, chatUnread, t
           <button
             type="button"
             onClick={close}
-            aria-label="Close menu"
+            aria-label={t('Close menu')}
             className="absolute end-2 top-2.5 z-10 grid h-9 w-9 place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink [@media(pointer:coarse)]:top-1.5 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
           >
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M6 6l12 12M18 6L6 18" />
             </svg>
           </button>
-          <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col">
+          <nav aria-label={t('Main')} className="flex min-h-0 flex-1 flex-col">
             <SidebarBody isAdmin={isAdmin} adminMenu={adminMenu} canLead={canLead} companyManager={companyManager} chatUnread={chatUnread} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} onNavigate={close} />
           </nav>
           {/* Companies: on the smallest phones the top bar has no room for the picker — it is here. */}
@@ -235,9 +236,9 @@ export function AppShell() {
       <ChatSoundNotifier />
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-md focus:bg-brand focus:px-3 focus:py-2 focus:text-sm focus:text-white"
+        className="sr-only focus:not-sr-only focus:absolute focus:start-2 focus:top-2 focus:z-50 focus:rounded-md focus:bg-brand focus:px-3 focus:py-2 focus:text-sm focus:text-white"
       >
-        Skip to content
+        {t('Skip to content')}
       </a>
 
       <Sidebar isAdmin={isAdmin()} adminMenu={adminMenu} canLead={canLead} companyManager={companyManager} chatUnread={chatUnread} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} />
@@ -334,7 +335,7 @@ export function AppShell() {
 
       {/* Global task drawer — opened from search/command palette or any ?task= link */}
       {openTaskId ? (
-        <Suspense fallback={<div role="status" aria-label="Opening the task" className="fixed inset-0 z-40 bg-scrim animate-fade-in" />}>
+        <Suspense fallback={<div role="status" aria-label={t('Opening the task')} className="fixed inset-0 z-40 bg-scrim animate-fade-in" />}>
           <TaskDrawerContainer taskId={openTaskId} onClose={closeTask} stepper={stepper} focusItemId={searchParams.get('item')} focusCommentId={focusCommentId} />
         </Suspense>
       ) : null}

@@ -3,6 +3,7 @@ import { useDialog } from '../../hooks/useDialog';
 import { ModalPortal } from './ModalPortal';
 import { Button } from './Button';
 import { dialogLayer, dialogPanel } from './dialog-size';
+import { t } from '../../lib/i18n';
 
 export interface ConfirmDialogProps {
   /** The question, e.g. "Cancel this meeting?" — also the dialog's accessible name. */
@@ -25,7 +26,7 @@ export interface ConfirmDialogProps {
  * Asks before something hard to undo. Focus starts on the safe button, Escape and the backdrop
  * keep things as they are, and a failure is shown here instead of closing silently.
  */
-export function ConfirmDialog({ title, children, confirmLabel, keepLabel = 'Keep it', tone = 'danger', busy = false, error, confirmDisabled = false, onConfirm, onClose }: ConfirmDialogProps) {
+export function ConfirmDialog({ title, children, confirmLabel, keepLabel = t('Keep it'), tone = 'danger', busy = false, error, confirmDisabled = false, onConfirm, onClose }: ConfirmDialogProps) {
   const dialogRef = useDialog(busy ? () => {} : onClose);
   return (
     <ModalPortal>

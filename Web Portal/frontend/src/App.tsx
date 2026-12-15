@@ -16,7 +16,7 @@ import { loadWithRecovery, pageUpdateWatcher } from './lib/update-recovery';
 import { RoomsGate } from './components/rooms-switch/RoomsGate';
 import { TabOfflineGate } from './components/offline/NeedsInternet';
 import { ImpersonationBar, ImpersonationNotice } from './components/impersonation/ImpersonationBar';
-import { useLanguageSync } from './lib/i18n/language-sync';
+import { useLanguageGate } from './lib/i18n/preview';
 
 // Eager: the auth flow + the landing dashboard (first paint on a slow device should not wait
 // on a second chunk). Everything else is code-split so a low-resource client only downloads
@@ -26,6 +26,8 @@ const lazyPage = <T extends string>(load: () => Promise<Record<T, ComponentType>
   lazy(loadWithRecovery(() => load().then((m) => ({ default: m[name] }))));
 
 // 1.25.2: the Dashboard loads with its own code too (it was in the script every page loads first).
+// Arabic version (Dec 2026): following the account's language — only for the people Arabic (preview) allows.
+const LanguageSync = lazyPage(() => import('./lib/i18n/language-sync'), 'LanguageSync');
 const DashboardPage = lazyPage(() => import('./pages/DashboardPage'), 'DashboardPage');
 const ForgotPasswordPage = lazyPage(() => import('./pages/ForgotPasswordPage'), 'ForgotPasswordPage');
 const ResetPasswordPage = lazyPage(() => import('./pages/ResetPasswordPage'), 'ResetPasswordPage');
@@ -186,7 +188,7 @@ export function App() {
   useNoticeOpen();
   // Arabic version (Dec 2026): the page's language follows the account and System Settings → Arabic (preview); a
   // change draws the whole page again in the new language (no reload).
-  useLanguageSync();
+  const followAccountLanguage = useLanguageGate();
   const { pathname } = useLocation();
   const routes = (
     <Suspense fallback={<RouteFallback />}>
@@ -330,6 +332,12 @@ export function App() {
       <ImpersonationBar />
       <ImpersonationNotice />
       <TabOfflineGate path={pathname}>{routes}</TabOfflineGate>
+      {/* Arabic version: the account’s language, followed only for the people Arabic (preview) allows (its code loads then). */}
+      {followAccountLanguage ? (
+        <Suspense fallback={null}>
+          <LanguageSync />
+        </Suspense>
+      ) : null}
     </>
   );
 }

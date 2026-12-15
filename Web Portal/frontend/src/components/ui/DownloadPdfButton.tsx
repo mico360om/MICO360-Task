@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import { ApiError } from '../../lib/api-client';
 import { downloadBlob, fileNameOf } from '../../lib/download';
 import { NeedsInternet } from '../offline/NeedsInternet';
+import { t as tx } from '../../lib/i18n';
 
 /** Why a PDF couldn't be made, in plain words. */
 function reasonOf(err: unknown): string {
   if (err instanceof ApiError && err.message && !/^Request failed/.test(err.message)) return err.message.replace(/\.$/, '') + '.';
-  if (err instanceof TypeError) return 'the server couldn’t be reached. Please try again.';
-  return 'please try again.';
+  if (err instanceof TypeError) return tx('the server couldn’t be reached. Please try again.');
+  return tx('please try again.');
 }
 
 /**
@@ -34,13 +35,13 @@ export function DownloadPdfButton({ make, fallbackName, disabled = false }: { ma
       const blob = await make();
       downloadBlob(fileNameOf(blob) ?? fallbackName, blob);
     } catch (err) {
-      setProblem(`Couldn’t make the PDF: ${reasonOf(err)}`);
+      setProblem(tx('Couldn’t make the PDF: {reason}', { reason: reasonOf(err) }));
     } finally {
       setBusy(false);
     }
   }
 
-  const label = busy ? 'Preparing…' : 'Download PDF';
+  const label = busy ? tx('Preparing…') : tx('Download PDF');
   return (
     <>
       {/* Offline app (Task 15): the server makes the PDF — "Needs internet" in the installed app offline. */}
@@ -52,8 +53,8 @@ export function DownloadPdfButton({ make, fallbackName, disabled = false }: { ma
         disabled={disabled}
         aria-disabled={busy || undefined}
         aria-busy={busy}
-        aria-label={busy ? undefined : 'Download PDF'}
-        title="Download PDF"
+        aria-label={busy ? undefined : tx('Download PDF')}
+        title={tx('Download PDF')}
         data-download-pdf
         className="inline-flex h-10 flex-none items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-sm font-semibold text-ink transition-colors hover:border-brand/30 hover:bg-ground disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-wait max-sm:h-11 max-sm:w-11 max-sm:px-0 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
       >
@@ -73,7 +74,7 @@ export function DownloadPdfButton({ make, fallbackName, disabled = false }: { ma
         <div className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
           <p role="alert" className="pointer-events-auto flex max-w-lg items-center gap-3 rounded-2xl border border-danger/30 bg-danger-soft py-2 pe-2 ps-4 text-sm font-medium text-danger shadow-lift">
             <span>{problem}</span>
-            <button type="button" onClick={() => setProblem(null)} aria-label="Dismiss" className="grid h-8 w-8 flex-none place-items-center rounded-full text-danger hover:bg-danger/10 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11">
+            <button type="button" onClick={() => setProblem(null)} aria-label={tx('Dismiss')} className="grid h-8 w-8 flex-none place-items-center rounded-full text-danger hover:bg-danger/10 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11">
               ✕
             </button>
           </p>

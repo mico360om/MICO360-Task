@@ -2,6 +2,7 @@ import { useState, useSyncExternalStore } from 'react';
 import { Button } from './ui/Button';
 import { TOUCH_TALL } from '../lib/touch';
 import { markPageGoing, pageUpdateWatcher, type createUpdateWatcher } from '../lib/update-recovery';
+import { t } from '../lib/i18n';
 
 type Watcher = Pick<ReturnType<typeof createUpdateWatcher>, 'subscribe' | 'newer'>;
 
@@ -37,14 +38,12 @@ export function UpdateToast({ watcher = pageUpdateWatcher(), reload = reloadPage
         aria-live="polite"
         className="pointer-events-auto flex max-w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line bg-surface px-4 py-2.5 text-sm text-ink shadow-lift animate-fade-in-up"
       >
-        <span className="min-w-0">A new version of MICO360 Tasks is ready.</span>
+        <span className="min-w-0">{t('A new version of MICO360 Tasks is ready.')}</span>
         <span className="flex items-center gap-2">
           <Button size="sm" onClick={reload} className={TOUCH_TALL}>
-            Refresh
-          </Button>
+            {t('Refresh')}</Button>
           <Button size="sm" variant="secondary" onClick={() => setLaterFor(idOf(newer))} className={TOUCH_TALL}>
-            Later
-          </Button>
+            {t('Later')}</Button>
         </span>
       </div>
     </div>

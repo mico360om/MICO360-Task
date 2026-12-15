@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { FieldError, FieldLabel, fieldClass } from '../../components/ui/Field';
 import { ApiError } from '../../lib/api-client';
 import { isStrongPassword, PASSWORD_RULE_ERROR, PASSWORD_RULE_HINT } from '../../lib/passwordPolicy';
+import { t } from '../../lib/i18n';
 
 /**
  * 1.23.6 "Choose your own password": the step after signing in with a temporary password (and the
@@ -33,12 +34,12 @@ export function ChoosePasswordStep({ onSubmit, onBack }: ChoosePasswordStepProps
     e.preventDefault();
     setError(null);
     if (!isStrongPassword(password)) {
-      setFieldError({ field: 'password', text: PASSWORD_RULE_ERROR });
+      setFieldError({ field: 'password', text: t(PASSWORD_RULE_ERROR) });
       passwordRef.current?.focus();
       return;
     }
     if (password !== confirm) {
-      setFieldError({ field: 'confirm', text: 'The two passwords don’t match.' });
+      setFieldError({ field: 'confirm', text: t('The two passwords don’t match.') });
       confirmRef.current?.focus();
       return;
     }
@@ -51,8 +52,8 @@ export function ChoosePasswordStep({ onSubmit, onBack }: ChoosePasswordStepProps
         err instanceof ApiError && err.message && !/^Request failed/.test(err.message)
           ? err.message
           : err instanceof ApiError
-            ? 'Couldn’t set your password. Please try again.'
-            : 'Unable to reach the server. Check your connection and try again.';
+            ? t('Couldn’t set your password. Please try again.')
+            : t('Unable to reach the server. Check your connection and try again.');
       if (err instanceof ApiError && ENDED.has(err.code ?? '')) {
         onBack(message);
         return;
@@ -73,8 +74,7 @@ export function ChoosePasswordStep({ onSubmit, onBack }: ChoosePasswordStepProps
     <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
       <div className="flex flex-col gap-1.5">
         <FieldLabel htmlFor="choose-password" required>
-          New password
-        </FieldLabel>
+          {t('New password')}</FieldLabel>
         <input
           id="choose-password"
           ref={passwordRef}
@@ -93,14 +93,13 @@ export function ChoosePasswordStep({ onSubmit, onBack }: ChoosePasswordStepProps
           className={fieldClass(bad('password'))}
         />
         <p id="choose-password-hint" className="text-xs text-ink-2">
-          {PASSWORD_RULE_HINT} Not the temporary one.
+          {t(PASSWORD_RULE_HINT)} {t('Not the temporary one.')}
         </p>
         <FieldError id="choose-password-error">{bad('password') ? fieldError!.text : null}</FieldError>
       </div>
       <div className="flex flex-col gap-1.5">
         <FieldLabel htmlFor="choose-password-confirm" required>
-          Type it again
-        </FieldLabel>
+          {t('Type it again')}</FieldLabel>
         <input
           id="choose-password-confirm"
           ref={confirmRef}
@@ -132,11 +131,10 @@ export function ChoosePasswordStep({ onSubmit, onBack }: ChoosePasswordStepProps
         disabled={busy}
         className="mt-1 rounded-xl bg-brand-gradient px-4 py-3 text-sm font-semibold text-white shadow-brand transition hover:-translate-y-0.5 hover:shadow-lift disabled:pointer-events-none disabled:opacity-60"
       >
-        {busy ? 'Setting…' : 'Set my password and sign in'}
+        {busy ? t('Setting…') : t('Set my password and sign in')}
       </button>
       <button type="button" onClick={() => onBack()} className="tap self-start text-sm font-medium text-ink-2 hover:text-brand">
-        Back to sign in
-      </button>
+        {t('Back to sign in')}</button>
     </form>
   );
 }

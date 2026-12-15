@@ -1,8 +1,9 @@
 import { PRIORITY_CLASS } from '../../lib/colour-classes';
+import { msg, t } from '../../lib/i18n';
 
 export type Priority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' | 'SUPER_URGENT';
 
-const LABEL: Record<Priority, string> = { LOW: 'Low', NORMAL: 'Normal', HIGH: 'High', URGENT: 'Urgent', SUPER_URGENT: 'Super Urgent' };
+const LABEL: Record<Priority, string> = { LOW: msg('Low'), NORMAL: msg('Normal'), HIGH: msg('High'), URGENT: msg('Urgent'), SUPER_URGENT: msg('Super Urgent') };
 
 /**
  * Lucide's "zap" (ISC licence), drawn here: the site has no icon package and none is added for one icon.
@@ -28,7 +29,7 @@ export function PriorityBadge({ priority }: { priority: Priority }) {
       className={`${superUrgent ? 'inline-flex items-center gap-1' : 'inline-block'} rounded-md px-2 py-0.5 text-xs font-semibold ${(PRIORITY_CLASS[priority] ?? PRIORITY_CLASS.NORMAL).chip}`}
     >
       {superUrgent ? <ZapIcon /> : null}
-      {LABEL[priority] ?? priority}
+      {LABEL[priority] ? t(LABEL[priority]) : priority}
     </span>
   );
 }

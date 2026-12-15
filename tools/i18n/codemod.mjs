@@ -136,10 +136,13 @@ export function transform(file, src) {
     const spec = rel.startsWith('.') ? rel : `./${rel}`;
     const what = fn === 't' ? '{ t }' : '{ t as tx }';
     const nl = src.includes('\r\n') ? '\r\n' : '\n';
-    const imports = [...out.matchAll(/^import[^;]*;\r?$/gm)];
+    const imports = [...out.matchAll(/^import[^;]*;/gm)];
     const at = imports.length ? imports[imports.length - 1].index + imports[imports.length - 1][0].length : 0;
     out = `${out.slice(0, at)}${at ? nl : ''}import ${what} from '${spec}';${at ? '' : nl}${out.slice(at)}`;
   }
+  // One kind of line ending, as the file had (the import is added after a CRLF line).
+  out = out.replace(/\r\n|\r/g, '\n');
+  if (src.includes('\r\n')) out = out.replace(/\n/g, '\r\n');
   return { out, edits: edits.length, report };
 }
 

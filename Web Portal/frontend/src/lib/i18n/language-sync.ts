@@ -1,12 +1,12 @@
 import { useEffect } from 'react';
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
-import { configApi } from '../../api/config';
 import { PREFERENCES_SCOPE, preferencesApi, type DatePreferences } from '../../api/preferences';
 import { useAuthStore } from '../../stores/auth-store';
 import { DATE_PREFS_KEY } from '../useDatePrefs';
 import { isLang, type Lang } from './core';
-import { currentChoice, currentLang, isArabicPreview, languageAllowed, rememberChoice, setLanguage, useLanguage, type ArabicPreview } from './index';
+import { currentChoice, currentLang, rememberChoice, setLanguage } from './index';
+import { useLanguageGate } from './preview';
 
 /**
  * The language on the person's account (Arabic version, Dec 2026). Like the row mode (lib/density.ts): the choice
@@ -20,26 +20,6 @@ export const PENDING_LANG_KEY = 'mico360.lang.pending';
 
 const MUTATION_KEY = ['language'] as const;
 
-/** System Settings → "Arabic (preview)" from the public /config (undefined until it answers; an older server: off). */
-export function useArabicPreview(): ArabicPreview | undefined {
-  const { data } = useQuery({ queryKey: ['app-config'], queryFn: () => configApi(apiClient).get(), staleTime: Infinity, refetchOnWindowFocus: false });
-  if (!data) return undefined;
-  const v = (data as { arabicPreview?: unknown }).arabicPreview;
-  return isArabicPreview(v) ? v : 'off';
-}
-
-/**
- * May the language switch show here? Signed in: the setting with their role. Signed out (the sign-in pages): unless
- * it is off — nobody is known yet.
- */
-export function useLanguageSwitchShown(): boolean {
-  const preview = useArabicPreview();
-  const signedIn = useAuthStore((s) => s.isAuthenticated);
-  const admin = useAuthStore((s) => s.isAdmin());
-  if (!signedIn) return preview === 'admins' || preview === 'everyone';
-  return languageAllowed(preview, admin);
-}
-
 /**
  * Once, at the app's root: keeps the page's language in step with the account and the preview setting.
  * - Not allowed (any more): English, and this device forgets Arabic (development's pseudo-locales are left alone).
@@ -47,25 +27,24 @@ export function useLanguageSwitchShown(): boolean {
  *   language is shown and remembered here. While a change is being saved, the answer read before it is ignored.
  */
 export function useLanguageSync(): void {
-  useLanguage();
-  const allowed = useLanguageSwitchShown();
-  const preview = useArabicPreview();
+  useAccountLanguage(useLanguageGate());
+}
+
+/** The app root's lazy part: follows the account's language (mounted only while the preview allows this person). */
+export function LanguageSync() {
+  useAccountLanguage(true);
+  return null;
+}
+
+function useAccountLanguage(allowed: boolean): void {
   const signedIn = useAuthStore((s) => s.isAuthenticated);
   const prefs = useQuery({ queryKey: DATE_PREFS_KEY, queryFn: () => preferencesApi(apiClient).get(), staleTime: 5 * 60_000, enabled: signedIn && allowed });
   const fromAccount = (prefs.data as DatePreferences | undefined)?.locale;
   const saving = useIsMutating({ mutationKey: MUTATION_KEY }) > 0;
   const save = useSaveLanguage();
   useEffect(() => {
-    if (preview === undefined) return; // not known yet: keep what the device chose
     const choice = currentChoice();
-    if (!allowed) {
-      if (choice === 'ar') {
-        rememberChoice('en');
-        void setLanguage('en');
-      }
-      return;
-    }
-    if (!signedIn || saving) return;
+    if (!allowed || !signedIn || saving) return;
     let pending: string | null = null;
     try {
       pending = sessionStorage.getItem(PENDING_LANG_KEY);
@@ -80,7 +59,7 @@ export function useLanguageSync(): void {
     if (!isLang(fromAccount) || choice === 'en-XA' || choice === 'ar-XB' || fromAccount === choice) return;
     rememberChoice(fromAccount);
     void setLanguage(fromAccount);
-  }, [preview, allowed, signedIn, saving, fromAccount]);
+  }, [allowed, signedIn, saving, fromAccount]);
 }
 
 function useSaveLanguage() {

@@ -16,6 +16,7 @@ import { EmailCheckStep } from '../features/auth/EmailCheckStep';
 import { ChoosePasswordStep } from '../features/auth/ChoosePasswordStep';
 import type { ChallengeResend, SignInChallenge } from '../api/auth';
 import { TWO_STEP_WHO } from '../api/two-step';
+import { msg, t } from '../lib/i18n';
 
 const api = createApiClient({
   baseUrl: import.meta.env.VITE_API_URL ?? 'http://localhost:4000/api/v1',
@@ -50,7 +51,14 @@ interface CodeRequestResponse {
 }
 
 // Said alike for every address, so it never tells whether an account exists.
-const CODE_SENT = 'If that account exists, we’ve emailed it a one-time code. Check your inbox — and your spam folder.';
+const CODE_SENT = msg('If that account exists, we’ve emailed it a one-time code. Check your inbox — and your spam folder.');
+
+/** The hero's stat trio and decorative board (English kept here; shown through t()). */
+const STATS = [
+  { title: msg('Real-time'), sub: msg('Live board sync') },
+  { title: msg('Cross-platform'), sub: msg('Web · Mobile · Extension') },
+  { title: msg('Audit-logged'), sub: msg('Every change tracked') },
+];
 
 export function LoginPage() {
   const setSession = useAuthStore((s) => s.setSession);
@@ -81,7 +89,7 @@ export function LoginPage() {
   const androidAvailable = !androidLink.hosted || apkQ.data !== false;
   // A reload on the "Email code" step comes back to it (remembered for this browser tab only).
   const [resumed] = useState<CodeStep | null>(() => recallCodeStep());
-  const [info, setInfo] = useState<string | null>(resumed ? CODE_SENT : null);
+  const [info, setInfo] = useState<string | null>(resumed ? t(CODE_SENT) : null);
   const [loading, setLoading] = useState(false);
   const [codeSent, setCodeSent] = useState(resumed !== null);
   /** When another code may be asked for: as the server said (asked too soon), or as remembered. */
@@ -101,7 +109,7 @@ export function LoginPage() {
     setLockedForSeconds(null);
     if (e instanceof ApiError) {
       if (e.code === 'EMAIL_NOT_CONFIGURED') {
-        setError(e.message || 'Email sign-in codes aren’t available right now. Sign in with your password instead.');
+        setError(e.message || t('Email sign-in codes aren’t available right now. Sign in with your password instead.'));
         setErrorCode(e.code);
         return;
       }
@@ -110,7 +118,7 @@ export function LoginPage() {
       const retry = (e.details as { retryAfterSeconds?: unknown } | undefined)?.retryAfterSeconds;
       if (e.code === 'ACCOUNT_LOCKED' && typeof retry === 'number') setLockedForSeconds(retry);
     } else {
-      setError('Unable to reach the server. Check your connection and try again.');
+      setError(t('Unable to reach the server. Check your connection and try again.'));
       setErrorCode(null);
     }
   }
@@ -167,7 +175,7 @@ export function LoginPage() {
         rememberCodeStep({ identifier, resendAt: at });
       } else {
         // A new code replaces the one before it (the server stops accepting the old one).
-        setInfo(codeSent ? NEW_CODE_SENT : CODE_SENT);
+        setInfo(t(codeSent ? NEW_CODE_SENT : CODE_SENT));
         setWaitUntil(null);
         rememberCodeStep({ identifier, resendAt: Date.now() + RESEND_AFTER_MS });
       }
@@ -239,14 +247,22 @@ export function LoginPage() {
     if (reason) setError(reason);
   }
 
+  // Whole sentences, split where the inline element goes (Arabic word order differs).
+  const [heroFirst = '', heroSecond = ''] = t('Every task,{break}in one board.').split('{break}');
+  const [codeBefore = '', codeAfter = ''] = (
+    challenge?.kind === 'TWO_STEP'
+      ? t('Enter the 6-digit code we sent to {to} to finish signing in.')
+      : t('Enter the 6-digit code we sent to {to} to confirm it’s your email address.')
+  ).split('{to}');
+
   return (
     <div className="grid min-h-screen bg-ground lg:grid-cols-[1.08fr_1fr]">
       {/* ── Brand hero (dark, premium) — hidden on small screens ────────────── */}
       <aside className="relative hidden overflow-hidden bg-[#160b0b] px-14 py-12 text-white lg:flex lg:min-h-screen lg:flex-col lg:justify-between">
         {/* Ambient glow + concentric rings + dotted texture */}
-        <div aria-hidden="true" className="pointer-events-none absolute -right-40 -top-40 h-[34rem] w-[34rem] rounded-full bg-brand/25 blur-[120px]" />
-        <div aria-hidden="true" className="pointer-events-none absolute right-[-12rem] top-[-6rem] h-[40rem] w-[40rem] rounded-full border border-white/5" />
-        <div aria-hidden="true" className="pointer-events-none absolute right-[-6rem] top-[2rem] h-[28rem] w-[28rem] rounded-full border border-white/5" />
+        <div aria-hidden="true" className="pointer-events-none absolute -end-40 -top-40 h-[34rem] w-[34rem] rounded-full bg-brand/25 blur-[120px]" />
+        <div aria-hidden="true" className="pointer-events-none absolute end-[-12rem] top-[-6rem] h-[40rem] w-[40rem] rounded-full border border-white/5" />
+        <div aria-hidden="true" className="pointer-events-none absolute end-[-6rem] top-[2rem] h-[28rem] w-[28rem] rounded-full border border-white/5" />
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 opacity-[0.35]"
@@ -259,30 +275,28 @@ export function LoginPage() {
         {/* Brand chip — the white logo carries the MICO360 wordmark; a small tagline gives product context. */}
         <div className="relative z-10 flex items-center gap-4">
           {/* Above the fold: fetched at once (a lazy image is left out of the browser's early scan). */}
-          <img src={logoW} alt="MICO360" width={409} height={192} decoding="async" className="h-12 w-auto object-contain" />
+          <img src={logoW} alt={t('MICO360')} width={409} height={192} decoding="async" className="h-12 w-auto object-contain" />
           <span aria-hidden="true" className="h-8 w-px bg-white/15" />
-          <span className="text-[11px] font-semibold uppercase tracking-[0.22em] text-white/50">Task Management</span>
+          <span className="text-[11px] font-semibold uppercase tracking-[0.22em] text-white/50">{t('Task Management')}</span>
         </div>
 
         {/* Middle — pitch + feature list + mockup */}
         <div className="relative z-10 grid max-w-xl gap-8">
           <div>
             <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/70">
-              <span className="h-1.5 w-1.5 rounded-full bg-brand-3" /> Built for teams
+              <span className="h-1.5 w-1.5 rounded-full bg-brand-3" /> {t('Built for teams')}
             </span>
             <h2 className="mt-5 font-display text-[2.75rem] font-extrabold leading-[1.05] tracking-tight text-balance">
-              Every task,
+              {heroFirst}
               <br />
-              <span className="bg-gradient-to-r from-brand-3 to-[#e08a6f] bg-clip-text text-transparent">in one board.</span>
+              <span className="bg-gradient-to-r from-brand-3 to-[#e08a6f] bg-clip-text text-transparent">{heroSecond}</span>
             </h2>
             <p className="mt-4 max-w-md text-[15px] leading-relaxed text-white/65">
-              From a quick capture to a shipped sprint. Kanban boards move themselves, teammates stay in sync in real time,
-              and nothing slips without a trail.
-            </p>
+              {t('From a quick capture to a shipped sprint. Kanban boards move themselves, teammates stay in sync in real time, and nothing slips without a trail.')}</p>
             <ul className="mt-6 grid gap-3 text-sm text-white/85">
-              <li className="flex items-center gap-3"><Check /> Drag-and-drop Kanban with live, cross-device sync</li>
-              <li className="flex items-center gap-3"><Check /> Assign teammates, checklists, comments &amp; @mentions</li>
-              <li className="flex items-center gap-3"><Check /> Deadline reminders, reports and a full audit trail</li>
+              <li className="flex items-center gap-3"><Check /> {t('Drag-and-drop Kanban with live, cross-device sync')}</li>
+              <li className="flex items-center gap-3"><Check /> {t('Assign teammates, checklists, comments & @mentions')}</li>
+              <li className="flex items-center gap-3"><Check /> {t('Deadline reminders, reports and a full audit trail')}</li>
             </ul>
           </div>
 
@@ -292,11 +306,11 @@ export function LoginPage() {
         {/* Footer stat trio */}
         <div className="relative z-10">
           <div className="grid max-w-lg grid-cols-3 gap-6 border-t border-white/10 pt-6">
-            <Stat title="Real-time" sub="Live board sync" />
-            <Stat title="Cross-platform" sub="Web · Mobile · Extension" />
-            <Stat title="Audit-logged" sub="Every change tracked" />
+            {STATS.map((s) => (
+              <Stat key={s.title} title={t(s.title)} sub={t(s.sub)} />
+            ))}
           </div>
-          <p className="mt-6 text-xs text-white/35">© {new Date().getFullYear()} MICO360-Softwares · MICO360 Tasks</p>
+          <p className="mt-6 text-xs text-white/35">{t('© {year} MICO360-Softwares · MICO360 Tasks', { year: String(new Date().getFullYear()) })}</p>
         </div>
       </aside>
 
@@ -306,25 +320,26 @@ export function LoginPage() {
           <div className="rounded-[1.75rem] border border-line bg-surface p-6 shadow-lift sm:p-9">
             {/* The logo in this theme's colours (the dark-lettered one vanished on the dark card). */}
             <div className="mb-6 flex lg:hidden">
-              <BrandLogo className="h-11" alt="MICO360 Tasks" />
+              <BrandLogo className="h-11" alt={t('MICO360 Tasks')} />
             </div>
 
             {passwordStep ? (
               <>
-                <h1 className="font-display text-[1.7rem] font-extrabold tracking-tight text-ink">Choose your own password</h1>
+                <h1 className="font-display text-[1.7rem] font-extrabold tracking-tight text-ink">{t('Choose your own password')}</h1>
                 <p className="mt-1 text-sm text-ink-2">
-                  You signed in with a temporary password. Choose your own now — you’ll use it from here on, on the website, the app and the extension.
-                </p>
+                  {t('You signed in with a temporary password. Choose your own now — you’ll use it from here on, on the website, the app and the extension.')}</p>
                 <div className="mt-6">
                   <ChoosePasswordStep key={passwordStep.ticket} onSubmit={choosePassword} onBack={leavePasswordStep} />
                 </div>
               </>
             ) : challenge ? (
               <>
-                <h1 className="font-display text-[1.7rem] font-extrabold tracking-tight text-ink">{challenge.sentBy === 'sms' ? 'Check your phone' : 'Check your email'}</h1>
+                <h1 className="font-display text-[1.7rem] font-extrabold tracking-tight text-ink">{challenge.sentBy === 'sms' ? t('Check your phone') : t('Check your email')}</h1>
                 <p className="mt-1 text-sm text-ink-2">
-                  Enter the 6-digit code we sent to <bdi className="font-semibold text-ink">{challenge.sentTo}</bdi>{' '}
-                  {challenge.kind === 'TWO_STEP' ? `to finish signing in. ${TWO_STEP_WHO}` : 'to confirm it’s your email address.'}
+                  {codeBefore}
+                  <bdi className="font-semibold text-ink">{challenge.sentTo}</bdi>
+                  {codeAfter}
+                  {challenge.kind === 'TWO_STEP' ? ` ${t(TWO_STEP_WHO)}` : null}
                 </p>
                 <div className="mt-6">
                   <EmailCheckStep key={challenge.token} challenge={challenge} onVerify={verifyChallenge} onResend={resendChallenge} onBack={leaveChallenge} />
@@ -332,8 +347,8 @@ export function LoginPage() {
               </>
             ) : (
             <>
-            <h1 className="font-display text-[1.7rem] font-extrabold tracking-tight text-ink">Welcome back</h1>
-            <p className="mt-1 text-sm text-ink-2">Sign in to continue to MICO360 Tasks.</p>
+            <h1 className="font-display text-[1.7rem] font-extrabold tracking-tight text-ink">{t('Welcome back')}</h1>
+            <p className="mt-1 text-sm text-ink-2">{t('Sign in to continue to MICO360 Tasks.')}</p>
 
             <div className="mt-6">
               <LoginForm
@@ -357,8 +372,8 @@ export function LoginPage() {
             )}
 
             <p className="mt-6 border-t border-line pt-5 text-center text-[13px] text-ink-2">
-              Staff accounts are created by your administrator — need access?{' '}
-              <a href="mailto:info@mico360.com" className="font-semibold text-brand hover:underline">Contact your admin.</a>
+              {t('Staff accounts are created by your administrator — need access?')}{' '}
+              <a href="mailto:info@mico360.com" className="font-semibold text-brand hover:underline">{t('Contact your admin.')}</a>
             </p>
           </div>
 
@@ -370,24 +385,23 @@ export function LoginPage() {
             <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-ink-3">
               {canReset ? (
                 <>
-                  <Link to="/forgot" className="tap hover:text-brand">Forgot password?</Link>
+                  <Link to="/forgot" className="tap hover:text-brand">{t('Forgot password?')}</Link>
                   <span aria-hidden="true">·</span>
                 </>
               ) : null}
-              <Link to="/privacy" className="tap hover:text-brand">Privacy</Link>
+              <Link to="/privacy" className="tap hover:text-brand">{t('Privacy')}</Link>
               <span aria-hidden="true">·</span>
-              <Link to="/terms" className="tap hover:text-brand">Terms</Link>
+              <Link to="/terms" className="tap hover:text-brand">{t('Terms')}</Link>
               {androidAvailable ? (
                 <>
                   <span aria-hidden="true">·</span>
                   <a
                     href={androidLink.href}
                     {...(androidLink.hosted ? { download: 'MICO360-Tasks.apk' } : { target: '_blank', rel: 'noopener noreferrer' })}
-                    title={androidLink.hosted ? 'The MICO360 Tasks app for Android phones (an .apk file to install)' : 'The MICO360 Tasks app for Android phones'}
+                    title={androidLink.hosted ? t('The MICO360 Tasks app for Android phones (an .apk file to install)') : t('The MICO360 Tasks app for Android phones')}
                     className="tap hover:text-brand"
                   >
-                    Download for Android
-                  </a>
+                    {t('Download for Android')}</a>
                 </>
               ) : null}
             </div>
@@ -417,35 +431,37 @@ function Stat({ title, sub }: { title: string; sub: string }) {
   );
 }
 
+/** The decorative board's words (English kept here; shown through t()). */
+const BOARD_COLS: { name: string; tint: string; cards: { t: string; tag?: string }[] }[] = [
+  { name: msg('To do'), tint: 'bg-white/10', cards: [{ t: msg('Draft Q3 roadmap'), tag: msg('HIGH') }, { t: msg('Vendor onboarding') }] },
+  { name: msg('In progress'), tint: 'bg-brand-3/30', cards: [{ t: msg('Board realtime sync') }, { t: msg('Push reminders'), tag: msg('DUE') }] },
+  { name: msg('Done'), tint: 'bg-[#1f7a5a]/40', cards: [{ t: msg('Login redesign') }] },
+];
+
 /** A small decorative Kanban preview for the hero. */
 function BoardMock() {
-  const cols: { name: string; tint: string; cards: { t: string; tag?: string }[] }[] = [
-    { name: 'To do', tint: 'bg-white/10', cards: [{ t: 'Draft Q3 roadmap', tag: 'HIGH' }, { t: 'Vendor onboarding' }] },
-    { name: 'In progress', tint: 'bg-brand-3/30', cards: [{ t: 'Board realtime sync' }, { t: 'Push reminders', tag: 'DUE' }] },
-    { name: 'Done', tint: 'bg-[#1f7a5a]/40', cards: [{ t: 'Login redesign' }] },
-  ];
   return (
     <div aria-hidden="true" className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 shadow-lift backdrop-blur">
       <div className="mb-3 flex items-center gap-2">
         <span className="h-2.5 w-2.5 rounded-full bg-[#e05a4a]" />
         <span className="h-2.5 w-2.5 rounded-full bg-[#e0a23a]" />
         <span className="h-2.5 w-2.5 rounded-full bg-[#3aa06a]" />
-        <span className="ml-2 text-[11px] font-semibold text-white/50">MICO — Sprint board</span>
+        <span className="ms-2 text-[11px] font-semibold text-white/50">{t('MICO — Sprint board')}</span>
       </div>
       <div className="grid grid-cols-3 gap-3">
-        {cols.map((col) => (
+        {BOARD_COLS.map((col) => (
           <div key={col.name} className="rounded-xl bg-black/20 p-2">
             <div className="mb-2 flex items-center gap-1.5 px-1">
               <span className={`h-2 w-2 rounded-full ${col.tint}`} />
-              <span className="text-[10px] font-semibold uppercase tracking-wide text-white/50">{col.name}</span>
+              <span className="text-[10px] font-semibold uppercase tracking-wide text-white/50">{t(col.name)}</span>
             </div>
             <div className="grid gap-2">
               {col.cards.map((card) => (
                 <div key={card.t} className="rounded-lg bg-white/[0.07] p-2">
-                  <div className="text-[11px] font-medium leading-snug text-white/85">{card.t}</div>
+                  <div className="text-[11px] font-medium leading-snug text-white/85">{t(card.t)}</div>
                   {card.tag ? (
                     <span className="mt-1.5 inline-block rounded bg-brand-3/25 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-brand-3">
-                      {card.tag}
+                      {t(card.tag)}
                     </span>
                   ) : null}
                 </div>

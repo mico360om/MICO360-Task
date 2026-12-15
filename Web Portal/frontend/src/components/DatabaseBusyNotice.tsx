@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useDatabaseBusyStore } from '../stores/database-busy-store';
+import { t } from '../lib/i18n';
 
 /**
  * 1.23.1: "The database is busy — please try again in a moment." — above the page when the server
@@ -30,8 +31,7 @@ export function DatabaseBusyNotice({ frameClass = '' }: { frameClass?: string })
           onClick={dismiss}
           className="flex-none rounded-lg px-2.5 py-1 font-semibold transition-colors hover:bg-surface/60 [@media(pointer:coarse)]:!min-h-11"
         >
-          Dismiss
-        </button>
+          {t('Dismiss')}</button>
       </div>
     </div>
   );

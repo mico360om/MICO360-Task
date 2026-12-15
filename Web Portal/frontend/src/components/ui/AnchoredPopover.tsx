@@ -46,7 +46,9 @@ export function AnchoredPopover({
       const up = h > roomBelow && (h <= roomAbove || roomAbove > roomBelow);
       const top = up ? Math.max(8, r.top - 8 - h) : below;
       const maxHeight = Math.max(120, Math.round(up ? roomAbove : roomBelow));
-      const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
+      // Its start edge on the control's: the left edges, or (right to left) the right edges.
+      const rtl = document.documentElement.dir === 'rtl';
+      const left = Math.max(8, Math.min(rtl ? r.right - w : r.left, window.innerWidth - w - 8));
       setPos((p) => (p.top === top && p.left === left && p.maxHeight === maxHeight ? p : { top, left, maxHeight }));
     };
     place();

@@ -3,6 +3,7 @@ import { FieldError, FieldLabel, fieldClass } from '../../components/ui/Field';
 import { ApiError } from '../../lib/api-client';
 import { askedTooSoon, NEW_CODE_SENT } from '../../lib/login-code-step';
 import type { ChallengeResend, SignInChallenge } from '../../api/auth';
+import { msg, t } from '../../lib/i18n';
 
 /**
  * Onboarding: "Check your email" — the step between the right password and the first session for an
@@ -22,8 +23,8 @@ export interface EmailCheckStepProps {
 /** Answers that end the step: the person starts again at the password. */
 const ENDED = new Set(['SIGN_IN_EXPIRED', 'ACCOUNT_INACTIVE', 'TOO_MANY_WRONG_CODES']);
 const countdown = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-const REUSED = 'We emailed you a code a moment ago — use that one. It works for 10 minutes.';
-const REUSED_SMS = 'We texted you a code a moment ago — use that one. It works for 10 minutes.';
+const REUSED = msg('We emailed you a code a moment ago — use that one. It works for 10 minutes.');
+const REUSED_SMS = msg('We texted you a code a moment ago — use that one. It works for 10 minutes.');
 
 export function EmailCheckStep({ challenge, onVerify, onResend, onBack }: EmailCheckStepProps) {
   const [code, setCode] = useState('');
@@ -35,7 +36,7 @@ export function EmailCheckStep({ challenge, onVerify, onResend, onBack }: EmailC
   // More SMS (12 Dec 2026): the code may come by SMS; a resend may go another way (SMS stopped working).
   const [by, setBy] = useState<'email' | 'sms'>(challenge.sentBy ?? 'email');
   const [notice, setNotice] = useState<string | null>(challenge.notice ?? null);
-  const [info, setInfo] = useState<string | null>(challenge.codeSent ? null : challenge.sentBy === 'sms' ? REUSED_SMS : REUSED);
+  const [info, setInfo] = useState<string | null>(challenge.codeSent ? null : t(challenge.sentBy === 'sms' ? REUSED_SMS : REUSED));
   const [busy, setBusy] = useState(false);
   const [resendAt, setResendAt] = useState(() => Date.parse(challenge.resendAt) || 0);
   const [now, setNow] = useState(() => Date.now());
@@ -51,7 +52,7 @@ export function EmailCheckStep({ challenge, onVerify, onResend, onBack }: EmailC
   }, [waiting, resendAt]);
 
   function problem(e: unknown, fallback: string): string {
-    return e instanceof ApiError && e.message && !/^Request failed/.test(e.message) ? e.message : e instanceof ApiError ? fallback : 'Unable to reach the server. Check your connection and try again.';
+    return e instanceof ApiError && e.message && !/^Request failed/.test(e.message) ? e.message : e instanceof ApiError ? fallback : t('Unable to reach the server. Check your connection and try again.');
   }
 
   async function submit(e: FormEvent) {
@@ -59,7 +60,7 @@ export function EmailCheckStep({ challenge, onVerify, onResend, onBack }: EmailC
     setError(null);
     const digits = code.replace(/\s+/g, '');
     if (!/^\d{6}$/.test(digits)) {
-      setFieldError(by === 'sms' ? 'Enter the 6-digit code from the SMS.' : 'Enter the 6-digit code from the email.');
+      setFieldError(by === 'sms' ? t('Enter the 6-digit code from the SMS.') : t('Enter the 6-digit code from the email.'));
       codeRef.current?.focus();
       return;
     }
@@ -68,7 +69,7 @@ export function EmailCheckStep({ challenge, onVerify, onResend, onBack }: EmailC
     try {
       await onVerify(digits, trustOffered && trust);
     } catch (err) {
-      const message = problem(err, 'That code didn’t work. Please try again.');
+      const message = problem(err, t('That code didn’t work. Please try again.'));
       if (err instanceof ApiError && ENDED.has(err.code ?? '')) {
         onBack(message);
         return;
@@ -92,7 +93,13 @@ export function EmailCheckStep({ challenge, onVerify, onResend, onBack }: EmailC
       setNow(Date.now());
       if (out.sentBy) setBy(out.sentBy);
       setNotice(out.notice ?? null);
-      setInfo(out.codeSent ? (out.sentTo ? `We’ve sent a new code to ${out.sentTo}. Use the newest one — the earlier code no longer works.` : NEW_CODE_SENT) : askedTooSoon(out.retryAfterSeconds ?? 60));
+      setInfo(
+        out.codeSent
+          ? out.sentTo
+            ? t('We’ve sent a new code to {to}. Use the newest one — the earlier code no longer works.', { to: out.sentTo })
+            : t(NEW_CODE_SENT)
+          : askedTooSoon(out.retryAfterSeconds ?? 60),
+      );
       setCode('');
       codeRef.current?.focus();
     } catch (err) {
@@ -100,19 +107,20 @@ export function EmailCheckStep({ challenge, onVerify, onResend, onBack }: EmailC
         onBack(problem(err, ''));
         return;
       }
-      setError(problem(err, 'We couldn’t send another code. Please try again in a minute.'));
+      setError(problem(err, t('We couldn’t send another code. Please try again in a minute.')));
     } finally {
       setBusy(false);
     }
   }
 
   const invalid = !!fieldError || !!error;
+  // One whole phrase, split where the countdown goes (Arabic word order differs).
+  const [resendBefore = '', resendAfter = ''] = t('Resend code in {time}').split('{time}');
   return (
     <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
       <div className="flex flex-col gap-1.5">
         <FieldLabel htmlFor="email-check-code" required>
-          6-digit code
-        </FieldLabel>
+          {t('6-digit code')}</FieldLabel>
         <input
           id="email-check-code"
           ref={codeRef}
@@ -132,7 +140,7 @@ export function EmailCheckStep({ challenge, onVerify, onResend, onBack }: EmailC
           className={fieldClass(invalid, 'text-center font-mono text-lg tracking-[0.4em] placeholder:font-sans placeholder:text-sm placeholder:tracking-normal')}
         />
         <p id="email-check-hint" className="text-xs text-ink-2">
-          {by === 'sms' ? 'The code works once, for 10 minutes.' : 'The code works once, for 10 minutes. Check your spam folder if it hasn’t arrived.'}
+          {by === 'sms' ? t('The code works once, for 10 minutes.') : t('The code works once, for 10 minutes. Check your spam folder if it hasn’t arrived.')}
         </p>
         {notice ? (
           <p data-code-notice role="status" className="text-sm text-warning">
@@ -152,10 +160,9 @@ export function EmailCheckStep({ challenge, onVerify, onResend, onBack }: EmailC
             className="mt-0.5 h-4 w-4 flex-none rounded border-line accent-brand"
           />
           <span>
-            <span className="font-medium">Trust this browser for 30 days</span>
+            <span className="font-medium">{t('Trust this browser for 30 days')}</span>
             <span id="email-check-trust-hint" className="block text-xs text-ink-2">
-              No code on this browser for 30 days. Untick it on a shared computer.
-            </span>
+              {t('No code on this browser for 30 days. Untick it on a shared computer.')}</span>
           </span>
         </label>
       ) : null}
@@ -175,7 +182,7 @@ export function EmailCheckStep({ challenge, onVerify, onResend, onBack }: EmailC
         disabled={busy}
         className="mt-1 rounded-xl bg-brand-gradient px-4 py-3 text-sm font-semibold text-white shadow-brand transition hover:-translate-y-0.5 hover:shadow-lift disabled:pointer-events-none disabled:opacity-60"
       >
-        {busy ? 'Checking…' : 'Confirm and sign in'}
+        {busy ? t('Checking…') : t('Confirm and sign in')}
       </button>
 
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
@@ -187,15 +194,16 @@ export function EmailCheckStep({ challenge, onVerify, onResend, onBack }: EmailC
         >
           {waiting ? (
             <>
-              Resend code in <span className="tabular-nums">{countdown(resendIn)}</span>
+              {resendBefore}
+              <span className="tabular-nums">{countdown(resendIn)}</span>
+              {resendAfter}
             </>
           ) : (
-            'Resend code'
+            t('Resend code')
           )}
         </button>
         <button type="button" onClick={() => onBack()} className="tap text-xs font-medium text-ink-2 hover:text-brand hover:underline">
-          Sign in with a different account
-        </button>
+          {t('Sign in with a different account')}</button>
       </div>
     </form>
   );

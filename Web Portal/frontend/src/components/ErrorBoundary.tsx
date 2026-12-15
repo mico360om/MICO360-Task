@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { reportPageError } from '../lib/error-reporting';
 import { isChunkFailure, recoverChunk } from '../lib/update-recovery';
+import { t } from '../lib/i18n';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -44,7 +45,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     if (this.state.chunk === 'checking' || this.state.chunk === 'reloading') {
       return (
         <div role="status" className="grid min-h-screen place-items-center bg-ground p-6 text-sm text-ink-2">
-          {this.state.chunk === 'reloading' ? 'Loading the new version…' : 'Loading this page…'}
+          {this.state.chunk === 'reloading' ? t('Loading the new version…') : t('Loading this page…')}
         </div>
       );
     }
@@ -52,14 +53,13 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       return (
         <div role="alert" className="grid min-h-screen place-items-center bg-ground p-6">
           <div className="card max-w-md p-6 text-center">
-            <h1 className="font-display text-xl font-bold text-ink">This page couldn’t load — check your connection and try again</h1>
+            <h1 className="font-display text-xl font-bold text-ink">{t('This page couldn’t load — check your connection and try again')}</h1>
             <button
               type="button"
               onClick={() => window.location.reload()}
               className="mt-4 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-2 [@media(pointer:coarse)]:!min-h-11"
             >
-              Reload
-            </button>
+              {t('Reload')}</button>
           </div>
         </div>
       );
@@ -67,17 +67,16 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     return (
       <div role="alert" className="grid min-h-screen place-items-center bg-ground p-6">
         <div className="card max-w-md p-6 text-center">
-          <p className="eyebrow">Something went wrong</p>
-          <h1 className="mt-2 font-display text-xl font-bold text-ink">This page hit an unexpected error</h1>
-          <p className="mt-2 text-sm text-ink-2">Your work is saved on the server. Reload to pick up where you left off.</p>
-          <p className="mt-3 rounded-lg bg-danger/10 px-3 py-2 text-left font-mono text-xs text-danger">{this.state.error.message}</p>
+          <p className="eyebrow">{t('Something went wrong')}</p>
+          <h1 className="mt-2 font-display text-xl font-bold text-ink">{t('This page hit an unexpected error')}</h1>
+          <p className="mt-2 text-sm text-ink-2">{t('Your work is saved on the server. Reload to pick up where you left off.')}</p>
+          <p dir="auto" className="mt-3 rounded-lg bg-danger/10 px-3 py-2 text-start font-mono text-xs text-danger">{this.state.error.message}</p>
           <button
             type="button"
             onClick={() => window.location.reload()}
             className="mt-4 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-2"
           >
-            Reload
-          </button>
+            {t('Reload')}</button>
         </div>
       </div>
     );

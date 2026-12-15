@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useArchivedNoticeStore } from '../../stores/archived-notice-store';
+import { t } from '../../lib/i18n';
 
 /**
  * "This project is archived — reopen it first." — above the page when the server refused a change
@@ -31,8 +32,7 @@ export function ArchivedProjectNotice({ frameClass = '' }: { frameClass?: string
           onClick={dismiss}
           className="flex-none rounded-lg px-2.5 py-1 font-semibold transition-colors hover:bg-surface/60 [@media(pointer:coarse)]:!min-h-11"
         >
-          Dismiss
-        </button>
+          {t('Dismiss')}</button>
       </div>
     </div>
   );

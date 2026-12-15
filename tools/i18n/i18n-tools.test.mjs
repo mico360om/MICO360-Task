@@ -82,3 +82,10 @@ test('the ESLint rule warns about raw English in finished files, not about t() o
     ],
   });
 });
+
+test('a CRLF file keeps CRLF everywhere (the added import too)', () => {
+  const src = "import a from 'a';\r\nexport const X = () => <p>Hello there</p>;\r\n";
+  const { out } = transform(FILE, src);
+  assert.equal(out.replace(/\r\n/g, '').includes('\n') || out.replace(/\r\n/g, '').includes('\r'), false);
+  assert.match(out, /import a from 'a';\r\nimport \{ t \} from '\.\.\/lib\/i18n';\r\n/);
+});

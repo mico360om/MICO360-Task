@@ -16,7 +16,7 @@ export function Toggle({ on, onChange, label, disabled = false, describedBy }: {
       className="inline-flex flex-none items-center justify-center rounded-full disabled:opacity-50 [@media(pointer:coarse)]:min-h-11"
     >
       <span data-switch-track className={`relative block h-6 w-11 rounded-full transition-colors ${on ? 'bg-brand' : 'bg-line'}`}>
-        <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-soft transition-all ${on ? 'left-[22px]' : 'left-0.5'}`} />
+        <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-soft transition-all ${on ? 'start-[22px]' : 'start-0.5'}`} />
       </span>
     </button>
   );

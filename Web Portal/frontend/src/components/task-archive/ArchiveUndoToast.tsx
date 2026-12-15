@@ -7,6 +7,7 @@ import { invalidateTaskQueries } from '../../lib/task-cache';
 import { showTaskNotice } from '../../lib/task-notice';
 import { ApiError } from '../../lib/api-client';
 import { TOUCH_SQUARE, TOUCH_TALL } from '../../lib/touch';
+import { t as tx } from '../../lib/i18n';
 
 /** How long Undo is offered (it can be dismissed sooner). */
 export const ARCHIVE_UNDO_MS = 10_000;
@@ -38,9 +39,9 @@ export function ArchiveUndoToast() {
       await tasksApi(apiClient).unarchive(notice.taskId);
       void invalidateTaskQueries(queryClient);
       clearArchiveNotice();
-      showTaskNotice({ text: `Task ${notice.key} unarchived`, taskId: notice.taskId, key: notice.key });
+      showTaskNotice({ text: tx('Task {key} unarchived', { key: notice.key }), taskId: notice.taskId, key: notice.key });
     } catch (e) {
-      setProblem(e instanceof ApiError && e.message ? e.message : 'Couldn’t unarchive it. Check your connection, then unarchive it from the project’s Archived tasks.');
+      setProblem(e instanceof ApiError && e.message ? e.message : tx('Couldn’t unarchive it. Check your connection, then unarchive it from the project’s Archived tasks.'));
     } finally {
       setBusy(false);
     }
@@ -58,11 +59,11 @@ export function ArchiveUndoToast() {
       >
         <span>{problem ?? notice.text}</span>
         {problem ? null : (
-          <button type="button" onClick={() => void undo()} disabled={busy} aria-label={`Undo: unarchive ${notice.key}`} className={`rounded-full px-2 font-semibold text-brand hover:underline disabled:opacity-60 ${TOUCH_TALL}`}>
-            {busy ? 'Unarchiving…' : 'Undo'}
+          <button type="button" onClick={() => void undo()} disabled={busy} aria-label={tx('Undo: unarchive {key}', { key: notice.key })} className={`rounded-full px-2 font-semibold text-brand hover:underline disabled:opacity-60 ${TOUCH_TALL}`}>
+            {busy ? tx('Unarchiving…') : tx('Undo')}
           </button>
         )}
-        <button type="button" onClick={clearArchiveNotice} aria-label="Dismiss" className={`text-ink-2 hover:text-ink ${TOUCH_SQUARE}`}>
+        <button type="button" onClick={clearArchiveNotice} aria-label={tx('Dismiss')} className={`text-ink-2 hover:text-ink ${TOUCH_SQUARE}`}>
           ✕
         </button>
       </p>

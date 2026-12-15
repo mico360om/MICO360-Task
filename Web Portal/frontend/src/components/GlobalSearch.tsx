@@ -30,6 +30,7 @@ import { countLabel, useSavedCounts, useSavedSearches } from '../lib/useSavedSea
 import { ArchivedBadge } from './task-archive/ArchivedBadge';
 import { moveTaskOnline } from '../lib/offline-replay';
 import { NEEDS_INTERNET, NEEDS_INTERNET_NOW, needsInternetNow } from '../lib/offline/online-only';
+import { plural, t as tx } from '../lib/i18n';
 
 /** "open …" typed (the open command, or a page: "open calendar"). */
 const OPEN_VERB = /^open\s/i;
@@ -159,54 +160,55 @@ export function GlobalSearch({ debounceMs = 250 }: { debounceMs?: number }) {
     } else if (h.target.type === 'file') openTask(h.target.taskId, h.target.fileId);
     else if (h.target.type === 'task') openTask(h.target.taskId);
   };
-  const withStatus = async (label: string, fn: () => Promise<string>) => {
+  /** `doing`: the whole line shown while it runs ("Completing MICO-7…"). */
+  const withStatus = async (doing: string, fn: () => Promise<string>) => {
     setBusy(true);
-    setStatus(`${label}…`);
+    setStatus(doing);
     try {
       setStatus(await fn());
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : 'Something went wrong.');
+      setStatus(err instanceof Error ? err.message : tx('Something went wrong.'));
     } finally {
       setBusy(false);
     }
   };
   const completeCmd = (key: string) =>
-    withStatus(`Completing ${key}`, async () => {
+    withStatus(tx('Completing {key}…', { key }), async () => {
       const task = await resolveTask(key);
-      if (!task) throw new Error(`No task ${key}.`);
+      if (!task) throw new Error(tx('No task {key}.', { key }));
       const cols = await columnsApi(apiClient).list(task.projectId);
       const done = cols.find((c) => c.category === 'DONE' && c.enabled) ?? cols.find((c) => c.category === 'DONE');
-      if (!done) throw new Error(`${task.key}: this project has no “Done” column.`);
+      if (!done) throw new Error(tx('{key}: this project has no “Done” column.', { key: task.key }));
       const moved = await moveTaskOnline(tasksApi(apiClient), task.id, done.id);
       // Targeted refresh — every task view, but not the entire cache (audit, chat…).
       void invalidateTaskQueries(qc);
       // A task that needs approval waits for a project manager instead of completing.
-      return approvalNotice(done.id, moved) ?? `Completed ${task.key} ✓`;
+      return approvalNotice(done.id, moved) ?? tx('Completed {key} ✓', { key: task.key });
     });
   const assignCmd = (key: string, name: string) =>
-    withStatus(`Assigning ${key}`, async () => {
+    withStatus(tx('Assigning {key}…', { key }), async () => {
       const task = await resolveTask(key);
-      if (!task) throw new Error(`No task ${key}.`);
+      if (!task) throw new Error(tx('No task {key}.', { key }));
       const users = (await searchApi(apiClient).search(name)).users;
-      if (users.length === 0) throw new Error(`No teammate matching “${name}”.`);
+      if (users.length === 0) throw new Error(tx('No teammate matching “{name}”.', { name }));
       const user = users[0]!;
       await assigneesApi(apiClient).assign(task.id, user.id);
       // Targeted refresh — every task view, but not the entire cache (audit, chat…).
       void invalidateTaskQueries(qc);
-      return `Assigned ${task.key} to ${[user.firstName, user.lastName].filter(Boolean).join(' ') || user.username} ✓`;
+      return tx('Assigned {key} to {name} ✓', { key: task.key, name: [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username });
     });
   const moveCmd = (key: string, statusText: string) =>
-    withStatus(`Moving ${key}`, async () => {
+    withStatus(tx('Moving {key}…', { key }), async () => {
       const task = await resolveTask(key);
-      if (!task) throw new Error(`No task ${key}.`);
+      if (!task) throw new Error(tx('No task {key}.', { key }));
       const cols = await columnsApi(apiClient).list(task.projectId);
       const s = statusText.toLowerCase();
       const col = cols.find((c) => c.name.toLowerCase() === s) ?? cols.find((c) => c.name.toLowerCase().includes(s)) ?? cols.find((c) => c.category.toLowerCase().includes(s.replace(/\s+/g, '_')));
-      if (!col) throw new Error(`${task.key}: no column matching “${statusText}”.`);
+      if (!col) throw new Error(tx('{key}: no column matching “{status}”.', { key: task.key, status: statusText }));
       await moveTaskOnline(tasksApi(apiClient), task.id, col.id);
       // Targeted refresh — every task view, but not the entire cache (audit, chat…).
       void invalidateTaskQueries(qc);
-      return `Moved ${task.key} → ${col.name} ✓`;
+      return tx('Moved {key} → {column} ✓', { key: task.key, column: col.name });
     });
 
   /** Where else a found task matched (its first place): "Comment by Bilal · 28 Oct 2026: …the scaffold permit…". */
@@ -233,7 +235,7 @@ export function GlobalSearch({ debounceMs = 250 }: { debounceMs?: number }) {
         const c = countLabel(savedCounts.data?.[s.id]);
         out.push({
           id: `saved-${s.id}`, group: 'Saved searches', primary: s.name,
-          ...(s.mine ? {} : { secondary: `Shared by ${s.owner.name}${s.shared ? ` · ${s.shared.code}` : ''}` }),
+          ...(s.mine ? {} : { secondary: s.shared ? tx('Shared by {name} · {code}', { name: s.owner.name, code: s.shared.code }) : tx('Shared by {name}', { name: s.owner.name }) }),
           ...(c ? { count: c } : {}),
           run: () => { navigate(`/search?${savedAddress(s)}`); reset(); },
         });
@@ -249,13 +251,13 @@ export function GlobalSearch({ debounceMs = 250 }: { debounceMs?: number }) {
     if (parsed) {
       if (parsed.type === 'navigate' && !settingsOk(parsed.to)) {
         // (An admin page while Manager View is on: no command; the search goes on as a plain search.)
-      } else if (parsed.type === 'navigate') out.push({ id: 'cmd-nav', group: 'Command', primary: `Go to ${parsed.label}`, run: () => { navigate(parsed.to); reset(); } });
-      else if (parsed.type === 'open' && loose) out.push({ id: 'cmd-open', group: 'Command', primary: `Open ${loose.key}`, run: () => openTask(loose.id) });
-      else if (parsed.type === 'open' && loose === undefined) out.push({ id: 'cmd-open', group: 'Command', primary: `Open ${parsed.taskKey}`, run: async () => { const t = await resolveTask(parsed.taskKey); if (t) openTask(t.id); else setStatus(`No task ${parsed.taskKey}.`); } });
+      } else if (parsed.type === 'navigate') out.push({ id: 'cmd-nav', group: 'Command', primary: tx('Go to {page}', { page: tx(parsed.label) }), run: () => { navigate(parsed.to); reset(); } });
+      else if (parsed.type === 'open' && loose) out.push({ id: 'cmd-open', group: 'Command', primary: tx('Open {key}', { key: loose.key }), run: () => openTask(loose.id) });
+      else if (parsed.type === 'open' && loose === undefined) out.push({ id: 'cmd-open', group: 'Command', primary: tx('Open {key}', { key: parsed.taskKey }), run: async () => { const t = await resolveTask(parsed.taskKey); if (t) openTask(t.id); else setStatus(tx('No task {key}.', { key: parsed.taskKey })); } });
       // Offline app (fix round 1): completing and assigning from here need the server — offline they say so.
-      else if (parsed.type === 'complete') out.push({ id: 'cmd-complete', group: 'Command', primary: `Complete ${parsed.taskKey}`, ...(offlineCmds ? { secondary: NEEDS_INTERNET } : {}), run: () => (offlineCmds ? setStatus(NEEDS_INTERNET_NOW) : completeCmd(parsed.taskKey)) });
-      else if (parsed.type === 'assign') out.push({ id: 'cmd-assign', group: 'Command', primary: `Assign ${parsed.taskKey} to ${parsed.assignee}`, ...(offlineCmds ? { secondary: NEEDS_INTERNET } : {}), run: () => (offlineCmds ? setStatus(NEEDS_INTERNET_NOW) : assignCmd(parsed.taskKey, parsed.assignee)) });
-      else if (parsed.type === 'move') out.push({ id: 'cmd-move', group: 'Command', primary: `Move ${parsed.taskKey} to ${parsed.status}`, ...(offlineCmds ? { secondary: NEEDS_INTERNET } : {}), run: () => (offlineCmds ? setStatus(NEEDS_INTERNET_NOW) : moveCmd(parsed.taskKey, parsed.status)) });
+      else if (parsed.type === 'complete') out.push({ id: 'cmd-complete', group: 'Command', primary: tx('Complete {key}', { key: parsed.taskKey }), ...(offlineCmds ? { secondary: tx(NEEDS_INTERNET) } : {}), run: () => (offlineCmds ? setStatus(tx(NEEDS_INTERNET_NOW)) : completeCmd(parsed.taskKey)) });
+      else if (parsed.type === 'assign') out.push({ id: 'cmd-assign', group: 'Command', primary: tx('Assign {key} to {name}', { key: parsed.taskKey, name: parsed.assignee }), ...(offlineCmds ? { secondary: tx(NEEDS_INTERNET) } : {}), run: () => (offlineCmds ? setStatus(tx(NEEDS_INTERNET_NOW)) : assignCmd(parsed.taskKey, parsed.assignee)) });
+      else if (parsed.type === 'move') out.push({ id: 'cmd-move', group: 'Command', primary: tx('Move {key} to {status}', { key: parsed.taskKey, status: parsed.status }), ...(offlineCmds ? { secondary: tx(NEEDS_INTERNET) } : {}), run: () => (offlineCmds ? setStatus(tx(NEEDS_INTERNET_NOW)) : moveCmd(parsed.taskKey, parsed.status)) });
     }
 
     // 1.23.6: what the words were read as, and how many items that finds — first, so Enter opens it.
@@ -270,7 +272,7 @@ export function GlobalSearch({ debounceMs = 250 }: { debounceMs?: number }) {
     }
 
     for (const nav of matchNavCommands(raw, isAdmin, canLead, companyManager).filter((c) => settingsOk(c.to)).slice(0, raw ? 6 : 5)) {
-      out.push({ id: `nav-${nav.id}`, group: 'Go to', primary: nav.label, run: () => { navigate(nav.to); reset(); } });
+      out.push({ id: `nav-${nav.id}`, group: 'Go to', primary: tx(nav.label), run: () => { navigate(nav.to); reset(); } });
     }
 
     const r = colleaguesOnly(q.data, Array.isArray(directoryQ.data) ? directoryQ.data : []);
@@ -292,19 +294,19 @@ export function GlobalSearch({ debounceMs = 250 }: { debounceMs?: number }) {
         const m = h.matches[0];
         out.push({
           id: `more-${h.kind}-${h.id}`, group: 'Notes, minutes and files', icon: <KindIcon kind={h.kind} size="sm" />,
-          primary: <><span className="sr-only">{KIND_META[h.kind].label}: </span><Highlighted text={h.title} ranges={h.titleRanges} /></>,
-          secondary: m ? <><span className="font-medium text-ink-2">{KIND_META[h.kind].label} · {m.label}: </span><Highlighted text={m.snippet} ranges={m.ranges} /></> : KIND_META[h.kind].label,
+          primary: <><span className="sr-only">{tx('{kind}: ', { kind: tx(KIND_META[h.kind].label) })}</span><Highlighted text={h.title} ranges={h.titleRanges} /></>,
+          secondary: m ? <><span className="font-medium text-ink-2">{tx('{kind} · {place}: ', { kind: tx(KIND_META[h.kind].label), place: m.label })}</span><Highlighted text={m.snippet} ranges={m.ranges} /></> : tx(KIND_META[h.kind].label),
           run: () => openHit(h),
         });
       }
     }
     // Every match of every kind, with filters, on the Search results page (and the AI's answer, when AI is on).
     if (searchEnabled) {
-      out.push({ id: 'see-all', group: 'Search everything', primary: aiReady ? 'See all results and ask AI' : 'See all results', run: () => { navigate(`/search?${everythingAddress({ q: debounced, ...(aiReady ? { ai: true } : {}) })}`); reset(); } });
+      out.push({ id: 'see-all', group: 'Search everything', primary: aiReady ? tx('See all results and ask AI') : tx('See all results'), run: () => { navigate(`/search?${everythingAddress({ q: debounced, ...(aiReady ? { ai: true } : {}) })}`); reset(); } });
     }
     // Last, so Enter still opens the first result: ask MICO AI what was typed (a new chat with it).
     if (raw.length >= 2 && (!parsed || loose === null)) {
-      out.push({ id: 'ask-mico-ai', group: 'MICO AI', primary: <>Ask MICO AI: “<span dir="auto">{raw}</span>”</>, run: () => { navigate('/mico-ai', { state: { ask: raw } }); reset(); } });
+      out.push({ id: 'ask-mico-ai', group: 'MICO AI', primary: withWords(tx('Ask MICO AI: “{words}”'), raw), run: () => { navigate('/mico-ai', { state: { ask: raw } }); reset(); } });
     }
     return out;
   }, [raw, isAdmin, companyManager, settingsAdmin, canLead, myId, q.data, lookupQ.data, searchEnabled, projectsQ.data, aiReady, debounced, savedQ.all, savedQ.pinned, savedCounts.data]);
@@ -354,50 +356,50 @@ export function GlobalSearch({ debounceMs = 250 }: { debounceMs?: number }) {
   return (
     <div className="relative w-full min-w-[5.5rem] max-w-full sm:w-72">
       <div className="relative">
-        <svg viewBox="0 0 24 24" width="15" height="15" className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></svg>
+        <svg viewBox="0 0 24 24" width="15" height="15" className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-ink-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></svg>
         <input
           ref={inputRef}
           type="search"
           role="searchbox"
-          aria-label="Search"
+          aria-label={tx('Search')}
           aria-keyshortcuts={ariaKeyshortcuts('search', platform)}
           dir="auto"
-          placeholder={roomy ? 'Search or type a command…' : 'Search…'}
+          placeholder={roomy ? tx('Search or type a command…') : tx('Search…')}
           value={term}
           onChange={(e) => { setTerm(e.target.value); setStatus(null); }}
           onFocus={() => { cancelClose(); setOpen(true); }}
           onBlur={() => { cancelClose(); closeTimer.current = setTimeout(() => setOpen(false), 160); }}
           onKeyDown={onKeyDown}
-          className="w-full rounded-lg border border-line bg-ground py-1.5 pl-8 pr-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/20 sm:pr-14 [@media(pointer:coarse)]:!min-h-11"
+          className="w-full rounded-lg border border-line bg-ground py-1.5 pe-3 ps-8 text-sm text-ink outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/20 sm:pe-14 [@media(pointer:coarse)]:!min-h-11"
         />
-        <kbd className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-medium text-ink-3 sm:block">{shortcutLabel('search', platform)}</kbd>
+        <kbd className="pointer-events-none absolute end-2 top-1/2 hidden -translate-y-1/2 rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-medium text-ink-3 sm:block">{shortcutLabel('search', platform)}</kbd>
       </div>
 
       {showPanel ? (
-        <div className="fixed inset-x-2 top-14 z-40 overflow-hidden rounded-xl border border-line bg-surface shadow-lg sm:absolute sm:inset-x-auto sm:left-0 sm:top-auto sm:mt-1 sm:w-96">
+        <div className="fixed inset-x-2 top-14 z-40 overflow-hidden rounded-xl border border-line bg-surface shadow-lg sm:absolute sm:inset-x-auto sm:start-0 sm:top-auto sm:mt-1 sm:w-96">
           {status ? (
             <p className={`border-b border-line px-3 py-2 text-sm ${busy ? 'text-ink-2' : status.includes('✓') ? 'text-success' : 'text-danger'}`}>
-              {busy ? <span className="mr-1.5 inline-block h-3 w-3 animate-spin rounded-full border-2 border-brand/30 border-t-brand align-middle" /> : null}
+              {busy ? <span className="me-1.5 inline-block h-3 w-3 animate-spin rounded-full border-2 border-brand/30 border-t-brand align-middle" /> : null}
               {status}
             </p>
           ) : null}
 
           {tasksDown ? <TasksUnavailable onRetry={() => void q.refetch()} className={`px-3 py-2 ${items.length ? 'border-b border-line' : ''}`} /> : null}
           {items.length === 0 && searchEnabled && q.isLoading ? (
-            <p className="px-3 py-3 text-sm text-ink-2">Searching…</p>
+            <p className="px-3 py-3 text-sm text-ink-2">{tx('Searching…')}</p>
           ) : items.length === 0 && searchEnabled ? (
-            tasksDown ? null : <p className="px-3 py-3 text-sm text-ink-2">No matches for “{debounced}”.</p>
+            tasksDown ? null : <p className="px-3 py-3 text-sm text-ink-2">{tx('No matches for “{words}”.', { words: debounced })}</p>
           ) : (
             <>
             {nothingFound ? (
               <p className="border-b border-line px-3 py-2 text-sm text-ink-2">
-                Nothing matches “<span dir="auto">{debounced}</span>” in {tasksDown ? 'projects' : 'tasks, projects'}, people, meetings or files.
+                {withWords(tasksDown ? tx('Nothing matches “{words}” in projects, people, meetings or files.') : tx('Nothing matches “{words}” in tasks, projects, people, meetings or files.'), debounced)}
               </p>
             ) : null}
             <div ref={listRef} className="max-h-96 overflow-y-auto py-1">
               {groupItems(items).map(([group, groupItemList]) => (
                 <div key={group} className="py-1">
-                  <p className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-ink-3">{group}</p>
+                  <p className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-ink-3">{tx(group)}</p>
                   {groupItemList.map((it) => {
                     idx += 1;
                     const i = idx;
@@ -411,7 +413,7 @@ export function GlobalSearch({ debounceMs = 250 }: { debounceMs?: number }) {
                         // appears under a pointer at rest — Enter then opened that row, not the first.
                         onMouseMove={() => { if (i !== active) setActive(i); }}
                         onClick={() => void it.run()}
-                        className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors [@media(pointer:coarse)]:!min-h-11 ${i === active ? 'bg-brand/10 text-brand' : 'text-ink hover:bg-ground'}`}
+                        className={`flex w-full items-center gap-2 px-3 py-1.5 text-start text-sm transition-colors [@media(pointer:coarse)]:!min-h-11 ${i === active ? 'bg-brand/10 text-brand' : 'text-ink hover:bg-ground'}`}
                       >
                         {it.icon}
                         {/* A task's number is the chip, with the one it had before a move ("OPS-17 (was RIG-4)"). */}
@@ -426,9 +428,8 @@ export function GlobalSearch({ debounceMs = 250 }: { debounceMs?: number }) {
                         </span>
                         {it.count !== undefined ? (
                           <span className="flex-none rounded-full bg-ground px-2 py-0.5 text-xs font-semibold text-ink-2" data-count>
-                            <span aria-hidden="true">→ </span>
-                            {it.count}
-                            <span className="sr-only"> {it.count === '1' ? 'result' : 'results'}</span>
+                            <span aria-hidden="true">→ {it.count}</span>
+                            <span className="sr-only">{resultCount(it.count)}</span>
                           </span>
                         ) : null}
                       </button>
@@ -443,6 +444,24 @@ export function GlobalSearch({ debounceMs = 250 }: { debounceMs?: number }) {
       ) : null}
     </div>
   );
+}
+
+/** A translated sentence with the typed words in their own direction: `{words}` becomes a `dir="auto"` span. */
+function withWords(sentence: string, words: string): React.ReactNode {
+  const [before = '', after = ''] = sentence.split('{words}');
+  return (
+    <>
+      {before}
+      <span dir="auto">{words}</span>
+      {after}
+    </>
+  );
+}
+
+/** "7 results" said for a row's count (the count may be "1000+"). */
+function resultCount(count: string): string {
+  const n = Number(count);
+  return plural(Number.isFinite(n) ? n : 1000, { one: '{count} result', other: '{count} results' }, { count });
 }
 
 /** Group items in stable order for rendering. */

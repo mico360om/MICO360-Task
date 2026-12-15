@@ -24,7 +24,8 @@ describe.skipIf(!hasWeb('frontend/src/components/Sidebar.tsx'))('the same rows a
   it('every menu row that is a website page has the sidebar’s name and address', () => {
     const sidebar = readWeb('frontend/src/components/Sidebar.tsx');
     for (const r of everyRow()) {
-      if (r.action.type === 'website') expect(sidebar, r.key).toContain(`{ label: '${r.label}', to: '${r.action.path}'`);
+      // Arabic version (Dec 2026): the website's labels are marked msg('…') for translation.
+      if (r.action.type === 'website') expect(sidebar, r.key).toContain(`{ label: msg('${r.label}'), to: '${r.action.path}'`);
     }
   });
 });

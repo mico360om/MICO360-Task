@@ -15,6 +15,7 @@ import { FaceStar, useSpecialDayStore } from './appreciation/special-day-store';
 import { useTourStore } from './training/tour-store';
 import { offlineMode } from '../lib/offline/mode';
 import { openSyncPanel } from './offline/sync-panel-store';
+import { t } from '../lib/i18n';
 
 /** The account menu's small icons (16 px, the menu's own stroke). */
 function MenuIcon({ children }: { children: ReactNode }) {
@@ -106,8 +107,8 @@ export function ProfileMenu({ canLead }: ProfileMenuProps = {}) {
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label="Account menu"
-        className="flex items-center justify-center gap-2 rounded-full py-0.5 pl-0.5 pr-1 transition-colors hover:bg-ground sm:pr-2 [@media(pointer:coarse)]:!min-h-11 [@media(pointer:coarse)]:!min-w-11"
+        aria-label={t('Account menu')}
+        className="flex items-center justify-center gap-2 rounded-full py-0.5 pe-1 ps-0.5 transition-colors hover:bg-ground sm:pe-2 [@media(pointer:coarse)]:!min-h-11 [@media(pointer:coarse)]:!min-w-11"
       >
         {avatar('h-8 w-8')}
         <span dir="auto" className="hidden text-sm font-medium text-ink xl:inline">{user?.username}</span>
@@ -117,14 +118,14 @@ export function ProfileMenu({ canLead }: ProfileMenuProps = {}) {
       </button>
 
       {open ? (
-        <div role="menu" className="absolute right-0 z-40 mt-2 w-60 overflow-hidden rounded-xl border border-line bg-surface shadow-lift animate-scale-in">
+        <div role="menu" className="absolute end-0 z-40 mt-2 w-60 overflow-hidden rounded-xl border border-line bg-surface shadow-lift animate-scale-in">
           <div className="flex items-center gap-2.5 border-b border-line px-3 py-3">
             {avatar('h-10 w-10')}
             <div className="min-w-0">
               <p dir="auto" className="truncate text-sm font-semibold text-ink">{user?.username}</p>
               <p className="truncate text-xs text-ink-2">{user?.email}</p>
               <span className="mt-0.5 inline-block rounded bg-ground px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink-2">
-                {admin ? 'Administrator' : 'Employee'}
+                {admin ? t('Administrator') : t('Employee')}
               </span>
             </div>
           </div>
@@ -133,20 +134,20 @@ export function ProfileMenu({ canLead }: ProfileMenuProps = {}) {
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <circle cx="12" cy="8" r="3.2" /><path d="M5 20a7 7 0 0 1 14 0" />
               </svg>
-              Your profile
+              {t('Your profile')}
             </Link>
             <Link to="/settings" role="menuitem" onClick={() => setOpen(false)} className={itemClass}>
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 6.8 19.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 4.6 15H4.5a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.6 1.6 0 0 0 11 4.6V4.5a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-1.1 2.7v.1a1.6 1.6 0 0 0 1.1 1.5z" />
               </svg>
-              Settings
+              {t('Settings')}
             </Link>
             {/* 1.24.0 Employee Appreciation: the person's own appreciations. */}
             <Link to="/appreciations/mine" role="menuitem" onClick={() => setOpen(false)} className={itemClass}>
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M8 3l2.5 6M16 3l-2.5 6" /><circle cx="12" cy="14.5" r="5.5" />
               </svg>
-              My appreciations
+              {t('My appreciations')}
             </Link>
             {/* Offline app (Task 15): the installed app's Sync panel (also from the top bar's chip). */}
             {installed ? (
@@ -162,7 +163,7 @@ export function ProfileMenu({ canLead }: ProfileMenuProps = {}) {
                 <MenuIcon>
                   <path d="M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9M18 3v4h-4M6 21v-4h4" />
                 </MenuIcon>
-                Sync
+                {t('Sync')}
               </button>
             ) : null}
             {bin || adminPages ? (
@@ -171,7 +172,7 @@ export function ProfileMenu({ canLead }: ProfileMenuProps = {}) {
                 {[...(bin ? [ACCOUNT_MENU_PAGES.recycleBin] : []), ...(adminPages ? [ACCOUNT_MENU_PAGES.errorLog, ACCOUNT_MENU_PAGES.auditLogs] : [])].map((page) => (
                   <Link key={page.to} to={page.to} role="menuitem" onClick={() => setOpen(false)} className={itemClass}>
                     <MenuIcon>{page.icon}</MenuIcon>
-                    {page.label}
+                    {t(page.label)}
                   </Link>
                 ))}
                 <div role="separator" className="my-1 border-t border-line" />
@@ -189,7 +190,7 @@ export function ProfileMenu({ canLead }: ProfileMenuProps = {}) {
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <rect x="2.5" y="6" width="19" height="12" rx="2" /><path d="M6.5 10h1M10.5 10h1M14.5 10h1M8 14h8" />
               </svg>
-              Keyboard shortcuts
+              {t('Keyboard shortcuts')}
               <ShortcutHint action="help" className="ms-auto" />
             </button>
             {/* 12 Nov (Learning Hub): the first-time tour again, from any page (was "Take the tour" on My learning). */}
@@ -205,7 +206,7 @@ export function ProfileMenu({ canLead }: ProfileMenuProps = {}) {
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="9" /><path d="m15.5 8.5-2 5-5 2 2-5z" />
               </svg>
-              Tour of the site
+              {t('Tour of the site')}
             </button>
             {managerView.available ? (
               <button
@@ -223,18 +224,18 @@ export function ProfileMenu({ canLead }: ProfileMenuProps = {}) {
                   <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" />
                 </svg>
                 <span className="min-w-0 flex-1">
-                  <span className="block">{MANAGER_VIEW_WORDS.label}</span>
-                  <span className="block text-xs text-ink-2">{MANAGER_VIEW_WORDS.hint}</span>
+                  <span className="block">{t(MANAGER_VIEW_WORDS.label)}</span>
+                  <span className="block text-xs text-ink-2">{t(MANAGER_VIEW_WORDS.hint)}</span>
                 </span>
                 {/* A small switch, its state read out by aria-checked on the item itself. */}
                 <span aria-hidden="true" className={`relative inline-flex h-5 w-9 flex-none items-center rounded-full transition-colors ${managerView.on ? 'bg-brand' : 'bg-line'}`}>
-                  <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${managerView.on ? 'translate-x-4' : 'translate-x-0.5'}`} />
+                  <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${managerView.on ? 'translate-x-4 rtl:-translate-x-4' : 'translate-x-0.5 rtl:-translate-x-0.5'}`} />
                 </span>
               </button>
             ) : null}
             {switchFailed ? (
               <p role="alert" className="px-2.5 py-1 text-xs text-danger">
-                {MANAGER_VIEW_WORDS.failed}
+                {t(MANAGER_VIEW_WORDS.failed)}
               </p>
             ) : null}
             {/* Arabic version (Dec 2026): one click to العربية / English, while System Settings → Arabic (preview) allows it. */}
@@ -245,7 +246,7 @@ export function ProfileMenu({ canLead }: ProfileMenuProps = {}) {
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 7.5v.01" />
               </svg>
-              About and version history
+              {t('About and version history')}
             </Link>
           </div>
           <div className="border-t border-line p-1.5">
@@ -256,10 +257,10 @@ export function ProfileMenu({ canLead }: ProfileMenuProps = {}) {
               onClick={() => signOut()}
               className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium text-danger transition-colors hover:bg-danger-soft [@media(pointer:coarse)]:!min-h-11"
             >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="rtl:-scale-x-100">
                 <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
               </svg>
-              Log out
+              {t('Log out')}
             </button>
           </div>
         </div>

@@ -4,6 +4,7 @@ import { loadWithRecovery } from '../lib/update-recovery';
 import { useShortcut } from './shortcuts/ShortcutProvider';
 import { TOUCH_TALL } from '../lib/touch';
 import { useNewFromAddress } from '../lib/useNewFromAddress';
+import { t } from '../lib/i18n';
 
 export interface NewTaskButtonProps {
   onCreated?: () => void;
@@ -28,11 +29,11 @@ export function NewTaskButton({ onCreated, size = 'md', compact = false, classNa
   return (
     <>
       {/* 44px tall on a touch screen, wherever it is (a page's header gave it 36px). */}
-      <Button size={size} onClick={() => setOpen(true)} className={`${TOUCH_TALL} ${className}`.trim()} aria-haspopup="dialog" aria-label={compact ? 'New Task' : undefined} title="New task" shortcut="new">
+      <Button size={size} onClick={() => setOpen(true)} className={`${TOUCH_TALL} ${className}`.trim()} aria-haspopup="dialog" aria-label={compact ? t('New Task') : undefined} title={t('New task')} shortcut="new">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
           <path d="M12 5v14M5 12h14" />
         </svg>
-        <span className={compact ? 'hidden sm:inline' : ''}>New Task</span>
+        <span className={compact ? 'hidden sm:inline' : ''}>{t('New Task')}</span>
       </Button>
       {open ? (
         <Suspense fallback={null}>

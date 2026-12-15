@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useOpenTask } from '../lib/useOpenTask';
 import { clearTaskNotice, useTaskNotice } from '../lib/task-notice';
 import { TOUCH_SQUARE, TOUCH_TALL } from '../lib/touch';
+import { t as tx } from '../lib/i18n';
 
 /** How long the notice stays (it can be dismissed sooner). */
 const SHOWN_MS = 8000;
@@ -31,13 +32,12 @@ export function TaskNoticeToast() {
               openTask(notice.taskId!);
               clearTaskNotice();
             }}
-            aria-label={notice.key ? `Open ${notice.key}` : 'Open'}
+            aria-label={notice.key ? tx('Open {key}', { key: notice.key }) : tx('Open')}
             className={`rounded-full px-2 font-semibold text-brand hover:underline ${TOUCH_TALL}`}
           >
-            Open
-          </button>
+            {tx('Open')}</button>
         ) : null}
-        <button type="button" onClick={clearTaskNotice} aria-label="Dismiss" className={`text-ink-2 hover:text-ink ${TOUCH_SQUARE}`}>
+        <button type="button" onClick={clearTaskNotice} aria-label={tx('Dismiss')} className={`text-ink-2 hover:text-ink ${TOUCH_SQUARE}`}>
           ✕
         </button>
       </p>

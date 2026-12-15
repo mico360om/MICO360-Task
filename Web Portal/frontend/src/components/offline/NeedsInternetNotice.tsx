@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { NEEDS_INTERNET_NOW } from '../../lib/offline/online-only';
+import { t as tx } from '../../lib/i18n';
 
 /** Fix round 1: a change refused offline (the api client's safety net) — when it was last said. */
 export const useNeedsInternetNotice = create<{ at: number | null }>(() => ({ at: null }));
@@ -27,10 +28,9 @@ export function NeedsInternetNotice() {
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             <path d="M3 3l18 18M8.5 8.6A5 5 0 0 0 7 12.1 4 4 0 0 0 7.5 20H17" />
           </svg>
-          {NEEDS_INTERNET_NOW}
+          {tx(NEEDS_INTERNET_NOW)}
           <button type="button" onClick={() => useNeedsInternetNotice.setState({ at: null })} className="min-h-11 rounded-md px-2 font-semibold underline">
-            Close
-          </button>
+            {tx('Close')}</button>
         </p>
       ) : null}
     </div>

@@ -1,3 +1,5 @@
+import { t } from '../../lib/i18n';
+
 export interface LoadErrorProps {
   /** What failed to load, as it reads after "Couldn’t load": "your tasks", "the board". */
   what: string;
@@ -13,11 +15,11 @@ export interface LoadErrorProps {
 export function LoadError({ what, onRetry, className = '' }: LoadErrorProps) {
   return (
     <p role="alert" className={`text-sm text-danger ${className}`.trim()}>
-      Couldn’t load {what}.{' '}
+      {/* `what`: the caller's words, already in the language in force ("your tasks" → t('your tasks')). */}
+      {t('Couldn’t load {what}.', { what })}{' '}
       {onRetry ? (
         <button type="button" onClick={onRetry} className="font-semibold underline">
-          Retry
-        </button>
+          {t('Retry')}</button>
       ) : null}
     </p>
   );
