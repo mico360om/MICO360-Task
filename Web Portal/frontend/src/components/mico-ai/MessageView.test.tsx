@@ -100,7 +100,7 @@ describe('MICO AI message: buttons a finger can hit (1.22 design pass)', () => {
       answer: { ...proposalMessage.answer!, kind: 'answer', proposal: undefined, followUps: ['Which are overdue?'] },
     });
     for (const name of [/PDF report/, /^Copy$/, /^Retry$/, /Which are overdue\?/]) {
-      expect(screen.getByRole('button', { name }).className).toContain('[@media(pointer:coarse)]:!min-h-11');
+      expect(screen.getByRole('button', { name }).className).toContain('touch-wide:!min-h-11');
     }
   });
 });

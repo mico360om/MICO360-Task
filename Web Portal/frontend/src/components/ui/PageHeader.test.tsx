@@ -42,7 +42,7 @@ describe('PageHeader', () => {
     const { container, rerender } = render(<PageHeader title="Notifications" />);
     const row = () => container.querySelector('[data-page-header]')!;
     expect(row().className).toMatch(/(^|\s)min-h-10(\s|$)/);
-    expect(row().className).toMatch(/\[@media\(pointer:coarse\)\]:min-h-11/);
+    expect(row().className).toMatch(/touch-wide:min-h-11/);
     rerender(<PageHeader title="My Tasks" actions={<button type="button">New task</button>} />);
     expect(row().className).toMatch(/(^|\s)min-h-10(\s|$)/);
   });
@@ -58,7 +58,7 @@ describe('PageHeader', () => {
     const line = screen.getByRole('heading', { level: 1 }).parentElement!;
     // A button tall itself, its words centred in it: on one line with the first row of actions.
     expect(line.className).toMatch(/(^|\s)min-h-10(\s|$)/);
-    expect(line.className).toMatch(/\[@media\(pointer:coarse\)\]:min-h-11/);
+    expect(line.className).toMatch(/touch-wide:min-h-11/);
     expect(line.className).toMatch(/(^|\s)content-center(\s|$)/);
     // Small actions stay centred on that line too (a 32 px button in a button-tall row).
     expect(container.querySelector('[data-page-actions]')!.className).toMatch(/(^|\s)min-h-10(\s|$)/);

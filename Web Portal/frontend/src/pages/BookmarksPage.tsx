@@ -30,7 +30,7 @@ function Chips<T extends string>({ label, value, options, onChange }: { label: s
       {options.map((o) => (
         <label
           key={o.value || 'all'}
-          className={`flex min-h-8 cursor-pointer items-center rounded-md px-2.5 font-medium transition-colors focus-within:ring-2 focus-within:ring-brand/40 [@media(pointer:coarse)]:min-h-11 ${value === o.value ? 'bg-brand-gradient text-white' : 'text-ink-2 hover:text-ink'}`}
+          className={`flex min-h-8 cursor-pointer items-center rounded-md px-2.5 font-medium transition-colors focus-within:ring-2 focus-within:ring-brand/40 touch-wide:min-h-11 ${value === o.value ? 'bg-brand-gradient text-white' : 'text-ink-2 hover:text-ink'}`}
         >
           <input type="radio" name={name} checked={value === o.value} onChange={() => onChange(o.value)} className="sr-only" />
           {o.label}
@@ -76,10 +76,10 @@ function NoteEditor({ initial, onSave, onCancel }: { initial: string; onSave: (n
       />
       {problem ? <p role="alert" className="text-xs font-medium text-danger">{problem}</p> : null}
       <div className="flex items-center gap-2">
-        <button type="submit" aria-label="Save note" disabled={saving} className="h-8 rounded-lg bg-brand-gradient px-3 text-xs font-semibold text-white disabled:opacity-60 [@media(pointer:coarse)]:h-11">
+        <button type="submit" aria-label="Save note" disabled={saving} className="h-8 rounded-lg bg-brand-gradient px-3 text-xs font-semibold text-white disabled:opacity-60 touch-wide:h-11">
           {saving ? 'Saving…' : 'Save'}
         </button>
-        <button type="button" onClick={onCancel} className="h-8 rounded-lg px-2.5 text-xs font-medium text-ink-2 hover:bg-ground [@media(pointer:coarse)]:h-11">
+        <button type="button" onClick={onCancel} className="h-8 rounded-lg px-2.5 text-xs font-medium text-ink-2 hover:bg-ground touch-wide:h-11">
           Cancel
         </button>
       </div>
@@ -149,11 +149,11 @@ function BookmarkItem({ b, openSearch, onNote, onRemove, timeZone }: { b: Bookma
         </div>
         <div className="flex flex-none flex-col items-end gap-1 sm:flex-row sm:items-center">
           {!editing ? (
-            <button type="button" onClick={() => setEditing(true)} className="h-8 rounded-lg px-2 text-xs font-medium text-ink-2 hover:bg-ground hover:text-ink [@media(pointer:coarse)]:h-11">
+            <button type="button" onClick={() => setEditing(true)} className="h-8 rounded-lg px-2 text-xs font-medium text-ink-2 hover:bg-ground hover:text-ink touch-wide:h-11">
               {b.note ? 'Edit note' : 'Add note'}
             </button>
           ) : null}
-          <button type="button" onClick={onRemove} aria-label="Remove bookmark" className="h-8 rounded-lg px-2 text-xs font-medium text-ink-2 hover:bg-danger/10 hover:text-danger [@media(pointer:coarse)]:h-11">
+          <button type="button" onClick={onRemove} aria-label="Remove bookmark" className="h-8 rounded-lg px-2 text-xs font-medium text-ink-2 hover:bg-danger/10 hover:text-danger touch-wide:h-11">
             Remove
           </button>
         </div>
@@ -257,7 +257,7 @@ export function BookmarksPage() {
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder="Search by task number, title, comment or note"
-          className="h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/30 [@media(pointer:coarse)]:h-11"
+          className="h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/30 touch-wide:h-11"
         />
         <div className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1">
           <Chips<TypeFilter> label="Type" value={type} onChange={setType} options={[{ value: '', label: 'All types' }, { value: 'task', label: 'Tasks' }, { value: 'comment', label: 'Comments' }]} />
@@ -266,7 +266,7 @@ export function BookmarksPage() {
             aria-label="Project"
             value={projectId}
             onChange={(e) => setProjectId(e.target.value)}
-            className="h-9 max-w-[14rem] shrink-0 rounded-lg border border-line bg-surface px-2 text-xs text-ink [@media(pointer:coarse)]:h-11"
+            className="h-9 max-w-[14rem] shrink-0 rounded-lg border border-line bg-surface px-2 text-xs text-ink touch-wide:h-11"
           >
             <option value="">All projects</option>
             {(projectsQ.data ?? []).map((p) => (
@@ -279,7 +279,7 @@ export function BookmarksPage() {
             aria-label="Sort"
             value={sort}
             onChange={(e) => setSort(e.target.value as 'newest' | 'due')}
-            className="h-9 shrink-0 rounded-lg border border-line bg-surface px-2 text-xs text-ink [@media(pointer:coarse)]:h-11"
+            className="h-9 shrink-0 rounded-lg border border-line bg-surface px-2 text-xs text-ink touch-wide:h-11"
           >
             <option value="newest">Newest first</option>
             <option value="due">Due date</option>
@@ -340,7 +340,7 @@ export function BookmarksPage() {
                 type="button"
                 onClick={() => void listQ.fetchNextPage()}
                 disabled={listQ.isFetchingNextPage}
-                className="h-9 rounded-lg border border-line px-3 text-xs font-semibold text-ink-2 hover:bg-ground hover:text-ink [@media(pointer:coarse)]:h-11"
+                className="h-9 rounded-lg border border-line px-3 text-xs font-semibold text-ink-2 hover:bg-ground hover:text-ink touch-wide:h-11"
               >
                 {listQ.isFetchingNextPage ? 'Loading…' : 'Load more'}
               </button>

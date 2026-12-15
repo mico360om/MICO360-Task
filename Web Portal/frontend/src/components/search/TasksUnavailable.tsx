@@ -7,7 +7,7 @@ export function TasksUnavailable({ onRetry, className = '' }: { onRetry: () => v
   return (
     <p role="status" data-tasks-unavailable className={`text-sm text-ink-2 ${className}`.trim()}>
       Tasks couldn’t be searched just now —{' '}
-      <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={onRetry} className="font-semibold text-ink underline [@media(pointer:coarse)]:!min-h-11">
+      <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={onRetry} className="font-semibold text-ink underline touch-wide:!min-h-11">
         try again
       </button>
     </p>

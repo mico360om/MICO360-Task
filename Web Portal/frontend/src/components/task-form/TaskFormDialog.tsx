@@ -1355,7 +1355,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
             disabled={saving || !!created}
             aria-label={`Remove ${guestLabel(g)}`}
             title={`Remove ${guestLabel(g)}`}
-            className="grid h-6 w-6 flex-none place-items-center rounded-full text-ink-2 transition-colors hover:bg-danger-soft hover:text-danger [@media(pointer:coarse)]:-my-2.5 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+            className="grid h-6 w-6 flex-none place-items-center rounded-full text-ink-2 transition-colors hover:bg-danger-soft hover:text-danger touch-wide:-my-2.5 touch-wide:h-11 touch-wide:w-11"
           >
             <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
           </button>
@@ -1507,7 +1507,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
           <div className="flex flex-none items-center gap-3 border-b border-line px-4 py-3.5 sm:px-6">
             <h2 className="font-display text-xl font-bold text-ink">{heading}</h2>
             {task ? <TaskKey value={task.key} size="lg" /> : null}
-            <button type="button" onClick={requestClose} aria-label="Close" title="Close (Esc)" className="ms-auto grid h-10 w-10 place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11">
+            <button type="button" onClick={requestClose} aria-label="Close" title="Close (Esc)" className="ms-auto grid h-10 w-10 place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
             </button>
           </div>

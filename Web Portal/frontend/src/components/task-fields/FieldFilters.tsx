@@ -6,7 +6,7 @@ import { useOwnEscape } from '../task-drawer/save-state';
 
 export type FieldFilterState = Record<string, FieldFilter>;
 
-const BOX = `h-9 w-full min-w-0 rounded-lg border border-line bg-surface px-2.5 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 [@media(pointer:coarse)]:h-11`;
+const BOX = `h-9 w-full min-w-0 rounded-lg border border-line bg-surface px-2.5 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 touch-wide:h-11`;
 
 /** Only the filters that ask something. */
 export function activeFieldFilters(f: FieldFilterState): FieldFilterState {
@@ -44,7 +44,7 @@ export function FieldFilters({ columns, value, onChange }: { columns: FieldColum
         aria-controls={panelId}
         onClick={() => setOpen((o) => !o)}
         data-field-filters-button
-        className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition-colors [@media(pointer:coarse)]:h-11 ${count ? 'border-brand bg-brand/5 text-brand' : 'border-line bg-surface text-ink-2 hover:text-ink'}`}
+        className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition-colors touch-wide:h-11 ${count ? 'border-brand bg-brand/5 text-brand' : 'border-line bg-surface text-ink-2 hover:text-ink'}`}
       >
         Task fields{count ? <span className="tabular-nums">· {count}</span> : null}
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={open ? 'rotate-180' : ''}>

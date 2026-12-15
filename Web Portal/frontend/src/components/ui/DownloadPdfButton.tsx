@@ -55,7 +55,7 @@ export function DownloadPdfButton({ make, fallbackName, disabled = false }: { ma
         aria-label={busy ? undefined : 'Download PDF'}
         title="Download PDF"
         data-download-pdf
-        className="inline-flex h-10 flex-none items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-sm font-semibold text-ink transition-colors hover:border-brand/30 hover:bg-ground disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-wait max-sm:h-11 max-sm:w-11 max-sm:px-0 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+        className="inline-flex h-10 flex-none items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-sm font-semibold text-ink transition-colors hover:border-brand/30 hover:bg-ground disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-wait max-sm:h-11 max-sm:w-11 max-sm:px-0 touch-wide:min-h-11 touch-wide:min-w-11"
       >
         {busy ? (
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" className="animate-spin">
@@ -73,7 +73,7 @@ export function DownloadPdfButton({ make, fallbackName, disabled = false }: { ma
         <div className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
           <p role="alert" className="pointer-events-auto flex max-w-lg items-center gap-3 rounded-2xl border border-danger/30 bg-danger-soft py-2 pe-2 ps-4 text-sm font-medium text-danger shadow-lift">
             <span>{problem}</span>
-            <button type="button" onClick={() => setProblem(null)} aria-label="Dismiss" className="grid h-8 w-8 flex-none place-items-center rounded-full text-danger hover:bg-danger/10 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11">
+            <button type="button" onClick={() => setProblem(null)} aria-label="Dismiss" className="grid h-8 w-8 flex-none place-items-center rounded-full text-danger hover:bg-danger/10 touch-wide:h-11 touch-wide:w-11">
               ✕
             </button>
           </p>

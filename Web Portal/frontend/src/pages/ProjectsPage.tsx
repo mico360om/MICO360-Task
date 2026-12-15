@@ -63,7 +63,7 @@ const EMPTY_TAB: Record<StatusTab, string> = {
 
 /** Owner and Sort: side by side at half width on a phone, their own width on a larger screen. */
 const SELECT_BOX =
-  'flex h-10 min-w-0 flex-[1_1_9rem] [@media(pointer:coarse)]:h-11 items-center gap-1.5 rounded-xl border border-line bg-surface ps-3 text-sm transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20 sm:flex-none';
+  'flex h-10 min-w-0 flex-[1_1_9rem] touch-wide:h-11 items-center gap-1.5 rounded-xl border border-line bg-surface ps-3 text-sm transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20 sm:flex-none';
 const SELECT = 'h-full min-w-0 cursor-pointer rounded-xl bg-transparent pe-2 text-sm font-medium text-ink outline-none';
 
 /**
@@ -220,12 +220,12 @@ export function ProjectsPage() {
           <PageTitle eyebrow="Workspace" title="Projects" learn="projects" />
           {summary ? <p className="text-sm text-ink-2">{summary}</p> : loading ? <span className="skeleton inline-block h-4 w-40 self-center" aria-hidden="true" /> : null}
         </div>
-        <Button onClick={() => setForm('new')} title="New project" shortcut="new" className="[@media(pointer:coarse)]:!min-h-11">
+        <Button onClick={() => setForm('new')} title="New project" shortcut="new" className="touch-wide:!min-h-11">
           + New project
         </Button>
         {settingsAdmin ? (
           // Excel/CSV import (3 Dec 2026): projects from a spreadsheet (administrators).
-          <Link to="/import?kind=projects" className="inline-flex min-h-9 items-center justify-center rounded-xl border border-line bg-surface px-3 py-2 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand [@media(pointer:coarse)]:min-h-11">
+          <Link to="/import?kind=projects" className="inline-flex min-h-9 items-center justify-center rounded-xl border border-line bg-surface px-3 py-2 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand touch-wide:min-h-11">
             Import projects
           </Link>
         ) : null}
@@ -258,7 +258,7 @@ export function ProjectsPage() {
               ? 'A project holds one piece of work — a contract, a client job or an in-house task list — with its board, people, meetings and inspections. Create the first one to get started.'
               : 'Projects you’re part of will appear here — or create one with “New project”.'
           }
-          action={<Button onClick={() => setForm('new')} className="[@media(pointer:coarse)]:!min-h-11">+ New project</Button>}
+          action={<Button onClick={() => setForm('new')} className="touch-wide:!min-h-11">+ New project</Button>}
         />
       ) : (
       <>
@@ -284,7 +284,7 @@ export function ProjectsPage() {
               aria-controls={PANEL_ID}
               tabIndex={selected ? 0 : -1}
               onClick={() => update({ status: t.value })}
-              className={`inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-3.5 text-sm font-semibold transition-colors [@media(pointer:coarse)]:h-11 ${
+              className={`inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-3.5 text-sm font-semibold transition-colors touch-wide:h-11 ${
                 selected ? 'border-transparent bg-brand-gradient text-white shadow-sm' : 'border-line bg-surface text-ink-2 hover:border-brand/30 hover:text-ink'
               }`}
             >
@@ -311,7 +311,7 @@ export function ProjectsPage() {
             value={state.q}
             onChange={(e) => update({ q: e.target.value })}
             placeholder="Search name, code, client or project number…"
-            className="h-10 w-full rounded-xl border border-line bg-surface pe-3 ps-9 text-sm [@media(pointer:coarse)]:h-11 text-ink outline-none placeholder:text-ink-3 focus:border-brand focus:ring-2 focus:ring-brand/20"
+            className="h-10 w-full rounded-xl border border-line bg-surface pe-3 ps-9 text-sm touch-wide:h-11 text-ink outline-none placeholder:text-ink-3 focus:border-brand focus:ring-2 focus:ring-brand/20"
           />
         </div>
         <div className={SELECT_BOX}>
@@ -332,7 +332,7 @@ export function ProjectsPage() {
           </select>
         </div>
         {admin ? (
-          <label className="flex h-10 cursor-pointer items-center gap-2 whitespace-nowrap px-1 text-sm text-ink-2 hover:text-ink [@media(pointer:coarse)]:h-11">
+          <label className="flex h-10 cursor-pointer items-center gap-2 whitespace-nowrap px-1 text-sm text-ink-2 hover:text-ink touch-wide:h-11">
             <input
               type="checkbox"
               checked={mineTicked}
@@ -351,7 +351,7 @@ export function ProjectsPage() {
             <span>
               Client: <bdi className="font-semibold">{client}</bdi>
             </span>
-            <button type="button" onClick={() => update({ client: '' })} aria-label={`Show every client’s projects (not only ${client})`} className="grid h-6 w-6 place-items-center rounded-full hover:bg-brand/15 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11">
+            <button type="button" onClick={() => update({ client: '' })} aria-label={`Show every client’s projects (not only ${client})`} className="grid h-6 w-6 place-items-center rounded-full hover:bg-brand/15 touch-wide:h-11 touch-wide:w-11">
               <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
             </button>
           </span>

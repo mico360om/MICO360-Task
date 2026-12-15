@@ -185,7 +185,7 @@ export function MinutesEmailDialog({ meeting, onClose, prefill }: { meeting: Mee
                       const note = r.copy ? COPY_NOTE[r.copy] : undefined;
                       return (
                         <li key={r.email}>
-                          <label className={`flex min-h-10 items-start gap-2 rounded px-1 py-1.5 text-sm [@media(pointer:coarse)]:!min-h-11 ${able ? 'hover:bg-ground' : 'opacity-70'}`}>
+                          <label className={`flex min-h-10 items-start gap-2 rounded px-1 py-1.5 text-sm touch-wide:!min-h-11 ${able ? 'hover:bg-ground' : 'opacity-70'}`}>
                             <input
                               type="checkbox"
                               checked={able && !left.has(r.email.toLowerCase())}

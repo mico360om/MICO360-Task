@@ -376,7 +376,7 @@ export function NotificationsPage({ undoMs = 5000 }: { undoMs?: number }) {
       ) : (
         <>
           {showBoxes && hasRows ? (
-            <label className="mb-2 inline-flex min-h-8 cursor-pointer items-center gap-2 px-1 text-xs font-medium text-ink-2 [@media(pointer:coarse)]:min-h-11">
+            <label className="mb-2 inline-flex min-h-8 cursor-pointer items-center gap-2 px-1 text-xs font-medium text-ink-2 touch-wide:min-h-11">
               <input
                 ref={selectAllRef}
                 type="checkbox"

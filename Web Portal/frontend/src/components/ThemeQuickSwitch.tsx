@@ -41,7 +41,7 @@ export function ThemeQuickSwitch() {
             aria-label={THEME_LABELS[t]}
             title={THEME_LABELS[t]}
             onClick={() => setTheme(t)}
-            className={`flex items-center justify-center gap-1 rounded-md px-1.5 py-1 text-xs font-semibold transition-colors [@media(pointer:coarse)]:!min-h-11 ${
+            className={`flex items-center justify-center gap-1 rounded-md px-1.5 py-1 text-xs font-semibold transition-colors touch-wide:!min-h-11 ${
               theme === t ? 'bg-brand text-white' : 'text-ink-2 hover:bg-ground hover:text-ink'
             }`}
           >

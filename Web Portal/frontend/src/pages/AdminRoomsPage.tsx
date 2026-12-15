@@ -153,7 +153,7 @@ export function AdminRoomsPage() {
           />
         </div>
       ) : null}
-      <label className="mb-4 inline-flex min-h-10 items-center gap-2 text-sm text-ink-2 [@media(pointer:coarse)]:min-h-11">
+      <label className="mb-4 inline-flex min-h-10 items-center gap-2 text-sm text-ink-2 touch-wide:min-h-11">
         <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} className="h-4 w-4 accent-brand" />
         Show archived rooms
       </label>

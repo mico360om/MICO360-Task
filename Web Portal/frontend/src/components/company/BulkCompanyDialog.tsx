@@ -65,8 +65,8 @@ export function BulkCompanyDialog({ mode, userIds, onClose, onDone }: BulkCompan
             <CompanyTickList single legend="Company" companies={offered} value={companyId ? [companyId] : []} onChange={(ids) => setCompanyId(ids[0] ?? '')} />
           </div>
           <div className="flex flex-none flex-col-reverse gap-2 px-5 pb-5 pt-4 sm:flex-row sm:justify-end">
-            <Button variant="secondary" onClick={onClose} disabled={mut.isPending} shortcut="cancel" className="[@media(pointer:coarse)]:!min-h-11">Cancel</Button>
-            <Button variant={mode === 'add' ? 'primary' : 'danger'} onClick={send} loading={mut.isPending} className="[@media(pointer:coarse)]:!min-h-11">{mode === 'add' ? 'Add' : 'Remove'}</Button>
+            <Button variant="secondary" onClick={onClose} disabled={mut.isPending} shortcut="cancel" className="touch-wide:!min-h-11">Cancel</Button>
+            <Button variant={mode === 'add' ? 'primary' : 'danger'} onClick={send} loading={mut.isPending} className="touch-wide:!min-h-11">{mode === 'add' ? 'Add' : 'Remove'}</Button>
           </div>
         </div>
       </div>

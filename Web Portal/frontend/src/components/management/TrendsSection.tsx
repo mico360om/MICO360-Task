@@ -102,7 +102,7 @@ export function TrendsSection({ weeks }: { weeks: TrendRow[] }) {
         </table>
       </div>
       {weeks.length > SHOWN_WEEKS ? (
-        <button type="button" onClick={() => setAll((v) => !v)} aria-expanded={all} className="tap mt-2 rounded-lg px-2 text-sm font-semibold text-brand hover:underline [@media(pointer:coarse)]:!min-h-11">
+        <button type="button" onClick={() => setAll((v) => !v)} aria-expanded={all} className="tap mt-2 rounded-lg px-2 text-sm font-semibold text-brand hover:underline touch-wide:!min-h-11">
           {all ? `Show the latest ${SHOWN_WEEKS} weeks` : `Show all ${weeks.length} weeks`}
         </button>
       ) : null}

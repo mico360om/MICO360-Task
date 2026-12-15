@@ -435,7 +435,7 @@ const linkClass =
   (rail: boolean) =>
   ({ isActive }: { isActive: boolean }) =>
     [
-      'group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 [@media(pointer:coarse)]:min-h-11',
+      'group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 touch-wide:min-h-11',
       rail ? 'rail:justify-center rail:gap-0 rail:px-0' : '',
       isActive ? 'bg-brand-gradient text-white shadow-sm' : 'text-ink-2 hover:bg-ground hover:text-ink',
     ].join(' ');
@@ -693,7 +693,7 @@ function FlyoutGroup({ label, icon, items, onNavigate }: { label: string; icon: 
   };
 
   const look = (on: boolean) =>
-    `flex w-full items-center gap-2.5 px-3 py-2 text-start text-sm outline-none transition-colors [@media(pointer:coarse)]:min-h-11 ${on ? 'bg-brand/10 font-semibold text-brand' : 'text-ink hover:bg-ground focus-visible:bg-ground'}`;
+    `flex w-full items-center gap-2.5 px-3 py-2 text-start text-sm outline-none transition-colors touch-wide:min-h-11 ${on ? 'bg-brand/10 font-semibold text-brand' : 'text-ink hover:bg-ground focus-visible:bg-ground'}`;
   const pick = () => {
     hide(false);
     onNavigate?.();
@@ -1216,8 +1216,11 @@ export function SidebarBody({
   onTabletOpen,
   tabletOpen,
   onCollapse,
+  sheet = false,
 }: SidebarProps & {
   onNavigate?: () => void;
+  /** Phone app (15 Dec 2026): inside the More sheet, which has its own title — no logo row. */
+  sheet?: boolean;
   rail?: boolean;
   /** 1.23.8: a tablet's rail opens the whole menu over the page. */
   onTabletOpen?: () => void;
@@ -1248,6 +1251,7 @@ export function SidebarBody({
     <>
       {/* As tall as the top bar (h-14), so their bottom lines meet as one. The logo: one per theme,
           lazy — the hidden one is never downloaded. */}
+      {sheet ? null : (
       <div data-sidebar-brand className={`flex h-14 flex-none items-center justify-center border-b border-line px-5 ${rail ? 'rail:justify-center rail:px-0' : ''}`}>
         <span data-rail-wordmark className={`flex ${rail ? 'rail:hidden' : ''}`}>
           <BrandLogo lazy className="h-9" />
@@ -1259,6 +1263,7 @@ export function SidebarBody({
           </span>
         ) : null}
       </div>
+      )}
 
       {/* The rail hides its scrollbar (it would take a sixth of 64px); the edge shadows still say
           there is more, and the current page's link is scrolled into view (above). */}

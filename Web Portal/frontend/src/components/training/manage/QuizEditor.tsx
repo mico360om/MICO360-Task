@@ -100,7 +100,7 @@ export function QuizEditor({ lesson, courseId }: { lesson: ManageLesson; courseI
             aria-expanded={more}
             aria-controls={ids.more}
             onClick={() => setMore((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-lg text-sm font-semibold text-brand hover:underline [@media(pointer:coarse)]:!min-h-11"
+            className="inline-flex items-center gap-1.5 rounded-lg text-sm font-semibold text-brand hover:underline touch-wide:!min-h-11"
           >
             <span aria-hidden="true" className={`inline-block transition-transform ${more ? 'rotate-90' : 'rtl:-scale-x-100'}`}>›</span>
             More options
@@ -179,11 +179,11 @@ export function QuizEditor({ lesson, courseId }: { lesson: ManageLesson; courseI
       {problem ? <Notice>{problem}</Notice> : null}
       {ok && !dirty ? <Notice tone="ok">Quiz saved.</Notice> : null}
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="secondary" size="sm" disabled={draft.questions.length >= LIMITS.questionsPerQuiz} onClick={() => set({ questions: [...draft.questions, newQuestion('SINGLE')] })} className="[@media(pointer:coarse)]:!min-h-11">
+        <Button type="button" variant="secondary" size="sm" disabled={draft.questions.length >= LIMITS.questionsPerQuiz} onClick={() => set({ questions: [...draft.questions, newQuestion('SINGLE')] })} className="touch-wide:!min-h-11">
           {Glyph.plus}
           Add question
         </Button>
-        <Button type="button" size="sm" loading={busy} disabled={!dirty && !problems.length} onClick={() => void save()} className="[@media(pointer:coarse)]:!min-h-11">Save quiz</Button>
+        <Button type="button" size="sm" loading={busy} disabled={!dirty && !problems.length} onClick={() => void save()} className="touch-wide:!min-h-11">Save quiz</Button>
         {dirty ? <span className="text-xs font-medium text-ink-2">Changes not saved yet</span> : null}
       </div>
     </div>
@@ -243,7 +243,7 @@ function QuestionEditor({ question: q, index, last, onChange, onMove, onRemove }
                     {q.kind === 'ORDER' ? (
                       <span className="w-6 text-center text-sm font-semibold text-ink-2" aria-hidden="true">{oi + 1}</span>
                     ) : (
-                      <label className="flex cursor-pointer items-center gap-1.5 text-xs font-medium text-ink-2 [@media(pointer:coarse)]:!min-h-11">
+                      <label className="flex cursor-pointer items-center gap-1.5 text-xs font-medium text-ink-2 touch-wide:!min-h-11">
                         <input
                           type={q.kind === 'MULTIPLE' ? 'checkbox' : 'radio'}
                           name={`${q.key}-right`}
@@ -284,7 +284,7 @@ function QuestionEditor({ question: q, index, last, onChange, onMove, onRemove }
               size="sm"
               disabled={q.options.length >= LIMITS.optionsPerQuestion}
               onClick={() => onChange((x) => ({ ...x, options: [...x.options, { key: draftKey(), text: '', correct: false, feedback: '' }] }))}
-              className="mt-2 [@media(pointer:coarse)]:!min-h-11"
+              className="mt-2 touch-wide:!min-h-11"
             >
               {Glyph.plus}
               {q.kind === 'ORDER' ? 'Add step' : 'Add answer'}

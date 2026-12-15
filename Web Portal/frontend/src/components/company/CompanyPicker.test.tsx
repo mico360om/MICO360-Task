@@ -145,10 +145,10 @@ describe('CompanyPicker', () => {
   it('a finger-sized button and items on a touch screen', async () => {
     renderPicker([alpha, beta]);
     const btn = screen.getByRole('button', { name: 'Company: All my companies' });
-    expect(btn.className).toContain('[@media(pointer:coarse)]:!min-h-11');
-    expect(btn.className).toContain('[@media(pointer:coarse)]:!min-w-11');
+    expect(btn.className).toContain('touch-wide:!min-h-11');
+    expect(btn.className).toContain('touch-wide:!min-w-11');
     await userEvent.click(btn);
-    for (const item of screen.getAllByRole('menuitemradio')) expect(item.className).toContain('[@media(pointer:coarse)]:!min-h-11');
+    for (const item of screen.getAllByRole('menuitemradio')) expect(item.className).toContain('touch-wide:!min-h-11');
   });
 });
 

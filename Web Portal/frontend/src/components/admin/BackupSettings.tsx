@@ -14,7 +14,7 @@ import { SettingCardTitle, type SettingChip } from '../settings-hub/SettingCardT
 export const BACKUPS_ANCHOR = 'backups';
 /** While a copy is being made, the section reads itself again this often. */
 const POLL_MS = 3000;
-const COARSE = '[@media(pointer:coarse)]:!min-h-11';
+const COARSE = 'touch-wide:!min-h-11';
 const FOLDER = '“MICO360 Tasks backups”';
 const KIND_LABEL: Record<BackupCopy['kind'], string> = { nightly: 'Nightly', weekly: 'Weekly', manual: 'Back up now' };
 

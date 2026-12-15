@@ -78,7 +78,7 @@ function AddTaskButton({ name, onAddTask }: { name: string; onAddTask: () => voi
       onClick={onAddTask}
       aria-label={`Add a task to ${name}`}
       title={`Add a task to ${name}`}
-      className="grid h-6 w-6 flex-none place-items-center rounded-md text-ink-2 transition-colors hover:bg-ground hover:text-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand [@media(pointer:coarse)]:-my-2.5 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+      className="grid h-6 w-6 flex-none place-items-center rounded-md text-ink-2 transition-colors hover:bg-ground hover:text-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand touch-wide:-my-2.5 touch-wide:h-11 touch-wide:w-11"
     >
       <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">{PLUS}</svg>
     </button>
@@ -107,7 +107,7 @@ export function KanbanColumn({ column, onTaskClick, onAddTask, timeZone, cardMen
         <button
           onClick={() => setCollapsed(false)}
           aria-label={`Expand ${column.name}`}
-          className="grid h-6 w-6 place-items-center rounded-md text-ink-2 transition-colors hover:bg-ground hover:text-brand [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+          className="grid h-6 w-6 place-items-center rounded-md text-ink-2 transition-colors hover:bg-ground hover:text-brand touch-wide:h-11 touch-wide:w-11"
         >
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6" /></svg>
         </button>
@@ -133,7 +133,7 @@ export function KanbanColumn({ column, onTaskClick, onAddTask, timeZone, cardMen
       <header className="flex flex-none items-center justify-between gap-1 px-1 py-0.5">
         <div className="flex min-w-0 items-center gap-2">
           {select && column.tasks.length > 0 ? (
-            <label className="-my-1 grid h-6 w-6 flex-none cursor-pointer place-items-center [@media(pointer:coarse)]:-my-2.5 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11">
+            <label className="-my-1 grid h-6 w-6 flex-none cursor-pointer place-items-center touch-wide:-my-2.5 touch-wide:h-11 touch-wide:w-11">
               <SelectAllBox state={select.columnState(column.id)} onChange={() => select.onToggleColumn(column.id)} label={`Select every task in ${column.name}`} className="h-4 w-4 cursor-pointer accent-brand" />
             </label>
           ) : null}
@@ -146,7 +146,7 @@ export function KanbanColumn({ column, onTaskClick, onAddTask, timeZone, cardMen
           <button
             onClick={() => setCollapsed(true)}
             aria-label={`Collapse ${column.name}`}
-            className="grid h-6 w-6 flex-none place-items-center rounded-md text-ink-2 transition-colors hover:bg-ground hover:text-brand [@media(pointer:coarse)]:-my-2.5 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+            className="grid h-6 w-6 flex-none place-items-center rounded-md text-ink-2 transition-colors hover:bg-ground hover:text-brand touch-wide:-my-2.5 touch-wide:h-11 touch-wide:w-11"
           >
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
           </button>

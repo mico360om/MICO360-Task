@@ -44,8 +44,8 @@ export const RULES_KEY = ['automation-rules'] as const;
 const OPTIONS_KEY = ['automation-rules', 'options'] as const;
 
 const words = (e: unknown, fallback: string) => (e instanceof ApiError && e.message && e.status < 500 ? e.message : fallback);
-const TOUCH = '[@media(pointer:coarse)]:min-h-11';
-const checkClass = 'h-4 w-4 cursor-pointer accent-brand [@media(pointer:coarse)]:h-6 [@media(pointer:coarse)]:w-6';
+const TOUCH = 'touch-wide:min-h-11';
+const checkClass = 'h-4 w-4 cursor-pointer accent-brand touch-wide:h-6 touch-wide:w-6';
 
 /**
  * System Settings → Automatic rules (administrators, 15 Dec 2026): "when this happens, do that" rules for each company —

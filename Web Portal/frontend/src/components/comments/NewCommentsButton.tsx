@@ -10,7 +10,7 @@ export function NewCommentsButton({ count, onClick }: { count: number; onClick: 
       type="button"
       onClick={onClick}
       title="Show them at the top"
-      className="pointer-events-auto inline-flex min-h-9 items-center gap-1.5 rounded-full bg-brand px-3.5 py-1.5 text-xs font-semibold text-white shadow-lift transition-colors hover:bg-brand-2 [@media(pointer:coarse)]:min-h-11"
+      className="pointer-events-auto inline-flex min-h-9 items-center gap-1.5 rounded-full bg-brand px-3.5 py-1.5 text-xs font-semibold text-white shadow-lift transition-colors hover:bg-brand-2 touch-wide:min-h-11"
     >
       {newCommentsText(count)}
       <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

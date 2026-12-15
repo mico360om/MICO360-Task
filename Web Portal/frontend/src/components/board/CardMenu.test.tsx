@@ -24,8 +24,8 @@ describe('A board card’s ⋯ menu', () => {
   it('is a 44px target on a touch screen', () => {
     render(<CardMenu taskKey="RIG-4" items={[{ label: 'Move to another project…', onSelect: vi.fn() }]} />);
     const button = screen.getByRole('button', { name: 'More actions for RIG-4' });
-    expect(button.className).toContain('[@media(pointer:coarse)]:h-11');
-    expect(button.className).toContain('[@media(pointer:coarse)]:w-11');
+    expect(button.className).toContain('touch-wide:h-11');
+    expect(button.className).toContain('touch-wide:w-11');
   });
 
   it('stays on screen: a card near the bottom of the window opens its menu above the ⋯ (gate: on a phone it opened below the screen)', async () => {

@@ -73,7 +73,7 @@ export function TwoStepSettings() {
               setDone(false);
               setAsking(true);
             }}
-            className="rounded-lg border border-line px-3 py-1.5 text-sm text-ink transition-colors hover:bg-ground [@media(pointer:coarse)]:min-h-11"
+            className="rounded-lg border border-line px-3 py-1.5 text-sm text-ink transition-colors hover:bg-ground touch-wide:min-h-11"
           >
             Forget all trusted browsers
           </button>
@@ -119,18 +119,18 @@ function CodeByChoice({ offer }: { offer: CodeByOffer }) {
     <fieldset data-code-by className="mt-2">
       <legend className="text-sm text-ink">Send my sign-in code by</legend>
       <div className="mt-1 flex flex-wrap gap-4 text-sm">
-        <label className="inline-flex items-center gap-2 [@media(pointer:coarse)]:min-h-11">
+        <label className="inline-flex items-center gap-2 touch-wide:min-h-11">
           <input type="radio" name="code-by" checked={offer.choice === 'EMAIL'} disabled={set.isPending} onChange={() => set.mutate('EMAIL')} />
           Email
         </label>
         {offer.smsShown ? (
-          <label className="inline-flex items-center gap-2 [@media(pointer:coarse)]:min-h-11">
+          <label className="inline-flex items-center gap-2 touch-wide:min-h-11">
             <input type="radio" name="code-by" checked={offer.choice === 'SMS'} disabled={set.isPending || !offer.smsAllowed} aria-describedby={hint} onChange={() => set.mutate('SMS')} />
             SMS{offer.phone ? ` (${offer.phone})` : ''}
           </label>
         ) : null}
         {offer.whatsappShown ? (
-          <label className="inline-flex items-center gap-2 [@media(pointer:coarse)]:min-h-11">
+          <label className="inline-flex items-center gap-2 touch-wide:min-h-11">
             <input type="radio" name="code-by" checked={offer.choice === 'WHATSAPP'} disabled={set.isPending || !whatsappAllowed} aria-describedby={hint} onChange={() => set.mutate('WHATSAPP')} />
             WhatsApp{offer.phone ? ` (${offer.phone})` : ''}
           </label>

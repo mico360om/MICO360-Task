@@ -14,7 +14,7 @@ import { DENSE_FACE, DENSE_STACK } from '../../lib/density-tokens';
 /** Words that are a control only on hover and focus (a title, a number of minutes). */
 const QUIET =
   'max-w-full rounded-md px-1 -mx-1 text-start outline-none transition-colors hover:bg-ground focus-visible:bg-ground focus-visible:ring-2 focus-visible:ring-brand/40';
-const BOX = 'w-full min-w-[8rem] rounded-md border border-brand bg-surface px-2 py-1 text-sm text-ink outline-none ring-2 ring-brand/20 [@media(pointer:coarse)]:min-h-11';
+const BOX = 'w-full min-w-[8rem] rounded-md border border-brand bg-surface px-2 py-1 text-sm text-ink outline-none ring-2 ring-brand/20 touch-wide:min-h-11';
 
 /** Esc in a cell's box closes only the box (not a dialog or panel around the page). */
 function stop(e: KeyboardEvent) {

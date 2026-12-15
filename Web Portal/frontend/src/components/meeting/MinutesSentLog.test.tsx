@@ -133,6 +133,6 @@ describe('the minutes "Sent" log', () => {
   it('Send again is a 44px target on a touch screen', async () => {
     renderLog();
     const button = (await screen.findAllByRole('button', { name: 'Send again' }))[0]!;
-    expect(button.className).toContain('[@media(pointer:coarse)]:!min-h-11');
+    expect(button.className).toContain('touch-wide:!min-h-11');
   });
 });

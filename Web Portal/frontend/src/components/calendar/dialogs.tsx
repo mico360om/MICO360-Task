@@ -321,7 +321,7 @@ export function TaskPreview({
                   <input type="date" value={startTo} max={to || undefined} onChange={(e) => {
                       setStartTo(e.target.value);
                       setStartFollows(false);
-                    }} className="rounded-lg border border-line bg-surface px-3 py-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 [@media(pointer:coarse)]:min-h-11" />
+                    }} className="rounded-lg border border-line bg-surface px-3 py-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 touch-wide:min-h-11" />
                 </label>
               ) : null}
               <label className="flex flex-col gap-1 text-sm font-medium text-ink">
@@ -338,7 +338,7 @@ export function TaskPreview({
                   }}
                   // 1.34.1 (review 7 Dec 2026, row 21): a repeating task keeps a due date (its repeat runs from it).
                   required={!both || !startTo || !!rule}
-                  className="rounded-lg border border-line bg-surface px-3 py-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 [@media(pointer:coarse)]:min-h-11"
+                  className="rounded-lg border border-line bg-surface px-3 py-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 touch-wide:min-h-11"
                 />
               </label>
             </div>
@@ -354,17 +354,17 @@ export function TaskPreview({
       </div>
       <div className="flex flex-none flex-col-reverse gap-2 border-t border-line px-5 py-3 sm:flex-row sm:justify-end">
         {onRemind ? (
-          <button type="button" onClick={onRemind} className="rounded-xl border border-line px-4 py-2 text-sm font-medium text-ink hover:border-brand hover:text-brand [@media(pointer:coarse)]:min-h-11">
+          <button type="button" onClick={onRemind} className="rounded-xl border border-line px-4 py-2 text-sm font-medium text-ink hover:border-brand hover:text-brand touch-wide:min-h-11">
             Remind me
           </button>
         ) : null}
         {onPlanTime ? (
-          <button type="button" onClick={onPlanTime} className="rounded-xl border border-line px-4 py-2 text-sm font-medium text-ink hover:border-brand hover:text-brand [@media(pointer:coarse)]:min-h-11">
+          <button type="button" onClick={onPlanTime} className="rounded-xl border border-line px-4 py-2 text-sm font-medium text-ink hover:border-brand hover:text-brand touch-wide:min-h-11">
             Plan time
           </button>
         ) : null}
         {movable && !editing ? (
-          <button type="button" onClick={() => setEditing(true)} className="rounded-xl border border-line px-4 py-2 text-sm font-medium text-ink hover:border-brand hover:text-brand [@media(pointer:coarse)]:min-h-11">
+          <button type="button" onClick={() => setEditing(true)} className="rounded-xl border border-line px-4 py-2 text-sm font-medium text-ink hover:border-brand hover:text-brand touch-wide:min-h-11">
             {onMoveDates ? 'Change dates' : 'Change date'}
           </button>
         ) : null}

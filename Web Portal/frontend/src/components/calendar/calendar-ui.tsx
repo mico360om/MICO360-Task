@@ -117,7 +117,7 @@ export function LegendButton({ timeNote }: { timeNote: string }) {
         aria-expanded={open}
         aria-controls="calendar-legend"
         title={timeNote}
-        className={`inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-xl border bg-surface px-2.5 text-sm font-semibold transition-colors hover:border-brand hover:text-brand [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:!min-w-11 ${open ? 'border-brand text-brand' : 'border-line text-ink-2'}`}
+        className={`inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-xl border bg-surface px-2.5 text-sm font-semibold transition-colors hover:border-brand hover:text-brand touch-wide:h-11 touch-wide:!min-w-11 ${open ? 'border-brand text-brand' : 'border-line text-ink-2'}`}
       >
         <Svg size={16}><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 7.5h.01" /></Svg>
         <span className="max-xl:sr-only">Legend</span>
@@ -197,7 +197,7 @@ export function MeetingChip({ meeting: m, color, meta, lines = 1 }: { meeting: C
       aria-label={meetingName(m)}
       title={`${m.time} · ${m.title}`}
       style={color ? { borderInlineStartColor: color } : undefined}
-      className={`flex w-full min-w-0 items-start gap-1.5 rounded-md border border-s-[3px] px-1.5 text-start text-xs transition-colors hover:brightness-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${lines === 1 && !meta ? 'py-[3px] leading-4 [@media(pointer:coarse)]:py-[5px]' : 'py-1 leading-snug'} ${MEETING_CHIP}`}
+      className={`flex w-full min-w-0 items-start gap-1.5 rounded-md border border-s-[3px] px-1.5 text-start text-xs transition-colors hover:brightness-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${lines === 1 && !meta ? 'py-[3px] leading-4 touch-wide:py-[5px]' : 'py-1 leading-snug'} ${MEETING_CHIP}`}
     >
       <span className="mt-px">{MEETING_ICON}</span>
       <span className="min-w-0 flex-1">
@@ -275,7 +275,7 @@ export function TaskChip({
       aria-label={itemName(item)}
       title={`${item.task.key} · ${item.task.title}`}
       style={color ? { borderInlineStartColor: color } : undefined}
-      className={`group/chip flex w-full min-w-0 items-start gap-1.5 rounded-md border border-s-[3px] px-1.5 text-start text-xs transition-colors hover:brightness-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${lines === 1 && !meta ? 'py-[3px] leading-4 [@media(pointer:coarse)]:py-[5px]' : 'py-1 leading-snug'} ${s.chip} ${draggable ? 'cursor-grab active:cursor-grabbing' : ''}`}
+      className={`group/chip flex w-full min-w-0 items-start gap-1.5 rounded-md border border-s-[3px] px-1.5 text-start text-xs transition-colors hover:brightness-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${lines === 1 && !meta ? 'py-[3px] leading-4 touch-wide:py-[5px]' : 'py-1 leading-snug'} ${s.chip} ${draggable ? 'cursor-grab active:cursor-grabbing' : ''}`}
     >
       <span className="mt-px">{s.icon}</span>
       <span className="min-w-0 flex-1">
@@ -327,7 +327,7 @@ export function ChecklistChip({ item, onOpen, late = false, lines = 2 }: { item:
       onClick={() => onOpen(item)}
       aria-label={checklistChipName(item, late)}
       title={`${item.text} · ${item.taskKey}`}
-      className={`flex w-full min-w-0 items-center gap-1 rounded-md border border-dashed px-1.5 text-start text-[11px] leading-4 transition-colors hover:border-brand/60 hover:bg-brand/[0.04] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand py-[2px] [@media(pointer:coarse)]:py-[5px] ${late ? 'border-danger/45 text-danger' : 'border-line text-ink-2'}`}
+      className={`flex w-full min-w-0 items-center gap-1 rounded-md border border-dashed px-1.5 text-start text-[11px] leading-4 transition-colors hover:border-brand/60 hover:bg-brand/[0.04] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand py-[2px] touch-wide:py-[5px] ${late ? 'border-danger/45 text-danger' : 'border-line text-ink-2'}`}
     >
       <span aria-hidden="true" className="flex-none text-[12px] leading-none">
         {item.done ? '☑' : '☐'}

@@ -110,8 +110,8 @@ export function SmsNumberForm({
             A message when you’re given a Super Urgent task, before it’s due and while it’s overdue, to the number above. Your quiet hours and Pause hold the reminders.
           </p>
           {choice === 'WHATSAPP' ? (
-            <label className="flex items-center gap-2 text-sm text-ink [@media(pointer:coarse)]:min-h-11">
-              <input type="checkbox" checked={fallback} onChange={(e) => setFallback(e.target.checked)} className="h-4 w-4 cursor-pointer accent-brand [@media(pointer:coarse)]:h-6 [@media(pointer:coarse)]:w-6" />
+            <label className="flex items-center gap-2 text-sm text-ink touch-wide:min-h-11">
+              <input type="checkbox" checked={fallback} onChange={(e) => setFallback(e.target.checked)} className="h-4 w-4 cursor-pointer accent-brand touch-wide:h-6 touch-wide:w-6" />
               If WhatsApp doesn’t work, send an SMS instead
             </label>
           ) : null}
@@ -128,7 +128,7 @@ export function SmsNumberForm({
         </div>
       )}
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" onClick={submit} size="sm" variant="secondary" loading={saving} className="[@media(pointer:coarse)]:!min-h-11">
+        <Button type="button" onClick={submit} size="sm" variant="secondary" loading={saving} className="touch-wide:!min-h-11">
           Save
         </Button>
         <p aria-live="polite" className="text-sm">

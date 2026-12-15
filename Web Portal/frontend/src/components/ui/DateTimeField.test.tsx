@@ -98,7 +98,7 @@ describe('DateTimeField: the site’s day and 24-hour time', () => {
   it('44px targets on a touch screen', () => {
     render(<Harness clearable />);
     // 44px on a touch screen, or always (the time list's box is the form fields' 44px).
-    for (const b of screen.getAllByRole('button')) expect(b.className).toMatch(/\[@media\(pointer:coarse\)\]:!min-h-11|!min-h-\[44px\]/);
+    for (const b of screen.getAllByRole('button')) expect(b.className).toMatch(/touch-wide:!min-h-11|!min-h-\[44px\]/);
   });
 });
 

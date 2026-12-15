@@ -15,7 +15,7 @@ export function InstallAppCard() {
   const titleId = useId();
   if (!showCard) return null;
   return (
-    <section aria-labelledby={titleId} data-install-card className="card flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3 animate-fade-in">
+    <section aria-labelledby={titleId} data-install-card className="card flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3 animate-fade-in phone:gap-x-3 phone:gap-y-2 phone:px-3 phone:py-2.5">
       <span aria-hidden="true" className="flex-none">
         <Logo size={40} />
       </span>
@@ -23,15 +23,16 @@ export function InstallAppCard() {
         <h2 id={titleId} className="text-sm font-semibold text-ink">
           Install MICO360 Tasks on this device
         </h2>
-        <p className="mt-0.5 text-sm text-ink-2">
+        <p className="mt-0.5 text-sm text-ink-2 phone:hidden">
           {offer === 'ios' ? 'Add it to your Home Screen and open it like any app.' : 'Open it from your home screen or desktop like any app, in its own window.'}
         </p>
       </div>
-      <div className="flex flex-none gap-2 max-sm:w-full">
-        <Button size="sm" onClick={() => void install()} className={`max-sm:flex-1 ${TOUCH_TALL}`}>
+      {/* Phone app (15 Dec 2026): on a phone, the title alone (no description) and the buttons at their normal size. */}
+      <div className="flex flex-none gap-2 max-sm:w-full max-sm:justify-end">
+        <Button size="sm" onClick={() => void install()} className={TOUCH_TALL}>
           Install
         </Button>
-        <Button size="sm" variant="secondary" onClick={notNow} className={`max-sm:flex-1 ${TOUCH_TALL}`}>
+        <Button size="sm" variant="secondary" onClick={notNow} className={TOUCH_TALL}>
           Not now
         </Button>
       </div>

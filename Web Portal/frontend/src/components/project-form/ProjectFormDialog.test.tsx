@@ -116,7 +116,7 @@ describe('New project form', () => {
   it('its text boxes are finger-sized on a touch screen (44px), like every form field', () => {
     renderForm();
     const dialog = screen.getByRole('dialog', { name: 'New project' });
-    for (const box of [/^name/i, /^code/i, /client/i]) expect(within(dialog).getByLabelText(box).className).toContain('[@media(pointer:coarse)]:!min-h-11');
+    for (const box of [/^name/i, /^code/i, /client/i]) expect(within(dialog).getByLabelText(box).className).toContain('touch-wide:!min-h-11');
   });
 
   it('keeps a code you typed when the name changes, and checks its format there and then', async () => {

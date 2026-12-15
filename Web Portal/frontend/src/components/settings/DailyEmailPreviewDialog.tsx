@@ -9,7 +9,7 @@ import { dialogLayer, dialogPanel } from '../ui/dialog-size';
 import { EMAIL_PREVIEW_SANDBOX, emailPreviewDoc } from '../../lib/email-preview';
 
 /** 44 px on a touch screen (`!`: the site's global touch rule gives buttons 32 px and would win otherwise). */
-export const touchTarget = '[@media(pointer:coarse)]:!min-h-11';
+export const touchTarget = 'touch-wide:!min-h-11';
 
 /**
  * "Preview my email": the signed-in person's own daily email as it would be built now (every part when

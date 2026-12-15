@@ -236,7 +236,7 @@ function MonthWeek({ p, week, last, rowHeight, open, onToggle }: { p: MonthGridP
                   aria-label={`${dayLabel(day)}${counts}${offWords}`}
                   aria-current={isToday ? 'date' : undefined}
                   aria-pressed={p.selected !== null ? p.selected === day : undefined}
-                  className={`grid h-6 min-w-6 place-items-center rounded-full px-1 text-[13px] font-semibold tabular-nums transition-colors hover:bg-ground [@media(pointer:coarse)]:h-7 [@media(pointer:coarse)]:min-w-7 ${isToday ? 'bg-brand text-white hover:bg-brand' : cell.inMonth ? 'text-ink' : 'text-ink-3'}`}
+                  className={`grid h-6 min-w-6 place-items-center rounded-full px-1 text-[13px] font-semibold tabular-nums transition-colors hover:bg-ground touch-wide:h-7 touch-wide:min-w-7 ${isToday ? 'bg-brand text-white hover:bg-brand' : cell.inMonth ? 'text-ink' : 'text-ink-3'}`}
                 >
                   {cell.day}
                 </button>
@@ -292,7 +292,7 @@ function MonthWeek({ p, week, last, rowHeight, open, onToggle }: { p: MonthGridP
                 // Design pass (10 Dec 2026): a lane's fixed height like the chips (the 44px touch floor pushed it out of the last row).
                 data-touch-dense
                 aria-label={open ? `Show fewer on ${dayLabel(day)}` : `${more} more ${moreNoun} on ${dayLabel(day)}`}
-                className="absolute z-10 flex h-6 items-center rounded px-1.5 text-[11px] font-semibold text-brand hover:bg-brand/[0.06] hover:underline [@media(pointer:coarse)]:h-[28px]"
+                className="absolute z-10 flex h-6 items-center rounded px-1.5 text-[11px] font-semibold text-brand hover:bg-brand/[0.06] hover:underline touch-wide:h-[28px]"
                 style={{ top: HEAD + lanesOn(col) * pitch, insetInlineStart: 2 }}
               >
                 {open ? 'Show fewer' : `+${more} more`}

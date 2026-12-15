@@ -49,7 +49,7 @@ describe('AuditPage', () => {
 
   it('QA 1.28: the From and To date boxes are 44px tall on a touch screen, like other inputs', async () => {
     renderPage();
-    for (const name of ['From date', 'To date']) expect((await screen.findByLabelText(name)).className).toContain('[@media(pointer:coarse)]:!min-h-11');
+    for (const name of ['From date', 'To date']) expect((await screen.findByLabelText(name)).className).toContain('touch-wide:!min-h-11');
   });
 
   it('renders audit entries from the API, each action in plain words with its code on hover (go-live)', async () => {

@@ -253,13 +253,13 @@ describe('ClientAccessEditor: the permission matrix (1.23.7)', () => {
   });
 
   it('every tick, the role and the buttons are finger-sized on a touch screen — on a phone and in the table', async () => {
-    const touch = /\[@media\(pointer:coarse\)\]:!?min-h-11/;
+    const touch = /touch-wide:!?min-h-11/;
     const check = async () => {
       await screen.findByRole('combobox', { name: 'Role — Finance Office' });
       for (const b of screen.getAllByRole('checkbox')) expect(b.closest('label')!.className).toMatch(touch);
       expect(roleOf('Finance Office').className).toMatch(touch);
       // (Add a project is 44px everywhere.)
-      for (const b of screen.getAllByRole('button')) expect(b.className).toMatch(/\[@media\(pointer:coarse\)\]:!?min-h-11|!min-h-\[44px\]/);
+      for (const b of screen.getAllByRole('button')) expect(b.className).toMatch(/touch-wide:!?min-h-11|!min-h-\[44px\]/);
     };
     clientServer();
     const start = rowsFromAccount([access(FIN, { modules: { meetings: true } }), access(MICO, { role: 'VIEWER' })]);

@@ -49,7 +49,7 @@ function KindsPanel({ companyId, data }: TabProps) {
         <p className="mb-3 text-xs text-ink-2">People can’t turn off the in-app notice or the phone push of these (email stays their choice; quiet hours and Pause still hold the push).</p>
         <div className="grid gap-2 sm:grid-cols-2">
           {POLICY_KINDS.map((k) => (
-            <label key={k} className="flex cursor-pointer items-center gap-2 text-sm text-ink [@media(pointer:coarse)]:min-h-11">
+            <label key={k} className="flex cursor-pointer items-center gap-2 text-sm text-ink touch-wide:min-h-11">
               <input
                 type="checkbox"
                 className="h-4 w-4 accent-[rgb(var(--c-brand))]"
@@ -133,16 +133,16 @@ function SchedulesPanel({ companyId, data }: TabProps) {
               <div className="text-xs text-ink-2">{scheduleText(s.steps)}</div>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="secondary" onClick={() => (begin(), setDraft({ id: s.id, name: s.name, ...draftOf(s.steps) }))} aria-label={`Change the ${s.name} schedule`} className="[@media(pointer:coarse)]:!min-h-11">
+              <Button size="sm" variant="secondary" onClick={() => (begin(), setDraft({ id: s.id, name: s.name, ...draftOf(s.steps) }))} aria-label={`Change the ${s.name} schedule`} className="touch-wide:!min-h-11">
                 Change
               </Button>
               {!s.isDefault ? (
-                <Button size="sm" variant="secondary" onClick={() => makeDefault.mutate(s.id)} aria-label={`Make ${s.name} the default`} className="[@media(pointer:coarse)]:!min-h-11">
+                <Button size="sm" variant="secondary" onClick={() => makeDefault.mutate(s.id)} aria-label={`Make ${s.name} the default`} className="touch-wide:!min-h-11">
                   Make default
                 </Button>
               ) : null}
               {!s.isDefault && s.builtIn !== 'STANDARD' ? (
-                <Button size="sm" variant="secondary" onClick={() => remove.mutate(s.id)} aria-label={`Remove the ${s.name} schedule`} className="[@media(pointer:coarse)]:!min-h-11">
+                <Button size="sm" variant="secondary" onClick={() => remove.mutate(s.id)} aria-label={`Remove the ${s.name} schedule`} className="touch-wide:!min-h-11">
                   Remove
                 </Button>
               ) : null}
@@ -175,17 +175,17 @@ function SchedulesPanel({ companyId, data }: TabProps) {
             </label>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button onClick={submit} disabled={saveDraft.isPending} className="[@media(pointer:coarse)]:!min-h-11">
+            <Button onClick={submit} disabled={saveDraft.isPending} className="touch-wide:!min-h-11">
               Save schedule
             </Button>
-            <Button variant="secondary" onClick={() => setDraft(null)} className="[@media(pointer:coarse)]:!min-h-11">
+            <Button variant="secondary" onClick={() => setDraft(null)} className="touch-wide:!min-h-11">
               Cancel
             </Button>
           </div>
         </div>
       ) : (
         <div className="mt-3">
-          <Button size="sm" variant="secondary" onClick={() => (begin(), setDraft({ id: null, name: '', before: '2', onDue: true, after: '1', repeat: '2' }))} className="[@media(pointer:coarse)]:!min-h-11">
+          <Button size="sm" variant="secondary" onClick={() => (begin(), setDraft({ id: null, name: '', before: '2', onDue: true, after: '1', repeat: '2' }))} className="touch-wide:!min-h-11">
             Add a schedule
           </Button>
         </div>

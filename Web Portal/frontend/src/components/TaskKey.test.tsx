@@ -71,7 +71,7 @@ describe('TaskKeyButton (the number is the link to the task)', () => {
 
   it('is 44px tall on a touch screen', () => {
     render(<TaskKeyButton value="MICO-9" onClick={() => {}} />);
-    expect(screen.getByRole('button').className).toContain('[@media(pointer:coarse)]:!min-h-11');
+    expect(screen.getByRole('button').className).toContain('touch-wide:!min-h-11');
   });
 });
 

@@ -73,7 +73,7 @@ export function SmsSettingsPage() {
         title="SMS"
         subtitle="Text messages for Super Urgent tasks, sent from an Android phone with the SMS Gateway app."
         actions={
-          <Link to="/admin/settings/sms/log" className="inline-flex items-center rounded-lg border border-line bg-surface px-4 py-2 text-sm font-semibold text-ink transition-colors hover:bg-ground [@media(pointer:coarse)]:!min-h-11">
+          <Link to="/admin/settings/sms/log" className="inline-flex items-center rounded-lg border border-line bg-surface px-4 py-2 text-sm font-semibold text-ink transition-colors hover:bg-ground touch-wide:!min-h-11">
             Open SMS log
           </Link>
         }
@@ -210,8 +210,8 @@ function CountriesCard() {
             <legend className="mb-2 text-sm font-medium text-ink">Send SMS only to these countries</legend>
             <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
               {SMS_COUNTRIES.map((c) => (
-                <label key={c.code} className="flex items-center gap-2 text-sm text-ink [@media(pointer:coarse)]:min-h-11">
-                  <input type="checkbox" checked={picked.includes(c.code)} onChange={() => toggle(c.code)} className="h-4 w-4 cursor-pointer accent-brand [@media(pointer:coarse)]:h-6 [@media(pointer:coarse)]:w-6" />
+                <label key={c.code} className="flex items-center gap-2 text-sm text-ink touch-wide:min-h-11">
+                  <input type="checkbox" checked={picked.includes(c.code)} onChange={() => toggle(c.code)} className="h-4 w-4 cursor-pointer accent-brand touch-wide:h-6 touch-wide:w-6" />
                   <span>
                     {c.name} <span className="text-ink-2">+{c.dial}</span>
                   </span>

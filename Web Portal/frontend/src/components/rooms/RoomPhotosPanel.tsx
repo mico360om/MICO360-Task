@@ -129,11 +129,11 @@ export function RoomPhotosPanel({
               }}
             />
             <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={() => planInput.current?.click()} className="!min-h-10 rounded-lg border border-line px-3 text-sm font-semibold text-ink hover:bg-ground [@media(pointer:coarse)]:!min-h-11">
+              <button type="button" onClick={() => planInput.current?.click()} className="!min-h-10 rounded-lg border border-line px-3 text-sm font-semibold text-ink hover:bg-ground touch-wide:!min-h-11">
                 {planUrl ? 'Replace plan' : 'Add floor plan'}
               </button>
               {planUrl ? (
-                <button type="button" onClick={() => onPlan({ kind: 'remove' })} className="!min-h-10 rounded-lg px-3 text-sm font-semibold text-danger hover:bg-danger-soft [@media(pointer:coarse)]:!min-h-11">
+                <button type="button" onClick={() => onPlan({ kind: 'remove' })} className="!min-h-10 rounded-lg px-3 text-sm font-semibold text-danger hover:bg-danger-soft touch-wide:!min-h-11">
                   Remove plan
                 </button>
               ) : null}
@@ -168,14 +168,14 @@ export function RoomPhotosPanel({
                 <input aria-label={`Description of photo ${i + 1} (optional)`} value={p.alt} maxLength={200} placeholder="Description (optional)" onChange={(e) => onPhotos(photos.map((x) => (x.key === p.key ? { ...x, alt: e.target.value } : x)))} className={fieldClass(false, 'w-full !py-1 text-xs')} />
                 <div className="flex items-center justify-between gap-1">
                   <div className="flex gap-1">
-                    <button type="button" aria-label={`Move photo ${i + 1} earlier`} disabled={i === 0} onClick={() => onPhotos(movePhoto(photos, i, i - 1))} className="grid h-8 w-8 place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink disabled:opacity-30 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11">
+                    <button type="button" aria-label={`Move photo ${i + 1} earlier`} disabled={i === 0} onClick={() => onPhotos(movePhoto(photos, i, i - 1))} className="grid h-8 w-8 place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink disabled:opacity-30 touch-wide:h-11 touch-wide:w-11">
                       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" className="rtl:rotate-180"><path d="M15 6l-6 6 6 6" /></svg>
                     </button>
-                    <button type="button" aria-label={`Move photo ${i + 1} later`} disabled={i === photos.length - 1} onClick={() => onPhotos(movePhoto(photos, i, i + 1))} className="grid h-8 w-8 place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink disabled:opacity-30 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11">
+                    <button type="button" aria-label={`Move photo ${i + 1} later`} disabled={i === photos.length - 1} onClick={() => onPhotos(movePhoto(photos, i, i + 1))} className="grid h-8 w-8 place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink disabled:opacity-30 touch-wide:h-11 touch-wide:w-11">
                       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" className="rtl:rotate-180"><path d="M9 6l6 6-6 6" /></svg>
                     </button>
                   </div>
-                  <button type="button" aria-label={`Remove photo ${i + 1}`} onClick={() => onPhotos(photos.filter((x) => x.key !== p.key))} className="grid h-8 w-8 place-items-center rounded-lg text-danger hover:bg-danger-soft [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11">
+                  <button type="button" aria-label={`Remove photo ${i + 1}`} onClick={() => onPhotos(photos.filter((x) => x.key !== p.key))} className="grid h-8 w-8 place-items-center rounded-lg text-danger hover:bg-danger-soft touch-wide:h-11 touch-wide:w-11">
                     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3" /></svg>
                   </button>
                 </div>

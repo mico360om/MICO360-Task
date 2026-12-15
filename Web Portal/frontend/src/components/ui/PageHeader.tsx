@@ -46,8 +46,9 @@ export function PageTitle({ title, subtitle, eyebrow, learn, learnFor, wrap = fa
     <div data-page-title className={`grid min-w-0 items-baseline gap-x-2 ${columns} ${className}`}>
       {eyebrow ? (
         <>
-          <span className="flex-none text-xs font-semibold uppercase tracking-wide text-ink-3">{eyebrow}</span>
-          <span aria-hidden="true" className="flex-none text-ink-3">/</span>
+          {/* Phone app (15 Dec 2026): a phone shows the title alone — the tab bar already says where you are. */}
+          <span data-eyebrow className="flex-none text-xs font-semibold uppercase tracking-wide text-ink-3 phone:hidden">{eyebrow}</span>
+          <span aria-hidden="true" className="flex-none text-ink-3 phone:hidden">/</span>
         </>
       ) : null}
       <h1 className={`min-w-0 ${wrap ? 'break-words [overflow-wrap:anywhere]' : 'truncate'} font-display text-xl font-extrabold tracking-tightish text-ink sm:text-2xl`}>{title}</h1>
@@ -76,9 +77,9 @@ export function PageHeader({ title, subtitle, eyebrow, actions, learn, learnFor,
   return (
     // Release B: items-start + a title line a button tall with its words centred — when the actions wrap (the Learn link
     // takes room), the title stays on their first line instead of floating between the two rows.
-    <div data-page-header className="relative z-20 mb-4 flex min-h-10 flex-wrap items-start justify-between gap-x-4 gap-y-2 animate-fade-in-up [@media(pointer:coarse)]:min-h-11">
-      <PageTitle title={title} subtitle={subtitle} eyebrow={eyebrow} learn={learn} learnFor={learnFor} wrap={wrap} className="min-h-10 flex-[1_1_auto] content-center [@media(pointer:coarse)]:min-h-11" />
-      {actions ? <div data-page-actions className="flex min-h-10 max-w-full flex-wrap items-center gap-2 [@media(pointer:coarse)]:min-h-11">{actions}</div> : null}
+    <div data-page-header className="relative z-20 mb-4 flex min-h-10 phone:mb-3 flex-wrap items-start justify-between gap-x-4 gap-y-2 animate-fade-in-up touch-wide:min-h-11">
+      <PageTitle title={title} subtitle={subtitle} eyebrow={eyebrow} learn={learn} learnFor={learnFor} wrap={wrap} className="min-h-10 flex-[1_1_auto] content-center touch-wide:min-h-11" />
+      {actions ? <div data-page-actions className="flex min-h-10 max-w-full flex-wrap items-center gap-2 touch-wide:min-h-11">{actions}</div> : null}
     </div>
   );
 }

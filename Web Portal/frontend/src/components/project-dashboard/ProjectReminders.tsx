@@ -8,7 +8,7 @@ import { Toggle } from '../ui/Toggle';
 import { scheduleText } from '../notify-settings/schedule-words';
 
 const field =
-  'rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/20 [@media(pointer:coarse)]:!min-h-11';
+  'rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/20 touch-wide:!min-h-11';
 const key = (projectId: string) => ['project-reminders', projectId] as const;
 
 /**
@@ -90,7 +90,7 @@ export function ProjectReminders({ projectId, readOnly, settingsAllowed = true }
       ) : null}
       {!readOnly ? (
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <Button onClick={submit} disabled={save.isPending} className="[@media(pointer:coarse)]:!min-h-11">
+          <Button onClick={submit} disabled={save.isPending} className="touch-wide:!min-h-11">
             Save reminders
           </Button>
           {saved ? <p role="status" className="text-sm text-ink-2">Saved.</p> : null}

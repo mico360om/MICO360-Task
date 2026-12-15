@@ -537,7 +537,7 @@ function ChooseGuests({ projectId, onGo, onCancel }: { projectId: string | undef
                 type="button"
                 onClick={() => setPicked((p) => p.filter((x) => x.id !== g.id))}
                 aria-label={`Remove ${g.name}`}
-                className="grid h-6 w-6 flex-none place-items-center rounded-full text-ink-2 hover:bg-danger-soft hover:text-danger [@media(pointer:coarse)]:-my-2.5 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                className="grid h-6 w-6 flex-none place-items-center rounded-full text-ink-2 hover:bg-danger-soft hover:text-danger touch-wide:-my-2.5 touch-wide:h-11 touch-wide:w-11"
               >
                 <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
                   <path d="M18 6 6 18M6 6l12 12" />

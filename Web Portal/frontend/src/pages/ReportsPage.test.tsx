@@ -55,7 +55,7 @@ describe('ReportsPage: a person’s performance (12 Dec 2026)', () => {
     await pick(/filter by team member/i, /Omar Ahmed/);
     const link = await screen.findByRole('link', { name: 'View Omar Ahmed’s performance' });
     expect(link).toHaveAttribute('href', '/performance/u2');
-    expect(link.className).toContain('[@media(pointer:coarse)]:!min-h-11');
+    expect(link.className).toContain('touch-wide:!min-h-11');
   });
 
   it('each Employee workload name opens that person’s performance, as on the Workload page', async () => {

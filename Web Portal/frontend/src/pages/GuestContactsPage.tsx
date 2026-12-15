@@ -201,7 +201,7 @@ export function GuestContactsPage() {
         subtitle={GUEST_WORDS.adminHint}
         actions={
           // Excel/CSV import (3 Dec 2026): a company's guests from a spreadsheet.
-          <Link to={`/import?kind=guests${company ? `&company=${encodeURIComponent(company)}` : ''}`} className="inline-flex min-h-9 items-center justify-center rounded-xl border border-line bg-surface px-3 py-2 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand [@media(pointer:coarse)]:min-h-11">
+          <Link to={`/import?kind=guests${company ? `&company=${encodeURIComponent(company)}` : ''}`} className="inline-flex min-h-9 items-center justify-center rounded-xl border border-line bg-surface px-3 py-2 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand touch-wide:min-h-11">
             Import guests
           </Link>
         }

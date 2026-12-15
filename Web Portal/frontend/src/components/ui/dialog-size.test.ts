@@ -29,14 +29,28 @@ describe('the one window size scale (1.22)', () => {
     expect(classes(dialogLayer('xwide'))).toContain('sm:p-4');
   });
 
-  it('forms fill a phone’s screen (no margin, no rounded corners) and are a centred card from 640px, never taller than the window', () => {
+  it('forms are a centred card from 640px, never taller than the window', () => {
     for (const size of ['form', 'wide', 'xwide'] as DialogSize[]) {
       const panel = classes(dialogPanel(size));
-      expect(panel).toEqual(expect.arrayContaining(['h-full', 'w-full', 'max-sm:rounded-none', 'max-sm:border-0', 'sm:h-auto', 'sm:max-h-[calc(var(--visible-height)-2rem)]']));
+      expect(panel).toEqual(expect.arrayContaining(['w-full', 'sm:max-h-[calc(var(--visible-height)-2rem)]']));
       const layer = classes(dialogLayer(size));
-      expect(layer).toEqual(expect.arrayContaining(['above-keyboard', 'fixed', 'inset-0', 'sm:p-4']));
+      expect(layer).toEqual(expect.arrayContaining(['above-keyboard', 'fixed', 'inset-0', 'sm:p-4', 'sm:items-center']));
       expect(layer).not.toContain('p-4');
     }
+  });
+
+  it('phone app (15 Dec 2026): on a phone every window is a bottom sheet — full width, rounded only at the top, rising from the foot, above the home bar', () => {
+    for (const size of ['confirm', 'small', 'form', 'wide', 'xwide'] as DialogSize[]) {
+      const panel = classes(dialogPanel(size));
+      expect(panel).toEqual(expect.arrayContaining(['w-full', 'max-sm:rounded-t-2xl', 'max-sm:rounded-b-none', 'max-sm:animate-sheet-in', 'max-sm:max-h-[calc(var(--visible-height)-0.75rem)]']));
+      // As tall as it needs (it used to fill the screen).
+      expect(panel).not.toContain('h-full');
+      const layer = classes(dialogLayer(size));
+      expect(layer).toContain('max-sm:pb-[env(safe-area-inset-bottom)]');
+      expect(layer.some((c) => c === 'items-end' || c === 'max-sm:items-end')).toBe(true);
+    }
+    expect(classes(dialogPanel('confirm'))).toContain('max-sm:max-w-none');
+    expect(classes(dialogLayer('confirm'))).toEqual(expect.arrayContaining(['max-sm:p-0', 'max-sm:justify-items-stretch']));
   });
 });
 

@@ -243,7 +243,7 @@ function NextLine({ course: c, detail: d }: { course: CourseCard; detail: Course
 }
 
 /** A text link 44 px tall on a touch screen. */
-const COARSE_LINK = '[@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:!min-h-11 [@media(pointer:coarse)]:items-center';
+const COARSE_LINK = '[@media(pointer:coarse)]:inline-flex touch-wide:!min-h-11 [@media(pointer:coarse)]:items-center';
 const TEXT_LINK = `rounded outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 ${COARSE_LINK}`;
 const BIG_BUTTON = '!min-h-[44px] w-full justify-center sm:w-auto';
 

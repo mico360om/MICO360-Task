@@ -46,7 +46,7 @@ describe('FirstStepsActions', () => {
   it('the links are finger-sized on a touch screen', () => {
     signIn(['ADMIN']);
     render(<FirstStepsActions />, { wrapper });
-    for (const link of screen.getAllByRole('link')) expect(link.className).toMatch(/\[@media\(pointer:coarse\)\]:!?min-h-11/);
+    for (const link of screen.getAllByRole('link')) expect(link.className).toMatch(/touch-wide:!?min-h-11/);
   });
 });
 

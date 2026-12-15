@@ -27,7 +27,7 @@ export function FilePickButton({ label, accept, disabled, onPick, variant = 'sec
         }}
         className="peer sr-only"
       />
-      <label htmlFor={id} className={buttonClass(variant, 'sm', `cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-brand/40 peer-disabled:pointer-events-none peer-disabled:opacity-60 [@media(pointer:coarse)]:!min-h-11`)}>
+      <label htmlFor={id} className={buttonClass(variant, 'sm', `cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-brand/40 peer-disabled:pointer-events-none peer-disabled:opacity-60 touch-wide:!min-h-11`)}>
         {label}
       </label>
     </span>

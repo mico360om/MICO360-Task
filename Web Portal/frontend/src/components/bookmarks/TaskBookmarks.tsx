@@ -124,7 +124,7 @@ export function useTaskBookmarks(taskId: string): TaskBookmarks {
 }
 
 const buttonClass =
-  'inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors sm:h-8 [@media(pointer:coarse)]:h-11';
+  'inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors sm:h-8 touch-wide:h-11';
 
 /** The task panel's header button: bookmark the task (then, if wanted, a private note) or remove it. */
 export function TaskBookmarkButton({ bm, className = '' }: { bm: TaskBookmarks; className?: string }) {
@@ -217,10 +217,10 @@ export function TaskBookmarkButton({ bm, className = '' }: { bm: TaskBookmarks; 
                 className="w-full resize-none rounded-lg border border-line bg-surface px-2.5 py-1.5 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/30"
               />
               <div className="flex items-center justify-end gap-2">
-                <button type="button" onClick={closeNote} className="h-8 rounded-lg px-2.5 text-xs font-medium text-ink-2 hover:bg-ground [@media(pointer:coarse)]:h-11">
+                <button type="button" onClick={closeNote} className="h-8 rounded-lg px-2.5 text-xs font-medium text-ink-2 hover:bg-ground touch-wide:h-11">
                   Not now
                 </button>
-                <button type="submit" disabled={saving} aria-label="Save note" className="h-8 rounded-lg bg-brand-gradient px-3 text-xs font-semibold text-white disabled:opacity-60 [@media(pointer:coarse)]:h-11">
+                <button type="submit" disabled={saving} aria-label="Save note" className="h-8 rounded-lg bg-brand-gradient px-3 text-xs font-semibold text-white disabled:opacity-60 touch-wide:h-11">
                   {saving ? 'Saving…' : 'Save'}
                 </button>
               </div>

@@ -106,7 +106,7 @@ export function ChoiceMenu<T extends string>({
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={toggle}
-        className={`grid flex-none place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink aria-expanded:bg-ground aria-expanded:text-ink [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 ${size === 'sm' ? 'h-7 w-7' : 'h-8 w-8'}`}
+        className={`grid flex-none place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink aria-expanded:bg-ground aria-expanded:text-ink touch-wide:h-11 touch-wide:w-11 ${size === 'sm' ? 'h-7 w-7' : 'h-8 w-8'}`}
       >
         {icon}
       </button>

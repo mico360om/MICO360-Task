@@ -29,7 +29,7 @@ const CHANNELS: { key: Channel; head: string; word: string }[] = [
   { key: 'email', head: 'Email', word: 'email' },
 ];
 
-const field = 'rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/20 [@media(pointer:coarse)]:!min-h-11';
+const field = 'rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/20 touch-wide:!min-h-11';
 
 /** The company's quiet hours in words. */
 function companyQuietText(p: PersonPolicy): string {
@@ -130,7 +130,7 @@ export function NotificationSettings() {
                 <p role="status" className="text-sm text-ink">
                   <span className="font-semibold">Paused until {momentText(paused, zone)}.</span> Only what your company requires still comes through (its phone pushes wait too).
                 </p>
-                <Button size="sm" variant="secondary" onClick={() => save.mutate({ pauseUntil: null })} className="[@media(pointer:coarse)]:!min-h-11">
+                <Button size="sm" variant="secondary" onClick={() => save.mutate({ pauseUntil: null })} className="touch-wide:!min-h-11">
                   Resume now
                 </Button>
               </div>
@@ -146,7 +146,7 @@ export function NotificationSettings() {
                       key={c.key}
                       type="button"
                       onClick={() => save.mutate({ pauseUntil: c.until })}
-                      className="rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-brand/40 [@media(pointer:coarse)]:!min-h-11"
+                      className="rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-brand/40 touch-wide:!min-h-11"
                     >
                       {c.label}
                     </button>
@@ -209,7 +209,7 @@ export function NotificationSettings() {
                   { mode: 'off', label: 'None — let everything through' },
                 ] as const
               ).map((o) => (
-                <label key={o.mode} className="flex cursor-pointer items-start gap-2 text-sm text-ink [@media(pointer:coarse)]:min-h-11">
+                <label key={o.mode} className="flex cursor-pointer items-start gap-2 text-sm text-ink touch-wide:min-h-11">
                   <input type="radio" name="quiet-hours" className="mt-0.5 h-4 w-4 accent-[rgb(var(--c-brand))]" checked={quiet.mode === o.mode} onChange={() => setMode(o.mode)} />
                   <span>{o.label}</span>
                 </label>

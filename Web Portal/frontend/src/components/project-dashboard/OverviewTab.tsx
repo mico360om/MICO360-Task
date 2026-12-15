@@ -281,7 +281,7 @@ export function OverviewTab(p: OverviewProps) {
             <div className="skeleton h-20 rounded-lg" />
           ) : focus ? (
             <div>
-              <Link to={`/meetings/${focus.id}`} className="block font-semibold text-ink hover:text-brand [@media(pointer:coarse)]:flex [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:items-center"><bdi>{focus.title}</bdi></Link>
+              <Link to={`/meetings/${focus.id}`} className="block font-semibold text-ink hover:text-brand [@media(pointer:coarse)]:flex touch-wide:min-h-11 [@media(pointer:coarse)]:items-center"><bdi>{focus.title}</bdi></Link>
               <p className="mt-0.5 text-sm text-ink-2">
                 {formatMeetingDay(focus.startAt, focus.timeZone || timeZone)} · {formatMeetingTimes(focus.startAt, focus.endAt, focus.timeZone || timeZone)}
               </p>

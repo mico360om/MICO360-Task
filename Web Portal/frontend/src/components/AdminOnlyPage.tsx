@@ -26,7 +26,7 @@ export function AdminOnlyPage() {
       </h1>
       <p className="mt-2 text-sm text-ink-2">{ADMIN_ONLY_WORDS.text}</p>
       <div className="mt-5 flex justify-center">
-        <Link to="/dashboard" replace className={buttonClass('primary', 'md', '[@media(pointer:coarse)]:!min-h-11')}>
+        <Link to="/dashboard" replace className={buttonClass('primary', 'md', 'touch-wide:!min-h-11')}>
           {ADMIN_ONLY_WORDS.back}
         </Link>
       </div>

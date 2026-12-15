@@ -587,7 +587,7 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
                     }}
                   />
                   {roomId && privateAllowed && !limited ? (
-                    <label className="mt-2 flex min-h-10 items-center gap-2 text-sm text-ink [@media(pointer:coarse)]:min-h-11">
+                    <label className="mt-2 flex min-h-10 items-center gap-2 text-sm text-ink touch-wide:min-h-11">
                       <input type="checkbox" checked={roomPrivate} onChange={(e) => setRoomPrivate(e.target.checked)} className="h-4 w-4 accent-brand" />
                       Private — the room’s door screen shows only “Booked”
                     </label>

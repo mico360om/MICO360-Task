@@ -145,12 +145,12 @@ export function StepsEditor({ lesson, courseId }: { lesson: ManageLesson; course
             setOpenKey(fresh.key);
             setOk(false);
           }}
-          className="[@media(pointer:coarse)]:!min-h-11"
+          className="touch-wide:!min-h-11"
         >
           {Glyph.plus}
           Add step
         </Button>
-        <Button type="button" size="sm" loading={busy} disabled={!dirty} onClick={() => void save()} className="[@media(pointer:coarse)]:!min-h-11">Save steps</Button>
+        <Button type="button" size="sm" loading={busy} disabled={!dirty} onClick={() => void save()} className="touch-wide:!min-h-11">Save steps</Button>
       </div>
     </div>
   );
@@ -197,7 +197,7 @@ function StepRow({
             aria-controls={ids.body}
             aria-label={`Step ${n}: ${step.title.trim() || 'no title yet'}`}
             onClick={onOpen}
-            className="flex min-w-0 flex-1 items-center gap-2 rounded-lg text-start text-sm hover:text-brand [@media(pointer:coarse)]:!min-h-11"
+            className="flex min-w-0 flex-1 items-center gap-2 rounded-lg text-start text-sm hover:text-brand touch-wide:!min-h-11"
           >
             <span aria-hidden="true" className={`inline-block flex-none transition-transform ${open ? 'rotate-90' : 'rtl:-scale-x-100'}`}>›</span>
             <span className="flex-none font-bold text-ink">{`Step ${n}`}</span>
@@ -245,7 +245,7 @@ function StepRow({
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <FilePickButton label="Replace picture" accept={PICTURE_TYPES} disabled={up.busy} onPick={(f) => void pick(f)} />
-                    <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ imageFileId: null, imageAlt: '' })} className="[@media(pointer:coarse)]:!min-h-11">Remove picture</Button>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ imageFileId: null, imageAlt: '' })} className="touch-wide:!min-h-11">Remove picture</Button>
                   </div>
                 </>
               ) : (

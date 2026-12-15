@@ -224,8 +224,8 @@ describe('Search results page (search everything)', () => {
     serve();
     open();
     await row('Check the scaffold 1');
-    for (const name of ['All', 'Open', 'Done']) expect(screen.getByRole('button', { name }).className).toMatch(/\[@media\(pointer:coarse\)\]:!min-h-11/);
-    expect(screen.getByRole('button', { name: 'Tasks 2' }).className).toMatch(/\[@media\(pointer:coarse\)\]:!min-h-11/);
+    for (const name of ['All', 'Open', 'Done']) expect(screen.getByRole('button', { name }).className).toMatch(/touch-wide:!min-h-11/);
+    expect(screen.getByRole('button', { name: 'Tasks 2' }).className).toMatch(/touch-wide:!min-h-11/);
   });
 
   it('offers archived projects only with “Include archived projects” on', async () => {

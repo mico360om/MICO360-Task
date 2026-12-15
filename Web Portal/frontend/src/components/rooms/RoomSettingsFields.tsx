@@ -41,7 +41,7 @@ const numberOrNull = (v: string) => (v.trim() ? Number(v.replace(/[^\d]/g, '')) 
 
 const CHECK = 'h-4 w-4 flex-none accent-brand';
 /** A tick or radio row: 40px tall, 44px on touch screens. */
-export const OPTION_ROW = 'flex min-h-10 items-center gap-2.5 text-sm text-ink [@media(pointer:coarse)]:min-h-11';
+export const OPTION_ROW = 'flex min-h-10 items-center gap-2.5 text-sm text-ink touch-wide:min-h-11';
 /** A small heading inside a tab. */
 export const SECTION_TITLE = 'text-sm font-semibold text-ink';
 
@@ -174,7 +174,7 @@ export function BookingRulesFields({ value, onChange }: FieldsProps) {
                   const next = on ? days.filter((x) => x !== i) : [...days, i].sort();
                   set({ openDays: next.length === 7 ? null : next });
                 }}
-                className={`inline-flex min-h-10 min-w-14 items-center justify-center gap-1 rounded-lg border px-2.5 text-sm font-semibold transition-colors [@media(pointer:coarse)]:min-h-11 ${on ? 'border-brand bg-brand text-white hover:bg-brand/90' : 'border-line bg-surface text-ink-2 hover:border-brand/40 hover:text-ink'}`}
+                className={`inline-flex min-h-10 min-w-14 items-center justify-center gap-1 rounded-lg border px-2.5 text-sm font-semibold transition-colors touch-wide:min-h-11 ${on ? 'border-brand bg-brand text-white hover:bg-brand/90' : 'border-line bg-surface text-ink-2 hover:border-brand/40 hover:text-ink'}`}
               >
                 {on ? (
                   <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

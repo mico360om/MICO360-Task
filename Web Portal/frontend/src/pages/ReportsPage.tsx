@@ -346,7 +346,7 @@ export function ReportsPage() {
               </span>
             ) : null}
             {teamFilter ? (
-              <Link {...performanceLink(teamFilter)} className="col-span-2 inline-flex items-center gap-1 justify-self-start rounded-lg px-1 text-sm font-semibold text-brand hover:underline sm:col-span-1 [@media(pointer:coarse)]:!min-h-11">
+              <Link {...performanceLink(teamFilter)} className="col-span-2 inline-flex items-center gap-1 justify-self-start rounded-lg px-1 text-sm font-semibold text-brand hover:underline sm:col-span-1 touch-wide:!min-h-11">
                 <bdi>View {teamLabel(teamFilter)}’s performance</bdi>
                 <span aria-hidden="true">→</span>
               </Link>
@@ -557,7 +557,7 @@ export function ReportsPage() {
                     <tr key={w.userId} className="border-b border-line last:border-0">
                       <td dir="auto" className="p-3 text-start font-medium text-ink">
                         {/* 12 Dec 2026: the person's performance, as on the Workload page (the rows are those you may see). */}
-                        <Link {...performanceLink(w.userId)} aria-label={`${memberName(w)}, open performance`} title={`${memberName(w)}: performance`} className="hover:text-brand hover:underline [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:items-center">
+                        <Link {...performanceLink(w.userId)} aria-label={`${memberName(w)}, open performance`} title={`${memberName(w)}: performance`} className="hover:text-brand hover:underline [@media(pointer:coarse)]:inline-flex touch-wide:min-h-11 [@media(pointer:coarse)]:items-center">
                           {memberName(w)}
                         </Link>
                       </td>

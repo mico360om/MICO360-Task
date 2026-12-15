@@ -155,7 +155,7 @@ function GatewayRow({ g, first, last, busy, onEdit, onRemove, onAct, onTested }:
   const [phone, setPhone] = useState('');
   const [local, setLocal] = useState<string | null>(null);
   const test = useMutation({ mutationFn: () => api.testGateway(g.id, phone, dial), onSuccess: (r) => onTested(r.gateways) });
-  const small = 'rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-ink transition-colors hover:bg-ground disabled:opacity-50 [@media(pointer:coarse)]:min-h-11';
+  const small = 'rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-ink transition-colors hover:bg-ground disabled:opacity-50 touch-wide:min-h-11';
   return (
     <li className="rounded-lg border border-line p-3" data-gateway={g.name}>
       <div className="flex flex-wrap items-center justify-between gap-2">

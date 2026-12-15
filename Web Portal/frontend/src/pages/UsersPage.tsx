@@ -136,11 +136,11 @@ const EnvelopeIcon = () => (
 );
 
 /** A tick box's finger-sized target on a touch screen: its label, 44px, in the cell's padding (the box stays 16px). */
-const TICK_TARGET = 'grid cursor-pointer place-items-center [@media(pointer:coarse)]:-m-2.5 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11';
+const TICK_TARGET = 'grid cursor-pointer place-items-center touch-wide:-m-2.5 touch-wide:h-11 touch-wide:w-11';
 /** Below 768px (the md width, in em as the layout's widths are): one card per person instead of the table. */
 const PHONE_QUERY = '(max-width: 47.9375em)';
 /** On a card, each control is finger-sized on a touch screen (in the table they sit in a tight row). */
-const CARD_TOUCH = '[@media(pointer:coarse)]:!min-h-11';
+const CARD_TOUCH = 'touch-wide:!min-h-11';
 /**
  * Below xl (1280px) the table is wider than the page: the tick box and the name stay put while the
  * rest scrolls. With the Companies column (two or more companies) it is wider still, so up to 2xl (1536px).
@@ -450,7 +450,7 @@ export function UsersPage() {
             to={isSelf ? '/performance' : `/performance/${encodeURIComponent(u.id)}`}
             state={isSelf ? undefined : kpiLinkState('/admin/users')}
             aria-label={`Performance of ${u.username}`}
-            className="inline-flex items-center whitespace-nowrap rounded-lg border border-line px-2 py-1 text-xs font-medium text-ink-2 transition-colors hover:border-brand/30 hover:bg-ground hover:text-ink [@media(pointer:coarse)]:!min-h-11"
+            className="inline-flex items-center whitespace-nowrap rounded-lg border border-line px-2 py-1 text-xs font-medium text-ink-2 transition-colors hover:border-brand/30 hover:bg-ground hover:text-ink touch-wide:!min-h-11"
           >
             Performance
           </Link>
@@ -511,7 +511,7 @@ export function UsersPage() {
         actions={
           <>
             {/* Excel/CSV import (3 Dec 2026): people from a spreadsheet, with or without welcome emails. */}
-            <Link to="/import?kind=users" className="inline-flex min-h-9 items-center justify-center rounded-xl border border-line bg-surface px-3 py-2 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand [@media(pointer:coarse)]:min-h-11">
+            <Link to="/import?kind=users" className="inline-flex min-h-9 items-center justify-center rounded-xl border border-line bg-surface px-3 py-2 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand touch-wide:min-h-11">
               Import users
             </Link>
             <Button onClick={() => setCreating(true)} title="New user" shortcut="new">+ New user</Button>
@@ -678,7 +678,7 @@ export function UsersPage() {
               {shown.map((u) => (
                 <li key={u.id} className="min-w-0 rounded-xl border border-line bg-surface p-3 shadow-soft">
                   <div className="flex items-start gap-3">
-                    {selectable ? <div className="pt-0.5 [@media(pointer:coarse)]:pt-2.5">{tickBox(u)}</div> : null}
+                    {selectable ? <div className="pt-0.5 touch-wide:pt-2.5">{tickBox(u)}</div> : null}
                     <div className="min-w-0 flex-1">
                       <div className="font-medium text-ink [overflow-wrap:anywhere] [&_bdi]:whitespace-normal">{who(u)}</div>
                       <p className="mt-0.5 truncate text-sm text-ink-2" title={u.email}>{u.email}</p>

@@ -41,7 +41,7 @@ export function DensitySetting() {
             type="button"
             onClick={() => change(o.value)}
             aria-pressed={density === o.value}
-            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors [@media(pointer:coarse)]:!min-h-11 ${
+            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors touch-wide:!min-h-11 ${
               density === o.value ? 'bg-brand text-white shadow-brand' : 'text-ink-2 hover:text-ink'
             }`}
           >

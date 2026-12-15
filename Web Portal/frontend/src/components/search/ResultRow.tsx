@@ -85,7 +85,7 @@ export function ResultRow({ hit, timeZone, onOpen, compact = false }: { hit: Sea
     </>
   );
   // Compact rows (1.23.0, lib/density): a third less padding, the title a step smaller, smaller chips and pictures.
-  const look = `flex w-full items-start gap-3 rounded-lg border border-line bg-surface p-3 text-start transition-colors compact:gap-2 compact:p-2 hover:bg-ground focus-visible:bg-ground [@media(pointer:coarse)]:!min-h-11`;
+  const look = `flex w-full items-start gap-3 rounded-lg border border-line bg-surface p-3 text-start transition-colors compact:gap-2 compact:p-2 hover:bg-ground focus-visible:bg-ground touch-wide:!min-h-11`;
   return to ? (
     <Link to={to} data-result={`${hit.kind}:${hit.id}`} className={look}>
       {body}

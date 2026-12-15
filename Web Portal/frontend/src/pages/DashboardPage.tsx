@@ -58,7 +58,7 @@ const completionColor = (pct: number): string => healthColour(pct >= 67 ? 'ON_TR
 
 /** The welcome band's two links: a white focus ring (the brand-red one vanished on the band), finger-sized on touch. */
 const BAND_LINK =
-  'inline-flex items-center rounded-xl px-4 py-2 text-sm font-semibold transition-all hover:-translate-y-0.5 focus-visible:outline-white ap-focus [@media(pointer:coarse)]:min-h-11';
+  'inline-flex items-center rounded-xl px-4 py-2 text-sm font-semibold transition-all hover:-translate-y-0.5 focus-visible:outline-white ap-focus touch-wide:min-h-11';
 /** A stat tile's link fills its grid cell, so the tiles in a row are one height even when a hint wraps. */
 const TILE_LINK = 'block h-full';
 
@@ -489,10 +489,10 @@ export function DashboardPage() {
   const spans = dashboardSpans(visible.map((w) => w.size), columns);
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6 phone:gap-4">
       {/* Welcome: one compact band — the greeting on the left, the ways in on the right. */}
       <div
-        className={`relative overflow-hidden rounded-2xl ${appreciation ? 'ap-band shadow-soft ' : 'bg-brand-gradient shadow-brand text-white '}px-5 py-4 animate-fade-in-up sm:px-6`}
+        className={`relative overflow-hidden rounded-2xl ${appreciation ? 'ap-band shadow-soft ' : 'bg-brand-gradient shadow-brand text-white '}px-5 py-4 animate-fade-in-up phone:px-4 phone:py-3 sm:px-6`}
         {...(appreciation ? { style: themeStyle(appreciation.theme), 'data-appreciation-theme': appreciation.theme } : {})}
       >
         <div className={`pointer-events-none absolute -right-10 -top-16 h-40 w-40 rounded-full ${appreciation ? 'ap-veil-soft' : 'bg-white/10'} blur-2xl`} />
@@ -516,10 +516,11 @@ export function DashboardPage() {
           {/* On day one the board and My Tasks are empty: the first steps below take their place. */}
           {firstDay ? null : (
             <div className="flex flex-wrap gap-2">
-              <Link to="/board" className={`${BAND_LINK} bg-white text-[#8B1E1E] shadow-soft hover:shadow-lift`}>
+              {/* Phone app (15 Dec 2026): a phone has My Tasks on its tab bar and the board in More — Customize alone here. */}
+              <Link to="/board" className={`${BAND_LINK} phone:hidden bg-white text-[#8B1E1E] shadow-soft hover:shadow-lift`}>
                 Open board
               </Link>
-              <Link to="/my-tasks" className={`${BAND_LINK} ap-ghost backdrop-blur`}>
+              <Link to="/my-tasks" className={`${BAND_LINK} phone:hidden ap-ghost backdrop-blur`}>
                 View my tasks
               </Link>
               <button

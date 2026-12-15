@@ -56,7 +56,7 @@ export function TableFilterBar({
           value={filters.text}
           onChange={(e) => set({ text: e.target.value })}
           placeholder="Filter rows…"
-          className="h-9 w-full rounded-lg border border-line bg-surface ps-8 pe-2 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 [@media(pointer:coarse)]:h-11"
+          className="h-9 w-full rounded-lg border border-line bg-surface ps-8 pe-2 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 touch-wide:h-11"
         />
       </label>
       ) : null}

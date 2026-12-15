@@ -42,7 +42,7 @@ function testOutcome(r: DailyEmailTestResult): 'sent' | 'empty' | 'blocked' {
 }
 
 /** 44 px on a touch screen (`!`: the site's global touch rule gives buttons 32 px and would win otherwise). */
-const touch = '[@media(pointer:coarse)]:!min-h-11';
+const touch = 'touch-wide:!min-h-11';
 const linkClass = `inline-flex items-center font-semibold text-brand hover:underline ${touch}`;
 
 /**

@@ -125,7 +125,7 @@ export function MeetingCard({
               <Link
                 to={seriesHref(m.seriesId)}
                 title={`Series: ${m.seriesName}`}
-                className="relative z-10 inline-flex min-h-6 max-w-[14rem] items-center gap-1 rounded-md bg-ground px-1.5 text-ink-2 hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 [@media(pointer:coarse)]:!min-h-11"
+                className="relative z-10 inline-flex min-h-6 max-w-[14rem] items-center gap-1 rounded-md bg-ground px-1.5 text-ink-2 hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 touch-wide:!min-h-11"
               >
                 <span className="flex-none text-ink-3"><SeriesIcon /></span>
                 <span className="sr-only">Series: </span>

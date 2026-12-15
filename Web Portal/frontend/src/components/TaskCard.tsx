@@ -185,7 +185,7 @@ export function TaskCard({ task, onClick, timeZone = DEFAULT_TIME_ZONE, interact
       <span data-card-stripe data-super-urgent={task.priority === 'SUPER_URGENT' || undefined} className={`absolute inset-y-0 left-0 w-1 ${task.priority === 'SUPER_URGENT' ? PRIORITY_CLASS.SUPER_URGENT.dot : ''}`} style={task.priority === 'SUPER_URGENT' ? undefined : { background: task.accentColor ?? 'transparent' }} aria-hidden="true" />
 
       {task.project ? (
-        <span data-testid="card-project" className={`flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-ink-2 ${menuSpace ? 'pr-7 [@media(pointer:coarse)]:pr-11' : ''}`}>
+        <span data-testid="card-project" className={`flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-ink-2 ${menuSpace ? 'pr-7 touch-wide:pr-11' : ''}`}>
           <ProjectAvatar project={task.project} size="xs" />
           <span dir="auto" title={task.project.name} className="truncate">
             {found?.project.length ? <Highlighted text={task.project.name} ranges={found.project} /> : task.project.name}
@@ -195,7 +195,7 @@ export function TaskCard({ task, onClick, timeZone = DEFAULT_TIME_ZONE, interact
 
       {/* The number never shrinks under the flags (a long one, e.g. TN2FF00336-2, once ran under the
           milestone flag): in a narrow column the flags and the priority wrap to the next line instead. */}
-      <div className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1 ${menuSpace && !task.project ? 'pr-7 [@media(pointer:coarse)]:pr-11' : ''}`}>
+      <div className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1 ${menuSpace && !task.project ? 'pr-7 touch-wide:pr-11' : ''}`}>
         <TaskKey value={task.key} dense="compact" marked={found?.key === true} />
         <div className="flex flex-none items-center gap-1.5">
           {task.blocked ? (

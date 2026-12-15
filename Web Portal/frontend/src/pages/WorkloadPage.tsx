@@ -39,8 +39,8 @@ import {
 import { OVERDUE_CLASS } from '../lib/colour-classes';
 
 const isDay = (v: string | null): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
-const iconButton = 'grid h-9 w-9 flex-none place-items-center rounded-xl border border-line bg-surface text-ink-2 transition-colors hover:border-brand hover:text-brand [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11';
-const BOX = 'flex h-9 min-w-0 [@media(pointer:coarse)]:h-11 items-center gap-1.5 rounded-xl border border-line bg-surface ps-3 text-sm transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20';
+const iconButton = 'grid h-9 w-9 flex-none place-items-center rounded-xl border border-line bg-surface text-ink-2 transition-colors hover:border-brand hover:text-brand touch-wide:h-11 touch-wide:w-11';
+const BOX = 'flex h-9 min-w-0 touch-wide:h-11 items-center gap-1.5 rounded-xl border border-line bg-surface ps-3 text-sm transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20';
 const SELECT = 'h-full min-w-[4.25rem] cursor-pointer rounded-xl bg-transparent pe-2 text-sm font-semibold text-ink outline-none';
 
 /** A number's look: quiet, green below the limit, amber at it, red with "!" over it. */
@@ -52,7 +52,7 @@ const TONE: Record<Exclude<CellTone, 'off' | 'none'>, string> = {
   offdue: 'hatch-off text-ink ring-[1.5px] ring-inset ring-warning',
 };
 const BAR: Record<'ok' | 'busy' | 'over', string> = { ok: 'bg-success', busy: 'bg-warning', over: 'bg-danger' };
-const CELL = 'relative inline-grid h-9 w-11 [@media(pointer:coarse)]:h-11 place-items-center rounded-lg text-sm font-bold tabular-nums';
+const CELL = 'relative inline-grid h-9 w-11 touch-wide:h-11 place-items-center rounded-lg text-sm font-bold tabular-nums';
 
 function reasonOf(err: unknown): string {
   if (err instanceof ApiError && err.message && !/^Request failed/.test(err.message)) return err.message.replace(/\.$/, '');
@@ -201,7 +201,7 @@ export function WorkloadPage() {
           <button type="button" onClick={() => goToWeek(shiftDayKey(week, -7))} aria-label="Previous week" title="Previous week" className={iconButton}>
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" className="rtl:rotate-180"><path d="M15 18l-6-6 6-6" /></svg>
           </button>
-          <button type="button" onClick={() => goToWeek(thisWeek)} title="Back to this week" className="h-9 [@media(pointer:coarse)]:h-11 whitespace-nowrap rounded-xl border border-line bg-surface px-3 text-sm font-bold text-ink transition-colors hover:border-brand hover:text-brand">
+          <button type="button" onClick={() => goToWeek(thisWeek)} title="Back to this week" className="h-9 touch-wide:h-11 whitespace-nowrap rounded-xl border border-line bg-surface px-3 text-sm font-bold text-ink transition-colors hover:border-brand hover:text-brand">
             {weekLabel(week, today)}
           </button>
           <button type="button" onClick={() => goToWeek(shiftDayKey(week, 7))} aria-label="Next week" title="Next week" className={iconButton}>
@@ -237,7 +237,7 @@ export function WorkloadPage() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Find a person…"
-            className="h-9 [@media(pointer:coarse)]:h-11 w-full rounded-xl border border-line bg-surface pe-3 ps-9 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-brand focus:ring-2 focus:ring-brand/20"
+            className="h-9 touch-wide:h-11 w-full rounded-xl border border-line bg-surface pe-3 ps-9 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-brand focus:ring-2 focus:ring-brand/20"
           />
         </div>
         {data ? (
@@ -251,7 +251,7 @@ export function WorkloadPage() {
               </select>
             </div>
           ) : (
-            <div className="ms-auto flex h-9 [@media(pointer:coarse)]:h-11 items-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3 text-sm text-ink-2" title="Set by an administrator">
+            <div className="ms-auto flex h-9 touch-wide:h-11 items-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3 text-sm text-ink-2" title="Set by an administrator">
               <span>Daily limit</span> <b className="text-ink">{data.limit}</b>
             </div>
           )
@@ -308,7 +308,7 @@ export function WorkloadPage() {
                             <span className="hidden flex-none sm:block"><Avatar name={p.name} src={p.avatarUrl} size="md" /></span>
                             <span className="min-w-0 max-sm:w-[7.5rem]">
                               {/* Project KPIs: the person's performance (yours, or as their manager or an administrator — the rows shown are those you may see). */}
-                              <Link to={p.id === myId ? '/performance' : `/performance/${encodeURIComponent(p.id)}`} state={p.id === myId ? undefined : kpiLinkState('/workload')} title={`${p.name}: performance`} className="block truncate font-bold text-ink hover:text-brand hover:underline [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:leading-[2.75rem]">
+                              <Link to={p.id === myId ? '/performance' : `/performance/${encodeURIComponent(p.id)}`} state={p.id === myId ? undefined : kpiLinkState('/workload')} title={`${p.name}: performance`} className="block truncate font-bold text-ink hover:text-brand hover:underline touch-wide:min-h-11 touch-wide:leading-[2.75rem]">
                                 <span data-person-name>{p.name}</span>
                                 <span className="sr-only">, open performance</span>
                               </Link>

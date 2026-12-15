@@ -166,7 +166,7 @@ export function InspectionItem({ item, number, answer, readOnly, onAnswer, follo
                 return (
                   <label
                     key={c.value}
-                    className={`flex min-h-11 cursor-pointer items-center justify-center gap-1 rounded-lg border text-sm font-semibold transition-colors focus-within:ring-2 focus-within:ring-brand/40 sm:min-h-9 [@media(pointer:coarse)]:min-h-11 ${on ? c.on : 'border-line text-ink-2 hover:bg-ground'}`}
+                    className={`flex min-h-11 cursor-pointer items-center justify-center gap-1 rounded-lg border text-sm font-semibold transition-colors focus-within:ring-2 focus-within:ring-brand/40 sm:min-h-9 touch-wide:min-h-11 ${on ? c.on : 'border-line text-ink-2 hover:bg-ground'}`}
                   >
                     <input type="radio" name={`result-${item.id}`} value={c.value} checked={on} onChange={() => save({ result: c.value })} className="sr-only" />
                     {on ? <span aria-hidden="true">{c.value === 'PASS' ? '✓' : c.value === 'FAIL' ? '✕' : '–'}</span> : null}
@@ -215,7 +215,7 @@ export function InspectionItem({ item, number, answer, readOnly, onAnswer, follo
                       aria-invalid={readingError ? true : undefined}
                       aria-describedby={[readingError ? ids.readingError : null, failed ? ids.readingHint : null].filter(Boolean).join(' ') || undefined}
                       placeholder="Reading"
-                      className="h-11 w-32 rounded-lg border border-line bg-surface px-3 text-base text-ink outline-none focus:border-brand sm:h-9 sm:text-sm [@media(pointer:coarse)]:!h-11"
+                      className="h-11 w-32 rounded-lg border border-line bg-surface px-3 text-base text-ink outline-none focus:border-brand sm:h-9 sm:text-sm touch-wide:!h-11"
                     />
                     {item.unit ? <span className="text-sm text-ink-2">{item.unit}</span> : null}
                   </div>
@@ -230,7 +230,7 @@ export function InspectionItem({ item, number, answer, readOnly, onAnswer, follo
                       }}
                       aria-label={`N/A: ${item.label}`}
                       aria-pressed={!answer?.reading && answer?.result === 'NA'}
-                      className={`min-h-11 rounded-lg border px-2.5 text-xs font-semibold sm:min-h-9 ${TOUCH_TALL} [@media(pointer:coarse)]:!min-w-11 ${!answer?.reading && answer?.result === 'NA' ? 'border-ink-3 bg-ground text-ink' : 'border-line text-ink-2 hover:bg-ground'}`}
+                      className={`min-h-11 rounded-lg border px-2.5 text-xs font-semibold sm:min-h-9 ${TOUCH_TALL} touch-wide:!min-w-11 ${!answer?.reading && answer?.result === 'NA' ? 'border-ink-3 bg-ground text-ink' : 'border-line text-ink-2 hover:bg-ground'}`}
                     >
                       N/A
                     </button>

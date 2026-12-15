@@ -279,6 +279,6 @@ describe('ClientsPage', () => {
     const card = name.closest('li')!;
     expect(card).toHaveTextContent('Owner Group');
     expect(card).toHaveTextContent('2 projects');
-    for (const b of within(card).getAllByRole('button')) expect(b.className).toMatch(/\[@media\(pointer:coarse\)\]:!min-h-11/);
+    for (const b of within(card).getAllByRole('button')) expect(b.className).toMatch(/touch-wide:!min-h-11/);
   });
 });

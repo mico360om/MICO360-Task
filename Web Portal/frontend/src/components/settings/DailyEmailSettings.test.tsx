@@ -116,7 +116,7 @@ describe('Settings: the daily email (1.22: one email, in parts)', () => {
   it('"Send me a test" sends the real email now and says so', async () => {
     renderIt();
     // 44 px on a touch screen: the important form, or the site's global 32 px rule for buttons wins.
-    expect((await screen.findByRole('button', { name: 'Send me a test' })).className).toMatch(/\[@media\(pointer:coarse\)\]:!min-h-11/);
+    expect((await screen.findByRole('button', { name: 'Send me a test' })).className).toMatch(/touch-wide:!min-h-11/);
     await userEvent.click(await screen.findByRole('button', { name: 'Send me a test' }));
     expect(await screen.findByRole('status')).toHaveTextContent('Sent your daily email as it is now. Check your inbox.');
     expect(calls.filter((c) => c.url.endsWith('/notifications/daily-emails/test') && c.method === 'POST')).toHaveLength(1);
@@ -173,7 +173,7 @@ describe('Settings: "Preview my email" (everyone, owner 10 Nov)', () => {
     renderIt();
     const button = await screen.findByRole('button', { name: 'Preview my email' });
     // 44 px on a touch screen, like "Send me a test".
-    expect(button.className).toMatch(/\[@media\(pointer:coarse\)\]:!min-h-11/);
+    expect(button.className).toMatch(/touch-wide:!min-h-11/);
     await userEvent.click(button);
     const dialog = await screen.findByRole('dialog', { name: 'Your daily email' });
     expect(await within(dialog).findByText('Today: 1 overdue — Wed 4 Nov')).toBeInTheDocument();

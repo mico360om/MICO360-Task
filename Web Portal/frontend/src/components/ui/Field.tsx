@@ -35,7 +35,7 @@ export function FieldLabel({ required, children, className = '', ...rest }: Fiel
  */
 export function fieldClass(hasError?: boolean, extra = ''): string {
   const base =
-    'rounded-lg border bg-surface px-3 py-2 text-sm text-ink outline-none transition-colors [@media(pointer:coarse)]:!min-h-11';
+    'rounded-lg border bg-surface px-3 py-2 text-sm text-ink outline-none transition-colors touch-wide:!min-h-11';
   const state = hasError
     ? 'border-danger ring-2 ring-danger/30 focus:border-danger'
     : 'border-line focus:border-brand focus:ring-2 focus:ring-brand/20';

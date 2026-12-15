@@ -58,7 +58,7 @@ export function EscalationsTab({ companyId, data }: TabProps) {
                     type="button"
                     onClick={() => edit({ userIds: esc.userIds.filter((u) => u !== p.id) })}
                     aria-label={`Take ${p.name} off step 2`}
-                    className="rounded-full border border-brand/40 bg-brand/10 px-3 py-1 text-xs font-semibold text-brand [@media(pointer:coarse)]:!min-h-11"
+                    className="rounded-full border border-brand/40 bg-brand/10 px-3 py-1 text-xs font-semibold text-brand touch-wide:!min-h-11"
                   >
                     <bdi>{p.name}</bdi> ✕
                   </button>
@@ -79,7 +79,7 @@ export function EscalationsTab({ companyId, data }: TabProps) {
                     type="button"
                     disabled={esc.userIds.includes(p.id)}
                     onClick={() => (edit({ userIds: [...esc.userIds, p.id] }), setFind(''))}
-                    className="w-full px-3 py-2 text-start text-sm text-ink hover:bg-ground disabled:opacity-50 [@media(pointer:coarse)]:!min-h-11"
+                    className="w-full px-3 py-2 text-start text-sm text-ink hover:bg-ground disabled:opacity-50 touch-wide:!min-h-11"
                   >
                     <bdi>{p.name}</bdi>
                     {p.email ? <span className="ms-2 text-xs text-ink-3">{p.email}</span> : null}
@@ -141,13 +141,13 @@ export function QuietHoursTab({ companyId, data }: TabProps) {
       <fieldset>
         <legend className="sr-only">When it is quiet</legend>
         <div className="flex flex-col gap-2">
-          <label className="flex cursor-pointer items-start gap-2 text-sm text-ink [@media(pointer:coarse)]:min-h-11">
+          <label className="flex cursor-pointer items-start gap-2 text-sm text-ink touch-wide:min-h-11">
             <input type="radio" name="nst-quiet" className="mt-0.5 h-4 w-4 accent-[rgb(var(--c-brand))]" checked={q.mode === 'workingHours'} onChange={() => edit({ mode: 'workingHours' })} />
             <span>
               Outside working hours ({workingDaysText(hours.days)}, {hours.start}–{hours.end})
             </span>
           </label>
-          <label className="flex cursor-pointer items-start gap-2 text-sm text-ink [@media(pointer:coarse)]:min-h-11">
+          <label className="flex cursor-pointer items-start gap-2 text-sm text-ink touch-wide:min-h-11">
             <input type="radio" name="nst-quiet" className="mt-0.5 h-4 w-4 accent-[rgb(var(--c-brand))]" checked={q.mode === 'custom'} onChange={() => edit({ mode: 'custom' })} />
             <span>Every night between two times</span>
           </label>

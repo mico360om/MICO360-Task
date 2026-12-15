@@ -88,10 +88,10 @@ export function SendBackDialog({ taskKey, taskTitle, busy = false, error, onSend
             </p>
           ) : null}
           <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button type="button" variant="secondary" onClick={onClose} disabled={busy} shortcut="cancel" className="[@media(pointer:coarse)]:!min-h-11">
+            <Button type="button" variant="secondary" onClick={onClose} disabled={busy} shortcut="cancel" className="touch-wide:!min-h-11">
               Cancel
             </Button>
-            <Button type="submit" variant="primary" loading={busy} className="[@media(pointer:coarse)]:!min-h-11">
+            <Button type="submit" variant="primary" loading={busy} className="touch-wide:!min-h-11">
               Send back
             </Button>
           </div>

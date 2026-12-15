@@ -15,7 +15,7 @@ const TONE: Record<KpiItemRow['tone'], string> = {
   warning: HEALTH_CLASS.AT_RISK.text,
   neutral: 'text-ink-2',
 };
-const ROW = 'flex w-full min-w-0 flex-col gap-0.5 rounded-lg px-3 py-2.5 text-start transition-colors hover:bg-ground focus-visible:bg-ground [@media(pointer:coarse)]:!min-h-11';
+const ROW = 'flex w-full min-w-0 flex-col gap-0.5 rounded-lg px-3 py-2.5 text-start transition-colors hover:bg-ground focus-visible:bg-ground touch-wide:!min-h-11';
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /**
@@ -68,7 +68,7 @@ export function KpiItemsSheet({ title, queryKey, load, onClose, onOpenTask }: { 
                 {data ? (data.total ? plural(data.total, data.metric === 'actionItems' ? 'action item' : data.metric === 'approvalTurnaround' ? 'decision' : 'task') : 'Nothing here.') : q.isLoading ? 'Loading…' : ''}
               </p>
             </div>
-            <button type="button" onClick={onClose} aria-label="Close" className="grid h-9 w-9 flex-none place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11">
+            <button type="button" onClick={onClose} aria-label="Close" className="grid h-9 w-9 flex-none place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                 <path d="M18 6 6 18M6 6l12 12" />
               </svg>

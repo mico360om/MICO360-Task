@@ -52,6 +52,7 @@ import { binNoticeFor, showBinNotice } from '../lib/bin-notice';
 import { archivedTasksKey, mayArchiveTasks, showArchiveNotice } from '../lib/task-archive';
 import { moveTaskOnline } from '../lib/offline-replay';
 import { useRealId } from '../lib/offline/created-ids';
+import { SheetHandle } from './phone/SheetHandle';
 import {
   assigneesAction,
   categoriesAction,
@@ -150,7 +151,7 @@ export function TaskDrawerContainer(given: TaskDrawerContainerProps) {
             <div className="pointer-events-none fixed inset-x-0 bottom-20 z-[70] flex justify-center px-4 sm:bottom-6">
               <p role="status" className="pointer-events-auto flex items-center gap-3 rounded-full border border-line bg-surface px-4 py-2 text-sm font-medium text-ink shadow-lift">
                 <span>{added}</span>
-                <button type="button" onClick={() => setAdded(null)} aria-label="Dismiss" className="text-ink-2 hover:text-ink [@media(pointer:coarse)]:!min-h-11">
+                <button type="button" onClick={() => setAdded(null)} aria-label="Dismiss" className="text-ink-2 hover:text-ink touch-wide:!min-h-11">
                   ✕
                 </button>
               </p>
@@ -581,7 +582,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
   // a transformed ancestor (the page-transition wrapper), which would offset/clip the drawer.
   return createPortal(
     <div
-      className="above-keyboard fixed inset-0 z-40 flex justify-end bg-scrim animate-fade-in"
+      className="above-keyboard fixed inset-0 z-40 flex justify-end bg-scrim animate-fade-in max-sm:items-end"
       onMouseDown={(e) => {
         pressOnDim.current = e.target === e.currentTarget;
       }}
@@ -594,9 +595,16 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className="h-full w-full outline-none animate-slide-in-right sm:max-w-xl md:max-w-2xl lg:max-w-4xl xl:max-w-5xl"
+        data-sheet
+        // Phone app (15 Dec 2026): on a phone the panel is a sheet rising from the foot of the screen, with a grip to
+        // drag it down (the panel's Close and Escape still close it); from 640px it slides in from the side as before.
+        className="flex h-full w-full flex-col outline-none animate-slide-in-right max-sm:h-[calc(100%-0.75rem)] max-sm:overflow-hidden max-sm:rounded-t-2xl max-sm:bg-surface max-sm:animate-sheet-in sm:max-w-xl md:max-w-2xl lg:max-w-4xl xl:max-w-5xl"
         onClick={(e) => e.stopPropagation()}
       >
+        <div className="sm:hidden">
+          <SheetHandle onClose={requestClose} />
+        </div>
+        <div className="min-h-0 flex-1">
         {taskQ.data ? (
           <TaskDrawer
             // A task of its own each step: the last one's drafts and questions don't carry over.
@@ -888,6 +896,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
             {closeButton}
           </div>
         )}
+        </div>
       </div>
       {editing && taskQ.data ? (
         // Its own layer above the panel; clicks inside it must not reach the panel's backdrop.

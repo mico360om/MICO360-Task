@@ -158,7 +158,7 @@ export function MeetingsPage() {
       {/* One line: the title, the search, the filters, whose meetings and New meeting. */}
       {/* Release B: when the actions wrap (the Learn link takes room), the title stays on their first line. */}
       <div className="relative z-20 mb-3 flex flex-wrap items-start gap-x-4 gap-y-2 animate-fade-in-up">
-        <PageTitle eyebrow="Workspace" title="Meetings" learn="meetings" className="min-h-10 flex-none content-center [@media(pointer:coarse)]:min-h-11" />
+        <PageTitle eyebrow="Workspace" title="Meetings" learn="meetings" className="min-h-10 flex-none content-center touch-wide:min-h-11" />
         <div className="flex min-h-10 min-w-0 flex-[1_1_36rem] flex-wrap items-center gap-2">
           <label className="relative min-w-[11rem] flex-1 sm:max-w-xs">
             <span className="pointer-events-none absolute inset-y-0 start-3 flex items-center text-ink-2">
@@ -185,7 +185,7 @@ export function MeetingsPage() {
                 type="button"
                 aria-pressed={scope === s}
                 onClick={() => update({ scope: s })}
-                className={`min-h-[2.25rem] [@media(pointer:coarse)]:!min-h-11 rounded-lg px-3 text-sm font-medium transition-colors ${scope === s ? 'bg-brand-gradient text-white shadow-sm' : 'text-ink-2 hover:text-ink'}`}
+                className={`min-h-[2.25rem] touch-wide:!min-h-11 rounded-lg px-3 text-sm font-medium transition-colors ${scope === s ? 'bg-brand-gradient text-white shadow-sm' : 'text-ink-2 hover:text-ink'}`}
               >
                 {/* Shorter words on a phone, so the row fits. */}
                 <span className="max-sm:hidden">{s === 'all' ? 'All meetings' : 'Organized by me'}</span>

@@ -115,7 +115,7 @@ describe('Check a certificate (/verify, public)', () => {
     answer = () => json({}, 404);
     renderAt('/verify');
     const link = await screen.findByRole('link', { name: 'Sign in' });
-    expect(link.className).toContain('[@media(pointer:coarse)]:!min-h-11');
+    expect(link.className).toContain('touch-wide:!min-h-11');
   });
   it('shows the dates in the company’s time zone, as the certificate PDF does (not the device’s; qa124)', async () => {
     // 02:00 UTC on 3 Nov is 2 Nov in New York (the company here) and 3 Nov in Muscat (this device).

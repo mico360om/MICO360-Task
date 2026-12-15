@@ -13,7 +13,7 @@ export function CategoryColourPicker({ value, onChange, label, disabled = false 
       {CATEGORY_COLOR_KEYS.map((key) => {
         const tone = CATEGORY_TONES[key];
         return (
-          <label key={key} title={tone.label} className="relative inline-grid h-8 w-8 cursor-pointer place-items-center [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11">
+          <label key={key} title={tone.label} className="relative inline-grid h-8 w-8 cursor-pointer place-items-center touch-wide:h-11 touch-wide:w-11">
             <input type="radio" name={name} value={key} checked={value === key} disabled={disabled} onChange={() => onChange(key)} aria-label={tone.label} className="peer sr-only" />
             <span
               aria-hidden="true"

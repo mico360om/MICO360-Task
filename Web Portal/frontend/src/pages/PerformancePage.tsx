@@ -90,7 +90,7 @@ export function PerformancePage() {
         <div role="alert" className="card card-pad text-sm text-ink">
           <p className="font-semibold">You can’t see this person’s performance.</p>
           <p className="mt-1 text-ink-2">Only the person, the managers of their projects and administrators can.</p>
-          <Link to="/performance" className="mt-2 inline-block font-semibold text-brand hover:underline [@media(pointer:coarse)]:!min-h-11">
+          <Link to="/performance" className="mt-2 inline-block font-semibold text-brand hover:underline touch-wide:!min-h-11">
             Open my performance
           </Link>
         </div>
@@ -148,7 +148,7 @@ export function PerformancePage() {
                   <ul className="flex flex-wrap gap-2">
                     {data.projects.map((p) => (
                       <li key={p.id}>
-                        <Link to={`/projects/${encodeURIComponent(p.id)}`} className="inline-flex items-center gap-2 rounded-lg border border-line px-2 py-1 text-sm text-ink hover:bg-ground [@media(pointer:coarse)]:!min-h-11">
+                        <Link to={`/projects/${encodeURIComponent(p.id)}`} className="inline-flex items-center gap-2 rounded-lg border border-line px-2 py-1 text-sm text-ink hover:bg-ground touch-wide:!min-h-11">
                           <ProjectAvatar project={p} size="xs" />
                           <bdi>{p.name}</bdi>
                         </Link>

@@ -224,7 +224,7 @@ describe('CompanyFormDialog: a company’s details', () => {
       within(dialog()).getByRole('button', { name: 'Upload logo' }),
       within(dialog()).getByRole('button', { name: 'Remove logo' }),
     ];
-    for (const c of controls) expect(c.className, c.textContent ?? c.id).toMatch(/\[@media\(pointer:coarse\)\]:!min-h-11/);
+    for (const c of controls) expect(c.className, c.textContent ?? c.id).toMatch(/touch-wide:!min-h-11/);
   });
 
   it('days and times are checked before saving', async () => {
@@ -321,7 +321,7 @@ describe('the People panel', () => {
     await userEvent.type(within(dialog()).getByRole('searchbox', { name: 'Find people' }), 'cy');
     expect(within(picker).getAllByRole('checkbox')).toHaveLength(1);
     await userEvent.click(within(picker).getByRole('checkbox', { name: /Cy Gamma/ }));
-    expect(within(dialog()).getByRole('searchbox', { name: 'Find people' }).className).toMatch(/\[@media\(pointer:coarse\)\]:!min-h-11/);
+    expect(within(dialog()).getByRole('searchbox', { name: 'Find people' }).className).toMatch(/touch-wide:!min-h-11/);
     await userEvent.click(within(dialog()).getByRole('button', { name: 'Add 1 person' }));
     await waitFor(() => expect(server.lastBody('POST', '/companies/ca/people')).toEqual({ userIds: ['u-cy'] }));
     expect(await within(dialog()).findByRole('status')).toHaveTextContent('1 added.');

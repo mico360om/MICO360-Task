@@ -155,7 +155,7 @@ export function ActivityTimeline({
                 onClick={() => void restore(item.batchId!)}
                 disabled={restoring !== null}
                 aria-label={restoreName(item.text)}
-                className="ms-2 inline-flex h-7 items-center rounded-md border border-line px-2 align-middle text-[11px] font-semibold text-brand transition-colors hover:border-brand disabled:opacity-50 [@media(pointer:coarse)]:h-11"
+                className="ms-2 inline-flex h-7 items-center rounded-md border border-line px-2 align-middle text-[11px] font-semibold text-brand transition-colors hover:border-brand disabled:opacity-50 touch-wide:h-11"
               >
                 {restoring === item.batchId ? 'Restoring…' : 'Restore'}
               </button>
@@ -169,11 +169,11 @@ export function ActivityTimeline({
         ))}
       </ul>
       {items.length > shown ? (
-        <button type="button" onClick={() => setShown((n) => n + MORE)} className="mt-2 h-9 rounded-lg px-2 text-xs font-semibold text-brand hover:bg-ground sm:h-8 [@media(pointer:coarse)]:h-11">
+        <button type="button" onClick={() => setShown((n) => n + MORE)} className="mt-2 h-9 rounded-lg px-2 text-xs font-semibold text-brand hover:bg-ground sm:h-8 touch-wide:h-11">
           Load more
         </button>
       ) : olderCursor ? (
-        <button type="button" onClick={() => void showOlder()} disabled={loadingOlder} className="mt-2 h-9 rounded-lg px-2 text-xs font-semibold text-brand hover:bg-ground disabled:opacity-50 sm:h-8 [@media(pointer:coarse)]:h-11">
+        <button type="button" onClick={() => void showOlder()} disabled={loadingOlder} className="mt-2 h-9 rounded-lg px-2 text-xs font-semibold text-brand hover:bg-ground disabled:opacity-50 sm:h-8 touch-wide:h-11">
           {loadingOlder ? 'Loading…' : 'Show older'}
         </button>
       ) : null}

@@ -84,10 +84,10 @@ export function WebPushBanner({ webPush = pageWebPush(), installed, frameClass =
           <strong className="font-semibold">Get notices on this device?</strong> Tasks and meetings that need you, also when the app is closed.
         </p>
         <div className="flex gap-2">
-          <button type="button" onClick={done} className="rounded-lg border border-line px-3 py-1.5 text-sm text-ink hover:bg-ground [@media(pointer:coarse)]:min-h-11">
+          <button type="button" onClick={done} className="rounded-lg border border-line px-3 py-1.5 text-sm text-ink hover:bg-ground touch-wide:min-h-11">
             Not now
           </button>
-          <button type="button" onClick={() => void turnOn()} disabled={busy} className="rounded-lg bg-brand px-3 py-1.5 text-sm font-semibold text-white shadow-brand disabled:opacity-60 [@media(pointer:coarse)]:min-h-11">
+          <button type="button" onClick={() => void turnOn()} disabled={busy} className="rounded-lg bg-brand px-3 py-1.5 text-sm font-semibold text-white shadow-brand disabled:opacity-60 touch-wide:min-h-11">
             Turn on
           </button>
         </div>

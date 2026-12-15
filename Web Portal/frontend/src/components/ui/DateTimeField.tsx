@@ -246,7 +246,7 @@ export function DayCalendar({ value, today, weekStart, onPick, clearLabel }: { v
                       aria-pressed={picked}
                       aria-current={isToday ? 'date' : undefined}
                       onClick={() => onPick(c.key)}
-                      className={`h-9 w-full rounded-lg text-sm tabular-nums transition-colors [@media(pointer:coarse)]:!min-h-11 ${
+                      className={`h-9 w-full rounded-lg text-sm tabular-nums transition-colors touch-wide:!min-h-11 ${
                         picked ? 'bg-brand-gradient font-semibold text-white' : c.inMonth ? 'text-ink hover:bg-ground' : 'text-ink-3 hover:bg-ground'
                       } ${isToday && !picked ? 'font-semibold ring-1 ring-inset ring-brand/50' : ''}`}
                     >

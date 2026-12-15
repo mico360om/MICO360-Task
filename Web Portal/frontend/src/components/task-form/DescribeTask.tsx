@@ -177,7 +177,7 @@ export function DescribeTask({ onParse, current, initial, onApply, projects, pro
                 onChange={() => setDetail(level.value)}
                 className="peer absolute inset-0 m-0 h-full w-full cursor-pointer opacity-0"
               />
-              <span className="flex min-h-[32px] items-center rounded-md px-2.5 text-xs font-semibold text-ink-2 transition-colors peer-checked:bg-brand peer-checked:text-white peer-hover:text-ink peer-checked:peer-hover:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-brand/40 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:px-3.5">
+              <span className="flex min-h-[32px] items-center rounded-md px-2.5 text-xs font-semibold text-ink-2 transition-colors peer-checked:bg-brand peer-checked:text-white peer-hover:text-ink peer-checked:peer-hover:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-brand/40 touch-wide:min-h-11 touch-wide:px-3.5">
                 {level.label}
               </span>
             </label>
@@ -216,7 +216,7 @@ export function DescribeTask({ onParse, current, initial, onApply, projects, pro
               ))}
             </ul>
             <div className="mt-2.5 flex flex-wrap justify-end gap-2">
-              <button type="button" onClick={() => setFound(null)} className="min-h-[36px] [@media(pointer:coarse)]:!min-h-11 rounded-lg px-3 text-sm font-semibold text-ink-2 hover:bg-ground">Dismiss</button>
+              <button type="button" onClick={() => setFound(null)} className="min-h-[36px] touch-wide:!min-h-11 rounded-lg px-3 text-sm font-semibold text-ink-2 hover:bg-ground">Dismiss</button>
               <Button type="button" size="sm" onClick={apply} disabled={!found.some((s) => s.checked)} className="min-h-[36px]">Use selected details</Button>
             </div>
           </div>

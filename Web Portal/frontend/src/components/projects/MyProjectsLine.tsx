@@ -9,7 +9,7 @@ export function MyProjectsLine({ className = '' }: { className?: string }) {
     <p className={`flex flex-wrap items-center gap-x-1.5 text-sm text-ink-2 ${className}`}>
       <span>Showing only your projects</span>
       <span aria-hidden="true">·</span>
-      <Link to="/settings" aria-label="Change “Show my projects only” in Settings" className="inline-flex items-center font-semibold text-brand hover:underline [@media(pointer:coarse)]:min-h-11">
+      <Link to="/settings" aria-label="Change “Show my projects only” in Settings" className="inline-flex items-center font-semibold text-brand hover:underline touch-wide:min-h-11">
         Change
       </Link>
     </p>

@@ -52,7 +52,7 @@ const BinIcon = (
   </svg>
 );
 
-const inputClass = 'w-full rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-ink outline-none focus:border-brand [@media(pointer:coarse)]:min-h-11';
+const inputClass = 'w-full rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-ink outline-none focus:border-brand touch-wide:min-h-11';
 
 /** The address's filters (so a project page's "Deleted tasks" opens the bin filtered to it). */
 function filtersFrom(params: URLSearchParams) {

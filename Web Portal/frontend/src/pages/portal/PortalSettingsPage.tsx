@@ -127,7 +127,7 @@ export function PortalSettingsPage() {
                 type="button"
                 onClick={() => setTheme(t)}
                 aria-pressed={theme === t}
-                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors [@media(pointer:coarse)]:!min-h-11 ${theme === t ? 'bg-brand text-white shadow-brand' : 'text-ink-2 hover:text-ink'}`}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors touch-wide:!min-h-11 ${theme === t ? 'bg-brand text-white shadow-brand' : 'text-ink-2 hover:text-ink'}`}
               >
                 {THEME_LABELS[t]}
               </button>

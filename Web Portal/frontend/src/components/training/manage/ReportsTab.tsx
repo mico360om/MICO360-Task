@@ -269,7 +269,7 @@ export function ReportsTab({ readOnly = false }: { readOnly?: boolean }) {
                             ) : readOnly ? (
                               <span className="font-mono text-xs text-ink">{l.certificate.code}</span>
                             ) : (
-                              <Button variant="ghost" size="sm" aria-label={`Certificate ${l.certificate.code} (PDF)`} loading={downloadingCert === l.certificate.id} onClick={() => void certificatePdf(l.certificate!)} className="font-mono text-xs [@media(pointer:coarse)]:!min-h-11">
+                              <Button variant="ghost" size="sm" aria-label={`Certificate ${l.certificate.code} (PDF)`} loading={downloadingCert === l.certificate.id} onClick={() => void certificatePdf(l.certificate!)} className="font-mono text-xs touch-wide:!min-h-11">
                                 {l.certificate.code}
                               </Button>
                             )}
@@ -366,7 +366,7 @@ export function ReportsTab({ readOnly = false }: { readOnly?: boolean }) {
                         {[z.attempts.toLocaleString('en-US'), z.people.toLocaleString('en-US'), pct(z.passRate), pct(z.averageScore), z.questions.toLocaleString('en-US')].map((v, i) => <td key={i} className="px-2 py-2 text-right tabular-nums text-ink">{v}</td>)}
                         <td className="px-2 py-1 text-right">
                           {z.attempts > 0 ? (
-                            <Button variant="secondary" size="sm" aria-label={`Questions in “${z.title}”`} onClick={() => setDrill({ lessonId: z.lessonId, title: z.title, courseTitle: z.courseTitle })} className="[@media(pointer:coarse)]:!min-h-11">
+                            <Button variant="secondary" size="sm" aria-label={`Questions in “${z.title}”`} onClick={() => setDrill({ lessonId: z.lessonId, title: z.title, courseTitle: z.courseTitle })} className="touch-wide:!min-h-11">
                               Questions
                             </Button>
                           ) : null}
@@ -378,7 +378,7 @@ export function ReportsTab({ readOnly = false }: { readOnly?: boolean }) {
               </ScrollRegion>
             )}
             {hiddenQuizzes > 0 || allQuizzes ? (
-              <Button variant="ghost" size="sm" aria-pressed={allQuizzes} onClick={() => setAllQuizzes((v) => !v)} className="mt-2 [@media(pointer:coarse)]:!min-h-11">
+              <Button variant="ghost" size="sm" aria-pressed={allQuizzes} onClick={() => setAllQuizzes((v) => !v)} className="mt-2 touch-wide:!min-h-11">
                 {allQuizzes ? 'Hide quizzes nobody has taken' : 'Show all quizzes'}
               </Button>
             ) : null}

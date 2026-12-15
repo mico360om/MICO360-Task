@@ -68,7 +68,7 @@ export function DatePreferences() {
             {ownWeekStart === null ? `The company’s: ${companyDay}.` : `Your own choice. The company’s week starts on ${companyDay}.`}
           </div>
           {ownWeekStart !== null && ownWeekStart !== companyWeekStart ? (
-            <button type="button" onClick={() => save.mutate({ weekStart: null })} className="tap mt-1 text-xs font-semibold text-brand hover:underline [@media(pointer:coarse)]:!min-h-11">
+            <button type="button" onClick={() => save.mutate({ weekStart: null })} className="tap mt-1 text-xs font-semibold text-brand hover:underline touch-wide:!min-h-11">
               Use the company’s ({companyDay})
             </button>
           ) : null}
@@ -80,7 +80,7 @@ export function DatePreferences() {
               type="button"
               onClick={() => save.mutate({ weekStart: w.value })}
               aria-pressed={weekStart === w.value}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors [@media(pointer:coarse)]:!min-h-11 ${weekStart === w.value ? 'bg-brand text-white shadow-brand' : 'text-ink-2 hover:text-ink'}`}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors touch-wide:!min-h-11 ${weekStart === w.value ? 'bg-brand text-white shadow-brand' : 'text-ink-2 hover:text-ink'}`}
             >
               {w.label}
             </button>

@@ -9,7 +9,7 @@ import { StartDialog, type InspectionTaskOption } from './ProjectInspectionsTab'
 import { TOUCH_TALL } from '../../lib/touch';
 
 const primaryLink =
-  'inline-flex items-center justify-center gap-2 rounded-xl bg-brand-gradient px-3 py-1.5 text-sm font-semibold text-white shadow-brand transition-all hover:-translate-y-0.5 hover:shadow-lift [@media(pointer:coarse)]:min-h-11';
+  'inline-flex items-center justify-center gap-2 rounded-xl bg-brand-gradient px-3 py-1.5 text-sm font-semibold text-white shadow-brand transition-all hover:-translate-y-0.5 hover:shadow-lift touch-wide:min-h-11';
 
 /** A check's form and its one main button: Start inspection, Continue inspection, or View report. */
 function CheckForm({ form, place, taskId, projectId, attached, canStart }: { form: FormRef; place: string | null; taskId: string; projectId: string; attached: InspectionListItem[]; canStart: boolean }) {

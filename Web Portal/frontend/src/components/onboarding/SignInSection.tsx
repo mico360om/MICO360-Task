@@ -135,19 +135,19 @@ export function SignInSection({ user }: { user: ApiUser }) {
         </div>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="secondary" size="sm" onClick={() => inviteMut.mutate()} disabled={!emailEnabled || deactivated || self || busy} loading={inviteMut.isPending} aria-describedby={offEmail} className="[@media(pointer:coarse)]:!min-h-11">
+        <Button type="button" variant="secondary" size="sm" onClick={() => inviteMut.mutate()} disabled={!emailEnabled || deactivated || self || busy} loading={inviteMut.isPending} aria-describedby={offEmail} className="touch-wide:!min-h-11">
           {invited ? 'Resend invitation' : 'Send invitation'}
         </Button>
-        <Button type="button" variant="secondary" size="sm" onClick={() => resetMut.mutate()} disabled={!emailEnabled || deactivated || busy || !!resetBlocked} loading={resetMut.isPending} aria-describedby={cancelled ? `${id}-cancelled` : resetBlocked ? `${id}-reset-blocked` : offEmail} className="[@media(pointer:coarse)]:!min-h-11">
+        <Button type="button" variant="secondary" size="sm" onClick={() => resetMut.mutate()} disabled={!emailEnabled || deactivated || busy || !!resetBlocked} loading={resetMut.isPending} aria-describedby={cancelled ? `${id}-cancelled` : resetBlocked ? `${id}-reset-blocked` : offEmail} className="touch-wide:!min-h-11">
           Send password reset
         </Button>
         {canCancel && !self && !deactivated ? (
-          <Button type="button" variant="secondary" size="sm" onClick={() => cancelMut.mutate()} disabled={busy} loading={cancelMut.isPending} className="[@media(pointer:coarse)]:!min-h-11">
+          <Button type="button" variant="secondary" size="sm" onClick={() => cancelMut.mutate()} disabled={busy} loading={cancelMut.isPending} className="touch-wide:!min-h-11">
             Cancel invitation
           </Button>
         ) : null}
         {!verified && !self && !verifying ? (
-          <Button type="button" variant="secondary" size="sm" onClick={() => setVerifying(true)} disabled={busy} className="[@media(pointer:coarse)]:!min-h-11">
+          <Button type="button" variant="secondary" size="sm" onClick={() => setVerifying(true)} disabled={busy} className="touch-wide:!min-h-11">
             Mark email as verified…
           </Button>
         ) : null}
@@ -177,10 +177,10 @@ export function SignInSection({ user }: { user: ApiUser }) {
             className="rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
           />
           <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" onClick={() => verifyMut.mutate()} disabled={!reason.trim()} loading={verifyMut.isPending} className="[@media(pointer:coarse)]:!min-h-11">
+            <Button type="button" size="sm" onClick={() => verifyMut.mutate()} disabled={!reason.trim()} loading={verifyMut.isPending} className="touch-wide:!min-h-11">
               Mark as verified
             </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={() => { setVerifying(false); setReason(''); }} className="[@media(pointer:coarse)]:!min-h-11">
+            <Button type="button" variant="ghost" size="sm" onClick={() => { setVerifying(false); setReason(''); }} className="touch-wide:!min-h-11">
               Cancel
             </Button>
           </div>

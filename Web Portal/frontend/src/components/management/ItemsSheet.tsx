@@ -16,7 +16,7 @@ const TONE: Record<NonNullable<ItemRow['tone']>, string> = {
   success: 'text-success',
   neutral: 'text-ink-2',
 };
-const ROW = 'flex w-full min-w-0 flex-col gap-0.5 rounded-lg px-3 py-2.5 text-start transition-colors hover:bg-ground focus-visible:bg-ground [@media(pointer:coarse)]:!min-h-11';
+const ROW = 'flex w-full min-w-0 flex-col gap-0.5 rounded-lg px-3 py-2.5 text-start transition-colors hover:bg-ground focus-visible:bg-ground touch-wide:!min-h-11';
 /** What a list counts, in words ("4 tasks", "1 day"). */
 const UNIT: Record<ItemMetric, [string, string]> = {
   'late-tasks': ['task', 'tasks'],
@@ -117,7 +117,7 @@ export function ItemsSheet({
             <ul className="mb-2 ms-3 flex flex-col gap-0.5" aria-label={`Tasks due ${row.title}`}>
               {row.tasks.map((t) => (
                 <li key={t.id}>
-                  <button type="button" onClick={() => onOpenTask(t.id)} className="flex w-full min-w-0 items-baseline gap-2 rounded-md px-2 py-1 text-start text-sm hover:bg-ground [@media(pointer:coarse)]:!min-h-11">
+                  <button type="button" onClick={() => onOpenTask(t.id)} className="flex w-full min-w-0 items-baseline gap-2 rounded-md px-2 py-1 text-start text-sm hover:bg-ground touch-wide:!min-h-11">
                     <TaskKey value={t.key} />
                     <span className="min-w-0 truncate text-ink" title={t.title}>
                       <bdi>{t.title}</bdi>
@@ -156,7 +156,7 @@ export function ItemsSheet({
                 {data ? (data.total ? `${data.total} ${data.total === 1 ? unit[0] : unit[1]}` : 'Nothing here now.') : q.isLoading ? 'Loading…' : ''}
               </p>
             </div>
-            <button type="button" onClick={onClose} aria-label="Close" className="grid h-9 w-9 flex-none place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11">
+            <button type="button" onClick={onClose} aria-label="Close" className="grid h-9 w-9 flex-none place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
             </button>
           </div>

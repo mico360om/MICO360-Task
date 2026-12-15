@@ -211,14 +211,14 @@ export function FacilitiesPicker({
                 <li key={e} className="inline-flex items-center gap-1 rounded-full bg-ground py-0.5 pe-0.5 ps-2 text-xs font-medium text-ink">
                   <FacilityIcon item={e} className="h-3.5 w-3.5 text-ink-2" />
                   {e}
-                  <button type="button" aria-label={`Remove ${e}`} onClick={() => onChange(equipmentList(ticked, extras.filter((x) => x !== e)))} className="grid h-6 w-6 place-items-center rounded-full text-ink-2 hover:bg-line hover:text-ink [@media(pointer:coarse)]:h-8 [@media(pointer:coarse)]:w-8">
+                  <button type="button" aria-label={`Remove ${e}`} onClick={() => onChange(equipmentList(ticked, extras.filter((x) => x !== e)))} className="grid h-6 w-6 place-items-center rounded-full text-ink-2 hover:bg-line hover:text-ink touch-wide:h-8 touch-wide:w-8">
                     <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
                   </button>
                 </li>
               ))}
             </ul>
           ) : null}
-          <input id={inputId} value={draft} maxLength={60} onChange={(e) => onDraft(e.target.value)} onKeyDown={onKey} onBlur={addDraft} placeholder="A plant wall, a piano… (Enter to add)" className="min-h-8 min-w-[12rem] flex-1 bg-transparent px-1.5 text-sm text-ink outline-none placeholder:text-ink-3 [@media(pointer:coarse)]:min-h-11" />
+          <input id={inputId} value={draft} maxLength={60} onChange={(e) => onDraft(e.target.value)} onKeyDown={onKey} onBlur={addDraft} placeholder="A plant wall, a piano… (Enter to add)" className="min-h-8 min-w-[12rem] flex-1 bg-transparent px-1.5 text-sm text-ink outline-none placeholder:text-ink-3 touch-wide:min-h-11" />
         </div>
       </div>
     </div>

@@ -64,7 +64,7 @@ export function DownloadsSection({ course }: { course: ManageCourse }) {
                   <p dir="auto" className="text-sm font-medium text-ink [overflow-wrap:anywhere]">{f.name}</p>
                   <p className="text-xs text-ink-2">{sizeText(f.sizeBytes)}</p>
                 </div>
-                <Button variant="ghost" size="sm" aria-label={`Download ${f.name}`} onClick={() => void download(f)} className="[@media(pointer:coarse)]:!min-h-11">
+                <Button variant="ghost" size="sm" aria-label={`Download ${f.name}`} onClick={() => void download(f)} className="touch-wide:!min-h-11">
                   {Glyph.download}
                   Download
                 </Button>
@@ -76,7 +76,7 @@ export function DownloadsSection({ course }: { course: ManageCourse }) {
                     setRemoveProblem(null);
                     setRemoving(f);
                   }}
-                  className="[@media(pointer:coarse)]:!min-h-11"
+                  className="touch-wide:!min-h-11"
                 >
                   Remove
                 </Button>

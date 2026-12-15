@@ -28,7 +28,7 @@ export function SelectAllBox({ state, onChange, label, className = 'h-3.5 w-3.5 
  */
 export function TaskSelectBox({ task, checked, onChange, className = '' }: { task: { key: string; title: string }; checked: boolean; onChange: (shift: boolean) => void; className?: string }) {
   return (
-    <label className={`relative z-10 grid h-7 w-7 flex-none cursor-pointer place-items-center [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 ${className}`}>
+    <label className={`relative z-10 grid h-7 w-7 flex-none cursor-pointer place-items-center touch-wide:h-11 touch-wide:w-11 ${className}`}>
       <input type="checkbox" aria-label={selectBoxName(task)} checked={checked} onChange={(e) => onChange(shiftHeld(e.nativeEvent))} className="h-4 w-4 cursor-pointer accent-brand" />
     </label>
   );

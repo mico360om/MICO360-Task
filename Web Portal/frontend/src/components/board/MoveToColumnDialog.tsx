@@ -30,7 +30,7 @@ export function MoveToColumnDialog({ taskKey, columns, onChoose, onClose }: { ta
                     type="button"
                     disabled={isHere}
                     onClick={() => onChoose(column)}
-                    className="flex w-full items-center gap-2 rounded-lg border border-line px-3 py-2 text-start text-sm text-ink transition-colors hover:border-brand/60 hover:bg-brand/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-default disabled:text-ink-3 disabled:hover:border-line disabled:hover:bg-transparent [@media(pointer:coarse)]:min-h-11"
+                    className="flex w-full items-center gap-2 rounded-lg border border-line px-3 py-2 text-start text-sm text-ink transition-colors hover:border-brand/60 hover:bg-brand/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-default disabled:text-ink-3 disabled:hover:border-line disabled:hover:bg-transparent touch-wide:min-h-11"
                   >
                     <span className="h-2.5 w-2.5 flex-none rounded-full" style={{ background: column.color }} aria-hidden="true" />
                     <span dir="auto" className="min-w-0 flex-1 break-words">{column.name}</span>

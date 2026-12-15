@@ -12,7 +12,7 @@ import { fieldClass } from '../ui/Field';
 
 const NAME_MAX = 80;
 const problemOf = (err: unknown, fallback: string) => (err instanceof ApiError || err instanceof Error ? err.message || fallback : fallback);
-const iconButton = 'grid h-8 w-8 flex-none place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink focus-visible:bg-ground [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11';
+const iconButton = 'grid h-8 w-8 flex-none place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink focus-visible:bg-ground touch-wide:h-11 touch-wide:w-11';
 
 function PinIcon({ on }: { on: boolean }) {
   return (
@@ -116,7 +116,7 @@ export function SavedSearchesPanel({ filters, searching }: { filters: Everything
   };
   return (
     <section className="card mb-4 p-3" aria-label="Saved searches">
-      <button type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setShown(!open)} className="flex w-full items-center justify-between gap-2 rounded-lg text-start text-sm font-semibold text-ink [@media(pointer:coarse)]:!min-h-11">
+      <button type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setShown(!open)} className="flex w-full items-center justify-between gap-2 rounded-lg text-start text-sm font-semibold text-ink touch-wide:!min-h-11">
         <span>
           <span aria-hidden="true" className="me-1.5 text-brand">★</span>
           Saved searches <span className="font-normal text-ink-2">({total})</span>
@@ -167,7 +167,7 @@ export function SavedSearchesPanel({ filters, searching }: { filters: Everything
 function SavedLink({ s, filters }: { s: SavedSearch; filters: EverythingFilters }) {
   const here = isSavedSearch(filters, s);
   return (
-    <Link to={`/search?${savedAddress(s)}`} aria-current={here ? 'page' : undefined} dir="auto" className={`min-w-0 flex-1 truncate rounded-md py-1 text-sm hover:text-brand hover:underline [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:py-3 ${here ? 'font-semibold text-brand' : 'text-ink'}`}>
+    <Link to={`/search?${savedAddress(s)}`} aria-current={here ? 'page' : undefined} dir="auto" className={`min-w-0 flex-1 truncate rounded-md py-1 text-sm hover:text-brand hover:underline touch-wide:min-h-11 touch-wide:py-3 ${here ? 'font-semibold text-brand' : 'text-ink'}`}>
       {s.name}
     </Link>
   );

@@ -213,7 +213,7 @@ export function MergeTasksDialog({ tasks: initial, onClose, onMerged, onTop = fa
                         onClick={() => remove(t.id)}
                         disabled={busy}
                         aria-label={`Take ${t.key || 'this task'} out of the merge`}
-                        className="grid h-9 w-9 flex-none place-items-center rounded-lg text-ink-3 transition-colors hover:bg-ground hover:text-ink [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                        className="grid h-9 w-9 flex-none place-items-center rounded-lg text-ink-3 transition-colors hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11"
                       >
                         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                           <path d="M18 6 6 18M6 6l12 12" />

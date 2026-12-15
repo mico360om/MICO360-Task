@@ -120,7 +120,7 @@ export function FeedbackTab() {
                         <p className="mt-0.5 text-xs text-ink-2">{meta(f)}</p>
                       </div>
                       {f.status === 'OPEN' ? (
-                        <Button variant="secondary" size="sm" loading={fixed.isPending && fixed.variables === f.id} onClick={() => fixed.mutate(f.id)} className="[@media(pointer:coarse)]:!min-h-11">
+                        <Button variant="secondary" size="sm" loading={fixed.isPending && fixed.variables === f.id} onClick={() => fixed.mutate(f.id)} className="touch-wide:!min-h-11">
                           Mark fixed
                         </Button>
                       ) : null}
@@ -218,7 +218,7 @@ function QuestionItem({ item, meta, answeredOn, onAnswered }: { item: FeedbackIt
           />
           {problem ? <p id={errId} role="alert" className="text-xs font-medium text-danger">{problem}</p> : null}
           <div>
-            <Button size="sm" onClick={submit} loading={send.isPending} className="[@media(pointer:coarse)]:!min-h-11">Send answer</Button>
+            <Button size="sm" onClick={submit} loading={send.isPending} className="touch-wide:!min-h-11">Send answer</Button>
           </div>
         </div>
       )}

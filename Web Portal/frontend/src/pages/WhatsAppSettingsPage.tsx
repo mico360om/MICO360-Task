@@ -72,7 +72,7 @@ export function WhatsAppSettingsPage() {
         title="WhatsApp"
         subtitle="Urgent alerts by WhatsApp as well as SMS, through Meta’s WhatsApp Business Cloud API."
         actions={
-          <Link to="/admin/settings/sms/log" className="inline-flex items-center rounded-lg border border-line bg-surface px-4 py-2 text-sm font-semibold text-ink transition-colors hover:bg-ground [@media(pointer:coarse)]:!min-h-11">
+          <Link to="/admin/settings/sms/log" className="inline-flex items-center rounded-lg border border-line bg-surface px-4 py-2 text-sm font-semibold text-ink transition-colors hover:bg-ground touch-wide:!min-h-11">
             Open SMS log
           </Link>
         }
@@ -275,7 +275,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
   return (
     <button
       type="button"
-      className="rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-ink transition-colors hover:bg-ground [@media(pointer:coarse)]:min-h-11"
+      className="rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-ink transition-colors hover:bg-ground touch-wide:min-h-11"
       aria-label={copied ? `${label} copied` : `Copy ${label}`}
       onClick={async () => {
         try {

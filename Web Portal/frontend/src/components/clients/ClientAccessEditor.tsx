@@ -54,7 +54,7 @@ export interface ClientAccessEditorProps {
 }
 
 /** A finger-sized target on a touch screen ('!': over the base rule's 32px for every button; a box stays 16px). */
-const TOUCH = '[@media(pointer:coarse)]:!min-h-11';
+const TOUCH = 'touch-wide:!min-h-11';
 const TICK_ROW = `flex min-w-0 items-start gap-2.5 rounded-lg px-2 py-1.5 text-sm transition-colors ${TOUCH} [@media(pointer:coarse)]:items-center`;
 const BOX = 'h-4 w-4 flex-none accent-brand disabled:opacity-50';
 const SELECT = `rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 ${TOUCH}`;
@@ -129,7 +129,7 @@ export function ClientAccessEditor({ value, onChange, idPrefix, showErrors = fal
         aria-invalid={missing && showErrors ? true : undefined}
         aria-describedby={!open ? `${id}-hint` : missing ? missingId(row) : undefined}
         {...(look === 'cell' ? { 'aria-label': `${p.label} — ${row.name}` } : {})}
-        className={look === 'row' ? `${BOX} mt-0.5 [@media(pointer:coarse)]:mt-0` : BOX}
+        className={look === 'row' ? `${BOX} mt-0.5 touch-wide:mt-0` : BOX}
       />
     );
     if (look === 'cell') {

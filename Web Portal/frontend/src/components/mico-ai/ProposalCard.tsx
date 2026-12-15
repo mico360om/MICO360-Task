@@ -100,10 +100,10 @@ function UndoLine({ undo }: { undo: NonNullable<ProposalChange['undo']> }) {
 const CANCELLED = 'Cancelled — nothing was changed.';
 
 const primary =
-  'inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-brand px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand/90 disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:!min-h-[44px]';
+  'inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-brand px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand/90 disabled:cursor-not-allowed disabled:opacity-50 touch-wide:!min-h-[44px]';
 const secondary =
-  'inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-4 text-sm font-semibold text-ink transition-colors hover:bg-ground disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:!min-h-[44px]';
-const quiet = 'inline-flex min-h-8 items-center rounded-lg px-2.5 text-xs font-semibold text-brand transition-colors hover:bg-brand/5 [@media(pointer:coarse)]:!min-h-[44px]';
+  'inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-4 text-sm font-semibold text-ink transition-colors hover:bg-ground disabled:cursor-not-allowed disabled:opacity-50 touch-wide:!min-h-[44px]';
+const quiet = 'inline-flex min-h-8 items-center rounded-lg px-2.5 text-xs font-semibold text-brand transition-colors hover:bg-brand/5 touch-wide:!min-h-[44px]';
 
 /**
  * MICO AI's review card: every change it proposes, each with a tick box (unticked when something
@@ -222,7 +222,7 @@ export function ProposalCard({ proposal, actions }: { proposal: MicoAiProposal; 
           {cardHeading(proposal.items)}
         </h3>
         {proposed && eligible.length > 1 ? (
-          <label className="inline-flex min-h-8 cursor-pointer items-center gap-2 text-xs font-semibold text-ink-2 [@media(pointer:coarse)]:!min-h-[44px]">
+          <label className="inline-flex min-h-8 cursor-pointer items-center gap-2 text-xs font-semibold text-ink-2 touch-wide:!min-h-[44px]">
             <input
               ref={allRef}
               type="checkbox"
@@ -258,7 +258,7 @@ export function ProposalCard({ proposal, actions }: { proposal: MicoAiProposal; 
                   item.locked ? (
                     <span aria-hidden="true" className="mt-0.5 h-4 w-4 flex-none rounded border border-line bg-ground" />
                   ) : (
-                    <label className="-m-1.5 flex flex-none cursor-pointer p-1.5 [@media(pointer:coarse)]:-m-2.5 [@media(pointer:coarse)]:p-2.5">
+                    <label className="-m-1.5 flex flex-none cursor-pointer p-1.5 touch-wide:-m-2.5 touch-wide:p-2.5">
                       <input
                         type="checkbox"
                         aria-label={label}
@@ -301,7 +301,7 @@ export function ProposalCard({ proposal, actions }: { proposal: MicoAiProposal; 
         {proposed ? (
           <>
             {proposal.hasMeetings ? (
-              <label className="inline-flex min-h-8 cursor-pointer items-center gap-2 text-sm text-ink [@media(pointer:coarse)]:!min-h-[44px]">
+              <label className="inline-flex min-h-8 cursor-pointer items-center gap-2 text-sm text-ink touch-wide:!min-h-[44px]">
                 <input type="checkbox" className="h-4 w-4 accent-brand" checked={invite} onChange={(e) => setInvite(e.target.checked)} disabled={!!busy} />
                 Email the invitations
               </label>

@@ -56,7 +56,7 @@ interface Upload {
 /** ISO times in order (they sort as text). */
 const byTime = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-const TAP = 'min-h-9 [@media(pointer:coarse)]:min-h-11';
+const TAP = 'min-h-9 touch-wide:min-h-11';
 
 /** One file: a picture as a thumbnail, any other file as its type badge; opens in the viewer (or downloads). */
 function FileTile({ f, canRemove, onRemove, needsInternet }: { f: MeetingFile; canRemove: boolean; onRemove?: (id: string) => Promise<void> | void; needsInternet: boolean }) {

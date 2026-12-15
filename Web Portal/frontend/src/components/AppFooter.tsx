@@ -9,7 +9,7 @@ import { checkHostedApk } from '../lib/android-app-link';
 import { EXTENSION_INSTALL_HINT, HOSTED_EXTENSION_PATH } from '../lib/app-downloads';
 
 /** The footer's links: 28px tall for a mouse, 44px on a touch screen (a finger's size). */
-const FOOTER_LINK = 'inline-flex min-h-[28px] items-center gap-1 font-medium text-brand hover:underline [@media(pointer:coarse)]:min-h-11';
+const FOOTER_LINK = 'inline-flex min-h-[28px] items-center gap-1 font-medium text-brand hover:underline touch-wide:min-h-11';
 
 /** How often an open page checks for a new deployment. */
 const CHECK_EVERY_MS = 5 * 60 * 1000;
@@ -54,11 +54,12 @@ export function AppFooter({ frameClass = 'mx-auto w-[95%]' }: { frameClass?: str
     };
   }, []);
 
+  // Phone app (15 Dec 2026): no website footer on a phone — the version is in More, the rest in About.
   return (
     <>
       <footer
         ref={ref}
-        className={`${frameClass} flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-line pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 text-xs text-ink-2`}
+        className={`${frameClass} flex flex-wrap items-center justify-between phone:hidden gap-x-4 gap-y-1 border-t border-line pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 text-xs text-ink-2`}
       >
         <p className="min-w-0">
           <span className="whitespace-nowrap">

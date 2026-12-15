@@ -43,10 +43,10 @@ export interface ColumnManagerProps {
  */
 const ROW_GRID = 'lg:grid lg:grid-cols-[1.75rem_1.75rem_minmax(8rem,28rem)_9.5rem_4rem_4.5rem_5rem_2.75rem] lg:items-center lg:gap-2';
 /** 44 px on a phone and on any touch screen; compact with a mouse. */
-const TAP = 'max-lg:h-11 max-lg:w-11 [@media(pointer:coarse)]:h-11'; // the table's cells keep their widths on a touch screen
-const TAP_FIELD = 'max-lg:min-h-11 [@media(pointer:coarse)]:min-h-11';
+const TAP = 'max-lg:h-11 max-lg:w-11 touch-wide:h-11'; // the table's cells keep their widths on a touch screen
+const TAP_FIELD = 'max-lg:min-h-11 touch-wide:min-h-11';
 /** A text button: its height (the compact density's min-height rule would beat a min-height). */
-const TAP_BUTTON = 'max-lg:h-11 [@media(pointer:coarse)]:h-11';
+const TAP_BUTTON = 'max-lg:h-11 touch-wide:h-11';
 
 const taskWord = (n: number) => `${n} ${n === 1 ? 'task' : 'tasks'}`;
 

@@ -7,7 +7,10 @@ import { useDialog } from '../hooks/useDialog';
  * a tap outside or choosing a page closes it, and focus goes back to the button that opened it. It slides in and
  * out in 200 ms (transform only); with reduced motion that is instant (index.css). `onClose` runs once it has gone.
  */
-export function MenuDrawer({ onClose, className = '', children }: { onClose: () => void; className?: string; children: (close: () => void) => ReactNode }) {
+/** Where it comes from: the side (the ☰ menu, a tablet's menu) or, on a phone, a sheet rising from the bottom (More). */
+export type DrawerPlacement = 'side' | 'sheet';
+
+export function MenuDrawer({ onClose, className = '', placement = 'side', label = 'Menu', children }: { onClose: () => void; className?: string; placement?: DrawerPlacement; label?: string; children: (close: () => void) => ReactNode }) {
   const [closing, setClosing] = useState(false);
   const done = useRef(false);
   const finish = () => {
@@ -32,13 +35,18 @@ export function MenuDrawer({ onClose, className = '', children }: { onClose: () 
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label="Menu"
+        aria-label={label}
+        data-placement={placement}
         tabIndex={-1}
         data-state={closing ? 'closing' : 'open'}
         onAnimationEnd={(e) => {
           if (closing && e.target === e.currentTarget) finish();
         }}
-        className={`absolute left-0 top-0 flex h-full w-64 max-w-[85vw] flex-col border-r border-line bg-surface shadow-lift outline-none ${closing ? 'animate-menu-out' : 'animate-menu-in'}`}
+        className={
+          placement === 'sheet'
+            ? `absolute inset-x-0 bottom-0 flex max-h-[min(85dvh,var(--visible-height))] flex-col rounded-t-2xl border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] shadow-lift outline-none ${closing ? 'animate-sheet-out' : 'animate-sheet-in'}`
+            : `absolute left-0 top-0 flex h-full w-64 max-w-[85vw] flex-col border-r border-line bg-surface shadow-lift outline-none ${closing ? 'animate-menu-out' : 'animate-menu-in'}`
+        }
       >
         {children(close)}
       </div>

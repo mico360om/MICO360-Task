@@ -95,7 +95,7 @@ export function CardMenu({ taskKey, items }: { taskKey: string; items: CardMenuI
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={toggle}
-        className="absolute right-1.5 top-1.5 z-[1] grid h-7 w-7 place-items-center rounded-md bg-surface/90 text-ink-2 opacity-0 transition-opacity hover:bg-ground hover:text-brand focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand group-hover/card:opacity-100 aria-expanded:opacity-100 [@media(pointer:coarse)]:right-0 [@media(pointer:coarse)]:top-0 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 [@media(pointer:coarse)]:opacity-100"
+        className="absolute right-1.5 top-1.5 z-[1] grid h-7 w-7 place-items-center rounded-md bg-surface/90 text-ink-2 opacity-0 transition-opacity hover:bg-ground hover:text-brand focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand group-hover/card:opacity-100 aria-expanded:opacity-100 touch-wide:right-0 touch-wide:top-0 touch-wide:h-11 touch-wide:w-11 [@media(pointer:coarse)]:opacity-100"
       >
         <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
           <circle cx="5" cy="12" r="1.8" />
