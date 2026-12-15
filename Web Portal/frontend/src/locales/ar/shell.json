@@ -528,5 +528,19 @@
   "Your password has been changed and your account is unlocked. You can sign in now.": "تم تغيير كلمة المرور وإلغاء قفل حسابك. يمكنك تسجيل الدخول الآن.",
   "Your password is set. Sign in with your username or email address and your new password.": "تم تعيين كلمة المرور. سجّل الدخول باسم المستخدم أو البريد الإلكتروني وكلمة المرور الجديدة.",
   "Your profile": "ملفك الشخصي",
-  "Your work is saved on the server. Reload to pick up where you left off.": "عملك محفوظ على الخادم. أعد التحميل لتكمل من حيث توقفت."
+  "Your work is saved on the server. Reload to pick up where you left off.": "عملك محفوظ على الخادم. أعد التحميل لتكمل من حيث توقفت.",
+  "Give an appreciation": "قدّم تقديرًا",
+  "Thank up to five colleagues. They see it straight away, from you.": "اشكر ما يصل إلى خمسة من زملائك. يرونه فورًا، ومنك أنت.",
+  "Send appreciation": "إرسال التقدير",
+  "Send to {count} colleagues": {
+    "zero": "إرسال إلى {count} زميل",
+    "one": "إرسال إلى زميل واحد",
+    "two": "إرسال إلى زميلين",
+    "few": "إرسال إلى {count} زملاء",
+    "many": "إرسال إلى {count} زميلًا",
+    "other": "إرسال إلى {count} زميل"
+  },
+  "Preview": "معاينة",
+  "Play preview": "تشغيل المعاينة",
+  "button|Done": "تم"
 }
