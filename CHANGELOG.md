@@ -16,6 +16,7 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ### Improvements
 - The database library was upgraded to the latest version (Prisma 7) for security and speed.
+- On a phone, buttons, chips and tabs are their normal size again instead of 44px boxes, so pages no longer look zoomed in. Each one is still easy to tap: the area that takes a tap is at least 44 × 44px around it. Tablets keep their larger buttons.
 
 ## [1.39.1] - 2026-12-15
 

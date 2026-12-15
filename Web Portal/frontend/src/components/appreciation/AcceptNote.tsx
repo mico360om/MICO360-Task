@@ -66,12 +66,12 @@ export function AcceptNoteDialog({ a, onAccept, onClose, problem = null }: { a: 
             </p>
           ) : null}
           <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button variant="secondary" onClick={onClose} disabled={busy} className="[@media(pointer:coarse)]:!min-h-11">
+            <Button variant="secondary" onClick={onClose} disabled={busy} className="touch-wide:!min-h-11">
               Cancel
             </Button>
             <Button
               loading={busy}
-              className="[@media(pointer:coarse)]:!min-h-11"
+              className="touch-wide:!min-h-11"
               onClick={async () => {
                 setBusy(true);
                 await onAccept(note);

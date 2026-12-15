@@ -304,7 +304,7 @@ export function AttendeesPanel({
                         value={emailDraft}
                         onChange={(e) => { setEmailDraft(e.target.value); setEmailError(null); }}
                         placeholder="name@company.com"
-                        className={`${fieldClass(!!emailError)} !min-h-9 min-w-0 flex-[1_1_10rem] !py-1 text-xs [@media(pointer:coarse)]:!min-h-11`}
+                        className={`${fieldClass(!!emailError)} !min-h-9 min-w-0 flex-[1_1_10rem] !py-1 text-xs touch-wide:!min-h-11`}
                       />
                       <NeedsInternet><Button type="submit" size="sm" aria-label={`Save email for ${name}`} loading={emailMut.isPending} className={TOUCH_TALL}>Save</Button></NeedsInternet>
                       <Button type="button" size="sm" variant="ghost" onClick={() => setEmailFor(null)} className={TOUCH_TALL}>Cancel</Button>
@@ -316,7 +316,7 @@ export function AttendeesPanel({
             })}
           </ul>
           {attendees.length > FIRST ? (
-            <button type="button" onClick={() => setShowAll((s) => !s)} className="mt-2 min-h-9 [@media(pointer:coarse)]:!min-h-11 text-sm font-medium text-brand hover:underline">
+            <button type="button" onClick={() => setShowAll((s) => !s)} className="mt-2 min-h-9 touch-wide:!min-h-11 text-sm font-medium text-brand hover:underline">
               {showAll ? 'Show fewer' : `Show all ${attendees.length}`}
             </button>
           ) : null}

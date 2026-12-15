@@ -787,7 +787,7 @@ export function CalendarPage() {
             type="button"
             onClick={() => setRemind(remindTaskOf(r))}
             aria-label={reminderName(r, timeZone)}
-            className="flex min-h-6 w-full items-center gap-1 rounded-md border border-line px-1.5 text-start text-[11px] text-ink-2 hover:border-brand/60 [@media(pointer:coarse)]:min-h-[28px]"
+            className="flex min-h-6 w-full items-center gap-1 rounded-md border border-line px-1.5 text-start text-[11px] text-ink-2 hover:border-brand/60 touch-wide:min-h-[28px]"
           >
             <span className="text-warning">
               <BellIcon size={11} muted={r.state === 'muted'} />

@@ -202,7 +202,7 @@ export function LessonsEditor({ course }: { course: ManageCourse }) {
           <span className="w-6 flex-none text-sm font-semibold text-ink-2" aria-hidden="true">{`${i + 1}.`}</span>
           <span className="grid h-8 w-8 flex-none place-items-center rounded-lg bg-brand/10 text-brand" aria-hidden="true">{LESSON_GLYPH[l.kind]}</span>
           <div className="min-w-0 flex-[1_1_11rem]">
-            <button type="button" aria-expanded={isOpen} aria-controls={panelId} onClick={() => toggle(l.id)} className="group block max-w-full text-left text-sm font-semibold text-ink [overflow-wrap:anywhere] hover:text-brand hover:underline [@media(pointer:coarse)]:!min-h-11">
+            <button type="button" aria-expanded={isOpen} aria-controls={panelId} onClick={() => toggle(l.id)} className="group block max-w-full text-left text-sm font-semibold text-ink [overflow-wrap:anywhere] hover:text-brand hover:underline touch-wide:!min-h-11">
               {l.title}
               <svg data-chevron viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`ms-1 inline-block align-[-2px] text-ink-2 transition-transform group-hover:text-brand motion-reduce:transition-none ${isOpen ? 'rotate-180' : ''}`}>
                 <path d="m6 9 6 6 6-6" />
@@ -218,7 +218,7 @@ export function LessonsEditor({ course }: { course: ManageCourse }) {
                     type="button"
                     aria-label={`Add the link to “${l.title}”`}
                     onClick={() => askLink(l.id)}
-                    className="rounded font-semibold text-brand underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:!min-h-11 [@media(pointer:coarse)]:items-center"
+                    className="rounded font-semibold text-brand underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 [@media(pointer:coarse)]:inline-flex touch-wide:!min-h-11 [@media(pointer:coarse)]:items-center"
                   >
                     Add the link
                   </button>
@@ -553,7 +553,7 @@ function LessonEditor({ lesson, courseId, linkFocus = 0 }: { lesson: ManageLesso
           <RichTextEditor value={draft.body} onChange={(html) => set({ body: html })} ariaLabel="Introduction" placeholder="What this lesson covers" />
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" size="sm" loading={busy} disabled={!changed} className="[@media(pointer:coarse)]:!min-h-11">Save lesson</Button>
+          <Button type="submit" size="sm" loading={busy} disabled={!changed} className="touch-wide:!min-h-11">Save lesson</Button>
           {!changed ? <span className="text-xs text-ink-2">No changes to save.</span> : null}
         </div>
       </form>
@@ -650,9 +650,9 @@ function DocumentField({ lesson, courseId }: { lesson: ManageLesson; courseId: s
             <p dir="auto" className="text-sm font-medium text-ink [overflow-wrap:anywhere]">{doc.name}</p>
             <p className="text-xs text-ink-2">{sizeText(doc.sizeBytes)}</p>
           </div>
-          <Button type="button" variant="ghost" size="sm" onClick={() => void open()} className="[@media(pointer:coarse)]:!min-h-11">Open</Button>
+          <Button type="button" variant="ghost" size="sm" onClick={() => void open()} className="touch-wide:!min-h-11">Open</Button>
           <FilePickButton label="Replace" accept={DOCUMENT_TYPES} disabled={up.busy || busy} onPick={(f) => void pick(f)} />
-          <Button type="button" variant="ghost" size="sm" onClick={() => void remove()} disabled={up.busy || busy} className="[@media(pointer:coarse)]:!min-h-11">Remove</Button>
+          <Button type="button" variant="ghost" size="sm" onClick={() => void remove()} disabled={up.busy || busy} className="touch-wide:!min-h-11">Remove</Button>
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-3">

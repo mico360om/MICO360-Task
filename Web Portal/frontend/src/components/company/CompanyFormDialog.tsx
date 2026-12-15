@@ -234,11 +234,11 @@ export function CompanyFormDialog({ company, initialTab = 'details', onClose, on
             e.target.value = '';
           }}
         />
-        <Button type="button" variant="secondary" size="sm" aria-describedby={id('logo-hint')} onClick={() => fileRef.current?.click()} className="[@media(pointer:coarse)]:!min-h-11">
+        <Button type="button" variant="secondary" size="sm" aria-describedby={id('logo-hint')} onClick={() => fileRef.current?.click()} className="touch-wide:!min-h-11">
           Upload logo
         </Button>
         {hasLogo ? (
-          <Button type="button" variant="ghost" size="sm" onClick={() => setLogo(logo.kind === 'new' && !current?.logoUrl ? { kind: 'keep' } : { kind: 'remove' })} className="[@media(pointer:coarse)]:!min-h-11">
+          <Button type="button" variant="ghost" size="sm" onClick={() => setLogo(logo.kind === 'new' && !current?.logoUrl ? { kind: 'keep' } : { kind: 'remove' })} className="touch-wide:!min-h-11">
             Remove logo
           </Button>
         ) : null}
@@ -249,7 +249,7 @@ export function CompanyFormDialog({ company, initialTab = 'details', onClose, on
   const weekField = (
     <div className="flex flex-col gap-1.5">
       <FieldLabel htmlFor={id('week')}>Week starts on</FieldLabel>
-      <select id={id('week')} value={weekStart} onChange={(e) => setWeekStart(e.target.value)} className={fieldClass(false, 'sm:max-w-xs [@media(pointer:coarse)]:!min-h-11')}>
+      <select id={id('week')} value={weekStart} onChange={(e) => setWeekStart(e.target.value)} className={fieldClass(false, 'sm:max-w-xs touch-wide:!min-h-11')}>
         <option value="">Same as the site ({weekStartName(typeof siteWeekStart === 'number' ? siteWeekStart : 0)})</option>
         {WEEK_START_OPTIONS.map((o) => (
           <option key={o.value} value={String(o.value)}>{o.label}</option>
@@ -274,7 +274,7 @@ export function CompanyFormDialog({ company, initialTab = 'details', onClose, on
                 type="button"
                 aria-pressed={draftHours.days.includes(day)}
                 onClick={() => toggleDay(day)}
-                className={`min-h-9 min-w-[3rem] rounded-lg border px-2.5 text-sm font-semibold transition-colors [@media(pointer:coarse)]:!min-h-11 ${draftHours.days.includes(day) ? 'border-brand bg-brand text-white' : 'border-line text-ink-2 hover:border-brand/40'}`}
+                className={`min-h-9 min-w-[3rem] rounded-lg border px-2.5 text-sm font-semibold transition-colors touch-wide:!min-h-11 ${draftHours.days.includes(day) ? 'border-brand bg-brand text-white' : 'border-line text-ink-2 hover:border-brand/40'}`}
               >
                 {dayName}
               </button>
@@ -283,11 +283,11 @@ export function CompanyFormDialog({ company, initialTab = 'details', onClose, on
           <div className="flex flex-wrap items-end gap-4">
             <label className="flex flex-col gap-1 text-xs font-medium text-ink-2">
               From
-              <input type="time" step={60 * 30} value={draftHours.start} onChange={(e) => { const start = e.target.value; changeHours((h) => ({ ...h, start })); }} className={fieldClass(false, 'py-1.5 [@media(pointer:coarse)]:!min-h-11')} />
+              <input type="time" step={60 * 30} value={draftHours.start} onChange={(e) => { const start = e.target.value; changeHours((h) => ({ ...h, start })); }} className={fieldClass(false, 'py-1.5 touch-wide:!min-h-11')} />
             </label>
             <label className="flex flex-col gap-1 text-xs font-medium text-ink-2">
               To
-              <input type="time" step={60 * 30} value={draftHours.end} onChange={(e) => { const end = e.target.value; changeHours((h) => ({ ...h, end })); }} className={fieldClass(false, 'py-1.5 [@media(pointer:coarse)]:!min-h-11')} />
+              <input type="time" step={60 * 30} value={draftHours.end} onChange={(e) => { const end = e.target.value; changeHours((h) => ({ ...h, end })); }} className={fieldClass(false, 'py-1.5 touch-wide:!min-h-11')} />
             </label>
           </div>
         </>

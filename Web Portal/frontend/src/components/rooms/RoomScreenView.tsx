@@ -85,7 +85,7 @@ function ScaledScreen({ status, orientation, desk }: { status: DoorStatus; orien
 }
 
 const TOOL =
-  'inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-ink transition-colors hover:bg-ground [@media(pointer:coarse)]:min-h-11';
+  'inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-ink transition-colors hover:bg-ground touch-wide:min-h-11';
 
 /** The toolbar (template, orientation, full screen, new tab) and the screen, filling the box it is given. */
 export function RoomScreenView({ roomId, newTab = true }: { roomId: string; newTab?: boolean }) {
@@ -227,7 +227,7 @@ function DialogTitle({ title, onClose }: { title: string; onClose: () => void })
   return (
     <div className="flex flex-none items-center gap-3 border-b border-line px-4 py-3 sm:px-6">
       <h2 className="min-w-0 flex-1 truncate font-display text-xl font-bold text-ink">{title}</h2>
-      <button type="button" onClick={onClose} aria-label="Close" title="Close (Esc)" className="grid h-10 w-10 place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11">
+      <button type="button" onClick={onClose} aria-label="Close" title="Close (Esc)" className="grid h-10 w-10 place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
           <path d="M18 6 6 18M6 6l12 12" />
         </svg>

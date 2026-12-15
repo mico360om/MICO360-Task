@@ -1,7 +1,7 @@
 import type { ReaderChipKey, Understood as UnderstoodRead } from '../../lib/search-everything';
 
-const chipClass = 'inline-flex items-center gap-1 rounded-full border border-brand/30 bg-brand/10 py-0.5 pe-1 ps-2.5 text-xs font-medium text-brand [@media(pointer:coarse)]:min-h-11';
-const linkClass = 'inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-medium text-brand underline-offset-2 hover:underline focus-visible:underline [@media(pointer:coarse)]:!min-h-11';
+const chipClass = 'inline-flex items-center gap-1 rounded-full border border-brand/30 bg-brand/10 py-0.5 pe-1 ps-2.5 text-xs font-medium text-brand touch-wide:min-h-11';
+const linkClass = 'inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-medium text-brand underline-offset-2 hover:underline focus-visible:underline touch-wide:!min-h-11';
 
 /**
  * 1.23.6 "Understood as:" — what the built-in reader read in the words (a chip per filter, each
@@ -47,7 +47,7 @@ export function Understood({
             {understood.chips.map((c) => (
               <li key={c.key} className={chipClass} title={`Read from “${c.text}”`}>
                 <span dir="auto">{c.label}</span>
-                <button type="button" aria-label={`Remove the filter ${c.label}`} onClick={() => onRemove(c.key)} className="grid h-5 w-5 place-items-center rounded-full text-brand hover:bg-brand/15 focus-visible:bg-brand/15 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11">
+                <button type="button" aria-label={`Remove the filter ${c.label}`} onClick={() => onRemove(c.key)} className="grid h-5 w-5 place-items-center rounded-full text-brand hover:bg-brand/15 focus-visible:bg-brand/15 touch-wide:h-11 touch-wide:w-11">
                   <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
                     <path d="M6 6l12 12M18 6 6 18" />
                   </svg>

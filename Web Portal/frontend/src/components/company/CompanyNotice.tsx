@@ -32,7 +32,7 @@ export function CompanyNotice({ frameClass = '' }: { frameClass?: string }) {
         <button
           type="button"
           onClick={dismiss}
-          className="flex-none rounded-lg px-2.5 py-1 font-semibold transition-colors hover:bg-surface/60 [@media(pointer:coarse)]:!min-h-11"
+          className="flex-none rounded-lg px-2.5 py-1 font-semibold transition-colors hover:bg-surface/60 touch-wide:!min-h-11"
         >
           Dismiss
         </button>

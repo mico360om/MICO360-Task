@@ -112,7 +112,7 @@ export function DoorScreensSettingsPage() {
                   type="button"
                   aria-pressed={use === k}
                   onClick={() => setUse(k)}
-                  className={`min-h-9 rounded-full border px-3.5 text-sm font-semibold transition-colors [@media(pointer:coarse)]:min-h-11 ${use === k ? 'border-brand bg-brand text-white' : 'border-line bg-surface text-ink hover:bg-ground'}`}
+                  className={`min-h-9 rounded-full border px-3.5 text-sm font-semibold transition-colors touch-wide:min-h-11 ${use === k ? 'border-brand bg-brand text-white' : 'border-line bg-surface text-ink hover:bg-ground'}`}
                 >
                   {k ? DOOR_USE_LABEL[k] : 'All'}
                 </button>
@@ -155,7 +155,7 @@ export function DoorScreensSettingsPage() {
                       disabled={isDefault || setDefault.isPending}
                       onClick={() => setDefault.mutate(t)}
                       aria-label={isDefault ? `${DOOR_TEMPLATE_INFO[t].label} is used for all rooms` : `Use ${DOOR_TEMPLATE_INFO[t].label} for all rooms`}
-                      className="mt-auto min-h-10 rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-ink transition-colors hover:bg-ground disabled:cursor-default disabled:border-brand/30 disabled:bg-brand/5 disabled:text-brand [@media(pointer:coarse)]:min-h-11"
+                      className="mt-auto min-h-10 rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-ink transition-colors hover:bg-ground disabled:cursor-default disabled:border-brand/30 disabled:bg-brand/5 disabled:text-brand touch-wide:min-h-11"
                     >
                       {isDefault ? 'Used for all rooms' : 'Use for all rooms'}
                     </button>

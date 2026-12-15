@@ -76,7 +76,7 @@ const textBox =
   'w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none transition-colors placeholder:text-ink-3 focus:border-brand focus:ring-2 focus:ring-brand/20';
 
 /** A small text button under a comment ("Reply"); 44px tall on a touch screen. */
-const smallButton = 'h-8 rounded px-2 text-xs font-medium text-ink-2 hover:bg-ground hover:text-ink sm:h-7 [@media(pointer:coarse)]:h-11';
+const smallButton = 'h-8 rounded px-2 text-xs font-medium text-ink-2 hover:bg-ground hover:text-ink sm:h-7 touch-wide:h-11';
 
 /** A comment that just arrived (or was just brought in) is highlighted for a few seconds; no fade with reduced motion. */
 const freshRing = 'ring-2 ring-brand/40 ring-offset-1 ring-offset-surface';
@@ -165,7 +165,7 @@ function ReplyBox({
       </div>
       {offerClientTick ? (
         <div>
-          <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-1 text-sm font-medium text-ink [@media(pointer:coarse)]:min-h-11">
+          <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-1 text-sm font-medium text-ink touch-wide:min-h-11">
             <input
               type="checkbox"
               checked={visible}
@@ -186,10 +186,10 @@ function ReplyBox({
         </p>
       ) : null}
       <div className="flex items-center justify-end gap-2 text-xs">
-        <button type="button" onClick={onCancel} aria-label="Cancel reply" className="h-8 rounded-lg px-2.5 text-ink-2 hover:bg-ground [@media(pointer:coarse)]:h-11">
+        <button type="button" onClick={onCancel} aria-label="Cancel reply" className="h-8 rounded-lg px-2.5 text-ink-2 hover:bg-ground touch-wide:h-11">
           Cancel
         </button>
-        <button type="submit" disabled={!draft.trim() || sending} className="h-8 rounded-lg bg-brand px-3 font-semibold text-white transition-colors hover:bg-brand-2 disabled:opacity-50 [@media(pointer:coarse)]:h-11">
+        <button type="submit" disabled={!draft.trim() || sending} className="h-8 rounded-lg bg-brand px-3 font-semibold text-white transition-colors hover:bg-brand-2 disabled:opacity-50 touch-wide:h-11">
           {sending ? 'Sending…' : 'Send reply'}
         </button>
       </div>
@@ -302,17 +302,17 @@ function CommentItem({
                 {confirming ? (
                   <>
                     <span className="text-ink-2">{hasReplies ? 'Delete? Its replies stay.' : 'Delete?'}</span>
-                    <button type="button" onClick={() => { setConfirming(false); onDelete?.(c.id); }} className="h-8 rounded px-2 font-semibold text-danger hover:bg-danger-soft sm:h-7 [@media(pointer:coarse)]:h-11">
+                    <button type="button" onClick={() => { setConfirming(false); onDelete?.(c.id); }} className="h-8 rounded px-2 font-semibold text-danger hover:bg-danger-soft sm:h-7 touch-wide:h-11">
                       Yes, delete
                     </button>
-                    <button type="button" onClick={() => setConfirming(false)} className="h-8 rounded px-2 text-ink-2 hover:bg-ground sm:h-7 [@media(pointer:coarse)]:h-11">
+                    <button type="button" onClick={() => setConfirming(false)} className="h-8 rounded px-2 text-ink-2 hover:bg-ground sm:h-7 touch-wide:h-11">
                       Keep
                     </button>
                   </>
                 ) : (
                   <>
                     {canEdit ? (
-                      <button type="button" onClick={() => { setProblem(null); setDraft(c.body); }} aria-label="Edit your comment" className="h-8 rounded px-2 text-ink-2 hover:bg-ground hover:text-ink sm:h-7 [@media(pointer:coarse)]:h-11">
+                      <button type="button" onClick={() => { setProblem(null); setDraft(c.body); }} aria-label="Edit your comment" className="h-8 rounded px-2 text-ink-2 hover:bg-ground hover:text-ink sm:h-7 touch-wide:h-11">
                         Edit
                       </button>
                     ) : null}
@@ -323,7 +323,7 @@ function CommentItem({
                         type="button"
                         onClick={() => setConfirming(true)}
                         aria-label={c.canEdit ? 'Delete your comment' : `Delete comment by ${author}`}
-                        className="h-8 rounded px-2 text-ink-2 hover:bg-ground hover:text-danger sm:h-7 [@media(pointer:coarse)]:h-11"
+                        className="h-8 rounded px-2 text-ink-2 hover:bg-ground hover:text-danger sm:h-7 touch-wide:h-11"
                       >
                         Delete
                       </button>
@@ -350,10 +350,10 @@ function CommentItem({
                 </p>
               ) : null}
               <div className="flex items-center gap-2 text-xs">
-                <button type="button" onClick={() => void save()} disabled={!draft.trim() || saving} aria-label="Save comment" className="h-8 rounded-lg bg-brand px-3 font-semibold text-white disabled:opacity-50 [@media(pointer:coarse)]:h-11">
+                <button type="button" onClick={() => void save()} disabled={!draft.trim() || saving} aria-label="Save comment" className="h-8 rounded-lg bg-brand px-3 font-semibold text-white disabled:opacity-50 touch-wide:h-11">
                   {saving ? 'Saving…' : 'Save'}
                 </button>
-                <button type="button" onClick={() => { setDraft(null); setProblem(null); }} className="h-8 rounded-lg px-2.5 text-ink-2 hover:bg-ground [@media(pointer:coarse)]:h-11">
+                <button type="button" onClick={() => { setDraft(null); setProblem(null); }} className="h-8 rounded-lg px-2.5 text-ink-2 hover:bg-ground touch-wide:h-11">
                   Cancel
                 </button>
               </div>
@@ -685,7 +685,7 @@ export function CommentsSection({
               <button
                 type="submit"
                 disabled={draft.trim() === ''}
-                className="ms-auto inline-flex h-10 items-center gap-1.5 rounded-lg bg-brand px-4 text-xs font-semibold text-white transition-colors hover:bg-brand-2 disabled:opacity-50 sm:h-8 [@media(pointer:coarse)]:h-11"
+                className="ms-auto inline-flex h-10 items-center gap-1.5 rounded-lg bg-brand px-4 text-xs font-semibold text-white transition-colors hover:bg-brand-2 disabled:opacity-50 sm:h-8 touch-wide:h-11"
               >
                 Comment
               </button>
@@ -731,7 +731,7 @@ export function CommentsSection({
       )}
       {older > 0 ? (
         <div className="mt-3 flex justify-center">
-          <button type="button" onClick={() => setLimit((n) => n + COMMENTS_PAGE)} className="h-9 rounded-lg border border-line px-3 text-xs font-semibold text-ink-2 hover:bg-ground hover:text-ink [@media(pointer:coarse)]:h-11">
+          <button type="button" onClick={() => setLimit((n) => n + COMMENTS_PAGE)} className="h-9 rounded-lg border border-line px-3 text-xs font-semibold text-ink-2 hover:bg-ground hover:text-ink touch-wide:h-11">
             Show older comments
           </button>
         </div>

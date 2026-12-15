@@ -54,7 +54,7 @@ const messageOf = (e: unknown, fallback: string) => (e instanceof Error && e.mes
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 /** A small button (the Overdue group's actions): finger-sized on a touch screen. */
 const ACTION_SHAPE =
-  'inline-flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors disabled:opacity-60 [@media(pointer:coarse)]:!min-h-11 [@media(pointer:coarse)]:px-3';
+  'inline-flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors disabled:opacity-60 touch-wide:!min-h-11 touch-wide:px-3';
 const ACTION = `${ACTION_SHAPE} border-line bg-surface text-ink hover:border-brand/30 hover:bg-ground`;
 /** An approval row's main action (Approve). */
 const ACTION_MAIN = `${ACTION_SHAPE} border-brand bg-brand text-white hover:bg-brand-2`;

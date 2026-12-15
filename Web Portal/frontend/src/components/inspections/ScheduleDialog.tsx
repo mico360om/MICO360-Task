@@ -30,7 +30,7 @@ export const isStaleSchedule = (e: unknown) => e instanceof ApiError && e.status
 const TITLE_MAX = 191;
 const fullName = (u: { firstName?: string | null; lastName?: string | null; username: string }) => [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username;
 const onSchedule = (rule: RecurrenceRule): RecurrenceRule => ({ ...rule, createNext: 'ON_SCHEDULE' });
-const field = 'block h-11 w-full rounded-lg border border-line bg-surface px-3 text-base text-ink outline-none transition-colors placeholder:text-ink-3 focus:border-brand focus:ring-2 focus:ring-brand/20 sm:h-10 sm:text-sm [@media(pointer:coarse)]:h-11';
+const field = 'block h-11 w-full rounded-lg border border-line bg-surface px-3 text-base text-ink outline-none transition-colors placeholder:text-ink-3 focus:border-brand focus:ring-2 focus:ring-brand/20 sm:h-10 sm:text-sm touch-wide:h-11';
 const label = 'mb-1 block text-sm font-semibold text-ink';
 
 /**
@@ -326,7 +326,7 @@ export function ScheduleDialog({
                   {SCHEDULE_PRESETS.map((p) => (
                     <label
                       key={p.value}
-                      className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm font-medium focus-within:ring-2 focus-within:ring-brand/40 sm:min-h-9 [@media(pointer:coarse)]:min-h-11 ${preset === p.value ? 'border-brand bg-brand/10 text-brand' : 'border-line text-ink hover:bg-ground'}`}
+                      className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm font-medium focus-within:ring-2 focus-within:ring-brand/40 sm:min-h-9 touch-wide:min-h-11 ${preset === p.value ? 'border-brand bg-brand/10 text-brand' : 'border-line text-ink hover:bg-ground'}`}
                     >
                       <input type="radio" name="schedule-preset" value={p.value} checked={preset === p.value} onChange={() => choosePreset(p.value)} className="accent-[rgb(var(--c-brand))]" disabled={saving} />
                       {p.label}

@@ -39,7 +39,7 @@ export function TaskScheduling({ task, timeZone }: { task: ApiTask; timeZone: st
         type="button"
         onClick={toggle}
         aria-expanded={open}
-        className="flex w-full items-center gap-1.5 text-start eyebrow [@media(pointer:coarse)]:min-h-11"
+        className="flex w-full items-center gap-1.5 text-start eyebrow touch-wide:min-h-11"
       >
         <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true" className={`flex-none transition-transform ${open ? 'rotate-90' : ''} rtl:-scale-x-100`}>
           <path d="M9 6l6 6-6 6" />
@@ -99,7 +99,7 @@ export function TaskScheduling({ task, timeZone }: { task: ApiTask; timeZone: st
                             }
                           }}
                           aria-label={`Remove the planned time ${words}`}
-                          className="rounded-md border border-line bg-surface px-2 py-1 text-xs font-semibold text-danger hover:border-danger/50 [@media(pointer:coarse)]:min-h-11"
+                          className="rounded-md border border-line bg-surface px-2 py-1 text-xs font-semibold text-danger hover:border-danger/50 touch-wide:min-h-11"
                         >
                           Remove
                         </button>
@@ -113,7 +113,7 @@ export function TaskScheduling({ task, timeZone }: { task: ApiTask; timeZone: st
             ) : null}
             {problem ? <p role="alert" className="text-sm text-danger">{problem}</p> : null}
             {!done && !archived && (blocksQ.data?.forPeople.length ?? 0) > 0 ? (
-              <button type="button" onClick={() => setPlanning(true)} className="self-start rounded-lg border border-line px-3 py-1.5 text-sm font-semibold text-brand hover:border-brand [@media(pointer:coarse)]:min-h-11">
+              <button type="button" onClick={() => setPlanning(true)} className="self-start rounded-lg border border-line px-3 py-1.5 text-sm font-semibold text-brand hover:border-brand touch-wide:min-h-11">
                 Plan time
               </button>
             ) : null}

@@ -66,7 +66,7 @@ describe('CompaniesPage', () => {
     // The name is the administrator's own text: kept in its own direction.
     expect(within(row('Alpha Co')).getByText('Alpha Co').tagName).toBe('BDI');
     // On a touch screen every button in a row is finger-sized (44px, over the base 32px rule).
-    for (const b of within(row('Beta Co')).getAllByRole('button')) expect(b.className, b.textContent ?? '').toMatch(/\[@media\(pointer:coarse\)\]:!min-h-11/);
+    for (const b of within(row('Beta Co')).getAllByRole('button')) expect(b.className, b.textContent ?? '').toMatch(/touch-wide:!min-h-11/);
   });
 
   it('an archived company says since when, and can be unarchived', async () => {

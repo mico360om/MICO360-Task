@@ -44,7 +44,7 @@ export function usePolicySave(companyId: string) {
 export function SaveRow({ onSave, pending, saved, problem, label = 'Save' }: { onSave: () => void; pending: boolean; saved: boolean; problem: string | null; label?: string }) {
   return (
     <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4">
-      <Button onClick={onSave} disabled={pending} className="[@media(pointer:coarse)]:!min-h-11">
+      <Button onClick={onSave} disabled={pending} className="touch-wide:!min-h-11">
         {pending ? 'Saving…' : label}
       </Button>
       {saved ? (
@@ -62,7 +62,7 @@ export function SaveRow({ onSave, pending, saved, problem, label = 'Save' }: { o
 }
 
 export const inputClass =
-  'rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/20 [@media(pointer:coarse)]:!min-h-11';
+  'rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/20 touch-wide:!min-h-11';
 
 /** A whole number of working days (1–60), with its label and a short help line. */
 export function DaysField({ label, value, onChange, help, min = 1, max = 60 }: { label: string; value: number; onChange: (n: number) => void; help?: ReactNode; min?: number; max?: number }) {

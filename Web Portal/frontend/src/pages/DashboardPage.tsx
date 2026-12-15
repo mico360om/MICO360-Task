@@ -55,7 +55,7 @@ const completionColor = (pct: number): string => healthColour(pct >= 67 ? 'ON_TR
 
 /** The welcome band's two links: a white focus ring (the brand-red one vanished on the band), finger-sized on touch. */
 const BAND_LINK =
-  'inline-flex items-center rounded-xl px-4 py-2 text-sm font-semibold transition-all hover:-translate-y-0.5 focus-visible:outline-white ap-focus [@media(pointer:coarse)]:min-h-11';
+  'inline-flex items-center rounded-xl px-4 py-2 text-sm font-semibold transition-all hover:-translate-y-0.5 focus-visible:outline-white ap-focus touch-wide:min-h-11';
 /** A stat tile's link fills its grid cell, so the tiles in a row are one height even when a hint wraps. */
 const TILE_LINK = 'block h-full';
 

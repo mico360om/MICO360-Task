@@ -23,7 +23,7 @@ export function useInvitationDays(): number {
 /** "Lasts: 1 day · 3 days · 7 days · 14 days" as a select. */
 export function LifetimeSelect({ id, value, onChange, describedBy, disabled }: { id: string; value: number; onChange: (days: number) => void; describedBy?: string; disabled?: boolean }) {
   return (
-    <select id={id} value={value} onChange={(e) => onChange(Number(e.target.value))} aria-describedby={describedBy} disabled={disabled} className={`${fieldClass(false)} [@media(pointer:coarse)]:min-h-11`}>
+    <select id={id} value={value} onChange={(e) => onChange(Number(e.target.value))} aria-describedby={describedBy} disabled={disabled} className={`${fieldClass(false)} touch-wide:min-h-11`}>
       {INVITATION_DAY_CHOICES.map((d) => (
         <option key={d} value={d}>
           {lifetimeText(d)}
@@ -47,7 +47,7 @@ export function StyleChoice({ name, value, onChange, disabled }: { name: string;
         {STYLES.map((s) => (
           <label
             key={s.value}
-            className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm font-medium focus-within:ring-2 focus-within:ring-brand/40 sm:min-h-9 [@media(pointer:coarse)]:min-h-11 ${value === s.value ? 'border-brand bg-brand/10 text-brand' : 'border-line text-ink hover:bg-ground'}`}
+            className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm font-medium focus-within:ring-2 focus-within:ring-brand/40 sm:min-h-9 touch-wide:min-h-11 ${value === s.value ? 'border-brand bg-brand/10 text-brand' : 'border-line text-ink hover:bg-ground'}`}
           >
             <input type="radio" name={name} value={s.value} checked={value === s.value} onChange={() => onChange(s.value)} disabled={disabled} className="accent-[rgb(var(--c-brand))]" />
             {s.label}
@@ -113,11 +113,11 @@ export function TemporaryPasswordReveal({
         {password}
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="secondary" size="sm" onClick={() => void copy()} aria-describedby={`${idPrefix}-value`} className="[@media(pointer:coarse)]:!min-h-11">
+        <Button type="button" variant="secondary" size="sm" onClick={() => void copy()} aria-describedby={`${idPrefix}-value`} className="touch-wide:!min-h-11">
           Copy
         </Button>
         {onNewOne ? (
-          <Button type="button" variant="ghost" size="sm" onClick={() => { setCopied(null); onNewOne(); }} loading={renewing} className="[@media(pointer:coarse)]:!min-h-11">
+          <Button type="button" variant="ghost" size="sm" onClick={() => { setCopied(null); onNewOne(); }} loading={renewing} className="touch-wide:!min-h-11">
             New one
           </Button>
         ) : null}

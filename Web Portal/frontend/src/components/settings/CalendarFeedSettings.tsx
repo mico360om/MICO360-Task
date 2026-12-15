@@ -71,9 +71,9 @@ export function CalendarFeedSettings() {
               readOnly
               value={url}
               onFocus={(e) => e.currentTarget.select()}
-              className="min-w-0 flex-1 rounded-lg border border-line bg-ground px-3 py-1.5 font-mono text-xs text-ink [@media(pointer:coarse)]:min-h-11"
+              className="min-w-0 flex-1 rounded-lg border border-line bg-ground px-3 py-1.5 font-mono text-xs text-ink touch-wide:min-h-11"
             />
-            <Button type="button" variant="secondary" onClick={() => void copy()} className="[@media(pointer:coarse)]:!min-h-11">
+            <Button type="button" variant="secondary" onClick={() => void copy()} className="touch-wide:!min-h-11">
               Copy link
             </Button>
           </div>
@@ -81,17 +81,17 @@ export function CalendarFeedSettings() {
             {copied ? 'Copied' : 'Anyone with this link can see your tasks and meetings. Keep it to yourself; reset it if it was shared.'}
           </p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => setAsking('reset')} className="rounded-lg border border-line px-3 py-1.5 text-sm text-ink hover:bg-ground [@media(pointer:coarse)]:min-h-11">
+            <button type="button" onClick={() => setAsking('reset')} className="rounded-lg border border-line px-3 py-1.5 text-sm text-ink hover:bg-ground touch-wide:min-h-11">
               Reset link
             </button>
-            <button type="button" onClick={() => setAsking('off')} className="rounded-lg border border-line px-3 py-1.5 text-sm text-danger hover:bg-danger-soft [@media(pointer:coarse)]:min-h-11">
+            <button type="button" onClick={() => setAsking('off')} className="rounded-lg border border-line px-3 py-1.5 text-sm text-danger hover:bg-danger-soft touch-wide:min-h-11">
               Turn off
             </button>
           </div>
         </div>
       ) : (
         <div className="mt-3">
-          <Button type="button" variant="secondary" onClick={() => make.mutate()} loading={make.isPending} className="[@media(pointer:coarse)]:!min-h-11">
+          <Button type="button" variant="secondary" onClick={() => make.mutate()} loading={make.isPending} className="touch-wide:!min-h-11">
             Make my calendar link
           </Button>
           {make.isError ? (

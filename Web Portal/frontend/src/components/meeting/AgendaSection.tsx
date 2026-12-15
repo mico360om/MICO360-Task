@@ -177,7 +177,7 @@ export function AgendaSection({
               <li key={item.id} className="flex items-start gap-1.5 py-2 compact:py-1">
                 <span className="mt-2.5 w-5 shrink-0 text-right text-xs tabular-nums text-ink-3 compact:mt-1.5">{index + 1}</span>
                 {/* The tick box's label is the finger-sized target around it (the box itself stays 16px). */}
-                <label className={`-my-0.5 grid h-10 w-8 shrink-0 place-items-center compact:h-8 ${canEdit ? 'cursor-pointer' : ''} [@media(pointer:coarse)]:!h-11 [@media(pointer:coarse)]:w-11`}>
+                <label className={`-my-0.5 grid h-10 w-8 shrink-0 place-items-center compact:h-8 ${canEdit ? 'cursor-pointer' : ''} touch-wide:!h-11 touch-wide:w-11`}>
                   <input
                     type="checkbox"
                     checked={item.completed}
@@ -227,7 +227,7 @@ export function AgendaSection({
             type="button"
             onClick={() => draftMut.mutate()}
             disabled={draftMut.isPending}
-            className="inline-flex min-h-9 [@media(pointer:coarse)]:!min-h-11 items-center gap-1.5 self-start rounded-lg px-2 text-sm font-semibold text-brand hover:bg-brand/10 disabled:opacity-50"
+            className="inline-flex min-h-9 touch-wide:!min-h-11 items-center gap-1.5 self-start rounded-lg px-2 text-sm font-semibold text-brand hover:bg-brand/10 disabled:opacity-50"
           >
             <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M12 2l1.6 4.9L18.5 8.5 13.6 10 12 15l-1.6-5L5.5 8.5 10.4 6.9 12 2z" /></svg>
             {draftMut.isPending ? 'Drafting…' : 'Draft agenda'}

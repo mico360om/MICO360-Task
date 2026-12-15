@@ -136,10 +136,10 @@ function PopupContent({
             </p>
           ) : null}
           <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button variant="secondary" onClick={onClose} disabled={busy} className="[@media(pointer:coarse)]:!min-h-11" {...still}>
+            <Button variant="secondary" onClick={onClose} disabled={busy} className="touch-wide:!min-h-11" {...still}>
               Close
             </Button>
-            <Button loading={busy} className="[@media(pointer:coarse)]:!min-h-11" onClick={onAccept} {...still}>
+            <Button loading={busy} className="touch-wide:!min-h-11" onClick={onAccept} {...still}>
               Accept appreciation
             </Button>
           </div>

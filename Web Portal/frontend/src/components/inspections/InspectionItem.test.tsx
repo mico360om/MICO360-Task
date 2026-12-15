@@ -183,7 +183,7 @@ describe('a finger-sized target on a touch screen (gloves, outdoors)', () => {
   it('Pass / Fail / N/A are 44px tall on any touch screen, a tablet too', () => {
     renderItem();
     for (const name of ['Pass', 'Fail', 'N/A']) {
-      expect(screen.getByRole('radio', { name }).closest('label')!.className).toContain('[@media(pointer:coarse)]:min-h-11');
+      expect(screen.getByRole('radio', { name }).closest('label')!.className).toContain('touch-wide:min-h-11');
     }
   });
 });

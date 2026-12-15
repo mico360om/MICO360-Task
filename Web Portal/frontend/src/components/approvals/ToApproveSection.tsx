@@ -87,7 +87,7 @@ export function ToApproveSection({ onOpen }: { onOpen: (taskId: string) => void 
                     type="button"
                     onClick={() => onOpen(t.id)}
                     aria-label={`Open ${t.key}: ${t.title}`}
-                    className="flex min-w-0 max-w-full items-center gap-2 text-start [@media(pointer:coarse)]:!min-h-11"
+                    className="flex min-w-0 max-w-full items-center gap-2 text-start touch-wide:!min-h-11"
                   >
                     <TaskKey value={t.key} dense="compact" />
                     <bdi className={`truncate text-sm font-medium text-ink hover:text-brand ${DENSE_TEXT}`}>{t.title}</bdi>
@@ -111,7 +111,7 @@ export function ToApproveSection({ onOpen }: { onOpen: (taskId: string) => void 
                   ) : null}
                 </div>
                 <div className="flex flex-none gap-2">
-                  <Button size="sm" aria-label={approveLabel(t.key)} loading={busy === t.id} disabled={busy !== null} onClick={() => void approve(t)} className="[@media(pointer:coarse)]:!min-h-11">
+                  <Button size="sm" aria-label={approveLabel(t.key)} loading={busy === t.id} disabled={busy !== null} onClick={() => void approve(t)} className="touch-wide:!min-h-11">
                     Approve
                   </Button>
                   <Button
@@ -123,7 +123,7 @@ export function ToApproveSection({ onOpen }: { onOpen: (taskId: string) => void 
                       setSendError(null);
                       setSending(t);
                     }}
-                    className="[@media(pointer:coarse)]:!min-h-11"
+                    className="touch-wide:!min-h-11"
                   >
                     Send back
                   </Button>

@@ -50,7 +50,7 @@ export function ManageDialog({ title, eyebrow, size = 'form', onClose, onSubmit,
               {eyebrow ? <p className="text-[11px] font-bold uppercase tracking-wider text-ink-2 [overflow-wrap:anywhere]">{eyebrow}</p> : null}
               <h2 id={headingId} className="font-display text-xl font-bold text-ink [overflow-wrap:anywhere]">{title}</h2>
             </div>
-            <button type="button" onClick={onClose} disabled={busy} aria-label="Close" title="Close (Esc)" className="grid h-10 w-10 flex-none place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink [@media(pointer:coarse)]:!h-11 [@media(pointer:coarse)]:!w-11">
+            <button type="button" onClick={onClose} disabled={busy} aria-label="Close" title="Close (Esc)" className="grid h-10 w-10 flex-none place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink touch-wide:!h-11 touch-wide:!w-11">
               {Glyph.close}
             </button>
           </div>
@@ -98,7 +98,7 @@ export function ChoiceGroup<T extends string>({ legend, name, value, options, on
       <legend className="mb-1.5 text-sm font-semibold text-ink">{legend}</legend>
       <div className="flex flex-wrap gap-2">
         {options.map((o) => (
-          <label key={o.value} className={`flex min-w-0 cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 text-sm transition-colors [@media(pointer:coarse)]:!min-h-11 ${value === o.value ? 'border-brand bg-brand/5 text-ink' : 'border-line text-ink hover:bg-ground'} ${o.disabled ? 'cursor-not-allowed opacity-50' : ''}`}>
+          <label key={o.value} className={`flex min-w-0 cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 text-sm transition-colors touch-wide:!min-h-11 ${value === o.value ? 'border-brand bg-brand/5 text-ink' : 'border-line text-ink hover:bg-ground'} ${o.disabled ? 'cursor-not-allowed opacity-50' : ''}`}>
             <input type="radio" name={name} value={o.value} checked={value === o.value} disabled={o.disabled} onChange={() => onChange(o.value)} className="mt-0.5 h-4 w-4 flex-none accent-brand" />
             <span className="min-w-0">
               <span className="block font-medium">{o.label}</span>

@@ -37,13 +37,13 @@ export function NotificationRow({ n, timeZone, selectable, selected, onToggleSel
       className={`flex items-start gap-2.5 rounded-lg border border-line bg-surface p-2.5 transition-colors hover:border-brand/40 sm:gap-3 sm:p-3 compact:gap-2 compact:p-2 ${read ? '' : 'border-l-4 border-l-brand'} ${selected ? 'ring-2 ring-brand/40' : ''}`}
     >
       {selectable ? (
-        <label className="-m-1 grid h-10 w-8 flex-none cursor-pointer place-items-center compact:h-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11">
+        <label className="-m-1 grid h-10 w-8 flex-none cursor-pointer place-items-center compact:h-8 touch-wide:h-11 touch-wide:w-11">
           <input type="checkbox" aria-label={`Select: ${n.title}`} checked={selected} onChange={onToggleSelect} className="h-4 w-4 cursor-pointer accent-brand" />
         </label>
       ) : null}
       <NotificationKindIcon type={n.type} />
       {/* data-open: where the keyboard goes when a neighbouring row is removed. */}
-      <button type="button" data-open onClick={onOpen} className="min-w-0 flex-1 rounded text-start [@media(pointer:coarse)]:!min-h-11">
+      <button type="button" data-open onClick={onOpen} className="min-w-0 flex-1 rounded text-start touch-wide:!min-h-11">
         <span className="sr-only">{`${kind.name}:`} </span>
         <span dir="auto" className={`block text-sm ${DENSE_TEXT} ${read ? 'text-ink-2' : 'font-medium text-ink'}`}>{n.title}</span>
         {/* 1.22.3: the task's number now, as the chip; the words then skip the number they start with. */}

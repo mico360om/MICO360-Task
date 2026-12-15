@@ -435,7 +435,7 @@ const linkClass =
   (rail: boolean) =>
   ({ isActive }: { isActive: boolean }) =>
     [
-      'group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 [@media(pointer:coarse)]:min-h-11',
+      'group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 touch-wide:min-h-11',
       rail ? 'rail:justify-center rail:gap-0 rail:px-0' : '',
       isActive ? 'bg-brand-gradient text-white shadow-sm' : 'text-ink-2 hover:bg-ground hover:text-ink',
     ].join(' ');
@@ -693,7 +693,7 @@ function FlyoutGroup({ label, icon, items, onNavigate }: { label: string; icon: 
   };
 
   const look = (on: boolean) =>
-    `flex w-full items-center gap-2.5 px-3 py-2 text-start text-sm outline-none transition-colors [@media(pointer:coarse)]:min-h-11 ${on ? 'bg-brand/10 font-semibold text-brand' : 'text-ink hover:bg-ground focus-visible:bg-ground'}`;
+    `flex w-full items-center gap-2.5 px-3 py-2 text-start text-sm outline-none transition-colors touch-wide:min-h-11 ${on ? 'bg-brand/10 font-semibold text-brand' : 'text-ink hover:bg-ground focus-visible:bg-ground'}`;
   const pick = () => {
     hide(false);
     onNavigate?.();

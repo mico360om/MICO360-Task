@@ -17,7 +17,7 @@ describe('Toggle', () => {
   it('keeps the drawn track inside a button that grows to 44px on touch screens', () => {
     render(<Toggle on label="Weekly summary" onChange={() => {}} />);
     const sw = screen.getByRole('switch', { name: 'Weekly summary' });
-    expect(sw.className).toContain('[@media(pointer:coarse)]:min-h-11');
+    expect(sw.className).toContain('touch-wide:min-h-11');
     const track = sw.querySelector('[data-switch-track]');
     expect(track).not.toBeNull();
     expect(track!.className).toContain('h-6');

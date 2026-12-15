@@ -78,7 +78,7 @@ export function SmsNumberForm({
         <Toggle on={urgent} onChange={() => setUrgent(!urgent)} label="SMS for Super Urgent tasks" describedBy={hint} />
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" onClick={submit} size="sm" variant="secondary" loading={saving} className="[@media(pointer:coarse)]:!min-h-11">
+        <Button type="button" onClick={submit} size="sm" variant="secondary" loading={saving} className="touch-wide:!min-h-11">
           Save
         </Button>
         <p aria-live="polite" className="text-sm">

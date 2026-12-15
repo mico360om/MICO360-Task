@@ -65,7 +65,7 @@ export function PeoplePicker({ options, value, onChange, audience }: { options: 
               {chosen.map((p) => (
                 <li key={p.id} className="inline-flex max-w-full items-center gap-1 rounded-full border border-line bg-ground ps-3 text-sm text-ink">
                   <span dir="auto" className="min-w-0 truncate">{p.name}</span>
-                  <button type="button" aria-label={`Remove ${p.name}`} onClick={() => toggle(p.id)} className="flex h-8 w-8 flex-none items-center justify-center rounded-full text-ink-2 hover:text-ink [@media(pointer:coarse)]:!h-11 [@media(pointer:coarse)]:!w-11">
+                  <button type="button" aria-label={`Remove ${p.name}`} onClick={() => toggle(p.id)} className="flex h-8 w-8 flex-none items-center justify-center rounded-full text-ink-2 hover:text-ink touch-wide:!h-11 touch-wide:!w-11">
                     <span aria-hidden="true">×</span>
                   </button>
                 </li>
@@ -79,7 +79,7 @@ export function PeoplePicker({ options, value, onChange, audience }: { options: 
               const on = value.includes(p.id);
               return (
                 <li key={p.id}>
-                  <label className="flex cursor-pointer items-start gap-2.5 px-3 py-2 hover:bg-ground [@media(pointer:coarse)]:!min-h-11">
+                  <label className="flex cursor-pointer items-start gap-2.5 px-3 py-2 hover:bg-ground touch-wide:!min-h-11">
                     <input type="checkbox" checked={on} disabled={!on && full} onChange={() => toggle(p.id)} className="mt-0.5 h-4 w-4 flex-none accent-brand" />
                     <span className="min-w-0">
                       <span dir="auto" className="block text-sm font-medium text-ink [overflow-wrap:anywhere]">{p.name}</span>
@@ -157,7 +157,7 @@ export function CourseChecklist({ courses, value, onChange, loading, failed, onR
           <ul className="max-h-60 divide-y divide-line overflow-y-auto rounded-lg border border-line">
             {shown.map((c) => (
               <li key={c.id}>
-                <label className="flex cursor-pointer items-start gap-2.5 px-3 py-2 hover:bg-ground [@media(pointer:coarse)]:!min-h-11">
+                <label className="flex cursor-pointer items-start gap-2.5 px-3 py-2 hover:bg-ground touch-wide:!min-h-11">
                   <input type="checkbox" aria-label={c.title} checked={value.includes(c.id)} onChange={() => toggle(c.id)} className="mt-0.5 h-4 w-4 flex-none accent-brand" />
                   <span className="min-w-0">
                     <span dir="auto" className="block text-sm font-medium text-ink [overflow-wrap:anywhere]">{c.title}</span>

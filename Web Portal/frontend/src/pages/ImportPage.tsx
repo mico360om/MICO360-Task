@@ -119,7 +119,7 @@ function UploadStep(props: {
       {admin ? (
         <div role="radiogroup" aria-label="What to import" className="flex flex-wrap gap-2">
           {KINDS.map((k) => (
-            <label key={k.kind} className={`flex min-h-9 cursor-pointer items-center rounded-lg border px-3 text-sm font-medium focus-within:ring-2 focus-within:ring-brand/40 [@media(pointer:coarse)]:min-h-11 ${kind === k.kind ? 'border-brand bg-brand/5 text-brand' : 'border-line text-ink-2 hover:text-ink'}`}>
+            <label key={k.kind} className={`flex min-h-9 cursor-pointer items-center rounded-lg border px-3 text-sm font-medium focus-within:ring-2 focus-within:ring-brand/40 touch-wide:min-h-11 ${kind === k.kind ? 'border-brand bg-brand/5 text-brand' : 'border-line text-ink-2 hover:text-ink'}`}>
               <input type="radio" name="import-kind" className="sr-only" checked={kind === k.kind} onChange={() => props.onKind(k.kind)} />
               {k.label}
             </label>
@@ -173,8 +173,8 @@ function UploadStep(props: {
       </div>
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="text-ink-2">Start from a template:</span>
-        <Button type="button" variant="secondary" size="sm" onClick={() => templateMut.mutate('xlsx')} className="[@media(pointer:coarse)]:!min-h-11">Excel template</Button>
-        <Button type="button" variant="ghost" size="sm" onClick={() => templateMut.mutate('csv')} className="[@media(pointer:coarse)]:!min-h-11">CSV template</Button>
+        <Button type="button" variant="secondary" size="sm" onClick={() => templateMut.mutate('xlsx')} className="touch-wide:!min-h-11">Excel template</Button>
+        <Button type="button" variant="ghost" size="sm" onClick={() => templateMut.mutate('csv')} className="touch-wide:!min-h-11">CSV template</Button>
       </div>
       {error ? <Notice>{error}</Notice> : null}
     </Card>
@@ -226,8 +226,8 @@ function MatchStep({ file, matches, onChange, onBack, onPreview, busy, error }: 
       {missing.length ? <Notice tone="info">Match a column to {missing.map((f) => f.label).join(' and ')}.</Notice> : null}
       {error ? <Notice>{error}</Notice> : null}
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="secondary" onClick={onBack} className="[@media(pointer:coarse)]:!min-h-11">Choose another file</Button>
-        <Button type="button" onClick={onPreview} loading={busy} disabled={missing.length > 0} className="[@media(pointer:coarse)]:!min-h-11">Preview</Button>
+        <Button type="button" variant="secondary" onClick={onBack} className="touch-wide:!min-h-11">Choose another file</Button>
+        <Button type="button" onClick={onPreview} loading={busy} disabled={missing.length > 0} className="touch-wide:!min-h-11">Preview</Button>
       </div>
     </Card>
   );
@@ -309,7 +309,7 @@ function UndoButton({ batch, kind }: { batch: ImportBatch; kind: ImportKind }) {
       : `The ${plural(batch.added, kind)} it added are removed — except any that have been used since; you’ll see which and why.`;
   return (
     <>
-      <Button type="button" variant="secondary" size="sm" onClick={() => setAsking(true)} className="[@media(pointer:coarse)]:!min-h-11">Undo this import</Button>
+      <Button type="button" variant="secondary" size="sm" onClick={() => setAsking(true)} className="touch-wide:!min-h-11">Undo this import</Button>
       {asking ? (
         <ConfirmDialog title="Undo this import?" confirmLabel="Undo this import" keepLabel="Keep it" busy={undoMut.isPending} error={undoMut.isError ? errorText(undoMut.error) : null} onConfirm={() => undoMut.mutate()} onClose={() => setAsking(false)}>
           <p>{what}</p>
@@ -485,7 +485,7 @@ export function ImportPage() {
           <RowsTable rows={preview.rows} filter={filter} />
           {kind === 'users' ? (
             <div className="flex items-start gap-2 text-sm text-ink">
-              <input id="imp-welcome" type="checkbox" aria-describedby="imp-welcome-hint" className="mt-0.5 h-4 w-4 [@media(pointer:coarse)]:h-6 [@media(pointer:coarse)]:w-6" checked={sendWelcome} disabled={preview.welcome?.available === false} onChange={(e) => setSendWelcome(e.target.checked)} />
+              <input id="imp-welcome" type="checkbox" aria-describedby="imp-welcome-hint" className="mt-0.5 h-4 w-4 touch-wide:h-6 touch-wide:w-6" checked={sendWelcome} disabled={preview.welcome?.available === false} onChange={(e) => setSendWelcome(e.target.checked)} />
               <div>
                 <label htmlFor="imp-welcome" className="font-medium">Send welcome emails now</label>
                 <p id="imp-welcome-hint" className="text-xs text-ink-2">
@@ -499,11 +499,11 @@ export function ImportPage() {
           {runMut.isError ? <Notice>{errorText(runMut.error)}</Notice> : null}
           {problemsMut.isError ? <Notice>{errorText(problemsMut.error)}</Notice> : null}
           <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="secondary" onClick={() => setStep('match')} className="[@media(pointer:coarse)]:!min-h-11">Back</Button>
+            <Button type="button" variant="secondary" onClick={() => setStep('match')} className="touch-wide:!min-h-11">Back</Button>
             {problemCount ? (
-              <Button type="button" variant="secondary" onClick={() => problemsMut.mutate()} loading={problemsMut.isPending} className="[@media(pointer:coarse)]:!min-h-11">Download the rows with problems</Button>
+              <Button type="button" variant="secondary" onClick={() => problemsMut.mutate()} loading={problemsMut.isPending} className="touch-wide:!min-h-11">Download the rows with problems</Button>
             ) : null}
-            <Button type="button" onClick={() => runMut.mutate()} loading={runMut.isPending} disabled={preview.counts.ready === 0} className="[@media(pointer:coarse)]:!min-h-11">
+            <Button type="button" onClick={() => runMut.mutate()} loading={runMut.isPending} disabled={preview.counts.ready === 0} className="touch-wide:!min-h-11">
               {`Import ${plural(preview.counts.ready, kind)}`}
             </Button>
           </div>
@@ -524,12 +524,12 @@ export function ImportPage() {
           {problemsMut.isError ? <Notice>{errorText(problemsMut.error)}</Notice> : null}
           <div className="flex flex-wrap gap-2">
             {outcome.counts.problems ? (
-              <Button type="button" variant="secondary" onClick={() => problemsMut.mutate()} loading={problemsMut.isPending} className="[@media(pointer:coarse)]:!min-h-11">Download the rows with problems</Button>
+              <Button type="button" variant="secondary" onClick={() => problemsMut.mutate()} loading={problemsMut.isPending} className="touch-wide:!min-h-11">Download the rows with problems</Button>
             ) : null}
-            <Link to={targetLink(kind, outcome.batch).to} className="inline-flex min-h-9 items-center rounded-lg border border-line px-3 text-sm font-semibold text-ink hover:border-brand hover:text-brand [@media(pointer:coarse)]:min-h-11">
+            <Link to={targetLink(kind, outcome.batch).to} className="inline-flex min-h-9 items-center rounded-lg border border-line px-3 text-sm font-semibold text-ink hover:border-brand hover:text-brand touch-wide:min-h-11">
               {targetLink(kind, outcome.batch).label}
             </Link>
-            <Button type="button" variant="ghost" onClick={reset} className="[@media(pointer:coarse)]:!min-h-11">Import another file</Button>
+            <Button type="button" variant="ghost" onClick={reset} className="touch-wide:!min-h-11">Import another file</Button>
           </div>
         </Card>
       ) : null}
@@ -549,7 +549,7 @@ function FilterChips({ value, onChange }: { value: Filter; onChange: (f: Filter)
   return (
     <div role="radiogroup" aria-label="Show" className="inline-flex w-fit flex-wrap rounded-lg border border-line bg-surface p-0.5 text-xs">
       {options.map(([v, label]) => (
-        <label key={v} className={`flex min-h-8 cursor-pointer items-center rounded-md px-2.5 font-medium focus-within:ring-2 focus-within:ring-brand/40 [@media(pointer:coarse)]:min-h-11 ${value === v ? 'bg-brand-gradient text-white' : 'text-ink-2 hover:text-ink'}`}>
+        <label key={v} className={`flex min-h-8 cursor-pointer items-center rounded-md px-2.5 font-medium focus-within:ring-2 focus-within:ring-brand/40 touch-wide:min-h-11 ${value === v ? 'bg-brand-gradient text-white' : 'text-ink-2 hover:text-ink'}`}>
           <input type="radio" name={name} className="sr-only" checked={value === v} onChange={() => onChange(v)} />
           {label}
         </label>

@@ -79,7 +79,7 @@ export function SettingsHub<E extends HubEntry>({
                 }
               }}
               aria-describedby="settings-search-result"
-              className="h-10 w-full rounded-lg border border-line bg-surface pe-3 ps-9 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-brand focus:ring-2 focus:ring-brand/20 [@media(pointer:coarse)]:h-11"
+              className="h-10 w-full rounded-lg border border-line bg-surface pe-3 ps-9 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-brand focus:ring-2 focus:ring-brand/20 touch-wide:h-11"
             />
           </div>
         }

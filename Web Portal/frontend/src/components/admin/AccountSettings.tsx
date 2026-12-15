@@ -47,7 +47,7 @@ export function AccountSettings({ installedApp = true }: { installedApp?: boolea
           {INVITATION_DAY_CHOICES.map((d) => (
             <label
               key={d}
-              className={`relative flex min-h-11 cursor-pointer select-none items-center rounded-full border px-3 py-1.5 text-sm transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[rgb(var(--c-brand-text))] sm:min-h-0 [@media(pointer:coarse)]:min-h-11 ${
+              className={`relative flex min-h-11 cursor-pointer select-none items-center rounded-full border px-3 py-1.5 text-sm transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[rgb(var(--c-brand-text))] sm:min-h-0 touch-wide:min-h-11 ${
                 days === d ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-surface text-ink-2 hover:border-brand/30'
               }`}
             >
@@ -108,7 +108,7 @@ export function InstalledAppSettings() {
         <label htmlFor="offline-max-days" className="mb-1 block text-sm font-medium text-ink">Offline copy may be used for</label>
         <select
           id="offline-max-days"
-          className="w-full rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink outline-none focus:border-brand disabled:opacity-60 sm:w-56 [@media(pointer:coarse)]:!min-h-11"
+          className="w-full rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink outline-none focus:border-brand disabled:opacity-60 sm:w-56 touch-wide:!min-h-11"
           value={String(days)}
           disabled={locked}
           aria-describedby="offline-max-days-hint"

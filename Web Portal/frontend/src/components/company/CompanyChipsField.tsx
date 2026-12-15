@@ -154,7 +154,7 @@ export function CompanyChipsField({
                   disabled={disabled || locked || only}
                   aria-label={`Remove ${name}`}
                   title={!locked && only ? NEEDS_ONE : undefined}
-                  className={`grid h-6 w-6 flex-none place-items-center rounded-full text-ink-2 transition-colors enabled:hover:bg-danger-soft enabled:hover:text-danger disabled:cursor-not-allowed disabled:opacity-60 [@media(pointer:coarse)]:-my-2.5 ${TOUCH_SQUARE}`}
+                  className={`grid h-6 w-6 flex-none place-items-center rounded-full text-ink-2 transition-colors enabled:hover:bg-danger-soft enabled:hover:text-danger disabled:cursor-not-allowed disabled:opacity-60 touch-wide:-my-2.5 ${TOUCH_SQUARE}`}
                 >
                   {locked ? (
                     <LockIcon />

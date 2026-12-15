@@ -29,7 +29,7 @@ export const INSPECTION_FORMS_PATH = '/templates?tab=inspections';
 /** To the forms, for whoever can make them (administrators, and whoever runs a project). */
 function ManageFormsLink({ className = '' }: { className?: string }) {
   return (
-    <Link to={INSPECTION_FORMS_PATH} className={`inline-flex min-h-11 items-center whitespace-nowrap rounded-lg px-2 text-sm font-semibold text-brand hover:underline sm:min-h-0 [@media(pointer:coarse)]:!min-h-11 ${className}`}>
+    <Link to={INSPECTION_FORMS_PATH} className={`inline-flex min-h-11 items-center whitespace-nowrap rounded-lg px-2 text-sm font-semibold text-brand hover:underline sm:min-h-0 touch-wide:!min-h-11 ${className}`}>
       Manage forms
     </Link>
   );
@@ -201,7 +201,7 @@ export function StartDialog({ projectId, tasks, fixedTask, onClose }: { projectI
                   <label htmlFor={ids.task} className="text-sm font-semibold text-ink">
                     For a task (optional)
                   </label>
-                  <select id={ids.task} value={taskId} onChange={(e) => setTaskId(e.target.value)} className="mt-1 h-11 w-full rounded-lg border border-line bg-surface px-2 text-base text-ink sm:h-9 sm:text-sm [@media(pointer:coarse)]:h-11">
+                  <select id={ids.task} value={taskId} onChange={(e) => setTaskId(e.target.value)} className="mt-1 h-11 w-full rounded-lg border border-line bg-surface px-2 text-base text-ink sm:h-9 sm:text-sm touch-wide:h-11">
                     <option value="">No task</option>
                     {tasks.map((t) => (
                       <option key={t.id} value={t.id}>
@@ -216,7 +216,7 @@ export function StartDialog({ projectId, tasks, fixedTask, onClose }: { projectI
                 <label htmlFor={ids.place} className="text-sm font-semibold text-ink">
                   Place (optional)
                 </label>
-                <input id={ids.place} value={place} maxLength={INSPECTION_LIMITS.placeMax} onChange={(e) => setPlace(e.target.value)} dir="auto" className="mt-1 h-11 w-full rounded-lg border border-line bg-surface px-3 text-base text-ink sm:h-9 sm:text-sm [@media(pointer:coarse)]:h-11" placeholder="e.g. Rig 3, north deck" />
+                <input id={ids.place} value={place} maxLength={INSPECTION_LIMITS.placeMax} onChange={(e) => setPlace(e.target.value)} dir="auto" className="mt-1 h-11 w-full rounded-lg border border-line bg-surface px-3 text-base text-ink sm:h-9 sm:text-sm touch-wide:h-11" placeholder="e.g. Rig 3, north deck" />
               </div>
               {problem ? (
                 <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">

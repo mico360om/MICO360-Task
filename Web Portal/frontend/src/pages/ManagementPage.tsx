@@ -48,7 +48,7 @@ function NoLongerRuns() {
     <div role="alert" className="card card-pad text-sm text-ink">
       <p className="font-semibold">You no longer run any projects, so the Management page isn’t open to you.</p>
       <p className="mt-1 text-ink-2">It shows the projects you own or manage. An administrator can name you as a project’s manager.</p>
-      <Link to="/dashboard" className="tap mt-2 font-semibold text-brand hover:underline [@media(pointer:coarse)]:!min-h-11">Go to the dashboard</Link>
+      <Link to="/dashboard" className="tap mt-2 font-semibold text-brand hover:underline touch-wide:!min-h-11">Go to the dashboard</Link>
     </div>
   );
 }
@@ -152,7 +152,7 @@ export function ManagementPage() {
         learn="management"
         subtitle="Every project’s health, inspections, people and trends."
         actions={
-          <Button variant="secondary" size="sm" loading={pdfBusy} disabled={!data} onClick={() => void downloadPdf()} className="[@media(pointer:coarse)]:!min-h-11">
+          <Button variant="secondary" size="sm" loading={pdfBusy} disabled={!data} onClick={() => void downloadPdf()} className="touch-wide:!min-h-11">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M12 3v12M7 10l5 5 5-5M5 21h14" />
             </svg>
@@ -233,7 +233,7 @@ export function ManagementRoute() {
       <div role="alert" className="card mx-auto mt-8 max-w-md p-5 text-sm text-ink">
         <p className="font-semibold">Couldn’t check whether you can see this page.</p>
         <p className="mt-1 text-ink-2">Check your connection, then try again.</p>
-        <Button variant="secondary" size="sm" className="mt-3 [@media(pointer:coarse)]:!min-h-11" onClick={retry}>
+        <Button variant="secondary" size="sm" className="mt-3 touch-wide:!min-h-11" onClick={retry}>
           Try again
         </Button>
       </div>

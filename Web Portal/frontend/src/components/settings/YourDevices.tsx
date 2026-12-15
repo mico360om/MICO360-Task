@@ -118,7 +118,7 @@ export function YourDevices({ person }: { person?: { id: string; name: string } 
               setDone(null);
               setAsking({ kind: 'all' });
             }}
-            className="rounded-lg border border-line px-3 py-1.5 text-sm text-danger hover:bg-danger-soft [@media(pointer:coarse)]:min-h-11"
+            className="rounded-lg border border-line px-3 py-1.5 text-sm text-danger hover:bg-danger-soft touch-wide:min-h-11"
           >
             {person ? 'Sign out of every device' : 'Sign out all other devices'}
           </button>
@@ -160,7 +160,7 @@ export function YourDevices({ person }: { person?: { id: string; name: string } 
                       setDone(null);
                       setAsking({ kind: 'one', device: d });
                     }}
-                    className="rounded-lg border border-line px-3 py-1 text-sm text-ink hover:bg-ground [@media(pointer:coarse)]:min-h-11"
+                    className="rounded-lg border border-line px-3 py-1 text-sm text-ink hover:bg-ground touch-wide:min-h-11"
                   >
                     Sign out
                   </button>

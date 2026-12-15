@@ -144,6 +144,13 @@ export default {
       addVariant('detailed', ':root[data-density="detailed"] &');
       // `rail:` — the side menu as its 64px icon rail (components/Sidebar): on a tablet (768–1023px) always,
       // and from 1024px when the person folded it (1.23.8, <html data-sidebar="collapsed">, lib/appearance.ts).
+      // Phone app (15 Dec 2026): `touch-wide:` — a touch screen from 48em (a tablet), where controls are drawn
+      // 44px; on a phone they keep their drawn size and index.css gives each a 44px target instead.
+      addVariant('touch-wide', '@media (pointer: coarse) and (min-width: 48em)');
+      // `phone:` — under 48em (the md width), the phone layout: bottom tabs, sheets, denser rows.
+      addVariant('phone', '@media (max-width: 47.9375em)');
+      // `standalone:` — the installed app (no browser bar): safe areas, no page bounce.
+      addVariant('standalone', '@media (display-mode: standalone)');
       addVariant('rail', ['@media (min-width: 48em) { @media not all and (min-width: 64em) { & } }', '@media (min-width: 64em) { :root[data-sidebar="collapsed"] & }']);
     }),
   ],

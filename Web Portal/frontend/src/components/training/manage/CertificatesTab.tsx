@@ -81,9 +81,9 @@ export function CertificatesTab() {
                 </p>
               </div>
               <div className="flex flex-none items-center gap-2">
-                <Button variant="secondary" size="sm" loading={downloading === c.id} onClick={() => void pdf(c)} className="[@media(pointer:coarse)]:!min-h-11">PDF</Button>
+                <Button variant="secondary" size="sm" loading={downloading === c.id} onClick={() => void pdf(c)} className="touch-wide:!min-h-11">PDF</Button>
                 {c.status !== 'REVOKED' ? (
-                  <Button variant="ghost" size="sm" onClick={() => setRevoking(c)} className="[@media(pointer:coarse)]:!min-h-11">Revoke</Button>
+                  <Button variant="ghost" size="sm" onClick={() => setRevoking(c)} className="touch-wide:!min-h-11">Revoke</Button>
                 ) : null}
               </div>
             </li>

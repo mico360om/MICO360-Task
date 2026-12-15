@@ -333,7 +333,7 @@ function QuizPaper({ paper, onResult }: { paper: AttemptPaper; onResult: (r: Att
                     onClick={() => goTo(i)}
                     aria-label={`Question ${i + 1}, ${done ? 'answered' : 'not answered'}`}
                     aria-current={i === at ? 'step' : undefined}
-                    className={`grid h-7 w-7 place-items-center rounded-full text-xs font-semibold transition-colors [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 ${
+                    className={`grid h-7 w-7 place-items-center rounded-full text-xs font-semibold transition-colors touch-wide:h-11 touch-wide:w-11 ${
                       i === at ? 'bg-brand text-white' : done ? 'bg-brand/15 text-brand' : 'border border-line bg-surface text-ink-2 hover:bg-ground'
                     }`}
                   >
@@ -514,7 +514,7 @@ function OrderAnswer({ q, value, onChange }: { q: PaperQuestion; value: string[]
                 onClick={() => move(id, -1)}
                 disabled={i === 0}
                 aria-label={`Move “${text.get(id)}” up`}
-                className="grid h-9 w-9 place-items-center rounded-lg border border-line text-ink-2 transition-colors hover:bg-ground hover:text-ink disabled:opacity-40 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                className="grid h-9 w-9 place-items-center rounded-lg border border-line text-ink-2 transition-colors hover:bg-ground hover:text-ink disabled:opacity-40 touch-wide:h-11 touch-wide:w-11"
               >
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="m18 15-6-6-6 6" />
@@ -526,7 +526,7 @@ function OrderAnswer({ q, value, onChange }: { q: PaperQuestion; value: string[]
                 onClick={() => move(id, 1)}
                 disabled={i === order.length - 1}
                 aria-label={`Move “${text.get(id)}” down`}
-                className="grid h-9 w-9 place-items-center rounded-lg border border-line text-ink-2 transition-colors hover:bg-ground hover:text-ink disabled:opacity-40 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                className="grid h-9 w-9 place-items-center rounded-lg border border-line text-ink-2 transition-colors hover:bg-ground hover:text-ink disabled:opacity-40 touch-wide:h-11 touch-wide:w-11"
               >
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="m6 9 6 6 6-6" />

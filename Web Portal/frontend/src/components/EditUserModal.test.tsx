@@ -421,7 +421,7 @@ describe('EditUserModal: Performance link (12 Dec 2026)', () => {
     open(sam);
     const link = await screen.findByRole('link', { name: 'Performance of sam' });
     expect(link).toHaveAttribute('href', '/performance/u-sam');
-    expect(link.className).toContain('[@media(pointer:coarse)]:!min-h-11');
+    expect(link.className).toContain('touch-wide:!min-h-11');
   });
 
   it('a client account has none', async () => {

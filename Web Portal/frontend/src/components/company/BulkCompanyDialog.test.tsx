@@ -47,7 +47,7 @@ describe('BulkCompanyDialog', () => {
     open('add');
     expect(screen.getByRole('dialog', { name: 'Add 3 people to a company' })).toBeInTheDocument();
     expect(await options()).toEqual(['Alpha Co', 'Beta Co']);
-    expect(screen.getByRole('radio', { name: 'Alpha Co' }).closest('label')!.className).toMatch(/\[@media\(pointer:coarse\)\]:!min-h-11/);
+    expect(screen.getByRole('radio', { name: 'Alpha Co' }).closest('label')!.className).toMatch(/touch-wide:!min-h-11/);
     await choose('Beta Co');
     await userEvent.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(onDone).toHaveBeenCalledWith({ changed: 3, refused: [] }));

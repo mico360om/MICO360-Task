@@ -152,11 +152,11 @@ export function PeriodPicker({ value, onChange, today, customOpen, onCustomOpen 
         >
           <label className="flex flex-col gap-0.5 text-xs font-medium text-ink-2" htmlFor={`${id}-from`}>
             From
-            <input id={`${id}-from`} name="from" type="date" max={today} defaultValue={value.kind === 'custom' ? value.from : monthStart} className="rounded-lg border border-line bg-surface px-2 py-1 text-sm text-ink [@media(pointer:coarse)]:!min-h-11" />
+            <input id={`${id}-from`} name="from" type="date" max={today} defaultValue={value.kind === 'custom' ? value.from : monthStart} className="rounded-lg border border-line bg-surface px-2 py-1 text-sm text-ink touch-wide:!min-h-11" />
           </label>
           <label className="flex flex-col gap-0.5 text-xs font-medium text-ink-2" htmlFor={`${id}-to`}>
             To
-            <input id={`${id}-to`} name="to" type="date" defaultValue={value.kind === 'custom' ? value.to : today} className="rounded-lg border border-line bg-surface px-2 py-1 text-sm text-ink [@media(pointer:coarse)]:!min-h-11" />
+            <input id={`${id}-to`} name="to" type="date" defaultValue={value.kind === 'custom' ? value.to : today} className="rounded-lg border border-line bg-surface px-2 py-1 text-sm text-ink touch-wide:!min-h-11" />
           </label>
           <button type="submit" className={`rounded-lg border border-line bg-surface px-3 py-1 text-sm font-semibold text-ink hover:bg-ground ${TOUCH_TALL}`}>
             Show

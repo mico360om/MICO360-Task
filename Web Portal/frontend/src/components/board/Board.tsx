@@ -764,7 +764,7 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
       {header?.(actions)}
 
       {listLoading ? (
-        <div className="mb-4 flex h-9 items-center [@media(pointer:coarse)]:h-[2.875rem]" aria-hidden="true">
+        <div className="mb-4 flex h-9 items-center touch-wide:h-[2.875rem]" aria-hidden="true">
           <span className="skeleton block h-full w-64 rounded-xl" />
         </div>
       ) : projectId ? (
@@ -792,11 +792,11 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
             />
           ) : (
           <>
-          <div className="inline-flex items-center rounded-xl border border-line bg-surface p-0.5 [@media(pointer:coarse)]:p-0">
+          <div className="inline-flex items-center rounded-xl border border-line bg-surface p-0.5 touch-wide:p-0">
             <button
               onClick={() => setSelectedDate(shiftKey(boardDate, -1))}
               aria-label="Previous day"
-              className="grid h-8 w-8 place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+              className="grid h-8 w-8 place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11"
             >
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
             </button>
@@ -805,12 +805,12 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
               aria-label="Board date"
               value={boardDate}
               onChange={(e) => setSelectedDate(e.target.value || null)}
-              className="border-0 bg-transparent px-1 text-sm text-ink outline-none [@media(pointer:coarse)]:h-11"
+              className="border-0 bg-transparent px-1 text-sm text-ink outline-none touch-wide:h-11"
             />
             <button
               onClick={() => setSelectedDate(shiftKey(boardDate, 1))}
               aria-label="Next day"
-              className="grid h-8 w-8 place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+              className="grid h-8 w-8 place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11"
             >
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6" /></svg>
             </button>

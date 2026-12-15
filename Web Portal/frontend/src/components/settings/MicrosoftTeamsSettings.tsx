@@ -90,7 +90,7 @@ export function MicrosoftTeamsSettings({ open = (url: string) => window.location
             <div className="break-words text-sm font-medium text-ink">Connected as {status.email ?? status.name ?? 'your Microsoft account'}</div>
             {status.connectedAt ? <div className="text-xs text-ink-2">Since {formatMeetingDay(status.connectedAt, timeZone)}</div> : null}
           </div>
-          <Button variant="secondary" onClick={() => setAskDisconnect(true)} className="[@media(pointer:coarse)]:!min-h-11">
+          <Button variant="secondary" onClick={() => setAskDisconnect(true)} className="touch-wide:!min-h-11">
             Disconnect
           </Button>
         </div>
@@ -101,7 +101,7 @@ export function MicrosoftTeamsSettings({ open = (url: string) => window.location
             <div className="min-w-0 text-sm text-ink-2">
               {status.problem ? `Connected before as ${status.email ?? 'your Microsoft account'}.` : 'You’ll sign in on Microsoft’s own page and allow MICO360 Tasks to make Teams meetings for you.'}
             </div>
-            <Button onClick={() => connect.mutate()} loading={connect.isPending} className="[@media(pointer:coarse)]:!min-h-11">
+            <Button onClick={() => connect.mutate()} loading={connect.isPending} className="touch-wide:!min-h-11">
               {status.problem ? 'Connect again' : 'Connect Microsoft account'}
             </Button>
           </div>

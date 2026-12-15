@@ -149,7 +149,7 @@ describe('Columns table (1.23.37)', () => {
     expect(screen.getByRole('button', { name: 'Add column' }).className).toMatch(/max-lg:h-11/);
     await userEvent.click(screen.getByRole('button', { name: 'Delete Done' }));
     expect(screen.getByRole('button', { name: /^delete$/i }).className).toMatch(/max-lg:h-11/);
-    expect(screen.getByRole('button', { name: 'Cancel deleting Done' }).className).toMatch(/\[@media\(pointer:coarse\)\]:h-11/);
+    expect(screen.getByRole('button', { name: 'Cancel deleting Done' }).className).toMatch(/touch-wide:h-11/);
   });
 
   it('a reason shown once is not shown again by itself when the count changes (3 → 0 → 2)', async () => {
@@ -167,7 +167,7 @@ describe('Columns table (1.23.37)', () => {
     expect(screen.getByTestId('columns-head').className).toMatch(/lg:grid/);
     const up = screen.getByRole('button', { name: 'Move Backlog up' }).className;
     expect(up).toMatch(/max-lg:w-11/);
-    expect(up).not.toMatch(/\(pointer:coarse\)\]:w-11/);
+    expect(up).not.toMatch(/touch-wide:w-11/);
   });
 
   it('keeps the table to about 960 px', () => {

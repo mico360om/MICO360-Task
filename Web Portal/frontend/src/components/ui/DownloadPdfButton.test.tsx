@@ -64,7 +64,7 @@ describe('DownloadPdfButton (1.24.3 page PDFs)', () => {
     expect(button).toBeDisabled();
     expect(button.className).toContain('max-sm:h-11');
     expect(button.className).toContain('max-sm:w-11');
-    expect(button.className).toContain('[@media(pointer:coarse)]:min-h-11');
+    expect(button.className).toContain('touch-wide:min-h-11');
     expect(button.querySelector('svg')).not.toBeNull();
     expect(screen.getByText('Download PDF').className).toContain('max-sm:sr-only');
   });

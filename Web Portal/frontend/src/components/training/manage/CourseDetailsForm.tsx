@@ -170,7 +170,7 @@ export function CourseDetailsForm({ course, options }: { course: ManageCourse; o
             <p className="mb-2 text-xs text-ink-2">None ticked: everyone who can use the module.</p>
             <div className="grid gap-2 sm:grid-cols-2">
               {ROLE_KEYS.map((r) => (
-                <label key={r} className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-line px-3 py-2 text-sm text-ink hover:bg-ground [@media(pointer:coarse)]:!min-h-11">
+                <label key={r} className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-line px-3 py-2 text-sm text-ink hover:bg-ground touch-wide:!min-h-11">
                   <input type="checkbox" checked={draft.roleKeys.includes(r)} onChange={() => set({ roleKeys: toggleIn(draft.roleKeys, r) })} className="h-4 w-4 flex-none accent-brand" />
                   {ROLE_LABELS[r]}
                 </label>
@@ -226,7 +226,7 @@ export function CourseDetailsForm({ course, options }: { course: ManageCourse; o
                 {draft.signatureFileId ? (
                   <div className="flex flex-wrap items-center gap-3">
                     <TrainingPicture fileId={draft.signatureFileId} alt="The signature on the certificate" className="h-16 w-40 bg-white" />
-                    <Button type="button" variant="ghost" size="sm" onClick={() => set({ signatureFileId: null })} className="[@media(pointer:coarse)]:!min-h-11">Remove signature</Button>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => set({ signatureFileId: null })} className="touch-wide:!min-h-11">Remove signature</Button>
                   </div>
                 ) : (
                   <FilePickButton label="Upload a signature" accept={PICTURE_TYPES} disabled={signature.busy} onPick={(f) => void pickSignature(f)} />
@@ -245,7 +245,7 @@ export function CourseDetailsForm({ course, options }: { course: ManageCourse; o
             options.companies.length ? (
               <div className="grid gap-2 sm:grid-cols-2">
                 {options.companies.map((co) => (
-                  <label key={co.id} className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-line px-3 py-2 text-sm text-ink hover:bg-ground [@media(pointer:coarse)]:!min-h-11">
+                  <label key={co.id} className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-line px-3 py-2 text-sm text-ink hover:bg-ground touch-wide:!min-h-11">
                     <input type="checkbox" checked={draft.companyIds.includes(co.id)} onChange={() => set({ companyIds: toggleIn(draft.companyIds, co.id) })} className="h-4 w-4 flex-none accent-brand" />
                     <bdi className="min-w-0 [overflow-wrap:anywhere]">{co.name}</bdi>
                   </label>

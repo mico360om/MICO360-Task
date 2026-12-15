@@ -82,19 +82,19 @@ export function ActivityCalendar({
     <div className="flex flex-col gap-4">
       <section aria-labelledby={headingId} className="card p-3 sm:p-4">
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center rounded-xl border border-line bg-surface p-0.5 [@media(pointer:coarse)]:p-0">
+          <div className="inline-flex items-center rounded-xl border border-line bg-surface p-0.5 touch-wide:p-0">
             <button
               type="button"
               onClick={() => setCursor(stepCursor(mode, at, -1))}
               aria-label={`Previous ${unit}`}
-              className="grid h-8 w-8 place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+              className="grid h-8 w-8 place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11"
             >
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
             </button>
             <button
               type="button"
               onClick={() => { setCursor(null); setPicked(null); }}
-              className="h-8 rounded-lg px-2.5 text-sm font-medium text-ink transition-colors hover:bg-ground [@media(pointer:coarse)]:h-11"
+              className="h-8 rounded-lg px-2.5 text-sm font-medium text-ink transition-colors hover:bg-ground touch-wide:h-11"
             >
               Today
             </button>
@@ -102,7 +102,7 @@ export function ActivityCalendar({
               type="button"
               onClick={() => setCursor(stepCursor(mode, at, 1))}
               aria-label={`Next ${unit}`}
-              className="grid h-8 w-8 place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+              className="grid h-8 w-8 place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11"
             >
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6" /></svg>
             </button>
@@ -115,7 +115,7 @@ export function ActivityCalendar({
                 type="button"
                 aria-pressed={mode === m.value}
                 onClick={() => setMode(m.value)}
-                className={`h-8 rounded-lg px-3 text-sm font-medium transition-colors [@media(pointer:coarse)]:h-11 ${mode === m.value ? 'bg-brand text-white' : 'text-ink-2 hover:bg-ground hover:text-ink'}`}
+                className={`h-8 rounded-lg px-3 text-sm font-medium transition-colors touch-wide:h-11 ${mode === m.value ? 'bg-brand text-white' : 'text-ink-2 hover:bg-ground hover:text-ink'}`}
               >
                 {m.label}
               </button>
@@ -195,7 +195,7 @@ export function ActivityCalendar({
             </ol>
             {dayQ.hasNextPage ? (
               <div className="mt-3 flex justify-center">
-                <Button variant="secondary" size="sm" onClick={() => void dayQ.fetchNextPage()} disabled={dayQ.isFetchingNextPage} className="[@media(pointer:coarse)]:!min-h-11">
+                <Button variant="secondary" size="sm" onClick={() => void dayQ.fetchNextPage()} disabled={dayQ.isFetchingNextPage} className="touch-wide:!min-h-11">
                   {dayQ.isFetchingNextPage ? 'Loading…' : 'Show more'}
                 </Button>
               </div>

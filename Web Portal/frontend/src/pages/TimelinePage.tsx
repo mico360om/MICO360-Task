@@ -49,9 +49,9 @@ import { WaitingIcon } from '../components/approvals/ApprovalChip';
 import { HEALTH_CLASS } from '../lib/colour-classes';
 import { useFrameOffset, useRoomBelow } from '../lib/useFrameOffset';
 
-const iconButton = 'grid h-9 w-9 flex-none place-items-center rounded-xl border border-line bg-surface text-ink-2 transition-colors hover:border-brand hover:text-brand [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11';
+const iconButton = 'grid h-9 w-9 flex-none place-items-center rounded-xl border border-line bg-surface text-ink-2 transition-colors hover:border-brand hover:text-brand touch-wide:h-11 touch-wide:w-11';
 const SELECT_BOX =
-  'flex h-9 min-w-0 flex-[1_1_9rem] items-center gap-1.5 rounded-xl border border-line bg-surface ps-3 text-sm transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20 sm:flex-none [@media(pointer:coarse)]:h-11';
+  'flex h-9 min-w-0 flex-[1_1_9rem] items-center gap-1.5 rounded-xl border border-line bg-surface ps-3 text-sm transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20 sm:flex-none touch-wide:h-11';
 const SELECT = 'h-full min-w-0 cursor-pointer rounded-xl bg-transparent pe-2 text-sm font-semibold text-ink outline-none';
 
 /** "4 Oct 2026 – 2 Jan 2027". */
@@ -286,7 +286,7 @@ export function TimelinePage() {
             <button type="button" onClick={() => update({ at: shiftAnchor(state.view, anchor, -1) })} aria-label="Earlier" title="Earlier" className={iconButton}>
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" className="rtl:rotate-180"><path d="M15 18l-6-6 6-6" /></svg>
             </button>
-            <button type="button" onClick={() => update({ at: null })} className="h-9 rounded-xl border border-line bg-surface px-3 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand [@media(pointer:coarse)]:h-11">
+            <button type="button" onClick={() => update({ at: null })} className="h-9 rounded-xl border border-line bg-surface px-3 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand touch-wide:h-11">
               Today
             </button>
             <button type="button" onClick={() => update({ at: shiftAnchor(state.view, anchor, 1) })} aria-label="Later" title="Later" className={iconButton}>

@@ -143,7 +143,7 @@ export function EmailCheckStep({ challenge, onVerify, onResend, onBack }: EmailC
       </div>
 
       {trustOffered ? (
-        <label className="flex items-start gap-2.5 text-sm text-ink [@media(pointer:coarse)]:min-h-11">
+        <label className="flex items-start gap-2.5 text-sm text-ink touch-wide:min-h-11">
           <input
             type="checkbox"
             checked={trust}

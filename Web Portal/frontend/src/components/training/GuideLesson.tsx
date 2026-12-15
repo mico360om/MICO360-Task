@@ -94,7 +94,7 @@ export function GuideLesson({ lesson, done, way, back, onStep, onMoved }: { less
                 onClick={() => go(i)}
                 aria-label={s.title ? `Step ${i + 1}: ${s.title}` : `Step ${i + 1}`}
                 aria-current={i === index ? 'step' : undefined}
-                className="group grid h-6 min-w-6 place-items-center rounded-full px-1 outline-none focus-visible:ring-2 focus-visible:ring-brand/40 [@media(pointer:coarse)]:!h-11 [@media(pointer:coarse)]:!min-h-11 [@media(pointer:coarse)]:!min-w-11"
+                className="group grid h-6 min-w-6 place-items-center rounded-full px-1 outline-none focus-visible:ring-2 focus-visible:ring-brand/40 touch-wide:!h-11 touch-wide:!min-h-11 touch-wide:!min-w-11"
               >
                 <span
                   aria-hidden="true"

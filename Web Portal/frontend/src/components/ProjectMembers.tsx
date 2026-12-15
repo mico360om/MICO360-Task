@@ -106,7 +106,7 @@ export function ProjectMembers({ members, addableUsers, canManage, onAdd, onRemo
               aria-required="true"
               value={toAdd}
               onChange={(e) => setToAdd(e.target.value)}
-              className="h-10 min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 [@media(pointer:coarse)]:h-11"
+              className="h-10 min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 touch-wide:h-11"
             >
               <option value="">Select a teammate…</option>
               {addable.map((u) => (
@@ -116,7 +116,7 @@ export function ProjectMembers({ members, addableUsers, canManage, onAdd, onRemo
             <button
               onClick={() => { if (toAdd) { onAdd(toAdd); setToAdd(''); } }}
               disabled={!toAdd}
-              className="h-10 flex-none rounded-lg border border-line px-4 text-sm font-semibold text-brand hover:border-brand disabled:opacity-50 [@media(pointer:coarse)]:!h-11"
+              className="h-10 flex-none rounded-lg border border-line px-4 text-sm font-semibold text-brand hover:border-brand disabled:opacity-50 touch-wide:!h-11"
             >
               Add
             </button>

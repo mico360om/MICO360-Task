@@ -176,7 +176,7 @@ export function ProfilePage() {
               disabled={busy}
               aria-label="Change photo"
               title="Change photo"
-              className="absolute bottom-0 right-0 grid h-9 w-9 place-items-center rounded-full border border-line bg-surface text-ink shadow-soft transition-colors hover:border-brand hover:text-brand disabled:opacity-50 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+              className="absolute bottom-0 right-0 grid h-9 w-9 place-items-center rounded-full border border-line bg-surface text-ink shadow-soft transition-colors hover:border-brand hover:text-brand disabled:opacity-50 touch-wide:h-11 touch-wide:w-11"
             >
               <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />

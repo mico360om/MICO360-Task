@@ -69,7 +69,7 @@ function Section({ id, title, icon, count, children, startOpen = true }: { id: s
           onClick={() => setOpen((o) => !o)}
           aria-expanded={open}
           aria-controls={`${id}-list`}
-          className="flex w-full items-center gap-1.5 rounded-md px-1 py-1 text-start text-xs font-bold uppercase tracking-wide text-ink-2 hover:bg-ground [@media(pointer:coarse)]:!min-h-11"
+          className="flex w-full items-center gap-1.5 rounded-md px-1 py-1 text-start text-xs font-bold uppercase tracking-wide text-ink-2 hover:bg-ground touch-wide:!min-h-11"
         >
           <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true" className={`flex-none transition-transform ${open ? 'rotate-90' : ''} rtl:-scale-x-100`}>
             <path d="M9 6l6 6-6 6" />
@@ -89,7 +89,7 @@ function Section({ id, title, icon, count, children, startOpen = true }: { id: s
 }
 
 const iconButton =
-  'grid h-7 w-7 flex-none place-items-center rounded-md border border-line bg-surface text-ink-2 transition-colors hover:border-brand hover:text-brand [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11';
+  'grid h-7 w-7 flex-none place-items-center rounded-md border border-line bg-surface text-ink-2 transition-colors hover:border-brand hover:text-brand touch-wide:h-11 touch-wide:w-11';
 
 /**
  * The chosen day's list (calendar scheduling — the split view's right side, under the calendar on a
@@ -130,7 +130,7 @@ export function DayPanel(p: DayPanelProps) {
         className={`flex items-start gap-2 rounded-lg border border-s-[3px] px-2 py-1.5 text-sm ${late ? 'border-overdue/50 bg-overdue-soft/50' : 'border-line bg-surface'} ${draggable ? 'cursor-grab' : ''}`}
       >
         <span className={`mt-0.5 flex-none ${late ? 'text-overdue' : '[&_svg]:text-ink-2'}`}>{mark === 'start' ? <StartIcon size={12} /> : mark === 'due' ? <DueIcon size={13} /> : s.icon}</span>
-        <button type="button" data-day-item={item.key} onClick={() => p.onOpenItem(item)} aria-label={itemName(item)} className="min-w-0 flex-1 text-start [@media(pointer:coarse)]:!min-h-11">
+        <button type="button" data-day-item={item.key} onClick={() => p.onOpenItem(item)} aria-label={itemName(item)} className="min-w-0 flex-1 text-start touch-wide:!min-h-11">
           <span className="flex min-w-0 flex-wrap items-center gap-1">
             {item.kind === 'task' ? <TaskKey value={t.key} dense /> : null}
             <span dir="auto" className="min-w-0 font-medium text-ink [overflow-wrap:anywhere]">{t.title}</span>
@@ -168,10 +168,10 @@ export function DayPanel(p: DayPanelProps) {
         </div>
         {p.canCreate ? (
           <div className="flex flex-none flex-wrap gap-1.5">
-            <button type="button" onClick={() => p.onNewTask(day)} aria-label={`Add a task on ${dayLabel(day)}`} className="h-8 rounded-lg border border-line px-2.5 text-xs font-semibold text-brand hover:border-brand [@media(pointer:coarse)]:h-11">
+            <button type="button" onClick={() => p.onNewTask(day)} aria-label={`Add a task on ${dayLabel(day)}`} className="h-8 rounded-lg border border-line px-2.5 text-xs font-semibold text-brand hover:border-brand touch-wide:h-11">
               + Task
             </button>
-            <button type="button" onClick={() => p.onPlanTime(day)} aria-label={`Plan time on ${dayLabel(day)}`} className="h-8 rounded-lg border border-line px-2.5 text-xs font-semibold text-ink hover:border-brand hover:text-brand [@media(pointer:coarse)]:h-11">
+            <button type="button" onClick={() => p.onPlanTime(day)} aria-label={`Plan time on ${dayLabel(day)}`} className="h-8 rounded-lg border border-line px-2.5 text-xs font-semibold text-ink hover:border-brand hover:text-brand touch-wide:h-11">
               Plan time
             </button>
           </div>
@@ -189,7 +189,7 @@ export function DayPanel(p: DayPanelProps) {
                 <li key={m.key} className="flex flex-col gap-1">
                   <MeetingChip meeting={m} color={m.projectId ? p.colorOf(m.projectId) : undefined} meta={[m.time, m.location].filter(Boolean).join(' · ')} lines={2} />
                   {full?.onlineLink ? (
-                    <a href={full.onlineLink} target="_blank" rel="noreferrer" className="ms-2 inline-flex w-fit items-center gap-1 text-xs font-semibold text-brand hover:underline [@media(pointer:coarse)]:min-h-11">
+                    <a href={full.onlineLink} target="_blank" rel="noreferrer" className="ms-2 inline-flex w-fit items-center gap-1 text-xs font-semibold text-brand hover:underline touch-wide:min-h-11">
                       {full.onlineMeetingProvider === 'TEAMS' ? 'Join on Teams' : 'Join online'}
                       <span className="sr-only"> — {m.title}</span>
                     </a>
@@ -204,7 +204,7 @@ export function DayPanel(p: DayPanelProps) {
                           type="button"
                           aria-pressed={full.myResponse === r}
                           onClick={() => p.onRsvp(full, full.myResponse === r ? 'PENDING' : r)}
-                          className={`min-h-7 rounded-md border px-2 font-medium [@media(pointer:coarse)]:min-h-11 ${full.myResponse === r ? 'border-brand/40 bg-brand/10 text-brand' : 'border-line text-ink-2 hover:text-ink'}`}
+                          className={`min-h-7 rounded-md border px-2 font-medium touch-wide:min-h-11 ${full.myResponse === r ? 'border-brand/40 bg-brand/10 text-brand' : 'border-line text-ink-2 hover:text-ink'}`}
                         >
                           {r === 'ACCEPTED' ? 'Accept' : r === 'TENTATIVE' ? 'Maybe' : 'Decline'}
                         </button>
@@ -223,7 +223,7 @@ export function DayPanel(p: DayPanelProps) {
             {[...due.filter((i) => i.status === 'overdue'), ...lateBefore, ...due.filter((i) => i.status !== 'overdue')].map((i) => taskRow(i, 'due', `d:${i.key}`))}
             {allLate.length > LATE_PREVIEW ? (
               <li>
-                <button type="button" onClick={() => setAllLateShown((v) => !v)} aria-expanded={allLateShown} className="text-xs font-semibold text-overdue underline-offset-2 hover:underline [@media(pointer:coarse)]:!min-h-11">
+                <button type="button" onClick={() => setAllLateShown((v) => !v)} aria-expanded={allLateShown} className="text-xs font-semibold text-overdue underline-offset-2 hover:underline touch-wide:!min-h-11">
                   {allLateShown ? 'Show fewer' : `Show all ${allLate.length} overdue tasks`}
                 </button>
               </li>
@@ -242,7 +242,7 @@ export function DayPanel(p: DayPanelProps) {
           <Section id={`dp-${day}-r`} title="My reminders" icon={<BellIcon size={11} />} count={p.reminders.length}>
             {p.reminders.map((r) => (
               <li key={r.id}>
-                <button type="button" onClick={() => p.onOpenReminder(r)} className={`flex w-full items-start gap-2 rounded-lg border border-line bg-surface px-2 py-1.5 text-start text-sm hover:border-brand/60 [@media(pointer:coarse)]:!min-h-11 ${r.state === 'muted' || r.state === 'missed' ? 'opacity-70' : ''}`}>
+                <button type="button" onClick={() => p.onOpenReminder(r)} className={`flex w-full items-start gap-2 rounded-lg border border-line bg-surface px-2 py-1.5 text-start text-sm hover:border-brand/60 touch-wide:!min-h-11 ${r.state === 'muted' || r.state === 'missed' ? 'opacity-70' : ''}`}>
                   <span className="mt-0.5 text-warning"><BellIcon size={13} muted={r.state === 'muted'} /></span>
                   <span className="min-w-0 flex-1">
                     <span className="flex flex-wrap items-center gap-1">

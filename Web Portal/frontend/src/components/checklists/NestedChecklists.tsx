@@ -543,7 +543,7 @@ export function NestedChecklists({
             type="button"
             data-add-list
             onClick={() => setNewList('')}
-            className="inline-flex h-9 items-center gap-1.5 self-start rounded-lg border border-dashed border-line px-3 text-xs font-semibold text-brand transition-colors hover:border-brand sm:h-8 [@media(pointer:coarse)]:h-11"
+            className="inline-flex h-9 items-center gap-1.5 self-start rounded-lg border border-dashed border-line px-3 text-xs font-semibold text-brand transition-colors hover:border-brand sm:h-8 touch-wide:h-11"
           >
             <span aria-hidden="true">+</span> Add checklist
           </button>
@@ -570,7 +570,7 @@ export function NestedChecklists({
                   onClick={() => void suggestFor(cards[0]!.list.id)}
                   disabled={suggesting !== null}
                   title="Let AI break this task into steps — you review them before any are added"
-                  className="ms-auto inline-flex h-9 items-center gap-1.5 rounded-lg border border-brand/30 bg-brand/5 px-2.5 text-xs font-semibold text-brand transition-colors hover:border-brand disabled:opacity-60 sm:h-8 [@media(pointer:coarse)]:h-11"
+                  className="ms-auto inline-flex h-9 items-center gap-1.5 rounded-lg border border-brand/30 bg-brand/5 px-2.5 text-xs font-semibold text-brand transition-colors hover:border-brand disabled:opacity-60 sm:h-8 touch-wide:h-11"
                 >
                   {suggesting ? <span className="h-3 w-3 animate-spin rounded-full border-2 border-brand/30 border-t-brand" aria-hidden /> : <Sparkle />}
                   {suggesting ? 'Thinking…' : 'Suggest steps'}
@@ -588,7 +588,7 @@ export function NestedChecklists({
               <div data-testid="checklist-undo" role="status" className="sticky bottom-2 z-10 mt-3 flex items-center gap-3 rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink shadow-lift">
                 <span className="min-w-0 flex-1 break-words">{undo.text}</span>
                 {undo.batchId ? (
-                  <button type="button" data-undo onClick={() => void undoDelete()} className="h-9 rounded-lg px-2.5 text-sm font-semibold text-brand hover:bg-brand/10 sm:h-8 [@media(pointer:coarse)]:h-11">
+                  <button type="button" data-undo onClick={() => void undoDelete()} className="h-9 rounded-lg px-2.5 text-sm font-semibold text-brand hover:bg-brand/10 sm:h-8 touch-wide:h-11">
                     Undo
                   </button>
                 ) : null}
@@ -658,12 +658,12 @@ function NewListBox({ value, onChange, onSubmit, onCancel }: { value: string; on
             onSubmit();
           }
         }}
-        className="h-9 min-w-0 flex-[1_1_12rem] rounded-lg border border-line bg-surface px-3 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 [@media(pointer:coarse)]:h-11"
+        className="h-9 min-w-0 flex-[1_1_12rem] rounded-lg border border-line bg-surface px-3 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 touch-wide:h-11"
       />
-      <button type="button" onClick={onSubmit} disabled={!value.trim()} className="h-9 rounded-lg bg-brand px-3 text-xs font-semibold text-white hover:bg-brand-2 disabled:opacity-50 sm:h-8 [@media(pointer:coarse)]:h-11">
+      <button type="button" onClick={onSubmit} disabled={!value.trim()} className="h-9 rounded-lg bg-brand px-3 text-xs font-semibold text-white hover:bg-brand-2 disabled:opacity-50 sm:h-8 touch-wide:h-11">
         Add checklist
       </button>
-      <button type="button" onClick={onCancel} className="h-9 rounded-lg px-2.5 text-xs font-medium text-ink-2 hover:bg-ground sm:h-8 [@media(pointer:coarse)]:h-11">
+      <button type="button" onClick={onCancel} className="h-9 rounded-lg px-2.5 text-xs font-medium text-ink-2 hover:bg-ground sm:h-8 touch-wide:h-11">
         Cancel
       </button>
     </div>
@@ -765,7 +765,7 @@ function ListTitleEditor({ id, title, onSave, onDone }: { id: string; title: str
         }
       }}
       onBlur={() => void commit()}
-      className="h-9 min-w-0 flex-1 rounded-md border border-brand bg-surface px-2 text-sm font-semibold text-ink outline-none ring-2 ring-brand/20 sm:h-8 [@media(pointer:coarse)]:h-11"
+      className="h-9 min-w-0 flex-1 rounded-md border border-brand bg-surface px-2 text-sm font-semibold text-ink outline-none ring-2 ring-brand/20 sm:h-8 touch-wide:h-11"
     />
   );
 }
@@ -840,15 +840,15 @@ function ItemRow({ node, listId }: { node: CLNode; listId: string }) {
             aria-expanded={expanded}
             aria-controls={expanded ? childListId : undefined}
             aria-label={`${expanded ? 'Collapse' : 'Expand'} ${quote(it.text)}`}
-            className="grid h-9 w-6 flex-none place-items-center rounded-md text-ink-3 hover:bg-ground hover:text-ink sm:h-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+            className="grid h-9 w-6 flex-none place-items-center rounded-md text-ink-3 hover:bg-ground hover:text-ink sm:h-8 touch-wide:h-11 touch-wide:w-11"
           >
             <ChevronIcon open={expanded} />
           </button>
         ) : reserve ? (
-          <span aria-hidden="true" className="w-6 flex-none [@media(pointer:coarse)]:w-11" />
+          <span aria-hidden="true" className="w-6 flex-none touch-wide:w-11" />
         ) : null}
         {c.panel && c.actions.toggle ? (
-          <label className="grid h-9 w-8 flex-none cursor-pointer place-items-center sm:h-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11">
+          <label className="grid h-9 w-8 flex-none cursor-pointer place-items-center sm:h-8 touch-wide:h-11 touch-wide:w-11">
             <input type="checkbox" checked={node.done} aria-label={it.text} aria-describedby={parent ? countId : undefined} onChange={() => c.tick(node, listId)} className="h-[18px] w-[18px] accent-brand" />
           </label>
         ) : c.panel ? (
@@ -947,7 +947,7 @@ function ItemFacts({ node, late, countId }: { node: CLNode; late: boolean; count
     <span className="ms-auto flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
       {who ? (
         canAssign ? (
-          <button type="button" onClick={() => c.setStrip({ id: it.id, kind: 'assign' })} aria-label={`For ${who.name} — change who it’s for`} title={who.name} className="grid h-7 w-7 place-items-center rounded-full hover:ring-2 hover:ring-brand/30 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11">
+          <button type="button" onClick={() => c.setStrip({ id: it.id, kind: 'assign' })} aria-label={`For ${who.name} — change who it’s for`} title={who.name} className="grid h-7 w-7 place-items-center rounded-full hover:ring-2 hover:ring-brand/30 touch-wide:h-11 touch-wide:w-11">
             <span aria-hidden="true" className="contents">
               <Avatar name={who.name} src={who.avatarUrl ?? null} size="sm" />
             </span>
@@ -966,7 +966,7 @@ function ItemFacts({ node, late, countId }: { node: CLNode; late: boolean; count
             type="button"
             onClick={() => c.setStrip({ id: it.id, kind: 'due' })}
             aria-label={`Due ${due}${late ? ', overdue' : ''} — change the due date`}
-            className={`inline-flex h-7 items-center rounded-md px-1.5 text-xs font-medium tabular-nums transition-colors hover:bg-surface [@media(pointer:coarse)]:h-11 ${late ? `${OVERDUE_CLASS.chip} font-semibold` : 'bg-ground text-ink-2'}`}
+            className={`inline-flex h-7 items-center rounded-md px-1.5 text-xs font-medium tabular-nums transition-colors hover:bg-surface touch-wide:h-11 ${late ? `${OVERDUE_CLASS.chip} font-semibold` : 'bg-ground text-ink-2'}`}
           >
             {due}
           </button>
@@ -1058,7 +1058,7 @@ function ItemEditor({ node, listId }: { node: CLNode; listId: string }) {
           }
         }}
         onBlur={() => void finish()}
-        className="h-9 w-full rounded-md border border-brand bg-surface px-2 text-sm text-ink outline-none ring-2 ring-brand/20 sm:h-8 [@media(pointer:coarse)]:h-11"
+        className="h-9 w-full rounded-md border border-brand bg-surface px-2 text-sm text-ink outline-none ring-2 ring-brand/20 sm:h-8 touch-wide:h-11"
       />
       {problem ? (
         <p role="alert" className="mt-1 text-xs text-danger">
@@ -1161,7 +1161,7 @@ function Composer({ at, depth, label }: { at: ChecklistAt; depth: number; label:
         onBlur={() => {
           if (!value.trim()) c.openComposer(null);
         }}
-        className="h-9 w-full rounded-md border border-brand/60 bg-surface px-2 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-brand focus:ring-2 focus:ring-brand/20 sm:h-8 [@media(pointer:coarse)]:h-11"
+        className="h-9 w-full rounded-md border border-brand/60 bg-surface px-2 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-brand focus:ring-2 focus:ring-brand/20 sm:h-8 touch-wide:h-11"
       />
     </li>
   );
@@ -1196,13 +1196,13 @@ function EndBox({ card, slot }: { card: CLCard; slot: string }) {
           e.preventDefault();
           void submitTyped(c, at, key, lines.join('\n'));
         }}
-        className="h-10 min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 text-sm text-ink outline-none transition-colors placeholder:text-ink-3 focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:opacity-60 sm:h-9 [@media(pointer:coarse)]:h-11"
+        className="h-10 min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 text-sm text-ink outline-none transition-colors placeholder:text-ink-3 focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:opacity-60 sm:h-9 touch-wide:h-11"
       />
       <button
         type="button"
         onClick={() => void submitTyped(c, at, key, value)}
         disabled={disabled || value.trim() === ''}
-        className="h-10 flex-none rounded-lg border border-line px-3 text-xs font-semibold text-brand transition-colors hover:border-brand disabled:opacity-50 sm:h-9 [@media(pointer:coarse)]:h-11"
+        className="h-10 flex-none rounded-lg border border-line px-3 text-xs font-semibold text-brand transition-colors hover:border-brand disabled:opacity-50 sm:h-9 touch-wide:h-11"
       >
         Add item
       </button>

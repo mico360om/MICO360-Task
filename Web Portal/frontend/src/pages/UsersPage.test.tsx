@@ -112,7 +112,7 @@ describe('UsersPage (admin management)', () => {
     renderPage();
     const link = await screen.findByRole('link', { name: 'Performance of omar' });
     expect(link).toHaveAttribute('href', '/performance/u9');
-    expect(link.className).toContain('[@media(pointer:coarse)]:!min-h-11');
+    expect(link.className).toContain('touch-wide:!min-h-11');
   });
 
   it('12 Dec 2026: a client account’s row has no performance link', async () => {
@@ -312,7 +312,7 @@ describe('UsersPage on a phone (below 768px): one card per person', () => {
     renderPage();
     const list = await screen.findByRole('list', { name: 'Users' });
     const omar = within(list).getAllByRole('listitem')[0]!;
-    for (const b of [...within(omar).getAllByRole('button'), within(omar).getByRole('combobox')]) expect(b.className, b.textContent ?? '').toMatch(/\[@media\(pointer:coarse\)\]:!min-h-11/); // the ! form: the base 32px button rule outranks a plain class
+    for (const b of [...within(omar).getAllByRole('button'), within(omar).getByRole('combobox')]) expect(b.className, b.textContent ?? '').toMatch(/touch-wide:!min-h-11/); // the ! form: the base 32px button rule outranks a plain class
   });
 });
 

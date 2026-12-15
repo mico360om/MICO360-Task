@@ -25,8 +25,8 @@ describe('ViewSwitch', () => {
     renderIt(false);
     for (const name of ['List view', 'Table view']) {
       const cls = screen.getByRole('button', { name }).className;
-      expect(cls).toContain('[@media(pointer:coarse)]:h-11');
-      expect(cls).toContain('[@media(pointer:coarse)]:!min-w-11');
+      expect(cls).toContain('touch-wide:h-11');
+      expect(cls).toContain('touch-wide:!min-w-11');
     }
   });
 

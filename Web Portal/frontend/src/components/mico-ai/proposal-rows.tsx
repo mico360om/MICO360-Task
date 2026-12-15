@@ -51,7 +51,7 @@ export type EditFn = (patch: Record<string, unknown>, shown?: Shown) => void;
 const fullName = (u: { firstName?: string | null; lastName?: string | null; username: string }) => [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username;
 const names = (list: MicoAiNamed[]) => (list.length ? list.map((p) => p.name).join(', ') : 'No one');
 const field =
-  'w-full min-w-0 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/20 [@media(pointer:coarse)]:!min-h-[44px]';
+  'w-full min-w-0 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/20 touch-wide:!min-h-[44px]';
 const labelText = 'mb-1 block text-xs font-semibold text-ink-2';
 
 /** The change's kind, as a small badge. */
@@ -100,7 +100,7 @@ function LongText({ text, what }: { text: string; what: string }) {
           aria-expanded={open}
           aria-label={`${open ? 'Show less' : 'Show all'} of the ${what}`}
           onClick={() => setOpen((o) => !o)}
-          className="inline-flex min-h-7 items-center text-xs font-semibold text-brand hover:underline [@media(pointer:coarse)]:!min-h-[44px]"
+          className="inline-flex min-h-7 items-center text-xs font-semibold text-brand hover:underline touch-wide:!min-h-[44px]"
         >
           {open ? 'Show less' : 'Show all'}
         </button>
@@ -113,7 +113,7 @@ function LongText({ text, what }: { text: string; what: string }) {
 function Disclosure({ title, children }: { title: ReactNode; children: ReactNode }) {
   return (
     <details open className="rounded-lg border border-line bg-ground/40 px-2.5 py-1.5">
-      <summary className="flex min-h-7 cursor-pointer items-center text-xs font-semibold text-ink-2 [@media(pointer:coarse)]:!min-h-[44px]">{title}</summary>
+      <summary className="flex min-h-7 cursor-pointer items-center text-xs font-semibold text-ink-2 touch-wide:!min-h-[44px]">{title}</summary>
       <div className="mt-1.5 space-y-2 pb-1">{children}</div>
     </details>
   );

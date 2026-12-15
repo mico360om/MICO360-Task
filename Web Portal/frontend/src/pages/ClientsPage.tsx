@@ -32,7 +32,7 @@ import { useAuthStore } from '../stores/auth-store';
  */
 const CARDS_QUERY = '(max-width: 89.9375em)';
 /** A finger-sized target on a touch screen ('!': over the base rule's 32px for every button). */
-const TOUCH = '[@media(pointer:coarse)]:!min-h-11';
+const TOUCH = 'touch-wide:!min-h-11';
 const ACTION = `inline-flex items-center whitespace-nowrap rounded-lg border px-2 py-1 text-xs font-medium transition-colors disabled:opacity-50 ${TOUCH}`;
 const PLAIN = `${ACTION} border-line text-ink-2 hover:border-brand/30 hover:bg-ground hover:text-ink`;
 /** How many of a client's projects are named in the list before "+2 more". */
@@ -279,7 +279,7 @@ export function ClientsPage() {
         <div className="mb-3 flex flex-wrap items-end gap-3">
           <div className="flex flex-col gap-1">
             <label htmlFor="clients-status" className="text-xs font-medium text-ink-2">Status</label>
-            <select id="clients-status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as StatusFilter)} className="rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 [@media(pointer:coarse)]:!min-h-11">
+            <select id="clients-status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as StatusFilter)} className="rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 touch-wide:!min-h-11">
               {ONBOARDING_FILTERS.map((f) => (
                 <option key={f.value} value={f.value}>{f.label}</option>
               ))}

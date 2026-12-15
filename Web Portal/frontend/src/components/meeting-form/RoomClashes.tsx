@@ -22,7 +22,7 @@ export function RoomClashes({ clashes, timeZone, onDone, onOpen }: { clashes: Ro
         <ul className="divide-y divide-line rounded-xl border border-line">
           {clashes.map((c) => (
             <li key={c.meetingId} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
-              <Link to={`/meetings/${c.meetingId}`} onClick={onOpen} className="min-h-10 content-center font-medium text-brand underline-offset-2 hover:underline [@media(pointer:coarse)]:min-h-11">
+              <Link to={`/meetings/${c.meetingId}`} onClick={onOpen} className="min-h-10 content-center font-medium text-brand underline-offset-2 hover:underline touch-wide:min-h-11">
                 {when(c.startAt)}
               </Link>
               <span className="text-sm text-ink-2">{c.roomLabel} is taken</span>

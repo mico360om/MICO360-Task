@@ -72,7 +72,7 @@ export function WorkingTimeTab({ companyId, data, companyCount }: TabProps) {
             type="button"
             aria-pressed={draft.days.includes(day)}
             onClick={() => toggle(day)}
-            className={`min-h-9 min-w-[3rem] rounded-lg border px-2.5 text-sm font-semibold transition-colors [@media(pointer:coarse)]:!min-h-11 ${draft.days.includes(day) ? 'border-brand bg-brand text-white' : 'border-line text-ink-2 hover:border-brand/40'}`}
+            className={`min-h-9 min-w-[3rem] rounded-lg border px-2.5 text-sm font-semibold transition-colors touch-wide:!min-h-11 ${draft.days.includes(day) ? 'border-brand bg-brand text-white' : 'border-line text-ink-2 hover:border-brand/40'}`}
           >
             {name}
           </button>
@@ -94,7 +94,7 @@ export function WorkingTimeTab({ companyId, data, companyCount }: TabProps) {
           {WEEK_STARTS.map((w) => (
             <label
               key={w.value}
-              className={`relative flex cursor-pointer select-none items-center rounded-full border px-3 py-1.5 text-sm transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[rgb(var(--c-brand-text))] [@media(pointer:coarse)]:min-h-11 ${
+              className={`relative flex cursor-pointer select-none items-center rounded-full border px-3 py-1.5 text-sm transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[rgb(var(--c-brand-text))] touch-wide:min-h-11 ${
                 draft.weekStart === w.value ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-surface text-ink-2 hover:border-brand/30'
               }`}
             >
@@ -107,7 +107,7 @@ export function WorkingTimeTab({ companyId, data, companyCount }: TabProps) {
       <SaveRow onSave={submit} pending={save.isPending} saved={saved} problem={problem} label="Save working time" />
       {companyCount > 1 && wt.own ? (
         <div className="mt-3">
-          <Button size="sm" variant="secondary" onClick={() => (setSaved(false), setProblem(null), follow.mutate())} disabled={follow.isPending} className="[@media(pointer:coarse)]:!min-h-11">
+          <Button size="sm" variant="secondary" onClick={() => (setSaved(false), setProblem(null), follow.mutate())} disabled={follow.isPending} className="touch-wide:!min-h-11">
             Use the site’s working time
           </Button>
         </div>

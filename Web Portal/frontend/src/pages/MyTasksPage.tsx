@@ -313,7 +313,7 @@ export function MyTasksPage() {
   ) : null;
   const sortSelect = <SearchableSelect ariaLabel="Sort tasks" value={sort} onChange={(v) => setSort(v as Sort)} options={sortOptions} />;
   const viewSwitch = (
-    <div className="inline-flex items-center rounded-xl border border-line bg-surface p-0.5 [@media(pointer:coarse)]:p-0">
+    <div className="inline-flex items-center rounded-xl border border-line bg-surface p-0.5 touch-wide:p-0">
       <ViewButton active={view === 'grid'} onClick={() => setView('grid')} label="Grid view">
         <rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" />
       </ViewButton>
@@ -437,7 +437,7 @@ export function MyTasksPage() {
                 onClick={() => setFiltersOpen((o) => !o)}
                 aria-expanded={filtersOpen}
                 aria-controls="my-tasks-filters"
-                className={`inline-flex h-9 items-center gap-1.5 rounded-xl border bg-surface px-3 text-sm font-semibold transition-colors hover:border-brand [@media(pointer:coarse)]:h-11 ${filtersOpen || activeFilters ? 'border-brand/60 text-brand' : 'border-line text-ink'}`}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-xl border bg-surface px-3 text-sm font-semibold transition-colors hover:border-brand touch-wide:h-11 ${filtersOpen || activeFilters ? 'border-brand/60 text-brand' : 'border-line text-ink'}`}
               >
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8z" /></svg>
                 Filters{activeFilters ? ` (${activeFilters})` : ''}
@@ -506,7 +506,7 @@ export function MyTasksPage() {
       ) : (
         <>
           <div className="mb-2 flex items-center gap-3">
-            <label className="flex items-center gap-1.5 text-xs font-medium text-ink-2 [@media(pointer:coarse)]:min-h-11">
+            <label className="flex items-center gap-1.5 text-xs font-medium text-ink-2 touch-wide:min-h-11">
               <SelectAllBox state={allState} onChange={toggleSelectAll} />
               {selectAllWords(sorted.length, filtersActive)}
             </label>
@@ -559,7 +559,7 @@ function ViewButton({ active, onClick, label, children }: { active: boolean; onC
       onClick={onClick}
       aria-label={label}
       aria-pressed={active}
-      className={`grid h-8 w-8 place-items-center rounded-lg transition-colors [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 ${active ? 'bg-brand text-white shadow-sm' : 'text-ink-2 hover:bg-ground hover:text-ink'}`}
+      className={`grid h-8 w-8 place-items-center rounded-lg transition-colors touch-wide:h-11 touch-wide:w-11 ${active ? 'bg-brand text-white shadow-sm' : 'text-ink-2 hover:bg-ground hover:text-ink'}`}
     >
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         {children}
@@ -622,7 +622,7 @@ function MyTaskCard({ e, today, onOpen, selected, onToggleSelect }: { e: Enriche
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          {onToggleSelect ? <TaskSelectBox task={t} checked={!!selected} onChange={onToggleSelect} className="-m-1.5 [@media(pointer:coarse)]:-m-2.5" /> : null}
+          {onToggleSelect ? <TaskSelectBox task={t} checked={!!selected} onChange={onToggleSelect} className="-m-1.5 touch-wide:-m-2.5" /> : null}
           {e.project ? (
             <span className="flex min-w-0 items-center gap-1.5">
               <ProjectAvatar project={e.project} size="xs" />
@@ -684,7 +684,7 @@ function MyTaskRow({ e, today, onOpen, selected, onToggleSelect }: { e: Enriched
       // Compact rows (1.23.0, lib/density): a third less padding, the title a step smaller.
       className={`relative flex items-center gap-3 px-4 py-2.5 transition-colors compact:py-1.5 hover:bg-ground/60 ${selected ? 'bg-brand/5' : ''} ${e.task.priority === 'SUPER_URGENT' ? 'border-l-[3px] border-l-prio-super' : e.overdue ? 'border-l-2 border-l-overdue' : 'border-l-2 border-l-transparent'}`}
     >
-      {onToggleSelect ? <TaskSelectBox task={t} checked={!!selected} onChange={onToggleSelect} className="-m-1.5 [@media(pointer:coarse)]:-m-2.5" /> : null}
+      {onToggleSelect ? <TaskSelectBox task={t} checked={!!selected} onChange={onToggleSelect} className="-m-1.5 touch-wide:-m-2.5" /> : null}
       {/* The status: a named dot (its word on the phone line below, and in a column on a wide screen). */}
       <span role="img" aria-label={m.label} title={m.label} className="hidden h-2.5 w-2.5 flex-none rounded-full sm:block 2xl:hidden" style={{ background: m.color }} />
       {/* At least the usual width, so the titles line up; a longer number widens its row's column, never cut. */}

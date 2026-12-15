@@ -122,17 +122,17 @@ function AccountDialog({ user, onClose, children, size = 'wide' }: { user: ApiUs
                     to={user.id === myId ? '/performance' : `/performance/${encodeURIComponent(user.id)}`}
                     state={user.id === myId ? undefined : kpiLinkState('/admin/users')}
                     aria-label={`Performance of ${user.username}`}
-                    className="inline-flex items-center gap-1 rounded-lg px-1 text-sm font-semibold text-brand hover:underline [@media(pointer:coarse)]:!min-h-11"
+                    className="inline-flex items-center gap-1 rounded-lg px-1 text-sm font-semibold text-brand hover:underline touch-wide:!min-h-11"
                   >
                     Performance
                     <span aria-hidden="true">→</span>
                   </Link>
                 )}
                 {/* Sign in as (12 Dec 2026): see and do everything as this person for up to an hour; beside Performance. */}
-                <SignInAsButton user={user} className="[@media(pointer:coarse)]:!min-h-11" />
+                <SignInAsButton user={user} className="touch-wide:!min-h-11" />
               </div>
             </div>
-            <button type="button" onClick={onClose} aria-label="Close" title="Close (Esc)" className="grid h-10 w-10 flex-none place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink [@media(pointer:coarse)]:!h-11 [@media(pointer:coarse)]:!w-11">
+            <button type="button" onClick={onClose} aria-label="Close" title="Close (Esc)" className="grid h-10 w-10 flex-none place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink touch-wide:!h-11 touch-wide:!w-11">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
             </button>
           </header>
@@ -348,7 +348,7 @@ function usePasswordReset(person: { id: string; firstName: string; lastName: str
                   <FieldLabel htmlFor="eu-days">Unused, it stops working after</FieldLabel>
                   <LifetimeSelect id="eu-days" value={days} onChange={setChosenDays} disabled={makeMut.isPending} />
                 </div>
-                <Button type="button" variant="secondary" onClick={() => makeMut.mutate()} loading={makeMut.isPending} className="[@media(pointer:coarse)]:!min-h-11">
+                <Button type="button" variant="secondary" onClick={() => makeMut.mutate()} loading={makeMut.isPending} className="touch-wide:!min-h-11">
                   Make a temporary password
                 </Button>
               </div>
@@ -532,7 +532,7 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
         {/* 12 Dec 2026: compact cards, all three side by side when there is room (31rem), else one per row (never 2 + 1). */}
         <div data-role-cards className="grid grid-cols-[repeat(auto-fit,minmax(clamp(calc(33.333%_-_0.5rem),calc((31rem_-_100%)_*_999),100%),1fr))] gap-2">
         {ROLE_OPTIONS.map((r) => (
-          <label key={r.value} className={`flex items-start gap-2.5 rounded-lg border p-2.5 transition-colors [@media(pointer:coarse)]:!min-h-11 ${roles.has(r.value) ? 'border-brand/40 bg-brand/[0.04]' : 'border-line'} ${isSelf ? 'opacity-60' : 'cursor-pointer hover:bg-ground'}`}>
+          <label key={r.value} className={`flex items-start gap-2.5 rounded-lg border p-2.5 transition-colors touch-wide:!min-h-11 ${roles.has(r.value) ? 'border-brand/40 bg-brand/[0.04]' : 'border-line'} ${isSelf ? 'opacity-60' : 'cursor-pointer hover:bg-ground'}`}>
             <input type="checkbox" aria-label={r.label} checked={roles.has(r.value)} onChange={() => toggleRole(r.value)} className="mt-0.5 h-4 w-4 flex-none accent-brand" />
             <span>
               <span className="block text-sm font-medium text-ink">{r.label}</span>

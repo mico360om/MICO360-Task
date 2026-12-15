@@ -97,7 +97,7 @@ export function MyChecklistItems() {
           return (
             <li key={item.id} data-testid="my-checklist-item" data-item-id={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 first:pt-0 last:pb-0 compact:py-1">
               {item.isParent ? null : (
-                <label className="-m-1.5 grid h-8 w-8 flex-none cursor-pointer place-items-center [@media(pointer:coarse)]:-m-2.5 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11">
+                <label className="-m-1.5 grid h-8 w-8 flex-none cursor-pointer place-items-center touch-wide:-m-2.5 touch-wide:h-11 touch-wide:w-11">
                   <input type="checkbox" checked={done} aria-label={`${item.text} (${item.taskKey})`} onChange={() => void tick(item, !done)} className="h-[18px] w-[18px] accent-brand" />
                 </label>
               )}
@@ -105,7 +105,7 @@ export function MyChecklistItems() {
                 type="button"
                 onClick={() => openTask(item.taskId, undefined, { item: item.id })}
                 aria-label={`Open ${item.taskKey} at “${item.text}”`}
-                className="flex min-w-0 flex-[1_1_14rem] flex-col items-start gap-0.5 text-start [@media(pointer:coarse)]:min-h-11"
+                className="flex min-w-0 flex-[1_1_14rem] flex-col items-start gap-0.5 text-start touch-wide:min-h-11"
               >
                 <span className="flex min-w-0 max-w-full items-center gap-2">
                   <TaskKey value={item.taskKey} dense="compact" />
@@ -127,7 +127,7 @@ export function MyChecklistItems() {
         })}
       </ul>
       {items.length > FIRST ? (
-        <button type="button" onClick={() => setAll((a) => !a)} aria-expanded={all} className="mt-2 h-9 rounded-lg px-2 text-xs font-semibold text-brand hover:bg-ground sm:h-8 [@media(pointer:coarse)]:h-11">
+        <button type="button" onClick={() => setAll((a) => !a)} aria-expanded={all} className="mt-2 h-9 rounded-lg px-2 text-xs font-semibold text-brand hover:bg-ground sm:h-8 touch-wide:h-11">
           {all ? 'Show fewer' : `Show all ${items.length}`}
         </button>
       ) : null}

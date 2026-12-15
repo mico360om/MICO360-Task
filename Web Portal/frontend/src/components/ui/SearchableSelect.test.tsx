@@ -12,7 +12,7 @@ const opts = [
 describe('SearchableSelect', () => {
   it('is finger-sized on a touch screen (44px; the md trigger was 38px)', () => {
     render(<SearchableSelect options={opts} value="p2" onChange={() => {}} ariaLabel="Project" />);
-    expect(screen.getByRole('button', { name: /project/i }).className).toContain('[@media(pointer:coarse)]:!min-h-11');
+    expect(screen.getByRole('button', { name: /project/i }).className).toContain('touch-wide:!min-h-11');
   });
 
   it('shows the whole label on hover when the trigger cuts it short, and only then', () => {
@@ -195,7 +195,7 @@ describe('SearchableSelect — pictures and errors', () => {
     expect(trigger.className).toMatch(/rounded-full/);
     expect(trigger.className).toMatch(/bg-info-soft/);
     expect(trigger.className).not.toMatch(/(^|\s)w-full(\s|$)/);
-    expect(trigger.className).toContain('[@media(pointer:coarse)]:!min-h-11');
+    expect(trigger.className).toContain('touch-wide:!min-h-11');
     await userEvent.click(trigger);
     const panel = document.querySelector<HTMLElement>('[data-searchable-select-panel]')!;
     expect(panel.style.width).toBe('224px');

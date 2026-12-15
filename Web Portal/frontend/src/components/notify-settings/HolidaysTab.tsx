@@ -108,7 +108,7 @@ export function HolidaysTab({ companyId, data }: TabProps) {
             <Toggle on={draft.recurring} onChange={() => setDraft((d) => ({ ...d, recurring: !d.recurring }))} label="Every year" />
             <span aria-hidden="true">Every year</span>
           </div>
-          <Button onClick={submitAdd} disabled={add.isPending} className="[@media(pointer:coarse)]:!min-h-11">
+          <Button onClick={submitAdd} disabled={add.isPending} className="touch-wide:!min-h-11">
             Add
           </Button>
         </div>
@@ -137,10 +137,10 @@ export function HolidaysTab({ companyId, data }: TabProps) {
                       <Toggle on={editing.recurring} onChange={() => setEditing({ ...editing, recurring: !editing.recurring })} label="Every year" />
                       <span aria-hidden="true">Every year</span>
                     </div>
-                    <Button size="sm" onClick={() => update.mutate({ id: h.id, patch: changedOf(h, editing) })} disabled={update.isPending} className="[@media(pointer:coarse)]:!min-h-11">
+                    <Button size="sm" onClick={() => update.mutate({ id: h.id, patch: changedOf(h, editing) })} disabled={update.isPending} className="touch-wide:!min-h-11">
                       Save
                     </Button>
-                    <Button size="sm" variant="secondary" onClick={() => setEditing(null)} className="[@media(pointer:coarse)]:!min-h-11">
+                    <Button size="sm" variant="secondary" onClick={() => setEditing(null)} className="touch-wide:!min-h-11">
                       Cancel
                     </Button>
                   </li>
@@ -160,24 +160,24 @@ export function HolidaysTab({ companyId, data }: TabProps) {
                     {removing === h.id ? (
                       <div className="flex items-center gap-2">
                         <span className="text-sm text-ink">Remove {h.name}?</span>
-                        <Button size="sm" variant="danger" onClick={() => remove.mutate(h.id)} disabled={remove.isPending} className="[@media(pointer:coarse)]:!min-h-11">
+                        <Button size="sm" variant="danger" onClick={() => remove.mutate(h.id)} disabled={remove.isPending} className="touch-wide:!min-h-11">
                           Remove
                         </Button>
-                        <Button size="sm" variant="secondary" onClick={() => setRemoving(null)} className="[@media(pointer:coarse)]:!min-h-11">
+                        <Button size="sm" variant="secondary" onClick={() => setRemoving(null)} className="touch-wide:!min-h-11">
                           Keep
                         </Button>
                       </div>
                     ) : (
                       <div className="flex flex-wrap items-center gap-2">
                         {h.expected ? (
-                          <Button size="sm" onClick={() => update.mutate({ id: h.id, patch: { expected: false } })} aria-label={`Confirm ${h.name} on ${dayWithYear(h.day)}`} className="[@media(pointer:coarse)]:!min-h-11">
+                          <Button size="sm" onClick={() => update.mutate({ id: h.id, patch: { expected: false } })} aria-label={`Confirm ${h.name} on ${dayWithYear(h.day)}`} className="touch-wide:!min-h-11">
                             Confirm
                           </Button>
                         ) : null}
-                        <Button size="sm" variant="secondary" onClick={() => setEditing({ id: h.id, day: h.day, name: h.name, recurring: h.recurring })} aria-label={`Change ${h.name} on ${dayWithYear(h.day)}`} className="[@media(pointer:coarse)]:!min-h-11">
+                        <Button size="sm" variant="secondary" onClick={() => setEditing({ id: h.id, day: h.day, name: h.name, recurring: h.recurring })} aria-label={`Change ${h.name} on ${dayWithYear(h.day)}`} className="touch-wide:!min-h-11">
                           Change
                         </Button>
-                        <Button size="sm" variant="secondary" onClick={() => setRemoving(h.id)} aria-label={`Remove ${h.name} on ${dayWithYear(h.day)}`} className="[@media(pointer:coarse)]:!min-h-11">
+                        <Button size="sm" variant="secondary" onClick={() => setRemoving(h.id)} aria-label={`Remove ${h.name} on ${dayWithYear(h.day)}`} className="touch-wide:!min-h-11">
                           Remove
                         </Button>
                       </div>
@@ -187,7 +187,7 @@ export function HolidaysTab({ companyId, data }: TabProps) {
               )}
             </ul>
             <div className="mt-3">
-              <Button size="sm" variant="secondary" onClick={() => starter.mutate(y)} disabled={starter.isPending} className="[@media(pointer:coarse)]:!min-h-11">
+              <Button size="sm" variant="secondary" onClick={() => starter.mutate(y)} disabled={starter.isPending} className="touch-wide:!min-h-11">
                 Add the starter public holidays for {y}
               </Button>
             </div>

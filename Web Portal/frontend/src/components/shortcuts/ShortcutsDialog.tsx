@@ -88,7 +88,7 @@ export function ShortcutsDialog({
 
           <div className="flex items-start gap-3 border-t border-line bg-ground/60 px-5 py-3">
             {/* The shared switch: 44px tall to a finger, the same drawn track. */}
-            <span className="mt-0.5 flex flex-none [@media(pointer:coarse)]:-my-2.5">
+            <span className="mt-0.5 flex flex-none touch-wide:-my-2.5">
               <Toggle on={singleKeys} onChange={() => onSingleKeys(!singleKeys)} label="Single-key shortcuts" describedBy="shortcuts-single-help" />
             </span>
             <div className="min-w-0 text-xs text-ink-2">

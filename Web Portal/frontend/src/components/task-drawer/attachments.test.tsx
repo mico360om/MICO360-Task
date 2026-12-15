@@ -47,7 +47,7 @@ describe('Attachments: files and clients (1.23.7)', () => {
     expect(spec).toHaveAccessibleDescription(/A client always sees their own files/);
     expect(screen.getAllByText(/Client portal/)).toHaveLength(1);
     // A 44px target on a touch screen.
-    expect(spec.closest('label')!.className).toContain('[@media(pointer:coarse)]:!min-h-11');
+    expect(spec.closest('label')!.className).toContain('touch-wide:!min-h-11');
   });
 
   it('the hint says so when the task itself isn’t shown to clients yet', () => {

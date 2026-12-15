@@ -9,7 +9,7 @@ import { checkHostedApk } from '../lib/android-app-link';
 import { EXTENSION_INSTALL_HINT, HOSTED_EXTENSION_PATH } from '../lib/app-downloads';
 
 /** The footer's links: 28px tall for a mouse, 44px on a touch screen (a finger's size). */
-const FOOTER_LINK = 'inline-flex min-h-[28px] items-center gap-1 font-medium text-brand hover:underline [@media(pointer:coarse)]:min-h-11';
+const FOOTER_LINK = 'inline-flex min-h-[28px] items-center gap-1 font-medium text-brand hover:underline touch-wide:min-h-11';
 
 /** How often an open page checks for a new deployment. */
 const CHECK_EVERY_MS = 5 * 60 * 1000;

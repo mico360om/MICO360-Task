@@ -91,7 +91,7 @@ export function SettingsCategoryNav({ categories }: { categories: readonly HubCa
                   e.preventDefault();
                   go(c.id);
                 }}
-                className={`flex min-h-9 items-center whitespace-nowrap rounded-full border px-3 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(var(--c-brand-text))] xl:rounded-lg xl:border-0 xl:border-s-2 xl:px-3 [@media(pointer:coarse)]:min-h-11 ${
+                className={`flex min-h-9 items-center whitespace-nowrap rounded-full border px-3 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(var(--c-brand-text))] xl:rounded-lg xl:border-0 xl:border-s-2 xl:px-3 touch-wide:min-h-11 ${
                   current
                     ? 'border-brand bg-brand/10 text-brand xl:border-brand'
                     : 'border-line bg-surface text-ink-2 hover:text-ink xl:border-transparent xl:bg-transparent xl:hover:bg-surface'

@@ -18,7 +18,7 @@ import { useMediaQuery } from '../lib/useMediaQuery';
 /** Below 768px (the md width, in em as the layout's widths are): one card per company instead of the table. */
 const PHONE_QUERY = '(max-width: 47.9375em)';
 /** A finger-sized target on a touch screen ('!': over the base rule's 32px for every button). */
-const TOUCH = '[@media(pointer:coarse)]:!min-h-11';
+const TOUCH = 'touch-wide:!min-h-11';
 const ACTION = `rounded-lg border border-line px-2 py-1 text-xs font-medium transition-colors disabled:opacity-50 ${TOUCH}`;
 
 /**

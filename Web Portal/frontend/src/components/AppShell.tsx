@@ -77,7 +77,7 @@ function MobileMenu({ isAdmin, adminMenu, canLead, companyManager, chatUnread, t
             type="button"
             onClick={close}
             aria-label="Close menu"
-            className="absolute end-2 top-2.5 z-10 grid h-9 w-9 place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink [@media(pointer:coarse)]:top-1.5 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+            className="absolute end-2 top-2.5 z-10 grid h-9 w-9 place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink touch-wide:top-1.5 touch-wide:h-11 touch-wide:w-11"
           >
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M6 6l12 12M18 6L6 18" />
@@ -255,7 +255,7 @@ export function AppShell() {
             <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
               <button
                 onClick={() => setDrawerOpen(true)}
-                className="relative grid h-9 w-9 flex-none place-items-center rounded-lg border border-line text-ink transition-colors hover:bg-ground md:hidden [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                className="relative grid h-9 w-9 flex-none place-items-center rounded-lg border border-line text-ink transition-colors hover:bg-ground md:hidden touch-wide:h-11 touch-wide:w-11"
                 aria-label={menuButtonLabel(chatUnread)}
                 data-tour="menu"
               >
@@ -281,7 +281,7 @@ export function AppShell() {
               <SyncIndicator />
               {/* The header's N is the fallback: a page with its own "New …" takes the key. */}
               <span data-tour="new-task" className="inline-flex">
-                <NewTaskButton size="sm" compact shortcutPriority={0} openFromAddress className="[@media(pointer:coarse)]:!min-h-11 [@media(pointer:coarse)]:!min-w-11" />
+                <NewTaskButton size="sm" compact shortcutPriority={0} openFromAddress className="touch-wide:!min-h-11 touch-wide:!min-w-11" />
               </span>
               <span className="hidden h-6 w-px bg-line sm:block" aria-hidden="true" />
               <span data-tour="notifications" className="inline-flex">

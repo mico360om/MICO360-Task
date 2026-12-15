@@ -10,7 +10,7 @@ export function OrientationToggle({ value, onChange }: { value: DoorOrientation;
           type="button"
           aria-pressed={value === o}
           onClick={() => onChange(o)}
-          className={`min-h-9 rounded-md px-3 text-sm font-semibold capitalize transition-colors [@media(pointer:coarse)]:min-h-11 ${value === o ? 'bg-brand text-white' : 'text-ink-2 hover:text-ink'}`}
+          className={`min-h-9 rounded-md px-3 text-sm font-semibold capitalize transition-colors touch-wide:min-h-11 ${value === o ? 'bg-brand text-white' : 'text-ink-2 hover:text-ink'}`}
         >
           {o}
         </button>

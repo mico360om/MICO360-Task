@@ -17,7 +17,7 @@ const SORTS: { value: Sort; label: string }[] = [
 ];
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 /** 44px on touch screens (the global rule makes them only 32px). */
-const TOUCH = '[@media(pointer:coarse)]:!min-h-11';
+const TOUCH = 'touch-wide:!min-h-11';
 
 function sortRows(rows: HealthRow[], sort: Sort): HealthRow[] {
   if (sort === 'worst') return rows; // the server's order: red, amber, green; then most late; then name

@@ -15,7 +15,7 @@ export function PreviewStateSwitch({ value, onChange }: { value: PreviewState; o
           type="button"
           aria-pressed={value === s}
           onClick={() => onChange(s)}
-          className={`min-h-9 rounded-md px-3 text-sm font-semibold transition-colors [@media(pointer:coarse)]:min-h-11 ${value === s ? 'bg-brand text-white' : 'text-ink-2 hover:text-ink'}`}
+          className={`min-h-9 rounded-md px-3 text-sm font-semibold transition-colors touch-wide:min-h-11 ${value === s ? 'bg-brand text-white' : 'text-ink-2 hover:text-ink'}`}
         >
           {WORDS[s]}
         </button>

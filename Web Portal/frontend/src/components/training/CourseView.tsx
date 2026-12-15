@@ -343,7 +343,7 @@ function RateCourse({ course: c }: { course: CourseDetail }) {
         <legend className="sr-only">Your rating, 1 to 5 stars</legend>
         <div className="flex gap-1">
           {[1, 2, 3, 4, 5].map((n) => (
-            <label key={n} className="relative grid h-10 w-10 cursor-pointer place-items-center rounded-lg text-warning hover:bg-ground has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand/40 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11">
+            <label key={n} className="relative grid h-10 w-10 cursor-pointer place-items-center rounded-lg text-warning hover:bg-ground has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand/40 touch-wide:h-11 touch-wide:w-11">
               <input type="radio" name={name} value={n} checked={rating === n} onChange={() => void rate(n)} className="sr-only" />
               <span className="sr-only">
                 {n} {n === 1 ? 'star' : 'stars'}

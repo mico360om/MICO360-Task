@@ -24,10 +24,10 @@ export function reasonOf(err: unknown): string {
 }
 
 const LENGTHS = [15, 30, 45, 60, 90, 120, 180, 240, 360, 480].map((m) => ({ value: String(m), label: m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h` }));
-const field = 'w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 [@media(pointer:coarse)]:min-h-11';
+const field = 'w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 touch-wide:min-h-11';
 const label = 'flex flex-col gap-1 text-sm font-medium text-ink';
-const primary = 'rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 [@media(pointer:coarse)]:min-h-11';
-const secondary = 'rounded-xl border border-line px-4 py-2 text-sm font-medium text-ink hover:bg-ground [@media(pointer:coarse)]:min-h-11';
+const primary = 'rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 touch-wide:min-h-11';
+const secondary = 'rounded-xl border border-line px-4 py-2 text-sm font-medium text-ink hover:bg-ground touch-wide:min-h-11';
 
 export interface TaskOption {
   id: string;
@@ -304,7 +304,7 @@ export function SlotMenu({ at, day, minutes, onMeeting, onPlan, onClose }: { at:
   }, [onClose]);
   const left = Math.min(at.x, (typeof window !== 'undefined' ? window.innerWidth : 1200) - 240);
   const top = Math.min(at.y, (typeof window !== 'undefined' ? window.innerHeight : 800) - 130);
-  const item = 'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-sm text-ink hover:bg-ground focus:bg-ground focus:outline-none [@media(pointer:coarse)]:min-h-11';
+  const item = 'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-sm text-ink hover:bg-ground focus:bg-ground focus:outline-none touch-wide:min-h-11';
   return (
     <div ref={ref} role="menu" aria-label={`${dayLabel(day)} ${timeLabel(minutes)}`} className="fixed z-50 w-56 rounded-xl border border-line bg-surface p-1 shadow-lift animate-scale-in" style={{ left: Math.max(8, left), top: Math.max(8, top) }}>
       <button type="button" role="menuitem" className={item} onClick={onMeeting}>
@@ -380,21 +380,21 @@ export function ReminderEditor({ task, timeZone, people, onChanged, compact = fa
               </span>
               {r.canMute ? (
                 <NeedsInternet>
-                <button type="button" disabled={busy} onClick={() => run(() => api.mute(task.id, r.id, !r.muted), r.muted ? 'Reminder back on.' : 'Reminder muted for you.')} className="rounded-md border border-line px-2 py-1 text-xs font-semibold text-ink-2 hover:text-ink [@media(pointer:coarse)]:min-h-11">
+                <button type="button" disabled={busy} onClick={() => run(() => api.mute(task.id, r.id, !r.muted), r.muted ? 'Reminder back on.' : 'Reminder muted for you.')} className="rounded-md border border-line px-2 py-1 text-xs font-semibold text-ink-2 hover:text-ink touch-wide:min-h-11">
                   {r.muted ? 'Unmute' : 'Mute'}
                 </button>
                 </NeedsInternet>
               ) : null}
               {(r.canMute || (r.canChange && r.setById === r.userId)) && !r.muted && (r.state === 'sent' || r.state === 'send' || r.snoozedUntil) ? (
                 <NeedsInternet>
-                <button type="button" disabled={busy} onClick={() => run(() => api.snooze(task.id, r.id, r.snoozedUntil ? { until: null } : { minutes: 60 }), r.snoozedUntil ? 'Snooze cleared.' : 'Snoozed for an hour.')} className="rounded-md border border-line px-2 py-1 text-xs font-semibold text-ink-2 hover:text-ink [@media(pointer:coarse)]:min-h-11">
+                <button type="button" disabled={busy} onClick={() => run(() => api.snooze(task.id, r.id, r.snoozedUntil ? { until: null } : { minutes: 60 }), r.snoozedUntil ? 'Snooze cleared.' : 'Snoozed for an hour.')} className="rounded-md border border-line px-2 py-1 text-xs font-semibold text-ink-2 hover:text-ink touch-wide:min-h-11">
                   {r.snoozedUntil ? 'Unsnooze' : 'Snooze 1 h'}
                 </button>
                 </NeedsInternet>
               ) : null}
               {r.canChange ? (
                 <NeedsInternet>
-                <button type="button" disabled={busy} onClick={() => run(() => api.removeReminder(task.id, r.id), 'Reminder removed.')} aria-label={`Remove the reminder ${describeReminder(r, timeZone, timed(r.anchor))}`} className="rounded-md border border-line px-2 py-1 text-xs font-semibold text-danger hover:border-danger/50 [@media(pointer:coarse)]:min-h-11">
+                <button type="button" disabled={busy} onClick={() => run(() => api.removeReminder(task.id, r.id), 'Reminder removed.')} aria-label={`Remove the reminder ${describeReminder(r, timeZone, timed(r.anchor))}`} className="rounded-md border border-line px-2 py-1 text-xs font-semibold text-danger hover:border-danger/50 touch-wide:min-h-11">
                   Remove
                 </button>
                 </NeedsInternet>
@@ -425,12 +425,12 @@ export function ReminderEditor({ task, timeZone, people, onChanged, compact = fa
         <fieldset className="flex flex-col gap-1">
           <legend className="mb-1 text-sm font-semibold text-ink">Remind me</legend>
           {choices.map((c) => (
-            <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded-md px-1 text-sm text-ink hover:bg-surface [@media(pointer:coarse)]:min-h-11">
+            <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded-md px-1 text-sm text-ink hover:bg-surface touch-wide:min-h-11">
               <input type="radio" name={`remind-${task.id}`} value={c.key} checked={choice === c.key} onChange={() => setChoice(c.key)} className="accent-[rgb(var(--c-brand))]" />
               {c.label}
             </label>
           ))}
-          <label className="flex cursor-pointer flex-wrap items-center gap-2 rounded-md px-1 text-sm text-ink hover:bg-surface [@media(pointer:coarse)]:min-h-11">
+          <label className="flex cursor-pointer flex-wrap items-center gap-2 rounded-md px-1 text-sm text-ink hover:bg-surface touch-wide:min-h-11">
             <input type="radio" name={`remind-${task.id}`} value="at" checked={choice === 'at'} onChange={() => setChoice('at')} className="accent-[rgb(var(--c-brand))]" />
             At a date and time
             {choice === 'at' ? (

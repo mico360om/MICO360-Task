@@ -17,7 +17,7 @@ const ZONES: string[] = (() => {
   }
 })();
 
-const BOX = 'flex min-h-10 items-center gap-2 text-sm text-ink [@media(pointer:coarse)]:min-h-11';
+const BOX = 'flex min-h-10 items-center gap-2 text-sm text-ink touch-wide:min-h-11';
 
 /**
  * 1.28 Admin › Rooms → Add building / Edit building. 1.29 (owner, 4 Dec 2026): its companies — "All companies"

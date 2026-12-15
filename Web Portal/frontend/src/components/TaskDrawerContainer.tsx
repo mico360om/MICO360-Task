@@ -146,7 +146,7 @@ export function TaskDrawerContainer(given: TaskDrawerContainerProps) {
             <div className="pointer-events-none fixed inset-x-0 bottom-20 z-[70] flex justify-center px-4 sm:bottom-6">
               <p role="status" className="pointer-events-auto flex items-center gap-3 rounded-full border border-line bg-surface px-4 py-2 text-sm font-medium text-ink shadow-lift">
                 <span>{added}</span>
-                <button type="button" onClick={() => setAdded(null)} aria-label="Dismiss" className="text-ink-2 hover:text-ink [@media(pointer:coarse)]:!min-h-11">
+                <button type="button" onClick={() => setAdded(null)} aria-label="Dismiss" className="text-ink-2 hover:text-ink touch-wide:!min-h-11">
                   ✕
                 </button>
               </p>

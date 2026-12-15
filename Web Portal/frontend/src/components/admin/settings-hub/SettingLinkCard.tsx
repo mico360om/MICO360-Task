@@ -19,7 +19,7 @@ export function SettingLinkCard({ entry, chip }: { entry: SettingEntry; chip?: S
       <p className="mb-3 text-sm text-ink-2">{entry.description}</p>
       <Link
         to={entry.href!}
-        className="mt-auto inline-flex min-h-8 items-center gap-1 self-start text-sm font-semibold text-brand outline-none after:absolute after:inset-0 after:rounded-[inherit] after:content-[''] hover:underline [@media(pointer:coarse)]:min-h-11"
+        className="mt-auto inline-flex min-h-8 items-center gap-1 self-start text-sm font-semibold text-brand outline-none after:absolute after:inset-0 after:rounded-[inherit] after:content-[''] hover:underline touch-wide:min-h-11"
       >
         {entry.linkLabel}
         <span aria-hidden="true">→</span>

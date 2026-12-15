@@ -284,7 +284,7 @@ function ModuleTitleDialog({ courseId, module, onClose, onSaved }: { courseId: s
   );
 }
 
-const checkRow = 'flex cursor-pointer items-center gap-2.5 rounded-lg border border-line px-3 py-2 text-sm text-ink hover:bg-ground [@media(pointer:coarse)]:!min-h-11';
+const checkRow = 'flex cursor-pointer items-center gap-2.5 rounded-lg border border-line px-3 py-2 text-sm text-ink hover:bg-ground touch-wide:!min-h-11';
 
 /**
  * "Who sees it": a staff course's module follows a feature (people see it only if they can use that part of

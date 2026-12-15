@@ -41,7 +41,7 @@ export function ApprovalsCard({ onOpenTask }: { onOpenTask: (taskId: string) => 
                   type="button"
                   onClick={() => onOpenTask(t.id)}
                   // Compact rows (1.23.0, lib/density): a third less padding, the title a step smaller.
-                  className="flex w-full min-w-0 flex-col gap-0.5 rounded-lg px-2 py-2 text-start transition-colors compact:py-1 hover:bg-ground [@media(pointer:coarse)]:!min-h-11"
+                  className="flex w-full min-w-0 flex-col gap-0.5 rounded-lg px-2 py-2 text-start transition-colors compact:py-1 hover:bg-ground touch-wide:!min-h-11"
                 >
                   <span className={`flex min-w-0 items-center gap-2 text-sm ${DENSE_TEXT}`}>
                     <TaskKey value={t.key} dense="compact" />

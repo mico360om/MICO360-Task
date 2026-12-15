@@ -66,7 +66,7 @@ export function ActivityPage() {
   const noProjectsYet = useNoProjectsYet();
 
   const chip = (active: boolean) =>
-    `rounded-full px-3 py-1 text-xs font-medium transition-colors [@media(pointer:coarse)]:!min-h-11 [@media(pointer:coarse)]:!min-w-11 ${active ? 'bg-brand text-white shadow-brand' : 'border border-line text-ink-2 hover:bg-ground'}`;
+    `rounded-full px-3 py-1 text-xs font-medium transition-colors touch-wide:!min-h-11 touch-wide:!min-w-11 ${active ? 'bg-brand text-white shadow-brand' : 'border border-line text-ink-2 hover:bg-ground'}`;
 
   return (
     // The full content width, like the other list pages (owner, 19 Nov: "increase width"); the
@@ -89,7 +89,7 @@ export function ActivityPage() {
                 type="button"
                 aria-pressed={view === v.value}
                 onClick={() => setView(v.value)}
-                className={`h-8 rounded-lg px-3 text-sm font-medium transition-colors [@media(pointer:coarse)]:h-11 ${view === v.value ? 'bg-brand text-white' : 'text-ink-2 hover:bg-ground hover:text-ink'}`}
+                className={`h-8 rounded-lg px-3 text-sm font-medium transition-colors touch-wide:h-11 ${view === v.value ? 'bg-brand text-white' : 'text-ink-2 hover:bg-ground hover:text-ink'}`}
               >
                 {v.label}
               </button>

@@ -11,7 +11,7 @@ import { ChecklistChip, dayLabel, meetingName } from './calendar-ui';
 import { BellIcon, DayOffTag, HATCH_STYLE, PeopleIcon, TaskBar, blockName, blockTimes, keyMoveOf, reminderName, type KeyMove } from './schedule-chips';
 
 /** The All day row: Week's narrow days take two lines a task (its number and title readable), two lanes a day before "+N more"; Day one wide line, three lanes. */
-const MORE_BUTTON = 'flex h-6 items-center rounded px-1.5 text-[11px] font-semibold text-brand hover:bg-brand/[0.06] hover:underline [@media(pointer:coarse)]:h-[28px]';
+const MORE_BUTTON = 'flex h-6 items-center rounded px-1.5 text-[11px] font-semibold text-brand hover:bg-brand/[0.06] hover:underline touch-wide:h-[28px]';
 const ALL_DAY = { week: { lanes: 2, pitch: 40, lines: 2 as const }, day: { lanes: 3, pitch: 26, lines: 1 as const } };
 
 export interface HourGridProps {
@@ -165,7 +165,7 @@ export function HourGrid(p: HourGridProps) {
                 aria-current={isToday ? 'date' : undefined}
                 aria-pressed={p.selected !== null ? p.selected === day : undefined}
                 aria-label={`${dayLabel(day, { weekday: 'long', day: 'numeric', month: 'long' })}${off?.kind === 'holiday' ? `, ${off.name} (a day off)` : off ? ', a day off' : ''}${bells ? `, ${bells} ${bells === 1 ? 'reminder' : 'reminders'}` : ''}`}
-                className={`flex w-full flex-col items-center rounded-md px-1 py-0.5 transition-colors hover:bg-surface [@media(pointer:coarse)]:min-h-11 ${isToday ? 'text-brand' : 'text-ink'} ${p.selected === day ? 'ring-2 ring-brand' : ''}`}
+                className={`flex w-full flex-col items-center rounded-md px-1 py-0.5 transition-colors hover:bg-surface touch-wide:min-h-11 ${isToday ? 'text-brand' : 'text-ink'} ${p.selected === day ? 'ring-2 ring-brand' : ''}`}
               >
                 <span className="text-[11px] font-bold uppercase tracking-wide">{dayLabel(day, { weekday: 'short' })}</span>
                 <span className={`grid h-7 min-w-7 place-items-center rounded-full px-1 text-sm font-semibold tabular-nums ${isToday ? 'bg-brand text-white' : ''}`}>{Number(day.slice(8))}</span>
@@ -450,7 +450,7 @@ function WorkBlock({
           onClick={() => onRemove(b)}
           aria-label={`Remove planned time: ${b.taskKey} ${blockTimes(b, timeZone)}`}
           title="Remove this planned time"
-          className="grid h-5 w-5 flex-none place-items-center self-start rounded text-ink-2 opacity-70 hover:bg-ink/10 hover:text-ink hover:opacity-100 group-hover/block:opacity-100 [@media(pointer:coarse)]:h-7 [@media(pointer:coarse)]:w-7"
+          className="grid h-5 w-5 flex-none place-items-center self-start rounded text-ink-2 opacity-70 hover:bg-ink/10 hover:text-ink hover:opacity-100 group-hover/block:opacity-100 touch-wide:h-7 touch-wide:w-7"
         >
           <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
         </button>

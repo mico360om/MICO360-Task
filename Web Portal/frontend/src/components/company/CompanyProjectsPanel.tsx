@@ -30,7 +30,7 @@ export function CompanyProjectsPanel({ company }: { company: ApiCompany }) {
         <ul aria-label={`Projects of ${company.name}`} className="flex flex-col divide-y divide-line rounded-xl border border-line">
           {projects.map((p) => (
             <li key={p.id} className="flex items-center gap-3 px-3 py-2">
-              <Link to={`/projects/${encodeURIComponent(p.id)}`} className="flex min-w-0 flex-1 items-baseline gap-2 rounded text-sm text-ink hover:text-brand hover:underline [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:items-center">
+              <Link to={`/projects/${encodeURIComponent(p.id)}`} className="flex min-w-0 flex-1 items-baseline gap-2 rounded text-sm text-ink hover:text-brand hover:underline touch-wide:min-h-11 [@media(pointer:coarse)]:items-center">
                 <span className="flex-none font-mono text-xs text-ink-2">{p.code}</span>
                 <bdi className="min-w-0 truncate font-medium">{p.name}</bdi>
               </Link>

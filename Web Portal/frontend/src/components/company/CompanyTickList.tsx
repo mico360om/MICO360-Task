@@ -31,7 +31,7 @@ export interface CompanyTickListProps {
   headingLevel?: 3;
 }
 
-const BULK_BUTTON = 'rounded-lg px-2 py-1 text-xs font-semibold text-brand transition-colors hover:bg-ground disabled:text-ink-3 disabled:hover:bg-transparent [@media(pointer:coarse)]:!min-h-11';
+const BULK_BUTTON = 'rounded-lg px-2 py-1 text-xs font-semibold text-brand transition-colors hover:bg-ground disabled:text-ink-3 disabled:hover:bg-transparent touch-wide:!min-h-11';
 
 const fold = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase('en');
 
@@ -90,7 +90,7 @@ export function CompanyTickList({ legend, legendClassName = 'mb-1.5 text-sm font
             onKeyDown={(e) => {
               if (e.key === 'Enter') e.preventDefault();
             }}
-            className={fieldClass(false, 'w-full ps-9 [@media(pointer:coarse)]:!min-h-11')}
+            className={fieldClass(false, 'w-full ps-9 touch-wide:!min-h-11')}
           />
         </div>
       ) : null}
@@ -100,7 +100,7 @@ export function CompanyTickList({ legend, legendClassName = 'mb-1.5 text-sm font
           return (
             <li key={c.id}>
               <label
-                className={`flex min-w-0 cursor-pointer items-center rounded-lg border py-2 transition-colors ${grid ? 'gap-2 px-2' : 'gap-2.5 px-2.5'} hover:bg-ground [@media(pointer:coarse)]:!min-h-11 ${checked ? 'border-brand/40 bg-brand/[0.04]' : 'border-line'}`}
+                className={`flex min-w-0 cursor-pointer items-center rounded-lg border py-2 transition-colors ${grid ? 'gap-2 px-2' : 'gap-2.5 px-2.5'} hover:bg-ground touch-wide:!min-h-11 ${checked ? 'border-brand/40 bg-brand/[0.04]' : 'border-line'}`}
               >
                 <input
                   type={single ? 'radio' : 'checkbox'}

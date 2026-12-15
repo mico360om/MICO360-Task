@@ -306,7 +306,7 @@ export function TaskTable({
             label: 'Select',
             hideLabel: !selection.onSelectAll,
             header: selection.onSelectAll ? (
-              <label className="mx-auto grid h-8 w-8 cursor-pointer place-items-center compact:h-7 compact:w-7 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11">
+              <label className="mx-auto grid h-8 w-8 cursor-pointer place-items-center compact:h-7 compact:w-7 touch-wide:h-11 touch-wide:w-11">
                 <SelectAllBox
                   state={allState}
                   label={`Select all ${rows.length}${filterBar && tableFiltersActive(filters) ? ' matching' : ''}`}
@@ -318,7 +318,7 @@ export function TaskTable({
             pin: true,
             className: 'w-11 !px-0 text-center',
             cell: (t: ApiTask) => (
-              <label className="mx-auto grid h-8 w-8 cursor-pointer place-items-center compact:h-7 compact:w-7 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11">
+              <label className="mx-auto grid h-8 w-8 cursor-pointer place-items-center compact:h-7 compact:w-7 touch-wide:h-11 touch-wide:w-11">
                 <input
                   type="checkbox"
                   aria-label={selectBoxName(t)}

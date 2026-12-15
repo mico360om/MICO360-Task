@@ -176,7 +176,7 @@ describe('GuestContactsPage', () => {
     // Their own words in their own direction.
     expect(within(row('Ahmed Al Harthy')).getByText('Ahmed Al Harthy').tagName).toBe('BDI');
     // Finger-sized buttons on a touch screen.
-    for (const b of within(row('Sara Ali')).getAllByRole('button')) expect(b.className, b.textContent ?? '').toMatch(/\[@media\(pointer:coarse\)\]:!min-h-11/);
+    for (const b of within(row('Sara Ali')).getAllByRole('button')) expect(b.className, b.textContent ?? '').toMatch(/touch-wide:!min-h-11/);
   });
 
   it('filters by company list, status and search words — each asked of the server', async () => {

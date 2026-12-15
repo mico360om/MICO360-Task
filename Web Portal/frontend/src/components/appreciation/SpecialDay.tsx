@@ -52,7 +52,7 @@ export function SpecialDayChip() {
       to="/appreciations/mine"
       aria-label={`Appreciated today by ${day.from} — open My appreciations`}
       title={`Appreciated today by ${day.from}`}
-      className="inline-flex min-h-9 flex-none items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold shadow-sm transition-opacity hover:opacity-90 [@media(pointer:coarse)]:min-h-11"
+      className="inline-flex min-h-9 flex-none items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold shadow-sm transition-opacity hover:opacity-90 touch-wide:min-h-11"
       style={{ backgroundImage: `linear-gradient(135deg, ${band.from}, ${band.to})`, color: band.ink }}
     >
       <svg viewBox="0 0 24 24" width="14" height="14" fill="#FCD34D" stroke="#B45309" strokeWidth="1.2" strokeLinejoin="round" aria-hidden="true">

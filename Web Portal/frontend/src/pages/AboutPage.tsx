@@ -113,7 +113,7 @@ function AndroidApp() {
           href={link.href}
           {...(link.hosted ? { download: 'MICO360-Tasks.apk' } : { target: '_blank', rel: 'noopener noreferrer' })}
           title={link.hosted ? 'The MICO360 Tasks app for Android phones (an .apk file to install)' : 'The MICO360 Tasks app for Android phones'}
-          className="mt-2 inline-flex min-h-[28px] items-center text-sm font-semibold text-brand hover:underline [@media(pointer:coarse)]:min-h-11"
+          className="mt-2 inline-flex min-h-[28px] items-center text-sm font-semibold text-brand hover:underline touch-wide:min-h-11"
         >
           Download for Android
         </a>
@@ -264,7 +264,7 @@ export function AboutPage() {
                     type="button"
                     aria-pressed={kind === k.key}
                     onClick={() => setKind(k.key)}
-                    className={`inline-flex min-h-[32px] items-center rounded-full border px-3 text-sm font-medium transition-colors [@media(pointer:coarse)]:min-h-11 ${
+                    className={`inline-flex min-h-[32px] items-center rounded-full border px-3 text-sm font-medium transition-colors touch-wide:min-h-11 ${
                       kind === k.key ? 'border-brand bg-brand text-white' : 'border-line bg-surface text-ink-2 hover:border-ink-3 hover:text-ink'
                     }`}
                   >

@@ -66,7 +66,7 @@ describe('ActivityPage', () => {
     renderPage();
     const key = await screen.findByRole('button', { name: 'MICO-7' });
     expect(key.querySelector('[data-task-key="MICO-7"]')).not.toBeNull(); // 1.22.3: the chip, inside the link
-    expect(key.className).toMatch(/\[@media\(pointer:coarse\)\]:!min-h-11/);
+    expect(key.className).toMatch(/touch-wide:!min-h-11/);
   });
 
   it('heads an older day with its weekday, day and month, day before month', async () => {

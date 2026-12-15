@@ -60,7 +60,7 @@ export function assignedLines(rows: readonly AssignmentRow[]): AssignedLine[] {
   return out;
 }
 
-const rowButton = '!min-h-[40px] [@media(pointer:coarse)]:!min-h-11';
+const rowButton = '!min-h-[40px] touch-wide:!min-h-11';
 /** What a Withdraw confirmation is about: one assignment, one person of a group of people, or all of them. */
 type Withdrawing = { courseTitle: string; text: string; run: () => Promise<unknown> };
 
@@ -177,7 +177,7 @@ export function AssignmentsTab() {
                             if (!next.delete(a.id)) next.add(a.id);
                             return next;
                           })}
-                          className="mt-1 inline-flex min-h-[32px] items-center rounded-md text-xs font-semibold text-brand underline-offset-2 hover:underline [@media(pointer:coarse)]:!min-h-11"
+                          className="mt-1 inline-flex min-h-[32px] items-center rounded-md text-xs font-semibold text-brand underline-offset-2 hover:underline touch-wide:!min-h-11"
                         >
                           {shown ? 'Hide people' : 'Show people'}
                         </button>

@@ -82,7 +82,7 @@ export function BoardSearchBox({
               clear();
             }
           }}
-          className="h-9 w-full rounded-lg border border-line bg-surface ps-8 pe-9 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-brand focus:ring-2 focus:ring-brand/20 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:pe-11 [&::-webkit-search-cancel-button]:appearance-none"
+          className="h-9 w-full rounded-lg border border-line bg-surface ps-8 pe-9 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-brand focus:ring-2 focus:ring-brand/20 touch-wide:h-11 touch-wide:pe-11 [&::-webkit-search-cancel-button]:appearance-none"
         />
         {text ? (
           <button
@@ -90,7 +90,7 @@ export function BoardSearchBox({
             onClick={clear}
             aria-label="Clear search"
             title="Clear search (Esc)"
-            className="absolute end-0.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-md text-ink-2 transition-colors hover:bg-ground hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand [@media(pointer:coarse)]:end-0 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+            className="absolute end-0.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-md text-ink-2 transition-colors hover:bg-ground hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand touch-wide:end-0 touch-wide:h-11 touch-wide:w-11"
           >
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
               <path d="M6 6l12 12M18 6 6 18" />

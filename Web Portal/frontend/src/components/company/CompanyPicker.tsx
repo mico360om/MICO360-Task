@@ -143,7 +143,7 @@ export function CompanyPicker({ place = 'bar' }: { place?: 'bar' | 'menu' } = {}
               setOpen(true);
             }
           }}
-          className={`flex h-9 min-w-9 items-center gap-2 rounded-lg border border-line px-2 text-sm font-medium text-ink transition-colors hover:bg-ground [@media(pointer:coarse)]:!min-h-11 [@media(pointer:coarse)]:!min-w-11 ${inMenu ? 'w-full' : 'justify-center'}`}
+          className={`flex h-9 min-w-9 items-center gap-2 rounded-lg border border-line px-2 text-sm font-medium text-ink transition-colors hover:bg-ground touch-wide:!min-h-11 touch-wide:!min-w-11 ${inMenu ? 'w-full' : 'justify-center'}`}
         >
           {current ? <CompanyLogo company={current} size={20} /> : <AllCompaniesIcon />}
           {!wide && notPhone && current && !current.logoUrl ? <span className="max-w-[5rem] truncate text-xs font-semibold">{current.code}</span> : null}
@@ -179,7 +179,7 @@ export function CompanyPicker({ place = 'bar' }: { place?: 'bar' | 'menu' } = {}
               aria-checked={i === checked}
               tabIndex={-1}
               onClick={() => choose(o.id)}
-              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-start text-sm text-ink transition-colors hover:bg-ground focus:bg-ground focus:outline-none [@media(pointer:coarse)]:!min-h-11"
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-start text-sm text-ink transition-colors hover:bg-ground focus:bg-ground focus:outline-none touch-wide:!min-h-11"
             >
               {o.id === null ? <AllCompaniesIcon /> : <CompanyLogo company={o} size={20} />}
               {/* The whole name, wrapping (1.22): long company names were cut off. */}

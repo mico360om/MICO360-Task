@@ -83,7 +83,7 @@ export function TaskApproval({ task, onSetNeedsApproval, onApprove, onSendBack }
               {/* Offline app (Task 15): approving and sending back need the server. */}
               {onApprove ? (
                 <NeedsInternet>
-                <Button size="sm" loading={busy === 'approve'} disabled={busy !== null} onClick={() => void run('approve', onApprove, 'Couldn’t approve it. Please try again.')} className="[@media(pointer:coarse)]:!min-h-11">
+                <Button size="sm" loading={busy === 'approve'} disabled={busy !== null} onClick={() => void run('approve', onApprove, 'Couldn’t approve it. Please try again.')} className="touch-wide:!min-h-11">
                   Approve
                 </Button>
                 </NeedsInternet>
@@ -98,7 +98,7 @@ export function TaskApproval({ task, onSetNeedsApproval, onApprove, onSendBack }
                     setSendError(null);
                     setSending(true);
                   }}
-                  className="[@media(pointer:coarse)]:!min-h-11"
+                  className="touch-wide:!min-h-11"
                 >
                   Send back
                 </Button>

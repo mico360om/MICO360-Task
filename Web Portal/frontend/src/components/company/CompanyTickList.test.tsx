@@ -96,7 +96,7 @@ describe('CompanyTickList', () => {
   it('a touch screen gets 44px rows (the ! form beats the base 32px rule)', () => {
     render(<Many />);
     const row = screen.getByRole('checkbox', { name: 'Alpha Co' }).closest('label')!;
-    expect(row.className).toMatch(/\[@media\(pointer:coarse\)\]:!min-h-11/);
+    expect(row.className).toMatch(/touch-wide:!min-h-11/);
   });
 
   it('one of them (round buttons): picks a single company', async () => {

@@ -10,7 +10,7 @@ const ZOOMS: Array<{ span: number | null; label: string }> = [
   { span: 120, label: '2 hours' },
 ];
 
-const ZBTN = 'inline-grid min-h-9 min-w-9 place-items-center rounded-lg border border-line bg-surface px-2 text-sm font-semibold text-ink hover:bg-ground disabled:cursor-default disabled:opacity-40 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11';
+const ZBTN = 'inline-grid min-h-9 min-w-9 place-items-center rounded-lg border border-line bg-surface px-2 text-sm font-semibold text-ink hover:bg-ground disabled:cursor-default disabled:opacity-40 touch-wide:min-h-11 touch-wide:min-w-11';
 
 const hourWords = (h: number) => (h === 24 || h === 0 ? '12 AM' : `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`);
 

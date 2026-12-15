@@ -220,7 +220,7 @@ export function TasksTab({
               onClick={() => onFilter(f.v)}
               // flex-none: on a phone the chips keep their words whole and the group scrolls sideways
               // (shrunk to their 44px touch minimum, the words ran into each other).
-              className={`flex-none whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${TOUCH_TALL} [@media(pointer:coarse)]:!min-w-11 ${filter === f.v ? 'bg-surface text-ink shadow-soft' : 'text-ink-2 hover:text-ink'} ${f.v === 'overdue' && counts.overdue ? OVERDUE_CLASS.text : ''}`}
+              className={`flex-none whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${TOUCH_TALL} touch-wide:!min-w-11 ${filter === f.v ? 'bg-surface text-ink shadow-soft' : 'text-ink-2 hover:text-ink'} ${f.v === 'overdue' && counts.overdue ? OVERDUE_CLASS.text : ''}`}
             >
               {f.label} <span className="tabular-nums text-ink-3">{counts[f.v]}</span>
             </button>
@@ -229,7 +229,7 @@ export function TasksTab({
         <div className="flex items-center gap-2">
           <label className="relative min-w-0 flex-1 sm:w-60 sm:flex-none">
             <span className="sr-only">Find a task</span>
-            <input type="search" data-page-search value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a task…" className="h-9 [@media(pointer:coarse)]:h-11 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" />
+            <input type="search" data-page-search value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a task…" className="h-9 touch-wide:h-11 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" />
           </label>
           {project && columns ? <ViewSwitch label="Show tasks as" value={view} onChange={setView} options={VIEWS} /> : null}
         </div>

@@ -18,7 +18,7 @@ export function MergedToast({ text, onOpen, onUndo, onDismiss, ms = 12_000 }: { 
   const hold = (on: boolean) => () => {
     holding.current = on;
   };
-  const action = 'rounded-full px-2.5 py-1 text-sm font-semibold text-brand transition-colors hover:bg-ground [@media(pointer:coarse)]:!min-h-11';
+  const action = 'rounded-full px-2.5 py-1 text-sm font-semibold text-brand transition-colors hover:bg-ground touch-wide:!min-h-11';
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-20 z-[70] flex justify-center px-4 sm:bottom-6" onClick={(e) => e.stopPropagation()}>
       <div
@@ -40,7 +40,7 @@ export function MergedToast({ text, onOpen, onUndo, onDismiss, ms = 12_000 }: { 
             Undo
           </button>
         ) : null}
-        <button type="button" onClick={onDismiss} aria-label="Dismiss" className="grid h-8 w-8 place-items-center rounded-full text-ink-2 hover:text-ink [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11">
+        <button type="button" onClick={onDismiss} aria-label="Dismiss" className="grid h-8 w-8 place-items-center rounded-full text-ink-2 hover:text-ink touch-wide:h-11 touch-wide:w-11">
           ✕
         </button>
       </div>

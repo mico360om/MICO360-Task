@@ -81,7 +81,7 @@ export function ImpersonationBar() {
           type="button"
           onClick={back}
           disabled={busy}
-          className="min-h-9 flex-none rounded-lg border border-white/70 bg-white px-3 py-1 text-sm font-semibold text-[#b42318] transition-colors hover:bg-white/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-70 [@media(pointer:coarse)]:min-h-11"
+          className="min-h-9 flex-none rounded-lg border border-white/70 bg-white px-3 py-1 text-sm font-semibold text-[#b42318] transition-colors hover:bg-white/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-70 touch-wide:min-h-11"
         >
           {busy ? 'Going back…' : 'Back to my account'}
         </button>

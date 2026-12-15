@@ -46,7 +46,7 @@ export function TeamsLinkField({ checked, onChange, organizerIsMe, hadTeams, pen
     : 'Or paste a link in Online link.';
   return (
     <div className="sm:col-span-2">
-      <label className="inline-flex min-h-[2.25rem] cursor-pointer items-center gap-2 rounded-lg text-sm font-medium text-ink [@media(pointer:coarse)]:min-h-11">
+      <label className="inline-flex min-h-[2.25rem] cursor-pointer items-center gap-2 rounded-lg text-sm font-medium text-ink touch-wide:min-h-11">
         <input
           type="checkbox"
           checked={checked}

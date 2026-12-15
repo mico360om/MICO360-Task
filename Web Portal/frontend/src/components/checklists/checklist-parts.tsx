@@ -7,7 +7,7 @@ import type { CLPerson } from '../../lib/checklist-tree';
 
 /** 44px on a touch screen; compact with a mouse. */
 export const ICON_BUTTON =
-  'grid h-9 w-9 flex-none place-items-center rounded-lg text-ink-3 transition-colors hover:bg-ground hover:text-ink sm:h-8 sm:w-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11';
+  'grid h-9 w-9 flex-none place-items-center rounded-lg text-ink-3 transition-colors hover:bg-ground hover:text-ink sm:h-8 sm:w-8 touch-wide:h-11 touch-wide:w-11';
 
 export const DotsIcon = () => (
   <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
@@ -93,7 +93,7 @@ export function ActionsMenu({ label, entries, className = '' }: { label: string;
                 trigger.current?.focus();
                 entry.onSelect();
               }}
-              className={`flex w-full items-center px-3 py-2 text-start text-sm hover:bg-ground focus-visible:bg-ground focus-visible:outline-none sm:py-1.5 [@media(pointer:coarse)]:min-h-11 ${entry.danger ? 'text-danger' : 'text-ink'}`}
+              className={`flex w-full items-center px-3 py-2 text-start text-sm hover:bg-ground focus-visible:bg-ground focus-visible:outline-none sm:py-1.5 touch-wide:min-h-11 ${entry.danger ? 'text-danger' : 'text-ink'}`}
             >
               {entry.label}
             </button>
@@ -149,7 +149,7 @@ export function AssignStrip({ text, people, current, onPick, onClose }: { text: 
           {problem}
         </p>
       ) : null}
-      <button type="button" onClick={onClose} className="mt-1.5 h-9 rounded-lg px-2.5 text-xs font-medium text-ink-2 hover:bg-surface sm:h-8 [@media(pointer:coarse)]:h-11">
+      <button type="button" onClick={onClose} className="mt-1.5 h-9 rounded-lg px-2.5 text-xs font-medium text-ink-2 hover:bg-surface sm:h-8 touch-wide:h-11">
         Cancel
       </button>
     </div>
@@ -191,17 +191,17 @@ export function DueStrip({ text, current, onSave, onClose }: { text: string; cur
             void save(value || null);
           }
         }}
-        className="h-9 min-w-0 rounded-lg border border-line bg-surface px-2.5 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 [@media(pointer:coarse)]:h-11"
+        className="h-9 min-w-0 rounded-lg border border-line bg-surface px-2.5 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 touch-wide:h-11"
       />
-      <button type="button" aria-label="Save the due date" disabled={saving} onClick={() => void save(value || null)} className="h-9 rounded-lg bg-brand px-3 text-xs font-semibold text-white hover:bg-brand-2 disabled:opacity-50 sm:h-8 [@media(pointer:coarse)]:h-11">
+      <button type="button" aria-label="Save the due date" disabled={saving} onClick={() => void save(value || null)} className="h-9 rounded-lg bg-brand px-3 text-xs font-semibold text-white hover:bg-brand-2 disabled:opacity-50 sm:h-8 touch-wide:h-11">
         Save
       </button>
       {current ? (
-        <button type="button" disabled={saving} onClick={() => void save(null)} className="h-9 rounded-lg px-2.5 text-xs font-medium text-ink-2 hover:bg-surface sm:h-8 [@media(pointer:coarse)]:h-11">
+        <button type="button" disabled={saving} onClick={() => void save(null)} className="h-9 rounded-lg px-2.5 text-xs font-medium text-ink-2 hover:bg-surface sm:h-8 touch-wide:h-11">
           No due date
         </button>
       ) : null}
-      <button type="button" onClick={onClose} className="h-9 rounded-lg px-2.5 text-xs font-medium text-ink-2 hover:bg-surface sm:h-8 [@media(pointer:coarse)]:h-11">
+      <button type="button" onClick={onClose} className="h-9 rounded-lg px-2.5 text-xs font-medium text-ink-2 hover:bg-surface sm:h-8 touch-wide:h-11">
         Cancel
       </button>
       {problem ? (
@@ -226,7 +226,7 @@ export function SuggestionReview({ steps, onAdd, onDiscard }: { steps: string[];
       <ul className="flex flex-col gap-1">
         {steps.map((step, i) => (
           <li key={`${i}-${step}`}>
-            <label className="flex min-h-[36px] cursor-pointer items-center gap-2 rounded-md px-1 text-sm text-ink hover:bg-surface [@media(pointer:coarse)]:min-h-11">
+            <label className="flex min-h-[36px] cursor-pointer items-center gap-2 rounded-md px-1 text-sm text-ink hover:bg-surface touch-wide:min-h-11">
               <input type="checkbox" checked={chosen[i] ?? false} onChange={() => setChosen((c) => c.map((v, j) => (j === i ? !v : v)))} className="h-4 w-4 flex-none accent-brand" />
               <span dir="auto">{step}</span>
             </label>
@@ -245,11 +245,11 @@ export function SuggestionReview({ steps, onAdd, onDiscard }: { steps: string[];
               setAdding(false);
             }
           }}
-          className="h-9 rounded-lg bg-brand px-3 text-xs font-semibold text-white transition-colors hover:bg-brand-2 disabled:opacity-50 sm:h-8 [@media(pointer:coarse)]:h-11"
+          className="h-9 rounded-lg bg-brand px-3 text-xs font-semibold text-white transition-colors hover:bg-brand-2 disabled:opacity-50 sm:h-8 touch-wide:h-11"
         >
           {adding ? 'Adding…' : `Add ${picked.length} ${picked.length === 1 ? 'step' : 'steps'}`}
         </button>
-        <button type="button" onClick={onDiscard} disabled={adding} className="h-9 rounded-lg px-3 text-xs font-medium text-ink-2 hover:bg-surface sm:h-8 [@media(pointer:coarse)]:h-11">
+        <button type="button" onClick={onDiscard} disabled={adding} className="h-9 rounded-lg px-3 text-xs font-medium text-ink-2 hover:bg-surface sm:h-8 touch-wide:h-11">
           Discard
         </button>
       </div>

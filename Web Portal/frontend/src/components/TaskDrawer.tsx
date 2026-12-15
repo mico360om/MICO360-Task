@@ -234,7 +234,7 @@ export type { TaskStepper };
 export const UNSAVED_FIELD = '[data-unsaved]';
 
 const STEP_BUTTON =
-  'inline-flex h-9 flex-none items-center justify-center gap-1 rounded-lg border border-line px-2 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand disabled:cursor-default disabled:opacity-40 disabled:hover:border-line disabled:hover:text-ink max-sm:w-11 max-sm:px-0 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:!min-w-11';
+  'inline-flex h-9 flex-none items-center justify-center gap-1 rounded-lg border border-line px-2 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand disabled:cursor-default disabled:opacity-40 disabled:hover:border-line disabled:hover:text-ink max-sm:w-11 max-sm:px-0 touch-wide:h-11 touch-wide:!min-w-11';
 const Chevron = ({ dir }: { dir: StepDirection }) => (
   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="rtl:rotate-180">
     <path d={dir === 'previous' ? 'M15 18l-6-6 6-6' : 'M9 18l6-6-6-6'} />
@@ -307,7 +307,7 @@ function ClientViewSwitch({
         {' '}Its description only with “Also show its description”, files only those marked “Show to client”. Never people or the team’s comments, except replies marked “Visible to client”.
       </p>
       {on && onDescription ? (
-        <label className="mt-2 flex min-h-9 cursor-pointer items-center gap-2 text-sm text-ink [@media(pointer:coarse)]:min-h-11">
+        <label className="mt-2 flex min-h-9 cursor-pointer items-center gap-2 text-sm text-ink touch-wide:min-h-11">
           <input
             type="checkbox"
             checked={ticking ?? description}
@@ -640,7 +640,7 @@ export function TaskDrawer({
                 aria-label="Edit task"
                 title={editHint ? editHint.title('Edit every detail of the task') : 'Edit every detail of the task'}
                 aria-keyshortcuts={editHint?.aria}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-2.5 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand [@media(pointer:coarse)]:h-11"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-2.5 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand touch-wide:h-11"
               >
                 <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
@@ -670,7 +670,7 @@ export function TaskDrawer({
               onClick={onClose}
               aria-label="Close"
               title="Close (Esc)"
-              className="grid h-9 w-9 flex-none place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+              className="grid h-9 w-9 flex-none place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11"
             >
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                 <path d="M18 6 6 18M6 6l12 12" />
@@ -803,7 +803,7 @@ export function TaskDrawer({
               {/* On a phone the question takes its own line, so the buttons stay together under it. */}
               {/* Recycle Bin: nothing is lost at once — it can be restored for 60 days (Undo right after). */}
               <span className="text-right text-sm text-ink max-sm:basis-full">{inSeries ? seriesDeleteAsk(seriesSize) : DELETE_ASK}</span>
-              <button type="button" onClick={() => onDelete()} className="h-9 rounded-lg bg-danger px-3 text-xs font-semibold text-white transition-colors hover:brightness-95 sm:h-8 [@media(pointer:coarse)]:h-11">
+              <button type="button" onClick={() => onDelete()} className="h-9 rounded-lg bg-danger px-3 text-xs font-semibold text-white transition-colors hover:brightness-95 sm:h-8 touch-wide:h-11">
                 {inSeries ? 'This copy' : 'Delete'}
               </button>
               {inSeries ? (
@@ -815,12 +815,12 @@ export function TaskDrawer({
                   aria-disabled={seriesDeleteBlocked ? 'true' : undefined}
                   aria-describedby={seriesDeleteBlocked ? seriesWhyId : undefined}
                   title={seriesDeleteBlocked ?? undefined}
-                  className="h-9 rounded-lg bg-danger px-3 text-xs font-semibold text-white transition-colors hover:brightness-95 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:brightness-100 sm:h-8 [@media(pointer:coarse)]:h-11"
+                  className="h-9 rounded-lg bg-danger px-3 text-xs font-semibold text-white transition-colors hover:brightness-95 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:brightness-100 sm:h-8 touch-wide:h-11"
                 >
                   {seriesSize && seriesSize > 1 ? `Entire series (${seriesSize})` : 'Entire series'}
                 </button>
               ) : null}
-              <button ref={keepRef} type="button" onClick={() => setConfirmingDelete(false)} className="h-9 rounded-lg px-3 text-xs font-medium text-ink-2 transition-colors hover:bg-ground sm:h-8 [@media(pointer:coarse)]:h-11">
+              <button ref={keepRef} type="button" onClick={() => setConfirmingDelete(false)} className="h-9 rounded-lg px-3 text-xs font-medium text-ink-2 transition-colors hover:bg-ground sm:h-8 touch-wide:h-11">
                 Cancel
               </button>
               {inSeries && seriesDeleteBlocked ? (
@@ -847,7 +847,7 @@ export function TaskDrawer({
                 aria-keyshortcuts={deleteBlocked ? undefined : deleteHint?.aria}
                 aria-disabled={deleteBlocked ? 'true' : undefined}
                 aria-describedby={deleteBlocked ? deleteWhyId : undefined}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-ink-3 transition-colors hover:bg-danger-soft hover:text-danger aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-transparent aria-disabled:hover:text-ink-3 sm:h-8 [@media(pointer:coarse)]:h-11"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-ink-3 transition-colors hover:bg-danger-soft hover:text-danger aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-transparent aria-disabled:hover:text-ink-3 sm:h-8 touch-wide:h-11"
               >
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M6 6v14a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V6M10 11v6M14 11v6" />

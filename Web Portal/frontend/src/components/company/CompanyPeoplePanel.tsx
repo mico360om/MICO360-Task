@@ -10,7 +10,7 @@ import { companyPeopleKey, peopleChangeText, personName, problemText, refreshCom
 
 const STATUS_WORD: Record<CompanyPerson['status'], string> = { ACTIVE: 'Active', INACTIVE: 'Inactive', SUSPENDED: 'Suspended' };
 /** A finger-sized target on a touch screen. */
-const TOUCH = '[@media(pointer:coarse)]:!min-h-11';
+const TOUCH = 'touch-wide:!min-h-11';
 
 /**
  * A company's people (the Companies page's People tab): who is in it, their primary company marked,
@@ -90,7 +90,7 @@ export function CompanyPeoplePanel({ company }: { company: ApiCompany }) {
                 disabled={removeMut.isPending && removeMut.variables?.id === p.id}
                 aria-label={`Remove ${personName(p)} from ${company.name}`}
                 title={`Remove from ${company.name}`}
-                className="grid h-8 w-8 flex-none place-items-center rounded-lg text-ink-2 transition-colors hover:bg-danger-soft hover:text-danger disabled:opacity-50 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                className="grid h-8 w-8 flex-none place-items-center rounded-lg text-ink-2 transition-colors hover:bg-danger-soft hover:text-danger disabled:opacity-50 touch-wide:h-11 touch-wide:w-11"
               >
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
               </button>
@@ -139,7 +139,7 @@ function AddPeople({ company, members, onCancel, onDone }: { company: ApiCompany
     <div className="flex flex-col gap-2 rounded-xl border border-line bg-ground/60 p-3">
       {problem ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p> : null}
       <label htmlFor={searchId} className="sr-only">Find people</label>
-      <input id={searchId} type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find people" className={fieldClass(false, '[@media(pointer:coarse)]:!min-h-11')} />
+      <input id={searchId} type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find people" className={fieldClass(false, 'touch-wide:!min-h-11')} />
       {usersQ.isLoading ? (
         <p className="text-sm text-ink-2">Loading…</p>
       ) : usersQ.isError ? (
@@ -150,7 +150,7 @@ function AddPeople({ company, members, onCancel, onDone }: { company: ApiCompany
         <div role="group" aria-label={`People to add to ${company.name}`} className="flex max-h-56 flex-col overflow-y-auto">
           {shown.length === 0 ? <p className="px-1 py-2 text-sm text-ink-2">No one matches.</p> : null}
           {shown.map((u) => (
-            <label key={u.id} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-surface [@media(pointer:coarse)]:min-h-11">
+            <label key={u.id} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-surface touch-wide:min-h-11">
               <input type="checkbox" checked={chosen.has(u.id)} onChange={() => toggle(u.id)} className="h-4 w-4 flex-none accent-brand" />
               <span className="min-w-0">
                 <bdi className="block truncate text-sm text-ink">{personName(u)}</bdi>
