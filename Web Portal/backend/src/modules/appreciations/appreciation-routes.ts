@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { AuthGuard } from '../auth/auth-guard';
 import { NotFoundError } from '../../lib/http-errors';
 import { buildXlsx, XLSX_CONTENT_TYPE } from '../../lib/xlsx-writer';
-import { APPRECIATION_ANIMATIONS, APPRECIATION_ICONS, APPRECIATION_STATUSES, APPRECIATION_THEMES, LIMITS, dayWords, normaliseTheme } from './appreciation-rules';
+import { APPRECIATION_ANIMATIONS, APPRECIATION_ICONS, APPRECIATION_STATUSES, APPRECIATION_THEMES, LIMITS, PEER_LIMITS, PEER_WORDS, dayWords, normaliseTheme } from './appreciation-rules';
 import type { AppreciationService, ListFilters, ManagedRow } from './appreciation-service';
 
 /**
@@ -11,6 +11,8 @@ import type { AppreciationService, ListFilters, ManagedRow } from './appreciatio
  *
  *   /appreciations/me…             the person's own: today's (Dashboard theme, banner, popup), accept, close the
  *                                  popup, My appreciations
+ *   /appreciations/give…           colleague appreciations (15 Dec 2026): any active staff member thanks a colleague
+ *                                  in a company they share (the service checks who, the limits and the words)
  *   /appreciations/manage/…        administrators and Appreciation managers (the service checks): templates,
  *                                  people and companies to pick, send, history (+ Excel), edit and cancel
  */
@@ -55,11 +57,21 @@ const acceptBody = z
   .nullable()
   .optional();
 
+// 15 Dec 2026: a colleague appreciation — a template, a short own message (plain text, cleaned by the service), or both.
+const giveBody = z
+  .object({
+    recipientId: z.string().regex(ID, 'Choose a colleague.'),
+    templateId: z.string().regex(ID).nullable().optional(),
+    message: z.string().max(PEER_LIMITS.message * 2, PEER_WORDS.tooLong).nullable().optional(),
+  })
+  .strict();
+
 const listQuery = z.object({
   id: z.string().regex(ID).optional(),
   personId: z.string().regex(ID).optional(),
   status: z.enum(APPRECIATION_STATUSES).optional(),
   templateId: z.string().regex(ID).optional(),
+  kind: z.enum(['colleague', 'manager']).optional(),
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   page: z.coerce.number().int().min(1).max(10_000).optional(),
@@ -88,8 +100,9 @@ export function appreciationXlsx(rows: ManagedRow[], timeZone: string, now: Date
           { header: 'Accepted at' },
           { header: 'Note', wrap: true },
           { header: 'Sent by' },
+          { header: 'From a colleague' },
         ],
-        rows: rows.map((r) => [{ date: r.day }, r.recipient.name, r.company.name, r.title, r.message, r.templateName ?? '', STATUS_WORDS[r.status] ?? r.status, at(r.acceptedAt), r.acceptNote ?? '', r.sender.name]),
+        rows: rows.map((r) => [{ date: r.day }, r.recipient.name, r.company.name, r.title, r.message, r.templateName ?? '', STATUS_WORDS[r.status] ?? r.status, at(r.acceptedAt), r.acceptNote ?? '', r.sender.name, r.colleague ? 'Yes' : '']),
       },
     ],
     { title: 'Employee appreciations', brand: '#B91C1C' },
@@ -117,6 +130,18 @@ export async function registerAppreciationRoutes(app: FastifyInstance, deps: App
     return { data: await service.accept(me(req), id, note, req.ip) };
   });
   app.post('/appreciations/me/:id/close', auth, async (req) => ({ data: await service.closePopup(me(req), idOf(req)) }));
+
+  // ── Colleague appreciations (15 Dec 2026) ───────────────────────────────────
+  app.get('/appreciations/give', auth, async (req) => ({ data: await service.giveStatus(me(req)) }));
+  app.get('/appreciations/give/colleagues', auth, async (req) => {
+    const q = z.object({ search: z.string().max(80).optional() }).parse(req.query ?? {});
+    return { data: await service.colleagues(me(req), q.search ?? '') };
+  });
+  app.get('/appreciations/give/templates', auth, async (req) => ({ data: await service.giveTemplates(me(req)) }));
+  app.post('/appreciations/give', auth, async (req, reply) => {
+    const body = giveBody.parse(req.body);
+    return reply.code(201).send({ data: await service.give(me(req), { recipientId: body.recipientId, templateId: body.templateId ?? null, message: body.message ?? null }, req.ip) });
+  });
 
   // ── Managing ────────────────────────────────────────────────────────────────
   app.get('/appreciations/manage/templates', auth, async (req) => {

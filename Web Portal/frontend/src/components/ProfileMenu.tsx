@@ -152,6 +152,13 @@ export function ProfileMenu({ canLead }: ProfileMenuProps = {}) {
               </svg>
               {t('My appreciations')}
             </Link>
+            {/* 15 Dec 2026: thank a colleague (My appreciations opens the Give window). */}
+            <Link to="/appreciations/mine?give=1" role="menuitem" onClick={() => setOpen(false)} className={itemClass} data-give-menu>
+              <MenuIcon>
+                <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />
+              </MenuIcon>
+              {t('Give appreciation')}
+            </Link>
             {/* Offline app (Task 15): the installed app's Sync panel (also from the top bar's chip). */}
             {installed ? (
               <button

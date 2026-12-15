@@ -5,6 +5,11 @@ import {
   BUILT_IN_ICON_UPGRADES,
   BUILT_IN_TEMPLATES,
   canManageAppreciations,
+  canGiveAppreciation,
+  peerKeyOf,
+  sharedCompany,
+  PEER_LIMITS,
+  PEER_WORDS,
   normaliseTheme,
   cleanNote,
   companyToday,
@@ -139,5 +144,31 @@ describe('colours and icons (1.24.4, owner 19 Nov)', () => {
       { key: 'leadership', from: 'trophy', to: 'crown' },
     ]);
     for (const u of BUILT_IN_ICON_UPGRADES) expect(icon(u.key)).toBe(u.to);
+  });
+});
+
+describe('colleague appreciations (15 Dec 2026)', () => {
+  it('any active staff member may give; a client or an inactive account never', () => {
+    expect(canGiveAppreciation({ active: true, client: false })).toBe(true);
+    expect(canGiveAppreciation({ active: true, client: true })).toBe(false);
+    expect(canGiveAppreciation({ active: false, client: false })).toBe(false);
+  });
+
+  it('the once-a-day key is sender, colleague and day', () => {
+    expect(peerKeyOf('s1', 'r1', '2026-12-15')).toBe('s1:r1:2026-12-15');
+    expect(peerKeyOf('x'.repeat(36), 'y'.repeat(36), '2026-12-15').length).toBeLessThanOrEqual(100);
+  });
+
+  it('sent within a shared company: the colleague’s primary, else the sender’s primary, else the first shared; none shared → null', () => {
+    expect(sharedCompany({ companyIds: ['A', 'B'], primaryCompanyId: 'A' }, { companyIds: ['A', 'B'], primaryCompanyId: 'B' })).toBe('B');
+    expect(sharedCompany({ companyIds: ['A', 'B'], primaryCompanyId: 'A' }, { companyIds: ['C', 'B', 'A'], primaryCompanyId: 'C' })).toBe('A');
+    expect(sharedCompany({ companyIds: ['A', 'B'], primaryCompanyId: null }, { companyIds: ['C', 'B', 'A'], primaryCompanyId: 'C' })).toBe('B');
+    expect(sharedCompany({ companyIds: ['A'], primaryCompanyId: 'A' }, { companyIds: ['B'], primaryCompanyId: 'B' })).toBeNull();
+  });
+
+  it('the limits and their plain words', () => {
+    expect(PEER_LIMITS).toMatchObject({ perWeek: 5, windowDays: 7, message: 500 });
+    expect(PEER_WORDS.sameDay('Sara Khan')).toBe('You’ve already thanked Sara Khan today. You can thank them again tomorrow.');
+    expect(PEER_WORDS.week('22 Dec 2026')).toMatch(/5 appreciations in the last 7 days.*22 Dec 2026\.$/);
   });
 });

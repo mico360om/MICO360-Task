@@ -137,7 +137,7 @@ function HistoryTab({ today }: { today: string }) {
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   return (
     <div className="flex flex-col gap-4">
-      <div className="card card-pad grid gap-3 sm:grid-cols-2 lg:grid-cols-6 lg:items-end">
+      <div className="card card-pad grid gap-3 sm:grid-cols-2 lg:grid-cols-7 lg:items-end">
         <div className="flex flex-col gap-1 lg:col-span-2">
           <FieldLabel htmlFor={`${id}-person`}>Person</FieldLabel>
           <select id={`${id}-person`} className={fieldClass(false)} value={f.personId ?? ''} onChange={(e) => set('personId', e.target.value)}>
@@ -154,6 +154,15 @@ function HistoryTab({ today }: { today: string }) {
             {APPRECIATION_STATUSES.map((s) => (
               <option key={s} value={s}>{STATUS_WORDS[s]}</option>
             ))}
+          </select>
+        </div>
+        {/* 15 Dec 2026: colleague appreciations (given by any staff member) or the ones sent from this page. */}
+        <div className="flex flex-col gap-1">
+          <FieldLabel htmlFor={`${id}-kind`}>Sent by</FieldLabel>
+          <select id={`${id}-kind`} className={fieldClass(false)} value={f.kind ?? ''} onChange={(e) => set('kind', e.target.value)}>
+            <option value="">Anyone</option>
+            <option value="colleague">Colleagues</option>
+            <option value="manager">This page</option>
           </select>
         </div>
         <div className="flex flex-col gap-1">
@@ -223,6 +232,7 @@ function HistoryTab({ today }: { today: string }) {
                   <bdi className="font-semibold text-ink">{r.recipient.name}</bdi>
                   <span dir="auto" className="text-ink-2">{r.title}</span>
                   <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_TONE[r.status as AppreciationStatus]}`}>{STATUS_WORDS[r.status as AppreciationStatus]}</span>
+                  {r.colleague ? <span className="rounded-full border border-line px-2 py-0.5 text-xs font-semibold text-ink-2" data-colleague-badge>Colleague</span> : null}
                 </p>
                 <p className="mt-0.5 text-xs text-ink-2">
                   {dayWords(r.day)} · <bdi>{r.company.name}</bdi> · by <bdi>{r.sender.name}</bdi>
@@ -235,6 +245,9 @@ function HistoryTab({ today }: { today: string }) {
                   <Button variant="secondary" size="sm" className={TOUCH_TALL} onClick={() => setEditing(r)} aria-label={`Edit the appreciation for ${r.recipient.name}`}>Edit</Button>
                   <Button variant="ghost" size="sm" className={TOUCH_TALL} onClick={() => { setProblem(null); setCancelling(r); }} aria-label={`Cancel the appreciation for ${r.recipient.name}`}>Cancel</Button>
                 </div>
+              ) : r.colleague && r.status !== 'CANCELLED' ? (
+                // A colleague's appreciation starts at once: a manager may withdraw an unsuitable one on its day or after.
+                <Button variant="ghost" size="sm" className={TOUCH_TALL} onClick={() => { setProblem(null); setCancelling(r); }} aria-label={`Withdraw the appreciation for ${r.recipient.name}`} data-withdraw>Withdraw</Button>
               ) : null}
             </li>
           ))}
@@ -250,15 +263,23 @@ function HistoryTab({ today }: { today: string }) {
       {editing ? <EditDialog row={editing} today={today} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); refresh(); }} /> : null}
       {cancelling ? (
         <ConfirmDialog
-          title="Cancel this appreciation?"
-          confirmLabel="Cancel appreciation"
+          title={cancelling.colleague ? 'Withdraw this appreciation?' : 'Cancel this appreciation?'}
+          confirmLabel={cancelling.colleague ? 'Withdraw appreciation' : 'Cancel appreciation'}
           keepLabel="Keep it"
           busy={cancel.isPending}
           error={problem}
           onConfirm={() => cancel.mutate(cancelling.id)}
           onClose={() => setCancelling(null)}
         >
-          <bdi>{cancelling.recipient.name}</bdi> won’t see “{cancelling.title}” on {dayWords(cancelling.day)}.
+          {cancelling.colleague ? (
+            <>
+              “{cancelling.title}” from <bdi>{cancelling.sender.name}</bdi> is removed from <bdi>{cancelling.recipient.name}</bdi>’s day and their appreciations. They aren’t told.
+            </>
+          ) : (
+            <>
+              <bdi>{cancelling.recipient.name}</bdi> won’t see “{cancelling.title}” on {dayWords(cancelling.day)}.
+            </>
+          )}
         </ConfirmDialog>
       ) : null}
     </div>

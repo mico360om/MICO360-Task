@@ -757,6 +757,12 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'GET /appreciations/manage/export.xlsx': 'people',
   'PATCH /appreciations/manage/:id': 'people',
   'POST /appreciations/manage/:id/cancel': 'people',
+  // Colleague appreciations (15 Dec 2026): any active staff member — what's left this week, colleagues who share a
+  // company with them (the service's rule), the templates to pick from, and the send itself.
+  'GET /appreciations/give': 'own',
+  'GET /appreciations/give/colleagues': 'people',
+  'GET /appreciations/give/templates': 'shared',
+  'POST /appreciations/give': 'people',
   // 1.24 two-step sign-in: an administrator's own sign-in (Settings → Security; the break-glass banner).
   'GET /auth/two-step': 'own',
   'POST /auth/two-step/forget': 'own',

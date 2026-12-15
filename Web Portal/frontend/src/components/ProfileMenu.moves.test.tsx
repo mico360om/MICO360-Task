@@ -50,7 +50,8 @@ describe('the account menu: Recycle Bin, Error Log, Audit Logs', () => {
     show(['ADMIN'], { canLead: true });
     const menu = await open();
     const list = names(menu);
-    expect(list.slice(0, 9)).toEqual(['Your profile', 'Settings', 'Light', 'Dark', 'Auto', 'My appreciations', 'Recycle Bin', 'Error Log', 'Audit Logs']); // 1.24.0: My appreciations after Settings (1.40: and its Look switch)
+    expect(list.slice(0, 10)).toEqual(['Your profile', 'Settings', 'Light', 'Dark', 'Auto', 'My appreciations', 'Give appreciation', 'Recycle Bin', 'Error Log', 'Audit Logs']); // 1.24.0: My appreciations after Settings (1.40: and its Look switch; 15 Dec: Give appreciation)
+    expect(within(menu).getByRole('menuitem', { name: 'Give appreciation' })).toHaveAttribute('href', '/appreciations/mine?give=1');
     expect(within(menu).getByRole('menuitem', { name: 'Recycle Bin' })).toHaveAttribute('href', '/recycle-bin');
     expect(within(menu).getByRole('menuitem', { name: 'Error Log' })).toHaveAttribute('href', '/admin/error-log');
     expect(within(menu).getByRole('menuitem', { name: 'Audit Logs' })).toHaveAttribute('href', '/admin/audit');
@@ -69,7 +70,7 @@ describe('the account menu: Recycle Bin, Error Log, Audit Logs', () => {
   it('someone who runs a project: the Recycle Bin only', async () => {
     show(['EMPLOYEE'], { canLead: true });
     const menu = await open();
-    expect(names(menu).slice(0, 7)).toEqual(['Your profile', 'Settings', 'Light', 'Dark', 'Auto', 'My appreciations', 'Recycle Bin']);
+    expect(names(menu).slice(0, 8)).toEqual(['Your profile', 'Settings', 'Light', 'Dark', 'Auto', 'My appreciations', 'Give appreciation', 'Recycle Bin']);
     expect(within(menu).queryByRole('menuitem', { name: 'Error Log' })).toBeNull();
     expect(within(menu).queryByRole('menuitem', { name: 'Audit Logs' })).toBeNull();
   });
