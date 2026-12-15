@@ -1,4 +1,4 @@
-/* global process, console, fetch, setTimeout, document */
+/* global process, console, fetch, setTimeout, document, getComputedStyle */
 // Automatic rules (15 Dec 2026) end to end, in a real Chrome against a local server: an administrator makes a rule on
 // System Settings → Automatic rules ("when a task is marked Done, notify Omar and add a comment"), tests it on a task
 // first (nothing changes), then a task is marked Done: Omar gets the notice, the task's history says
