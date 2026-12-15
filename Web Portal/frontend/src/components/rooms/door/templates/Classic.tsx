@@ -182,7 +182,7 @@ export function ClassicTemplate({ ctl, orientation, size }: TemplateProps) {
                       disabled={ctl.disabled}
                       aria-busy={ctl.busy || undefined}
                       onClick={() => void ctl.start(b)}
-                      className={`min-h-16 flex-1 rounded-2xl font-bold ${tiny ? 'min-w-[4.25rem] px-1 text-sm leading-tight' : short ? 'min-w-[5.5rem] px-2 text-base leading-tight' : 'min-w-[8rem] whitespace-nowrap px-4 text-xl'} transition-colors ${readOnly ? 'cursor-default' : 'disabled:cursor-not-allowed disabled:opacity-45'} ${
+                      className={`min-h-16 flex-auto rounded-2xl font-bold ${tiny ? 'min-w-[4.25rem] px-1 text-sm leading-tight' : short ? 'min-w-[5.5rem] px-2 text-base leading-tight' : 'min-w-[8rem] whitespace-nowrap px-4 text-xl'} transition-colors ${readOnly ? 'cursor-default' : 'disabled:cursor-not-allowed disabled:opacity-45'} ${
                         b.primary ? 'text-white shadow-brand enabled:hover:brightness-110' : 'border-2 enabled:hover:bg-[#F5F2F0]'
                       }`}
                       style={b.primary ? { backgroundColor: C.brand, touchAction: 'manipulation' } : { backgroundColor: C.surface, borderColor: b.action === 'END_EARLY' ? '#E8B9B2' : C.line, color: b.action === 'END_EARLY' ? C.danger : C.ink, touchAction: 'manipulation' }}

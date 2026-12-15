@@ -161,6 +161,26 @@ describe.each(cases)('the %s template (%s)', (template, orientation) => {
   });
 });
 
+// 1.40.0 battery (door-fit check, every template at 1440×900, 1280×800, 1024×768 and 800×1280): a row of buttons
+// squeezed every button to an equal share (flex: 1 1 0) and cut its words ("Book 1.5 ho…"). A button in a row now
+// starts at its words' width and grows (flex: 1 1 auto), so the row wraps before any word is cut.
+describe('door buttons keep their words whole', () => {
+  it('a button in a row starts at its words’ width and grows (wraps, never squeezed to an equal share)', () => {
+    let seen = 0;
+    for (const template of DOOR_TEMPLATES) {
+      const { unmount } = render(<DoorScreen status={free({ bookNow: [15, 30, 45, 60, 90, 120] })} online template={template} fixedNow={NOW} />);
+      const book = screen.getAllByRole('button').filter((b) => /^Book /.test(b.textContent ?? ''));
+      seen += book.length;
+      for (const b of book) {
+        const row = b.parentElement!.classList.contains('flex-col') === false;
+        if (row) expect(b.className, `${template}: ${b.textContent}`).not.toMatch(/(^|\s)flex-1(\s|$)/);
+      }
+      unmount();
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+});
+
 describe('door templates: choosing and helpers', () => {
   it('draws the template the door data says; unknown names show Classic', () => {
     const { container, rerender } = render(<DoorScreen status={{ ...status(), template: 'ribbon' }} online fixedNow={NOW} />);

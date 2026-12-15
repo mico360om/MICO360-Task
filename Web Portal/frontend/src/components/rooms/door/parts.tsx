@@ -119,7 +119,7 @@ export function DoorButton({ ctl, b, tone, grow = true, labelOverride }: { ctl: 
       disabled={ctl.disabled}
       aria-busy={ctl.busy || undefined}
       onClick={() => void ctl.start(b)}
-      className={`${grow ? 'flex-1' : ''} min-w-0 truncate whitespace-nowrap rounded-[1.25rem] px-4 font-bold transition-[filter] enabled:hover:brightness-105 enabled:active:brightness-95 ${ctl.readOnly ? 'cursor-default' : 'disabled:cursor-not-allowed disabled:opacity-45'}`}
+      className={`${grow ? 'flex-auto' : ''} min-w-0 truncate whitespace-nowrap rounded-[1.25rem] px-4 font-bold transition-[filter] enabled:hover:brightness-105 enabled:active:brightness-95 ${ctl.readOnly ? 'cursor-default' : 'disabled:cursor-not-allowed disabled:opacity-45'}`}
       style={{ ...look, ...(b.primary && tone !== 'colour' ? { boxShadow: '0 10px 22px -12px rgba(139,30,30,0.7)' } : null), minHeight: `max(64px, ${u(8)})`, fontSize: `max(18px, ${u(2.6)})`, touchAction: 'manipulation' }}
     >
       {labelOverride ?? b.label}
