@@ -263,7 +263,12 @@ export function createSignInChallenges(deps: SignInChallengeDeps) {
     if ((await store.failuresSince(row.userId, new Date(at.getTime() - HOUR))) >= WRONG_CODES_PER_HOUR) {
       return failed('too-many-wrong-codes', new TooManyWrongCodesError('Too many wrong codes in the last hour. Try again later, or ask your administrator for help.'));
     }
-    if (!(await store.claimAttempt(row.id, WRONG_CODES_PER_CHALLENGE))) return failed('too-many-wrong-codes', new TooManyWrongCodesError());
+    if (!(await store.claimAttempt(row.id, WRONG_CODES_PER_CHALLENGE))) {
+      // A double click: the other request used the code up after this one read it — the sign-in is over, not "too many".
+      const now2 = await store.findByTokenHash(hashChallengeToken(token));
+      if (!now2 || !isOpen(now2, at)) throw new SignInExpiredError();
+      return failed('too-many-wrong-codes', new TooManyWrongCodesError());
+    }
     if (!codeMatches(code, row.codeHash, key, row.id)) return failed('wrong-code', new WrongCodeError());
     if (!(await store.consume(row.id, at))) throw new SignInExpiredError();
     return { userId: row.userId, kind: row.kind, sentTo: row.sentTo };

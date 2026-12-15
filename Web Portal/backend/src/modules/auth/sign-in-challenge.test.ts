@@ -113,6 +113,25 @@ describe('Sign-in challenge: start', () => {
 });
 
 describe('Sign-in challenge: verify', () => {
+  // 1.40.0 battery (two-step DB test, flaky on MariaDB): a double click on the code — the second request read the
+  // challenge before the first used it up, then found it used and answered 429 "Too many wrong codes".
+  it('a double click: the late second request is told the sign-in is over (401), not "too many wrong codes"', async () => {
+    const svc = make();
+    const { token } = await svc.start(ada, 'VERIFY_EMAIL');
+    const code = lastCode();
+    const read = store.findByTokenHash.bind(store);
+    let before: Awaited<ReturnType<typeof read>> = null;
+    let reads = 0;
+    store.findByTokenHash = async (h) => {
+      reads += 1;
+      if (reads > 2) return read(h); // any later look sees the truth
+      if (!before) { const r = await read(h); before = r ? { ...r } : null; }
+      return before ? { ...before } : null; // both requests' first read: before either used it
+    };
+    expect(await svc.verify(token, code)).toMatchObject({ userId: 'u1' });
+    expect(await err(svc.verify(token, code))).toEqual({ code: 'SIGN_IN_EXPIRED', status: 401 });
+  });
+
   it('the right code works once; used again it is refused', async () => {
     const svc = make();
     const { token } = await svc.start(ada, 'VERIFY_EMAIL');
