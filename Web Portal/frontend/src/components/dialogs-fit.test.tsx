@@ -47,14 +47,15 @@ describe('dialogs on short screens', () => {
     expect(scroller!.contains(dialog.querySelector('button[type="submit"]'))).toBe(false);
   });
 
-  it('new project: a big form on the scale — fills a phone screen, 960px from 1024px; scrolls its fields and keeps its buttons outside the scrolling part', async () => {
+  it('new project: a big form on the scale — a bottom sheet on a phone, 960px from 1024px; scrolls its fields and keeps its buttons outside the scrolling part', async () => {
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <MemoryRouter>{PROJECT_FORM[1]}</MemoryRouter>
       </QueryClientProvider>,
     );
     const dialog = await screen.findByRole('dialog', { name: PROJECT_FORM[0] });
-    expect(dialog.className).toMatch(/(^|\s)h-full(\s|$)/); // a full-height sheet on a phone
+    // Phone app (15 Dec 2026): a bottom sheet on a phone, as tall as it needs up to just under the top.
+    expect(dialog.className).toMatch(/(^|\s)max-sm:max-h-\[calc\(var\(--visible-height\)-0\.75rem\)\](\s|$)/);
     expect(dialog.className).toMatch(/sm:max-h-\[calc\(var\(--visible-height\)-2rem\)\]/); // a centred card on wider screens, never taller than the window
     expect(dialog.className).toMatch(/sm:max-w-\[45rem\] lg:max-w-\[60rem\]/);
     expect(dialog.closest('.fixed')!.className).toContain('above-keyboard');
@@ -63,7 +64,7 @@ describe('dialogs on short screens', () => {
     expect(scroller!.contains(screen.getByRole('button', { name: 'Create project' }))).toBe(false);
   });
 
-  it('new task: a big form on the scale — fills a phone screen; 720px on a tablet, 960px from 1024px, never taller than the window; its buttons outside the scrolling part', async () => {
+  it('new task: a big form on the scale — a bottom sheet on a phone; 720px on a tablet, 960px from 1024px, never taller than the window; its buttons outside the scrolling part', async () => {
     // A project to put it in (with none the form says "Create a project first" once the list has loaded).
     vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify({ data: /\/projects(\?|$)/.test(String(url)) ? [{ id: 'p1', code: 'RIG', name: 'Rig 7', status: 'ACTIVE', canManage: true, companies: [] }] : [] }), { status: 200, headers: { 'content-type': 'application/json' } })));
     render(
@@ -72,7 +73,7 @@ describe('dialogs on short screens', () => {
       </QueryClientProvider>,
     );
     const dialog = await screen.findByRole('dialog', { name: TASK_FORM[0] });
-    expect(dialog.className).toMatch(/(^|\s)h-full(\s|$)/);
+    expect(dialog.className).toMatch(/(^|\s)max-sm:rounded-t-2xl(\s|$)/);
     expect(dialog.className).toMatch(/sm:max-w-\[45rem\] lg:max-w-\[60rem\]/);
     expect(dialog.className).toMatch(/sm:max-h-\[calc\(var\(--visible-height\)-2rem\)\]/);
     expect(dialog.closest('.fixed')!.className).toContain('above-keyboard');
