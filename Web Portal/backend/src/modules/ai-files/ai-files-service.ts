@@ -8,6 +8,8 @@ import type { AnswerSchema } from '../ai/ai-completion';
 import type { AiJobHandler } from '../ai-jobs/ai-job-runner';
 import type { AiJobError, AiJobKind, AiJobRecord, NewAiJob } from '../ai-jobs/ai-job-store';
 import { fieldsOfProject, valuesOfTask } from '../task-fields/task-field-service';
+import { ProjectArchivedError, TaskArchivedError } from '../companies/archive-guard';
+import { ARCHIVE_SELECT, archivedOf } from '../companies/project-archive';
 import { answerObject, EMPTY_FACTS, factsPrompt, fillAuditText, hasFacts, normalizeFacts, suggestFields, type FieldSuggestion, type FileFacts } from './file-facts';
 import { hasWords, readTranslation, sourceHash, targetFor, translationPrompt, translationSource, type TranslationLanguage } from './translation';
 
@@ -337,6 +339,10 @@ export function createAiFilesService(deps: AiFilesDeps) {
     const wanted = new Set(fieldIds);
     const chosen = answer.suggestions.filter((s) => wanted.has(s.fieldId));
     if (chosen.length === 0 || chosen.length !== wanted.size) throw new ValidationError(AI_FILES_WORDS.notSuggested);
+    // 1.41.0: filling writes the task's fields — refused, like every field save, on an archived task or project.
+    const where = await prisma.task.findUnique({ where: { id: file.taskId }, select: { archivedAt: true, project: { select: ARCHIVE_SELECT } } });
+    if (where?.project && archivedOf(where.project)) throw new ProjectArchivedError();
+    if (where?.archivedAt) throw new TaskArchivedError();
     const fields = await deps.fields.setForTask(file.taskId, Object.fromEntries(chosen.map((s) => [s.fieldId, s.value])), viewer.userId);
     const names = chosen.map((s) => s.fieldName);
     await deps.audit

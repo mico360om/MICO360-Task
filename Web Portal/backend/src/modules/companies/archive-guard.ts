@@ -248,6 +248,12 @@ export const ARCHIVE_ALLOWED: Readonly<Record<string, string>> = {
   'POST /templates/tasks/from-task/:taskId': 'a read: saving a task as a template',
   'POST /templates/projects/:id/projects': 'a new project',
   'POST /ai/summary': 'a read: nothing is saved',
+  // 1.41.0 (AI lane D): Translate and Read this file only read (a translation or a file's facts are kept as a cache);
+  // Fill writes the task's fields and refuses an archived project or task itself (ai-files-service fill).
+  'POST /ai/translate': 'a read: the translation is a cache, nothing in the project changes',
+  'POST /ai/files/:fileId/read': 'a read: the file’s facts are a cache, nothing in the project changes',
+  'POST /ai/files/:fileId/fill': 'refused by the service itself for an archived project or task',
+  'POST /meetings/:id/minutes/translate': 'a read: the translated minutes are only shown or printed',
   'POST /ai/breakdown': 'a read: nothing is saved',
   'POST /ai/suggest-priority': 'a read: nothing is saved',
   'POST /ai/draft-agenda': 'a read: nothing is saved',
