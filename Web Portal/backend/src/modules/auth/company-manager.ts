@@ -114,6 +114,8 @@ export const COMPANY_MANAGER_OPEN: Readonly<Record<string, string>> = {
   'PATCH /automation-rules/:id': 'Automatic rules: their companies’ rules only',
   'DELETE /automation-rules/:id': 'Automatic rules: their companies’ rules only',
   'GET /automation-rules/:id/runs': 'Automatic rules: their companies’ rules only',
+  'GET /automation-rules/:id/runs/export.xlsx': 'Automatic rules (16 Dec 2026): their companies’ rules only',
+  'POST /automation-rules/order': 'Automatic rules (16 Dec 2026): one of their companies’ rules only',
   'POST /automation-rules/test': 'Automatic rules: a rule for one of their companies only',
 };
 

@@ -115,6 +115,8 @@ export interface TaskFieldServiceDeps {
   recordActivity?: RecordTaskActivity;
   /** After a task's values changed (search index). */
   onTaskChanged?: (taskId: string) => void | Promise<void>;
+  /** Automatic rules (16 Dec 2026): after a task's values changed — which fields, from and to (never awaited by the save's outcome). */
+  onFieldsChanged?: (taskId: string, changes: { field: TaskFieldRecord; from: string | null; to: string | null }[], actorId: string) => void | Promise<void>;
 }
 
 export function createTaskFieldService(deps: TaskFieldServiceDeps) {
@@ -381,6 +383,11 @@ export function createTaskFieldService(deps: TaskFieldServiceDeps) {
     }
     try {
       await deps.onTaskChanged?.(taskId);
+    } catch {
+      /* saved */
+    }
+    try {
+      await deps.onFieldsChanged?.(taskId, changes, actorId);
     } catch {
       /* saved */
     }

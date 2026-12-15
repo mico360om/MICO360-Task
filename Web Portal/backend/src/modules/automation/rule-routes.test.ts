@@ -9,6 +9,7 @@ import { createRuleService } from './rule-service';
 import { createMemoryRuleStore } from './rule-store';
 import { createRuleEngine } from './rule-engine';
 import type { TaskFacts } from './rule-match';
+import { NO_CONDITIONS } from './rule-definition';
 
 const tokenService = createTokenService({
   accessSecret: 'rules-access',
@@ -56,13 +57,15 @@ async function makeApp() {
       // Company Manager 'hana' leads c1 only; u1 belongs to c1, u9 to c2.
       companiesLedBy: async (v) => (v.roles.includes('ADMIN') ? null : v.id === 'hana' ? ['c1'] : []),
       peopleInCompany: async (c, ids) => ids.filter((i) => (c === 'c1' ? ['u1'] : ['u9']).includes(i)),
+      scopeNames: async (cs, ps) => ({ companies: new Map(cs.map((c) => [c, c === 'c1' ? 'Contoso' : 'Fabrikam'])), projects: new Map(ps.map((x) => [x, x === 'p1' ? 'Rig 3' : x])) }),
     },
     audit: async (e) => void audited.push(e.action),
   });
   await app.register(async (api) => registerRuleRoutes(api, {
     guard: createAuthGuard(tokenService),
     rules,
-    options: async (companyIds) => ({ companies: [{ id: 'c1', name: 'Contoso' }, { id: 'c2', name: 'Fabrikam' }].filter((c) => !companyIds || companyIds.includes(c.id)), projects: [], people: [], tags: [] }),
+    options: async (companyIds) => ({ companies: [{ id: 'c1', name: 'Contoso' }, { id: 'c2', name: 'Fabrikam' }].filter((c) => !companyIds || companyIds.includes(c.id)), projects: [], people: [], tags: [], fields: [], categories: [] }),
+    timeZone: 'Asia/Muscat',
   }));
   return app;
 }
@@ -138,7 +141,7 @@ describe('Automatic rules routes', () => {
     const made = await app.inject({ method: 'POST', url: '/automation-rules', headers: admin, payload: body });
     expect(made.statusCode).toBe(201);
     const rule = made.json().data;
-    expect(rule).toMatchObject({ name: 'Tell the manager', enabled: true, projectIds: null, createdById: 'admin1', summary: 'When a task is marked Done: notify the project’s managers and Sara Ali.' });
+    expect(rule).toMatchObject({ name: 'Tell the manager', enabled: true, projectIds: null, createdById: 'admin1', summary: 'When a task is marked Done in any Contoso project, notify the project’s managers and Sara Ali.' });
 
     const list = (await app.inject({ method: 'GET', url: '/automation-rules?companyId=c1', headers: admin })).json().data;
     expect(list.map((r: { id: string }) => r.id)).toEqual([rule.id]);
@@ -165,7 +168,7 @@ describe('Automatic rules routes', () => {
   });
 
   it('at most 50 rules per company', async () => {
-    for (let i = 0; i < 50; i++) await store.create('c1', { ...body, name: `R${i}`, enabled: true, projectIds: null, trigger: { type: 'TASK_DONE' }, conditions: { priorities: [], tags: [], categories: [], assigneeIds: [], createdByIds: [] }, actions: [{ type: 'ADD_TAG', tag: 'x' }] }, 'a');
+    for (let i = 0; i < 50; i++) await store.create('c1', { ...body, name: `R${i}`, enabled: true, projectIds: null, trigger: { type: 'TASK_DONE' }, conditions: NO_CONDITIONS, actions: [{ type: 'ADD_TAG', tag: 'x' }], delayMinutes: null }, 'a');
     const res = await app.inject({ method: 'POST', url: '/automation-rules', headers: admin, payload: body });
     expect(res.statusCode).toBe(409);
     expect(res.json().error.message).toMatch(/up to 50/);
@@ -174,7 +177,7 @@ describe('Automatic rules routes', () => {
 
   it('Test on a task: what would happen, changing nothing', async () => {
     const res = await app.inject({ method: 'POST', url: '/automation-rules/test', headers: admin, payload: { rule: body, task: 'acme-12' } });
-    expect(res.json().data).toEqual({ matches: true, reason: null, task: { id: 't1', key: 'ACME-12', title: 'Fix the gate' }, steps: [{ words: 'Would notify.', status: 'done' }] });
+    expect(res.json().data).toEqual({ matches: true, reason: null, later: null, task: { id: 't1', key: 'ACME-12', title: 'Fix the gate' }, steps: [{ words: 'Would notify.', status: 'done' }] });
     const other = await app.inject({ method: 'POST', url: '/automation-rules/test', headers: admin, payload: { rule: { ...body, trigger: { type: 'COMMENT_ADDED' } }, task: 'ACME-12' } });
     expect(other.json().data).toMatchObject({ matches: false, reason: 'It is done.' });
     const none = await app.inject({ method: 'POST', url: '/automation-rules/test', headers: admin, payload: { rule: body, task: 'ACME-99' } });
@@ -193,11 +196,66 @@ describe('Automatic rules routes', () => {
     expect(after).toMatchObject({ runCount: 2, lastRunAt: '2026-12-15T06:00:00.000Z' });
   });
 
-  it('keeps the newest 50 runs', async () => {
+  it('shows the newest 200 runs (1,000 are kept)', async () => {
     const rule = (await app.inject({ method: 'POST', url: '/automation-rules', headers: admin, payload: body })).json().data;
-    for (let i = 0; i < 55; i++) await store.recordRun(rule.id, { taskId: 't1', taskKey: 'ACME-12', result: 'DONE', summary: `run ${i}` }, new Date(Date.UTC(2026, 11, 15, 0, i)));
+    for (let i = 0; i < 205; i++) await store.recordRun(rule.id, { taskId: 't1', taskKey: 'ACME-12', result: 'DONE', summary: `run ${i}` }, new Date(Date.UTC(2026, 11, 15, 0, i)));
     const runs = (await app.inject({ method: 'GET', url: `/automation-rules/${rule.id}/runs`, headers: admin })).json().data;
-    expect(runs).toHaveLength(50);
-    expect(runs[0].summary).toBe('run 54');
+    expect(runs).toHaveLength(200);
+    expect(runs[0].summary).toBe('run 204');
+    expect(store.runRows).toHaveLength(205);
+  });
+
+  it('filters the run history by result, words and dates (company days), and exports it to Excel', async () => {
+    const rule = (await app.inject({ method: 'POST', url: '/automation-rules', headers: admin, payload: body })).json().data;
+    await store.recordRun(rule.id, { taskId: 't1', taskKey: 'ACME-12', result: 'DONE', summary: 'Told Sara Ali.' }, new Date('2026-12-10T05:00:00Z'));
+    await store.recordRun(rule.id, { taskId: 't2', taskKey: 'ACME-13', result: 'FAILED', summary: 'Its project has no Done column.' }, new Date('2026-12-14T21:00:00Z')); // 15 Dec in Muscat
+    const get = async (q: string) => (await app.inject({ method: 'GET', url: `/automation-rules/${rule.id}/runs?${q}`, headers: admin })).json().data.map((r: { taskKey: string }) => r.taskKey);
+    expect(await get('result=FAILED')).toEqual(['ACME-13']);
+    expect(await get('q=sara')).toEqual(['ACME-12']);
+    expect(await get('q=acme-13')).toEqual(['ACME-13']);
+    expect(await get('from=2026-12-15')).toEqual(['ACME-13']);
+    expect(await get('to=2026-12-14')).toEqual(['ACME-12']);
+    expect((await app.inject({ method: 'GET', url: `/automation-rules/${rule.id}/runs?from=yesterday`, headers: admin })).statusCode).toBe(400);
+
+    const x = await app.inject({ method: 'GET', url: `/automation-rules/${rule.id}/runs/export.xlsx?result=FAILED`, headers: admin });
+    expect(x.statusCode).toBe(200);
+    expect(x.headers['content-type']).toContain('spreadsheetml');
+    expect(x.headers['content-disposition']).toMatch(/^attachment; filename="Rule runs Tell the manager .+\.xlsx"$/);
+    expect(x.rawPayload.subarray(0, 2).toString()).toBe('PK');
+    const hana = await bearer('hana', ['MANAGER']);
+    const other = (await app.inject({ method: 'POST', url: '/automation-rules', headers: admin, payload: { ...body, companyId: 'c2', actions: [{ type: 'ADD_TAG', tag: 'x' }] } })).json().data;
+    expect((await app.inject({ method: 'GET', url: `/automation-rules/${other.id}/runs/export.xlsx`, headers: hana })).statusCode).toBe(403);
+  });
+
+  it('counts each rule’s runs in the last 7 and 30 days', async () => {
+    const rule = (await app.inject({ method: 'POST', url: '/automation-rules', headers: admin, payload: body })).json().data;
+    const day = 24 * 60 * 60 * 1000;
+    for (const ago of [1, 3, 10, 20, 40]) await store.recordRun(rule.id, { taskId: 't1', taskKey: 'ACME-12', result: 'DONE', summary: 'x' }, new Date(Date.now() - ago * day));
+    const listed = (await app.inject({ method: 'GET', url: '/automation-rules?companyId=c1', headers: admin })).json().data[0];
+    expect(listed.counts).toEqual({ week: 2, month: 4 });
+  });
+
+  it('puts a company’s rules in order — every rule once, else “changed meanwhile”', async () => {
+    const a = (await app.inject({ method: 'POST', url: '/automation-rules', headers: admin, payload: { ...body, name: 'A' } })).json().data;
+    const b = (await app.inject({ method: 'POST', url: '/automation-rules', headers: admin, payload: { ...body, name: 'B' } })).json().data;
+    expect([a.position, b.position]).toEqual([0, 1]);
+    const res = await app.inject({ method: 'POST', url: '/automation-rules/order', headers: admin, payload: { companyId: 'c1', ids: [b.id, a.id] } });
+    expect(res.json().data.map((r: { name: string }) => r.name)).toEqual(['B', 'A']);
+    const stale = await app.inject({ method: 'POST', url: '/automation-rules/order', headers: admin, payload: { companyId: 'c1', ids: [a.id] } });
+    expect(stale.statusCode).toBe(409);
+    expect(stale.json().error.message).toMatch(/changed/i);
+    const hana = await bearer('hana', ['MANAGER']);
+    expect((await app.inject({ method: 'POST', url: '/automation-rules/order', headers: hana, payload: { companyId: 'c2', ids: [] } })).statusCode).toBe(403);
+    expect(audited).toContain('automation.rule.reorder');
+  });
+
+  it('a follow-up task goes only to a project of the rule’s company; a delay only on an event rule', async () => {
+    const elsewhere = await app.inject({ method: 'POST', url: '/automation-rules', headers: admin, payload: { ...body, actions: [{ type: 'CREATE_TASK', title: 'Check {task}', projectId: 'p9', assign: 'SAME' }] } });
+    expect(elsewhere.statusCode).toBe(400);
+    const ok = await app.inject({ method: 'POST', url: '/automation-rules', headers: admin, payload: { ...body, delayMinutes: 120, actions: [{ type: 'CREATE_TASK', title: 'Check {task}', projectId: 'p1', assign: 'SAME' }] } });
+    expect(ok.statusCode).toBe(201);
+    expect(ok.json().data.summary).toMatch(/wait 2 hours, then create the follow-up task “Check \{task\}” in Rig 3/);
+    const timed = await app.inject({ method: 'PATCH', url: `/automation-rules/${ok.json().data.id}`, headers: admin, payload: { trigger: { type: 'OVERDUE', days: 1 } } });
+    expect(timed.statusCode).toBe(400);
   });
 });

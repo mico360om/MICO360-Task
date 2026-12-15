@@ -10,7 +10,8 @@ import { ruleOfMeta } from '../../src/modules/activity/prisma-activity-repositor
 
 // Requires a running MySQL / MariaDB (TEST_DATABASE_URL) with migrations applied.
 // Automatic rules (15 Dec 2026): the rules' storage (JSON round trip, "all projects" as null), the run history
-// kept to the last 50, a time rule's once-per-due-date mark under a race, the "Automatic rule: <name>" stamp on
+// (16 Dec 2026: kept to the last 1,000, filtered, counted per 7/30 days), the rules' order, delayed runs (one per rule and
+// task, even under a race), a time rule's once-per-due-date mark under a race, the "Automatic rule: <name>" stamp on
 // activity and comments, and the task facts the engine reads (company, archived project, time candidates).
 const prisma = testPrisma();
 const marked = withRuleMarks(prisma);
@@ -25,6 +26,8 @@ async function cleanAll() {
   await prisma.automationRule.deleteMany({ where: { companyId: { in: [C1, C2] } } });
   const projects = (await prisma.project.findMany({ where: { code: { startsWith: 'ARU' } }, select: { id: true } })).map((p) => p.id);
   await prisma.comment.deleteMany({ where: { task: { projectId: { in: projects } } } });
+  await prisma.taskFieldValue.deleteMany({ where: { task: { projectId: { in: projects } } } });
+  await prisma.projectTaskField.deleteMany({ where: { projectId: { in: projects } } });
   await prisma.projectCompany.deleteMany({ where: { projectId: { in: projects } } });
   await prisma.companyMember.deleteMany({ where: { companyId: { in: [C1, C2] } } });
   await w.clean();
@@ -32,7 +35,7 @@ async function cleanAll() {
 }
 const input = (over: Record<string, unknown> = {}) => {
   const parsed = ruleInputSchema.parse({ companyId: C1, name: 'Late work', trigger: { type: 'OVERDUE', days: 3 }, actions: [{ type: 'SET_PRIORITY', priority: 'URGENT' }], ...over });
-  return { name: parsed.name, enabled: parsed.enabled, projectIds: parsed.projectIds, trigger: parsed.trigger, conditions: parsed.conditions, actions: parsed.actions };
+  return { name: parsed.name, enabled: parsed.enabled, projectIds: parsed.projectIds, trigger: parsed.trigger, conditions: parsed.conditions, actions: parsed.actions, delayMinutes: parsed.delayMinutes };
 };
 
 let admin: { id: string };
@@ -76,16 +79,56 @@ describe('automatic rules storage', () => {
     expect(await store.get(r.id)).toBeNull();
   });
 
-  it('keeps the last 50 runs, newest first, and counts every run', async () => {
+  it('the run history: newest first, filtered by result, words and time, counted per span; every run counted', async () => {
     const r = await store.create(C1, input(), admin.id);
-    for (let i = 0; i < 53; i++) await store.recordRun(r.id, { taskId: null, taskKey: `ACME-${i}`, result: 'DONE', summary: `Run ${i}` }, new Date(Date.UTC(2026, 11, 15, 0, i)));
-    const runs = await store.runs(r.id);
+    for (let i = 0; i < 53; i++) await store.recordRun(r.id, { taskId: null, taskKey: `ACME-${i}`, result: i % 10 === 0 ? 'FAILED' : 'DONE', summary: `Run ${i}` }, new Date(Date.UTC(2026, 11, 15, 0, i)));
+    const runs = await store.runs(r.id, {}, 50);
     expect(runs).toHaveLength(50);
     expect(runs[0]!.summary).toBe('Run 52');
     expect(runs.at(-1)!.summary).toBe('Run 3');
+    expect((await store.runs(r.id, { result: 'FAILED' })).map((x) => x.taskKey)).toEqual(['ACME-50', 'ACME-40', 'ACME-30', 'ACME-20', 'ACME-10', 'ACME-0']);
+    expect((await store.runs(r.id, { q: 'acme-5' })).map((x) => x.taskKey)).toEqual(['ACME-52', 'ACME-51', 'ACME-50', 'ACME-5']);
+    expect(await store.runs(r.id, { from: new Date(Date.UTC(2026, 11, 15, 0, 50)), to: new Date(Date.UTC(2026, 11, 15, 0, 51)) })).toHaveLength(2);
+    const counts = await store.runCounts([r.id, 'aru-none'], new Date(Date.UTC(2026, 11, 15, 0, 43)), new Date(Date.UTC(2026, 11, 15, 0, 3)));
+    expect(counts.get(r.id)).toEqual({ week: 10, month: 50 });
+    expect(counts.get('aru-none')).toEqual({ week: 0, month: 0 });
     const after = (await store.get(r.id))!;
     expect(after.runCount).toBe(53);
     expect(after.lastRunAt?.toISOString()).toBe('2026-12-15T00:52:00.000Z');
+  });
+
+  it('keeps a delay and a place: new rules go last, the order is saved, the delay round-trips', async () => {
+    const a = await store.create(C1, input({ name: 'A', trigger: { type: 'TASK_DONE' }, delayMinutes: 90 }), admin.id);
+    const b = await store.create(C1, input({ name: 'B' }), admin.id);
+    const other = await store.create(C2, input({ name: 'F' }), admin.id);
+    expect([a.position, b.position, other.position]).toEqual([0, 1, 0]);
+    expect((await store.get(a.id))!.delayMinutes).toBe(90);
+    await store.reorder(C1, [b.id, a.id]);
+    expect((await store.list(C1)).map((r) => r.name)).toEqual(['B', 'A']);
+    expect((await store.update(a.id, { delayMinutes: null }, admin.id)).delayMinutes).toBeNull();
+    // A rule of another company is never moved by this company's order.
+    await store.reorder(C1, [other.id]);
+    expect((await store.get(other.id))!.position).toBe(0);
+  });
+
+  it('a delayed run: one per rule and task (even when two changes race), due ones in time order, taken once', async () => {
+    const r = await store.create(C1, input({ trigger: { type: 'TASK_DONE' }, delayMinutes: 60 }), admin.id);
+    const t1 = await w.task(p1.p.id, p1.p.code, p1.todo.id, admin.id);
+    const t2 = await w.task(p1.p.id, p1.p.code, p1.todo.id, admin.id);
+    const at = new Date('2026-12-16T08:00:00Z');
+    const both = await Promise.all([
+      store.delay({ ruleId: r.id, taskId: t1.id, actorId: admin.id, runAt: new Date('2026-12-16T09:00:00Z') }, at),
+      store.delay({ ruleId: r.id, taskId: t1.id, actorId: null, runAt: new Date('2026-12-16T09:05:00Z') }, at),
+    ]);
+    expect(both.filter(Boolean)).toHaveLength(1);
+    expect(await store.delay({ ruleId: r.id, taskId: t2.id, actorId: null, runAt: new Date('2026-12-16T08:30:00Z') }, at)).toBe(true);
+    expect(await store.dueDelays(new Date('2026-12-16T08:45:00Z'), 10)).toEqual([expect.objectContaining({ taskId: t2.id, actorId: null })]);
+    expect((await store.dueDelays(new Date('2026-12-16T10:00:00Z'), 10)).map((d) => d.taskId)).toEqual([t2.id, t1.id]);
+    const taken = await Promise.all([store.takeDelay(r.id, t2.id), store.takeDelay(r.id, t2.id)]);
+    expect(taken.filter(Boolean)).toHaveLength(1);
+    // Deleting the rule takes its waiting runs with it.
+    await store.remove(r.id);
+    expect(await prisma.automationRuleDelay.count({ where: { ruleId: r.id } })).toBe(0);
   });
 
   it('a time rule acts once per task and due date, even when two sweeps race; a failed run can try again', async () => {
@@ -135,8 +178,36 @@ describe('the facts the rules read', () => {
     await w.task(p1.p.id, p1.p.code, p1.todo.id, admin.id);
     await w.task(p1.p.id, p1.p.code, p1.done.id, admin.id, { dueDate: due });
     await w.task(p2.p.id, p2.p.code, p2.todo.id, admin.id, { dueDate: due });
-    expect((await facts.timeCandidates(C1, null)).map((x) => x.id)).toEqual([open.id]);
-    expect(await facts.timeCandidates(C1, [p2.p.id])).toEqual([]);
+    expect((await facts.timeCandidates(C1, null, 'due')).map((x) => x.id)).toEqual([open.id]);
+    expect(await facts.timeCandidates(C1, [p2.p.id], 'due')).toEqual([]);
+    // "open" (a scheduled rule): every open task of the company's live projects (the engine puts them in due order).
+    const all = (await facts.timeCandidates(C1, null, 'open')).map((x) => x.id);
+    expect(all).toHaveLength(2);
+    expect(all).toContain(open.id);
+    expect(await facts.timeCandidates(C1, null, 'start')).toEqual([]);
+  });
+
+  it('16 Dec 2026: start date, last activity, approval and custom field values', async () => {
+    const t = await w.task(p1.p.id, p1.p.code, p1.todo.id, admin.id);
+    const start = new Date('2026-12-01T00:00:00Z');
+    await prisma.task.update({ where: { id: t.id }, data: { startDate: start, description: '<p>Gate at Rig 3</p>', approvalRequestedAt: new Date('2026-12-02T06:00:00Z') } });
+    const field = await prisma.projectTaskField.create({ data: { projectId: p1.p.id, name: 'Site', nameKey: 'site', type: 'TEXT', createdById: admin.id } });
+    await prisma.taskFieldValue.create({ data: { taskId: t.id, fieldId: field.id, value: 'Rig 3' } });
+    const later = new Date(Date.now() + 60 * 60 * 1000);
+    await prisma.activity.create({ data: { taskId: t.id, projectId: p1.p.id, userId: admin.id, action: 'COMMENTED', createdAt: later } });
+    const f = (await facts.task(t.id))!;
+    expect(f.startDate?.toISOString()).toBe(start.toISOString());
+    expect(f.description).toContain('Rig 3');
+    expect(f.approvalRequestedAt?.toISOString()).toBe('2026-12-02T06:00:00.000Z');
+    expect(f.lastActivityAt?.toISOString()).toBe(later.toISOString());
+    expect(f.fields).toEqual([{ def: expect.objectContaining({ id: field.id, name: 'Site', type: 'TEXT', archived: false }), value: 'Rig 3' }]);
+    expect((await facts.timeCandidates(C1, null, 'start')).map((x) => x.id)).toEqual([t.id]);
+    expect((await facts.timeCandidates(C1, null, 'approval')).map((x) => x.id)).toEqual([t.id]);
+    // The form's choices include the company's custom fields, by name.
+    expect((await lookups.options([C1])).fields).toEqual([expect.objectContaining({ name: 'Site', type: 'TEXT', projectIds: [p1.p.id] })]);
+    // An archived field is left out.
+    await prisma.projectTaskField.update({ where: { id: field.id }, data: { archivedAt: new Date() } });
+    expect((await facts.task(t.id))!.fields).toEqual([]);
   });
 
   it('lookups: active company, its projects, a task by number', async () => {

@@ -1,12 +1,16 @@
-import type { PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient } from '@prisma/client';
 import { managerCompanyIds } from '../auth/company-manager';
 import { PRIORITY_LABEL } from '../../lib/export-format';
+import { dueDayKey, zonedStartOfDay } from '../../lib/due-date';
+import { addWorkingDays, shiftDay, zonedInstant } from '../../lib/working-days';
 import { taskNoticeBody } from '../notifications/task-notice';
 import { archivedOf, ARCHIVE_SELECT, liveProjectWhere } from '../companies/project-archive';
 import { STAFF_ONLY_WHERE } from '../clients/client-kind';
 import { categoryNameKey } from '../tasks/task-categories';
+import { fieldNameKey, formatFieldValue, parseFieldValue, TASK_FIELD_TYPES, type TaskFieldDef, type TaskFieldOption, type TaskFieldType } from '../tasks/task-fields';
+import { fieldsOfProject, toFieldRecord } from '../task-fields/task-field-service';
 import { fillPlaceholders, STATUS_LABEL, type RuleAction } from './rule-definition';
-import type { ActionContext, EngineFacts, RuleActions, Step } from './rule-engine';
+import type { ActionContext, CandidateNeed, EngineFacts, RuleActions, Step } from './rule-engine';
 import type { TaskFacts } from './rule-match';
 import type { RuleLookups } from './rule-service';
 import type { RuleOptions } from './rule-routes';
@@ -21,81 +25,102 @@ const TASK_SELECT = {
   id: true,
   key: true,
   title: true,
+  description: true,
   projectId: true,
   priority: true,
   dueDate: true,
+  startDate: true,
   completedAt: true,
   createdById: true,
   archivedAt: true,
+  updatedAt: true,
+  needsApproval: true,
+  approvalRequestedAt: true,
+  approvedAt: true,
   column: { select: { category: true } },
   project: { select: { name: true, deletedAt: true, ...ARCHIVE_SELECT, companies: { select: { companyId: true, company: { select: { status: true } } } } } },
   tags: { select: { tag: { select: { name: true } } } },
   categories: { select: { category: { select: { name: true } } } },
   assignees: { select: { userId: true } },
   watchers: { select: { userId: true } },
+  fieldValues: { where: { field: { archivedAt: null } }, select: { value: true, field: true } },
 } as const;
 
-type TaskRow = {
-  id: string;
-  key: string;
-  title: string;
-  projectId: string;
-  priority: string;
-  dueDate: Date | null;
-  completedAt: Date | null;
-  createdById: string;
-  archivedAt: Date | null;
-  column: { category: string } | null;
-  project: { name: string; deletedAt: Date | null; status: string; companies: { companyId: string; company: { status: 'ACTIVE' | 'ARCHIVED' } }[] };
-  tags: { tag: { name: string } }[];
-  categories: { category: { name: string } }[];
-  assignees: { userId: string }[];
-  watchers: { userId: string }[];
-};
+type TaskRow = Prisma.TaskGetPayload<{ select: typeof TASK_SELECT }>;
 
-function toFacts(t: TaskRow): TaskFacts {
+function toFacts(t: TaskRow, lastChange: Date | null = null): TaskFacts {
   const category = t.column?.category ?? null;
+  const p = t.project as unknown as { name: string; deletedAt: Date | null; status: string; companies: { companyId: string }[] };
   return {
     id: t.id,
     key: t.key,
     title: t.title,
+    description: t.description,
     projectId: t.projectId,
-    projectName: t.project.name,
-    projectClosed: !!t.project.deletedAt || !!t.archivedAt || archivedOf(t.project),
-    companyIds: t.project.companies.map((c) => c.companyId),
+    projectName: p.name,
+    projectClosed: !!p.deletedAt || archivedOf(p as never),
+    archived: !!t.archivedAt,
+    companyIds: p.companies.map((c) => c.companyId),
     priority: t.priority,
     category,
     done: category === 'DONE' || !!t.completedAt,
     dueDate: t.dueDate,
+    startDate: t.startDate,
+    lastActivityAt: lastChange && lastChange > t.updatedAt ? lastChange : t.updatedAt,
+    needsApproval: t.needsApproval,
+    approvalRequestedAt: t.approvalRequestedAt,
+    approvedAt: t.approvedAt,
     tags: t.tags.map((x) => x.tag.name),
     categories: t.categories.map((x) => x.category.name),
     assigneeIds: t.assignees.map((a) => a.userId),
     watcherIds: t.watchers.map((w) => w.userId),
     createdById: t.createdById,
+    fields: t.fieldValues.map((v) => ({ def: toFieldRecord(v.field), value: v.value })),
   };
 }
+
+/** Each task's newest history line. */
+async function lastChanges(prisma: PrismaClient, taskIds: string[]): Promise<Map<string, Date>> {
+  const out = new Map<string, Date>();
+  for (let i = 0; i < taskIds.length; i += 1000) {
+    const rows = await prisma.activity.groupBy({ by: ['taskId'], where: { taskId: { in: taskIds.slice(i, i + 1000) } }, _max: { createdAt: true } });
+    for (const r of rows) if (r.taskId && r._max.createdAt) out.set(r.taskId, r._max.createdAt);
+  }
+  return out;
+}
+
+const NEED_WHERE: Record<CandidateNeed, Prisma.TaskWhereInput> = {
+  due: { dueDate: { not: null } },
+  start: { startDate: { not: null } },
+  approval: { approvalRequestedAt: { not: null } },
+  activity: {},
+  open: {},
+};
 
 export function createPrismaRuleFacts(prisma: PrismaClient): EngineFacts {
   return {
     async task(taskId) {
       const t = await prisma.task.findFirst({ where: { id: taskId, deletedAt: null }, select: TASK_SELECT });
-      return t ? toFacts(t as unknown as TaskRow) : null;
+      if (!t) return null;
+      return toFacts(t, (await lastChanges(prisma, [t.id])).get(t.id) ?? null);
     },
-    async timeCandidates(companyId, projectIds) {
+    async timeCandidates(companyId, projectIds, need) {
       const rows = await prisma.task.findMany({
         where: {
           deletedAt: null,
           archivedAt: null,
           completedAt: null,
-          dueDate: { not: null },
+          ...NEED_WHERE[need],
           column: { category: { not: 'DONE' } },
           projectId: projectIds ? { in: projectIds } : undefined,
           project: { is: liveProjectWhere({ deletedAt: null, companies: { some: { companyId } } }) },
         },
         select: TASK_SELECT,
+        orderBy: [{ dueDate: 'asc' }, { createdAt: 'asc' }],
         take: 5000,
       });
-      return rows.map((t) => toFacts(t as unknown as TaskRow));
+      const last = need === 'activity' ? await lastChanges(prisma, rows.map((r) => r.id)) : new Map<string, Date>();
+      return rows.map((t) => toFacts(t, last.get(t.id) ?? null));
     },
   };
 }
@@ -127,6 +152,13 @@ export function createPrismaRuleLookups(prisma: PrismaClient): RuleLookups & { o
       return alias?.taskId ?? null;
     },
     names,
+    async scopeNames(companyIds, projectIds) {
+      const [companies, projects] = await Promise.all([
+        companyIds.length ? prisma.company.findMany({ where: { id: { in: companyIds } }, select: { id: true, name: true } }) : [],
+        projectIds.length ? prisma.project.findMany({ where: { id: { in: projectIds } }, select: { id: true, name: true } }) : [],
+      ]);
+      return { companies: new Map(companies.map((c) => [c.id, c.name])), projects: new Map(projects.map((p) => [p.id, p.name])) };
+    },
     async companiesLedBy(viewer) {
       if (viewer.roles.includes('ADMIN')) return null;
       return managerCompanyIds(prisma, viewer);
@@ -135,7 +167,10 @@ export function createPrismaRuleLookups(prisma: PrismaClient): RuleLookups & { o
       const rows = await prisma.companyMember.findMany({ where: { companyId, userId: { in: userIds } }, select: { userId: true } });
       return rows.map((r) => r.userId);
     },
-    /** The form's choices; a company Manager's are limited to their companies (their projects and people). */
+    /**
+     * The form's choices; a company Manager's are limited to their companies (their projects and people, and the custom
+     * fields and categories of those projects).
+     */
     async options(companyIds: string[] | null = null) {
       const inCo = companyIds ? { companies: { some: { companyId: { in: companyIds } } } } : {};
       const [companies, projects, people, tags] = await Promise.all([
@@ -148,14 +183,53 @@ export function createPrismaRuleLookups(prisma: PrismaClient): RuleLookups & { o
         }),
         prisma.tag.findMany({ select: { name: true }, orderBy: { name: 'asc' }, take: 500 }),
       ]);
+      const projectIds = projects.map((p) => p.id);
+      const [fieldRows, categoryRows] = projectIds.length
+        ? await Promise.all([
+            prisma.projectTaskField.findMany({ where: { projectId: { in: projectIds }, archivedAt: null }, orderBy: [{ position: 'asc' }] }),
+            prisma.projectCategory.findMany({ where: { projectId: { in: projectIds }, retiredAt: null }, select: { name: true, projectId: true } }),
+          ])
+        : [[], []];
+      // The same field name in several projects is one choice (a rule names fields by name).
+      const fields = new Map<string, { name: string; type: TaskFieldType; options: string[]; projectIds: string[] }>();
+      for (const f of fieldRows) {
+        const key = fieldNameKey(f.name);
+        const def = toFieldRecord(f);
+        const had = fields.get(key);
+        if (had) {
+          had.projectIds.push(f.projectId);
+          for (const o of def.options ?? []) if (!had.options.includes(o.label)) had.options.push(o.label);
+        } else if ((TASK_FIELD_TYPES as readonly string[]).includes(f.type)) {
+          fields.set(key, { name: f.name, type: def.type, options: (def.options ?? []).map((o: TaskFieldOption) => o.label), projectIds: [f.projectId] });
+        }
+      }
+      const categories = new Map<string, { name: string; projectIds: string[] }>();
+      for (const c of categoryRows) {
+        const key = categoryNameKey(c.name);
+        const had = categories.get(key);
+        if (had) had.projectIds.push(c.projectId);
+        else categories.set(key, { name: c.name, projectIds: [c.projectId] });
+      }
       return {
         companies,
         projects: projects.map((p) => ({ id: p.id, name: p.name, code: p.code, companyIds: p.companies.map((c) => c.companyId) })),
         people: people.map((u) => ({ id: u.id, name: displayName(u), companyIds: u.companies.map((c) => c.companyId) })),
         tags: tags.map((t) => t.name),
+        fields: [...fields.values()],
+        categories: [...categories.values()],
       };
     },
   };
+}
+
+/** A follow-up task as a rule makes it. */
+export interface FollowUpTask {
+  title: string;
+  description: string | null;
+  projectId: string;
+  columnId: string;
+  dueDate: Date | null;
+  createdById: string;
 }
 
 /** What the actions need from the rest of the server (server.ts binds them). */
@@ -168,13 +242,27 @@ export interface RuleActionPorts {
   notify(n: { userId: string; type: string; title: string; body: string | null; entityType: string; entityId: string }): Promise<unknown>;
   setPriority(taskId: string, priority: string, actorId: string): Promise<unknown>;
   moveTo(taskId: string, columnId: string, actorId: string): Promise<unknown>;
+  /** A task's dates (only those given change). */
+  setDates(taskId: string, dates: { dueDate?: Date | null; startDate?: Date | null }, actorId: string): Promise<unknown>;
   assign(taskId: string, userId: string, actorId: string): Promise<unknown>;
+  unassign(taskId: string, userId: string, actorId: string): Promise<unknown>;
   /** Of these people, those who may be assigned in the project. */
   assignable(projectId: string, userIds: string[]): Promise<string[]>;
   watch(taskId: string, userId: string): Promise<unknown>;
   setTags(taskId: string, names: string[]): Promise<unknown>;
   setCategories(taskId: string, categoryIds: string[], actorId: string): Promise<unknown>;
+  /** Custom field values by field id (the field service checks each). */
+  setFields(taskId: string, values: Record<string, unknown>, actorId: string): Promise<unknown>;
+  /** Checklist items, in the named checklist (made when the task hasn't one), or its first. */
+  addChecklist(taskId: string, actorId: string, list: string | null, items: string[]): Promise<{ listTitle: string }>;
   comment(taskId: string, actorId: string, body: string): Promise<unknown>;
+  createTask(input: FollowUpTask, assigneeIds: string[]): Promise<{ id: string; key: string }>;
+  requireApproval(taskId: string, actorId: string): Promise<unknown>;
+  /** Email is set up on this server. */
+  emailReady(): boolean;
+  /** An email to one external contact (no app link: they don't sign in). */
+  email(to: string, content: { heading: string; message: string }, taskId: string): Promise<unknown>;
+  archive(taskId: string, actorId: string): Promise<boolean>;
   history(entry: { taskId: string; projectId: string; userId: string; action: string; meta: Record<string, unknown> }): Promise<unknown>;
   /** Open boards show the change. */
   changed(taskId: string): Promise<void>;
@@ -183,6 +271,10 @@ export interface RuleActionPorts {
 const NOTICE_TYPE = 'TASK_RULE';
 const andList = (items: string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
 const people = (names: string[]) => (names.length <= 3 ? andList(names) : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`);
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dayText = (key: string) => `${Number(key.slice(8, 10))} ${MONTHS[Number(key.slice(5, 7)) - 1]} ${key.slice(0, 4)}`;
+const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 export function createPrismaRuleActions(ports: RuleActionPorts): RuleActions {
   const { prisma } = ports;
@@ -228,6 +320,58 @@ export function createPrismaRuleActions(ports: RuleActionPorts): RuleActions {
     return ids.size ? ports.canOpen(t.id, [...ids]) : [];
   }
 
+  /** The day a date action lands on ('YYYY-MM-DD'), or why there is none. */
+  async function shiftedDay(a: Extract<RuleAction, { type: 'SET_DUE_DATE' | 'SET_START_DATE' }>, ctx: ActionContext): Promise<{ day: string } | { none: string }> {
+    const t = ctx.task;
+    const base = a.from === 'TODAY' ? ctx.today : a.from === 'START' ? (t.startDate ? dueDayKey(t.startDate, ctx.timeZone) : null) : t.dueDate ? dueDayKey(t.dueDate, ctx.timeZone) : null;
+    if (!base) return { none: a.from === 'START' ? 'It has no start date to count from.' : 'It has no due date to count from.' };
+    const cal = a.workingDays ? await ctx.calendar() : null;
+    return { day: cal ? addWorkingDays(base, a.days, cal) : shiftDay(base, a.days) };
+  }
+
+  /** The project's live custom field of this name. */
+  async function fieldNamed(projectId: string, name: string): Promise<TaskFieldDef | null> {
+    const key = fieldNameKey(name);
+    return (await fieldsOfProject(prisma, projectId)).find((f) => !f.archived && fieldNameKey(f.name) === key) ?? null;
+  }
+
+  /** Round robin: the next of these people after the one this rule gave a task to last (kept on the rule). */
+  async function nextInTurn(ctx: ActionContext, userIds: string[], eligible: string[]): Promise<string | null> {
+    const key = userIds.join('|');
+    const pick = (last: string | null) => {
+      const start = last ? userIds.indexOf(last) + 1 : 0;
+      for (let i = 0; i < userIds.length; i++) {
+        const u = userIds[(start + i) % userIds.length]!;
+        if (eligible.includes(u)) return u;
+      }
+      return null;
+    };
+    const lastOf = (state: unknown): string | null => {
+      const s = typeof state === 'string' ? (JSON.parse(state) as unknown) : state;
+      const rr = s && typeof s === 'object' ? (s as { rr?: Record<string, string> }).rr : undefined;
+      return rr?.[key] ?? null;
+    };
+    if (ctx.dry) return pick(lastOf((await prisma.automationRule.findUnique({ where: { id: ctx.rule.id }, select: { state: true } }))?.state ?? null));
+    // Held while choosing, so two tasks at once don't go to the same person.
+    return prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<{ state: unknown }[]>`SELECT state FROM automation_rules WHERE id = ${ctx.rule.id} FOR UPDATE`;
+      const raw = rows[0]?.state ?? null;
+      const chosen = pick(lastOf(raw));
+      if (chosen) {
+        const s = (typeof raw === 'string' ? JSON.parse(raw) : raw) as { rr?: Record<string, string> } | null;
+        const next = { ...(s && typeof s === 'object' ? s : {}), rr: { ...(s?.rr ?? {}), [key]: chosen } };
+        await tx.automationRule.update({ where: { id: ctx.rule.id }, data: { state: next as Prisma.InputJsonValue } });
+      }
+      return chosen;
+    });
+  }
+
+  /** A follow-up task's board column: the project's first To do column (else Backlog, else its first open one). */
+  async function openColumn(projectId: string): Promise<string | null> {
+    const cols = await prisma.kanbanColumn.findMany({ where: { projectId, enabled: true }, orderBy: { position: 'asc' }, select: { id: true, category: true } });
+    return (cols.find((c) => c.category === 'TODO') ?? cols.find((c) => c.category === 'BACKLOG') ?? cols.find((c) => c.category !== 'DONE'))?.id ?? null;
+  }
+
   async function run(action: RuleAction, ctx: ActionContext): Promise<Step> {
     const t = ctx.task;
     const values = { task: `${t.key} · ${t.title}`, project: t.projectName, days: ctx.days, rule: ctx.rule.name };
@@ -256,12 +400,59 @@ export function createPrismaRuleActions(ports: RuleActionPorts): RuleActions {
         if (!ctx.dry) await ports.moveTo(t.id, column.id, await actorOf(ctx));
         return step(ctx, `Moved it to ${column.name}.`, `Would move it to ${column.name}.`, true);
       }
+      case 'SET_DUE_DATE':
+      case 'SET_START_DATE': {
+        const due = action.type === 'SET_DUE_DATE';
+        const what = due ? 'due date' : 'start date';
+        const r = await shiftedDay(action, ctx);
+        if ('none' in r) return nothing(r.none);
+        const current = due ? t.dueDate : t.startDate;
+        if (current && dueDayKey(current, ctx.timeZone) === r.day) return nothing(`The ${what} is already ${dayText(r.day)}.`);
+        if (!ctx.dry) {
+          // A due date is a day (noon, company time); a start date starts at the beginning of its day.
+          const at = due ? zonedInstant(r.day, '12:00', ctx.timeZone) : zonedStartOfDay(r.day, ctx.timeZone);
+          await ports.setDates(t.id, due ? { dueDate: at } : { startDate: at }, await actorOf(ctx));
+        }
+        return step(ctx, `Set the ${what} to ${dayText(r.day)}.`, `Would set the ${what} to ${dayText(r.day)}.`, true);
+      }
       case 'ADD_ASSIGNEE': {
         const [name] = await namesOf([action.userId]);
         if (t.assigneeIds.includes(action.userId)) return nothing(`${name} is already assigned.`);
         if ((await ports.assignable(t.projectId, [action.userId])).length === 0) return failed(`${name} can’t be assigned in this project.`);
         if (!ctx.dry) await ports.assign(t.id, action.userId, await actorOf(ctx));
         return step(ctx, `Assigned ${name}.`, `Would assign ${name}.`, true);
+      }
+      case 'UNASSIGN': {
+        const off = action.userId ? t.assigneeIds.filter((u) => u === action.userId) : t.assigneeIds;
+        if (off.length === 0) return nothing(action.userId ? `${(await namesOf([action.userId]))[0]} isn’t assigned.` : 'Nobody is assigned.');
+        const names = await namesOf(off);
+        if (!ctx.dry) {
+          const actor = await actorOf(ctx);
+          for (const u of off) await ports.unassign(t.id, u, actor);
+        }
+        return step(ctx, `Took ${people(names)} off it.`, `Would take ${people(names)} off it.`, true);
+      }
+      case 'REPLACE_ASSIGNEES': {
+        const [name] = await namesOf([action.userId]);
+        const others = t.assigneeIds.filter((u) => u !== action.userId);
+        if (others.length === 0 && t.assigneeIds.includes(action.userId)) return nothing(`It is already only ${name}’s.`);
+        if ((await ports.assignable(t.projectId, [action.userId])).length === 0) return failed(`${name} can’t be assigned in this project.`);
+        if (!ctx.dry) {
+          const actor = await actorOf(ctx);
+          if (!t.assigneeIds.includes(action.userId)) await ports.assign(t.id, action.userId, actor);
+          for (const u of others) await ports.unassign(t.id, u, actor);
+        }
+        return step(ctx, `Gave it to ${name} instead.`, `Would give it to ${name} instead${others.length ? ` (now ${people(await namesOf(others))})` : ''}.`, true);
+      }
+      case 'ROUND_ROBIN': {
+        const eligible = await ports.assignable(t.projectId, action.userIds);
+        if (eligible.length === 0) return failed('None of the people taking turns can be assigned in this project.');
+        const next = await nextInTurn(ctx, action.userIds, eligible);
+        if (!next) return failed('None of the people taking turns can be assigned in this project.');
+        const [name] = await namesOf([next]);
+        if (t.assigneeIds.includes(next)) return nothing(`${name} (whose turn it is) is already assigned.`);
+        if (!ctx.dry) await ports.assign(t.id, next, await actorOf(ctx));
+        return step(ctx, `Assigned ${name} (their turn).`, `Would assign ${name} (their turn).`, true);
       }
       case 'ADD_WATCHER': {
         const [name] = await namesOf([action.userId]);
@@ -275,6 +466,12 @@ export function createPrismaRuleActions(ports: RuleActionPorts): RuleActions {
         if (!ctx.dry) await ports.setTags(t.id, [...t.tags, action.tag]);
         return step(ctx, `Added the tag “${action.tag}”.`, `Would add the tag “${action.tag}”.`);
       }
+      case 'REMOVE_TAG': {
+        const had = t.tags.find((x) => x.toLowerCase() === action.tag.toLowerCase());
+        if (!had) return nothing(`It hasn’t the tag “${action.tag}”.`);
+        if (!ctx.dry) await ports.setTags(t.id, t.tags.filter((x) => x !== had));
+        return step(ctx, `Removed the tag “${had}”.`, `Would remove the tag “${had}”.`);
+      }
       case 'ADD_CATEGORY': {
         if (t.categories.some((x) => categoryNameKey(x) === categoryNameKey(action.category))) return nothing(`It already has the category “${action.category}”.`);
         const cats = await prisma.projectCategory.findMany({ where: { projectId: t.projectId, retiredAt: null }, select: { id: true, name: true } });
@@ -286,10 +483,81 @@ export function createPrismaRuleActions(ports: RuleActionPorts): RuleActions {
         }
         return step(ctx, `Added the category “${cat.name}”.`, `Would add the category “${cat.name}”.`, true);
       }
+      case 'SET_FIELD': {
+        const field = await fieldNamed(t.projectId, action.field);
+        if (!field) return nothing(`Its project has no field “${action.field}”.`);
+        const parsed = parseFieldValue(field, action.value);
+        if (!parsed.ok) return failed(parsed.problem);
+        const current = t.fields?.find((f) => f.def.id === field.id)?.value ?? null;
+        if (current === parsed.value) return nothing(parsed.value === null ? `${field.name} is already empty.` : `${field.name} is already ${formatFieldValue(field, parsed.value)}.`);
+        if (!ctx.dry) await ports.setFields(t.id, { [field.id]: parsed.value }, await actorOf(ctx));
+        const shown = parsed.value === null ? null : formatFieldValue(field, parsed.value);
+        return step(ctx, shown ? `Set ${field.name} to ${shown}.` : `Cleared ${field.name}.`, shown ? `Would set ${field.name} to ${shown}.` : `Would clear ${field.name}.`, true);
+      }
+      case 'ADD_CHECKLIST': {
+        const items = action.items.map((i) => fillPlaceholders(i, values).slice(0, 500));
+        const where = action.list ? ` to “${action.list}”` : '';
+        if (!ctx.dry) {
+          const made = await ports.addChecklist(t.id, await actorOf(ctx), action.list, items);
+          return step(ctx, `Added ${plural(items.length, 'checklist item')} to “${made.listTitle}”.`, '', true);
+        }
+        return step(ctx, '', `Would add ${plural(items.length, 'checklist item')}${where}.`, true);
+      }
       case 'ADD_COMMENT': {
         const body = fillPlaceholders(action.text, values);
         if (!ctx.dry) await ports.comment(t.id, await actorOf(ctx), body);
         return step(ctx, 'Added a comment.', `Would add the comment “${body.length > 80 ? `${body.slice(0, 79)}…` : body}”.`, true);
+      }
+      case 'CREATE_TASK': {
+        const projectId = action.projectId ?? t.projectId;
+        const project = await prisma.project.findFirst({ where: liveProjectWhere({ id: projectId, deletedAt: null }), select: { id: true, name: true } });
+        if (!project) return failed('The follow-up task’s project is archived or deleted.');
+        const columnId = await openColumn(projectId);
+        if (!columnId) return failed(`${project.name} has no open column for a new task.`);
+        const title = fillPlaceholders(action.title, values).slice(0, 200).trim() || `Follow-up of ${t.key}`;
+        const wanted = action.assign === 'SAME' ? t.assigneeIds : action.assign === 'PERSON' && action.userId ? [action.userId] : [];
+        const assignees = wanted.length ? await ports.assignable(projectId, wanted) : [];
+        const dueDay = action.dueDays === null ? null : shiftDay(ctx.today, action.dueDays);
+        const where = projectId === t.projectId ? '' : ` in ${project.name}`;
+        const forWhom = assignees.length ? ` for ${people(await namesOf(assignees))}` : '';
+        const due = dueDay ? `, due ${dayText(dueDay)}` : '';
+        if (ctx.dry) return step(ctx, '', `Would create the follow-up task “${title}”${where}${forWhom}${due}.`);
+        const made = await ports.createTask(
+          {
+            title,
+            description: `<p>Follow-up of ${escapeHtml(`${t.key} · ${t.title}`)}.</p>`,
+            projectId,
+            columnId,
+            dueDate: dueDay ? zonedInstant(dueDay, '12:00', ctx.timeZone) : null,
+            createdById: await actorOf(ctx),
+          },
+          assignees,
+        );
+        return step(ctx, `Created the follow-up task ${made.key}${forWhom}.`, '');
+      }
+      case 'REQUIRE_APPROVAL': {
+        if (t.needsApproval) return nothing('It already needs approval.');
+        if (!ctx.dry) await ports.requireApproval(t.id, await actorOf(ctx));
+        return step(ctx, 'Made it need approval before it counts as done.', 'Would make it need approval before it counts as done.', true);
+      }
+      case 'EMAIL_CONTACTS': {
+        const contacts = (await prisma.taskExternalContact.findMany({ where: { taskId: t.id }, select: { name: true, email: true }, orderBy: { position: 'asc' } })).filter(
+          (c): c is { name: string; email: string } => !!c.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email),
+        );
+        if (contacts.length === 0) return nothing('It has no external contact with an email address.');
+        if (!ports.emailReady()) return failed('Email isn’t set up on this server.');
+        const names = contacts.map((c) => c.name);
+        if (!ctx.dry) {
+          const heading = action.subject ? fillPlaceholders(action.subject, values).slice(0, 150) : `${t.key} · ${t.title}`.slice(0, 150);
+          const message = fillPlaceholders(action.message, values);
+          for (const c of contacts) await ports.email(c.email, { heading, message }, t.id);
+        }
+        return step(ctx, `Emailed ${people(names)}.`, `Would email ${people(names)}.`);
+      }
+      case 'ARCHIVE': {
+        if (!t.done) return nothing('It isn’t done, so it was left where it is.');
+        if (!ctx.dry && !(await ports.archive(t.id, await actorOf(ctx)))) return nothing('It was already archived.');
+        return step(ctx, 'Archived it (it can be unarchived).', 'Would archive it (it can be unarchived).', true);
       }
     }
   }
@@ -297,7 +565,7 @@ export function createPrismaRuleActions(ports: RuleActionPorts): RuleActions {
   return {
     async run(action, ctx) {
       const out = await run(action, ctx);
-      if (!ctx.dry && out.status === 'done') await ports.changed(ctx.task.id).catch(() => undefined);
+      if (!ctx.dry && out.status === 'done' && action.type !== 'ARCHIVE') await ports.changed(ctx.task.id).catch(() => undefined);
       return out;
     },
     async historyLine(ctx, words) {

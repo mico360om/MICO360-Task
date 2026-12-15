@@ -7,6 +7,11 @@
 // an employee kept out (page and API), a company Manager (owner, 15 Dec 2026) managing their own company's rules
 // and refused another company's (seed Manager hana; a second company made here and archived at the end), and a
 // phone-sized screen.
+// More options (16 Dec 2026): the rule form is a window (a bottom sheet on a phone) with WHEN / ONLY IF / DO blocks
+// and the rule read back as a sentence; ready-made rules; Duplicate; the rules' order; 7/30-day counts; the run
+// history's filters and Excel export; a delay (done, or cancelled when the task no longer matches); new "When"s
+// (reopened, checklist finished, @mentioned, on a schedule) and "Do"s (due date, checklist items, follow-up task,
+// round robin), and the "Only if" words / leave-out tags.
 //
 //   node "Web Portal/backend/e2e/automatic-rules-e2e.mjs" --base http://localhost:4857 [--headed]
 //
@@ -195,13 +200,20 @@ await block('System Settings → Automatic rules', async () => {
   check('the page opens with its title', (await pg.title()).includes('Automatic rules'), await pg.title());
   await pg.getByText('No automatic rules yet.').waitFor({ timeout: 15000 }).catch(() => {});
   check('no rules yet: the empty note with an example', await pg.getByText('No automatic rules yet.').isVisible());
+  check('…and the ready-made rules to start from', (await pg.locator('[data-rules-empty] [data-rule-template]').count()) >= 5);
   await shot(pg, '01-empty');
 });
 
 await block('Make a rule on the page, test it on a task, save it', async () => {
   doneTask = await newTask('Pump check');
   await pg.getByRole('button', { name: 'New rule' }).click();
+  const gallery = pg.locator('[data-rule-templates]');
+  await gallery.waitFor();
+  check('New rule offers ready-made rules or a blank one', (await gallery.locator('[data-rule-template]').count()) >= 5);
+  await gallery.getByRole('button', { name: 'Blank rule' }).click();
   const ed = pg.locator('[data-rule-editor]');
+  await ed.waitFor();
+  check('the form is a window with WHEN, ONLY IF and DO blocks', (await ed.getAttribute('role')) === 'dialog' && (await ed.locator('[data-rule-when]').count()) === 1 && (await ed.locator('[data-rule-only-if]').count()) === 1 && (await ed.locator('[data-rule-do]').count()) === 1);
   await ed.getByRole('button', { name: 'Add rule' }).click();
   check('it says what is missing first (plain words)', (await ed.locator('[data-rule-problem]').textContent())?.includes('Give the rule a name.'));
   await ed.getByLabel('Name').fill(RULE);
@@ -214,6 +226,8 @@ await block('Make a rule on the page, test it on a task, save it', async () => {
   await ed.getByRole('button', { name: 'Add another action' }).click();
   await ed.getByLabel('Action 2', { exact: true }).selectOption('ADD_COMMENT');
   await ed.getByLabel('Comment', { exact: true }).fill('Closed by {rule}. Thanks!');
+  const sentence = (await ed.locator('[data-rule-sentence]').textContent()) ?? '';
+  check('the rule reads back as one sentence while it is typed', sentence.startsWith('When a task is marked Done in any ') && sentence.includes('notify Omar') && sentence.endsWith('and add a comment.'), sentence);
   await shot(pg, '02-editor');
   // Test on a task (nothing changes). A number that isn't a task first.
   await ed.getByLabel('Test on a task').fill('MICO-99999');
@@ -270,11 +284,14 @@ await block('A task is marked Done → the rule runs', async () => {
   await pg.goto(`${BASE}/admin/settings/rules`);
   const card = pg.locator('[data-rule]').filter({ hasText: RULE });
   await card.waitFor();
-  check('the card: last ran, ran once', /ran 1 time(?!s)/.test((await card.textContent()) ?? ''), await card.textContent());
+  check('the card: 1 run in the last 7 days', /1 run in the last 7 days · 1 in 30 days/.test((await card.textContent()) ?? ''), await card.textContent());
   await card.getByRole('button', { name: 'Run history' }).click();
   const runs = card.locator('[data-rule-runs]');
   await runs.waitFor();
-  const rt = (await runs.textContent()) ?? '';
+  const rt = (await until(async () => {
+    const x = (await runs.textContent()) ?? '';
+    return x.includes(doneTask.key) ? x : null;
+  })) ?? (await runs.textContent()) ?? '';
   check('Run history: the task, Done, what it did', rt.includes(doneTask.key) && rt.includes('Done') && rt.includes('Omar'), rt);
   await shot(pg, '05-run-history');
 });
@@ -326,9 +343,157 @@ await block('Overdue by N days: the timed check acts once', async () => {
   check('one run in its history for that task', runs.filter((r) => r.taskId === t.id).length === 1, JSON.stringify(runs.map((r) => r.taskKey)));
 });
 
-await block('Switch a rule off', async () => {
+await block('More "When"s: reopened, checklist finished, @mentioned', async () => {
+  const words = `probe-${stamp.toLowerCase()}`;
+  const mk = async (name, trigger, tag) => {
+    const r = must(await api(admin, 'POST', '/automation-rules', { companyId: company.id, name: `${name} ${stamp}`, trigger, conditions: { text: words }, actions: [{ type: 'ADD_TAG', tag }] }), name);
+    made.push(r.id);
+    return r;
+  };
+  await mk('Reopened', { type: 'REOPENED' }, 'Reopened');
+  await mk('Checklist done', { type: 'CHECKLIST_DONE' }, 'Checked');
+  await mk('Mentioned', { type: 'MENTIONED' }, 'Mentioned');
+  const tagsOf = async (id) => JSON.stringify(must(await api(admin, 'GET', `/tasks/${id}`), 'task')?.tags ?? '');
+  const t = await newTask(`Gate ${words}`);
+  await moveTo(t, 'DONE');
+  await moveTo(t, 'TODO');
+  check('a done task reopened → its rule ran', !!(await until(async () => (await tagsOf(t.id)).includes('Reopened'))));
+  const i1 = must(await api(admin, 'POST', `/tasks/${t.id}/checklist`, { text: 'Lock' }), 'item 1');
+  const i2 = must(await api(admin, 'POST', `/tasks/${t.id}/checklist`, { text: 'Sign' }), 'item 2');
+  must(await api(admin, 'PUT', `/checklist/${i1.id}`, { done: true }), 'tick 1');
+  await sleep(1500);
+  check('…one item ticked of two: not yet', !(await tagsOf(t.id)).includes('Checked'));
+  must(await api(admin, 'PUT', `/checklist/${i2.id}`, { done: true }), 'tick 2');
+  check('every checklist item ticked → its rule ran', !!(await until(async () => (await tagsOf(t.id)).includes('Checked'))));
+  must(await api(admin, 'POST', `/tasks/${t.id}/comments`, { body: 'Please look, @omar' }), 'mention');
+  check('someone @mentioned → its rule ran', !!(await until(async () => (await tagsOf(t.id)).includes('Mentioned'))));
+  const other = await newTask('Unrelated gate');
+  await moveTo(other, 'DONE');
+  await moveTo(other, 'TODO');
+  await sleep(2000);
+  check('…“Only if the title has words” leaves other tasks alone', !(await tagsOf(other.id)).includes('Reopened'));
+});
+
+await block('More "Do"s on a new task: due date, checklist items, follow-up task, round robin', async () => {
+  const people = ['admin', 'bilal'].map((u) => options.people.find((p) => p.name.toLowerCase().startsWith(u === 'admin' ? 'aisha' : u))).filter(Boolean);
+  const words = `setup-${stamp.toLowerCase()}`;
+  const r = must(
+    await api(admin, 'POST', '/automation-rules', {
+      companyId: company.id,
+      name: `Set up new work ${stamp}`,
+      trigger: { type: 'TASK_CREATED' },
+      conditions: { text: words, excludeTags: ['Skip'] },
+      actions: [
+        { type: 'SET_DUE_DATE', from: 'TODAY', days: 5, workingDays: false },
+        { type: 'ADD_CHECKLIST', list: 'Start-up', items: ['Read the drawings', 'Book the crane'] },
+        { type: 'ROUND_ROBIN', userIds: people.map((p) => p.id) },
+        { type: 'CREATE_TASK', title: 'Inspect {task}', projectId: null, assign: 'NONE', dueDays: 2 },
+      ],
+    }),
+    'do rule',
+  );
+  made.push(r.id);
+  const a = await newTask(`Pump ${words}`);
+  const run = await until(async () => must(await api(admin, 'GET', `/automation-rules/${r.id}/runs?q=${a.key}`), 'runs')[0], { timeout: 20000 });
+  check('the run is recorded (filtered by the task number)', run?.taskKey === a.key, JSON.stringify(run));
+  const task = must(await api(admin, 'GET', `/tasks/${a.id}`), 'task');
+  const in5 = new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10);
+  check('due date set 5 days from today', String(task.dueDate ?? '').slice(0, 10) === in5 || Math.abs(new Date(task.dueDate) - new Date(in5)) <= 86400000, String(task.dueDate));
+  const cl = must(await api(admin, 'GET', `/tasks/${a.id}/checklist`), 'checklist');
+  check('checklist items added to a "Start-up" checklist', JSON.stringify(cl).includes('Book the crane') && JSON.stringify(cl).includes('Start-up'));
+  const assignees = async (id) => JSON.stringify(must(await api(admin, 'GET', `/tasks/${id}/assignees`), 'assignees'));
+  check('assigned to the first person in turn', (await assignees(a.id)).includes(people[0].id), await assignees(a.id));
+  check('a follow-up task was made ("Inspect <task>")', /Created the follow-up task/.test(run?.summary ?? ''), run?.summary);
+  const b = await newTask(`Valve ${words}`);
+  await until(async () => must(await api(admin, 'GET', `/automation-rules/${r.id}/runs?q=${b.key}`), 'runs')[0], { timeout: 20000 });
+  check('the next task goes to the next person in turn', (await assignees(b.id)).includes(people[1].id), await assignees(b.id));
+  const c = await newTask(`Skip ${words}`, { tags: ['Skip'] });
+  await sleep(2500);
+  check('a task with a left-out tag is left alone', must(await api(admin, 'GET', `/automation-rules/${r.id}/runs?q=${c.key}`), 'runs').length === 0);
+  const failed = must(await api(admin, 'GET', `/automation-rules/${r.id}/runs?result=FAILED`), 'failed runs');
+  check('the run history filters by result', Array.isArray(failed) && failed.every((x) => x.result === 'FAILED'));
+  const x = await fetch(`${BASE}/api/v1/automation-rules/${r.id}/runs/export.xlsx`, { headers: { authorization: `Bearer ${admin.accessToken}` } });
+  const bytes = Buffer.from(await x.arrayBuffer());
+  check('Export to Excel: an .xlsx file named after the rule', x.status === 200 && bytes.subarray(0, 2).toString() === 'PK' && /Rule runs Set up new work/.test(x.headers.get('content-disposition') ?? ''), x.headers.get('content-disposition'));
+});
+
+await block('A delay: done later, or cancelled when the task no longer matches', async () => {
+  const words = `later-${stamp.toLowerCase()}`;
+  const r = must(
+    await api(admin, 'POST', '/automation-rules', { companyId: company.id, name: `Chase high work ${stamp}`, trigger: { type: 'TASK_CREATED' }, conditions: { text: words, priorities: ['HIGH'] }, actions: [{ type: 'ADD_TAG', tag: 'Chased' }], delayMinutes: 1 }),
+    'delay rule',
+  );
+  made.push(r.id);
+  check('the rule’s sentence says it waits', /wait 1 minute, then add the tag/.test(r.summary), r.summary);
+  check('a delay with a time "When" is refused in words', (await api(admin, 'POST', '/automation-rules', { companyId: company.id, name: 'x', trigger: { type: 'OVERDUE', days: 1 }, actions: [{ type: 'ADD_TAG', tag: 'x' }], delayMinutes: 5 })).status === 400);
+  const keep = await newTask(`Keep ${words}`, { priority: 'HIGH' });
+  const drop = await newTask(`Drop ${words}`, { priority: 'HIGH' });
+  await sleep(1500);
+  check('nothing happens at once', !JSON.stringify(must(await api(admin, 'GET', `/tasks/${keep.id}`), 'task').tags ?? '').includes('Chased'));
+  must(await api(admin, 'PUT', `/tasks/${drop.id}`, { priority: 'LOW' }), 'priority down');
+  const runs = await until(async () => {
+    const rr = must(await api(admin, 'GET', `/automation-rules/${r.id}/runs`), 'runs');
+    return rr.length >= 2 ? rr : null;
+  }, { timeout: 150000, every: 3000 });
+  check('after the wait it acted on the task that still matches', JSON.stringify(must(await api(admin, 'GET', `/tasks/${keep.id}`), 'task').tags ?? '').includes('Chased'));
+  const dropped = runs?.find((x) => x.taskId === drop.id);
+  check('…and the other was cancelled, saying why', dropped?.result === 'NOTHING' && /Cancelled after waiting 1 minute/.test(dropped.summary), JSON.stringify(dropped));
+});
+
+await block('On a schedule: every day at a time, for each matching open task', async () => {
+  const words = `daily-${stamp.toLowerCase()}`;
+  const t = await newTask(`Survey ${words}`);
+  const r = must(
+    await api(admin, 'POST', '/automation-rules', { companyId: company.id, name: `Daily nudge ${stamp}`, trigger: { type: 'SCHEDULE', every: 'DAY', time: '00:00' }, conditions: { text: words }, actions: [{ type: 'ADD_TAG', tag: 'Nudged' }] }),
+    'schedule rule',
+  );
+  made.push(r.id);
+  check('its sentence: "Every day at 00:00, for each open task"', r.summary.startsWith('Every day at 00:00, for each open task'), r.summary);
+  const ran = await until(async () => must(await api(admin, 'GET', `/automation-rules/${r.id}/runs`), 'runs').find((x) => x.taskId === t.id), { timeout: 60000, every: 2000 });
+  check('the timed check ran it on the matching task', !!ran && JSON.stringify(must(await api(admin, 'GET', `/tasks/${t.id}`), 'task').tags ?? '').includes('Nudged'));
+  await sleep(20000);
+  check('…once for today', must(await api(admin, 'GET', `/automation-rules/${r.id}/runs`), 'runs').filter((x) => x.taskId === t.id).length === 1);
+});
+
+await block('Duplicate, order and a ready-made rule on the page', async () => {
   await pg.goto(`${BASE}/admin/settings/rules`);
   const card = pg.locator('[data-rule]').filter({ hasText: RULE });
+  await card.waitFor();
+  await card.locator('[data-rule-duplicate]').click();
+  const ed = pg.locator('[data-rule-editor]');
+  await ed.waitFor();
+  check('Duplicate opens a copy named “(copy)”, switched off', (await ed.getByLabel('Name').inputValue()) === `${RULE} (copy)` && !(await ed.getByLabel('On', { exact: true }).isChecked()));
+  await ed.getByRole('button', { name: 'Add rule' }).click();
+  await ed.waitFor({ state: 'detached', timeout: 15000 });
+  const copy = (await rulesNow()).find((r) => r.name === `${RULE} (copy)`);
+  if (copy) made.push(copy.id);
+  check('…saved as a new rule, off, last in the list', !!copy && copy.enabled === false && (await rulesNow()).at(-1)?.id === copy.id);
+  const copyCard = pg.locator('[data-rule]').filter({ hasText: `${RULE} (copy)` });
+  await copyCard.waitFor();
+  await copyCard.locator('[data-rule-up]').click();
+  const moved = await until(async () => {
+    const list = await rulesNow();
+    return list.at(-1)?.id !== copy.id ? list : null;
+  });
+  check('↑ moves a rule up the order (saved)', !!moved && moved.at(-2)?.id === copy.id);
+  // A ready-made rule from the gallery.
+  await pg.getByRole('button', { name: 'New rule' }).click();
+  await pg.locator('[data-rule-template="stale-remind"]').click();
+  await ed.waitFor();
+  check('a ready-made rule opens filled in', (await ed.getByLabel('Name').inputValue()) === 'Remind about quiet tasks' && (await ed.getByLabel('This happens').inputValue()) === 'STALE');
+  await ed.getByLabel('Name').fill(`Remind about quiet tasks ${stamp}`);
+  await shot(pg, '05b-template');
+  await pg.keyboard.press('Control+s');
+  await ed.waitFor({ state: 'detached', timeout: 15000 });
+  const tpl = (await rulesNow()).find((r) => r.name === `Remind about quiet tasks ${stamp}`);
+  if (tpl) made.push(tpl.id);
+  check('Ctrl+S saves the rule', !!tpl && tpl.trigger.type === 'STALE' && tpl.trigger.days === 7);
+  await shot(pg, '05c-list');
+});
+
+await block('Switch a rule off', async () => {
+  await pg.goto(`${BASE}/admin/settings/rules`);
+  const card = pg.locator('[data-rule]').filter({ has: pg.getByRole('heading', { name: RULE, exact: true }) });
   await card.waitFor();
   await card.getByRole('switch').click();
   await until(async () => (await card.getByRole('switch').getAttribute('aria-checked')) === 'false');
@@ -352,8 +517,11 @@ await block('Phone-sized screen', async () => {
   const overflow = await pp.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   check('no sideways scrolling', overflow <= 1, `${overflow}px`);
   await pp.getByRole('button', { name: 'New rule' }).click();
+  await pp.locator('[data-rule-templates]').getByRole('button', { name: 'Blank rule' }).click();
   const ed = pp.locator('[data-rule-editor]');
   await ed.waitFor();
+  const box = await ed.boundingBox();
+  check('on a phone the form is a bottom sheet (full width, at the foot)', !!box && box.width >= 385 && Math.abs(box.y + box.height - 844) <= 2, JSON.stringify(box));
   const overflow2 = await pp.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   check('the form fits too', overflow2 <= 1, `${overflow2}px`);
   const small = await ed.evaluate((root) =>

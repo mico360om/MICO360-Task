@@ -2,22 +2,25 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '.
 import {
   MAX_RULES_PER_COMPANY,
   peopleOf,
+  projectsOf,
   RULE_WORDS,
   ruleInputSchema,
   rulePatchSchema,
   ruleSummary,
+  RUNS_SHOWN,
   type Rule,
   type RuleInput,
 } from './rule-definition';
 import type { RuleEngine, TestResult } from './rule-engine';
-import type { RuleRun, RuleStore } from './rule-store';
+import type { RuleRun, RuleStore, RunCounts, RunFilter } from './rule-store';
 
 /**
  * Automatic rules (administrators, and company Managers for their own companies — owner, 15 Dec 2026): list, add,
- * change, switch off, delete, the run history and "Test on a task".
+ * change, switch off, delete, put in order, the run history and "Test on a task".
  * A rule names only its own company's projects and active people; a company has at most 50 rules.
  * A company Manager sees and changes only the rules of the companies they lead (their own ACTIVE companies); any
  * other company's rule is refused (403), and the people a Manager's rule names must belong to the rule's company.
+ * Every project a rule names — the projects it covers and a follow-up task's project — must be in the rule's company.
  */
 /** Who is asking: the signed-in person and their roles. */
 export interface RuleViewer {
@@ -35,6 +38,8 @@ export interface RuleLookups {
   /** A task by its number (ACME-12), or null. */
   taskIdByKey(key: string): Promise<string | null>;
   names(userIds: string[]): Promise<Map<string, string>>;
+  /** Companies' and projects' names (a rule's sentence). */
+  scopeNames(companyIds: string[], projectIds: string[]): Promise<{ companies: Map<string, string>; projects: Map<string, string> }>;
   /** The companies this person may manage rules for: null = every company (administrators); a Manager's own companies. */
   companiesLedBy(viewer: RuleViewer): Promise<string[] | null>;
   /** Of these people, those who belong to the company. */
@@ -44,6 +49,8 @@ export interface RuleLookups {
 export interface RuleView extends Rule {
   /** The rule in one sentence. */
   summary: string;
+  /** Its runs in the last 7 and 30 days. */
+  counts: RunCounts;
 }
 
 export interface RuleAudit {
@@ -55,14 +62,28 @@ export interface RuleServiceDeps {
   lookups: RuleLookups;
   engine: Pick<RuleEngine, 'test'>;
   audit?: RuleAudit;
+  now?: () => Date;
 }
 
-const auditShape = (r: Rule) => ({ name: r.name, enabled: r.enabled, companyId: r.companyId, projectIds: r.projectIds, trigger: r.trigger, conditions: r.conditions, actions: r.actions });
+const auditShape = (r: Rule) => ({ name: r.name, enabled: r.enabled, companyId: r.companyId, projectIds: r.projectIds, trigger: r.trigger, conditions: r.conditions, actions: r.actions, delayMinutes: r.delayMinutes });
+const DAY = 24 * 60 * 60 * 1000;
 
-export function createRuleService({ store, lookups, engine, audit }: RuleServiceDeps) {
+export function createRuleService({ store, lookups, engine, audit, now = () => new Date() }: RuleServiceDeps) {
   async function views(rules: Rule[]): Promise<RuleView[]> {
     const names = await lookups.names([...new Set(rules.flatMap((r) => peopleOf(r)))]);
-    return rules.map((r) => ({ ...r, summary: ruleSummary(r, (id) => names.get(id) ?? 'someone no longer here') }));
+    const scope = await lookups.scopeNames([...new Set(rules.map((r) => r.companyId))], [...new Set(rules.flatMap((r) => [...(r.projectIds ?? []), ...projectsOf(r)]))]);
+    const at = now();
+    const counts = await store.runCounts(
+      rules.map((r) => r.id),
+      new Date(at.getTime() - 7 * DAY),
+      new Date(at.getTime() - 30 * DAY),
+    );
+    const projectName = (id: string) => scope.projects.get(id) ?? 'a project no longer there';
+    return rules.map((r) => ({
+      ...r,
+      summary: ruleSummary(r, (id) => names.get(id) ?? 'someone no longer here', { company: scope.companies.get(r.companyId) ?? null, projects: r.projectIds?.map(projectName) ?? null }, projectName),
+      counts: counts.get(r.id) ?? { week: 0, month: 0 },
+    }));
   }
 
   /** The companies the person may manage rules for (null = all). */
@@ -77,9 +98,10 @@ export function createRuleService({ store, lookups, engine, audit }: RuleService
   }
 
   async function check(companyId: string, r: Pick<RuleInput, 'projectIds' | 'conditions' | 'actions'>, led: string[] | null = null): Promise<void> {
-    if (r.projectIds && r.projectIds.length) {
-      const inIt = new Set(await lookups.projectsInCompany(companyId, r.projectIds));
-      if (r.projectIds.some((p) => !inIt.has(p))) throw new ValidationError(RULE_WORDS.projectNotInCompany);
+    const projects = [...new Set([...(r.projectIds ?? []), ...projectsOf(r)])];
+    if (projects.length) {
+      const inIt = new Set(await lookups.projectsInCompany(companyId, projects));
+      if (projects.some((p) => !inIt.has(p))) throw new ValidationError(RULE_WORDS.projectNotInCompany);
     }
     const people = peopleOf(r);
     if (people.length) {
@@ -124,6 +146,8 @@ export function createRuleService({ store, lookups, engine, audit }: RuleService
     const before = await mustGet(id);
     const led = await mayManage(viewer, before.companyId);
     const next = { ...before, ...patch };
+    // The whole rule as it will be passes the same checks as a new one (a delay with a time "When", for one).
+    ruleInputSchema.parse({ companyId: next.companyId, name: next.name, enabled: next.enabled, projectIds: next.projectIds, trigger: next.trigger, conditions: next.conditions, actions: next.actions, delayMinutes: next.delayMinutes });
     await check(before.companyId, next, led);
     const saved = await store.update(id, { ...patch, ...(patch.projectIds !== undefined ? { projectIds: patch.projectIds?.length ? patch.projectIds : null } : {}) }, actorId);
     const action = Object.keys(patch).length === 1 && patch.enabled !== undefined ? (patch.enabled ? 'automation.rule.on' : 'automation.rule.off') : 'automation.rule.update';
@@ -139,9 +163,27 @@ export function createRuleService({ store, lookups, engine, audit }: RuleService
     await audit?.({ actorId, action: 'automation.rule.delete', ruleId: id, oldValue: auditShape(before) });
   }
 
-  async function runs(id: string, viewer: RuleViewer): Promise<RuleRun[]> {
+  /** Put a company's rules in this order: every one of its rules, each once (else someone changed them meanwhile). */
+  async function reorder(companyId: string, ids: string[], viewer: RuleViewer): Promise<RuleView[]> {
+    await mayManage(viewer, companyId);
+    const rules = await store.list(companyId);
+    const have = new Set(rules.map((r) => r.id));
+    if (ids.length !== rules.length || new Set(ids).size !== ids.length || ids.some((x) => !have.has(x))) throw new ConflictError(RULE_WORDS.orderMismatch, 'RULES_CHANGED');
+    await store.reorder(companyId, ids);
+    await audit?.({ actorId: viewer.id, action: 'automation.rule.reorder', ruleId: companyId, oldValue: rules.map((r) => r.name), newValue: ids.map((x) => rules.find((r) => r.id === x)!.name) });
+    return views(await store.list(companyId));
+  }
+
+  async function runs(id: string, viewer: RuleViewer, filter: RunFilter = {}, limit = RUNS_SHOWN): Promise<RuleRun[]> {
     await mayManage(viewer, (await mustGet(id)).companyId);
-    return store.runs(id);
+    return store.runs(id, filter, limit);
+  }
+
+  /** A rule (checked like `runs`) — the export names it. */
+  async function one(id: string, viewer: RuleViewer): Promise<Rule> {
+    const r = await mustGet(id);
+    await mayManage(viewer, r.companyId);
+    return r;
   }
 
   /** "Test on a task": the rule as it is in the form (saved or not), on the task with this number. */
@@ -151,12 +193,12 @@ export function createRuleService({ store, lookups, engine, audit }: RuleService
     await check(input.companyId, input, led);
     const taskId = await lookups.taskIdByKey(taskKey.trim().toUpperCase());
     if (!taskId) throw new NotFoundError(RULE_WORDS.taskNotFound);
-    const now = new Date();
-    const rule: Rule = { id: 'test', ...input, enabled: true, createdById: '', updatedById: null, lastRunAt: null, runCount: 0, createdAt: now, updatedAt: now };
+    const at = new Date();
+    const rule: Rule = { id: 'test', ...input, enabled: true, position: 0, createdById: '', updatedById: null, lastRunAt: null, runCount: 0, createdAt: at, updatedAt: at };
     return engine.test(rule, taskId);
   }
 
-  return { scope, list, create, update, remove, runs, test };
+  return { scope, list, create, update, remove, reorder, runs, one, test };
 }
 
 export type RuleService = ReturnType<typeof createRuleService>;

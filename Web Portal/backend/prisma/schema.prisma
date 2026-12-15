@@ -3909,17 +3909,24 @@ model AutomationRule {
   updatedById String?   @db.VarChar(191)
   lastRunAt   DateTime?
   runCount    Int       @default(0)
+  /// 16 Dec 2026: its place in the company's list (rules run in this order; lowest first).
+  position     Int      @default(0)
+  /// 16 Dec 2026: do it this many minutes later (event rules only); null = at once.
+  delayMinutes Int?
+  /// 16 Dec 2026: what the rule remembers between runs (round robin: who was assigned last, per action).
+  state        Json?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  runs  AutomationRuleRun[]
-  fires AutomationRuleFire[]
+  runs   AutomationRuleRun[]
+  fires  AutomationRuleFire[]
+  delays AutomationRuleDelay[]
 
   @@index([companyId])
   @@map("automation_rules")
 }
 
-/// What a rule did on a task (the last 50 per rule are kept).
+/// What a rule did on a task (the last 1,000 per rule are kept — 16 Dec 2026, for the 7- and 30-day counts).
 model AutomationRuleRun {
   id        String         @id @default(cuid())
   ruleId    String
@@ -3946,6 +3953,21 @@ model AutomationRuleFire {
   @@id([ruleId, taskId, fireKey])
   @@index([taskId])
   @@map("automation_rule_fires")
+}
+
+/// 16 Dec 2026: a rule's run put off by its delay (one per rule and task; done or cancelled when runAt comes).
+model AutomationRuleDelay {
+  ruleId    String
+  taskId    String         @db.VarChar(191)
+  /// Who made the change that started it (not told about it); null = the system.
+  actorId   String?        @db.VarChar(191)
+  runAt     DateTime
+  createdAt DateTime       @default(now())
+  rule      AutomationRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+
+  @@id([ruleId, taskId])
+  @@index([runAt])
+  @@map("automation_rule_delays")
 }
 
 /// Site-down alert (Dec 2026): the site check's last run — scripts/site-watchdog.mjs (the host's cron job, every 5 minutes)

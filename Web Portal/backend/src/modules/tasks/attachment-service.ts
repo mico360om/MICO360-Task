@@ -26,6 +26,8 @@ export interface AttachmentServiceDeps {
   companyOfTask?: (taskId: string) => Promise<string | null>;
   /** After a change to the words of a task (the task search index re-reads it). */
   onChanged?: (taskId: string) => void | Promise<void>;
+  /** Automatic rules (16 Dec 2026): after a file was added to a task (not a retried send of the same file). */
+  onAdded?: (taskId: string, uploadedById: string) => void | Promise<void>;
   /** Review fix #23: where a file that couldn't be deleted from storage is reported. */
   logger?: RemoveStoredFileOptions['logger'];
   /** The pause before trying a refused file delete again (ms; tests). */
@@ -42,6 +44,7 @@ export function createAttachmentService({
   shrinkImage,
   companyOfTask,
   onChanged,
+  onAdded,
   logger,
   fileRetryPauseMs,
 }: AttachmentServiceDeps) {
@@ -104,6 +107,11 @@ export function createAttachmentService({
       throw err;
     }
     await onChanged?.(taskId);
+    try {
+      await onAdded?.(taskId, uploadedById);
+    } catch {
+      /* the file was saved */
+    }
     return created;
   }
 
