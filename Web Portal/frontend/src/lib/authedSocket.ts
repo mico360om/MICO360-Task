@@ -281,6 +281,9 @@ function openSocket(c: Core): void {
   let serverDisconnects: number[] = [];
   let failingSince: number | null = null;
   let lastFailureAt: number | null = null;
+  /** 15 Dec 2026: when this trouble was last checked against the server, and whether it has been told. */
+  let askedAt: number | null = null;
+  let told = false;
   let conn: string | null = null;
   const isMine = () => core === c && c.socket === socket;
   const tellState = () => post(c, { t: 'state', from: c.tab, connected: !!conn, conn, presence: c.presence ? [...c.presence] : null });
@@ -289,6 +292,8 @@ function openSocket(c: Core): void {
     if (!isMine()) return;
     authRetries = 0;
     failingSince = null;
+    askedAt = null;
+    told = false;
     // A new connection: the server holds none of the rooms, and says again who is online.
     c.sent.clear();
     c.presence = null;
@@ -307,8 +312,21 @@ function openSocket(c: Core): void {
       // or the first after a long gap (socket.io tries again at least every ~30 s: the tab was frozen or the
       // device asleep), starts the count again.
       const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
-      if (hidden || failingSince === null || lastFailureAt === null || now - lastFailureAt > SOCKET_RETRY_GAP_MS) failingSince = hidden ? null : now;
-      else if (now - failingSince > SOCKET_TROUBLE_AFTER_MS) noteSocketTrouble();
+      if (hidden || failingSince === null || lastFailureAt === null || now - lastFailureAt > SOCKET_RETRY_GAP_MS) {
+        failingSince = hidden ? null : now;
+        askedAt = null;
+        told = false;
+      } else if (now - failingSince > SOCKET_TROUBLE_AFTER_MS && !told && (askedAt === null || now - askedAt >= SOCKET_TROUBLE_AFTER_MS)) {
+        // 15 Dec 2026 (live Error log: 36 times, back again in 1.39.0): checked against the server first — an update
+        // restart is not the person's network (error-reporting / socket-trouble). Not known yet: asked again a minute
+        // later; once told, not again until it connects.
+        askedAt = now;
+        void Promise.resolve(noteSocketTrouble(failingSince))
+          .then((r) => {
+            if (r === 'reported') told = true;
+          })
+          .catch(() => {});
+      }
       lastFailureAt = now;
       return;
     }

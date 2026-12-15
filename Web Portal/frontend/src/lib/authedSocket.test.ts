@@ -14,7 +14,7 @@ const socket = {
 const ioMock = vi.fn((..._args: unknown[]) => socket);
 vi.mock('socket.io-client', () => ({ io: (...args: unknown[]) => ioMock(...args) }));
 const socketTrouble = vi.fn();
-vi.mock('./error-reporting', () => ({ noteSocketTrouble: () => socketTrouble(), noteRequest: () => {}, pageMark: () => undefined, mayRetryRequest: () => true }));
+vi.mock('./error-reporting', () => ({ noteSocketTrouble: (...a: unknown[]) => socketTrouble(...a), noteRequest: () => {}, pageMark: () => undefined, mayRetryRequest: () => true }));
 
 const session = (accessToken: string) =>
   useAuthStore.getState().setSession({ user: { id: 'u1', email: 'a@b.c', username: 'ada', roles: [] }, accessToken, refreshToken: 'rt' });
@@ -336,5 +336,49 @@ describe('another person', () => {
     openAuthedSocket();
     useAuthStore.getState().setSession({ user: { id: 'u2', email: 'b@b.c', username: 'bea', roles: [] }, accessToken: 'token-b', refreshToken: 'rt' });
     expect(socket.disconnect).toHaveBeenCalled();
+  });
+});
+
+// 15 Dec 2026 (live Error log: "The live connection couldn’t connect for over a minute", 36 times, back again in 1.39.0): the
+// trouble is checked against the server (an update restart is not the person’s network — error-reporting / socket-trouble)
+// with the time it began; not known yet → asked again a minute later; once told, not again until it connects.
+describe('a live connection that can’t connect: checked against the server, once a minute (15 Dec 2026)', () => {
+  it('passes when the trouble began, asks again a minute later while it isn’t known, and stops once it is told', async () => {
+    let now = 2_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    socketTrouble.mockReset();
+    socketTrouble.mockResolvedValue('unknown');
+    openAuthedSocket();
+    const began = now;
+    for (let i = 0; i < 9; i++) {
+      handlers['connect_error']!(new Error('xhr poll error'));
+      await flush();
+      now += 20_000;
+    }
+    // Failures at 0, 20 … 160 s: asked at 80 s and at 140 s (a minute apart), with the time it began.
+    expect(socketTrouble.mock.calls).toEqual([[began], [began]]);
+    socketTrouble.mockResolvedValue('reported');
+    for (let i = 0; i < 4; i++) {
+      handlers['connect_error']!(new Error('xhr poll error'));
+      await flush();
+      now += 20_000;
+    }
+    expect(socketTrouble).toHaveBeenCalledTimes(3); // told at 200 s; not again
+    for (let i = 0; i < 6; i++) {
+      handlers['connect_error']!(new Error('xhr poll error'));
+      await flush();
+      now += 20_000;
+    }
+    expect(socketTrouble).toHaveBeenCalledTimes(3);
+    // Connected again: a new trouble is a new count.
+    handlers['connect']!();
+    const again = now;
+    for (let i = 0; i < 5; i++) {
+      handlers['connect_error']!(new Error('xhr poll error'));
+      await flush();
+      now += 20_000;
+    }
+    expect(socketTrouble).toHaveBeenCalledTimes(4);
+    expect(socketTrouble.mock.calls[3]).toEqual([again]);
   });
 });

@@ -4,6 +4,7 @@ import { recoverChunk } from './update-recovery';
 import { createPageLifecycle, type PageLifecycle } from './page-lifecycle';
 import { createRequestWatch, type ResourceTimingLike } from './request-watch';
 import type { RequestDone } from './api-client';
+import { checkSocketTrouble, type SocketTroubleResult } from './socket-trouble';
 
 /**
  * The page's Error log reporter (1.22.4), set up once by main.tsx before the app renders. Until then
@@ -13,6 +14,8 @@ let reporter: ErrorReporter | null = null;
 /** 1.23.14: whether the page is on screen, and the API requests' watch (request-watch). */
 let lifecycle: PageLifecycle | null = null;
 let requests: ReturnType<typeof createRequestWatch> | null = null;
+/** 15 Dec 2026: the API's address, for asking the server how long it has been up (/health). */
+let healthBase: string | null = null;
 
 /** 1.23.14: how long the server has been up (ms), from /health — null when it doesn't answer. Never throws. */
 export async function serverUptimeMs(baseUrl: string): Promise<number | null> {
@@ -141,6 +144,7 @@ export function installErrorReporting(opts: { baseUrl: string; getToken: () => s
     }
     reporter = r;
     lifecycle = life;
+    healthBase = opts.baseUrl;
     requests = watch;
   } catch {
     // Without a reporter the page works exactly as before.
@@ -193,11 +197,25 @@ export function pageMark(): unknown {
   }
 }
 
-/** The live connection (socket) hasn't been able to connect for over a minute while online. */
-export function noteSocketTrouble(): void {
+/**
+ * The live connection (socket) hasn't been able to connect for over a minute while online and on screen, since
+ * `since` (wall clock). 15 Dec 2026: told only when the server was up all along (socket-trouble) — an update restart
+ * is not the person's network. Never throws.
+ */
+export async function noteSocketTrouble(since: number): Promise<SocketTroubleResult> {
   try {
-    if (reporter && navigator.onLine !== false && document.visibilityState !== 'hidden') reporter.report({ kind: 'NETWORK', detail: 'socket' });
+    const r = reporter;
+    if (!r || navigator.onLine === false || document.visibilityState === 'hidden') return 'unknown';
+    const base = healthBase;
+    return await checkSocketTrouble(since, {
+      uptimeMs: () => (base === null ? Promise.resolve(null) : serverUptimeMs(base)),
+      now: () => Date.now(),
+      report: (report) => {
+        // Still on screen and online when the answer came.
+        if (navigator.onLine !== false && document.visibilityState !== 'hidden') r.report(report);
+      },
+    });
   } catch {
-    // Never in the socket's way.
+    return 'unknown';
   }
 }
