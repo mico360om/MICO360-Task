@@ -144,7 +144,7 @@ export function ActionButtons({ ctl, tone = 'light', direction = 'row', only }: 
 }
 
 /** View only (Manage rooms → View tablet screen, Settings previews): under the disabled buttons. */
-export const VIEW_ONLY_NOTE = 'View only — the buttons work on the room’s tablet.';
+export const VIEW_ONLY_NOTE = 'View only — the buttons work on the room’s door screens.';
 
 export function PreviewNote({ tone }: { tone: ButtonTone }) {
   return (

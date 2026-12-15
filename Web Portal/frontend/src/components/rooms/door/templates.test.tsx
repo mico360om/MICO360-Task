@@ -149,7 +149,7 @@ describe.each(cases)('the %s template (%s)', (template, orientation) => {
       const buttons = screen.getAllByRole('button') as HTMLButtonElement[];
       expect(buttons.length).toBeGreaterThan(0);
       for (const b of buttons) expect(b.disabled, b.textContent ?? '').toBe(true);
-      expect(screen.getAllByText('View only — the buttons work on the room’s tablet.').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('View only — the buttons work on the room’s door screens.').length).toBeGreaterThan(0);
       unmount();
     }
   });

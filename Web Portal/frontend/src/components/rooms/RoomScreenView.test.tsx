@@ -106,7 +106,7 @@ describe('Manage rooms → View tablet screen', () => {
     expect(screenEl()!.textContent).toContain('Booked');
     const end = screen.getByRole('button', { name: 'End now' }) as HTMLButtonElement;
     expect(end.disabled).toBe(false);
-    expect(screen.queryByText('View only — the buttons work on the room’s tablet.')).toBeNull();
+    expect(screen.queryByText('View only — the buttons work on the room’s door screens.')).toBeNull();
     expect(dialog).toHaveTextContent('The buttons work: they change the real room, as you.');
     expect(screen.getByRole('link', { name: /Open in new tab/ })).toHaveAttribute('href', '/admin/rooms/r1/screen');
     expect(screen.getByRole('link', { name: /Open in new tab/ })).toHaveAttribute('target', '_blank');

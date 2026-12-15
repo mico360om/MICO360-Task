@@ -177,6 +177,11 @@ export interface DoorStatus {
   extend: number[];
   /** The room's open hours in the building's time (the door app dims outside them); nulls: no limit. */
   hours: { openFrom: number | null; openUntil: number | null; openDays: number[] | null };
+  /**
+   * Several doors per room (Dec 2026): this screen's own name and how many screens the room has (paired, not turned
+   * off) — the door shows its name when there are several. null: not a screen (the administrator's preview).
+   */
+  screen: { name: string; count: number } | null;
 }
 
 export interface TabletRow {
@@ -240,6 +245,8 @@ export function bookNowChoices(start: Date, fits: (end: Date) => boolean, minMin
 }
 const EXTEND_MINUTES = [15, 30];
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+/** A room's screens that count: paired and not turned off. */
+const PAIRED_SCREEN = { pairedAt: { not: null }, revokedAt: null } as const;
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 /** "K7QM-2XPA" → "K7QM2XPA" (spaces, dashes and case don't matter). */
@@ -331,16 +338,47 @@ export function createDoor(deps: DoorDeps) {
     return tabletRows(roomId ? { roomId } : {});
   }
 
+  /** A screen's name: trimmed, at most 80 characters, never empty. */
+  function screenName(raw: string): string {
+    const name = raw.trim().replace(/\s+/g, ' ').slice(0, 80);
+    if (!name) throw new ValidationError('Give the door screen a name.');
+    return name;
+  }
+
+  /**
+   * Several doors per room (Dec 2026): each screen in a room has its own name ("North door", "South door"), whatever
+   * its capitals — so the offline bell, the report and the door itself say which one. A turned-off screen's name is
+   * free again (a lost tablet's replacement keeps the name).
+   */
+  async function assertNameFree(roomId: string, name: string, exceptId?: string): Promise<void> {
+    const others = await prisma.roomTablet.findMany({ where: { roomId, revokedAt: null, ...(exceptId ? { id: { not: exceptId } } : {}) }, select: { id: true, name: true } });
+    const key = name.toLocaleLowerCase();
+    const same = others.find((o) => o.name.trim().replace(/\s+/g, ' ').toLocaleLowerCase() === key);
+    if (same) throw new ConflictError(`This room already has a door screen called “${same.name}”. Give this one another name.`, 'SCREEN_NAME_TAKEN');
+  }
+
   /** A new door screen for a room, with its one-time pairing code (valid 15 minutes). */
   async function createTablet(v: RoomViewer, input: { roomId: string; name: string }): Promise<{ tablet: TabletRow; code: string; expiresAt: string }> {
     mustBeAdmin(v);
-    const name = input.name.trim();
-    if (!name) throw new ValidationError('Give the door screen a name.');
+    const name = screenName(input.name);
     await rooms.loadRoom(input.roomId);
+    await assertNameFree(input.roomId, name);
     const { code, hash } = newCode();
     const expiresAt = new Date(now().getTime() + PAIRING_MS);
-    const t = await prisma.roomTablet.create({ data: { roomId: input.roomId, name: name.slice(0, 80), createdById: v.id, pairingCodeHash: hash, pairingExpiresAt: expiresAt } });
+    const t = await prisma.roomTablet.create({ data: { roomId: input.roomId, name, createdById: v.id, pairingCodeHash: hash, pairingExpiresAt: expiresAt } });
     return { tablet: (await tabletRows({ roomId: input.roomId })).find((r) => r.id === t.id)!, code, expiresAt: expiresAt.toISOString() };
+  }
+
+  /** Several doors per room (Dec 2026): a screen's new name (unique in its room); the room's screens show it at once. */
+  async function renameTablet(v: RoomViewer, tabletId: string, input: { name: string }): Promise<TabletRow> {
+    mustBeAdmin(v);
+    const name = screenName(input.name);
+    const t = await prisma.roomTablet.findUnique({ where: { id: tabletId } });
+    if (!t || t.revokedAt) throw new NotFoundError('That door screen no longer exists.');
+    await assertNameFree(t.roomId, name, t.id);
+    await prisma.roomTablet.update({ where: { id: tabletId }, data: { name } });
+    rooms.changed([t.roomId]);
+    return (await tabletRows({ roomId: t.roomId })).find((r) => r.id === t.id)!;
   }
 
   /** Another pairing code (the screen was reset, or the code ran out). Pairing again replaces the old token. */
@@ -504,7 +542,7 @@ export function createDoor(deps: DoorDeps) {
   }
   const withPeople = async (b: Row, projects: Map<string, MeetingProject>) => shown(b, await doorPeople(b, b.private), projects);
 
-  async function statusOf(roomId: string): Promise<DoorStatus> {
+  async function statusOf(roomId: string, tablet: DoorTablet | null = null): Promise<DoorStatus> {
     const room = await rooms.loadRoom(roomId);
     const tz = rooms.tzOf(room);
     const t = now();
@@ -570,12 +608,13 @@ export function createDoor(deps: DoorDeps) {
       checkInId: checkIn?.id ?? null,
       extend,
       hours: openHoursOf(rules),
+      screen: tablet?.id ? { name: tablet.name, count: await prisma.roomTablet.count({ where: { roomId, ...PAIRED_SCREEN } }) } : null,
     };
   }
 
   async function status(tablet: DoorTablet): Promise<DoorStatus> {
     await seen(tablet);
-    return statusOf(tablet.roomId);
+    return statusOf(tablet.roomId, tablet);
   }
 
   /**
@@ -696,7 +735,8 @@ export function createDoor(deps: DoorDeps) {
    * made by Book now is theirs (not "at the door"), and the record says it came from the desk.
    */
   async function perform(tablet: DoorTablet, input: { action: DoorAction; minutes?: number | null; fromDesk?: boolean }, identifyAny: Identify): Promise<{ message: string }> {
-    const desk = input.fromDesk ? { fromDesk: true } : {};
+    // Several doors per room (Dec 2026): every step at a door says which door ("North door").
+    const desk = input.fromDesk ? { fromDesk: true } : tablet.id ? { screen: tablet.name } : {};
     const identify: Identify = (allowed, offered) => identifyAny(async (userId) => (await activeAccount(userId)) && allowed(userId), offered);
     const room = await rooms.loadRoom(tablet.roomId);
     const s = await statusOf(room.id);
@@ -741,6 +781,7 @@ export function createDoor(deps: DoorDeps) {
           data: {
             roomId: room.id, title: input.fromDesk ? 'Booked now' : 'Booked at the door', organizerId, createdById: organizerId,
             startAt: start, endAt: end, status: 'CHECKED_IN', checkedInAt: t, atDoor: !input.fromDesk,
+            doorTabletId: !input.fromDesk && tablet.id ? tablet.id : null,
           },
         });
       });
@@ -768,7 +809,9 @@ export function createDoor(deps: DoorDeps) {
     if (input.action === 'END_EARLY') {
       if (!s.door.endEarly) throw new ForbiddenError('End early isn’t turned on for this room.');
       const who = await identify(bookingPeople(current), await offeredFor(current));
-      await prisma.roomBooking.update({ where: { id: current.id }, data: { status: 'ENDED_EARLY', freedAt: t } });
+      // Several doors (Dec 2026): pressed at two doors at once, only one counts — the other is told plainly.
+      const ended = await prisma.roomBooking.updateMany({ where: { id: current.id, status: { in: [...HOLDING] } }, data: { status: 'ENDED_EARLY', freedAt: t } });
+      if (!ended.count) throw new ConflictError(current.meetingId ? 'This meeting already ended.' : 'This booking already ended.', 'ALREADY_ENDED');
       // The meeting's own times stay as they are; History notes when the room was freed.
       await keep(current, who, 'room.ended_early', { room: label, at: t.toISOString() });
       rooms.changed([room.id]);
@@ -783,7 +826,9 @@ export function createDoor(deps: DoorDeps) {
     const endAt = new Date(current.endAt.getTime() + minutes * 60_000);
     await prisma.$transaction(async (tx) => {
       await rooms.holdSlot(tx, room.id, { startAt: current.startAt, endAt }, { bookingId: current.id, meetingId: current.meetingId });
-      await tx.roomBooking.update({ where: { id: current.id }, data: { endAt } });
+      // Several doors (Dec 2026): extended at two doors at once, it is made longer once (from the end it was read with).
+      const moved = await tx.roomBooking.updateMany({ where: { id: current.id, endAt: current.endAt, status: { in: [...HOLDING] } }, data: { endAt } });
+      if (!moved.count) throw new ConflictError('This booking was just changed at another door. Look at the screen and try again.', 'ALREADY_CHANGED');
       // Both ends move, so calendars stay right.
       if (current.meetingId) await tx.meeting.update({ where: { id: current.meetingId }, data: { endAt } });
     });
@@ -793,22 +838,37 @@ export function createDoor(deps: DoorDeps) {
   }
 
   /**
-   * Security review (Dec 2026): wrong PINs per screen and tapped person (in memory, one server). Cleared by that
-   * person's correct PIN or when the screen's lock ends; forgotten after PIN_LOCK_MS with no new try. Only changed
-   * while the screen's row is locked (see `countTry`), so a screen's tries are counted one at a time.
+   * Security review (Dec 2026): wrong PINs per tapped person (in memory, one server). Several doors per room (Dec
+   * 2026): counted across all the room's screens — five wrong PINs for a person, at any of the room's doors, lock that
+   * person at every one of them for PIN_LOCK_MS (others still use the doors). Cleared by the person's correct PIN;
+   * forgotten PIN_LOCK_MS after their last try or when their lock ends. Each screen keeps its own limit too (see
+   * `countTry`: five wrong PINs on one screen, for anyone, lock that screen).
    */
-  const personFailures = new Map<string, { count: number; at: number }>();
-  const personKey = (tabletId: string, userId: string) => `${tabletId}:${userId}`;
-  /** Counts a try against the person (before the PIN is checked) and returns the count so far. */
-  function personTry(tabletId: string, userId: string, t: Date): number {
-    const key = personKey(tabletId, userId);
+  const personFailures = new Map<string, { count: number; at: number; lockedUntil: number | null }>();
+  const personKey = (roomId: string, userId: string) => `${roomId}:${userId}`;
+  /** The person's lock in this room, while it lasts. */
+  function personLockedUntil(roomId: string, userId: string, t: Date): Date | null {
+    const p = personFailures.get(personKey(roomId, userId));
+    return p?.lockedUntil && p.lockedUntil > t.getTime() ? new Date(p.lockedUntil) : null;
+  }
+  /** Counts a try against the person in this room (before the PIN is checked) and returns the count so far. */
+  function personTry(roomId: string, userId: string, t: Date): number {
+    const key = personKey(roomId, userId);
     const prev = personFailures.get(key);
-    const count = prev && t.getTime() - prev.at < PIN_LOCK_MS ? prev.count + 1 : 1;
-    personFailures.set(key, { count, at: t.getTime() });
+    const fresh = !prev || (prev.lockedUntil !== null ? prev.lockedUntil <= t.getTime() : t.getTime() - prev.at >= PIN_LOCK_MS);
+    const count = fresh ? 1 : prev.count + 1;
+    personFailures.set(key, { count, at: t.getTime(), lockedUntil: null });
     if (personFailures.size > 5000) {
-      for (const [k, v] of personFailures) if (t.getTime() - v.at >= PIN_LOCK_MS) personFailures.delete(k);
+      for (const [k, v] of personFailures) if (t.getTime() - v.at >= PIN_LOCK_MS && (v.lockedUntil ?? 0) <= t.getTime()) personFailures.delete(k);
     }
     return count;
+  }
+  /** Locks the person at every door of the room (their count stays until the lock ends). */
+  function lockPerson(roomId: string, userId: string, t: Date): void {
+    const key = personKey(roomId, userId);
+    const p = personFailures.get(key) ?? { count: PIN_TRIES, at: t.getTime(), lockedUntil: null };
+    if (p.lockedUntil && p.lockedUntil > t.getTime()) return;
+    personFailures.set(key, { ...p, lockedUntil: t.getTime() + PIN_LOCK_MS });
   }
   const lockedMessage = (until: Date, t: Date) => {
     const mins = Math.max(1, Math.ceil((until.getTime() - t.getTime()) / 60_000));
@@ -817,25 +877,29 @@ export function createDoor(deps: DoorDeps) {
 
   /**
    * PIN race fix (Dec 2026): checking the lock and counting the try are one step, under a row lock on the screen
-   * (SELECT … FOR UPDATE), so parallel guesses are counted one after another. A lock never resets the counts — a
-   * try that was already on its way when the lock was set is still counted (and so refused as locked) instead of
-   * starting a fresh count; the counts start again only once the lock has ended (or a correct PIN clears them).
+   * (SELECT … FOR UPDATE), so parallel guesses on a screen are counted one after another; the person's count across
+   * the room's screens is read and counted in one step of this server (no wait between). A lock never resets the
+   * counts — a try that was already on its way when the lock was set is still counted (and so refused as locked)
+   * instead of starting a fresh count; the counts start again only once the lock has ended (or a correct PIN clears
+   * them).
    */
-  async function countTry(tabletId: string, userId: string, t: Date): Promise<{ locked: Date } | { pickName: true } | { onScreen: number; forPerson: number; over: boolean }> {
+  async function countTry(tablet: DoorTablet, userId: string, t: Date): Promise<{ locked: Date } | { pickName: true } | { onScreen: number; forPerson: number; over: boolean }> {
     return prisma.$transaction(async (tx) => {
-      const rows = await tx.$queryRaw<Array<{ pinFailures: number | bigint; pinLockedUntil: Date | null }>>`SELECT pinFailures, pinLockedUntil FROM room_tablets WHERE id = ${tabletId} FOR UPDATE`;
+      const rows = await tx.$queryRaw<Array<{ pinFailures: number | bigint; pinLockedUntil: Date | null }>>`SELECT pinFailures, pinLockedUntil FROM room_tablets WHERE id = ${tablet.id} FOR UPDATE`;
       const row = rows[0];
       const until = row?.pinLockedUntil ? new Date(row.pinLockedUntil) : null;
       if (until && until.getTime() > t.getTime()) return { locked: until };
       if (!userId) return { pickName: true as const };
-      const ended = until !== null; // the last lock is over: every count on this screen starts again
-      if (ended) for (const k of [...personFailures.keys()]) if (k.startsWith(`${tabletId}:`)) personFailures.delete(k);
+      const personUntil = personLockedUntil(tablet.roomId, userId, t);
+      if (personUntil) return { locked: personUntil };
+      const ended = until !== null; // the screen's last lock is over: its count starts again
       const onScreen = (ended ? 0 : Number(row?.pinFailures ?? 0)) + 1;
-      const forPerson = personTry(tabletId, userId, t);
+      const forPerson = personTry(tablet.roomId, userId, t);
+      if (forPerson > PIN_TRIES) lockPerson(tablet.roomId, userId, t);
       const over = onScreen > PIN_TRIES || forPerson > PIN_TRIES;
       await tx.roomTablet.update({
-        where: { id: tabletId },
-        data: { pinFailures: onScreen, ...(over ? { pinLockedUntil: new Date(t.getTime() + PIN_LOCK_MS) } : ended ? { pinLockedUntil: null } : {}) },
+        where: { id: tablet.id },
+        data: { pinFailures: onScreen, ...(onScreen > PIN_TRIES ? { pinLockedUntil: new Date(t.getTime() + PIN_LOCK_MS) } : ended ? { pinLockedUntil: null } : {}) },
       });
       return { onScreen, forPerson, over };
     });
@@ -858,28 +922,27 @@ export function createDoor(deps: DoorDeps) {
         const userId = input.userId ?? '';
         const pin = (input.pin ?? '').trim();
         // Security review (Dec 2026): every try is counted before the PIN is checked — on the screen and against the
-        // person whose name was tapped (another person's correct PIN doesn't clear it). A try that arrives while the
-        // screen is locked, or past the limit, is refused unchecked.
-        const tried = await countTry(tablet.id, userId, t);
+        // person whose name was tapped, across the room's doors (another person's correct PIN doesn't clear it). A try
+        // that arrives while the screen or the person is locked, or past the limit, is refused unchecked.
+        const tried = await countTry(tablet, userId, t);
         if ('locked' in tried) throw lockedMessage(tried.locked, t);
         if ('pickName' in tried) throw new DoorError('Tap your name first.', 'PICK_NAME', 400);
         const tooMany = () => new DoorError('Too many wrong PINs. Try again in 5 minutes.', 'PIN_LOCKED', 429);
         if (tried.over) throw tooMany();
         if ((!offered || offered.has(userId)) && (await allowed(userId)) && (await pinMatches(userId, pin))) {
           await prisma.roomTablet.update({ where: { id: tablet.id }, data: { pinFailures: 0 } });
-          personFailures.delete(personKey(tablet.id, userId));
+          personFailures.delete(personKey(tablet.roomId, userId));
           return userId;
         }
-        if (tried.onScreen >= PIN_TRIES || tried.forPerson >= PIN_TRIES) {
-          // The last allowed wrong try locks the screen. The counts stay as they are until the lock ends.
-          await prisma.roomTablet.update({ where: { id: tablet.id }, data: { pinLockedUntil: new Date(t.getTime() + PIN_LOCK_MS) } });
-          throw tooMany();
-        }
+        // The last allowed wrong try locks: on this screen, the screen; for this person, the person at every door.
+        if (tried.onScreen >= PIN_TRIES) await prisma.roomTablet.update({ where: { id: tablet.id }, data: { pinLockedUntil: new Date(t.getTime() + PIN_LOCK_MS) } });
+        if (tried.forPerson >= PIN_TRIES) lockPerson(tablet.roomId, userId, t);
+        if (tried.onScreen >= PIN_TRIES || tried.forPerson >= PIN_TRIES) throw tooMany();
         throw wrongPin();
       };
     }
     const { message } = await perform(tablet, input, identify);
-    return { message, status: await statusOf(tablet.roomId) };
+    return { message, status: await statusOf(tablet.roomId, tablet) };
   }
 
   /**
@@ -1061,6 +1124,7 @@ export function createDoor(deps: DoorDeps) {
     resetPin,
     listTablets,
     createTablet,
+    renameTablet,
     newPairingCode,
     revokeTablet,
     pair,

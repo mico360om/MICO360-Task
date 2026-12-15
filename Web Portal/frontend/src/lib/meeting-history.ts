@@ -42,6 +42,8 @@ const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const list = (items: string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
+/** Several doors per room (Dec 2026): which door screen a door step was made at (older steps: none). */
+const atDoor = (n: Record<string, unknown>): string[] => (str(n.screen) ? [`At ${n.screen as string}`] : []);
 
 export function describeHistoryEntry(e: MeetingHistoryEntry, ctx: HistoryContext): HistoryWords {
   const name = (id: unknown) => (typeof id === 'string' && ctx.names[id]) || 'someone';
@@ -83,12 +85,13 @@ export function describeHistoryEntry(e: MeetingHistoryEntry, ctx: HistoryContext
     case 'room.declined':
       if (!e.actorId) return { who: 'No decision before the start:', what: `the room${str(n.room) ? ` (${n.room})` : ''} was declined`, details: [] };
       return words(`declined the room${str(n.room) ? ` (${n.room})` : ''}`, str(n.reason) ? [`Reason: ${n.reason}`] : []);
+    // Several doors per room (Dec 2026): a step at a door says which door (atDoor below).
     case 'room.checked_in':
-      return { who: e.actorId ? who : 'At the door,', what: `${e.actorId ? 'checked in at the door' : 'someone checked in'}${str(n.room) ? ` (${n.room})` : ''}`, details: [] };
+      return { who: e.actorId ? who : 'At the door,', what: `${e.actorId ? 'checked in at the door' : 'someone checked in'}${str(n.room) ? ` (${n.room})` : ''}`, details: atDoor(n) };
     case 'room.ended_early':
-      return { who: e.actorId ? who : 'At the door,', what: `${e.actorId ? 'ended the room booking early' : 'the room booking was ended early'}${typeof n.at === 'string' ? ` — room freed at ${formatClockTime(n.at, ctx.timeZone)}` : ''}`, details: [] };
+      return { who: e.actorId ? who : 'At the door,', what: `${e.actorId ? 'ended the room booking early' : 'the room booking was ended early'}${typeof n.at === 'string' ? ` — room freed at ${formatClockTime(n.at, ctx.timeZone)}` : ''}`, details: atDoor(n) };
     case 'room.extended':
-      return { who: e.actorId ? who : 'At the door,', what: `${e.actorId ? 'extended the meeting at the door' : 'the meeting was extended'}`, details: typeof n.from === 'string' && typeof n.to === 'string' ? [`End: ${show('endAt', n.from)} → ${show('endAt', n.to)}`] : [] };
+      return { who: e.actorId ? who : 'At the door,', what: `${e.actorId ? 'extended the meeting at the door' : 'the meeting was extended'}`, details: [...(typeof n.from === 'string' && typeof n.to === 'string' ? [`End: ${show('endAt', n.from)} → ${show('endAt', n.to)}`] : []), ...atDoor(n)] };
     case 'room.released':
       return { who: 'Nobody checked in:', what: `the room${str(n.room) ? ` (${n.room})` : ''} was released`, details: [] };
     case 'meeting.cancelled':

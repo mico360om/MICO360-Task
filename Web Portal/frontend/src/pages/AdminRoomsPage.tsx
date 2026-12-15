@@ -207,6 +207,7 @@ export function AdminRoomsPage() {
                       {inside.map((r) => {
                         const doors = screensOf(r.id);
                         const online = doors.filter((t) => t.state === 'ONLINE').length;
+                        const offline = doors.filter((t) => t.state === 'OFFLINE').length;
                         const style = seatingStyleLabel(r.seatingStyle);
                         return (
                           <li
@@ -253,6 +254,12 @@ export function AdminRoomsPage() {
                                   ) : (
                                     <span className="text-ink-3">No door screen</span>
                                   )}
+                                </p>
+                              ) : null}
+                              {/* Several doors per room (Dec 2026): screens that are not in touch, said on the card. */}
+                              {tablets.isSuccess && offline ? (
+                                <p role="status" className="inline-flex w-fit items-center gap-1.5 rounded-md bg-warning-soft px-2 py-1 text-xs font-medium text-warning">
+                                  {offline} of {plural(doors.length, 'screen')} offline
                                 </p>
                               ) : null}
                             </div>

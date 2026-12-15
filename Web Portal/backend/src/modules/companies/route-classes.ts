@@ -825,6 +825,7 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'POST /admin/room-tablets': 'admin',
   'POST /admin/room-tablets/:id/code': 'admin',
   'DELETE /admin/room-tablets/:id': 'admin',
+  'PATCH /admin/room-tablets/:id': 'admin',
   'GET /admin/rooms/:id/door': 'admin',
   'GET /admin/rooms/:id/door-week': 'admin',
   'POST /admin/rooms/:id/door-actions': 'admin',

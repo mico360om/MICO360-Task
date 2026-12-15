@@ -164,3 +164,22 @@ describe('the room booking record', () => {
     expect(all).not.toContain('Room: Room 2 · HQ → Room 1 · HQ'); // no per-booking history in the PDF
   });
 });
+
+// Several doors per room (Dec 2026): Door screen health lists a room's screens together (room, then screen name).
+describe('door screen health', () => {
+  it('sorted by room, then by screen name', async () => {
+    const { createRoomReports } = await import('./room-reports');
+    const room = (name: string) => ({ name, building: { name: 'HQ', timeZone: 'UTC' } });
+    const screen = (name: string, roomName: string) => ({ name, room: room(roomName), pairedAt: at('08:00'), lastSeenAt: at('12:59'), battery: 80, appVersion: '1.2.0' });
+    const rows = [screen('North door', 'Board Room'), screen('Lobby', 'Atrium'), screen('East door', 'Board Room'), screen('South door', 'Atrium')];
+    const prisma = { roomTablet: { async findMany() { return rows; } } };
+    const reports = createRoomReports({ prisma: prisma as never, timeZone: 'UTC', now: () => now });
+    const r = await reports.tablets({});
+    expect(r.rows.map((x) => [x.room, x.name])).toEqual([
+      ['Atrium · HQ', 'Lobby'],
+      ['Atrium · HQ', 'South door'],
+      ['Board Room · HQ', 'East door'],
+      ['Board Room · HQ', 'North door'],
+    ]);
+  });
+});

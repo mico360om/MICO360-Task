@@ -74,6 +74,26 @@ function useScreenSize(ref: RefObject<HTMLDivElement | null>) {
   return size;
 }
 
+/**
+ * Several doors per room (owner, Dec 2026): a room with several screens — each says, small and out of the way,
+ * which door it is ("North door"), so people and administrators can tell them apart (the name to pick for
+ * New code, Rename or Turn off in Manage rooms). One screen, or the preview: nothing.
+ */
+function ScreenName({ screen }: { screen?: { name: string; count: number } | null }) {
+  if (!screen || screen.count < 2) return null;
+  return (
+    <p
+      role="note"
+      aria-label={`This screen: ${screen.name}`}
+      data-door-screen-name=""
+      className="pointer-events-none absolute left-1/2 max-w-[40%] -translate-x-1/2 truncate rounded-full"
+      style={{ bottom: 'calc(var(--u) * 0.5)', fontSize: 'calc(var(--u) * 1.25)', lineHeight: 1.3, padding: '0.15em 0.8em', backgroundColor: 'rgba(33,27,26,0.55)', color: '#FFFFFF' }}
+    >
+      {screen.name}
+    </p>
+  );
+}
+
 export function DoorScreen({ template, orientation, ...props }: DoorScreenProps) {
   const ctl = useDoorController(props);
   const root = useRef<HTMLDivElement | null>(null);
@@ -94,6 +114,7 @@ export function DoorScreen({ template, orientation, ...props }: DoorScreenProps)
       data-door-orientation={shape}
     >
       <Template ctl={ctl} orientation={shape} size={size} />
+      <ScreenName screen={props.status.screen} />
       {name !== 'classic' ? <DoorToast ctl={ctl} /> : null}
       <DoorDialog ctl={ctl} />
       <DoorWeekView ctl={ctl} narrow={!!size && size.w < 640} />

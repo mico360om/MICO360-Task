@@ -1,0 +1,110 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { RoomTabletsDialog } from './RoomTabletsDialog';
+import { useAuthStore } from '../../stores/auth-store';
+import type { AdminRoom, TabletRow } from '../../api/rooms';
+import { json } from '../../test/company-server';
+
+// Several doors per room (owner, Dec 2026: "One meeting room can have multiple doors, so multiple screens can be
+// installed"): Door screens for one room — rename a screen, Turn off asks first, turned-off screens hidden by default.
+
+const room = { id: 'r1', name: 'Big Hall' } as AdminRoom;
+const row = (id: string, name: string, state: TabletRow['state'], over: Partial<TabletRow> = {}): TabletRow => ({
+  id, roomId: 'r1', roomLabel: 'Big Hall · HQ', name, state, pairedAt: '2027-01-12T05:00:00Z', lastSeenAt: '2027-01-12T06:00:00Z', battery: 80, appVersion: '1.2.0', codeExpiresAt: null, ...over,
+});
+
+let tablets: TabletRow[];
+let sent: Array<{ method: string; path: string; body: unknown }>;
+
+beforeEach(() => {
+  sent = [];
+  tablets = [row('t1', 'North door', 'ONLINE'), row('t2', 'South door', 'OFFLINE'), row('t3', 'Old lobby tablet', 'REVOKED')];
+  useAuthStore.getState().setSession({ user: { id: 'admin', email: 'a@b.c', username: 'admin', roles: ['ADMIN'] }, accessToken: 'at', refreshToken: 'rt' });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const u = new URL(String(url), 'http://x');
+      const route = u.pathname.replace(/^\/api\/v1/, '');
+      const method = init?.method ?? 'GET';
+      const body = typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body;
+      sent.push({ method, path: route, body });
+      if (route === '/admin/room-tablets' && method === 'GET') return json({ data: tablets });
+      const one = /^\/admin\/room-tablets\/(\w+)$/.exec(route);
+      if (one && method === 'PATCH') {
+        const name = (body as { name: string }).name;
+        if (name.toLowerCase() === 'north door') return json({ error: { code: 'SCREEN_NAME_TAKEN', message: 'This room already has a door screen called “North door”. Give this one another name.' } }, 409);
+        const t = tablets.find((x) => x.id === one[1])!;
+        t.name = name;
+        return json({ data: t });
+      }
+      if (one && method === 'DELETE') {
+        tablets.find((x) => x.id === one[1])!.state = 'REVOKED';
+        return new Response(null, { status: 204 });
+      }
+      return json({ data: null });
+    }),
+  );
+});
+
+function renderDialog() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <RoomTabletsDialog room={room} onClose={() => {}} />
+    </QueryClientProvider>,
+  );
+}
+
+describe('Door screens for a room with several doors', () => {
+  it('lists each screen with its state; turned-off screens are hidden until asked for', async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    expect(await screen.findByRole('listitem', { name: 'North door' })).toHaveTextContent('Online');
+    expect(screen.getByRole('listitem', { name: 'South door' })).toHaveTextContent('Offline');
+    expect(screen.queryByRole('listitem', { name: 'Old lobby tablet' })).toBeNull();
+    const hide = screen.getByRole('checkbox', { name: 'Hide turned-off screens (1)' });
+    expect(hide).toBeChecked();
+    await user.click(hide);
+    expect(screen.getByRole('listitem', { name: 'Old lobby tablet' })).toHaveTextContent('Turned off');
+  });
+
+  it('rename a screen: the new name is saved; a name already used in the room is explained', async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    const south = await screen.findByRole('listitem', { name: 'South door' });
+    await user.click(within(south).getByRole('button', { name: 'Rename South door' }));
+    const field = within(south).getByRole('textbox', { name: 'New name for South door' });
+    await user.clear(field);
+    await user.type(field, 'North Door');
+    await user.click(within(south).getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('This room already has a door screen called “North door”. Give this one another name.');
+    await user.clear(field);
+    await user.type(field, 'Garden door{Enter}');
+    await waitFor(() => expect(sent).toContainEqual({ method: 'PATCH', path: '/admin/room-tablets/t2', body: { name: 'Garden door' } }));
+    expect(await screen.findByRole('listitem', { name: 'Garden door' })).toBeInTheDocument();
+  });
+
+  it('Turn off asks first; Keep it changes nothing', async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    const north = await screen.findByRole('listitem', { name: 'North door' });
+    await user.click(within(north).getByRole('button', { name: 'Turn off North door' }));
+    const ask = await screen.findByRole('alertdialog', { name: 'Turn off North door?' });
+    expect(ask).toHaveTextContent('It stops showing Big Hall at once');
+    await user.click(within(ask).getByRole('button', { name: 'Keep it' }));
+    expect(sent.some((r) => r.method === 'DELETE')).toBe(false);
+    await user.click(within(north).getByRole('button', { name: 'Turn off North door' }));
+    await user.click(within(await screen.findByRole('alertdialog', { name: 'Turn off North door?' })).getByRole('button', { name: 'Turn off' }));
+    await waitFor(() => expect(sent).toContainEqual({ method: 'DELETE', path: '/admin/room-tablets/t1', body: undefined }));
+  });
+
+  it('says how to unpair: the Room Display app’s top-left corner; a browser screen is turned off here', async () => {
+    renderDialog();
+    await screen.findByRole('listitem', { name: 'North door' });
+    expect(screen.getByText(/hold the top-left corner for 3 seconds/)).toBeInTheDocument();
+    expect(screen.queryByText(/hold the room’s name/)).toBeNull();
+    expect(screen.getByText(/Each door’s screen needs its own name/)).toBeInTheDocument();
+  });
+});

@@ -14,8 +14,20 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- Meeting rooms with several doors: a room can have a door screen at each door, and they all work as one. Each screen in a room has its own name (such as North door or South door; the same name twice in one room is refused). When a room has several screens, each one shows its name at the bottom. A booking made at a door, and every check in, extend and end early, says which door it was done at in the booking’s history and the meeting’s History.
+- Manage rooms → Door screens: Rename a screen, Turn off now asks first, and turned-off screens are hidden (tick off “Hide turned-off screens” to see them). A room card says when some of its screens are offline, for example “1 of 2 screens offline”.
+
 ### Improvements
 - The database library was upgraded to the latest version (Prisma 7) for security and speed.
+- Door screen health (Room reports) lists each room’s screens together: by room, then by screen name.
+- Clearer words: Door screens explains how to unpair a screen in the Room Display app (hold the top-left corner for 3 seconds), and View tablet screen says the buttons work on the room’s door screens.
+
+### Security
+- Room PINs: wrong PINs for a person now add up across all the doors of a room. Five wrong PINs, at any of the room’s doors, lock that person at every door of the room for 5 minutes (others can still use the doors). Each screen still locks after five wrong PINs on it too.
+
+### Bug fixes
+- End early or Extend pressed at two doors of the same room at the same moment now counts once. The other door says “This meeting already ended.” (or that the booking was just changed at another door) instead of ending or extending it twice.
 
 ## [1.39.1] - 2026-12-15
 

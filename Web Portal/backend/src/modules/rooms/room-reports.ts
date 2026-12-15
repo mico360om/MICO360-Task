@@ -196,6 +196,7 @@ export function createRoomReports(deps: { prisma: PrismaClient; timeZone: string
         cancelledBy: { select: { firstName: true, lastName: true } },
         company: { select: { name: true } },
         project: { select: { name: true } },
+        doorTablet: { select: { name: true } },
       },
       orderBy: [{ startAt: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
     });
@@ -357,7 +358,7 @@ export function createRoomReports(deps: { prisma: PrismaClient; timeZone: string
       list.map((b) => [
         b.id,
         bookingTimeline(
-          { ...b, room: roomLabel(b.room, b.room.building), title: titleOf(b), company: b.company?.name ?? null, project: b.project?.name ?? null },
+          { ...b, room: roomLabel(b.room, b.room.building), title: titleOf(b), company: b.company?.name ?? null, project: b.project?.name ?? null, doorScreen: b.doorTablet?.name ?? null },
           facts.get(b.id) ?? [],
           names,
           opts,
@@ -498,6 +499,7 @@ export function createRoomReports(deps: { prisma: PrismaClient; timeZone: string
         cancelledBy: { select: { firstName: true, lastName: true } },
         company: { select: { name: true } },
         project: { select: { name: true } },
+        doorTablet: { select: { name: true } },
       },
     });
     if (!b) throw new NotFoundError('That booking no longer exists.');
@@ -523,6 +525,9 @@ export function createRoomReports(deps: { prisma: PrismaClient; timeZone: string
       include: { room: { include: { building: { select: { name: true, timeZone: true } } } } },
       orderBy: [{ name: 'asc' }],
     });
+    // Several doors per room (Dec 2026): a room's screens together — by room, then by screen name.
+    const byText = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base', numeric: true });
+    list.sort((a, b) => byText(roomLabel(a.room, a.room.building), roomLabel(b.room, b.room.building)) || byText(a.name, b.name));
     const t = now().getTime();
     return {
       kind: 'tablets',

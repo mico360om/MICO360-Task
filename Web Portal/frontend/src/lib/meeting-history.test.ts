@@ -70,6 +70,14 @@ describe('describeHistoryEntry', () => {
     expect(say(e).what).toBe(what);
   });
 
+  // Several doors per room (Dec 2026): a step at a door says which door.
+  it('door steps name the door screen (older ones without it say nothing more)', () => {
+    expect(say(entry('room.checked_in', null, { room: 'Big Hall · HQ', atDoor: true, screen: 'North door' })).details).toEqual(['At North door']);
+    expect(say(entry('room.ended_early', null, { room: 'Big Hall · HQ', at: '2026-12-02T10:05:00Z', screen: 'South door' })).details).toEqual(['At South door']);
+    expect(say(entry('room.extended', null, { from: '2026-12-02T11:00:00.000Z', to: '2026-12-02T11:15:00.000Z', screen: 'South door' })).details.at(-1)).toBe('At South door');
+    expect(say(entry('room.checked_in', null, { room: 'Big Hall · HQ', atDoor: true })).details).toEqual([]);
+  });
+
   it('an action’s changes are listed', () => {
     const d = say(entry('action.changed', { description: 'Order rebar', status: 'OPEN', assigneeId: null }, { description: 'Order rebar', status: 'COMPLETED', assigneeId: 'u3' }));
     expect(d.details).toEqual(['Assignee: (none) → Layla Noor', 'Status: Open → Completed']);
