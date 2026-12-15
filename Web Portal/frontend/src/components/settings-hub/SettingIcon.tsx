@@ -5,7 +5,7 @@ import { ACCOUNT_MENU_PAGES, APPRECIATIONS_PAGE, LEARNING_HUB_ICON, NAV_ICONS, R
 export type SettingIconName =
   | 'companies' | 'users' | 'invite' | 'import' | 'carry' | 'week' | 'kpi' | 'appreciation' | 'rooms' | 'door' | 'clock' | 'bell'
   | 'schedule' | 'sms' | 'mail' | 'lock' | 'ai' | 'backup' | 'phone' | 'keep' | 'list' | 'error' | 'audit' | 'learn'
-  | 'user' | 'key' | 'devices' | 'link' | 'palette' | 'projects' | 'video' | 'rules';
+  | 'user' | 'key' | 'devices' | 'link' | 'palette' | 'projects' | 'video' | 'rules' | 'pulse';
 type IconName = SettingIconName;
 
 /**
@@ -76,6 +76,8 @@ const PATHS: Record<IconName, ReactNode> = {
   list: <path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" />,
   error: ACCOUNT_MENU_PAGES.errorLog.icon,
   audit: NAV_ICONS.audit,
+  // Site alerts: a heartbeat line.
+  pulse: <path d="M3 12h4l2.5-6 4 12 2.5-6H21" />,
   learn: LEARNING_HUB_ICON,
   user: (
     <>

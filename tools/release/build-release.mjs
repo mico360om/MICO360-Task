@@ -275,6 +275,9 @@ function buildWindows() {
   // Prisma 7: the CLI reads the schema, migrations folder and database address from prisma.config.ts.
   fs.copyFileSync(path.join(BACKEND, 'prisma.config.ts'), path.join(backendOut, 'prisma.config.ts'));
   copy(path.join(BACKEND, 'assets'), path.join(backendOut, 'assets'));
+  // Site alerts: the standalone site check (docs/SITE-ALERTS.md — Task Scheduler every 5 minutes).
+  fs.mkdirSync(path.join(backendOut, 'scripts'));
+  fs.copyFileSync(path.join(BACKEND, 'scripts', 'site-watchdog.mjs'), path.join(backendOut, 'scripts', 'site-watchdog.mjs'));
 
   log('Installing production dependencies (exact versions from package-lock.json)');
   const nm = installBackendDeps(path.join(STAGE, 'npm-prod'), { dev: false });

@@ -179,6 +179,11 @@ export const SETTINGS: readonly SettingEntry[] = [
     keywords: ['error', 'errors', 'browser errors', 'problems', 'slow', 'log'],
   },
   {
+    id: 'site-alerts', category: 'logs', title: 'Site alerts', icon: 'pulse', kind: 'inline', wide: true,
+    description: 'An SMS and email to administrators when the site stops answering or errors pile up.',
+    keywords: ['site down', 'down', 'outage', 'uptime', 'watchdog', 'monitor', 'alert', 'cron', 'health', 'errors'],
+  },
+  {
     id: 'email-log', category: 'logs', title: 'Email log', icon: 'mail', kind: 'link', href: '/admin/settings/email-log', linkLabel: 'Open Email log',
     description: 'Every email of the last 90 days: sent, waiting to retry or failed. Failed emails can be sent again.',
     keywords: ['email', 'log', 'failed', 'send again', 'retry'],
