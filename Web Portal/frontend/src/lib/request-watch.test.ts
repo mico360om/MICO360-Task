@@ -154,7 +154,8 @@ describe('a slow request: timed by the browser’s Resource Timing, with where t
     const e = entry(r.started.startedAt, { queue: 9_700, wait: 400 });
     watch.resources([e]);
     watch.requestDone(r.done(10_200));
-    expect(reports).toMatchObject([{ kind: 'SLOW', value: 10_100, queueMs: 9_700, waitMs: 400 }]);
+    // 15 Dec 2026: nearly all of it before the request was sent — the person's connection (a Network row).
+    expect(reports).toEqual([{ kind: 'NETWORK', detail: 'wait', value: 10_100, resource: 'GET /api/v1/tasks' }]);
   });
 
   // 1.24.7: the protocol it went over, and the one the page's request before it used (an HTTP/3 connection that
@@ -565,11 +566,58 @@ describe('requests just after coming back', () => {
     expect(reports).toMatchObject([{ kind: 'SLOW', waitMs: 11_000 }]);
   });
 
-  it('the same wait with the page on screen all along is reported (as before)', () => {
+  it('the same wait with the page on screen all along is reported (15 Dec 2026: as the person’s connection)', () => {
     const r = request();
     const e = entry(r.started.startedAt, { queue: 15_700, wait: 200 });
     watch.resources([e]);
     watch.requestDone(r.done(15_950));
-    expect(reports).toMatchObject([{ kind: 'SLOW', queueMs: 15_700 }]);
+    expect(reports).toEqual([{ kind: 'NETWORK', detail: 'wait', value: 15_900, resource: 'GET /api/v1/tasks' }]);
+  });
+});
+
+// The live Error log of 15 Dec 2026.
+describe('the Error log of 15 Dec 2026', () => {
+  // "Slow request: GET /api/v1/notifications/unread-count 16.8 s — the browser waited 16.7 s before sending it
+  // (getting a connection ready)", 3 people: the server answered at once; the wait was the person's connection.
+  it('held up before it was sent, the server quick: a Network row (the person’s connection), never a slow request of the site', () => {
+    const r = request({ path: '/notifications/unread-count' });
+    const e = entry(r.started.startedAt, { connect: 300, queue: 16_400, wait: 60, download: 10 }, { name: `${BASE}/notifications/unread-count?limit=50`, nextHopProtocol: 'h2', serverTiming: [{ name: 'app', duration: 40 }] });
+    watch.resources([e]);
+    watch.requestDone(r.done(16_800, { serverTiming: 'app;dur=40' }));
+    expect(reports).toEqual([{ kind: 'NETWORK', detail: 'wait', value: 16_770, resource: 'GET /api/v1/notifications/unread-count' }]);
+  });
+
+  it('a long wait for the server itself is still a slow request', () => {
+    const r = request();
+    watch.resources([entry(r.started.startedAt, { queue: 2_000, wait: 9_000 })]);
+    watch.requestDone(r.done(11_100));
+    expect(reports).toMatchObject([{ kind: 'SLOW', detail: 'api', value: 11_000 }]);
+  });
+
+  it('an HTTP/3 connection that stopped answering (then HTTP/2) stays a slow request: it may be the hosting’s', () => {
+    const first = request({ path: '/version' });
+    watch.requestDone(first.done(250));
+    watch.resources([entry(first.started.startedAt, { wait: 200 }, { name: `${BASE}/version?limit=50`, nextHopProtocol: 'h3' })]);
+    mono += 60_000;
+    const r = request();
+    watch.requestDone(r.done(10_800));
+    watch.resources([entry(r.started.startedAt, { queue: 10_100, connect: 400, wait: 200 }, { nextHopProtocol: 'h2' })]);
+    expect(reports).toMatchObject([{ kind: 'SLOW', detail: 'api' }]);
+  });
+
+  // "Slow request: POST /api/v1/ai/parse-task 120.2 s" beside the server's own "MICO360 AI: describe a task failed:
+  // The AI provider did not respond in time": one problem, told once — by the server, which knows why.
+  it('an AI request the server answered with a failure after the AI’s wait: not a slow request (the server logs the AI’s failure)', async () => {
+    const r = request({ method: 'POST', path: '/ai/parse-task' });
+    watch.requestDone(r.done(120_200, { status: 400, serverTiming: 'app;dur=120100, db;dur=40' }));
+    await advance(20_000);
+    expect(reports).toEqual([]);
+  });
+
+  it('an AI request that got its answer after more than a minute is still a slow request', async () => {
+    const r = request({ method: 'POST', path: '/ai/parse-task' });
+    watch.requestDone(r.done(75_000));
+    await advance(20_000);
+    expect(reports).toMatchObject([{ kind: 'SLOW', resource: 'POST /api/v1/ai/parse-task' }]);
   });
 });

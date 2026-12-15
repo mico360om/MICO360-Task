@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
-import { reportPageError } from '../lib/error-reporting';
+import { reportOlderVersionCode, reportPageError } from '../lib/error-reporting';
 import { isChunkFailure, recoverChunk } from '../lib/update-recovery';
 
 interface ErrorBoundaryProps {
@@ -7,8 +7,11 @@ interface ErrorBoundaryProps {
 }
 interface ErrorBoundaryState {
   error: Error | null;
-  /** 1.23.2: the site's code didn't load — looking for a newer build, reloading to it, or it didn't help. */
-  chunk?: 'checking' | 'reloading' | 'failed';
+  /**
+   * 1.23.2: the site's code didn't load — looking for a newer build, reloading to it, or it didn't help.
+   * 15 Dec 2026: 'stale' — the page reloaded once for the newer build and is still the older one.
+   */
+  chunk?: 'checking' | 'reloading' | 'failed' | 'stale';
 }
 
 /**
@@ -32,6 +35,8 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       void recoverChunk().then((r) => {
         this.setState({ chunk: r });
         if (r === 'failed') reportPageError(error);
+        // 15 Dec 2026: still the older version after its one reload: the update's row, never an error.
+        else if (r === 'stale') reportOlderVersionCode(error);
       });
       return;
     }
@@ -45,6 +50,23 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       return (
         <div role="status" className="grid min-h-screen place-items-center bg-ground p-6 text-sm text-ink-2">
           {this.state.chunk === 'reloading' ? 'Loading the new version…' : 'Loading this page…'}
+        </div>
+      );
+    }
+    if (this.state.chunk === 'stale') {
+      return (
+        <div role="alert" className="grid min-h-screen place-items-center bg-ground p-6">
+          <div className="card max-w-md p-6 text-center">
+            <h1 className="font-display text-xl font-bold text-ink">A new version of MICO360 Tasks is ready</h1>
+            <p className="mt-2 text-sm text-ink-2">This page is from the version before it. Reload to open the new one — your work is saved on the server.</p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="mt-4 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-2 [@media(pointer:coarse)]:!min-h-11"
+            >
+              Reload
+            </button>
+          </div>
         </div>
       );
     }

@@ -108,6 +108,17 @@ export const blipWords = (code: string): string => BLIP_WORDS[code] ?? 'The data
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 const TAG_WORD: Record<string, string> = { script: 'script', link: 'style', img: 'picture' };
+/**
+ * 15 Dec 2026 (live Error log: "A style file didn't load: /assets/BookmarksPage-….js"): a <link> also preloads the
+ * site's code (rel=modulepreload), so a file's own ending says what it is; the tag only when it has none.
+ */
+function fileWord(file: string, tag: string | null | undefined): string {
+  const ext = /\.([a-z0-9]+)$/i.exec(file.split(/[?#]/)[0] ?? '')?.[1]?.toLowerCase() ?? '';
+  if (ext === 'js' || ext === 'mjs') return 'script';
+  if (ext === 'css') return 'style';
+  if (/^(png|jpe?g|gif|webp|avif|svg|ico)$/.test(ext)) return 'picture';
+  return TAG_WORD[tag ?? ''] ?? 'site';
+}
 
 /**
  * A report's title (with its number), its group's title (without), and the key it is grouped by:
@@ -138,6 +149,12 @@ export function describeReport(r: ReportFacts): { title: string; groupTitle: str
         const title = 'During an update: a request was cut off while the server restarted';
         return { title, groupTitle: title, key: fingerprintOf(['UPDATE', 'api']) };
       }
+      // 15 Dec 2026: a page still open on an older version asked for one of its files, gone with the update
+      // (it couldn't reload to the new version by itself): the update's, not a blocked file.
+      if (r.detail === 'code') {
+        const title = 'After an update: a page still open on an older version couldn’t load one of its files';
+        return { title, groupTitle: title, key: fingerprintOf(['UPDATE', 'code']) };
+      }
       if (r.detail === 'slow') {
         return {
           title: `During an update: ${r.resource ?? 'a request'} waited ${seconds(value)} for the server to start`,
@@ -149,13 +166,22 @@ export function describeReport(r: ReportFacts): { title: string; groupTitle: str
       return { title, groupTitle: title, key: fingerprintOf(['UPDATE', 'database']) };
     }
     case 'NETWORK': {
+      // 15 Dec 2026: the browser held a request back before sending it (getting a connection to the site ready)
+      // while the server itself was quick — the person's connection, never the site's speed: one Network row.
+      if (r.detail === 'wait') {
+        return {
+          title: `${r.resource ?? 'A request'} waited ${seconds(value)} for the person’s connection before it was sent`,
+          groupTitle: 'Requests waited for the person’s connection before they were sent',
+          key: fingerprintOf(['NETWORK', 'wait']),
+        };
+      }
       const title = r.detail === 'socket' ? 'The live connection couldn’t connect for over a minute' : 'A request didn’t reach the server (blocked on the way?)';
       return { title, groupTitle: title, key: fingerprintOf(['NETWORK', r.detail ?? '']) };
     }
     case 'BLOCKED': {
       if (r.detail === 'resource') {
         const file = r.resource ?? '';
-        const title = `A ${TAG_WORD[r.tag ?? ''] ?? 'site'} file didn’t load: ${file}`;
+        const title = `A ${fileWord(file, r.tag)} file didn’t load: ${file}`;
         return { title, groupTitle: title, key: fingerprintOf(['BLOCKED', 'resource', r.tag ?? '', chunkName(file)]) };
       }
       const directive = r.directive || 'a rule';

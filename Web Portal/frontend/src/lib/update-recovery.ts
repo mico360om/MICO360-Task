@@ -48,10 +48,17 @@ export function isChunkFailure(err: unknown): boolean {
 const pageMemory = new Set<string>();
 
 /**
- * After a chunk failed to load: reload once when a newer build is deployed ('reloading'), else
- * 'failed' — the caller shows the plain message (and the failure is recorded).
+ * What the recovery did: reloading to the newer build; 'stale' — a newer build is deployed but this page already
+ * reloaded for it once and is still the older one (15 Dec 2026: told as the update's, not as a blocked file); or
+ * 'failed' — no newer build, offline, or it can't be read (the plain message, and the failure is recorded).
  */
-export async function recoverFromChunkFailure(w: RecoveryWorld): Promise<'reloading' | 'failed'> {
+export type ChunkRecovery = 'reloading' | 'failed' | 'stale';
+
+/**
+ * After a chunk failed to load: reload once when a newer build is deployed ('reloading'), else
+ * 'stale' or 'failed' (ChunkRecovery) — the caller shows the message.
+ */
+export async function recoverFromChunkFailure(w: RecoveryWorld): Promise<ChunkRecovery> {
   if (!w.online()) return 'failed';
   const deployed = await w.deployed().catch(() => null);
   if (!deployed || !isStaleBundle(w.running, deployed)) return 'failed';
@@ -63,7 +70,7 @@ export async function recoverFromChunkFailure(w: RecoveryWorld): Promise<'reload
     done = null;
   }
   const memory = w.memory ?? pageMemory;
-  if (done === target || memory.has(target)) return 'failed';
+  if (done === target || memory.has(target)) return 'stale';
   memory.add(target);
   try {
     w.storage.set(RELOAD_KEY, target);
@@ -102,14 +109,14 @@ export function browserRecoveryWorld(): RecoveryWorld {
   };
 }
 
-let pending: Promise<'reloading' | 'failed'> | null = null;
+let pending: Promise<ChunkRecovery> | null = null;
 /** recoverFromChunkFailure in this page, once at a time (a lazy page, a preload and the error page may all ask). */
-export function recoverChunk(): Promise<'reloading' | 'failed'> {
+export function recoverChunk(): Promise<ChunkRecovery> {
   if (going) return Promise.resolve('reloading');
   if (!pending) {
     pending = recoverFromChunkFailure(browserRecoveryWorld()).then((r) => {
-      // Reloading: every later ask waits for the page to go; failed: a later failure may look again.
-      if (r === 'failed') pending = null;
+      // Reloading: every later ask waits for the page to go; otherwise a later failure may look again.
+      if (r !== 'reloading') pending = null;
       return r;
     });
   }

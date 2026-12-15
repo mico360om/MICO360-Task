@@ -1,5 +1,5 @@
 import { createErrorReporter, type ErrorReporter, type ReporterWorld } from './error-reporter';
-import { CHUNK_FAILURE, installErrorCapture, isLeaving, retryPicture } from './error-capture';
+import { CHUNK_FAILURE, installErrorCapture, isLeaving, olderVersionCode, retryPicture } from './error-capture';
 import { recoverChunk } from './update-recovery';
 import { createPageLifecycle, type PageLifecycle } from './page-lifecycle';
 import { createRequestWatch, type ResourceTimingLike } from './request-watch';
@@ -98,7 +98,11 @@ export function installErrorReporting(opts: { baseUrl: string; getToken: () => s
     // 1.24.5: a site picture that failed for a moment (an update restart, the connection) is tried again first.
     installErrorCapture(window, r, {
       origin: window.location.origin,
-      codeFailureStands: async () => (await recoverChunk()) === 'failed',
+      // 15 Dec 2026: a page still on an older version after its one reload: the update's row (UPDATE code).
+      codeFailureStands: async () => {
+        const r = await recoverChunk();
+        return r === 'stale' ? 'older-version' : r === 'failed';
+      },
       lifecycle: life,
       pictureLoads: (url) =>
         retryPicture(url, {
@@ -149,6 +153,19 @@ export function reportPageError(error: unknown): void {
     const e = error as { name?: unknown; message?: unknown; stack?: unknown } | null;
     const message = e && typeof e.message === 'string' ? `${typeof e.name === 'string' ? e.name : 'Error'}: ${e.message}` : String(error);
     reporter?.report({ kind: 'ERROR', detail: CHUNK_FAILURE.test(message) ? 'chunk' : 'boundary', message, stack: e && typeof e.stack === 'string' ? e.stack : null });
+  } catch {
+    // Never in the boundary's way.
+  }
+}
+
+/**
+ * 15 Dec 2026: the error page's code failure on a page still on an older version after its one reload — the
+ * update's row (UPDATE code), never an error.
+ */
+export function reportOlderVersionCode(error: unknown): void {
+  try {
+    const e = error as { message?: unknown } | null;
+    reporter?.report(olderVersionCode(e && typeof e.message === 'string' ? e.message : String(error)));
   } catch {
     // Never in the boundary's way.
   }

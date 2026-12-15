@@ -171,3 +171,11 @@ describe('parseCspReports: what the browser itself sends for the security policy
     expect(parseCspReports(Array.from({ length: 50 }, () => ({ type: 'csp-violation', body: { documentURL: 'https://t/', blockedURL: 'eval', effectiveDirective: 'script-src' } })))).toHaveLength(20);
   });
 });
+
+// Error log of 15 Dec 2026: two new rows from the page.
+describe('the page’s new rows (15 Dec 2026)', () => {
+  it('takes a request held up before it was sent, and a page of an older version missing a file', () => {
+    expect(parseClientBatch({ reports: [{ kind: 'NETWORK', detail: 'wait', value: 16_750, page: '/board', resource: 'GET /api/v1/notifications/unread-count' }] })[0]).toMatchObject({ kind: 'NETWORK', detail: 'wait', value: 16_750, resource: 'GET /api/v1/notifications/unread-count' });
+    expect(parseClientBatch({ reports: [{ kind: 'UPDATE', detail: 'code', page: '/my-tasks', resource: '/assets/BookmarksPage-BIrtdP0N.js' }] })[0]).toMatchObject({ kind: 'UPDATE', detail: 'code', resource: '/assets/BookmarksPage-BIrtdP0N.js' });
+  });
+});

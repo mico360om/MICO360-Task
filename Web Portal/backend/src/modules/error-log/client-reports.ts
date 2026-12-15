@@ -5,7 +5,7 @@ import { isExtensionSource, pagePattern, redactText } from './error-redact';
 export interface ClientReport {
   /** 1.23.14 UPDATE: a request cut (api) or held up (slow) by an update restart, as the page saw it. */
   kind: 'ERROR' | 'NETWORK' | 'BLOCKED' | 'SLOW' | 'UPDATE';
-  /** error, rejection, boundary, chunk · api, socket · resource, csp, csp-report · load, lcp, inp, cls, api. */
+  /** error, rejection, boundary, chunk · api, socket, wait · resource, csp, csp-report · load, lcp, inp, cls, api · api, slow, code. */
   detail: string;
   message: string | null;
   stack: string | null;
@@ -59,10 +59,12 @@ export const MAX_MESSAGE = 500;
 
 const DETAILS: Record<ClientReport['kind'], readonly string[]> = {
   ERROR: ['error', 'rejection', 'boundary', 'chunk'],
-  NETWORK: ['api', 'socket'],
+  // 15 Dec 2026: wait — a request the browser held back before sending it (the person's connection).
+  NETWORK: ['api', 'socket', 'wait'],
   BLOCKED: ['resource', 'csp'],
   SLOW: ['load', 'lcp', 'inp', 'cls', 'api'],
-  UPDATE: ['api', 'slow'],
+  // 15 Dec 2026: code — a page still open on an older version missing one of its files after the update.
+  UPDATE: ['api', 'slow', 'code'],
 };
 
 const text = (max: number) => z.string().max(max * 4).optional().nullable();

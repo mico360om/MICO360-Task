@@ -307,3 +307,33 @@ describe('a site picture that fails for a moment', () => {
     expect(away).toBe('skipped');
   });
 });
+
+// 15 Dec 2026 (live Error log): an AI request answered with a failure after the AI's wait is the server's to log.
+describe('an AI request that failed after the AI’s wait (15 Dec 2026)', () => {
+  it('is not a slow request; one that got its answer slowly still is', () => {
+    expect(requestReport({ method: 'POST', path: '/ai/parse-task', status: 400, ms: 120_200 }, { online: true, leaving: false })).toBeNull();
+    expect(requestReport({ method: 'POST', path: '/ai/parse-task', status: 200, ms: 75_000 }, { online: true, leaving: false })).toMatchObject({ kind: 'SLOW', detail: 'api' });
+  });
+});
+
+// 15 Dec 2026 (live Error log: “A style file didn’t load: /assets/BookmarksPage-BIrtdP0N.js”, version 1.36.0): a page still on an
+// older version after its one reload — one calm update row, never a blocked file.
+describe('a page still on an older version missing one of its files (15 Dec 2026)', () => {
+  it('is told as the update’s row, with the file', async () => {
+    const reports: ErrorReport[] = [];
+    const uninstall = installErrorCapture(window, { report: (r) => reports.push(r), flush: async () => {} }, { origin: window.location.origin, codeFailureStands: async () => 'older-version' });
+    const link = document.createElement('link');
+    link.rel = 'modulepreload';
+    link.href = `${window.location.origin}/assets/BookmarksPage-BIrtdP0N.js`;
+    document.body.appendChild(link);
+    link.dispatchEvent(new Event('error'));
+    window.dispatchEvent(new ErrorEvent('error', { message: 'TypeError: Failed to fetch dynamically imported module: https://task.mico360.com/assets/BookmarksPage-BIrtdP0N.js' }));
+    await vi.waitFor(() => expect(reports).toHaveLength(2));
+    expect(reports).toEqual([
+      { kind: 'UPDATE', detail: 'code', resource: '/assets/BookmarksPage-BIrtdP0N.js' },
+      { kind: 'UPDATE', detail: 'code', resource: '/assets/BookmarksPage-BIrtdP0N.js' },
+    ]);
+    uninstall();
+    link.remove();
+  });
+});
