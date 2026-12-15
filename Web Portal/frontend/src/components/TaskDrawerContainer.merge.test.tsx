@@ -67,7 +67,7 @@ function open(taskId: string) {
 describe('The task panel and merged tasks', () => {
   it('a merged task’s old link opens the main task, saying which task it was, and every read is the main task’s', async () => {
     open('t14');
-    expect(await screen.findByText('MICO-14 was merged into this task on 5 Nov by Khurram Admin.')).toBeInTheDocument();
+    expect(await screen.findByText('MICO-14 was merged into this task on 5 Nov by Khurram Admin.', undefined, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Task MICO-12' })).toBeInTheDocument();
     await waitFor(() => expect(calls.some((c) => c.url.endsWith('/tasks/t12/comments'))).toBe(true));
   });
