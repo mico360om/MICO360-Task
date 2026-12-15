@@ -136,6 +136,8 @@ export interface ChecklistServiceDeps {
   namesOf?: (userIds: string[]) => Promise<Map<string, string>>;
   /** Told the checklist's new percentage after every change, so the task's own progress can follow it. */
   onProgress?: (taskId: string, percent: number) => void | Promise<void>;
+  /** Automatic rules (16 Dec 2026): the task's checklist items were all ticked by this change (not when it already was). */
+  onAllDone?: (taskId: string, actorId: string | null) => void | Promise<void>;
   /** After a change to the words of a task (the task search index re-reads it). */
   onChanged?: (taskId: string) => void | Promise<void>;
 }
@@ -354,8 +356,9 @@ export function createChecklistService(deps: ChecklistServiceDeps) {
   /** Runs a change with the task held; afterwards the parents follow their sub-items. */
   async function edit<T>(taskId: string, actorId: string | null, change: (rows: ChecklistRows, at: Date) => Promise<T> | T, opts: { words?: boolean } = {}): Promise<{ value: T; rows: ChecklistRows }> {
     const at = now();
-    const box: { rows?: ChecklistRows } = {};
+    const box: { rows?: ChecklistRows; before?: number } = {};
     const res = await store.edit(taskId, async (rows) => {
+      box.before = leafPercent(rows.items.filter(isLive));
       home(taskId, rows, at, actorId);
       const value = await change(rows, at);
       settleParents(rows.items, { now: at, actorId });
@@ -365,6 +368,13 @@ export function createChecklistService(deps: ChecklistServiceDeps) {
     const after = box.rows;
     if (!res || !after) throw new NotFoundError('Task not found.');
     await report(taskId, after);
+    if (deps.onAllDone && box.before !== 100 && after.items.some(isLive) && leafPercent(after.items.filter(isLive)) === 100) {
+      try {
+        await deps.onAllDone(taskId, actorId);
+      } catch {
+        /* the checklist itself was saved */
+      }
+    }
     if (opts.words) {
       try {
         await deps.onChanged?.(taskId);

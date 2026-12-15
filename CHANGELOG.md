@@ -14,6 +14,15 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- Automatic rules: many more options. A rule can now also start when a done task is reopened, a task’s start date comes, a task has had no update for some days, every checklist item is ticked, a task is sent for approval, approved or sent back, a task has waited some days for approval, a file is added, someone is @mentioned, a custom field changes (to any value, or to one you name), a task is moved to another project — or on a schedule (every day, week or month at a time, in company time) for each open task that matches. “Only if” can check the status, the due date (none, set, passed or within some days), nobody assigned, words in the title or description, custom field values (is, contains, more than, less than, empty or filled in), and leave out tasks with a tag — and can match all or any of them. “Do” can also set the due or start date (some days from today, the start date or the due date, working days only if you like), set a custom field, remove a tag, take someone off, give the task to someone else instead, assign people in turn, add checklist items to a named checklist, create a follow-up task, make it need approval, email the task’s external contacts, or archive a Done task (rules never delete anything). Up to 8 steps per rule.
+- Automatic rules: a rule can wait first (1 minute to 7 days) and then act only if the task still matches; otherwise the run history says it was cancelled and why.
+- Automatic rules: ready-made rules to start from (for example “Overdue 3 days → raise the priority”, “Done → tell the manager”, “No update for 7 days → remind the assignee”, “Waiting 2 days for approval → remind the approvers”), Duplicate, and arrows to put the rules in order (they run in that order).
+- Automatic rules: each rule shows how many times it ran in the last 7 and 30 days; the run history can be filtered by result, task number or words and dates, and exported to Excel.
+
+### Improvements
+- Automatic rules: the rule form opens in its own window (a sheet from the bottom on a phone) laid out as WHEN, ONLY IF and DO, with the whole rule read back as one plain-English sentence as you type, for example “When a task is overdue by 3 days in any Contoso project, if the priority is High, set the priority to Urgent and notify the project’s managers.” Ctrl+S saves it. The rules’ sentences now name the company or projects they cover. The run history keeps the last 1,000 runs per rule (was 50).
+
 ## [1.40.0] - 2026-12-16
 
 ### New features

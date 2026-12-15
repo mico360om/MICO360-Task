@@ -682,6 +682,9 @@ async function main(): Promise<void> {
     const users = ids.length ? await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, username: true, firstName: true, lastName: true } }) : [];
     return new Map(users.map((u) => [u.id, [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username]));
   };
+  // Automatic rules (16 Dec 2026): bound below once the rule engine exists — services made before it tell it about
+  // a file added, a checklist finished and custom field changes through this (never awaited by their saves).
+  let ruleHook: (event: RuleEvent) => void = () => {};
   const checklistService = createChecklistService({
     store: checklistStore,
     taskLookup: createPrismaTaskLookup(prisma),
@@ -697,6 +700,7 @@ async function main(): Promise<void> {
       await prisma.task.updateMany({ where: { id: taskId, completedAt: null }, data: { progress: percent } });
     },
     onChanged: (taskId) => taskSearchIndex.taskChanged(taskId),
+    onAllDone: (taskId, actorId) => ruleHook({ type: 'CHECKLIST_DONE', taskId, actorId }),
   });
 
   // External contacts on tasks: the people outside the company responsible for a task. Never
@@ -794,6 +798,7 @@ async function main(): Promise<void> {
       void fileTexts.taskFilesAdded(taskId);
       return taskSearchIndex.taskChanged(taskId);
     },
+    onAdded: (taskId, uploadedById) => ruleHook({ type: 'FILE_ADDED', taskId, actorId: uploadedById }),
     // Review fix #23: a file storage won't delete is logged with its key (never quietly left).
     logger,
   });
@@ -1225,7 +1230,12 @@ async function main(): Promise<void> {
   guestServiceRef = guestService;
   const categoryService = createCategoryService({ prisma, recordActivity: recordTaskActivity, onTaskChanged: (taskId) => taskSearchIndex.taskChanged(taskId) });
   // Custom task fields (15 Dec 2026): each project's own extra task fields; a value changes the task's words (search).
-  const taskFieldService = createTaskFieldService({ prisma, recordActivity: recordTaskActivity, onTaskChanged: (taskId) => taskSearchIndex.taskChanged(taskId) });
+  const taskFieldService = createTaskFieldService({
+    prisma,
+    recordActivity: recordTaskActivity,
+    onTaskChanged: (taskId) => taskSearchIndex.taskChanged(taskId),
+    onFieldsChanged: (taskId, changes, actorId) => ruleHook({ type: 'FIELDS_CHANGED', taskId, actorId, changes }),
+  });
 
   /** Which task a notification is about ("MICO-12 · Title"), so the rows in the bell can be told apart. */
   const taskNotice = async (taskId: string): Promise<string | null> =>
@@ -1443,13 +1453,20 @@ async function main(): Promise<void> {
     runExclusive(jobLock, 'reminder-sweep', SWEEP_LEASE_MS, () => new Date(), runReminderSweep).catch(sweepFailed('reminder-sweep', 'deadline reminder sweep'));
   // Hourly, so each working morning's reminders come in the morning (their pushes wait for working hours).
   jobs.every(60 * 60 * 1000, runReminders, { firstAfterMs: 60 * 1000 });
-  // Automatic rules (15 Dec 2026): the time rules (overdue, due soon) — each acts once per task per due date.
+  // Automatic rules (15 Dec 2026): the time rules (overdue, due soon; 16 Dec: start date, no update, approval waiting,
+  // on a schedule) — each acts once per task per date. Every 15 minutes so a scheduled rule runs close to its time.
   const runRuleSweep = () =>
     runExclusive(jobLock, 'automatic-rules-sweep', SWEEP_LEASE_MS, () => new Date(), async () => {
       await ruleEngine.sweep();
-    }).catch(sweepFailed('automatic-rules-sweep', 'automatic rules (overdue and due soon)'));
+    }).catch(sweepFailed('automatic-rules-sweep', 'automatic rules (time rules)'));
   const ruleSweepMs = rulesSweepEvery(env);
-  jobs.every(ruleSweepMs ?? 60 * 60 * 1000, runRuleSweep, { firstAfterMs: ruleSweepMs ?? 2 * 60 * 1000 });
+  jobs.every(ruleSweepMs ?? 15 * 60 * 1000, runRuleSweep, { firstAfterMs: ruleSweepMs ?? 2 * 60 * 1000 });
+  // 16 Dec 2026: rules with a delay — their waiting runs, every minute (each is done, or cancelled when the task no longer matches).
+  const runRuleDelays = () =>
+    runExclusive(jobLock, 'automatic-rules-delayed', SWEEP_LEASE_MS, () => new Date(), async () => {
+      await ruleEngine.runDelayed();
+    }).catch(sweepFailed('automatic-rules-delayed', 'automatic rules (delayed runs)'));
+  jobs.every(ruleSweepMs ? Math.min(ruleSweepMs, 60 * 1000) : 60 * 1000, runRuleDelays, { firstAfterMs: 90 * 1000 });
 
   // A comment @mention notifies each mentioned user who can open the task (never the author): in
   // the app and, unless they muted mentions, by email quoting the comment (best-effort).
@@ -1499,7 +1516,28 @@ async function main(): Promise<void> {
       notify: (n) => notificationService.notify(n),
       setPriority: (taskId, priority, actorId) => taskService.updateTask(taskId, { priority: priority as TaskRec['priority'] }, undefined, 'one', actorId),
       moveTo: (taskId, columnId, actorId) => taskService.moveTask(taskId, columnId, undefined, actorId),
+      setDates: (taskId, dates, actorId) => taskService.updateTask(taskId, dates, undefined, 'one', actorId),
       assign: (taskId, userId, actorId) => assigneeService.assignUsers(taskId, [userId], actorId),
+      unassign: (taskId, userId, actorId) => assigneeService.unassignUser(taskId, userId, actorId),
+      setFields: (taskId, values, actorId) => taskFieldService.setForTask(taskId, values, actorId),
+      addChecklist: async (taskId, actorId, list, items) => {
+        const lists = (await checklistService.view(taskId)).lists;
+        const key = (t: string) => t.trim().toLowerCase();
+        const named = list ? (lists.find((l) => key(l.title) === key(list)) ?? (await checklistService.addList(taskId, actorId, list))) : lists[0];
+        const made = await checklistService.addItems(taskId, actorId, { texts: items, ...(named ? { listId: named.id } : {}) });
+        return { listTitle: made.listTitle };
+      },
+      createTask: async (input, assigneeIds) => {
+        const t = await taskService.createTask({ ...input, ...(assigneeIds.length ? { assigneeIds } : {}) });
+        return { id: t.id, key: t.key };
+      },
+      requireApproval: (taskId, actorId) => taskService.updateTask(taskId, { needsApproval: true }, undefined, 'one', actorId),
+      emailReady: () => emailService.isConfigured(),
+      email: async (to, content, taskId) => emailService.sendNotification(to, content, await documentBrands.email.task(taskId).catch(() => undefined)),
+      archive: async (taskId, actorId) => {
+        const roles = (await prisma.userRole.findMany({ where: { userId: actorId }, select: { role: { select: { name: true } } } })).map((r) => r.role.name);
+        return (await taskArchiveService.archive({ id: actorId, roles }, [taskId])).done.length > 0;
+      },
       assignable: (projectId, userIds) => assigneeService.eligibleAssignees(projectId, userIds),
       watch: (taskId, userId) => watcherService.watch(taskId, userId),
       setTags: (taskId, names) => tagService.setTaskTags(taskId, names),
@@ -1527,6 +1565,7 @@ async function main(): Promise<void> {
     audit: async (e) => void (await auditService.record({ userId: e.actorId, ip: null, module: 'automation', action: e.action, entityId: e.ruleId, oldValue: e.oldValue ?? null, newValue: e.newValue ?? null })),
   });
   const ruleEvent = (event: RuleEvent) => void ruleEngine.handle(event);
+  ruleHook = ruleEvent;
   {
     // Each hook's own steps first (history line, notices), then the rules.
     const created = onTaskCreated, updated = onTaskUpdated, assigned = onTaskAssigned, unassigned = onTaskUnassigned, moved = onTaskMoved, commented = onComment;
@@ -1546,6 +1585,9 @@ async function main(): Promise<void> {
     };
     onTaskMoved = async (task, prevColumnId, actorId, extra) => {
       try { await moved(task, prevColumnId, actorId, extra); } finally {
+        // Approval steps (16 Dec 2026): asked for, approved (also on finishing), sent back.
+        const step = extra?.approval === 'REQUESTED' ? 'REQUESTED' : extra?.approval === 'APPROVED' || extra?.approval === 'APPROVED_ON_FINISH' ? 'APPROVED' : extra?.approval === 'SENT_BACK' ? 'SENT_BACK' : null;
+        if (step) ruleEvent({ type: 'APPROVAL', taskId: task.id, actorId, step });
         if (prevColumnId !== task.columnId) {
           void Promise.all([prisma.kanbanColumn.findUnique({ where: { id: prevColumnId }, select: { category: true } }), prisma.kanbanColumn.findUnique({ where: { id: task.columnId }, select: { category: true } })])
             .then(([from, to]) => ruleEvent({ type: 'MOVED', taskId: task.id, actorId, fromCategory: from?.category ?? null, toCategory: to?.category ?? null }))
@@ -1556,6 +1598,18 @@ async function main(): Promise<void> {
     onComment = async (taskId, authorId, commentId, info) => {
       try { await commented(taskId, authorId, commentId, info); } finally { ruleEvent({ type: 'COMMENT_ADDED', taskId, actorId: authorId }); }
     };
+    // Someone @mentioned in a comment (16 Dec 2026): the people named, never the author.
+    const mentioned = onCommentMention;
+    onCommentMention = async (taskId, authorId, usernames, body) => {
+      try { await mentioned(taskId, authorId, usernames, body); } finally {
+        if (usernames.length) {
+          void prisma.user
+            .findMany({ where: { username: { in: usernames }, deletedAt: null }, select: { id: true } })
+            .then((us) => { const userIds = us.map((u) => u.id).filter((id) => id !== authorId); if (userIds.length) ruleEvent({ type: 'MENTIONED', taskId, actorId: authorId, userIds }); })
+            .catch((err) => logger.job('automatic-rules').error('automatic rules: reading the people mentioned failed', { err, taskId }));
+        }
+      }
+    };
   }
 
   // A task moved to another project: the people following it (assignees and watchers who can still
@@ -1563,8 +1617,13 @@ async function main(): Promise<void> {
   const notifyProjectMove = createMoveNotifier({ recipients: (taskId, actorId) => taskRecipientIds(taskId, actorId), notify: (n) => notificationService.notify(n) });
   // Its new key (the old one stays findable) and the people taken off it change its words.
   onTaskProjectMoved = async (move) => {
-    await taskSearchIndex.taskChanged(move.task.id);
-    await notifyProjectMove(move);
+    try {
+      await taskSearchIndex.taskChanged(move.task.id);
+      await notifyProjectMove(move);
+    } finally {
+      // Automatic rules (16 Dec 2026): "Task moved to another project" — the new project's rules.
+      ruleHook({ type: 'PROJECT_MOVED', taskId: move.task.id, actorId: move.actorId });
+    }
   };
 
   // 1.23.1: tasks merged — search finds the main task by every number and word now (the merged ones
@@ -3727,7 +3786,7 @@ async function main(): Promise<void> {
     backups: backups.routes,
     sms: smsRoutes,
     // Automatic rules (15 Dec 2026): System Settings → Automatic rules.
-    automationRules: { rules: ruleService, options: (companyIds) => ruleLookups.options(companyIds) },
+    automationRules: { rules: ruleService, options: (companyIds) => ruleLookups.options(companyIds), timeZone: companyTz },
     whatsapp: {
       config: whatsappConfig,
       service: smsService,

@@ -1,40 +1,27 @@
 import type { ApiClient } from '../lib/api-client';
+import type { RuleAction, RuleConditions, RuleTrigger } from '../lib/automation-rule-sentence';
 
-/** Automatic rules (15 Dec 2026): administrators' "when this happens, do that" rules for one company. */
-export type RulePriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' | 'SUPER_URGENT';
-export type RuleStatus = 'BACKLOG' | 'TODO' | 'IN_PROGRESS' | 'BLOCKED' | 'REVIEW' | 'DONE';
-export type NotifyGroup = 'PROJECT_MANAGERS' | 'ASSIGNEES' | 'CREATOR' | 'WATCHERS' | 'ADMINS';
-
-export type RuleTrigger =
-  | { type: 'TASK_CREATED' }
-  | { type: 'TASK_DONE' }
-  | { type: 'STATUS_CHANGED'; status: RuleStatus }
-  | { type: 'OVERDUE'; days: number; workingDays: boolean }
-  | { type: 'DUE_SOON'; days: number }
-  | { type: 'ASSIGNED' }
-  | { type: 'UNASSIGNED' }
-  | { type: 'COMMENT_ADDED' }
-  | { type: 'PRIORITY_CHANGED'; to: RulePriority | null };
-export type TriggerType = RuleTrigger['type'];
-
-export interface RuleConditions {
-  priorities: RulePriority[];
-  tags: string[];
-  categories: string[];
-  assigneeIds: string[];
-  createdByIds: string[];
-}
-
-export type RuleAction =
-  | { type: 'NOTIFY'; groups: NotifyGroup[]; userIds: string[]; message: string | null }
-  | { type: 'SET_PRIORITY'; priority: RulePriority }
-  | { type: 'MOVE_TO_STATUS'; status: RuleStatus }
-  | { type: 'ADD_ASSIGNEE'; userId: string }
-  | { type: 'ADD_WATCHER'; userId: string }
-  | { type: 'ADD_TAG'; tag: string }
-  | { type: 'ADD_CATEGORY'; category: string }
-  | { type: 'ADD_COMMENT'; text: string };
-export type ActionType = RuleAction['type'];
+/**
+ * Automatic rules (15 Dec 2026): administrators' and company Managers' "when this happens, do that" rules for one
+ * company. 16 Dec 2026: more "When"s, "Only if"s and "Do"s (their shapes are in lib/automation-rule-sentence.ts,
+ * shared word for word with the server), a delay, an order, run counts and a filtered, exportable run history.
+ */
+export type {
+  ActionType,
+  ApprovalStep,
+  DateFrom,
+  DueIs,
+  FieldCondition,
+  FieldOp,
+  NotifyGroup,
+  RuleAction,
+  RuleConditions,
+  RulePriority,
+  RuleStatus,
+  RuleTrigger,
+  ScheduleEvery,
+  TriggerType,
+} from '../lib/automation-rule-sentence';
 
 export interface RuleInput {
   companyId: string;
@@ -44,11 +31,15 @@ export interface RuleInput {
   trigger: RuleTrigger;
   conditions: RuleConditions;
   actions: RuleAction[];
+  /** Do it this many minutes later (event rules only); null = at once. */
+  delayMinutes: number | null;
 }
 
 export interface AutomationRule extends RuleInput {
   id: string;
   summary: string;
+  position: number;
+  counts: { week: number; month: number };
   createdById: string;
   updatedById: string | null;
   lastRunAt: string | null;
@@ -66,20 +57,42 @@ export interface RuleRun {
   summary: string;
   createdAt: string;
 }
+/** The Run history's filters (days are company days, 'YYYY-MM-DD'). */
+export interface RunFilter {
+  result?: RunResult | '';
+  q?: string;
+  from?: string;
+  to?: string;
+}
 
 export interface RuleOptions {
   companies: { id: string; name: string }[];
   projects: { id: string; name: string; code: string; companyIds: string[] }[];
   people: { id: string; name: string; companyIds: string[] }[];
   tags: string[];
+  /** Custom task fields by name (the same name in several projects is one). */
+  fields: { name: string; type: string; options: string[]; projectIds: string[] }[];
+  categories: { name: string; projectIds: string[] }[];
 }
 
 export interface RuleTestResult {
   matches: boolean;
   reason: string | null;
+  /** A delayed rule: when it would act ("in 2 hours"), null when at once. */
+  later: string | null;
   task: { id: string; key: string; title: string };
   steps: { words: string; status: 'done' | 'nothing' | 'failed' }[];
 }
+
+const runQuery = (f: RunFilter = {}) => {
+  const q = new URLSearchParams();
+  if (f.result) q.set('result', f.result);
+  if (f.q?.trim()) q.set('q', f.q.trim());
+  if (f.from) q.set('from', f.from);
+  if (f.to) q.set('to', f.to);
+  const s = q.toString();
+  return s ? `?${s}` : '';
+};
 
 export function automationRulesApi(client: ApiClient) {
   return {
@@ -88,7 +101,9 @@ export function automationRulesApi(client: ApiClient) {
     create: (input: RuleInput) => client.post<{ data: AutomationRule }>('/automation-rules', input).then((r) => r.data),
     update: (id: string, patch: Partial<Omit<RuleInput, 'companyId'>>) => client.patch<{ data: AutomationRule }>(`/automation-rules/${encodeURIComponent(id)}`, patch).then((r) => r.data),
     remove: (id: string) => client.del(`/automation-rules/${encodeURIComponent(id)}`),
-    runs: (id: string) => client.get<{ data: RuleRun[] }>(`/automation-rules/${encodeURIComponent(id)}/runs`).then((r) => r.data),
+    reorder: (companyId: string, ids: string[]) => client.post<{ data: AutomationRule[] }>('/automation-rules/order', { companyId, ids }).then((r) => r.data),
+    runs: (id: string, filter?: RunFilter) => client.get<{ data: RuleRun[] }>(`/automation-rules/${encodeURIComponent(id)}/runs${runQuery(filter)}`).then((r) => r.data),
+    runsExport: (id: string, filter?: RunFilter) => client.getBlob(`/automation-rules/${encodeURIComponent(id)}/runs/export.xlsx${runQuery(filter)}`),
     test: (rule: RuleInput, task: string) => client.post<{ data: RuleTestResult }>('/automation-rules/test', { rule, task }).then((r) => r.data),
   };
 }
