@@ -316,7 +316,7 @@ export function AppShell() {
         <main
           id="main-content"
           data-page-width={wide ? 'full' : 'capped'}
-          className={`flex-1 overflow-x-hidden bg-transparent py-4 lg:py-5 ${fitsWindow ? '' : 'min-h-[calc(100vh-3.5rem)] supports-[height:100dvh]:min-h-[calc(100dvh-3.5rem)]'}`}
+          className={`flex-1 overflow-x-hidden bg-transparent py-4 phone:py-3 lg:py-5 ${fitsWindow ? '' : 'min-h-[calc(100vh-3.5rem)] supports-[height:100dvh]:min-h-[calc(100dvh-3.5rem)]'}`}
         >
           {/* Content spans 95% of the main area (2.5% gutters each side), at most 1680px wide
               unless the page is built around a wide grid (lib/page-layout.ts).

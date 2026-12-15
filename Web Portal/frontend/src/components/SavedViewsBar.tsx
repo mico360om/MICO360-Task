@@ -34,7 +34,7 @@ export function SavedViewsBar({ current, onApply }: SavedViewsBarProps) {
   }
 
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-2">
+    <div className="phone-scroll-row mb-3 flex flex-wrap items-center gap-2">
       <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-3">Views</span>
       {views.map((v) => {
         const active = v.id === activeId;

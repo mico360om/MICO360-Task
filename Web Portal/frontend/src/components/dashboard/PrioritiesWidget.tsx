@@ -559,7 +559,7 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
           {data ? <span className="ms-2 rounded-full bg-brand/10 px-2 py-0.5 text-xs font-semibold text-brand">{total}</span> : null}
         </h2>
         {data && total > 0 && cfg.chips !== false ? (
-          <div role="group" aria-label="Show priorities by reason" className="flex flex-wrap gap-1.5">
+          <div role="group" aria-label="Show priorities by reason" className="phone-scroll-row flex min-w-0 max-w-full flex-wrap gap-1.5">
             {chipsShown(data.manager).map((c) => {
               const count = counts?.[c] ?? 0;
               return (

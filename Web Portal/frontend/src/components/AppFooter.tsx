@@ -54,11 +54,12 @@ export function AppFooter({ frameClass = 'mx-auto w-[95%]' }: { frameClass?: str
     };
   }, []);
 
+  // Phone app (15 Dec 2026): no website footer on a phone — the version is in More, the rest in About.
   return (
     <>
       <footer
         ref={ref}
-        className={`${frameClass} flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-line pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 text-xs text-ink-2`}
+        className={`${frameClass} flex flex-wrap items-center justify-between phone:hidden gap-x-4 gap-y-1 border-t border-line pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 text-xs text-ink-2`}
       >
         <p className="min-w-0">
           <span className="whitespace-nowrap">

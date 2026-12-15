@@ -54,6 +54,7 @@ import { StatusPill as SchemeStatusPill } from '../components/ui/StatusPill';
 import { OVERDUE_CLASS, STATUS_CLASS, dueTone } from '../lib/colour-classes';
 import { useDensity } from '../lib/density';
 import { ChecklistCount, DescriptionLine, PeopleLine, TagChips } from '../components/DetailLines';
+import { isPhone } from '../lib/phone';
 
 const CheckIcon = (
   <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -140,7 +141,8 @@ export function MyTasksPage() {
   const [sort, setSort] = useState<Sort>('due');
   const [view, setView] = useState<View>(() => {
     const saved = readUserValue(useAuthStore.getState().user?.id, 'mytasks.view') as View | null;
-    return saved && VIEWS.includes(saved) ? saved : 'grid';
+    // Phone app (15 Dec 2026): a phone starts on List — compact rows, several tasks to a screen — until the person picks.
+    return saved && VIEWS.includes(saved) ? saved : isPhone() ? 'list' : 'grid';
   });
   // 1.23.0: the Table view's optional columns, remembered for the person (and kept with saved views).
   const tableMemory = useTableMemory('mytasks', { shown: [] });
@@ -415,7 +417,7 @@ export function MyTasksPage() {
 
       {/* Quick stat chips */}
       {counts.total > 0 ? (
-        <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="phone-scroll-row mb-3 flex flex-wrap items-center gap-2">
           <Chip active={!filtersActive} onClick={clearFilters} label="All" value={counts.total} />
           <Chip active={status === OPEN_STATUS} onClick={() => setStatus(status === OPEN_STATUS ? '' : OPEN_STATUS)} label="Open" value={counts.open} tone="info" />
           <Chip active={due === 'overdue'} onClick={() => setDue(due === 'overdue' ? '' : 'overdue')} label="Overdue" value={counts.overdue} tone="overdue" />
@@ -430,7 +432,7 @@ export function MyTasksPage() {
           "Filters" button (with how many are in use), as on the Calendar: five boxes took a screenful. */}
       {counts.total > 0 ? (
         phone ? (
-          <div className="card mb-4 p-2.5">
+          <div className="card mb-3 p-2">
             <div className="flex items-center gap-2">
               <button
                 type="button"
