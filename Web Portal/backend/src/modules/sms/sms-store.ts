@@ -10,6 +10,7 @@ import type { SmsKind } from './sms-text';
 export type SmsStatus = 'WAITING' | 'HELD' | 'SENDING' | 'SENT' | 'DELIVERED' | 'FAILED' | 'CANCELLED' | 'BLOCKED';
 /** The gateway that sent it: its id in the gateway list (sms-gateways; `main`/`backup` for the ones made from the old two). */
 export type SmsGatewayRole = string;
+export type SmsChannel = 'SMS' | 'WHATSAPP';
 export const OPEN_STATUSES: readonly SmsStatus[] = ['WAITING', 'HELD'];
 
 export interface SmsRow {
@@ -46,11 +47,15 @@ export interface SmsRow {
   /** More SMS (12 Dec 2026): what a message not about a task is about ("meeting:<id>"), and the moment it was planned for. */
   refId: string | null;
   refAt: Date | null;
+  /** WhatsApp (15 Dec 2026): how it went (null: not sent yet — the person's choice decides then). */
+  channel: SmsChannel | null;
+  /** WhatsApp: Meta's message id (wamid), for its delivery reports. */
+  providerMessageId: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
 
-export type NewSmsRow = Pick<SmsRow, 'dedupeKey' | 'taskId' | 'userId' | 'kind' | 'beforeMinutes' | 'dueDay' | 'phone' | 'text' | 'status' | 'nextAttemptAt'> & { id?: string; createdAt?: Date; claimedAt?: Date | null; refId?: string | null; refAt?: Date | null };
+export type NewSmsRow = Pick<SmsRow, 'dedupeKey' | 'taskId' | 'userId' | 'kind' | 'beforeMinutes' | 'dueDay' | 'phone' | 'text' | 'status' | 'nextAttemptAt'> & { id?: string; createdAt?: Date; claimedAt?: Date | null; refId?: string | null; refAt?: Date | null; channel?: SmsChannel | null };
 export type SmsPatch = Partial<Omit<SmsRow, 'id' | 'dedupeKey' | 'createdAt' | 'updatedAt'>>;
 
 export interface SmsLogFilter {
@@ -60,6 +65,8 @@ export interface SmsLogFilter {
   userId?: string;
   taskIds?: string[];
   kinds?: SmsKind[];
+  /** WhatsApp (15 Dec 2026): SMS (also rows not sent yet) or WhatsApp. */
+  channel?: SmsChannel;
 }
 
 export interface SmsStore {
@@ -105,5 +112,7 @@ export interface SmsStore {
   usageRows(from: Date, to: Date): Promise<SmsRow[]>;
   /** Accepted by the gateway before `before`, still Pending/Processed there, not sent by the phone (health warning). */
   stuckCount(before: Date): Promise<number>;
+  /** WhatsApp: the row Meta's message id belongs to. */
+  byProviderId(providerMessageId: string): Promise<SmsRow | null>;
   list(filter: SmsLogFilter, page: { skip: number; take: number }): Promise<{ rows: SmsRow[]; total: number }>;
 }

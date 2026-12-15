@@ -9,6 +9,8 @@ import type { RouteGateway } from './sms-gateways';
 import { buildSmsText, isExtraKind, isTaskKind, SIGNIN_HIDDEN_TEXT, testSmsText, type SmsKind, type TaskSmsKind } from './sms-text';
 import { DEFAULT_SMS_KIND_SETTINGS, EXTRA_STOP_WORDS, kindOn, personKindOn, type PersonKindSwitches, type PlannedExtra, type SmsExtraSource, type SmsKindSettings } from './sms-kinds';
 import { zonedDay, zonedInstant } from '../../lib/working-days';
+import type { WaAttempt, WhatsAppSender } from '../whatsapp/whatsapp-sender';
+import { explainMetaError } from '../whatsapp/whatsapp-client';
 
 /**
  * SMS alerts: the outbox sweep. Each run (every minute, one server at a time, and at once after a task changes):
@@ -62,7 +64,17 @@ export const SMS_WORDS = {
   testExpired: 'The test didn’t finish.',
   countryBlocked: (dial: string) => `Not sent: country not allowed (+${dial})`,
   notAdmin: 'The person is no longer an administrator.',
+  waSmsOff: 'The person gets these by SMS, but SMS alerts are off.',
+  waKindOff: 'The person gets these by SMS, but this kind of SMS is switched off.',
+  waFallback: (reason: string) => `WhatsApp failed (${reason}) — sent by SMS instead.`,
+  waFailed: (reason: string) => `WhatsApp: ${reason}`,
 } as const;
+
+/** WhatsApp (15 Dec 2026): a person's channel for urgent alerts while WhatsApp is on. */
+export type UrgentChannel = 'SMS' | 'WHATSAPP' | 'BOTH';
+/** A follow-up SMS made after (or beside) a WhatsApp message: its dedupe key starts with this; it skips the hourly limit. */
+export const FOLLOW_UP_PREFIX = 'wf:';
+export const followUpKey = (rowId: string) => `${FOLLOW_UP_PREFIX}${rowId}`;
 
 /** More SMS (owner): at most 5 system alerts per administrator per day. */
 export const SYSTEM_PER_DAY = 5;
@@ -92,6 +104,9 @@ export interface SmsPersonFacts {
   kinds?: Partial<PersonKindSwitches>;
   /** An active administrator (system alerts go to them only). */
   admin?: boolean;
+  /** WhatsApp (15 Dec 2026): SMS (left out), WHATSAPP or BOTH; with WHATSAPP, whether a failure falls back to SMS. */
+  channel?: UrgentChannel;
+  waFallback?: boolean;
 }
 
 /** What the sweep reads from the database (prisma-sms-facts.ts). */
@@ -134,6 +149,11 @@ export interface SmsServiceDeps {
   gateways?: { routing(): Promise<RouteGateway[]>; all(): Promise<Map<string, { name: string; cfg: GatewayConfig }>>; offline(id: string): Promise<boolean> };
   /** 12 Dec 2026: a task alert that wasn't delivered — tell the task's managers and email the person (sms-not-delivered). */
   alerts?: { notDelivered(input: { row: SmsRow; reason: string }): Promise<{ told: number; emailed: boolean }> };
+  /**
+   * WhatsApp (owner, 15 Dec 2026): people who chose WhatsApp (or both) get their alerts by WhatsApp; a failure falls
+   * back to SMS when they allow it. Left out: SMS only, as before.
+   */
+  whatsapp?: WhatsAppSender;
 }
 
 const FINAL: readonly SmsStatus[] = ['DELIVERED', 'FAILED', 'CANCELLED', 'BLOCKED'];
@@ -233,6 +253,10 @@ export function createSmsService(deps: SmsServiceDeps) {
   }
 
   const kindSettings = async (): Promise<SmsKindSettings> => (deps.config.kinds ? deps.config.kinds() : DEFAULT_SMS_KIND_SETTINGS);
+  /** WhatsApp would take this kind now (on, the kind switched on, its template named). */
+  const waKindOn = async (kind: SmsKind): Promise<boolean> => (deps.whatsapp ? deps.whatsapp.kindOn(kind) : false);
+  /** SMS would take this kind now: SMS on and (a new kind) its switch on. */
+  const smsTakes = async (kind: SmsKind): Promise<boolean> => (await deps.config.isOn()) && (!isExtraKind(kind) || kindOn(kind, await kindSettings()));
 
   /** Why this person can't get a message of this kind now (null: they can). */
   function personStop(kind: SmsKind, p: SmsPersonFacts | undefined): string | null {
@@ -305,7 +329,7 @@ export function createSmsService(deps: SmsServiceDeps) {
     const settings = await kindSettings();
     const planned: PlannedExtra[] = [];
     for (const src of deps.extras) {
-      if (!kindOn(src.kind, settings)) continue;
+      if (!kindOn(src.kind, settings) && !(await waKindOn(src.kind))) continue;
       try {
         planned.push(...(await src.plan(at, settings)));
       } catch (err) {
@@ -320,10 +344,12 @@ export function createSmsService(deps: SmsServiceDeps) {
     const out = new Map<string, string>();
     if (rows.length === 0) return out;
     const settings = await kindSettings();
+    const waOn = new Map<SmsKind, boolean>();
+    for (const k of new Set(rows.map((r) => r.kind))) waOn.set(k, await waKindOn(k));
     const left: SmsRow[] = [];
     for (const row of rows) {
       const kind = row.kind;
-      const why = !on ? STOP_WORDS.smsOff : isExtraKind(kind) && !kindOn(kind, settings) ? EXTRA_STOP_WORDS.kindOff : personStop(kind, row.userId ? people.get(row.userId) : undefined);
+      const why = !on ? STOP_WORDS.smsOff : isExtraKind(kind) && !kindOn(kind, settings) && !waOn.get(kind) ? EXTRA_STOP_WORDS.kindOff : personStop(kind, row.userId ? people.get(row.userId) : undefined);
       if (why) out.set(row.id, why);
       else left.push(row);
     }
@@ -405,7 +431,7 @@ export function createSmsService(deps: SmsServiceDeps) {
         return 'held';
       }
       // One SMS per subject (the task, or what a new kind is about) per person per hour.
-      const subject = row.taskId ?? row.refId;
+      const subject = row.dedupeKey.startsWith(FOLLOW_UP_PREFIX) ? null : (row.taskId ?? row.refId);
       if (subject) {
         // Another sweep sending to this person for this task right now: wait a minute, then the hourly rule decides.
         // (Both claim before they look, so of two at the same time at least one sees the other.)
@@ -419,6 +445,20 @@ export function createSmsService(deps: SmsServiceDeps) {
           return 'waiting';
         }
       }
+    }
+    // WhatsApp (15 Dec 2026): the person's choice decides how a message that hasn't gone yet goes.
+    if (kind !== 'TEST' && kind !== 'SIGNIN' && row.channel !== 'SMS' && deps.whatsapp && person) {
+      const choice = person.channel ?? 'SMS';
+      if (choice === 'WHATSAPP' || choice === 'BOTH') {
+        const wa = await whatsAppFirst(row, at, phone, isTaskKind(kind) && task && row.taskId ? textFor(kind, row.taskId, task, at) : row.text, choice, person, task);
+        if (wa) return wa;
+      }
+    }
+    // By SMS: only while SMS can take this kind (WhatsApp may be on while SMS is off).
+    if (kind !== 'TEST' && kind !== 'SIGNIN' && !(await smsTakes(kind))) {
+      const why = (await deps.config.isOn()) ? SMS_WORDS.waKindOff : SMS_WORDS.waSmsOff;
+      await store.update(row.id, { status: 'CANCELLED', claimedAt: null, heldUntil: null, cancelledAt: at, reason: why }, CLAIMED);
+      return 'failed';
     }
     const route = await routeFor(only ?? (kind === 'TEST' ? (await gateways.routing()).find((g) => g.isDefault)?.id ?? 'main' : undefined));
     // The text as it is now (a renamed task, a moved date).
@@ -438,7 +478,7 @@ export function createSmsService(deps: SmsServiceDeps) {
     }
     const gw = { gateway: via, gatewayName: viaName };
     if (result.ok) {
-      const patch = { ...gw, attempts, text, phone, acceptedAt: at, gatewayState: knownGatewayState(result.state), checkAfter: new Date(at.getTime() + CHECK_AFTER_MS), heldUntil: null, reason: null, claimedAt: null };
+      const patch = { ...gw, channel: 'SMS' as const, attempts, text, phone, acceptedAt: at, gatewayState: knownGatewayState(result.state), checkAfter: new Date(at.getTime() + CHECK_AFTER_MS), heldUntil: null, reason: null, claimedAt: null };
       // A webhook may have come already (it can be quicker than the answer): then only the facts are kept.
       if (!(await store.update(row.id, { ...patch, status: 'SENT' }, CLAIMED))) {
         await store.update(row.id, { ...gw, attempts, text, phone, acceptedAt: at, heldUntil: null, claimedAt: null });
@@ -448,12 +488,112 @@ export function createSmsService(deps: SmsServiceDeps) {
     }
     const next = result.retry && kind !== 'TEST' && kind !== 'SIGNIN' ? afterFailure(attempts, at) : null;
     if (next) {
-      await store.update(row.id, { ...gw, attempts, status: 'WAITING', claimedAt: null, heldUntil: null, nextAttemptAt: next, reason: SMS_WORDS.retrying(result.reason) }, CLAIMED);
+      await store.update(row.id, { ...gw, channel: 'SMS', attempts, status: 'WAITING', claimedAt: null, heldUntil: null, nextAttemptAt: next, reason: SMS_WORDS.retrying(result.reason) }, CLAIMED);
       return 'retry';
     }
-    await store.update(row.id, { ...gw, attempts, status: 'FAILED', claimedAt: null, failedAt: at, heldUntil: null, reason: result.reason }, CLAIMED);
+    await store.update(row.id, { ...gw, channel: 'SMS', attempts, status: 'FAILED', claimedAt: null, failedAt: at, heldUntil: null, reason: result.reason }, CLAIMED);
     deps.logger?.warn?.('sms failed', { id: row.id, kind, to: maskPhone(phone), reason: result.reason });
     return 'failed';
+  }
+
+  /** A follow-up SMS for a WhatsApp row (the same alert), sent now; at most one per row (its dedupe key). */
+  async function followUp(row: SmsRow, phone: string, text: string, at: Date, task: SmsTaskFacts | undefined, person: SmsPersonFacts | undefined): Promise<void> {
+    const made = await store.insert({ dedupeKey: followUpKey(row.id), taskId: row.taskId, userId: row.userId, kind: row.kind, beforeMinutes: row.beforeMinutes, dueDay: row.dueDay, refId: row.refId, refAt: row.refAt, phone, text, status: 'WAITING', nextAttemptAt: at, channel: 'SMS' });
+    if (made) await send(made, at, task, person);
+  }
+
+  /**
+   * WhatsApp first (the person chose WhatsApp or both). Null: WhatsApp can't take this kind now and the person allows
+   * SMS — the row goes on by SMS. Otherwise what happened (a failure falls back to a follow-up SMS when allowed).
+   */
+  async function whatsAppFirst(row: SmsRow, at: Date, phone: string, text: string, choice: 'WHATSAPP' | 'BOTH', person: SmsPersonFacts, task: SmsTaskFacts | undefined): Promise<'sent' | 'failed' | null> {
+    const kind = row.kind;
+    const smsAllowed = choice === 'BOTH' || person.waFallback !== false;
+    const r: WaAttempt = await deps.whatsapp!.sendAlert(kind, phone, text);
+    const attempts = row.attempts + 1;
+    const wa = { channel: 'WHATSAPP' as const, gateway: 'whatsapp', gatewayName: 'WhatsApp', attempts, text, phone, claimedAt: null, heldUntil: null };
+    if (r.ok) {
+      await store.update(row.id, { ...wa, status: 'SENT', providerMessageId: r.id, acceptedAt: at, gatewayState: 'Sent', checkAfter: null, reason: null }, CLAIMED);
+      deps.logger?.info?.('whatsapp sent', { id: row.id, kind, to: maskPhone(phone) });
+      if (choice === 'BOTH' && (await smsTakes(kind))) await followUp(row, phone, text, at, task, person);
+      return 'sent';
+    }
+    const smsCan = smsAllowed && (await smsTakes(kind));
+    if ('unavailable' in r) {
+      if (smsCan) return null;
+      await store.update(row.id, { ...wa, status: 'FAILED', failedAt: at, checkAfter: null, reason: SMS_WORDS.waFailed(r.reason) }, CLAIMED);
+      return 'failed';
+    }
+    deps.logger?.warn?.('whatsapp failed', { id: row.id, kind, to: maskPhone(phone), reason: r.reason });
+    await store.update(row.id, { ...wa, status: 'FAILED', failedAt: at, checkAfter: null, reason: smsCan ? SMS_WORDS.waFallback(r.reason) : SMS_WORDS.waFailed(r.reason), ...(smsCan ? { notDeliveredAt: at } : {}) }, CLAIMED);
+    if (smsCan) await followUp(row, phone, text, at, task, person);
+    return 'failed';
+  }
+
+  /**
+   * WhatsApp delivery reports (Meta's webhook, its signature checked): sent, delivered / read, failed. A failure falls
+   * back to a follow-up SMS when the person allows it (once: the follow-up's dedupe key).
+   */
+  async function applyWhatsAppStatus(events: { id: string; status: 'sent' | 'delivered' | 'read' | 'failed'; errorCode: number | null; error: string | null }[]): Promise<number> {
+    const at = now();
+    let n = 0;
+    for (const e of events) {
+      const row = await store.byProviderId(e.id);
+      if (!row || row.channel !== 'WHATSAPP') continue;
+      n++;
+      if (e.status === 'sent') {
+        if (row.status === 'SENT' && !row.sentAt) await store.update(row.id, { sentAt: at }, ['SENT']);
+        continue;
+      }
+      if (e.status === 'delivered' || e.status === 'read') {
+        await store.update(row.id, { status: 'DELIVERED', deliveredAt: row.deliveredAt ?? at, sentAt: row.sentAt ?? at, gatewayState: 'Delivered', reason: null }, ['SENT']);
+        continue;
+      }
+      if (row.status !== 'SENT') continue;
+      const why = explainMetaError({ code: e.errorCode ?? undefined, message: e.error ?? undefined }, { name: '', language: '' }).reason;
+      const person = row.userId ? (await facts.people([row.userId])).get(row.userId) : undefined;
+      const smsCan = !!person && row.kind !== 'TEST' && row.kind !== 'SIGNIN' && (person.channel === 'BOTH' ? false : person.waFallback !== false) && person.smsUrgent && (await smsTakes(row.kind));
+      await store.update(row.id, { status: 'FAILED', failedAt: at, gatewayState: 'Failed', reason: smsCan ? SMS_WORDS.waFallback(why) : SMS_WORDS.waFailed(why), ...(smsCan || person?.channel === 'BOTH' ? { notDeliveredAt: at } : {}) }, ['SENT']);
+      if (smsCan && (await deps.config.isOn())) {
+        const task = row.taskId ? (await facts.tasks([row.taskId])).get(row.taskId) : undefined;
+        await followUp(row, person!.phone ?? row.phone, row.text, at, task, person);
+      }
+    }
+    return n;
+  }
+
+  /** WhatsApp one-shots (a test, a sign-in code): logged like the SMS ones (channel WhatsApp), never swept. */
+  async function whatsAppNow(input: { kind: 'TEST' | 'SIGNIN'; userId: string | null; phone: string; text: string; send: () => Promise<WaAttempt> }): Promise<{ ok: boolean; blocked: boolean; id: string; reason: string | null }> {
+    const at = now();
+    const row = await store.insert({ dedupeKey: `${input.kind === 'TEST' ? 'wt' : 'ws'}:${randomUUID()}`, taskId: null, userId: input.userId, kind: input.kind, beforeMinutes: null, dueDay: null, phone: input.phone, text: input.text, status: 'SENDING', claimedAt: at, nextAttemptAt: at, channel: 'WHATSAPP' });
+    if (!row) throw new Error('could not record the WhatsApp message');
+    const blocked = countryBlock(input.phone, await deps.config.allowedCountries());
+    if (blocked) {
+      await store.update(row.id, { status: 'BLOCKED', claimedAt: null, reason: blocked }, CLAIMED);
+      return { ok: false, blocked: true, id: row.id, reason: blocked };
+    }
+    const r = await input.send();
+    const wa = { gateway: 'whatsapp', gatewayName: 'WhatsApp', attempts: 1, claimedAt: null };
+    if (r.ok) {
+      await store.update(row.id, { ...wa, status: 'SENT', providerMessageId: r.id, acceptedAt: at, gatewayState: 'Sent', checkAfter: null }, CLAIMED);
+      return { ok: true, blocked: false, id: row.id, reason: null };
+    }
+    await store.update(row.id, { ...wa, status: 'FAILED', failedAt: at, reason: SMS_WORDS.waFailed(r.reason) }, CLAIMED);
+    return { ok: false, blocked: false, id: row.id, reason: r.reason };
+  }
+
+  /** System Settings → WhatsApp → "Send test message" (works before WhatsApp is switched on). */
+  async function sendWhatsAppTest(phone: string) {
+    if (!deps.whatsapp) throw new Error('WhatsApp is not set up on this server');
+    const wa = deps.whatsapp;
+    return whatsAppNow({ kind: 'TEST', userId: null, phone, text: 'WhatsApp test message', send: () => wa.sendTest(phone) });
+  }
+
+  /** A two-step sign-in code by WhatsApp, now; the row keeps "Sign-in code (hidden)" — the code is never stored. */
+  async function sendSignInCodeWhatsApp(userId: string, phone: string, code: string) {
+    if (!deps.whatsapp) return { ok: false, blocked: false, id: '', reason: 'WhatsApp is not set up' };
+    const wa = deps.whatsapp;
+    return whatsAppNow({ kind: 'SIGNIN', userId, phone, text: SIGNIN_HIDDEN_TEXT, send: () => wa.sendCode(phone, code) });
   }
 
   /** A gateway state for a row (webhook or status check). */
@@ -540,7 +680,8 @@ export function createSmsService(deps: SmsServiceDeps) {
     const stale = new Date(at.getTime() - CLAIM_STALE_MS);
     await settleStale(stale, at, outOfTime);
     await store.expireTests(stale, at, SMS_WORDS.testExpired);
-    const on = await deps.config.isOn();
+    // WhatsApp (15 Dec 2026): the sweep works while SMS or WhatsApp is on (each message then goes the person's way).
+    const on = (await deps.config.isOn()) || (deps.whatsapp ? await deps.whatsapp.isOn() : false);
     if (on) {
       await facts.stampSuperUrgent(at);
       out.planned = await plan(at);
@@ -646,7 +787,7 @@ export function createSmsService(deps: SmsServiceDeps) {
     return 'applied';
   }
 
-  return { run, sendTest, sendSignInCode, applyWebhook };
+  return { run, sendTest, sendSignInCode, applyWebhook, sendWhatsAppTest, sendSignInCodeWhatsApp, applyWhatsAppStatus };
 }
 
 export type SmsService = ReturnType<typeof createSmsService>;

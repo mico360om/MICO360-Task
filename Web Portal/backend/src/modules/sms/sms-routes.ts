@@ -27,6 +27,10 @@ export interface SmsPersonSettings {
   smsUrgent: boolean;
   /** More SMS (12 Dec 2026): the person's own switch per new kind (left out when saving: unchanged). */
   kinds?: PersonKindSwitches;
+  /** WhatsApp (15 Dec 2026): how urgent alerts come while WhatsApp is on (left out when saving: unchanged). */
+  urgentChannel?: 'SMS' | 'WHATSAPP' | 'BOTH';
+  /** With WHATSAPP: send an SMS when WhatsApp fails. */
+  whatsappFallback?: boolean;
 }
 
 export interface SmsPeoplePort {
@@ -62,6 +66,8 @@ export interface SmsRouteDeps {
   testsPerMinute?: number;
   /** Is the gateway phone online? (12 Dec 2026) */
   health?: Pick<SmsHealth, 'view' | 'check'>;
+  /** WhatsApp (15 Dec 2026): WhatsApp is on — people may then choose it for their urgent alerts. */
+  whatsappOn?: () => Promise<boolean>;
 }
 
 export const SMS_ROUTE_WORDS = {
@@ -104,7 +110,7 @@ const detailsBody = z
 const personBody = z.object({ smsPhone: z.string().max(40).nullable(), smsUrgent: z.boolean(), dial: z.string().regex(/^\d{1,4}$/).optional() }).strict();
 /** The person's own page also saves their switch per new kind (system alerts: administrators only). */
 const kindsBody = z.object({ smsMeeting: z.boolean(), smsApproval: z.boolean(), smsUrgentOverdue: z.boolean(), smsSystem: z.boolean().optional() }).strict();
-const meBody = personBody.extend({ kinds: kindsBody.optional() }).strict();
+const meBody = personBody.extend({ kinds: kindsBody.optional(), urgentChannel: z.enum(['SMS', 'WHATSAPP', 'BOTH']).optional(), whatsappFallback: z.boolean().optional() }).strict();
 
 function nextDay(day: string): string {
   const d = new Date(`${day}T00:00:00Z`);
@@ -127,10 +133,10 @@ function cleanPerson(body: z.infer<typeof personBody>): SmsPersonSettings {
 }
 
 /** The person's settings as shown, with a note when SMS can't go to their number's country (null: it can, or no number). */
-function personView(p: SmsPersonSettings | null, allowed: readonly string[], reader: 'self' | 'admin' | 'admin-self') {
+function personView(p: SmsPersonSettings | null, allowed: readonly string[], reader: 'self' | 'admin' | 'admin-self', whatsappAvailable = false) {
   const smsPhone = p?.smsPhone ?? null;
   const note = reader === 'admin' ? SMS_ROUTE_WORDS.adminCountryNote : reader === 'admin-self' ? SMS_ROUTE_WORDS.adminSelfCountryNote : SMS_ROUTE_WORDS.countryNote;
-  return { smsPhone, smsUrgent: p?.smsUrgent ?? false, countryNote: smsPhone && !phoneAllowed(smsPhone, allowed) ? note(countryNames(allowed)) : null, kinds: { ...DEFAULT_PERSON_KINDS, ...(p?.kinds ?? {}) } };
+  return { smsPhone, smsUrgent: p?.smsUrgent ?? false, countryNote: smsPhone && !phoneAllowed(smsPhone, allowed) ? note(countryNames(allowed)) : null, kinds: { ...DEFAULT_PERSON_KINDS, ...(p?.kinds ?? {}) }, urgentChannel: p?.urgentChannel ?? 'SMS', whatsappFallback: p?.whatsappFallback ?? true, whatsappAvailable };
 }
 
 export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps): Promise<void> {
@@ -147,6 +153,7 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
     if (recent.length >= (deps.testsPerMinute ?? 5)) throw new HttpError(message, 'RATE_LIMITED', 429);
     times.set(userId, [...recent, t]);
   };
+  const waOn = async () => (deps.whatsappOn ? deps.whatsappOn() : false);
   const record = (req: FastifyRequest, action: string, newValue: unknown = null, oldValue: unknown = null) =>
     deps.audit?.record({ userId: req.user?.id ?? null, ip: req.ip ?? null, module: 'sms', action, entityId: null, oldValue, newValue });
 
@@ -343,7 +350,9 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
     const lastMonth = shiftDay(`${thisMonth}-01`, -1).slice(0, 7);
     const month = q.month ?? thisMonth;
     const span = { from: monthRange(lastMonth, deps.timeZone).from, to: monthRange(thisMonth, deps.timeZone).to };
-    const recent = await deps.store.usageRows(span.from, span.to);
+    // WhatsApp (15 Dec 2026): SMS usage counts SMS only (WhatsApp has its own usage in System Settings → WhatsApp).
+    const smsOnly = (rows: SmsRow[]) => rows.filter((r) => r.channel !== 'WHATSAPP');
+    const recent = smsOnly(await deps.store.usageRows(span.from, span.to));
     const dayStart = zonedInstant(today, '00:00', deps.timeZone);
     const dayEnd = zonedInstant(shiftDay(today, 1), '00:00', deps.timeZone);
     const totals = {
@@ -352,7 +361,7 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
       lastMonth: usageCounts(recent, monthRange(lastMonth, deps.timeZone).from, monthRange(lastMonth, deps.timeZone).to),
     };
     const range = monthRange(month, deps.timeZone);
-    const rows = month === thisMonth || month === lastMonth ? recent : await deps.store.usageRows(range.from, range.to);
+    const rows = month === thisMonth || month === lastMonth ? recent : smsOnly(await deps.store.usageRows(range.from, range.to));
     const names = await deps.lookup.userNames([...new Set(rows.map((r) => r.userId).filter((x): x is string => !!x))]);
     const projects = await deps.lookup.taskProjects([...new Set(rows.map((r) => r.taskId).filter((x): x is string => !!x))]);
     return { data: { totals, ...summarizeUsage({ rows, month, timeZone: deps.timeZone, names, projects }) } };
@@ -368,6 +377,7 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
     userId: z.string().max(191).optional(),
     task: z.string().max(200).optional(),
     page: z.coerce.number().int().min(1).max(10_000).optional(),
+    channel: z.enum(['SMS', 'WHATSAPP']).optional(),
   });
   type LogQuery = z.infer<typeof logQuery>;
   /** The filter for these query words; null when the Task words match no task (nothing to list). */
@@ -380,6 +390,7 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
     if (q.from) filter.from = zonedInstant(q.from, '00:00', deps.timeZone);
     if (q.to) filter.to = zonedInstant(nextDay(q.to), '00:00', deps.timeZone);
     if (q.userId) filter.userId = q.userId;
+    if (q.channel) filter.channel = q.channel;
     if (q.task?.trim()) {
       filter.taskIds = await deps.lookup.findTasks(q.task.trim());
       if (filter.taskIds.length === 0) return null;
@@ -433,17 +444,18 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
 
   // ---- A person's mobile number: their own (Settings → Notifications) and administrators' (Edit user) ----
   const selfReader = (req: FastifyRequest) => (req.user?.roles?.includes('ADMIN') ? 'admin-self' : 'self');
-  api.get('/sms/me', own, async (req) => ({ data: personView(await deps.people.get(req.user!.id), await deps.config.allowedCountries(), selfReader(req)) }));
+  api.get('/sms/me', own, async (req) => ({ data: personView(await deps.people.get(req.user!.id), await deps.config.allowedCountries(), selfReader(req), await waOn()) }));
   api.put('/sms/me', own, async (req) => {
     const body = meBody.parse(req.body);
-    const { kinds, ...rest } = body;
+    const { kinds, urgentChannel, whatsappFallback, ...rest } = body;
     const before = await deps.people.get(req.user!.id);
     const isAdmin = req.user?.roles?.includes('ADMIN') ?? false;
     // System alerts are for administrators: anyone else's switch stays as it was.
-    const value: SmsPersonSettings = { ...cleanPerson(rest), ...(kinds ? { kinds: { ...kinds, smsSystem: isAdmin ? (kinds.smsSystem ?? before?.kinds?.smsSystem ?? true) : (before?.kinds?.smsSystem ?? true) } } : {}) };
+    // WhatsApp (15 Dec 2026): the channel is kept as it was unless sent (the form shows it only while WhatsApp is on).
+    const value: SmsPersonSettings = { ...cleanPerson(rest), ...(urgentChannel ? { urgentChannel } : {}), ...(whatsappFallback !== undefined ? { whatsappFallback } : {}), ...(kinds ? { kinds: { ...kinds, smsSystem: isAdmin ? (kinds.smsSystem ?? before?.kinds?.smsSystem ?? true) : (before?.kinds?.smsSystem ?? true) } } : {}) };
     await deps.people.set(req.user!.id, value);
     deps.kick?.();
-    return { data: personView({ ...value, kinds: value.kinds ?? before?.kinds }, await deps.config.allowedCountries(), selfReader(req)) };
+    return { data: personView({ ...value, kinds: value.kinds ?? before?.kinds, urgentChannel: value.urgentChannel ?? before?.urgentChannel, whatsappFallback: value.whatsappFallback ?? before?.whatsappFallback }, await deps.config.allowedCountries(), selfReader(req), await waOn()) };
   });
 
   api.get('/sms/users/:id', admin, async (req) => {
@@ -535,6 +547,7 @@ function logRow(r: SmsRow, names: Map<string, string>, tasks: Map<string, { key:
     cancelledAt: r.cancelledAt?.toISOString() ?? null,
     gateway: r.gateway,
     gatewayName: r.gatewayName,
+    channel: r.channel,
     notDeliveredAt: r.notDeliveredAt?.toISOString() ?? null,
     managersTold: r.managersTold,
     emailSentAt: r.emailSentAt?.toISOString() ?? null,
@@ -543,7 +556,7 @@ function logRow(r: SmsRow, names: Map<string, string>, tasks: Map<string, { key:
 
 
 /** The export's filter lines, in the page's words ("Status: Delivered", "From 1 Dec 2026", "All messages"). */
-function exportFilterWords(q: { status?: string; kind?: string; from?: string; to?: string; userId?: string; task?: string }, person: string | undefined): string[] {
+function exportFilterWords(q: { status?: string; kind?: string; from?: string; to?: string; userId?: string; task?: string; channel?: string }, person: string | undefined): string[] {
   const out: string[] = [];
   const statuses = q.status?.split(',').filter((s): s is SmsStatus => STATUSES.includes(s as SmsStatus)) ?? [];
   if (statuses.length) out.push(`Status: ${statuses.map((s) => SMS_STATUS_WORDS[s]).join(', ')}`);
@@ -554,5 +567,6 @@ function exportFilterWords(q: { status?: string; kind?: string; from?: string; t
   else if (q.to) out.push(`Up to ${formatDay(q.to)}`);
   if (q.userId) out.push(`Person: ${person ?? 'Unknown person'}`);
   if (q.task?.trim()) out.push(`Task: ${q.task.trim()}`);
+  if (q.channel) out.push(`Channel: ${q.channel === 'WHATSAPP' ? 'WhatsApp' : 'SMS'}`);
   return out.length ? out : ['All messages'];
 }

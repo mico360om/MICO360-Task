@@ -5,7 +5,7 @@ import { ACCOUNT_MENU_PAGES, APPRECIATIONS_PAGE, LEARNING_HUB_ICON, NAV_ICONS, R
 export type SettingIconName =
   | 'companies' | 'users' | 'invite' | 'import' | 'carry' | 'week' | 'kpi' | 'appreciation' | 'rooms' | 'door' | 'clock' | 'bell'
   | 'schedule' | 'sms' | 'mail' | 'lock' | 'ai' | 'backup' | 'phone' | 'keep' | 'list' | 'error' | 'audit' | 'learn'
-  | 'user' | 'key' | 'devices' | 'link' | 'palette' | 'projects' | 'video' | 'rules' | 'pulse';
+  | 'user' | 'key' | 'devices' | 'link' | 'palette' | 'projects' | 'video' | 'rules' | 'pulse' | 'whatsapp';
 type IconName = SettingIconName;
 
 /**
@@ -112,6 +112,13 @@ const PATHS: Record<IconName, ReactNode> = {
     <>
       <rect x="2.5" y="6" width="13" height="12" rx="2" />
       <path d="m15.5 10.5 6-3.5v10l-6-3.5" />
+    </>
+  ),
+  // A round chat bubble with a tail (WhatsApp messages; no brand logo).
+  whatsapp: (
+    <>
+      <path d="M12 3.5a8.5 8.5 0 0 0-7.4 12.7L3.5 20.5l4.4-1.1A8.5 8.5 0 1 0 12 3.5z" />
+      <path d="M8.5 10.5h7M8.5 13.5h4.5" />
     </>
   ),
 };

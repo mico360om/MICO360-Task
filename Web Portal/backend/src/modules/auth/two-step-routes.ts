@@ -6,9 +6,11 @@ import { readCookie } from '../../lib/cookies';
 import { z } from 'zod';
 
 /** More SMS (12 Dec 2026): "Send my sign-in code by: Email / SMS" (sms-signin). */
+type CodeByOffer = { smsShown: boolean; smsAllowed: boolean; choice: 'EMAIL' | 'SMS' | 'WHATSAPP'; phone: string | null; hint: string | null; whatsappShown?: boolean; whatsappAllowed?: boolean };
+/** WhatsApp (15 Dec 2026): a third choice, WhatsApp, while it can take sign-in codes. */
 export interface CodeByPort {
-  offer(userId: string): Promise<{ smsShown: boolean; smsAllowed: boolean; choice: 'EMAIL' | 'SMS'; phone: string | null; hint: string | null }>;
-  choose(userId: string, by: 'EMAIL' | 'SMS'): Promise<{ smsShown: boolean; smsAllowed: boolean; choice: 'EMAIL' | 'SMS'; phone: string | null; hint: string | null }>;
+  offer(userId: string): Promise<CodeByOffer>;
+  choose(userId: string, by: 'EMAIL' | 'SMS' | 'WHATSAPP'): Promise<CodeByOffer>;
 }
 
 export interface TwoStepRouteDeps {
@@ -53,7 +55,7 @@ export async function registerTwoStepRoutes(app: FastifyInstance, deps: TwoStepR
   app.put('/auth/two-step/code-by', { preHandler: guard.authenticate }, async (req) => {
     const person = me(req);
     if (!deps.codeBy) throw new ForbiddenError('Sign-in codes go by email.');
-    const { by } = z.object({ by: z.enum(['EMAIL', 'SMS']) }).strict().parse(req.body);
+    const { by } = z.object({ by: z.enum(['EMAIL', 'SMS', 'WHATSAPP']) }).strict().parse(req.body);
     const before = (await deps.codeBy.offer(person.id)).choice;
     const after = await deps.codeBy.choose(person.id, by);
     if (before !== after.choice) {

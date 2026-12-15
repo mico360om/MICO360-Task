@@ -7,6 +7,8 @@ import { apiClient } from '../api/client';
 import { systemSettingsApi } from '../api/system-settings';
 import { tasksApi } from '../api/tasks';
 import { smsApi } from '../api/sms';
+import { whatsappApi } from '../api/whatsapp';
+import { WHATSAPP_CONFIG_KEY, whatsappChip } from '../lib/whatsapp-status';
 import { aiApi, type AiConfig } from '../api/ai';
 import { TWO_STEP_KEY, twoStepApi, type TwoStepStatus } from '../api/two-step';
 import { AI_CONFIG_KEY } from '../components/ai-settings/shared';
@@ -148,9 +150,10 @@ export function SystemSettingsPage() {
 
   // The chips: answers other pages already ask for (the same queries, so they share them).
   const sms = useQuery({ queryKey: SMS_CONFIG_KEY, queryFn: () => smsApi(apiClient).config() });
+  const whatsapp = useQuery({ queryKey: WHATSAPP_CONFIG_KEY, queryFn: () => whatsappApi(apiClient).config() });
   const ai = useQuery({ queryKey: AI_CONFIG_KEY, queryFn: () => aiApi(apiClient).getConfig() });
   const twoStep = useQuery({ queryKey: TWO_STEP_KEY, queryFn: () => twoStepApi(apiClient).status(), staleTime: 5 * 60_000 });
-  const chips: Record<string, SettingChip | null> = { sms: smsChip(sms.data), ai: aiChip(ai.data), 'two-step': twoStepChip(twoStep.data) };
+  const chips: Record<string, SettingChip | null> = { sms: smsChip(sms.data), whatsapp: whatsappChip(whatsapp.data), ai: aiChip(ai.data), 'two-step': twoStepChip(twoStep.data) };
 
   const [ranMsg, setRanMsg] = useState<string | null>(null);
 

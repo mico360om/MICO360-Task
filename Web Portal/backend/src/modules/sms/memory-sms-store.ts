@@ -36,6 +36,8 @@ export function createMemorySmsStore(now: () => Date = () => new Date()): SmsSto
         gatewayName: null,
         refId: null,
         refAt: null,
+        channel: null,
+        providerMessageId: null,
         createdAt: at,
         updatedAt: at,
         ...row,
@@ -132,7 +134,7 @@ export function createMemorySmsStore(now: () => Date = () => new Date()): SmsSto
           (r) =>
             isTaskKind(r.kind) &&
             !r.notDeliveredAt &&
-            ((r.status === 'FAILED' && t(r.failedAt) >= q.failedSince.getTime()) || (r.status === 'SENT' && t(r.acceptedAt) >= q.acceptedSince.getTime() && t(r.acceptedAt) <= q.acceptedBefore.getTime())),
+            ((r.status === 'FAILED' && t(r.failedAt) >= q.failedSince.getTime()) || (r.status === 'SENT' && r.channel !== 'WHATSAPP' && t(r.acceptedAt) >= q.acceptedSince.getTime() && t(r.acceptedAt) <= q.acceptedBefore.getTime())),
         )
         .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
         .slice(0, limit)
@@ -151,6 +153,10 @@ export function createMemorySmsStore(now: () => Date = () => new Date()): SmsSto
     async stuckCount(before) {
       return rows.filter((r) => r.status === 'SENT' && !r.sentAt && !!r.acceptedAt && r.acceptedAt.getTime() < before.getTime() && (r.gatewayState === 'Pending' || r.gatewayState === 'Processed')).length;
     },
+    async byProviderId(id) {
+      const r = rows.find((x) => x.providerMessageId === id);
+      return r ? { ...r } : null;
+    },
     async list(filter, page) {
       const ids = filter.taskIds ? new Set(filter.taskIds) : null;
       const hit = rows
@@ -161,7 +167,8 @@ export function createMemorySmsStore(now: () => Date = () => new Date()): SmsSto
             (!filter.from || r.createdAt.getTime() >= filter.from.getTime()) &&
             (!filter.to || r.createdAt.getTime() < filter.to.getTime()) &&
             (!filter.userId || r.userId === filter.userId) &&
-            (!ids || (r.taskId !== null && ids.has(r.taskId))),
+            (!ids || (r.taskId !== null && ids.has(r.taskId))) &&
+            (!filter.channel || (filter.channel === 'WHATSAPP' ? r.channel === 'WHATSAPP' : r.channel !== 'WHATSAPP')),
         )
         .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1));
       return { rows: hit.slice(page.skip, page.skip + page.take).map((r) => ({ ...r })), total: hit.length };

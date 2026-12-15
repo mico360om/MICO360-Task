@@ -249,4 +249,17 @@ describe('System Settings hub — status chips', () => {
     await waitFor(() => expect(within(card('SMS')).getByText('Not set up')).toBeInTheDocument());
     await waitFor(() => expect(within(card('AI Management')).getByText('No model on')).toBeInTheDocument());
   });
+
+  it('WhatsApp (15 Dec 2026): a card next to SMS with its status chip', async () => {
+    answers = { '/whatsapp/config': { configured: true, enabled: true, status: 'ERROR' } };
+    renderPage();
+    const link = await screen.findByRole('link', { name: 'Open WhatsApp' });
+    expect(link).toHaveAttribute('href', '/admin/settings/whatsapp');
+    const ids = SETTINGS.map((x) => x.id);
+    expect(ids.indexOf('whatsapp')).toBe(ids.indexOf('sms') + 1);
+    expect(SETTINGS.find((x) => x.id === 'whatsapp')!.category).toBe('notifications');
+    const card = screen.getByRole('heading', { level: 3, name: 'WhatsApp' }).closest('[data-setting]') as HTMLElement;
+    await waitFor(() => expect(within(card).getByText('Last error')).toBeInTheDocument());
+    expect(matchesSetting(SETTINGS.find((x) => x.id === 'whatsapp')!, 'meta template')).toBe(true);
+  });
 });

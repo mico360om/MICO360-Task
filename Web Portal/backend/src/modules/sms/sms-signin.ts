@@ -17,12 +17,14 @@ import { signInSmsText } from './sms-text';
  * - It counts against the same limits as an emailed code (sign-in-challenge: one a minute, five an hour).
  */
 
-export type CodeBy = 'EMAIL' | 'SMS';
+export type CodeBy = 'EMAIL' | 'SMS' | 'WHATSAPP';
 
 export const SIGNIN_SMS_WORDS = {
   fallback: 'We sent your code by email because SMS isn’t available right now.',
   noPhone: 'Add a mobile number in Settings → Notifications to get your code by SMS.',
   notAvailable: 'SMS isn’t available right now. Choose Email.',
+  waNoPhone: 'Add a mobile number in Settings → Notifications to get your code by WhatsApp.',
+  waNotAvailable: 'WhatsApp isn’t available for sign-in codes right now. Choose Email.',
 } as const;
 
 export interface SmsSignInDeps {
@@ -35,6 +37,11 @@ export interface SmsSignInDeps {
   /** One sign-in code SMS, now (sms-service sendSignInCode). */
   send(userId: string, phone: string, text: string): Promise<{ ok: boolean; blocked: boolean }>;
   logger?: { warn?(msg: string, meta?: Record<string, unknown>): void };
+  /**
+   * WhatsApp (15 Dec 2026): codes by WhatsApp — offered only while WhatsApp is on, its sign-in kind is on and Meta's
+   * Authentication template is named. A WhatsApp code that doesn't go goes by SMS when SMS can take it, else by email.
+   */
+  whatsapp?: { available(): Promise<boolean>; send(userId: string, phone: string, code: string): Promise<{ ok: boolean; blocked: boolean }> };
 }
 
 export interface CodeByOffer {
@@ -46,6 +53,9 @@ export interface CodeByOffer {
   /** Their number, masked ("+968 ••••4567"). */
   phone: string | null;
   hint: string | null;
+  /** WhatsApp (15 Dec 2026): show the WhatsApp choice, and whether the person can pick it (a valid number). */
+  whatsappShown: boolean;
+  whatsappAllowed: boolean;
 }
 
 export type CodeDelivery = { by: 'sms'; to: string } | { by: 'email'; fallback: boolean };
@@ -55,10 +65,15 @@ export function createSmsSignIn(deps: SmsSignInDeps) {
     return (await deps.isOn()) && (await deps.kinds()).signIn && (await deps.anyPhoneOnline());
   }
 
+  async function waAvailable(): Promise<boolean> {
+    return deps.whatsapp ? deps.whatsapp.available() : false;
+  }
+
   async function offer(userId: string): Promise<CodeByOffer> {
-    const [shown, p] = await Promise.all([available(), deps.person(userId)]);
+    const [shown, waShown, p] = await Promise.all([available(), waAvailable(), deps.person(userId)]);
     const hasPhone = isValidE164(p?.phone ?? null);
-    return { smsShown: shown, smsAllowed: hasPhone, choice: p?.codeBy === 'SMS' ? 'SMS' : 'EMAIL', phone: hasPhone ? maskPhone(p!.phone) : null, hint: hasPhone ? null : SIGNIN_SMS_WORDS.noPhone };
+    const choice: CodeBy = p?.codeBy === 'SMS' || p?.codeBy === 'WHATSAPP' ? p.codeBy : 'EMAIL';
+    return { smsShown: shown, smsAllowed: hasPhone, choice, phone: hasPhone ? maskPhone(p!.phone) : null, hint: hasPhone ? null : waShown && !shown ? SIGNIN_SMS_WORDS.waNoPhone : SIGNIN_SMS_WORDS.noPhone, whatsappShown: waShown, whatsappAllowed: hasPhone };
   }
 
   async function choose(userId: string, by: CodeBy): Promise<CodeByOffer> {
@@ -67,6 +82,11 @@ export function createSmsSignIn(deps: SmsSignInDeps) {
       if (!o.smsAllowed) throw new ValidationError(SIGNIN_SMS_WORDS.noPhone);
       if (!o.smsShown) throw new ValidationError(SIGNIN_SMS_WORDS.notAvailable);
     }
+    if (by === 'WHATSAPP') {
+      const o = await offer(userId);
+      if (!o.whatsappAllowed) throw new ValidationError(SIGNIN_SMS_WORDS.waNoPhone);
+      if (!o.whatsappShown) throw new ValidationError(SIGNIN_SMS_WORDS.waNotAvailable);
+    }
     await deps.saveChoice(userId, by);
     return offer(userId);
   }
@@ -74,7 +94,16 @@ export function createSmsSignIn(deps: SmsSignInDeps) {
   /** Send this code by SMS when the person chose SMS and SMS can take it now; otherwise the caller emails it. */
   async function deliver(userId: string, code: string, minutes: number): Promise<CodeDelivery> {
     const p = await deps.person(userId);
-    if (!p || p.codeBy !== 'SMS') return { by: 'email', fallback: false };
+    if (p?.codeBy === 'WHATSAPP' && deps.whatsapp && isValidE164(p.phone) && (await waAvailable())) {
+      try {
+        const r = await deps.whatsapp.send(userId, p.phone!, code);
+        if (r.ok) return { by: 'sms', to: `${maskPhone(p.phone)} on WhatsApp` };
+      } catch (err) {
+        deps.logger?.warn?.('sign-in code WhatsApp could not be sent', { userId, error: err instanceof Error ? err.name : 'error' });
+      }
+    }
+    // A WhatsApp code that didn't go: by SMS when SMS can take it now (else by email).
+    if (!p || (p.codeBy !== 'SMS' && p.codeBy !== 'WHATSAPP')) return { by: 'email', fallback: false };
     if (!isValidE164(p.phone) || !(await available())) return { by: 'email', fallback: true };
     try {
       const r = await deps.send(userId, p.phone!, signInSmsText(code, minutes));

@@ -901,6 +901,17 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'GET /sms/me': 'own',
   'PUT /sms/me': 'own',
   'POST /sms/webhook': 'public',
+  // WhatsApp notifications (15 Dec 2026): System Settings → WhatsApp (administrators) and Meta's webhook (public: the
+  // subscribe check needs the verify token, a delivery report the app secret's signature).
+  'GET /whatsapp/config': 'admin',
+  'PUT /whatsapp/config': 'admin',
+  'PUT /whatsapp/config/enabled': 'admin',
+  'PUT /whatsapp/templates': 'admin',
+  'PUT /whatsapp/kinds': 'admin',
+  'POST /whatsapp/config/test': 'admin',
+  'GET /whatsapp/usage': 'admin',
+  'GET /whatsapp/webhook': 'public',
+  'POST /whatsapp/webhook': 'public',
   // Sign in as (12 Dec 2026): an administrator signs in as someone; the session's own refresh token ends it.
   'POST /admin/users/:id/impersonate': 'admin',
   'POST /auth/impersonation/end': 'public',

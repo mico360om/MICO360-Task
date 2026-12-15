@@ -93,6 +93,8 @@ const PAGES: [pattern: RegExp, title: string, indexable?: boolean][] = [
   // SMS alerts (11 Dec 2026), and the task link an SMS carries.
   [/^\/admin\/settings\/sms$/, 'SMS'],
   [/^\/admin\/settings\/sms\/log$/, 'SMS log'],
+  // WhatsApp notifications (15 Dec 2026).
+  [/^\/admin\/settings\/whatsapp$/, 'WhatsApp'],
   [/^\/admin\/settings\/email-log$/, 'Email log'],
   [/^\/tasks\/[^/]+$/, 'Task'],
   [/^\/admin\/rooms\/[^/]+\/screen$/, 'Tablet screen'],

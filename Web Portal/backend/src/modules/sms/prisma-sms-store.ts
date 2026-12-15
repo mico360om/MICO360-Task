@@ -2,7 +2,7 @@ import { Prisma, type PrismaClient, type SmsMessage } from '@prisma/client';
 import { OPEN_STATUSES, type SmsLogFilter, type SmsRow, type SmsStore } from './sms-store';
 import { ONE_SHOT_KINDS, TASK_SMS_KINDS, type SmsKind } from './sms-text';
 
-const toRow = (m: SmsMessage): SmsRow => ({ ...m, kind: m.kind as SmsKind, status: m.status as SmsRow['status'], gateway: m.gateway ?? null, gatewayName: m.gatewayName ?? null });
+const toRow = (m: SmsMessage): SmsRow => ({ ...m, kind: m.kind as SmsKind, status: m.status as SmsRow['status'], gateway: m.gateway ?? null, gatewayName: m.gatewayName ?? null, channel: (m.channel as SmsRow['channel']) ?? null, providerMessageId: m.providerMessageId ?? null });
 
 const isUniqueViolation = (err: unknown) => err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
 
@@ -13,6 +13,7 @@ function whereOf(f: SmsLogFilter): Prisma.SmsMessageWhereInput {
     ...(f.from || f.to ? { createdAt: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lt: f.to } : {}) } } : {}),
     ...(f.userId ? { userId: f.userId } : {}),
     ...(f.taskIds ? { taskId: { in: f.taskIds } } : {}),
+    ...(f.channel === 'WHATSAPP' ? { channel: 'WHATSAPP' } : f.channel === 'SMS' ? { OR: [{ channel: 'SMS' }, { channel: null }] } : {}),
   };
 }
 
@@ -98,7 +99,7 @@ export function createPrismaSmsStore(prisma: PrismaClient): SmsStore {
           where: {
             kind: { in: [...TASK_SMS_KINDS] },
             notDeliveredAt: null,
-            OR: [{ status: 'FAILED', failedAt: { gte: q.failedSince } }, { status: 'SENT', acceptedAt: { gte: q.acceptedSince, lte: q.acceptedBefore } }],
+            OR: [{ status: 'FAILED', failedAt: { gte: q.failedSince } }, { status: 'SENT', acceptedAt: { gte: q.acceptedSince, lte: q.acceptedBefore }, OR: [{ channel: null }, { channel: 'SMS' }] }],
           },
           orderBy: { createdAt: 'asc' },
           take: limit,
@@ -115,6 +116,10 @@ export function createPrismaSmsStore(prisma: PrismaClient): SmsStore {
     },
     async stuckCount(before) {
       return prisma.smsMessage.count({ where: { status: 'SENT', sentAt: null, acceptedAt: { lt: before }, gatewayState: { in: ['Pending', 'Processed'] } } });
+    },
+    async byProviderId(providerMessageId) {
+      const m = await prisma.smsMessage.findFirst({ where: { providerMessageId } });
+      return m ? toRow(m) : null;
     },
     async list(filter, page) {
       const where = whereOf(filter);

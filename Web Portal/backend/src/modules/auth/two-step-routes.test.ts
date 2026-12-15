@@ -716,7 +716,7 @@ describe('More SMS (12 Dec 2026): the sign-in code by SMS', () => {
   });
 
   it('Settings → Security shows the choice and saves it (audited, the choice only)', async () => {
-    let choice: 'EMAIL' | 'SMS' = 'EMAIL';
+    let choice: 'EMAIL' | 'SMS' | 'WHATSAPP' = 'EMAIL';
     const offer = () => ({ smsShown: true, smsAllowed: true, choice, phone: '+968 ••••4567', hint: null });
     const app = await makeApp({ codeBy: { offer: async () => offer(), choose: async (_u, by) => ((choice = by), offer()) } });
     const { done } = await signInWithCode(app, 'boss', false);

@@ -21,6 +21,10 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - Manage rooms → Door screens: Rename a screen, Turn off now asks first, and turned-off screens are hidden (tick off “Hide turned-off screens” to see them). A room card says when some of its screens are offline, for example “1 of 2 screens offline”.
 - Site alerts: administrators get an SMS and an email when errors pile up in the Error log — by default 10 server errors or 25 errors of any kind in 15 minutes, or a new server error that happens 5 times — at most once an hour for each. The limits and an on/off switch are in System Settings → Site alerts, with Send test alert.
 - Site alerts: a small site check, run by the host every 5 minutes, texts and emails the administrators when the site stops answering twice in a row, reminds them at most every 30 minutes, and says when it is back. The Site alerts card shows its last check and warns when it isn't running. It can't see the whole host going down. Setting it up: docs/SITE-ALERTS.md.
+- WhatsApp notifications: urgent alerts can now come by WhatsApp as well as SMS, through Meta’s official WhatsApp Business service. System Settings → WhatsApp has the account details (the access token is never shown again), message templates for each kind of alert with suggested wording, a switch for each kind, “Send test message” to your own number, a status (Not set up, Off, Working or Last error), usage counts and step-by-step help for setting it up at Meta. WhatsApp can be switched on once a test message went.
+- WhatsApp: in Settings → Notifications each person chooses how urgent alerts come — Off, SMS, WhatsApp, or SMS and WhatsApp (SMS stays the default). With WhatsApp, a tick sends an SMS instead when WhatsApp doesn’t work (for example the number isn’t on WhatsApp). Quiet hours, Pause and the allowed countries apply to WhatsApp exactly as to SMS.
+- WhatsApp: two-step sign-in codes can come by WhatsApp (Settings → Security) once an administrator names Meta’s sign-in template. If WhatsApp doesn’t work, the code goes by SMS, or else by email.
+- WhatsApp: delivery reports from Meta (optional) mark messages Delivered or Failed; a later failure also sends the SMS instead when allowed.
 
 ### Improvements
 - The database library was upgraded to the latest version (Prisma 7) for security and speed.
@@ -32,9 +36,11 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - Client portal: Settings has a Look switch (Light, Dark or Auto), kept on that device.
 - Door screen health (Room reports) lists each room’s screens together: by room, then by screen name.
 - Clearer words: Door screens explains how to unpair a screen in the Room Display app (hold the top-left corner for 3 seconds), and View tablet screen says the buttons work on the room’s door screens.
+- The SMS log shows how each message went (a Channel column and filter: SMS or WhatsApp), also in its Excel export. SMS usage counts SMS only; WhatsApp has its own usage.
 
 ### Security
 - Room PINs: wrong PINs for a person now add up across all the doors of a room. Five wrong PINs, at any of the room’s doors, lock that person at every door of the room for 5 minutes (others can still use the doors). Each screen still locks after five wrong PINs on it too.
+- WhatsApp’s access token and app secret are stored encrypted and never sent back to the browser; Meta’s delivery reports are taken only with a valid signature (X-Hub-Signature-256), and its webhook check only with the site’s own verify token.
 
 ### Bug fixes
 - My Tasks and the Dashboard no longer jump while they load: the boxes above the list (To approve, Checklist items for me, Overdue learning, Install the app) keep their room, and on a first visit the list and the widgets wait a moment for them.

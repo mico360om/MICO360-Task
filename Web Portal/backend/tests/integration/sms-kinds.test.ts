@@ -37,7 +37,7 @@ afterAll(async () => {
 const person = (name: string, extra: Record<string, unknown> = {}) =>
   prisma.user.create({ data: { email: `${name}@sms-kinds.test`, username: `smskinds-${name}`, passwordHash: 'x', firstName: name, lastName: 'T', smsPhone: '+96891234567', smsUrgent: true, ...extra } });
 
-const rowOf = (over: Partial<SmsRow>): SmsRow => ({ id: 'r1', dedupeKey: 'k', taskId: null, userId: null, kind: 'MEETING', beforeMinutes: null, dueDay: null, phone: '+96891234567', text: 't', status: 'WAITING', reason: null, attempts: 0, nextAttemptAt: new Date(), heldUntil: null, acceptedAt: null, sentAt: null, deliveredAt: null, failedAt: null, cancelledAt: null, checkAfter: null, gatewayState: null, claimedAt: null, notDeliveredAt: null, managersTold: null, emailSentAt: null, gateway: null, gatewayName: null, refId: null, refAt: null, createdAt: new Date(), updatedAt: new Date(), ...over });
+const rowOf = (over: Partial<SmsRow>): SmsRow => ({ id: 'r1', dedupeKey: 'k', taskId: null, userId: null, kind: 'MEETING', beforeMinutes: null, dueDay: null, phone: '+96891234567', text: 't', status: 'WAITING', reason: null, attempts: 0, nextAttemptAt: new Date(), heldUntil: null, acceptedAt: null, sentAt: null, deliveredAt: null, failedAt: null, cancelledAt: null, checkAfter: null, gatewayState: null, claimedAt: null, notDeliveredAt: null, managersTold: null, emailSentAt: null, gateway: null, gatewayName: null, refId: null, refAt: null, channel: null, providerMessageId: null, createdAt: new Date(), updatedAt: new Date(), ...over });
 
 describe('More SMS: meeting starting soon (database)', () => {
   it('plans for the organizer and staff who accepted (not declined), 15 minutes before; stops when cancelled or moved', async () => {
