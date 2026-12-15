@@ -71,6 +71,23 @@ describe('Notification preferences: daily task emails', () => {
     return buildApp({ authService, tokenService, notificationService });
   }
 
+  it('My settings v2: Undo after a preset restores the own choices exactly (a kind that followed the company does again)', async () => {
+    const a = await appWithStore();
+    const auth = { authorization: `Bearer ${await token()}` };
+    const put = (payload: unknown) => a.inject({ method: 'PUT', url: '/api/v1/notifications/preferences', headers: auth, payload: payload as object });
+    await put({ channels: { mentions: { email: false } } });
+    const before = (await a.inject({ method: 'GET', url: '/api/v1/notifications/preferences', headers: auth })).json().data;
+    expect(before.channels).toEqual({ mentions: { email: false } });
+    // A preset: several kinds pinned.
+    await put({ channels: { assigned: { push: false }, mentions: { push: false, email: false } } });
+    // Undo: back to exactly what was there — assigned has no choice of its own again.
+    const res = await put({ restoreChannels: { channels: before.channels, muted: before.muted } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.channels).toEqual({ mentions: { email: false } });
+    expect(res.json().data.muted).toEqual(before.muted);
+    expect((await put({ restoreChannels: { channels: {}, muted: 'x' } })).statusCode).toBe(400);
+  });
+
   it('reads the daily email settings, on at 06:00 by default', async () => {
     const a = await appWithStore();
     const res = await a.inject({ method: 'GET', url: '/api/v1/notifications/preferences', headers: { authorization: `Bearer ${await token()}` } });
@@ -251,5 +268,28 @@ describe('Mark all read up to the newest shown (5c review)', () => {
     const { app: a, markAllRead } = await appWithSpy();
     expect((await post(a, { upTo: 'yesterday' })).statusCode).toBe(400);
     expect(markAllRead).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /notifications/test (My settings v2)', () => {
+  it('sends the signed-in person a test notice, and only to themselves', async () => {
+    const auth = { authorization: `Bearer ${await token()}` };
+    const res = await app.inject({ method: 'POST', url: '/api/v1/notifications/test', headers: auth });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toEqual({ bell: true, devices: 0 });
+    const list = (await app.inject({ method: 'GET', url: '/api/v1/notifications', headers: auth })).json().data as { type: string }[];
+    expect(list.map((n) => n.type)).toContain('TEST_NOTICE');
+  });
+
+  it('needs a signed-in person', async () => {
+    expect((await app.inject({ method: 'POST', url: '/api/v1/notifications/test' })).statusCode).toBe(401);
+  });
+
+  it('allows a few tests a minute, then says to wait', async () => {
+    const auth = { authorization: `Bearer ${await token()}` };
+    const codes: number[] = [];
+    for (let i = 0; i < 6; i++) codes.push((await app.inject({ method: 'POST', url: '/api/v1/notifications/test', headers: auth })).statusCode);
+    expect(codes.slice(0, 5)).toEqual([200, 200, 200, 200, 200]);
+    expect(codes[5]).toBe(429);
   });
 });

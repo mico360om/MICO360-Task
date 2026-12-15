@@ -104,7 +104,7 @@ describe('Settings → Notifications: Pause', () => {
     expect(group).toHaveTextContent('Until Sunday');
     fireEvent.click(screen.getByRole('button', { name: 'Rest of today' }));
     await waitFor(() => expect(bodies).toEqual([{ pauseUntil: '2026-11-11T20:00:00.000Z' }]));
-    expect(await screen.findByRole('status')).toHaveTextContent('Paused until Thu 12 Nov, 00:00.');
+    expect(await screen.findByText('Paused until Thu 12 Nov, 00:00.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Resume now' }));
     await waitFor(() => expect(bodies.at(-1)).toEqual({ pauseUntil: null }));
     expect(await screen.findByRole('group', { name: 'Pause notifications' })).toBeInTheDocument();
@@ -117,9 +117,11 @@ describe('Settings → Notifications: quiet hours', () => {
     expect(await screen.findByRole('radio', { name: /My company’s — Outside working hours \(Sun–Thu, 08:00–17:00\) and on days off/ })).toBeChecked();
     fireEvent.click(screen.getByRole('radio', { name: 'My own hours (in my time zone)' }));
     await waitFor(() => expect(bodies[0]).toEqual({ quietHours: { mode: 'custom', start: '22:00', end: '07:00', daysOff: true } }));
+    // My settings v2: own hours save as they change — no Save button.
+    expect(screen.queryByRole('button', { name: 'Save quiet hours' })).toBeNull();
     fireEvent.change(await screen.findByLabelText('Quiet from'), { target: { value: '21:30' } });
+    await waitFor(() => expect(bodies.at(-1)).toEqual({ quietHours: { mode: 'custom', start: '21:30', end: '07:00', daysOff: true } }));
     fireEvent.click(screen.getByRole('switch', { name: 'Quiet on days off' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save quiet hours' }));
     await waitFor(() => expect(bodies.at(-1)).toEqual({ quietHours: { mode: 'custom', start: '21:30', end: '07:00', daysOff: false } }));
     fireEvent.click(screen.getByRole('radio', { name: /My company’s/ }));
     await waitFor(() => expect(bodies.at(-1)).toEqual({ quietHours: null }));

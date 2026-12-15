@@ -13,6 +13,10 @@ export interface OwnUser {
   lastName: string;
   roles: string[];
   avatarUrl: string | null;
+  /** My settings v2 (Dec 2026): the profile header's facts (an older server sends none). */
+  jobTitle?: string | null;
+  companyName?: string | null;
+  departmentName?: string | null;
 }
 
 export interface ApiUser {
@@ -308,5 +312,7 @@ export function usersApi(client: ApiClient) {
     removeAvatar: () => client.del<{ data: ApiUser }>('/users/me/avatar').then((r) => r.data),
     /** The signed-in person's own name and current photo (the header reads it on every load). */
     me: () => client.get<{ data: OwnUser }>('/users/me').then((r) => r.data),
+    /** My settings v2 (Dec 2026): correct one's own first and last name (nothing else of the account). */
+    updateMe: (patch: { firstName?: string; lastName?: string }) => client.patch<{ data: ApiUser }>('/users/me', patch).then((r) => r.data),
   };
 }

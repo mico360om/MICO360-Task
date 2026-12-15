@@ -131,10 +131,11 @@ const PATHS: Record<IconName, ReactNode> = {
 };
 
 /** The icon in its soft brand tile (decorative: the card's title says what it is). */
-export function SettingIcon({ name }: { name: IconName }) {
+export function SettingIcon({ name, size = 'md' }: { name: IconName; size?: 'sm' | 'md' }) {
+  const small = size === 'sm';
   return (
-    <span aria-hidden="true" className="grid h-9 w-9 flex-none place-items-center rounded-lg bg-brand/10 text-brand">
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <span aria-hidden="true" className={`grid flex-none place-items-center rounded-lg bg-brand/10 text-brand ${small ? 'h-7 w-7' : 'h-9 w-9'}`}>
+      <svg viewBox="0 0 24 24" width={small ? 15 : 18} height={small ? 15 : 18} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         {PATHS[name]}
       </svg>
     </span>

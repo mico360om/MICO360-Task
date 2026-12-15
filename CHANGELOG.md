@@ -30,6 +30,13 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - Everyone can choose Arabic: the System Settings card “Arabic (preview)” is gone — every staff member can always pick English or العربية (the top bar, Settings, the sign-in page). An old saved value is kept but no longer used.
 - The account menu no longer has the Look and Language switches (they are on the top bar and in Settings, so they are not in three places).
 - The sign-in page keeps its own language choice on that device; after you sign in, the language saved on your account is used.
+- Settings has a new look for everyone: your photo, name, job title and company at the top (with Edit profile to change your name, mobile number and photo — job title, company, department and role are shown only, set by your administrator, and a hint when your profile misses something), then one group at a time — a menu on the left on a computer, a list that opens each group on its own page on a phone (Back or Esc returns). Search finds any setting, and links such as /settings#notifications open the right group.
+- Notifications: start from a preset — Everything, Important only or Quiet — and undo it straight away (Undo puts back exactly what you had, company defaults included); one table shows each kind of notice with In the app, Phone and Email (and SMS or WhatsApp where your company sends texts, including Super Urgent tasks); “Send me a test notice” checks your bell and devices.
+
+### Improvements
+- Settings: every change saves at once and says “Saved” at the top (quiet hours and texts no longer need a Save button); Ctrl+S says everything is saved.
+- Settings shows only what applies to you: escalation rows only to those who run projects (escalations to admins only to administrators), texts only when the site sends them, two-step sign-in only where it is used.
+- Settings: the same buttons for Theme, Rows, Side menu, Column width and Week starts on, and shorter one-line help texts.
 
 ## [1.40.0] - 2026-12-16
 

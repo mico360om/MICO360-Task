@@ -8,7 +8,7 @@ import type { AuthGuard } from '../auth/auth-guard';
 import { dailyEmailOn, dailyEmailPrefs, normalizePreferences, weeklySummaryOn, DAILY_EMAIL_TIME, MAX_REMINDER_LEAD_MINUTES, NEW_DAILY_EMAIL_PARTS, NEW_PART_MATCH, OLD_DAILY_EMAIL_PARTS, type DailyEmailPrefs, type NotificationPreferences } from './notification-preferences';
 import { legacyMutedView, mergeLegacyMuted, type NotificationPolicy } from '../notify-policy/policy';
 import { cleanBreakThrough, cleanChannels, cleanPauseUntil, cleanQuietHours, syncMutedWithChannels } from '../notify-policy/person-prefs';
-import { ValidationError } from '../../lib/http-errors';
+import { HttpError, ValidationError } from '../../lib/http-errors';
 
 const prefsSchema = z.object({
   muted: z.array(z.string()).optional(),
@@ -38,6 +38,9 @@ const prefsSchema = z.object({
   weeklySummary: z.boolean().optional(),
   // Notification & Scheduling centre (the website; older apps never send these and keep them as they are).
   channels: z.unknown().optional(),
+  // My settings v2: Undo after a preset — the person's own choices exactly as they were (kinds left out go back to
+  // the company default) and the muted list older apps read. Replaces `channels`/`muted` when sent.
+  restoreChannels: z.object({ channels: z.unknown(), muted: z.array(z.string().max(60)).max(200) }).optional(),
   quietHours: z
     .object({ mode: z.enum(['company', 'custom', 'off']), start: z.string().max(5).optional(), end: z.string().max(5).optional(), daysOff: z.boolean().optional() })
     .nullable()
@@ -200,6 +203,10 @@ export async function registerNotificationRoutes(app: FastifyInstance, deps: Not
       for (const [k, v] of Object.entries(sent)) channels[k as keyof typeof channels] = { ...(channels[k as keyof typeof channels] ?? {}), ...v };
       muted = syncMutedWithChannels(muted, sent);
     }
+    if (body.restoreChannels !== undefined) {
+      channels = cleanChannels(body.restoreChannels.channels) ?? {};
+      muted = body.restoreChannels.muted;
+    }
     let pauseUntil = current.pauseUntil;
     if (body.pauseUntil === null) pauseUntil = undefined;
     else if (body.pauseUntil !== undefined) {
@@ -218,6 +225,17 @@ export async function registerNotificationRoutes(app: FastifyInstance, deps: Not
       pauseUntil,
     };
     return { data: await readable(userId, await notificationService.setPreferences(userId, normalizePreferences(merged))) };
+  });
+
+  // "Send me a test notice" (Settings → Notifications, Dec 2026): to the signed-in person only, a few a minute.
+  const testTimes = new Map<string, number[]>();
+  app.post('/notifications/test', { preHandler: guard.authenticate }, async (req) => {
+    const userId = req.user!.id;
+    const now = Date.now();
+    const recent = (testTimes.get(userId) ?? []).filter((t) => now - t < 60_000);
+    if (recent.length >= 5) throw new HttpError('Too many test notices. Please wait a minute and try again.', 'RATE_LIMITED', 429);
+    testTimes.set(userId, [...recent, now]);
+    return { data: await notificationService.sendTest(userId) };
   });
 
   app.get('/notifications/unread-count', { preHandler: guard.authenticate }, async (req) => {

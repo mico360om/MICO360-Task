@@ -444,7 +444,12 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
 
   // ---- A person's mobile number: their own (Settings → Notifications) and administrators' (Edit user) ----
   const selfReader = (req: FastifyRequest) => (req.user?.roles?.includes('ADMIN') ? 'admin-self' : 'self');
-  api.get('/sms/me', own, async (req) => ({ data: personView(await deps.people.get(req.user!.id), await deps.config.allowedCountries(), selfReader(req), await waOn()) }));
+  // My settings v2 (Dec 2026): a person's own page shows SMS only when it goes out, and only the kinds turned on.
+  const siteFacts = async () => {
+    const k = await deps.config.kinds();
+    return { smsAvailable: await deps.config.isOn(), kindsOn: { meeting: k.meeting, approval: k.approval, urgentOverdue: k.urgentOverdue } };
+  };
+  api.get('/sms/me', own, async (req) => ({ data: { ...personView(await deps.people.get(req.user!.id), await deps.config.allowedCountries(), selfReader(req), await waOn()), ...(await siteFacts()) } }));
   api.put('/sms/me', own, async (req) => {
     const body = meBody.parse(req.body);
     const { kinds, urgentChannel, whatsappFallback, ...rest } = body;
@@ -455,7 +460,7 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
     const value: SmsPersonSettings = { ...cleanPerson(rest), ...(urgentChannel ? { urgentChannel } : {}), ...(whatsappFallback !== undefined ? { whatsappFallback } : {}), ...(kinds ? { kinds: { ...kinds, smsSystem: isAdmin ? (kinds.smsSystem ?? before?.kinds?.smsSystem ?? true) : (before?.kinds?.smsSystem ?? true) } } : {}) };
     await deps.people.set(req.user!.id, value);
     deps.kick?.();
-    return { data: personView({ ...value, kinds: value.kinds ?? before?.kinds, urgentChannel: value.urgentChannel ?? before?.urgentChannel, whatsappFallback: value.whatsappFallback ?? before?.whatsappFallback }, await deps.config.allowedCountries(), selfReader(req), await waOn()) };
+    return { data: { ...personView({ ...value, kinds: value.kinds ?? before?.kinds, urgentChannel: value.urgentChannel ?? before?.urgentChannel, whatsappFallback: value.whatsappFallback ?? before?.whatsappFallback }, await deps.config.allowedCountries(), selfReader(req), await waOn()), ...(await siteFacts()) } };
   });
 
   api.get('/sms/users/:id', admin, async (req) => {

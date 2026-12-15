@@ -44,8 +44,9 @@ describe('SettingsPage', () => {
       </QueryClientProvider>,
     );
     expect(screen.getAllByText('admin').length).toBeGreaterThan(0);
-    expect(screen.getByText('admin@mico360.test')).toBeInTheDocument();
+    expect(screen.getAllByText('admin@mico360.test').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Administrator').length).toBeGreaterThan(0);
-    expect(screen.getByText('Notifications')).toBeInTheDocument();
+    // My settings v2: one category at a time — Notifications is in the menu.
+    expect(screen.getByRole('link', { name: 'Notifications' })).toBeInTheDocument();
   });
 });

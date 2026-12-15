@@ -764,7 +764,7 @@ describe('your own account and photo (avatar hotfix follow-ups, 11 Nov)', () => 
     const headers = { authorization: `Bearer ${await tokenFor(sara.id, ['EMPLOYEE'])}` };
     const before = await a.inject({ method: 'GET', url: '/api/v1/users/me', headers });
     expect(before.statusCode).toBe(200);
-    expect(before.json().data).toEqual({ id: sara.id, email: 'sara@x.co', username: 'sara', firstName: 'Sara', lastName: 'A', roles: expect.any(Array), avatarUrl: null });
+    expect(before.json().data).toEqual({ id: sara.id, email: 'sara@x.co', username: 'sara', firstName: 'Sara', lastName: 'A', roles: expect.any(Array), avatarUrl: null, jobTitle: null, companyName: null, departmentName: null });
     const up = await a.inject({ method: 'POST', url: '/api/v1/users/me/avatar', headers: { ...headers, 'content-type': `multipart/form-data; boundary=${BOUNDARY}` }, payload: upload(PNG) });
     expect(up.statusCode).toBe(200);
     expect((await a.inject({ method: 'GET', url: '/api/v1/users/me', headers })).json().data.avatarUrl).toBe('/uploads/0b2f6c1e-1d2a-4c3b-9e8f-7a6b5c4d3e2f.png');

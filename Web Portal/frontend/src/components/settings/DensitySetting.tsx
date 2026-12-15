@@ -1,10 +1,11 @@
 import { COMPACT_MEDIA, useDensity, useSetDensity, type Density } from '../../lib/density';
 import { useMediaQuery } from '../../lib/useMediaQuery';
+import { Segmented } from '../ui/Segmented';
 
 /** The words of the rows choice (Settings → Appearance and the quick "Rows" buttons). */
 export const DENSITY_WORDS = {
   label: 'Rows',
-  hint: 'Compact fits more on screen. Detailed shows more about each task — its description, checklist, tags, project and everyone on it — and never cuts a title. Saved to your account.',
+  hint: 'Compact fits more on screen; Detailed shows more about each task.',
   phones: 'Phones and touch screens use comfortable spacing in place of compact.',
   computersOnly: 'Computers only — comfortable on this screen',
   failed: 'Couldn’t save that change. Please try again.',
@@ -34,21 +35,7 @@ export function DensitySetting() {
         {canCompact ? null : <div className="mt-0.5 text-xs text-ink-2">{DENSITY_WORDS.phones}</div>}
         {failed ? <p role="alert" className="mt-1 text-xs font-medium text-danger">{DENSITY_WORDS.failed}</p> : null}
       </div>
-      <div role="group" aria-label={DENSITY_WORDS.label} className="inline-flex rounded-lg border border-line p-0.5">
-        {DENSITY_OPTIONS.map((o) => (
-          <button
-            key={o.value}
-            type="button"
-            onClick={() => change(o.value)}
-            aria-pressed={density === o.value}
-            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors touch-wide:!min-h-11 ${
-              density === o.value ? 'bg-brand text-white shadow-brand' : 'text-ink-2 hover:text-ink'
-            }`}
-          >
-            {o.label}
-          </button>
-        ))}
-      </div>
+      <Segmented label={DENSITY_WORDS.label} value={density} options={DENSITY_OPTIONS} onPick={change} />
     </div>
   );
 }

@@ -35,10 +35,11 @@ afterEach(() => {
   useAuthStore.setState({ user: null, accessToken: null, refreshToken: null, isAuthenticated: false });
 });
 
-function renderPage() {
+/** The page at a category or card (My settings v2: one category at a time; a computer's width in tests). */
+function renderPage(hash = '') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[`/settings${hash}`]}>
       <QueryClientProvider client={qc}>
         <SettingsPage />
       </QueryClientProvider>
@@ -47,20 +48,23 @@ function renderPage() {
 }
 
 describe('SettingsPage — layout', () => {
-  it('gives the Profile card a row of its own (it was stretched to the Notifications card’s height, half empty)', () => {
+  it('opens on Profile: the header and Your details', () => {
     renderPage();
-    const cell = screen.getByRole('heading', { name: 'Profile' }).closest('[data-setting]')!;
-    expect(cell.className).toMatch(/(^|\s)md:col-span-2(\s|$)/);
+    expect(screen.getByRole('heading', { level: 2, name: 'Profile' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Your details' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Your profile' })).toHaveTextContent('Edit profile');
   });
 });
 
 describe('SettingsPage — the daily email', () => {
   it('has the daily email card, and the places its links open (its settings, the time zone)', async () => {
-    const { container } = renderPage();
+    const { container, unmount } = renderPage('#daily-email');
     expect(await screen.findByRole('heading', { name: 'Daily email' })).toBeInTheDocument();
     expect(await screen.findByRole('switch', { name: 'Send me the daily email' })).toBeInTheDocument();
     expect(container.querySelector('section#daily-email')).not.toBeNull();
-    expect(container.querySelector('section#time-zone')).toHaveTextContent('Calendar & dates');
+    unmount();
+    const again = renderPage('#time-zone');
+    expect(again.container.querySelector('section#time-zone')).toHaveTextContent('Week & time zone');
   });
 });
 
@@ -68,16 +72,16 @@ describe('SettingsPage — the daily email', () => {
 // table (its own tests: components/settings/NotificationSettings.test.tsx).
 describe('SettingsPage — notifications', () => {
   it('has the Notifications card where the Notifications page’s link opens it', async () => {
-    const { container } = renderPage();
+    const { container } = renderPage('#notifications');
     expect(await screen.findByRole('switch', { name: 'Added to a project: in the app' })).toBeInTheDocument();
-    expect(container.querySelector('section#notifications')).toHaveTextContent('Notifications');
+    expect(container.querySelector('section#notifications')).toHaveTextContent('What reaches you');
     expect(screen.getByRole('switch', { name: 'Approvals and client sign-off: in the app' })).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Meeting reminders: phone push' })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('says so when a switch could not be saved (it used to flip back without a word)', async () => {
     saveAnswer = () => json({ error: { code: 'INTERNAL', message: 'boom' } }, 500);
-    renderPage();
+    renderPage('#notifications');
     const first = await screen.findByRole('switch', { name: 'Assigned to me: in the app' });
     await waitFor(() => expect(first).toHaveAttribute('aria-checked', 'true'));
     fireEvent.click(first);
@@ -88,7 +92,7 @@ describe('SettingsPage — notifications', () => {
 
   it('clears the message when the next change is saved', async () => {
     saveAnswer = () => json({ error: { code: 'INTERNAL', message: 'boom' } }, 500);
-    renderPage();
+    renderPage('#notifications');
     const first = await screen.findByRole('switch', { name: 'Assigned to me: in the app' });
     await waitFor(() => expect(first).toHaveAttribute('aria-checked', 'true'));
     fireEvent.click(first);
@@ -104,7 +108,7 @@ describe('SettingsPage — photo', () => {
   it('says why a file was refused', async () => {
     photoAnswer = () => json({ error: { code: 'VALIDATION', message: 'Only PNG, JPEG, WebP or GIF images are allowed.' } }, 400);
     renderPage();
-    await screen.findAllByRole('switch');
+    await screen.findByRole('heading', { name: 'Your details' });
     fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(['hello'], 'notes.txt', { type: 'text/plain' })] } });
     expect(await screen.findByRole('alert')).toHaveTextContent('Only PNG, JPEG, WebP or GIF images are allowed.');
   });
@@ -115,7 +119,7 @@ describe('SettingsPage — a new photo shows in the header at once (11 Nov)', ()
     useAuthStore.getState().setSession({ user: { ...me, firstName: 'Ada', lastName: 'Lovelace' }, accessToken: 'at', refreshToken: 'rt' });
     photoAnswer = () => json({ data: { ...me, firstName: 'Ada', lastName: 'Lovelace', avatarUrl: '/uploads/new.png' } });
     renderPage();
-    await screen.findAllByRole('switch');
+    await screen.findByRole('heading', { name: 'Your details' });
     fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(['x'], 'me.png', { type: 'image/png' })] } });
     await waitFor(() => expect(useAuthStore.getState().user?.avatarUrl).toBe('/uploads/new.png'));
     expect(useAuthStore.getState().user).toMatchObject({ firstName: 'Ada', lastName: 'Lovelace' });
@@ -125,13 +129,13 @@ describe('SettingsPage — a new photo shows in the header at once (11 Nov)', ()
 describe('SettingsPage — how long the sign-in lasts', () => {
   it('says 30 days when "Keep me signed in" was chosen', async () => {
     useAuthStore.getState().setSession({ user: me, accessToken: 'at', refreshToken: 'rt' }, { remember: true });
-    renderPage();
+    renderPage('#security');
     expect(await screen.findByText('You’re signed in for 30 days')).toBeInTheDocument();
   });
 
   it('says the sign-in ends with the browser when it was not', async () => {
     useAuthStore.getState().setSession({ user: me, accessToken: 'at', refreshToken: 'rt' }, { remember: false });
-    renderPage();
+    renderPage('#security');
     expect(await screen.findByText('You’re signed in until you close this browser')).toBeInTheDocument();
     expect(screen.queryByText(/30 days/)).not.toBeInTheDocument();
   });
@@ -156,7 +160,7 @@ describe('SettingsPage — calendar and dates', () => {
       if (u.includes('/notifications/preferences')) return json({ data: { muted: [] } });
       return json({ data: [] });
     }));
-    renderPage();
+    renderPage('#calendar');
     const week = await screen.findByRole('group', { name: 'Week starts on' });
     expect(screen.getByRole('button', { name: 'Sunday' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'Monday' }));
@@ -176,7 +180,7 @@ describe('SettingsPage — calendar and dates', () => {
 describe('signing out with inspection changes still on this device', () => {
   it('asks first, and only "Log out anyway" signs out and removes them', async () => {
     localStorage.setItem('mico360.inspection.u1.i1', JSON.stringify({ v: 1, ownerId: 'u1', inspectionId: 'i1', projectId: 'p1', title: 'Rig daily check', snapshot: { id: 'i1', projectId: 'p1', title: 'Rig daily check', status: 'IN_PROGRESS', structure: { sections: [], clientSignature: 'NONE', supervisorSignature: 'NONE' }, answers: [], revision: 0 }, answers: { v: { itemId: 'v', result: 'PASS', reading: null, note: null, editedAt: '2026-10-27T08:00:00.000Z' } }, finish: null, followUps: {}, problem: null, savedAt: '', sentAt: null }));
-    renderPage();
+    renderPage('#security');
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(screen.getByRole('alert')).toHaveTextContent('1 change saved on this device hasn’t been sent yet');
     expect(useAuthStore.getState().isAuthenticated).toBe(true);
@@ -203,7 +207,7 @@ describe('SettingsPage — a notification switch saves only what it changes (M-4
       if (u.includes('/notifications/policy')) return json({ data: personPolicy() });
       return json({ data: [] });
     }));
-    renderPage();
+    renderPage('#notifications');
     const first = await screen.findByRole('switch', { name: 'Assigned to me: in the app' });
     await waitFor(() => expect(first).toHaveAttribute('aria-checked', 'true'));
     fireEvent.click(first);

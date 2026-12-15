@@ -183,6 +183,10 @@ export interface SmsPersonSettings {
   whatsappFallback?: boolean;
   /** WhatsApp alerts are on: the person may choose it (their own page only). */
   whatsappAvailable?: boolean;
+  /** My settings v2 (Dec 2026): SMS go out on this site (their own page only). */
+  smsAvailable?: boolean;
+  /** …and the extra kinds the administrator turned on (their own page only). */
+  kindsOn?: { meeting: boolean; approval: boolean; urgentOverdue: boolean };
 }
 
 /** WhatsApp notifications (15 Dec 2026): the channel a person's urgent alerts go by. */

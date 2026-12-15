@@ -6,7 +6,7 @@ import { SettingsPage } from './SettingsPage';
 import { useAuthStore } from '../stores/auth-store';
 
 // 1.22: the Notifications page's "Notification settings" link goes to /settings#notifications —
-// the page brings its Notifications card into view.
+// My settings v2: it opens the Notifications category (its card first, at the top).
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
 
 beforeEach(() => {
@@ -31,23 +31,28 @@ function renderAt(entry: string) {
 }
 
 describe('Settings → Notifications from a link', () => {
-  it('#notifications brings the Notifications card into view', async () => {
-    const scrolled: Element[] = [];
-    const spy = vi.fn(function (this: Element) {
-      scrolled.push(this);
-    });
-    Element.prototype.scrollIntoView = spy as never;
+  it('#notifications opens the Notifications category with its card', async () => {
     renderAt('/settings#notifications');
-    const card = screen.getByRole('heading', { name: 'Notifications' }).closest('section')!;
+    expect(screen.getByRole('heading', { level: 2, name: 'Notifications' })).toBeInTheDocument();
+    const card = screen.getByRole('heading', { name: 'What reaches you' }).closest('section')!;
     expect(card).toHaveAttribute('id', 'notifications');
-    await waitFor(() => expect(scrolled).toContain(card));
+  });
+
+  it('#calendar-feed opens Calendar & time and brings that card into view', async () => {
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
+      scrolled.push(this);
+    }) as never;
+    renderAt('/settings#calendar-feed');
+    await waitFor(() => expect(scrolled.some((el) => el.getAttribute('data-setting') === 'calendar-feed')).toBe(true), { timeout: 2000 });
   });
 
   it('without it, the page opens at the top', async () => {
     const spy = vi.fn();
     Element.prototype.scrollIntoView = spy as never;
     renderAt('/settings');
-    await screen.findByRole('heading', { name: 'Notifications' });
+    await screen.findByRole('heading', { level: 2, name: 'Profile' });
+    await new Promise((r) => setTimeout(r, 400));
     expect(spy).not.toHaveBeenCalled();
   });
 });

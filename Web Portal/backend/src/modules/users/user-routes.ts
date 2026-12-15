@@ -15,7 +15,7 @@ import { idString } from '../tasks/validation';
 import type { CompanyMembership } from '../companies/company-membership';
 import type { PickOf } from '../companies/company-pick';
 import { WELCOME_REFUSAL_WHY, WelcomeEmailUnavailableError, type WelcomeOutcome, type WelcomeRefusal, type WelcomeService } from './welcome-service';
-import { accountProblems, EMAIL_MAX, NAME_MAX, ORGANISATION_MAX } from '../../lib/account-rules';
+import { accountProblems, EMAIL_MAX, NAME_MAX, nameProblem, ORGANISATION_MAX } from '../../lib/account-rules';
 import { fieldProblem } from './user-service';
 import { checkIdentity, type IdentityLookup } from './identity-check';
 import type { AdminResetOutcome, AdminResetRefusal } from '../auth/password-reset-service';
@@ -280,7 +280,45 @@ export async function registerUserRoutes(app: FastifyInstance, deps: UserRouteDe
   // photo or name changed elsewhere (another device, User Management) shows without signing in again.
   app.get('/users/me', { preHandler: guard.authenticate }, async (req) => {
     const u = await userService.getUser(req.user!.id);
-    return { data: { id: u.id, email: u.email, username: u.username, firstName: u.firstName, lastName: u.lastName, roles: u.roles, avatarUrl: u.avatarUrl } };
+    // My settings v2 (Dec 2026): the profile header's job title, company (their primary one) and department.
+    const company = u.companies?.find((c) => c.id === u.primaryCompanyId) ?? u.companies?.[0] ?? null;
+    return {
+      data: {
+        id: u.id,
+        email: u.email,
+        username: u.username,
+        firstName: u.firstName,
+        lastName: u.lastName,
+        roles: u.roles,
+        avatarUrl: u.avatarUrl,
+        jobTitle: u.jobTitle ?? null,
+        companyName: company?.name ?? null,
+        departmentName: u.departmentName ?? null,
+      },
+    };
+  });
+
+  // My settings v2 (Dec 2026): a person corrects their own first and last name — nothing else of their account
+  // (email, username, roles and the rest stay User Management's). Checked as User Management checks a name; audited.
+  const ownNameSchema = z
+    .object({ firstName: z.string().max(200).optional(), lastName: z.string().max(200).optional() })
+    .strict();
+  app.patch('/users/me', { preHandler: guard.authenticate }, async (req) => {
+    const parsed = ownNameSchema.safeParse(req.body ?? {});
+    if (!parsed.success) throw new ValidationError('Only your first and last name can be changed here.');
+    const before = await userService.getUser(req.user!.id);
+    const patch: { firstName?: string; lastName?: string } = {};
+    for (const k of ['firstName', 'lastName'] as const) {
+      const v = parsed.data[k];
+      if (v === undefined) continue;
+      const problem = nameProblem(v, k);
+      if (problem) throw new ValidationError(problem);
+      patch[k] = v.trim();
+    }
+    if (Object.keys(patch).length === 0) return { data: before };
+    const user = await userService.updateUser(req.user!.id, patch, { id: req.user!.id, ip: req.ip ?? null });
+    await logAudit(req, 'user.name.change', user.id, { firstName: user.firstName, lastName: user.lastName }, { firstName: before.firstName, lastName: before.lastName });
+    return { data: user };
   });
 
   /**

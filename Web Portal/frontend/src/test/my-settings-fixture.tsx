@@ -27,6 +27,8 @@ export function mySettingsAnswers(role: MySettingsRole, over: Record<string, unk
       { id: 'd2', label: 'Phone app', kind: 'phone', fingerprint: false, ip: '10.0.0.2', firstSignedInAt: '2026-12-02T08:00:00.000Z', lastUsedAt: '2026-12-13T08:00:00.000Z', current: false },
     ],
     '/users/me/calendar-feed': { url: null },
+    // My settings v2: the profile header's facts.
+    '/users/me': { id: 'u1', email: 'ada@acme.test', username: 'ada', firstName: 'Ada', lastName: 'Lovelace', roles: [role], avatarUrl: null, jobTitle: 'Site engineer', companyName: 'Acme Projects', departmentName: null },
     ...over,
   };
 }
