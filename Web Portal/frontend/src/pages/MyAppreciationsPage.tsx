@@ -1,10 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import { apiClient } from '../api/client';
 import { appreciationsApi } from '../api/appreciations';
 import { PageHeader } from '../components/ui/PageHeader';
 import { EmptyState } from '../components/ui/EmptyState';
 import { LoadError } from '../components/ui/LoadError';
 import { AppreciationIconSvg } from '../components/appreciation/AppreciationArt';
+import { GiveAppreciationDialog } from '../components/appreciation/GiveAppreciation';
+import { Button } from '../components/ui/Button';
+import { TOUCH_TALL } from '../lib/touch';
 import { dayWords, STATUS_TONE, STATUS_WORDS, themeStyle } from '../lib/appreciation';
 import { useCompanyTimeZone } from '../lib/company-clock';
 
@@ -29,14 +33,37 @@ export function AcceptNoteQuote({ label, note }: { label: string; note: string }
 
 /**
  * Employee Appreciation (1.24.0): My appreciations (account menu) — every appreciation whose day has come, newest
- * first, with its message, day and when it was accepted.
+ * first, with its message, day and when it was accepted. 15 Dec 2026: "Give an appreciation" to a colleague from here
+ * (also the account menu's link, ?give=1; ?give=<person id> opens it with that colleague chosen).
  */
 export function MyAppreciationsPage() {
   const timeZone = useCompanyTimeZone();
   const q = useQuery({ queryKey: ['appreciations', 'mine'], queryFn: () => api.history() });
+  const [params, setParams] = useSearchParams();
+  const giveParam = params.get('give');
+  const close = () =>
+    setParams(
+      (p) => {
+        const n = new URLSearchParams(p);
+        n.delete('give');
+        return n;
+      },
+      { replace: true },
+    );
+  const open = () => setParams((p) => new URLSearchParams([...p.entries(), ['give', '1']]), { replace: true });
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader eyebrow="Account" title="My appreciations" subtitle="Thank-yous from your company, newest first." />
+      <PageHeader
+        eyebrow="Account"
+        title="My appreciations"
+        subtitle="Thank-yous from your company and colleagues, newest first."
+        actions={
+          <Button className={TOUCH_TALL} onClick={open} data-give-open>
+            Give appreciation
+          </Button>
+        }
+      />
+      {giveParam !== null ? <GiveAppreciationDialog initialColleagueId={giveParam && giveParam !== '1' ? giveParam : null} onClose={close} /> : null}
       {q.isError ? (
         <LoadError what="your appreciations" onRetry={() => void q.refetch()} />
       ) : q.isPending ? (
@@ -46,7 +73,7 @@ export function MyAppreciationsPage() {
           ))}
         </div>
       ) : q.data.length === 0 ? (
-        <EmptyState titleAs="h2" title="No appreciations yet" description="When your company appreciates your work, it will be listed here." />
+        <EmptyState titleAs="h2" title="No appreciations yet" description="When your company or a colleague appreciates your work, it will be listed here." />
       ) : (
         <ul className="flex flex-col gap-3" aria-label="Your appreciations">
           {q.data.map((a) => (
@@ -58,6 +85,7 @@ export function MyAppreciationsPage() {
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <h2 dir="auto" className="font-display text-base font-semibold text-ink">{a.title}</h2>
                   <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_TONE[a.status]}`}>{STATUS_WORDS[a.status]}</span>
+                  {a.colleague ? <span className="rounded-full border border-line px-2 py-0.5 text-xs font-semibold text-ink-2" data-colleague-badge>From a colleague</span> : null}
                 </div>
                 <p dir="auto" className="mt-1 whitespace-pre-line text-sm text-ink">{a.message}</p>
                 <p className="mt-1.5 text-xs text-ink-2">

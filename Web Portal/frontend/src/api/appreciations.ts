@@ -24,10 +24,14 @@ export interface ApiAppreciation {
   popupClosedAt: string | null;
   sender: { id: string; name: string };
   company: { name: string; logoUrl: string | null };
+  /** 15 Dec 2026: given by a colleague (not from the Appreciations page). */
+  colleague?: boolean;
 }
 
 export interface ApiAppreciationsMe {
   canManage: boolean;
+  /** 15 Dec 2026: may thank a colleague (any active staff member). */
+  canGive?: boolean;
   /** Today (company time zone), 'YYYY-MM-DD'. */
   today: string;
   serverNow: string;
@@ -74,6 +78,8 @@ export interface AppreciationFilters {
   personId?: string;
   status?: AppreciationStatus | '';
   templateId?: string;
+  /** 15 Dec 2026: only colleagues' appreciations, or only the Appreciations page's. */
+  kind?: 'colleague' | 'manager' | '';
   from?: string;
   to?: string;
   page?: number;
@@ -86,6 +92,23 @@ const query = (f: Record<string, string | number | undefined | null>) => {
   return s ? `?${s}` : '';
 };
 
+/** 15 Dec 2026: colleague appreciations — what's left this week and who was already thanked today. */
+export interface ApiGiveStatus {
+  perWeek: number;
+  leftThisWeek: number;
+  /** Colleagues already thanked today (one a day each). */
+  thankedToday: string[];
+  /** At the weekly limit: the day ('YYYY-MM-DD') the next one frees up. */
+  nextFreeDay: string | null;
+}
+
+export interface ApiColleague {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  jobTitle: string | null;
+}
+
 export const APPRECIATIONS_ME_KEY = ['appreciations', 'me'] as const;
 
 export function appreciationsApi(client: ApiClient) {
@@ -96,6 +119,12 @@ export function appreciationsApi(client: ApiClient) {
     accept: (id: string, note: string | null = null) =>
       client.post<{ data: { acceptedAt: string; already: boolean; noteSaved?: boolean } }>(`/appreciations/me/${encodeURIComponent(id)}/accept`, note ? { note } : {}).then((r) => r.data),
     closePopup: (id: string) => client.post<{ data: { popupClosedAt: string } }>(`/appreciations/me/${encodeURIComponent(id)}/close`, {}).then((r) => r.data),
+    // ---- colleague appreciations (15 Dec 2026) ----
+    giveStatus: () => client.get<{ data: ApiGiveStatus }>('/appreciations/give').then((r) => r.data),
+    colleagues: (search = '') => client.get<{ data: ApiColleague[] }>(`/appreciations/give/colleagues${query({ search: search.trim() })}`).then((r) => r.data),
+    giveTemplates: () => client.get<{ data: ApiAppreciationTemplate[] }>('/appreciations/give/templates').then((r) => r.data),
+    give: (input: { recipientId: string; templateId: string | null; message: string | null }) =>
+      client.post<{ data: { id: string; leftThisWeek: number } }>('/appreciations/give', input).then((r) => r.data),
     // ---- managing ----
     templates: (archived = false) => client.get<{ data: ApiAppreciationTemplate[] }>(`/appreciations/manage/templates${archived ? '?archived=1' : ''}`).then((r) => r.data),
     createTemplate: (t: AppreciationContent & { name: string }) => client.post<{ data: ApiAppreciationTemplate }>('/appreciations/manage/templates', t).then((r) => r.data),
