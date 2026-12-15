@@ -198,6 +198,7 @@ import { registerSiteAlertRoutes } from './modules/site-alerts/site-alerts-route
 import type { SiteAlerts } from './modules/site-alerts/site-alerts-service';
 import { registerDashboardRoutes } from './modules/dashboard/dashboard-routes';
 import { registerHealthRoutes } from './modules/project-health/health-routes';
+import { registerAiProjectRoutes, type AiProjectsRouteDeps } from './modules/ai-projects/ai-projects-routes';
 import type { ProjectHealthService } from './modules/project-health/health-service';
 import type { PrioritiesService } from './modules/dashboard/priorities-service';
 import type { DashboardLayoutStore } from './modules/dashboard/dashboard-layout-store';
@@ -562,6 +563,8 @@ export interface AppDeps extends AuthRouteDeps {
   management?: Omit<ManagementRouteDeps, 'guard'>;
   /** Project KPIs and User KPIs (staff only; the project routes check who may see the project). */
   kpis?: Omit<KpiRouteDeps, 'guard' | 'pickOf' | 'pdfBrand' | 'canViewProject'>;
+  /** AI for projects (lane B, Dec 2026): Team update, early warnings, workload suggestions, plan from a sentence. */
+  aiProjects?: Omit<AiProjectsRouteDeps, 'guard' | 'canViewProject' | 'canManageProject' | 'pdfBrand'>;
   /** Training Center (owner, 11 Nov 2026): My training, the Client portal's Help & training, the Training Center, reports. */
   training?: TrainingRoutesBundle;
   /** Employee Appreciation (1.24.0): the person's own appreciations and the Appreciations page (rules in the service). */
@@ -1646,6 +1649,17 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         // Management table (follows the pick), a person's (themselves, administrators, their projects'
         // managers), the company targets (administrators).
         await registerKpiRoutes(api, { ...deps.kpis, guard, canViewProject: canViewProject ?? (async () => false), pickOf, pdfBrand: scopeBrand });
+      }
+      if (deps.aiProjects && canViewProject) {
+        // AI for projects: the Team update for whoever sees the project; the rest for whoever runs it (canManageProject:
+        // its managers, company Managers of its companies, administrators). Facts and changes go through the page's routes.
+        await registerAiProjectRoutes(api, {
+          ...deps.aiProjects,
+          guard,
+          canViewProject,
+          canManageProject: (u, r, p) => projectAuthz.canManageProject(u, r, p),
+          pdfBrand: scopeBrand ? (req, projectId) => scopeBrand(req, projectId) : undefined,
+        });
       }
       // 1.24.3 "Download PDF" on the Workspace pages: each PDF asks the page's own data route as the caller
       // (same session, query and picked company), so it has exactly the page's access.

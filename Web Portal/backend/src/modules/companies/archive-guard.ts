@@ -291,6 +291,14 @@ export const ARCHIVE_ALLOWED: Readonly<Record<string, string>> = {
   // tasks) are skipped with the reason, like every other refusal (tasks/bulk/task-bulk.ts).
   'POST /tasks/bulk': 'bulk changes skip an archived project’s tasks themselves, task by task (task-bulk)',
   'POST /bookmarks': 'a person’s own bookmark (1.25.0) — reading list only, the project is not changed',
+  // AI for projects (Dec 2026): reads and notices change nothing in the project; its changes go through the routes
+  // that check an archived project themselves (POST /meetings, the task's assignee swap).
+  'POST /projects/:id/ai/status': 'the Team update — a read, nothing in the project changes',
+  'POST /projects/:id/ai/status.pdf': 'the Team update’s PDF — a read',
+  'POST /projects/:id/ai/warnings/nudge': 'a notice asking for an update — nothing in the project changes',
+  'POST /projects/:id/ai/warnings/meeting': 'made through POST /meetings, which refuses an archived project itself',
+  'POST /projects/:id/ai/workload/apply': 'made through the task’s assignee swap, which the archive guard checks',
+  'POST /projects/:id/ai/workload/decline': 'an audit line only — nothing in the project changes',
 };
 
 /** What a refused write is about: a project, and the meeting when it is one (its people may see it without the project). */

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { useWorkingTime } from '../../lib/useWorkingTime';
 import { Link } from 'react-router-dom';
 import type { ApiProject } from '../../api/projects';
@@ -19,6 +19,9 @@ import type { ProjectCompletion } from '../../api/projects';
 import { HealthCard, NextActionsCard, OwnersCard, RecentActivityCard, RisksCard } from './HealthCards';
 import { ByCategoryCard } from './ByCategoryCard';
 import { OVERDUE_CLASS, STATUS_CLASS, dueTone } from '../../lib/colour-classes';
+
+// AI for projects (Dec 2026): its own chunk, loaded with the Overview.
+const ProjectAiCards = lazy(() => import('../ai-projects/ProjectAiCards'));
 
 const PROJECT_STATUS_TONE: Record<string, BadgeTone> = { PLANNING: 'info', ACTIVE: 'success', ON_HOLD: 'warning', COMPLETED: 'brand', ARCHIVED: 'neutral' };
 const words = (s: string) => s.charAt(0) + s.slice(1).toLowerCase().replace('_', ' ');
@@ -235,7 +238,11 @@ export function OverviewTab(p: OverviewProps) {
           </SectionCard>
         </div>
 
-        <AiSummaryCard onSummarize={p.onSummarize} title="AI status summary" />
+        {/* AI for projects: the Team update (and, for whoever runs the project, early warnings, workload suggestions and
+            Plan with AI) — the older summary card until the server says what this person may use. */}
+        <Suspense fallback={<AiSummaryCard onSummarize={p.onSummarize} title="AI status summary" />}>
+          <ProjectAiCards projectId={project.id} projectName={project.name} onOpenTask={p.onOpenTask} fallback={<AiSummaryCard onSummarize={p.onSummarize} title="AI status summary" />} />
+        </Suspense>
       </div>
 
       <div className="min-w-0 space-y-4">

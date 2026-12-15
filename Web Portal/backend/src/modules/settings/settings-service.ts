@@ -111,6 +111,13 @@ export const SETTING_SCHEMAS = {
   // also need a chat model in AI Management).
   'aiFeature.translate': z.boolean(),
   'aiFeature.readFiles': z.boolean(),
+  // AI for projects (lane B, Dec 2026): System Settings → AI Management → "AI for projects" — each feature on its own
+  // switch (the first four on, the weekly notice off, until an administrator changes them; ai-projects-settings.ts).
+  'aiProjects.status': z.boolean(),
+  'aiProjects.warnings': z.boolean(),
+  'aiProjects.workload': z.boolean(),
+  'aiProjects.plan': z.boolean(),
+  'aiProjects.weeklyNotice': z.boolean(),
 } as const;
 
 /** Offline app: until an administrator changes them, offline use is on and a copy may be used 7 days. */

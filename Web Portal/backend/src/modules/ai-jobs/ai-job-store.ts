@@ -8,7 +8,9 @@ import { randomUUID } from 'node:crypto';
  * unique while it is queued or running, so a second request for the same thing joins the first.
  */
 // AI lane D (16 Dec 2026): `translate` (subject: text hash + language) and `read-file` (subject: the file).
-export type AiJobKind = 'final-minutes' | 'mico-ai' | 'translate' | 'read-file';
+// AI for projects (lane B): `project-status` (a project's Team update) and `project-plan` (a plan from a sentence).
+export type AiJobKind = 'final-minutes' | 'mico-ai' | 'translate' | 'read-file' | 'project-status' | 'project-plan';
+// AI for projects (lane B): a project's Team update and a plan from a sentence.
 export type AiJobStatus = 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED' | 'CANCELLED';
 
 /** A failed try as the person is told it, with the HTTP code and status the request would have had. */

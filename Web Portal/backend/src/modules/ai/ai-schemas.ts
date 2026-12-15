@@ -163,11 +163,37 @@ export const FILE_FACTS_SCHEMA: AnswerSchema = {
     customer: nullable(str),
     references: { type: 'array', items: str },
     summary: nullable(str),
+
+/** AI for projects (lane B): a project's Team update — five parts the server checks number by number. */
+export const STATUS_SCHEMA: AnswerSchema = {
+  name: 'project_status',
+  schema: object({
+    headline: str,
+    progress: str,
+    risks: { type: 'array', items: str },
+    late: { type: 'array', items: str },
+    nextSteps: { type: 'array', items: str },
+  }),
+};
+
+/** AI for projects (lane B): a plan from a sentence — phases and tasks in working-day numbers; the server dates them. */
+export const PLAN_SCHEMA: AnswerSchema = {
+  name: 'project_plan',
+  schema: object({
+    phases: {
+      type: 'array',
+      items: object({
+        title: str,
+        startDay: { type: 'integer' },
+        days: { type: 'integer' },
+        tasks: { type: 'array', items: object({ title: str, description: str, startDay: { type: 'integer' }, days: { type: 'integer' }, priority: PRIORITY }) },
+      }),
+    },
   }),
 };
 
 /** Every schema a feature sends (the size test reads them all). */
-export const ANSWER_SCHEMAS: AnswerSchema[] = [TASK_SCHEMA, MEETING_SCHEMA, PRIORITY_SCHEMA, AGENDA_SCHEMA, MINUTES_SCHEMA, MICO_AI_ACTION_SCHEMA, ROOM_REQUEST_SCHEMA, ROOM_INSIGHTS_SCHEMA, TRANSLATION_SCHEMA, FILE_FACTS_SCHEMA];
+export const ANSWER_SCHEMAS: AnswerSchema[] = [TASK_SCHEMA, MEETING_SCHEMA, PRIORITY_SCHEMA, AGENDA_SCHEMA, MINUTES_SCHEMA, MICO_AI_ACTION_SCHEMA, ROOM_REQUEST_SCHEMA, ROOM_INSIGHTS_SCHEMA, TRANSLATION_SCHEMA, FILE_FACTS_SCHEMA, STATUS_SCHEMA, PLAN_SCHEMA];
 
 /**
  * Safety net: does an answer fit the schema it was asked for? Read as the features read it (the first
