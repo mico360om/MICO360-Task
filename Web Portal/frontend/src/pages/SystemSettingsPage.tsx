@@ -19,6 +19,7 @@ import { AccountSettings, InstalledAppSettings } from '../components/admin/Accou
 import { ErrorLogSettings } from '../components/admin/ErrorLogSettings';
 import { TourSettingsCard } from '../components/training/manage/TourSettingsCard';
 import { RoomsSwitchSettings } from '../components/rooms-switch/RoomsSwitchSettings';
+import { ArabicPreviewSettings } from '../components/i18n/ArabicPreviewSettings';
 import { SETTINGS, SETTINGS_CATEGORIES, matchesSetting } from '../components/admin/settings-hub/catalog';
 import { SettingCardTitle, type SettingChip } from '../components/settings-hub/SettingCardTitle';
 import { SettingLinkCard } from '../components/admin/settings-hub/SettingLinkCard';
@@ -70,6 +71,7 @@ const KNOWN_SETTINGS: { key: string; label: string; format: (v: unknown) => stri
   { key: 'accounts.invitationDays', label: 'Invitation links last', format: (v) => (typeof v === 'number' && [1, 3, 7, 14].includes(v) ? (v === 1 ? '1 day' : `${v} days`) : null) },
   { key: 'errorLog.collectBrowserErrors', label: 'Collect browser errors', format: (v) => (typeof v === 'boolean' ? (v ? 'On' : 'Off') : null) },
   { key: 'rooms.enabled', label: 'Meeting rooms', format: (v) => (typeof v === 'boolean' ? (v ? 'On' : 'Off') : null) },
+  { key: 'language.arabicPreview', label: 'Arabic (preview)', format: (v) => (v === 'off' ? 'Nobody' : v === 'admins' ? 'Administrators' : v === 'everyone' ? 'Everyone' : null) },
   { key: 'offline.enabled', label: 'Allow offline use in the installed app', format: (v) => (typeof v === 'boolean' ? (v ? 'On' : 'Off') : null) },
   { key: 'offline.maxDays', label: 'Offline copy may be used for', format: (v) => (v === 0 ? 'No limit' : v === 1 ? '1 day' : typeof v === 'number' && [7, 14, 30].includes(v) ? `${v} days` : null) },
 ];
@@ -192,6 +194,7 @@ export function SystemSettingsPage() {
     accounts: <AccountSettings installedApp={false} />,
     'installed-app': <InstalledAppSettings />,
     'rooms-switch': <RoomsSwitchSettings />,
+    'arabic-preview': <ArabicPreviewSettings />,
     'daily-email': <DailyEmailLog />,
     backups: <BackupSettings />,
     'error-log': <ErrorLogSettings />,

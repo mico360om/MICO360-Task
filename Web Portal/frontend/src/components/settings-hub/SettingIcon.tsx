@@ -5,7 +5,7 @@ import { ACCOUNT_MENU_PAGES, APPRECIATIONS_PAGE, LEARNING_HUB_ICON, NAV_ICONS, R
 export type SettingIconName =
   | 'companies' | 'users' | 'invite' | 'import' | 'carry' | 'week' | 'kpi' | 'appreciation' | 'rooms' | 'door' | 'clock' | 'bell'
   | 'schedule' | 'sms' | 'mail' | 'lock' | 'ai' | 'backup' | 'phone' | 'keep' | 'list' | 'error' | 'audit' | 'learn'
-  | 'user' | 'key' | 'devices' | 'link' | 'palette' | 'projects' | 'video';
+  | 'user' | 'key' | 'devices' | 'link' | 'palette' | 'projects' | 'video' | 'language';
 type IconName = SettingIconName;
 
 /**
@@ -104,6 +104,13 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   projects: NAV_ICONS.projects,
+  // Arabic version (Dec 2026): a globe — the website's language.
+  language: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+    </>
+  ),
   video: (
     <>
       <rect x="2.5" y="6" width="13" height="12" rx="2" />

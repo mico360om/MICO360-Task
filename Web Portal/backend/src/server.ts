@@ -311,7 +311,7 @@ import { createActivityService } from './modules/activity/activity-service';
 import { createPrismaActivityRepository } from './modules/activity/prisma-activity-repository';
 import { createAuditService } from './modules/audit/audit-service';
 import { createPrismaAuditMeetings, createPrismaAuditPeople, createPrismaAuditProjects, createPrismaAuditRepository, createPrismaAuditTaskRefs } from './modules/audit/prisma-audit-repository';
-import { createSettingsService } from './modules/settings/settings-service';
+import { ARABIC_PREVIEW_KEY, createSettingsService } from './modules/settings/settings-service';
 import { createAiConfigService } from './modules/ai/ai-config-service';
 import { createAiFeatureService } from './modules/ai/ai-feature-service';
 import { createPrismaAiUsageStore, pruneAiUsageDays } from './modules/ai/prisma-ai-usage-store';
@@ -1593,7 +1593,7 @@ async function main(): Promise<void> {
   // Dec 2026 System Settings → "Meeting rooms: On/Off" (on by default). Off: rooms addresses answer 404 ROOMS_OFF,
   // the rooms' jobs wait, nothing is deleted. A change reaches every open page and door screen at once (config:changed).
   const roomsSwitch = createRoomsSwitch(() => settingsService.roomsEnabled());
-  let configChanged: (payload: { roomsEnabled: boolean }) => void = () => {};
+  let configChanged: (payload: { roomsEnabled?: boolean; arabicPreview?: unknown }) => void = () => {};
   // companies: System → Companies and each person's companies (GET /me/companies). A company inherits
   // the site's week start, working hours and sender name until it has its own; the site's time zone
   // always. Logos go where uploads go, made at most 512 pixels on their long side.
@@ -3366,6 +3366,8 @@ async function main(): Promise<void> {
     // Dec 2026: Meeting rooms on/off (System Settings); a saved change reaches open pages and door screens at once.
     roomsEnabled: () => roomsSwitch.enabled(),
     onSettingChanged: (key, value) => {
+      // Arabic version: "Arabic (preview)" changed — open pages read /config again (their language switch follows).
+      if (key === ARABIC_PREVIEW_KEY) return configChanged({ arabicPreview: value });
       if (key !== ROOMS_SETTING_KEY) return;
       roomsSwitch.changed(value !== false);
       configChanged({ roomsEnabled: value !== false });

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { InstallAppMenuItem } from './install/InstallAppMenuItem';
+import { LanguageMenuItem } from './i18n/LanguageSwitch';
 import { personInitials } from '../lib/initials';
 import { ownName, useOwnUserRefresh } from '../lib/own-user';
 import { usePersonPhoto } from './ui/Avatar';
@@ -236,6 +237,8 @@ export function ProfileMenu({ canLead }: ProfileMenuProps = {}) {
                 {MANAGER_VIEW_WORDS.failed}
               </p>
             ) : null}
+            {/* Arabic version (Dec 2026): one click to العربية / English, while System Settings → Arabic (preview) allows it. */}
+            <LanguageMenuItem className={itemClass} onDone={() => setOpen(false)} />
             {/* Installable website (13 Nov): while the site can be installed here. */}
             <InstallAppMenuItem className={itemClass} onDone={() => setOpen(false)} />
             <Link to="/about" role="menuitem" onClick={() => setOpen(false)} className={itemClass}>

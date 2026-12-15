@@ -1,0 +1,4 @@
+{
+  "about": "Arabic version: the screen files whose text is fully translated. The ESLint rule no-raw-text warns about untranslated text in these, and src/locales/catalog.test.ts checks every string they use has Arabic. Add a file once it is converted (src-relative path).",
+  "files": []
+}

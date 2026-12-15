@@ -12,6 +12,8 @@ export interface DatePreferences {
   sidebarCollapsed?: boolean;
   /** 1.23.8: the board's column width for this person (normal by default) — lib/appearance.ts. */
   boardColumnWidth?: 'narrow' | 'normal' | 'wide';
+  /** Arabic version (Dec 2026): the website's language for this person (English by default) — lib/i18n/language-sync.ts. */
+  locale?: 'en' | 'ar';
 }
 
 /**

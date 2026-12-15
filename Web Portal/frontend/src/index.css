@@ -309,14 +309,27 @@
 @layer base {
   html {
     scroll-behavior: smooth;
+    /* Arabic version (Dec 2026): which way "forward" is along a line — slide-ins and mirrored icons read it. */
+    --dir-x: 1;
   }
+  [dir='rtl'] {
+    --dir-x: -1;
+  }
+  /* Arabic: no letter spacing (it pulls joined letters apart) and a little more room between lines. */
+  :lang(ar) {
+    letter-spacing: 0 !important;
+  }
+  html:lang(ar) body {
+    line-height: 1.6;
+  }
+
   body {
     margin: 0;
     background-color: rgb(var(--c-ground));
     background-image: radial-gradient(1100px 480px at 100% -8%, rgba(168, 51, 38, 0.06), transparent 60%);
     background-attachment: fixed;
     color: rgb(var(--c-ink));
-    font-family: 'IBM Plex Sans', system-ui, sans-serif;
+    font-family: 'IBM Plex Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
     /* A long word, link or file name wraps instead of running past its box. */

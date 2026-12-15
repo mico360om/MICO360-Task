@@ -16,6 +16,7 @@ import { loadWithRecovery, pageUpdateWatcher } from './lib/update-recovery';
 import { RoomsGate } from './components/rooms-switch/RoomsGate';
 import { TabOfflineGate } from './components/offline/NeedsInternet';
 import { ImpersonationBar, ImpersonationNotice } from './components/impersonation/ImpersonationBar';
+import { useLanguageSync } from './lib/i18n/language-sync';
 
 // Eager: the auth flow + the landing dashboard (first paint on a slow device should not wait
 // on a second chunk). Everything else is code-split so a low-resource client only downloads
@@ -183,6 +184,9 @@ export function App() {
   useFullLoadAfterUpdate();
   // 1.28: a tapped notice moves this page inside the app (public/sw.js asks), so unsaved work stays.
   useNoticeOpen();
+  // Arabic version (Dec 2026): the page's language follows the account and System Settings → Arabic (preview); a
+  // change draws the whole page again in the new language (no reload).
+  useLanguageSync();
   const { pathname } = useLocation();
   const routes = (
     <Suspense fallback={<RouteFallback />}>

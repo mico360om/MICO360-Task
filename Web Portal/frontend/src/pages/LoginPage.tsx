@@ -11,6 +11,7 @@ import { askedTooSoon, forgetCodeStep, NEW_CODE_SENT, recallCodeStep, rememberCo
 import logoW from '../assets/logo-w.png';
 import { HeroField } from '../components/HeroField';
 import { BrandLogo } from '../components/ui/BrandLogo';
+import { AuthLanguageSwitch } from '../components/i18n/LanguageSwitch';
 import { EmailCheckStep } from '../features/auth/EmailCheckStep';
 import { ChoosePasswordStep } from '../features/auth/ChoosePasswordStep';
 import type { ChallengeResend, SignInChallenge } from '../api/auth';
@@ -364,6 +365,8 @@ export function LoginPage() {
           {/* The quiet links. The store badges went on 13 Nov (owner, P1): the website installs as an
               app, and the Android APK is a plain link here and on About. */}
           <div className="mt-6 flex flex-col items-center gap-3">
+            {/* Arabic version (Dec 2026): English · العربية, while System Settings → Arabic (preview) is on. */}
+            <AuthLanguageSwitch />
             <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-ink-3">
               {canReset ? (
                 <>

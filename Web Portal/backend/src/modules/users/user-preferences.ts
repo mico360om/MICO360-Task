@@ -30,7 +30,16 @@ export interface UserPreferences {
   sidebarCollapsed: boolean;
   /** 1.23.8: how wide the Kanban board's columns are for this person (Normal by default). */
   boardColumnWidth: BoardColumnWidth;
+  /**
+   * Arabic version (Dec 2026): the language the website shows this person (User.locale; English by default). While
+   * Arabic is a preview, the site setting "Arabic (preview)" decides who may use it — the website reads both.
+   */
+  locale: Locale;
 }
+
+/** The website's languages (lib/i18n-core.ts LANGS). */
+export const LOCALES = ['en', 'ar'] as const;
+export type Locale = (typeof LOCALES)[number];
 
 /**
  * Row modes: comfortable (today's look), compact (1.23.0: denser, desktop only) and detailed (1.23.8: more
@@ -51,7 +60,7 @@ export interface PreferencesRepository {
   set(userId: string, patch: Partial<UserPreferences>): Promise<UserPreferences>;
 }
 
-const NONE: UserPreferences = { timeZone: null, weekStart: null, myProjectsOnly: false, density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal' };
+const NONE: UserPreferences = { timeZone: null, weekStart: null, myProjectsOnly: false, density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal', locale: 'en' };
 
 /** True when the runtime knows `tz` as an IANA time zone. */
 function isTimeZone(tz: string): boolean {
@@ -71,6 +80,7 @@ const patchSchema = z
     density: z.enum(DENSITIES).optional(),
     sidebarCollapsed: z.boolean().optional(),
     boardColumnWidth: z.enum(BOARD_COLUMN_WIDTHS).optional(),
+    locale: z.enum(LOCALES).optional(),
   })
   .strict();
 
@@ -89,7 +99,7 @@ export function createMemoryPreferences(): PreferencesRepository {
 }
 
 export function createPrismaPreferences(prisma: PrismaClient): PreferencesRepository {
-  type Row = { preferredTimeZone: string | null; weekStart: number | null; myProjectsOnly: boolean; density: string; sidebarCollapsed: boolean; boardColumnWidth: string };
+  type Row = { preferredTimeZone: string | null; weekStart: number | null; myProjectsOnly: boolean; density: string; sidebarCollapsed: boolean; boardColumnWidth: string; locale: string };
   // An unexpected stored word reads as the default.
   const toPrefs = (u: Row | null): UserPreferences => ({
     timeZone: u?.preferredTimeZone ?? null,
@@ -98,20 +108,22 @@ export function createPrismaPreferences(prisma: PrismaClient): PreferencesReposi
     density: (DENSITIES as readonly string[]).includes(u?.density ?? '') ? (u!.density as Density) : 'comfortable',
     sidebarCollapsed: u?.sidebarCollapsed === true,
     boardColumnWidth: (BOARD_COLUMN_WIDTHS as readonly string[]).includes(u?.boardColumnWidth ?? '') ? (u!.boardColumnWidth as BoardColumnWidth) : 'normal',
+    locale: (LOCALES as readonly string[]).includes(u?.locale ?? '') ? (u!.locale as Locale) : 'en',
   });
-  const select = { preferredTimeZone: true, weekStart: true, myProjectsOnly: true, density: true, sidebarCollapsed: true, boardColumnWidth: true } as const;
+  const select = { preferredTimeZone: true, weekStart: true, myProjectsOnly: true, density: true, sidebarCollapsed: true, boardColumnWidth: true, locale: true } as const;
   return {
     async get(userId) {
       return toPrefs(await prisma.user.findUnique({ where: { id: userId }, select }));
     },
     async set(userId, patch) {
-      const data: { preferredTimeZone?: string | null; weekStart?: number | null; myProjectsOnly?: boolean; density?: Density; sidebarCollapsed?: boolean; boardColumnWidth?: BoardColumnWidth } = {};
+      const data: { preferredTimeZone?: string | null; weekStart?: number | null; myProjectsOnly?: boolean; density?: Density; sidebarCollapsed?: boolean; boardColumnWidth?: BoardColumnWidth; locale?: Locale } = {};
       if (patch.timeZone !== undefined) data.preferredTimeZone = patch.timeZone;
       if (patch.weekStart !== undefined) data.weekStart = patch.weekStart;
       if (patch.myProjectsOnly !== undefined) data.myProjectsOnly = patch.myProjectsOnly;
       if (patch.density !== undefined) data.density = patch.density;
       if (patch.sidebarCollapsed !== undefined) data.sidebarCollapsed = patch.sidebarCollapsed;
       if (patch.boardColumnWidth !== undefined) data.boardColumnWidth = patch.boardColumnWidth;
+      if (patch.locale !== undefined) data.locale = patch.locale;
       return toPrefs(await prisma.user.update({ where: { id: userId }, data, select }));
     },
   };
@@ -120,7 +132,7 @@ export function createPrismaPreferences(prisma: PrismaClient): PreferencesReposi
 /**
  * GET / PUT /users/me/preferences — each person's own; a PUT changes only what it names. Turning on
  * "Show my projects only" is an administrator's alone (anyone may send it off); the row mode, the collapsed
- * menu and the board column width (1.23.8) are anyone's.
+ * menu and the board column width (1.23.8) are anyone's, and so is the language (Dec 2026).
  */
 export async function registerPreferenceRoutes(app: FastifyInstance, deps: { repo: PreferencesRepository; guard: AuthGuard }): Promise<void> {
   const { repo, guard } = deps;

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { BrandLogo } from './ui/BrandLogo';
+import { AuthLanguageSwitch } from './i18n/LanguageSwitch';
 
 export interface AuthShellProps {
   title: string;
@@ -27,6 +28,8 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
           {subtitle ? <p className="mt-1 text-sm text-ink-2">{subtitle}</p> : null}
           <div className="mt-6">{children}</div>
         </div>
+        {/* Arabic version (Dec 2026): English · العربية, while System Settings → Arabic (preview) is on. */}
+        <AuthLanguageSwitch className="mt-6 justify-center" />
       </div>
     </main>
   );

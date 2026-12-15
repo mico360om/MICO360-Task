@@ -73,8 +73,10 @@ export default {
       // A row's text in compact (lib/density.ts): one step under text-sm, on a tighter line.
       fontSize: { row: ['13px', '18px'] },
       fontFamily: {
-        sans: ['IBM Plex Sans', 'system-ui', 'sans-serif'],
-        display: ['Archivo', 'system-ui', 'sans-serif'],
+        // Arabic version (Dec 2026): IBM Plex Sans Arabic for Arabic letters — declared only once Arabic is chosen
+        // (lib/i18n/arabic-font.css), so an English page never downloads it.
+        sans: ['IBM Plex Sans', 'IBM Plex Sans Arabic', 'system-ui', 'sans-serif'],
+        display: ['Archivo', 'IBM Plex Sans Arabic', 'system-ui', 'sans-serif'],
       },
       letterSpacing: { tightish: '-0.01em' },
       borderRadius: { xl: '0.875rem', '2xl': '1.125rem', '3xl': '1.5rem' },
@@ -107,15 +109,17 @@ export default {
           '100%': { opacity: '1', transform: 'scale(1)' },
         },
         'slide-in-right': {
-          '0%': { opacity: '0', transform: 'translateX(24px)' },
+          // --dir-x (index.css): 1 left to right, -1 right to left — a panel on the end side slides in from that side.
+          '0%': { opacity: '0', transform: 'translateX(calc(24px * var(--dir-x, 1)))' },
           '100%': { opacity: '1', transform: 'translateX(0)' },
         },
         shimmer: { '0%': { backgroundPosition: '-200% 0' }, '100%': { backgroundPosition: '200% 0' } },
         float: { '0%,100%': { transform: 'translateY(0)' }, '50%': { transform: 'translateY(-6px)' } },
         'bar-grow': { '0%': { transform: 'scaleY(0)' }, '100%': { transform: 'scaleY(1)' } },
         // 1.23.8 The menu sliding in and out from the left (components/MenuDrawer): transform only.
-        'menu-in': { '0%': { transform: 'translateX(-100%)' }, '100%': { transform: 'none' } },
-        'menu-out': { '0%': { transform: 'none' }, '100%': { transform: 'translateX(-100%)' } },
+        // The menu comes in from the start side (the right in Arabic).
+        'menu-in': { '0%': { transform: 'translateX(calc(-100% * var(--dir-x, 1)))' }, '100%': { transform: 'none' } },
+        'menu-out': { '0%': { transform: 'none' }, '100%': { transform: 'translateX(calc(-100% * var(--dir-x, 1)))' } },
         'scrim-out': { '0%': { opacity: '1' }, '100%': { opacity: '0' } },
       },
       animation: {

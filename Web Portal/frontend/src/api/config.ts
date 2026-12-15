@@ -21,6 +21,8 @@ export interface AppConfig {
   roomsEnabled?: boolean;
   /** Offline app (Dec 2026): may the installed app keep an offline copy, and for how many days (0 = no limit). Absent (an older server): on, 7 days. */
   offline?: { enabled: boolean; maxDays: number };
+  /** Arabic version (Dec 2026): System Settings → "Arabic (preview)" — who may switch the website to Arabic. Absent: off. */
+  arabicPreview?: 'off' | 'admins' | 'everyone';
 }
 
 export function configApi(client: ApiClient) {

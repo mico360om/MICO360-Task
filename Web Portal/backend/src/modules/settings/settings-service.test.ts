@@ -383,3 +383,16 @@ describe('SettingsService: Meeting rooms on/off (Dec 2026, System Settings)', ()
     await app.close();
   });
 });
+
+describe('SettingsService: Arabic (preview) (Arabic version, Dec 2026)', () => {
+  it('off until an administrator changes it; off, admins or everyone only; junk reads as off', async () => {
+    const svc = createSettingsService({ settings: inMemory() });
+    expect(await svc.arabicPreview()).toBe('off');
+    for (const v of ['admins', 'everyone', 'off'] as const) {
+      await svc.set('language.arabicPreview', v);
+      expect(await svc.arabicPreview()).toBe(v);
+    }
+    for (const bad of [true, 'on', 'Admins', null, 1]) await expect(svc.set('language.arabicPreview', bad)).rejects.toMatchObject({ code: 'VALIDATION' });
+    expect(await createSettingsService({ settings: inMemory({ 'language.arabicPreview': 'yes' }) }).arabicPreview()).toBe('off');
+  });
+});

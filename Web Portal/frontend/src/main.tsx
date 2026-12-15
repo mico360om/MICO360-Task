@@ -26,6 +26,7 @@ import { usersApi } from './api/users';
 import { RUNNING_BUILD } from './lib/release';
 import { offlineMode } from './lib/offline/mode';
 import { requestSyncLater, startOffline, startOfflineWithin } from './lib/offline/lazy';
+import { initLanguage } from './lib/i18n';
 import './index.css';
 
 // 1.22.4: first of all, what goes wrong in this browser is sent to System Settings → Error log
@@ -40,6 +41,8 @@ startUpdateWatcher();
 startInstallApp();
 
 initTheme(); // apply the persisted light/dark/system choice before first paint
+// Arabic version (Dec 2026): this device's language — <html lang dir> at once; the page is drawn once its words arrive.
+const languageReady = initLanguage();
 initDensity(); // and the person's rows — compact, comfortable or detailed (their last on this device; the account's follows)
 initAppearance(); // 1.23.8: their folded menu and board column width, the same way
 installTruncationTips(); // 1.23.8: any cut-short text shows its whole words on hover, keyboard focus and a long press
@@ -125,7 +128,7 @@ void startOfflineWithin(() =>
         clearCache: () => queryClient.clear(),
       }),
   }),
-).finally(renderApp);
+).finally(() => void languageReady.finally(renderApp));
 // Another company picked in the top bar: its copy is read at once.
 useCompanyStore.subscribe((state, prev) => state.pick !== prev.pick && requestSyncLater({ mode: offlineMode, loadSync }));
 
