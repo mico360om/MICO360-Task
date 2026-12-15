@@ -105,6 +105,13 @@ export const SETTING_SCHEMAS = {
   // Arabic version (Dec 2026): "Arabic (preview)" — who may switch the website to Arabic while it is being built:
   // nobody ('off', the default), administrators only, or everyone. The website reads it from /config.
   'language.arabicPreview': z.enum(['off', 'admins', 'everyone']),
+  // AI for projects (lane B, Dec 2026): System Settings → AI Management → "AI for projects" — each feature on its own
+  // switch (the first four on, the weekly notice off, until an administrator changes them; ai-projects-settings.ts).
+  'aiProjects.status': z.boolean(),
+  'aiProjects.warnings': z.boolean(),
+  'aiProjects.workload': z.boolean(),
+  'aiProjects.plan': z.boolean(),
+  'aiProjects.weeklyNotice': z.boolean(),
 } as const;
 
 /** Arabic version: who may choose Arabic while it is a preview (off until an administrator changes it). */

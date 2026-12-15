@@ -942,4 +942,19 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'GET /admin/site-alerts': 'admin',
   'PUT /admin/site-alerts': 'admin',
   'POST /admin/site-alerts/test': 'admin',
+  // AI for projects (lane B, Dec 2026): one project's Team update (who may see it), early warnings, workload suggestions
+  // and plans (who runs it: canManageProject); the person's own AI jobs; a plan for a new project (its routes decide).
+  'GET /projects/:id/ai/abilities': 'object',
+  'GET /ai-projects/abilities': 'own',
+  'POST /projects/:id/ai/status': 'object',
+  'GET /ai-projects/jobs/:jobId': 'own',
+  'POST /projects/:id/ai/status.pdf': 'object',
+  'GET /projects/:id/ai/warnings': 'object',
+  'POST /projects/:id/ai/warnings/nudge': 'object',
+  'POST /projects/:id/ai/warnings/meeting': 'object',
+  'GET /projects/:id/ai/workload': 'object',
+  'POST /projects/:id/ai/workload/apply': 'object',
+  'POST /projects/:id/ai/workload/decline': 'object',
+  'POST /ai-projects/plan': 'own',
+  'POST /ai-projects/plan/save': 'own',
 };

@@ -352,6 +352,11 @@ import { createMeetingNotifyService } from './modules/meetings/meeting-notify-se
 import { createMeetingReminderService } from './modules/meetings/meeting-reminder-service';
 import { createPrismaAiJobStore } from './modules/ai-jobs/prisma-ai-job-store';
 import { createAiJobRunner } from './modules/ai-jobs/ai-job-runner';
+import { createPrismaAiProjectsSource } from './modules/ai-projects/prisma-ai-projects-source';
+import { createAiProjectsJobs } from './modules/ai-projects/ai-projects-jobs';
+import { readSwitches } from './modules/ai-projects/ai-projects-settings';
+import { createWeeklyRiskNotice, WEEKLY_MARK_KEY } from './modules/ai-projects/weekly-notice';
+import { managedVisibleWhere as aiManagedWhere } from './modules/projects/project-managers';
 import { createFinalMinutesAi } from './modules/meetings/final-minutes-ai';
 import { createPrismaMeetingReminderSource, createPrismaMeetingReminderStore } from './modules/meetings/prisma-meeting-reminders';
 import { configureBrand } from './modules/email/brand';
@@ -1975,6 +1980,32 @@ async function main(): Promise<void> {
   });
   aiJobs.register('final-minutes', finalMinutesAi.handler);
   aiJobs.register('mico-ai', micoAiService.jobHandler);
+  // AI for projects (lane B, Dec 2026): the Team update's and a plan's AI wording as background jobs (the page shows the
+  // plain version at once), and the weekly early-warning notice to project managers (its switch is off by default).
+  const aiProjectsSource = createPrismaAiProjectsSource(prisma);
+  const aiProjectsJobs = createAiProjectsJobs({ chat: (call, who) => aiFeatureService.chat(call, who) });
+  aiJobs.register('project-status', aiProjectsJobs.status);
+  aiJobs.register('project-plan', aiProjectsJobs.plan);
+  const aiProjectSwitches = () => readSwitches((key) => settingsService.get(key));
+  const aiProjectsMarks = createPrismaSettingsRepository(prisma);
+  const weeklyRiskNotice = createWeeklyRiskNotice({
+    source: aiProjectsSource,
+    enabled: async () => (await aiProjectSwitches()).warnings && (await aiProjectSwitches()).weeklyNotice,
+    weekStart: () => settingsService.companyWeekStart(),
+    dailyLimit: () => settingsService.dailyLimit(),
+    mark: {
+      get: async () => {
+        const v = (await aiProjectsMarks.getAll()).find((r) => r.key === WEEKLY_MARK_KEY)?.value;
+        return typeof v === 'string' ? v : null;
+      },
+      set: async (week) => void (await aiProjectsMarks.set(WEEKLY_MARK_KEY, week)),
+    },
+    notify: (n) => notificationService.notify(n),
+    timeZone: companyTz,
+  });
+  void jobs.ready.then(() => {
+    if (!jobs.stopping) weeklyRiskNotice.start(15 * 60_000, (err) => logger.error('AI for projects: the weekly early-warning notice failed', { err }));
+  });
   // 1.23.1: once the database first answered (lib/job-gate), like every background job.
   void jobs.ready.then(() => {
     if (!jobs.stopping) aiJobs.startSweeps();
@@ -3710,6 +3741,20 @@ async function main(): Promise<void> {
       service: managementService,
       timeZone: companyTz,
       userName: async (id) => (await resolveUserNames([id])).get(id) ?? null,
+    },
+    aiProjects: {
+      source: aiProjectsSource,
+      // A plan for a new project: administrators, company Managers, and anyone who runs a project.
+      mayPlanNew: async (userId, roles) =>
+        roles.includes('ADMIN') || roles.includes('MANAGER') || !!(await prisma.project.findFirst({ where: { AND: [{ deletedAt: null }, aiManagedWhere(userId)] }, select: { id: true } })),
+      switches: aiProjectSwitches,
+      dailyLimit: () => settingsService.dailyLimit(),
+      ai: { ready: () => aiFeatureService.chatReady(), checkLimits: (userId) => aiFeatureService.checkLimits(userId) },
+      jobs: { enqueue: (job) => aiJobs.enqueue(job), get: (id) => aiJobStore.get(id), watch: (kind, subjectId) => aiJobs.watch(kind, subjectId) },
+      notify: (n) => notificationService.notify(n),
+      audit: auditService,
+      userName: async (id) => (await resolveUserNames([id])).get(id) ?? null,
+      timeZone: companyTz,
     },
     kpis: {
       service: kpis.service,

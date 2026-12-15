@@ -1,5 +1,5 @@
 import { useEffectiveAdmin } from '../lib/manager-view';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { PROJECTS_OVERVIEW_KEY, projectsApi, type ApiProject, type ProjectOverview, type ProjectStatus } from '../api/projects';
@@ -38,6 +38,9 @@ import { revealInRow, useScrollRow } from '../lib/scroll-row';
 import { useMyProjectsOnly, useSetMyProjectsOnly } from '../lib/useMyProjectsOnly';
 import { MY_PROJECTS_WORDS } from '../components/settings/MyProjectsSettings';
 import { MyProjectsLine } from '../components/projects/MyProjectsLine';
+
+// AI for projects (Dec 2026): "Plan with AI" — a new project from a sentence, in its own chunk.
+const PlanProjectButton = lazy(() => import('../components/ai-projects/PlanProjectButton'));
 
 /** The list as the server scopes it — and, for an administrator's untick for this visit, every project. */
 const OVERVIEW_KEY = PROJECTS_OVERVIEW_KEY;
@@ -223,6 +226,9 @@ export function ProjectsPage() {
         <Button onClick={() => setForm('new')} title="New project" shortcut="new" className="touch-wide:!min-h-11">
           + New project
         </Button>
+        <Suspense fallback={null}>
+          <PlanProjectButton />
+        </Suspense>
         {settingsAdmin ? (
           // Excel/CSV import (3 Dec 2026): projects from a spreadsheet (administrators).
           <Link to="/import?kind=projects" className="inline-flex min-h-9 items-center justify-center rounded-xl border border-line bg-surface px-3 py-2 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand touch-wide:min-h-11">
