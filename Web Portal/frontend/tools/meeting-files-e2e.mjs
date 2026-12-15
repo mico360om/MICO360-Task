@@ -245,7 +245,8 @@ await block('F. an invited employee on a phone', async () => {
   check(29, 'a phone offers “Take photo” on the note', await take.isVisible());
   const camera = mine.locator('input[type=file][aria-label="Take a photo for this note"]');
   check(30, 'it opens the camera (pictures only, back camera)', (await camera.getAttribute('accept')) === 'image/*' && (await camera.getAttribute('capture')) === 'environment');
-  const heights = await Promise.all([take, mine.getByRole('button', { name: 'Add files', exact: true })].map((b) => b.evaluate((el) => el.getBoundingClientRect().height)));
+  const heights = await Promise.all([take, mine.getByRole('button', { name: 'Add files', exact: true })].map((b) => b.evaluate((el) => Math.max(el.getBoundingClientRect().height, parseFloat(getComputedStyle(el, '::after').height) || 0))));
+  // Phone app (15 Dec 2026): on a phone the button keeps its drawn size; its tap target (a ::after box) is 44px.
   check(31, 'Add files and Take photo are 44px tall to tap', heights.every((h) => h >= 44), heights.join(','));
   const theirs = noteRow(pg, decision.id);
   check(32, 'an invited employee may add files to the organizer’s decision too (they can edit the notes)', await theirs.getByRole('button', { name: 'Add files', exact: true }).isVisible());

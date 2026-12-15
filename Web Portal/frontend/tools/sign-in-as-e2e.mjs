@@ -220,9 +220,12 @@ await block('The hour runs out (45 s test lifetime) — on a phone-sized screen'
   await pg.locator('[data-app-header]').waitFor({ timeout: 15000 });
   const m = await pg.evaluate(() => {
     const b = document.querySelector('[data-impersonation-bar]').getBoundingClientRect();
-    const btn = document.querySelector('[data-impersonation-bar] button').getBoundingClientRect();
+    const el = document.querySelector('[data-impersonation-bar] button');
+    const btn = el.getBoundingClientRect();
+    // Phone app (15 Dec 2026): on a phone a control keeps its drawn size; its tap target is a 44px ::after box.
+    const after = parseFloat(getComputedStyle(el, '::after').height) || 0;
     const top = document.querySelector('[data-app-header]')?.getBoundingClientRect();
-    return { barBottom: b.bottom, barWidth: b.width, vw: window.innerWidth, btnH: btn.height, headerTop: top?.top ?? -1, scrollW: document.documentElement.scrollWidth };
+    return { barBottom: b.bottom, barWidth: b.width, vw: window.innerWidth, btnH: Math.max(btn.height, after), headerTop: top?.top ?? -1, scrollW: document.documentElement.scrollWidth };
   });
   check(23, 'phone: the bar fits the width, the page starts below it', m.barWidth <= m.vw && m.scrollW <= m.vw + 1 && m.headerTop >= m.barBottom - 1, JSON.stringify(m));
   check(24, 'phone: Back to my account is a 44px target', m.btnH >= 43.5, String(m.btnH));

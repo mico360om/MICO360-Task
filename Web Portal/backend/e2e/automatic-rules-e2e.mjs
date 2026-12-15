@@ -313,9 +313,10 @@ await block('Phone-sized screen', async () => {
   const small = await ed.evaluate((root) =>
     [...root.querySelectorAll('button, select, input:not([type=checkbox]):not([type=radio])')]
       .filter((el) => el.offsetParent)
-      .map((el) => [el.getAttribute('aria-label') || el.textContent?.trim() || el.getAttribute('name') || el.tagName, Math.round(el.getBoundingClientRect().height)])
+      .map((el) => [el.getAttribute('aria-label') || el.textContent?.trim() || el.getAttribute('name') || el.tagName, Math.round(Math.max(el.getBoundingClientRect().height, parseFloat(getComputedStyle(el, '::after').height) || 0))])
       .filter(([, h]) => h < 44),
   );
+  // Phone app (15 Dec 2026): a phone draws a control at its own size; its tap target (a ::after box) is 44px.
   check('touch targets are at least 44px tall', small.length === 0, JSON.stringify(small));
   await shot(pp, '06-phone');
   await phone.close();
