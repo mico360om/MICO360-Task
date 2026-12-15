@@ -14,8 +14,18 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- WhatsApp notifications: urgent alerts can now come by WhatsApp as well as SMS, through Meta’s official WhatsApp Business service. System Settings → WhatsApp has the account details (the access token is never shown again), message templates for each kind of alert with suggested wording, a switch for each kind, “Send test message” to your own number, a status (Not set up, Off, Working or Last error), usage counts and step-by-step help for setting it up at Meta. WhatsApp can be switched on once a test message went.
+- WhatsApp: in Settings → Notifications each person chooses how urgent alerts come — Off, SMS, WhatsApp, or SMS and WhatsApp (SMS stays the default). With WhatsApp, a tick sends an SMS instead when WhatsApp doesn’t work (for example the number isn’t on WhatsApp). Quiet hours, Pause and the allowed countries apply to WhatsApp exactly as to SMS.
+- WhatsApp: two-step sign-in codes can come by WhatsApp (Settings → Security) once an administrator names Meta’s sign-in template. If WhatsApp doesn’t work, the code goes by SMS, or else by email.
+- WhatsApp: delivery reports from Meta (optional) mark messages Delivered or Failed; a later failure also sends the SMS instead when allowed.
+
 ### Improvements
 - The database library was upgraded to the latest version (Prisma 7) for security and speed.
+- The SMS log shows how each message went (a Channel column and filter: SMS or WhatsApp), also in its Excel export. SMS usage counts SMS only; WhatsApp has its own usage.
+
+### Security
+- WhatsApp’s access token and app secret are stored encrypted and never sent back to the browser; Meta’s delivery reports are taken only with a valid signature (X-Hub-Signature-256), and its webhook check only with the site’s own verify token.
 
 ## [1.39.1] - 2026-12-15
 
