@@ -892,8 +892,9 @@ describe('System settings → Daily email: "Preview my email" (the redesign)', (
     const dialog = await screen.findByRole('dialog', { name: 'Your daily email' });
     expect(await within(dialog).findByText('Today: 2 overdue — Wed 21 Oct')).toBeInTheDocument();
     const frame = within(dialog).getByTitle('Your daily email as it is now') as HTMLIFrameElement;
-    // No scripts, no navigation: an empty sandbox.
-    expect(frame.getAttribute('sandbox')).toBe('');
+    // No scripts; 15 Dec 2026: a link opens in a new tab, never another site inside the frame.
+    expect(frame.getAttribute('sandbox')).toBe('allow-popups allow-popups-to-escape-sandbox');
+    expect(frame.getAttribute('srcdoc')).toContain('<base target="_blank">');
     expect(frame.getAttribute('srcdoc')).toContain('Good morning, Admin');
     expect(calls.filter((c) => c.url.includes('/admin/daily-emails/my-preview'))).toHaveLength(1);
     // On a phone the email scrolls in the window: keyboard users can reach and scroll it (axe: scrollable-region-focusable).

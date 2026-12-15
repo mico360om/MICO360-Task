@@ -6,6 +6,7 @@ import { Button } from '../ui/Button';
 import { LoadError } from '../ui/LoadError';
 import { ModalPortal } from '../ui/ModalPortal';
 import { dialogLayer, dialogPanel } from '../ui/dialog-size';
+import { EMAIL_PREVIEW_SANDBOX, emailPreviewDoc } from '../../lib/email-preview';
 
 /** 44 px on a touch screen (`!`: the site's global touch rule gives buttons 32 px and would win otherwise). */
 export const touchTarget = '[@media(pointer:coarse)]:!min-h-11';
@@ -71,8 +72,9 @@ export function DailyEmailPreviewDialog({ onClose, load, queryKey }: { onClose: 
                 </p>
                 <iframe
                   title="Your daily email as it is now"
-                  sandbox=""
-                  srcDoc={q.data.html}
+                  // 15 Dec 2026: a link opens in a new tab (the footer’s website link opened inside the frame).
+                  sandbox={EMAIL_PREVIEW_SANDBOX}
+                  srcDoc={emailPreviewDoc(q.data.html)}
                   style={width === 'phone' ? { width: '375px' } : undefined}
                   className="mx-auto block h-[65vh] w-full max-w-full rounded-lg border border-line bg-white"
                 />

@@ -13,6 +13,7 @@ import { colleaguesOf } from '../../lib/people';
 import { TOUCH_SQUARE, TOUCH_TALL } from '../../lib/touch';
 import { meetingFailure, exportMinutes } from './meeting-actions';
 import { SendResults } from './InviteDialog';
+import { EMAIL_PREVIEW_SANDBOX, emailPreviewDoc } from '../../lib/email-preview';
 import { minutesSendsKey } from './MinutesSentLog';
 import { dialogLayer, dialogPanel } from '../ui/dialog-size';
 
@@ -269,8 +270,8 @@ export function MinutesEmailDialog({ meeting, onClose, prefill }: { meeting: Mee
                     </p>
                   ) : null}
                   {pdfError ? <p role="alert" className="text-xs text-danger">{pdfError}</p> : null}
-                  {/* The real email, sandboxed: no scripts, no navigation. */}
-                  <iframe title="Email preview" sandbox="" srcDoc={preview.html} className="h-64 w-full rounded-lg border border-line bg-white" />
+                  {/* The real email, sandboxed: no scripts; a link opens in a new tab (15 Dec 2026: never another site inside the page). */}
+                  <iframe title="Email preview" sandbox={EMAIL_PREVIEW_SANDBOX} srcDoc={emailPreviewDoc(preview.html)} className="h-64 w-full rounded-lg border border-line bg-white" />
                 </section>
               </div>
             )}

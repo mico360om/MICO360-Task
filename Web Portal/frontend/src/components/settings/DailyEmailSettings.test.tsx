@@ -178,7 +178,8 @@ describe('Settings: "Preview my email" (everyone, owner 10 Nov)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Your daily email' });
     expect(await within(dialog).findByText('Today: 1 overdue — Wed 4 Nov')).toBeInTheDocument();
     const frame = within(dialog).getByTitle('Your daily email as it is now') as HTMLIFrameElement;
-    expect(frame.getAttribute('sandbox')).toBe('');
+    expect(frame.getAttribute('sandbox')).toBe('allow-popups allow-popups-to-escape-sandbox');
+    expect(frame.getAttribute('srcdoc')).toContain('<base target="_blank">');
     expect(frame.getAttribute('srcdoc')).toContain('Good morning, Ada');
     // Only ever your own: the request names no one.
     const asked = calls.filter((c) => c.url.includes('/notifications/daily-emails/preview'));
