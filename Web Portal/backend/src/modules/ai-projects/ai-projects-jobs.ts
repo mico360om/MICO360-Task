@@ -51,7 +51,7 @@ export function createAiProjectsJobs(deps: AiProjectsJobDeps): { status: AiJobHa
         { system: statusSystem(input.lang), prompt: statusFactsText(input.facts), maxTokens: 1200, json: true, schema: STATUS_SCHEMA, signal, idempotencyKey: `tasks-status-${job.id}` },
         { userId: job.requestedById },
       );
-      const { report, aiParts } = acceptStatus(parseJsonObject(text), input.facts);
+      const { report, aiParts } = acceptStatus(parseJsonObject(text), input.facts, input.lang);
       if (aiParts === 0) throw new UnusableAnswerError();
       return { report, aiParts };
     },

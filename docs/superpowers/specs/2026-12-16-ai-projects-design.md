@@ -93,7 +93,7 @@ switches, AI off). DB: the Prisma sources (slips, staleness, loads) on MySQL and
 
 - AI-written text is in each viewer's own language (User.locale `ar` → Modern Standard Arabic, else English), Western
   digits. Early-warning notices (nudges, the weekly notice) are in each recipient's language; the status PDF in the
-  generating person's. The plain (no-AI) fallback sentences stay English; headings, notices and the plain plan's
-  phase names are translated.
+  generating person's. The plain (no-AI) text follows the same rule (Team update, warning and workload
+  reasons, plain plan; Arabic in modules/ai-projects/locale-ar.ts). Health reasons/risks keep the health check's words.
 - Workload balancing and early warnings: project managers (their projects), company Managers (own companies) and
   administrators — not employees.

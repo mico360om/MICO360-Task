@@ -8,7 +8,7 @@ import type { AiProjectsSource, ProjectFacts } from './ai-projects-source';
 import { registerAiProjectRoutes } from './ai-projects-routes';
 
 // pm runs p1; emp is on its team; out can't see it; admin sees everything.
-const ROLES: Record<string, string[]> = { pm: ['EMPLOYEE'], emp: ['EMPLOYEE'], out: ['EMPLOYEE'], admin: ['ADMIN'] };
+const ROLES: Record<string, string[]> = { pm: ['EMPLOYEE'], emp: ['EMPLOYEE'], out: ['EMPLOYEE'], admin: ['ADMIN'], arAdmin: ['ADMIN'] };
 const NOW = new Date('2027-01-20T06:00:00Z');
 
 const facts = (): ProjectFacts => ({
@@ -46,7 +46,7 @@ async function setup(opts: { switches?: Partial<AiProjectSwitches>; ready?: bool
   const made: { tasks: unknown[]; meetings: unknown[]; swaps: unknown[]; projects: unknown[] } = { tasks: [], meetings: [], swaps: [], projects: [] };
   const source: AiProjectsSource = {
     project: async (id) => (id === 'p1' ? facts() : id === 'p2' ? { ...facts(), id: 'p2', tasks: [] } : null),
-    people: async (ids) => ids.filter((i) => i !== 'gone').map((id) => ({ id, name: id === 'sara' ? 'Sara Ali' : id === 'omar' ? 'Omar Said' : id, lang: id === 'omar' ? ('ar' as const) : ('en' as const) })),
+    people: async (ids) => ids.filter((i) => i !== 'gone').map((id) => ({ id, name: id === 'sara' ? 'Sara Ali' : id === 'omar' ? 'Omar Said' : id, lang: id === 'omar' || id === 'arAdmin' ? ('ar' as const) : ('en' as const) })),
     openDueCounts: async () => new Map([['sara', 60], ['omar', 2]]),
     doneLately: async () => [{ key: 'NWF-0', title: 'Survey' }],
     liveProjectIds: async () => ['p1'],
@@ -237,5 +237,34 @@ describe('Plan from a sentence', () => {
     expect(d.draft.workingDays).toBe(10);
     expect((await call('emp', 'POST', '/ai-projects/plan/save', { projectId: 'p1', items: [{ kind: 'task', title: 'X' }] })).status).toBe(403);
     expect((await call('pm', 'POST', '/ai-projects/plan/save', { items: [{ kind: 'task', title: 'X' }] })).status).toBe(400);
+  });
+});
+
+describe('Arabic, with AI off (owner, 16 Dec 2026: the plain text in each person’s own language too)', () => {
+  it('the Team update’s plain version is in Arabic for an Arabic-language viewer, Western digits', async () => {
+    const { call } = await setup({ ready: false });
+    const d = (await call('omar', 'POST', '/projects/p1/ai/status')).body.data;
+    expect(d).toMatchObject({ ai: 'off', jobId: null, lang: 'ar' });
+    expect(d.report.headline).toBe('مشروع Northwind fit-out معرّض للخطر: نسبة الإنجاز 25%، ومهمة واحدة متأخرة، والموعد المستهدف 11 فبراير.');
+    expect(d.report.progress).toContain('اكتملت 1 من أصل 4 مهمة (25%).');
+    expect(d.report.late).toEqual(['NWF-1 Order glass — متأخرة يومين (Sara Ali)']);
+    expect(d.report.nextSteps[0]).toBe('NWF-2 Fit doors — تستحق في 25 يناير (تستحق قريبًا)');
+    expect(d.text).toContain('تحديث الفريق');
+    // The English viewer's stays English.
+    expect((await call('emp', 'POST', '/projects/p1/ai/status')).body.data.report.headline).toMatch(/^Northwind fit-out is at risk/);
+  });
+
+  it('early warnings and workload reasons in Arabic for an Arabic-language manager', async () => {
+    const { call } = await setup({ ready: false });
+    const w = (await call('arAdmin', 'GET', '/projects/p1/ai/warnings')).body.data.warnings;
+    const slip = w.find((x: { code: string }) => x.code === 'SLIPPING_PERSON');
+    expect(slip.title).toBe('تتكرر إزاحة مواعيد 3 مهام، جميعها مسندة إلى Sara Ali');
+    expect(slip.detail).toBe('أُجّلت مواعيد استحقاقها 4 مرات خلال آخر 60 يومًا (NWF-1, NWF-2, NWF-3).');
+    expect(w.find((x: { code: string }) => x.code === 'OVERLOADED').title).toBe('لدى Sara Ali عمل يفوق طاقته');
+    const wl = (await call('arAdmin', 'GET', '/projects/p1/ai/workload')).body.data;
+    expect(wl.suggestions[0].reason).toMatch(/^Sara Ali: .*لدى Omar Said 2 مهمة|^Sara Ali: .*لدى /);
+    expect(wl.suggestions[0].reason).not.toMatch(/[A-Za-z]{4,} (task|due|limit)/);
+    // The same request from an English manager reads in English.
+    expect((await call('pm', 'GET', '/projects/p1/ai/warnings')).body.data.warnings[0].title).toMatch(/keep slipping/);
   });
 });

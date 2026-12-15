@@ -5,7 +5,7 @@
  * those working days. Each suggestion is one task from one person to one teammate; the manager approves or declines
  * each — nothing moves by itself.
  */
-import { formatDay } from '../../lib/export-format';
+import { dayIn, tr, type Lang } from './lang';
 import { LOAD_WORKING_DAYS } from './early-warnings';
 
 /** Late tasks here before someone counts as behind (3+): suggestions bring them back to this many. */
@@ -63,10 +63,11 @@ export interface Balance {
   noRoom: { taskId: string; key: string; title: string; from: string }[];
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const byUrgency = (a: BalanceTask, b: BalanceTask) => b.daysLate - a.daysLate || (a.due ?? '9999').localeCompare(b.due ?? '9999') || a.key.localeCompare(b.key, 'en', { numeric: true });
 
-export function balanceWorkload(people: BalancePerson[], tasks: BalanceTask[], ask: BalanceAsk = {}): Balance {
+export function balanceWorkload(people: BalancePerson[], tasks: BalanceTask[], ask: BalanceAsk = {}, lang: Lang = 'en'): Balance {
+  // Owner, 16 Dec 2026: the reasons in the viewer's language (Arabic words in locale-ar.ts).
+  const T = tr(lang);
   const load = new Map(people.map((p) => [p.id, { ...p }]));
   const awayId = ask.away?.userId ?? null;
   const lateHere = (id: string) => tasks.filter((t) => t.daysLate > 0 && t.assigneeIds.includes(id)).length;
@@ -81,19 +82,19 @@ export function balanceWorkload(people: BalancePerson[], tasks: BalanceTask[], a
   if (ask.focus && load.has(ask.focus.userId)) {
     const ids = new Set(ask.focus.taskIds);
     const p = load.get(ask.focus.userId)!;
-    givers.push({ id: p.id, why: `${plural(ids.size, 'task')} picked for a handover`, tasks: mine(p.id).filter((t) => ids.has(t.id)), until: () => false });
+    givers.push({ id: p.id, why: T.plural(ids.size, { one: '{count} task picked for a handover', other: '{count} tasks picked for a handover' }), tasks: mine(p.id).filter((t) => ids.has(t.id)), until: () => false });
   } else {
     if (awayId && load.has(awayId)) {
       const until = ask.away!.until;
-      givers.push({ id: awayId, why: `Away until ${formatDay(until, { year: false })}`, tasks: mine(awayId).filter((t) => t.daysLate > 0 || (t.due !== null && t.due <= until)), until: () => false });
+      givers.push({ id: awayId, why: T.t('Away until {date}', { date: dayIn(until, lang) }), tasks: mine(awayId).filter((t) => t.daysLate > 0 || (t.due !== null && t.due <= until)), until: () => false });
     }
     for (const p of [...people].sort((a, b) => b.due - b.limit - (a.due - a.limit) || a.name.localeCompare(b.name))) {
       if (p.id === awayId) continue;
       const late = lateHere(p.id);
       if (p.due > p.limit) {
-        givers.push({ id: p.id, why: `${plural(p.due, 'open task')} due in the next ${LOAD_WORKING_DAYS} working days (limit ${p.limit})`, tasks: mine(p.id), until: () => !over(p.id) });
+        givers.push({ id: p.id, why: T.plural(p.due, { one: '{count} open task due in the next {days} working days (limit {limit})', other: '{count} open tasks due in the next {days} working days (limit {limit})' }, { days: LOAD_WORKING_DAYS, limit: p.limit }), tasks: mine(p.id), until: () => !over(p.id) });
       } else if (late >= LATE_PILE) {
-        givers.push({ id: p.id, why: `${plural(late, 'late task')} in this project`, tasks: mine(p.id).filter((t) => t.daysLate > 0), until: (moved) => late - moved <= LATE_KEEP });
+        givers.push({ id: p.id, why: T.plural(late, { one: '{count} late task in this project', other: '{count} late tasks in this project' }), tasks: mine(p.id).filter((t) => t.daysLate > 0), until: (moved) => late - moved <= LATE_KEEP });
       }
     }
   }
@@ -126,7 +127,11 @@ export function balanceWorkload(people: BalancePerson[], tasks: BalanceTask[], a
         due: t.due,
         from: { id: from.id, name: from.name },
         to: { id: to.id, name: to.name },
-        reason: `${from.name}: ${g.why.charAt(0).toLowerCase()}${g.why.slice(1)}. ${to.name} has ${plural(to.due, 'open task')} due in the next ${LOAD_WORKING_DAYS} working days (limit ${to.limit}).`,
+        reason: T.plural(
+          to.due,
+          { one: '{from}: {why}. {to} has {count} open task due in the next {days} working days (limit {limit}).', other: '{from}: {why}. {to} has {count} open tasks due in the next {days} working days (limit {limit}).' },
+          { from: from.name, why: lang === 'en' ? `${g.why.charAt(0).toLowerCase()}${g.why.slice(1)}` : g.why, to: to.name, days: LOAD_WORKING_DAYS, limit: to.limit },
+        ),
       });
       planned.add(t.id);
       to.due += 1;

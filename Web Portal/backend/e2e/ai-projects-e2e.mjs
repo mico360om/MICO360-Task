@@ -15,6 +15,7 @@
 //   ADMIN_TWO_STEP=off and AI_ALLOW_PRIVATE_HOSTS=true (the stand-in AI is on this computer).
 // - --db: the same database, for the set-up the API can't do (slipped due dates in the task history, a quiet task, a
 //   person's language). Use a throwaway database: the run adds tasks, a meeting and a project.
+//   Re-seed it before each run (earlier runs leave slipping tasks that change the warnings).
 // - Screens: AIB_E2E_OUT, default C:/mico-dev/tmp/ai-b. Exit code 0 = all passed.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -330,6 +331,10 @@ try {
     check('the Team update still comes, plain, with no job', s.ai === 'off' && !s.jobId && s.report.headline.includes(P.name), JSON.stringify({ ai: s.ai, h: s.report.headline }));
     const p = must(await api(S.omar, 'POST', '/ai-projects/plan', { text: 'Racking install, 10 working days' }), 'plan with AI off');
     check('a plan from a sentence still comes, plain', p.ai === 'off' && p.draft.workingDays === 10 && p.draft.items.length > 0);
+    const ar = must(await api(S.bilal, 'POST', `/projects/${P.id}/ai/status`), 'Arabic status with AI off');
+    check('an Arabic-language person gets the plain update in Arabic (Western digits)', ar.ai === 'off' && ar.lang === 'ar' && /[\u0600-\u06FF]/.test(ar.report.headline) && /\d+%/.test(ar.report.headline) && !/[\u0660-\u0669]/.test(ar.text), ar.report.headline);
+    const arPlan = must(await api(S.omar, 'POST', '/ai-projects/plan', { text: 'Racking install, 10 working days' }), 'plan');
+    check('…and an English one stays English', arPlan.lang === 'en' && /[A-Za-z]/.test(arPlan.draft.items[0].title));
     const pg = await newPage('sara');
     await openProject(pg);
     const card = pg.locator('[data-ai-team-update]');

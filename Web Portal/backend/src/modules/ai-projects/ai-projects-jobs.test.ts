@@ -30,7 +30,7 @@ describe('AI for projects jobs', () => {
     const out = (await status.run(job('project-status', { facts, lang: 'ar' }), new AbortController().signal)) as { report: { headline: string; nextSteps: string[] }; aiParts: number };
     expect((chat.mock.calls[0] as unknown as [{ system: string }])[0].system).toContain('Modern Standard Arabic');
     expect(out.report.headline).toBe('نورثويند: تم إنجاز 50%');
-    expect(out.report.nextSteps).toEqual(['No open work is waiting right now.']);
+    expect(out.report.nextSteps).toEqual(['لا يوجد عمل مفتوح بانتظار التنفيذ حاليًا.']);
     expect(out.aiParts).toBeGreaterThan(0);
   });
 
@@ -69,7 +69,7 @@ describe('weekly early-warning notice', () => {
     const { n, notify } = make('2027-01-17T05:00:00Z'); // Sunday 09:00 in Muscat
     expect(await n.tick()).toBe(2);
     expect(notify).toHaveBeenCalledWith(expect.objectContaining({ userId: 'pm', title: 'Early warnings for Northwind: 1', body: 'Top: No updates in 12 days' }));
-    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ userId: 'pm2', title: 'تنبيهات مبكرة لمشروع Northwind: 1' }));
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ userId: 'pm2', title: 'تنبيهات مبكرة لمشروع Northwind: 1', body: 'أهمها: لا تحديثات منذ 12 يومًا' }));
     expect(await n.tick()).toBe(0);
   });
 

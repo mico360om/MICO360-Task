@@ -240,7 +240,7 @@ export async function registerAiProjectRoutes(app: FastifyInstance, deps: AiProj
     const projectId = await visible(req);
     const lang = await langFor(req.user!.id);
     const facts = await statusFacts(req, projectId);
-    const report = plainStatus(facts);
+    const report = plainStatus(facts, lang);
     const started = await startJob(req, { kind: 'project-status', subjectId: `${projectId}:${req.user!.id}`, input: { facts, lang } as unknown as Record<string, unknown> });
     return { data: { facts, report, text: statusText(report, facts, lang), lang, aiParts: 0, ...started } };
   });
@@ -267,7 +267,7 @@ export async function registerAiProjectRoutes(app: FastifyInstance, deps: AiProj
     const lang = await langFor(req.user!.id);
     // The figures are read again: whatever the page sends, the PDF says only numbers the project holds now.
     const facts = await statusFacts(req, projectId);
-    const checked = checkedReport(report, facts);
+    const checked = checkedReport(report, facts, lang);
     const meta: PdfMeta = {
       generatedAt: now(),
       timeZone: tz,
@@ -310,6 +310,7 @@ export async function registerAiProjectRoutes(app: FastifyInstance, deps: AiProj
     const warnings: Warning[] = earlyWarnings(
       { projectStatus: facts.status, idleDays: facts.idleDays, managerIds: facts.managerIds, tasks: facts.tasks, loads: loads.map((l) => ({ userId: l.id, due: l.due, limit: l.limit })) },
       (uid) => names.get(uid) ?? 'Someone',
+      await langFor(req.user!.id),
     );
     const taskRefs = Object.fromEntries(facts.tasks.map((t) => [t.id, { key: t.key, title: t.title }]));
     return { data: { warnings, people: Object.fromEntries(names), tasks: taskRefs } };
@@ -372,7 +373,7 @@ export async function registerAiProjectRoutes(app: FastifyInstance, deps: AiProj
     const balance = balanceWorkload(loads, facts.tasks, {
       away: q.away && q.until ? { userId: q.away, until: q.until } : null,
       focus: q.focus ? { userId: q.focus, taskIds: (q.tasks ?? '').split(',').filter(Boolean) } : null,
-    });
+    }, await langFor(req.user!.id));
     return { data: { ...balance, team: loads.map((l) => ({ id: l.id, name: l.name, due: l.due, limit: l.limit })), windowDays: LOAD_WORKING_DAYS } };
   });
 

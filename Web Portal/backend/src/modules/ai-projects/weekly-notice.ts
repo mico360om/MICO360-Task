@@ -8,7 +8,7 @@ import { todayKey } from '../../lib/due-date';
 import { shiftDay, weekdayOf, zonedClock } from '../../lib/working-days';
 import { earlyWarnings } from './early-warnings';
 import type { AiProjectsSource } from './ai-projects-source';
-import { weeklyNotice } from './lang';
+import { weeklyNotice, type Lang } from './lang';
 
 export const WEEKLY_NOTICE_TYPE = 'PROJECT_EARLY_WARNING';
 export const WEEKLY_MARK_KEY = 'aiProjects.weeklyNoticeSentWeek';
@@ -47,15 +47,22 @@ export function createWeeklyRiskNotice(deps: WeeklyNoticeDeps) {
       const names = new Map(people.map((p) => [p.id, p.name]));
       const team = people.filter((p) => facts.teamIds.includes(p.id)).map((p) => p.id);
       const counts = await deps.source.openDueCounts(team, at, new Date(`${shiftDay(today, 14)}T00:00:00Z`));
-      const warnings = earlyWarnings(
-        { projectStatus: facts.status, idleDays: facts.idleDays, managerIds: facts.managerIds, tasks: facts.tasks, loads: team.map((u) => ({ userId: u, due: counts.get(u) ?? 0, limit })) },
-        (id) => names.get(id) ?? 'Someone',
-      );
-      if (!warnings.length) continue;
+      // Each recipient's language (owner, 16 Dec 2026): the warnings worded once per language.
+      const warningsIn = (lang: Lang) =>
+        earlyWarnings(
+          { projectStatus: facts.status, idleDays: facts.idleDays, managerIds: facts.managerIds, tasks: facts.tasks, loads: team.map((u) => ({ userId: u, due: counts.get(u) ?? 0, limit })) },
+          (id) => names.get(id) ?? 'Someone',
+          lang,
+        );
+      const byLang = new Map<Lang, ReturnType<typeof earlyWarnings>>();
+      const inLang = (lang: Lang) => byLang.get(lang) ?? (byLang.set(lang, warningsIn(lang)), byLang.get(lang)!);
+      if (!inLang('en').length) continue;
       const langs = new Map(people.map((p) => [p.id, p.lang]));
       for (const userId of facts.managerIds) {
         if (!langs.has(userId)) continue;
-        const n = weeklyNotice(langs.get(userId)!, { project: facts.name, count: warnings.length, top: warnings[0]!.title });
+        const lang = langs.get(userId)!;
+        const warnings = inLang(lang);
+        const n = weeklyNotice(lang, { project: facts.name, count: warnings.length, top: warnings[0]!.title });
         await deps.notify({ userId, type: WEEKLY_NOTICE_TYPE, title: n.title, body: n.body, entityType: 'project', entityId: projectId, projectId });
         sent++;
       }
