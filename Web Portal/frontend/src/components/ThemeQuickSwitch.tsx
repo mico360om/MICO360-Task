@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { THEME_LABELS, THEME_OPTIONS, useThemeChoice, type ThemeChoice } from '../lib/theme';
+import { msg, t } from '../lib/i18n';
 
 const ICONS: Record<ThemeChoice, ReactNode> = {
   light: (
@@ -18,7 +19,7 @@ const ICONS: Record<ThemeChoice, ReactNode> = {
 };
 
 /** The short words on the account menu's buttons; each one's full name is read out. */
-const SHORT: Record<ThemeChoice, string> = { light: 'Light', dark: 'Dark', system: 'Auto' };
+const SHORT: Record<ThemeChoice, string> = { light: msg('Light'), dark: msg('Dark'), system: msg('Auto') };
 
 /**
  * 1.40: the account menu's quick light / dark / Auto switch — the same choice as Settings → Appearance,
@@ -29,26 +30,26 @@ export function ThemeQuickSwitch() {
   return (
     <div className="px-2.5 py-1.5">
       <div id="theme-quick-label" className="mb-1 text-xs font-medium text-ink-2">
-        Look
+        {t('Look')}
       </div>
       <div role="group" aria-labelledby="theme-quick-label" className="grid grid-cols-3 gap-0.5 rounded-lg border border-line p-0.5">
-        {THEME_OPTIONS.map((t) => (
+        {THEME_OPTIONS.map((c) => (
           <button
-            key={t}
+            key={c}
             type="button"
             role="menuitemradio"
-            aria-checked={theme === t}
-            aria-label={THEME_LABELS[t]}
-            title={THEME_LABELS[t]}
-            onClick={() => setTheme(t)}
+            aria-checked={theme === c}
+            aria-label={t(THEME_LABELS[c])}
+            title={t(THEME_LABELS[c])}
+            onClick={() => setTheme(c)}
             className={`flex items-center justify-center gap-1 rounded-md px-1.5 py-1 text-xs font-semibold transition-colors touch-wide:!min-h-11 ${
-              theme === t ? 'bg-brand text-white' : 'text-ink-2 hover:bg-ground hover:text-ink'
+              theme === c ? 'bg-brand text-white' : 'text-ink-2 hover:bg-ground hover:text-ink'
             }`}
           >
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              {ICONS[t]}
+              {ICONS[c]}
             </svg>
-            {SHORT[t]}
+            {t(SHORT[c])}
           </button>
         ))}
       </div>

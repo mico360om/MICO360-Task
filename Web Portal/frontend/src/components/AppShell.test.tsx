@@ -26,6 +26,8 @@ function renderShell(path = '/dashboard') {
             <Route path="/settings" element={<h1>Settings</h1>} />
             <Route path="/profile" element={<h1>Your profile</h1>} />
             <Route path="/about" element={<h1>About</h1>} />
+            <Route path="/meetings" element={<h1>Meetings</h1>} />
+            <Route path="/meetings/:id" element={<h1>A meeting</h1>} />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -241,6 +243,18 @@ describe('AppShell', () => {
       const fab = document.querySelector('[data-phone-fab]')!;
       expect(fab.className).toContain('phone:fixed');
       expect(fab.querySelectorAll('button[aria-haspopup="dialog"]')).toHaveLength(1);
+    });
+
+    it('no floating New task on the Meetings list on a phone: the page has its own + New meeting (one + button)', () => {
+      renderShell('/meetings');
+      expect(document.querySelector('[data-phone-fab]')!.className).toContain('phone:hidden');
+    });
+
+    it('the floating New task stays on other pages, a meeting\'s own page included', () => {
+      renderShell('/meetings/m1');
+      expect(document.querySelector('[data-phone-fab]')!.className).not.toContain('phone:hidden');
+      renderShell('/dashboard');
+      expect(document.querySelectorAll('[data-phone-fab]')[1]!.className).not.toContain('phone:hidden');
     });
 
     it('has a Close button, and closes when a page is chosen', async () => {

@@ -5,13 +5,15 @@ import { apiClient } from '../api/client';
 import { PREFERENCES_SCOPE, preferencesApi, type DatePreferences } from '../api/preferences';
 import { useAuthStore } from '../stores/auth-store';
 import { DATE_PREFS_KEY } from './useDatePrefs';
+import { msg } from './i18n';
 
 /** The user's theme preference. 'system' (shown as "Auto (follow device)") follows the OS via prefers-color-scheme. */
 export type ThemeChoice = 'light' | 'dark' | 'system';
 
 export const THEME_OPTIONS: ThemeChoice[] = ['light', 'dark', 'system'];
 /** The words people see for each choice (Settings → Appearance and the account menu). */
-export const THEME_LABELS: Record<ThemeChoice, string> = { light: 'Light', dark: 'Dark', system: 'Auto (follow device)' };
+// The English words (msg marks them for the Arabic catalog); where they are shown, t() turns them.
+export const THEME_LABELS: Record<ThemeChoice, string> = { light: msg('Light'), dark: msg('Dark'), system: msg('Auto (follow device)') };
 
 export const isThemeChoice = (v: unknown): v is ThemeChoice => v === 'light' || v === 'dark' || v === 'system';
 

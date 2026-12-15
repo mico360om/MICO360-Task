@@ -11,7 +11,7 @@ import { t as tx } from '../lib/i18n';
 /** Where it comes from: the side (the ☰ menu, a tablet's menu) or, on a phone, a sheet rising from the bottom (More). */
 export type DrawerPlacement = 'side' | 'sheet';
 
-export function MenuDrawer({ onClose, className = '', placement = 'side', label = 'Menu', children }: { onClose: () => void; className?: string; placement?: DrawerPlacement; label?: string; children: (close: () => void) => ReactNode }) {
+export function MenuDrawer({ onClose, className = '', placement = 'side', label, children }: { onClose: () => void; className?: string; placement?: DrawerPlacement; label?: string; children: (close: () => void) => ReactNode }) {
   const [closing, setClosing] = useState(false);
   const done = useRef(false);
   const finish = () => {
@@ -36,7 +36,7 @@ export function MenuDrawer({ onClose, className = '', placement = 'side', label 
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label={tx(label)}
+        aria-label={label ?? tx('Menu')}
         data-placement={placement}
         tabIndex={-1}
         data-state={closing ? 'closing' : 'open'}

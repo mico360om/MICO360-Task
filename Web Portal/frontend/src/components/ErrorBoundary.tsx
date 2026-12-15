@@ -58,14 +58,14 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       return (
         <div role="alert" className="grid min-h-screen place-items-center bg-ground p-6">
           <div className="card max-w-md p-6 text-center">
-            <h1 className="font-display text-xl font-bold text-ink">A new version of MICO360 Tasks is ready</h1>
-            <p className="mt-2 text-sm text-ink-2">This page is from the version before it. Reload to open the new one — your work is saved on the server.</p>
+            <h1 className="font-display text-xl font-bold text-ink">{t('A new version of MICO360 Tasks is ready')}</h1>
+            <p className="mt-2 text-sm text-ink-2">{t('This page is from the version before it. Reload to open the new one — your work is saved on the server.')}</p>
             <button
               type="button"
               onClick={() => window.location.reload()}
               className="mt-4 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-2 touch-wide:!min-h-11"
             >
-              Reload
+              {t('Reload')}
             </button>
           </div>
         </div>

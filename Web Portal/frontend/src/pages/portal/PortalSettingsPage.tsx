@@ -6,6 +6,7 @@ import { usePortalApi, usePreviewOff } from '../../components/portal/portal-cont
 import { portalKeys, usePortalSettings } from '../../components/portal/portal-queries';
 import { BackLink, Chip, LoadFailed, Loading, Section, usePortalPageName } from '../../components/portal/portal-ui';
 import { THEME_LABELS, THEME_OPTIONS, useThemeChoice } from '../../lib/theme';
+import { t as tx } from '../../lib/i18n';
 
 /** The kinds of notice a client may switch off, in the server's order and words. */
 const KINDS: { key: keyof PortalNoticeSwitches; label: string; hint: string }[] = [
@@ -129,7 +130,7 @@ export function PortalSettingsPage() {
                 aria-pressed={theme === t}
                 className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors touch-wide:!min-h-11 ${theme === t ? 'bg-brand text-white shadow-brand' : 'text-ink-2 hover:text-ink'}`}
               >
-                {THEME_LABELS[t]}
+                {tx(THEME_LABELS[t])}
               </button>
             ))}
           </div>

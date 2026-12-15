@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { NAV_ICONS } from '../Sidebar';
 import { chatBadgeText, chatNavLabel } from '../../lib/chat-badge';
+import { plural, t } from '../../lib/i18n';
 
 export interface BottomTabsProps {
   /** Unread chat messages (the side menu's Chat count). */
@@ -45,35 +46,35 @@ export function BottomTabs({ chatUnread, tasksDue, moreOpen, onMore }: BottomTab
   const due = tasksDue > 0 ? (tasksDue > 99 ? '99+' : String(tasksDue)) : null;
   const chat = chatBadgeText(chatUnread);
   const tabs: { to: string; label: string; name: string; icon: ReactNode; badge: string | null; end?: boolean }[] = [
-    { to: '/dashboard', label: 'Home', name: 'Home', icon: HOME_ICON, badge: null },
-    { to: '/my-tasks', label: 'My Tasks', name: due ? `My Tasks, ${tasksDue} due now` : 'My Tasks', icon: NAV_ICONS.tasks, badge: due },
-    { to: '/meetings', label: 'Meetings', name: 'Meetings', icon: NAV_ICONS.meetings, badge: null },
-    { to: '/chat', label: 'Chat', name: chatNavLabel(chatUnread), icon: NAV_ICONS.chat, badge: chat },
+    { to: '/dashboard', label: t('Home'), name: t('Home'), icon: HOME_ICON, badge: null },
+    { to: '/my-tasks', label: t('My Tasks'), name: due ? plural(tasksDue, { one: 'My Tasks, {count} due now', other: 'My Tasks, {count} due now' }) : t('My Tasks'), icon: NAV_ICONS.tasks, badge: due },
+    { to: '/meetings', label: t('Meetings'), name: t('Meetings'), icon: NAV_ICONS.meetings, badge: null },
+    { to: '/chat', label: t('Chat'), name: chatNavLabel(chatUnread), icon: NAV_ICONS.chat, badge: chat },
   ];
   return (
     <nav
-      aria-label="Quick menu"
+      aria-label={t('Quick menu')}
       data-bottom-tabs
       className="phone-chrome fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-1px_12px_rgb(0_0_0/0.04)] backdrop-blur md:hidden"
     >
-      {tabs.map((t) => (
-        <NavLink key={t.to} to={t.to} end={t.end} aria-label={t.name} className={tabClass}>
+      {tabs.map((tab) => (
+        <NavLink key={tab.to} to={tab.to} end={tab.end} aria-label={tab.name} className={tabClass}>
           {({ isActive }) => (
             <>
               <span className={`${pill(isActive)} group-focus-visible:ring-2 group-focus-visible:ring-brand`}>
-                <TabIcon>{t.icon}</TabIcon>
-                {t.badge ? <Badge text={t.badge} /> : null}
+                <TabIcon>{tab.icon}</TabIcon>
+                {tab.badge ? <Badge text={tab.badge} /> : null}
               </span>
-              <span className={word(isActive)}>{t.label}</span>
+              <span className={word(isActive)}>{tab.label}</span>
             </>
           )}
         </NavLink>
       ))}
-      <button type="button" onClick={onMore} aria-label="More" aria-haspopup="dialog" aria-expanded={moreOpen} data-tour="menu" className={tabClass}>
+      <button type="button" onClick={onMore} aria-label={t('More')} aria-haspopup="dialog" aria-expanded={moreOpen} data-tour="menu" className={tabClass}>
         <span className={`${pill(moreOpen)} group-focus-visible:ring-2 group-focus-visible:ring-brand`}>
           <TabIcon>{MORE_ICON}</TabIcon>
         </span>
-        <span className={word(moreOpen)}>More</span>
+        <span className={word(moreOpen)}>{t('More')}</span>
       </button>
     </nav>
   );

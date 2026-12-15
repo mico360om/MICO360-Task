@@ -11,6 +11,7 @@ import { notificationsApi } from '../api/notifications';
 import { NotificationSettings, PREFS_KEY } from '../components/settings/NotificationSettings';
 import { usersApi } from '../api/users';
 import { THEME_LABELS, THEME_OPTIONS, useThemeChoice } from '../lib/theme';
+import { t as tx } from '../lib/i18n';
 import { DatePreferences } from '../components/DatePreferences';
 import { photoUploadProblem } from '../lib/photo-upload';
 import { DAILY_EMAIL_ANCHOR, DailyEmailSettings } from '../components/settings/DailyEmailSettings';
@@ -243,7 +244,7 @@ export function SettingsPage() {
                   theme === t ? 'bg-brand text-white shadow-brand' : 'text-ink-2 hover:text-ink'
                 }`}
               >
-                {THEME_LABELS[t]}
+                {tx(THEME_LABELS[t])}
               </button>
             ))}
           </div>

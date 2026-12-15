@@ -76,7 +76,7 @@ const opensWhenArchived = (path: string) => OPEN_WHEN_ARCHIVED.some((p) => path 
  */
 function MoreSheet({ isAdmin, adminMenu, canLead, companyManager, chatUnread, trainingOverdue, appreciations, roomsEnabled, onClose }: { isAdmin: boolean; adminMenu: boolean; canLead: boolean; companyManager: boolean; chatUnread: number; trainingOverdue: number; appreciations: boolean; roomsEnabled: boolean; onClose: () => void }) {
   return (
-    <MenuDrawer className="md:hidden" placement="sheet" label="Menu" onClose={onClose}>
+    <MenuDrawer className="md:hidden" placement="sheet" label={t('Menu')} onClose={onClose}>
       {(close) => (
         <>
           <SheetHandle onClose={close} />
@@ -126,8 +126,9 @@ export function AppShell() {
   const isPhone = useIsPhone();
   const dueCounts = useQuery({ queryKey: PRIORITIES_KEY, queryFn: () => dashboardApi(apiClient).priorities(), enabled: isPhone, staleTime: 60_000 }).data?.counts;
   const tasksDue = myTasksDue(dueCounts);
-  // No floating New task over a conversation (its box is at the bottom).
-  const fabHidden = /^\/(chat|mico-ai)(\/|$)/.test(location.pathname);
+  // No floating New task over a conversation (its box is at the bottom), nor on the Meetings list, whose own
+  // + New meeting is the page's + button (two + buttons on a phone confused).
+  const fabHidden = /^\/(chat|mico-ai)(\/|$)/.test(location.pathname) || /^\/meetings\/?$/.test(location.pathname);
   // Unread chat messages, live: on the sidebar's Chat icon and, on a phone, the menu button.
   const chatUnread = useChatBadge();
   // Rows (compact / comfortable / detailed) and, 1.23.8, the folded menu and board column width: the
