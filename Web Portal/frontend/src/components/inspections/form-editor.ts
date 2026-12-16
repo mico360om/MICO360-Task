@@ -1,5 +1,7 @@
 import type { FormInput, InspectionForm } from '../../api/inspections';
-import { INSPECTION_LIMITS as L, limitsText, parseReading, type ItemKind, type SignatureRule } from '../../lib/inspection-rules';
+import { INSPECTION_LIMITS as L, parseReading, type ItemKind, type SignatureRule } from '../../lib/inspection-rules';
+import { t } from '../../lib/i18n';
+import { limitsWords } from './inspection-ui';
 
 /**
  * The forms manager's editing model: a form as it is typed (limits as text, so "-" or "0." can be
@@ -120,48 +122,47 @@ export function limitsPreview(item: Pick<DraftItem, 'unit' | 'min' | 'max'>): st
   const max = parseLimit(item.max);
   if (min === 'invalid' || max === 'invalid') return null;
   if (min !== null && max !== null && min > max) return null;
-  const text = limitsText({ min, max, unit: item.unit.trim() || null });
-  return text ? `Allowed: ${text}. A reading outside this fails.` : 'No limits: every reading is recorded as a pass.';
+  const text = limitsWords({ min, max, unit: item.unit.trim() || null });
+  return text ? t('Allowed: {limits}. A reading outside this fails.', { limits: text }) : t('No limits: every reading is recorded as a pass.');
 }
 
-const tooLong = (what: string, max: number) => `${what} can have at most ${max} characters.`;
 const blankToNull = (s: string) => (s.trim() ? s.trim() : null);
 
 /** Checks a draft as the server will, and gives what to send — or the problems, by where they are. */
 export function validateDraft(d: Draft): { ok: true; input: FormInput } | { ok: false; problems: Problems } {
   const problems: Problems = {};
   const title = d.title.trim();
-  if (!title) problems.title = 'Enter a title.';
-  else if (title.length > L.titleMax) problems.title = tooLong('A title', L.titleMax);
-  if (d.description.trim().length > L.descriptionMax) problems.description = tooLong('A description', L.descriptionMax);
-  if (d.sections.length === 0) problems.form = 'Add at least one section.';
-  else if (d.sections.length > L.sectionsMax) problems.form = `A form can have at most ${L.sectionsMax} sections.`;
-  else if (itemCount(d) > L.itemsMax) problems.form = `A form can have at most ${L.itemsMax} items.`;
+  if (!title) problems.title = t('Enter a title.');
+  else if (title.length > L.titleMax) problems.title = t('A title can have at most {max} characters.', { max: L.titleMax });
+  if (d.description.trim().length > L.descriptionMax) problems.description = t('A description can have at most {max} characters.', { max: L.descriptionMax });
+  if (d.sections.length === 0) problems.form = t('Add at least one section.');
+  else if (d.sections.length > L.sectionsMax) problems.form = t('A form can have at most {max} sections.', { max: L.sectionsMax });
+  else if (itemCount(d) > L.itemsMax) problems.form = t('A form can have at most {max} items.', { max: L.itemsMax });
 
   const sections: FormInput['sections'] = [];
   for (const s of d.sections) {
     const sTitle = s.title.trim();
-    if (!sTitle) problems[`section:${s.key}:title`] = 'Enter the section’s name.';
-    else if (sTitle.length > L.sectionTitleMax) problems[`section:${s.key}:title`] = tooLong('A section’s name', L.sectionTitleMax);
-    if (s.items.length === 0) problems[`section:${s.key}:items`] = 'Add at least one item to this section.';
+    if (!sTitle) problems[`section:${s.key}:title`] = t('Enter the section’s name.');
+    else if (sTitle.length > L.sectionTitleMax) problems[`section:${s.key}:title`] = t('A section’s name can have at most {max} characters.', { max: L.sectionTitleMax });
+    if (s.items.length === 0) problems[`section:${s.key}:items`] = t('Add at least one item to this section.');
     const items: FormInput['sections'][number]['items'] = [];
     for (const i of s.items) {
       const at = (field: string) => `item:${i.key}:${field}`;
       const label = i.label.trim();
-      if (!label) problems[at('label')] = 'Enter the item.';
-      else if (label.length > L.labelMax) problems[at('label')] = tooLong('An item', L.labelMax);
-      if (i.help.trim().length > L.helpMax) problems[at('help')] = tooLong('A hint', L.helpMax);
+      if (!label) problems[at('label')] = t('Enter the item.');
+      else if (label.length > L.labelMax) problems[at('label')] = t('An item can have at most {max} characters.', { max: L.labelMax });
+      if (i.help.trim().length > L.helpMax) problems[at('help')] = t('A hint can have at most {max} characters.', { max: L.helpMax });
       const id = i.id ? { id: i.id } : {};
       if (i.kind === 'CHECK') {
         items.push({ ...id, kind: 'CHECK', label, help: blankToNull(i.help) });
         continue;
       }
-      if (i.unit.trim().length > L.unitMax) problems[at('unit')] = tooLong('A unit', L.unitMax);
+      if (i.unit.trim().length > L.unitMax) problems[at('unit')] = t('A unit can have at most {max} characters.', { max: L.unitMax });
       const min = parseLimit(i.min);
       const max = parseLimit(i.max);
-      if (min === 'invalid') problems[at('min')] = 'Enter a number, or leave it empty.';
-      if (max === 'invalid') problems[at('max')] = 'Enter a number, or leave it empty.';
-      if (typeof min === 'number' && typeof max === 'number' && min > max) problems[at('min')] = 'The lowest allowed reading must not be above the highest.';
+      if (min === 'invalid') problems[at('min')] = t('Enter a number, or leave it empty.');
+      if (max === 'invalid') problems[at('max')] = t('Enter a number, or leave it empty.');
+      if (typeof min === 'number' && typeof max === 'number' && min > max) problems[at('min')] = t('The lowest allowed reading must not be above the highest.');
       items.push({ ...id, kind: 'READING', label, help: blankToNull(i.help), unit: blankToNull(i.unit), min: typeof min === 'number' ? min : null, max: typeof max === 'number' ? max : null });
     }
     sections.push({ ...(s.id ? { id: s.id } : {}), title: sTitle, items });

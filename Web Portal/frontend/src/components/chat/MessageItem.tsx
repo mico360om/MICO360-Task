@@ -9,6 +9,11 @@ import { ReactionPopover } from './EmojiPicker';
 import { Menu, type MenuItem } from './Popover';
 import { AlertIcon, ClockIcon, CopyIcon, DownloadIcon, EditIcon, FileIcon, MoreIcon, ReplyIcon, SmileIcon, Ticks, TrashIcon } from './icons';
 import { TOUCH_SQUARE } from '../../lib/touch';
+import { currentLang, msg, t } from '../../lib/i18n';
+import { fmtDate, intlLocale } from '../../lib/i18n/format';
+
+/** A count as people read it (grouped like before in English). */
+const countText = (n: number) => n.toLocaleString(currentLang() === 'ar' ? intlLocale() : 'en-US');
 
 /** Show the character counter once a draft gets close to the limit. */
 export const COUNTER_FROM = 3500;
@@ -62,6 +67,7 @@ export function clockTime(iso: string): string {
 
 /** "Friday 30 October 2026, 14:05". */
 function fullTime(iso: string): string {
+  if (currentLang() === 'ar') return fmtDate(iso, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   return dateTimeText(iso, undefined, { weekday: 'long', month: 'long' });
 }
 
@@ -101,17 +107,17 @@ function renderBody(body: string, knownUsernames: readonly string[], myUsername:
 }
 
 const RECEIPT_LABEL: Record<ReceiptStatus, string> = {
-  queued: 'Waiting for connection',
-  sending: 'Sending',
-  failed: 'Not sent',
-  sent: 'Sent',
-  delivered: 'Delivered',
-  read: 'Read',
+  queued: msg('Waiting for connection'),
+  sending: msg('Sending'),
+  failed: msg('Not sent'),
+  sent: msg('Sent'),
+  delivered: msg('Delivered'),
+  read: msg('Read'),
 };
 
 /** Where your message stands, as ticks (and the words for assistive tech and on hover). */
 function Receipt({ status, seenBy, onBubble = true }: { status: ReceiptStatus; seenBy?: number; onBubble?: boolean }) {
-  const label = status === 'read' && seenBy ? `Seen by ${seenBy}` : RECEIPT_LABEL[status];
+  const label = status === 'read' && seenBy ? t('Seen by {n}', { n: seenBy }) : t(RECEIPT_LABEL[status]);
   // On your brand-coloured bubble the ticks are light; beside a file (on the page) they use the text tones.
   const quiet = onBubble ? 'text-white/80' : 'text-ink-2';
   const seen = onBubble ? 'text-sky-200' : 'text-info';
@@ -133,12 +139,12 @@ function Receipt({ status, seenBy, onBubble = true }: { status: ReceiptStatus; s
 
 function ReplyQuote({ quote, mine, nameOf, onJump }: { quote: NonNullable<ShownMessage['replyTo']>; mine: boolean; nameOf: (id: string) => string; onJump: () => void }) {
   const who = nameOf(quote.userId);
-  const text = quote.deleted ? 'This message was deleted.' : quote.body.replace(/\s+/g, ' ');
+  const text = quote.deleted ? t('This message was deleted.') : quote.body.replace(/\s+/g, ' ');
   return (
     <button
       type="button"
       onClick={onJump}
-      aria-label={`Reply to ${who}: ${text} — show that message`}
+      aria-label={t('Reply to {name}: {text} — show that message', { name: who, text })}
       className={`mb-1 block w-full min-w-0 rounded-lg border-s-[3px] px-2.5 py-1 text-start text-xs transition-colors ${
         mine ? 'border-white/70 bg-black/15 text-white/90 hover:bg-black/25' : 'border-brand/60 bg-ground text-ink-2 hover:bg-line/50'
       }`}
@@ -161,7 +167,7 @@ function Attachments({ m, mine, onOpenImage }: { m: ShownMessage; mine: boolean;
             key={a.id}
             type="button"
             onClick={() => onOpenImage(a)}
-            aria-label={`Open ${a.fileName}`}
+            aria-label={t('Open {name}', { name: a.fileName })}
             className="block max-w-full overflow-hidden rounded-xl border border-line bg-ground transition-opacity hover:opacity-90"
           >
             <img src={fileUrl(a.url)} alt={a.fileName} loading="lazy" className="max-h-64 max-w-full object-contain sm:max-w-xs" />
@@ -173,7 +179,7 @@ function Attachments({ m, mine, onOpenImage }: { m: ShownMessage; mine: boolean;
             download={downloadNameFor(a.fileName)}
             target="_blank"
             rel="noreferrer"
-            aria-label={`Download ${a.fileName} (${formatSize(a.sizeBytes)})`}
+            aria-label={t('Download {name} ({size})', { name: a.fileName, size: formatSize(a.sizeBytes) })}
             className="flex max-w-full items-center gap-2.5 rounded-xl border border-line bg-surface px-3 py-2 text-start text-ink shadow-soft transition-colors hover:border-brand"
           >
             <span className="grid h-9 w-9 flex-none place-items-center rounded-lg bg-brand/10 text-brand"><FileIcon size={18} /></span>
@@ -198,7 +204,7 @@ function Attachments({ m, mine, onOpenImage }: { m: ShownMessage; mine: boolean;
           {m.pending === 'sending' || m.pending === 'queued' ? (
             <div
               role="progressbar"
-              aria-label={`Uploading ${f.name}`}
+              aria-label={t('Uploading {name}', { name: f.name })}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(f.progress * 100)}
@@ -219,7 +225,7 @@ function Reactions({ m, mine, myId, nameOf, onReact }: { m: ShownMessage; mine: 
     <div className={`mt-1 flex flex-wrap gap-1 ${mine ? 'justify-end' : ''}`}>
       {m.reactions.map((r) => {
         const reacted = r.userIds.includes(myId);
-        const who = r.userIds.map((id) => (id === myId ? 'You' : nameOf(id))).join(', ');
+        const who = r.userIds.map((id) => (id === myId ? t('You') : nameOf(id))).join(currentLang() === 'ar' ? '، ' : ', ');
         return (
           <button
             key={r.emoji}
@@ -257,7 +263,7 @@ function Editor({ initial, onSave, onCancel }: { initial: string; onSave: (body:
       <textarea
         value={body}
         dir="auto"
-        aria-label="Edit message"
+        aria-label={t('Edit message')}
         autoFocus
         onFocus={(e) => e.target.setSelectionRange(e.target.value.length, e.target.value.length)}
         aria-invalid={tooLong || undefined}
@@ -271,13 +277,13 @@ function Editor({ initial, onSave, onCancel }: { initial: string; onSave: (body:
       />
       <div className="flex items-center gap-3 text-xs">
         <button type="button" onClick={() => void save()} disabled={saving || tooLong} className="rounded-md bg-brand px-2.5 py-1 font-semibold text-white disabled:opacity-50">
-          {saving ? 'Saving…' : 'Save'}
+          {saving ? t('Saving…') : t('Save')}
         </button>
-        <button type="button" onClick={onCancel} className="font-medium text-ink-2 hover:text-ink hover:underline">Cancel</button>
-        <span className="text-ink-2">Enter to save · Esc to cancel</span>
+        <button type="button" onClick={onCancel} className="font-medium text-ink-2 hover:text-ink hover:underline">{t('Cancel')}</button>
+        <span className="text-ink-2">{t('Enter to save · Esc to cancel')}</span>
         {length > COUNTER_FROM ? (
           <span className={`ms-auto tabular-nums ${tooLong ? 'font-semibold text-danger' : 'text-ink-2'}`}>
-            {length.toLocaleString()} / {MAX_MESSAGE_LENGTH.toLocaleString()}
+            {countText(length)} / {countText(MAX_MESSAGE_LENGTH)}
           </span>
         ) : null}
       </div>
@@ -299,9 +305,9 @@ export const MessageItem = memo(function MessageItem({
   const settled = !m.pending && !m.error;
 
   const menu: MenuItem[] = [];
-  if (hasText) menu.push({ label: 'Copy text', icon: <CopyIcon size={16} />, onSelect: () => actions.copy(m) });
-  if (canEdit && hasText) menu.push({ label: 'Edit', icon: <EditIcon size={16} />, onSelect: () => actions.startEdit(m) });
-  if (canDelete) menu.push({ label: 'Delete', icon: <TrashIcon size={16} />, danger: true, onSelect: () => actions.remove(m) });
+  if (hasText) menu.push({ label: t('Copy text'), icon: <CopyIcon size={16} />, onSelect: () => actions.copy(m) });
+  if (canEdit && hasText) menu.push({ label: t('Edit'), icon: <EditIcon size={16} />, onSelect: () => actions.startEdit(m) });
+  if (canDelete) menu.push({ label: t('Delete'), icon: <TrashIcon size={16} />, danger: true, onSelect: () => actions.remove(m) });
 
   // Rounded corners, with the corner next to the sender squared off inside a group.
   const shape = mine
@@ -320,16 +326,16 @@ export const MessageItem = memo(function MessageItem({
         popover ? 'opacity-100' : revealed ? 'opacity-100' : 'pointer-events-none opacity-0 [@media(hover:hover)]:group-hover/msg:pointer-events-auto [@media(hover:hover)]:group-hover/msg:opacity-100 group-focus-within/msg:pointer-events-auto group-focus-within/msg:opacity-100'
       } ${mine ? 'end-0' : 'start-0'}`}
     >
-      <button ref={reactRef} type="button" onClick={() => setPopover((p) => (p === 'react' ? null : 'react'))} aria-label="Add reaction" aria-expanded={popover === 'react'} title="Add reaction" className={toolButton}>
+      <button ref={reactRef} type="button" onClick={() => setPopover((p) => (p === 'react' ? null : 'react'))} aria-label={t('Add reaction')} aria-expanded={popover === 'react'} title={t('Add reaction')} className={toolButton}>
         <SmileIcon size={17} />
       </button>
       {writable ? (
-        <button type="button" onClick={() => actions.reply(m)} aria-label="Reply" title="Reply" className={toolButton}>
+        <button type="button" onClick={() => actions.reply(m)} aria-label={t('Reply')} title={t('Reply')} className={toolButton}>
           <ReplyIcon size={17} />
         </button>
       ) : null}
       {menu.length > 0 ? (
-        <button ref={moreRef} type="button" onClick={() => setPopover((p) => (p === 'more' ? null : 'more'))} aria-label="More actions" aria-haspopup="menu" aria-expanded={popover === 'more'} title="More actions" className={toolButton}>
+        <button ref={moreRef} type="button" onClick={() => setPopover((p) => (p === 'more' ? null : 'more'))} aria-label={t('More actions')} aria-haspopup="menu" aria-expanded={popover === 'more'} title={t('More actions')} className={toolButton}>
           <MoreIcon size={17} />
         </button>
       ) : null}
@@ -363,7 +369,7 @@ export const MessageItem = memo(function MessageItem({
 
         <div className={`relative flex max-w-full flex-col ${mine ? 'items-end' : 'items-start'}`}>
           {deleted ? (
-            <div className="rounded-2xl border border-dashed border-line px-3.5 py-2 text-sm italic text-ink-2">This message was deleted.</div>
+            <div className="rounded-2xl border border-dashed border-line px-3.5 py-2 text-sm italic text-ink-2">{t('This message was deleted.')}</div>
           ) : editing ? (
             <Editor initial={m.body} onSave={(body) => actions.saveEdit(m.id, body)} onCancel={actions.cancelEdit} />
           ) : hasText || m.replyTo ? (
@@ -374,7 +380,7 @@ export const MessageItem = memo(function MessageItem({
               <span className="whitespace-pre-wrap">{renderBody(m.body, knownUsernames, myUsername, mine)}</span>
               {/* Time, "edited" and ticks float to the end of the last line when there is room. */}
               <span className={`float-end ms-3 mt-1.5 inline-flex translate-y-0.5 items-center gap-1 text-[11px] leading-none ${mine ? 'text-white/85' : 'text-ink-2'}`}>
-                {m.editedAt ? <span>Edited</span> : null}
+                {m.editedAt ? <span>{t('Edited')}</span> : null}
                 {m.editedAt ? <span aria-hidden="true">·</span> : null}
                 <time dateTime={m.createdAt} title={fullTime(m.createdAt)}>{clockTime(m.createdAt)}</time>
                 {mine && receipt ? <Receipt status={receipt.status} seenBy={receipt.seenBy} /> : null}
@@ -382,7 +388,7 @@ export const MessageItem = memo(function MessageItem({
             </div>
           ) : (
             // A file without a caption: no empty bubble, just its time beside the file.
-            <span className="sr-only">{`${mine ? 'You' : authorName} sent a file at ${clockTime(m.createdAt)}`}</span>
+            <span className="sr-only">{mine ? t('You sent a file at {time}', { time: clockTime(m.createdAt) }) : t('{name} sent a file at {time}', { name: authorName, time: clockTime(m.createdAt) })}</span>
           )}
           {!deleted ? <Attachments m={m} mine={mine} onOpenImage={actions.openImage} /> : null}
           {!deleted && !hasText && !m.replyTo && (m.attachments.length > 0 || m.pendingFiles?.length) ? (
@@ -397,26 +403,26 @@ export const MessageItem = memo(function MessageItem({
         {!deleted ? <Reactions m={m} mine={mine} myId={myId} nameOf={nameOf} onReact={(e) => actions.react(m, e)} /> : null}
 
         {m.pending === 'queued' ? (
-          <p className="mt-0.5 inline-flex items-center gap-1 px-1 text-[11px] text-ink-2"><ClockIcon size={12} /> Waiting for connection</p>
+          <p className="mt-0.5 inline-flex items-center gap-1 px-1 text-[11px] text-ink-2"><ClockIcon size={12} /> {t('Waiting for connection')}</p>
         ) : null}
         {m.pending === 'failed' ? (
           <div className="mt-1 flex flex-wrap items-center justify-end gap-x-2 gap-y-1 px-1 text-xs">
             <span dir="auto" className="inline-flex items-center gap-1 font-medium text-danger">
-              <AlertIcon size={14} /> Not sent{m.error ? ` — ${m.error}` : ''}
+              <AlertIcon size={14} /> {t('Not sent')}{m.error ? ` — ${m.error}` : ''}
             </span>
             {writable ? (
-              <button type="button" onClick={() => actions.retry(m)} className="rounded-md border border-line px-2 py-0.5 font-semibold text-brand hover:border-brand">Retry</button>
+              <button type="button" onClick={() => actions.retry(m)} className="rounded-md border border-line px-2 py-0.5 font-semibold text-brand hover:border-brand">{t('Retry')}</button>
             ) : null}
             {writable && m.body && !m.pendingFiles?.length ? (
-              <button type="button" onClick={() => actions.editUnsent(m)} className="rounded-md px-2 py-0.5 font-medium text-ink-2 hover:text-ink hover:underline">Edit</button>
+              <button type="button" onClick={() => actions.editUnsent(m)} className="rounded-md px-2 py-0.5 font-medium text-ink-2 hover:text-ink hover:underline">{t('Edit')}</button>
             ) : null}
-            <button type="button" onClick={() => actions.discard(m)} className="rounded-md px-2 py-0.5 font-medium text-ink-2 hover:text-ink hover:underline">Discard</button>
+            <button type="button" onClick={() => actions.discard(m)} className="rounded-md px-2 py-0.5 font-medium text-ink-2 hover:text-ink hover:underline">{t('Discard')}</button>
           </div>
         ) : null}
       </div>
 
       {popover === 'react' ? <ReactionPopover anchor={reactRef.current} onPick={(e) => actions.react(m, e)} onClose={() => setPopover(null)} /> : null}
-      {popover === 'more' ? <Menu anchor={moreRef.current} label="Message actions" items={menu} onClose={() => setPopover(null)} /> : null}
+      {popover === 'more' ? <Menu anchor={moreRef.current} label={t('Message actions')} items={menu} onClose={() => setPopover(null)} /> : null}
     </div>
   );
 });

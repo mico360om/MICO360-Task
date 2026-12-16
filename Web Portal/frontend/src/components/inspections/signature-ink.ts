@@ -5,6 +5,8 @@
  * turned on its side keeps the signature.
  */
 
+import { t } from '../../lib/i18n';
+
 /** A drawn signature or a typed one (the typed name is the signature), with the signer's name. */
 export interface SignatureValue {
   method: 'DRAWN' | 'TYPED';
@@ -125,9 +127,9 @@ export function drawStrokes(ctx: InkContext, strokes: ReadonlyArray<Stroke>, o: 
 
 /** What the signer still has to do (null: nothing). */
 export function signatureProblem(value: SignatureValue | null, required: boolean): string | null {
-  const sign = 'Sign here, or tick “Type my name instead”.';
+  const sign = t('Sign here, or tick “Type my name instead”.');
   if (!value) return required ? sign : null;
   if (value.method === 'DRAWN' && !value.image) return required ? sign : null;
-  if (!value.name.trim()) return 'Type the signer’s name.';
+  if (!value.name.trim()) return t('Type the signer’s name.');
   return null;
 }

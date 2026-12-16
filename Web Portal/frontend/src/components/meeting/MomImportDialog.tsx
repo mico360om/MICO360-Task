@@ -16,26 +16,25 @@ import { formatMeetingDay } from '../../lib/meetingFormat';
 import { dueDayKey, todayKey } from '../../lib/due-date';
 import { dayText } from '../../lib/day-words';
 import { useDateSettings } from '../../lib/useDatePrefs';
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-const list = (items: string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
+import { msg, plural, t } from '../../lib/i18n';
+import { fmtList } from '../../lib/i18n/format';
 
 /** The page's notice after an import: what came in, and what was left out as already there. */
 export function importSummary(c: ImportCounts, fromTitle: string): string {
   const parts = [
-    c.actionItems && plural(c.actionItems, 'action item'),
-    c.agendaItems && plural(c.agendaItems, 'agenda item'),
-    c.attendees && `${c.attendees} ${c.attendees === 1 ? 'person' : 'people'}`,
-    c.discussion && plural(c.discussion, 'discussion point'),
-    c.decisions && plural(c.decisions, 'decision'),
+    c.actionItems && plural(c.actionItems, { one: '{count} action item', other: '{count} action items' }),
+    c.agendaItems && plural(c.agendaItems, { one: '{count} agenda item', other: '{count} agenda items' }),
+    c.attendees && plural(c.attendees, { one: '{count} person', other: '{count} people' }),
+    c.discussion && plural(c.discussion, { one: '{count} discussion point', other: '{count} discussion points' }),
+    c.decisions && plural(c.decisions, { one: '{count} decision', other: '{count} decisions' }),
   ].filter((p): p is string => !!p);
-  if (!parts.length) return `Nothing new to import from “${fromTitle}”: everything chosen was already in this meeting.`;
-  const left = c.skipped ? ` ${c.skipped} ${c.skipped === 1 ? 'was' : 'were'} already in this meeting.` : '';
-  return `Imported ${list(parts)} from “${fromTitle}”.${left}`;
+  if (!parts.length) return t('Nothing new to import from “{title}”: everything chosen was already in this meeting.', { title: fromTitle });
+  const left = c.skipped ? ` ${plural(c.skipped, { one: '{count} was already in this meeting.', other: '{count} were already in this meeting.' })}` : '';
+  return `${t('Imported {items} from “{title}”.', { items: fmtList(parts), title: fromTitle })}${left}`;
 }
 
-const RELATED: Record<NonNullable<ImportSource['related']>, string> = { series: 'Same series', project: 'Same project' };
-const ALREADY = 'Already in this meeting';
+const RELATED: Record<NonNullable<ImportSource['related']>, string> = { series: msg('Same series'), project: msg('Same project') };
+const ALREADY = msg('Already in this meeting');
 
 /** Keys of what is ticked: a: person, g: agenda topic, x: action item, d: discussion point, c: decision. */
 type Key = `${'a' | 'g' | 'x' | 'd' | 'c'}:${string}`;
@@ -96,7 +95,7 @@ export function MomImportDialog({
 
   const { weekStart } = useDateSettings();
   const today = todayKey(timeZone);
-  const owners = useMemo(() => peopleOptions(directory, 'Unassigned'), [directory]);
+  const owners = useMemo(() => peopleOptions(directory, t('Unassigned')), [directory]);
   const toggle = (k: Key) => setTicked((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
 
   const importMut = useMutation({
@@ -121,7 +120,7 @@ export function MomImportDialog({
       });
     },
     onSuccess: (counts) => onDone(counts, preview!.source.title),
-    onError: (err) => setError(meetingFailure(err, 'Couldn’t import from that meeting.')),
+    onError: (err) => setError(meetingFailure(err, t('Couldn’t import from that meeting.'))),
   });
 
   const count = ticked.size;
@@ -134,14 +133,15 @@ export function MomImportDialog({
         <div className="absolute inset-0 bg-scrim animate-fade-in" onClick={importMut.isPending ? undefined : onClose} aria-hidden="true" />
         <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="mom-import-title" className={`card relative flex ${dialogPanel('form')} animate-scale-in flex-col overflow-hidden`}>
           <div className="border-b border-line px-5 py-4">
-            <h2 id="mom-import-title" className="font-display text-lg font-semibold text-ink">Import from previous MOM</h2>
+            <h2 id="mom-import-title" className="font-display text-lg font-semibold text-ink">{t('Import from previous MOM')}</h2>
             <p className="mt-0.5 text-sm text-ink-2">
               {preview ? (
-                <>
-                  From <bdi className="font-medium text-ink">{preview.source.title}</bdi>, {formatMeetingDay(preview.source.startAt, timeZone)}. Everything you bring in can be changed afterwards; that meeting stays as it is.
-                </>
+                (() => {
+                  const [a, b] = t('From {title}, {day}. Everything you bring in can be changed afterwards; that meeting stays as it is.', { title: '\u0000', day: formatMeetingDay(preview.source.startAt, timeZone) }).split('\u0000');
+                  return <>{a}<bdi className="font-medium text-ink">{preview.source.title}</bdi>{b}</>;
+                })()
               ) : (
-                'Pick an earlier meeting, then choose what to bring into this one.'
+                t('Pick an earlier meeting, then choose what to bring into this one.')
               )}
             </p>
           </div>
@@ -151,8 +151,8 @@ export function MomImportDialog({
               <div className="flex flex-col gap-3">
                 <input
                   type="search"
-                  aria-label="Search meetings"
-                  placeholder="Search by meeting or project name"
+                  aria-label={t('Search meetings')}
+                  placeholder={t('Search by meeting or project name')}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   className={fieldClass(false)}
@@ -164,16 +164,16 @@ export function MomImportDialog({
                   </div>
                 ) : sourcesQ.isError ? (
                   <p role="alert" className="text-sm text-danger">
-                    {meetingFailure(sourcesQ.error, 'Couldn’t load the meetings.')}{' '}
-                    <button type="button" onClick={() => void sourcesQ.refetch()} className="font-semibold underline">Retry</button>
+                    {meetingFailure(sourcesQ.error, t('Couldn’t load the meetings.'))}{' '}
+                    <button type="button" onClick={() => void sourcesQ.refetch()} className="font-semibold underline">{t('Retry')}</button>
                   </p>
                 ) : sources.length === 0 ? (
-                  <p className="rounded-lg bg-ground px-3 py-3 text-sm text-ink-2">{q.trim() ? 'No meetings match that search.' : 'There are no other meetings you can open yet.'}</p>
+                  <p className="rounded-lg bg-ground px-3 py-3 text-sm text-ink-2">{q.trim() ? t('No meetings match that search.') : t('There are no other meetings you can open yet.')}</p>
                 ) : (
-                  <ul className="flex flex-col divide-y divide-line rounded-lg border border-line" aria-label="Meetings to import from">
+                  <ul className="flex flex-col divide-y divide-line rounded-lg border border-line" aria-label={t('Meetings to import from')}>
                     {sources.map((s) => (
                       <li key={s.id}>
-                        <button type="button" onClick={() => setSourceId(s.id)} className="flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left hover:bg-ground focus-visible:bg-ground">
+                        <button type="button" onClick={() => setSourceId(s.id)} className="flex min-h-11 w-full items-center gap-3 px-3 py-2 text-start hover:bg-ground focus-visible:bg-ground">
                           <span className="min-w-0 flex-1">
                             <bdi className="block truncate text-sm font-medium text-ink">{s.title}</bdi>
                             <span className="block truncate text-xs text-ink-3">
@@ -181,7 +181,7 @@ export function MomImportDialog({
                               {s.projectName ? <> · <bdi>{s.projectName}</bdi></> : null}
                             </span>
                           </span>
-                          {s.related ? <span className="shrink-0 rounded bg-brand/10 px-1.5 py-0.5 text-[11px] font-medium text-brand">{RELATED[s.related]}</span> : null}
+                          {s.related ? <span className="shrink-0 rounded bg-brand/10 px-1.5 py-0.5 text-[11px] font-medium text-brand">{t(RELATED[s.related])}</span> : null}
                         </button>
                       </li>
                     ))}
@@ -196,37 +196,37 @@ export function MomImportDialog({
               </div>
             ) : previewQ.isError || !preview ? (
               <p role="alert" className="text-sm text-danger">
-                {meetingFailure(previewQ.error, 'Couldn’t open that meeting.')}{' '}
-                <button type="button" onClick={() => void previewQ.refetch()} className="font-semibold underline">Retry</button>
+                {meetingFailure(previewQ.error, t('Couldn’t open that meeting.'))}{' '}
+                <button type="button" onClick={() => void previewQ.refetch()} className="font-semibold underline">{t('Retry')}</button>
               </p>
             ) : (
               <div className="flex flex-col gap-5">
-                {empty ? <p className="rounded-lg bg-ground px-3 py-3 text-sm text-ink-2">That meeting has nothing to import.</p> : null}
+                {empty ? <p className="rounded-lg bg-ground px-3 py-3 text-sm text-ink-2">{t('That meeting has nothing to import.')}</p> : null}
 
                 {preview.canImportPeople ? (
                   preview.attendees.length ? (
-                    <Part title="People" hint="Added to the attendee list. No invitation is sent until you send one.">
+                    <Part title={t('People')} hint={t('Added to the attendee list. No invitation is sent until you send one.')}>
                       {preview.attendees.map((a) => {
-                        const name = (a.userId ? userName(directory, a.userId) : null) ?? a.externalName ?? a.externalEmail ?? 'A guest';
-                        const why = a.already ? ALREADY : !a.invitable ? 'Can’t be invited to this meeting' : null;
+                        const name = (a.userId ? userName(directory, a.userId) : null) ?? a.externalName ?? a.externalEmail ?? t('A guest');
+                        const why = a.already ? t(ALREADY) : !a.invitable ? t('Can’t be invited to this meeting') : null;
                         return <Tick key={a.id} k={`a:${a.id}`} ticked={ticked} toggle={toggle} disabled={!!why} label={<bdi>{name}</bdi>} note={why} sub={a.userId ? null : a.externalEmail} />;
                       })}
                     </Part>
                   ) : null
                 ) : (
-                  <p className="text-xs text-ink-2">Only the meeting’s organizers can add people, so people aren’t imported.</p>
+                  <p className="text-xs text-ink-2">{t('Only the meeting’s organizers can add people, so people aren’t imported.')}</p>
                 )}
 
                 {preview.agendaItems.length ? (
-                  <Part title="Agenda items" hint="Added to the end of the agenda.">
+                  <Part title={t('Agenda items')} hint={t('Added to the end of the agenda.')}>
                     {preview.agendaItems.map((g) => (
-                      <Tick key={g.id} k={`g:${g.id}`} ticked={ticked} toggle={toggle} disabled={g.already} label={<bdi>{g.title}</bdi>} note={g.already ? ALREADY : null} />
+                      <Tick key={g.id} k={`g:${g.id}`} ticked={ticked} toggle={toggle} disabled={g.already} label={<bdi>{g.title}</bdi>} note={g.already ? t(ALREADY) : null} />
                     ))}
                   </Part>
                 ) : null}
 
                 {preview.actionItems.length ? (
-                  <Part title="Action items" hint="Open ones are ticked. Each copy is linked to its original: ticking the copy done also marks the original done.">
+                  <Part title={t('Action items')} hint={t('Open ones are ticked. Each copy is linked to its original: ticking the copy done also marks the original done.')}>
                     {preview.actionItems.map((x) => {
                       const e = edits[x.id] ?? {};
                       const owner = e.assigneeId !== undefined ? e.assigneeId : (x.assigneeId ?? '');
@@ -240,27 +240,27 @@ export function MomImportDialog({
                             toggle={toggle}
                             disabled={x.already}
                             label={<bdi>{x.description}</bdi>}
-                            note={x.already ? ALREADY : x.done ? ACTION_STATUS_LABELS[x.status] : null}
-                            sub={x.agendaTitle ? `Topic: ${x.agendaTitle}` : null}
+                            note={x.already ? t(ALREADY) : x.done ? t(ACTION_STATUS_LABELS[x.status], undefined, 'status') : null}
+                            sub={x.agendaTitle ? t('Topic: {title}', { title: x.agendaTitle }) : null}
                           />
                           {on ? (
                             <div className="ms-7 flex flex-wrap gap-2">
                               <SearchableSelect
-                                ariaLabel={`Owner of “${x.description}”`}
+                                ariaLabel={t('Owner of “{item}”', { item: x.description })}
                                 className="w-48 max-w-full"
                                 options={owners}
                                 value={owner}
                                 onChange={(v) => setEdits((all) => ({ ...all, [x.id]: { ...all[x.id], assigneeId: v } }))}
                               />
                               <DayPickerButton
-                                ariaLabel={`Due date of “${x.description}”: ${day ? dayText(day) : 'No due date'}`}
+                                ariaLabel={t('Due date of “{item}”: {day}', { item: x.description, day: day ? dayText(day) : t('No due date') })}
                                 value={day}
                                 today={today}
                                 weekStart={weekStart}
-                                placeholder="No due date"
-                                clearLabel="No due date"
+                                placeholder={t('No due date')}
+                                clearLabel={t('No due date')}
                                 onPick={(next) => setEdits((all) => ({ ...all, [x.id]: { ...all[x.id], day: next ?? '' } }))}
-                                className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-left text-sm outline-none transition-colors hover:border-ink-3 focus:border-brand focus:ring-2 focus:ring-brand/20"
+                                className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-start text-sm outline-none transition-colors hover:border-ink-3 focus:border-brand focus:ring-2 focus:ring-brand/20"
                               />
                             </div>
                           ) : null}
@@ -272,12 +272,12 @@ export function MomImportDialog({
 
                 {preview.discussion.length || preview.decisions.length ? (
                   preview.finalMinutesLocked ? (
-                    <p className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">This meeting’s Final MOM is final. Reopen it to add discussion points or decisions.</p>
+                    <p className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">{t('This meeting’s Final MOM is final. Reopen it to add discussion points or decisions.')}</p>
                   ) : null
                 ) : null}
 
                 {preview.discussion.length ? (
-                  <Part title="Discussion points" hint="Added to this meeting’s Final MOM draft, under the same topic.">
+                  <Part title={t('Discussion points')} hint={t('Added to this meeting’s Final MOM draft, under the same topic.')}>
                     {preview.discussion.map((d) => (
                       <Tick
                         key={d.index}
@@ -285,17 +285,17 @@ export function MomImportDialog({
                         ticked={ticked}
                         toggle={toggle}
                         disabled={d.already || preview.finalMinutesLocked}
-                        label={<><span className="font-medium">{d.topic}:</span> <bdi className="whitespace-pre-wrap">{d.text}</bdi></>}
-                        note={d.already ? ALREADY : null}
+                        label={<><span dir="auto" className="font-medium">{d.topic}:</span> <bdi className="whitespace-pre-wrap">{d.text}</bdi></>}
+                        note={d.already ? t(ALREADY) : null}
                       />
                     ))}
                   </Part>
                 ) : null}
 
                 {preview.decisions.length ? (
-                  <Part title="Decisions" hint="Added to this meeting’s Final MOM draft.">
+                  <Part title={t('Decisions')} hint={t('Added to this meeting’s Final MOM draft.')}>
                     {preview.decisions.map((c) => (
-                      <Tick key={c.index} k={`c:${c.index}`} ticked={ticked} toggle={toggle} disabled={c.already || preview.finalMinutesLocked} label={<bdi>{c.text}</bdi>} note={c.already ? ALREADY : null} />
+                      <Tick key={c.index} k={`c:${c.index}`} ticked={ticked} toggle={toggle} disabled={c.already || preview.finalMinutesLocked} label={<bdi>{c.text}</bdi>} note={c.already ? t(ALREADY) : null} />
                     ))}
                   </Part>
                 ) : null}
@@ -307,13 +307,12 @@ export function MomImportDialog({
           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3">
             {sourceId ? (
               <Button variant="ghost" className="me-auto" onClick={() => { setSourceId(null); setError(null); }} disabled={importMut.isPending}>
-                Choose another meeting
-              </Button>
+                {t('Choose another meeting')}</Button>
             ) : null}
-            <Button variant="secondary" onClick={onClose} disabled={importMut.isPending}>Cancel</Button>
+            <Button variant="secondary" onClick={onClose} disabled={importMut.isPending}>{t('Cancel')}</Button>
             {sourceId ? (
               <Button onClick={() => { setError(null); importMut.mutate(); }} loading={importMut.isPending} disabled={!preview || count === 0}>
-                {`Import ${plural(count, 'item')}`}
+                {plural(count, { one: 'Import {count} item', other: 'Import {count} items' })}
               </Button>
             ) : null}
           </div>

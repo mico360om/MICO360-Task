@@ -4,9 +4,10 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import { inspectionsApi, type FormRef, type InspectionListItem } from '../../api/inspections';
 import { Button } from '../ui/Button';
-import { InspectIcon, OutcomePill, problemText } from './inspection-ui';
+import { fillIn, InspectIcon, outcomeOf, OutcomePill, problemText, slot } from './inspection-ui';
 import { StartDialog, type InspectionTaskOption } from './ProjectInspectionsTab';
 import { TOUCH_TALL } from '../../lib/touch';
+import { t } from '../../lib/i18n';
 
 const primaryLink =
   'inline-flex items-center justify-center gap-2 rounded-xl bg-brand-gradient px-3 py-1.5 text-sm font-semibold text-white shadow-brand transition-all hover:-translate-y-0.5 hover:shadow-lift touch-wide:min-h-11';
@@ -19,13 +20,13 @@ function CheckForm({ form, place, taskId, projectId, attached, canStart }: { for
     mutationFn: () => inspectionsApi(apiClient).start(projectId, { formId: form.id, taskId, place }),
     onMutate: () => setProblem(null),
     onSuccess: (started) => navigate(`/inspections/${encodeURIComponent(started.id)}`),
-    onError: (e) => setProblem(problemText(e, 'Couldn’t start it. Check your connection and try again.')),
+    onError: (e) => setProblem(problemText(e, t('Couldn’t start it. Check your connection and try again.'))),
   });
   const inProgress = attached.find((x) => x.status === 'IN_PROGRESS');
   const finished = attached.find((x) => x.status === 'FINISHED');
   return (
     <div className="mb-2 rounded-xl border border-brand/25 bg-brand/5 p-3">
-      <p className="text-xs text-ink-2">Carried out with the form</p>
+      <p className="text-xs text-ink-2">{t('Carried out with the form')}</p>
       <p className="font-semibold text-ink">
         <bdi>{form.title}</bdi>
         {place ? (
@@ -35,20 +36,17 @@ function CheckForm({ form, place, taskId, projectId, attached, canStart }: { for
           </span>
         ) : null}
       </p>
-      {form.deleted ? <p className="mt-0.5 text-xs text-ink-2">Form deleted — this check can still be done.</p> : null}
+      {form.deleted ? <p className="mt-0.5 text-xs text-ink-2">{t('Form deleted — this check can still be done.')}</p> : null}
       <div className="mt-2">
         {inProgress ? (
           <Link to={`/inspections/${encodeURIComponent(inProgress.id)}`} className={primaryLink}>
-            Continue inspection
-          </Link>
+            {t('Continue inspection')}</Link>
         ) : finished ? (
           <Link to={`/inspections/${encodeURIComponent(finished.id)}`} className={primaryLink}>
-            View report
-          </Link>
+            {t('View report')}</Link>
         ) : canStart ? (
           <Button size="sm" onClick={() => startM.mutate()} loading={startM.isPending} className={TOUCH_TALL}>
-            Start inspection
-          </Button>
+            {t('Start inspection')}</Button>
         ) : null}
       </div>
       {problem ? (
@@ -99,15 +97,17 @@ export function TaskInspections({
     <section role="region" aria-labelledby={heading}>
       <h3 id={heading} className="eyebrow mb-1.5 flex items-center gap-1.5">
         {InspectIcon.clipboard}
-        Inspections
+        {t('Inspections')}
       </h3>
       {form ? <CheckForm form={form} place={place ?? null} taskId={taskId} projectId={projectId} attached={attached} canStart={canStart} /> : null}
       {of ? (
         <p className="mb-2 rounded-lg bg-ground px-2.5 py-1.5 text-xs text-ink-2">
-          Follows up <bdi>“{of.item}”</bdi> from the inspection{' '}
-          <Link to={`/inspections/${encodeURIComponent(of.inspection.id)}`} className="font-semibold text-brand hover:underline">
-            <bdi>{of.inspection.title}</bdi>
-          </Link>
+          {fillIn(t('Follows up “{item}” from the inspection {inspection}', { item: slot(0), inspection: slot(1) }), [
+            <bdi key="item">{of.item}</bdi>,
+            <Link key="inspection" to={`/inspections/${encodeURIComponent(of.inspection.id)}`} className="font-semibold text-brand hover:underline">
+              <bdi>{of.inspection.title}</bdi>
+            </Link>,
+          ])}
         </p>
       ) : null}
       {attached.length ? (
@@ -117,7 +117,7 @@ export function TaskInspections({
               <Link to={`/inspections/${encodeURIComponent(x.id)}`} className="min-w-0 break-words text-sm font-semibold text-ink hover:text-brand">
                 <bdi>{x.title}</bdi>
               </Link>
-              {x.status === 'FINISHED' ? <OutcomePill status="FINISHED" failed={x.counts.failed} result={x.result} /> : <span className="text-xs text-ink-2">{x.result}</span>}
+              {x.status === 'FINISHED' ? <OutcomePill status="FINISHED" failed={x.counts.failed} result={outcomeOf(x)} /> : <span className="text-xs text-ink-2">{outcomeOf(x)}</span>}
             </li>
           ))}
         </ul>
@@ -125,7 +125,7 @@ export function TaskInspections({
       {/* Another inspection for it (a check that has none yet has its own button above). */}
       {offerStart && !(form && !attached.length) ? (
         <button type="button" onClick={() => setStarting(true)} className={`tap mt-1.5 text-xs font-semibold text-brand hover:underline ${TOUCH_TALL}`}>
-          {form ? 'Start another inspection' : 'Start an inspection for this task'}
+          {form ? t('Start another inspection') : t('Start an inspection for this task')}
         </button>
       ) : null}
       {starting ? <StartDialog projectId={projectId} tasks={[task]} fixedTask={task} onClose={() => setStarting(false)} /> : null}

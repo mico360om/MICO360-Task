@@ -16,8 +16,8 @@ import { SendResults } from './InviteDialog';
 import { EMAIL_PREVIEW_SANDBOX, emailPreviewDoc } from '../../lib/email-preview';
 import { minutesSendsKey } from './MinutesSentLog';
 import { dialogLayer, dialogPanel } from '../ui/dialog-size';
+import { msg, plural, t } from '../../lib/i18n';
 
-const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** The most addresses one send may go to (as the server: Mailjet takes 50 per email). */
 export const MAX_ADDRESSES = 50;
@@ -30,11 +30,11 @@ const addresseeOf = (a: Added): MinutesAddressee => (a.kind === 'user' ? { userI
 
 /** Why one of the meeting's people gets their own email, or nothing. */
 const COPY_NOTE: Partial<Record<MinutesCopy, string>> = {
-  own: 'Their own email (another company)',
-  later: 'Gets the minutes once they’re final',
-  none: 'Can’t open this meeting',
+  own: msg('Their own email (another company)'),
+  later: msg('Gets the minutes once they’re final'),
+  none: msg('Can’t open this meeting'),
   // 1.23.7: a client who turned minutes notifications off (or the team did, for this project).
-  off: 'Not sent — notifications for minutes are off for this client',
+  off: msg('Not sent — notifications for minutes are off for this client'),
 };
 const canGet = (copy: MinutesCopy | undefined) => copy !== 'later' && copy !== 'none' && copy !== 'off';
 
@@ -89,7 +89,7 @@ export function MinutesEmailDialog({ meeting, onClose, prefill }: { meeting: Mee
   const send = useMutation({
     mutationFn: () => api.sendMinutes(meeting.id, { to: [...ticked.map((r) => ({ email: r.email })), ...addedTo.map(addresseeOf)], cc: cc.map(addresseeOf) }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: [...minutesSendsKey(meeting.id)] }),
-    onError: (err) => setError(meetingFailure(err, 'Couldn’t email the minutes.')),
+    onError: (err) => setError(meetingFailure(err, t('Couldn’t email the minutes.'))),
   });
 
   const toggle = (email: string) =>
@@ -103,10 +103,10 @@ export function MinutesEmailDialog({ meeting, onClose, prefill }: { meeting: Mee
   /** On To: off Cc (To wins). Returns a problem, or null. */
   const addToTo = (a: Added): string | null => {
     const key = keyOf(a);
-    if (toKeys.has(key)) return 'That’s already on To.';
+    if (toKeys.has(key)) return t('That’s already on To.');
     const mine = a.kind === 'address' ? roster.find((r) => r.email.toLowerCase() === a.email.toLowerCase()) : undefined;
     if (mine) {
-      if (!canGet(mine.copy)) return mine.copy === 'off' ? `Notifications for minutes are off for ${mine.name}.` : `${mine.name} can’t get these minutes.`;
+      if (!canGet(mine.copy)) return mine.copy === 'off' ? t('Notifications for minutes are off for {name}.', { name: mine.name }) : t('{name} can’t get these minutes.', { name: mine.name });
       // One of the meeting's people: tick them rather than adding them twice.
       setLeft((s) => new Set([...s].filter((e) => e !== mine.email.toLowerCase())));
     } else setAddedTo((list) => [...list, a]);
@@ -115,8 +115,8 @@ export function MinutesEmailDialog({ meeting, onClose, prefill }: { meeting: Mee
   };
   const addToCc = (a: Added): string | null => {
     const key = keyOf(a);
-    if (toKeys.has(key)) return 'That’s already on To.';
-    if (ccKeys.has(key)) return 'That’s already on Cc.';
+    if (toKeys.has(key)) return t('That’s already on To.');
+    if (ccKeys.has(key)) return t('That’s already on Cc.');
     setCc((list) => [...list, a]);
     return null;
   };
@@ -131,7 +131,7 @@ export function MinutesEmailDialog({ meeting, onClose, prefill }: { meeting: Mee
   const toOptions = colleagueOptions((k) => toKeys.has(k) || onMeetingAsUser.has(k));
   const suggestions = (Array.isArray(suggestionsQ.data) ? suggestionsQ.data : []).filter((s) => !toKeys.has(`e:${s.email.toLowerCase()}`) && !ccKeys.has(`e:${s.email.toLowerCase()}`));
   const ccOptions = [
-    ...suggestions.map((s) => ({ value: `e:${s.email}`, label: s.name || s.email, hint: s.name ? s.email : 'Used before' })),
+    ...suggestions.map((s) => ({ value: `e:${s.email}`, label: s.name || s.email, hint: s.name ? s.email : t('Used before') })),
     ...colleagueOptions((k) => toKeys.has(k) || ccKeys.has(k)),
   ];
   const fromOption = (value: string): Added | null => {
@@ -152,15 +152,16 @@ export function MinutesEmailDialog({ meeting, onClose, prefill }: { meeting: Mee
         <div className="absolute inset-0 bg-scrim animate-fade-in" onClick={send.isPending ? undefined : onClose} aria-hidden="true" />
         <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="minutes-title" className={`card relative flex ${dialogPanel('form')} animate-scale-in flex-col overflow-hidden`}>
           <div className="border-b border-line px-5 py-4">
-            <h2 id="minutes-title" className="font-display text-lg font-semibold text-ink">Email the minutes</h2>
+            <h2 id="minutes-title" className="font-display text-lg font-semibold text-ink">{t('Email the minutes')}</h2>
             <p className="mt-0.5 text-sm text-ink-2">
-              {preview?.final ? 'The final minutes go' : 'The minutes (not marked final yet) go'} as a PDF attachment, in one email: everyone on it sees who got it.
-            </p>
+              {preview?.final
+                ? t('The final minutes go as a PDF attachment, in one email: everyone on it sees who got it.')
+                : t('The minutes (not marked final yet) go as a PDF attachment, in one email: everyone on it sees who got it.')}</p>
           </div>
 
           <div className="flex-1 overflow-y-auto px-5 py-4">
             {send.isSuccess ? (
-              <SendResults report={send.data} what="Minutes" />
+              <SendResults report={send.data} what={t('Minutes')} />
             ) : previewQ.isLoading ? (
               <div className="flex flex-col gap-2" aria-busy="true">
                 <div className="skeleton h-4 w-1/2" />
@@ -168,16 +169,16 @@ export function MinutesEmailDialog({ meeting, onClose, prefill }: { meeting: Mee
               </div>
             ) : previewQ.isError || !preview ? (
               <p role="alert" className="text-sm text-danger">
-                {meetingFailure(previewQ.error, 'Couldn’t prepare the email.')}{' '}
-                <button type="button" onClick={() => void previewQ.refetch()} className="font-semibold underline">Retry</button>
+                {meetingFailure(previewQ.error, t('Couldn’t prepare the email.'))}{' '}
+                <button type="button" onClick={() => void previewQ.refetch()} className="font-semibold underline">{t('Retry')}</button>
               </p>
             ) : (
               <div className="flex flex-col gap-4">
                 <fieldset className="min-w-0 rounded-xl border border-line p-3">
-                  <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-ink-3">To ({toCount})</legend>
+                  <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-ink-3">{t('To ({count})', { count: toCount })}</legend>
                   <div className="mb-1 flex gap-3 text-xs">
-                    <button type="button" onClick={() => setLeft(new Set())} className={`font-medium text-brand hover:underline ${TOUCH_TALL}`}>All</button>
-                    <button type="button" onClick={() => setLeft(new Set(roster.map((r) => r.email.toLowerCase())))} className={`font-medium text-brand hover:underline ${TOUCH_TALL}`}>None</button>
+                    <button type="button" onClick={() => setLeft(new Set())} className={`font-medium text-brand hover:underline ${TOUCH_TALL}`}>{t('All')}</button>
+                    <button type="button" onClick={() => setLeft(new Set(roster.map((r) => r.email.toLowerCase())))} className={`font-medium text-brand hover:underline ${TOUCH_TALL}`}>{t('None')}</button>
                   </div>
                   <ul className="flex max-h-56 flex-col overflow-y-auto">
                     {roster.map((r) => {
@@ -196,7 +197,7 @@ export function MinutesEmailDialog({ meeting, onClose, prefill }: { meeting: Mee
                             <span className="min-w-0">
                               <bdi className="block truncate font-medium text-ink">{r.name}</bdi>
                               <span title={r.email} className="block truncate text-xs text-ink-3" dir="ltr">{r.email}</span>
-                              {note ? <span className="block text-xs text-ink-2">{note}</span> : null}
+                              {note ? <span className="block text-xs text-ink-2">{t(note)}</span> : null}
                             </span>
                           </label>
                         </li>
@@ -204,13 +205,13 @@ export function MinutesEmailDialog({ meeting, onClose, prefill }: { meeting: Mee
                     })}
                   </ul>
                   {preview.missingEmail.length ? (
-                    <p className="mt-1 text-xs text-ink-2">No email address: {preview.missingEmail.map((m) => m.name).join(', ')}.</p>
+                    <p className="mt-1 text-xs text-ink-2">{t('No email address: {names}.', { names: preview.missingEmail.map((m) => m.name).join(', ') })}</p>
                   ) : null}
-                  <Chips list={addedTo} onRemove={(a) => setAddedTo((list) => list.filter((x) => keyOf(x) !== keyOf(a)))} label="Also on To" />
+                  <Chips list={addedTo} onRemove={(a) => setAddedTo((list) => list.filter((x) => keyOf(x) !== keyOf(a)))} label={t('Also on To')} />
                   <AddRow
                     line="To"
-                    pickLabel="Add a colleague to To"
-                    pickPlaceholder="Add a colleague…"
+                    pickLabel={t('Add a colleague to To')}
+                    pickPlaceholder={t('Add a colleague…')}
                     options={toOptions}
                     onPick={(v) => {
                       const a = fromOption(v);
@@ -221,12 +222,12 @@ export function MinutesEmailDialog({ meeting, onClose, prefill }: { meeting: Mee
                 </fieldset>
 
                 <fieldset className="min-w-0 rounded-xl border border-line p-3">
-                  <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-ink-3">Cc ({cc.length})</legend>
-                  <Chips list={cc} onRemove={(a) => setCc((list) => list.filter((x) => keyOf(x) !== keyOf(a)))} label="On Cc" />
+                  <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-ink-3">{t('Cc ({count})', { count: cc.length })}</legend>
+                  <Chips list={cc} onRemove={(a) => setCc((list) => list.filter((x) => keyOf(x) !== keyOf(a)))} label={t('On Cc')} />
                   <AddRow
                     line="Cc"
-                    pickLabel="Add a colleague or a recent address to Cc"
-                    pickPlaceholder="Add a colleague or a recent address…"
+                    pickLabel={t('Add a colleague or a recent address to Cc')}
+                    pickPlaceholder={t('Add a colleague or a recent address…')}
                     options={ccOptions}
                     onPick={(v) => {
                       const a = fromOption(v);
@@ -235,43 +236,53 @@ export function MinutesEmailDialog({ meeting, onClose, prefill }: { meeting: Mee
                     onAddress={(email) => addToCc({ kind: 'address', email, name: null })}
                   />
                 </fieldset>
-                <p className="-mt-2 text-xs text-ink-3">Typed addresses get the email only — they aren’t added to the meeting.</p>
+                <p className="-mt-2 text-xs text-ink-3">{t('Typed addresses get the email only — they aren’t added to the meeting.')}</p>
 
-                <section aria-label="Email preview" className="flex min-w-0 flex-col gap-2">
+                <section aria-label={t('Email preview')} className="flex min-w-0 flex-col gap-2">
                   <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-                    <dt className="text-ink-3">To</dt>
+                    <dt className="text-ink-3">{t('To')}</dt>
                     <dd className="min-w-0 break-words text-ink"><bdi>{shownLine(toLine)}</bdi></dd>
                     {cc.length ? (
                       <>
-                        <dt className="text-ink-3">Cc</dt>
+                        <dt className="text-ink-3">{t('Cc')}</dt>
                         <dd className="min-w-0 break-words text-ink"><bdi>{shownLine(cc.map(labelOf))}</bdi></dd>
                       </>
                     ) : null}
-                    <dt className="text-ink-3">Subject</dt>
+                    <dt className="text-ink-3">{t('Subject')}</dt>
                     <dd className="min-w-0 font-medium text-ink"><bdi>{preview.subject}</bdi></dd>
-                    <dt className="text-ink-3">Attached</dt>
+                    <dt className="text-ink-3">{t('Attached')}</dt>
                     <dd className="flex min-w-0 flex-wrap items-center gap-2 text-ink">
-                      <span>{preview.attachmentName}</span>
+                      <span dir="auto">{preview.attachmentName}</span>
                       <button
                         type="button"
-                        onClick={() => { setPdfError(null); void exportMinutes(meeting).catch((err) => setPdfError(meetingFailure(err, 'Couldn’t open the PDF.'))); }}
+                        onClick={() => { setPdfError(null); void exportMinutes(meeting).catch((err) => setPdfError(meetingFailure(err, t('Couldn’t open the PDF.')))); }}
                         className={`text-xs font-medium text-brand hover:underline ${TOUCH_TALL}`}
                       >
-                        Download to check
-                      </button>
+                        {t('Download to check')}</button>
                     </dd>
                   </dl>
                   {ownCopies.length ? (
                     <p className="text-xs text-ink-2">
-                      {ownCopies.map((r, i) => (
-                        <span key={r.email}>{i ? ', ' : ''}<bdi>{r.name}</bdi></span>
-                      ))}{' '}
-                      {ownCopies.length === 1 ? 'gets their own email' : 'get their own emails'} (another company), with their own copy of the minutes.
+                      {(() => {
+                        const [a, b] = plural(ownCopies.length, {
+                          one: '{names} gets their own email (another company), with their own copy of the minutes.',
+                          other: '{names} get their own emails (another company), with their own copy of the minutes.',
+                        }, { names: '\u0000' }).split('\u0000');
+                        return (
+                          <>
+                            {a}
+                            {ownCopies.map((r, i) => (
+                              <span key={r.email}>{i ? ', ' : ''}<bdi>{r.name}</bdi></span>
+                            ))}
+                            {b}
+                          </>
+                        );
+                      })()}
                     </p>
                   ) : null}
                   {pdfError ? <p role="alert" className="text-xs text-danger">{pdfError}</p> : null}
                   {/* The real email, sandboxed: no scripts; a link opens in a new tab (15 Dec 2026: never another site inside the page). */}
-                  <iframe title="Email preview" sandbox={EMAIL_PREVIEW_SANDBOX} srcDoc={emailPreviewDoc(preview.html)} className="h-64 w-full rounded-lg border border-line bg-white" />
+                  <iframe title={t('Email preview')} sandbox={EMAIL_PREVIEW_SANDBOX} srcDoc={emailPreviewDoc(preview.html)} className="h-64 w-full rounded-lg border border-line bg-white" />
                 </section>
               </div>
             )}
@@ -280,13 +291,13 @@ export function MinutesEmailDialog({ meeting, onClose, prefill }: { meeting: Mee
 
           <div className="flex flex-col gap-2 border-t border-line px-5 py-3 sm:flex-row sm:items-center sm:justify-end">
             {preview && !send.isSuccess && (toCount === 0 || tooMany) ? (
-              <p className="text-xs text-danger sm:mr-auto">{toCount === 0 ? 'Add at least one person to To.' : `At most ${MAX_ADDRESSES} addresses per send.`}</p>
+              <p className="text-xs text-danger sm:me-auto">{toCount === 0 ? t('Add at least one person to To.') : t('At most {max} addresses per send.', { max: MAX_ADDRESSES })}</p>
             ) : null}
             <div className="flex flex-col-reverse gap-2 sm:flex-row">
-              <Button variant="secondary" onClick={onClose} disabled={send.isPending}>{send.isSuccess ? 'Done' : 'Cancel'}</Button>
+              <Button variant="secondary" onClick={onClose} disabled={send.isPending}>{send.isSuccess ? t('Done', undefined, 'button') : t('Cancel')}</Button>
               {send.isSuccess ? null : (
                 <Button onClick={() => { setError(null); send.mutate(); }} loading={send.isPending} disabled={!preview || !prefilled || toCount === 0 || tooMany}>
-                  Send to {people(count)}
+                  {plural(count, { one: 'Send to {count} person', other: 'Send to {count} people' })}
                 </Button>
               )}
             </div>
@@ -303,12 +314,12 @@ function Chips({ list, onRemove, label }: { list: Added[]; onRemove: (a: Added) 
   return (
     <ul aria-label={label} className="mt-2 flex flex-wrap gap-1.5">
       {list.map((a) => (
-        <li key={keyOf(a)} className="flex min-h-9 max-w-full items-center gap-1.5 rounded-full border border-line bg-surface py-0.5 pl-3 pr-0.5 text-sm">
+        <li key={keyOf(a)} className="flex min-h-9 max-w-full items-center gap-1.5 rounded-full border border-line bg-surface py-0.5 ps-3 pe-0.5 text-sm">
           <bdi className="truncate text-ink">{labelOf(a)}</bdi>
           {a.kind === 'address' && a.name ? <span className="truncate text-xs text-ink-3" dir="ltr">{a.email}</span> : null}
           <button
             type="button"
-            aria-label={`Remove ${labelOf(a)}`}
+            aria-label={t('Remove {name}', { name: labelOf(a) })}
             onClick={() => onRemove(a)}
             className={`grid h-8 w-8 flex-none place-items-center rounded-full text-ink-3 hover:bg-ground hover:text-ink ${TOUCH_SQUARE}`}
           >
@@ -340,7 +351,7 @@ function AddRow({
   const [problem, setProblem] = useState<string | null>(null);
   const add = () => {
     const e = email.trim();
-    if (!EMAIL_RE.test(e)) return setProblem('Enter a valid email address, for example name@company.com.');
+    if (!EMAIL_RE.test(e)) return setProblem(t('Enter a valid email address, for example name@company.com.'));
     const why = onAddress(e);
     setProblem(why);
     if (!why) setEmail('');
@@ -352,21 +363,21 @@ function AddRow({
   };
   return (
     <div className="mt-2 flex flex-col gap-2">
-      <SearchableSelect ariaLabel={pickLabel} placeholder={pickPlaceholder} options={options} value="" onChange={(v) => setProblem(onPick(v))} emptyText="Nobody else to add" />
+      <SearchableSelect ariaLabel={pickLabel} placeholder={pickPlaceholder} options={options} value="" onChange={(v) => setProblem(onPick(v))} emptyText={t('Nobody else to add')} />
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto]">
         <input
-          aria-label={`Email address for ${line}`}
+          aria-label={line === 'To' ? t('Email address for To') : t('Email address for Cc')}
           type="email"
           inputMode="email"
           dir="ltr"
           value={email}
           onChange={(e) => { setEmail(e.target.value); setProblem(null); }}
           onKeyDown={onEnter}
-          placeholder="Or type an email address"
+          placeholder={t('Or type an email address')}
           className={fieldClass(!!problem)}
         />
         <button type="button" onClick={add} className="!min-h-[44px] rounded-xl border border-line px-4 text-sm font-semibold text-ink hover:bg-ground">
-          Add to {line}
+          {line === 'To' ? t('Add to To') : t('Add to Cc')}
         </button>
       </div>
       {problem ? <p role="alert" className="text-xs font-medium text-danger">{problem}</p> : null}

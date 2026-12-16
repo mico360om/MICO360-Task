@@ -23,6 +23,7 @@ import { AssigneeSelect, type PersonOption } from '../task-form/AssigneeSelect';
 import { problemText } from './inspection-ui';
 import { ApiError } from '../../lib/api-client';
 import { dialogLayer, dialogPanel } from '../ui/dialog-size';
+import { plural, t } from '../../lib/i18n';
 
 /** The schedule changed since the list was read (the repeat moved on to a newer copy, or an edit). */
 export const isStaleSchedule = (e: unknown) => e instanceof ApiError && e.status === 409 && (e.code === 'VERSION_CONFLICT' || e.code === 'RECURRENCE_NOT_NEWEST');
@@ -90,6 +91,8 @@ export function ScheduleDialog({
   const [saving, setSaving] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
   const startsRef = useRef<HTMLInputElement>(null);
+  const repeatRef = useRef<HTMLDivElement>(null);
+  const addInspectors = t('Add inspectors');
   const busy = useRef(false);
   // One key for the dialog's life: a retry after a lost reply gets the schedule already made (the
   // server answers it again), never a second one. Changed only once the server refused a try (a 4xx:
@@ -111,7 +114,7 @@ export function ScheduleDialog({
 
   const validStart = /^\d{4}-\d{2}-\d{2}$/.test(startsOn);
   const firstDay = editing || !validStart ? null : firstCheckDay(startsOn, rule);
-  const inspectorNames = inspectorIds.map((id) => known.current.get(id) ?? 'Someone');
+  const inspectorNames = inspectorIds.map((id) => known.current.get(id) ?? t('Someone'));
   const sentence = scheduleSentence(rule, inspectorNames, workingDays, firstDay);
 
   async function save() {
@@ -119,15 +122,15 @@ export function ScheduleDialog({
     const title = name.trim();
     const [bad, problemNow] = (
       !formId
-        ? ['form', 'Pick a form.']
+        ? ['form', t('Pick a form.')]
         : !inspectorIds.length
-          ? ['inspectors', 'Pick at least one inspector.']
+          ? ['inspectors', t('Pick at least one inspector.')]
           : !title
-            ? ['name', 'Give the schedule a name.']
+            ? ['name', t('Give the schedule a name.')]
             : !editing && (!validStart || startsOn < today)
-              ? ['starts', 'Pick today or a later day to start.']
+              ? ['starts', t('Pick today or a later day to start.')]
               : rule.until && firstDay && rule.until.slice(0, 10) < firstDay
-                ? ['repeat', 'The repeat can’t end before the first check.']
+                ? ['repeat', t('The repeat can’t end before the first check.')]
                 : [null, null]
     ) as [typeof problemField, string | null];
     setProblem(problemNow);
@@ -135,10 +138,11 @@ export function ScheduleDialog({
     if (problemNow) {
       // To the field the problem is about.
       if (bad === 'form') document.getElementById(ids.form)?.focus();
-      else if (bad === 'inspectors') dialogRef.current?.querySelector<HTMLElement>('input[role="combobox"][aria-label="Add inspectors"]')?.focus();
+      else if (bad === 'inspectors') dialogRef.current?.querySelector<HTMLElement>(`input[role="combobox"][aria-label="${addInspectors}"]`)?.focus();
       else if (bad === 'name') nameRef.current?.focus();
       else if (bad === 'starts') startsRef.current?.focus();
-      else dialogRef.current?.querySelector<HTMLElement>('select[aria-label="Ends"], input[aria-label="End date"]')?.focus();
+      // The repeat's "Ends" box: the last list in the repeat editor (its words may be in another language).
+      else [...(repeatRef.current?.querySelectorAll<HTMLElement>('select') ?? [])].pop()?.focus();
       return;
     }
     busy.current = true;
@@ -149,7 +153,7 @@ export function ScheduleDialog({
         const columns = await qc.fetchQuery({ queryKey: ['columns', projectId], queryFn: () => columnsApi(apiClient).list(projectId) });
         const sorted = [...(Array.isArray(columns) ? columns : [])].sort((a, b) => a.position - b.position);
         const column = sorted.find((c) => c.enabled !== false && c.category !== 'DONE') ?? sorted.find((c) => c.enabled !== false);
-        if (!column) throw new Error('This project has no columns to put the checks in.');
+        if (!column) throw new Error(t('This project has no columns to put the checks in.'));
         const input: NewTaskInput & { recurrenceRule: RecurrenceRule } = {
           title,
           projectId,
@@ -190,14 +194,14 @@ export function ScheduleDialog({
         return;
       }
       setProblemField(null);
-      setProblem(problemText(e, editing ? 'Couldn’t save the changes. Check your connection and try again.' : 'Couldn’t schedule it. Check your connection and try again.'));
+      setProblem(problemText(e, editing ? t('Couldn’t save the changes. Check your connection and try again.') : t('Couldn’t schedule it. Check your connection and try again.')));
     } finally {
       busy.current = false;
       setSaving(false);
     }
   }
 
-  const heading = editing ? 'Edit schedule' : 'Schedule an inspection';
+  const heading = editing ? t('Edit schedule') : t('Schedule an inspection');
   return (
     <ModalPortal>
       <div className={dialogLayer('form')}>
@@ -208,7 +212,7 @@ export function ScheduleDialog({
               {heading}
             </h2>
             <p className="mt-1 text-sm text-ink-2">
-              {editing ? 'Changes apply to the checks made from now on. Checks already made stay as they are.' : 'Each check arrives as a task on its day, for the inspectors. A missed one stays open as late, and can still be done.'}
+              {editing ? t('Changes apply to the checks made from now on. Checks already made stay as they are.') : t('Each check arrives as a task on its day, for the inspectors. A missed one stays open as late, and can still be done.')}
             </p>
           </div>
           <form
@@ -222,20 +226,19 @@ export function ScheduleDialog({
             <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
               <div>
                 <span className={label}>
-                  Form <span aria-hidden="true" className="text-danger">*</span>
+                  {t('Form')} <span aria-hidden="true" className="text-danger">*</span>
                 </span>
                 <span id={ids.formHint} className="sr-only">
-                  Required.
-                </span>
+                  {t('Required.')}</span>
                 <SearchableSelect
                   id={ids.form}
                   invalid={problemField === 'form'}
                   describedBy={problemField === 'form' ? `${ids.formHint} ${ids.problem}` : ids.formHint}
                   size="lg"
-                  ariaLabel="Form"
-                  placeholder={formsQ.isLoading ? 'Loading forms…' : forms.length ? 'Choose a form' : 'No inspection forms yet'}
-                  emptyText="No form matches."
-                  options={forms.map((f) => ({ value: f.id, label: f.title, hint: `${f.itemCount} ${f.itemCount === 1 ? 'item' : 'items'}` }))}
+                  ariaLabel={t('Form')}
+                  placeholder={formsQ.isLoading ? t('Loading forms…') : forms.length ? t('Choose a form') : t('No inspection forms yet')}
+                  emptyText={t('No form matches.')}
+                  options={forms.map((f) => ({ value: f.id, label: f.title, hint: plural(f.itemCount, { one: '{count} item', other: '{count} items' }) }))}
                   value={formId}
                   onChange={(v) => {
                     setFormId(v);
@@ -244,20 +247,18 @@ export function ScheduleDialog({
                   }}
                   disabled={saving}
                 />
-                {formsQ.isError ? <p className="mt-1 text-xs text-danger">{problemText(formsQ.error, 'Couldn’t load the forms.')}</p> : null}
+                {formsQ.isError ? <p className="mt-1 text-xs text-danger">{problemText(formsQ.error, t('Couldn’t load the forms.'))}</p> : null}
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="min-w-0">
                   <label htmlFor={ids.place} className={label}>
-                    Place (optional)
-                  </label>
-                  <input id={ids.place} dir="auto" value={place} maxLength={INSPECTION_LIMITS.placeMax} onChange={(e) => setPlace(e.target.value)} placeholder="e.g. Rig 3" className={field} disabled={saving} />
+                    {t('Place (optional)')}</label>
+                  <input id={ids.place} dir="auto" value={place} maxLength={INSPECTION_LIMITS.placeMax} onChange={(e) => setPlace(e.target.value)} placeholder={t('e.g. Rig 3')} className={field} disabled={saving} />
                 </div>
                 <div className="min-w-0">
                   <label htmlFor={ids.name} className={label}>
-                    Name
-                  </label>
+                    {t('Name')}</label>
                   <input
                     ref={nameRef}
                     id={ids.name}
@@ -268,7 +269,7 @@ export function ScheduleDialog({
                     value={name}
                     maxLength={TITLE_MAX}
                     onChange={(e) => setTypedName(e.target.value)}
-                    placeholder="Picked from the form and place"
+                    placeholder={t('Picked from the form and place')}
                     className={field}
                     disabled={saving}
                   />
@@ -277,7 +278,7 @@ export function ScheduleDialog({
 
               <div>
                 <span id={ids.inspectors} className={label}>
-                  Inspectors <span aria-hidden="true" className="text-danger">*</span>
+                  {t('Inspectors')} <span aria-hidden="true" className="text-danger">*</span>
                 </span>
                 <AssigneeSelect
                   people={people}
@@ -290,10 +291,10 @@ export function ScheduleDialog({
                   required
                   invalid={problemField === 'inspectors'}
                   describedBy={problemField === 'inspectors' ? ids.problem : undefined}
-                  listLabel="Inspectors"
-                  addLabel="Add inspectors"
-                  allChosenText="Everyone on this project is an inspector."
-                  note="The same people get every check. They can change it on the schedule later."
+                  listLabel={t('Inspectors')}
+                  addLabel={addInspectors}
+                  allChosenText={t('Everyone on this project is an inspector.')}
+                  note={t('The same people get every check. They can change it on the schedule later.')}
                   disabled={saving}
                 />
               </div>
@@ -301,8 +302,7 @@ export function ScheduleDialog({
               {!editing ? (
                 <div className="sm:w-1/2 sm:pe-2">
                   <label htmlFor={ids.starts} className={label}>
-                    Starts on
-                  </label>
+                    {t('Starts on')}</label>
                   <input
                     ref={startsRef}
                     id={ids.starts}
@@ -320,8 +320,7 @@ export function ScheduleDialog({
 
               <fieldset className="min-w-0">
                 <legend id={ids.presets} className={label}>
-                  Repeat
-                </legend>
+                  {t('Repeat')}</legend>
                 <div className="flex flex-wrap gap-1.5">
                   {SCHEDULE_PRESETS.map((p) => (
                     <label
@@ -329,11 +328,11 @@ export function ScheduleDialog({
                       className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm font-medium focus-within:ring-2 focus-within:ring-brand/40 sm:min-h-9 touch-wide:min-h-11 ${preset === p.value ? 'border-brand bg-brand/10 text-brand' : 'border-line text-ink hover:bg-ground'}`}
                     >
                       <input type="radio" name="schedule-preset" value={p.value} checked={preset === p.value} onChange={() => choosePreset(p.value)} className="accent-[rgb(var(--c-brand))]" disabled={saving} />
-                      {p.label}
+                      {t(p.label)}
                     </label>
                   ))}
                 </div>
-                <div className="mt-3 rounded-xl border border-line bg-ground/50 p-3">
+                <div ref={repeatRef} className="mt-3 rounded-xl border border-line bg-ground/50 p-3">
                   <RecurrenceEditor
                     kind="check"
                     value={rule}
@@ -364,10 +363,9 @@ export function ScheduleDialog({
             </div>
             <div className="flex flex-col-reverse gap-2 border-t border-line px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end sm:px-5">
               <Button type="button" variant="secondary" onClick={onClose} disabled={saving} className={TOUCH_TALL}>
-                Cancel
-              </Button>
+                {t('Cancel')}</Button>
               <Button type="submit" loading={saving} className={TOUCH_TALL}>
-                {editing ? 'Save changes' : 'Schedule it'}
+                {editing ? t('Save changes') : t('Schedule it')}
               </Button>
             </div>
           </form>

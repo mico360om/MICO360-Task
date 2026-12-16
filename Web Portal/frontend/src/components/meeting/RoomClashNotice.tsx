@@ -1,5 +1,6 @@
 import type { Meeting } from '../../api/meetings';
 import { Button } from '../ui/Button';
+import { t } from '../../lib/i18n';
 
 /**
  * 1.28 Meeting rooms: on a meeting whose room someone else had booked for its time (a repeat made later, or a
@@ -12,21 +13,28 @@ export function RoomClashNotice({ meeting, onPick }: { meeting: Meeting; onPick:
   if (status === 'PENDING') {
     return (
       <div role="status" className="mb-4 rounded-lg bg-ground px-3 py-2 text-sm text-ink">
-        <span className="font-semibold">Pending approval:</span> {meeting.room?.label ?? 'the room'} is held for this meeting until an administrator approves it.
+        <span className="font-semibold">{t('Pending approval:')}</span>{' '}
+        {meeting.room?.label ? (
+          t('{room} is held for this meeting until an administrator approves it.', { room: meeting.room.label })
+        ) : (
+          t('the room is held for this meeting until an administrator approves it.')
+        )}
       </div>
     );
   }
   if (status !== 'CLASH' && status !== 'DECLINED') return null;
   const text =
     status === 'DECLINED'
-      ? `the room booking was declined${meeting.roomBooking?.declineReason ? ` — ${meeting.roomBooking.declineReason}` : ''}.`
-      : (meeting.roomBooking?.clashNote ?? 'the room was booked by someone else for this time.');
+      ? meeting.roomBooking?.declineReason
+        ? t('the room booking was declined — {reason}.', { reason: meeting.roomBooking.declineReason })
+        : t('the room booking was declined.')
+      : (meeting.roomBooking?.clashNote ?? t('the room was booked by someone else for this time.'));
   return (
     <div role="status" className="mb-4 flex flex-col gap-2 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning sm:flex-row sm:items-center sm:justify-between">
-      <span>No room: {text}</span>
+      <span>{t('No room: {text}', { text })}</span>
       {meeting.canManage !== false ? (
         <Button size="sm" variant="secondary" onClick={onPick} className="shrink-0 touch-wide:!min-h-11">
-          Pick another room
+          {t('Pick another room')}
         </Button>
       ) : null}
     </div>

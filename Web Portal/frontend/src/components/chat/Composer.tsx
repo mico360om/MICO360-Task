@@ -4,6 +4,8 @@ import { useMentionAutocomplete } from '../../hooks/useMentionAutocomplete';
 import { MentionList } from '../Mentions';
 import { MAX_MESSAGE_LENGTH, loadDraft, saveDraft } from '../../lib/chat-model';
 import { useAuthStore } from '../../stores/auth-store';
+import { currentLang, t } from '../../lib/i18n';
+import { intlLocale } from '../../lib/i18n/format';
 import { COUNTER_FROM } from './MessageItem';
 import { EmojiPopover } from './EmojiPicker';
 import { CloseIcon, PaperclipIcon, ReplyIcon, SendIcon, SmileIcon } from './icons';
@@ -144,17 +146,17 @@ export function Composer({ conversationId, placeholder, people, replyTo, onCance
       onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true); } }}
       onDragLeave={() => setDragging(false)}
       onDrop={(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); setDragging(false); sendFiles(e.dataTransfer.files); } }}
-      aria-label="Send a message"
+      aria-label={t('Send a message')}
       className={`relative flex-none border-t border-line bg-surface px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 sm:px-4 ${dragging ? 'ring-2 ring-inset ring-brand/40' : ''}`}
     >
       {replyTo ? (
         <div className="mb-2 flex items-start gap-2 rounded-xl border-s-[3px] border-brand/70 bg-ground px-3 py-1.5">
           <span className="mt-0.5 text-brand"><ReplyIcon size={15} /></span>
           <div className="min-w-0 flex-1">
-            <p dir="auto" className="truncate text-xs font-semibold text-ink">{`Replying to ${replyTo.authorName}`}</p>
-            <p dir="auto" className="truncate text-xs text-ink-2">{replyTo.body || 'A file'}</p>
+            <p dir="auto" className="truncate text-xs font-semibold text-ink">{t('Replying to {name}', { name: replyTo.authorName })}</p>
+            <p dir="auto" className="truncate text-xs text-ink-2">{replyTo.body || t('A file')}</p>
           </div>
-          <button type="button" onClick={onCancelReply} aria-label="Cancel reply" className="grid h-7 w-7 flex-none place-items-center rounded-lg text-ink-2 hover:bg-surface hover:text-ink">
+          <button type="button" onClick={onCancelReply} aria-label={t('Cancel reply')} className="grid h-7 w-7 flex-none place-items-center rounded-lg text-ink-2 hover:bg-surface hover:text-ink">
             <CloseIcon size={15} />
           </button>
         </div>
@@ -165,8 +167,8 @@ export function Composer({ conversationId, placeholder, people, replyTo, onCance
         <button
           type="button"
           onClick={() => fileRef.current?.click()}
-          title="Attach files (up to 10 MB each)"
-          aria-label="Attach files"
+          title={t('Attach files (up to 10 MB each)')}
+          aria-label={t('Attach files')}
           className="grid h-10 w-10 flex-none place-items-center rounded-xl text-ink-2 transition-colors hover:bg-ground hover:text-brand"
         >
           <PaperclipIcon size={19} />
@@ -183,7 +185,7 @@ export function Composer({ conversationId, placeholder, people, replyTo, onCance
             }}
             rows={1}
             dir="auto"
-            aria-label="Message"
+            aria-label={t('Message')}
             aria-invalid={overLimit || undefined}
             aria-describedby={length > COUNTER_FROM ? 'chat-draft-count' : undefined}
             placeholder={placeholder}
@@ -194,9 +196,9 @@ export function Composer({ conversationId, placeholder, people, replyTo, onCance
             ref={emojiRef}
             type="button"
             onClick={() => setEmojiOpen((o) => !o)}
-            aria-label="Insert emoji"
+            aria-label={t('Insert emoji')}
             aria-expanded={emojiOpen}
-            title="Insert emoji"
+            title={t('Insert emoji')}
             className="mb-1 me-1 grid h-8 w-8 flex-none place-items-center rounded-lg text-ink-2 transition-colors hover:bg-surface hover:text-brand"
           >
             <SmileIcon size={19} />
@@ -205,8 +207,8 @@ export function Composer({ conversationId, placeholder, people, replyTo, onCance
         <button
           type="submit"
           disabled={!canSend}
-          aria-label="Send"
-          title="Send (Enter)"
+          aria-label={t('Send')}
+          title={t('Send (Enter)')}
           className="grid h-10 w-10 flex-none place-items-center rounded-xl bg-brand-gradient text-white shadow-brand transition-all hover:-translate-y-0.5 disabled:translate-y-0 disabled:opacity-40 disabled:shadow-none"
         >
           <SendIcon size={18} />
@@ -214,11 +216,11 @@ export function Composer({ conversationId, placeholder, people, replyTo, onCance
       </div>
       {/* The keyboard hint is for computers; on a phone the row only appears for the length counter. */}
       <div className={`${length > COUNTER_FROM ? 'flex' : 'hidden sm:flex'} min-h-[1rem] items-center justify-between gap-2 px-12 pt-0.5 text-[11px] text-ink-2`}>
-        <span className="hidden truncate sm:inline">Enter to send · Shift+Enter for a new line · @ to mention</span>
+        <span className="hidden truncate sm:inline">{t('Enter to send · Shift+Enter for a new line · @ to mention')}</span>
         {length > COUNTER_FROM ? (
           <span id="chat-draft-count" aria-live="polite" className={`ms-auto tabular-nums ${overLimit ? 'font-semibold text-danger' : ''}`}>
-            {length.toLocaleString()} / {MAX_MESSAGE_LENGTH.toLocaleString()}
-            {overLimit ? ' — shorten your message to send it' : ''}
+            {length.toLocaleString(currentLang() === 'ar' ? intlLocale() : 'en-US')} / {MAX_MESSAGE_LENGTH.toLocaleString(currentLang() === 'ar' ? intlLocale() : 'en-US')}
+            {overLimit ? ` — ${t('shorten your message to send it')}` : ''}
           </span>
         ) : null}
       </div>

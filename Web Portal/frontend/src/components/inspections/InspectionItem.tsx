@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { AnswerView, FollowUpView } from '../../api/inspections';
-import { effectiveResult, INSPECTION_LIMITS, limitsText, parseReading, readingText, type FormItem, type ItemResult } from '../../lib/inspection-rules';
-import { ResultChip } from './inspection-ui';
+import { effectiveResult, INSPECTION_LIMITS, parseReading, readingText, type FormItem, type ItemResult } from '../../lib/inspection-rules';
+import { limitsWords, ResultChip } from './inspection-ui';
 import { TOUCH_SQUARE, TOUCH_TALL } from '../../lib/touch';
 import { TaskKey } from '../TaskKey';
+import { msg, t } from '../../lib/i18n';
 
 export interface ItemAnswer {
   result: ItemResult | null;
@@ -29,9 +30,9 @@ export interface InspectionItemProps {
 export const DRAFT_DELAY_MS = 700;
 
 const CHOICES: Array<{ value: ItemResult; label: string; on: string }> = [
-  { value: 'PASS', label: 'Pass', on: 'border-success bg-success-soft text-success' },
-  { value: 'FAIL', label: 'Fail', on: 'border-danger bg-danger-soft text-danger' },
-  { value: 'NA', label: 'N/A', on: 'border-ink-3 bg-ground text-ink' },
+  { value: 'PASS', label: msg('Pass'), on: 'border-success bg-success-soft text-success' },
+  { value: 'FAIL', label: msg('Fail'), on: 'border-danger bg-danger-soft text-danger' },
+  { value: 'NA', label: msg('N/A'), on: 'border-ink-3 bg-ground text-ink' },
 ];
 
 /**
@@ -114,7 +115,7 @@ export function InspectionItem({ item, number, answer, readOnly, onAnswer, follo
   const typed = item.kind === 'READING' && readingDraft.trim() ? parseReading(readingDraft) : null;
   const liveResult: ItemResult | null =
     item.kind === 'READING' ? (readingDraft.trim() ? (typed !== null ? effectiveResult(item, { result: null, reading: typed }) : null) : effectiveResult(item, answer ?? null)) : effectiveResult(item, answer ?? null);
-  const limits = item.kind === 'READING' ? limitsText(item) : '';
+  const limits = item.kind === 'READING' ? limitsWords(item) : '';
   const failed = liveResult === 'FAIL';
 
   const commitReading = () => {
@@ -129,7 +130,7 @@ export function InspectionItem({ item, number, answer, readOnly, onAnswer, follo
     }
     const value = parseReading(text);
     if (value === null) {
-      setReadingError('Enter the reading as a number, like 12.5');
+      setReadingError(t('Enter the reading as a number, like 12.5'));
       return;
     }
     setReadingError(null);
@@ -170,7 +171,7 @@ export function InspectionItem({ item, number, answer, readOnly, onAnswer, follo
                   >
                     <input type="radio" name={`result-${item.id}`} value={c.value} checked={on} onChange={() => save({ result: c.value })} className="sr-only" />
                     {on ? <span aria-hidden="true">{c.value === 'PASS' ? '✓' : c.value === 'FAIL' ? '✕' : '–'}</span> : null}
-                    {c.label}
+                    {t(c.label)}
                   </label>
                 );
               })}
@@ -179,14 +180,14 @@ export function InspectionItem({ item, number, answer, readOnly, onAnswer, follo
 
           {item.kind === 'READING' ? (
             <div className="mt-2">
-              {limits ? <p className="text-xs text-ink-2">Allowed {limits}</p> : null}
+              {limits ? <p dir="auto" className="text-xs text-ink-2">{t('Allowed {limits}', { limits })}</p> : null}
               {readOnly ? (
-                <p className="mt-1 text-sm text-ink">{answer?.reading ? readingText(item, answer.reading) : answer?.result === 'NA' ? 'Not taken (N/A)' : answer?.result === 'FAIL' ? 'Couldn’t be taken (failed)' : '—'}</p>
+                <p dir="auto" className="mt-1 text-sm text-ink">{answer?.reading ? readingText(item, answer.reading) : answer?.result === 'NA' ? t('Not taken (N/A)') : answer?.result === 'FAIL' ? t('Couldn’t be taken (failed)') : '—'}</p>
               ) : (
                 <div className="mt-1 flex flex-wrap items-center gap-2">
                   <div className="flex items-center gap-1.5">
                     <label htmlFor={ids.reading} className="sr-only">
-                      {`${item.label}, reading${item.unit ? ` in ${item.unit}` : ''}`}
+                      {item.unit ? t('{label}, reading in {unit}', { label: item.label, unit: item.unit }) : t('{label}, reading', { label: item.label })}
                     </label>
                     <input
                       id={ids.reading}
@@ -214,7 +215,7 @@ export function InspectionItem({ item, number, answer, readOnly, onAnswer, follo
                       }}
                       aria-invalid={readingError ? true : undefined}
                       aria-describedby={[readingError ? ids.readingError : null, failed ? ids.readingHint : null].filter(Boolean).join(' ') || undefined}
-                      placeholder="Reading"
+                      placeholder={t('Reading')}
                       className="h-11 w-32 rounded-lg border border-line bg-surface px-3 text-base text-ink outline-none focus:border-brand sm:h-9 sm:text-sm touch-wide:!h-11"
                     />
                     {item.unit ? <span className="text-sm text-ink-2">{item.unit}</span> : null}
@@ -228,11 +229,11 @@ export function InspectionItem({ item, number, answer, readOnly, onAnswer, follo
                         setReadingError(null);
                         save({ reading: null, result: 'NA' });
                       }}
-                      aria-label={`N/A: ${item.label}`}
+                      aria-label={t('N/A: {label}', { label: item.label })}
                       aria-pressed={!answer?.reading && answer?.result === 'NA'}
                       className={`min-h-11 rounded-lg border px-2.5 text-xs font-semibold sm:min-h-9 ${TOUCH_TALL} touch-wide:!min-w-11 ${!answer?.reading && answer?.result === 'NA' ? 'border-ink-3 bg-ground text-ink' : 'border-line text-ink-2 hover:bg-ground'}`}
                     >
-                      N/A
+                      {t('N/A')}
                     </button>
                     <button
                       type="button"
@@ -242,12 +243,11 @@ export function InspectionItem({ item, number, answer, readOnly, onAnswer, follo
                         setReadingError(null);
                         save({ reading: null, result: 'FAIL' });
                       }}
-                      aria-label={`Couldn’t take it (fail): ${item.label}`}
+                      aria-label={t('Couldn’t take it (fail): {label}', { label: item.label })}
                       aria-pressed={!answer?.reading && answer?.result === 'FAIL'}
                       className={`min-h-11 rounded-lg border px-2.5 text-xs font-semibold sm:min-h-9 ${TOUCH_TALL} ${!answer?.reading && answer?.result === 'FAIL' ? 'border-danger bg-danger-soft text-danger' : 'border-line text-ink-2 hover:bg-ground'}`}
                     >
-                      Couldn’t take it
-                    </button>
+                      {t('Couldn’t take it')}</button>
                   </div>
                 </div>
               )}
@@ -257,8 +257,8 @@ export function InspectionItem({ item, number, answer, readOnly, onAnswer, follo
                 </p>
               ) : null}
               {failed && limits && (typed !== null || answer?.reading) ? (
-                <p id={ids.readingHint} className="mt-1 text-xs font-semibold text-danger">
-                  Outside the allowed {limits}
+                <p id={ids.readingHint} dir="auto" className="mt-1 text-xs font-semibold text-danger">
+                  {t('Outside the allowed {limits}', { limits })}
                 </p>
               ) : null}
             </div>
@@ -274,8 +274,8 @@ export function InspectionItem({ item, number, answer, readOnly, onAnswer, follo
           ) : noteOpen || note ? (
             <div className="mt-2">
               <label htmlFor={ids.note} className="text-xs font-medium text-ink-2">
-                <span className="sr-only">{`Note: ${item.label}`}</span>
-                <span aria-hidden="true">Note</span>
+                <span className="sr-only">{t('Note: {label}', { label: item.label })}</span>
+                <span aria-hidden="true">{t('Note')}</span>
               </label>
               <textarea
                 id={ids.note}
@@ -294,28 +294,26 @@ export function InspectionItem({ item, number, answer, readOnly, onAnswer, follo
               />
             </div>
           ) : (
-            <button type="button" onClick={() => setNoteOpen(true)} aria-label={`Add a note: ${item.label}`} className={`tap mt-1.5 text-xs font-semibold text-brand hover:underline ${TOUCH_SQUARE}`}>
-              + Note
-            </button>
+            <button type="button" onClick={() => setNoteOpen(true)} aria-label={t('Add a note: {label}', { label: item.label })} className={`tap mt-1.5 text-xs font-semibold text-brand hover:underline ${TOUCH_SQUARE}`}>
+              {t('+ Note')}</button>
           )}
 
           {failed ? (
             <div className="mt-2 text-xs">
               {followUp?.task ? (
                 <Link to={`?task=${encodeURIComponent(followUp.task.id)}`} className={`tap inline-flex items-center gap-1 font-semibold text-brand hover:underline ${TOUCH_TALL}`}>
-                  Follow-up task: <TaskKey value={followUp.task.key} />
-                  {followUp.task.deleted ? <span className="font-normal text-ink-3"> (deleted)</span> : followUp.task.done ? <span className="font-normal text-ink-2"> (done)</span> : null}
+                  {t('Follow-up task:')}{' '}<TaskKey value={followUp.task.key} />
+                  {followUp.task.deleted ? <span className="font-normal text-ink-3"> {t('(deleted)')}</span> : followUp.task.done ? <span className="font-normal text-ink-2"> {t('(done)')}</span> : null}
                 </Link>
               ) : followUp?.moved ? (
-                <p className="text-ink-2">Its follow-up task was moved to another project.</p>
+                <p className="text-ink-2">{t('Its follow-up task was moved to another project.')}</p>
               ) : followUp?.queued ? (
-                <p className="text-ink-2">Follow-up task saved on this phone: it’s made when you’re back online.</p>
+                <p className="text-ink-2">{t('Follow-up task saved on this phone: it’s made when you’re back online.')}</p>
               ) : followUp?.pending ? (
-                <p className="text-ink-2">Its follow-up task is being made…</p>
+                <p className="text-ink-2">{t('Its follow-up task is being made…')}</p>
               ) : canMakeFollowUp && onMakeFollowUp ? (
-                <button type="button" onClick={onMakeFollowUp} aria-label={`Make a follow-up task: ${item.label}`} className={`tap font-semibold text-brand hover:underline ${TOUCH_TALL}`}>
-                  Make a follow-up task
-                </button>
+                <button type="button" onClick={onMakeFollowUp} aria-label={t('Make a follow-up task: {label}', { label: item.label })} className={`tap font-semibold text-brand hover:underline ${TOUCH_TALL}`}>
+                  {t('Make a follow-up task')}</button>
               ) : null}
             </div>
           ) : null}

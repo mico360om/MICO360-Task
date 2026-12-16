@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ShownMessage, TimelineItem } from '../../lib/chat-model';
 import { ArrowDownIcon } from './icons';
+import { plural, t } from '../../lib/i18n';
 
 /** Within this distance of the bottom the thread follows new messages automatically. */
 const NEAR_BOTTOM_PX = 120;
@@ -157,13 +158,13 @@ export function MessageList({
         ref={scrollRef}
         onScroll={onScroll}
         role="log"
-        aria-label="Messages"
+        aria-label={t('Messages')}
         aria-busy={loading || loadingOlder || undefined}
         tabIndex={0}
         className="isolate flex-1 overflow-y-auto overscroll-contain px-2 pb-3 pt-1 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/30 sm:px-4"
       >
         {loading ? (
-          <div className="flex flex-col gap-4 py-4" aria-label="Loading messages">
+          <div className="flex flex-col gap-4 py-4" aria-label={t('Loading messages')}>
             {[0, 1, 2, 3, 4].map((i) => (
               <div key={i} className={`flex gap-2.5 ${i % 2 ? 'flex-row-reverse' : ''}`}>
                 {i % 2 ? null : <span className="skeleton h-8 w-8 flex-none rounded-full" />}
@@ -173,8 +174,8 @@ export function MessageList({
           </div>
         ) : error && messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
-            <p role="alert" className="text-sm font-semibold text-danger">Couldn’t load messages.</p>
-            <button type="button" onClick={onRetry} className="rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-brand hover:border-brand">Retry</button>
+            <p role="alert" className="text-sm font-semibold text-danger">{t('Couldn’t load messages.')}</p>
+            <button type="button" onClick={onRetry} className="rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-brand hover:border-brand">{t('Retry')}</button>
           </div>
         ) : messages.length === 0 ? (
           empty
@@ -188,13 +189,13 @@ export function MessageList({
                   disabled={loadingOlder}
                   className="rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-ink-2 transition-colors hover:border-brand hover:text-brand disabled:opacity-60"
                 >
-                  {loadingOlder ? 'Loading older messages…' : 'Load older messages'}
+                  {loadingOlder ? t('Loading older messages…') : t('Load older messages')}
                 </button>
               </div>
             ) : (
-              <p className="py-3 text-center text-[11px] text-ink-2">This is the beginning of the conversation.</p>
+              <p className="py-3 text-center text-[11px] text-ink-2">{t('This is the beginning of the conversation.')}</p>
             )}
-            {olderError ? <p role="alert" className="mb-2 text-center text-xs text-danger">Couldn’t load older messages.</p> : null}
+            {olderError ? <p role="alert" className="mb-2 text-center text-xs text-danger">{t('Couldn’t load older messages.')}</p> : null}
             {days.map((day) => (
               <div key={day.key}>
                 <div role="separator" aria-label={day.label} className="sticky top-1 z-[5] my-2 flex justify-center">
@@ -202,9 +203,9 @@ export function MessageList({
                 </div>
                 {day.items.map((item) =>
                   item.type === 'unread' ? (
-                    <div key={item.key} data-unread-line role="separator" aria-label="Unread messages" className="my-3 flex items-center gap-2 px-1">
+                    <div key={item.key} data-unread-line role="separator" aria-label={t('Unread messages')} className="my-3 flex items-center gap-2 px-1">
                       <span className="h-px flex-1 bg-brand/50" />
-                      <span className="text-[11px] font-bold uppercase tracking-wide text-brand">Unread</span>
+                      <span className="text-[11px] font-bold uppercase tracking-wide text-brand">{t('Unread')}</span>
                       <span className="h-px flex-1 bg-brand/50" />
                     </div>
                   ) : item.type === 'message' ? (
@@ -222,14 +223,14 @@ export function MessageList({
           onClick={scrollToBottom}
           className="absolute bottom-3 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-brand px-3.5 py-1.5 text-xs font-semibold text-white shadow-lift"
         >
-          <ArrowDownIcon size={14} /> {unseen} new message{unseen === 1 ? '' : 's'}
+          <ArrowDownIcon size={14} /> {plural(unseen, { one: '{count} new message', other: '{count} new messages' })}
         </button>
       ) : farFromBottom ? (
         <button
           type="button"
           onClick={scrollToBottom}
-          aria-label="Jump to latest"
-          title="Jump to latest"
+          aria-label={t('Jump to latest')}
+          title={t('Jump to latest')}
           className="absolute bottom-3 end-4 z-10 grid h-9 w-9 place-items-center rounded-full border border-line bg-surface text-ink-2 shadow-lift hover:text-brand"
         >
           <ArrowDownIcon size={16} />

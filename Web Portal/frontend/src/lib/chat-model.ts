@@ -5,6 +5,8 @@
  * each conversation's unsent draft.
  */
 import { dayText } from './day-words';
+import { currentLang, t } from './i18n';
+import { fmtDate } from './i18n/format';
 import { readUserValue, writeUserValue } from './user-storage';
 import type { ApiMessage, ApiParticipant, ConversationPrefs, ConversationSummary, ReplyQuote } from '../api/chat';
 
@@ -49,9 +51,12 @@ function dayKey(iso: string, timeZone?: string): string {
 
 export function dayLabel(iso: string, now = new Date(), timeZone?: string): string {
   const key = dayKey(iso, timeZone);
-  if (key === dayKey(now.toISOString(), timeZone)) return 'Today';
-  if (key === dayKey(new Date(now.getTime() - 864e5).toISOString(), timeZone)) return 'Yesterday';
+  if (key === dayKey(now.toISOString(), timeZone)) return t('Today');
+  if (key === dayKey(new Date(now.getTime() - 864e5).toISOString(), timeZone)) return t('Yesterday');
   const sameYear = key.slice(0, 4) === dayKey(now.toISOString(), timeZone).slice(0, 4);
+  if (currentLang() === 'ar') {
+    return fmtDate(`${key}T12:00:00Z`, { weekday: 'short', day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }), timeZone: 'UTC' });
+  }
   return dayText(key, { weekday: 'short', year: !sameYear });
 }
 
@@ -139,7 +144,7 @@ export function inboxSections(input: {
       kind: 'DIRECT',
       conversationId: s.conversation.id,
       partnerId,
-      title: partnerId ? input.nameOf(partnerId) : 'Direct message',
+      title: partnerId ? input.nameOf(partnerId) : t('Direct message'),
       unread: s.unread,
       lastMessage: s.lastMessage,
       prefs: s.prefs ?? NO_PREFS,
@@ -226,9 +231,9 @@ const mb = (n: number) => `${(n / 1024 / 1024).toFixed(n < 10 * 1024 * 1024 ? 1 
 
 /** Why a file can't be sent (null when it can). */
 export function validateAttachment(file: Pick<File, 'name' | 'size' | 'type'>): string | null {
-  if (file.size === 0) return `“${file.name}” is empty.`;
-  if (file.size > MAX_UPLOAD_BYTES) return `“${file.name}” is ${mb(file.size)} — files can be up to 10 MB.`;
-  if (!ALLOWED_TYPES.has(file.type)) return `“${file.name}” can’t be sent: only pictures, PDFs, text, CSV, ZIP and Word / Excel / PowerPoint files are allowed.`;
+  if (file.size === 0) return t('“{name}” is empty.', { name: file.name });
+  if (file.size > MAX_UPLOAD_BYTES) return t('“{name}” is {size} — files can be up to 10 MB.', { name: file.name, size: mb(file.size) });
+  if (!ALLOWED_TYPES.has(file.type)) return t('“{name}” can’t be sent: only pictures, PDFs, text, CSV, ZIP and Word / Excel / PowerPoint files are allowed.', { name: file.name });
   return null;
 }
 
@@ -273,12 +278,12 @@ export function previewOf(
   ctx: { myId: string; kind: 'PROJECT' | 'DIRECT'; nameOf: (userId: string) => string },
 ): string {
   if (!last) return '';
-  if (last.deletedAt) return 'Message deleted';
+  if (last.deletedAt) return t('Message deleted');
   const text = last.body.replace(/\s+/g, ' ').trim();
   const file = last.attachments?.[0];
-  const what = text || (file ? `📎 ${file.fileName}` : 'Sent a file');
-  if (last.userId === ctx.myId) return `You: ${what}`;
-  if (ctx.kind === 'PROJECT') return `${ctx.nameOf(last.userId).split(' ')[0]}: ${what}`;
+  const what = text || (file ? `📎 ${file.fileName}` : t('Sent a file'));
+  if (last.userId === ctx.myId) return t('You: {text}', { text: what });
+  if (ctx.kind === 'PROJECT') return t('{name}: {text}', { name: ctx.nameOf(last.userId).split(' ')[0], text: what });
   return what;
 }
 

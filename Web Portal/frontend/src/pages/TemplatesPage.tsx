@@ -2,6 +2,7 @@ import { useRef, type KeyboardEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { PageHeader } from '../components/ui/PageHeader';
 import { TEMPLATE_TABS } from '../components/templates/template-tabs';
+import { currentLang, t as tx } from '../lib/i18n';
 
 /**
  * Templates (Workspace): company-wide starting points everyone can use — a tab per kind (the list
@@ -25,16 +26,17 @@ export function TemplatesPage() {
       e.preventDefault();
       show(tabs[(i + tabs.length) % tabs.length]!.key, true);
     };
-    if (e.key === 'ArrowRight') go(at + 1);
-    else if (e.key === 'ArrowLeft') go(at - 1);
+    const step = currentLang() === 'ar' ? -1 : 1; // right to left: → goes back
+    if (e.key === 'ArrowRight') go(at + step);
+    else if (e.key === 'ArrowLeft') go(at - step);
     else if (e.key === 'Home') go(0);
     else if (e.key === 'End') go(tabs.length - 1);
   }
 
   return (
     <div>
-      <PageHeader eyebrow="Workspace" title="Templates" subtitle="Start projects, tasks and inspections the same way every time" />
-      <div role="tablist" aria-label="Templates" onKeyDown={onKeyDown} className="-mb-px flex gap-1 overflow-x-auto border-b border-line">
+      <PageHeader eyebrow={tx('Workspace')} title={tx('Templates')} subtitle={tx('Start projects, tasks and inspections the same way every time')} />
+      <div role="tablist" aria-label={tx('Templates')} onKeyDown={onKeyDown} className="-mb-px flex gap-1 overflow-x-auto border-b border-line">
         {tabs.map((t) => {
           const selected = t.key === current.key;
           return (
@@ -53,7 +55,7 @@ export function TemplatesPage() {
               onClick={() => show(t.key)}
               className={`!min-h-[44px] flex-none border-b-2 px-4 py-2 text-sm font-semibold transition-colors ${selected ? 'border-brand text-brand' : 'border-transparent text-ink-2 hover:text-ink'}`}
             >
-              {t.label}
+              {tx(t.label)}
             </button>
           );
         })}

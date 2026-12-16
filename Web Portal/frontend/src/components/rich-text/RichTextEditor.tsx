@@ -7,6 +7,7 @@ import Placeholder from '@tiptap/extension-placeholder';
 import { TextSelection } from '@tiptap/pm/state';
 import { safeHref } from '../../lib/rich-note';
 import { TOUCH_SQUARE } from '../../lib/touch';
+import { t } from '../../lib/i18n';
 
 /** Put the cursor at the end of what is selected (a chain step). */
 const caretAfter = ({ tr }: { tr: import('@tiptap/pm/state').Transaction }) => {
@@ -31,10 +32,10 @@ const mod = isMac ? '⌘' : 'Ctrl+';
 
 /** What the person typed as a link address, made whole: https:// added to a bare address, mailto: to an email. */
 export function linkAddress(typed: string): string | null {
-  const t = typed.trim();
-  if (!t) return null;
-  if (/^[a-z][a-z0-9+.-]*:/i.test(t)) return safeHref(t);
-  return safeHref(/^[^\s/@]+@[^\s/@]+\.[^\s/@]+$/.test(t) ? `mailto:${t}` : `https://${t}`);
+  const s = typed.trim();
+  if (!s) return null;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(s)) return safeHref(s);
+  return safeHref(/^[^\s/@]+@[^\s/@]+\.[^\s/@]+$/.test(s) ? `mailto:${s}` : `https://${s}`);
 }
 
 /**
@@ -207,7 +208,7 @@ export function RichTextEditor({
     if (!link.text.trim()) return removeLink(e);
     const href = linkAddress(link.text);
     if (!href) {
-      setLink({ ...link, error: 'Use a web or email address, such as https://example.com or name@example.com.' });
+      setLink({ ...link, error: t('Use a web or email address, such as https://example.com or name@example.com.') });
       return;
     }
     const words = e.chain().setTextSelection({ from: link.from, to: link.to });
@@ -226,17 +227,17 @@ export function RichTextEditor({
     <div
       className={`rich-editor rounded-xl border bg-surface transition-colors focus-within:ring-2 ${invalid ? 'border-danger focus-within:ring-danger/20' : 'border-line focus-within:border-brand focus-within:ring-brand/20'}`}
     >
-      <div role="toolbar" aria-label={`Formatting for ${ariaLabel.toLowerCase()}`} className="flex flex-wrap items-center gap-0.5 border-b border-line px-1.5 py-1">
-        <ToolButton label="Bold" keys={`${mod}B`} active={on('bold')} onClick={() => editor.chain().focus().toggleBold().run()}>{Icons.bold}</ToolButton>
-        <ToolButton label="Italic" keys={`${mod}I`} active={on('italic')} onClick={() => editor.chain().focus().toggleItalic().run()}>{Icons.italic}</ToolButton>
-        <ToolButton label="Underline" keys={`${mod}U`} active={on('underline')} onClick={() => editor.chain().focus().toggleUnderline().run()}>{Icons.underline}</ToolButton>
-        <ToolButton label="Highlight" active={on('highlight')} onClick={() => editor.chain().focus().toggleHighlight().run()}>{Icons.highlight}</ToolButton>
+      <div role="toolbar" aria-label={t('Formatting for {field}', { field: ariaLabel.toLowerCase() })} className="flex flex-wrap items-center gap-0.5 border-b border-line px-1.5 py-1">
+        <ToolButton label={t('Bold')} keys={`${mod}B`} active={on('bold')} onClick={() => editor.chain().focus().toggleBold().run()}>{Icons.bold}</ToolButton>
+        <ToolButton label={t('Italic')} keys={`${mod}I`} active={on('italic')} onClick={() => editor.chain().focus().toggleItalic().run()}>{Icons.italic}</ToolButton>
+        <ToolButton label={t('Underline')} keys={`${mod}U`} active={on('underline')} onClick={() => editor.chain().focus().toggleUnderline().run()}>{Icons.underline}</ToolButton>
+        <ToolButton label={t('Highlight')} active={on('highlight')} onClick={() => editor.chain().focus().toggleHighlight().run()}>{Icons.highlight}</ToolButton>
         <span aria-hidden="true" className="mx-1 h-5 w-px bg-line" />
-        <ToolButton label="Heading" active={on('heading', { level: 3 })} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}>{Icons.heading}</ToolButton>
-        <ToolButton label="Bulleted list" keys="- " active={on('bulletList')} onClick={() => editor.chain().focus().toggleBulletList().run()}>{Icons.bullets}</ToolButton>
-        <ToolButton label="Numbered list" keys="1. " active={on('orderedList')} onClick={() => editor.chain().focus().toggleOrderedList().run()}>{Icons.numbers}</ToolButton>
+        <ToolButton label={t('Heading')} active={on('heading', { level: 3 })} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}>{Icons.heading}</ToolButton>
+        <ToolButton label={t('Bulleted list')} keys="- " active={on('bulletList')} onClick={() => editor.chain().focus().toggleBulletList().run()}>{Icons.bullets}</ToolButton>
+        <ToolButton label={t('Numbered list')} keys="1. " active={on('orderedList')} onClick={() => editor.chain().focus().toggleOrderedList().run()}>{Icons.numbers}</ToolButton>
         <span aria-hidden="true" className="mx-1 h-5 w-px bg-line" />
-        <ToolButton label="Link" keys={`${mod}K`} active={on('link') || link !== null} onClick={() => (link ? setLink(null) : openLinkRef.current())}>{Icons.link}</ToolButton>
+        <ToolButton label={t('Link')} keys={`${mod}K`} active={on('link') || link !== null} onClick={() => (link ? setLink(null) : openLinkRef.current())}>{Icons.link}</ToolButton>
       </div>
       {link ? (
         <div className="flex flex-wrap items-center gap-2 border-b border-line bg-ground/50 px-2 py-1.5">
@@ -244,8 +245,8 @@ export function RichTextEditor({
             ref={linkRef}
             type="text"
             inputMode="url"
-            aria-label="Link address"
-            placeholder="https://… or name@example.com"
+            aria-label={t('Link address')}
+            placeholder={t('https://… or name@example.com')}
             value={link.text}
             onChange={(e) => setLink({ ...link, text: e.target.value, error: null })}
             onKeyDown={(e) => {
@@ -261,10 +262,10 @@ export function RichTextEditor({
             }}
             className="h-8 min-w-0 flex-1 rounded-md border border-line bg-surface px-2 text-sm text-ink outline-none focus:border-brand"
           />
-          <button type="button" onClick={() => applyLink(editor)} className="h-8 rounded-md bg-brand px-3 text-xs font-semibold text-white">Apply</button>
+          <button type="button" onClick={() => applyLink(editor)} className="h-8 rounded-md bg-brand px-3 text-xs font-semibold text-white">{t('Apply')}</button>
           {link.inLink ? (
             <button type="button" onClick={() => removeLink(editor)} className="h-8 rounded-md px-2 text-xs font-medium text-ink-2 hover:text-danger">
-              Remove link
+              {t('Remove link')}
             </button>
           ) : null}
           {link.error ? <p role="alert" className="basis-full text-xs text-danger">{link.error}</p> : null}

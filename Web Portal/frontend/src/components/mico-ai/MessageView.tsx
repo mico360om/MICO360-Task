@@ -4,6 +4,7 @@ import { copyTextOf } from '../../lib/mico-ai';
 import { CopyIcon } from '../chat/icons';
 import { AnswerTable, AnswerText, MicoAiMark, SourceChips, Thinking } from './AnswerParts';
 import { ProposalCard, type ProposalActions } from './ProposalCard';
+import { t } from '../../lib/i18n';
 
 export interface MessageActions {
   /** Ask this text as the next question (quick replies, follow-ups). */
@@ -50,15 +51,15 @@ export function MessageView({ message, actions, latest }: { message: MicoAiMessa
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
-    const t = setTimeout(() => setCopied(false), 2000);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
   }, [copied]);
 
   if (message.role === 'user') {
     return (
       <div data-mico-message="user" className="flex justify-end ps-8 sm:ps-16">
         <p data-bubble="" dir="auto" className="min-w-0 max-w-full whitespace-pre-wrap rounded-3xl bg-ground px-4 py-2.5 text-[0.9375rem] leading-relaxed text-ink [overflow-wrap:anywhere]">
-          <span className="sr-only">You: </span>
+          <span className="sr-only">{`${t('You:')} `}</span>
           <span>{message.text}</span>
         </p>
       </div>
@@ -84,16 +85,16 @@ export function MessageView({ message, actions, latest }: { message: MicoAiMessa
         <AnswerText text={message.draft.replace(/(^|\n)[-*][ \t]*$/, '')} />
         <p className="flex items-center gap-2 text-xs text-ink-3">
           <span aria-hidden="true" className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand motion-reduce:animate-none" />
-          <span>Writing…</span>
+          <span>{t('Writing…')}</span>
         </p>
       </div>
     );
   else if (message.status === 'pending') body = <Thinking step={message.step} />;
-  else if (message.status === 'stopped') body = <p className="text-sm text-ink-2">Stopped.</p>;
+  else if (message.status === 'stopped') body = <p className="text-sm text-ink-2">{t('Stopped.')}</p>;
   else if (message.status === 'error' || !a)
     body = (
       <p dir="auto" className="rounded-xl border border-danger/25 bg-danger-soft px-3.5 py-2.5 text-sm text-danger">
-        {message.error ?? 'Something went wrong while answering. Try again.'}
+        {message.error ?? t('Something went wrong while answering. Try again.')}
       </p>
     );
   else if (a.unavailable)
@@ -112,7 +113,7 @@ export function MessageView({ message, actions, latest }: { message: MicoAiMessa
       id={`mico-ai-message-${message.id}`}
       data-mico-message="assistant"
       tabIndex={-1}
-      aria-label="MICO AI’s answer"
+      aria-label={t('MICO AI’s answer')}
       aria-busy={message.status === 'pending' ? true : undefined}
       className="flex gap-3 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-offset-4 focus-visible:ring-offset-surface sm:gap-4"
     >
@@ -120,11 +121,11 @@ export function MessageView({ message, actions, latest }: { message: MicoAiMessa
         <MicoAiMark size="sm" />
       </span>
       <div className="min-w-0 flex-1 space-y-3.5">
-        <span className="sr-only">MICO AI: </span>
+        <span className="sr-only" translate="no">MICO AI: </span>
         {body}
         {card}
         {a?.kind === 'clarify' && a.options.length ? (
-          <div role="group" aria-label="Quick replies" className="flex flex-wrap gap-2">
+          <div role="group" aria-label={t('Quick replies')} className="flex flex-wrap gap-2">
             {a.options.map((o) => (
               <button key={o} type="button" dir="auto" className={pill} disabled={!actions.canAsk} onClick={() => actions.ask(o)}>
                 {o}
@@ -132,16 +133,16 @@ export function MessageView({ message, actions, latest }: { message: MicoAiMessa
             ))}
           </div>
         ) : null}
-        {a?.tables.map((t, i) => <AnswerTable key={i} table={t} onExcel={message.status === 'done' ? () => actions.download(i + 1, 'xlsx') : undefined} />)}
+        {a?.tables.map((table, i) => <AnswerTable key={i} table={table} onExcel={message.status === 'done' ? () => actions.download(i + 1, 'xlsx') : undefined} />)}
         {a ? <SourceChips sources={a.sources} /> : null}
         {message.status !== 'pending' ? (
           <div className="flex flex-wrap items-center gap-1.5">
             {/* The whole answer as one report: its words, every table and its sources (text-only answers too). */}
             {a && message.status === 'done' && a.kind === 'answer' && (message.text.trim() || a.tables.length) ? (
               <>
-                <button type="button" aria-label="Download this answer as a PDF report" onClick={actions.report} className={download}>
+                <button type="button" aria-label={t('Download this answer as a PDF report')} onClick={actions.report} className={download}>
                   <DownloadIcon />
-                  PDF report
+                  {t('PDF report')}
                 </button>
                 <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-line" />
               </>
@@ -149,17 +150,17 @@ export function MessageView({ message, actions, latest }: { message: MicoAiMessa
             {a && message.status === 'done' ? (
               <button type="button" className={quiet} onClick={() => void copy()}>
                 {copied ? <CheckIcon /> : <CopyIcon size={14} />}
-                {copied ? 'Copied' : 'Copy'}
+                {copied ? t('Copied') : t('Copy')}
               </button>
             ) : null}
             <button type="button" className={quiet} disabled={!actions.canAsk} onClick={actions.retry}>
               <RetryIcon />
-              Retry
+              {t('Retry')}
             </button>
           </div>
         ) : null}
         {latest && a?.followUps.length && message.status === 'done' && a.kind === 'answer' ? (
-          <div role="group" aria-label="Suggested follow-ups" className="flex flex-wrap gap-2">
+          <div role="group" aria-label={t('Suggested follow-ups')} className="flex flex-wrap gap-2">
             {a.followUps.map((f) => (
               <button key={f} type="button" dir="auto" className={pill} disabled={!actions.canAsk} onClick={() => actions.ask(f)}>
                 {f}

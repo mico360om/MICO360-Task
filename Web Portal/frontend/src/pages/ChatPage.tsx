@@ -44,6 +44,11 @@ import { SearchResults } from '../components/chat/SearchResults';
 import { ConnectionBanner, ConversationHeader, ImageViewer, MembersPanel, type MemberRow } from '../components/chat/parts';
 import { CloseIcon, SearchIcon } from '../components/chat/icons';
 import { Icon } from '../components/meeting/kit';
+import { currentLang, plural, t, useLanguage } from '../lib/i18n';
+import { intlLocale } from '../lib/i18n/format';
+
+/** A count as people read it (grouped as before in English). */
+const countText = (n: number) => n.toLocaleString(currentLang() === 'ar' ? intlLocale() : 'en-US');
 
 export { MAX_MESSAGE_LENGTH };
 
@@ -90,15 +95,15 @@ function errorText(err: unknown, fallback: string): string {
     if (err.status >= 400 && err.status < 500 && err.message && !/^Request failed/.test(err.message)) return `${fallback} ${err.message}`;
     return fallback;
   }
-  if (err instanceof TypeError) return `${fallback} Check your connection and try again.`;
+  if (err instanceof TypeError) return `${fallback} ${t('Check your connection and try again.')}`;
   return fallback;
 }
 
 /** The short reason shown under a message that wasn't sent. */
 function reasonOf(err: unknown): string {
   if (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.message && !/^Request failed/.test(err.message)) return err.message;
-  if (err instanceof TypeError) return 'Couldn’t reach the server.';
-  return 'The server had a problem.';
+  if (err instanceof TypeError) return t('Couldn’t reach the server.');
+  return t('The server had a problem.');
 }
 
 const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
@@ -109,7 +114,7 @@ const isolate = (name: string) => `⁨${name}⁩`;
 /** "Message #Channel" — kept short so the empty box stays one line. */
 function placeholderFor(kind: 'PROJECT' | 'DIRECT', title: string): string {
   const name = isolate(title.length > 22 ? `${title.slice(0, 20).trim()}…` : title);
-  return kind === 'PROJECT' ? `Message #${name}` : `Message ${name}`;
+  return kind === 'PROJECT' ? t('Message #{name}', { name }) : t('Message {name}', { name });
 }
 
 export interface ChatPageProps {
@@ -122,6 +127,7 @@ export interface ChatPageProps {
 }
 
 export function ChatPage({ startDirectWith, openConversationId, onOpened }: ChatPageProps = {}) {
+  const lang = useLanguage();
   const me = useAuthStore((s) => s.user);
   const myId = me?.id ?? '';
   const isAdmin = (me?.roles ?? []).includes('ADMIN');
@@ -159,10 +165,10 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
   /** Someone's full name (yours too). */
   const fullName = useCallback((userId: string): string => {
     const u = people.get(userId);
-    return u ? `${u.firstName} ${u.lastName}`.trim() || u.username : authors[userId]?.name || (userId === myId ? 'You' : 'Someone');
-  }, [people, authors, myId]);
+    return u ? `${u.firstName} ${u.lastName}`.trim() || u.username : authors[userId]?.name || (userId === myId ? t('You') : t('Someone'));
+  }, [people, authors, myId, lang]);
   /** As shown on messages: "You" for your own. */
-  const nameOf = useCallback((userId: string): string => (userId === myId ? 'You' : fullName(userId)), [fullName, myId]);
+  const nameOf = useCallback((userId: string): string => (userId === myId ? t('You') : fullName(userId)), [fullName, myId, lang]);
   const avatarOf = useCallback(
     (userId: string): string | null => (userId === myId ? me?.avatarUrl ?? null : people.get(userId)?.avatarUrl ?? authors[userId]?.avatarUrl ?? null),
     [people, authors, myId, me?.avatarUrl],
@@ -396,7 +402,7 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
   }
 
   async function openChannel(projectId: string): Promise<string | null> {
-    const title = projects.find((p) => p.id === projectId)?.name ?? 'this channel';
+    const title = projects.find((p) => p.id === projectId)?.name ?? t('this channel');
     setOpenError(null);
     setOpeningKey(`p-${projectId}`);
     const mine = (openCount.current += 1);
@@ -413,8 +419,8 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
       setActive(null);
       setOpenError(
         err instanceof ApiError && err.status === 403
-          ? `You can’t open #${title} because you aren’t a member of this project. Ask the project’s manager to add you to the team.`
-          : errorText(err, `Couldn’t open #${title}.`),
+          ? t('You can’t open #{name} because you aren’t a member of this project. Ask the project’s manager to add you to the team.', { name: title })
+          : errorText(err, t('Couldn’t open #{name}.', { name: title })),
       );
       return null;
     } finally {
@@ -431,7 +437,7 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
       void qc.invalidateQueries({ queryKey: ['chat', 'conversations'] });
       markRead(conv.id);
     } catch (err) {
-      showToast(errorText(err, `Couldn’t start a conversation with ${fullName(userId)}.`));
+      showToast(errorText(err, t('Couldn’t start a conversation with {name}.', { name: fullName(userId) })));
     }
   }
   /** Open a conversation from the inbox (a notification, a search result). */
@@ -463,7 +469,7 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
   async function openSearchResult(m: ApiMessage) {
     const summary = await findSummary(m.conversationId);
     if (!summary) {
-      showToast('That conversation couldn’t be opened.');
+      showToast(t('That conversation couldn’t be opened.'));
       return;
     }
     await openSummary(summary);
@@ -492,7 +498,7 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
       if (summary) await openSummary(summary);
       else {
         setActive(null);
-        setOpenError('This conversation couldn’t be found. It may have been removed.');
+        setOpenError(t('This conversation couldn’t be found. It may have been removed.'));
       }
       onOpened?.();
     });
@@ -611,7 +617,7 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
           void qc.invalidateQueries({ queryKey: ['chat', 'conversations'] });
         }
         next = { state: 'failed', error: reasonOf(err) };
-        showToast(errorText(err, file ? `Couldn’t upload “${file.name}”.` : 'Your message wasn’t sent.'));
+        showToast(errorText(err, file ? t('Couldn’t upload “{name}”.', { name: file.name }) : t('Your message wasn’t sent.')));
       }
       updatePending(p.clientId, () => next);
       // Kept as it is now for the next visit — unless another tab finished it meanwhile.
@@ -735,7 +741,7 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
     const text = body.trim();
     if (!text || !active) return false;
     if (text.length > MAX_MESSAGE_LENGTH) {
-      showToast(`Messages can be up to ${MAX_MESSAGE_LENGTH.toLocaleString()} characters. This one has ${text.length.toLocaleString()}.`);
+      showToast(t('Messages can be up to {max} characters. This one has {n}.', { max: countText(MAX_MESSAGE_LENGTH), n: countText(text.length) }));
       return false;
     }
     enqueue(active.id, text);
@@ -749,7 +755,7 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
     const ok = files.filter((f) => !validateAttachment(f));
     if (ok.length === 0) return false;
     if (caption.length > MAX_MESSAGE_LENGTH) {
-      showToast(`Captions can be up to ${MAX_MESSAGE_LENGTH.toLocaleString()} characters.`);
+      showToast(t('Captions can be up to {max} characters.', { max: countText(MAX_MESSAGE_LENGTH) }));
       return false;
     }
     ok.forEach((file, i) => enqueue(active.id, i === 0 ? caption : '', file));
@@ -766,12 +772,12 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
       const api = chatApi(apiClient);
       (mine ? api.removeReaction(m.id, emoji) : api.addReaction(m.id, emoji)).catch((err) => {
         void qc.invalidateQueries({ queryKey: ['chat', 'messages', m.conversationId] });
-        showToast(errorText(err, 'Couldn’t update the reaction.'));
+        showToast(errorText(err, t('Couldn’t update the reaction.')));
       });
     },
     copy: (m: ShownMessage) => {
-      const done = () => showToast('Copied', 'info');
-      const fail = () => showToast('Couldn’t copy the message.');
+      const done = () => showToast(t('Copied'), 'info');
+      const fail = () => showToast(t('Couldn’t copy the message.'));
       try {
         const p = navigator.clipboard?.writeText(m.body);
         if (p) void p.then(done, fail);
@@ -785,11 +791,11 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
     saveEdit: async (id: string, body: string): Promise<boolean> => {
       const text = body.trim();
       if (!text) {
-        showToast('A message can’t be empty — delete it instead.');
+        showToast(t('A message can’t be empty — delete it instead.'));
         return false;
       }
       if (text.length > MAX_MESSAGE_LENGTH) {
-        showToast(`Messages can be up to ${MAX_MESSAGE_LENGTH.toLocaleString()} characters. This one has ${text.length.toLocaleString()}.`);
+        showToast(t('Messages can be up to {max} characters. This one has {n}.', { max: countText(MAX_MESSAGE_LENGTH), n: countText(text.length) }));
         return false;
       }
       try {
@@ -799,7 +805,7 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
         setEditingId(null); // close only once the edit is saved
         return true;
       } catch (err) {
-        showToast(errorText(err, 'Your edit wasn’t saved — it’s still open so you can try again.'));
+        showToast(errorText(err, t('Your edit wasn’t saved — it’s still open so you can try again.')));
         return false;
       }
     },
@@ -853,7 +859,7 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
       updateMessage(m.conversationId, m.id, (x) => ({ ...x, body: '', deletedAt: new Date().toISOString(), attachments: [], reactions: [] }));
       setConfirmDelete(null);
     } catch (err) {
-      setDeleteError(errorText(err, 'Couldn’t delete the message.'));
+      setDeleteError(errorText(err, t('Couldn’t delete the message.')));
     } finally {
       setDeleting(false);
     }
@@ -878,7 +884,7 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
       applyPrefs({ id, kind: target.kind, projectId: target.projectId }, saved);
     } catch (err) {
       void qc.invalidateQueries({ queryKey: ['chat', 'conversations'] });
-      showToast(errorText(err, 'Couldn’t change that setting.'));
+      showToast(errorText(err, t('Couldn’t change that setting.')));
     }
   }
   const changeActivePrefs = (patch: Partial<ConversationPrefs>) =>
@@ -899,16 +905,16 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
   }
 
   // ── What the page shows ──
-  const sections = useMemo(() => inboxSections({ inbox, projects, myId, nameOf: fullName, query }), [inbox, projects, myId, fullName, query]);
+  const sections = useMemo(() => inboxSections({ inbox, projects, myId, nameOf: fullName, query }), [inbox, projects, myId, fullName, query, lang]);
   const activeKey = active ? (active.kind === 'PROJECT' ? `p-${active.projectId}` : `d-${active.id}`) : null;
-  const activeTitle = !active ? '' : active.kind === 'PROJECT' ? projects.find((p) => p.id === active.projectId)?.name ?? 'Project channel' : active.partnerId ? fullName(active.partnerId) : 'Direct message';
+  const activeTitle = !active ? '' : active.kind === 'PROJECT' ? projects.find((p) => p.id === active.projectId)?.name ?? t('Project channel') : active.partnerId ? fullName(active.partnerId) : t('Direct message');
   const titleOf = useCallback((conversationId: string) => {
     const s = inbox.find((x) => x.conversation.id === conversationId);
-    if (!s) return 'Conversation';
-    if (s.conversation.kind === 'PROJECT') return projects.find((p) => p.id === s.conversation.projectId)?.name ?? 'Project channel';
+    if (!s) return t('Conversation');
+    if (s.conversation.kind === 'PROJECT') return projects.find((p) => p.id === s.conversation.projectId)?.name ?? t('Project channel');
     const other = s.participants.find((p) => p.userId !== myId)?.userId;
-    return other ? fullName(other) : 'Direct message';
-  }, [inbox, projects, myId, fullName]);
+    return other ? fullName(other) : t('Direct message');
+  }, [inbox, projects, myId, fullName, lang]);
 
   const membersQ = useQuery({
     queryKey: ['chat', 'members', active?.id],
@@ -928,11 +934,11 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
         username: people.get(id)?.username,
         avatarUrl: avatarOf(id),
         online: id === myId || isOnline(id),
-        presence: id === myId ? 'Active now' : lastActiveLabel(people.get(id)?.lastActiveAt ?? null, isOnline(id)),
+        presence: id === myId ? t('Active now') : lastActiveLabel(people.get(id)?.lastActiveAt ?? null, isOnline(id)),
         me: id === myId,
       }))
       .sort((a, b) => Number(b.me) - Number(a.me) || Number(b.online) - Number(a.online) || a.name.localeCompare(b.name, 'en')),
-  [memberIds, fullName, people, avatarOf, myId, isOnline]);
+  [memberIds, fullName, people, avatarOf, myId, isOnline, lang]);
 
   // @mentions: the conversation's members (everyone in the directory until they are known).
   const mentionPeople = useMemo<MentionPerson[]>(() => {
@@ -951,8 +957,10 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
     : active.kind === 'DIRECT'
       ? lastActiveLabel(people.get(active.partnerId ?? '')?.lastActiveAt ?? null, partnerOnline)
       : memberIds.length
-        ? `Project channel · ${memberIds.length} members${memberRows.filter((m) => m.online && !m.me).length ? ` · ${memberRows.filter((m) => m.online && !m.me).length} online` : ''}`
-        : 'Project channel';
+        ? memberRows.filter((m) => m.online && !m.me).length
+          ? plural(memberIds.length, { other: 'Project channel · {count} members · {online} online' }, { online: memberRows.filter((m) => m.online && !m.me).length })
+          : plural(memberIds.length, { other: 'Project channel · {count} members' })
+        : t('Project channel');
 
   const participants = activeSummary?.participants ?? [];
   const renderMessage = (entry: Extract<ReturnType<typeof buildTimeline>[number], { type: 'message' }>) => {
@@ -997,7 +1005,7 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
     <div className="max-sm:-my-4 max-sm:mx-[-2.6316%]">
       {/* On a phone an open conversation gets the whole screen: the list (with the page's heading)
           steps aside, and a hidden stand-in keeps the main heading for screen readers. */}
-      {showThread ? <h1 className="sr-only lg:hidden">Chat</h1> : null}
+      {showThread ? <h1 className="sr-only lg:hidden">{t('Chat')}</h1> : null}
       <div
         className="chat-frame grid overflow-hidden border-line bg-surface [--chat-top:56px] sm:rounded-2xl sm:border sm:shadow-soft sm:[--chat-top:88px] lg:grid-cols-[minmax(17rem,20rem)_minmax(0,1fr)] lg:[--chat-top:96px]"
         ref={frameRef}
@@ -1035,15 +1043,15 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
           inboxError={inboxQ.isError ? () => void inboxQ.refetch() : null}
         />
 
-        <section aria-label={active ? activeTitle : 'Conversation'} className={`relative min-h-0 min-w-0 flex-col bg-ground/40 ${showThread ? 'flex' : 'hidden lg:flex'}`}>
+        <section aria-label={active ? activeTitle : t('Conversation')} className={`relative min-h-0 min-w-0 flex-col bg-ground/40 ${showThread ? 'flex' : 'hidden lg:flex'}`}>
           {!active ? (
             openError ? (
               <div className="grid h-full place-items-center p-8 text-center">
                 <div className="max-w-sm">
-                  <p className="font-semibold text-ink">This conversation couldn’t be opened</p>
+                  <p className="font-semibold text-ink">{t('This conversation couldn’t be opened')}</p>
                   <p role="alert" dir="auto" className="mt-2 text-sm text-danger">{openError}</p>
                   <button type="button" onClick={backToList} className="mt-4 rounded-lg border border-line px-3 py-1.5 text-sm font-medium text-ink hover:bg-ground lg:hidden">
-                    Back to conversations
+                    {t('Back to conversations')}
                   </button>
                 </div>
               </div>
@@ -1053,18 +1061,18 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
                 {nothingYet ? (
                   <EmptyState
                     bare
-                    title="No conversations yet"
+                    title={t('No conversations yet')}
                     description={
                       dmOptions.length
-                        ? 'Each project gets its own channel here. To talk to one person, send them a direct message.'
-                        : 'Each project gets its own channel here, and anyone on the team can message anyone directly. Start with a project.'
+                        ? t('Each project gets its own channel here. To talk to one person, send them a direct message.')
+                        : t('Each project gets its own channel here, and anyone on the team can message anyone directly. Start with a project.')
                     }
                     action={
                       dmOptions.length ? (
-                        <Button onClick={() => setDmOpen(true)} className={TOUCH_TALL}>New message</Button>
+                        <Button onClick={() => setDmOpen(true)} className={TOUCH_TALL}>{t('New message')}</Button>
                       ) : (
                         <Link to="/projects" className={`inline-flex items-center rounded-xl border border-line bg-surface px-4 py-2 text-sm font-semibold text-ink transition-colors hover:border-brand/30 hover:bg-ground ${TOUCH_TALL}`}>
-                          Go to Projects
+                          {t('Go to Projects')}
                         </Link>
                       )
                     }
@@ -1072,9 +1080,9 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
                 ) : (
                   <EmptyState
                     bare
-                    title="Select a conversation"
-                    description="Pick a project channel or a direct message to start chatting."
-                    action={dmOptions.length ? <Button variant="secondary" onClick={() => setDmOpen(true)} className={TOUCH_TALL}>New message</Button> : undefined}
+                    title={t('Select a conversation')}
+                    description={t('Pick a project channel or a direct message to start chatting.')}
+                    action={dmOptions.length ? <Button variant="secondary" onClick={() => setDmOpen(true)} className={TOUCH_TALL}>{t('New message')}</Button> : undefined}
                   />
                 )}
               </div>
@@ -1111,11 +1119,11 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
                       onChange={(e) => { setConvQuery(e.target.value); setShowConvResults(true); }}
                       onFocus={() => setShowConvResults(true)}
                       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setSearchOpen(false); } }}
-                      aria-label="Search this conversation"
-                      placeholder={`Search in ${isolate(activeTitle)}`}
+                      aria-label={t('Search this conversation')}
+                      placeholder={t('Search in {name}', { name: isolate(activeTitle) })}
                       className="w-full rounded-xl border border-line bg-ground py-2 pe-10 ps-9 text-sm text-ink outline-none focus:border-brand focus:bg-surface focus:ring-2 focus:ring-brand/20"
                     />
-                    <button type="button" onClick={() => setSearchOpen(false)} aria-label="Close search" className="absolute inset-y-0 end-1 my-auto grid h-8 w-8 place-items-center rounded-lg text-ink-2 hover:text-ink">
+                    <button type="button" onClick={() => setSearchOpen(false)} aria-label={t('Close search')} className="absolute inset-y-0 end-1 my-auto grid h-8 w-8 place-items-center rounded-lg text-ink-2 hover:text-ink">
                       <CloseIcon size={15} />
                     </button>
                   </label>
@@ -1150,15 +1158,15 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
                     jumpTo={jump?.conversationId === active.id ? jump.id : null}
                     onJumped={(found) => {
                       if (found) setHighlightId(jump?.id ?? null);
-                      else showToast('That message isn’t in this conversation any more.');
+                      else showToast(t('That message isn’t in this conversation any more.'));
                       setJump(null);
                     }}
                     renderMessage={renderMessage}
                     empty={
                       <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
                         <span className="grid h-14 w-14 place-items-center rounded-2xl bg-brand/10 text-brand">{Icon.chat}</span>
-                        <p className="text-sm font-semibold text-ink">No messages yet</p>
-                        <p className="text-xs text-ink-2">Say hello to get the conversation started.</p>
+                        <p className="text-sm font-semibold text-ink">{t('No messages yet')}</p>
+                        <p className="text-xs text-ink-2">{t('Say hello to get the conversation started.')}</p>
                       </div>
                     }
                   />
@@ -1193,15 +1201,15 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
 
       {confirmDelete ? (
         <ConfirmDialog
-          title="Delete this message?"
-          confirmLabel="Yes, delete"
-          keepLabel="Keep"
+          title={t('Delete this message?')}
+          confirmLabel={t('Yes, delete')}
+          keepLabel={t('Keep')}
           busy={deleting}
           error={deleteError}
           onConfirm={() => void confirmRemove()}
           onClose={() => setConfirmDelete(null)}
         >
-          {confirmDelete.userId === myId ? 'It will be removed for everyone in the conversation.' : `${fullName(confirmDelete.userId)}’s message will be removed for everyone.`} This can’t be undone.
+          {confirmDelete.userId === myId ? t('It will be removed for everyone in the conversation.') : t('{name}’s message will be removed for everyone.', { name: fullName(confirmDelete.userId) })} {t('This can’t be undone.')}
         </ConfirmDialog>
       ) : null}
       {viewing ? <ImageViewer attachment={viewing} onClose={() => setViewing(null)} /> : null}
@@ -1214,7 +1222,7 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
             className={`pointer-events-auto flex max-w-md items-start gap-3 rounded-xl border bg-surface px-4 py-2.5 text-sm text-ink shadow-lift ${toast.tone === 'error' ? 'border-danger/30' : 'border-line'}`}
           >
             <span dir="auto" className="min-w-0 flex-1">{toast.text}</span>
-            <button type="button" onClick={() => setToast(null)} aria-label="Dismiss" className="shrink-0 text-ink-2 hover:text-ink">✕</button>
+            <button type="button" onClick={() => setToast(null)} aria-label={t('Dismiss')} className="shrink-0 text-ink-2 hover:text-ink">✕</button>
           </div>
         </div>
       ) : null}

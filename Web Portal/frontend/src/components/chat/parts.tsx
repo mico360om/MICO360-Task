@@ -6,6 +6,7 @@ import { ModalPortal } from '../ui/ModalPortal';
 import { useDialog } from '../../hooks/useDialog';
 import { downloadNameFor } from '../../lib/download';
 import type { ChatConnection } from '../../lib/useChatRealtime';
+import { plural, t } from '../../lib/i18n';
 import { BackIcon, BellIcon, BellOffIcon, CloseIcon, DownloadIcon, HashIcon, MessageIcon, SearchIcon, StarIcon, UsersIcon, WifiOffIcon } from './icons';
 
 /** An avatar with a live online/offline dot. */
@@ -58,7 +59,7 @@ export function ConversationHeader({
 }) {
   return (
     <header className="flex flex-none items-center gap-2 border-b border-line bg-surface px-2 py-2 sm:px-4">
-      <button type="button" onClick={onBack} aria-label="Back to conversations" className="grid h-9 w-9 flex-none place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink lg:hidden">
+      <button type="button" onClick={onBack} aria-label={t('Back to conversations')} className="grid h-9 w-9 flex-none place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink lg:hidden">
         <BackIcon size={20} />
       </button>
       {kind === 'PROJECT' ? <ChannelTile project={project} /> : <PresenceAvatar name={title} src={avatarUrl} online={online} />}
@@ -68,21 +69,21 @@ export function ConversationHeader({
         <p className={`flex min-w-0 items-center gap-1.5 truncate text-xs ${subtitleTone === 'online' ? 'text-success' : 'text-ink-2'}`}>
           {kind === 'DIRECT' ? <span className={`h-1.5 w-1.5 flex-none rounded-full ${online ? 'bg-success' : 'bg-ink-3'}`} aria-hidden="true" /> : null}
           <span className="truncate">{subtitle}</span>
-          {prefs.muted ? <span className="inline-flex flex-none items-center gap-0.5 text-ink-2"><BellOffIcon size={12} /> Muted</span> : null}
+          {prefs.muted ? <span className="inline-flex flex-none items-center gap-0.5 text-ink-2"><BellOffIcon size={12} /> {t('Muted')}</span> : null}
         </p>
         {readOnly ? <p dir="auto" className="truncate text-xs font-medium text-warning" title={readOnly.message}>{readOnly.message}</p> : null}
       </div>
       <div className="flex flex-none items-center gap-0.5">
-        <button type="button" onClick={onToggleSearch} aria-pressed={searchOpen} aria-label="Search in conversation" title="Search in conversation" className={headerButton(searchOpen)}>
+        <button type="button" onClick={onToggleSearch} aria-pressed={searchOpen} aria-label={t('Search in conversation')} title={t('Search in conversation')} className={headerButton(searchOpen)}>
           <SearchIcon size={18} />
         </button>
-        <button type="button" onClick={onToggleMembers} aria-pressed={membersOpen} aria-label="Members" title="Members" className={headerButton(membersOpen)}>
+        <button type="button" onClick={onToggleMembers} aria-pressed={membersOpen} aria-label={t('Members')} title={t('Members')} className={headerButton(membersOpen)}>
           <UsersIcon size={18} />
         </button>
-        <button type="button" onClick={onToggleMute} aria-pressed={prefs.muted} aria-label="Mute notifications" title={prefs.muted ? 'Notifications are muted for this conversation' : 'Mute notifications for this conversation'} className={headerButton(prefs.muted)}>
+        <button type="button" onClick={onToggleMute} aria-pressed={prefs.muted} aria-label={t('Mute notifications')} title={prefs.muted ? t('Notifications are muted for this conversation') : t('Mute notifications for this conversation')} className={headerButton(prefs.muted)}>
           {prefs.muted ? <BellOffIcon size={18} /> : <BellIcon size={18} />}
         </button>
-        <button type="button" onClick={onToggleFavorite} aria-pressed={prefs.favorite} aria-label="Favorite" title={prefs.favorite ? 'Remove from favorites' : 'Add to favorites'} className={`hidden sm:grid ${headerButton(prefs.favorite)}`}>
+        <button type="button" onClick={onToggleFavorite} aria-pressed={prefs.favorite} aria-label={t('Favorite')} title={prefs.favorite ? t('Remove from favorites') : t('Add to favorites')} className={`hidden sm:grid ${headerButton(prefs.favorite)}`}>
           <StarIcon size={18} filled={prefs.favorite} />
         </button>
       </div>
@@ -110,20 +111,20 @@ export function MembersPanel({ members, loading, error, onRetry, onMessage, onCl
 }) {
   const online = members.filter((m) => m.online).length;
   return (
-    <aside aria-label="Members" className="absolute inset-y-0 end-0 z-20 flex w-72 max-w-full flex-col border-s border-line bg-surface shadow-lift xl:static xl:z-auto xl:shadow-none">
+    <aside aria-label={t('Members')} className="absolute inset-y-0 end-0 z-20 flex w-72 max-w-full flex-col border-s border-line bg-surface shadow-lift xl:static xl:z-auto xl:shadow-none">
       <div className="flex flex-none items-center justify-between gap-2 border-b border-line px-4 py-3">
         <div>
-          <h3 className="text-sm font-bold text-ink">Members</h3>
-          <p className="text-xs text-ink-2">{loading ? 'Loading…' : `${members.length} ${members.length === 1 ? 'person' : 'people'} · ${online} online`}</p>
+          <h3 className="text-sm font-bold text-ink">{t('Members')}</h3>
+          <p className="text-xs text-ink-2">{loading ? t('Loading…') : plural(members.length, { one: '{count} person · {online} online', other: '{count} people · {online} online' }, { online })}</p>
         </div>
-        <button type="button" onClick={onClose} aria-label="Close members" className="grid h-8 w-8 place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink">
+        <button type="button" onClick={onClose} aria-label={t('Close members')} className="grid h-8 w-8 place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink">
           <CloseIcon size={16} />
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
         {error ? (
           <p role="alert" className="px-2 py-2 text-xs text-danger">
-            Couldn’t load the members. <button type="button" onClick={onRetry} className="font-semibold underline">Retry</button>
+            {t('Couldn’t load the members.')} <button type="button" onClick={onRetry} className="font-semibold underline">{t('Retry')}</button>
           </p>
         ) : (
           <ul className="flex flex-col gap-0.5">
@@ -131,11 +132,11 @@ export function MembersPanel({ members, loading, error, onRetry, onMessage, onCl
               <li key={m.id} className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-ground">
                 <PresenceAvatar name={m.name} src={m.avatarUrl} online={m.online} />
                 <div className="min-w-0 flex-1">
-                  <p dir="auto" title={m.name} className="truncate text-sm font-medium text-ink">{m.name}{m.me ? ' (you)' : ''}</p>
+                  <p dir="auto" title={m.name} className="truncate text-sm font-medium text-ink">{m.me ? t('{name} (you)', { name: m.name }) : m.name}</p>
                   <p className={`truncate text-[11px] ${m.online ? 'text-success' : 'text-ink-2'}`}>{m.presence}</p>
                 </div>
                 {m.me ? null : (
-                  <button type="button" onClick={() => onMessage(m.id)} aria-label={`Message ${m.name}`} title={`Message ${m.name}`} className="grid h-8 w-8 flex-none place-items-center rounded-lg text-ink-2 hover:bg-surface hover:text-brand">
+                  <button type="button" onClick={() => onMessage(m.id)} aria-label={t('Message {name}', { name: m.name })} title={t('Message {name}', { name: m.name })} className="grid h-8 w-8 flex-none place-items-center rounded-lg text-ink-2 hover:bg-surface hover:text-brand">
                     <MessageIcon size={16} />
                   </button>
                 )}
@@ -159,17 +160,17 @@ export function ConnectionBanner({ status, waiting }: { status: ChatConnection; 
     const t = setTimeout(() => setSlow(true), CONNECTING_GRACE_MS);
     return () => clearTimeout(t);
   }, [status]);
-  const queued = waiting > 0 ? ` ${waiting} ${waiting === 1 ? 'message is' : 'messages are'} waiting to be sent.` : '';
+  const queued = waiting > 0 ? ` ${plural(waiting, { one: '{count} message is waiting to be sent.', other: '{count} messages are waiting to be sent.' })}` : '';
   const text =
     status === 'offline'
-      ? `You’re offline. Messages you send will go out when you’re back online.${queued}`
+      ? `${t('You’re offline. Messages you send will go out when you’re back online.')}${queued}`
       : status === 'reconnecting'
-        ? `Reconnecting… New messages will appear once the connection is back.${queued}`
+        ? `${t('Reconnecting… New messages will appear once the connection is back.')}${queued}`
         : status === 'connecting' && slow
-          ? 'Connecting to live updates…'
+          ? t('Connecting to live updates…')
           : '';
   return (
-    <div role="status" aria-label="Connection status" className={text ? 'flex-none' : 'sr-only'}>
+    <div role="status" aria-label={t('Connection status')} className={text ? 'flex-none' : 'sr-only'}>
       {text ? (
         <p className={`flex items-center gap-2 border-b px-4 py-1.5 text-xs font-medium ${status === 'offline' ? 'border-danger/30 bg-danger-soft text-danger' : 'border-warning/30 bg-warning-soft text-warning'}`}>
           {status === 'offline' ? <WifiOffIcon size={14} /> : <span className="h-2 w-2 animate-pulse rounded-full bg-warning motion-reduce:animate-none" aria-hidden="true" />}
@@ -191,9 +192,9 @@ export function ImageViewer({ attachment, onClose }: { attachment: ApiChatAttach
           <div className="flex flex-none items-center gap-3 px-4 py-3 text-white">
             <p dir="auto" className="min-w-0 flex-1 truncate text-sm font-medium">{attachment.fileName}</p>
             <a href={url} download={downloadNameFor(attachment.fileName) ?? attachment.fileName} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-sm font-medium hover:bg-white/20">
-              <DownloadIcon size={16} /> Download
+              <DownloadIcon size={16} /> {t('Download')}
             </a>
-            <button type="button" onClick={onClose} aria-label="Close" className="grid h-9 w-9 place-items-center rounded-lg bg-white/10 hover:bg-white/20">
+            <button type="button" onClick={onClose} aria-label={t('Close')} className="grid h-9 w-9 place-items-center rounded-lg bg-white/10 hover:bg-white/20">
               <CloseIcon size={18} />
             </button>
           </div>

@@ -6,10 +6,12 @@ import { ROOMS_KEY } from '../../api/rooms';
 import { ApiError } from '../../lib/api-client';
 import { timeRange } from '../../lib/room-day';
 import { TOUCH_TALL } from '../../lib/touch';
+import { t } from '../../lib/i18n';
+import { intlLocale } from '../../lib/i18n/format';
 
 const BTN = `rounded-lg px-3 text-sm font-semibold min-h-10 ${TOUCH_TALL}`;
 const dayLabel = (iso: string, timeZone: string) =>
-  new Intl.DateTimeFormat('en-GB', {
+  new Intl.DateTimeFormat(intlLocale(), {
     timeZone,
     weekday: 'short',
     day: 'numeric',
@@ -38,9 +40,9 @@ export function RoomChecks({ focusId }: { focusId?: string | null }) {
   }, [has]);
   if (!q.data?.length) return null;
   return (
-    <section className="card mb-4 border-warning/40 p-3 sm:p-4" aria-label="Still need these rooms?" data-room-checks>
-      <h2 className="font-display text-base font-bold text-ink">Still need these rooms?</h2>
-      <p className="text-xs text-ink-2">Nobody checked in to several recent bookings like these. Keep the room, or release it so others can book it.</p>
+    <section className="card mb-4 border-warning/40 p-3 sm:p-4" aria-label={t('Still need these rooms?')} data-room-checks>
+      <h2 className="font-display text-base font-bold text-ink">{t('Still need these rooms?')}</h2>
+      <p className="text-xs text-ink-2">{t('Nobody checked in to several recent bookings like these. Keep the room, or release it so others can book it.')}</p>
       <ul className="mt-2 divide-y divide-line">
         {q.data.map((c) => (
           <li
@@ -50,9 +52,9 @@ export function RoomChecks({ focusId }: { focusId?: string | null }) {
             data-check={c.bookingId}
           >
             <div className="min-w-0">
-              <p className="font-semibold text-ink [overflow-wrap:anywhere]">{c.title}</p>
+              <p dir="auto" className="font-semibold text-ink [overflow-wrap:anywhere]">{c.title}</p>
               <p className="text-xs text-ink-2">
-                {c.roomLabel} · {dayLabel(c.startAt, c.timeZone)} · {timeRange(c.startAt, c.endAt, c.timeZone)}
+                <bdi>{c.roomLabel}</bdi> · {dayLabel(c.startAt, c.timeZone)} · {timeRange(c.startAt, c.endAt, c.timeZone)}
               </p>
             </div>
             <div className="flex gap-2">
@@ -62,23 +64,21 @@ export function RoomChecks({ focusId }: { focusId?: string | null }) {
                 className={`${BTN} bg-brand text-white shadow-brand`}
                 onClick={() => answer.mutate({ id: c.bookingId, answer: 'keep' })}
               >
-                Keep it
-              </button>
+                {t('Keep it')}</button>
               <button
                 type="button"
                 disabled={answer.isPending}
                 className={`${BTN} border border-line text-ink-2 hover:bg-ground`}
                 onClick={() => answer.mutate({ id: c.bookingId, answer: 'release' })}
               >
-                Release it
-              </button>
+                {t('Release it')}</button>
             </div>
           </li>
         ))}
       </ul>
       {answer.isError ? (
         <p role="alert" className="mt-2 text-sm font-medium text-danger">
-          {answer.error instanceof ApiError && answer.error.message ? answer.error.message : 'Couldn’t save your answer. Please try again.'}
+          {answer.error instanceof ApiError && answer.error.message ? answer.error.message : t('Couldn’t save your answer. Please try again.')}
         </p>
       ) : null}
     </section>

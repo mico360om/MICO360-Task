@@ -1,3 +1,5 @@
+import { currentLang } from './i18n';
+import { intlLocale } from './i18n/format';
 import type { DayHours } from './room-day';
 
 /**
@@ -25,6 +27,7 @@ export function minutesOf(value: string): number | null {
 export function clockLabel(minutes: number): string {
   const m = ((Math.round(minutes) % 1440) + 1440) % 1440;
   const h = Math.floor(m / 60);
+  if (currentLang() === 'ar') return new Intl.DateTimeFormat(intlLocale(), { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' }).format(Date.UTC(2000, 0, 1, h, m % 60));
   return `${h % 12 || 12}:${pad(m % 60)} ${h < 12 ? 'AM' : 'PM'}`;
 }
 

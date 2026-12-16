@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { CompanyLogo } from '../company/CompanyLogo';
 import { Logo } from '../ui/Logo';
+import { t } from '../../lib/i18n';
 import { markPlayed, playedHere, prefersReducedMotion, type AppreciationAnimation, type AppreciationIcon } from '../../lib/appreciation';
 
 /** Employee Appreciation (1.24.0): the template icons (twenty from 1.24.4), the confetti burst and the company mark. */
@@ -150,7 +151,7 @@ export function AppreciationIconSvg({ icon, size = 24, className = '' }: { icon:
 export function CompanyMark({ company }: { company: { name: string; logoUrl: string | null } }) {
   return (
     <span className="grid h-12 w-12 flex-none place-items-center overflow-hidden rounded-xl bg-white p-1.5 shadow-soft">
-      {company.logoUrl ? <CompanyLogo company={company} size={32} alt={`${company.name} logo`} /> : <Logo size={32} title={company.name} />}
+      {company.logoUrl ? <CompanyLogo company={company} size={32} alt={t('{name} logo', { name: company.name })} /> : <Logo size={32} title={company.name} />}
     </span>
   );
 }

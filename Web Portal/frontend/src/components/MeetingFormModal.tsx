@@ -44,6 +44,7 @@ import { RoomClashes } from './meeting-form/RoomClashes';
 import { NeedsInternet, NeedsInternetArea } from './offline/NeedsInternet';
 import { MeetingScheduleFinder, type SchedulePick } from './meeting-ai/lazy';
 import { NEEDS_INTERNET, useNeedsInternet } from '../lib/offline/online-only';
+import { msg, t as tx } from '../lib/i18n';
 
 export interface MeetingFormModalProps {
   /** When provided, the modal edits this meeting; otherwise it creates a new one. */
@@ -64,7 +65,7 @@ export interface MeetingFormModalProps {
 
 const CREATE_STATUS: MeetingStatus[] = ['DRAFT', 'SCHEDULED', 'IN_PROGRESS'];
 const ALL_STATUS: MeetingStatus[] = ['DRAFT', 'SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'];
-const REPEAT_OPTIONS = [{ value: 'NONE', label: 'Does not repeat' }, ...REPEAT_FREQUENCIES.map((f) => ({ value: f, label: REPEAT_LABEL[f] }))];
+const REPEAT_OPTIONS = [{ value: 'NONE', label: msg('Does not repeat') }, ...REPEAT_FREQUENCIES.map((f) => ({ value: f, label: REPEAT_LABEL[f] }))];
 const sameRule = (a: RecurrenceRule | null, b: RecurrenceRule | null) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 /** Describe's "not yours" baseline: every field empty. */
 const UNSET = { title: '', description: '', start: '', end: '', rule: null, projectId: '', location: '', onlineLink: '' };
@@ -176,7 +177,7 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
   const seriesPlace = fill ? { projectId: fill.projectId, companyId: fill.companyId } : null;
   const joinsSeries = !!fill && (seriesPlace!.projectId ? projectId === seriesPlace!.projectId : !projectId && companyId === seriesPlace!.companyId);
   const movedAway = (projectId || null) !== (opened?.projectId ?? null) || (!projectId && !opened?.projectId && companyId !== (opened?.companyId ?? null));
-  const leavesSeries = !!opened?.seriesId && movedAway ? (seriesQ.data?.series.name ?? opened.seriesName ?? 'its series') : null;
+  const leavesSeries = !!opened?.seriesId && movedAway ? (seriesQ.data?.series.name ?? opened.seriesName ?? tx('its series')) : null;
 
   // A later meeting of a series doesn't carry the rule — its own record names the series'.
   const ownQ = useQuery({
@@ -214,10 +215,10 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
   // (1.22: also the meeting's own project when an administrator's "Show my projects only" leaves it off the list.)
   const { projects: projectList } = useProjectsWith(meeting?.projectId ?? defaultProjectId);
   const projectOptions = [
-    { value: '', label: 'No project (standalone)' },
+    { value: '', label: tx('No project (standalone)') },
     ...projectList.map(projectOption),
   ];
-  const statusOptions = (editing ? ALL_STATUS.filter((st) => !limited || st !== 'CANCELLED' || meeting!.status === 'CANCELLED') : CREATE_STATUS).map((s) => ({ value: s, label: MEETING_STATUS_LABELS[s] }));
+  const statusOptions = (editing ? ALL_STATUS.filter((st) => !limited || st !== 'CANCELLED' || meeting!.status === 'CANCELLED') : CREATE_STATUS).map((s) => ({ value: s, label: tx(MEETING_STATUS_LABELS[s]) }));
 
   const startDay = start.slice(0, 10);
   const startIso = fromLocalInputValue(start, timeZone);
@@ -235,7 +236,7 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
   const dirQ = useQuery({ queryKey: ['directory'], queryFn: () => usersApi(apiClient).directory(), enabled: !editing });
   const me = (Array.isArray(dirQ.data) ? dirQ.data : []).find((u) => u.id === organizerId);
   const leads = [
-    ...(organizerId ? [{ id: organizerId, name: me ? `${`${me.firstName} ${me.lastName}`.trim() || me.username} (you)` : 'You' }] : []),
+    ...(organizerId ? [{ id: organizerId, name: me ? tx('{name} (you)', { name: `${me.firstName} ${me.lastName}`.trim() || me.username }) : tx('You') }] : []),
     ...people.flatMap((p) => (p.kind === 'user' ? [{ id: p.id, name: p.name }] : [])),
   ];
   // Free times are checked for the organizer and the invited team members (an existing meeting's
@@ -387,53 +388,53 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
         return;
       }
       if (err instanceof ApiError && err.status === 403) {
-        setError(editing ? 'You don’t have permission to change this meeting.' : 'You don’t have access to that project.');
+        setError(editing ? tx('You don’t have permission to change this meeting.') : tx('You don’t have access to that project.'));
         return;
       }
       if (err instanceof ApiError && err.status === 400 && err.message && !/^Request failed/.test(err.message)) {
         setError(err.message);
         return;
       }
-      setError(editing ? 'Couldn’t save changes. Check the title, times and link.' : 'Couldn’t create the meeting. Check the title, times and link.');
+      setError(editing ? tx('Couldn’t save changes. Check the title, times and link.') : tx('Couldn’t create the meeting. Check the title, times and link.'));
     },
   });
 
   function submit(e: FormEvent) {
     e.preventDefault();
     if (needsInternet) {
-      setError(NEEDS_INTERNET);
+      setError(tx(NEEDS_INTERNET));
       return;
     }
     setError(null);
     setLinkError(null);
     if (!title.trim()) {
-      setError('A meeting title is required.');
+      setError(tx('A meeting title is required.'));
       titleRef.current?.focus();
       return;
     }
     const startAt = fromLocalInputValue(start, timeZone);
     if (!startAt) {
-      setError('Choose when the meeting starts.');
+      setError(tx('Choose when the meeting starts.'));
       return;
     }
     const endAt = fromLocalInputValue(end, timeZone);
     if (roomsOn && roomId && !endAt) {
-      setError('A meeting with a room needs an end time.');
+      setError(tx('A meeting with a room needs an end time.'));
       return;
     }
     if (end && endAt && endAt <= startAt) {
-      setError(endAt < startAt ? 'The end time can’t be before the start time.' : 'The end time must be after the start time.');
+      setError(endAt < startAt ? tx('The end time can’t be before the start time.') : tx('The end time must be after the start time.'));
       return;
     }
     // (With "Create a Teams link" ticked, Teams fills the link: nothing typed to check.)
     const link = teamsOn ? null : normalizeMeetingLink(onlineLink);
     if (link === undefined) {
-      setLinkError('Enter a web link that starts with https:// (for example https://meet.google.com/abc-defg-hij).');
+      setLinkError(tx('Enter a web link that starts with https:// (for example https://meet.google.com/abc-defg-hij).'));
       linkRef.current?.focus();
       return;
     }
     if (untilProblem) {
-      setError('Check the repeat schedule below.');
+      setError(tx('Check the repeat schedule below.'));
       return;
     }
     if (link && link !== onlineLink.trim()) setOnlineLink(link); // show what will be saved
@@ -468,8 +469,8 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
   );
   const titleField = (
               <div className="flex flex-col gap-1.5">
-                <FieldLabel htmlFor="mf-title" required>Title</FieldLabel>
-                <input id="mf-title" ref={titleRef} dir="auto" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Weekly project sync" className={fieldClass(false)} />
+                <FieldLabel htmlFor="mf-title" required>{tx('Title')}</FieldLabel>
+                <input id="mf-title" ref={titleRef} dir="auto" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={tx('Weekly project sync')} className={fieldClass(false)} />
               </div>
   );
   // The day and time as the site writes them ("Wed 4 Nov 2026" · "13:00", 24-hour), not the browser's box.
@@ -478,9 +479,9 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
                  In the two-column dialog the details column is narrower: one each per row there too. */
               <div className={twoColumns ? 'grid gap-3' : 'grid gap-3 sm:grid-cols-2'}>
                 <div className="flex min-w-0 flex-col gap-1.5">
-                  <FieldLabel id="mf-start-label" required>Starts</FieldLabel>
+                  <FieldLabel id="mf-start-label" required>{tx('Starts')}</FieldLabel>
                   <DateTimeField
-                    label="Starts"
+                    label={tx('Starts')}
                     labelId="mf-start-label"
                     value={start}
                     describedBy="mf-tz"
@@ -490,9 +491,9 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
                   />
                 </div>
                 <div className="flex min-w-0 flex-col gap-1.5">
-                  <FieldLabel id="mf-end-label">Ends</FieldLabel>
+                  <FieldLabel id="mf-end-label">{tx('Ends')}</FieldLabel>
                   <DateTimeField
-                    label="Ends"
+                    label={tx('Ends')}
                     labelId="mf-end-label"
                     value={end}
                     describedBy="mf-tz"
@@ -505,7 +506,7 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
                   />
                 </div>
                 {/* (Spanning two columns would make a second column in the stacked layout.) */}
-                <p id="mf-tz" className={`-mt-1 text-xs text-ink-2 ${twoColumns ? '' : 'sm:col-span-2'}`}>Times are in company time ({timeZone.replace(/_/g, ' ')}).</p>
+                <p id="mf-tz" className={`-mt-1 text-xs text-ink-2 ${twoColumns ? '' : 'sm:col-span-2'}`}>{tx('Times are in company time ({zone}).', { zone: timeZone.replace(/_/g, ' ') })}</p>
               </div>
   );
   const freeTimesField = (
@@ -517,20 +518,20 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
   const repeatFields = (
     <>
               <div className="flex flex-col gap-1.5">
-                <FieldLabel>Repeat</FieldLabel>
+                <FieldLabel>{tx('Repeat')}</FieldLabel>
                 <SearchableSelect
-                  ariaLabel="Repeat"
-                  options={REPEAT_OPTIONS}
+                  ariaLabel={tx('Repeat')}
+                  options={REPEAT_OPTIONS.map((o) => ({ ...o, label: tx(o.label) }))}
                   value={rule?.freq ?? 'NONE'}
                   // Picking the same repeat again keeps its days.
                   onChange={(v) => {
                     if (v !== (rule?.freq ?? 'NONE')) changeRule(withFrequency(rule, v));
                   }}
                 />
-                {seriesId ? <p className="text-xs text-ink-2">This meeting repeats.</p> : null}
+                {seriesId ? <p className="text-xs text-ink-2">{tx('This meeting repeats.')}</p> : null}
               </div>
               {rule ? (
-                <fieldset role="group" aria-label="Repeat schedule" className="rounded-2xl border border-line bg-ground/50 p-3.5">
+                <fieldset role="group" aria-label={tx('Repeat schedule')} className="rounded-2xl border border-line bg-ground/50 p-3.5">
                   <p className="mb-3 flex items-start gap-2 text-sm font-semibold text-ink">
                     <RepeatIcon />
                     <span>{summary}</span>
@@ -539,11 +540,11 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
                   {untilProblem ? <p role="alert" className="mt-2 text-xs font-medium text-danger">{untilProblem}</p> : null}
                   {firstDay !== startDay ? (
                     <p className="mt-2 text-xs font-medium text-ink">
-                      The first meeting will be on {dayLabel(firstDay)}, the first day this repeat gives.
+                      {tx('The first meeting will be on {day}, the first day this repeat gives.', { day: dayLabel(firstDay) })}
                     </p>
                   ) : null}
                   <p className="mt-2 text-xs text-ink-2">
-                    {seriesId ? 'A new repeat applies to all its upcoming repeats.' : 'Each meeting is created for the next three months, and more follow as time goes on.'}
+                    {seriesId ? tx('A new repeat applies to all its upcoming repeats.') : tx('Each meeting is created for the next three months, and more follow as time goes on.')}
                   </p>
                 </fieldset>
               ) : null}
@@ -552,28 +553,31 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
   const projectFields = (
     <>
               <div className="flex flex-col gap-1.5">
-                <FieldLabel>Project</FieldLabel>
-                <SearchableSelect ariaLabel="Project" placeholder="No project (standalone)" options={projectOptions} value={projectId} onChange={setProjectId} />
-                <p className="text-xs text-ink-2">Optional — leave blank for a standalone meeting.</p>
+                <FieldLabel>{tx('Project')}</FieldLabel>
+                <SearchableSelect ariaLabel={tx('Project')} placeholder={tx('No project (standalone)')} options={projectOptions} value={projectId} onChange={setProjectId} />
+                <p className="text-xs text-ink-2">{tx('Optional — leave blank for a standalone meeting.')}</p>
                 {leavesSeries ? (
                   <p role="status" className="text-xs font-medium text-warning">
-                    This meeting will leave the series “<bdi>{leavesSeries}</bdi>”.
+                    {(() => {
+                      const [a, b] = tx('This meeting will leave the series “{name}”.', { name: '\u0000' }).split('\u0000');
+                      return <>{a}<bdi>{leavesSeries}</bdi>{b}</>;
+                    })()}
                   </p>
                 ) : null}
               </div>
               {showCompany ? (
                 <div className="flex flex-col gap-1.5">
-                  <FieldLabel>Company</FieldLabel>
+                  <FieldLabel>{tx('Company')}</FieldLabel>
                   {/* The same select as Project, Repeat and Status. */}
                   <SearchableSelect
-                    ariaLabel="Company"
-                    placeholder="Choose a company"
+                    ariaLabel={tx('Company')}
+                    placeholder={tx('Choose a company')}
                     options={companyOptions.map((c) => ({ value: c.id, label: c.name }))}
                     value={companyId ?? ''}
                     onChange={(v) => setCompanyChoice(v || null)}
                     describedBy="mf-company-help"
                   />
-                  <p id="mf-company-help" className="text-xs text-ink-2">A meeting without a project belongs to one of your companies.</p>
+                  <p id="mf-company-help" className="text-xs text-ink-2">{tx('A meeting without a project belongs to one of your companies.')}</p>
                 </div>
               ) : null}
     </>
@@ -603,17 +607,16 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
                   {roomId && privateAllowed && !limited ? (
                     <label className="mt-2 flex min-h-10 items-center gap-2 text-sm text-ink touch-wide:min-h-11">
                       <input type="checkbox" checked={roomPrivate} onChange={(e) => setRoomPrivate(e.target.checked)} className="h-4 w-4 accent-brand" />
-                      Private — the room’s door screen shows only “Booked”
-                    </label>
+                      {tx('Private — the room’s door screen shows only “Booked”')}</label>
                   ) : null}
                 </div>
                 ) : null}
                 <div className="flex flex-col gap-1.5">
-                  <FieldLabel htmlFor="mf-loc">Location</FieldLabel>
-                  <input id="mf-loc" dir="auto" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Room 2 / Office" className={fieldClass(false)} />
+                  <FieldLabel htmlFor="mf-loc">{tx('Location')}</FieldLabel>
+                  <input id="mf-loc" dir="auto" value={location} onChange={(e) => setLocation(e.target.value)} placeholder={tx('Room 2 / Office')} className={fieldClass(false)} />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <FieldLabel htmlFor="mf-link">Online link</FieldLabel>
+                  <FieldLabel htmlFor="mf-link">{tx('Online link')}</FieldLabel>
                   <input
                     id="mf-link"
                     ref={linkRef}
@@ -628,7 +631,7 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
                     aria-describedby={linkError ? 'mf-link-error' : undefined}
                     onChange={(e) => { setOnlineLink(e.target.value); if (linkError) setLinkError(null); }}
                     onBlur={() => { const n = normalizeMeetingLink(onlineLink); if (n && n !== onlineLink) setOnlineLink(n); }}
-                    placeholder={teamsOn ? 'The Teams link goes here' : 'https://…'}
+                    placeholder={teamsOn ? tx('The Teams link goes here') : tx('https://…')}
                     className={`${fieldClass(!!linkError)} disabled:cursor-not-allowed disabled:opacity-70`}
                   />
                 </div>
@@ -645,18 +648,18 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
   );
   // 1.26: what someone invited can't change here, said once where those fields would be.
   const organizersOnly = (
-              <p className="rounded-xl bg-ground px-3 py-2 text-xs text-ink-2">Only the meeting’s organizers can change its project, repeat or online meeting (Teams) link, or cancel it.</p>
+              <p className="rounded-xl bg-ground px-3 py-2 text-xs text-ink-2">{tx('Only the meeting’s organizers can change its project, repeat or online meeting (Teams) link, or cancel it.')}</p>
   );
   const statusField = (
               <div className="flex flex-col gap-1.5">
-                <FieldLabel>Status</FieldLabel>
-                <SearchableSelect ariaLabel="Status" options={statusOptions} value={status} onChange={(v) => setStatus(v as MeetingStatus)} />
+                <FieldLabel>{tx('Status')}</FieldLabel>
+                <SearchableSelect ariaLabel={tx('Status')} options={statusOptions} value={status} onChange={(v) => setStatus(v as MeetingStatus)} />
               </div>
   );
   const descriptionField = (
               <div className="flex flex-col gap-1.5">
-                <FieldLabel htmlFor="mf-desc">Description</FieldLabel>
-                <textarea id="mf-desc" dir="auto" value={description} onChange={(e) => setDescription(e.target.value)} rows={2} placeholder="Optional agenda summary" className={fieldClass(false)} />
+                <FieldLabel htmlFor="mf-desc">{tx('Description')}</FieldLabel>
+                <textarea id="mf-desc" dir="auto" value={description} onChange={(e) => setDescription(e.target.value)} rows={2} placeholder={tx('Optional agenda summary')} className={fieldClass(false)} />
                 <WriteDescription
                   current={description}
                   disabled={!title.trim()}
@@ -680,7 +683,7 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
                     onChange={setAgenda}
                     leads={leads}
                     minutes={lengthMinutes}
-                    draftHint={!title.trim() ? 'Add a title first.' : !startIso ? 'Choose when it starts first.' : null}
+                    draftHint={!title.trim() ? tx('Add a title first.') : !startIso ? tx('Choose when it starts first.') : null}
                     onDraft={() =>
                       aiApi(apiClient).draftAgenda({
                         title: title.trim(),
@@ -701,7 +704,7 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
       <div className={dialogLayer('wide')}>
         <div className="absolute inset-0 bg-scrim animate-fade-in" onClick={onClose} aria-hidden="true" />
         {/* A big form on the shared scale: 720px on a tablet, 960px (two columns) from 1024px, full screen on a phone. */}
-        <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={editing ? 'Edit meeting' : 'New meeting'} className={`keyboard-flow-cramped card relative flex ${dialogPanel('wide')} animate-scale-in flex-col overflow-hidden`}>
+        <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={editing ? tx('Edit meeting') : tx('New meeting')} className={`keyboard-flow-cramped card relative flex ${dialogPanel('wide')} animate-scale-in flex-col overflow-hidden`}>
           {/* 1.23: saved, but Teams couldn't make its link — the notice and Make Teams link (never the form again). */}
           {roomClashes ? (
             <RoomClashes
@@ -732,10 +735,16 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
           /* The fields scroll; the buttons stay in view — above a phone's keyboard, too. */
           <form onSubmit={submit} className="keyboard-flow-body flex min-h-0 flex-1 flex-col" noValidate>
             <div className="keyboard-flow-body flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 sm:p-6">
-              <h2 className="mb-1 font-display text-xl font-bold text-ink">{editing ? 'Edit meeting' : 'Schedule a meeting'}</h2>
+              <h2 className="mb-1 font-display text-xl font-bold text-ink">{editing ? tx('Edit meeting') : tx('Schedule a meeting')}</h2>
               {fill ? (
                 <p className="-mt-1 text-sm text-ink-2">
-                  {joinsSeries ? <>In the series “<bdi className="font-medium text-ink">{fill.seriesName}</bdi>” — filled in from its latest meeting. Choose the day.</> : <>This meeting won’t be in the series “<bdi>{fill.seriesName}</bdi>”: it is in another project now.</>}
+                  {(() => {
+                    const [a, b] = (joinsSeries
+                      ? tx('In the series “{name}” — filled in from its latest meeting. Choose the day.', { name: '\u0000' })
+                      : tx('This meeting won’t be in the series “{name}”: it is in another project now.', { name: '\u0000' })
+                    ).split('\u0000');
+                    return <>{a}<bdi className={joinsSeries ? 'font-medium text-ink' : undefined}>{fill.seriesName}</bdi>{b}</>;
+                  })()}
                 </p>
               ) : null}
               {error ? (
@@ -776,12 +785,11 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
               )}
             </div>
             <div className="flex flex-none items-center gap-2 border-t border-line px-4 py-3 sm:px-6">
-              <button type="button" title="Cancel (Esc)" aria-keyshortcuts="Escape" onClick={onClose} className="!min-h-[44px] flex-1 rounded-xl border border-line px-4 text-sm font-semibold text-ink transition-colors hover:bg-ground disabled:opacity-50">
-                Cancel
-              </button>
+              <button type="button" title={tx('Cancel (Esc)')} aria-keyshortcuts="Escape" onClick={onClose} className="!min-h-[44px] flex-1 rounded-xl border border-line px-4 text-sm font-semibold text-ink transition-colors hover:bg-ground disabled:opacity-50">
+                {tx('Cancel')}</button>
               <NeedsInternet>
               <Button type="submit" shortcut={editing ? 'save' : 'submit'} showShortcut loading={saveMut.isPending} className="!min-h-[44px] flex-[2]">
-                {saveMut.isPending ? (editing ? 'Saving…' : 'Scheduling…') : editing ? 'Save changes' : 'Schedule meeting'}
+                {saveMut.isPending ? (editing ? tx('Saving…') : tx('Scheduling…')) : editing ? tx('Save changes') : tx('Schedule meeting')}
               </Button>
               </NeedsInternet>
             </div>
@@ -791,9 +799,9 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
       </div>
       {askScope ? (
         <ConfirmDialog
-          title="Save changes to a repeating meeting?"
-          confirmLabel="Save"
-          keepLabel="Go back"
+          title={tx('Save changes to a repeating meeting?')}
+          confirmLabel={tx('Save')}
+          keepLabel={tx('Go back')}
           tone="primary"
           busy={saveMut.isPending}
           onConfirm={() => saveMut.mutate(scope)}
@@ -802,9 +810,10 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
           <SeriesScopeChoice
             value={scope}
             onChange={setScope}
-            oneDisabled={ruleChanged ? 'A new repeat changes all its upcoming repeats.' : null}
-            one={{ label: 'This meeting', hint: 'Its other repeats stay as they are.' }}
-            series={{ label: 'All upcoming repeats of this meeting', hint: 'Meetings already held stay as they were.' }}
+            oneDisabled={ruleChanged ? tx('A new repeat changes all its upcoming repeats.') : null}
+            one={{ label: tx('This meeting'), hint: tx('Its other repeats stay as they are.') }}
+            series={{ label: tx('All upcoming repeats of this meeting'), hint: tx('Meetings already held stay as they were.') }}
+            legend={tx('Which meetings?')}
           />
         </ConfirmDialog>
       ) : null}

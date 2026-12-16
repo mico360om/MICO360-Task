@@ -1,4 +1,5 @@
 import type { RoomSettings, SeatingStyle } from '../../api/rooms';
+import { msg, plural, t } from '../../lib/i18n';
 import { seatingStyleLabel } from './seating-styles';
 
 /**
@@ -8,11 +9,11 @@ import { seatingStyleLabel } from './seating-styles';
 export type RoomTab = 'details' | 'photos' | 'who' | 'rules' | 'door';
 
 export const ROOM_TABS: ReadonlyArray<{ id: RoomTab; label: string }> = [
-  { id: 'details', label: 'Details' },
-  { id: 'photos', label: 'Photos & layout' },
-  { id: 'who', label: 'Who can book' },
-  { id: 'rules', label: 'Booking rules' },
-  { id: 'door', label: 'Door screen' },
+  { id: 'details', label: msg('Details') },
+  { id: 'photos', label: msg('Photos & layout') },
+  { id: 'who', label: msg('Who can book') },
+  { id: 'rules', label: msg('Booking rules') },
+  { id: 'door', label: msg('Door screen') },
 ];
 
 export interface RoomFormState {
@@ -40,23 +41,23 @@ export function roomFormProblems(f: RoomFormState): RoomProblem[] {
   // Details
   const seats = f.capacity.trim() ? Number(f.capacity) : null;
   const minutes = Number(f.length);
-  if (!f.name.trim()) add('details', 'Give the room a name.');
-  if (!f.buildingId) add('details', 'Pick the room’s building.');
-  if (seats !== null && (!Number.isInteger(seats) || seats < 1)) add('details', 'Seats must be a whole number.');
-  if (!Number.isInteger(minutes) || minutes < 5 || minutes > 1440) add('details', 'The default length must be between 5 and 1440 minutes.');
+  if (!f.name.trim()) add('details', t('Give the room a name.'));
+  if (!f.buildingId) add('details', t('Pick the room’s building.'));
+  if (seats !== null && (!Number.isInteger(seats) || seats < 1)) add('details', t('Seats must be a whole number.'));
+  if (!Number.isInteger(minutes) || minutes < 5 || minutes > 1440) add('details', t('The default length must be between 5 and 1440 minutes.'));
   // Who can book
-  if (f.onlySome && f.limit.length === 0) add('who', 'Pick at least one of the building’s companies.');
-  if (s.whoMayBook === 'people' && !s.bookerIds.length) add('who', 'Pick the people who may book the room.');
-  if (s.whoMayBook === 'roles' && !s.bookerRoles.length) add('who', 'Pick the roles that may book the room.');
+  if (f.onlySome && f.limit.length === 0) add('who', t('Pick at least one of the building’s companies.'));
+  if (s.whoMayBook === 'people' && !s.bookerIds.length) add('who', t('Pick the people who may book the room.'));
+  if (s.whoMayBook === 'roles' && !s.bookerRoles.length) add('who', t('Pick the roles that may book the room.'));
   // Booking rules
-  if (s.openFrom != null && s.openUntil != null && s.openFrom >= s.openUntil) add('rules', 'The room’s hours must end after they start.');
-  if (s.openDays && !s.openDays.length) add('rules', 'Pick at least one day the room can be booked.');
-  if (s.minLength != null && (s.minLength < 5 || s.minLength > 1440)) add('rules', 'The shortest booking must be between 5 and 1440 minutes.');
-  if (s.maxLength != null && (s.maxLength < 5 || s.maxLength > 1440)) add('rules', 'The longest booking must be between 5 and 1440 minutes.');
-  if (s.minLength != null && s.maxLength != null && s.minLength > s.maxLength) add('rules', 'The shortest booking can’t be longer than the longest.');
-  if (s.bookAheadDays != null && (s.bookAheadDays < 1 || s.bookAheadDays > 730)) add('rules', 'How far ahead must be between 1 and 730 days.');
+  if (s.openFrom != null && s.openUntil != null && s.openFrom >= s.openUntil) add('rules', t('The room’s hours must end after they start.'));
+  if (s.openDays && !s.openDays.length) add('rules', t('Pick at least one day the room can be booked.'));
+  if (s.minLength != null && (s.minLength < 5 || s.minLength > 1440)) add('rules', t('The shortest booking must be between 5 and 1440 minutes.'));
+  if (s.maxLength != null && (s.maxLength < 5 || s.maxLength > 1440)) add('rules', t('The longest booking must be between 5 and 1440 minutes.'));
+  if (s.minLength != null && s.maxLength != null && s.minLength > s.maxLength) add('rules', t('The shortest booking can’t be longer than the longest.'));
+  if (s.bookAheadDays != null && (s.bookAheadDays < 1 || s.bookAheadDays > 730)) add('rules', t('How far ahead must be between 1 and 730 days.'));
   // Door screen
-  if (s.checkInGrace < 0 || s.checkInGrace > 60) add('door', 'The check-in time must be between 0 and 60 minutes.');
+  if (s.checkInGrace < 0 || s.checkInGrace > 60) add('door', t('The check-in time must be between 0 and 60 minutes.'));
   return out;
 }
 
@@ -70,11 +71,11 @@ export function roomSummary(r: { name: string; capacity: string; seatingStyle: S
   const seats = r.capacity.trim() ? Number(r.capacity) : null;
   const style = seatingStyleLabel(r.seatingStyle);
   return [
-    r.name.trim() || 'New room',
-    seats && Number.isInteger(seats) && seats > 0 ? `${seats} ${seats === 1 ? 'seat' : 'seats'}` : null,
-    style ? (r.seatingStyle === 'OPEN_SPACE' ? style : `${style} style`) : null,
-    r.companies === 'all' ? 'All companies' : r.companies.length ? r.companies.join(' + ') : null,
-    r.needsApproval ? 'needs approval' : null,
+    r.name.trim() || t('New room'),
+    seats && Number.isInteger(seats) && seats > 0 ? plural(seats, { one: '{count} seat', other: '{count} seats' }) : null,
+    style ? (r.seatingStyle === 'OPEN_SPACE' ? style : t('{style} style', { style })) : null,
+    r.companies === 'all' ? t('All companies') : r.companies.length ? r.companies.join(' + ') : null,
+    r.needsApproval ? t('needs approval') : null,
   ]
     .filter(Boolean)
     .join(' · ');

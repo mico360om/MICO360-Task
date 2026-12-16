@@ -4,35 +4,37 @@ import { apiClient } from '../../api/client';
 import { roomAiApi, ROOM_EQUIPMENT, type FindResult, type FoundRoom, type RoomCriteria, type RoomEquipmentKey } from '../../api/room-ai';
 import { ApiError } from '../../lib/api-client';
 import { timeRange } from '../../lib/room-day';
-import { lengthLabel } from '../../lib/room-booking';
+import { lengthLabel, seatsLabel } from '../../lib/room-booking';
 import { TOUCH_TALL } from '../../lib/touch';
 import { fieldClass } from '../ui/Field';
 import { FacilityIcon } from './room-facilities';
+import { msg, t } from '../../lib/i18n';
+import { intlLocale } from '../../lib/i18n/format';
 
 /** Plain names for the equipment words the finder understands. */
 export const EQUIPMENT_LABEL: Record<RoomEquipmentKey, string> = {
-  screen: 'Screen',
-  projector: 'Projector',
-  video: 'Video call',
-  phone: 'Conference phone',
-  mic: 'Microphones',
-  whiteboard: 'Whiteboard',
-  flipchart: 'Flip chart',
-  access: 'Wheelchair access',
+  screen: msg('Screen'),
+  projector: msg('Projector'),
+  video: msg('Video call'),
+  phone: msg('Conference phone'),
+  mic: msg('Microphones'),
+  whiteboard: msg('Whiteboard'),
+  flipchart: msg('Flip chart'),
+  access: msg('Wheelchair access'),
 };
 const LENGTH_CHOICES = [15, 30, 45, 60, 90, 120, 180, 240];
 const CHIP = `min-h-9 rounded-full border px-3 text-xs font-medium transition-colors ${TOUCH_TALL}`;
 const chip = (on: boolean) =>
   `${CHIP} ${on ? 'border-brand bg-brand text-white' : 'border-line bg-surface text-ink-2 hover:border-brand/30 hover:bg-ground hover:text-ink'}`;
 const dayLabel = (key: string) =>
-  new Intl.DateTimeFormat('en-GB', {
+  new Intl.DateTimeFormat(intlLocale(), {
     timeZone: 'UTC',
     weekday: 'short',
     day: 'numeric',
     month: 'short',
   }).format(new Date(`${key}T12:00:00Z`));
 const errorText = (err: unknown) =>
-  err instanceof ApiError && err.message && !/^Request failed/.test(err.message) ? err.message : 'Couldn’t look for rooms. Please try again.';
+  err instanceof ApiError && err.message && !/^Request failed/.test(err.message) ? err.message : t('Couldn’t look for rooms. Please try again.');
 
 /**
  * Room AI (owner, 16 Dec 2026): "Find a room" — type what you need ("Room for 8 people tomorrow afternoon with a
@@ -97,7 +99,7 @@ export function RoomFinder({ onBook, compact = false }: { onBook: (match: FoundR
     >
       <form onSubmit={run} className="space-y-1.5">
         <label id={`${id}-h`} htmlFor={`${id}-q`} className={compact ? 'text-sm font-medium text-ink' : 'font-display text-base font-bold text-ink'}>
-          {compact ? 'Describe what you need' : 'Find a room'} <span className="text-xs font-normal text-ink-3">(optional)</span>
+          {compact ? t('Describe what you need') : t('Find a room')} <span className="text-xs font-normal text-ink-3">{t('(optional)')}</span>
         </label>
         <div className="flex flex-wrap gap-2">
           <input
@@ -106,7 +108,7 @@ export function RoomFinder({ onBook, compact = false }: { onBook: (match: FoundR
             value={text}
             maxLength={300}
             onChange={(e) => setText(e.target.value)}
-            placeholder="Room for 8 people tomorrow afternoon with a screen"
+            placeholder={t('Room for 8 people tomorrow afternoon with a screen')}
             className={fieldClass(false, 'min-w-0 flex-1')}
           />
           <button
@@ -114,10 +116,10 @@ export function RoomFinder({ onBook, compact = false }: { onBook: (match: FoundR
             disabled={!text.trim() || find.isPending}
             className={`rounded-lg bg-brand px-4 text-sm font-semibold text-white shadow-brand disabled:opacity-50 ${TOUCH_TALL} min-h-10`}
           >
-            {find.isPending && !result ? 'Looking…' : 'Find'}
+            {find.isPending && !result ? t('Looking…') : t('Find')}
           </button>
         </div>
-        <p className="text-xs text-ink-3">English or Arabic — a day, a time, how many people and what the room needs.</p>
+        <p className="text-xs text-ink-3">{t('English or Arabic — a day, a time, how many people and what the room needs.')}</p>
       </form>
 
       {find.isError ? (
@@ -128,10 +130,9 @@ export function RoomFinder({ onBook, compact = false }: { onBook: (match: FoundR
 
       {c ? (
         <div className="space-y-3">
-          <div className="flex flex-wrap items-end gap-2" aria-label="What we understood" role="group">
+          <div className="flex flex-wrap items-end gap-2" aria-label={t('What we understood')} role="group">
             <label className="flex flex-col gap-1 text-xs text-ink-2">
-              Day
-              <input
+              {t('Day')}<input
                 type="date"
                 value={c.date}
                 onChange={(e) => e.target.value && edit({ date: e.target.value })}
@@ -139,8 +140,7 @@ export function RoomFinder({ onBook, compact = false }: { onBook: (match: FoundR
               />
             </label>
             <label className="flex flex-col gap-1 text-xs text-ink-2">
-              From
-              <input
+              {t('From')}<input
                 type="time"
                 step={900}
                 value={c.start}
@@ -149,8 +149,7 @@ export function RoomFinder({ onBook, compact = false }: { onBook: (match: FoundR
               />
             </label>
             <label className="flex flex-col gap-1 text-xs text-ink-2">
-              How long
-              <select value={c.minutes} onChange={(e) => edit({ minutes: Number(e.target.value) })} className={fieldClass(false, 'min-h-9 py-1 text-sm')}>
+              {t('How long')}<select value={c.minutes} onChange={(e) => edit({ minutes: Number(e.target.value) })} className={fieldClass(false, 'min-h-9 py-1 text-sm')}>
                 {[...new Set([...LENGTH_CHOICES, c.minutes])]
                   .sort((a, b) => a - b)
                   .map((m) => (
@@ -161,8 +160,7 @@ export function RoomFinder({ onBook, compact = false }: { onBook: (match: FoundR
               </select>
             </label>
             <label className="flex flex-col gap-1 text-xs text-ink-2">
-              People
-              <input
+              {t('People')}<input
                 type="number"
                 min={1}
                 max={500}
@@ -176,11 +174,11 @@ export function RoomFinder({ onBook, compact = false }: { onBook: (match: FoundR
               />
             </label>
           </div>
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="The room needs">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('The room needs')}>
             {ROOM_EQUIPMENT.map((k) => (
               <button key={k} type="button" aria-pressed={c.equipment.includes(k)} className={`${chip(c.equipment.includes(k))} inline-flex items-center gap-1.5`} onClick={() => toggle(k)}>
                 <FacilityIcon item={EQUIPMENT_LABEL[k]} className="h-4 w-4" />
-                {EQUIPMENT_LABEL[k]}
+                {t(EQUIPMENT_LABEL[k])}
               </button>
             ))}
           </div>
@@ -190,40 +188,38 @@ export function RoomFinder({ onBook, compact = false }: { onBook: (match: FoundR
             </p>
           ) : null}
           <p role="status" aria-live="polite" className="text-xs text-ink-3">
-            {aiBusy ? 'Checking your request with AI…' : result?.source === 'ai' ? 'Read with AI — check the details above.' : ''}
+            {aiBusy ? t('Checking your request with AI…') : result?.source === 'ai' ? t('Read with AI — check the details above.') : ''}
           </p>
 
           {result!.matches.length ? (
-            <ul className="divide-y divide-line rounded-xl border border-line" aria-label="Rooms that fit">
+            <ul className="divide-y divide-line rounded-xl border border-line" aria-label={t('Rooms that fit')}>
               {result!.matches.map((m, i) => (
                 <li key={m.roomId} className="flex flex-wrap items-center justify-between gap-3 p-3" data-match={m.room.name}>
                   <div className="min-w-0">
                     <p className="font-semibold text-ink [overflow-wrap:anywhere]">
-                      {m.room.label}
-                      {i === 0 ? <span className="ms-2 rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-semibold text-success">Best fit</span> : null}
+                      <bdi>{m.room.label}</bdi>
+                      {i === 0 ? <span className="ms-2 rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-semibold text-success">{t('Best fit')}</span> : null}
                     </p>
                     <p className="text-xs text-ink-2">
                       {dayLabel(c.date)} · {timeRange(m.startAt, m.endAt, m.room.timeZone)}
-                      {m.room.capacity ? ` · ${m.room.capacity} seats` : ''}
-                      {m.room.needsApproval ? ' · needs approval' : ''}
+                      {m.room.capacity ? ` · ${seatsLabel(m.room.capacity)}` : ''}
+                      {m.room.needsApproval ? ` · ${t('needs approval')}` : ''}
                     </p>
-                    {m.fits.length ? <p className="text-xs text-ink-3">{m.fits.join(' · ')}</p> : null}
-                    {m.missing.length ? <p className="text-xs text-warning">No {m.missing.join(', ').toLowerCase()}</p> : null}
+                    {m.fits.length ? <p dir="auto" className="text-xs text-ink-3">{m.fits.join(' · ')}</p> : null}
+                    {m.missing.length ? <p dir="auto" className="text-xs text-warning">{t('No {things}', { things: m.missing.join(', ').toLowerCase() })}</p> : null}
                   </div>
                   <button
                     type="button"
                     className={`rounded-lg border border-brand/30 bg-brand/5 px-3 text-sm font-semibold text-brand hover:bg-brand hover:text-white min-h-10 ${TOUCH_TALL}`}
                     onClick={() => onBook(m, c)}
                   >
-                    Book
-                  </button>
+                    {t('Book')}</button>
                 </li>
               ))}
             </ul>
           ) : (
             <p className="rounded-lg bg-ground px-3 py-2 text-sm text-ink-2">
-              No room you can book is free for that. Try another time, fewer people or less equipment.
-            </p>
+              {t('No room you can book is free for that. Try another time, fewer people or less equipment.')}</p>
           )}
         </div>
       ) : null}

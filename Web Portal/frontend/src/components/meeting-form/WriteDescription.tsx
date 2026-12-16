@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { aiMessage } from './ai-message';
 import { NeedsInternet } from '../offline/NeedsInternet';
+import { t } from '../../lib/i18n';
 
 /**
  * "Write description": the AI writes the invitation's description (from the title, the agenda and
@@ -18,7 +19,7 @@ export function WriteDescription({ current, onWrite, onUse, disabled }: { curren
     try {
       setOffer(await onWrite());
     } catch (err) {
-      setProblem(aiMessage(err, 'Couldn’t write a description. Try again, or write it yourself.'));
+      setProblem(aiMessage(err, t('Couldn’t write a description. Try again, or write it yourself.')));
     } finally {
       setWriting(false);
     }
@@ -35,18 +36,18 @@ export function WriteDescription({ current, onWrite, onUse, disabled }: { curren
         className="inline-flex min-h-9 touch-wide:!min-h-11 items-center gap-1.5 self-start rounded-lg px-2 text-sm font-semibold text-brand hover:bg-brand/10 disabled:opacity-50"
       >
         <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M12 2l1.6 4.9L18.5 8.5 13.6 10 12 15l-1.6-5L5.5 8.5 10.4 6.9 12 2z" /></svg>
-        {writing ? 'Writing…' : 'Write description'}
+        {writing ? t('Writing…') : t('Write description')}
       </button>
       </NeedsInternet>
       <div aria-live="polite">
         {problem ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p> : null}
         {offer ? (
-          <div role="group" aria-label="Suggested description" className="rounded-xl border border-brand/20 bg-brand/[0.04] p-3">
+          <div role="group" aria-label={t('Suggested description')} className="rounded-xl border border-brand/20 bg-brand/[0.04] p-3">
             <p dir="auto" className="whitespace-pre-line text-sm text-ink">{offer}</p>
-            {current.trim() ? <p className="mt-1 text-xs text-ink-2">Replaces your description.</p> : null}
+            {current.trim() ? <p className="mt-1 text-xs text-ink-2">{t('Replaces your description.')}</p> : null}
             <div className="mt-2 flex flex-wrap justify-end gap-2">
               <button type="button" onClick={() => setOffer(null)} className="min-h-[36px] touch-wide:!min-h-11 rounded-lg px-3 text-sm font-semibold text-ink-2 hover:bg-ground">
-                {current.trim() ? 'Keep mine' : 'Dismiss'}
+                {current.trim() ? t('Keep mine') : t('Dismiss')}
               </button>
               <button
                 type="button"
@@ -56,8 +57,7 @@ export function WriteDescription({ current, onWrite, onUse, disabled }: { curren
                 }}
                 className="min-h-[36px] touch-wide:!min-h-11 rounded-lg bg-brand-gradient px-3 text-sm font-semibold text-white"
               >
-                Use this description
-              </button>
+                {t('Use this description')}</button>
             </div>
           </div>
         ) : null}

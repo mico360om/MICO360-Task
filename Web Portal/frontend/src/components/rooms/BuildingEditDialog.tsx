@@ -7,6 +7,7 @@ import { companyZoneChoice, sortedZoneOptions, zoneHelp } from '../../lib/zone-l
 import { problemText } from '../company/company-admin';
 import { FieldLabel, fieldClass } from '../ui/Field';
 import { RoomFormDialog } from './RoomFormDialog';
+import { t } from '../../lib/i18n';
 
 /** Every time zone this browser knows (picked from a list: a typed one could be misspelt). */
 const ZONES: string[] = (() => {
@@ -47,44 +48,42 @@ export function BuildingEditDialog({ building, companies, onClose, onSaved }: { 
 
   function submit() {
     const ids = offered.filter((c) => picked.includes(c.id)).map((c) => c.id);
-    const why = !name.trim() ? 'Give the building a name.' : !all && !ids.length ? 'Pick at least one company for the building.' : null;
+    const why = !name.trim() ? t('Give the building a name.') : !all && !ids.length ? t('Pick at least one company for the building.') : null;
     setProblem(why);
     if (!why) save.mutate({ companies: all ? 'all' : ids, name: name.trim(), timeZone: timeZone.trim() || null });
   }
   const toggle = (cid: string, on: boolean) => setPicked(on ? [...picked, cid] : picked.filter((x) => x !== cid));
-  const error = problem ?? (save.isError ? problemText(save.error, 'Couldn’t save the building. Please try again.') : null);
+  const error = problem ?? (save.isError ? problemText(save.error, t('Couldn’t save the building. Please try again.')) : null);
   return (
-    <RoomFormDialog title={building ? 'Edit building' : 'Add building'} saving={save.isPending} error={error} onSubmit={submit} onClose={onClose}>
+    <RoomFormDialog title={building ? t('Edit building') : t('Add building')} saving={save.isPending} error={error} onSubmit={submit} onClose={onClose}>
       <div className="space-y-1.5">
         <FieldLabel htmlFor={`${id}-n`} required>
-          Building name
-        </FieldLabel>
+          {t('Building name')}</FieldLabel>
         <input id={`${id}-n`} dir="auto" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} className={fieldClass(false, 'w-full')} />
       </div>
       <fieldset className="space-y-1" aria-describedby={`${id}-ch`}>
         <legend className="text-sm font-medium text-ink">
-          Companies <span className="text-danger" aria-hidden="true">*</span>
+          {t('Companies')} <span className="text-danger" aria-hidden="true">*</span>
         </legend>
         <p id={`${id}-ch`} className="text-xs text-ink-2">
-          Staff of these companies can book the rooms in this building.
-        </p>
+          {t('Staff of these companies can book the rooms in this building.')}</p>
         <label className={BOX}>
           <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} className="h-4 w-4 accent-brand" />
           <span>
-            All companies <span className="text-ink-2">(also ones added later)</span>
+            {t('All companies')} <span className="text-ink-2">{t('(also ones added later)')}</span>
           </span>
         </label>
         <div className="ms-6 grid gap-x-4 sm:grid-cols-2">
           {offered.map((c) => (
             <label key={c.id} className={`${BOX} ${all ? 'text-ink-2' : ''}`}>
               <input type="checkbox" checked={all || picked.includes(c.id)} disabled={all} onChange={(e) => toggle(c.id, e.target.checked)} className="h-4 w-4 accent-brand" />
-              <span className="[overflow-wrap:anywhere]">{c.name}</span>
+              <span dir="auto" className="[overflow-wrap:anywhere]">{c.name}</span>
             </label>
           ))}
         </div>
       </fieldset>
       <div className="space-y-1.5">
-        <FieldLabel htmlFor={`${id}-t`}>Time zone</FieldLabel>
+        <FieldLabel htmlFor={`${id}-t`}>{t('Time zone')}</FieldLabel>
         <select id={`${id}-t`} value={timeZone} onChange={(e) => setTimeZone(e.target.value)} aria-describedby={`${id}-th`} className={fieldClass(false, 'w-full')}>
           <option value="">{companyZone.label}</option>
           {zones.map((z) => (

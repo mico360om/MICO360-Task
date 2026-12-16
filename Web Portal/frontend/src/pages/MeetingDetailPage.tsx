@@ -48,6 +48,7 @@ import { isProjectArchived } from '../lib/project-archive';
 import { NEEDS_INTERNET, useNeedsInternet } from '../lib/offline/online-only';
 import { useAiFiles } from '../components/ai-files/ai-files';
 import { MeetingActionSuggestions, MeetingPrepBrief } from '../components/meeting-ai/lazy';
+import { msg, t } from '../lib/i18n';
 
 const MinutesExportDialog = lazy(() => import('../components/ai-files/MinutesExportDialog'));
 
@@ -56,8 +57,8 @@ const LIVE_POLL_MS = 10_000;
 
 type Dialog = 'edit' | 'invite' | 'minutes' | 'cancel' | 'delete' | 'add-series' | 'remove-series' | 'import' | null;
 const AGENDA_VIEWS = [
-  { value: 'list' as const, label: 'List', icon: VIEW_ICONS.list },
-  { value: 'table' as const, label: 'Table', icon: VIEW_ICONS.table },
+  { value: 'list' as const, label: msg('List'), icon: VIEW_ICONS.list },
+  { value: 'table' as const, label: msg('Table'), icon: VIEW_ICONS.table },
 ];
 
 export function MeetingDetailPage() {
@@ -150,9 +151,9 @@ export function MeetingDetailPage() {
     onSuccess: (updated) => {
       qc.setQueryData(['meeting', id], (old: Meeting | undefined) => (old ? { ...old, ...updated } : updated));
       void qc.invalidateQueries({ queryKey: ['meetings'] });
-      setNotice({ text: updated.status === 'IN_PROGRESS' ? 'The meeting has started.' : updated.status === 'COMPLETED' ? 'The meeting has ended. You can now send the minutes.' : 'Saved.' });
+      setNotice({ text: updated.status === 'IN_PROGRESS' ? t('The meeting has started.') : updated.status === 'COMPLETED' ? t('The meeting has ended. You can now send the minutes.') : t('Saved.') });
     },
-    onError: (err) => setNotice({ text: meetingFailure(err, 'Couldn’t change the meeting’s status.'), error: true }),
+    onError: (err) => setNotice({ text: meetingFailure(err, t('Couldn’t change the meeting’s status.')), error: true }),
   });
   const duplicate = useDuplicateMeeting(
     (copy, note) => {
@@ -166,7 +167,7 @@ export function MeetingDetailPage() {
   const aiFiles = useAiFiles();
   const [exporting, setExporting] = useState(false);
   const exportPdf = () =>
-    aiFiles?.translate ? setExporting(true) : void exportMinutes(meeting!, finalQ.data?.status === 'FINAL' ? 'final' : 'working').catch((err) => setNotice({ text: meetingFailure(err, 'Couldn’t export the minutes.'), error: true }));
+    aiFiles?.translate ? setExporting(true) : void exportMinutes(meeting!, finalQ.data?.status === 'FINAL' ? 'final' : 'working').catch((err) => setNotice({ text: meetingFailure(err, t('Couldn’t export the minutes.')), error: true }));
 
   // E edits the meeting and Delete asks to delete it, for those who may.
   const mayEdit = !!meeting && meeting.canEdit !== false;
@@ -193,8 +194,8 @@ export function MeetingDetailPage() {
     const missing = !meetingQ.isError || isMissing(meetingQ.error);
     return (
       <PageProblem
-        title={missing ? 'Meeting not found' : 'Couldn’t load this meeting'}
-        message={missing ? 'It may have been deleted, or you don’t have access to it.' : 'Check your connection and try again.'}
+        title={missing ? t('Meeting not found') : t('Couldn’t load this meeting')}
+        message={missing ? t('It may have been deleted, or you don’t have access to it.') : t('Check your connection and try again.')}
         backTo="/meetings"
         backLabel="Back to meetings"
         onRetry={missing ? undefined : () => void meetingQ.refetch()}
@@ -243,15 +244,15 @@ export function MeetingDetailPage() {
 
   // Everything that isn't the main button; the destructive pair sits apart at the bottom.
   const menu: ActionMenuItem[] = [];
-  if (canEdit && meeting.status !== 'CANCELLED') menu.push({ label: 'Edit details', shortcut: 'edit', onSelect: () => setDialog('edit') });
-  if (canEdit && meeting.status === 'DRAFT') menu.push({ label: canManage ? 'Schedule without inviting' : 'Mark as scheduled', onSelect: () => statusMut.mutate('SCHEDULED') });
-  if (canManage && !ended && primary !== 'invite' && primary !== 'schedule') menu.push({ label: 'Invitations…', onSelect: () => setDialog('invite') });
-  if (canEdit && meeting.status === 'SCHEDULED' && primary !== 'start') menu.push({ label: 'Start meeting', onSelect: () => statusMut.mutate('IN_PROGRESS') });
-  if (canManage && meeting.status !== 'CANCELLED' && primary !== 'email-minutes') menu.push({ label: 'Email minutes…', onSelect: () => setDialog('minutes') });
-  if (primary !== 'export-minutes') menu.push({ label: 'Export minutes (PDF)', onSelect: exportPdf });
-  if (primary !== 'duplicate') menu.push({ label: 'Duplicate', onSelect: () => duplicate.mutate(meeting.id) });
+  if (canEdit && meeting.status !== 'CANCELLED') menu.push({ label: t('Edit details'), shortcut: 'edit', onSelect: () => setDialog('edit') });
+  if (canEdit && meeting.status === 'DRAFT') menu.push({ label: canManage ? t('Schedule without inviting') : t('Mark as scheduled'), onSelect: () => statusMut.mutate('SCHEDULED') });
+  if (canManage && !ended && primary !== 'invite' && primary !== 'schedule') menu.push({ label: t('Invitations…'), onSelect: () => setDialog('invite') });
+  if (canEdit && meeting.status === 'SCHEDULED' && primary !== 'start') menu.push({ label: t('Start meeting'), onSelect: () => statusMut.mutate('IN_PROGRESS') });
+  if (canManage && meeting.status !== 'CANCELLED' && primary !== 'email-minutes') menu.push({ label: t('Email minutes…'), onSelect: () => setDialog('minutes') });
+  if (primary !== 'export-minutes') menu.push({ label: t('Export minutes (PDF)'), onSelect: exportPdf });
+  if (primary !== 'duplicate') menu.push({ label: t('Duplicate'), onSelect: () => duplicate.mutate(meeting.id) });
   // Import from previous MOM: anyone who may edit the meeting (people only for its organizers — the server decides).
-  if (canEdit && meeting.status !== 'CANCELLED') menu.push({ label: 'Import from previous MOM…', onSelect: () => setDialog('import') });
+  if (canEdit && meeting.status !== 'CANCELLED') menu.push({ label: t('Import from previous MOM…'), onSelect: () => setDialog('import') });
   // 1.23: put it in a series, or take it out (its organizer, the project's managers, an administrator).
   // A repeating meeting is always in a series — its own automatic one until it is put in another (with all its meetings).
   const repeatsInOwnSeries = !!seriesContext?.series.auto && !!seriesContext.meetings.find((m) => m.id === meeting.id)?.repeats;
@@ -259,22 +260,22 @@ export function MeetingDetailPage() {
   const onlyCoOrganizer =
     !!me && me.id !== meeting.organizerId && !(me.roles ?? []).includes('ADMIN') &&
     (Array.isArray(attendeesQ.data) ? attendeesQ.data : []).some((a) => a.userId === me.id && a.isOrganizer);
-  if (canManage && !onlyCoOrganizer && (meeting.seriesId === null || repeatsInOwnSeries)) menu.push({ label: 'Add to a series…', onSelect: () => setDialog('add-series') });
-  if (seriesContext?.canRemove) menu.push({ label: 'Remove from series…', onSelect: () => setDialog('remove-series') });
-  if (canManage && !ended) menu.push({ label: 'Cancel meeting…', danger: true, onSelect: () => setDialog('cancel') });
-  if (canManage) menu.push({ label: 'Delete meeting…', danger: true, shortcut: 'delete', onSelect: () => setDialog('delete') });
+  if (canManage && !onlyCoOrganizer && (meeting.seriesId === null || repeatsInOwnSeries)) menu.push({ label: t('Add to a series…'), onSelect: () => setDialog('add-series') });
+  if (seriesContext?.canRemove) menu.push({ label: t('Remove from series…'), onSelect: () => setDialog('remove-series') });
+  if (canManage && !ended) menu.push({ label: t('Cancel meeting…'), danger: true, onSelect: () => setDialog('cancel') });
+  if (canManage) menu.push({ label: t('Delete meeting…'), danger: true, shortcut: 'delete', onSelect: () => setDialog('delete') });
   // Offline app (Task 15): editing, inviting, minutes PDF/email, duplicating, series and status changes all
   // need the server — in the installed app offline each is shown, unavailable, "Needs internet".
   if (needsInternet) for (const it of menu) it.unavailable = NEEDS_INTERNET;
 
   const about = [
-    meeting.category ? { k: 'Category', v: <bdi>{meeting.category}</bdi> } : null,
-    meeting.recurrenceRule ? { k: 'Repeats', v: recurrenceSummary(meeting.recurrenceRule as unknown as RecurrenceRule).replace(/^Repeats /, '') } : null,
-    { k: 'Created by', v: userName(directory, meeting.createdById) ? <bdi>{userName(directory, meeting.createdById)}</bdi> : '—' },
+    meeting.category ? { k: t('Category'), v: <bdi>{meeting.category}</bdi> } : null,
+    meeting.recurrenceRule ? { k: t('Repeats'), v: recurrenceSummary(meeting.recurrenceRule as unknown as RecurrenceRule).replace(/^Repeats /, '') } : null,
+    { k: t('Created by'), v: userName(directory, meeting.createdById) ? <bdi>{userName(directory, meeting.createdById)}</bdi> : '—' },
   ].filter(Boolean) as { k: string; v: React.ReactNode }[];
 
   const finished = meeting.status === 'COMPLETED';
-  const switcher = tableAvailable ? <ViewSwitch label="Show the agenda as" value={agendaView} onChange={setAgendaView} options={AGENDA_VIEWS} /> : null;
+  const switcher = tableAvailable ? <ViewSwitch label={t('Show the agenda as')} value={agendaView} onChange={setAgendaView} options={AGENDA_VIEWS.map((v) => ({ ...v, label: t(v.label) }))} /> : null;
   const asTable = tableAvailable && agendaView === 'table';
   // Each part keyed, so ending the meeting moves them (their state kept) instead of remaking them.
   const agenda = (
@@ -374,14 +375,14 @@ export function MeetingDetailPage() {
         onMade={() => {
           void qc.invalidateQueries({ queryKey: ['meeting', id], exact: true });
           void qc.invalidateQueries({ queryKey: ['meetings'] });
-          setNotice({ text: 'The Teams link is made.' });
+          setNotice({ text: t('The Teams link is made.') });
         }}
       />
 
       {notice ? (
         <div role={notice.error ? 'alert' : 'status'} className={`mb-4 flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm ${notice.error ? 'bg-danger-soft text-danger' : 'bg-success-soft text-success'}`}>
           <span>{notice.text}</span>
-          <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss" className="shrink-0 rounded px-1 opacity-80 hover:opacity-100">✕</button>
+          <button type="button" onClick={() => setNotice(null)} aria-label={t('Dismiss')} className="shrink-0 rounded px-1 opacity-80 hover:opacity-100">✕</button>
         </div>
       ) : null}
 
@@ -397,9 +398,9 @@ export function MeetingDetailPage() {
           {/* 1.26: who changed what, and when (closed until asked for). */}
           <MeetingHistorySection meetingId={id} timeZone={timeZone} />
         </div>
-        <aside className="flex min-w-0 flex-col gap-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-5 xl:flex xl:items-stretch" aria-label="Meeting information">
-          <Section id="about" title="About">
-            {meeting.description ? <p dir="auto" className="mb-3 whitespace-pre-wrap text-start text-sm text-ink">{meeting.description}</p> : <p className="mb-3 text-sm text-ink-3">No description.</p>}
+        <aside className="flex min-w-0 flex-col gap-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-5 xl:flex xl:items-stretch" aria-label={t('Meeting information')}>
+          <Section id="about" title={t('About')}>
+            {meeting.description ? <p dir="auto" className="mb-3 whitespace-pre-wrap text-start text-sm text-ink">{meeting.description}</p> : <p className="mb-3 text-sm text-ink-3">{t('No description.')}</p>}
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-sm">
               {about.map((row) => (
                 <div key={row.k} className="contents">
@@ -454,7 +455,7 @@ export function MeetingDetailPage() {
           }}
         />
       ) : null}
-      {dialog === 'cancel' ? <CancelMeetingDialog meeting={meeting} onClose={() => setDialog(null)} onDone={(scope) => setNotice({ text: scope === 'series' ? 'The upcoming repeats of this meeting are cancelled.' : 'Meeting cancelled.' })} /> : null}
+      {dialog === 'cancel' ? <CancelMeetingDialog meeting={meeting} onClose={() => setDialog(null)} onDone={(scope) => setNotice({ text: scope === 'series' ? t('The upcoming repeats of this meeting are cancelled.') : t('Meeting cancelled.') })} /> : null}
       {exporting ? (
         <Suspense fallback={null}>
           <MinutesExportDialog meeting={meeting} version={finalQ.data?.status === 'FINAL' ? 'final' : 'working'} onClose={() => setExporting(false)} />
@@ -462,14 +463,14 @@ export function MeetingDetailPage() {
       ) : null}
       {dialog === 'delete' ? <DeleteMeetingDialog meeting={meeting} onClose={() => setDialog(null)} onDone={() => navigate('/meetings')} /> : null}
       {duplicate.dialog}
-      {dialog === 'add-series' ? <AddToSeriesDialog meeting={meeting} onClose={() => setDialog(null)} onDone={(name) => setNotice({ text: `Added to the series “${name}”.` })} /> : null}
+      {dialog === 'add-series' ? <AddToSeriesDialog meeting={meeting} onClose={() => setDialog(null)} onDone={(name) => setNotice({ text: t('Added to the series “{name}”.', { name }) })} /> : null}
       {dialog === 'remove-series' && seriesContext ? (
         <RemoveFromSeriesDialog
           series={seriesContext.series}
           meetingId={meeting.id}
           repeats={!!seriesContext.meetings.find((m) => m.id === meeting.id)?.repeats}
           onClose={() => setDialog(null)}
-          onDone={() => setNotice({ text: 'Removed from the series.' })}
+          onDone={() => setNotice({ text: t('Removed from the series.') })}
         />
       ) : null}
     </div>

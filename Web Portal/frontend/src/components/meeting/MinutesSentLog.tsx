@@ -9,11 +9,11 @@ import { Button } from '../ui/Button';
 import { LoadError } from './kit';
 import { notSentReason } from './InviteDialog';
 import type { MinutesPrefill } from './MinutesEmailDialog';
+import { plural, t } from '../../lib/i18n';
 
 /** The query key of a meeting's "Sent" log (sending the minutes asks for it again). */
 export const minutesSendsKey = (meetingId: string) => ['meeting', meetingId, 'minutes-sends'] as const;
 
-const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
 
 /**
  * The minutes' "Sent" log, at the foot of the meeting's minutes card, for the people who may send:
@@ -43,11 +43,11 @@ export function MinutesSentLog({
 
   return (
     <div className="mt-5 border-t border-line pt-4">
-      <h3 id={headingId} className="mb-2 text-sm font-semibold text-ink">Sent</h3>
+      <h3 id={headingId} className="mb-2 text-sm font-semibold text-ink">{t('Sent')}</h3>
       {q.isError ? (
-        <LoadError what="the sent minutes" onRetry={() => void q.refetch()} />
+        <LoadError what={t('the sent minutes')} onRetry={() => void q.refetch()} />
       ) : sends.length === 0 ? (
-        <p className="text-sm text-ink-3">The minutes haven’t been emailed yet.</p>
+        <p className="text-sm text-ink-3">{t('The minutes haven’t been emailed yet.')}</p>
       ) : (
         <ol aria-labelledby={headingId} className="flex flex-col gap-2.5">
           {sends.map((s) => (
@@ -71,31 +71,36 @@ function SentEntry({ send, timeZone, canSend, onSendAgain }: { send: MinutesSend
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p id={lineId} className="text-sm text-ink">
-            <bdi className="font-semibold">{send.sentBy?.name ?? 'Someone'}</bdi> sent the {send.final ? 'final' : 'draft'} minutes to {people(total)}
+            {(() => {
+              const [a, b] = (send.final
+                ? plural(total, { one: '{name} sent the final minutes to {count} person', other: '{name} sent the final minutes to {count} people' }, { name: '\u0000' })
+                : plural(total, { one: '{name} sent the draft minutes to {count} person', other: '{name} sent the draft minutes to {count} people' }, { name: '\u0000' })
+              ).split('\u0000');
+              return <>{a}<bdi className="font-semibold">{send.sentBy?.name ?? t('Someone')}</bdi>{b}</>;
+            })()}
           </p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-3">
             <time dateTime={send.sentAt}>{dateTimeText(send.sentAt, timeZone)}</time>
-            <Badge tone={send.final ? 'success' : 'neutral'}>{send.final ? 'Final' : 'Draft'}</Badge>
-            {failed ? <span className="font-medium text-danger">{failed} failed</span> : null}
-            {held ? <span className="font-medium text-ink-2">{held} not sent</span> : null}
+            <Badge tone={send.final ? 'success' : 'neutral'}>{send.final ? t('Final') : t('Draft')}</Badge>
+            {failed ? <span className="font-medium text-danger">{plural(failed, { one: '{count} failed', other: '{count} failed' })}</span> : null}
+            {held ? <span className="font-medium text-ink-2">{plural(held, { one: '{count} not sent', other: '{count} not sent' })}</span> : null}
           </p>
         </div>
         {canSend ? (
           <Button type="button" size="sm" variant="secondary" className={TOUCH_TALL} onClick={() => onSendAgain({ to: send.to, cc: send.cc })}>
-            Send again
-          </Button>
+            {t('Send again')}</Button>
         ) : null}
       </div>
       <dl className="mt-2 grid grid-cols-1 gap-x-3 gap-y-1 text-sm sm:grid-cols-[2.5rem_minmax(0,1fr)]">
-        <dt className="text-xs font-semibold uppercase tracking-wide text-ink-3 sm:pt-1">To</dt>
+        <dt className="text-xs font-semibold uppercase tracking-wide text-ink-3 sm:pt-1">{t('To')}</dt>
         <dd className="min-w-0">
-          <Addresses label="To" list={send.to} />
+          <Addresses label={t('To')} list={send.to} />
         </dd>
         {send.cc.length ? (
           <>
-            <dt className="text-xs font-semibold uppercase tracking-wide text-ink-3 sm:pt-1">Cc</dt>
+            <dt className="text-xs font-semibold uppercase tracking-wide text-ink-3 sm:pt-1">{t('Cc')}</dt>
             <dd className="min-w-0">
-              <Addresses label="Cc" list={send.cc} />
+              <Addresses label={t('Cc')} list={send.cc} />
             </dd>
           </>
         ) : null}
@@ -121,14 +126,14 @@ function Addresses({ label, list }: { label: string; list: MinutesSentAddress[] 
                 {a.email}
               </span>
               {/* Nothing went to someone held back, so no "own email" either. */}
-              {a.copy === 'own' && !a.notSent ? <span className="block text-xs text-ink-2">Their own email (another company)</span> : null}
+              {a.copy === 'own' && !a.notSent ? <span className="block text-xs text-ink-2">{t('Their own email (another company)')}</span> : null}
               {a.notSent ? (
                 why ? <span className="block text-xs text-ink-2">{sentence(why)}</span> : null
               ) : !a.ok && a.error ? (
                 <span className="block text-xs text-danger">{a.error}</span>
               ) : null}
             </span>
-            <span className={`flex-none text-xs font-semibold ${a.ok ? 'text-success' : a.notSent ? 'text-ink-2' : 'text-danger'}`}>{a.ok ? 'Sent' : a.notSent ? 'Not sent' : 'Failed'}</span>
+            <span className={`flex-none text-xs font-semibold ${a.ok ? 'text-success' : a.notSent ? 'text-ink-2' : 'text-danger'}`}>{a.ok ? t('Sent') : a.notSent ? t('Not sent') : t('Failed')}</span>
           </li>
         );
       })}

@@ -23,10 +23,13 @@ import { DENSE_TEXT } from '../../lib/density-tokens';
 import { OVERDUE_CLASS } from '../../lib/colour-classes';
 import { newClientId, runOrQueue } from '../../lib/offline/task-actions';
 import { actionItemAddAction, actionItemUpdateAction } from '../../lib/offline/meeting-actions';
+import { msg, t as tx } from '../../lib/i18n';
 
 const STATUSES: ActionItemStatus[] = ['OPEN', 'IN_PROGRESS', 'PENDING', 'COMPLETED', 'CANCELLED'];
 const PRIORITIES: Priority[] = ['LOW', 'NORMAL', 'HIGH', 'URGENT'];
-const PRIORITY_LABEL: Record<Priority, string> = { LOW: 'Low', NORMAL: 'Normal', HIGH: 'High', URGENT: 'Urgent' };
+const PRIORITY_LABEL: Record<Priority, string> = { LOW: msg('Low'), NORMAL: msg('Normal'), HIGH: msg('High'), URGENT: msg('Urgent') };
+/** An action item's status, in the language in force ("Open" the status, not the button). */
+const statusLabel = (s: ActionItemStatus) => tx(ACTION_STATUS_LABELS[s], undefined, 'status');
 // 1.23.8: an action item's priority in the one colour scheme (Urgent red · High orange · Normal blue-grey · Low grey).
 const PRIORITY_TONE: Record<Priority, string> = { LOW: PRIORITY_CLASS.LOW.chip, NORMAL: PRIORITY_CLASS.NORMAL.chip, HIGH: PRIORITY_CLASS.HIGH.chip, URGENT: PRIORITY_CLASS.URGENT.chip };
 /** A row's other chips (the due date, From a note, the task): the select chips' look. */
@@ -85,21 +88,21 @@ export function ActionItemsSection({
     onSuccess: (r) => {
       if (r !== 'queued') refresh();
     },
-    onError: (err) => setOpError(meetingFailure(err, 'Couldn’t save the change to the action item.')),
+    onError: (err) => setOpError(meetingFailure(err, tx('Couldn’t save the change to the action item.'))),
   });
   const removeMut = useMutation({
     mutationFn: (id: string) => meetingsApi(apiClient).removeActionItem(id),
     onSuccess: refresh,
-    onError: (err) => setOpError(meetingFailure(err, 'Couldn’t delete the action item.')),
+    onError: (err) => setOpError(meetingFailure(err, tx('Couldn’t delete the action item.'))),
   });
 
   // A finished meeting with no action items: one line, until someone adds one.
   if (ended && !opened && itemsQ.isSuccess && items.length === 0) {
-    return <ShrunkSection id="actions" title="Action items" empty="No action items" addLabel="Add one" onAdd={() => setOpened(true)} />;
+    return <ShrunkSection id="actions" title={tx('Action items')} empty={tx('No action items')} addLabel={tx('Add one')} onAdd={() => setOpened(true)} />;
   }
 
   return (
-    <Section id="actions" title="Action items" count={items.length ? `${openCount} open of ${items.length}` : undefined}>
+    <Section id="actions" title={tx('Action items')} count={items.length ? tx('{open} open of {total}', { open: openCount, total: items.length }) : undefined}>
       <SectionError message={opError} onDismiss={() => setOpError(null)} />
       {itemsQ.isLoading ? (
         // About two items' height (words, then their owner, date, priority and status).
@@ -107,9 +110,9 @@ export function ActionItemsSection({
           {[0, 1].map((i) => <div key={i} className="skeleton h-24 w-full" />)}
         </div>
       ) : itemsQ.isError ? (
-        <LoadError what="the action items" onRetry={() => void itemsQ.refetch()} />
+        <LoadError what={tx('the action items')} onRetry={() => void itemsQ.refetch()} />
       ) : items.length === 0 ? (
-        <p className="text-sm text-ink-2">No action items yet. Add them here, or turn an action note into a task.</p>
+        <p className="text-sm text-ink-2">{tx('No action items yet. Add them here, or turn an action note into a task.')}</p>
       ) : (
         <ul className="flex flex-col divide-y divide-line">
           {items.map((item) => (
@@ -203,14 +206,14 @@ export function ActionItemAddForm({ meetingId, directory, timeZone, autoFocus = 
       void qc.invalidateQueries({ queryKey: ['my-action-items'] });
       void qc.invalidateQueries({ queryKey: ['meetings'] });
     },
-    onError: (err) => setAddError(meetingFailure(err, 'Couldn’t add the action item.')),
+    onError: (err) => setAddError(meetingFailure(err, tx('Couldn’t add the action item.'))),
   });
 
   function submitAdd(e: FormEvent) {
     e.preventDefault();
     setAddError(null);
     if (!description.trim()) {
-      setAddError('Describe the action item.');
+      setAddError(tx('Describe the action item.'));
       return;
     }
     addMut.mutate();
@@ -218,34 +221,34 @@ export function ActionItemAddForm({ meetingId, directory, timeZone, autoFocus = 
 
   return (
     <form onSubmit={submitAdd} className="mt-3 flex flex-col gap-2 border-t border-line pt-3">
-      <input aria-label="New action item" autoFocus={autoFocus} dir="auto" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What needs to be done?" className={fieldClass(!!addError)} />
+      <input aria-label={tx('New action item')} autoFocus={autoFocus} dir="auto" value={description} onChange={(e) => setDescription(e.target.value)} placeholder={tx('What needs to be done?')} className={fieldClass(!!addError)} />
       <div className={PAIRS}>
         <div className={PAIR_A}>
-          <SearchableSelect ariaLabel="Owner of the new item" className={OWNER} placeholder="Owner" options={peopleOptions(directory, 'Unassigned')} value={assigneeId} onChange={setAssigneeId} />
+          <SearchableSelect ariaLabel={tx('Owner of the new item')} className={OWNER} placeholder={tx('Owner')} options={peopleOptions(directory, tx('Unassigned'))} value={assigneeId} onChange={setAssigneeId} />
           {/* The site's own day picker and pickers beside the owner's (1.22): not the browser's boxes. */}
           <DayPickerButton
-            ariaLabel={`Due date of the new item: ${dueDate ? dayText(dueDate) : 'No due date'}`}
+            ariaLabel={tx('Due date of the new item: {day}', { day: dueDate ? dayText(dueDate) : tx('No due date') })}
             value={dueDate}
             today={today}
             weekStart={weekStart}
-            placeholder="No due date"
-            clearLabel="No due date"
+            placeholder={tx('No due date')}
+            clearLabel={tx('No due date')}
             onPick={(day) => setDueDate(day ?? '')}
-            className={`flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-left text-sm outline-none transition-colors hover:border-ink-3 focus:border-brand focus:ring-2 focus:ring-brand/20 ${DATE}`}
+            className={`flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-start text-sm outline-none transition-colors hover:border-ink-3 focus:border-brand focus:ring-2 focus:ring-brand/20 ${DATE}`}
           />
         </div>
         <div className={PAIR_B}>
           {topics.length ? (
             <SearchableSelect
-              ariaLabel="Topic of the new item"
+              ariaLabel={tx('Topic of the new item')}
               className={OWNER}
-              options={[{ value: '', label: 'No topic' }, ...topics.map((t) => ({ value: t.id, label: names.get(t.id) ?? t.title }))]}
+              options={[{ value: '', label: tx('No topic') }, ...topics.map((t) => ({ value: t.id, label: names.get(t.id) ?? t.title }))]}
               value={topic}
               onChange={setTopicId}
             />
           ) : null}
-          <SearchableSelect ariaLabel="Priority of the new item" className={PRIORITY} options={PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABEL[p] }))} value={priority} onChange={(v) => setPriority(v as Priority)} />
-          <Button type="submit" size="sm" loading={addMut.isPending} className="flex-none">Add</Button>
+          <SearchableSelect ariaLabel={tx('Priority of the new item')} className={PRIORITY} options={PRIORITIES.map((p) => ({ value: p, label: tx(PRIORITY_LABEL[p]) }))} value={priority} onChange={(v) => setPriority(v as Priority)} />
+          <Button type="submit" size="sm" loading={addMut.isPending} className="flex-none">{tx('Add')}</Button>
         </div>
       </div>
       {addError ? <p role="alert" className="text-xs font-medium text-danger">{addError}</p> : null}
@@ -293,68 +296,70 @@ function ActionItemRow({
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
         <SearchableSelect
           size="chip"
-          ariaLabel={`Owner of ${d}: ${owner ?? 'Unassigned'}`}
-          placeholder="Unassigned"
-          options={peopleOptions(directory, 'Unassigned')}
+          ariaLabel={tx('Owner of {item}: {owner}', { item: d, owner: owner ?? tx('Unassigned') })}
+          placeholder={tx('Unassigned')}
+          options={peopleOptions(directory, tx('Unassigned'))}
           value={item.assigneeId ?? ''}
           onChange={(v) => onChange({ assigneeId: v || null })}
           chipClassName={owner ? 'bg-ground text-ink' : 'bg-ground text-ink-3'}
         />
         <DayPickerButton
-          ariaLabel={`Due date for ${d}: ${day ? dayText(day) : 'No due date'}${overdue ? ', overdue' : ''}`}
+          ariaLabel={overdue
+            ? tx('Due date for {item}: {day}, overdue', { item: d, day: day ? dayText(day) : tx('No due date') })
+            : tx('Due date for {item}: {day}', { item: d, day: day ? dayText(day) : tx('No due date') })}
           value={day}
           today={today}
           weekStart={weekStart}
-          placeholder="No due date"
-          clearLabel="No due date"
+          placeholder={tx('No due date')}
+          clearLabel={tx('No due date')}
           onPick={(next) => onChange({ dueDate: next ? `${next}T00:00:00.000Z` : null })}
           className={`${CHIP} ${overdue ? `${OVERDUE_CLASS.chip} font-semibold` : day ? 'bg-ground text-ink' : 'bg-ground text-ink-3'}`}
         >
-          {day ? dayText(day) : 'No due date'}
-          {overdue ? <span> · overdue</span> : null}
+          {day ? dayText(day) : tx('No due date')}
+          {overdue ? <span> {' '}{tx('· overdue')}</span> : null}
         </DayPickerButton>
         <SearchableSelect
           size="chip"
-          ariaLabel={`Priority for ${d}: ${PRIORITY_LABEL[item.priority]}`}
-          options={PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABEL[p] }))}
+          ariaLabel={tx('Priority for {item}: {priority}', { item: d, priority: tx(PRIORITY_LABEL[item.priority]) })}
+          options={PRIORITIES.map((p) => ({ value: p, label: tx(PRIORITY_LABEL[p]) }))}
           value={item.priority}
           onChange={(v) => onChange({ priority: v as Priority })}
           chipClassName={PRIORITY_TONE[item.priority]}
         />
         <SearchableSelect
           size="chip"
-          ariaLabel={`Status for ${d}: ${ACTION_STATUS_LABELS[item.status]}`}
-          options={STATUSES.map((s) => ({ value: s, label: ACTION_STATUS_LABELS[s] }))}
+          ariaLabel={tx('Status for {item}: {status}', { item: d, status: statusLabel(item.status) })}
+          options={STATUSES.map((s) => ({ value: s, label: statusLabel(s) }))}
           value={item.status}
           onChange={(v) => onChange({ status: v as ActionItemStatus })}
           chipClassName={actionStatusClass(item.status)}
         />
         {topic ? (
-          <span className={`${CHIP} bg-ground text-ink-2`} title="Agenda topic">
-            <span className="sr-only">Topic: </span>
+          <span className={`${CHIP} bg-ground text-ink-2`} title={tx('Agenda topic')}>
+            <span className="sr-only">{tx('Topic:')}{' '}</span>
             <bdi className="truncate">{topic}</bdi>
           </span>
         ) : null}
-        {item.sourceNoteId ? <span className={`${CHIP} bg-ground text-ink-2`}>From a note</span> : null}
+        {item.sourceNoteId ? <span className={`${CHIP} bg-ground text-ink-2`}>{tx('From a note')}</span> : null}
         {item.taskId ? (
           <Link to={`?task=${encodeURIComponent(item.taskId)}`} className={`group inline-flex min-h-7 items-center compact:min-h-6 gap-1 rounded-md px-1 text-xs font-medium text-ink-2 hover:text-brand ${TOUCH_TALL}`}>
             <span className="text-success">{Icon.task}</span>
             <TaskNumber value={item.taskKey} />
-            <span className="sr-only"> — open the linked task</span>
+            <span className="sr-only"> {' '}{tx('— open the linked task')}</span>
           </Link>
         ) : null}
       </div>
       {item.copiedFrom ? (
         // QA 1.28: an item copied by Import from Previous MOM says which earlier meeting it came from.
         <p className="basis-full text-xs text-ink-2">
-          Copied from:{' '}
+          {tx('Copied from:')}{' '}
           <Link to={`/meetings/${encodeURIComponent(item.copiedFrom.meetingId)}`} dir="auto" className="font-medium text-brand underline-offset-2 hover:underline [overflow-wrap:anywhere]">
-            {`${item.copiedFrom.title}, ${dayText(dayKeyIn(new Date(item.copiedFrom.startAt), timeZone))}`}
+            {tx('{title}, {day}', { title: item.copiedFrom.title, day: dayText(dayKeyIn(new Date(item.copiedFrom.startAt), timeZone)) })}
           </Link>
         </p>
       ) : null}
       </div>
-      {canRemove ? <ConfirmRemoveButton label={`Remove ${d}`} onConfirm={onRemove} disabled={removing} /> : null}
+      {canRemove ? <ConfirmRemoveButton label={tx('Remove {name}', { name: d })} onConfirm={onRemove} disabled={removing} /> : null}
     </li>
   );
 }

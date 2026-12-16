@@ -18,6 +18,8 @@ import { FieldLabel, fieldClass } from '../ui/Field';
 import { ContentFields } from './AppreciationFields';
 import { AppreciationIconSvg } from './AppreciationArt';
 import { AppreciationPopupPreview } from './AppreciationPopup';
+import { NAME_SPOT, WithName } from './AcceptNote';
+import { plural, t } from '../../lib/i18n';
 import { dayShort, dayWords, fillPlaceholders, themeStyle } from '../../lib/appreciation';
 import { useMediaQuery } from '../../lib/useMediaQuery';
 import { useElementWidth } from '../../lib/useElementWidth';
@@ -50,28 +52,28 @@ const rootRemPx = () => {
   return Number.isFinite(px) && px > 0 ? px : 16;
 };
 const BLANK: AppreciationContent = { title: '', message: '', theme: 'ruby', icon: 'star', animation: 'confetti' };
-const contentOf = (t: AppreciationContent): AppreciationContent => ({ title: t.title, message: t.message, theme: t.theme, icon: t.icon, animation: t.animation });
-const problemOf = (e: unknown) => (e instanceof Error && e.message ? e.message : 'Something went wrong. Please try again.');
-const peopleWord = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
+const contentOf = (c: AppreciationContent): AppreciationContent => ({ title: c.title, message: c.message, theme: c.theme, icon: c.icon, animation: c.animation });
+const problemOf = (e: unknown) => (e instanceof Error && e.message ? e.message : t('Something went wrong. Please try again.'));
+const peopleWord = (n: number) => plural(n, { one: '{count} person', other: '{count} people' });
 
 type Picked = { name: string; avatarUrl: string | null; company: { name: string; logoUrl: string | null } };
 
 function useSettled(value: string, ms = 300): string {
   const [settled, setSettled] = useState(value);
   useEffect(() => {
-    const t = window.setTimeout(() => setSettled(value), ms);
-    return () => window.clearTimeout(t);
+    const timer = window.setTimeout(() => setSettled(value), ms);
+    return () => window.clearTimeout(timer);
   }, [value, ms]);
   return settled;
 }
 
 /** Why Schedule can't be pressed yet (the first thing missing), or null. */
 export function sendBlocker(s: { picked: number; templateId: string; content: AppreciationContent; day: string; today: string }): string | null {
-  if (s.picked === 0) return 'Pick at least one person.';
-  if (!s.templateId) return 'Choose a template.';
-  if (!s.content.title.trim()) return 'Add a title.';
-  if (!s.content.message.trim()) return 'Write a message.';
-  if (!s.day || s.day < s.today) return 'Choose today or a later day.';
+  if (s.picked === 0) return t('Pick at least one person.');
+  if (!s.templateId) return t('Choose a template.');
+  if (!s.content.title.trim()) return t('Add a title.');
+  if (!s.content.message.trim()) return t('Write a message.');
+  if (!s.day || s.day < s.today) return t('Choose today or a later day.');
   return null;
 }
 
@@ -110,7 +112,7 @@ export function SendTab({ today, onSent }: { today: string; onSent: () => void }
     mutationFn: (d: string) => api.schedule({ ...content, recipientIds: [...picked.keys()], templateId: templateId || null, day: d }),
     // The day that was sent (it may have been changed while the request was on its way).
     onSuccess: (r, d) => {
-      setDone(`Scheduled for ${peopleWord(r.ids.length)} on ${dayWords(d)}.`);
+      setDone(t('Scheduled for {people} on {day}.', { people: peopleWord(r.ids.length), day: dayWords(d) }));
       setProblem(null);
       justSent.current = true; // the emptied list below is not "starting the next one"
       setPicked(new Map());
@@ -132,7 +134,7 @@ export function SendTab({ today, onSent }: { today: string; onSent: () => void }
     setProblem(null);
   }, [picked, templateId, content, day]);
 
-  const entryOf = (p: ApiAppreciationPerson): Picked => ({ name: p.name, avatarUrl: p.avatarUrl, company: { name: p.companies[0]?.name ?? 'Your company', logoUrl: null } });
+  const entryOf = (p: ApiAppreciationPerson): Picked => ({ name: p.name, avatarUrl: p.avatarUrl, company: { name: p.companies[0]?.name ?? t('Your company'), logoUrl: null } });
   const toggle = (p: ApiAppreciationPerson) =>
     setPicked((old) => {
       const n = new Map(old);
@@ -167,18 +169,24 @@ export function SendTab({ today, onSent }: { today: string; onSent: () => void }
   };
   useShortcut('submit', scheduleNow);
   useShortcut('save', scheduleNow);
-  const label = picked.size ? `Schedule for ${peopleWord(picked.size)}${dayOk ? ` on ${dayShort(day)}` : ''}` : dayOk ? `Schedule on ${dayShort(day)}` : 'Schedule';
+  const label = picked.size
+    ? dayOk
+      ? t('Schedule for {people} on {day}', { people: peopleWord(picked.size), day: dayShort(day) })
+      : t('Schedule for {people}', { people: peopleWord(picked.size) })
+    : dayOk
+      ? t('Schedule on {day}', { day: dayShort(day) })
+      : t('Schedule');
 
   const first = [...picked.values()][0];
-  const senderName = me ? [me.firstName, me.lastName].filter(Boolean).join(' ').trim() || me.username : 'You';
-  const exampleCompany = first?.company ?? { name: companies.data?.find((c) => c.id === companyId)?.name ?? companies.data?.[0]?.name ?? 'Your company', logoUrl: null };
+  const senderName = me ? [me.firstName, me.lastName].filter(Boolean).join(' ').trim() || me.username : t('You');
+  const exampleCompany = first?.company ?? { name: companies.data?.find((c) => c.id === companyId)?.name ?? companies.data?.[0]?.name ?? t('Your company'), logoUrl: null };
   const previewDay = dayOk ? day : today;
   const previewOf: ApiAppreciation = useMemo(
     () => ({
       id: 'send-preview',
       batchId: '',
-      title: content.title || 'Title',
-      message: fillPlaceholders(content.message || 'Message', { name: first?.name ?? 'Name', company: exampleCompany.name, day: previewDay }),
+      title: content.title || t('Title'),
+      message: fillPlaceholders(content.message || t('Message'), { name: first?.name ?? t('Name'), company: exampleCompany.name, day: previewDay }),
       theme: content.theme,
       icon: content.icon,
       animation: content.animation,
@@ -199,7 +207,11 @@ export function SendTab({ today, onSent }: { today: string; onSent: () => void }
     <div className="flex flex-col gap-2">
       <AppreciationPopupPreview a={previewOf} />
       <p className="text-xs text-ink-2">
-        {first ? <>As <bdi>{first.name}</bdi> will see it{picked.size > 1 ? '; each person sees their own name' : ''}.</> : 'Pick someone to see it with their name.'}
+        {first ? (
+          <WithName text={picked.size > 1 ? t('As {name} will see it; each person sees their own name.', { name: NAME_SPOT }) : t('As {name} will see it.', { name: NAME_SPOT })} name={first.name} />
+        ) : (
+          t('Pick someone to see it with their name.')
+        )}
       </p>
     </div>
   );
@@ -214,21 +226,21 @@ export function SendTab({ today, onSent }: { today: string; onSent: () => void }
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 id={`${id}-people`} className="font-display text-base font-semibold text-ink">
                 <StepNumber n={1} />
-                People
+                {t('People')}
               </h2>
               <p className="text-sm text-ink-2" aria-live="polite">
-                {`${picked.size} picked`}
+                {t('{count} picked', { count: picked.size })}
               </p>
             </div>
             <div className="flex flex-col gap-2 sm:flex-row">
               <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <FieldLabel htmlFor={`${id}-search`}>Search</FieldLabel>
-                <input id={`${id}-search`} type="search" className={fieldClass(false)} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name or email" />
+                <FieldLabel htmlFor={`${id}-search`}>{t('Search')}</FieldLabel>
+                <input id={`${id}-search`} type="search" className={fieldClass(false)} value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('Name or email')} />
               </div>
               <div className="flex min-w-0 flex-col gap-1 sm:w-52">
-                <FieldLabel htmlFor={`${id}-company`}>Company</FieldLabel>
+                <FieldLabel htmlFor={`${id}-company`}>{t('Company')}</FieldLabel>
                 <select id={`${id}-company`} className={fieldClass(false)} value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
-                  <option value="">All my companies</option>
+                  <option value="">{t('All my companies')}</option>
                   {(companies.data ?? []).map((c) => (
                     <option key={c.id} value={c.id}>{c.name}</option>
                   ))}
@@ -236,14 +248,14 @@ export function SendTab({ today, onSent }: { today: string; onSent: () => void }
               </div>
             </div>
             {picked.size ? (
-              <ul className="flex flex-wrap gap-1.5" aria-label="Picked people" data-picked>
+              <ul className="flex flex-wrap gap-1.5" aria-label={t('Picked people')} data-picked>
                 {[...picked.entries()].map(([pid, p]) => (
                   <li key={pid} className="min-w-0 max-w-full">
                     <button
                       type="button"
                       onClick={() => remove(pid)}
                       className={`inline-flex max-w-full items-center gap-1.5 rounded-full bg-brand/10 py-1 pe-2.5 ps-1 text-xs font-medium text-brand hover:bg-brand/15 ${TOUCH_TALL}`}
-                      aria-label={`Remove ${p.name}`}
+                      aria-label={t('Remove {name}', { name: p.name })}
                     >
                       <Avatar name={p.name} src={p.avatarUrl} size="sm" decorative />
                       <bdi className="truncate">{p.name}</bdi>
@@ -255,19 +267,19 @@ export function SendTab({ today, onSent }: { today: string; onSent: () => void }
             ) : null}
             <div className="flex flex-wrap items-center gap-2">
               <Button variant="secondary" size="sm" className={TOUCH_TALL} onClick={selectAllShown} disabled={shown.length === 0}>
-                Select all shown
+                {t('Select all shown')}
               </Button>
               <Button variant="ghost" size="sm" className={TOUCH_TALL} onClick={() => setPicked(new Map())} disabled={picked.size === 0}>
-                Clear
+                {t('Clear')}
               </Button>
-              <span className="text-xs text-ink-2">{people.data ? `${shown.length} shown` : ''}</span>
+              <span className="text-xs text-ink-2">{people.data ? t('{count} shown', { count: shown.length }) : ''}</span>
             </div>
             {people.isError ? (
-              <LoadError what="people" onRetry={() => void people.refetch()} />
+              <LoadError what={t('people')} onRetry={() => void people.refetch()} />
             ) : (
-              <fieldset className="max-h-[420px] overflow-y-auto rounded-xl border border-line" aria-label="People to appreciate">
-                {shown.length === 0 && !people.isPending ? <p className="p-3 text-sm text-ink-2">No one matches.</p> : null}
-                {people.isPending ? <div role="status" aria-label="Loading people" className="skeleton m-2 h-24 rounded-lg" /> : null}
+              <fieldset className="max-h-[420px] overflow-y-auto rounded-xl border border-line" aria-label={t('People to appreciate')}>
+                {shown.length === 0 && !people.isPending ? <p className="p-3 text-sm text-ink-2">{t('No one matches.')}</p> : null}
+                {people.isPending ? <div role="status" aria-label={t('Loading people')} className="skeleton m-2 h-24 rounded-lg" /> : null}
                 {shown.map((p) => (
                   <PersonRow key={p.id} person={p} checked={picked.has(p.id)} onToggle={() => toggle(p)} />
                 ))}
@@ -280,29 +292,29 @@ export function SendTab({ today, onSent }: { today: string; onSent: () => void }
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 id={`${id}-template`} className="font-display text-base font-semibold text-ink">
                 <StepNumber n={2} />
-                Template
+                {t('Template')}
               </h2>
               <Link to={{ search: '?tab=templates' }} replace className="tap text-sm font-semibold text-brand underline-offset-2 hover:underline">
-                Manage templates
+                {t('Manage templates')}
               </Link>
             </div>
             {templates.isError ? (
-              <LoadError what="the templates" onRetry={() => void templates.refetch()} />
+              <LoadError what={t('the templates')} onRetry={() => void templates.refetch()} />
             ) : templates.isPending ? (
-              <div role="status" aria-label="Loading the templates" className="skeleton h-24 rounded-xl" />
+              <div role="status" aria-label={t('Loading the templates')} className="skeleton h-24 rounded-xl" />
             ) : (templates.data ?? []).length === 0 ? (
-              <p className="text-sm text-ink-2">No templates yet. Make one in Manage templates.</p>
+              <p className="text-sm text-ink-2">{t('No templates yet. Make one in Manage templates.')}</p>
             ) : (
-              <div role="radiogroup" aria-label="Template" className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2.5">
-                {(templates.data ?? []).map((t) => (
+              <div role="radiogroup" aria-label={t('Template')} className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2.5">
+                {(templates.data ?? []).map((tpl) => (
                   <TemplateCard
-                    key={t.id}
-                    t={t}
+                    key={tpl.id}
+                    t={tpl}
                     name={`${id}-tpl`}
-                    checked={templateId === t.id}
+                    checked={templateId === tpl.id}
                     onPick={() => {
-                      setTemplateId(t.id);
-                      setContent(contentOf(t));
+                      setTemplateId(tpl.id);
+                      setContent(contentOf(tpl));
                     }}
                   />
                 ))}
@@ -314,11 +326,11 @@ export function SendTab({ today, onSent }: { today: string; onSent: () => void }
           <section className="card card-pad flex min-w-0 flex-col gap-4" aria-labelledby={`${id}-words`}>
             <h2 id={`${id}-words`} className="font-display text-base font-semibold text-ink">
               <StepNumber n={3} />
-              Message &amp; day
+              {t('Message & day')}
             </h2>
             <ContentFields value={content} onChange={setContent} />
             <div className="flex flex-col gap-1">
-              <FieldLabel htmlFor={`${id}-day`} required>Day</FieldLabel>
+              <FieldLabel htmlFor={`${id}-day`} required>{t('Day')}</FieldLabel>
               <div className="flex flex-wrap items-center gap-3">
                 <input
                   id={`${id}-day`}
@@ -334,17 +346,17 @@ export function SendTab({ today, onSent }: { today: string; onSent: () => void }
                     {dayShort(day)}
                   </span>
                 ) : (
-                  <span id={`${id}-day-words`} className="text-sm text-danger">Choose today or a later day.</span>
+                  <span id={`${id}-day-words`} className="text-sm text-danger">{t('Choose today or a later day.')}</span>
                 )}
               </div>
-              <p id={`${id}-day-hint`} className="text-xs text-ink-2">Shown all day, 00:00–23:59 company time. Today starts at once.</p>
+              <p id={`${id}-day-hint`} className="text-xs text-ink-2">{t('Shown all day, 00:00–23:59 company time. Today starts at once.')}</p>
             </div>
           </section>
         </div>
 
         {wide ? (
           <aside className="sticky top-[4.5rem] flex max-h-[calc(100dvh-10.5rem)] min-w-0 flex-col gap-2 overflow-y-auto" tabIndex={0} aria-labelledby={`${id}-preview`}>
-            <h2 id={`${id}-preview`} className="font-display text-base font-semibold text-ink">Preview</h2>
+            <h2 id={`${id}-preview`} className="font-display text-base font-semibold text-ink">{t('Preview')}</h2>
             {preview}
           </aside>
         ) : null}
@@ -362,7 +374,7 @@ export function SendTab({ today, onSent }: { today: string; onSent: () => void }
               className="flex min-h-11 w-full items-center justify-between gap-2 px-4 py-2 text-start font-display text-base font-semibold text-ink hover:bg-ground"
               data-preview-toggle
             >
-              Preview
+              {t('Preview')}
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`transition-transform ${previewOpen ? 'rotate-180' : ''}`}>
                 <path d="M6 9l6 6 6-6" />
               </svg>
@@ -386,7 +398,7 @@ export function SendTab({ today, onSent }: { today: string; onSent: () => void }
               {done ? (
                 <>
                   {' '}
-                  <button type="button" className="font-semibold underline" onClick={onSent}>See the history</button>
+                  <button type="button" className="font-semibold underline" onClick={onSent}>{t('See the history')}</button>
                 </>
               ) : null}
             </p>
@@ -448,7 +460,7 @@ function PersonRow({ person: p, checked, onToggle }: { person: ApiAppreciationPe
           {others.length ? (
             <span className="flex-none rounded-full bg-ground px-1.5 py-0.5 text-xs font-semibold text-ink-2" title={all} data-more-companies>
               <span aria-hidden="true">+{others.length}</span>
-              <span className="sr-only">, also {others.map((c) => c.name).join(', ')}</span>
+              <span className="sr-only">{t(', also {names}', { names: others.map((c) => c.name).join(', ') })}</span>
             </span>
           ) : null}
         </span>

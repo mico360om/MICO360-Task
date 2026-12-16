@@ -6,6 +6,7 @@ import { ApiError } from '../../lib/api-client';
 import { formatMeetingRange } from '../../lib/meetingFormat';
 import { useCompanyTimeZone } from '../../lib/useCompanyTimeZone';
 import type { SchedulePick } from './lazy';
+import { plural, t } from '../../lib/i18n';
 
 /**
  * Smart scheduling (16 Dec 2026): "Find a time next week for Omar, Sara and Layla with a room that has a screen" →
@@ -51,8 +52,8 @@ export function ScheduleFinder({
   };
 
   return (
-    <section aria-label="Find a time" className="flex flex-col gap-2 rounded-2xl border border-line bg-ground/50 p-3.5" data-testid="schedule-finder">
-      <label htmlFor="schedule-finder-text" className="text-sm font-semibold text-ink">Find a time</label>
+    <section aria-label={t('Find a time')} className="flex flex-col gap-2 rounded-2xl border border-line bg-ground/50 p-3.5" data-testid="schedule-finder">
+      <label htmlFor="schedule-finder-text" className="text-sm font-semibold text-ink">{t('Find a time')}</label>
       {/* Not a <form>: this sits inside the meeting form (a form in a form would save the meeting). */}
       <div className="flex flex-col gap-2 sm:flex-row">
         <input
@@ -67,24 +68,30 @@ export function ScheduleFinder({
             e.stopPropagation();
             if (text.trim() && !find.isPending) find.mutate();
           }}
-          placeholder={roomsOn ? 'e.g. Next week with Omar and Sara, a room with a screen' : 'e.g. Next week with Omar and Sara, mornings'}
+          placeholder={roomsOn ? t('e.g. Next week with Omar and Sara, a room with a screen') : t('e.g. Next week with Omar and Sara, mornings')}
           className="min-h-10 touch-wide:!min-h-11 w-full min-w-0 rounded-lg border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink-3 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30"
         />
         <button type="button" onClick={() => text.trim() && find.mutate()} disabled={!text.trim() || find.isPending} className="min-h-10 touch-wide:!min-h-11 shrink-0 rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-brand hover:border-brand/40 disabled:opacity-50">
-          {find.isPending ? 'Finding…' : 'Find 3 times'}
+          {find.isPending ? t('Finding…') : t('Find 3 times')}
         </button>
       </div>
-      <p className="text-xs text-ink-3">People already in the meeting are included. The times respect everyone’s calendar and the meeting hours.</p>
-      {find.isError ? <p role="alert" className="text-sm text-danger">{find.error instanceof ApiError ? find.error.message : 'Couldn’t find times. Please try again.'}</p> : null}
+      <p className="text-xs text-ink-3">{t('People already in the meeting are included. The times respect everyone’s calendar and the meeting hours.')}</p>
+      {find.isError ? <p role="alert" className="text-sm text-danger">{find.error instanceof ApiError ? find.error.message : t('Couldn’t find times. Please try again.')}</p> : null}
       {r ? (
         <div role="status" className="flex flex-col gap-2">
           <p className="text-xs text-ink-2">
-            {r.people.length ? <>For <bdi>{r.people.map((p) => p.name).join(', ')}</bdi> · </> : null}
-            {r.minutes} min{r.parsedBy === 'ai' ? ' · read by AI' : ''}
+            {r.people.length ? (() => {
+              const [a, b] = t('For {names}', { names: '\u0000' }).split('\u0000');
+              return <>{a}<bdi>{r.people.map((p) => p.name).join(', ')}</bdi>{b} · </>;
+            })() : null}
+            {plural(r.minutes, { one: '{count} min', other: '{count} min' })}{r.parsedBy === 'ai' ? ` · ${t('read by AI')}` : ''}
           </p>
-          {r.unmatched.length ? <p className="text-xs text-warning">Not found: <bdi>{r.unmatched.join(', ')}</bdi> — add them in People.</p> : null}
+          {r.unmatched.length ? (() => {
+            const [a, b] = t('Not found: {names} — add them in People.', { names: '\u0000' }).split('\u0000');
+            return <p className="text-xs text-warning">{a}<bdi>{r.unmatched.join(', ')}</bdi>{b}</p>;
+          })() : null}
           {r.options.length ? (
-            <ul className="flex flex-col gap-1.5" aria-label="Suggested times">
+            <ul className="flex flex-col gap-1.5" aria-label={t('Suggested times')}>
               {r.options.map((o) => (
                 <li key={`${o.startAt}-${o.room?.id ?? ''}`}>
                   <button
@@ -97,11 +104,11 @@ export function ScheduleFinder({
                     {o.room ? (
                       <span className="text-xs text-ink-2">
                         <bdi>{o.room.label}</bdi>
-                        {o.room.capacity ? ` · ${o.room.capacity} seats` : ''}
-                        {o.room.needsApproval ? ' · needs approval' : ''}
+                        {o.room.capacity ? ` · ${plural(o.room.capacity, { one: '{count} seats', other: '{count} seats' })}` : ''}
+                        {o.room.needsApproval ? ` · ${t('needs approval')}` : ''}
                       </span>
                     ) : r.roomWanted ? (
-                      <span className="text-xs text-ink-3">No room</span>
+                      <span className="text-xs text-ink-3">{t('No room')}</span>
                     ) : null}
                   </button>
                 </li>
@@ -109,7 +116,7 @@ export function ScheduleFinder({
             </ul>
           ) : null}
           {r.note ? <p className="text-sm text-ink-2">{r.note}</p> : null}
-          {picked ? <p className="text-xs font-medium text-success">Filled in. Check the details and save the meeting.</p> : null}
+          {picked ? <p className="text-xs font-medium text-success">{t('Filled in. Check the details and save the meeting.')}</p> : null}
         </div>
       ) : null}
     </section>

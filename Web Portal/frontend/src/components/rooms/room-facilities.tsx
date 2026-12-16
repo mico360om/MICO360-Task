@@ -176,7 +176,7 @@ export function FacilityChips({ items, label, className = '', chipClassName = ''
       {shown.map((e) => (
         <li key={e} className={`inline-flex min-h-7 items-center gap-1.5 rounded-lg border border-line bg-surface py-0.5 pe-2 ps-1.5 text-xs font-medium text-ink ${chipClassName}`} data-facility={e}>
           <FacilityIcon item={e} className="h-4 w-4 text-brand" />
-          <span className="[overflow-wrap:anywhere]">{facilityLabel(e)}</span>
+          <span dir="auto" className="[overflow-wrap:anywhere]">{facilityLabel(e)}</span>
         </li>
       ))}
       {hidden > 0 ? (

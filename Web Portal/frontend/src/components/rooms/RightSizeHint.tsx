@@ -4,6 +4,7 @@ import { apiClient } from '../../api/client';
 import { roomAiApi } from '../../api/room-ai';
 import type { RoomOption } from '../../api/rooms';
 import { TOUCH_TALL } from '../../lib/touch';
+import { plural, t as tx } from '../../lib/i18n';
 
 /** The same rule as the server's (room-find.ts wantsSmaller): ask only when the room is clearly too big. */
 export const roomTooBig = (capacity: number | null | undefined, people: number | null | undefined) =>
@@ -56,6 +57,11 @@ export function RightSizeHint({
   });
   const s = ask && big ? hint.data : null;
   if (!s) return null;
+  const [before, after] = (
+    s.capacity
+      ? plural(s.capacity, { one: 'A smaller room is free: {room} ({count} seats)', other: 'A smaller room is free: {room} ({count} seats)' }, { room: '\u0000' })
+      : tx('A smaller room is free: {room}', { room: '\u0000' })
+  ).split('\u0000');
   return (
     <p
       role="status"
@@ -63,12 +69,12 @@ export function RightSizeHint({
       data-right-size
     >
       <span>
-        A smaller room is free: <strong>{s.name}</strong>
-        {s.capacity ? ` (${s.capacity} seats)` : ''}
+        {before}
+        <strong dir="auto">{s.name}</strong>
+        {after}
       </span>
       <button type="button" className={`rounded-md px-2 font-semibold text-brand hover:underline min-h-9 ${TOUCH_TALL}`} onClick={() => onSwitch(s)}>
-        Switch
-      </button>
+        {tx('Switch')}</button>
     </p>
   );
 }

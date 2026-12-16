@@ -15,13 +15,13 @@ describe('ActionMenu', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
-  it('opens towards the screen: from the left edge of its button below lg where the button sits at the left, from the right edge above', async () => {
+  it('opens towards the screen: from the start edge of its button below lg where the button sits at the start, from the end edge above (mirrors in Arabic)', async () => {
     render(<ActionMenu label="More meeting actions" align="start-below-lg" items={[{ label: 'Edit details', onSelect: () => {} }]} />);
     await userEvent.click(screen.getByRole('button', { name: 'More meeting actions' }));
     const menu = screen.getByRole('menu');
-    expect(menu.className).toMatch(/(^|\s)left-0(\s|$)/);
-    expect(menu.className).toMatch(/lg:left-auto/);
-    expect(menu.className).toMatch(/lg:right-0/);
+    expect(menu.className).toMatch(/(^|\s)start-0(\s|$)/);
+    expect(menu.className).toMatch(/lg:start-auto/);
+    expect(menu.className).toMatch(/lg:end-0/);
   });
 
   it('never runs wider than the screen', async () => {

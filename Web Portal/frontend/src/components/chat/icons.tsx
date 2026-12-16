@@ -9,17 +9,19 @@ function Icon({ size = 18, children, strokeWidth = 1.8, className }: { size?: nu
   );
 }
 type P = { size?: number; className?: string };
+/** Directional icons (back, send, reply) turn round in a right-to-left page. */
+const mirrored = (p: P): P => ({ ...p, className: `rtl:-scale-x-100${p.className ? ` ${p.className}` : ''}` });
 
-export const BackIcon = (p: P) => <Icon {...p} strokeWidth={2}><path d="M15 18l-6-6 6-6" /></Icon>;
+export const BackIcon = (p: P) => <Icon {...mirrored(p)} strokeWidth={2}><path d="M15 18l-6-6 6-6" /></Icon>;
 export const SearchIcon = (p: P) => <Icon {...p}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></Icon>;
 export const PlusIcon = (p: P) => <Icon {...p} strokeWidth={2}><path d="M12 5v14M5 12h14" /></Icon>;
 export const CloseIcon = (p: P) => <Icon {...p} strokeWidth={2}><path d="M18 6 6 18M6 6l12 12" /></Icon>;
 export const ChevronIcon = (p: P) => <Icon {...p} strokeWidth={2}><path d="m6 9 6 6 6-6" /></Icon>;
 export const MoreIcon = (p: P) => <Icon {...p} strokeWidth={2.4}><path d="M5 12h.01M12 12h.01M19 12h.01" /></Icon>;
-export const SendIcon = (p: P) => <Icon {...p}><path d="M22 2 11 13" /><path d="M22 2 15 22l-4-9-9-4 20-7z" /></Icon>;
+export const SendIcon = (p: P) => <Icon {...mirrored(p)}><path d="M22 2 11 13" /><path d="M22 2 15 22l-4-9-9-4 20-7z" /></Icon>;
 export const PaperclipIcon = (p: P) => <Icon {...p}><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" /></Icon>;
 export const SmileIcon = (p: P) => <Icon {...p}><circle cx="12" cy="12" r="9" /><path d="M8 14s1.5 2 4 2 4-2 4-2" /><path d="M9 9h.01M15 9h.01" /></Icon>;
-export const ReplyIcon = (p: P) => <Icon {...p}><path d="M9 17 4 12l5-5" /><path d="M20 18v-2a4 4 0 0 0-4-4H4" /></Icon>;
+export const ReplyIcon = (p: P) => <Icon {...mirrored(p)}><path d="M9 17 4 12l5-5" /><path d="M20 18v-2a4 4 0 0 0-4-4H4" /></Icon>;
 export const CopyIcon = (p: P) => <Icon {...p}><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></Icon>;
 export const EditIcon = (p: P) => <Icon {...p}><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" /></Icon>;
 export const TrashIcon = (p: P) => <Icon {...p}><path d="M3 6h18" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6M14 11v6" /><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" /></Icon>;

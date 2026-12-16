@@ -1,4 +1,5 @@
 import type { SeriesScope } from '../../api/meetings';
+import { t } from '../../lib/i18n';
 
 export interface ScopeOption {
   label: string;
@@ -15,7 +16,7 @@ export function SeriesScopeChoice({
   one,
   series,
   oneDisabled,
-  legend = 'Which meetings?',
+  legend = t('Which meetings?'),
 }: {
   value: SeriesScope;
   onChange: (scope: SeriesScope) => void;

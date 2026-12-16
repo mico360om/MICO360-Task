@@ -11,6 +11,7 @@ import { MinutesClientSwitch, minutesClientKey } from './MinutesClientSwitch';
 import { minutesSendsKey } from './MinutesSentLog';
 import { TOUCH_TALL } from '../../lib/touch';
 import { NeedsInternet, NeedsInternetArea } from '../offline/NeedsInternet';
+import { msg, t as tx } from '../../lib/i18n';
 
 /** The editor's copy: list sections are kept as typed text (one item per line) until saved. */
 interface Editing {
@@ -159,9 +160,9 @@ export function FinalMinutesSection({
       setEditing(toEditing(res.content));
       setChanged(true);
       edits.current += 1; // a draft from the notes is something written here
-      setNotice(res.source === 'ai' ? 'Drafted by the AI from the meeting’s agenda, notes and action items. Check it, then save it.' : 'Put together from the meeting’s notes. Edit it, then save it.');
+      setNotice(res.source === 'ai' ? tx('Drafted by the AI from the meeting’s agenda, notes and action items. Check it, then save it.') : tx('Put together from the meeting’s notes. Edit it, then save it.'));
     },
-    onError: (err, source) => setProblem({ text: meetingFailure(err, 'Couldn’t make a draft.'), aiFailed: source === 'ai' }),
+    onError: (err, source) => setProblem({ text: meetingFailure(err, tx('Couldn’t make a draft.')), aiFailed: source === 'ai' }),
   });
   // With the AI: in the background (1.22) — answered at once; the card follows it.
   const aiMut = useMutation({
@@ -179,57 +180,57 @@ export function FinalMinutesSection({
       qc.setQueryData<FinalMinutes>(key, (old) => (old ? { ...old, aiDraft: res.aiDraft } : old));
       void qc.invalidateQueries({ queryKey: key, exact: true });
     },
-    onError: (err) => setProblem({ text: meetingFailure(err, 'Couldn’t ask the AI for a draft.'), aiFailed: true }),
+    onError: (err) => setProblem({ text: meetingFailure(err, tx('Couldn’t ask the AI for a draft.')), aiFailed: true }),
   });
   const offerMut = useMutation({
     mutationFn: ({ jobId, use }: { jobId: string; use: boolean }) => (use ? api.useAiDraft(meetingId, jobId) : api.discardAiDraft(meetingId, jobId)),
     onSuccess: (next, { use }) => {
       setComparing(false);
-      if (use) settle(next, 'The AI draft is now the draft. Check it, then mark it final.');
+      if (use) settle(next, tx('The AI draft is now the draft. Check it, then mark it final.'));
       else qc.setQueryData(key, next);
     },
     onError: (err, { use }) => {
-      setProblem({ text: meetingFailure(err, use ? 'Couldn’t use the AI draft.' : 'Couldn’t discard the AI draft.') });
+      setProblem({ text: meetingFailure(err, use ? tx('Couldn’t use the AI draft.') : tx('Couldn’t discard the AI draft.')) });
       void qc.invalidateQueries({ queryKey: key, exact: true });
     },
   });
   const saveMut = useMutation({
     mutationFn: (content: FinalMinutesContent) => api.saveFinalMinutes(meetingId, content),
-    onSuccess: (next) => settle(next, 'Draft saved.'),
-    onError: (err) => setProblem({ text: meetingFailure(err, 'Couldn’t save the minutes.') }),
+    onSuccess: (next) => settle(next, tx('Draft saved.')),
+    onError: (err) => setProblem({ text: meetingFailure(err, tx('Couldn’t save the minutes.')) }),
   });
   const approveMut = useMutation({
     mutationFn: (content: FinalMinutesContent) => api.approveFinalMinutes(meetingId, content),
-    onSuccess: (next) => { settle(next, 'The Final MOM is approved. The minutes PDF and the minutes email now open with it.'); void qc.invalidateQueries({ queryKey: ['meeting', meetingId], exact: true }); },
-    onError: (err) => setProblem({ text: meetingFailure(err, 'Couldn’t mark the minutes as final.') }),
+    onSuccess: (next) => { settle(next, tx('The Final MOM is approved. The minutes PDF and the minutes email now open with it.')); void qc.invalidateQueries({ queryKey: ['meeting', meetingId], exact: true }); },
+    onError: (err) => setProblem({ text: meetingFailure(err, tx('Couldn’t mark the minutes as final.')) }),
   });
   const reopenMut = useMutation({
     mutationFn: () => api.reopenFinalMinutes(meetingId),
-    onSuccess: (next) => settle(next, 'Reopened: the minutes can be changed again. Mark them final when they are ready.'),
-    onError: (err) => setProblem({ text: meetingFailure(err, 'Couldn’t reopen the minutes.') }),
+    onSuccess: (next) => settle(next, tx('Reopened: the minutes can be changed again. Mark them final when they are ready.')),
+    onError: (err) => setProblem({ text: meetingFailure(err, tx('Couldn’t reopen the minutes.')) }),
   });
   const pdfMut = useMutation({
     mutationFn: () => exportMinutes({ id: meetingId, title: meetingTitle }, 'final'),
-    onError: (err) => setProblem({ text: meetingFailure(err, 'Couldn’t download the minutes.') }),
+    onError: (err) => setProblem({ text: meetingFailure(err, tx('Couldn’t download the minutes.')) }),
   });
   const busy = draftMut.isPending || aiMut.isPending || offerMut.isPending || saveMut.isPending || approveMut.isPending || reopenMut.isPending;
   /** The AI is drafting them (asked here or elsewhere): asking again would only join it. */
   const aiBusy = aiMut.isPending || isDrafting(aiDraft);
 
   const startDraft = (source: 'ai' | 'notes') => {
-    if (editing && !isEmpty(toContent(editing)) && !confirm(source === 'ai' ? 'Replace what is written with the AI’s draft when it’s ready?' : 'Replace what is written with a new draft?')) return;
+    if (editing && !isEmpty(toContent(editing)) && !confirm(source === 'ai' ? tx('Replace what is written with the AI’s draft when it’s ready?') : tx('Replace what is written with a new draft?'))) return;
     if (source === 'ai') aiMut.mutate();
     else draftMut.mutate(source);
   };
   /** Use the offered AI draft (the server's, or the one saved while this page had changes typed). */
   const useOffer = (offer: { id: string; local: boolean }) => {
-    if (editing && changed && !offer.local && !confirm('Replace what is written with the AI draft?')) return;
+    if (editing && changed && !offer.local && !confirm(tx('Replace what is written with the AI draft?'))) return;
     if (offer.local && localOffer && fm) {
       setEditing(toEditing(localOffer.content));
       setChanged(false);
       setLocalOffer(null);
       setComparing(false);
-      setNotice('The AI draft is now the draft. Check it, then mark it final.');
+      setNotice(tx('The AI draft is now the draft. Check it, then mark it final.'));
       return;
     }
     offerMut.mutate({ jobId: offer.id, use: true });
@@ -245,16 +246,16 @@ export function FinalMinutesSection({
   /** Mark what is in the editor final (it must say something). */
   const approve = () => {
     const content = editing ? toContent(editing) : null;
-    if (!content || isEmpty(content)) return setProblem({ text: 'Write the minutes before marking them final.' });
+    if (!content || isEmpty(content)) return setProblem({ text: tx('Write the minutes before marking them final.') });
     approveMut.mutate(content);
   };
 
   const status = fm?.status ?? 'NONE';
   // A draft says so beside the title; final minutes carry their own Final badge.
-  const count = status !== 'FINAL' && (status === 'DRAFT' || editing) ? 'Draft' : undefined;
+  const count = status !== 'FINAL' && (status === 'DRAFT' || editing) ? tx('Draft') : undefined;
 
   return (
-    <Section id="final-minutes" title="Final MOM" count={count}>
+    <Section id="final-minutes" title={tx('Final MOM')} count={count}>
       {/* Offline app (Task 15): the Final MOM (drafting, AI, approving, emailing, its PDF) needs the server. */}
       <NeedsInternetArea>
       {withSteps && fm ? (
@@ -271,18 +272,22 @@ export function FinalMinutesSection({
           onEmail={canFinalize ? onEmail : undefined}
         />
       ) : null}
-      {q.isLoading ? <p className="text-sm text-ink-3">Loading…</p> : null}
-      {q.isError ? <LoadError what="the final minutes" onRetry={() => void q.refetch()} /> : null}
+      {q.isLoading ? <p className="text-sm text-ink-3">{tx('Loading…')}</p> : null}
+      {q.isError ? <LoadError what={tx('the final minutes')} onRetry={() => void q.refetch()} /> : null}
 
       {problem ? (
         <div role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
           {problem.text}
           {problem.aiFailed ? (
-            <>
-              {' '}
-              <button type="button" className="font-semibold underline" onClick={() => draftMut.mutate('notes')}>Start from the notes</button>
-              {' '}instead.
-            </>
+            (() => {
+              const [a, b] = tx('{button} instead.', { button: '\u0000' }).split('\u0000');
+              return (
+                <>
+                  {' '}{a}
+                  <button type="button" className="font-semibold underline" onClick={() => draftMut.mutate('notes')}>{tx('Start from the notes')}</button>
+                  {b}</>
+              );
+            })()
           ) : null}
         </div>
       ) : null}
@@ -333,20 +338,16 @@ export function FinalMinutesSection({
       ) : fm && canEdit ? (
         <div className="flex flex-col gap-3">
           <p className="text-sm text-ink-2">
-            The minutes you approve and send: a summary, what was discussed under each agenda item, the decisions, risks and next steps.
-            Start from a draft, edit it, then mark it final.
-          </p>
+            {tx('The minutes you approve and send: a summary, what was discussed under each agenda item, the decisions, risks and next steps. Start from a draft, edit it, then mark it final.')}</p>
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" loading={aiBusy} disabled={busy || aiBusy} onClick={() => startDraft('ai')} className={TOUCH_TALL}>
-              Draft with AI
-            </Button>
+              {tx('Draft with AI')}</Button>
             <Button type="button" size="sm" variant="secondary" loading={draftMut.isPending && draftMut.variables === 'notes'} disabled={busy} onClick={() => startDraft('notes')} className={TOUCH_TALL}>
-              Start from the notes
-            </Button>
+              {tx('Start from the notes')}</Button>
           </div>
         </div>
       ) : fm ? (
-        <p className="text-sm text-ink-3">The final minutes aren’t ready yet.</p>
+        <p className="text-sm text-ink-3">{tx('The final minutes aren’t ready yet.')}</p>
       ) : null}
       {footer}
       </NeedsInternetArea>
@@ -374,20 +375,20 @@ function AiDraftNote({
   onDismiss: () => void;
 }) {
   if (state.status === 'running' || state.status === 'waiting') {
-    const who = state.mine ? null : state.requestedBy.name ?? 'Someone';
+    const who = state.mine ? null : state.requestedBy.name ?? tx('Someone');
     const tryAgain =
       state.status === 'waiting' && state.nextTryAt
-        ? ` The AI service didn’t answer, so it will try again at ${clockText(state.nextTryAt, timeZone)} (try ${state.attempt} of ${state.maxAttempts}).`
+        ? ` ${tx('The AI service didn’t answer, so it will try again at {time} (try {attempt} of {max}).', { time: clockText(state.nextTryAt, timeZone), attempt: state.attempt, max: state.maxAttempts })}`
         : '';
     return (
       <div role="status" data-ai-draft={state.status} className="mb-3 flex items-start gap-2 rounded-lg border border-brand/30 bg-brand/5 px-3 py-2 text-sm text-ink">
         <span aria-hidden="true" className="mt-1 inline-block h-3 w-3 flex-none animate-spin rounded-full border-2 border-brand border-t-transparent motion-reduce:animate-none" />
         <p>
-          <span className="font-semibold">{who ? `${who} asked the AI for a draft.` : 'Drafting with AI…'}</span>
+          <span className="font-semibold">{who ? tx('{name} asked the AI for a draft.', { name: who }) : tx('Drafting with AI…')}</span>
           {tryAgain}{' '}
           {who
-            ? 'It will be saved as the draft when it’s ready, unless the minutes are changed meanwhile.'
-            : 'You can leave this page — it will be saved as the draft and you’ll be told when it’s ready.'}
+            ? tx('It will be saved as the draft when it’s ready, unless the minutes are changed meanwhile.')
+            : tx('You can leave this page — it will be saved as the draft and you’ll be told when it’s ready.')}
         </p>
       </div>
     );
@@ -395,7 +396,7 @@ function AiDraftNote({
   if (state.status === 'saved') {
     return (
       <p role="status" data-ai-draft="saved" className="mb-3 rounded-lg bg-ground px-3 py-2 text-sm text-ink-2">
-        Drafted by the AI and saved as the draft on {dateTimeText(state.finishedAt, timeZone)}. Check it, then mark it final.
+        {tx('Drafted by the AI and saved as the draft on {when}. Check it, then mark it final.', { when: dateTimeText(state.finishedAt, timeZone) })}
       </p>
     );
   }
@@ -403,12 +404,12 @@ function AiDraftNote({
     return (
       <div role="alert" data-ai-draft="failed" className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
         <p>
-          <span className="font-semibold">Couldn’t draft with AI.</span> {state.error}
+          <span className="font-semibold">{tx('Couldn’t draft with AI.')}</span> {state.error}
         </p>
         <div className="mt-2 flex flex-wrap gap-2">
-          <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={onRetry} className={TOUCH_TALL}>Try again</Button>
-          <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={onNotes} className={TOUCH_TALL}>Start from the notes</Button>
-          <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onDismiss} className={TOUCH_TALL}>Dismiss</Button>
+          <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={onRetry} className={TOUCH_TALL}>{tx('Try again')}</Button>
+          <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={onNotes} className={TOUCH_TALL}>{tx('Start from the notes')}</Button>
+          <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onDismiss} className={TOUCH_TALL}>{tx('Dismiss')}</Button>
         </div>
       </div>
     );
@@ -437,18 +438,18 @@ function AiOffer({
   children?: ReactNode;
 }) {
   const why = final
-    ? 'These minutes were marked final while the AI was drafting, so they were kept. Reopen them to use the AI draft.'
+    ? tx('These minutes were marked final while the AI was drafting, so they were kept. Reopen them to use the AI draft.')
     : local
-      ? 'It was saved as the draft while you were writing here. Your changes aren’t saved yet: use the AI draft, or discard it and keep writing (saving replaces it).'
-      : 'The minutes were changed while the AI was drafting, so they were kept as they are.';
+      ? tx('It was saved as the draft while you were writing here. Your changes aren’t saved yet: use the AI draft, or discard it and keep writing (saving replaces it).')
+      : tx('The minutes were changed while the AI was drafting, so they were kept as they are.');
   return (
-    <section aria-label="AI draft ready" data-ai-offer={local ? 'local' : 'server'} className="mb-4 rounded-xl border border-brand/40 bg-brand/5 p-3">
-      <p className="text-sm font-semibold text-ink">An AI draft is ready</p>
+    <section aria-label={tx('AI draft ready')} data-ai-offer={local ? 'local' : 'server'} className="mb-4 rounded-xl border border-brand/40 bg-brand/5 p-3">
+      <p className="text-sm font-semibold text-ink">{tx('An AI draft is ready')}</p>
       <p className="mt-0.5 text-sm text-ink-2">{why}</p>
       <div className="mt-2 flex flex-wrap gap-2">
-        {final ? null : <Button type="button" size="sm" disabled={busy} onClick={onUse} className={TOUCH_TALL}>Use it</Button>}
-        <Button type="button" size="sm" variant="secondary" aria-expanded={comparing} disabled={busy} onClick={onCompare} className={TOUCH_TALL}>{comparing ? 'Hide comparison' : 'Compare'}</Button>
-        <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onDiscard} className={TOUCH_TALL}>Discard</Button>
+        {final ? null : <Button type="button" size="sm" disabled={busy} onClick={onUse} className={TOUCH_TALL}>{tx('Use it')}</Button>}
+        <Button type="button" size="sm" variant="secondary" aria-expanded={comparing} disabled={busy} onClick={onCompare} className={TOUCH_TALL}>{comparing ? tx('Hide comparison') : tx('Compare')}</Button>
+        <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onDiscard} className={TOUCH_TALL}>{tx('Discard')}</Button>
       </div>
       {children}
     </section>
@@ -460,11 +461,11 @@ function Compare({ written, drafted }: { written: FinalMinutesContent | null; dr
   return (
     <div className="mt-3 grid gap-3 md:grid-cols-2">
       <div className="min-w-0 rounded-lg border border-line bg-surface p-3">
-        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-3">Written now</h3>
-        {written && !isEmpty(written) ? <ContentView content={written} /> : <p className="text-sm text-ink-3">Nothing written yet.</p>}
+        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-3">{tx('Written now')}</h3>
+        {written && !isEmpty(written) ? <ContentView content={written} /> : <p className="text-sm text-ink-3">{tx('Nothing written yet.')}</p>}
       </div>
       <div className="min-w-0 rounded-lg border border-brand/40 bg-surface p-3">
-        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-brand">AI draft</h3>
+        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-brand">{tx('AI draft')}</h3>
         <ContentView content={drafted} />
       </div>
     </div>
@@ -485,7 +486,7 @@ function ContentView({ content }: { content: FinalMinutesContent }) {
       {content.summary ? <p className="whitespace-pre-line text-start text-ink [unicode-bidi:plaintext]">{content.summary}</p> : null}
       {content.discussion.length ? (
         <div>
-          <h4 className="text-sm font-semibold text-ink">Discussion</h4>
+          <h4 className="text-sm font-semibold text-ink">{tx('Discussion')}</h4>
           <dl className="mt-1 space-y-1.5">
             {content.discussion.map((d, i) => (
               <div key={i}>
@@ -496,14 +497,14 @@ function ContentView({ content }: { content: FinalMinutesContent }) {
           </dl>
         </div>
       ) : null}
-      {list('Decisions', content.decisions)}
-      {list('Risks & open issues', content.risks)}
-      {list('Next steps', content.nextSteps)}
+      {list(tx('Decisions'), content.decisions)}
+      {list(tx('Risks & open issues'), content.risks)}
+      {list(tx('Next steps'), content.nextSteps)}
     </div>
   );
 }
 
-const STEPS = ['Notes', 'Final MOM', 'Approved', 'Emailed'] as const;
+const STEPS = [msg('Notes'), msg('Final MOM'), msg('Approved'), msg('Emailed')] as const;
 
 /**
  * Where a finished meeting's minutes are (owner, 1.22): Notes → Final MOM → Approved → Emailed (the
@@ -537,14 +538,14 @@ function NextSteps({
   const current = done.indexOf(false);
   const next =
     current === -1 ? null : current <= 1 ? (
-      <Button type="button" size="sm" loading={drafting} disabled={busy} onClick={onDraft} className={TOUCH_TALL}>Draft with AI</Button>
+      <Button type="button" size="sm" loading={drafting} disabled={busy} onClick={onDraft} className={TOUCH_TALL}>{tx('Draft with AI')}</Button>
     ) : current === 2 ? (
-      onApprove ? <Button type="button" size="sm" loading={approving} disabled={busy} onClick={onApprove} className={TOUCH_TALL}>Approve</Button> : null
+      onApprove ? <Button type="button" size="sm" loading={approving} disabled={busy} onClick={onApprove} className={TOUCH_TALL}>{tx('Approve')}</Button> : null
     ) : onEmail ? (
-      <Button type="button" size="sm" onClick={onEmail} className={TOUCH_TALL}>Email minutes…</Button>
+      <Button type="button" size="sm" onClick={onEmail} className={TOUCH_TALL}>{tx('Email minutes…')}</Button>
     ) : null;
   return (
-    <nav aria-label="Next steps" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-ground/50 px-3 py-2">
+    <nav aria-label={tx('Next steps')} className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-ground/50 px-3 py-2">
       <ol className="flex flex-wrap items-center gap-x-1 gap-y-1 text-xs">
         {STEPS.map((label, i) => (
           <li
@@ -553,13 +554,13 @@ function NextSteps({
             className={`inline-flex items-center gap-1 rounded-full px-2 py-1 ${done[i] ? 'text-success' : i === current ? 'bg-brand/10 font-semibold text-brand' : 'text-ink-3'}`}
           >
             <span aria-hidden="true" className="tabular-nums">{done[i] ? '✓' : i + 1}</span>
-            {label}
-            {done[i] ? <span className="sr-only"> (done)</span> : null}
+            {tx(label)}
+            {done[i] ? <span className="sr-only"> {' '}{tx('(done)')}</span> : null}
             {i < STEPS.length - 1 ? <span aria-hidden="true" className="ms-1 text-ink-3">→</span> : null}
           </li>
         ))}
       </ol>
-      {current === -1 ? <p className="text-xs font-medium text-success">All done — the final minutes were emailed.</p> : next}
+      {current === -1 ? <p className="text-xs font-medium text-success">{tx('All done — the final minutes were emailed.')}</p> : next}
     </nav>
   );
 }
@@ -596,7 +597,7 @@ function Editor({
     onChange({ discussion: value.discussion.map((d, j) => (j === i ? { ...d, ...patch } : d)) });
   const listField = (key: 'decisions' | 'risks' | 'nextSteps', label: string, hint: string) => (
     <div>
-      <label htmlFor={`${id}-${key}`} className="text-sm font-semibold text-ink">{label} <span className="text-xs font-normal text-ink-3">— one per line</span></label>
+      <label htmlFor={`${id}-${key}`} className="text-sm font-semibold text-ink">{label} <span className="text-xs font-normal text-ink-3">{tx('— one per line')}</span></label>
       <textarea id={`${id}-${key}`} dir="auto" rows={3} value={value[key]} onChange={(e) => onChange({ [key]: e.target.value })} placeholder={hint} className={`${area} mt-1`} />
     </div>
   );
@@ -604,27 +605,27 @@ function Editor({
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <label htmlFor={`${id}-summary`} className="text-sm font-semibold text-ink">Summary</label>
-        <textarea id={`${id}-summary`} dir="auto" rows={3} value={value.summary} onChange={(e) => onChange({ summary: e.target.value })} placeholder="What the meeting was for and what came of it." className={`${area} mt-1`} />
+        <label htmlFor={`${id}-summary`} className="text-sm font-semibold text-ink">{tx('Summary')}</label>
+        <textarea id={`${id}-summary`} dir="auto" rows={3} value={value.summary} onChange={(e) => onChange({ summary: e.target.value })} placeholder={tx('What the meeting was for and what came of it.')} className={`${area} mt-1`} />
       </div>
 
       <fieldset className="flex flex-col gap-3">
-        <legend className="mb-1 text-sm font-semibold text-ink">Discussion</legend>
-        {value.discussion.length === 0 ? <p className="text-xs text-ink-3">No topics yet.</p> : null}
+        <legend className="mb-1 text-sm font-semibold text-ink">{tx('Discussion')}</legend>
+        {value.discussion.length === 0 ? <p className="text-xs text-ink-3">{tx('No topics yet.')}</p> : null}
         {value.discussion.map((d, i) => (
           <div key={i} className="rounded-xl border border-line p-3">
             <div className="flex items-center gap-2">
               <input
-                aria-label={`Topic ${i + 1}`}
+                aria-label={tx('Topic {n}', { n: i + 1 })}
                 dir="auto"
                 value={d.topic}
                 onChange={(e) => setTopic(i, { topic: e.target.value })}
-                placeholder="Agenda item or topic"
+                placeholder={tx('Agenda item or topic')}
                 className={`${fieldClass(false)} min-w-0 flex-1 font-semibold`}
               />
               <button
                 type="button"
-                aria-label={`Remove topic ${i + 1}`}
+                aria-label={tx('Remove topic {n}', { n: i + 1 })}
                 onClick={() => onChange({ discussion: value.discussion.filter((_, j) => j !== i) })}
                 className="rounded px-2 text-lg leading-none text-ink-3 hover:bg-ground hover:text-danger"
               >
@@ -632,7 +633,7 @@ function Editor({
               </button>
             </div>
             <textarea
-              aria-label={`What was discussed under topic ${i + 1}`}
+              aria-label={tx('What was discussed under topic {n}', { n: i + 1 })}
               dir="auto"
               rows={2}
               value={d.text}
@@ -642,24 +643,23 @@ function Editor({
           </div>
         ))}
         <button type="button" onClick={() => onChange({ discussion: [...value.discussion, { topic: '', text: '' }] })} className="self-start text-sm font-semibold text-brand hover:underline">
-          + Add a topic
-        </button>
+          {tx('+ Add a topic')}</button>
       </fieldset>
 
-      {listField('decisions', 'Decisions', 'e.g. Go-live moves to 1 November.')}
-      {listField('risks', 'Risks & open issues', 'e.g. Field tablets may not be updated in time.')}
-      {listField('nextSteps', 'Next steps', 'e.g. Send the revised form to the client — Bilal, by 18 Oct')}
+      {listField('decisions', tx('Decisions'), tx('e.g. Go-live moves to 1 November.'))}
+      {listField('risks', tx('Risks & open issues'), tx('e.g. Field tablets may not be updated in time.'))}
+      {listField('nextSteps', tx('Next steps'), tx('e.g. Send the revised form to the client — Bilal, by 18 Oct'))}
 
       <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
-        <Button type="button" size="sm" variant="secondary" loading={saving} disabled={busy} onClick={onSave}>Save draft</Button>
-        {onApprove ? <Button type="button" size="sm" loading={approving} disabled={busy} onClick={onApprove}>Mark as final</Button> : null}
-        <span className="text-xs text-ink-3">{changed ? 'Not saved yet.' : savedAt ? 'Saved.' : ''}</span>
+        <Button type="button" size="sm" variant="secondary" loading={saving} disabled={busy} onClick={onSave}>{tx('Save draft')}</Button>
+        {onApprove ? <Button type="button" size="sm" loading={approving} disabled={busy} onClick={onApprove}>{tx('Mark as final')}</Button> : null}
+        <span className="text-xs text-ink-3">{changed ? tx('Not saved yet.') : savedAt ? tx('Saved.') : ''}</span>
         <span className="ms-auto flex flex-wrap gap-3 text-sm">
           <button type="button" disabled={busy || drafting === 'ai'} onClick={() => onRedraft('ai')} className={`font-semibold text-brand hover:underline disabled:opacity-60 ${TOUCH_TALL}`}>
-            {drafting === 'ai' ? 'Drafting…' : 'Redraft with AI'}
+            {drafting === 'ai' ? tx('Drafting…') : tx('Redraft with AI')}
           </button>
           <button type="button" disabled={busy} onClick={() => onRedraft('notes')} className={`font-semibold text-brand hover:underline disabled:opacity-60 ${TOUCH_TALL}`}>
-            {drafting === 'notes' ? 'Drafting…' : 'Start again from the notes'}
+            {drafting === 'notes' ? tx('Drafting…') : tx('Start again from the notes')}
           </button>
         </span>
       </div>
@@ -702,8 +702,10 @@ export function FinalView({
   return (
     <div className="flex flex-col gap-4">
       <p className="flex flex-wrap items-center gap-2 text-sm text-ink-2">
-        <span className="rounded-full bg-success-soft px-2 py-0.5 text-xs font-semibold text-success">Final</span>
-        Approved by {minutes.approvedBy?.name ?? 'someone'}{when ? ` on ${when}` : ''}.
+        <span className="rounded-full bg-success-soft px-2 py-0.5 text-xs font-semibold text-success">{tx('Final')}</span>
+        {when
+          ? tx('Approved by {name} on {when}.', { name: minutes.approvedBy?.name ?? tx('someone'), when })
+          : tx('Approved by {name}.', { name: minutes.approvedBy?.name ?? tx('someone') })}
       </p>
       {/* A readable measure on a wide screen: about 75 characters a line (ch of the text's own size). */}
       <div className="flex max-w-[75ch] flex-col gap-4 text-sm">
@@ -711,7 +713,7 @@ export function FinalView({
         {content.summary ? <p className="whitespace-pre-line text-start text-sm text-ink [unicode-bidi:plaintext]">{content.summary}</p> : null}
         {content.discussion.length ? (
           <div>
-            <h3 className="text-sm font-semibold text-ink">Discussion</h3>
+            <h3 className="text-sm font-semibold text-ink">{tx('Discussion')}</h3>
             <dl className="mt-1 space-y-2">
               {content.discussion.map((d, i) => (
                 <div key={i}>
@@ -722,15 +724,15 @@ export function FinalView({
             </dl>
           </div>
         ) : null}
-        {list('Decisions', content.decisions)}
-        {list('Risks & open issues', content.risks)}
-        {list('Next steps', content.nextSteps)}
+        {list(tx('Decisions'), content.decisions)}
+        {list(tx('Risks & open issues'), content.risks)}
+        {list(tx('Next steps'), content.nextSteps)}
       </div>
       <div className="flex flex-wrap gap-2 border-t border-line pt-3">
         <NeedsInternet>
-        <Button type="button" size="sm" variant="secondary" loading={downloading} onClick={onDownload}>Download minutes (PDF)</Button>
+        <Button type="button" size="sm" variant="secondary" loading={downloading} onClick={onDownload}>{tx('Download minutes (PDF)')}</Button>
         </NeedsInternet>
-        {canEdit ? <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onReopen}>Reopen</Button> : null}
+        {canEdit ? <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onReopen}>{tx('Reopen')}</Button> : null}
       </div>
     </div>
   );

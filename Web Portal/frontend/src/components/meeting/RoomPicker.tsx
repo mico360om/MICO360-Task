@@ -5,6 +5,7 @@ import { roomsApi, ROOMS_KEY, type RoomOption } from '../../api/rooms';
 import { FieldLabel, fieldClass } from '../ui/Field';
 import { RoomCover, RoomDetailsButton } from '../rooms/RoomDetailsDialog';
 import { SeatingDrawing, seatingStyleLabel } from '../rooms/seating-styles';
+import { plural, t } from '../../lib/i18n';
 
 /**
  * 1.28 Meeting rooms: the meeting form's Room. Lists the rooms the person may book, each free or busy at the
@@ -51,17 +52,17 @@ export function RoomPicker({
     if (!value) return null;
     return (
       <div className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium text-ink">Room</span>
-        <p className="rounded-lg border border-line bg-ground px-3 py-2 text-sm text-ink">{currentLabel}</p>
-        <p className="text-xs text-ink-2">Only the meeting’s organizers can change the room.</p>
+        <span className="text-sm font-medium text-ink">{t('Room')}</span>
+        <p dir="auto" className="rounded-lg border border-line bg-ground px-3 py-2 text-sm text-ink">{currentLabel}</p>
+        <p className="text-xs text-ink-2">{t('Only the meeting’s organizers can change the room.')}</p>
       </div>
     );
   }
   if (tooLong) {
     return (
       <div className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium text-ink">Room</span>
-        <p className="text-xs text-ink-2">A room can be booked for up to 24 hours — shorten the meeting to pick a room.</p>
+        <span className="text-sm font-medium text-ink">{t('Room')}</span>
+        <p className="text-xs text-ink-2">{t('A room can be booked for up to 24 hours — shorten the meeting to pick a room.')}</p>
       </div>
     );
   }
@@ -86,7 +87,7 @@ export function RoomPicker({
   const describedBy = [chosen && (tooSmall || !chosen.free) ? hintId : null, needsApproval ? approvalId : null].filter(Boolean).join(' ') || undefined;
   return (
     <div className="flex flex-col gap-1.5">
-      <FieldLabel htmlFor={id}>Room</FieldLabel>
+      <FieldLabel htmlFor={id}>{t('Room')}</FieldLabel>
       <select
         id={id}
         value={value ?? ''}
@@ -98,36 +99,36 @@ export function RoomPicker({
         }}
         className={fieldClass(!!chosen && !chosen.free, 'w-full')}
       >
-        <option value="">No room</option>
-        {keepCurrent ? <option value={value!}>{currentLabel} — this meeting’s room</option> : null}
+        <option value="">{t('No room')}</option>
+        {keepCurrent ? <option value={value!}>{t('{room} — this meeting’s room', { room: currentLabel })}</option> : null}
         {list.map((r) => (
           <option key={r.id} value={r.id} disabled={!r.free && r.id !== value}>
-            {[r.label, r.capacity ? `${r.capacity} seats` : null, r.free ? 'Free' : r.busyWith].filter(Boolean).join(' — ')}
+            {[r.label, r.capacity ? plural(r.capacity, { one: '{count} seat', other: '{count} seats' }) : null, r.free ? t('Free') : r.busyWith].filter(Boolean).join(' — ')}
           </option>
         ))}
       </select>
       {chosen && !chosen.free ? (
         <p id={hintId} role="alert" className="text-xs font-medium text-danger">
-          {chosen.label} is booked at this time ({chosen.busyWith}) — pick another time or room.
+          {t('{room} is booked at this time ({what}) — pick another time or room.', { room: chosen.label, what: chosen.busyWith })}
         </p>
       ) : tooSmall ? (
         <p id={hintId} className="text-xs font-medium text-warning">
-          {chosen!.label} has {chosen!.capacity} seats — fewer than the {attendeeCount} people in this meeting.
+          {t('{room} has {seats} seats — fewer than the {people} people in this meeting.', { room: chosen!.label, seats: chosen!.capacity, people: attendeeCount })}
         </p>
       ) : null}
       {smaller && chosen?.free ? (
         <p role="status" data-right-size className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-brand/20 bg-brand/5 px-3 py-1.5 text-xs text-ink">
           <span>
-            A smaller room is free: <strong>{smaller.name}</strong> ({smaller.capacity} seats)
+            {t('A smaller room is free:')} <strong><bdi>{smaller.name}</bdi></strong> ({smaller.capacity != null ? plural(smaller.capacity, { one: '{count} seat', other: '{count} seats' }) : null})
           </span>
           <button type="button" className="tap rounded-md px-2 font-semibold text-brand hover:underline" onClick={() => onChange(smaller.id, smaller)}>
-            Switch
+            {t('Switch')}
           </button>
         </p>
       ) : null}
       {needsApproval ? (
         <p id={approvalId} className="text-xs font-medium text-warning">
-          This room needs an administrator’s approval. The booking holds the room until then.
+          {t('This room needs an administrator’s approval. The booking holds the room until then.')}
         </p>
       ) : null}
       {chosen ? <RoomPreviewCard room={chosen} /> : null}
@@ -147,11 +148,11 @@ function RoomPreviewCard({ room }: { room: RoomOption }) {
         </p>
         <p className="flex items-center gap-1.5 text-xs text-ink-2">
           {style ? <SeatingDrawing style={room.seatingStyle ?? null} className="h-4 w-6 flex-none" /> : null}
-          {[room.capacity ? `${room.capacity} seats` : null, style ? `${style} style` : null].filter(Boolean).join(' · ') || 'No layout given'}
+          {[room.capacity ? plural(room.capacity, { one: '{count} seat', other: '{count} seats' }) : null, style ? t('{style} style', { style: t(style) }) : null].filter(Boolean).join(' · ') || t('No layout given')}
         </p>
       </div>
       <RoomDetailsButton room={room} className="tap flex-none rounded-lg px-2 py-1.5 text-xs font-semibold text-brand hover:bg-surface hover:underline">
-        Room details
+        {t('Room details')}
       </RoomDetailsButton>
     </div>
   );

@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { ActionMenu, type ActionMenuItem } from '../meeting/ActionMenu';
 import { Button } from '../ui/Button';
+import { plural, t } from '../../lib/i18n';
+import { fillIn, slot } from '../inspections/inspection-ui';
 
 const ICON = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true };
 
@@ -63,7 +65,7 @@ export function TemplateCard({
   chips,
   meta,
   onUse,
-  useText = 'Use template',
+  useText,
   actions = [],
 }: {
   kind: 'project' | 'task';
@@ -75,6 +77,7 @@ export function TemplateCard({
   useText?: string;
   actions?: ActionMenuItem[];
 }) {
+  const use = useText ?? t('Use template');
   return (
     <article className="card flex min-w-0 flex-col gap-3 p-4">
       <div className="flex items-start gap-3">
@@ -83,19 +86,66 @@ export function TemplateCard({
           <h3 dir="auto" className="break-words font-display text-base font-semibold leading-snug text-ink">{name}</h3>
           {description ? <p dir="auto" className="mt-0.5 line-clamp-2 text-sm text-ink-2">{description}</p> : null}
         </div>
-        {actions.length ? <ActionMenu label={`More actions for ${name}`} items={actions} className="-me-1 -mt-1 flex-none" /> : null}
+        {actions.length ? <ActionMenu label={t('More actions for {name}', { name })} items={actions} className="-me-1 -mt-1 flex-none" /> : null}
       </div>
       <div className="flex flex-wrap gap-1.5">{chips}</div>
       <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
         <p className="min-w-0 text-xs text-ink-3">{meta}</p>
         {/* Its name starts with the words it shows (WCAG 2.5.3), then says which template. */}
-        <Button size="sm" variant="secondary" onClick={onUse} aria-label={`${useText}: ${name}`} className="!min-h-[40px]">
-          {useText}
+        <Button size="sm" variant="secondary" onClick={onUse} aria-label={t('{action}: {name}', { action: use, name })} className="!min-h-[40px]">
+          {use}
         </Button>
       </div>
     </article>
   );
 }
 
-/** "12 tasks", "1 task". */
-export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** "12 tasks", "1 task" — and the other counts templates show. */
+export const taskCount = (n: number) => plural(n, { one: '{count} task', other: '{count} tasks' });
+export const columnCount = (n: number) => plural(n, { one: '{count} column', other: '{count} columns' });
+export const roleCount = (n: number) => plural(n, { one: '{count} role', other: '{count} roles' });
+export const checklistItemCount = (n: number) => plural(n, { one: '{count} checklist item', other: '{count} checklist items' });
+export const itemCount = (n: number) => plural(n, { one: '{count} item', other: '{count} items' });
+
+/** A template card's foot: "By Sara · Updated 3 Nov" (just "Updated 3 Nov" when its maker is gone). */
+export function MadeBy({ by, updated }: { by: string | null | undefined; updated: string }) {
+  if (!by) return <>{t('Updated {date}', { date: updated })}</>;
+  return <>{fillIn(t('By {name} · Updated {date}', { name: slot(0), date: updated }), [<bdi key="by">{by}</bdi>])}</>;
+}
+
+/** "Due 5 days after the start", as the template task's due day reads (api/templates offsetLabel, in the language in force). */
+export function offsetWords(offset: number | null): string {
+  if (offset === null) return t('No due date');
+  if (offset === 0) return t('Due on the start day');
+  const n = Math.abs(offset);
+  return offset > 0
+    ? plural(n, { one: 'Due {count} day after the start', other: 'Due {count} days after the start' })
+    : plural(n, { one: 'Due {count} day before the start', other: 'Due {count} days before the start' });
+}
+
+/** "Start + 5", the short form a task row shows (api/templates offsetShort, in the language in force). */
+export function offsetShortWords(offset: number | null): string {
+  if (offset === null) return t('No date');
+  if (offset === 0) return t('Start');
+  return offset > 0 ? t('Start + {days}', { days: Math.abs(offset) }) : t('Start − {days}', { days: Math.abs(offset) });
+}
+
+/** A board stage's name (lib/taskStatus STATUS_META), in the language in force. */
+export function stageWord(category: string): string {
+  switch (category) {
+    case 'BACKLOG':
+      return t('Backlog', undefined, 'stage');
+    case 'TODO':
+      return t('To Do', undefined, 'stage');
+    case 'IN_PROGRESS':
+      return t('In Progress', undefined, 'stage');
+    case 'BLOCKED':
+      return t('Blocked', undefined, 'stage');
+    case 'REVIEW':
+      return t('Review', undefined, 'stage');
+    case 'DONE':
+      return t('Done', undefined, 'stage');
+    default:
+      return category;
+  }
+}

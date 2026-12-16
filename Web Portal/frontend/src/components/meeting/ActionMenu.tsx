@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import { useMenu } from '../task-drawer/menus';
 import { ShortcutHint, useShortcutSettings } from '../shortcuts/ShortcutProvider';
 import { SHORTCUTS, ariaKeyshortcuts, type ShortcutAction } from '../../lib/shortcuts';
+import { t } from '../../lib/i18n';
 
 export interface ActionMenuItem {
   label: string;
@@ -23,7 +24,7 @@ const DOTS = (
   </svg>
 );
 
-const ALIGN = { right: 'right-0', left: 'left-0', 'start-below-lg': 'left-0 lg:left-auto lg:right-0' } as const;
+const ALIGN = { right: 'end-0', left: 'start-0', 'start-below-lg': 'start-0 lg:start-auto lg:end-0' } as const;
 
 /**
  * A "⋯" (or labelled) button with a popup menu. Opening it focuses the first item; ↑/↓, Home and
@@ -98,14 +99,14 @@ export function ActionMenu({
       type="button"
       tabIndex={-1}
       aria-disabled="true"
-      title={it.unavailable}
+      title={t(it.unavailable)}
       data-unavailable
       className="flex min-h-10 touch-wide:!min-h-11 w-full cursor-not-allowed items-start gap-2 px-3 py-2 text-start text-sm text-ink-3 focus-visible:bg-ground focus-visible:outline-none sm:min-h-0 sm:py-1.5"
     >
       {it.icon}
       <span className="min-w-0">
         <span className="block">{it.label}</span>
-        <span className="block text-[11px] leading-snug">{it.unavailable}</span>
+        <span className="block text-[11px] leading-snug">{t(it.unavailable)}</span>
       </span>
     </button>
   ) : (

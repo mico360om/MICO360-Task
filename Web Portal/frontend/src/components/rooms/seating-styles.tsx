@@ -1,26 +1,28 @@
 import type { ReactNode } from 'react';
 import type { SeatingStyle } from '../../api/rooms';
+import { msg, t } from '../../lib/i18n';
 
 /**
  * 1.29 room details: how a room's seats are set out — a name and a small drawing of each (seen from above,
  * the screen or front of the room at the top). The drawings use the text colour, so they follow the theme.
  */
 export const SEATING_STYLE_OPTIONS: ReadonlyArray<{ value: SeatingStyle | null; label: string; hint: string }> = [
-  { value: null, label: 'Not set', hint: 'No layout shown' },
-  { value: 'BOARDROOM', label: 'Boardroom', hint: 'One long table' },
-  { value: 'U_SHAPE', label: 'U-shape', hint: 'Tables in a U, open to the front' },
-  { value: 'CLASSROOM', label: 'Classroom', hint: 'Rows of tables facing the front' },
-  { value: 'THEATRE', label: 'Theatre', hint: 'Rows of chairs, no tables' },
-  { value: 'HOLLOW_SQUARE', label: 'Hollow square', hint: 'Tables in a closed square' },
-  { value: 'OPEN_SPACE', label: 'Open space', hint: 'Small round tables' },
+  { value: null, label: msg('Not set'), hint: msg('No layout shown') },
+  { value: 'BOARDROOM', label: msg('Boardroom'), hint: msg('One long table') },
+  { value: 'U_SHAPE', label: msg('U-shape'), hint: msg('Tables in a U, open to the front') },
+  { value: 'CLASSROOM', label: msg('Classroom'), hint: msg('Rows of tables facing the front') },
+  { value: 'THEATRE', label: msg('Theatre'), hint: msg('Rows of chairs, no tables') },
+  { value: 'HOLLOW_SQUARE', label: msg('Hollow square'), hint: msg('Tables in a closed square') },
+  { value: 'OPEN_SPACE', label: msg('Open space'), hint: msg('Small round tables') },
   // Owner, 4 Dec 2026: "right L table or left L table; Table with sofa on other side".
-  { value: 'L_SHAPE_LEFT', label: 'L-shape, left', hint: 'An L-shaped table, the long side on the left' },
-  { value: 'L_SHAPE_RIGHT', label: 'L-shape, right', hint: 'An L-shaped table, the long side on the right' },
-  { value: 'TABLE_SOFA', label: 'Table and sofa', hint: 'A table with chairs on one side and a sofa on the other' },
+  { value: 'L_SHAPE_LEFT', label: msg('L-shape, left'), hint: msg('An L-shaped table, the long side on the left') },
+  { value: 'L_SHAPE_RIGHT', label: msg('L-shape, right'), hint: msg('An L-shaped table, the long side on the right') },
+  { value: 'TABLE_SOFA', label: msg('Table and sofa'), hint: msg('A table with chairs on one side and a sofa on the other') },
 ];
 
 export function seatingStyleLabel(style: SeatingStyle | null | undefined): string | null {
-  return style ? (SEATING_STYLE_OPTIONS.find((o) => o.value === style)?.label ?? null) : null;
+  const label = style ? SEATING_STYLE_OPTIONS.find((o) => o.value === style)?.label : null;
+  return label ? t(label) : null;
 }
 
 const chair = (x: number, y: number, key: string) => <rect key={key} x={x - 3} y={y - 3} width={6} height={6} rx={1.5} className="fill-current opacity-60" />;

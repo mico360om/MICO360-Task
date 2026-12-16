@@ -1,4 +1,4 @@
-import { dayText } from './day-words';
+import { meetingDayText } from './meetingFormat';
 import { zonedDayKey } from './due-date';
 
 /**
@@ -9,7 +9,7 @@ export function seriesDay(iso: string, timeZone: string, now: Date = new Date())
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   const key = zonedDayKey(d, timeZone);
-  return dayText(key, { year: key.slice(0, 4) !== zonedDayKey(now, timeZone).slice(0, 4) });
+  return meetingDayText(key, { year: key.slice(0, 4) !== zonedDayKey(now, timeZone).slice(0, 4) });
 }
 
 /** The meetings of a series split at now: earlier ones (held, or under way) and the ones still to come. */

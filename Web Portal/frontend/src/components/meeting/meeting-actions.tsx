@@ -10,20 +10,22 @@ import { OFFLINE_SAVE_FAILED } from '../../lib/offline/task-actions';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { SeriesScopeChoice } from './series-scope';
 import { NEEDS_INTERNET_NOW, NeedsInternetError } from '../../lib/offline/online-only';
+import { msg, plural, t } from '../../lib/i18n';
+import { HOLE, Sentence } from './kit';
 
 /** Our sentence, plus the server's reason for a rejected request (and a plain word for 403). */
 export function meetingFailure(err: unknown, fallback: string): string {
   if (err instanceof ApiError) {
     // The server knows for certain (503): say it plainly rather than "may not be configured".
-    if (err.code === 'EMAIL_NOT_CONFIGURED') return `${fallback} Email isn’t set up on this server, so nothing was sent — ask your administrator.`;
-    if (err.status === 403) return `${fallback} You don’t have permission to do that.`;
+    if (err.code === 'EMAIL_NOT_CONFIGURED') return `${fallback} ${t('Email isn’t set up on this server, so nothing was sent — ask your administrator.')}`;
+    if (err.status === 403) return `${fallback} ${t('You don’t have permission to do that.')}`;
     if (err.status >= 400 && err.status < 500 && err.message && !/^Request failed/.test(err.message)) return `${fallback} ${err.message}`;
   }
   // Fix round 1: refused offline by the api client (the safety net).
-  if (err instanceof NeedsInternetError) return `${fallback} ${NEEDS_INTERNET_NOW}`;
-  if (err instanceof TypeError) return `${fallback} Check your connection and try again.`;
+  if (err instanceof NeedsInternetError) return `${fallback} ${t(NEEDS_INTERNET_NOW)}`;
+  if (err instanceof TypeError) return `${fallback} ${t('Check your connection and try again.')}`;
   // Offline app: the change couldn't be kept on this device either.
-  if (err instanceof Error && err.message === OFFLINE_SAVE_FAILED) return `${fallback} ${OFFLINE_SAVE_FAILED}.`;
+  if (err instanceof Error && err.message === OFFLINE_SAVE_FAILED) return `${fallback} ${t(OFFLINE_SAVE_FAILED)}.`;
   return fallback;
 }
 
@@ -70,14 +72,14 @@ export function CancelMeetingDialog({ meeting, onClose, onDone }: { meeting: Mee
       onDone?.(scope);
       onClose();
     },
-    onError: (err) => setError(meetingFailure(err, scope === 'series' ? 'Couldn’t cancel the meetings.' : 'Couldn’t cancel the meeting.')),
+    onError: (err) => setError(meetingFailure(err, scope === 'series' ? t('Couldn’t cancel the meetings.') : t('Couldn’t cancel the meeting.'))),
   });
-  const notified = meeting.invitesSentAt ? 'Everyone who was invited gets a cancellation notice.' : 'No invitations went out, so nobody is notified.';
+  const notified = meeting.invitesSentAt ? t('Everyone who was invited gets a cancellation notice.') : t('No invitations went out, so nobody is notified.');
   return (
     <ConfirmDialog
-      title={inSeries ? 'Cancel a repeating meeting?' : 'Cancel this meeting?'}
-      confirmLabel={scope === 'series' ? 'Cancel meetings' : 'Cancel meeting'}
-      keepLabel="Keep meeting"
+      title={inSeries ? t('Cancel a repeating meeting?') : t('Cancel this meeting?')}
+      confirmLabel={scope === 'series' ? t('Cancel meetings') : t('Cancel meeting')}
+      keepLabel={t('Keep meeting')}
       busy={mut.isPending}
       error={error}
       onConfirm={() => mut.mutate()}
@@ -85,17 +87,23 @@ export function CancelMeetingDialog({ meeting, onClose, onDone }: { meeting: Mee
     >
       {inSeries ? (
         <>
-          <p><bdi className="font-medium text-ink">{meeting.title}</bdi> repeats. {notified}</p>
+          <p>
+            <Sentence text={t('{title} repeats. {notified}', { title: HOLE, notified })}>
+              <bdi className="font-medium text-ink">{meeting.title}</bdi>
+            </Sentence>
+          </p>
           <SeriesScopeChoice
             value={scope}
             onChange={setScope}
-            one={{ label: 'This meeting', hint: 'It stays in the list, marked Cancelled; its other repeats go ahead.' }}
-            series={{ label: 'All upcoming repeats of this meeting', hint: 'Each is marked Cancelled and no more are created. Meetings already held stay as they were.' }}
+            one={{ label: t('This meeting'), hint: t('It stays in the list, marked Cancelled; its other repeats go ahead.') }}
+            series={{ label: t('All upcoming repeats of this meeting'), hint: t('Each is marked Cancelled and no more are created. Meetings already held stay as they were.') }}
           />
         </>
       ) : (
         <p>
-          <bdi className="font-medium text-ink">{meeting.title}</bdi> stays in the list, marked Cancelled. {notified}
+          <Sentence text={t('{title} stays in the list, marked Cancelled. {notified}', { title: HOLE, notified })}>
+            <bdi className="font-medium text-ink">{meeting.title}</bdi>
+          </Sentence>
         </p>
       )}
     </ConfirmDialog>
@@ -115,47 +123,56 @@ export function DeleteMeetingDialog({ meeting, onClose, onDone }: { meeting: Mee
       onDone?.(scope);
       onClose();
     },
-    onError: (err) => setError(meetingFailure(err, scope === 'series' ? 'Couldn’t delete the meetings.' : 'Couldn’t delete the meeting.')),
+    onError: (err) => setError(meetingFailure(err, scope === 'series' ? t('Couldn’t delete the meetings.') : t('Couldn’t delete the meeting.'))),
   });
-  const notified = meeting.invitesSentAt && meeting.status !== 'CANCELLED' ? ' Invited people get a cancellation notice.' : '';
+  const notified = meeting.invitesSentAt && meeting.status !== 'CANCELLED' ? ` ${t('Invited people get a cancellation notice.')}` : '';
   return (
     <ConfirmDialog
-      title={inSeries ? 'Delete a repeating meeting?' : 'Delete this meeting?'}
-      confirmLabel={scope === 'series' ? 'Delete meetings' : 'Delete meeting'}
-      keepLabel="Keep meeting"
+      title={inSeries ? t('Delete a repeating meeting?') : t('Delete this meeting?')}
+      confirmLabel={scope === 'series' ? t('Delete meetings') : t('Delete meeting')}
+      keepLabel={t('Keep meeting')}
       busy={mut.isPending}
       error={error}
       onConfirm={() => mut.mutate()}
       onClose={onClose}
     >
       <p>
-        {scope === 'series' ? 'The upcoming meetings' : <bdi className="font-medium text-ink">{meeting.title}</bdi>} and {scope === 'series' ? 'their' : 'its'} agenda, notes and action items are removed. This can’t be undone.
+        {scope === 'series' ? (
+          t('The upcoming meetings and their agenda, notes and action items are removed. This can’t be undone.')
+        ) : (
+          <Sentence text={t('{title} and its agenda, notes and action items are removed. This can’t be undone.', { title: HOLE })}>
+            <bdi className="font-medium text-ink">{meeting.title}</bdi>
+          </Sentence>
+        )}
         {notified}
       </p>
       {inSeries ? (
         <SeriesScopeChoice
           value={scope}
           onChange={setScope}
-          one={{ label: 'This meeting', hint: 'Its other repeats go ahead.' }}
-          series={{ label: 'All upcoming repeats of this meeting', hint: 'No more are created. Meetings already held stay, with their minutes.' }}
+          one={{ label: t('This meeting'), hint: t('Its other repeats go ahead.') }}
+          series={{ label: t('All upcoming repeats of this meeting'), hint: t('No more are created. Meetings already held stay, with their minutes.') }}
         />
       ) : null}
-      <p className="mt-2">To keep the record but call it off, cancel the meeting instead.</p>
+      <p className="mt-2">{t('To keep the record but call it off, cancel the meeting instead.')}</p>
     </ConfirmDialog>
   );
 }
 
 const TASK_CHOICES: Array<{ v: DuplicateTasks; label: string; hint: string }> = [
-  { v: 'none', label: 'Copy without the task', hint: 'The notes and action items are copied; the copy has no tasks yet.' },
-  { v: 'link', label: 'Link to the same tasks', hint: 'The copy points at the tasks the original made — one task, followed from both meetings.' },
-  { v: 'new', label: 'Create new tasks', hint: 'A new task is made for each, in the same project, as “Create task” would.' },
+  { v: 'none', label: msg('Copy without the task'), hint: msg('The notes and action items are copied; the copy has no tasks yet.') },
+  { v: 'link', label: msg('Link to the same tasks'), hint: msg('The copy points at the tasks the original made — one task, followed from both meetings.') },
+  { v: 'new', label: msg('Create new tasks'), hint: msg('A new task is made for each, in the same project, as “Create task” would.') },
 ];
 
 /** "The meeting was copied, but 1 new task couldn’t be made…" — or nothing when every one was made. */
 function tasksNote(copy: { tasksNotMade?: number }): string | undefined {
   const n = copy.tasksNotMade ?? 0;
   if (!n) return undefined;
-  return `The meeting was copied, but ${n} new task${n === 1 ? '' : 's'} couldn’t be made. You can make ${n === 1 ? 'it' : 'them'} from the notes with “Create task”.`;
+  return plural(n, {
+    one: 'The meeting was copied, but {count} new task couldn’t be made. You can make it from the notes with “Create task”.',
+    other: 'The meeting was copied, but {count} new tasks couldn’t be made. You can make them from the notes with “Create task”.',
+  });
 }
 
 /**
@@ -179,7 +196,7 @@ export function useDuplicateMeeting(onCopied: (copy: Meeting, note?: string) => 
       onCopied(copy, tasksNote(copy));
     },
     onError: (err) => {
-      if (!asking) onError(meetingFailure(err, 'Couldn’t duplicate the meeting.'));
+      if (!asking) onError(meetingFailure(err, t('Couldn’t duplicate the meeting.')));
     },
   });
 
@@ -201,20 +218,20 @@ export function useDuplicateMeeting(onCopied: (copy: Meeting, note?: string) => 
 
   const dialog = asking ? (
     <ConfirmDialog
-      title="Duplicate this meeting?"
-      confirmLabel="Duplicate meeting"
+      title={t('Duplicate this meeting?')}
+      confirmLabel={t('Duplicate meeting')}
       tone="primary"
       busy={copyMut.isPending}
-      error={copyMut.isError ? meetingFailure(copyMut.error, 'Couldn’t duplicate the meeting.') : null}
+      error={copyMut.isError ? meetingFailure(copyMut.error, t('Couldn’t duplicate the meeting.')) : null}
       onConfirm={() => copyMut.mutate({ id: asking.id, tasks: choice })}
       onClose={() => setAsking(null)}
     >
       <p>
-        The copy is a new draft with everything in it — people, agenda, notes, decisions, action items and minutes — with nothing answered or done yet.{' '}
-        {asking.count === 1 ? '1 of its notes or action items became a task.' : `${asking.count} of its notes or action items became tasks.`}
+        {t('The copy is a new draft with everything in it — people, agenda, notes, decisions, action items and minutes — with nothing answered or done yet.')}{' '}
+        {plural(asking.count, { one: '{count} of its notes or action items became a task.', other: '{count} of its notes or action items became tasks.' })}
       </p>
       <fieldset className="mt-3 flex flex-col gap-2">
-        <legend className="mb-1 text-sm font-semibold text-ink">In the copy, those items are…</legend>
+        <legend className="mb-1 text-sm font-semibold text-ink">{t('In the copy, those items are…')}</legend>
         {TASK_CHOICES.map(({ v, label, hint }) => (
           <label
             key={v}
@@ -222,8 +239,8 @@ export function useDuplicateMeeting(onCopied: (copy: Meeting, note?: string) => 
           >
             <input type="radio" name="duplicate-tasks" value={v} checked={choice === v} onChange={() => setChoice(v)} className="mt-1 accent-[rgb(var(--c-brand))]" />
             <span>
-              <span className="block text-sm font-medium text-ink">{label}</span>
-              <span className="block text-xs text-ink-2">{hint}</span>
+              <span className="block text-sm font-medium text-ink">{t(label)}</span>
+              <span className="block text-xs text-ink-2">{t(hint)}</span>
             </span>
           </label>
         ))}

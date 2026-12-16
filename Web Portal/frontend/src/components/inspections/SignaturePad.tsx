@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type
 import { Button } from '../ui/Button';
 import { FieldError, FieldLabel, RequiredMark, fieldClass } from '../ui/Field';
 import { appendPoint, drawStrokes, exportSize, hasInk, INK, LINE_WIDTH, PAPER, toPadPoint, type SignatureValue, type Stroke } from './signature-ink';
+import { t } from '../../lib/i18n';
 
 export type { SignatureValue } from './signature-ink';
 export { signatureProblem } from './signature-ink';
@@ -172,7 +173,7 @@ export function SignaturePad({ label, defaultName = '', required = false, value,
     setStrokeCount(strokes.current.length);
     redraw();
     image.current = exportPng();
-    if (wasEmpty) setAnnouncement('Signature drawn');
+    if (wasEmpty) setAnnouncement(t('Signature drawn'));
     give(drawnValue(name, image.current));
   }
 
@@ -182,7 +183,7 @@ export function SignaturePad({ label, defaultName = '', required = false, value,
     setStrokeCount(0);
     setRestored(null);
     redraw();
-    setAnnouncement('Signature cleared');
+    setAnnouncement(t('Signature cleared'));
     give(null);
   }
 
@@ -193,7 +194,7 @@ export function SignaturePad({ label, defaultName = '', required = false, value,
     redraw();
     if (!hasInk(strokes.current)) return clear();
     image.current = exportPng();
-    setAnnouncement('Last stroke undone');
+    setAnnouncement(t('Last stroke undone'));
     give(drawnValue(name, image.current));
   }
 
@@ -201,10 +202,10 @@ export function SignaturePad({ label, defaultName = '', required = false, value,
     const next = e.target.checked;
     setTyped(next);
     if (next) {
-      setAnnouncement('Signing with the typed name');
+      setAnnouncement(t('Signing with the typed name'));
       give(typedValue(name));
     } else {
-      setAnnouncement(hasInk(strokes.current) || restored ? 'Signing with the drawing' : 'Draw the signature');
+      setAnnouncement(hasInk(strokes.current) || restored ? t('Signing with the drawing') : t('Draw the signature'));
       give(drawnValue(name));
     }
   }
@@ -232,19 +233,18 @@ export function SignaturePad({ label, defaultName = '', required = false, value,
         {restored && !typed ? <img src={restored} alt="" aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full object-contain" /> : null}
         {/* The guide: a line to sign on and its "×" (on the paper, never in the picture). */}
         <span aria-hidden="true" className="pointer-events-none absolute inset-x-5 bottom-9 border-b border-dashed" style={{ borderColor: GUIDE }} />
-        <span aria-hidden="true" className="pointer-events-none absolute bottom-10 left-5 text-lg leading-none" style={{ color: GUIDE }}>
+        <span aria-hidden="true" className="pointer-events-none absolute bottom-10 start-5 text-lg leading-none" style={{ color: GUIDE }}>
           ×
         </span>
         {!hasDrawing && !typed ? (
           <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-1/3 text-center text-sm" style={{ color: '#8A817C' }}>
-            Sign here
-          </span>
+            {t('Sign here')}</span>
         ) : null}
         <canvas
           ref={canvasRef}
           role={typed ? undefined : 'img'}
           aria-hidden={typed ? true : undefined}
-          aria-label={typed ? undefined : `${label}: drawing area`}
+          aria-label={typed ? undefined : t('{label}: drawing area', { label })}
           aria-describedby={typed ? undefined : describedBy}
           className={`absolute inset-0 h-full w-full touch-none select-none ${drawable ? 'cursor-crosshair' : 'cursor-not-allowed'}`}
           style={{ touchAction: 'none' }}
@@ -257,7 +257,7 @@ export function SignaturePad({ label, defaultName = '', required = false, value,
         {typed ? (
           <div
             role="img"
-            aria-label={`${label}: typed name, ${signer || 'not typed yet'}`}
+            aria-label={signer ? t('{label}: typed name, {name}', { label, name: signer }) : t('{label}: typed name, not typed yet', { label })}
             aria-describedby={describedBy}
             className="absolute inset-0 grid place-items-center px-4 pb-6"
             style={{ background: PAPER, color: INK }}
@@ -269,16 +269,13 @@ export function SignaturePad({ label, defaultName = '', required = false, value,
         ) : null}
       </div>
       <p id={ids.hint} className="mt-1 text-xs text-ink-2">
-        Draw with your finger or mouse. Or type your name instead.
-      </p>
+        {t('Draw with your finger or mouse. Or type your name instead.')}</p>
 
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <Button type="button" size="sm" variant="secondary" className="touch-wide:!min-h-11" onClick={undo} disabled={disabled || typed || strokeCount === 0}>
-          Undo last stroke
-        </Button>
+          {t('Undo last stroke')}</Button>
         <Button type="button" size="sm" variant="secondary" className="touch-wide:!min-h-11" onClick={clear} disabled={disabled || typed || !hasDrawing}>
-          Clear
-        </Button>
+          {t('Clear')}</Button>
         <label htmlFor={ids.typed} className={`ms-auto inline-flex min-h-[2.75rem] items-center gap-2 text-sm text-ink ${disabled ? 'opacity-60' : 'cursor-pointer'}`}>
           <input
             id={ids.typed}
@@ -288,14 +285,12 @@ export function SignaturePad({ label, defaultName = '', required = false, value,
             disabled={disabled}
             className="h-4 w-4 accent-[rgb(var(--c-brand))] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
           />
-          Type my name instead
-        </label>
+          {t('Type my name instead')}</label>
       </div>
 
       <div className="mt-2 flex flex-col gap-1">
         <FieldLabel htmlFor={ids.name} required={required}>
-          Signer’s name
-        </FieldLabel>
+          {t('Signer’s name')}</FieldLabel>
         <input
           id={ids.name}
           type="text"

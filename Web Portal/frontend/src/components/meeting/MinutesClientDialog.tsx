@@ -7,6 +7,7 @@ import { useDialog } from '../../hooks/useDialog';
 import { ModalPortal } from '../ui/ModalPortal';
 import { Button } from '../ui/Button';
 import { dialogLayer, dialogPanel } from '../ui/dialog-size';
+import { t as tx } from '../../lib/i18n';
 
 /** Text with the names of the project's people and the meeting's attendees marked. */
 function Marked({ text, names }: { text: string; names: string[] }) {
@@ -84,21 +85,22 @@ export function MinutesClientDialog({
           className={`keyboard-flow-cramped card relative flex ${dialogPanel('form')} animate-scale-in flex-col overflow-hidden`}
         >
           <div className="border-b border-line px-5 pb-3 pt-4">
-            <h2 id={ids.title} className="font-display text-lg font-semibold text-ink">Show these minutes to the client?</h2>
+            <h2 id={ids.title} className="font-display text-lg font-semibold text-ink">{tx('Show these minutes to the client?')}</h2>
             <p id={ids.intro} className="mt-1 text-sm leading-relaxed text-ink-2">
-              This is exactly what the client will see on their page. The PDF the client can download has the same. Owners are left off the next steps.
-            </p>
+              {tx('This is exactly what the client will see on their page. The PDF the client can download has the same. Owners are left off the next steps.')}</p>
           </div>
 
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
-            {q.isFetching ? <p className="text-sm text-ink-2">Loading…</p> : null}
-            {q.isError ? <p role="alert" className="text-sm text-danger">Couldn’t load the minutes. Close this and try again.</p> : null}
+            {q.isFetching ? <p className="text-sm text-ink-2">{tx('Loading…')}</p> : null}
+            {q.isError ? <p role="alert" className="text-sm text-danger">{tx('Couldn’t load the minutes. Close this and try again.')}</p> : null}
             {c ? (
               <>
                 {names.length ? (
                   <p className="rounded-lg bg-ground px-3 py-2 text-xs leading-relaxed text-ink-2">
-                    <span className="rounded bg-warning-soft px-0.5 font-semibold text-ink">Highlighted</span>: names of people on the project or at the meeting. If the client
-                    shouldn’t see them, cancel, reopen the minutes and edit them.
+                    {(() => {
+                      const [a, b] = tx('{highlighted}: names of people on the project or at the meeting. If the client shouldn’t see them, cancel, reopen the minutes and edit them.', { highlighted: '\u0000' }).split('\u0000');
+                      return <>{a}<span className="rounded bg-warning-soft px-0.5 font-semibold text-ink">{tx('Highlighted')}</span>{b}</>;
+                    })()}
                   </p>
                 ) : null}
                 <div className="flex flex-col gap-3 rounded-xl border border-line p-4">
@@ -108,7 +110,7 @@ export function MinutesClientDialog({
                     </p>
                   ) : null}
                   {c.discussion.length ? (
-                    <Part title="Discussion">
+                    <Part title={tx('Discussion')}>
                       <dl className="space-y-2">
                         {c.discussion.map((d, i) => (
                           <div key={i}>
@@ -119,9 +121,9 @@ export function MinutesClientDialog({
                       </dl>
                     </Part>
                   ) : null}
-                  {c.decisions.length ? <Part title="Decisions">{list(c.decisions)}</Part> : null}
-                  {includeRisks && c.risks.length ? <Part title="Risks & open issues">{list(c.risks)}</Part> : null}
-                  {c.nextSteps.length ? <Part title="Next steps">{list(c.nextSteps)}</Part> : null}
+                  {c.decisions.length ? <Part title={tx('Decisions')}>{list(c.decisions)}</Part> : null}
+                  {includeRisks && c.risks.length ? <Part title={tx('Risks & open issues')}>{list(c.risks)}</Part> : null}
+                  {c.nextSteps.length ? <Part title={tx('Next steps')}>{list(c.nextSteps)}</Part> : null}
                 </div>
                 {c.risks.length ? (
                   <div className="flex items-start gap-2 text-sm text-ink">
@@ -134,8 +136,8 @@ export function MinutesClientDialog({
                       onChange={(e) => setIncludeRisks(e.target.checked)}
                     />
                     <div>
-                      <label htmlFor={ids.risks}>Include risks and open issues</label>
-                      <p id={`${ids.risks}-hint`} className="text-xs text-ink-2">Left out unless ticked: they are often internal.</p>
+                      <label htmlFor={ids.risks}>{tx('Include risks and open issues')}</label>
+                      <p id={`${ids.risks}-hint`} className="text-xs text-ink-2">{tx('Left out unless ticked: they are often internal.')}</p>
                     </div>
                   </div>
                 ) : null}
@@ -145,8 +147,8 @@ export function MinutesClientDialog({
           </div>
 
           <div className="flex flex-col-reverse gap-2 border-t border-line px-5 py-3 sm:flex-row sm:justify-end">
-            <Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
-            <Button onClick={() => onConfirm(includeRisks)} loading={busy} disabled={!c}>Show to client</Button>
+            <Button variant="secondary" onClick={onClose} disabled={busy}>{tx('Cancel')}</Button>
+            <Button onClick={() => onConfirm(includeRisks)} loading={busy} disabled={!c}>{tx('Show to client')}</Button>
           </div>
         </div>
       </div>

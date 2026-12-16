@@ -23,16 +23,17 @@ import { MicoAiMark } from '../components/mico-ai/AnswerParts';
 import { Composer, type ComposerHandle } from '../components/mico-ai/Composer';
 import { AlertIcon, ArrowDownIcon, CloseIcon, EditIcon, PlusIcon } from '../components/chat/icons';
 import { useMediaQuery } from '../components/calendar/calendar-ui';
+import { msg, t } from '../lib/i18n';
 
 const api = micoAiApi(apiClient);
-const SCOPE = ['Tasks', 'Meetings', 'Reports', 'Chat'];
+const SCOPE = [msg('Tasks'), msg('Meetings'), msg('Reports'), msg('Chat')];
 const MAX_QUESTION = 4000;
 /** Within this many px of the end, the conversation counts as "at the newest message". */
 const NEAR_END = 48;
 /** Scrolled up further than this (px), "Jump to latest" appears. */
 const JUMP_AFTER = 240;
 /** What a screen reader hears once when MICO AI starts on a question. */
-const WORKING = 'MICO AI is working on your question…';
+const WORKING = msg('MICO AI is working on your question…');
 /** What a confirmed (or undone) card can change: these lists are read again, so open views show it. */
 const CHANGED_BY_CARDS = new Set(['tasks', 'task', 'board', 'project-tasks', 'my-tasks', 'calendar', 'task-activity', 'assignees', 'workload', 'project', 'meetings', 'meeting', 'my-action-items']);
 
@@ -46,16 +47,16 @@ const messageId = (): string => globalThis.crypto?.randomUUID?.() ?? `${Date.now
 /** Our sentence for a request that failed: the server's own words for a refusal, else a plain cause. */
 function errorText(err: unknown): string {
   if (err instanceof ApiError && err.status < 500 && err.message && !/^Request failed/.test(err.message)) return err.message;
-  if (err instanceof TypeError) return 'Couldn’t reach the server. Check your connection and try again.';
-  return 'Something went wrong. Try again.';
+  if (err instanceof TypeError) return t('Couldn’t reach the server. Check your connection and try again.');
+  return t('Something went wrong. Try again.');
 }
 
 /** The words a screen reader hears when an answer arrives. */
 function announcement(m: MicoAiMessage): string {
-  if (m.status === 'stopped') return 'MICO AI stopped.';
-  if (m.status === 'error') return `MICO AI couldn’t answer: ${m.error ?? ''}`;
-  if (m.answer?.kind === 'proposal') return `MICO AI suggests changes: ${m.text.slice(0, 300)} Nothing changes until you confirm them.`;
-  return `MICO AI answered: ${copyTextOf(m).slice(0, 400)}`;
+  if (m.status === 'stopped') return t('MICO AI stopped.');
+  if (m.status === 'error') return t('MICO AI couldn’t answer: {reason}', { reason: m.error ?? '' });
+  if (m.answer?.kind === 'proposal') return t('MICO AI suggests changes: {text} Nothing changes until you confirm them.', { text: m.text.slice(0, 300) });
+  return t('MICO AI answered: {text}', { text: copyTextOf(m).slice(0, 400) });
 }
 
 /** Small line icons for the suggested questions (drawn, never emoji). */
@@ -75,8 +76,8 @@ function ChatsDrawer({ onClose, children }: { onClose: () => void; children: Rea
     <ModalPortal>
       <div className="above-keyboard fixed inset-x-0 z-50 lg:hidden">
         <div className="absolute inset-0 bg-scrim animate-fade-in" onClick={onClose} aria-hidden="true" />
-        <div ref={ref} role="dialog" aria-modal="true" aria-label="Chats" tabIndex={-1} className="absolute inset-y-0 start-0 flex w-80 max-w-[88vw] flex-col bg-ground shadow-lift outline-none animate-slide-in-right">
-          <button type="button" onClick={onClose} aria-label="Close chats" className="absolute end-2 top-3 z-10 grid h-9 w-9 place-items-center rounded-lg text-ink-2 hover:bg-surface hover:text-ink">
+        <div ref={ref} role="dialog" aria-modal="true" aria-label={t('Chats')} tabIndex={-1} className="absolute inset-y-0 start-0 flex w-80 max-w-[88vw] flex-col bg-ground shadow-lift outline-none animate-slide-in-right">
+          <button type="button" onClick={onClose} aria-label={t('Close chats')} className="absolute end-2 top-3 z-10 grid h-9 w-9 place-items-center rounded-lg text-ink-2 hover:bg-surface hover:text-ink">
             <CloseIcon size={18} />
           </button>
           {children}
@@ -89,7 +90,7 @@ function ChatsDrawer({ onClose, children }: { onClose: () => void; children: Rea
 /** The chat's name in the header, renamed in place (Enter saves, Escape cancels). */
 function ChatTitle({ chat, onRename }: { chat: MicoAiChat | null; onRename: (title: string) => void }) {
   const [editing, setEditing] = useState(false);
-  const title = chat ? chatTitle(chat) : 'New chat';
+  const title = chat ? chatTitle(chat) : t('New chat');
   if (editing && chat) {
     const save = (v: string) => {
       setEditing(false);
@@ -99,7 +100,7 @@ function ChatTitle({ chat, onRename }: { chat: MicoAiChat | null; onRename: (tit
     return (
       <input
         autoFocus
-        aria-label="Chat name"
+        aria-label={t('Chat name')}
         defaultValue={chat.title}
         maxLength={200}
         dir="auto"
@@ -119,7 +120,7 @@ function ChatTitle({ chat, onRename }: { chat: MicoAiChat | null; onRename: (tit
     <div className="flex min-w-0 flex-1 items-center gap-1">
       <h2 dir="auto" className="truncate font-display text-[0.9375rem] font-semibold text-ink">{title}</h2>
       {chat ? (
-        <button type="button" aria-label="Rename this chat" onClick={() => setEditing(true)} className="grid h-8 w-8 flex-none place-items-center rounded-md text-ink-3 hover:bg-ground hover:text-ink">
+        <button type="button" aria-label={t('Rename this chat')} onClick={() => setEditing(true)} className="grid h-8 w-8 flex-none place-items-center rounded-md text-ink-3 hover:bg-ground hover:text-ink">
           <EditIcon size={15} />
         </button>
       ) : null}
@@ -257,7 +258,7 @@ export function MicoAiPage({ pollMs = 1000, draftPollMs = 400, searchDebounceMs 
         void api.message(chatId, messageId).then((m) => applyMessage(chatId, m), () => {});
       };
       const act = async (call: (id: string) => Promise<MicoAiMessage>): Promise<string | null> => {
-        if (!chatId) return 'This chat isn’t open any more.';
+        if (!chatId) return t('This chat isn’t open any more.');
         try {
           applyMessage(chatId, await call(chatId));
           void qc.invalidateQueries({ predicate: (q) => CHANGED_BY_CARDS.has(String(q.queryKey[0])) });
@@ -322,7 +323,7 @@ export function MicoAiPage({ pollMs = 1000, draftPollMs = 400, searchDebounceMs 
   useEffect(() => {
     if (!pending || announced.current === pending.id) return;
     announced.current = pending.id;
-    setLive(WORKING);
+    setLive(t(WORKING));
   }, [pending]);
 
   // Where the conversation scrolls (the list is scrolled directly: scrollIntoView moves the Tab start in
@@ -591,7 +592,7 @@ export function MicoAiPage({ pollMs = 1000, draftPollMs = 400, searchDebounceMs 
     // Edge to edge: the page's own gutters and padding are taken back, so the chat fills the window
     // under the top bar (no boxed frame).
     <div className="-my-4 mx-[-2.6316%] lg:-my-5">
-      <h1 className="sr-only">MICO AI</h1>
+      <h1 className="sr-only" translate="no">MICO AI</h1>
       <div
         ref={frameRef}
         style={frameOffset !== null ? ({ '--chat-top': `${frameOffset}px` } as React.CSSProperties) : undefined}
@@ -599,18 +600,18 @@ export function MicoAiPage({ pollMs = 1000, draftPollMs = 400, searchDebounceMs 
       >
         <aside className="hidden min-h-0 border-e border-line bg-ground/60 lg:flex lg:flex-col">{list}</aside>
 
-        <section aria-label="Conversation" className="flex min-h-0 min-w-0 flex-col">
+        <section aria-label={t('Conversation')} className="flex min-h-0 min-w-0 flex-col">
           <header className="flex min-h-11 flex-none items-center gap-1.5 border-b border-line/70 px-2 sm:min-h-[3.25rem] sm:px-5 lg:px-6">
-            <button type="button" aria-label="Open chats" onClick={() => setDrawer(true)} className={headerButton}>
+            <button type="button" aria-label={t('Open chats')} onClick={() => setDrawer(true)} className={headerButton}>
               <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
                 <path d="M9.5 4.5v15" />
               </svg>
             </button>
-            <ChatTitle key={chat?.id ?? 'new'} chat={chatId ? chat : null} onRename={(t) => chatId && void rename(chatId, t)} />
+            <ChatTitle key={chat?.id ?? 'new'} chat={chatId ? chat : null} onRename={(name) => chatId && void rename(chatId, name)} />
             {/* Training Center: MICO AI's course, when there is one. */}
             <LearnLink module="mico-ai" compact />
-            <button type="button" aria-label="New chat" onClick={() => openChat(null)} className={headerButton}>
+            <button type="button" aria-label={t('New chat')} onClick={() => openChat(null)} className={headerButton}>
               <PlusIcon size={18} />
             </button>
           </header>
@@ -620,7 +621,7 @@ export function MicoAiPage({ pollMs = 1000, draftPollMs = 400, searchDebounceMs 
             ref={scroller}
             tabIndex={0}
             role="region"
-            aria-label="Messages"
+            aria-label={t('Messages')}
             onScroll={onScroll}
             // A size container: an answer's wide table may use its width (see AnswerTable).
             className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain outline-none [container-type:inline-size] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/50"
@@ -632,21 +633,21 @@ export function MicoAiPage({ pollMs = 1000, draftPollMs = 400, searchDebounceMs 
                     <AlertIcon size={18} />
                   </span>
                   <div className="min-w-0 space-y-1">
-                    <p>{statusQ.data?.message ?? 'MICO AI isn’t set up yet. An administrator can add the AI service in AI Management.'}</p>
+                    <p>{statusQ.data?.message ?? t('MICO AI isn’t set up yet. An administrator can add the AI service in AI Management.')}</p>
                     {isAdmin ? (
                       <Link to="/admin/ai" className="tap font-semibold text-brand underline-offset-2 hover:underline">
-                        Open AI Management
+                        {t('Open AI Management')}
                       </Link>
                     ) : null}
                   </div>
                 </div>
               ) : null}
               {isGone ? (
-                <p role="alert" className="rounded-2xl border border-warning/30 bg-warning-soft px-4 py-3 text-sm text-ink">This chat was deleted.</p>
+                <p role="alert" className="rounded-2xl border border-warning/30 bg-warning-soft px-4 py-3 text-sm text-ink">{t('This chat was deleted.')}</p>
               ) : null}
               {hasMore ? (
                 <button type="button" onClick={() => void loadEarlier()} disabled={loadingEarlier} className="mx-auto rounded-full border border-line bg-surface px-3.5 py-1.5 text-xs font-medium text-ink-2 hover:bg-ground disabled:opacity-60">
-                  {loadingEarlier ? 'Loading…' : 'Load earlier messages'}
+                  {loadingEarlier ? t('Loading…') : t('Load earlier messages')}
                 </button>
               ) : null}
               {chatId && chatQ.isError && !isGone ? (
@@ -656,17 +657,17 @@ export function MicoAiPage({ pollMs = 1000, draftPollMs = 400, searchDebounceMs 
                 <div className="flex flex-col gap-7 sm:gap-8">
                   <div className="flex flex-col items-center text-center">
                     <MicoAiMark size="lg" />
-                    <h3 className="mt-4 font-display text-2xl font-semibold text-ink sm:text-[1.75rem]">{firstName ? `How can I help, ${firstName}?` : 'How can I help?'}</h3>
-                    <p className="mt-1.5 max-w-md text-sm text-ink-2">I answer from your tasks, projects, meetings, reports and team chat.</p>
-                    <ul aria-label="MICO AI reads" className="mt-3 flex flex-wrap justify-center gap-1.5">
+                    <h3 className="mt-4 font-display text-2xl font-semibold text-ink sm:text-[1.75rem]">{firstName ? t('How can I help, {name}?', { name: firstName }) : t('How can I help?')}</h3>
+                    <p className="mt-1.5 max-w-md text-sm text-ink-2">{t('I answer from your tasks, projects, meetings, reports and team chat.')}</p>
+                    <ul aria-label={t('MICO AI reads')} className="mt-3 flex flex-wrap justify-center gap-1.5">
                       {SCOPE.map((s) => (
                         <li key={s} className="rounded-full border border-line bg-ground/60 px-2.5 py-0.5 text-xs font-medium text-ink-2">
-                          {s}
+                          {t(s)}
                         </li>
                       ))}
                     </ul>
                   </div>
-                  <ul aria-label="Suggested questions" className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
+                  <ul aria-label={t('Suggested questions')} className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
                     {suggestedQuestions(projectName).map((q, i) => (
                       <li key={q} className="min-w-0">
                         <button
@@ -687,14 +688,14 @@ export function MicoAiPage({ pollMs = 1000, draftPollMs = 400, searchDebounceMs 
                   </ul>
                 </div>
               ) : null}
-              {chatId && chatQ.isLoading ? <p className="text-sm text-ink-3">Loading…</p> : null}
+              {chatId && chatQ.isLoading ? <p className="text-sm text-ink-3">{t('Loading…')}</p> : null}
               {messages.map((m, i) => (
                 <MessageView
                   key={m.id}
                   message={m}
                   latest={m === lastAssistant}
                   actions={{
-                    ask: (t) => void send(t),
+                    ask: (text) => void send(text),
                     retry: () => void send(questionBefore(i), { retryOf: m.id }),
                     download: (n, f) => void download(m.id, n, f),
                     report: () => void report(m.id),
@@ -711,7 +712,7 @@ export function MicoAiPage({ pollMs = 1000, draftPollMs = 400, searchDebounceMs 
             {jump ? (
               <button
                 type="button"
-                aria-label="Jump to latest"
+                aria-label={t('Jump to latest')}
                 onClick={(e) => jumpToLatest(e.detail === 0)}
                 className="absolute bottom-full left-1/2 z-10 mb-3 grid h-9 w-9 -translate-x-1/2 place-items-center rounded-full border border-line bg-surface text-ink-2 shadow-card transition-colors hover:text-ink"
               >
@@ -739,14 +740,14 @@ export function MicoAiPage({ pollMs = 1000, draftPollMs = 400, searchDebounceMs 
       {drawer ? <ChatsDrawer onClose={() => setDrawer(false)}>{list}</ChatsDrawer> : null}
       {deleting ? (
         <ConfirmDialog
-          title="Delete this chat?"
-          confirmLabel="Delete chat"
+          title={t('Delete this chat?')}
+          confirmLabel={t('Delete chat')}
           busy={deleteBusy}
           error={deleteError}
           onConfirm={() => void confirmDelete()}
           onClose={() => setDeleting(null)}
         >
-          “{chatTitle(deleting)}” and its messages will be deleted for good. This can’t be undone.
+          {t('“{name}” and its messages will be deleted for good.', { name: chatTitle(deleting) })} {t('This can’t be undone.')}
         </ConfirmDialog>
       ) : null}
     </div>

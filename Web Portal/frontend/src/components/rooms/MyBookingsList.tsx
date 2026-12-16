@@ -4,8 +4,10 @@ import type { MyBooking } from '../../api/rooms';
 import { Badge } from '../ui/Badge';
 import { TOUCH_TALL } from '../../lib/touch';
 import { bookingLength, groupMyBookings, inUseNote } from '../../lib/my-bookings';
+import { currentLang, plural, t } from '../../lib/i18n';
+import { intlLocale } from '../../lib/i18n/format';
 
-const clock = (iso: string, timeZone: string) => new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
+const clock = (iso: string, timeZone: string) => new Intl.DateTimeFormat(currentLang() === 'ar' ? intlLocale() : 'en-US', { timeZone, hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
 const BTN = `inline-flex items-center justify-center rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${TOUCH_TALL}`;
 const ACTION = `${BTN} border-line bg-surface text-ink-2 hover:border-brand/30 hover:bg-ground hover:text-ink focus-visible:outline-brand`;
 const DANGER = `${BTN} border-danger/30 bg-surface text-danger hover:border-danger hover:bg-danger-soft focus-visible:outline-danger`;
@@ -45,7 +47,7 @@ export function MyBookingsList({ bookings, now, tzOf, labelOf, canChange, onChan
     <div ref={listRef} className="space-y-5">
       {days.map((day) => {
         const headingId = `my-bookings-${day.key}`;
-        const count = `${day.items.length} booking${day.items.length === 1 ? '' : 's'}`;
+        const count = plural(day.items.length, { one: '{count} booking', other: '{count} bookings' });
         return (
           <section key={day.key} aria-labelledby={headingId}>
             <div className="mb-2 flex items-baseline gap-2 px-1">
@@ -76,7 +78,7 @@ function Row({
   onMakeMeeting,
   onCancel,
 }: { b: MyBooking; now: number; tz: string; label: string; change: boolean } & Pick<MyBookingsListProps, 'onChange' | 'onMakeMeeting' | 'onCancel'>) {
-  const name = b.title ?? 'Booked';
+  const name = b.title ?? t('Booked');
   const inUse = inUseNote(b, now);
   return (
     <li
@@ -88,32 +90,32 @@ function Row({
       <div className="flex flex-none items-baseline gap-2 sm:w-28 sm:flex-col sm:items-start sm:gap-0">
         <p className="font-display text-lg font-bold leading-tight text-ink tabular-nums">{clock(b.startAt, tz)}</p>
         <p className="text-sm text-ink-2 tabular-nums">
-          <span className="sr-only">to </span>
+          <span className="sr-only">{t('to')}{' '}</span>
           <span aria-hidden="true" className="sm:hidden">– </span>
           {clock(b.endAt, tz)}
         </p>
         <p className="text-xs text-ink-3">{bookingLength(b.startAt, b.endAt)}</p>
       </div>
       <div className="min-w-0 flex-1">
-        <p className="font-semibold text-ink [overflow-wrap:anywhere]">{name}</p>
+        <p dir="auto" className="font-semibold text-ink [overflow-wrap:anywhere]">{name}</p>
         <p className="mt-0.5 flex items-center gap-1 text-sm text-ink-2 [overflow-wrap:anywhere]">
           <Icon d={PIN} />
-          {label}
+          <bdi>{label}</bdi>
         </p>
         {b.projectName || b.companyName ? (
           <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-ink-2">
             {b.projectName ? (
               <span className="inline-flex min-w-0 items-center gap-1 [overflow-wrap:anywhere]">
                 <Icon d={FOLDER} />
-                <span className="sr-only">Project: </span>
-                {b.projectName}
+                <span className="sr-only">{t('Project:')}{' '}</span>
+                <bdi>{b.projectName}</bdi>
               </span>
             ) : null}
             {b.companyName ? (
               <span className="inline-flex min-w-0 items-center gap-1 [overflow-wrap:anywhere]">
                 <Icon d={BUILDING} />
-                <span className="sr-only">Company: </span>
-                {b.companyName}
+                <span className="sr-only">{t('Company:')}{' '}</span>
+                <bdi>{b.companyName}</bdi>
               </span>
             ) : null}
           </p>
@@ -127,45 +129,37 @@ function Row({
             ) : null}
             {b.status === 'CHECKED_IN' ? (
               <Badge tone="success" className="normal-case tracking-normal">
-                Checked in
-              </Badge>
+                {t('Checked in')}</Badge>
             ) : null}
             {b.status === 'PENDING' ? (
               <Badge tone="warning" dot className="normal-case tracking-normal">
-                Waiting for approval
-              </Badge>
+                {t('Waiting for approval')}</Badge>
             ) : null}
             {b.private ? (
               <Badge className="normal-case tracking-normal">
                 <Icon d={LOCK} />
-                Private
-              </Badge>
+                {t('Private')}</Badge>
             ) : null}
             {b.meetingId ? (
               <Badge tone="info" className="normal-case tracking-normal">
-                Meeting
-              </Badge>
+                {t('Meeting')}</Badge>
             ) : null}
           </div>
         ) : null}
         <div className="mt-3 flex flex-wrap gap-2">
           {b.meetingId ? (
             <Link to={`/meetings/${b.meetingId}`} className={ACTION}>
-              Open meeting
-            </Link>
+              {t('Open meeting')}</Link>
           ) : (
             <>
               {change ? (
                 <button type="button" className={ACTION} onClick={() => onChange(b)}>
-                  Change
-                </button>
+                  {t('Change')}</button>
               ) : null}
               <button type="button" className={ACTION} onClick={() => onMakeMeeting(b)}>
-                Make it a meeting
-              </button>
+                {t('Make it a meeting')}</button>
               <button type="button" data-tone="danger" className={DANGER} onClick={() => onCancel(b)}>
-                Cancel booking
-              </button>
+                {t('Cancel booking')}</button>
             </>
           )}
         </div>

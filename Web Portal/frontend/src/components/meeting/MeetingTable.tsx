@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
-import { meetingsApi, ACTION_STATUS_LABELS, type ActionItem, type ActionItemStatus, type AgendaItem, type Priority } from '../../api/meetings';
+import { meetingsApi, type ActionItem, type ActionItemStatus, type AgendaItem, type Priority } from '../../api/meetings';
 import type { DirectoryUser } from '../../api/users';
 import { DataTable, CELL, PINNED_HEAD_CELL, type DataColumn, type DataSection } from '../data-table/DataTable';
 import { TableFilterBar } from '../data-table/FilterBar';
@@ -9,9 +9,9 @@ import { MinutesCell, TitleCell } from '../data-table/cells';
 import { useRowEdits, useTableMemory } from '../data-table/hooks';
 import { ME, NO_PERSON, OPEN_ONLY, tableFiltersActive, EMPTY_TABLE_FILTERS } from '../../lib/data-table';
 import { ACTION_STATUSES, actionItemSortValue, filterActionItems, groupActionItems, itemTopic } from '../../lib/meeting-table';
-import { actionStatusClass, isActionItemOverdue } from '../../lib/meetingFormat';
+import { actionStatusClass, isActionItemOverdue, actionStatusLabel } from '../../lib/meetingFormat';
 import { dueDayKey, todayKey } from '../../lib/due-date';
-import { dayText } from '../../lib/day-words';
+import { meetingDayText as dayText } from '../../lib/meetingFormat';
 import { useDateSettings } from '../../lib/useDatePrefs';
 import { useOpenTask } from '../../lib/useOpenTask';
 import { useAuthStore } from '../../stores/auth-store';
@@ -28,6 +28,8 @@ import { TOUCH_SQUARE, TOUCH_TALL } from '../../lib/touch';
 import { READ_ONLY_NOTICE, type ProjectReadOnly } from '../../lib/project-archive';
 import { runOrQueue } from '../../lib/offline/task-actions';
 import { actionItemUpdateAction } from '../../lib/offline/meeting-actions';
+// `t` is a topic in this file's loops: the translator is `tx` here.
+import { msg, plural, t as tx } from '../../lib/i18n';
 
 /** An action item's fields that can be changed in the table. */
 export type ItemField = 'description' | 'topic' | 'owner' | 'priority' | 'due' | 'status';
@@ -74,13 +76,13 @@ export interface MeetingTableProps {
 }
 
 const PRIORITIES: Priority[] = ['LOW', 'NORMAL', 'HIGH', 'URGENT'];
-const PRIORITY_LABEL: Record<Priority, string> = { LOW: 'Low', NORMAL: 'Normal', HIGH: 'High', URGENT: 'Urgent' };
+const PRIORITY_LABEL: Record<Priority, string> = { LOW: msg('Low'), NORMAL: msg('Normal'), HIGH: msg('High'), URGENT: msg('Urgent') };
 // 1.23.8: an action item's priority in the one colour scheme (Urgent red · High orange · Normal blue-grey · Low grey).
 const PRIORITY_TONE: Record<Priority, string> = { LOW: PRIORITY_CLASS.LOW.chip, NORMAL: PRIORITY_CLASS.NORMAL.chip, HIGH: PRIORITY_CLASS.HIGH.chip, URGENT: PRIORITY_CLASS.URGENT.chip };
 const CHIP = 'inline-flex min-h-7 max-w-full items-center gap-1 rounded-full px-2.5 text-xs font-medium compact:min-h-6';
 const COVERED = [
-  { value: 'yes', label: 'Covered ✓' },
-  { value: 'no', label: 'Not covered' },
+  { value: 'yes', label: msg('Covered ✓') },
+  { value: 'no', label: msg('Not covered') },
 ];
 const ALL_FIELDS: ReadonlySet<ItemField> = new Set(['description', 'topic', 'owner', 'priority', 'due', 'status']);
 const NO_FIELDS: ReadonlySet<ItemField> = new Set();
@@ -142,13 +144,13 @@ export function MeetingTable({ meetingId, directory, canEdit, pollMs, timeZone, 
   const personOptions = useMemo(() => {
     const ids = new Set([...rawItems, ...extraGroups.flatMap((g) => g.items)].map((i) => i.assigneeId).filter((x): x is string => Boolean(x) && x !== myId));
     return [
-      { value: '', label: 'Anyone' },
-      { value: ME, label: 'Me' },
-      { value: NO_PERSON, label: 'Unassigned' },
-      ...[...ids].map((id) => ({ value: id, label: userName(directory, id) ?? extraNames.get(id) ?? 'Someone' })).sort((a, b) => a.label.localeCompare(b.label, 'en')),
+      { value: '', label: tx('Anyone') },
+      { value: ME, label: tx('Me') },
+      { value: NO_PERSON, label: tx('Unassigned') },
+      ...[...ids].map((id) => ({ value: id, label: userName(directory, id) ?? extraNames.get(id) ?? tx('Someone') })).sort((a, b) => a.label.localeCompare(b.label, 'en')),
     ];
   }, [rawItems, extraGroups, extraNames, directory, myId]);
-  const statusOptions = [{ value: '', label: 'Any status' }, { value: OPEN_ONLY, label: 'Open only' }, ...ACTION_STATUSES.map((s) => ({ value: s, label: ACTION_STATUS_LABELS[s] }))];
+  const statusOptions = [{ value: '', label: tx('Any status') }, { value: OPEN_ONLY, label: tx('Open only') }, ...ACTION_STATUSES.map((s) => ({ value: s, label: actionStatusLabel(s) }))];
   // Remembered for the page, not each meeting: an owner with no items here is let go (never an empty
   // table with a blank box).
   const filters = { ...memory.filters, person: personOptions.some((o) => o.value === memory.filters.person) ? memory.filters.person : '' };
@@ -208,11 +210,11 @@ export function MeetingTable({ meetingId, directory, canEdit, pollMs, timeZone, 
   const agendaEditable = canEdit && !noChanges;
 
   // ── Columns ──
-  const people = peopleOptions(directory, 'Unassigned');
+  const people = peopleOptions(directory, tx('Unassigned'));
   const columns: DataColumn<ActionItem>[] = [
     {
       id: 'title',
-      label: 'Item',
+      label: tx('Item'),
       sortable: true,
       pin: true,
       rowHeader: true,
@@ -224,10 +226,10 @@ export function MeetingTable({ meetingId, directory, canEdit, pollMs, timeZone, 
           <span className="flex min-w-0 flex-col gap-0.5">
             <TitleCell
               value={i.description}
-              what={`the words of ${i.description}`}
+              what={tx('the words of {item}', { item: i.description })}
               editable={fieldsOf(i).has('description')}
               onSave={(next) => saveItem(i, { description: next }, { description: next })}
-              emptyMessage="Describe the action item."
+              emptyMessage={tx('Describe the action item.')}
               done={done}
             />
             {i.taskKey || note ? (
@@ -242,24 +244,24 @@ export function MeetingTable({ meetingId, directory, canEdit, pollMs, timeZone, 
     },
     {
       id: 'topic',
-      label: 'Topic',
+      label: tx('Topic'),
       optional: true,
       className: 'max-w-[12rem]',
       cell: (i) => {
         if (extraOf.has(i.id)) return <span className="text-ink-3">—</span>;
         const { id } = itemTopic(i, notes);
         const current = id && topicName.has(id) ? id : '';
-        const label = current ? topicName.get(current)! : 'No topic';
+        const label = current ? topicName.get(current)! : tx('No topic');
         if (!fieldsOf(i).has('topic') || topics.length === 0) return <span dir="auto" className={`text-xs ${current ? 'text-ink-2' : 'text-ink-3'}`}>{label}</span>;
         // An item made from a note under a topic keeps to a topic: with none it would be shown under its
         // note's again (nothing keeps "none on purpose") — older items and, since 1.23.0, new ones alike.
         const noteTopic = i.sourceNoteId ? notes.get(i.sourceNoteId)?.agendaItemId : null;
         const noNone = Boolean(noteTopic && topicName.has(noteTopic));
-        const choices = [...(noNone ? [] : [{ value: '', label: 'No topic' }]), ...topics.map((t) => ({ value: t.id, label: topicName.get(t.id)! }))];
+        const choices = [...(noNone ? [] : [{ value: '', label: tx('No topic') }]), ...topics.map((t) => ({ value: t.id, label: topicName.get(t.id)! }))];
         return (
           <SearchableSelect
             size="chip"
-            ariaLabel={`Topic of ${i.description}: ${label}`}
+            ariaLabel={tx('Topic of {item}: {topic}', { item: i.description, topic: label })}
             value={current}
             onChange={(v) => v !== current && saveItem(i, { agendaItemId: v || null }, { agendaItemId: v || null })}
             options={choices}
@@ -270,17 +272,17 @@ export function MeetingTable({ meetingId, directory, canEdit, pollMs, timeZone, 
     },
     {
       id: 'owner',
-      label: 'Owner',
+      label: tx('Owner'),
       sortable: true,
       className: 'max-w-[12rem]',
       cell: (i) => {
         const name = ownerName(i.assigneeId);
-        if (!fieldsOf(i).has('owner')) return <bdi className={`text-xs ${name ? 'text-ink' : 'text-ink-3'}`}>{name ?? 'Unassigned'}</bdi>;
+        if (!fieldsOf(i).has('owner')) return <bdi className={`text-xs ${name ? 'text-ink' : 'text-ink-3'}`}>{name ?? tx('Unassigned')}</bdi>;
         return (
           <SearchableSelect
             size="chip"
-            ariaLabel={`Owner of ${i.description}: ${name ?? 'Unassigned'}`}
-            placeholder="Unassigned"
+            ariaLabel={tx('Owner of {item}: {owner}', { item: i.description, owner: name ?? tx('Unassigned') })}
+            placeholder={tx('Unassigned')}
             value={i.assigneeId ?? ''}
             onChange={(v) => (v || null) !== i.assigneeId && saveItem(i, { assigneeId: v || null }, { assigneeId: v || null })}
             options={people}
@@ -291,75 +293,79 @@ export function MeetingTable({ meetingId, directory, canEdit, pollMs, timeZone, 
     },
     {
       id: 'priority',
-      label: 'Priority',
+      label: tx('Priority'),
       sortable: true,
       className: 'w-px whitespace-nowrap',
       cell: (i) =>
         fieldsOf(i).has('priority') ? (
           <SearchableSelect
             size="chip"
-            ariaLabel={`Priority of ${i.description}: ${PRIORITY_LABEL[i.priority]}`}
+            ariaLabel={tx('Priority of {item}: {priority}', { item: i.description, priority: tx(PRIORITY_LABEL[i.priority]) })}
             value={i.priority}
             onChange={(v) => v !== i.priority && saveItem(i, { priority: v as Priority }, { priority: v as Priority })}
-            options={PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABEL[p] }))}
+            options={PRIORITIES.map((p) => ({ value: p, label: tx(PRIORITY_LABEL[p]) }))}
             chipClassName={PRIORITY_TONE[i.priority]}
           />
         ) : (
-          <span className={`${CHIP} ${PRIORITY_TONE[i.priority]}`}>{PRIORITY_LABEL[i.priority]}</span>
+          <span className={`${CHIP} ${PRIORITY_TONE[i.priority]}`}>{tx(PRIORITY_LABEL[i.priority])}</span>
         ),
     },
     {
       id: 'due',
-      label: 'Due date',
+      label: tx('Due date'),
       sortable: true,
       className: 'w-px whitespace-nowrap',
       cell: (i) => {
         const day = dueDayKey(i.dueDate, timeZone) ?? '';
         const late = isActionItemOverdue(i, timeZone);
-        const words = day ? dayText(day, { year: day.slice(0, 4) !== today.slice(0, 4) }) : 'No due date';
+        const words = day ? dayText(day, { year: day.slice(0, 4) !== today.slice(0, 4) }) : tx('No due date');
         const tone = late ? 'bg-danger-soft font-semibold text-danger' : day ? 'bg-ground text-ink' : 'bg-ground text-ink-3';
-        if (!fieldsOf(i).has('due')) return <span className={`${CHIP} ${tone}`}>{late ? `Overdue · ${words}` : words}</span>;
+        if (!fieldsOf(i).has('due')) return <span className={`${CHIP} ${tone}`}>{late ? tx('Overdue · {day}', { day: words }) : words}</span>;
         return (
           <DayPickerButton
-            ariaLabel={`Due date of ${i.description}: ${day ? dayText(day) : 'No due date'}${late ? ', overdue' : ''}`}
+            ariaLabel={
+              late
+                ? tx('Due date of {item}: {day}, overdue', { item: i.description, day: day ? dayText(day) : tx('No due date') })
+                : tx('Due date of {item}: {day}', { item: i.description, day: day ? dayText(day) : tx('No due date') })
+            }
             value={day}
             today={today}
             weekStart={weekStart}
-            placeholder="No due date"
-            clearLabel="No due date"
+            placeholder={tx('No due date')}
+            clearLabel={tx('No due date')}
             onPick={(next) => {
               const iso = next ? `${next}T00:00:00.000Z` : null;
               if ((next ?? '') !== day) saveItem(i, { dueDate: iso }, { dueDate: iso });
             }}
             className={`${CHIP} outline-none hover:brightness-95 focus-visible:ring-2 focus-visible:ring-brand/40 ${tone}`}
           >
-            {late ? `Overdue · ${words}` : words}
+            {late ? tx('Overdue · {day}', { day: words }) : words}
           </DayPickerButton>
         );
       },
     },
     {
       id: 'status',
-      label: 'Status',
+      label: tx('Status'),
       sortable: true,
       className: 'w-px whitespace-nowrap',
       cell: (i) =>
         fieldsOf(i).has('status') ? (
           <SearchableSelect
             size="chip"
-            ariaLabel={`Status of ${i.description}: ${ACTION_STATUS_LABELS[i.status]}`}
+            ariaLabel={tx('Status of {item}: {status}', { item: i.description, status: actionStatusLabel(i.status) })}
             value={i.status}
             onChange={(v) => v !== i.status && saveItem(i, { status: v as ActionItemStatus }, { status: v as ActionItemStatus })}
-            options={ACTION_STATUSES.map((s) => ({ value: s, label: ACTION_STATUS_LABELS[s] }))}
+            options={ACTION_STATUSES.map((s) => ({ value: s, label: actionStatusLabel(s) }))}
             chipClassName={actionStatusClass(i.status)}
           />
         ) : (
-          <span className={`${CHIP} ${actionStatusClass(i.status)}`}>{ACTION_STATUS_LABELS[i.status]}</span>
+          <span className={`${CHIP} ${actionStatusClass(i.status)}`}>{actionStatusLabel(i.status)}</span>
         ),
     },
     {
       id: 'open',
-      label: 'Open',
+      label: tx('Open'),
       hideLabel: true,
       className: 'w-px !px-1.5 text-end',
       cell: (i) =>
@@ -367,8 +373,8 @@ export function MeetingTable({ meetingId, directory, canEdit, pollMs, timeZone, 
           <button
             type="button"
             onClick={() => openTask(i.taskId!)}
-            aria-label={`Open ${i.taskKey}: ${i.description}`}
-            title="Open its task"
+            aria-label={tx('Open {key}: {item}', { key: i.taskKey, item: i.description })}
+            title={tx('Open its task')}
             className={`inline-grid h-8 w-8 place-items-center rounded-lg text-ink-2 transition-colors compact:h-7 compact:w-7 hover:bg-ground hover:text-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${TOUCH_SQUARE}`}
           >
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -401,8 +407,8 @@ export function MeetingTable({ meetingId, directory, canEdit, pollMs, timeZone, 
                   type="button"
                   onClick={fold}
                   aria-expanded={!isFolded}
-                  aria-label={`${isFolded ? 'Unfold' : 'Fold'} ${t.title}`}
-                  title={isFolded ? 'Show its action items' : 'Hide its action items'}
+                  aria-label={isFolded ? tx('Unfold {title}', { title: t.title }) : tx('Fold {title}', { title: t.title })}
+                  title={isFolded ? tx('Show its action items') : tx('Hide its action items')}
                   // On a touch screen its 44px target reaches into the cell's padding, leaving the title its room.
                   className={`grid h-6 w-6 flex-none place-items-center rounded text-ink-2 hover:bg-surface hover:text-ink ${TOUCH_SQUARE} touch-wide:-my-2.5 touch-wide:-ms-3`}
                 >
@@ -412,12 +418,12 @@ export function MeetingTable({ meetingId, directory, canEdit, pollMs, timeZone, 
                 </button>
                 <span className={`mt-0.5 flex-none text-sm font-semibold tabular-nums text-ink-2 ${DENSE_TEXT}`}>{n}.</span>
                 <span className={`min-w-0 flex-1 text-sm font-semibold ${DENSE_TEXT}`}>
-                  <TitleCell value={t.title} what={`the title of topic ${n}`} editable={agendaEditable} onSave={(next) => saveTopic(t, { title: next })} emptyMessage="An agenda item needs a title." />
+                  <TitleCell value={t.title} what={tx('the title of topic {n}', { n })} editable={agendaEditable} onSave={(next) => saveTopic(t, { title: next })} emptyMessage={tx('An agenda item needs a title.')} />
                 </span>
                 {isFolded && count ? (
                   <span className="mt-0.5 flex-none rounded-full bg-surface px-1.5 text-[11px] font-semibold text-ink-2">
                     <span aria-hidden="true">{count}</span>
-                    <span className="sr-only">{count === 1 ? '1 action item' : `${count} action items`}</span>
+                    <span className="sr-only">{plural(count, { one: '{count} action item', other: '{count} action items' })}</span>
                   </span>
                 ) : null}
               </span>
@@ -429,15 +435,15 @@ export function MeetingTable({ meetingId, directory, canEdit, pollMs, timeZone, 
               {agendaEditable ? (
                 <SearchableSelect
                   size="chip"
-                  ariaLabel={`Presenter of topic ${n}: ${presenter ?? 'No presenter'}`}
-                  placeholder="No presenter"
+                  ariaLabel={tx('Presenter of topic {n}: {presenter}', { n, presenter: presenter ?? tx('No presenter') })}
+                  placeholder={tx('No presenter')}
                   value={t.ownerId ?? ''}
                   onChange={(v) => (v || null) !== t.ownerId && saveTopic(t, { ownerId: v || null })}
-                  options={peopleOptions(directory, 'No presenter')}
+                  options={peopleOptions(directory, tx('No presenter'))}
                   chipClassName={presenter ? 'bg-surface text-ink' : 'bg-surface text-ink-3'}
                 />
               ) : (
-                <bdi className={`text-xs ${presenter ? 'text-ink' : 'text-ink-3'}`}>{presenter ?? 'No presenter'}</bdi>
+                <bdi className={`text-xs ${presenter ? 'text-ink' : 'text-ink-3'}`}>{presenter ?? tx('No presenter')}</bdi>
               )}
             </td>
           );
@@ -445,13 +451,13 @@ export function MeetingTable({ meetingId, directory, canEdit, pollMs, timeZone, 
           return (
             <td key={id} className={`${CELL} text-ink-3`}>
               <span aria-hidden="true">—</span>
-              <span className="sr-only">No priority</span>
+              <span className="sr-only">{tx('No priority')}</span>
             </td>
           );
         case 'due':
           return (
             <td key={id} className={CELL}>
-              <MinutesCell value={t.expectedMinutes} what={`the planned minutes of topic ${n}`} editable={agendaEditable} onSave={(m) => saveTopic(t, { expectedMinutes: m })} />
+              <MinutesCell value={t.expectedMinutes} what={tx('the planned minutes of topic {n}', { n })} editable={agendaEditable} onSave={(m) => saveTopic(t, { expectedMinutes: m })} />
             </td>
           );
         case 'status':
@@ -460,14 +466,14 @@ export function MeetingTable({ meetingId, directory, canEdit, pollMs, timeZone, 
               {agendaEditable ? (
                 <SearchableSelect
                   size="chip"
-                  ariaLabel={`Covered, topic ${n}: ${t.completed ? 'Covered ✓' : 'Not covered'}`}
+                  ariaLabel={tx('Covered, topic {n}: {state}', { n, state: t.completed ? tx('Covered ✓') : tx('Not covered') })}
                   value={t.completed ? 'yes' : 'no'}
                   onChange={(v) => (v === 'yes') !== t.completed && saveTopic(t, { completed: v === 'yes' })}
-                  options={COVERED}
+                  options={COVERED.map((c) => ({ ...c, label: tx(c.label) }))}
                   chipClassName={t.completed ? badgeToneClass('success') : 'bg-surface text-ink-2'}
                 />
               ) : (
-                <span className={`${CHIP} ${t.completed ? badgeToneClass('success') : 'bg-surface text-ink-2'}`}>{t.completed ? 'Covered ✓' : 'Not covered'}</span>
+                <span className={`${CHIP} ${t.completed ? badgeToneClass('success') : 'bg-surface text-ink-2'}`}>{t.completed ? tx('Covered ✓') : tx('Not covered')}</span>
               )}
             </td>
           );
@@ -495,7 +501,7 @@ export function MeetingTable({ meetingId, directory, canEdit, pollMs, timeZone, 
       .map((g) =>
         g.topic
           ? { key: g.topic.id, head: topicHead(g.topic, g.number!, g.items.length), rows: g.items, collapsed: folded.has(g.topic.id), headClassName: 'bg-ground' }
-          : { key: OTHER, head: plainHead('Other', g.items.length), rows: g.items, headClassName: 'bg-ground' },
+          : { key: OTHER, head: plainHead(tx('Other'), g.items.length), rows: g.items, headClassName: 'bg-ground' },
       ),
     ...extra.filter((g) => g.shown.length > 0 || (!filtering && g.items.length > 0)).map((g) => ({ key: `extra:${g.key}`, head: plainHead(g.label, g.shown.length), rows: g.shown, headClassName: 'bg-ground' })),
   ];
@@ -506,16 +512,16 @@ export function MeetingTable({ meetingId, directory, canEdit, pollMs, timeZone, 
   const openCount = rawItems.filter((i) => i.status !== 'COMPLETED' && i.status !== 'CANCELLED').length;
 
   return (
-    <Section id="agenda" title="Agenda and action items" count={total ? `${openCount} open of ${rawItems.length}` : undefined} aside={switcher}>
+    <Section id="agenda" title={tx('Agenda and action items')} count={total ? tx('{open} open of {total}', { open: openCount, total: rawItems.length }) : undefined} aside={switcher}>
       {loading ? (
         <div aria-hidden="true" className="flex flex-col gap-2">
           {[0, 1, 2].map((k) => <div key={k} className="skeleton h-10 w-full" />)}
         </div>
       ) : failed ? (
-        <LoadError what="the agenda and action items" onRetry={() => void Promise.all([agendaQ.refetch(), itemsQ.refetch()])} />
+        <LoadError what={tx('the agenda and action items')} onRetry={() => void Promise.all([agendaQ.refetch(), itemsQ.refetch()])} />
       ) : (
         <DataTable
-          label="Agenda and action items"
+          label={tx('Agenda and action items')}
           columns={columns}
           sections={sections}
           rowKey={(i) => i.id}
@@ -530,11 +536,11 @@ export function MeetingTable({ meetingId, directory, canEdit, pollMs, timeZone, 
               onChange={memory.setFilters}
               statusOptions={statusOptions}
               personOptions={personOptions}
-              personLabel="owner"
+              personLabel={tx('owner')}
               showDue={false}
               shown={shownItems.length + shownExtra}
               total={total}
-              noun={['action item', 'action items']}
+              noun={[tx('action item'), tx('action items')]}
             />
           }
           notice={
@@ -545,7 +551,7 @@ export function MeetingTable({ meetingId, directory, canEdit, pollMs, timeZone, 
                     <rect x="3" y="4" width="18" height="5" rx="1" />
                     <path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4" />
                   </svg>
-                  <span>{READ_ONLY_NOTICE[locked]}</span>
+                  <span>{tx(READ_ONLY_NOTICE[locked])}</span>
                 </p>
               ) : null}
               {itemEdits.error ? <Problem onDismiss={itemEdits.clearError}>{itemEdits.error}</Problem> : null}
@@ -555,13 +561,13 @@ export function MeetingTable({ meetingId, directory, canEdit, pollMs, timeZone, 
           empty={
             filtering ? (
               <div className="flex flex-col items-center gap-2 rounded-xl border border-line p-6 text-center">
-                <p className="text-sm font-semibold text-ink">No action items match these filters</p>
+                <p className="text-sm font-semibold text-ink">{tx('No action items match these filters')}</p>
                 <button type="button" onClick={() => memory.setFilters({ ...EMPTY_TABLE_FILTERS })} className={`text-sm font-semibold text-brand underline ${TOUCH_TALL}`}>
-                  Clear filters
+                  {tx('Clear filters')}
                 </button>
               </div>
             ) : (
-              <p className="text-sm text-ink-2">No agenda or action items yet.</p>
+              <p className="text-sm text-ink-2">{tx('No agenda or action items yet.')}</p>
             )
           }
         />
@@ -580,7 +586,7 @@ function Problem({ onDismiss, children }: { onDismiss: () => void; children: Rea
   return (
     <p role="alert" className="mb-2 flex items-start justify-between gap-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
       <span>{children}</span>
-      <button type="button" onClick={onDismiss} aria-label="Dismiss" className={`flex-none rounded px-1 opacity-80 hover:opacity-100 ${TOUCH_SQUARE}`}>
+      <button type="button" onClick={onDismiss} aria-label={tx('Dismiss')} className={`flex-none rounded px-1 opacity-80 hover:opacity-100 ${TOUCH_SQUARE}`}>
         ✕
       </button>
     </p>

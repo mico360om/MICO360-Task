@@ -3,6 +3,8 @@
  * holds them together), each theme's colours, the icons, the statuses' words and the placeholder preview.
  */
 import type { CSSProperties } from 'react';
+import { currentLang, msg } from './i18n';
+import { fmtDate } from './i18n/format';
 
 // 1.24.4 (owner, 19 Nov): eight more themes and fourteen more icons, after the first ones.
 export const APPRECIATION_THEMES = ['ruby', 'ocean', 'emerald', 'amber', 'violet', 'slate', 'rose', 'coral', 'gold', 'lime', 'teal', 'sky', 'indigo', 'plum'] as const;
@@ -23,20 +25,20 @@ export type AppreciationStatus = (typeof APPRECIATION_STATUSES)[number];
  * own pair in the dark theme where the usual one would fade into the dark page (Slate).
  */
 export const THEME_LOOK: Record<AppreciationThemeName, { label: string; from: string; to: string; dark?: { from: string; to: string } }> = {
-  ruby: { label: 'Ruby', from: '#9F1239', to: '#B91C1C' },
-  ocean: { label: 'Ocean', from: '#075985', to: '#0369A1' },
-  emerald: { label: 'Emerald', from: '#065F46', to: '#047857' },
-  amber: { label: 'Amber', from: '#92400E', to: '#A84D08' },
-  violet: { label: 'Violet', from: '#5B21B6', to: '#6D28D9' },
-  slate: { label: 'Slate', from: '#1E293B', to: '#334155', dark: { from: '#334155', to: '#475569' } },
-  rose: { label: 'Rose', from: '#9D174D', to: '#BE185D' },
-  coral: { label: 'Coral', from: '#9A3412', to: '#B23B0B' },
-  gold: { label: 'Gold', from: '#715205', to: '#84620A' },
-  lime: { label: 'Lime', from: '#365314', to: '#46720E' },
-  teal: { label: 'Teal', from: '#115E59', to: '#0F766E' },
-  sky: { label: 'Sky', from: '#0B5F9E', to: '#1170B8' },
-  indigo: { label: 'Indigo', from: '#3730A3', to: '#4338CA' },
-  plum: { label: 'Plum', from: '#701A75', to: '#86198F' },
+  ruby: { label: msg('Ruby'), from: '#9F1239', to: '#B91C1C' },
+  ocean: { label: msg('Ocean'), from: '#075985', to: '#0369A1' },
+  emerald: { label: msg('Emerald'), from: '#065F46', to: '#047857' },
+  amber: { label: msg('Amber'), from: '#92400E', to: '#A84D08' },
+  violet: { label: msg('Violet'), from: '#5B21B6', to: '#6D28D9' },
+  slate: { label: msg('Slate'), from: '#1E293B', to: '#334155', dark: { from: '#334155', to: '#475569' } },
+  rose: { label: msg('Rose'), from: '#9D174D', to: '#BE185D' },
+  coral: { label: msg('Coral'), from: '#9A3412', to: '#B23B0B' },
+  gold: { label: msg('Gold'), from: '#715205', to: '#84620A' },
+  lime: { label: msg('Lime'), from: '#365314', to: '#46720E' },
+  teal: { label: msg('Teal'), from: '#115E59', to: '#0F766E' },
+  sky: { label: msg('Sky'), from: '#0B5F9E', to: '#1170B8' },
+  indigo: { label: msg('Indigo'), from: '#3730A3', to: '#4338CA' },
+  plum: { label: msg('Plum'), from: '#701A75', to: '#86198F' },
 };
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -174,30 +176,30 @@ export const themeGradient = (t: unknown): string => {
 };
 
 export const ICON_LABEL: Record<AppreciationIcon, string> = {
-  star: 'Star',
-  team: 'Team',
-  trophy: 'Trophy',
-  bulb: 'Light bulb',
-  heart: 'Heart',
-  medal: 'Medal',
-  shield: 'Shield',
-  clock: 'Clock',
-  rocket: 'Rocket',
-  target: 'Target',
-  'thumbs-up': 'Thumbs up',
-  handshake: 'Handshake',
-  crown: 'Crown',
-  flag: 'Flag',
-  gift: 'Gift',
-  sparkles: 'Sparkles',
-  award: 'Award ribbon',
-  lightning: 'Lightning',
-  smile: 'Smile',
-  sun: 'Sun',
+  star: msg('Star'),
+  team: msg('Team'),
+  trophy: msg('Trophy'),
+  bulb: msg('Light bulb'),
+  heart: msg('Heart'),
+  medal: msg('Medal'),
+  shield: msg('Shield'),
+  clock: msg('Clock'),
+  rocket: msg('Rocket'),
+  target: msg('Target'),
+  'thumbs-up': msg('Thumbs up'),
+  handshake: msg('Handshake'),
+  crown: msg('Crown'),
+  flag: msg('Flag'),
+  gift: msg('Gift'),
+  sparkles: msg('Sparkles'),
+  award: msg('Award ribbon'),
+  lightning: msg('Lightning'),
+  smile: msg('Smile'),
+  sun: msg('Sun'),
 };
-export const ANIMATION_LABEL: Record<AppreciationAnimation, string> = { none: 'None', confetti: 'Confetti burst', shimmer: 'Gentle shimmer' };
+export const ANIMATION_LABEL: Record<AppreciationAnimation, string> = { none: msg('None'), confetti: msg('Confetti burst'), shimmer: msg('Gentle shimmer') };
 
-export const STATUS_WORDS: Record<AppreciationStatus, string> = { SCHEDULED: 'Scheduled', ACTIVE: 'Active', ACCEPTED: 'Accepted', EXPIRED: 'Expired', CANCELLED: 'Cancelled' };
+export const STATUS_WORDS: Record<AppreciationStatus, string> = { SCHEDULED: msg('Scheduled'), ACTIVE: msg('Active'), ACCEPTED: msg('Accepted'), EXPIRED: msg('Expired'), CANCELLED: msg('Cancelled') };
 export const STATUS_TONE: Record<AppreciationStatus, string> = {
   SCHEDULED: 'bg-info-soft text-info',
   ACTIVE: 'bg-warning-soft text-warning',
@@ -207,9 +209,10 @@ export const STATUS_TONE: Record<AppreciationStatus, string> = {
 };
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-/** '2026-11-18' → '18 Nov 2026'. */
+/** '2026-11-18' → '18 Nov 2026' (another language: Intl in the language in force). */
 export function dayWords(day: string): string {
   const [y, m, d] = day.split('-').map(Number) as [number, number, number];
+  if (currentLang() !== 'en') return fmtDate(new Date(Date.UTC(y, m - 1, d)), { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
   return `${d} ${MONTHS[m - 1] ?? ''} ${y}`;
 }
 
@@ -220,6 +223,7 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
  */
 export function dayShort(day: string): string {
   const [y, m, d] = day.split('-').map(Number) as [number, number, number];
+  if (currentLang() !== 'en') return fmtDate(new Date(Date.UTC(y, m - 1, d)), { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
   return `${WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] ?? ''} ${d} ${MONTHS[m - 1] ?? ''}`;
 }
 

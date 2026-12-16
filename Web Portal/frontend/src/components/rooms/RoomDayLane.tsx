@@ -1,6 +1,7 @@
 import { useId, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import type { DayHours } from '../../lib/room-day';
 import { clockLabel, SLOT_STEP, slotAt } from '../../lib/room-slot';
+import { t } from '../../lib/i18n';
 
 /**
  * 1.29.1 (owner, 4 Dec): one room's day on the Rooms page timeline, where any empty time can be clicked to book
@@ -89,7 +90,7 @@ export function RoomDayLane({
       ) : null}
       <button
         type="button"
-        aria-label={`Book ${label} at ${clockLabel(keyAt)}`}
+        aria-label={t('Book {room} at {time}', { room: label, time: clockLabel(keyAt) })}
         aria-describedby={hintId}
         className="absolute inset-0 h-full w-full cursor-pointer rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
         onPointerMove={onMove}
@@ -103,8 +104,7 @@ export function RoomDayLane({
         onClick={onClick}
       />
       <span id={hintId} className="sr-only">
-        Arrow keys change the time. Enter books it.
-      </span>
+        {t('Arrow keys change the time. Enter books it.')}</span>
       {lit !== null ? (
         <span
           aria-hidden="true"

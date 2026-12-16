@@ -2,11 +2,17 @@ import type { DraftView } from '../../lib/inspection-outbox';
 import { useEffect, useRef, useState } from 'react';
 import type { SyncState } from '../../lib/inspection-sync';
 import { InspectIcon } from './inspection-ui';
+import { currentLang, msg, plural, t } from '../../lib/i18n';
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 function waitingWords(p: DraftView['pending']): string {
-  return [p.answers ? plural(p.answers, 'answer') : '', p.followUps ? plural(p.followUps, 'follow-up task request') : '', p.finish ? 'the signatures' : ''].filter(Boolean).join(', ');
+  return [
+    p.answers ? plural(p.answers, { one: '{count} answer', other: '{count} answers' }) : '',
+    p.followUps ? plural(p.followUps, { one: '{count} follow-up task request', other: '{count} follow-up task requests' }) : '',
+    p.finish ? t('the signatures') : '',
+  ]
+    .filter(Boolean)
+    .join(currentLang() === 'ar' ? '، ' : ', ');
 }
 
 /**
@@ -42,10 +48,10 @@ export function SyncBanner({
       <div role="alert" className="mb-2 flex flex-col gap-2 rounded-xl border border-warning/40 bg-warning-soft px-3 py-2.5 text-sm text-warning sm:flex-row sm:items-start sm:justify-between">
         <p className="flex items-start gap-2">
           <span className="mt-0.5 flex-none">{InspectIcon.alert}</span>
-          <span>{problem.message}</span>
+          <span dir="auto">{problem.message}</span>
         </p>
         <button type="button" onClick={problem.stage === 'finish' ? onLookAgain : onDismiss} className="min-h-9 touch-wide:!min-h-11 flex-none rounded-lg bg-surface px-3 text-xs font-semibold text-ink hover:bg-ground">
-          {problem.stage === 'finish' ? 'Look again' : 'OK'}
+          {problem.stage === 'finish' ? t('Look again') : t('OK')}
         </button>
       </div>
     ) : null;
@@ -58,18 +64,16 @@ export function SyncBanner({
           <span className="mt-0.5 flex-none">{InspectIcon.alert}</span>
           <span>
             {problem.message}
-            {waiting ? <span className="block text-xs text-danger/80">Still on this phone: {waitingWords(pending)}.</span> : null}
+            {waiting ? <span className="block text-xs text-danger/80">{t('Still on this phone: {what}.', { what: waitingWords(pending) })}</span> : null}
           </span>
         </p>
         <div className="flex flex-none flex-wrap gap-2">
           {!gone ? (
             <button type="button" onClick={onRetry} className="min-h-9 touch-wide:!min-h-11 rounded-lg bg-surface px-3 text-xs font-semibold text-ink hover:bg-ground">
-              Try again
-            </button>
+              {t('Try again')}</button>
           ) : null}
           <button type="button" onClick={onDiscard} className="min-h-9 touch-wide:!min-h-11 rounded-lg bg-danger px-3 text-xs font-semibold text-white hover:brightness-95">
-            Throw away what’s on this phone
-          </button>
+            {t('Throw away what’s on this phone')}</button>
         </div>
       </div>
     );
@@ -83,32 +87,32 @@ export function SyncBanner({
   if (state === 'memory') {
     tone = 'border-warning/40 bg-warning-soft text-warning';
     icon = InspectIcon.alert;
-    text = 'This phone’s storage is full, so your changes are only in this page. Keep it open until they’re sent.';
+    text = t('This phone’s storage is full, so your changes are only in this page. Keep it open until they’re sent.');
   } else if (state === 'sent') {
-    text = view.sentAt ? 'All changes sent.' : 'Saved.';
+    text = view.sentAt ? t('All changes sent.') : t('Saved.');
   } else if (state === 'sending') {
-    text = `Sending ${waitingWords(pending)}…`;
+    text = t('Sending {what}…', { what: waitingWords(pending) });
   } else if (state === 'signed-out') {
     tone = 'border-warning/40 bg-warning-soft text-warning';
     icon = InspectIcon.phone;
-    text = `Saved on this phone: ${waitingWords(pending)}. Sign in again to send them.`;
+    text = t('Saved on this phone: {what}. Sign in again to send them.', { what: waitingWords(pending) });
   } else if (state === 'unreachable') {
     tone = 'border-info/30 bg-info-soft text-info';
     icon = InspectIcon.phone;
-    text = `Can’t reach the server, will keep trying. Saved on this phone: ${waitingWords(pending)}.`;
-    action = { label: 'Try now', run: onRetry };
+    text = t('Can’t reach the server, will keep trying. Saved on this phone: {what}.', { what: waitingWords(pending) });
+    action = { label: t('Try now'), run: onRetry };
   } else if (state === 'retry') {
     tone = 'border-info/30 bg-info-soft text-info';
     icon = InspectIcon.phone;
-    text = `The server had a problem, will keep trying. Saved on this phone: ${waitingWords(pending)}.`;
-    action = { label: 'Try now', run: onRetry };
+    text = t('The server had a problem, will keep trying. Saved on this phone: {what}.', { what: waitingWords(pending) });
+    action = { label: t('Try now'), run: onRetry };
   } else if (state === 'offline') {
     tone = 'border-info/30 bg-info-soft text-info';
     icon = InspectIcon.phone;
-    text = `Saved on this phone, will send when online: ${waitingWords(pending)}.`;
+    text = t('Saved on this phone, will send when online: {what}.', { what: waitingWords(pending) });
   } else {
     icon = InspectIcon.phone;
-    text = `Saved on this phone: ${waitingWords(pending)}. Sending soon.`;
+    text = t('Saved on this phone: {what}. Sending soon.', { what: waitingWords(pending) });
   }
 
   return (
@@ -147,11 +151,11 @@ export function syncWord(view: DraftView, sync: SyncState, online: boolean): Syn
 }
 
 const ANNOUNCE: Partial<Record<SyncWord, string>> = {
-  offline: 'No signal. Changes are saved on this phone and sent when you’re back online.',
-  unreachable: 'Can’t reach the server. Changes are saved on this phone; it keeps trying.',
-  retry: 'The server had a problem. Changes are saved on this phone; it keeps trying.',
-  memory: 'This phone’s storage is full: changes are only in this page.',
-  'signed-out': 'Signed out. Changes are saved on this phone; sign in again to send them.',
+  offline: msg('No signal. Changes are saved on this phone and sent when you’re back online.'),
+  unreachable: msg('Can’t reach the server. Changes are saved on this phone; it keeps trying.'),
+  retry: msg('The server had a problem. Changes are saved on this phone; it keeps trying.'),
+  memory: msg('This phone’s storage is full: changes are only in this page.'),
+  'signed-out': msg('Signed out. Changes are saved on this phone; sign in again to send them.'),
 };
 const AWAY = new Set<SyncWord>(['offline', 'unreachable', 'retry', 'signed-out', 'memory']);
 
@@ -167,8 +171,8 @@ export function SyncAnnouncer({ view, sync, online }: { view: DraftView | null; 
     if (!word || word === 'sending' || word === 'soon' || word === last.current) return;
     const before = last.current;
     last.current = word;
-    if (AWAY.has(word)) setSaid(ANNOUNCE[word]!);
-    else if (word === 'sent' && before && AWAY.has(before)) setSaid('Back online: all changes sent.');
+    if (AWAY.has(word)) setSaid(t(ANNOUNCE[word]!));
+    else if (word === 'sent' && before && AWAY.has(before)) setSaid(t('Back online: all changes sent.'));
   }, [word]);
   return (
     <p role="status" aria-live="polite" className="sr-only">

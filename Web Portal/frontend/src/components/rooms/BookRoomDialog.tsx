@@ -10,7 +10,7 @@ import { ApiError } from '../../lib/api-client';
 import { fromLocalInputValue, toLocalInputValue } from '../../lib/meetingFormat';
 import { blockOf, dayRange, timeRange } from '../../lib/room-day';
 import { hhmm, minutesOf, type DragMode } from '../../lib/room-slot';
-import { bookingClash, LENGTHS, lengthLabel, ruleHints, zoneNote } from '../../lib/room-booking';
+import { bookingClash, LENGTHS, lengthLabel, ruleHints, seatsLabel, zoneNote } from '../../lib/room-booking';
 import { TOUCH_TALL } from '../../lib/touch';
 import { FieldLabel, fieldClass } from '../ui/Field';
 import { Toggle } from '../ui/Toggle';
@@ -19,6 +19,7 @@ import { RoomFormDialog } from './RoomFormDialog';
 import { FacilityChips } from './room-facilities';
 import { RightSizeHint } from './RightSizeHint';
 import { RoomFinder } from './RoomFinder';
+import { t } from '../../lib/i18n';
 
 const HOLDING = new Set(['PENDING', 'CONFIRMED', 'CHECKED_IN']);
 const chip = (on: boolean) =>
@@ -112,7 +113,7 @@ export function BookRoomDialog({
   );
   // A project not in the chosen company is dropped (picking another company clears it).
   const projectId = projectPick && companyProjects.some((p) => p.id === projectPick) ? projectPick : '';
-  const projectOptions = [{ value: '', label: 'No project' }, ...companyProjects.map(projectOption)];
+  const projectOptions = [{ value: '', label: t('No project') }, ...companyProjects.map(projectOption)];
 
   const startAt = date && time ? fromLocalInputValue(`${date}T${time}`, tz) : null;
   const customEndAt = length === 'custom' && date && endTime ? fromLocalInputValue(`${date}T${endTime}`, tz) : null;
@@ -178,11 +179,11 @@ export function BookRoomDialog({
   });
   function submit() {
     const why = !title.trim()
-      ? 'Give the booking a title.'
+      ? t('Give the booking a title.')
       : !startAt || !endAt
-        ? 'Choose the day, the start time and how long.'
+        ? t('Choose the day, the start time and how long.')
         : endBeforeStart || endAt <= startAt
-          ? 'The end time must be after the start time.'
+          ? t('The end time must be after the start time.')
           : null;
     setProblem(why);
     if (!why) book.mutate({ startAt: startAt!, endAt: endAt!, title: title.trim() });
@@ -191,17 +192,17 @@ export function BookRoomDialog({
     book.error instanceof ApiError && book.error.message && !/^Request failed/.test(book.error.message)
       ? book.error.message
       : editing
-        ? 'Couldn’t change the booking. Please try again.'
-        : 'Couldn’t book the room. Please try again.';
+        ? t('Couldn’t change the booking. Please try again.')
+        : t('Couldn’t book the room. Please try again.');
   const error = problem ?? (book.isError ? serverWords : null);
   const hint = (h: { text: string | null; broken: boolean }) => (h.text ? <span className={`text-xs ${h.broken ? 'font-medium text-warning' : 'text-ink-3'}`}>{h.text}</span> : null);
 
   return (
     <RoomFormDialog
-      title={editing ? 'Change booking' : choices ? 'Book a room' : `Book ${room.label}`}
+      title={editing ? t('Change booking') : choices ? t('Book a room') : t('Book {room}', { room: room.label })}
       saving={book.isPending}
       error={error}
-      saveLabel={editing ? 'Save' : 'Book'}
+      saveLabel={editing ? t('Save') : t('Book')}
       onSubmit={submit}
       onClose={onClose}
     >
@@ -229,26 +230,24 @@ export function BookRoomDialog({
         {choices ? (
           <div className="space-y-1.5">
             <FieldLabel htmlFor={`${id}-r`} required>
-              Room
-            </FieldLabel>
+              {t('Room')}</FieldLabel>
             <select id={`${id}-r`} value={roomId} onChange={(e) => setRoomId(e.target.value)} className={fieldClass(false, 'w-full')}>
               {[...(picked && !choices.some((r) => r.id === picked.id) ? [picked] : []), ...choices].map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.label}
-                  {r.capacity ? ` (${r.capacity} seats)` : ''}
+                  {r.capacity ? t('{room} ({seats})', { room: r.label, seats: seatsLabel(r.capacity) }) : r.label}
                 </option>
               ))}
             </select>
           </div>
         ) : (
           <p className="font-semibold text-ink [overflow-wrap:anywhere]">
-            {room.name} <span className="font-normal text-ink-2">· {room.buildingName}</span>
+            <bdi>{room.name}</bdi> <span className="font-normal text-ink-2">· <bdi>{room.buildingName}</bdi></span>
           </p>
         )}
         {room.capacity || room.floor || room.equipment.length ? (
           <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-ink-2">
-            {room.capacity ? <span className="font-medium text-ink">{room.capacity} seats</span> : null}
-            {room.floor ? <span>· Floor {room.floor}</span> : null}
+            {room.capacity ? <span className="font-medium text-ink">{seatsLabel(room.capacity)}</span> : null}
+            {room.floor ? <span>· {t('Floor {floor}', { floor: room.floor })}</span> : null}
             <FacilityChips items={room.equipment} />
           </div>
         ) : null}
@@ -256,14 +255,13 @@ export function BookRoomDialog({
 
       <div className="space-y-1.5">
         <FieldLabel htmlFor={`${id}-t`} required>
-          Title
-        </FieldLabel>
+          {t('Title')}</FieldLabel>
         <input id={`${id}-t`} dir="auto" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} className={fieldClass(false, 'w-full')} />
       </div>
 
       <div className="space-y-1.5">
         <FieldLabel htmlFor={`${id}-n`}>
-          People <span className="font-normal text-ink-3">(optional)</span>
+          {t('People')} <span className="font-normal text-ink-3">{t('(optional)')}</span>
         </FieldLabel>
         <input
           id={`${id}-n`}
@@ -277,8 +275,7 @@ export function BookRoomDialog({
           className={fieldClass(false, 'w-32')}
         />
         <p id={`${id}-nh`} className="text-xs text-ink-2">
-          How many will come — helps pick the right-sized room.
-        </p>
+          {t('How many will come — helps pick the right-sized room.')}</p>
       </div>
 
       {/* Owner, 5 Dec 2026: who it is for — the company, and optionally a project (its name shows on the door). */}
@@ -288,11 +285,10 @@ export function BookRoomDialog({
             {companyChoices.length > 1 ? (
               <>
                 <FieldLabel htmlFor={`${id}-c`} required>
-                  Company
-                </FieldLabel>
+                  {t('Company')}</FieldLabel>
                 <select id={`${id}-c`} value={companyId ?? ''} onChange={(e) => setCompanyPick(e.target.value)} className={fieldClass(false, 'w-full')}>
                   {companyChoices.map((c) => (
-                    <option key={c.id} value={c.id}>
+                    <option key={c.id} value={c.id} dir="auto">
                       {c.name}
                     </option>
                   ))}
@@ -300,37 +296,34 @@ export function BookRoomDialog({
               </>
             ) : (
               <>
-                <span className="text-sm font-medium text-ink">Company</span>
-                <p className={`${fieldClass(false, 'w-full')} flex items-center bg-ground/60 text-ink-2`}>For {companyChoices[0]!.name}</p>
+                <span className="text-sm font-medium text-ink">{t('Company')}</span>
+                <p className={`${fieldClass(false, 'w-full')} flex items-center bg-ground/60 text-ink-2`}>{t('For {company}', { company: companyChoices[0]!.name })}</p>
               </>
             )}
           </div>
           <div className="flex min-w-0 flex-col gap-1.5">
             <span id={`${id}-pl`} className="text-sm font-medium text-ink">
-              Project <span className="font-normal text-ink-3">(optional)</span>
+              {t('Project')} <span className="font-normal text-ink-3">{t('(optional)')}</span>
             </span>
-            <SearchableSelect ariaLabel="Project" placeholder="No project" options={projectOptions} value={projectId} onChange={setProjectPick} describedBy={`${id}-ph`} />
+            <SearchableSelect ariaLabel={t('Project')} placeholder={t('No project')} options={projectOptions} value={projectId} onChange={setProjectPick} describedBy={`${id}-ph`} />
             <p id={`${id}-ph`} className="text-xs text-ink-2">
-              Shown on the room’s door screen.
-            </p>
+              {t('Shown on the room’s door screen.')}</p>
           </div>
         </div>
       ) : null}
 
       {/* 1.29.1: the when — day, start, length and the room's day to drag the booking on — in one panel. */}
-      <section aria-label="When" className="space-y-4 rounded-xl border border-line p-3 sm:p-4">
+      <section aria-label={t('When')} className="space-y-4 rounded-xl border border-line p-3 sm:p-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-1.5">
             <FieldLabel htmlFor={`${id}-d`} required>
-              Date
-            </FieldLabel>
+              {t('Date')}</FieldLabel>
             <input id={`${id}-d`} type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className={fieldClass(false, 'w-full')} />
             {hint(hints.ahead)}
           </div>
           <div className="flex min-w-0 flex-col gap-1.5">
             <FieldLabel htmlFor={`${id}-s`} required>
-              Start time
-            </FieldLabel>
+              {t('Start time')}</FieldLabel>
             <input id={`${id}-s`} type="time" step={300} value={time} onChange={(e) => changeTime(e.target.value)} className={fieldClass(false, 'w-full')} />
             {hint(hints.open)}
           </div>
@@ -339,8 +332,7 @@ export function BookRoomDialog({
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3">
             <span id={`${id}-l`} className="text-sm font-medium text-ink">
-              How long
-            </span>
+              {t('How long')}</span>
             {hint(hints.length)}
           </div>
           <div role="group" aria-labelledby={`${id}-l`} className="flex flex-wrap gap-1.5">
@@ -350,14 +342,12 @@ export function BookRoomDialog({
               </button>
             ))}
             <button type="button" aria-pressed={length === 'custom'} className={chip(length === 'custom')} onClick={() => chooseLength('custom')}>
-              Custom
-            </button>
+              {t('Custom')}</button>
           </div>
           {length === 'custom' ? (
             <div className="flex flex-col gap-1.5 pt-1 sm:w-1/2 sm:pe-2">
               <FieldLabel htmlFor={`${id}-e`} required>
-                End time
-              </FieldLabel>
+                {t('End time')}</FieldLabel>
               <input
                 id={`${id}-e`}
                 type="time"
@@ -370,8 +360,7 @@ export function BookRoomDialog({
               />
               {endBeforeStart ? (
                 <p id={`${id}-ee`} className="text-xs font-medium text-danger">
-                  The end must be after the start.
-                </p>
+                  {t('The end must be after the start.')}</p>
               ) : null}
             </div>
           ) : null}
@@ -381,18 +370,18 @@ export function BookRoomDialog({
         <div className={`space-y-2 rounded-lg p-3 transition-colors ${ok && !day.isLoading ? (clash ? 'bg-danger-soft' : 'bg-success-soft') : 'bg-ground/70'}`}>
           <p role="status" aria-live="polite" className="flex items-start gap-2 text-sm">
             {!ok ? (
-              <span className="text-ink-2">Choose a time to see if the room is free.</span>
+              <span className="text-ink-2">{t('Choose a time to see if the room is free.')}</span>
             ) : day.isLoading ? (
-              <span className="text-ink-2">Checking the room’s day…</span>
+              <span className="text-ink-2">{t('Checking the room’s day…')}</span>
             ) : clash ? (
               <>
                 <span aria-hidden="true" className="mt-1.5 h-2 w-2 flex-none rounded-full bg-danger" />
-                <span className="font-medium text-danger">Clashes with a booking {timeRange(clash.startAt, clash.endAt, tz)} — pick another time</span>
+                <span className="font-medium text-danger">{t('Clashes with a booking {time} — pick another time', { time: timeRange(clash.startAt, clash.endAt, tz) })}</span>
               </>
             ) : (
               <>
                 <span aria-hidden="true" className="mt-1.5 h-2 w-2 flex-none rounded-full bg-success" />
-                <span className="font-medium text-success">Free {timeRange(startAt!, endAt!, tz)}</span>
+                <span className="font-medium text-success">{t('Free {time}', { time: timeRange(startAt!, endAt!, tz) })}</span>
               </>
             )}
           </p>
@@ -425,22 +414,20 @@ export function BookRoomDialog({
       {room.privateAllowed !== false ? (
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-sm font-medium text-ink">Private</p>
+            <p className="text-sm font-medium text-ink">{t('Private')}</p>
             <p id={`${id}-p`} className="text-xs text-ink-2">
-              The room’s door screen shows only “Booked”.
-            </p>
+              {t('The room’s door screen shows only “Booked”.')}</p>
           </div>
-          <Toggle on={isPrivate} onChange={() => setPrivate(!isPrivate)} label="Private" describedBy={`${id}-p`} />
+          <Toggle on={isPrivate} onChange={() => setPrivate(!isPrivate)} label={t('Private')} describedBy={`${id}-p`} />
         </div>
       ) : null}
       {room.needsApproval ? (
         <p className="rounded-lg border border-warning/30 bg-warning-soft px-3 py-2 text-xs font-medium text-warning">
-          This room needs an administrator’s approval. The booking holds the room until then.
-        </p>
+          {t('This room needs an administrator’s approval. The booking holds the room until then.')}</p>
       ) : null}
       <p className="text-xs text-ink-2">
         {zoneNote(tz)}
-        {editing ? '' : ' You can make this booking a meeting later (My bookings → Make it a meeting).'}
+        {editing ? '' : ` ${t('You can make this booking a meeting later (My bookings → Make it a meeting).')}`}
       </p>
     </RoomFormDialog>
   );

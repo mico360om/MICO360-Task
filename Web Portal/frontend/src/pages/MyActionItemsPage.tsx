@@ -18,6 +18,7 @@ import { OVERDUE_CLASS } from '../lib/colour-classes';
 import { runOrQueue } from '../lib/offline/task-actions';
 import { actionItemUpdateAction } from '../lib/offline/meeting-actions';
 import { WaitingMark } from '../components/meeting/kit';
+import { plural, t } from '../lib/i18n';
 
 /**
  * A row: one column on a phone (the words, where it came from, the status picker under them); the
@@ -59,8 +60,8 @@ export function MyActionItemsPage() {
     onError: (err) =>
       setStatusError(
         err instanceof ApiError && err.status === 403
-          ? 'Couldn’t change the status — you don’t have permission to update that action item.'
-          : 'Couldn’t change the status. Please try again.',
+          ? t('Couldn’t change the status — you don’t have permission to update that action item.')
+          : t('Couldn’t change the status. Please try again.'),
       ),
   });
 
@@ -71,14 +72,14 @@ export function MyActionItemsPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Workspace"
-        title="My Action Items"
-        subtitle="Everything assigned to you across meetings — with due dates and status in one place."
+        eyebrow={t('Workspace')}
+        title={t('My Action Items')}
+        subtitle={t('Everything assigned to you across meetings — with due dates and status in one place.')}
         actions={
           <div className="inline-flex rounded-lg border border-line bg-surface p-0.5">
             {(['open', 'all'] as Scope[]).map((s) => (
               <button key={s} type="button" onClick={() => setScope(s)} aria-pressed={scope === s} className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${TOUCH_TALL} ${scope === s ? 'bg-brand-gradient text-white shadow-sm' : 'text-ink-2 hover:text-ink'}`}>
-                {s === 'open' ? 'Open' : 'All'}
+                {s === 'open' ? t('Open', undefined, 'status') : t('All')}
               </button>
             ))}
           </div>
@@ -88,13 +89,13 @@ export function MyActionItemsPage() {
       {statusError ? (
         <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
           <span>{statusError}</span>
-          <button onClick={() => setStatusError(null)} aria-label="Dismiss" className="shrink-0 opacity-80 hover:opacity-100">✕</button>
+          <button onClick={() => setStatusError(null)} aria-label={t('Dismiss')} className="shrink-0 opacity-80 hover:opacity-100">✕</button>
         </div>
       ) : null}
 
       {overdue > 0 ? (
         <div className={`mb-4 rounded-lg px-3 py-2 text-sm font-medium ${OVERDUE_CLASS.chip}`}>
-          {overdue} action item{overdue === 1 ? '' : 's'} overdue.
+          {plural(overdue, { one: '{count} action item overdue.', other: '{count} action items overdue.' })}
         </div>
       ) : null}
 
@@ -103,28 +104,29 @@ export function MyActionItemsPage() {
       ) : itemsQ.isError ? (
         <div className="card card-pad">
           <p role="alert" className="text-sm text-danger">
-            Couldn’t load your action items.{' '}
-            <button type="button" onClick={() => void itemsQ.refetch()} className="font-semibold underline">Retry</button>
+            {t('Couldn’t load your action items.')}{' '}
+            <button type="button" onClick={() => void itemsQ.refetch()} className="font-semibold underline">{t('Retry')}</button>
           </p>
         </div>
       ) : items.length === 0 ? (
         <EmptyState
-          title="Nothing on your plate"
-          description={`${scope === 'open' ? 'You have no open action items.' : 'No action items are assigned to you yet.'} An action item shows up here when it’s assigned to you in a meeting.`}
+          title={t('Nothing on your plate')}
+          description={scope === 'open'
+            ? t('You have no open action items. An action item shows up here when it’s assigned to you in a meeting.')
+            : t('No action items are assigned to you yet. An action item shows up here when it’s assigned to you in a meeting.')}
           action={
             <Link to="/meetings" className={`inline-flex items-center rounded-xl border border-line bg-surface px-4 py-2 text-sm font-semibold text-ink transition-colors hover:border-brand/30 hover:bg-ground ${TOUCH_TALL}`}>
-              Go to Meetings
-            </Link>
+              {t('Go to Meetings')}</Link>
           }
         />
       ) : (
         <div className="card overflow-hidden">
           {/* The column names, for the eye; each row's link and picker carry their own names. */}
           <div aria-hidden="true" className={`${ROW} hidden border-b border-line py-2.5 text-xs font-semibold uppercase tracking-wide text-ink-2 lg:grid`}>
-            <span>Action item</span>
-            <span>Meeting</span>
-            <span>Due</span>
-            <span>Status</span>
+            <span>{t('Action item')}</span>
+            <span>{t('Meeting')}</span>
+            <span>{t('Due')}</span>
+            <span>{t('Status')}</span>
           </div>
           <ul className="divide-y divide-line">
             {items.map((item) => (
@@ -176,22 +178,26 @@ function ActionRow({
         {item.meetingId ? (
           <Link to={`/meetings/${item.meetingId}`} title={meetingName ?? undefined} className="tap inline-flex min-w-0 max-w-full items-center gap-1.5 text-ink-2 hover:text-brand lg:text-sm">
             <span className="flex-none text-ink-3">{Icon.calendar}</span>
-            <bdi className="truncate">{meetingName ?? 'meeting'}</bdi>
+            <bdi className="truncate">{meetingName ?? t('meeting')}</bdi>
           </Link>
         ) : (
-          <span className="text-ink-3 lg:text-sm">Not from a meeting</span>
+          <span className="text-ink-3 lg:text-sm">{t('Not from a meeting')}</span>
         )}
         <span className={`whitespace-nowrap lg:text-sm ${overdue ? `font-medium ${OVERDUE_CLASS.text}` : item.dueDate ? 'text-ink-2' : 'text-ink-3'}`}>
-          {item.dueDate ? `Due ${formatDueDate(item.dueDate, timeZone)}${overdue ? ' · overdue' : ''}` : 'No due date'}
+          {item.dueDate
+            ? overdue
+              ? t('Due {date} · overdue', { date: formatDueDate(item.dueDate, timeZone) })
+              : t('Due {date}', { date: formatDueDate(item.dueDate, timeZone) })
+            : t('No due date')}
         </span>
       </div>
       <select
-        aria-label={`Status for ${item.description}`}
+        aria-label={t('Status for {item}', { item: item.description })}
         value={item.status}
         onChange={(e) => onStatus(e.target.value as ActionItemStatus)}
         className={`${fieldClass(false)} !py-1.5 text-sm sm:col-start-2 sm:row-span-2 sm:row-start-1 lg:col-start-auto lg:row-span-1 lg:row-start-auto`}
       >
-        {ACTION_STATUSES.map((s) => <option key={s} value={s}>{ACTION_STATUS_LABELS[s]}</option>)}
+        {ACTION_STATUSES.map((s) => <option key={s} value={s}>{t(ACTION_STATUS_LABELS[s], undefined, 'status')}</option>)}
       </select>
     </li>
   );

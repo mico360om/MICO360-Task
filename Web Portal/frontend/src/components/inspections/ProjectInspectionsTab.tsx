@@ -10,12 +10,13 @@ import { INSPECTION_LIMITS } from '../../lib/inspection-rules';
 import { ModalPortal } from '../ui/ModalPortal';
 import { Button } from '../ui/Button';
 import { ClientEyeIcon } from '../TaskCard';
-import { dayText, InspectIcon, OutcomePill, problemText } from './inspection-ui';
+import { dayText, fillIn, InspectIcon, outcomeOf, OutcomePill, problemText, slot } from './inspection-ui';
 import { DueChecksSection, SchedulesSection, scheduleKeys } from './ScheduledInspections';
 import { EmptyState } from '../ui/EmptyState';
 import { TOUCH_TALL } from '../../lib/touch';
 import { dialogLayer, dialogPanel } from '../ui/dialog-size';
 import { TaskKey } from '../TaskKey';
+import { currentLang, plural, t as tx } from '../../lib/i18n';
 
 export interface InspectionTaskOption {
   id: string;
@@ -30,8 +31,7 @@ export const INSPECTION_FORMS_PATH = '/templates?tab=inspections';
 function ManageFormsLink({ className = '' }: { className?: string }) {
   return (
     <Link to={INSPECTION_FORMS_PATH} className={`inline-flex min-h-11 items-center whitespace-nowrap rounded-lg px-2 text-sm font-semibold text-brand hover:underline sm:min-h-0 touch-wide:!min-h-11 ${className}`}>
-      Manage forms
-    </Link>
+      {tx('Manage forms')}</Link>
   );
 }
 
@@ -52,14 +52,12 @@ function Row({ x, timeZone }: { x: InspectionListItem; timeZone: string }) {
           <p className="mt-0.5 flex flex-wrap gap-x-1.5 text-xs text-ink-2">
             {[
               x.place ? <span dir="auto">{x.place}</span> : null,
-              <span>{finished ? `Finished ${dayText(x.finishedAt, timeZone)}` : `Started ${dayText(x.startedAt, timeZone)}`}</span>,
+              <span>{finished ? tx('Finished {date}', { date: dayText(x.finishedAt, timeZone) }) : tx('Started {date}', { date: dayText(x.startedAt, timeZone) })}</span>,
               <bdi>{x.inspector.name}</bdi>,
               x.task ? (
-                <span>
-                  For <TaskKey value={x.task.key} />
-                </span>
+                <span>{fillIn(tx('For {task}', { task: slot(0) }), [<TaskKey key="task" value={x.task.key} />])}</span>
               ) : x.erasedTask ? (
-                <span dir="auto">Task erased ({x.erasedTask})</span>
+                <span dir="auto">{tx('Task erased ({task})', { task: x.erasedTask })}</span>
               ) : null,
             ]
               .filter(Boolean)
@@ -74,16 +72,15 @@ function Row({ x, timeZone }: { x: InspectionListItem; timeZone: string }) {
         <div className="flex flex-none flex-wrap items-center gap-1.5">
           {finished && x.task?.lateDays ? (
             <span className="inline-flex items-center rounded-md bg-warning-soft px-1.5 py-0.5 text-xs font-semibold text-warning">
-              Done late · {x.task.lateDays} {x.task.lateDays === 1 ? 'day' : 'days'}
+              {plural(x.task.lateDays, { one: 'Done late · {count} day', other: 'Done late · {count} days' })}
             </span>
           ) : null}
           {x.clientVisible ? (
             <span className="inline-flex items-center gap-1 rounded-md bg-info-soft px-1.5 py-0.5 text-xs font-semibold text-info">
               <ClientEyeIcon size={12} />
-              Visible to client
-            </span>
+              {tx('Visible to client')}</span>
           ) : null}
-          {finished ? <OutcomePill status="FINISHED" failed={x.counts.failed} result={x.result} /> : <span className="text-xs font-medium text-ink-2">{x.result}</span>}
+          {finished ? <OutcomePill status="FINISHED" failed={x.counts.failed} result={outcomeOf(x)} /> : <span className="text-xs font-medium text-ink-2">{outcomeOf(x)}</span>}
         </div>
       </div>
       {!finished ? (
@@ -100,7 +97,7 @@ function Group({ title, items, timeZone, empty }: { title: string; items: Inspec
   return (
     <section role="region" aria-labelledby={id} className="card card-pad sm:p-5">
       <h2 id={id} className="eyebrow mb-3">
-        {title} ({items.length})
+        {tx('{title} ({count})', { title, count: items.length })}
       </h2>
       {items.length ? (
         <ul className="flex flex-col gap-2">
@@ -128,7 +125,7 @@ export function StartDialog({ projectId, tasks, fixedTask, onClose }: { projectI
     mutationFn: () => inspectionsApi(apiClient).start(projectId, { formId, taskId: taskId || null, place: place.trim() || null }),
     onMutate: () => setProblem(null),
     onSuccess: (started) => navigate(`/inspections/${encodeURIComponent(started.id)}`),
-    onError: (e) => setProblem(problemText(e, 'Couldn’t start it. Check your connection and try again.')),
+    onError: (e) => setProblem(problemText(e, tx('Couldn’t start it. Check your connection and try again.'))),
   });
   const dialogRef = useDialog(startM.isPending ? () => {} : onClose);
   const forms = formsQ.data?.forms ?? [];
@@ -140,18 +137,17 @@ export function StartDialog({ projectId, tasks, fixedTask, onClose }: { projectI
           <div className="border-b border-line px-5 pb-3 pt-4">
             <div className="flex items-start justify-between gap-2">
               <h2 id={ids.title} className="font-display text-lg font-semibold text-ink">
-                Start an inspection
-              </h2>
+                {tx('Start an inspection')}</h2>
               {formsQ.data?.canCreate && forms.length ? <ManageFormsLink className="-me-2 -mt-1" /> : null}
             </div>
-            <p className="mt-1 text-sm text-ink-2">You become its inspector. It keeps working without signal, even if the page reloads, once you’ve opened it here.</p>
+            <p className="mt-1 text-sm text-ink-2">{tx('You become its inspector. It keeps working without signal, even if the page reloads, once you’ve opened it here.')}</p>
           </div>
           <form
             className="flex min-h-0 flex-1 flex-col"
             onSubmit={(e) => {
               e.preventDefault();
               if (!formId) {
-                setProblem('Pick a form.');
+                setProblem(tx('Pick a form.'));
                 return;
               }
               startM.mutate();
@@ -160,19 +156,17 @@ export function StartDialog({ projectId, tasks, fixedTask, onClose }: { projectI
             <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
               <fieldset>
                 <legend id={ids.forms} className="text-sm font-semibold text-ink">
-                  Form
-                </legend>
-                {formsQ.isLoading ? <p className="mt-1 text-sm text-ink-2">Loading forms…</p> : null}
-                {formsQ.isError ? <p role="alert" className="mt-1 text-sm text-danger">{problemText(formsQ.error, 'Couldn’t load the forms.')}</p> : null}
+                  {tx('Form')}</legend>
+                {formsQ.isLoading ? <p className="mt-1 text-sm text-ink-2">{tx('Loading forms…')}</p> : null}
+                {formsQ.isError ? <p role="alert" className="mt-1 text-sm text-danger">{problemText(formsQ.error, tx('Couldn’t load the forms.'))}</p> : null}
                 {formsQ.data && !forms.length ? (
                   <p className="mt-1 text-sm text-ink-2">
-                    No inspection forms yet.{' '}
+                    {tx('No inspection forms yet.')}{' '}
                     {formsQ.data.canCreate ? (
                       <Link to={INSPECTION_FORMS_PATH} className="font-semibold text-brand hover:underline">
-                        Make a form
-                      </Link>
+                        {tx('Make a form')}</Link>
                     ) : (
-                      'Ask an administrator or whoever runs a project to make one.'
+                      tx('Ask an administrator or whoever runs a project to make one.')
                     )}
                   </p>
                 ) : null}
@@ -185,7 +179,7 @@ export function StartDialog({ projectId, tasks, fixedTask, onClose }: { projectI
                           {f.title}
                         </span>
                         <span className="block text-xs text-ink-2">
-                          {f.sectionCount} {f.sectionCount === 1 ? 'section' : 'sections'} · {f.itemCount} {f.itemCount === 1 ? 'item' : 'items'}
+                          {plural(f.sectionCount, { one: '{count} section', other: '{count} sections' })} · {plural(f.itemCount, { one: '{count} item', other: '{count} items' })}
                         </span>
                       </span>
                     </label>
@@ -194,29 +188,27 @@ export function StartDialog({ projectId, tasks, fixedTask, onClose }: { projectI
               </fieldset>
               {fixedTask ? (
                 <p className="text-sm text-ink-2">
-                  For the task <TaskKey value={fixedTask.key} /> <bdi>{fixedTask.title}</bdi>
+                  {fillIn(tx('For the task {key} {title}', { key: slot(0), title: slot(1) }), [<TaskKey key="key" value={fixedTask.key} />, <bdi key="title">{fixedTask.title}</bdi>])}
                 </p>
               ) : (
                 <div>
                   <label htmlFor={ids.task} className="text-sm font-semibold text-ink">
-                    For a task (optional)
-                  </label>
+                    {tx('For a task (optional)')}</label>
                   <select id={ids.task} value={taskId} onChange={(e) => setTaskId(e.target.value)} className="mt-1 h-11 w-full rounded-lg border border-line bg-surface px-2 text-base text-ink sm:h-9 sm:text-sm touch-wide:h-11">
-                    <option value="">No task</option>
+                    <option value="">{tx('No task')}</option>
                     {tasks.map((t) => (
-                      <option key={t.id} value={t.id}>
+                      <option key={t.id} value={t.id} dir="auto">
                         {t.key} · {t.title}
                       </option>
                     ))}
                   </select>
-                  <p className="mt-1 text-xs text-ink-2">The task shows the inspection, and finishing it offers to mark the task done.</p>
+                  <p className="mt-1 text-xs text-ink-2">{tx('The task shows the inspection, and finishing it offers to mark the task done.')}</p>
                 </div>
               )}
               <div>
                 <label htmlFor={ids.place} className="text-sm font-semibold text-ink">
-                  Place (optional)
-                </label>
-                <input id={ids.place} value={place} maxLength={INSPECTION_LIMITS.placeMax} onChange={(e) => setPlace(e.target.value)} dir="auto" className="mt-1 h-11 w-full rounded-lg border border-line bg-surface px-3 text-base text-ink sm:h-9 sm:text-sm touch-wide:h-11" placeholder="e.g. Rig 3, north deck" />
+                  {tx('Place (optional)')}</label>
+                <input id={ids.place} value={place} maxLength={INSPECTION_LIMITS.placeMax} onChange={(e) => setPlace(e.target.value)} dir="auto" className="mt-1 h-11 w-full rounded-lg border border-line bg-surface px-3 text-base text-ink sm:h-9 sm:text-sm touch-wide:h-11" placeholder={tx('e.g. Rig 3, north deck')} />
               </div>
               {problem ? (
                 <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
@@ -226,11 +218,9 @@ export function StartDialog({ projectId, tasks, fixedTask, onClose }: { projectI
             </div>
             <div className="flex flex-col-reverse gap-2 border-t border-line px-5 py-3 sm:flex-row sm:justify-end">
               <Button type="button" variant="secondary" onClick={onClose} disabled={startM.isPending} className={TOUCH_TALL}>
-                Cancel
-              </Button>
+                {tx('Cancel')}</Button>
               <Button type="submit" loading={startM.isPending} className={TOUCH_TALL}>
-                Start
-              </Button>
+                {tx('Start')}</Button>
             </div>
           </form>
         </div>
@@ -272,13 +262,16 @@ export function ProjectInspectionsTab({ projectId, tasks, onOpenTask }: { projec
     return (
       <EmptyState
         icon={<span className="[&>svg]:h-6 [&>svg]:w-6">{InspectIcon.clipboard}</span>}
-        title="No inspections on this project yet"
-        description={`Inspections are checklists done on site — Pass / Fail items, readings and signatures — that end in a report. They start from a form${formsQ.data?.canCreate ? ': make the first one, then start an inspection here or schedule regular checks.' : '. Ask an administrator or whoever runs a project to make one.'}`}
+        title={tx('No inspections on this project yet')}
+        description={
+          formsQ.data?.canCreate
+            ? tx('Inspections are checklists done on site — Pass / Fail items, readings and signatures — that end in a report. They start from a form: make the first one, then start an inspection here or schedule regular checks.')
+            : tx('Inspections are checklists done on site — Pass / Fail items, readings and signatures — that end in a report. They start from a form. Ask an administrator or whoever runs a project to make one.')
+        }
         action={
           formsQ.data?.canCreate ? (
             <Link to={INSPECTION_FORMS_PATH} className={`inline-flex items-center justify-center rounded-xl bg-brand-gradient px-4 py-2 text-sm font-semibold text-white shadow-brand transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lift ${TOUCH_TALL}`}>
-              Make an inspection form
-            </Link>
+              {tx('Make an inspection form')}</Link>
           ) : undefined
         }
       />
@@ -290,36 +283,35 @@ export function ProjectInspectionsTab({ projectId, tasks, onOpenTask }: { projec
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="flex items-center gap-2 text-sm text-ink-2">
           {InspectIcon.clipboard}
-          Checklists carried out on this project, with their reports.
+          {tx('Checklists carried out on this project, with their reports.')}
         </p>
         <div className="flex flex-wrap items-center gap-2">
           {formsQ.data?.canCreate ? <ManageFormsLink /> : null}
-          {q.data?.canStart ? <Button onClick={() => setStarting(true)} className={TOUCH_TALL}>Start an inspection</Button> : null}
+          {q.data?.canStart ? <Button onClick={() => setStarting(true)} className={TOUCH_TALL}>{tx('Start an inspection')}</Button> : null}
         </div>
       </div>
       {waiting.length ? (
         <p role="status" className="flex items-start gap-2 rounded-xl border border-info/30 bg-info-soft px-3 py-2 text-sm text-info">
           <span className="mt-0.5 flex-none">{InspectIcon.phone}</span>
           <span>
-            {waiting.length === 1 ? '1 inspection has' : `${waiting.length} inspections have`} changes saved on this phone, waiting to be sent: {waiting.map((w) => w.title).join(', ')}.
+            {plural(waiting.length, { one: '{count} inspection has changes saved on this phone, waiting to be sent: {names}.', other: '{count} inspections have changes saved on this phone, waiting to be sent: {names}.' }, { names: waiting.map((w) => w.title).join(currentLang() === 'ar' ? '، ' : ', ') })}
           </span>
         </p>
       ) : null}
-      {q.isLoading || (q.data && !settled) ? <div className="skeleton h-28 rounded-xl" role="status" aria-label="Loading inspections" /> : null}
+      {q.isLoading || (q.data && !settled) ? <div className="skeleton h-28 rounded-xl" role="status" aria-label={tx('Loading inspections')} /> : null}
       {q.isError ? (
         <p role="alert" className="text-danger">
-          {problemText(q.error, 'Couldn’t load the inspections.')}{' '}
+          {problemText(q.error, tx('Couldn’t load the inspections.'))}{' '}
           <button type="button" className="font-semibold underline" onClick={() => void q.refetch()}>
-            Retry
-          </button>
+            {tx('Retry')}</button>
         </p>
       ) : null}
       {q.data && settled ? (
         <>
           <DueChecksSection projectId={projectId} canStart={q.data.canStart} onOpenTask={onOpenTask} />
           <SchedulesSection projectId={projectId} canChange={q.data.canStart} />
-          <Group title="In progress" items={inProgress} timeZone={timeZone} empty="None in progress." />
-          <Group title="Finished" items={finished} timeZone={timeZone} empty="No finished inspections yet." />
+          <Group title={tx('In progress')} items={inProgress} timeZone={timeZone} empty={tx('None in progress.')} />
+          <Group title={tx('Finished')} items={finished} timeZone={timeZone} empty={tx('No finished inspections yet.')} />
         </>
       ) : null}
       {starting ? <StartDialog projectId={projectId} tasks={tasks} onClose={() => setStarting(false)} /> : null}

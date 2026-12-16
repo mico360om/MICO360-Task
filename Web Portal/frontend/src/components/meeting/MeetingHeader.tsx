@@ -11,15 +11,16 @@ import type { PrimaryAction } from '../../lib/meeting-flow';
 import { meetingRepeatText } from '../../lib/meeting-repeat';
 import { RoomCover, RoomDetailsButton } from '../rooms/RoomDetailsDialog';
 import { NeedsInternet } from '../offline/NeedsInternet';
+import { msg, t } from '../../lib/i18n';
 
 const PRIMARY_LABEL: Record<PrimaryAction, string> = {
-  schedule: 'Schedule & invite',
-  invite: 'Send invitations',
-  start: 'Start meeting',
-  end: 'End meeting',
-  'email-minutes': 'Email minutes…',
-  'export-minutes': 'Export minutes (PDF)',
-  duplicate: 'Duplicate',
+  schedule: msg('Schedule & invite'),
+  invite: msg('Send invitations'),
+  start: msg('Start meeting'),
+  end: msg('End meeting'),
+  'email-minutes': msg('Email minutes…'),
+  'export-minutes': msg('Export minutes (PDF)'),
+  duplicate: msg('Duplicate'),
 };
 
 function Fact({ icon, children, title }: { icon: ReactNode; children: ReactNode; title?: string }) {
@@ -71,14 +72,14 @@ export function MeetingHeader({
   return (
     <header className="mb-4">
       {/* Where the meeting sits, with its status on the same line. */}
-      <Breadcrumbs items={[{ label: 'Meetings', to: '/meetings' }, { label: <bdi>{meeting.title}</bdi> }]}>
+      <Breadcrumbs items={[{ label: t('Meetings'), to: '/meetings' }, { label: <bdi>{meeting.title}</bdi> }]}>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={meetingStatusTone(meeting.status)}>{MEETING_STATUS_LABELS[meeting.status]}</Badge>
-          {live ? <Badge tone="brand" dot>Live — updates automatically</Badge> : null}
+          <Badge tone={meetingStatusTone(meeting.status)}>{t(MEETING_STATUS_LABELS[meeting.status])}</Badge>
+          {live ? <Badge tone="brand" dot>{t('Live — updates automatically')}</Badge> : null}
           {meeting.invitesSentAt ? (
-            <span className="inline-flex items-center gap-1 text-xs text-ink-3">{Icon.mail} Invitations sent {formatMeetingDay(meeting.invitesSentAt, timeZone)}</span>
+            <span className="inline-flex items-center gap-1 text-xs text-ink-3">{Icon.mail} {t('Invitations sent {day}', { day: formatMeetingDay(meeting.invitesSentAt, timeZone) })}</span>
           ) : meeting.status !== 'CANCELLED' && meeting.status !== 'COMPLETED' ? (
-            <span className="text-xs text-ink-3">Invitations not sent yet</span>
+            <span className="text-xs text-ink-3">{t('Invitations not sent yet')}</span>
           ) : null}
         </div>
       </Breadcrumbs>
@@ -92,12 +93,12 @@ export function MeetingHeader({
           {note ? <p className="mt-1 text-sm text-ink-2">{note}</p> : null}
           {series}
           <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-ink-2">
-            <Fact icon={project ? <ProjectAvatar project={project} size="xs" /> : Icon.folder}>{project ? <bdi>{project.name}</bdi> : meeting.projectId ? 'Project' : 'Standalone meeting'}</Fact>
+            <Fact icon={project ? <ProjectAvatar project={project} size="xs" /> : Icon.folder}>{project ? <bdi>{project.name}</bdi> : meeting.projectId ? t('Project') : t('Standalone meeting')}</Fact>
             <Fact icon={Icon.calendar}>{formatMeetingDay(meeting.startAt, zone)}</Fact>
-            <Fact icon={Icon.clock} title={`Company time (${zone})`}>{formatMeetingTimes(meeting.startAt, meeting.endAt, zone)}</Fact>
-            <Fact icon={Icon.globe}>{zone}</Fact>
+            <Fact icon={Icon.clock} title={t('Company time ({zone})', { zone })}>{formatMeetingTimes(meeting.startAt, meeting.endAt, zone)}</Fact>
+            <Fact icon={Icon.globe}><bdi>{zone}</bdi></Fact>
             {meeting.series ? (
-              <Fact icon={Icon.repeat} title="A repeating meeting">
+              <Fact icon={Icon.repeat} title={t('A repeating meeting')}>
                 {meetingRepeatText(meeting.series.rule, meeting.recurrenceStart ?? meeting.startAt, meeting.series.timeZone)}
               </Fact>
             ) : null}
@@ -110,7 +111,7 @@ export function MeetingHeader({
                 </span>
                 {meeting.room.canViewDetails === false ? null : (
                   <RoomDetailsButton room={meeting.room} className="tap flex-none font-medium text-brand hover:underline">
-                    Room details
+                    {t('Room details')}
                   </RoomDetailsButton>
                 )}
               </li>
@@ -120,13 +121,13 @@ export function MeetingHeader({
             {joinHref ? (
               <li className="flex items-center gap-1.5">
                 <span className="text-ink-3">{Icon.video}</span>
-                <a href={joinHref} target="_blank" rel="noopener noreferrer" className="tap font-medium text-brand hover:underline">{meeting.onlineMeetingProvider === 'TEAMS' ? 'Join on Teams' : 'Join online'}</a>
+                <a href={joinHref} target="_blank" rel="noopener noreferrer" className="tap font-medium text-brand hover:underline">{meeting.onlineMeetingProvider === 'TEAMS' ? t('Join on Teams') : t('Join online')}</a>
               </li>
             ) : null}
             <Fact icon={Icon.user}>
-              {coOrganizerNames.length ? 'Organizers' : 'Organizer'}: {organizerName ? <bdi>{organizerName}</bdi> : '—'}
+              {coOrganizerNames.length ? t('Organizers:') : t('Organizer:')} {organizerName ? <bdi>{organizerName}</bdi> : '—'}
               {coOrganizerNames.map((n) => (
-                <span key={n}>, <bdi>{n}</bdi></span>
+                <span key={n}>{t(', ')}<bdi>{n}</bdi></span>
               ))}
             </Fact>
           </ul>
@@ -136,13 +137,13 @@ export function MeetingHeader({
             // Offline app (Task 15): every meeting action here needs the server.
             <NeedsInternet>
             <Button size="md" variant={primary === 'duplicate' || primary === 'export-minutes' ? 'secondary' : 'primary'} loading={primaryBusy} onClick={onPrimary}>
-              {PRIMARY_LABEL[primary]}
+              {t(PRIMARY_LABEL[primary])}
             </Button>
             </NeedsInternet>
           ) : null}
           {/* Below lg the buttons sit at the left under the title: the menu opens rightwards, on screen. */}
           <ActionMenu
-            label="More meeting actions"
+            label={t('More meeting actions')}
             items={menu}
             align="start-below-lg"
             buttonClassName="grid h-10 w-10 place-items-center rounded-xl border border-line bg-surface text-ink-2 transition-colors hover:border-brand/30 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"

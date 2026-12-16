@@ -6,8 +6,14 @@ import { ModalPortal } from '../ui/ModalPortal';
 import { Button } from '../ui/Button';
 import { SignaturePad, signatureProblem, type SignatureValue } from './SignaturePad';
 import { dialogLayer, dialogPanel } from '../ui/dialog-size';
+import { t } from '../../lib/i18n';
 
-const ROLE_WORD: Record<SignatureRole, string> = { INSPECTOR: 'Inspector', CLIENT: 'Client', SUPERVISOR: 'Supervisor' };
+/** "Client signature (optional)": a signature's heading. */
+function signLabel(role: SignatureRole, needed: boolean): string {
+  if (role === 'INSPECTOR') return needed ? t('Inspector signature') : t('Inspector signature (optional)');
+  if (role === 'CLIENT') return needed ? t('Client signature') : t('Client signature (optional)');
+  return needed ? t('Supervisor signature') : t('Supervisor signature (optional)');
+}
 
 /**
  * Signing ends the inspection: the inspector always signs; the form may ask for the client's or a
@@ -73,11 +79,9 @@ export function SignFinishDialog({
         >
           <div className="border-b border-line px-5 pb-3 pt-4">
             <h2 id={ids.title} className="font-display text-lg font-semibold text-ink">
-              Sign and finish
-            </h2>
+              {t('Sign and finish')}</h2>
             <p id={ids.intro} className="mt-1 text-sm leading-relaxed text-ink-2">
-              Signing finishes the inspection: its answers can’t be changed after this, and the report is made from them.
-              {online ? '' : ' There’s no signal now: the signatures are saved on this phone, and it finishes when you’re back online.'}
+              {t('Signing finishes the inspection: its answers can’t be changed after this, and the report is made from them.')}{online ? '' : ` ${t('There’s no signal now: the signatures are saved on this phone, and it finishes when you’re back online.')}`}
             </p>
           </div>
           <div ref={firstProblem} className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 py-4">
@@ -86,7 +90,7 @@ export function SignFinishDialog({
               return (
                 <div key={role} id={`sign-${role}`}>
                   <SignaturePad
-                    label={`${ROLE_WORD[role]} signature${needed ? '' : ' (optional)'}`}
+                    label={signLabel(role, needed)}
                     defaultName={role === 'INSPECTOR' ? inspectorName : ''}
                     required={needed}
                     value={values[role] ?? null}
@@ -108,11 +112,9 @@ export function SignFinishDialog({
           </div>
           <div className="flex flex-col-reverse gap-2 border-t border-line px-5 py-3 sm:flex-row sm:justify-end">
             <Button variant="secondary" onClick={onClose} disabled={busy} className="touch-wide:!min-h-11">
-              Cancel
-            </Button>
+              {t('Cancel')}</Button>
             <Button onClick={submit} loading={busy} className="touch-wide:!min-h-11">
-              Sign and finish
-            </Button>
+              {t('Sign and finish')}</Button>
           </div>
         </div>
       </div>

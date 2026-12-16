@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import type { MicoAiSource, MicoAiTable } from '../../api/mico-ai';
 import { answerBlocks, cellDisplay, type Run } from '../../lib/mico-ai';
 import { TaskKey } from '../TaskKey';
+import { t } from '../../lib/i18n';
 
 /**
  * MICO AI's mark: a sparkle drawn on the brand tile (decorative: the text around it names it). Drawn,
@@ -165,25 +166,25 @@ export function AnswerTable({ table, onExcel }: { table: MicoAiTable; onExcel?: 
             </table>
           </div>
           {/* More to see that way: a fade over that edge (drawn, not a scrollbar, which a phone or a Mac hides). */}
-          {edges.start ? <div aria-hidden="true" data-scroll-cue="start" className="pointer-events-none absolute inset-y-px start-px w-10 rounded-s-xl bg-gradient-to-r from-surface via-surface/70 to-transparent shadow-[inset_8px_0_8px_-8px_rgb(var(--c-ink)/0.18)]" /> : null}
-          {edges.end ? <div aria-hidden="true" data-scroll-cue="end" className="pointer-events-none absolute inset-y-px end-px w-10 rounded-e-xl bg-gradient-to-l from-surface via-surface/70 to-transparent shadow-[inset_-8px_0_8px_-8px_rgb(var(--c-ink)/0.18)]" /> : null}
+          {edges.start ? <div aria-hidden="true" data-scroll-cue="start" className="pointer-events-none absolute inset-y-px start-px w-10 rounded-s-xl bg-gradient-to-r from-surface via-surface/70 to-transparent shadow-[inset_8px_0_8px_-8px_rgb(var(--c-ink)/0.18)] rtl:bg-gradient-to-l rtl:shadow-[inset_-8px_0_8px_-8px_rgb(var(--c-ink)/0.18)]" /> : null}
+          {edges.end ? <div aria-hidden="true" data-scroll-cue="end" className="pointer-events-none absolute inset-y-px end-px w-10 rounded-e-xl bg-gradient-to-l from-surface via-surface/70 to-transparent shadow-[inset_-8px_0_8px_-8px_rgb(var(--c-ink)/0.18)] rtl:bg-gradient-to-r rtl:shadow-[inset_8px_0_8px_-8px_rgb(var(--c-ink)/0.18)]" /> : null}
         </div>
         <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
           {onExcel ? (
             <button
               type="button"
-              aria-label={`Download ${table.title} as Excel`}
+              aria-label={t('Download {title} as Excel', { title: table.title })}
               onClick={onExcel}
               className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:border-brand/30 hover:bg-ground"
             >
               <DownloadIcon />
-              Excel
+              <span translate="no">Excel</span>
             </button>
           ) : null}
-          {table.total !== undefined && table.total > table.rows.length ? <p className="text-xs text-ink-3">{`Showing ${table.rows.length} of ${table.total}`}</p> : null}
+          {table.total !== undefined && table.total > table.rows.length ? <p className="text-xs text-ink-3">{t('Showing {shown} of {total}', { shown: table.rows.length, total: table.total })}</p> : null}
           {table.rows.length > FIRST_ROWS ? (
             <button type="button" onClick={() => setAll((v) => !v)} className="tap text-xs font-medium text-brand hover:underline">
-              {all ? 'Show fewer rows' : `Show all ${table.rows.length} rows`}
+              {all ? t('Show fewer rows') : t('Show all {count} rows', { count: table.rows.length })}
             </button>
           ) : null}
         </div>
@@ -210,8 +211,8 @@ export function SourceChips({ sources }: { sources: MicoAiSource[] }) {
   const chip = 'inline-flex min-h-7 max-w-full items-center rounded-full bg-info-soft px-2.5 text-xs font-semibold text-info';
   return (
     <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-2">
-      <span aria-hidden="true">Sources:</span>
-      <ul aria-label="Sources" className="flex min-w-0 flex-wrap gap-1.5">
+      <span aria-hidden="true">{t('Sources:')}</span>
+      <ul aria-label={t('Sources')} className="flex min-w-0 flex-wrap gap-1.5">
         {sources.map((s) => (
           <li key={`${s.type}:${s.id}`} className="min-w-0">
             {s.url ? (
@@ -243,9 +244,9 @@ export function Thinking({ step }: { step: string | null }) {
             <span key={i} className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand motion-reduce:animate-none" style={{ animationDelay: `${i * 0.2}s` }} />
           ))}
         </span>
-        <span dir="auto">{step || 'Thinking…'}</span>
+        <span dir="auto">{step || t('Thinking…')}</span>
       </div>
-      <p className="text-xs text-ink-3">You can leave this page — the answer is kept in this chat, and you’ll be told when it’s ready.</p>
+      <p className="text-xs text-ink-3">{t('You can leave this page — the answer is kept in this chat, and you’ll be told when it’s ready.')}</p>
     </div>
   );
 }

@@ -1,8 +1,28 @@
 import type { BadgeTone } from '../components/ui/Badge';
-import type { MeetingStatus, AttendanceStatus, MeetingNoteType, ActionItemStatus } from '../api/meetings';
+import { ACTION_STATUS_LABELS, type MeetingStatus, type AttendanceStatus, type MeetingNoteType, type ActionItemStatus } from '../api/meetings';
 import { dueDayKey, isOverdue } from './due-date';
-import { clockText, dayKeyIn, dayText } from './day-words';
+import { clockText, dayKeyIn, dayText, type DayTextOptions } from './day-words';
 import { STATUS_CLASS } from './colour-classes';
+import { currentLang, t } from './i18n';
+import { fmtDate } from './i18n/format';
+
+/**
+ * Arabic version (Dec 2026): a calendar day ('YYYY-MM-DD') in words in the language in force — lib/day-words'
+ * fixed English ("Tue 1 Oct") for English, Intl's Arabic month and weekday names for Arabic. Never moved by a zone.
+ */
+export function meetingDayText(key: string, opts: DayTextOptions = {}): string {
+  if (currentLang() !== 'ar') return dayText(key, opts);
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(key ?? '');
+  if (!m) return '';
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12));
+  return fmtDate(d, {
+    timeZone: 'UTC',
+    day: 'numeric',
+    month: opts.month === 'long' ? 'long' : 'short',
+    ...(opts.year === false ? {} : { year: 'numeric' }),
+    ...(opts.weekday ? { weekday: opts.weekday } : {}),
+  });
+}
 
 /**
  * 1.23.8 An action item's status in the one colour scheme, read like a task's: Open (To do slate), In progress
@@ -22,6 +42,11 @@ export function actionStatusClass(status: ActionItemStatus): string {
     default:
       return STATUS_CLASS.TODO.chip;
   }
+}
+
+/** An action item's status in words, in the language in force ("Open" is the status, not the button). */
+export function actionStatusLabel(status: ActionItemStatus): string {
+  return status === 'OPEN' ? t('Open', undefined, 'status') : t(ACTION_STATUS_LABELS[status] ?? status);
 }
 
 export function actionStatusTone(status: ActionItemStatus): BadgeTone {
@@ -48,7 +73,7 @@ export function formatDueDate(iso: string | null, timeZone = 'Asia/Muscat'): str
   if (!iso) return '';
   const key = dueDayKey(iso, timeZone);
   if (!key) return '';
-  return dayText(key, { year: false });
+  return meetingDayText(key, { year: false });
 }
 
 /** An action item is overdue once its due day is before today in the company time zone, while still open. */
@@ -119,7 +144,7 @@ export function attendanceTone(status: AttendanceStatus): BadgeTone {
 function fmt(kind: 'date' | 'time' | 'day', timeZone?: string): { format: (d: Date) => string } {
   if (kind === 'day') return { format: (d) => dayKeyIn(d, timeZone) };
   if (kind === 'time') return { format: (d) => clockText(d, timeZone) };
-  return { format: (d) => dayText(dayKeyIn(d, timeZone), { weekday: 'short', year: false }) };
+  return { format: (d) => meetingDayText(dayKeyIn(d, timeZone), { weekday: 'short', year: false }) };
 }
 
 /**

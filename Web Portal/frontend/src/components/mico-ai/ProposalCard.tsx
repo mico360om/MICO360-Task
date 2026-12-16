@@ -5,6 +5,7 @@ import { cardHeading, changeLabel, confirmBody, countdown, initialTicks, remaini
 import { useDateSettings } from '../../lib/useDatePrefs';
 import { useSourceTarget } from './AnswerParts';
 import { KindBadge, RowEditor, RowSummary, type Shown } from './proposal-rows';
+import { msg, plural, t } from '../../lib/i18n';
 
 /** What the card can ask the page to do. Each resolves with an error to show, or null once done. */
 export interface ProposalActions {
@@ -26,8 +27,8 @@ function useNow(active: boolean): number {
   useEffect(() => {
     if (!active) return;
     setNow(Date.now());
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
   }, [active]);
   return now;
 }
@@ -63,41 +64,43 @@ const CheckIcon = () => (
  */
 function ResultLine({ result, gone = false }: { result: NonNullable<ProposalChange['result']>; gone?: boolean }) {
   const target = useSourceTarget();
-  if (result.status === 'started') return <p className="text-sm text-ink-2">Being made…</p>;
+  if (result.status === 'started') return <p className="text-sm text-ink-2">{t('Being made…')}</p>;
   if (result.status === 'done') {
     return (
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
         <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-xs font-semibold text-success">
           <CheckIcon />
-          Done
+          {t('Done')}
         </span>
         {result.link && !gone ? (
           <Link to={target(result.link.url)} className="tap font-semibold text-brand underline-offset-2 hover:underline">
-            {`Open ${result.link.label}`}
+            {t('Open {name}', { name: result.link.label })}
           </Link>
         ) : null}
         {result.message ? <span dir="auto" className="text-ink-2">{result.message}</span> : null}
       </div>
     );
   }
-  if (result.status === 'skipped') return <p className="text-sm text-ink-3">Skipped (not ticked).</p>;
+  if (result.status === 'skipped') return <p className="text-sm text-ink-3">{t('Skipped (not ticked).')}</p>;
   return (
     <p dir="auto" className="rounded-lg bg-danger-soft px-2.5 py-1.5 text-sm text-danger [overflow-wrap:anywhere]">
-      {`${result.status === 'refused' ? 'Refused' : 'Failed'}: ${result.message ?? 'This change couldn’t be made.'}`}
+      {result.status === 'refused'
+        ? t('Refused: {reason}', { reason: result.message ?? t('This change couldn’t be made.') })
+        : t('Failed: {reason}', { reason: result.message ?? t('This change couldn’t be made.') })}
     </p>
   );
 }
 
 function UndoLine({ undo }: { undo: NonNullable<ProposalChange['undo']> }) {
-  if (undo.status === 'started') return <p className="text-sm text-ink-2">Being put back…</p>;
+  if (undo.status === 'started') return <p className="text-sm text-ink-2">{t('Being put back…')}</p>;
   return undo.status === 'undone' ? (
-    <p dir="auto" className="text-sm text-ink-2">{`Undone: ${undo.message ?? 'put back as it was.'}`}</p>
+    <p dir="auto" className="text-sm text-ink-2">{t('Undone: {reason}', { reason: undo.message ?? t('put back as it was.') })}</p>
   ) : (
-    <p dir="auto" className="rounded-lg bg-warning-soft px-2.5 py-1.5 text-sm text-ink [overflow-wrap:anywhere]">{`Not undone: ${undo.message ?? 'it couldn’t be put back.'}`}</p>
+    <p dir="auto" className="rounded-lg bg-warning-soft px-2.5 py-1.5 text-sm text-ink [overflow-wrap:anywhere]">{t('Not undone: {reason}', { reason: undo.message ?? t('it couldn’t be put back.') })}</p>
   );
 }
 
-const CANCELLED = 'Cancelled — nothing was changed.';
+const CANCELLED = msg('Cancelled — nothing was changed.');
 
 const primary =
   'inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-brand px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand/90 disabled:cursor-not-allowed disabled:opacity-50 touch-wide:!min-h-[44px]';
@@ -148,15 +151,15 @@ export function ProposalCard({ proposal, actions }: { proposal: MicoAiProposal; 
     if (p.status === 'done' && acted.current === 'confirm') {
       acted.current = null;
       summaryRef.current?.focus();
-      a?.announce(`Changes made: ${resultSummary(p.items)}.`);
+      a?.announce(t('Changes made: {summary}.', { summary: resultSummary(p.items) }));
     } else if (p.status === 'undone' && acted.current === 'undo') {
       acted.current = null;
       summaryRef.current?.focus();
-      a?.announce(`Undo: ${undoSummary(p.items)}.`);
+      a?.announce(t('Undo: {summary}.', { summary: undoSummary(p.items) }));
     } else if (p.status === 'cancelled' && acted.current === 'cancel') {
       acted.current = null;
       summaryRef.current?.focus();
-      a?.announce(CANCELLED);
+      a?.announce(t(CANCELLED));
     }
     if (p.status !== 'proposed') {
       busyRef.current = false;
@@ -167,8 +170,8 @@ export function ProposalCard({ proposal, actions }: { proposal: MicoAiProposal; 
   // Another tab is making (or undoing) these changes: look again until it is done.
   useEffect(() => {
     if (status !== 'confirming' && status !== 'undoing') return;
-    const t = setInterval(() => latest.current.actions?.refresh?.(), 2000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => latest.current.actions?.refresh?.(), 2000);
+    return () => clearInterval(timer);
   }, [status]);
 
   useLayoutEffect(() => {
@@ -201,7 +204,7 @@ export function ProposalCard({ proposal, actions }: { proposal: MicoAiProposal; 
     setEdits((e) => ({ ...e, [item.id]: { ...e[item.id], ...patch } }));
     if (show) setShown((s) => ({ ...s, [item.id]: { ...s[item.id], ...show } }));
     // Editing a change means it is wanted — once nothing on it is left to put right.
-    setTicks((t) => ({ ...t, [item.id]: remainingNeeds(item, next).length === 0 }));
+    setTicks((tk) => ({ ...tk, [item.id]: remainingNeeds(item, next).length === 0 }));
   };
   const toggleOpen = (id: string) =>
     setOpen((o) => {
@@ -230,11 +233,11 @@ export function ProposalCard({ proposal, actions }: { proposal: MicoAiProposal; 
               checked={ticked === eligible.length}
               onChange={() => {
                 const on = ticked !== eligible.length;
-                setTicks((t) => ({ ...t, ...Object.fromEntries(eligible.map((i) => [i.id, on])) }));
+                setTicks((tk) => ({ ...tk, ...Object.fromEntries(eligible.map((i) => [i.id, on])) }));
               }}
               disabled={!!busy}
             />
-            Select all
+            {t('Select all')}
           </label>
         ) : null}
       </header>
@@ -264,7 +267,7 @@ export function ProposalCard({ proposal, actions }: { proposal: MicoAiProposal; 
                         aria-label={label}
                         className="mt-0.5 h-4 w-4 accent-brand disabled:cursor-not-allowed"
                         checked={!!ticks[item.id] && needs.length === 0}
-                        onChange={(e) => setTicks((t) => ({ ...t, [item.id]: e.target.checked }))}
+                        onChange={(e) => setTicks((tk) => ({ ...tk, [item.id]: e.target.checked }))}
                         disabled={!!busy || needs.length > 0}
                       />
                     </label>
@@ -274,14 +277,14 @@ export function ProposalCard({ proposal, actions }: { proposal: MicoAiProposal; 
                   <div className="flex items-center justify-between gap-2">
                     <KindBadge item={item} />
                     {proposed && !item.locked ? (
-                      <button type="button" aria-label={`Edit ${label}`} aria-expanded={editing} onClick={() => toggleOpen(item.id)} disabled={!!busy} className={quiet}>
-                        {editing ? 'Done editing' : 'Edit'}
+                      <button type="button" aria-label={t('Edit {name}', { name: label })} aria-expanded={editing} onClick={() => toggleOpen(item.id)} disabled={!!busy} className={quiet}>
+                        {editing ? t('Done editing') : t('Edit')}
                       </button>
                     ) : null}
                   </div>
                   <RowSummary item={item} when={when} />
-                  {proposed && item.locked ? <p dir="auto" className="text-sm text-danger">{`Can’t do: ${item.problem ?? 'this change can’t be made.'}`}</p> : null}
-                  {needs.length ? <p dir="auto" className="text-sm text-danger">{`Put right first: ${needs.map((n) => n.message).join(' ')}`}</p> : null}
+                  {proposed && item.locked ? <p dir="auto" className="text-sm text-danger">{t('Can’t do: {reason}', { reason: item.problem ?? t('this change can’t be made.') })}</p> : null}
+                  {needs.length ? <p dir="auto" className="text-sm text-danger">{t('Put right first: {list}', { list: needs.map((n) => n.message).join(' ') })}</p> : null}
                   {proposed && item.warning ? <p dir="auto" className="text-xs text-warning">{item.warning}</p> : null}
                   {editing ? (
                     <div className="rounded-xl border border-line bg-ground/50 p-3">
@@ -303,7 +306,7 @@ export function ProposalCard({ proposal, actions }: { proposal: MicoAiProposal; 
             {proposal.hasMeetings ? (
               <label className="inline-flex min-h-8 cursor-pointer items-center gap-2 text-sm text-ink touch-wide:!min-h-[44px]">
                 <input type="checkbox" className="h-4 w-4 accent-brand" checked={invite} onChange={(e) => setInvite(e.target.checked)} disabled={!!busy} />
-                Email the invitations
+                {t('Email the invitations')}
               </label>
             ) : null}
             <div className="flex flex-wrap items-center gap-2">
@@ -312,23 +315,23 @@ export function ProposalCard({ proposal, actions }: { proposal: MicoAiProposal; 
                 className={primary}
                 onClick={() => void confirm()}
                 disabled={off || ticked === 0}
-                aria-label={busy === 'confirm' ? undefined : `Confirm ${ticked} ${ticked === 1 ? 'change' : 'changes'}`}
+                aria-label={busy === 'confirm' ? undefined : plural(ticked, { one: 'Confirm {count} change', other: 'Confirm {count} changes' })}
               >
-                {busy === 'confirm' ? 'Making the changes…' : `Confirm (${ticked})`}
+                {busy === 'confirm' ? t('Making the changes…') : t('Confirm ({n})', { n: ticked })}
               </button>
               <button type="button" className={secondary} onClick={() => void run('cancel', (a) => a.cancel())} disabled={off}>
-                Cancel
+                {t('Cancel')}
               </button>
-              <p className="text-xs text-ink-3">Nothing changes until you confirm. You can undo for 15 minutes.</p>
+              <p className="text-xs text-ink-3">{t('Nothing changes until you confirm. You can undo for 15 minutes.')}</p>
             </div>
           </>
         ) : status === 'confirming' ? (
-          <p className="text-sm text-ink-2">Making these changes…</p>
+          <p className="text-sm text-ink-2">{t('Making these changes…')}</p>
         ) : status === 'undoing' ? (
-          <p className="text-sm text-ink-2">Putting these changes back…</p>
+          <p className="text-sm text-ink-2">{t('Putting these changes back…')}</p>
         ) : status === 'cancelled' || status === 'superseded' ? (
           <p ref={summaryRef} tabIndex={-1} className="rounded text-sm text-ink-2 outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
-            {status === 'cancelled' ? CANCELLED : 'Replaced by a newer answer — nothing was changed.'}
+            {status === 'cancelled' ? t(CANCELLED) : t('Replaced by a newer answer — nothing was changed.')}
           </p>
         ) : (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -336,11 +339,11 @@ export function ProposalCard({ proposal, actions }: { proposal: MicoAiProposal; 
               {status === 'undone' ? undoSummary(proposal.items) : resultSummary(proposal.items)}
             </p>
             {status === 'done' && canUndoNow && left > 0 ? (
-              <button type="button" className={secondary} onClick={() => void run('undo', (a) => a.undo())} disabled={off} aria-label="Undo these changes (open for 15 minutes)">
-                {busy === 'undo' ? 'Undoing…' : `Undo (${countdown(left)})`}
+              <button type="button" className={secondary} onClick={() => void run('undo', (a) => a.undo())} disabled={off} aria-label={t('Undo these changes (open for 15 minutes)')}>
+                {busy === 'undo' ? t('Undoing…') : t('Undo ({time})', { time: countdown(left) })}
               </button>
             ) : status === 'done' && proposal.undoUntil && proposal.items.some((i) => i.result?.status === 'done') ? (
-              <p className="text-xs text-ink-3">Undo is no longer available.</p>
+              <p className="text-xs text-ink-3">{t('Undo is no longer available.')}</p>
             ) : null}
           </div>
         )}

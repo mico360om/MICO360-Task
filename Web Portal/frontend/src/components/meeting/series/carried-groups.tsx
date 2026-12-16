@@ -4,6 +4,7 @@ import type { CarriedItem } from '../../../api/meeting-series';
 import type { MeetingTableExtraGroup } from '../MeetingTable';
 import { seriesDay } from '../../../lib/meeting-series';
 import { TOUCH_TALL } from '../../../lib/touch';
+import { t } from '../../../lib/i18n';
 
 const STATUS_ONLY = new Set(['status'] as const);
 
@@ -43,7 +44,7 @@ export function carriedTableGroups(items: readonly CarriedItem[], opts: { timeZo
   return [
     {
       key: 'carried',
-      label: 'Open from earlier meetings',
+      label: t('Open from earlier meetings'),
       items: items.map(asActionItem),
       note: (i) => {
         const c = byId.get(i.id);
@@ -53,10 +54,10 @@ export function carriedTableGroups(items: readonly CarriedItem[], opts: { timeZo
           <Link
             to={`/meetings/${encodeURIComponent(c.meeting.id)}`}
             title={c.meeting.title}
-            aria-label={`from ${from}: ${c.meeting.title}`}
+            aria-label={t('from {day}: {title}', { day: from, title: c.meeting.title })}
             className={`inline-flex items-center rounded-sm text-ink-2 underline-offset-2 hover:text-brand hover:underline ${TOUCH_TALL}`}
           >
-            from {from}
+            {t('from {day}', { day: from })}
           </Link>
         );
       },

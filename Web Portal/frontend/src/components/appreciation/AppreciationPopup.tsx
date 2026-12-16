@@ -6,7 +6,8 @@ import { dialogLayer, dialogPanel } from '../ui/dialog-size';
 import { isCustomColour, themeStyle, dayWords } from '../../lib/appreciation';
 import { AppreciationIconSvg, CompanyMark, ConfettiBurst } from './AppreciationArt';
 import { useMyAppreciations } from './useMyAppreciations';
-import { NoteField } from './AcceptNote';
+import { FromName, NoteField } from './AcceptNote';
+import { t } from '../../lib/i18n';
 import type { ApiAppreciation } from '../../api/appreciations';
 
 /**
@@ -67,7 +68,7 @@ function PopupFor({ a, onAccept, onClose, problem }: { a: ApiAppreciation; onAcc
 export function AppreciationPopupPreview({ a, play = 0 }: { a: ApiAppreciation; play?: number }) {
   const id = useId();
   return (
-    <div role="group" aria-label="Preview of the popup" className="card flex flex-col overflow-hidden p-0" data-appreciation-preview>
+    <div role="group" aria-label={t('Preview of the popup')} className="card flex flex-col overflow-hidden p-0" data-appreciation-preview>
       <PopupContent a={a} ids={{ title: `${id}-title`, message: `${id}-message` }} preview play={play} note="" onNote={() => {}} busy={false} problem={null} onClose={() => {}} onAccept={() => {}} />
     </div>
   );
@@ -112,7 +113,7 @@ function PopupContent({
             <p className="text-[11px] font-semibold uppercase tracking-wider ap-ink-90">
               <bdi>{a.company.name}</bdi> · {dayWords(a.day)}
             </p>
-            <p className="text-sm">You’ve been appreciated</p>
+            <p className="text-sm">{t('You’ve been appreciated')}</p>
           </div>
           <span className="ms-auto grid h-12 w-12 flex-none place-items-center ap-chip rounded-full">
             <AppreciationIconSvg icon={a.icon} size={26} />
@@ -127,7 +128,7 @@ function PopupContent({
           {a.message}
         </p>
         <p className="mt-3 text-sm text-ink-2">
-          From <bdi className="font-semibold text-ink">{a.sender.name}</bdi>
+          <FromName name={a.sender.name} className="font-semibold text-ink" />
         </p>
         <div aria-hidden={preview || undefined} className={preview ? 'pointer-events-none select-none' : undefined}>
           <div className="mt-4">
@@ -140,10 +141,10 @@ function PopupContent({
           ) : null}
           <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button variant="secondary" onClick={onClose} disabled={busy} className="touch-wide:!min-h-11" {...still}>
-              Close
+              {t('Close')}
             </Button>
             <Button loading={busy} className="touch-wide:!min-h-11" onClick={onAccept} {...still}>
-              Accept appreciation
+              {t('Accept appreciation')}
             </Button>
           </div>
         </div>

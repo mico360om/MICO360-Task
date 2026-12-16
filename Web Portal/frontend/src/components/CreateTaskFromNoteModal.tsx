@@ -19,6 +19,7 @@ import { ModalPortal } from './ui/ModalPortal';
 import { projectOption } from './project-option';
 import { Icon } from './meeting/kit';
 import { dialogLayer, dialogPanel } from './ui/dialog-size';
+import { msg, t } from '../lib/i18n';
 
 export interface CreateTaskFromNoteModalProps {
   meetingId: string;
@@ -32,10 +33,10 @@ export interface CreateTaskFromNoteModalProps {
 }
 
 const PRIORITY_OPTIONS: { value: Priority; label: string }[] = [
-  { value: 'LOW', label: 'Low' },
-  { value: 'NORMAL', label: 'Normal' },
-  { value: 'HIGH', label: 'High' },
-  { value: 'URGENT', label: 'Urgent' },
+  { value: 'LOW', label: msg('Low') },
+  { value: 'NORMAL', label: msg('Normal') },
+  { value: 'HIGH', label: msg('High') },
+  { value: 'URGENT', label: msg('Urgent') },
 ];
 
 function deriveTitle(body: string): string {
@@ -75,9 +76,8 @@ export function CreateTaskFromNoteModal({ meetingId, note, defaultProjectId, onC
   // made from a note goes on today's board, so there is no later board day here).
   const today = todayKey(useCompanyTimeZone());
   const autoDue = defaultDueDay((Array.isArray(projectsQ.data) ? projectsQ.data : []).find((p) => p.id === projectId), dueDate, null, today);
-  const assigneeOptions = useMemo(
+  const memberOptions = useMemo(
     () => [
-      { value: '', label: 'Unassigned' },
       ...(projectId && Array.isArray(membersQ.data) ? membersQ.data : []).map((u) => ({
         value: u.id,
         label: `${u.firstName} ${u.lastName}`.trim() || u.username,
@@ -86,6 +86,7 @@ export function CreateTaskFromNoteModal({ meetingId, note, defaultProjectId, onC
     ],
     [projectId, membersQ.data],
   );
+  const assigneeOptions = [{ value: '', label: t('Unassigned') }, ...memberOptions];
 
   function chooseProject(next: string) {
     setProjectId(next);
@@ -111,26 +112,26 @@ export function CreateTaskFromNoteModal({ meetingId, note, defaultProjectId, onC
       onCreated();
     },
     // Show the server's reason (e.g. the note already has a task, or no access to that project).
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'Couldn’t create the task. Check your connection and try again.'),
+    onError: (err) => setError(err instanceof ApiError ? err.message : t('Couldn’t create the task. Check your connection and try again.')),
   });
 
   function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!title.trim()) { setError('Give the task a title.'); return; }
-    if (!projectId) { setError('Choose a project for this task.'); return; }
+    if (!title.trim()) { setError(t('Give the task a title.')); return; }
+    if (!projectId) { setError(t('Choose a project for this task.')); return; }
     createMut.mutate();
   }
 
   const intro = (
     <>
       <h2 className="mb-1 flex items-center gap-2 font-display text-xl font-bold text-ink">
-        <span className="text-brand">{Icon.task}</span> Create task from note
+        <span className="text-brand">{Icon.task}</span> {t('Create task from note')}
       </h2>
 
       {/* Source note context */}
       <div className="rounded-lg border border-line bg-ground/50 p-3">
-        <Badge tone="brand">{NOTE_TYPE_LABELS[note.type]}</Badge>
+        <Badge tone="brand">{t(NOTE_TYPE_LABELS[note.type])}</Badge>
         <p dir="auto" className="mt-1.5 line-clamp-3 whitespace-pre-wrap text-sm text-ink-2">{noteWords(note)}</p>
       </div>
     </>
@@ -140,27 +141,30 @@ export function CreateTaskFromNoteModal({ meetingId, note, defaultProjectId, onC
     <ModalPortal>
       <div className={dialogLayer('form')}>
         <div className="absolute inset-0 bg-scrim animate-fade-in" onClick={onClose} aria-hidden="true" />
-        <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Create task from note" className={`keyboard-flow-cramped card relative flex ${dialogPanel('form')} animate-scale-in flex-col overflow-hidden`}>
+        <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t('Create task from note')} className={`keyboard-flow-cramped card relative flex ${dialogPanel('form')} animate-scale-in flex-col overflow-hidden`}>
           {created ? (
             <div className="min-h-0 flex-1 overflow-y-auto p-6">
               {intro}
               <div className="mt-4 flex flex-col gap-3">
                 <p className="rounded-lg bg-success-soft px-3 py-2 text-sm text-success">
-                  Task <span className="font-semibold">{created.key}</span> created — “<span dir="auto">{created.title}</span>”.
+                  {(() => {
+                    const [a, b, c] = t('Task {key} created — “{title}”.', { key: '\u0000', title: '\u0000' }).split('\u0000');
+                    return <>{a}<span className="font-semibold">{created.key}</span>{b}<span dir="auto">{created.title}</span>{c}</>;
+                  })()}
                 </p>
                 {tracked?.ok ? (
-                  <p className="text-sm text-ink-2">It’s also on the meeting’s action items, linked to the task — no need to add it again.</p>
+                  <p className="text-sm text-ink-2">{t('It’s also on the meeting’s action items, linked to the task — no need to add it again.')}</p>
                 ) : tracked ? (
                   <p role="status" className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">{tracked.message}</p>
                 ) : null}
                 {assigneeWarning ? (
                   <p role="status" className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
-                    It couldn’t be assigned: {assigneeWarning} Assign someone from the task instead.
+                    {t('It couldn’t be assigned: {reason} Assign someone from the task instead.', { reason: assigneeWarning })}
                   </p>
                 ) : null}
                 <div className="flex gap-2">
-                  {onOpenTask ? <Button onClick={() => { onOpenTask(created.id); onClose(); }}>Open task</Button> : null}
-                  <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm font-medium text-ink-2 transition-colors hover:bg-ground">Done</button>
+                  {onOpenTask ? <Button onClick={() => { onOpenTask(created.id); onClose(); }}>{t('Open task')}</Button> : null}
+                  <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm font-medium text-ink-2 transition-colors hover:bg-ground">{t('Done', undefined, 'button')}</button>
                 </div>
               </div>
             </div>
@@ -171,34 +175,34 @@ export function CreateTaskFromNoteModal({ meetingId, note, defaultProjectId, onC
                 <div className="mb-1">{intro}</div>
                 {error ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p> : null}
                 <div className="flex flex-col gap-1.5">
-                  <FieldLabel htmlFor="ctn-title" required>Title</FieldLabel>
+                  <FieldLabel htmlFor="ctn-title" required>{t('Title')}</FieldLabel>
                   <input id="ctn-title" dir="auto" maxLength={191} value={title} onChange={(e) => setTitle(e.target.value)} className={fieldClass(false)} />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <FieldLabel required>Project</FieldLabel>
-                  <SearchableSelect ariaLabel="Project" placeholder="Choose a project…" options={projectOptions} value={projectId} onChange={chooseProject} />
-                  {!defaultProjectId ? <p className="text-xs text-ink-2">This is a standalone meeting — pick a board for the task.</p> : null}
+                  <FieldLabel required>{t('Project')}</FieldLabel>
+                  <SearchableSelect ariaLabel={t('Project')} placeholder={t('Choose a project…')} options={projectOptions} value={projectId} onChange={chooseProject} />
+                  {!defaultProjectId ? <p className="text-xs text-ink-2">{t('This is a standalone meeting — pick a board for the task.')}</p> : null}
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="flex flex-col gap-1.5">
-                    <FieldLabel>Priority</FieldLabel>
-                    <SearchableSelect ariaLabel="Priority" options={PRIORITY_OPTIONS} value={priority} onChange={(v) => setPriority(v as Priority)} />
+                    <FieldLabel>{t('Priority')}</FieldLabel>
+                    <SearchableSelect ariaLabel={t('Priority')} options={PRIORITY_OPTIONS.map((o) => ({ ...o, label: t(o.label) }))} value={priority} onChange={(v) => setPriority(v as Priority)} />
                   </div>
                   <div className="flex flex-col gap-1.5">
-                    <FieldLabel htmlFor="ctn-due">Due date</FieldLabel>
+                    <FieldLabel htmlFor="ctn-due">{t('Due date')}</FieldLabel>
                     <input id="ctn-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} aria-describedby={autoDue ? 'ctn-due-note' : undefined} className={fieldClass(false)} />
                     {autoDue ? <p id="ctn-due-note" className="text-xs text-ink-2">{defaultDueNote(autoDue, today)}</p> : null}
                   </div>
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <FieldLabel>Assignee</FieldLabel>
-                  <SearchableSelect ariaLabel="Assignee" placeholder="Unassigned" options={assigneeOptions} value={assigneeId} onChange={setAssigneeId} />
-                  {!projectId ? <p className="text-xs text-ink-2">Choose a project to pick someone from its team.</p> : null}
+                  <FieldLabel>{t('Assignee')}</FieldLabel>
+                  <SearchableSelect ariaLabel={t('Assignee')} placeholder={t('Unassigned')} options={assigneeOptions} value={assigneeId} onChange={setAssigneeId} />
+                  {!projectId ? <p className="text-xs text-ink-2">{t('Choose a project to pick someone from its team.')}</p> : null}
                 </div>
               </div>
               <div className="flex flex-none items-center gap-2 border-t border-line px-6 py-3">
-                <button type="button" title="Cancel (Esc)" aria-keyshortcuts="Escape" onClick={onClose} className="!min-h-[44px] flex-1 rounded-xl border border-line px-4 text-sm font-semibold text-ink transition-colors hover:bg-ground disabled:opacity-50">Cancel</button>
-                <Button type="submit" shortcut="submit" showShortcut loading={createMut.isPending} className="!min-h-[44px] flex-[2]">{createMut.isPending ? 'Creating…' : 'Create task'}</Button>
+                <button type="button" title={t('Cancel (Esc)')} aria-keyshortcuts="Escape" onClick={onClose} className="!min-h-[44px] flex-1 rounded-xl border border-line px-4 text-sm font-semibold text-ink transition-colors hover:bg-ground disabled:opacity-50">{t('Cancel')}</button>
+                <Button type="submit" shortcut="submit" showShortcut loading={createMut.isPending} className="!min-h-[44px] flex-[2]">{createMut.isPending ? t('Creating…') : t('Create task')}</Button>
               </div>
             </form>
           )}
