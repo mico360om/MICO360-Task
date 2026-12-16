@@ -182,3 +182,18 @@ describe('reportFileName', () => {
     expect(reportFileName('tasks-report', { ...meta, projectName: 'مشروع الإطلاق' }, 'pdf')).toBe('tasks-report-2026-10-01.pdf');
   });
 });
+
+// Arabic version (Dec 2026): the report in the downloader's language.
+describe('report exports in Arabic', () => {
+  const meta: ReportMeta = { title: 'تقرير المهام', generatedAt: new Date('2026-10-01T06:00:00Z'), timeZone: 'Asia/Muscat', generatedBy: 'Sara Ahmed', projectName: null, memberName: null, from: '2026-09-01', to: '2026-09-30' };
+  it('Excel: Arabic sheet names, columns and words; no direction marks in cells', () => {
+    const sheets = reportSheets(bundle(), meta, undefined, 'ar');
+    expect(sheets.map((s) => s.name)).toEqual(['الملخص', 'الحالة', 'المشاريع', 'عبء عمل الفريق', 'الاتجاه', 'المهام']);
+    expect(sheets[0]!.rows[0]![0]).toBe('إجمالي المهام');
+    expect(JSON.stringify(sheets)).not.toMatch(/[\u2066-\u2069]/);
+    expect(filterSummary(meta, undefined, 'ar')).toContain('المشروع: كل المشاريع');
+  });
+  it('PDF: builds in Arabic', () => {
+    expect(reportPdf(bundle(), meta, undefined, null, 'ar').subarray(0, 4).toString()).toBe('%PDF');
+  });
+});

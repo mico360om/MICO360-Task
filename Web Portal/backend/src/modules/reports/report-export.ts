@@ -9,6 +9,8 @@ import type { XlsxSheet, XlsxValue } from '../../lib/xlsx-writer';
 import { BRAND, CATEGORY_COLOR, CATEGORY_ORDER, categoryLabel, formatDateTime, formatDay, printedLine, priorityLabel, slugPart, wallClock } from '../../lib/export-format';
 import { OVERDUE_TONES, STATUS_TONES } from '../../lib/colour-scheme';
 import { resolveBrand } from '../email/brand';
+import { words, type Lang } from '../../lib/export-i18n';
+import { isolate } from '../../lib/pdf-text';
 import type { CompletionStats, ProjectPerformance, ReportFilter, ReportService, TaskListRow, UserWorkload } from './report-service';
 import type { TimeSeriesResult } from './report-timeseries';
 import type { PdfBrand } from '../companies/company-branding';
@@ -45,6 +47,35 @@ export interface ReportMeta {
 const PDF_TASK_LIMIT = 1500;
 const EMPTY = 'No tasks match these filters.';
 
+/**
+ * Arabic version (Dec 2026): a report is in the language of the person who downloads it. The builders are synchronous,
+ * so the words are set once at the start of each (as task-export.ts does); English is the text as written.
+ */
+let W = words('en');
+const L = (text: string, vars?: Record<string, string | number>) => W.t(text, vars);
+const ar = () => W.lang === 'ar';
+/** A list of names: each isolated and joined with the Arabic comma in Arabic; as before in English. */
+const list = (items: string[]) => (ar() ? items.map(isolate).join('، ') : items.join(', '));
+const day = (key: string | null | undefined) => formatDay(key, {}, W.lang);
+
+/**
+ * Excel needs no direction marks (it orders each cell itself): the PDF's isolates (FSI/PDI) are taken out of every
+ * text of an Arabic workbook, so a cell holds exactly the words (filters and copies work).
+ */
+const MARKS = /[\u2066-\u2069]/g;
+function withoutMarks(sheets: XlsxSheet[]): XlsxSheet[] {
+  const plain = <T>(v: T): T => (typeof v === 'string' ? (v.replace(MARKS, '') as T) : v);
+  return sheets.map((s) => ({
+    ...s,
+    name: plain(s.name),
+    ...(s.title !== undefined ? { title: plain(s.title) } : {}),
+    ...(s.notes ? { notes: s.notes.map(plain) } : {}),
+    columns: s.columns.map((c) => ({ ...c, header: plain(c.header) })),
+    rows: s.rows.map((r) => r.map(plain)),
+  }));
+}
+
+
 /** Load everything a report needs, with one set of filters. */
 export async function loadReportBundle(svc: ReportService, opts: { filter: ReportFilter; from: string; to: string }): Promise<ReportBundle> {
   const [completion, status, projects, workload, series, tasks] = await Promise.all([
@@ -62,7 +93,16 @@ export async function loadReportBundle(svc: ReportService, opts: { filter: Repor
 const PERIOD_SECTIONS: ReportSection[] = ['summary', 'trend'];
 
 /** The filters in words. The trend period is named only when a section that uses it is included. */
-export function filterSummary(meta: ReportMeta, sections: ReportSection[] = ALL_SECTIONS): string {
+export function filterSummary(meta: ReportMeta, sections: ReportSection[] = ALL_SECTIONS, lang: Lang = 'en'): string {
+  if (lang === 'ar') {
+    const { t } = words(lang);
+    return [
+      meta.projectName ? t('Project: {name}', { name: isolate(meta.projectName) }) : t('Project: All projects'),
+      meta.memberName ? t('Team member: {name}', { name: isolate(meta.memberName) }) : t('Team member: Everyone'),
+      ...(sections.some((x) => PERIOD_SECTIONS.includes(x)) ? [t('Trend period: {from} – {to}', { from: formatDay(meta.from, {}, lang), to: formatDay(meta.to, {}, lang) })] : []),
+      ...(meta.includeArchived ? [t('Archived tasks included')] : []),
+    ].join(' · ');
+  }
   return [
     `Project: ${meta.projectName || 'All projects'}`,
     `Team member: ${meta.memberName || 'Everyone'}`,
@@ -72,6 +112,8 @@ export function filterSummary(meta: ReportMeta, sections: ReportSection[] = ALL_
 }
 
 function generatedLine(meta: ReportMeta): string {
+  if (ar())
+    return L(meta.generatedBy ? 'Generated {when} ({zone}) by {name}' : 'Generated {when} ({zone})', { when: formatDateTime(meta.generatedAt, meta.timeZone, W.lang), zone: isolate(meta.timeZone), name: isolate(meta.generatedBy ?? '') });
   return `Generated ${formatDateTime(meta.generatedAt, meta.timeZone)} (${meta.timeZone})${meta.generatedBy ? ` by ${meta.generatedBy}` : ''}`;
 }
 
@@ -103,86 +145,87 @@ const SECTION_TITLE: Record<ReportSection, string> = {
 // Excel
 // ---------------------------------------------------------------------------
 
-export function reportSheets(b: ReportBundle, meta: ReportMeta, sections: ReportSection[] = ALL_SECTIONS): XlsxSheet[] {
-  const notes = [filterSummary(meta, sections), generatedLine(meta)];
+export function reportSheets(b: ReportBundle, meta: ReportMeta, sections: ReportSection[] = ALL_SECTIONS, lang: Lang = 'en'): XlsxSheet[] {
+  W = words(lang);
+  const notes = [filterSummary(meta, sections, lang), generatedLine(meta)];
   // A single-section export is already named after its section: don't say it twice.
-  const titled = (section: ReportSection) => (sections.length === 1 ? meta.title : `${meta.title} — ${SECTION_TITLE[section]}`);
+  const titled = (section: ReportSection) => (sections.length === 1 ? meta.title : `${meta.title} — ${L(SECTION_TITLE[section])}`);
   const sheets: XlsxSheet[] = [];
   const total = b.completion.total;
 
   for (const section of sections) {
     if (section === 'summary') {
       sheets.push({
-        name: 'Summary',
+        name: L('Summary'),
         title: titled('summary'),
         notes,
-        columns: [{ header: 'Measure' }, { header: 'Value', kind: 'number' }],
+        columns: [{ header: L('Measure') }, { header: L('Value'), kind: 'number' }],
         rows: [
-          ['Total tasks', total],
-          ['Completed', b.completion.completed],
-          ['Completion rate (%)', pct(b.completion.completed, total)],
-          ['Open', total - b.completion.completed],
-          ['Overdue', b.tasks.filter((t) => t.overdue).length],
-          ['Completed on time', b.completion.onTime],
-          ['Completed late', b.completion.late],
-          ['On-time completion (%)', b.completion.onTimeRate],
-          ['Average completed per week', b.series.velocityPerWeek],
+          [L('Total tasks'), total],
+          [L('Completed'), b.completion.completed],
+          [L('Completion rate (%)'), pct(b.completion.completed, total)],
+          [L('Open'), total - b.completion.completed],
+          [L('Overdue'), b.tasks.filter((t) => t.overdue).length],
+          [L('Completed on time'), b.completion.onTime],
+          [L('Completed late'), b.completion.late],
+          [L('On-time completion (%)'), b.completion.onTimeRate],
+          [L('Average completed per week'), b.series.velocityPerWeek],
         ],
       });
     } else if (section === 'status') {
       const rows = statusRows(b.status);
       const sum = rows.reduce((s, r) => s + r.count, 0);
       sheets.push({
-        name: 'Status',
+        name: L('Status'),
         title: titled('status'),
         notes,
-        columns: [{ header: 'Status' }, { header: 'Tasks', kind: 'integer' }, { header: 'Share', kind: 'percent' }],
-        rows: rows.map((r) => [categoryLabel(r.category), r.count, pct(r.count, sum)]),
+        columns: [{ header: L('Status') }, { header: L('Tasks'), kind: 'integer' }, { header: L('Share'), kind: 'percent' }],
+        rows: rows.map((r) => [categoryLabel(r.category, lang), r.count, pct(r.count, sum)]),
       });
     } else if (section === 'projects') {
       sheets.push({
-        name: 'Projects',
+        name: L('Projects'),
         title: titled('projects'),
         notes,
-        columns: [{ header: 'Project' }, { header: 'Tasks', kind: 'integer' }, { header: 'Completed', kind: 'integer' }, { header: 'Overdue', kind: 'integer' }, { header: 'Completion', kind: 'percent' }],
+        columns: [{ header: L('Project') }, { header: L('Tasks'), kind: 'integer' }, { header: L('Completed'), kind: 'integer' }, { header: L('Overdue'), kind: 'integer' }, { header: L('Completion'), kind: 'percent' }],
         rows: byName(b.projects, (p) => p.projectName).map((p) => [p.projectName, p.total, p.completed, p.overdue, p.completionPct]),
       });
     } else if (section === 'workload') {
       sheets.push({
-        name: 'Team workload',
+        name: L('Team workload'),
         title: titled('workload'),
         notes,
-        columns: [{ header: 'Team member' }, { header: 'Username' }, { header: 'Assigned', kind: 'integer' }, { header: 'Completed', kind: 'integer' }, { header: 'Open', kind: 'integer' }, { header: 'Overdue', kind: 'integer' }],
+        columns: [{ header: L('Team member') }, { header: L('Username') }, { header: L('Assigned'), kind: 'integer' }, { header: L('Completed'), kind: 'integer' }, { header: L('Open'), kind: 'integer' }, { header: L('Overdue'), kind: 'integer' }],
         rows: byName(b.workload, (w) => w.name).map((w) => [w.name, w.username, w.assigned, w.completed, w.assigned - w.completed, w.overdue]),
       });
     } else if (section === 'trend') {
       sheets.push({
-        name: 'Trend',
+        name: L('Trend'),
         title: titled('trend'),
         notes,
-        columns: [{ header: 'Date', kind: 'date' }, { header: 'Created', kind: 'integer' }, { header: 'Completed', kind: 'integer' }, { header: 'Overdue', kind: 'integer' }, { header: 'Remaining', kind: 'integer' }, { header: 'Ideal remaining', kind: 'number' }],
+        columns: [{ header: L('Date'), kind: 'date' }, { header: L('Created'), kind: 'integer' }, { header: L('Completed'), kind: 'integer' }, { header: L('Overdue'), kind: 'integer' }, { header: L('Remaining'), kind: 'integer' }, { header: L('Ideal remaining'), kind: 'number' }],
         rows: b.series.points.map((p) => [{ date: p.date }, p.created, p.completed, p.overdue, p.remaining, Math.round(p.ideal * 10) / 10]),
       });
     } else if (section === 'tasks') {
       // Custom task fields: one column per field of the listed tasks' projects.
       const fieldCols = exportFieldColumns(b.tasks);
       sheets.push({
-        name: 'Tasks',
+        name: L('Tasks'),
         title: titled('tasks'),
         notes,
         columns: [
-          { header: 'Key' },
-          { header: 'Title', wrap: true },
-          { header: 'Project' },
-          { header: 'Status' },
-          { header: 'Priority' },
-          { header: 'Assignees', wrap: true },
-          { header: 'Guests', wrap: true },
-          { header: 'Categories', wrap: true },
-          { header: 'Due', kind: 'date' },
-          { header: 'Completed', kind: 'datetime' },
-          { header: 'Overdue' },
-          { header: 'Merged from', wrap: true },
+          { header: L('Key') },
+          { header: L('Title'), wrap: true },
+          { header: L('Project') },
+          { header: L('Status') },
+          { header: L('Priority') },
+          { header: L('Assignees'), wrap: true },
+          { header: L('Guests'), wrap: true },
+          { header: L('Categories'), wrap: true },
+          { header: L('Due'), kind: 'date' },
+          { header: L('Completed'), kind: 'datetime' },
+          { header: L('Overdue') },
+          { header: L('Merged from'), wrap: true },
           ...fieldCols.map((c) => c.column),
         ],
         rows: b.tasks.map((t): XlsxValue[] => [
@@ -190,20 +233,20 @@ export function reportSheets(b: ReportBundle, meta: ReportMeta, sections: Report
           t.title,
           t.projectName,
           t.status,
-          priorityLabel(t.priority),
-          t.assignees.join(', '),
-          (t.guests ?? []).join(', '),
-          (t.categories ?? []).join(', '),
+          priorityLabel(t.priority, lang),
+          list(t.assignees),
+          list(t.guests ?? []),
+          list(t.categories ?? []),
           t.dueDate ? { date: t.dueDate } : null,
           t.completedAt ? { date: wallClock(t.completedAt, meta.timeZone) } : null,
-          t.overdue ? 'Yes' : '',
-          t.mergedFrom?.length ? t.mergedFrom.join(', ') : '',
+          t.overdue ? L('Yes') : '',
+          t.mergedFrom?.length ? list(t.mergedFrom) : '',
           ...exportFieldCells(fieldCols, t.fields),
         ]),
       });
     }
   }
-  return sheets;
+  return ar() ? withoutMarks(sheets) : sheets;
 }
 
 // ---------------------------------------------------------------------------
@@ -211,27 +254,28 @@ export function reportSheets(b: ReportBundle, meta: ReportMeta, sections: Report
 // ---------------------------------------------------------------------------
 
 /** `company` (companies): the company's name before the product's in the credit line (2+ companies), and its logo. */
-export function reportPdf(b: ReportBundle, meta: ReportMeta, sections: ReportSection[] = ALL_SECTIONS, company?: PdfBrand | null): Buffer {
+export function reportPdf(b: ReportBundle, meta: ReportMeta, sections: ReportSection[] = ALL_SECTIONS, company?: PdfBrand | null, lang: Lang = 'en'): Buffer {
+  W = words(lang);
   const runningTitle = `${meta.title}${meta.projectName ? ` · ${meta.projectName}` : ''}`;
   // The tasks table, laid out first: whether it needs a landscape page decides how the report starts.
-  const taskCols: TableColumn[] = [{ header: 'Key', nowrap: true }, { header: 'Title' }, { header: 'Project' }, { header: 'Status' }, { header: 'Priority' }, { header: 'Assignees' }, { header: 'Due' }, { header: 'Completed' }];
+  const taskCols: TableColumn[] = [{ header: L('Key'), nowrap: true }, { header: L('Title') }, { header: L('Project') }, { header: L('Status') }, { header: L('Priority') }, { header: L('Assignees') }, { header: L('Due') }, { header: L('Completed') }];
   const shownTasks = b.tasks.slice(0, PDF_TASK_LIMIT);
   const taskRows = shownTasks.map((t) => [
     t.key,
     [
-      t.mergedFrom?.length ? `${t.title} (merged from ${t.mergedFrom.join(', ')})` : t.title,
+      t.mergedFrom?.length ? (ar() ? L('{title} (merged from {keys})', { title: isolate(t.title), keys: list(t.mergedFrom) }) : `${t.title} (merged from ${t.mergedFrom.join(', ')})`) : t.title,
       // 1.24: its guests and categories under the title (the table has no room for two more columns).
-      t.guests?.length ? `Guests: ${t.guests.join(', ')}` : '',
-      t.categories?.length ? `Categories: ${t.categories.join(', ')}` : '',
+      t.guests?.length ? (ar() ? L('Guests: {names}', { names: list(t.guests) }) : `Guests: ${t.guests.join(', ')}`) : '',
+      t.categories?.length ? (ar() ? L('Categories: {names}', { names: list(t.categories) }) : `Categories: ${t.categories.join(', ')}`) : '',
     ]
       .filter(Boolean)
       .join('\n'),
     t.projectName,
     t.status,
-    priorityLabel(t.priority),
-    t.assignees.join(', ') || '—',
-    t.dueDate ? `${formatDay(t.dueDate)}${t.overdue ? ' · Overdue' : ''}` : '—',
-    t.completedAt ? formatDay(wallClock(t.completedAt, meta.timeZone).slice(0, 10)) : '—',
+    priorityLabel(t.priority, lang),
+    list(t.assignees) || '—',
+    t.dueDate ? (t.overdue ? (ar() ? L('{due} · Overdue', { due: day(t.dueDate) }) : `${formatDay(t.dueDate)} · Overdue`) : day(t.dueDate)) : '—',
+    t.completedAt ? day(wallClock(t.completedAt, meta.timeZone).slice(0, 10)) : '—',
   ]);
   const tasksWide = sections.includes('tasks') && PdfDocument.needsLandscape(taskCols, taskRows);
   // 1.23.11: portrait (owner: documents stay portrait); a section whose table can't fit across a
@@ -241,17 +285,18 @@ export function reportPdf(b: ReportBundle, meta: ReportMeta, sections: ReportSec
     orientation: tasksWide && sections[0] === 'tasks' ? 'landscape' : 'portrait',
     title: runningTitle,
     runningTitle,
-    footer: { company: company?.companyName ?? resolveBrand().companyName, printed: printedLine(meta.generatedAt, meta.timeZone, meta.generatedBy) },
+    footer: { company: company?.companyName ?? resolveBrand().companyName, printed: ar() ? printedLine(meta.generatedAt, meta.timeZone, meta.generatedBy, isolate, lang) : printedLine(meta.generatedAt, meta.timeZone, meta.generatedBy) },
     palette: { brand: BRAND },
     ...(company?.logo ? { logo: company.logo } : {}),
+    ...(ar() ? { lang } : {}),
   });
-  doc.reportHeader({ title: meta.title, subtitle: meta.projectName || 'All projects', details: [filterSummary(meta, sections)] });
+  doc.reportHeader({ title: meta.title, subtitle: meta.projectName || L('All projects'), details: [filterSummary(meta, sections, lang)] });
 
   const total = b.completion.total;
   const muted: [number, number, number] = [0.42, 0.4, 0.38];
-  const empty = () => doc.text(EMPTY, { color: muted, size: PDF_STANDARD.type.small, gap: 4 });
+  const empty = () => doc.text(L(EMPTY), { color: muted, size: PDF_STANDARD.type.small, gap: 4 });
   /** A section heading kept on the same page as the first `keepWith` points of its content (the first one close under the header). */
-  const heading = (s: ReportSection, keepWith: number) => doc.heading(SECTION_TITLE[s], { topGap: s === sections[0] ? 0 : PDF_STANDARD.space.xl, keepWith });
+  const heading = (s: ReportSection, keepWith: number) => doc.heading(L(SECTION_TITLE[s]), { topGap: s === sections[0] ? 0 : PDF_STANDARD.space.xl, keepWith });
   const DANGER = hexToRgb(OVERDUE_TONES.light.text);
 
   for (const section of sections) {
@@ -260,13 +305,13 @@ export function reportPdf(b: ReportBundle, meta: ReportMeta, sections: ReportSec
       doc.section(() => {
         heading('summary', 60);
         doc.statTiles([
-          { label: 'Total tasks', value: String(total) },
-          { label: 'Completed', value: String(b.completion.completed), note: `${pct(b.completion.completed, total)}%`, tone: 'success' },
-          { label: 'Open', value: String(total - b.completion.completed), tone: 'muted' },
-          { label: 'Overdue', value: String(overdue), tone: overdue ? 'danger' : 'muted' },
-          { label: 'On-time completion', value: `${b.completion.onTimeRate}%`, note: `${b.completion.onTime} on time · ${b.completion.late} late`, tone: 'brand' },
+          { label: L('Total tasks'), value: String(total) },
+          { label: L('Completed'), value: String(b.completion.completed), note: `${pct(b.completion.completed, total)}%`, tone: 'success' },
+          { label: L('Open'), value: String(total - b.completion.completed), tone: 'muted' },
+          { label: L('Overdue'), value: String(overdue), tone: overdue ? 'danger' : 'muted' },
+          { label: L('On-time completion'), value: `${b.completion.onTimeRate}%`, note: L('{onTime} on time · {late} late', { onTime: b.completion.onTime, late: b.completion.late }), tone: 'brand' },
         ]);
-        doc.keyValue('Average completed per week', `${b.series.velocityPerWeek} (${formatDay(b.series.from)} – ${formatDay(b.series.to)})`);
+        doc.keyValue(L('Average completed per week'), `${b.series.velocityPerWeek} (${day(b.series.from)} – ${day(b.series.to)})`);
       });
     } else if (section === 'status') {
       const rows = statusRows(b.status);
@@ -274,10 +319,10 @@ export function reportPdf(b: ReportBundle, meta: ReportMeta, sections: ReportSec
       doc.section(() => {
         heading('status', rows.length * 14 + 4);
         if (rows.length === 0) empty();
-        else doc.barList(rows.map((r) => ({ label: `${categoryLabel(r.category)} · ${pct(r.count, sum)}%`, value: r.count, color: CATEGORY_COLOR[r.category] ?? BRAND })));
+        else doc.barList(rows.map((r) => ({ label: `${categoryLabel(r.category, lang)} · ${pct(r.count, sum)}%`, value: r.count, color: CATEGORY_COLOR[r.category] ?? BRAND })));
       });
     } else if (section === 'projects') {
-      const cols: TableColumn[] = [{ header: 'Project' }, { header: 'Tasks', align: 'right' }, { header: 'Completed', align: 'right' }, { header: 'Overdue', align: 'right' }, { header: 'Completion', align: 'right' }];
+      const cols: TableColumn[] = [{ header: L('Project') }, { header: L('Tasks'), align: 'right' }, { header: L('Completed'), align: 'right' }, { header: L('Overdue'), align: 'right' }, { header: L('Completion'), align: 'right' }];
       const rows = byName(b.projects, (p) => p.projectName).map((p) => [p.projectName, String(p.total), String(p.completed), String(p.overdue), `${p.completionPct}%`]);
       doc.section(() => {
         heading('projects', doc.tableHeight(cols, rows, { firstRows: 2 }));
@@ -285,7 +330,7 @@ export function reportPdf(b: ReportBundle, meta: ReportMeta, sections: ReportSec
         else doc.table(cols, rows, { cellColor: (r, c) => (c === 3 && rows[r]![3] !== '0' ? DANGER : null) });
       });
     } else if (section === 'workload') {
-      const cols: TableColumn[] = [{ header: 'Team member' }, { header: 'Assigned', align: 'right' }, { header: 'Completed', align: 'right' }, { header: 'Open', align: 'right' }, { header: 'Overdue', align: 'right' }];
+      const cols: TableColumn[] = [{ header: L('Team member') }, { header: L('Assigned'), align: 'right' }, { header: L('Completed'), align: 'right' }, { header: L('Open'), align: 'right' }, { header: L('Overdue'), align: 'right' }];
       const rows = byName(b.workload, (w) => w.name).map((w) => [w.name, String(w.assigned), String(w.completed), String(w.assigned - w.completed), String(w.overdue)]);
       doc.section(() => {
         heading('workload', doc.tableHeight(cols, rows, { firstRows: 2 }));
@@ -293,8 +338,8 @@ export function reportPdf(b: ReportBundle, meta: ReportMeta, sections: ReportSec
         else doc.table(cols, rows, { cellColor: (r, c) => (c === 4 && rows[r]![4] !== '0' ? DANGER : null) });
       });
     } else if (section === 'trend') {
-      const weekCols: TableColumn[] = [{ header: 'Week starting' }, { header: 'Completed', align: 'right' }];
-      const weekRows = b.series.velocity.map((v) => [formatDay(v.weekStart), String(v.completed)]);
+      const weekCols: TableColumn[] = [{ header: L('Week starting') }, { header: L('Completed'), align: 'right' }];
+      const weekRows = b.series.velocity.map((v) => [day(v.weekStart), String(v.completed)]);
       // The chart (legend, plot and its gap: 144 pt) and the weekly table stay with the heading, on one
       // page when they fit one: the table is never left alone at the top of the next page.
       const chart = 144 + (weekRows.length ? doc.tableHeight(weekCols, weekRows) : 0);
@@ -303,11 +348,11 @@ export function reportPdf(b: ReportBundle, meta: ReportMeta, sections: ReportSec
         if (b.series.points.length === 0) empty();
         else {
           doc.lineChart({
-            labels: b.series.points.map((p) => formatDay(p.date)),
+            labels: b.series.points.map((p) => day(p.date)),
             series: [
-              { name: 'Created', values: b.series.points.map((p) => p.created), color: '#57514C' },
-              { name: 'Completed', values: b.series.points.map((p) => p.completed), color: STATUS_TONES.DONE.light.fill },
-              { name: 'Overdue', values: b.series.points.map((p) => p.overdue), color: OVERDUE_TONES.light.fill },
+              { name: L('Created'), values: b.series.points.map((p) => p.created), color: '#57514C' },
+              { name: L('Completed'), values: b.series.points.map((p) => p.completed), color: STATUS_TONES.DONE.light.fill },
+              { name: L('Overdue'), values: b.series.points.map((p) => p.overdue), color: OVERDUE_TONES.light.fill },
             ],
           });
           if (weekRows.length > 0) doc.table(weekCols, weekRows);
@@ -320,7 +365,7 @@ export function reportPdf(b: ReportBundle, meta: ReportMeta, sections: ReportSec
       if (taskRows.length === 0) empty();
       else {
         doc.table(taskCols, taskRows, { cellColor: (r, c) => (c === 6 && shownTasks[r]!.overdue ? DANGER : null) });
-        if (b.tasks.length > shownTasks.length) doc.text(`Showing the first ${shownTasks.length} of ${b.tasks.length} tasks — the Excel export lists them all.`, { size: PDF_STANDARD.type.small, color: muted });
+        if (b.tasks.length > shownTasks.length) doc.text(L('Showing the first {shown} of {total} tasks — the Excel export lists them all.', { shown: shownTasks.length, total: b.tasks.length }), { size: PDF_STANDARD.type.small, color: muted });
       }
       if (tasksWide) doc.orient('portrait');
     }

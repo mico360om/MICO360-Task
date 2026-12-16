@@ -5,7 +5,12 @@
  * website's catalogs are; a count's six Arabic forms sit under its English `other` form).
  */
 import { createTranslator, type Lang, type Translator } from './i18n-core';
-import AR_EXPORTS from '../locales/ar/f-exports.json';
+import AR_MAIN from '../locales/ar/f-exports.json';
+import AR_A from '../locales/ar/f-exports-a.json';
+import AR_B from '../locales/ar/f-exports-b.json';
+
+/** The Arabic words, from the lane's catalog files (one per group of exports). */
+const AR_EXPORTS = { ...AR_B, ...AR_A, ...AR_MAIN } as Record<string, string | { other: string }>;
 
 export type { Lang };
 
@@ -14,7 +19,7 @@ export const exportLangOf = (locale: unknown): Lang => (locale === 'ar' ? 'ar' :
 
 const TRANSLATORS: Record<Lang, Translator> = {
   en: createTranslator('en'),
-  ar: createTranslator('ar', AR_EXPORTS as Record<string, string | { other: string }>),
+  ar: createTranslator('ar', AR_EXPORTS),
 };
 
 /** The export words in a language (English: the text as written in the code). */

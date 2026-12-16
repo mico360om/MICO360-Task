@@ -493,7 +493,7 @@ export function createClientAccessService(deps: ClientAccessDeps) {
     },
 
     /** The client copy of a shown inspection report (never the staff PDF: no staff names but the signers'). */
-    async inspectionPdf(link: unknown, readSession: SessionReader, inspectionId: unknown): Promise<{ pdf: Buffer; fileName: string }> {
+    async inspectionPdf(link: unknown, readSession: SessionReader, inspectionId: unknown, lang: Lang = 'en'): Promise<{ pdf: Buffer; fileName: string }> {
       const { share, project } = await openSession(link, readSession);
       const report = typeof inspectionId === 'string' && inspectionId && deps.inspections ? await deps.inspections.one(share.projectId, inspectionId) : null;
       if (!report) throw new NotFoundError('This inspection report isn’t shared with you.');
@@ -506,6 +506,7 @@ export function createClientAccessService(deps: ClientAccessDeps) {
         report,
         timeZone: deps.timeZone,
         generatedAt: now().toISOString(),
+        lang,
       });
       return { pdf, fileName: inspectionPdfFileName(report.title, report.date) };
     },

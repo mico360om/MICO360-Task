@@ -146,6 +146,10 @@ describe('appreciation routes', () => {
 
   it('the Excel file has a Note column (the note as written)', () => {
     const xml = unzipText(appreciationXlsx([row as never], 'Asia/Muscat', new Date('2026-11-18T06:00:00.000Z'))).get('xl/worksheets/sheet1.xml')!;
+    // Arabic version (Dec 2026): the same workbook in Arabic — right to left, Arabic words; the message as written.
+    const ar = unzipText(appreciationXlsx([row as never], 'Asia/Muscat', new Date('2026-11-18T06:00:00.000Z'), 'ar'));
+    expect(ar.get('xl/worksheets/sheet1.xml')!).toContain('rightToLeft="1"');
+    expect([...ar.values()].join(' ')).toContain('تقديرات الموظفين');
     expect(xml).toContain('Note');
     expect(xml).toContain('Thank you, it means a lot');
   });

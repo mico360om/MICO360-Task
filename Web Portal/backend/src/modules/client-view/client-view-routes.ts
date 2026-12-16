@@ -7,6 +7,7 @@ import { noteActivity } from '../activity/task-activity';
 import type { TaskRecord } from '../tasks/task-repository';
 import { ConflictError, ForbiddenError, HttpError, NotFoundError } from '../../lib/http-errors';
 import type { ClientAccessService } from './client-access-service';
+import { exportLangOf } from '../../lib/export-i18n';
 import { clearedSessionCookie, hashToken, readCookie, sessionCookie, sessionCookieName } from './client-tokens';
 import { clientMinutesContent } from './client-minutes-content';
 import type { FinalMinutesContent } from '../meetings/final-minutes';
@@ -153,7 +154,9 @@ export async function registerClientViewRoutes(app: FastifyInstance, deps: Clien
   app.get('/client/inspections/:inspectionId/pdf', async (req: FastifyRequest, reply: FastifyReply) => {
     await countPdf(req);
     const { inspectionId } = req.params as { inspectionId: string };
-    const { pdf, fileName } = await service.inspectionPdf(linkOf(req), sessionFrom(req), inspectionId);
+    // Arabic version: a client has no account, so the page says its language (?lang=ar); English otherwise.
+    const lang = exportLangOf((req.query as { lang?: unknown } | undefined)?.lang);
+    const { pdf, fileName } = await service.inspectionPdf(linkOf(req), sessionFrom(req), inspectionId, lang);
     return reply.header('Content-Type', 'application/pdf').header('Content-Disposition', `attachment; filename="${fileName}"`).send(pdf);
   });
 

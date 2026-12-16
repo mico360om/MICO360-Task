@@ -1,8 +1,9 @@
-import { buildXlsx, type XlsxColumn, type XlsxKind, type XlsxValue } from '../../lib/xlsx-writer';
+import { buildXlsx, type XlsxColumn, type XlsxKind, type XlsxSheet, type XlsxValue } from '../../lib/xlsx-writer';
 import { PDF_STANDARD, PdfDocument, hexToRgb, type PdfRichBlock, type TableColumn } from '../../lib/pdf-document';
-import type { StyledRun } from '../../lib/pdf-text';
+import { isolate, type StyledRun } from '../../lib/pdf-text';
 import { BRAND, formatDateTime, formatDay, printedLine, slugPart, wallClock } from '../../lib/export-format';
 import { resolveBrand } from '../email/brand';
+import { words, type Lang } from '../../lib/export-i18n';
 import type { AnswerTable, CellKind, CellValue, SourceRef } from './mico-ai-types';
 import type { PdfBrand } from '../companies/company-branding';
 
@@ -38,6 +39,34 @@ export interface AnswerExport {
 }
 
 type Made = Pick<TableExport, 'generatedAt' | 'timeZone' | 'generatedBy'>;
+
+/**
+ * Arabic version (Dec 2026): the file is in the language of the person who downloads it. The builders are synchronous,
+ * so the words are set once at the start of each (as task-export.ts does). The question, the answer's words, the
+ * table's rows and its stored title are the chat's own: never translated (fixed column names are).
+ */
+let W = words('en');
+const L = (text: string, vars?: Record<string, string | number>) => W.t(text, vars);
+const ar = () => W.lang === 'ar';
+const isoAr = (s: string) => (ar() ? isolate(s) : s);
+
+/**
+ * Excel needs no direction marks (it orders each cell itself): the PDF's isolates (FSI/PDI) are taken out of every
+ * text of an Arabic workbook, so a cell holds exactly the words (filters and copies work).
+ */
+const MARKS = /[\u2066-\u2069]/g;
+function withoutMarks(sheets: XlsxSheet[]): XlsxSheet[] {
+  const plain = <T>(v: T): T => (typeof v === 'string' ? (v.replace(MARKS, '') as T) : v);
+  return sheets.map((s) => ({
+    ...s,
+    name: plain(s.name),
+    ...(s.title !== undefined ? { title: plain(s.title) } : {}),
+    ...(s.notes ? { notes: s.notes.map(plain) } : {}),
+    columns: s.columns.map((c) => ({ ...c, header: plain(c.header) })),
+    rows: s.rows.map((r) => r.map(plain)),
+  }));
+}
+
 
 /** "**bold**" runs of one paragraph (its lines joined by "\n"). */
 function runsOf(text: string): StyledRun[] {
@@ -80,16 +109,17 @@ function xlsxCell(kind: CellKind, v: CellValue): XlsxValue {
 }
 
 /** A cell as the page and the PDF show it. */
-export function cellText(kind: CellKind | undefined, v: CellValue): string {
+export function cellText(kind: CellKind | undefined, v: CellValue, lang: Lang = 'en'): string {
   if (v === null || v === undefined || v === '') return '';
   switch (kind) {
     case 'date':
-      return formatDay(String(v));
+      return formatDay(String(v), {}, lang);
     case 'datetime':
-      return `${formatDay(String(v).slice(0, 10))} ${String(v).slice(11, 16)}`.trim();
+      return `${formatDay(String(v).slice(0, 10), {}, lang)} ${String(v).slice(11, 16)}`.trim();
     case 'percent':
       return `${v}%`;
     case 'days':
+      if (lang === 'ar' && Number.isFinite(Number(v))) return words(lang).plural(Number(v), { one: '{count} day', other: '{count} days' });
       return `${v} ${Number(v) === 1 ? 'day' : 'days'}`;
     default:
       return String(v);
@@ -97,16 +127,21 @@ export function cellText(kind: CellKind | undefined, v: CellValue): string {
 }
 
 /** "Showing 200 of 250" when the list was capped; null when every row is there. */
-export function showingLine(t: AnswerTable): string | null {
-  return t.total !== undefined && t.total > t.rows.length ? `Showing ${t.rows.length} of ${t.total}` : null;
+export function showingLine(t: AnswerTable, lang: Lang = 'en'): string | null {
+  if (!(t.total !== undefined && t.total > t.rows.length)) return null;
+  return lang === 'ar' ? words(lang).t('Showing {shown} of {total}', { shown: t.rows.length, total: t.total }) : `Showing ${t.rows.length} of ${t.total}`;
 }
 
-const generatedLine = (d: Made) => `Generated ${formatDateTime(d.generatedAt, d.timeZone)} (${d.timeZone})${d.generatedBy ? ` by ${d.generatedBy}` : ''}`;
+const generatedLine = (d: Made) =>
+  ar()
+    ? L(d.generatedBy ? 'Generated {when} ({zone}) by {name}' : 'Generated {when} ({zone})', { when: formatDateTime(d.generatedAt, d.timeZone, W.lang), zone: isolate(d.timeZone), name: isolate(d.generatedBy ?? '') })
+    : `Generated ${formatDateTime(d.generatedAt, d.timeZone)} (${d.timeZone})${d.generatedBy ? ` by ${d.generatedBy}` : ''}`;
 
 /** "Sources: RIG-14 · RIG-9 · Rig Inspection Portal", or null when the answer named none. */
 function sourcesLine(d: { sources?: ReadonlyArray<Pick<SourceRef, 'label'>> }): string | null {
   const labels = (d.sources ?? []).map((s) => s.label.replace(/\s+/g, ' ').trim()).filter(Boolean);
-  return labels.length ? `Sources: ${labels.join(' · ')}` : null;
+  if (!labels.length) return null;
+  return ar() ? L('Sources: {list}', { list: labels.map(isolate).join(' · ') }) : `Sources: ${labels.join(' · ')}`;
 }
 
 /** "mico-ai-overdue-tasks-2026-10-24.xlsx" (the company day). */
@@ -120,12 +155,16 @@ export function answerFileName(d: Pick<AnswerExport, 'chatTitle' | 'question' | 
 }
 
 /** Excel: a sheet named after the table, its title, the question, the sources and when, then the rows. */
-export function tableXlsx(d: TableExport): Buffer {
-  const columns: XlsxColumn[] = d.table.columns.map((c) => ({ header: c.label, kind: XLSX_KIND[c.kind ?? 'text'], wrap: (c.kind ?? 'text') === 'text' }));
+export function tableXlsx(d: TableExport, lang: Lang = 'en'): Buffer {
+  W = words(lang);
+  const columns: XlsxColumn[] = d.table.columns.map((c) => ({ header: L(c.label), kind: XLSX_KIND[c.kind ?? 'text'], wrap: (c.kind ?? 'text') === 'text' }));
   const rows = d.table.rows.map((r) => r.cells.map((v, i) => xlsxCell(d.table.columns[i]?.kind ?? 'text', v)));
-  const name = d.table.title.replace(/[\\/?*[\]:]/g, ' ').trim().slice(0, 31) || 'MICO AI';
-  const notes = [`Question: ${d.question}`, showingLine(d.table), sourcesLine(d), `From MICO AI · ${generatedLine(d)}`].filter((n): n is string => !!n);
-  return buildXlsx([{ name, title: d.table.title, notes, columns, rows }], { title: d.table.title, brand: BRAND }, d.generatedAt);
+  // A table's stored title ("People", "Overdue tasks …") is translated only when the whole title is a known one.
+  const title = L(d.table.title);
+  const name = title.replace(/[\\/?*[\]:]/g, ' ').trim().slice(0, 31) || 'MICO AI';
+  const notes = [L('Question: {question}', { question: d.question }), showingLine(d.table, lang), sourcesLine(d), L('From MICO AI · {generated}', { generated: generatedLine(d) })].filter((n): n is string => !!n);
+  const sheets: XlsxSheet[] = [{ name, title, notes, columns, rows }];
+  return buildXlsx(ar() ? withoutMarks(sheets) : sheets, { title, brand: BRAND, ...(ar() ? { lang: W.lang } : {}) }, d.generatedAt);
 }
 
 // ── The PDF report ──────────────────────────────────────────────────────────────────────────
@@ -142,7 +181,7 @@ const MUTED = hexToRgb('#6C625F');
 function pdfColumns(t: AnswerTable): TableColumn[] {
   return t.columns.map((c) => {
     const kind = c.kind ?? 'text';
-    return { header: c.label, align: NUMERIC_KINDS.has(kind) ? 'right' : 'auto', nowrap: ONE_LINE_KINDS.has(kind) };
+    return { header: L(c.label), align: NUMERIC_KINDS.has(kind) ? 'right' : 'auto', nowrap: ONE_LINE_KINDS.has(kind) };
   });
 }
 
@@ -158,7 +197,7 @@ export function pageOrientation(columns: TableColumn[], rows: string[][]): 'port
 
 /** A table's cells as the PDF shows them. */
 function pdfRows(t: AnswerTable): string[][] {
-  return t.rows.map((r) => t.columns.map((c, i) => cellText(c.kind, r.cells[i] ?? null)));
+  return t.rows.map((r) => t.columns.map((c, i) => cellText(c.kind, r.cells[i] ?? null, W.lang)));
 }
 
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
@@ -180,20 +219,21 @@ function reportPdf(r: { title: string; details: string[]; runningTitle: string; 
     orientation: tables[0]?.shape ?? 'portrait',
     title: r.title,
     runningTitle: r.runningTitle,
-    footer: { company: r.company?.companyName ?? resolveBrand().companyName, printed: printedLine(r.made.generatedAt, r.made.timeZone, r.made.generatedBy) },
+    footer: { company: r.company?.companyName ?? resolveBrand().companyName, printed: ar() ? printedLine(r.made.generatedAt, r.made.timeZone, r.made.generatedBy, isolate, W.lang) : printedLine(r.made.generatedAt, r.made.timeZone, r.made.generatedBy) },
     palette: { brand: BRAND },
     ...(r.company?.logo ? { logo: r.company.logo } : {}),
+    ...(ar() ? { lang: W.lang } : {}),
   });
-  doc.reportHeader({ title: r.title, subtitle: 'MICO AI report', details: r.details });
+  doc.reportHeader({ title: r.title, subtitle: L('MICO AI report'), details: r.details });
 
   doc.section(() => {
-    doc.heading('Question', { topGap: 0, keepWith: 26 });
+    doc.heading(L('Question'), { topGap: 0, keepWith: 26 });
     doc.text(r.question.trim() || '—', { size: TYPE.body, inset: 10, bar: hexToRgb(BRAND), gap: 2 });
   });
 
   const blocks = answerBlocks(r.text);
   if (blocks.length) {
-    doc.heading('Answer', { keepWith: 26 });
+    doc.heading(L('Answer'), { keepWith: 26 });
     blocks.forEach((b, i) => {
       // Paragraphs and lists are set apart; the items of one list sit close together.
       if (i > 0) doc.spacer(b.kind === 'item' && blocks[i - 1]!.kind === 'item' ? 2 : 6);
@@ -206,19 +246,20 @@ function reportPdf(r: { title: string; details: string[]; runningTitle: string; 
   }
 
   tables.forEach(({ t, columns, rows, shape }) => {
-    const showing = showingLine(t);
+    const showing = showingLine(t, W.lang);
     const titleCol = t.columns.findIndex((c) => c.key === 'title' || c.key === 'message' || c.key === 'item');
     const options = { size: TYPE.table, fit: { minSize: TYPE.tableMin }, ...(titleCol >= 0 ? { wide: titleCol } : {}) };
     // Each table on the page shape it needs (a new page only when the shape changes).
     doc.orient(shape);
     doc.section(() => {
       // The heading stays with the table's header row and its first rows (never alone at a page end).
-      doc.heading(`${t.title} (${showing ?? `${rows.length} ${rows.length === 1 ? 'row' : 'rows'}`})`, {
+      const count = showing ?? (ar() ? W.plural(rows.length, { one: '{count} row', other: '{count} rows' }) : `${rows.length} ${rows.length === 1 ? 'row' : 'rows'}`);
+      doc.heading(ar() ? L('{title} ({count})', { title: isolate(L(t.title)), count }) : `${t.title} (${count})`, {
         topGap: PDF_STANDARD.space.xl,
         keepWith: doc.tableHeight(columns, rows, { ...options, firstRows: 2 }) + (rows.length ? 0 : 16),
       });
       doc.table(columns, rows, options);
-      if (rows.length === 0) doc.text('No rows.', { size: TYPE.note, color: MUTED, gap: 2 });
+      if (rows.length === 0) doc.text(L('No rows.'), { size: TYPE.note, color: MUTED, gap: 2 });
     });
   });
   return doc.build();
@@ -228,14 +269,15 @@ function reportPdf(r: { title: string; details: string[]; runningTitle: string; 
  * One table's PDF: the report with just that table, under the table's own title (the chat named
  * beneath it).
  */
-export function tablePdf(d: TableExport, company?: PdfBrand | null): Buffer {
+export function tablePdf(d: TableExport, company?: PdfBrand | null, lang: Lang = 'en'): Buffer {
+  W = words(lang);
   const chat = oneLine(d.chatTitle);
   return reportPdf({
     company,
     title: d.table.title,
     // 1.23.11: when and by whom is in the footer ("Printed … by …").
-    details: chat ? [`Chat: ${chat}`] : [],
-    runningTitle: `MICO AI · ${chat || oneLine(d.question) || d.table.title}`,
+    details: chat ? [ar() ? L('Chat: {chat}', { chat: isolate(chat) }) : `Chat: ${chat}`] : [],
+    runningTitle: `MICO AI · ${isoAr(chat || oneLine(d.question) || d.table.title)}`,
     question: d.question,
     text: d.text,
     sources: sourcesLine(d),
@@ -249,13 +291,14 @@ export function tablePdf(d: TableExport, company?: PdfBrand | null): Buffer {
  * every one of its tables (each under its own heading; an empty one says so) and its sources. An
  * answer without tables (a summary of meetings) makes a report too.
  */
-export function answerPdf(d: AnswerExport, company?: PdfBrand | null): Buffer {
-  const title = clipped(oneLine(d.chatTitle) || oneLine(d.question), 120) || 'MICO AI answer';
+export function answerPdf(d: AnswerExport, company?: PdfBrand | null, lang: Lang = 'en'): Buffer {
+  W = words(lang);
+  const title = clipped(oneLine(d.chatTitle) || oneLine(d.question), 120) || L('MICO AI answer');
   return reportPdf({
     company,
     title,
     details: [],
-    runningTitle: `MICO AI · ${title}`,
+    runningTitle: `MICO AI · ${isoAr(title)}`,
     question: d.question,
     text: d.text,
     sources: sourcesLine(d),

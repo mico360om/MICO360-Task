@@ -52,3 +52,17 @@ describe('import files (3 Dec 2026)', () => {
     expect(again.rows[1]!.cells[0]).toBe('=cmd|calc');
   });
 });
+
+// Arabic version (Dec 2026): the template's instructions in Arabic; the column names stay English (the import reads them).
+describe('import template in Arabic', () => {
+  it('Arabic sheets and instructions, English column names, still readable by the import', async () => {
+    const t = templateFile('tasks', 'xlsx', 'ar');
+    const x = inspectXlsx(t.body);
+    expect(x.sheets).toEqual(['المهام', 'طريقة التعبئة']);
+    expect(x.parts.get('xl/worksheets/sheet1.xml')!).toContain('rightToLeft="1"');
+    expect(x.text[0]!.slice(0, 3)).toEqual(['Title', 'Description', 'Assignees']);
+    expect(x.text[1]!.join(' ')).toContain('ما يجب إدخاله');
+    const back = readImportFile(t.body, t.fileName);
+    expect(back.headers.slice(0, 3)).toEqual(['Title', 'Description', 'Assignees']);
+  });
+});

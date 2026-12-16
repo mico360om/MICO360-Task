@@ -6,6 +6,7 @@ import { validationDetails } from '../../lib/validation-errors';
 import { DEFAULT_STATUSES, PERIOD_WEEKS, PROJECT_STATUSES, type ProjectStatus } from './management-rules';
 import type { ManagementFilters, ManagementService, ManagementViewer } from './management-service';
 import { buildManagementPdf, managementPdfFileName } from './management-pdf';
+import { requestLang } from '../../lib/export-i18n';
 import { NO_PICK, type PickOf } from '../companies/company-pick';
 import type { PdfBrand } from '../companies/company-branding';
 
@@ -134,7 +135,7 @@ export async function registerManagementRoutes(app: FastifyInstance, deps: Manag
     const generatedBy = (await deps.userName?.(who.id).catch(() => null)) ?? null;
     const one = overview.filters.projectIds.length === 1 ? overview.filters.projectIds[0]! : null;
     const company = deps.pdfBrand ? await deps.pdfBrand(req, one).catch(() => null) : null;
-    const pdf = buildManagementPdf(overview, { generatedBy, company });
+    const pdf = buildManagementPdf(overview, { generatedBy, company, lang: await requestLang(req) });
     return reply
       .header('Content-Type', 'application/pdf')
       .header('Content-Disposition', `attachment; filename="${managementPdfFileName(overview)}"`)

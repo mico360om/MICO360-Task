@@ -31,3 +31,16 @@ describe('toSpreadsheetXml', () => {
     expect((xml.match(/<Row>/g) ?? []).length).toBe(4); // header + 3 data rows
   });
 });
+
+// Arabic version (Dec 2026): the old .xls in Arabic — right to left, the header row in Arabic; English as before.
+describe('toSpreadsheetXml in Arabic', () => {
+  it('right to left and an Arabic header row; the values as they are', () => {
+    const rows = [{ category: 'TODO', count: 3 }];
+    const xml = toSpreadsheetXml('توزيع الحالات', ['category', 'count'], rows, { lang: 'ar' });
+    expect(xml).toContain('<WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel"><DisplayRightToLeft/></WorksheetOptions></Worksheet>');
+    expect(xml).toContain('<Data ss:Type="String">الحالة</Data>');
+    expect(xml).toContain('<Data ss:Type="String">TODO</Data>');
+    expect(toSpreadsheetXml('S', ['category'], rows, { lang: 'en' })).toBe(toSpreadsheetXml('S', ['category'], rows));
+    expect(toSpreadsheetXml('S', ['category'], rows)).not.toContain('WorksheetOptions');
+  });
+});

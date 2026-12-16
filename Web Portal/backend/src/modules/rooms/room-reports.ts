@@ -1,12 +1,15 @@
 import type { MeetingStatus, Prisma, PrismaClient, RoomBookingStatus } from '@prisma/client';
 import { NotFoundError, ValidationError } from '../../lib/http-errors';
 import { buildXlsx, type XlsxColumn, type XlsxSheet, type XlsxValue } from '../../lib/xlsx-writer';
-import { BRAND, formatDay } from '../../lib/export-format';
+import { BRAND, formatDay, printedLine } from '../../lib/export-format';
 import { BRAND as PDF_BRAND, INK, MUTED, SOFT, note, pagePdf, type PdfMeta } from '../page-pdfs/page-pdf-kit';
-import type { PdfDocument } from '../../lib/pdf-document';
+import { PdfDocument } from '../../lib/pdf-document';
+import { isolate } from '../../lib/pdf-text';
+import { words, type Lang } from '../../lib/export-i18n';
+import { resolveBrand } from '../email/brand';
 import { ONLINE_WITHIN_MS } from './room-door';
 import { roomLabel, wallTime } from './room-rules';
-import { HELD, bookingInsights, bookingTimeline, minutesBetween, usedMinutes, type AuditFact, type BookingStep, type InsightBooking, type RoomBookingInsights, type TotalsRow } from './room-report-insights';
+import { HELD, NOT_RECORDED_NOTE, bookingInsights, bookingTimeline, minutesBetween, usedMinutes, type AuditFact, type BookingStep, type InsightBooking, type RoomBookingInsights, type TotalsRow } from './room-report-insights';
 
 export { usedMinutes };
 
@@ -128,6 +131,8 @@ export function cancelledByWord(b: { cancelledAt: Date | null; cancelledBy: { fi
 const RECORD_MIGRATION = '20261209010000_room_booking_record';
 /** If its run can't be read (no migrations table): the migration's own date. */
 const RECORD_FALLBACK = new Date('2026-12-09T00:00:00Z');
+/** The History note for a booking made before changes were recorded (room-report-insights.ts's NOT_RECORDED_NOTE). */
+const NOT_RECORDED = NOT_RECORDED_NOTE;
 
 const hoursWord = (minutes: number) => String(Math.round((minutes / 60) * 10) / 10);
 
@@ -596,11 +601,227 @@ export function createRoomReports(deps: { prisma: PrismaClient; timeZone: string
 
 export type RoomReports = ReturnType<typeof createRoomReports>;
 
-const periodWords = (r: RoomReport) => [r.from && r.to ? `${formatDay(r.from)} – ${formatDay(r.to)}` : 'Now', ...(r.filters ?? [])].join(' · ');
+// ── Arabic version (Dec 2026) ─────────────────────────────────────────────────────────────────
+// A download is in the language of the person who downloads it. The report service builds the report in English (the
+// screen's JSON stays English); roomReportIn turns a downloaded report's fixed words, dates and times into Arabic, by
+// its columns (names, titles, rooms and notes people typed stay as written). The builders then set their own words
+// through W (set at the start of each: they are synchronous).
+let W = words('en');
+const L = (text: string, vars?: Record<string, string | number>) => W.t(text, vars);
+const ar = () => W.lang === 'ar';
 
-const summaryLine = (r: RoomReport) => (r.summary?.length ? r.summary.map((x) => `${x.label}: ${x.value}`).join(' · ') : null);
+/**
+ * Excel needs no direction marks (it orders each cell itself): the PDF's isolates (FSI/PDI) are taken out of every
+ * text of an Arabic workbook, so a cell holds exactly the words (filters and copies work).
+ */
+const MARKS = /[\u2066-\u2069]/g;
+function withoutMarks(sheets: XlsxSheet[]): XlsxSheet[] {
+  const plain = <T>(v: T): T => (typeof v === 'string' ? (v.replace(MARKS, '') as T) : v);
+  return sheets.map((s) => ({
+    ...s,
+    name: plain(s.name),
+    ...(s.title !== undefined ? { title: plain(s.title) } : {}),
+    ...(s.notes ? { notes: s.notes.map(plain) } : {}),
+    columns: s.columns.map((c) => ({ ...c, header: plain(c.header) })),
+    rows: s.rows.map((r) => r.map(plain)),
+  }));
+}
 
-export function roomReportXlsx(r: RoomReport, generatedAt: Date): Buffer {
+/**
+ * A word with a meaning of its own in the rooms reports ("Booked" a status, a column, a step; "Declined" a booking,
+ * not a person): the catalog's `context|word` when there is one, else the word's usual translation.
+ */
+const inContext = (t: (text: string, vars?: undefined, context?: string) => string, text: string, context: string) => {
+  const own = t(text, undefined, context);
+  return own !== text ? own : t(text);
+};
+/** A column name (context 'room-column'). */
+const LC = (text: string) => inContext(W.t, text, 'room-column');
+
+const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+const WEEKDAYS_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const WEEKDAYS_AR = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+
+/** "Tue 12 Jan 2027, 9:00 AM–10:00 AM" → "الثلاثاء 12 يناير 2027، 9:00 ص–10:00 ص" (the report's own dates and times). */
+export function arabicDates(s: string): string {
+  return s
+    .replace(/\b(Sun|Mon|Tue|Wed|Thu|Fri|Sat) (?=\d)/g, (_, d: string) => `${WEEKDAYS_AR[WEEKDAYS_EN.indexOf(d)]} `)
+    .replace(/(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/g, (_, d: string, m: string) => `${d} ${MONTHS_AR[MONTHS_EN.indexOf(m)]}`)
+    .replace(/(\d)[\s\u202f]?(AM|PM)\b/g, (_, d: string, x: string) => `${d} ${x === 'AM' ? 'ص' : 'م'}`)
+    .replace(/([\d\u0600-\u06FF]), (?=\d)/g, '$1، ');
+}
+
+/** Words that are the report's own (exact), translated; anything else (a person's name, a title) stays as written. */
+const OWN_WORDS = new Set([
+  ...Object.values(STATUS_WORD),
+  ...Object.values(MEETING_STATUS_WORD),
+  'Deleted',
+  'Door screen',
+  'Meeting',
+  'Website',
+  'From the desk',
+  'By itself',
+  'Online',
+  'Offline',
+  'Waiting to be paired',
+  'Automatic',
+  'A removed account',
+  'Not recorded',
+  'The system',
+  'Someone at the door',
+  'Room booking',
+  'All bookings',
+  'No company',
+  'No project',
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'None',
+  'Yes',
+  'No',
+  'Private',
+  'Checked in at once',
+  'Note',
+  // History steps
+  'Booked',
+  'Booked now',
+  'Sent for approval',
+  'Sent for approval again',
+  'Changed',
+  'Meeting changed',
+  'Approved',
+  'Checked in',
+  'Extended',
+  'Ended early',
+  'Released — nobody checked in',
+  NOT_RECORDED,
+]);
+/** A step of a booking's history (context 'room-step'): "Booked" = it was booked. */
+const STEP_WORDS = new Set(['Booked', 'Booked now', 'Sent for approval', 'Sent for approval again', 'Changed', 'Meeting changed', 'Approved', 'Declined', 'Checked in', 'Extended', 'Ended early', 'Released — nobody checked in', 'Cancelled']);
+
+/**
+ * A downloaded report in a language: English as it is; in Arabic its title, columns, fixed words, dates and times.
+ * (The service's report is English: the on-screen JSON is unchanged.)
+ */
+export function roomReportIn(r: RoomReport, lang: Lang): RoomReport {
+  if (lang !== 'ar') return r;
+  const tr = words(lang);
+  const t = tr.t;
+  const ownWord = (v: string) => (OWN_WORDS.has(v) ? inContext(t, v, 'room') : v);
+  const stepWord = (v: string) => (STEP_WORDS.has(v) ? inContext(t, v, 'room-step') : ownWord(v));
+  const title = (v: string) => {
+    const m = /^(.*) \(Private\)$/s.exec(v);
+    return m ? t('{title} (Private)', { title: isolate(ownWord(m[1]!)) }) : ownWord(v);
+  };
+  const what = (v: string) => {
+    let m = /^Nobody checked in — released(?: at (.+))?$/.exec(v);
+    if (m) return m[1] ? t('Nobody checked in — released at {time}', { time: arabicDates(m[1]) }) : t('Nobody checked in — released');
+    m = /^Ended early(?: at (.+))?$/.exec(v);
+    if (m) return m[1] ? t('Ended early at {time}', { time: arabicDates(m[1]) }) : t('Ended early');
+    return v;
+  };
+  const DATED = new Set(['day', 'time', 'start', 'end', 'actualEnd', 'checkedIn', 'bookedOn', 'decidedOn', 'cancelledOn', 'lastSeen']);
+  const WORDY = new Set(['status', 'meetingStatus', 'source', 'state', 'decidedBy', 'cancelledBy']);
+  const cellIn = (key: string, v: string | number | null): string | number | null => {
+    if (typeof v !== 'string') return v;
+    if (DATED.has(key)) return arabicDates(v);
+    if (WORDY.has(key)) return ownWord(v);
+    if (key === 'title') return title(v);
+    if (key === 'what') return what(v);
+    return v;
+  };
+  /** A history detail line: "Room: Room 2 · HQ → Room 1 · HQ", "For Omar Said", "At Door 1", a word. */
+  const detail = (line: string) => {
+    const m = /^(Time|Room|Title|Private|Company|Project|Starts|Ends|Place|Reason): (.*)$/s.exec(line);
+    if (m) return t('{label}: {value}', { label: t(m[1]!), value: m[2]!.split(' → ').map((x) => isolate(OWN_WORDS.has(x) ? t(x) : arabicDates(x))).join(' ← ') });
+    const f = /^For (.+)$/s.exec(line);
+    if (f) return t('For {name}', { name: isolate(f[1]!) });
+    const a = /^At (.+)$/s.exec(line);
+    if (a) return t('At {screen}', { screen: isolate(a[1]!) });
+    return ownWord(line);
+  };
+  const filter = (line: string) => {
+    const m = /^(Building|Room|Person|Status|Company|Project): (.*)$/s.exec(line);
+    if (!m) return line;
+    return t(`${m[1]}: {name}`, { name: m[1] === 'Status' ? ownWord(m[2]!) : isolate(m[2]!) });
+  };
+  const totals = (x: TotalsRow): TotalsRow => ({ ...x, name: ownWord(x.name) });
+  const insights = r.insights;
+  return {
+    ...r,
+    title: t(r.title),
+    columns: r.columns.map((c) => ({ ...c, header: inContext(t, c.header, 'room-column') })),
+    rows: r.rows.map((row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, cellIn(k, v)]))),
+    ...(r.summary
+      ? {
+          summary: r.summary.map((s) => ({
+            label: inContext(t, s.label, 'room-column'),
+            value:
+              s.label === 'By status'
+                ? s.value
+                    .split(' · ')
+                    .map((part) => {
+                      const m = /^(.*) (\d+)$/.exec(part);
+                      return m ? `${ownWord(m[1]!)} ${m[2]}` : part;
+                    })
+                    .join(' · ')
+                : s.value,
+          })),
+        }
+      : {}),
+    ...(insights
+      ? {
+          insights: {
+            ...insights,
+            totals: totals(insights.totals),
+            byRoom: insights.byRoom.map(totals),
+            byCompany: insights.byCompany.map(totals),
+            byProject: insights.byProject.map(totals),
+            byOrganizer: insights.byOrganizer.map(totals),
+            weekdays: insights.weekdays.map((d) => ({ ...d, day: ownWord(d.day) })),
+            heat: { ...insights.heat, rows: insights.heat.rows.map((row) => ({ ...row, day: ownWord(row.day) })) },
+            overTime: {
+              ...insights.overTime,
+              points: insights.overTime.points.map((p) => {
+                const m = /^Week of (.+)$/.exec(p.label);
+                return { ...p, label: m ? t('Week of {day}', { day: arabicDates(m[1]!) }) : arabicDates(p.label) };
+              }),
+            },
+            ways: insights.ways.map((w) => ({ ...w, way: ownWord(w.way) as typeof w.way })),
+          },
+        }
+      : {}),
+    ...(r.history
+      ? {
+          history: r.history.map((h) => ({
+            ...h,
+            day: arabicDates(h.day),
+            time: arabicDates(h.time),
+            title: title(h.title),
+            steps: h.steps.map((st) => ({ ...st, when: arabicDates(st.when), what: stepWord(st.what), details: st.details.map(detail), who: st.who == null ? null : ownWord(st.who), where: st.where == null ? null : (ownWord(st.where) as typeof st.where) })),
+            note: h.note == null ? null : ownWord(h.note),
+          })),
+        }
+      : {}),
+    ...(r.filters ? { filters: r.filters.map(filter) } : {}),
+  };
+}
+
+const periodWords = (r: RoomReport) =>
+  ar()
+    ? [r.from && r.to ? `${formatDay(r.from, {}, W.lang)} – ${formatDay(r.to, {}, W.lang)}` : L('Now'), ...(r.filters ?? [])].join(' · ')
+    : [r.from && r.to ? `${formatDay(r.from)} – ${formatDay(r.to)}` : 'Now', ...(r.filters ?? [])].join(' · ');
+
+const summaryLine = (r: RoomReport) => (r.summary?.length ? r.summary.map((x) => (ar() ? L('{label}: {value}', { label: x.label, value: x.value }) : `${x.label}: ${x.value}`)).join(' · ') : null);
+
+/** `lang`: the report is already in it (roomReportIn); this sets the workbook's own words and right-to-left sheets. */
+export function roomReportXlsx(r: RoomReport, generatedAt: Date, lang: Lang = 'en'): Buffer {
+  W = words(lang);
   const wide = new Set(['title', 'notes', 'what', 'declineReason']);
   const columns: XlsxColumn[] = r.columns.map((c) => ({ header: c.header, kind: c.kind ?? 'text', wrap: wide.has(c.key) }));
   const rows: XlsxValue[][] = r.rows.map((row) => r.columns.map((c) => row[c.key] ?? null));
@@ -608,16 +829,16 @@ export function roomReportXlsx(r: RoomReport, generatedAt: Date): Buffer {
   const sheets: XlsxSheet[] = [{ name: r.title.slice(0, 31), title: r.title, notes: [periodWords(r), ...(totals ? [totals] : [])], columns, rows }];
   if (r.insights) sheets.push(summarySheet(r, r.insights));
   if (r.history) sheets.push(historySheet(r, r.history));
-  return buildXlsx(sheets, { title: r.title, brand: BRAND }, generatedAt);
+  return ar() ? buildXlsx(withoutMarks(sheets), { title: r.title.replace(MARKS, ''), brand: BRAND, lang: W.lang }, generatedAt) : buildXlsx(sheets, { title: r.title, brand: BRAND }, generatedAt);
 }
 
 /** The totals tables, as the PDF and the screen show them: by what, and each group's rows. */
 export function totalsTables(x: RoomBookingInsights): Array<{ by: string; title: string; rows: TotalsRow[] }> {
   return [
-    { by: 'Room', title: 'Totals by room', rows: x.byRoom },
-    { by: 'Company', title: 'Totals by company', rows: x.byCompany },
-    { by: 'Project', title: 'Totals by project', rows: x.byProject },
-    { by: 'Organizer', title: 'Totals by organizer', rows: x.byOrganizer },
+    { by: LC('Room'), title: L('Totals by room'), rows: x.byRoom },
+    { by: LC('Company'), title: L('Totals by company'), rows: x.byCompany },
+    { by: LC('Project'), title: L('Totals by project'), rows: x.byProject },
+    { by: LC('Organizer'), title: L('Totals by organizer'), rows: x.byOrganizer },
   ];
 }
 
@@ -625,41 +846,41 @@ export function totalsTables(x: RoomBookingInsights): Array<{ by: string; title:
 function summarySheet(r: RoomReport, x: RoomBookingInsights): XlsxSheet {
   const line = (by: string, t: TotalsRow): XlsxValue[] => [by, t.name, t.bookings, t.hoursBooked, t.hoursUsed, t.noShows];
   return {
-    name: 'Summary',
-    title: `${r.title}: summary`,
-    notes: [periodWords(r), 'Hours booked: bookings that held the room. Hours used: until they ended or were freed. No-shows: released because nobody checked in.'],
+    name: L('Summary'),
+    title: ar() ? L('{title}: summary', { title: r.title }) : `${r.title}: summary`,
+    notes: [periodWords(r), L('Hours booked: bookings that held the room. Hours used: until they ended or were freed. No-shows: released because nobody checked in.')],
     columns: [
-      { header: 'Totals by' },
-      { header: 'Name', wrap: true },
-      { header: 'Bookings', kind: 'integer' },
-      { header: 'Hours booked', kind: 'number' },
-      { header: 'Hours used', kind: 'number' },
-      { header: 'No-shows', kind: 'integer' },
+      { header: LC('Totals by') },
+      { header: LC('Name'), wrap: true },
+      { header: LC('Bookings'), kind: 'integer' },
+      { header: LC('Hours booked'), kind: 'number' },
+      { header: LC('Hours used'), kind: 'number' },
+      { header: LC('No-shows'), kind: 'integer' },
     ],
-    rows: [line('All', x.totals), ...totalsTables(x).flatMap((t) => t.rows.map((row) => line(t.by, row)))],
+    rows: [line(L('All'), x.totals), ...totalsTables(x).flatMap((t) => t.rows.map((row) => line(t.by, row)))],
   };
 }
 
 /** 1.34.0 Excel "History": one row per step of every booking (and a note where its changes weren't recorded). */
 function historySheet(r: RoomReport, list: BookingHistoryRow[]): XlsxSheet {
   return {
-    name: 'History',
-    title: `${r.title}: history`,
-    notes: [periodWords(r), 'Times are in each building’s time zone.'],
+    name: L('History'),
+    title: ar() ? L('{title}: history', { title: r.title }) : `${r.title}: history`,
+    notes: [periodWords(r), L('Times are in each building’s time zone.')],
     columns: [
-      { header: 'Date' },
-      { header: 'Time' },
-      { header: 'Room' },
-      { header: 'Meeting or booking', wrap: true },
-      { header: 'What happened' },
-      { header: 'Details', wrap: true },
-      { header: 'Who' },
-      { header: 'Where' },
-      { header: 'When' },
+      { header: LC('Date') },
+      { header: LC('Time') },
+      { header: LC('Room') },
+      { header: LC('Meeting or booking'), wrap: true },
+      { header: LC('What happened') },
+      { header: LC('Details'), wrap: true },
+      { header: LC('Who') },
+      { header: LC('Where') },
+      { header: LC('When') },
     ],
     rows: list.flatMap((h) => [
-      ...h.steps.map((st): XlsxValue[] => [h.day, h.time, h.room, h.title, st.what, st.details.join('; ') || null, st.who, st.where, st.when]),
-      ...(h.note ? [[h.day, h.time, h.room, h.title, 'Note', h.note, null, null, null] as XlsxValue[]] : []),
+      ...h.steps.map((st): XlsxValue[] => [h.day, h.time, h.room, h.title, st.what, st.details.join(ar() ? '؛ ' : '; ') || null, st.who, st.where, st.when]),
+      ...(h.note ? [[h.day, h.time, h.room, h.title, L('Note'), h.note, null, null, null] as XlsxValue[]] : []),
     ]),
   };
 }
@@ -667,6 +888,8 @@ function historySheet(r: RoomReport, list: BookingHistoryRow[]): XlsxSheet {
 type Row = RoomReport['rows'][number];
 const cell = (v: string | number | null | undefined) => (v == null || v === '' ? null : String(v));
 const joined = (parts: Array<string | null | false | undefined>) => parts.filter(Boolean).join(' · ') || '—';
+/** A name or a title inside an Arabic phrase keeps its own direction (English: as written). */
+const iso = (s: string) => (ar() ? isolate(s) : s);
 
 /**
  * The bookings record on landscape A4: 23 facts don't fit side by side, so related ones share a column (the time,
@@ -675,18 +898,18 @@ const joined = (parts: Array<string | null | false | undefined>) => parts.filter
 function bookingsPdfTable(rows: Row[]): { columns: Array<{ header: string; align?: 'right'; nowrap?: boolean }>; cells: string[][] } {
   return {
     columns: [
-      { header: 'Date', nowrap: true },
-      { header: 'Time', nowrap: true },
-      { header: 'Room' },
-      { header: 'Meeting or booking' },
-      { header: 'For' },
-      { header: 'Organizer' },
-      { header: 'Booked' },
-      { header: 'Source' },
-      { header: 'Invited', align: 'right', nowrap: true },
-      { header: 'Status' },
-      { header: 'Minutes (planned · used)' },
-      { header: 'What happened' },
+      { header: LC('Date'), nowrap: true },
+      { header: LC('Time'), nowrap: true },
+      { header: LC('Room') },
+      { header: LC('Meeting or booking') },
+      { header: LC('For') },
+      { header: LC('Organizer') },
+      { header: LC('Booked') },
+      { header: LC('Source') },
+      { header: LC('Invited'), align: 'right', nowrap: true },
+      { header: LC('Status') },
+      { header: LC('Minutes (planned · used)') },
+      { header: LC('What happened') },
     ],
     cells: rows.map((x) => [
       cell(x.day) ?? '—',
@@ -695,18 +918,26 @@ function bookingsPdfTable(rows: Row[]): { columns: Array<{ header: string; align
       cell(x.title) ?? '—',
       joined([cell(x.company), cell(x.project)]),
       cell(x.organizer) ?? '—',
-      joined([x.bookedBy !== x.organizer && cell(x.bookedBy) ? `by ${x.bookedBy}` : null, cell(x.bookedOn)]),
+      joined([x.bookedBy !== x.organizer && cell(x.bookedBy) ? (ar() ? L('by {name}', { name: iso(String(x.bookedBy)) }) : `by ${x.bookedBy}`) : null, cell(x.bookedOn)]),
       cell(x.source) ?? '—',
       cell(x.invited) ?? '—',
       cell(x.status) ?? '—',
       `${x.planned ?? '—'} · ${x.used ?? '—'}`,
       joined([
-        x.meetingStatus ? `Meeting: ${x.meetingStatus}` : null,
-        x.checkedIn ? `Checked in ${x.checkedIn}` : null,
-        x.actualEnd ? `Ended ${x.actualEnd}` : null,
-        x.decidedBy ? `Decided by ${x.decidedBy}${x.decidedOn ? `, ${x.decidedOn}` : ''}` : null,
-        x.declineReason ? `Reason: ${x.declineReason}` : null,
-        x.cancelledBy ? `Cancelled by ${x.cancelledBy}${x.cancelledOn ? `, ${x.cancelledOn}` : ''}` : null,
+        x.meetingStatus ? (ar() ? L('Meeting: {status}', { status: String(x.meetingStatus) }) : `Meeting: ${x.meetingStatus}`) : null,
+        x.checkedIn ? (ar() ? L('Checked in {time}', { time: String(x.checkedIn) }) : `Checked in ${x.checkedIn}`) : null,
+        x.actualEnd ? (ar() ? L('Ended {time}', { time: String(x.actualEnd) }) : `Ended ${x.actualEnd}`) : null,
+        x.decidedBy
+          ? ar()
+            ? L(x.decidedOn ? 'Decided by {name}, {when}' : 'Decided by {name}', { name: iso(String(x.decidedBy)), when: String(x.decidedOn ?? '') })
+            : `Decided by ${x.decidedBy}${x.decidedOn ? `, ${x.decidedOn}` : ''}`
+          : null,
+        x.declineReason ? (ar() ? L('Reason: {reason}', { reason: iso(String(x.declineReason)) }) : `Reason: ${x.declineReason}`) : null,
+        x.cancelledBy
+          ? ar()
+            ? L(x.cancelledOn ? 'Cancelled by {name}, {when}' : 'Cancelled by {name}', { name: iso(String(x.cancelledBy)), when: String(x.cancelledOn ?? '') })
+            : `Cancelled by ${x.cancelledBy}${x.cancelledOn ? `, ${x.cancelledOn}` : ''}`
+          : null,
         cell(x.notes),
       ]),
     ]),
@@ -719,46 +950,53 @@ function bookingsPdfTable(rows: Row[]): { columns: Array<{ header: string; align
  */
 function insightsPdf(doc: PdfDocument, x: RoomBookingInsights): void {
   doc.statTiles([
-    { label: 'Bookings', value: String(x.totals.bookings) },
-    { label: 'Hours booked', value: String(x.totals.hoursBooked) },
-    { label: 'Hours used', value: String(x.totals.hoursUsed) },
-    { label: 'No-shows', value: String(x.totals.noShows), tone: x.totals.noShows ? 'warning' : 'muted' },
+    { label: LC('Bookings'), value: String(x.totals.bookings) },
+    { label: LC('Hours booked'), value: String(x.totals.hoursBooked) },
+    { label: LC('Hours used'), value: String(x.totals.hoursUsed) },
+    { label: LC('No-shows'), value: String(x.totals.noShows), tone: x.totals.noShows ? 'warning' : 'muted' },
   ]);
   const num = (n: number) => String(n);
   for (const t of totalsTables(x)) {
     if (!t.rows.length) continue;
     doc.subheading(t.title, { keepWith: 40 });
     doc.table(
-      [{ header: t.by }, { header: 'Bookings', align: 'right', nowrap: true }, { header: 'Hours booked', align: 'right', nowrap: true }, { header: 'Hours used', align: 'right', nowrap: true }, { header: 'No-shows', align: 'right', nowrap: true }],
+      [{ header: t.by }, { header: LC('Bookings'), align: 'right', nowrap: true }, { header: LC('Hours booked'), align: 'right', nowrap: true }, { header: LC('Hours used'), align: 'right', nowrap: true }, { header: LC('No-shows'), align: 'right', nowrap: true }],
       t.rows.map((row) => [row.name, num(row.bookings), num(row.hoursBooked), num(row.hoursUsed), num(row.noShows)]),
       { wide: 0 },
     );
   }
-  doc.subheading('Busiest days', { keepWith: 110 });
+  doc.subheading(L('Busiest days'), { keepWith: 110 });
   doc.barList(x.weekdays.map((d) => ({ label: d.day, value: d.bookings })));
-  doc.subheading('How bookings were made', { keepWith: 80 });
+  doc.subheading(L('How bookings were made'), { keepWith: 80 });
   doc.barList(x.ways.map((w) => ({ label: w.way, value: w.bookings })));
   doc.text(
-    `Changed ${x.outcomes.changed} · Cancelled ${x.outcomes.cancelled} · Declined ${x.outcomes.declined} · Released for no check-in ${x.outcomes.released}`,
+    ar()
+      ? L('Changed {changed} · Cancelled {cancelled} · Declined {declined} · Released for no check-in {released}', { ...x.outcomes })
+      : `Changed ${x.outcomes.changed} · Cancelled ${x.outcomes.cancelled} · Declined ${x.outcomes.declined} · Released for no check-in ${x.outcomes.released}`,
     { gap: 6 },
   );
-  doc.subheading('Busiest hours (bookings in the room during each hour)', { keepWith: 140 });
+  doc.subheading(L('Busiest hours (bookings in the room during each hour)'), { keepWith: 140 });
   heatMapPdf(doc, x.heat);
-  doc.subheading(`Bookings over time (per ${x.overTime.unit})`, { keepWith: 150 });
+  doc.subheading(x.overTime.unit === 'week' ? L('Bookings over time (per week)') : L('Bookings over time (per day)'), { keepWith: 150 });
   if (x.overTime.points.length > 1)
     doc.lineChart({
       labels: x.overTime.points.map((p) => p.label),
       series: [
-        { name: 'Bookings', values: x.overTime.points.map((p) => p.bookings), color: PDF_BRAND },
-        { name: 'Hours booked', values: x.overTime.points.map((p) => p.hours), color: MUTED },
+        { name: L('Bookings'), values: x.overTime.points.map((p) => p.bookings), color: PDF_BRAND },
+        { name: L('Hours booked'), values: x.overTime.points.map((p) => p.hours), color: MUTED },
       ],
       height: 100,
     });
-  else doc.barList(x.overTime.points.flatMap((p) => [{ label: `${p.label}: bookings`, value: p.bookings }, { label: `${p.label}: hours booked`, value: p.hours }]));
+  else doc.barList(x.overTime.points.flatMap((p) => [{ label: ar() ? L('{day}: bookings', { day: p.label }) : `${p.label}: bookings`, value: p.bookings }, { label: ar() ? L('{day}: hours booked', { day: p.label }) : `${p.label}: hours booked`, value: p.hours }]));
   // The chart's numbers in words too: the busiest day (or week) by bookings and by hours.
   const top = (k: 'bookings' | 'hours') => x.overTime.points.reduce((m, p) => (p[k] > m[k] ? p : m), x.overTime.points[0]!);
   if (x.overTime.points.length > 1 && top('bookings').bookings > 0)
-    note(doc, `Most bookings: ${top('bookings').label} (${top('bookings').bookings}). Most hours booked: ${top('hours').label} (${top('hours').hours}).`);
+    note(
+      doc,
+      ar()
+        ? L('Most bookings: {day} ({bookings}). Most hours booked: {hoursDay} ({hours}).', { day: top('bookings').label, bookings: top('bookings').bookings, hoursDay: top('hours').label, hours: top('hours').hours })
+        : `Most bookings: ${top('bookings').label} (${top('bookings').bookings}). Most hours booked: ${top('hours').label} (${top('hours').hours}).`,
+    );
 }
 
 /** The weekday × hour grid: each cell has its number; a darker cell is busier (the number says how busy). */
@@ -782,23 +1020,41 @@ function heatMapPdf(doc: PdfDocument, heat: RoomBookingInsights['heat']): void {
   });
 }
 
-const hourWord = (h: number) => (h === 0 ? '12a' : h < 12 ? `${h}a` : h === 12 ? '12p' : `${h - 12}p`);
+const hourWord = (h: number) => (ar() ? (h === 0 ? '12ص' : h < 12 ? `${h}ص` : h === 12 ? '12م' : `${h - 12}م`) : h === 0 ? '12a' : h < 12 ? `${h}a` : h === 12 ? '12p' : `${h - 12}p`);
 function mixHex(a: string, b: string, k: number): string {
   const pa = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16));
   const pb = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16));
   return `#${pa.map((v, i) => Math.round(v + (pb[i]! - v) * k).toString(16).padStart(2, '0')).join('')}`;
 }
 
-export function roomReportPdf(r: RoomReport, meta: PdfMeta): Buffer {
-  const doc = pagePdf(r.title, meta, { subtitle: 'Meeting rooms', filters: [periodWords(r)] });
+/** Arabic: pagePdf's document (landscape, the standard header) set right to left, with its words in Arabic. */
+function arabicPagePdf(title: string, meta: PdfMeta, header: { subtitle: string; filters: string[] }): PdfDocument {
+  const doc = new PdfDocument({
+    orientation: 'landscape',
+    title,
+    runningTitle: title,
+    footer: { company: meta.company?.companyName ?? resolveBrand().companyName, printed: printedLine(meta.generatedAt, meta.timeZone, meta.generatedBy, isolate, W.lang) },
+    palette: { brand: BRAND },
+    ...(meta.company?.logo ? { logo: meta.company.logo } : {}),
+    lang: W.lang,
+  });
+  const details = header.filters.map((x) => x.trim()).filter(Boolean);
+  doc.reportHeader({ title, subtitle: header.subtitle, ...(details.length ? { details: [details.join(' · ')] } : {}) });
+  return doc;
+}
+
+/** `lang`: the report is already in it (roomReportIn); this sets the document's own words and direction. */
+export function roomReportPdf(r: RoomReport, meta: PdfMeta, lang: Lang = 'en'): Buffer {
+  W = words(lang);
+  const doc = ar() ? arabicPagePdf(r.title, meta, { subtitle: L('Meeting rooms'), filters: [periodWords(r)] }) : pagePdf(r.title, meta, { subtitle: 'Meeting rooms', filters: [periodWords(r)] });
   const totals = summaryLine(r);
   if (totals) doc.text(totals, { gap: 6 });
   if (r.insights && r.rows.length) {
     insightsPdf(doc, r.insights);
     doc.pageBreak();
-    doc.subheading('Bookings');
+    doc.subheading(L('Bookings'));
   }
-  if (!r.rows.length) doc.text('Nothing for this period.', {});
+  if (!r.rows.length) doc.text(L('Nothing for this period.'), {});
   else if (r.kind === 'bookings') {
     const t = bookingsPdfTable(r.rows);
     doc.table(t.columns, t.cells, { wide: 10 });

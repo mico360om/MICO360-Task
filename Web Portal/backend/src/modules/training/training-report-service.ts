@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { HttpError, NotFoundError, ValidationError } from '../../lib/http-errors';
 import { zonedStartOfDay } from '../../lib/due-date';
 import { formatDay } from '../../lib/export-format';
+import { words, type Lang } from '../../lib/export-i18n';
 import { daysBetween, shiftDay } from '../../lib/working-days';
 import { XLSX_CONTENT_TYPE } from '../../lib/xlsx-writer';
 import { courseVisible, inScope, isManager, moduleShown, reportScope, type LearnerFacts } from './training-access';
@@ -98,13 +99,15 @@ export function moduleSeenBy(viewer: LearnerFacts, m: { moduleKey: string; roleK
 }
 
 /** The lines a file says its filters with. */
-export function reportFilterLines(q: ReportQuery, courseTitle: string | null): string[] {
+export function reportFilterLines(q: ReportQuery, courseTitle: string | null, lang: Lang = 'en'): string[] {
   const out: string[] = [];
-  if (courseTitle) out.push(`Course: ${courseTitle}`);
-  if (q.from && q.to) out.push(`From ${formatDay(q.from)} to ${formatDay(q.to)}`);
-  else if (q.from) out.push(`From ${formatDay(q.from)}`);
-  else if (q.to) out.push(`Until ${formatDay(q.to)}`);
-  if (q.dates === 'finished') out.push('Only people who finished the course');
+  const { t } = words(lang);
+  const day = (key: string) => formatDay(key, {}, lang);
+  if (courseTitle) out.push(t('Course: {title}', { title: courseTitle }));
+  if (q.from && q.to) out.push(t('From {from} to {to}', { from: day(q.from), to: day(q.to) }));
+  else if (q.from) out.push(t('From {day}', { day: day(q.from) }));
+  else if (q.to) out.push(t('Until {day}', { day: day(q.to) }));
+  if (q.dates === 'finished') out.push(t('Only people who finished the course'));
   return out;
 }
 
@@ -347,14 +350,14 @@ export function createTrainingReports(ctx: TrainingContext) {
   }
 
   /** The report as a file: the same query, the same scope. */
-  async function exportFile(viewerId: string, raw: unknown, format: 'xlsx' | 'pdf', generatedBy: string | null): Promise<{ body: Buffer; fileName: string; contentType: string }> {
+  async function exportFile(viewerId: string, raw: unknown, format: 'xlsx' | 'pdf', generatedBy: string | null, lang: Lang = 'en'): Promise<{ body: Buffer; fileName: string; contentType: string }> {
     const { viewer, scope } = await viewerOf(viewerId);
     const q = parseReportQuery(raw);
     const r = await build(viewer, scope, q);
     const courseTitle = q.courseId ? ((await prisma.trainingCourse.findUnique({ where: { id: q.courseId }, select: { title: true } }))?.title ?? null) : null;
     const now = ctx.clock();
     const company = format === 'pdf' && ctx.pdfBrand ? await ctx.pdfBrand(viewer.primaryCompanyId).catch(() => null) : null;
-    const meta = { generatedBy, timeZone: ctx.timeZone, now, filters: reportFilterLines(q, courseTitle), company };
+    const meta = { generatedBy, timeZone: ctx.timeZone, now, filters: reportFilterLines(q, courseTitle, lang), company, lang };
     const fileName = trainingReportFileName(r, format, ctx.today());
     return format === 'xlsx'
       ? { body: buildTrainingReportXlsx(r, meta), fileName, contentType: XLSX_CONTENT_TYPE }
