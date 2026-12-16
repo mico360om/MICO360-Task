@@ -118,8 +118,8 @@ export function HealthSection({
   timeZone: string;
   onOpen: OpenList;
   onOpenTask: (id: string) => void;
-  /** Projects were chosen, but the status filter leaves them out. */
-  chosenHidden?: boolean;
+  /** Projects were chosen, but the filters leave them out: the owner chosen, or their status. */
+  chosenHidden?: 'owner' | 'status' | null;
   /** The company has no project at all (not just none matching the filters). */
   noneAtAll?: boolean;
 }) {
@@ -149,6 +149,7 @@ export function HealthSection({
   return (
     <Section
       id="mgmt-health"
+      now
       title={t('Project health')}
       note={t('Red: a milestone is late, a quarter or more of the open tasks are late (at least 3), or 3 or more checks are missing. Amber: any late task or missing check, or an active project with no change for 14 days.')}
       action={
@@ -178,7 +179,9 @@ export function HealthSection({
           bare
           title={t('No projects to show')}
           description={
-            chosenHidden
+            chosenHidden === 'owner'
+              ? t('The projects you chose have another owner. Choose Owner: Anyone, or clear the filters.')
+              : chosenHidden
               ? t('The projects you chose have a status the filter leaves out. Tick their status, or clear the filters.')
               : t('No project matches these filters. Choose other statuses or projects, or clear the filters.')
           }

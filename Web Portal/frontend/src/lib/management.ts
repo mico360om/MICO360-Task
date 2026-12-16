@@ -2,7 +2,7 @@
  * The Management page's words and its filters in the address (?projects=a,b&owner=…&status=…&weeks=…),
  * kept short: the defaults (every project, anyone, the statuses still going, 12 weeks) are left out.
  */
-import type { ManagementFilters, ProjectStatus, Rag } from '../api/management';
+import type { ManagementFilters, ManagementOverview, ProjectChoice, ProjectStatus, Rag } from '../api/management';
 import { zonedDayKey } from './due-date';
 import { dayText } from './day-words';
 import { currentLang, msg, plural, t } from './i18n';
@@ -41,6 +41,41 @@ export function withFilters(params: URLSearchParams, f: ManagementFilters): URLS
 }
 
 export const isDefaultFilters = (f: ManagementFilters) => f.projectIds.length === 0 && !f.ownerId && sameStatuses(f.statuses, DEFAULT_STATUSES) && f.weeks === 12;
+
+/**
+ * Chosen projects that aren't shown: why — another owner is chosen ('owner'; an older server, without each
+ * project's owner, can't say), else their status ('status'); null when no project is chosen.
+ */
+export function whyChosenHidden(f: ManagementFilters, choices: readonly ProjectChoice[]): 'owner' | 'status' | null {
+  if (f.projectIds.length === 0) return null;
+  const chosen = choices.filter((p) => f.projectIds.includes(p.id));
+  if (f.ownerId && chosen.length && chosen.every((p) => p.ownerId !== undefined && p.ownerId !== f.ownerId)) return 'owner';
+  return 'status';
+}
+
+/**
+ * What the page shows, for its header: "All projects"; "The projects you run · 5 projects"; "Only my projects · 5 projects";
+ * or, when the filters narrow it, "3 of 12 projects · Owner: Sara · Planning, Active" (the period is said after it).
+ */
+export function scopeWords(o: Pick<ManagementOverview, 'scope' | 'myProjectsOnly' | 'projects' | 'options'>, f: ManagementFilters): string {
+  const shown = o.projects.length;
+  const total = o.options.projects.length;
+  const owner = f.ownerId ? o.options.owners.find((p) => p.id === f.ownerId)?.name : null;
+  const statuses = sameStatuses(f.statuses, DEFAULT_STATUSES) ? null : PROJECT_STATUSES.filter((s) => f.statuses.includes(s)).map((s) => t(STATUS_LABEL[s]));
+  const narrowed = f.projectIds.length > 0 || !!f.ownerId || !!statuses;
+  const lead = o.myProjectsOnly ? t('Only my projects') : o.scope === 'RUN' ? t('The projects you run') : null;
+  const parts: string[] = [];
+  if (lead) parts.push(lead);
+  if (narrowed) parts.push(plural(total, { one: '{shown} of {count} project', other: '{shown} of {count} projects' }, { shown }));
+  else if (lead) parts.push(plural(shown, { one: '{count} project', other: '{count} projects' }));
+  else parts.push(t('All projects'));
+  if (owner) parts.push(t('Owner: {name}', { name: owner }));
+  if (statuses) parts.push(statuses.join(t(', ', undefined, 'list separator')));
+  return parts.join(' · ');
+}
+
+/** Chosen projects the server no longer offers (another company picked, deleted, an old link): to leave the address. */
+export const notOffered = (f: ManagementFilters, choices: readonly ProjectChoice[]) => f.projectIds.filter((id) => !choices.some((p) => p.id === id));
 
 /**
  * "3 working days late" (the server counts the project's company's working days; "Late" when late only

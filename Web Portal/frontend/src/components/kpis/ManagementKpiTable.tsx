@@ -72,6 +72,7 @@ export function ManagementKpiTable({ filters, today }: { filters: ManagementFilt
           <p className="text-sm text-ink-2" aria-live="polite">
             {data ? t('{period} · sort by a KPI to see the furthest off target first', { period: kpiPeriodLabel(data.period) }) : t('Loading…')}
           </p>
+          <p className="text-xs text-ink-2">{t('Uses its own period, not the 4 / 12 / 26 weeks.')}</p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <PeriodPicker value={period} onChange={setPeriod} today={data?.today ?? today} customOpen={customOpen} onCustomOpen={setCustomOpen} />

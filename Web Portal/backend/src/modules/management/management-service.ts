@@ -93,6 +93,11 @@ export interface OptionProject {
   imageUrl: string | null;
 }
 
+/** A choice in the Projects list: with its owner, so the page can say when the owner filter leaves it out. */
+export interface ProjectChoice extends OptionProject {
+  ownerId: string | null;
+}
+
 export interface HealthRow extends OptionProject {
   owner: { id: string; name: string } | null;
   total: number;
@@ -159,13 +164,15 @@ export interface TopForm {
 
 export interface ManagementOverview {
   scope: ManagementScope;
+  /** An administrator's "Only my projects" narrows the page (said in its header). */
+  myProjectsOnly: boolean;
   generatedAt: string;
   timeZone: string;
   today: string;
   weekStart: WeekStart;
   filters: ManagementFilters;
   period: { from: string; to: string; weeks: number };
-  options: { projects: OptionProject[]; owners: { id: string; name: string }[] };
+  options: { projects: ProjectChoice[]; owners: { id: string; name: string }[] };
   tiles: {
     projects: number;
     red: number;
@@ -347,12 +354,15 @@ export function createManagementService(deps: ManagementServiceDeps) {
     if (!admin && !isCompanyManagerRoles(viewer.roles) && runnable.length === 0 && (!pick || (await source.runCount(viewer.id)) === 0)) {
       throw new ForbiddenError('Only administrators and the people who run a project can see the Management page.');
     }
+    // A chosen project outside this scope (another company picked, deleted, not theirs, an old link) is left out of the
+    // filters — never its data, and never an error: a 404 here took the whole page down (owner, 16 Dec 2026).
     const known = new Set(runnable.map((p) => p.id));
-    for (const id of f.projectIds) if (!known.has(id)) throw new NotFoundError('Project not found.');
+    const chosen = f.projectIds.filter((id) => known.has(id));
+    const filters: ManagementFilters = chosen.length === f.projectIds.length ? f : { ...f, projectIds: chosen };
     const projects = runnable.filter(
-      (p) => f.statuses.includes(p.status) && (f.projectIds.length === 0 || f.projectIds.includes(p.id)) && (!f.ownerId || p.ownerId === f.ownerId),
+      (p) => f.statuses.includes(p.status) && (chosen.length === 0 || chosen.includes(p.id)) && (!f.ownerId || p.ownerId === f.ownerId),
     );
-    return { scope: (admin ? 'ALL' : 'RUN') as ManagementScope, runnable, projects };
+    return { scope: (admin ? 'ALL' : 'RUN') as ManagementScope, runnable, projects, filters, myProjectsOnly: teamOf !== null };
   }
 
   /** The weeks and working days are the reader's company's (companies: asked with the reader). */
@@ -551,14 +561,15 @@ export function createManagementService(deps: ManagementServiceDeps) {
     const sum = health.summary.total;
     return {
       scope: s.scope,
+      myProjectsOnly: s.myProjectsOnly,
       generatedAt: ctx.at.toISOString(),
       timeZone: tz,
       today: ctx.today,
       weekStart: ctx.weekStart,
-      filters,
+      filters: s.filters,
       period: ctx.period,
       options: {
-        projects: [...s.runnable].sort((a, b) => collator.compare(a.name, b.name)).map(optionOf),
+        projects: [...s.runnable].sort((a, b) => collator.compare(a.name, b.name)).map((p) => ({ ...optionOf(p), ownerId: p.ownerId ?? null })),
         owners: ownerPeople.map((o) => ({ id: o.id, name: o.name })).sort((a, b) => collator.compare(a.name, b.name)),
       },
       tiles: {

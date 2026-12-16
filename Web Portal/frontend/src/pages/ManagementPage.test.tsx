@@ -359,6 +359,73 @@ describe('ManagementPage', () => {
     expect(await screen.findByRole('alert', {}, { timeout: 5000 })).toHaveTextContent('Couldn’t load the management overview.');
   });
 
+  it('a chosen project the server no longer offers (another company picked, deleted, an old link) leaves the address; the page shows', async () => {
+    // The server leaves it out of the filters (16 Dec 2026: it used to answer 404, and the whole page said "Couldn't load").
+    data = overview({ filters: { ...overview().filters, projectIds: ['rig'] } });
+    renderPage('/management?projects=gone,rig&weeks=26');
+    expect(await screen.findByRole('region', { name: 'Project health' })).toBeInTheDocument();
+    await waitFor(() => expect(where).toBe('/management?projects=rig&weeks=26'));
+    await waitFor(() => expect(overviewCalls().at(-1)).toContain('projectIds=rig&'));
+    expect(screen.getByRole('button', { name: 'Projects: Rig Inspection Portal' })).toBeInTheDocument();
+    expect(screen.queryByText(/couldn’t load/i)).toBeNull();
+  });
+
+  it('says why chosen projects aren’t shown: their status, or their owner (never the status when it is the owner)', async () => {
+    const choices = [
+      { ...overview().options.projects[0]!, ownerId: 'sara' },
+      { ...overview().options.projects[1]!, ownerId: 'omar' },
+      { ...overview().options.projects[2]!, ownerId: null },
+    ];
+    data = overview({ projects: [], people: [], options: { projects: choices, owners: [{ id: 'omar', name: 'Omar Ahmed' }, { id: 'sara', name: 'Sara Ahmed' }] } });
+    const { unmount } = renderPage('/management?projects=rig&owner=omar');
+    expect(await screen.findByText('The projects you chose have another owner. Choose Owner: Anyone, or clear the filters.')).toBeInTheDocument();
+    expect(screen.queryByText(/status the filter leaves out/)).toBeNull();
+    unmount();
+    renderPage('/management?projects=old');
+    expect(await screen.findByText('The projects you chose have a status the filter leaves out. Tick their status, or clear the filters.')).toBeInTheDocument();
+  });
+
+  it('the header says what is shown: all projects, or how many of how many with the owner and statuses chosen', async () => {
+    const shown = overview().projects.length;
+    const { unmount } = renderPage();
+    expect(await screen.findByText(/^All projects · last 12 weeks/)).toBeInTheDocument();
+    unmount();
+    renderPage('/management?owner=omar&status=PLANNING,ACTIVE');
+    expect(await screen.findByText(new RegExp(`^${shown} of 3 projects · Owner: Omar Ahmed · Planning, Active · last 12 weeks`))).toBeInTheDocument();
+  });
+
+  it('the header says when “Only my projects” narrows the page (it said “All projects”)', async () => {
+    data = overview({ myProjectsOnly: true });
+    renderPage();
+    const n = overview().projects.length;
+    expect(await screen.findByText(new RegExp(`^Only my projects · ${n} projects? · last 12 weeks`))).toBeInTheDocument();
+    expect(screen.queryByText(/^All projects/)).toBeNull();
+  });
+
+  it('marks what is “now” and that the KPI table has its own period, so nobody expects the weeks to change them', async () => {
+    renderPage();
+    const health = await screen.findByRole('region', { name: 'Project health' });
+    expect(within(health).getByText('Now')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'People and workload' })).getByText('Now')).toBeInTheDocument();
+    expect(screen.getByText('Now · Open and past their due day')).toBeInTheDocument();
+    expect(screen.getByText('Now · Inspections not done on time')).toBeInTheDocument();
+    // The figures for the period are not marked.
+    expect(screen.queryByText(/^Now · In the period/)).toBeNull();
+    const kpis = await screen.findByRole('region', { name: 'Project KPIs' });
+    expect(within(kpis).getByText('Uses its own period, not the 4 / 12 / 26 weeks.')).toBeInTheDocument();
+  });
+
+  it('the period doesn’t ask the KPI table again (it has its own Week / Month / Quarter)', async () => {
+    renderPage();
+    await screen.findByRole('region', { name: 'Project health' });
+    const kpiCalls = () => calls.filter((c) => c.includes('/kpis/management?'));
+    await waitFor(() => expect(kpiCalls()).toHaveLength(1));
+    expect(kpiCalls()[0]).not.toContain('weeks=');
+    await userEvent.setup().click(screen.getByRole('radio', { name: '26 weeks' }));
+    await waitFor(() => expect(overviewCalls().at(-1)).toContain('weeks=26'));
+    expect(kpiCalls()).toHaveLength(1);
+  });
+
   it('downloads the PDF with the same filters, under the name the server gives it', async () => {
     const created: string[] = [];
     URL.createObjectURL = vi.fn(() => 'blob:x');

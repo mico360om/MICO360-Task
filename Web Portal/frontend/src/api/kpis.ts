@@ -222,7 +222,16 @@ export const projectTargetsKey = (projectId: string) => [...KPI_ROOT, 'project-t
 export const kpiPeopleKey = [...KPI_ROOT, 'people'] as const;
 export const personKpisKey = (userId: string, p: KpiPeriodAsk) => [...KPI_ROOT, 'person', userId, periodKey(p)] as const;
 export const personKpiItemsKey = (userId: string, metric: string, p: KpiPeriodAsk) => [...KPI_ROOT, 'person-items', userId, metric, periodKey(p)] as const;
-export const managementKpisKey = (f: ManagementFilters, p: KpiPeriodAsk) => [...KPI_ROOT, 'management', filterParams(f).toString(), periodKey(p)] as const;
+/**
+ * The Management filters the KPI table reads: projects, owner and statuses — not the page's 4 / 12 / 26 weeks (the
+ * table has its own Week / Month / Quarter), so a change of the period doesn't ask for (and dim) the same table again.
+ */
+const kpiFilterParams = (f: ManagementFilters) => {
+  const q = filterParams(f);
+  q.delete('weeks');
+  return q;
+};
+export const managementKpisKey = (f: ManagementFilters, p: KpiPeriodAsk) => [...KPI_ROOT, 'management', kpiFilterParams(f).toString(), periodKey(p)] as const;
 export const companyTargetsKey = (companyId: string | null) => [...KPI_ROOT, 'targets', companyId ?? ''] as const;
 
 const enc = encodeURIComponent;
@@ -245,9 +254,9 @@ export function kpisApi(client: ApiClient) {
     setValue: (projectId: string, kpiId: string, month: string, value: number, note: string | null) =>
       client.put<{ data: CustomKpiView[] }>(`/kpis/projects/${enc(projectId)}/custom/${enc(kpiId)}/values/${enc(month)}`, { value, note }).then((r) => r.data),
     clearValue: (projectId: string, kpiId: string, month: string) => client.del<{ data: CustomKpiView[] }>(`/kpis/projects/${enc(projectId)}/custom/${enc(kpiId)}/values/${enc(month)}`).then((r) => r.data),
-    management: (f: ManagementFilters, p: KpiPeriodAsk) => client.get<{ data: ManagementKpis }>(`/kpis/management?${withPeriod(filterParams(f), p)}`).then((r) => r.data),
-    managementXlsx: (f: ManagementFilters, p: KpiPeriodAsk) => client.getBlob(`/kpis/management.xlsx?${withPeriod(filterParams(f), p)}`),
-    managementPdf: (f: ManagementFilters, p: KpiPeriodAsk) => client.getBlob(`/kpis/management.pdf?${withPeriod(filterParams(f), p)}`),
+    management: (f: ManagementFilters, p: KpiPeriodAsk) => client.get<{ data: ManagementKpis }>(`/kpis/management?${withPeriod(kpiFilterParams(f), p)}`).then((r) => r.data),
+    managementXlsx: (f: ManagementFilters, p: KpiPeriodAsk) => client.getBlob(`/kpis/management.xlsx?${withPeriod(kpiFilterParams(f), p)}`),
+    managementPdf: (f: ManagementFilters, p: KpiPeriodAsk) => client.getBlob(`/kpis/management.pdf?${withPeriod(kpiFilterParams(f), p)}`),
     /** 12 Dec 2026: whose performance I may open (the Performance page's picker; never me). */
     people: () => client.get<{ data: KpiPersonOption[] }>('/kpis/people').then((r) => r.data),
     me: (p: KpiPeriodAsk) => client.get<{ data: PersonKpis }>(`/kpis/people/me?${periodParams(p)}`).then((r) => r.data),

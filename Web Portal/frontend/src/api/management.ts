@@ -42,6 +42,11 @@ export interface OptionProject {
   imageUrl: string | null;
 }
 
+/** A choice in the Projects list: with its owner (an older server sends none). */
+export interface ProjectChoice extends OptionProject {
+  ownerId?: string | null;
+}
+
 export interface HealthRow extends OptionProject {
   owner: { id: string; name: string } | null;
   total: number;
@@ -90,13 +95,15 @@ export interface TrendRow {
 
 export interface ManagementOverview {
   scope: ManagementScope;
+  /** An administrator's "Only my projects" narrows the page (an older server sends none). */
+  myProjectsOnly?: boolean;
   generatedAt: string;
   timeZone: string;
   today: string;
   weekStart: 0 | 1 | 6;
   filters: ManagementFilters;
   period: { from: string; to: string; weeks: number };
-  options: { projects: OptionProject[]; owners: { id: string; name: string }[] };
+  options: { projects: ProjectChoice[]; owners: { id: string; name: string }[] };
   tiles: {
     projects: number;
     red: number;

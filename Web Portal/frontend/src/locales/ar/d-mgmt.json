@@ -139,6 +139,7 @@
   "Red: a milestone is late, a quarter or more of the open tasks are late (at least 3), or 3 or more checks are missing. Amber: any late task or missing check, or an active project with no change for 14 days.": "أحمر: مرحلة رئيسية متأخرة، أو ربع المهام المفتوحة أو أكثر متأخر (3 على الأقل)، أو 3 فحوصات فائتة أو أكثر. أصفر: أي مهمة متأخرة أو فحص فائت، أو مشروع نشط بلا أي تغيير منذ 14 يومًا.",
   "Each project’s health shows here once there is one: its late tasks, milestones and checks.": "تظهر هنا صحة كل مشروع عند وجوده: مهامه المتأخرة ومراحله الرئيسية وفحوصاته.",
   "No projects to show": "لا توجد مشاريع لعرضها",
+  "The projects you chose have another owner. Choose Owner: Anyone, or clear the filters.": "المشاريع التي اخترتها مالكها شخص آخر. اختر «المالك: أي شخص»، أو امسح عوامل التصفية.",
   "The projects you chose have a status the filter leaves out. Tick their status, or clear the filters.": "المشاريع التي اخترتها حالتها مستبعدة من عامل التصفية. حدّد حالتها، أو امسح عوامل التصفية.",
   "No project matches these filters. Choose other statuses or projects, or clear the filters.": "لا يوجد مشروع يطابق عوامل التصفية هذه. اختر حالات أو مشاريع أخرى، أو امسح عوامل التصفية.",
   "Project health, {sort}": "صحة المشاريع، {sort}",
@@ -593,5 +594,16 @@
   "{first}–{last}": "{first}–{last}",
   "This week ({range})": "هذا الأسبوع ({range})",
   "This month ({range})": "هذا الشهر ({range})",
-  "This quarter ({range})": "هذا الربع ({range})"
+  "This quarter ({range})": "هذا الربع ({range})",
+  "As it is now: the weeks don’t change it": "كما هو الآن: لا تغيّره الأسابيع",
+  "Now · {hint}": "الآن · {hint}",
+  "Uses its own period, not the 4 / 12 / 26 weeks.": "يستخدم فترته الخاصة، وليس 4 / 12 / 26 أسبوعًا.",
+  "{shown} of {count} projects": {
+    "zero": "{shown} من 0 مشروع",
+    "one": "{shown} من مشروع واحد",
+    "two": "{shown} من مشروعين",
+    "few": "{shown} من {count} مشاريع",
+    "many": "{shown} من {count} مشروعًا",
+    "other": "{shown} من {count} مشروع"
+  }
 }

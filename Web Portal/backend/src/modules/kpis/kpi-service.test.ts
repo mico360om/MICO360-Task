@@ -181,7 +181,11 @@ describe('the Management page’s KPI table', () => {
     const mine = await service.managementKpis(v('mgr'), DEFAULT_MANAGEMENT_FILTERS, null, { kind: 'month' });
     expect(mine.rows.map((r) => r.project.id)).toEqual(['p1']);
     await expect(service.managementKpis(v('bob'), DEFAULT_MANAGEMENT_FILTERS, null, { kind: 'month' })).rejects.toMatchObject({ status: 403 });
-    await expect(service.managementKpis(v('mgr'), { ...DEFAULT_MANAGEMENT_FILTERS, projectIds: ['p2'] }, null, { kind: 'month' })).rejects.toMatchObject({ status: 404 });
+    // Another project asked for in the page's filters is left out (as the overview does), never its figures — and never
+    // an error that empties the KPI table (a company picked in the top bar, a deleted project, an old link).
+    expect((await service.managementKpis(v('mgr'), { ...DEFAULT_MANAGEMENT_FILTERS, projectIds: ['p2'] }, null, { kind: 'month' })).rows.map((r) => r.project.id)).toEqual(['p1']);
+    expect((await service.managementKpis(v('mgr'), { ...DEFAULT_MANAGEMENT_FILTERS, projectIds: ['p1', 'p2'] }, null, { kind: 'month' })).rows.map((r) => r.project.id)).toEqual(['p1']);
+    expect((await service.managementKpis(v('boss', true), { ...DEFAULT_MANAGEMENT_FILTERS, projectIds: ['p2', 'gone'] }, null, { kind: 'month' })).rows.map((r) => r.project.id)).toEqual(['p2']);
   });
 });
 

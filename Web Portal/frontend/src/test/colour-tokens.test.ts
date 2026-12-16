@@ -57,7 +57,7 @@ const ALLOWED: Array<[file: string, includes: string, why: string]> = [
   ['components/management/parts.tsx', "type Tone = 'danger' | 'warning' | 'neutral' | 'overdue';", 'the list of number tones: the general ones beside the scheme’s'],
   ['components/management/parts.tsx', "const NUMBER_TONE: Record<Tone, string> = { danger: 'text-danger', warning: 'text-warning', neutral: 'text-ink', overdue: OVERDUE_CLASS.text };", 'the number tones: the general ones beside the scheme’s'],
   ['components/portal/portal-ui.tsx', "export function Chip({ tone = 'neutral', children }: { tone?: 'neutral' | 'danger' | 'success' | 'warning' | 'info' | 'brand' | 'overdue' | 'done'", 'the list of chip tones: the general ones beside the scheme’s'],
-  ['pages/ManagementPage.tsx', "{tile({ label: tx('Missing checks'), value: t.missingChecks, hint: tx('Inspections not done on time'), tone: 'warning'", 'missing inspections (a warning), on the line after the late tasks'],
+  ['pages/ManagementPage.tsx', "{tile({ label: tx('Missing checks'), now: true, value: t.missingChecks, hint: tx('Inspections not done on time'), tone: 'warning'", 'missing inspections (a warning), on the line after the late tasks'],
 ];
 
 describe('colours come from the scheme (1.23.8)', () => {
