@@ -241,6 +241,8 @@
     "lib/inspection-outbox.ts",
     "lib/inspection-rules.ts",
     "lib/inspection-schedule.ts",
-    "lib/inspection-sync.ts"
+    "lib/inspection-sync.ts",
+    "components/rich-text/RichTextEditor.tsx",
+    "components/rich-text/RichNoteView.tsx"
   ]
 }
