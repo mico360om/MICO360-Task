@@ -1297,6 +1297,9 @@ model Notification {
   type       String
   title      String
   body       String?   @db.Text
+  /// Arabic version, stage E: the title and body as catalog keys + values ({ t, b }), drawn in each reader's language;
+  /// null (older notices, or a sentence no catalog knows) shows the stored English.
+  textKeys   Json?
   entityType String?
   entityId   String?
   /// The project the notice is about (tasks, projects, project channels), so lists can follow companies.

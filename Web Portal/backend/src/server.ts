@@ -402,12 +402,16 @@ import { createFirstPassword, createPrismaFirstPasswordRepo } from './modules/au
 import { createPrismaIdentityLookup } from './modules/users/identity-check';
 import { createEventLoopWatch } from './lib/event-loop-watch';
 import { createPrismaTaskFieldChanges } from './modules/offline/prisma-field-changes';
+import { createPrismaUserLang } from './lib/prisma-user-lang';
+import { pushInLanguage } from './modules/notifications/notice-text';
 
 async function main(): Promise<void> {
   // 1.23.14: the process's first minute and its stop (SIGTERM) are an update restart's: a database blip then
   // is a calm "Update restart" row in the Error log, not a red Server error (lib/update-window).
   const updateWindow = createUpdateWindow({ startedAt: Date.now() - process.uptime() * 1000 });
   const env = getEnv();
+  // Arabic version, stage E: each person's language (User.locale) — what the server sends them is in it.
+  const userLang = createPrismaUserLang(prisma);
   const baseLogger = createLogger({ service: 'mico360-api', level: env.NODE_ENV === 'production' ? 'info' : 'debug' });
   // ── The Error log (1.22.4, System Settings → Error log) ──────────────────────
   // What browsers report (errors, blocked files and scripts, slow pages) and the server's own errors:
@@ -971,6 +975,8 @@ async function main(): Promise<void> {
       hold: (entry) => notificationDelivery!.hold(entry),
       email: (userId, input) => notificationDelivery!.email(userId, input),
     },
+    // Arabic version: each person's push and live pop-up in their own language.
+    langOf: userLang.byId,
   });
   const deviceTokenService = createDeviceTokenService({ deviceTokens: deviceTokenRepository });
 
@@ -2828,7 +2834,8 @@ async function main(): Promise<void> {
   // email (else ONE email). Every minute, one lease-locked instance; each held item is claimed once.
   const holdRelease = createHoldRelease({
     store: notificationHolds,
-    push: pushSender,
+    // Arabic version: the held push in its person's language.
+    push: pushInLanguage(pushSender, userLang.byId),
     sendBundleEmail: (userId, items) => noticeEmails.sendBundle(userId, items),
     dailyEmailPending: (userId, at) => dailyEmailService.pendingToday(userId, at),
     logger: logger.job('notification-holds'),
@@ -3601,9 +3608,10 @@ async function main(): Promise<void> {
     // 1.23.4: a person's own setting change ("Show my projects only") — their priorities are read again.
     userPreferences: (() => {
       const prefs = createPrismaPreferences(prisma);
-      return { ...prefs, set: async (userId: string, patch: Parameters<typeof prefs.set>[1]) => { const saved = await prefs.set(userId, patch); dashboardPriorities.changedFor(userId); return saved; } };
+      return { ...prefs, set: async (userId: string, patch: Parameters<typeof prefs.set>[1]) => { const saved = await prefs.set(userId, patch); dashboardPriorities.changedFor(userId); userLang.byId.forget(userId); return saved; } };
     })(),
     recordTaskActivity,
+    userLang: userLang.byId,
     userState: userStateLookup,
     // Manager View (owner, 10 Nov): the switch, and the project-settings rule (does this person run the project:
     // the team rule — an administrator needn't belong to the project's company).

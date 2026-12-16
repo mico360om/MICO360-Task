@@ -1,0 +1,35 @@
+/**
+ * Arabic version, stage E (Dec 2026): the server's Arabic catalog — every file in this folder, merged. Each file is
+ * imported by name so the build (tsc, resolveJsonModule) copies it to dist; server-catalog.test.ts fails when a JSON
+ * file here is missing from this list.
+ *
+ * Keys are the English text (or `context|text`); a key with `{name}` holes is also a pattern that a finished English
+ * sentence is matched against (lib/server-i18n.ts), so error messages and notices keep their English in the code.
+ * `value|<English>` entries translate a value matched inside a pattern (a status, a priority…).
+ */
+import type { Catalog } from '../../lib/i18n-core';
+import errors1 from './e-errors-1.json';
+import errors2 from './e-errors-2.json';
+import errors3 from './e-errors-3.json';
+import errors4 from './e-errors-4.json';
+import notices from './e-notices.json';
+import emails from './e-emails.json';
+import daily from './e-daily.json';
+import sms from './e-sms.json';
+import sentences from './e-sentences.json';
+import values from './e-values.json';
+
+export const AR_FILES: Record<string, Catalog> = {
+  'e-errors-1.json': errors1,
+  'e-errors-2.json': errors2,
+  'e-errors-3.json': errors3,
+  'e-errors-4.json': errors4,
+  'e-notices.json': notices as Catalog,
+  'e-emails.json': emails as Catalog,
+  'e-daily.json': daily as Catalog,
+  'e-sms.json': sms as Catalog,
+  'e-sentences.json': sentences as Catalog,
+  'e-values.json': values as Catalog,
+};
+
+export const AR_CATALOG: Catalog = Object.assign({}, ...Object.values(AR_FILES)) as Catalog;
