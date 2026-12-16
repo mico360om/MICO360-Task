@@ -14,6 +14,14 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Improvements
+- Repeating tasks: moving one to Done now makes its next one straight away, for every repeat (also those set to come on a schedule; scheduled inspection checks still come on their date), however it is finished — board, task panel, My Tasks, Dashboard, Table view, bulk, MICO AI, automatic rules, approval or offline. A message says “This task repeats, so the next one was created: KEY · title, due …” with Open; the finisher also gets a bell notice, and both tasks note it in their history. Never a second copy
+
+### Bug fixes
+- Your day (Dashboard and daily email) was written in Arabic for someone who had tried Arabic and switched back to English: the AI summary now belongs to one language and is written again in the person’s language
+- A done task that was reopened stayed on the board day it was finished, so it didn’t show on today’s Kanban board; reopened, it now comes back onto today’s board
+- Error log “moving uploads into their folders failed … Illegal mix of collations” on newer MariaDB: every database connection now uses one text-comparison setting, and the clean-up of old reminder records (which failed the same way without a word) now reports any failure
+
 ## [1.41.0] - 2026-12-16
 
 ### New features
