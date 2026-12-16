@@ -44,9 +44,10 @@ const baseView = (): WhatsAppView => ({
     urgentOverdue: { name: 'mico360_urgent_overdue', language: 'en' },
     system: { name: 'mico360_system_alert', language: 'en' },
     signIn: { name: '', language: 'en' },
+    rule: { name: 'mico360_rule_message', language: 'en' },
     test: { name: 'hello_world', language: 'en_US' },
   },
-  kinds: { superUrgent: true, meeting: false, approval: false, urgentOverdue: false, system: false, signIn: true },
+  kinds: { superUrgent: true, meeting: false, approval: false, urgentOverdue: false, system: false, signIn: true, rule: false },
   status: 'NOT_SET_UP',
   lastOkAt: null,
   lastError: null,
@@ -186,7 +187,7 @@ describe('System Settings → WhatsApp', () => {
     // Usage and recent messages wait until the details are saved.
     expect(screen.queryByRole('heading', { name: 'Usage' })).toBeNull();
     expect(screen.getByRole('heading', { name: 'Message kinds' })).toBeInTheDocument();
-    expect(WA_TEMPLATE_ROWS.map((r) => r.key)).toEqual(['superUrgent', 'meeting', 'approval', 'urgentOverdue', 'system', 'signIn', 'test']);
+    expect(WA_TEMPLATE_ROWS.map((r) => r.key)).toEqual(['superUrgent', 'meeting', 'approval', 'urgentOverdue', 'system', 'rule', 'signIn', 'test']);
   });
 
   it('“Go to step” opens the step to do next', async () => {
@@ -321,7 +322,7 @@ describe('System Settings → WhatsApp', () => {
     expect(within(document.querySelector('[data-wa-template="test"]') as HTMLElement).getByText('Approved at Meta')).toBeInTheDocument();
     // Only the templates in use show until asked.
     expect(document.querySelector('[data-wa-template="meeting"]')).toBeNull();
-    await user.click(screen.getByRole('button', { name: /Show the other 5 templates/ }));
+    await user.click(screen.getByRole('button', { name: /Show the other 6 templates/ }));
     await user.type(screen.getByLabelText('Sign-in code template name'), 'mico360_sign_in_code');
     await user.click(screen.getByRole('button', { name: 'Save template names' }));
     await waitFor(() => expect((calls.find((c) => c.path === '/whatsapp/templates')?.body as Record<string, unknown>)?.signIn).toEqual({ name: 'mico360_sign_in_code', language: 'en' }));
@@ -367,7 +368,7 @@ describe('System Settings → WhatsApp', () => {
     expect(within(meeting).getByText('mico360_meeting_soon')).toBeInTheDocument();
     expect(within(meeting).getByText('The organizer and everyone who accepted')).toBeInTheDocument();
     await user.click(screen.getByRole('switch', { name: 'WhatsApp: Meeting starting soon' }));
-    await waitFor(() => expect(calls.find((c) => c.path === '/whatsapp/kinds')?.body).toEqual({ superUrgent: true, meeting: true, approval: false, urgentOverdue: false, system: false, signIn: true }));
+    await waitFor(() => expect(calls.find((c) => c.path === '/whatsapp/kinds')?.body).toEqual({ superUrgent: true, meeting: true, approval: false, urgentOverdue: false, system: false, signIn: true, rule: false }));
     const usage = screen.getByRole('heading', { name: 'Usage' }).closest('section') as HTMLElement;
     expect(await within(usage).findByText('31')).toBeInTheDocument();
     expect(within(usage).getByText('By SMS instead (30 days)').parentElement).toHaveTextContent('2');

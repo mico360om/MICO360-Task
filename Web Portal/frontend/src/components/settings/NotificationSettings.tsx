@@ -183,7 +183,7 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
   const hasPhone = Boolean(sms?.smsPhone);
   const columns: Column[] = ['bell', 'push', 'email', ...(smsOn ? (['sms'] as const) : []), ...(waOn ? (['whatsapp'] as const) : [])];
   const urgent = sms ? urgentSwitches(sms) : { sms: false, whatsapp: false };
-  const personKinds: SmsPersonKinds = sms?.kinds ?? { smsMeeting: true, smsApproval: true, smsUrgentOverdue: true, smsSystem: true };
+  const personKinds: SmsPersonKinds = { smsMeeting: true, smsApproval: true, smsUrgentOverdue: true, smsSystem: true, smsRule: true, ...(sms?.kinds ?? {}) };
   const smsBase = (): SmsPersonInput => ({ smsPhone: sms?.smsPhone ?? null, smsUrgent: sms?.smsUrgent ?? false, ...(waOn ? { urgentChannel: sms?.urgentChannel ?? 'SMS', whatsappFallback: sms?.whatsappFallback ?? true } : {}) });
   const flipUrgent = (which: 'sms' | 'whatsapp') => {
     const choice = urgentChoiceFrom({ ...urgent, [which]: !urgent[which] }, sms?.urgentChannel);
@@ -220,6 +220,17 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
         email: k.emailChannel ? { on: k.on && ch.email, locked: !canChange(k, 'email'), toggle: () => flip(k, 'email') } : null,
         sms: textOn && textKind ? { on: personKinds[textKind.key], locked: !hasPhone, toggle: () => flipSmsKind(textKind.key), hint: textKind.note } : null,
       },
+    });
+  }
+  // Automatic rules (16 Dec 2026): texts a rule sends — the person's own switch, by their own way (SMS or WhatsApp).
+  if (sms && (smsOn || waOn) && sms.kindsOn?.rule === true) {
+    const cell = { on: personKinds.smsRule, locked: !hasPhone, toggle: () => flipSmsKind('smsRule'), hint: 'SMS or WhatsApp' };
+    rows.push({
+      key: 'ruleTexts',
+      label: 'Texts from automatic rules',
+      desc: 'When an automatic rule sends a text about a task to you',
+      note: hasPhone ? null : { text: 'Add your mobile number in Profile first', tone: 'brand' },
+      cells: smsOn ? { sms: cell } : { whatsapp: cell },
     });
   }
   if (admin && smsOn && sms) {

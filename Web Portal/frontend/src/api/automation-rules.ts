@@ -73,6 +73,8 @@ export interface RuleOptions {
   /** Custom task fields by name (the same name in several projects is one). */
   fields: { name: string; type: string; options: string[]; projectIds: string[] }[];
   categories: { name: string; projectIds: string[] }[];
+  /** Send SMS / WhatsApp (16 Dec 2026): texts from rules go out on this site; the action is offered only then. */
+  textsOn?: boolean;
 }
 
 export interface RuleTestResult {

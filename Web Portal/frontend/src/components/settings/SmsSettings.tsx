@@ -184,11 +184,12 @@ const PERSON_KIND_ROWS: { key: keyof SmsPersonKinds; name: string; line: string;
   { key: 'smsApproval', name: 'Approval waiting too long', line: 'When something you can approve has waited too long.' },
   { key: 'smsUrgentOverdue', name: 'Urgent task overdue', line: 'The morning after an Urgent task of yours was due.' },
   { key: 'smsSystem', name: 'System alerts', line: 'A failed backup, a failing job, a crash or the SMS phone offline.', adminOnly: true },
+  { key: 'smsRule', name: 'Texts from automatic rules', line: 'When an automatic rule sends a text about a task to you.' },
 ];
 
 export function SmsKindSwitches({ value, onSave, saving }: { value: SmsPersonSettings; onSave: (kinds: SmsPersonKinds) => void; saving: boolean }) {
   const admin = useAuthStore((s) => s.isAdmin());
-  const kinds: SmsPersonKinds = value.kinds ?? { smsMeeting: true, smsApproval: true, smsUrgentOverdue: true, smsSystem: true };
+  const kinds: SmsPersonKinds = { smsMeeting: true, smsApproval: true, smsUrgentOverdue: true, smsSystem: true, smsRule: true, ...(value.kinds ?? {}) };
   const hint = useId();
   return (
     <div data-sms-kinds-me className="mt-3 grid gap-2 border-t border-line pt-3">

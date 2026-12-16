@@ -29,10 +29,12 @@ import {
   PRIORITY_CHOICES,
   splitNames,
   STATUS_CHOICES,
+  TEXT_MESSAGE_MAX,
   TRIGGER_GROUPS,
   WEEKDAY_CHOICES,
   type ConditionKind,
 } from '../../lib/automation-rule-words';
+import { actionWords } from '../../lib/automation-rule-sentence';
 import { t } from '../../lib/i18n';
 import { fieldClass } from '../ui/Field';
 
@@ -374,14 +376,19 @@ export const conditionLabel = (kind: ConditionKind) => t(CONDITION_CHOICES.find(
 
 // ── Do ──────────────────────────────────────────────────────────────────────
 
-export function ActionTypeSelect({ index, value, onChange }: { index: number; value: ActionType; onChange: (a: RuleAction) => void }) {
+/**
+ * The action menu. "Send SMS / WhatsApp" is offered only while texts go out on this site (SMS or WhatsApp on, and
+ * automatic rules' texts switched on) — an action already chosen stays listed so a saved rule still shows it.
+ */
+export function ActionTypeSelect({ index, value, onChange, textsOn = false }: { index: number; value: ActionType; onChange: (a: RuleAction) => void; textsOn?: boolean }) {
+  const offered = (v: ActionType) => v !== 'SEND_TEXT' || textsOn || value === 'SEND_TEXT';
   return (
     <label className={`${label} min-w-56 flex-1`}>
       <span className={caption}>{t('Action {n}', { n: index + 1 })}</span>
       <select className={fieldClass()} aria-label={t('Action {n}', { n: index + 1 })} value={value} onChange={(e) => onChange(newAction(e.target.value as ActionType))}>
         {ACTION_GROUPS.map((g) => (
           <optgroup key={g.label} label={t(g.label)}>
-            {g.choices.map((c) => (
+            {g.choices.filter((c) => offered(c.value)).map((c) => (
               <option key={c.value} value={c.value}>{t(c.label)}</option>
             ))}
           </optgroup>
@@ -461,6 +468,7 @@ export function ActionFields({
   categoryListId,
   fieldListId,
   onChange,
+  textsOn = false,
 }: {
   action: RuleAction;
   people: Person[];
@@ -469,6 +477,8 @@ export function ActionFields({
   categoryListId: string;
   fieldListId: string;
   onChange: (a: RuleAction) => void;
+  /** Texts go out on this site (Send SMS / WhatsApp). */
+  textsOn?: boolean;
 }) {
   switch (action.type) {
     case 'NOTIFY':
@@ -630,9 +640,62 @@ export function ActionFields({
           <p className="text-xs text-ink-2">{t('Sent to the task’s external contacts that have an email address, only when email is set up. They don’t get a link (they don’t sign in).')}</p>
         </div>
       );
+    case 'SEND_TEXT':
+      return <TextFields action={action} people={people} textsOn={textsOn} onChange={onChange} />;
     case 'ARCHIVE':
       return <p className="text-sm text-ink-2">{t('Only a Done task is archived; it can be unarchived. Rules never delete anything.')}</p>;
   }
+}
+
+/** Send SMS / WhatsApp: who (the assignees and/or people picked), the message with a live count, and the action in words. */
+function TextFields({ action, people, textsOn, onChange }: { action: Extract<RuleAction, { type: 'SEND_TEXT' }>; people: Person[]; textsOn: boolean; onChange: (a: RuleAction) => void }) {
+  const countId = useId();
+  const length = action.message.length;
+  const nameOf = (u: string) => people.find((p) => p.id === u)?.name ?? t('someone');
+  const nobody = !action.assignees && action.userIds.length === 0;
+  return (
+    <div className="grid gap-3" data-rule-text>
+      {!textsOn ? (
+        <p role="alert" className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-ink">
+          {t('Texts are off on this site, so this action is skipped. Turn SMS or WhatsApp on, and “Automatic rules” under “What sends an SMS”, in System Settings.')}
+        </p>
+      ) : null}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <fieldset className="grid content-start gap-1 text-sm">
+          <legend className={caption}>{t('Who gets it')}</legend>
+          <label className={`flex items-center gap-2 ${TOUCH}`}>
+            <input type="checkbox" className={checkClass} checked={action.assignees} onChange={(e) => onChange({ ...action, assignees: e.target.checked })} />
+            {t('The task’s assignees')}
+          </label>
+          {nobody ? <p className="text-xs text-danger">{t('Choose who gets the text.')}</p> : null}
+        </fieldset>
+        <PeoplePicker label={t('Also these people')} people={people} value={action.userIds} onChange={(ids) => onChange({ ...action, userIds: ids })} />
+      </div>
+      <label className={label}>
+        <span className={caption}>{t('Text message')}</span>
+        <textarea
+          className={fieldClass(length > TEXT_MESSAGE_MAX, 'min-h-16')}
+          maxLength={TEXT_MESSAGE_MAX}
+          value={action.message}
+          onChange={(e) => onChange({ ...action, message: e.target.value })}
+          aria-describedby={countId}
+          placeholder={t('{task} needs your attention.')}
+          data-rule-text-message
+        />
+      </label>
+      <p id={countId} className="text-xs text-ink-2" aria-live="polite" data-rule-text-count>
+        {t('{n} of {max} characters. A link to the task is added. Keep it short: a long text may go as two SMS.', { n: length, max: TEXT_MESSAGE_MAX })}
+      </p>
+      {!nobody ? (
+        <p className="text-sm text-ink" data-rule-text-preview>
+          {t('This will {words}.', { words: actionWords(action, nameOf) })}
+        </p>
+      ) : null}
+      <p className="text-xs text-ink-2">
+        {t('Each person gets it their own way (SMS or WhatsApp) only if their texts are on and they have a mobile number. Quiet hours and Pause apply; the person who made the change isn’t texted. At most 10 a day per person.')}
+      </p>
+    </div>
+  );
 }
 
 /** Tag names typed "Site, Office" → the list a condition keeps. */

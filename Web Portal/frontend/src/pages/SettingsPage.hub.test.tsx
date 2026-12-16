@@ -141,6 +141,24 @@ describe('My settings — texts only where the site sends them', () => {
     expect(screen.getByRole('switch', { name: 'Meeting reminders: SMS' })).toBeInTheDocument();
     expect(await screen.findByText('Add your mobile number to get urgent alerts')).toBeInTheDocument();
   });
+
+  it('texts from automatic rules (16 Dec 2026): shown only while the site sends them; the person turns theirs off', async () => {
+    const me = { smsPhone: '+96890000000', smsUrgent: true, smsAvailable: true, kinds: { smsMeeting: true, smsApproval: true, smsUrgentOverdue: true, smsSystem: true, smsRule: true } };
+    renderAs('EMPLOYEE', '#notifications', { '/sms/me': { ...me, kindsOn: { meeting: true, approval: true, urgentOverdue: true, rule: false } } });
+    await screen.findByRole('switch', { name: 'Super Urgent tasks: SMS' });
+    expect(screen.queryByRole('switch', { name: 'Texts from automatic rules: SMS' })).toBeNull();
+    cleanup();
+    const { sent } = renderAs('EMPLOYEE', '#notifications', { '/sms/me': { ...me, kindsOn: { meeting: true, approval: true, urgentOverdue: true, rule: true } } });
+    const rule = await screen.findByRole('switch', { name: 'Texts from automatic rules: SMS' });
+    expect(rule).toHaveAttribute('aria-checked', 'true');
+    await userEvent.click(rule);
+    await waitFor(() => expect(sent).toContainEqual(expect.objectContaining({ url: expect.stringMatching(/\/sms\/me$/), method: 'PUT', body: expect.objectContaining({ kinds: expect.objectContaining({ smsRule: false, smsMeeting: true }) }) })));
+  });
+
+  it('texts from automatic rules with only WhatsApp on: the switch sits in the WhatsApp column', async () => {
+    renderAs('EMPLOYEE', '#notifications', { '/sms/me': { smsPhone: '+96890000000', smsUrgent: true, smsAvailable: false, whatsappAvailable: true, kindsOn: { meeting: false, approval: false, urgentOverdue: false, rule: true }, kinds: { smsMeeting: true, smsApproval: true, smsUrgentOverdue: true, smsSystem: true, smsRule: true } } });
+    expect(await screen.findByRole('switch', { name: 'Texts from automatic rules: WhatsApp' })).toBeInTheDocument();
+  });
 });
 
 describe('My settings — profile header', () => {

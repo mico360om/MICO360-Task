@@ -21,9 +21,10 @@ const view = (over: Partial<WhatsAppView> = {}): WhatsAppView => ({
     urgentOverdue: { name: 'mico360_urgent_overdue', language: 'en' },
     system: { name: 'mico360_system_alert', language: 'en' },
     signIn: { name: '', language: 'en' },
+    rule: { name: 'mico360_rule_message', language: 'en' },
     test: { name: 'hello_world', language: 'en_US' },
   },
-  kinds: { superUrgent: true, meeting: false, approval: false, urgentOverdue: false, system: false, signIn: true },
+  kinds: { superUrgent: true, meeting: false, approval: false, urgentOverdue: false, system: false, signIn: true, rule: false },
   status: 'NOT_SET_UP',
   lastOkAt: null,
   lastError: null,
@@ -78,7 +79,7 @@ describe('the setup steps tick themselves', () => {
 
   it('only templates in use are needed: the kinds switched on, a named sign-in template, and the test one', () => {
     expect(neededTemplates(view())).toEqual(['superUrgent', 'test']);
-    const v = view({ kinds: { superUrgent: true, meeting: true, approval: false, urgentOverdue: false, system: false, signIn: true }, templates: { ...view().templates, signIn: { name: 'mico360_code', language: 'en' } } });
+    const v = view({ kinds: { superUrgent: true, meeting: true, approval: false, urgentOverdue: false, system: false, signIn: true, rule: false }, templates: { ...view().templates, signIn: { name: 'mico360_code', language: 'en' } } });
     expect(neededTemplates(v)).toEqual(['superUrgent', 'meeting', 'signIn', 'test']);
   });
 });

@@ -28,11 +28,14 @@ const RULE = {
 };
 let calls: { url: string; method: string; body: unknown }[];
 let rules: unknown[];
+/** Send SMS / WhatsApp: texts from rules go out on this site (the options say so). */
+let textsOn = false;
 const RULE2 = { ...RULE, id: 'r9', name: 'Raise late work', position: 1, summary: 'When a task is overdue by 3 days in any Contoso project, set the priority to Urgent.' };
 
 beforeEach(() => {
   calls = [];
   rules = [RULE];
+  textsOn = false;
   useAuthStore.getState().setSession({ user: { id: 'me', email: 'a@b.c', username: 'admin', roles: ['ADMIN'] }, accessToken: 'at', refreshToken: 'rt' });
   vi.stubGlobal(
     'fetch',
@@ -41,7 +44,7 @@ beforeEach(() => {
       const method = init?.method ?? 'GET';
       const body = init?.body ? JSON.parse(String(init.body)) : null;
       calls.push({ url, method, body });
-      if (url.includes('/automation-rules/options')) return json({ data: OPTIONS });
+      if (url.includes('/automation-rules/options')) return json({ data: { ...OPTIONS, textsOn } });
       if (url.includes('/automation-rules/order')) return json({ data: (body as { ids: string[] }).ids.map((id) => (rules as { id: string }[]).find((r) => r.id === id)) });
       if (url.includes('/runs/export.xlsx')) return new Response(new Blob(['PK']), { status: 200, headers: { 'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'content-disposition': 'attachment; filename="Rule runs.xlsx"' } });
       if (url.includes('/automation-rules/test')) return json({ data: { matches: true, reason: null, later: null, task: { id: 't1', key: 'ACME-12', title: 'Fix the gate' }, steps: [{ words: 'Would notify Sara Ali.', status: 'done' }] } });
@@ -181,6 +184,50 @@ describe('Automatic rules page (System Settings, administrators)', () => {
     expect(within(within(editor).getByLabelText('Also these people')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Add a person…', 'Sara Ali']);
     await userEvent.click(within(editor).getByRole('button', { name: 'Add rule' }));
     expect(within(editor).getByRole('alert')).toHaveTextContent('Give the rule a name.');
+  });
+
+  it('Send SMS / WhatsApp: offered only while texts are on for the site', async () => {
+    renderPage();
+    const editor = await openBlank();
+    const values = () => within(within(editor).getByLabelText('Action 1')).getAllByRole('option').map((o) => (o as HTMLOptionElement).value);
+    expect(values()).toContain('EMAIL_CONTACTS');
+    expect(values()).not.toContain('SEND_TEXT');
+  });
+
+  it('Send SMS / WhatsApp: who and the message (counted), read back in plain English, then saved', async () => {
+    textsOn = true;
+    renderPage();
+    const editor = await openBlank();
+    await userEvent.type(within(editor).getByLabelText('Name'), 'Text the crew');
+    await userEvent.selectOptions(within(editor).getByLabelText('Action 1'), 'SEND_TEXT');
+    expect(within(editor).getByLabelText('The task’s assignees')).toBeChecked();
+    const message = within(editor).getByLabelText('Text message');
+    expect(message).toHaveAttribute('maxLength', '300');
+    await userEvent.clear(message);
+    await userEvent.type(message, '{{task} is done');
+    expect(within(editor).getByText(/^14 of 300 characters\./)).toBeInTheDocument();
+    expect(within(editor).getByText('This will send a text (SMS or WhatsApp) to the assignees.')).toBeInTheDocument();
+    await userEvent.selectOptions(within(editor).getByLabelText('Also these people'), 'u1');
+    expect(within(editor).getByText('This will send a text (SMS or WhatsApp) to the assignees and Sara Ali.')).toBeInTheDocument();
+    expect(within(editor).getByText(/When a task is marked Done in any Contoso project, send a text \(SMS or WhatsApp\) to the assignees and Sara Ali\./)).toBeInTheDocument();
+    // Nobody: it can't be saved.
+    await userEvent.click(within(editor).getByLabelText('The task’s assignees'));
+    await userEvent.click(within(editor).getByRole('button', { name: 'Remove Sara Ali' }));
+    expect(within(editor).getByText('Choose who gets the text.')).toBeInTheDocument();
+    await userEvent.click(within(editor).getByRole('button', { name: 'Add rule' }));
+    expect(within(editor).getByRole('alert')).toHaveTextContent('Choose who gets the text.');
+    await userEvent.click(within(editor).getByLabelText('The task’s assignees'));
+    await userEvent.click(within(editor).getByRole('button', { name: 'Add rule' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.url.endsWith('/automation-rules'))?.body).toMatchObject({ actions: [{ type: 'SEND_TEXT', assignees: true, userIds: [], message: '{task} is done' }] }));
+  });
+
+  it('Send SMS / WhatsApp: a saved rule still shows its text action when texts were turned off, with a warning', async () => {
+    rules = [{ ...RULE, actions: [{ type: 'SEND_TEXT', assignees: true, userIds: [], message: '{task} is done' }], summary: 'When a task is marked Done in any Contoso project, send a text (SMS or WhatsApp) to the assignees.' }];
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    const editor = await screen.findByRole('dialog');
+    expect(within(editor).getByLabelText('Action 1')).toHaveValue('SEND_TEXT');
+    expect(within(editor).getByText(/Texts are off on this site, so this action is skipped/)).toBeInTheDocument();
   });
 
   it('a company with no rules yet offers the ready-made ones', async () => {

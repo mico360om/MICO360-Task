@@ -6,7 +6,7 @@ import type { ApiClient } from '../lib/api-client';
  */
 
 /** The message groups, the same as SMS's. */
-export type WaKind = 'superUrgent' | 'meeting' | 'approval' | 'urgentOverdue' | 'system' | 'signIn';
+export type WaKind = 'superUrgent' | 'meeting' | 'approval' | 'urgentOverdue' | 'system' | 'signIn' | 'rule';
 /** Templates also name the test message (`hello_world` until changed). */
 export type WaTemplateKey = WaKind | 'test';
 

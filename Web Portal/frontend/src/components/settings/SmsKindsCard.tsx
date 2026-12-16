@@ -11,13 +11,14 @@ export const SMS_KINDS_KEY = ['sms', 'kinds'] as const;
 
 type KindKey = Exclude<keyof SmsKindSettings, 'approvalHours'>;
 
-/** The five new kinds (owner, 12 Dec 2026), each with one line saying what it sends. Super Urgent stays as it is. */
+/** The new kinds (owner, 12 Dec 2026; automatic rules 16 Dec 2026), each with one line saying what it sends. Super Urgent stays as it is. */
 export const SMS_KIND_ROWS: { key: KindKey; name: string; line: string }[] = [
   { key: 'meeting', name: 'Meeting starting soon', line: '15 minutes before a meeting, to the organizer and everyone who accepted. Sent even in quiet hours.' },
   { key: 'signIn', name: 'Sign-in code', line: 'People with two-step sign-in can get their code by SMS. If SMS isn’t working, the code goes by email.' },
   { key: 'approval', name: 'Approval waiting too long', line: 'One SMS to the people who can approve a task or a room booking that has waited too long.' },
   { key: 'urgentOverdue', name: 'Urgent task overdue', line: 'One SMS to each person on an Urgent task the morning after it was due.' },
   { key: 'system', name: 'System alerts', line: 'Admins only: a failed backup, a job failing again and again, a restart after a crash, or the SMS phone offline. At most 5 a day.' },
+  { key: 'rule', name: 'Automatic rules', line: 'The text an automatic rule’s “Send SMS / WhatsApp” action sends to the people it names. At most 10 a day per person.' },
 ];
 
 const words = (e: unknown) => (e instanceof ApiError && e.status < 500 && e.message ? e.message : 'Couldn’t save it. Please try again.');

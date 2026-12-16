@@ -84,3 +84,14 @@ describe('more options (16 Dec 2026)', () => {
     expect(clean).toMatchObject({ name: 'x', conditions: { tags: ['Site'] }, actions: [{ type: 'ADD_CHECKLIST', list: null, items: ['Check gate'] }] });
   });
 });
+
+describe('Send SMS / WhatsApp in the rule form (16 Dec 2026)', () => {
+  it('starts with the assignees and a short message; needs someone and a message of up to 300 characters', () => {
+    const r = { ...blankRule('c1'), name: 'Text the crew' };
+    expect(newAction('SEND_TEXT')).toEqual({ type: 'SEND_TEXT', assignees: true, userIds: [], message: '{task} needs your attention.' });
+    expect(ruleProblem({ ...r, actions: [newAction('SEND_TEXT')] })).toBeNull();
+    expect(ruleProblem({ ...r, actions: [{ type: 'SEND_TEXT', assignees: false, userIds: [], message: 'Hi' }] })).toBe('Choose who gets the text.');
+    expect(ruleProblem({ ...r, actions: [{ type: 'SEND_TEXT', assignees: false, userIds: ['u1'], message: '  ' }] })).toBe('Type the text message.');
+    expect(ruleProblem({ ...r, actions: [{ type: 'SEND_TEXT', assignees: true, userIds: [], message: 'x'.repeat(301) }] })).toBe('A text message is at most 300 characters.');
+  });
+});

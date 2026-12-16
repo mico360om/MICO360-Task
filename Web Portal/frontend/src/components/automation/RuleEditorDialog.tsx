@@ -292,7 +292,7 @@ export function RuleEditorDialog({ id, initial, options, onDone }: { id: string 
                   {r.actions.map((a, i) => (
                     <li key={i} className="rounded-lg bg-ground p-3" data-rule-action={i}>
                       <div className="flex flex-wrap items-end gap-2">
-                        <ActionTypeSelect index={i} value={a.type} onChange={(next) => setAction(i, next)} />
+                        <ActionTypeSelect index={i} value={a.type} onChange={(next) => setAction(i, next)} textsOn={options.textsOn === true} />
                         <div className="flex gap-1">
                           {i > 0 ? (
                             <Button type="button" variant="ghost" size="sm" onClick={() => moveAction(i, -1)} aria-label={t('Move action {n} up', { n: i + 1 })}>
@@ -312,7 +312,7 @@ export function RuleEditorDialog({ id, initial, options, onDone }: { id: string 
                         </div>
                       </div>
                       <div className="mt-3">
-                        <ActionFields action={a} people={people} projects={projects} fields={fields} categoryListId={listIds.category} fieldListId={listIds.field} onChange={(next) => setAction(i, next)} />
+                        <ActionFields action={a} people={people} projects={projects} fields={fields} categoryListId={listIds.category} fieldListId={listIds.field} onChange={(next) => setAction(i, next)} textsOn={options.textsOn === true} />
                       </div>
                     </li>
                   ))}

@@ -2638,6 +2638,7 @@ async function main(): Promise<void> {
     timeZone: companyTz,
     kick: () => smsKick(),
     whatsappOn: () => whatsappConfig.isOn(),
+    ruleTextsOn: () => smsService.textsOn('RULE'),
     people: {
       get: async (id) => {
         const u = await prisma.user.findFirst({

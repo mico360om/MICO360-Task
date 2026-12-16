@@ -17,7 +17,7 @@ export function mySettingsAnswers(role: MySettingsRole, over: Record<string, unk
   return {
     '/notifications/preferences': { muted: [] },
     '/notifications/policy': personPolicy(),
-    '/sms/me': { smsPhone: null, smsUrgent: false, kinds: { smsMeeting: true, smsApproval: true, smsUrgentOverdue: true, smsSystem: true } },
+    '/sms/me': { smsPhone: null, smsUrgent: false, kinds: { smsMeeting: true, smsApproval: true, smsUrgentOverdue: true, smsSystem: true, smsRule: true } },
     '/auth/two-step': { on: true, reason: null, trustedBrowsers: 1, thisBrowserTrustedUntil: null, codeBy: { smsShown: true, smsAllowed: false, choice: 'EMAIL', phone: null, hint: null } },
     '/management/access': { allowed: role !== 'EMPLOYEE', scope: null },
     '/integrations/microsoft': { available: true, connected: false, email: null, name: null, connectedAt: null, problem: null },

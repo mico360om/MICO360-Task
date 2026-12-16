@@ -46,7 +46,7 @@ export interface SmsReminderSettings {
 
 /** BLOCKED: not sent — the number's country isn't in Allowed countries. */
 export type SmsStatus = 'WAITING' | 'HELD' | 'SENDING' | 'SENT' | 'DELIVERED' | 'FAILED' | 'CANCELLED' | 'BLOCKED';
-export type SmsKind = 'ASSIGNED' | 'BECAME' | 'BEFORE' | 'OVERDUE' | 'TEST' | 'MEETING' | 'SIGNIN' | 'APPROVAL' | 'URGENT_OVERDUE' | 'SYSTEM';
+export type SmsKind = 'ASSIGNED' | 'BECAME' | 'BEFORE' | 'OVERDUE' | 'TEST' | 'MEETING' | 'SIGNIN' | 'APPROVAL' | 'URGENT_OVERDUE' | 'SYSTEM' | 'RULE';
 
 /** More SMS (owner, 12 Dec 2026): System Settings → SMS → "What sends an SMS". */
 export interface SmsKindSettings {
@@ -55,6 +55,8 @@ export interface SmsKindSettings {
   approval: boolean;
   urgentOverdue: boolean;
   system: boolean;
+  /** Automatic rules (16 Dec 2026): texts sent by a rule's "Send SMS / WhatsApp" action. */
+  rule: boolean;
   approvalHours: 4 | 8 | 24 | 48;
 }
 
@@ -64,6 +66,8 @@ export interface SmsPersonKinds {
   smsApproval: boolean;
   smsUrgentOverdue: boolean;
   smsSystem: boolean;
+  /** Texts from automatic rules (16 Dec 2026). */
+  smsRule: boolean;
 }
 
 /** WhatsApp notifications (15 Dec 2026): one outbox; null = not sent yet (the person's choice decides when it goes). */
@@ -186,7 +190,7 @@ export interface SmsPersonSettings {
   /** My settings v2 (Dec 2026): SMS go out on this site (their own page only). */
   smsAvailable?: boolean;
   /** …and the extra kinds the administrator turned on (their own page only). */
-  kindsOn?: { meeting: boolean; approval: boolean; urgentOverdue: boolean };
+  kindsOn?: { meeting: boolean; approval: boolean; urgentOverdue: boolean; rule?: boolean };
 }
 
 /** WhatsApp notifications (15 Dec 2026): the channel a person's urgent alerts go by. */

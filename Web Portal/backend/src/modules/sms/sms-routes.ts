@@ -68,6 +68,8 @@ export interface SmsRouteDeps {
   health?: Pick<SmsHealth, 'view' | 'check'>;
   /** WhatsApp (15 Dec 2026): WhatsApp is on — people may then choose it for their urgent alerts. */
   whatsappOn?: () => Promise<boolean>;
+  /** Automatic rules (16 Dec 2026): texts from rules go out (SMS or WhatsApp takes them); left out: the SMS switch. */
+  ruleTextsOn?: () => Promise<boolean>;
 }
 
 export const SMS_ROUTE_WORDS = {
@@ -447,7 +449,7 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
   // My settings v2 (Dec 2026): a person's own page shows SMS only when it goes out, and only the kinds turned on.
   const siteFacts = async () => {
     const k = await deps.config.kinds();
-    return { smsAvailable: await deps.config.isOn(), kindsOn: { meeting: k.meeting, approval: k.approval, urgentOverdue: k.urgentOverdue, rule: k.rule } };
+    return { smsAvailable: await deps.config.isOn(), kindsOn: { meeting: k.meeting, approval: k.approval, urgentOverdue: k.urgentOverdue, rule: deps.ruleTextsOn ? await deps.ruleTextsOn() : k.rule } };
   };
   api.get('/sms/me', own, async (req) => ({ data: { ...personView(await deps.people.get(req.user!.id), await deps.config.allowedCountries(), selfReader(req), await waOn()), ...(await siteFacts()) } }));
   api.put('/sms/me', own, async (req) => {

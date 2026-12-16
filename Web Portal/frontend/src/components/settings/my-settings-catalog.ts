@@ -81,7 +81,7 @@ export const MY_SETTINGS: readonly MySettingEntry[] = [
   {
     id: 'notifications', category: 'notifications', title: 'What reaches you',
     description: 'Each kind of notice in the app, on your phone, by email and by text; quiet hours, pause and a test.',
-    keywords: ['notifications', 'bell', 'alerts', 'push', 'email', 'sms', 'text', 'whatsapp', 'super urgent', 'urgent', 'quiet hours', 'pause', 'mute', 'reminder', 'due', 'mentions', 'channels', 'do not disturb', 'preset', 'test'],
+    keywords: ['notifications', 'bell', 'alerts', 'push', 'email', 'sms', 'text', 'whatsapp', 'super urgent', 'urgent', 'quiet hours', 'pause', 'mute', 'reminder', 'due', 'mentions', 'channels', 'do not disturb', 'preset', 'test', 'automatic rules'],
   },
   {
     id: 'push', category: 'notifications', title: 'Notices on this device',

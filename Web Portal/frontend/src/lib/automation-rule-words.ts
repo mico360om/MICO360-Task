@@ -28,6 +28,8 @@ export const MAX_FIELD_CONDITIONS = 5;
 export const MAX_CHECKLIST_ITEMS = 20;
 /** A delay: up to 7 days. */
 export const DELAY_MAX_MINUTES = 7 * 24 * 60;
+/** Send SMS / WhatsApp (16 Dec 2026): the most characters a text's message may have as typed (a link is added). */
+export const TEXT_MESSAGE_MAX = 300;
 
 type Choice<T extends string> = { value: T; label: string };
 
@@ -90,6 +92,7 @@ export const ACTION_GROUPS: { label: string; choices: Choice<ActionType>[] }[] =
       { value: 'NOTIFY', label: msg('Notify people') },
       { value: 'ADD_COMMENT', label: msg('Add a comment') },
       { value: 'EMAIL_CONTACTS', label: msg('Email the external contacts') },
+      { value: 'SEND_TEXT', label: msg('Send SMS / WhatsApp') },
     ],
   },
   {
@@ -311,6 +314,8 @@ export function newAction(type: ActionType): RuleAction {
       return { type };
     case 'EMAIL_CONTACTS':
       return { type, subject: null, message: '' };
+    case 'SEND_TEXT':
+      return { type, assignees: true, userIds: [], message: '{task} needs your attention.' };
   }
 }
 
@@ -400,6 +405,9 @@ export function ruleProblem(r: RuleInput): string | null {
     if (a.type === 'CREATE_TASK' && !a.title.trim()) return `Type the follow-up task’s title${n}.`;
     if (a.type === 'CREATE_TASK' && a.assign === 'PERSON' && !a.userId) return `Pick who the follow-up task is for${n}.`;
     if (a.type === 'EMAIL_CONTACTS' && !a.message.trim()) return `Type the email’s message${n}.`;
+    if (a.type === 'SEND_TEXT' && !a.assignees && a.userIds.length === 0) return `Choose who gets the text${n}.`;
+    if (a.type === 'SEND_TEXT' && !a.message.trim()) return `Type the text message${n}.`;
+    if (a.type === 'SEND_TEXT' && a.message.trim().length > TEXT_MESSAGE_MAX) return `A text message is at most ${TEXT_MESSAGE_MAX} characters${n}.`;
     if ((a.type === 'SET_DUE_DATE' || a.type === 'SET_START_DATE') && !whole(a.days, -365, 365)) return `Days: −365 to 365${n}.`;
   }
   return null;
