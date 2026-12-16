@@ -241,8 +241,9 @@ await block('(12) Pause: when each choice ends, what it affects, what still arri
   await group.getByRole('button', { name: /^Rest of today, until/ }).click();
   const status = page.locator('[data-pause-box] [role="status"]');
   check('paused: “Paused until … (Asia/Muscat).”', await until(async () => /^Paused until \w{3} \d{1,2} \w{3}, 00:00 \(Asia\/Muscat\)\.$/.test(await text(status))), await text(status).catch(() => ''));
-  const t1 = await text(box);
-  check('…and when the held required notices reach the phone (an exact time)', /Required by Contoso \(.*\): on your phone (when the pause ends, at|at) \w{3} \d{1,2} \w{3}, \d{2}:\d{2}/.test(t1), t1);
+  // The exact time comes with the saved pause (the policy is read again after the save): wait for it, as above.
+  const held = /Required by Contoso \(.*\): on your phone (when the pause ends, at|at) \w{3} \d{1,2} \w{3}, \d{2}:\d{2}/;
+  check('…and when the held required notices reach the phone (an exact time)', await until(async () => held.test(await text(box))), await text(box).catch(() => ''));
   check('the server has the same end', !!(await call(people.omar, 'GET', '/notifications/policy')).body.data.pause?.until);
   await page.locator('[data-pause-box]').evaluate((e) => e.scrollIntoView({ block: 'center' }));
   await shot(page, 'desktop-light-paused', false);

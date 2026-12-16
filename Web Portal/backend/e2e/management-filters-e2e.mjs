@@ -53,6 +53,8 @@ async function block(title, fn) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
 const show = (a) => [...a].sort().join(', ') || '(none)';
+// The seed's project codes and DEMO's (below): the projects the expected lists name.
+const KNOWN_CODES = new Set(['MICO', 'MOB', 'RIG', 'SUP', 'FIN', 'CON', 'FAB', 'NOR', 'ACY', 'ACP']);
 
 // ── The demo projects ───────────────────────────────────────────────────────────────────────────────
 const DEMO = [
@@ -287,7 +289,10 @@ async function compare(page, who, label, { expectCodes, sheet = false, pick = nu
   const statusOf = Object.fromEntries(o.options.projects.map((p) => [p.id, p.status]));
   const wanted = optionIds.filter((id) => f.statuses.includes(statusOf[id]) && (!f.ownerId || ownerOf[id] === f.ownerId) && (!f.projectIds.length || f.projectIds.includes(id)));
   check(`${pre} no project that matches is left out`, same(shown.map((p) => p.id), wanted), `${show(shown.map((p) => p.code))} vs ${wanted.length}`);
-  if (expectCodes) check(`${pre} the projects are ${show(expectCodes)}`, same(shown.map((p) => p.code), expectCodes), show(shown.map((p) => p.code)));
+  // Only this check's own projects (the seed's and DEMO): other e2e scripts run against the same database may have
+  // added projects of their own (1.43.0 battery), which the checks above still cover.
+  const ours = shown.map((p) => p.code).filter((c) => KNOWN_CODES.has(c));
+  if (expectCodes) check(`${pre} the projects are ${show(expectCodes)}`, same(ours, expectCodes), show(ours));
   check(`${pre} period is ${f.weeks} weeks (server)`, o.period.weeks === f.weeks && o.trends.length === f.weeks, `${o.period.weeks}/${o.trends.length}`);
   check(`${pre} KPI table rows = the projects shown (server)`, same(k.rows.map((r) => r.project.id), shown.map((p) => p.id)), `${show(k.rows.map((r) => r.project.code))}`);
   // The screen.
@@ -393,12 +398,12 @@ await block('Administrator: projects and owner', async () => {
   const offered = await page.getByRole('dialog', { name: 'Projects to show' }).getByRole('checkbox').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
   check('the Projects list offers every project in scope, whatever its status', same(offered, o.options.projects.map((p) => p.name)) && offered.length === allProjects.length, show(offered));
   // A completed project chosen brings its status in, so it shows.
-  await page.getByRole('checkbox', { name: 'Northwind Depot' }).click();
+  await page.getByRole('checkbox', { name: 'Northwind Depot', exact: true }).click();
   let r = await compare(page, 'admin', 'Northwind chosen', { expectCodes: ['NOR'], sheet: true });
   check('Northwind chosen: Completed ticked with it', r.ui.chips.Completed === true);
   check('Northwind chosen: the picker says so', r.ui.picker === 'Projects: Northwind Depot', r.ui.picker);
   await page.getByRole('button', { name: /^Projects: Northwind Depot/ }).click();
-  await page.getByRole('checkbox', { name: 'Contoso Tower' }).click();
+  await page.getByRole('checkbox', { name: 'Contoso Tower', exact: true }).click();
   r = await compare(page, 'admin', 'Northwind + Contoso', { expectCodes: ['NOR', 'CON'] });
   check('two chosen: the picker says 2 chosen', r.ui.picker === 'Projects: 2 chosen', r.ui.picker);
   await page.screenshot({ path: path.join(OUT, '3-two-projects.png'), fullPage: false });
@@ -431,7 +436,7 @@ await block('Administrator: projects and owner', async () => {
   r = await compare(page, 'admin', 'owner Sara, 4 weeks', { expectCodes: ['ACP', 'FAB', 'SUP'] });
   // Owner + a project of someone else: the page says the owner leaves it out (not the status).
   await page.getByRole('button', { name: /^Projects: All/ }).click();
-  await page.getByRole('checkbox', { name: 'Contoso Tower' }).click();
+  await page.getByRole('checkbox', { name: 'Contoso Tower', exact: true }).click();
   await page.keyboard.press('Escape');
   r = await compare(page, 'admin', 'owner Sara + Contoso (Omar’s)', { expectCodes: [] });
   check('owner + another owner’s project: the page doesn’t blame the status', !/status the filter leaves out/.test(r.ui.healthEmpty ?? '') && /owner/i.test(r.ui.healthEmpty ?? ''), r.ui.healthEmpty ?? '');
@@ -517,7 +522,7 @@ await block('Someone who runs projects (omar): only theirs, filters too', async 
   await page.getByRole('button', { name: /^Projects: All/ }).click();
   const offered = await page.getByRole('dialog', { name: 'Projects to show' }).getByRole('checkbox').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
   check('omar: the Projects list offers only his projects', same(offered, r.o.options.projects.map((p) => p.name)) && offered.includes('Northwind Depot') && !offered.includes('Fabrikam Plant'), show(offered));
-  await page.getByRole('checkbox', { name: 'Northwind Depot' }).click();
+  await page.getByRole('checkbox', { name: 'Northwind Depot', exact: true }).click();
   await page.keyboard.press('Escape');
   r = await compare(page, 'omar', 'omar: Northwind', { expectCodes: ['NOR'], sheet: true });
   await page.locator('label', { hasText: /^26 weeks$/ }).click();
