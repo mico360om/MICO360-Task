@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Bug fixes
+- Management page filters: a project chosen in the filters that is no longer yours to see (another company picked on the top bar, a deleted project, "Only my projects" turned on, an old link) is now dropped from the filters instead of the whole page saying "Couldn’t load the management overview"; when the chosen projects belong to another owner the page says so (it used to blame their status); and changing 4 / 12 / 26 weeks no longer reloads the KPI table, which has its own Week / Month / Quarter.
+
 ## [1.42.0] - 2026-12-16
 
 ### New features

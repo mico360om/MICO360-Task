@@ -126,6 +126,8 @@ describe('who may see the Management page', () => {
     // The pickers offer every live project the person can see, whatever the filters.
     expect(o.options.projects.map((p) => p.id).sort()).toEqual(['fin', 'idle', 'mico', 'old', 'rig']);
     expect(o.options.owners).toEqual([{ id: 'omar', name: 'Omar Ahmed' }]);
+    // Each choice says whose it is: the page tells "the owner leaves it out" from "its status does".
+    expect(Object.fromEntries(o.options.projects.map((p) => [p.id, p.ownerId]))).toEqual({ fin: null, idle: 'omar', mico: 'omar', old: null, rig: null });
   });
 
   it('a project runner gets only the projects they run, and can never ask for another project by its id', async () => {
@@ -134,8 +136,18 @@ describe('who may see the Management page', () => {
     expect(o.scope).toBe('RUN');
     expect(o.projects.map((p) => p.id)).toEqual(['rig', 'fin']);
     expect(o.options.projects.map((p) => p.id).sort()).toEqual(['fin', 'old', 'rig']);
-    expect(await status(svc.overview(SARA, filters({ projectIds: ['mico'] })))).toBe(404);
-    expect(await status(svc.overview(SARA, filters({ projectIds: ['gone'] })))).toBe(404);
+    // Another project (not theirs, or deleted) asked for in the filters is left out — never its data, and never an error
+    // that takes the whole page down: the filters come back without it (owner, 16 Dec 2026: a company picked in the top
+    // bar, a project deleted or a shared link left the page saying only "Couldn't load").
+    const notTheirs = await svc.overview(SARA, filters({ projectIds: ['mico'] }));
+    expect(notTheirs.filters.projectIds).toEqual([]);
+    expect(notTheirs.projects.map((p) => p.id)).toEqual(['rig', 'fin']);
+    const mixed = await svc.overview(SARA, filters({ projectIds: ['rig', 'mico', 'gone'] }));
+    expect(mixed.filters.projectIds).toEqual(['rig']);
+    expect(mixed.projects.map((p) => p.id)).toEqual(['rig']);
+    expect(JSON.stringify(mixed)).not.toContain('MICO360 Platform');
+    expect((await svc.items(SARA, filters({ projectIds: ['mico'] }), { metric: 'late-tasks' })).rows.every((r) => r.project?.id !== 'mico')).toBe(true);
+    // A list asked for by a project that isn't theirs is still a 404.
     expect(await status(svc.items(SARA, filters(), { metric: 'late-tasks', projectId: 'mico' }))).toBe(404);
     // One of theirs that the status filter leaves out is simply not shown.
     expect((await svc.overview(SARA, filters({ projectIds: ['old'] }))).projects).toEqual([]);

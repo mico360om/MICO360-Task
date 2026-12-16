@@ -359,6 +359,43 @@ describe('ManagementPage', () => {
     expect(await screen.findByRole('alert', {}, { timeout: 5000 })).toHaveTextContent('Couldn’t load the management overview.');
   });
 
+  it('a chosen project the server no longer offers (another company picked, deleted, an old link) leaves the address; the page shows', async () => {
+    // The server leaves it out of the filters (16 Dec 2026: it used to answer 404, and the whole page said "Couldn't load").
+    data = overview({ filters: { ...overview().filters, projectIds: ['rig'] } });
+    renderPage('/management?projects=gone,rig&weeks=26');
+    expect(await screen.findByRole('region', { name: 'Project health' })).toBeInTheDocument();
+    await waitFor(() => expect(where).toBe('/management?projects=rig&weeks=26'));
+    await waitFor(() => expect(overviewCalls().at(-1)).toContain('projectIds=rig&'));
+    expect(screen.getByRole('button', { name: 'Projects: Rig Inspection Portal' })).toBeInTheDocument();
+    expect(screen.queryByText(/couldn’t load/i)).toBeNull();
+  });
+
+  it('says why chosen projects aren’t shown: their status, or their owner (never the status when it is the owner)', async () => {
+    const choices = [
+      { ...overview().options.projects[0]!, ownerId: 'sara' },
+      { ...overview().options.projects[1]!, ownerId: 'omar' },
+      { ...overview().options.projects[2]!, ownerId: null },
+    ];
+    data = overview({ projects: [], people: [], options: { projects: choices, owners: [{ id: 'omar', name: 'Omar Ahmed' }, { id: 'sara', name: 'Sara Ahmed' }] } });
+    const { unmount } = renderPage('/management?projects=rig&owner=omar');
+    expect(await screen.findByText('The projects you chose have another owner. Choose Owner: Anyone, or clear the filters.')).toBeInTheDocument();
+    expect(screen.queryByText(/status the filter leaves out/)).toBeNull();
+    unmount();
+    renderPage('/management?projects=old');
+    expect(await screen.findByText('The projects you chose have a status the filter leaves out. Tick their status, or clear the filters.')).toBeInTheDocument();
+  });
+
+  it('the period doesn’t ask the KPI table again (it has its own Week / Month / Quarter)', async () => {
+    renderPage();
+    await screen.findByRole('region', { name: 'Project health' });
+    const kpiCalls = () => calls.filter((c) => c.includes('/kpis/management?'));
+    await waitFor(() => expect(kpiCalls()).toHaveLength(1));
+    expect(kpiCalls()[0]).not.toContain('weeks=');
+    await userEvent.setup().click(screen.getByRole('radio', { name: '26 weeks' }));
+    await waitFor(() => expect(overviewCalls().at(-1)).toContain('weeks=26'));
+    expect(kpiCalls()).toHaveLength(1);
+  });
+
   it('downloads the PDF with the same filters, under the name the server gives it', async () => {
     const created: string[] = [];
     URL.createObjectURL = vi.fn(() => 'blob:x');

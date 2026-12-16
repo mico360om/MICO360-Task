@@ -518,8 +518,9 @@ export function createKpiService(deps: KpiServiceDeps) {
       throw new ForbiddenError('Only administrators and the people who run a project can see the Management page.');
     }
     const known = new Set(runnable.map((p) => p.id));
-    for (const id of f.projectIds) if (!known.has(id)) throw new NotFoundError('Project not found.');
-    const chosen = runnable.filter((p) => f.statuses.includes(p.status) && (f.projectIds.length === 0 || f.projectIds.includes(p.id)) && (!f.ownerId || p.ownerId === f.ownerId));
+    // A chosen project outside this scope is left out, as the Management overview does (never its figures, never a 404).
+    const picked = f.projectIds.filter((id) => known.has(id));
+    const chosen = runnable.filter((p) => f.statuses.includes(p.status) && (picked.length === 0 || picked.includes(p.id)) && (!f.ownerId || p.ownerId === f.ownerId));
     return { scope: (admin ? 'ALL' : 'RUN') as 'ALL' | 'RUN', ids: chosen.map((p) => p.id) };
   }
 

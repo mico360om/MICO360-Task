@@ -26,7 +26,7 @@ describe('HealthSection — 1.23.5', () => {
           timeZone="Asia/Muscat"
           onOpen={() => {}}
           onOpenTask={() => {}}
-          chosenHidden={false}
+          chosenHidden={null}
           noneAtAll={false}
         />
       </MemoryRouter>,

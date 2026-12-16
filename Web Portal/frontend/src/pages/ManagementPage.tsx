@@ -18,7 +18,7 @@ import { ApprovalsSection } from '../components/management/ApprovalsSection';
 import { ItemsSheet } from '../components/management/ItemsSheet';
 import { ManagementKpiTable } from '../components/kpis/ManagementKpiTable';
 import { downloadBlob, fileNameOf } from '../lib/download';
-import { dayMonth, filtersFromParams, withFilters } from '../lib/management';
+import { dayMonth, filtersFromParams, notOffered, whyChosenHidden, withFilters } from '../lib/management';
 import { useManagementAccess } from '../lib/useManagementAccess';
 import { plural, t as tx } from '../lib/i18n';
 import { clockText } from '../lib/day-words';
@@ -107,6 +107,17 @@ export function ManagementPage() {
     if (refused) void qc.invalidateQueries({ queryKey: managementAccessKey });
   }, [refused, qc]);
   const run = data?.scope === 'RUN';
+
+  // A chosen project the server doesn't offer any more (another company picked in the top bar, a project deleted,
+  // "Only my projects" turned on, an old link) leaves the address: the server leaves it out of the figures (16 Dec 2026;
+  // it used to refuse with a 404, and the whole page said only "Couldn't load").
+  const gone = data ? notOffered(filters, data.options.projects).join(',') : '';
+  useEffect(() => {
+    if (!gone) return;
+    const drop = gone.split(',');
+    setFilters({ ...filters, projectIds: filters.projectIds.filter((id) => !drop.includes(id)) });
+    // Only when what is gone changes: setFilters and filters are read as they are now.
+  }, [gone]);
 
   const [sheet, setSheet] = useState<{ query: ItemQuery; label: string } | null>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -210,7 +221,7 @@ export function ManagementPage() {
             {tile({ label: tx('Open follow-ups'), value: t.openFollowUps, hint: tx('From failed inspection items'), tone: 'brand', query: { metric: 'follow-ups' }, count: t.openFollowUps, action: plural(t.openFollowUps, { one: '{count} open follow-up', other: '{count} open follow-ups' }) })}
           </div>
 
-          <HealthSection rows={data.projects} today={data.today} timeZone={data.timeZone} onOpen={openList} onOpenTask={openTask} chosenHidden={filters.projectIds.length > 0} noneAtAll={data.options.projects.length === 0} />
+          <HealthSection rows={data.projects} today={data.today} timeZone={data.timeZone} onOpen={openList} onOpenTask={openTask} chosenHidden={whyChosenHidden(filters, data.options.projects)} noneAtAll={data.options.projects.length === 0} />
           {/* Project KPIs: each project's KPIs with lights, for the period (this month by default). */}
           <ManagementKpiTable filters={filters} today={data.today} />
           {data.approvals ? <ApprovalsSection approvals={data.approvals} onOpen={openList} /> : null}

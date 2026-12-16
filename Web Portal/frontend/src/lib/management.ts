@@ -2,7 +2,7 @@
  * The Management page's words and its filters in the address (?projects=a,b&owner=…&status=…&weeks=…),
  * kept short: the defaults (every project, anyone, the statuses still going, 12 weeks) are left out.
  */
-import type { ManagementFilters, ProjectStatus, Rag } from '../api/management';
+import type { ManagementFilters, ProjectChoice, ProjectStatus, Rag } from '../api/management';
 import { zonedDayKey } from './due-date';
 import { dayText } from './day-words';
 import { currentLang, msg, plural, t } from './i18n';
@@ -41,6 +41,20 @@ export function withFilters(params: URLSearchParams, f: ManagementFilters): URLS
 }
 
 export const isDefaultFilters = (f: ManagementFilters) => f.projectIds.length === 0 && !f.ownerId && sameStatuses(f.statuses, DEFAULT_STATUSES) && f.weeks === 12;
+
+/**
+ * Chosen projects that aren't shown: why — another owner is chosen ('owner'; an older server, without each
+ * project's owner, can't say), else their status ('status'); null when no project is chosen.
+ */
+export function whyChosenHidden(f: ManagementFilters, choices: readonly ProjectChoice[]): 'owner' | 'status' | null {
+  if (f.projectIds.length === 0) return null;
+  const chosen = choices.filter((p) => f.projectIds.includes(p.id));
+  if (f.ownerId && chosen.length && chosen.every((p) => p.ownerId !== undefined && p.ownerId !== f.ownerId)) return 'owner';
+  return 'status';
+}
+
+/** Chosen projects the server no longer offers (another company picked, deleted, an old link): to leave the address. */
+export const notOffered = (f: ManagementFilters, choices: readonly ProjectChoice[]) => f.projectIds.filter((id) => !choices.some((p) => p.id === id));
 
 /**
  * "3 working days late" (the server counts the project's company's working days; "Late" when late only

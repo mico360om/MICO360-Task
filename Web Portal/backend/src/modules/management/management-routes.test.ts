@@ -109,7 +109,7 @@ describe('Management routes', () => {
     }
   });
 
-  it('overview: an admin gets every project; a runner only theirs and a 404 for another project’s id', async () => {
+  it('overview: an admin gets every project; a runner only theirs — another project’s id is left out of the filters', async () => {
     const app = await makeApp();
     const admin = await app.inject({ method: 'GET', url: '/api/v1/management/overview?weeks=4', headers: await auth('admin', ['ADMIN']) });
     expect(admin.statusCode).toBe(200);
@@ -119,7 +119,12 @@ describe('Management routes', () => {
     const mine = await app.inject({ method: 'GET', url: '/api/v1/management/overview', headers: sara });
     expect(mine.json().data.projects.map((p: { id: string }) => p.id)).toEqual(['rig']);
     const theirs = await app.inject({ method: 'GET', url: '/api/v1/management/overview?projectIds=rig,mico', headers: sara });
-    expect(theirs.statusCode).toBe(404);
+    expect(theirs.statusCode).toBe(200);
+    expect(theirs.json().data.filters.projectIds).toEqual(['rig']);
+    expect(theirs.json().data.projects.map((p: { id: string }) => p.id)).toEqual(['rig']);
+    expect(theirs.body).not.toContain('MICO360 Platform');
+    // The PDF follows the same filters (the project left out isn't named in it either).
+    expect((await app.inject({ method: 'GET', url: '/api/v1/management/overview.pdf?projectIds=rig,mico', headers: sara })).statusCode).toBe(200);
     expect((await app.inject({ method: 'GET', url: '/api/v1/management/overview?weeks=5', headers: sara })).statusCode).toBe(400);
   });
 
@@ -146,7 +151,10 @@ describe('Management routes', () => {
     // and asked for as Omar's late work it is simply not there.
     expect((await app.inject({ method: 'GET', url: '/api/v1/management/items?metric=late-tasks&projectId=mico', headers: sara })).statusCode).toBe(404);
     expect((await app.inject({ method: 'GET', url: '/api/v1/management/items?metric=late-tasks&personId=omar', headers: sara })).json().data.rows).toEqual([]);
-    expect((await app.inject({ method: 'GET', url: '/api/v1/management/items?metric=late-tasks&projectIds=mico', headers: sara })).statusCode).toBe(404);
+    // In the page's filters it is left out (the list is of their own projects), never shown.
+    const filtered = await app.inject({ method: 'GET', url: '/api/v1/management/items?metric=late-tasks&projectIds=mico', headers: sara });
+    expect(filtered.statusCode).toBe(200);
+    expect(filtered.body).not.toContain('"mico"');
     expect((await app.inject({ method: 'GET', url: '/api/v1/management/items?metric=nope', headers: sara })).statusCode).toBe(400);
     expect((await app.inject({ method: 'GET', url: '/api/v1/management/items', headers: sara })).statusCode).toBe(400);
   });
