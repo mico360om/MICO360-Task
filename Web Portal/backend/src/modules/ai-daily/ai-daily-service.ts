@@ -240,7 +240,11 @@ export function createAiDailyService(deps: AiDailyDeps) {
 
   // ── Morning brief ────────────────────────────────────────────────────────
 
-  const briefSubject = (userId: string, day: string, pick: string | null) => `${userId}:${day}:${pick ?? 'all'}`;
+  // 16 Dec 2026 (owner: an English user got an Arabic summary after trying Arabic): the cached sentence belongs to one
+  // language, so a person who switches gets a new one in their language. Every key now ends in ':en' or ':ar', so a
+  // summary cached before this fix (no language in its key) is never shown again; it is simply written again once.
+  const briefSubject = (userId: string, day: string, pick: string | null, language: 'ar' | 'en') =>
+    `${userId}:${day}:${pick ?? 'all'}:${language}`;
 
   /** Owner (16 Dec 2026): AI words are in the person's own language — 'ar' Modern Standard Arabic, else English. */
   async function languageOf(userId: string): Promise<'ar' | 'en'> {
@@ -263,11 +267,12 @@ export function createAiDailyService(deps: AiDailyDeps) {
   /** Ask for today's AI sentence in the background (one job per person, day and company pick). */
   async function startBrief(viewer: DailyViewer, facts: BriefFacts): Promise<void> {
     if (!deps.jobs) return;
+    const language = await languageOf(viewer.userId);
     await deps.jobs.enqueue({
       kind: BRIEF_JOB,
-      subjectId: briefSubject(viewer.userId, facts.day, viewer.pick),
+      subjectId: briefSubject(viewer.userId, facts.day, viewer.pick, language),
       requestedById: viewer.userId,
-      input: { facts: briefFactsText(facts), roles: viewer.roles, pick: viewer.pick, day: facts.day, language: await languageOf(viewer.userId) },
+      input: { facts: briefFactsText(facts), roles: viewer.roles, pick: viewer.pick, day: facts.day, language },
       watched: true,
     });
   }
@@ -304,7 +309,7 @@ export function createAiDailyService(deps: AiDailyDeps) {
     if (!(await on('morningBrief'))) return { ...base, state: 'off' };
     if (briefIsEmpty(facts)) return { ...base, state: 'empty' };
     if (!deps.jobs || !(await model.ready().catch(() => false))) return { ...base, state: 'off', note: 'AI isn’t set up — here are the facts.' };
-    const subject = briefSubject(viewer.userId, facts.day, viewer.pick);
+    const subject = briefSubject(viewer.userId, facts.day, viewer.pick, await languageOf(viewer.userId));
     let job = await deps.jobs.latest(BRIEF_JOB, subject);
     const age = job?.finishedAt ? now().getTime() - job.finishedAt.getTime() : 0;
     const ended = !!job && (job.status === 'DONE' || job.status === 'FAILED' || job.status === 'CANCELLED');
@@ -329,13 +334,13 @@ export function createAiDailyService(deps: AiDailyDeps) {
   /** Just the sentence's state (the page asks every few seconds while it is being written). */
   async function briefSentence(viewer: DailyViewer): Promise<Pick<BriefAnswer, 'sentence' | 'state' | 'madeAt' | 'note'>> {
     if (!deps.jobs) return { sentence: null, state: 'off', madeAt: null, note: null };
-    return briefState(await deps.jobs.latest(BRIEF_JOB, briefSubject(viewer.userId, todayKey(timeZone, now()), viewer.pick)));
+    return briefState(await deps.jobs.latest(BRIEF_JOB, briefSubject(viewer.userId, todayKey(timeZone, now()), viewer.pick, await languageOf(viewer.userId))));
   }
 
   /** The daily email: today's AI sentence for all the person's companies, when it is written (else null). */
   async function sentenceFor(userId: string, day: string): Promise<string | null> {
     if (!deps.jobs || !(await on('morningBrief'))) return null;
-    const job = await deps.jobs.latest(BRIEF_JOB, briefSubject(userId, day, null));
+    const job = await deps.jobs.latest(BRIEF_JOB, briefSubject(userId, day, null, await languageOf(userId)));
     const r = job?.status === 'DONE' ? ((job.result ?? {}) as { sentence?: string | null }) : null;
     return r?.sentence ?? null;
   }
@@ -354,7 +359,7 @@ export function createAiDailyService(deps: AiDailyDeps) {
     let queued = 0;
     for (const p of people) {
       if (queued >= (opts.batch ?? 20)) break;
-      const subject = briefSubject(p.id, day, null);
+      const subject = briefSubject(p.id, day, null, await languageOf(p.id));
       if (looked.get(p.id) === day || (await deps.jobs.latest(BRIEF_JOB, subject))) continue;
       const viewer: DailyViewer = { userId: p.id, roles: p.roles, pick: null };
       try {

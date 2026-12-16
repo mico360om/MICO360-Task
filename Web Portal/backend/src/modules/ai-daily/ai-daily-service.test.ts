@@ -133,6 +133,29 @@ describe('Morning brief', () => {
     expect(model.calls[0]!.system).toMatch(/Modern Standard Arabic.*Western digits/);
   });
 
+  it('16 Dec: a person who tries Arabic and switches back gets an English summary, on the page and in the email', async () => {
+    let locale = 'ar';
+    const model = makeModel((call) => (/Arabic/.test(call.system) ? '{"sentence":"لديك مهمة متأخرة"}' : '{"sentence":"ACME-9 is 2 days late."}'));
+    const deps = makeDeps(model, { localeOf: async () => locale });
+    const svc = createAiDailyService(deps);
+    const store = (deps.jobs as unknown as { store: ReturnType<typeof createMemoryAiJobStore> }).store;
+    const finish = async () => {
+      for (const job of store.rows.values()) {
+        if (job.status === 'DONE') continue;
+        const result = await svc.briefJobHandler.run(job, new AbortController().signal);
+        Object.assign(job, { status: 'DONE', result, finishedAt: NOW, activeKey: null });
+      }
+    };
+    await svc.brief(me);
+    await finish();
+    expect((await svc.brief(me)).sentence).toBe('لديك مهمة متأخرة');
+    locale = 'en';
+    expect((await svc.brief(me)).state).toBe('working'); // a new English one is asked for, the Arabic one isn't shown
+    await finish();
+    expect((await svc.brief(me)).sentence).toBe('ACME-9 is 2 days late.');
+    expect(await svc.sentenceFor('u1', '2026-12-16')).toBe('ACME-9 is 2 days late.');
+  });
+
   it('stays facts-only when switched off, or with nothing to say', async () => {
     const off = createAiDailyService(makeDeps(makeModel(() => '{}'), { switches: async () => ({ morningBrief: false, inboxToTasks: true, smartReply: true, catchUp: true }) }));
     expect((await off.brief(me)).state).toBe('off');
