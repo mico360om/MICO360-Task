@@ -12,7 +12,7 @@ import { PageHeader } from '../components/ui/PageHeader';
 import { RoomFormDialog } from '../components/rooms/RoomFormDialog';
 import { RoomCover, RoomDetailsButton } from '../components/rooms/RoomDetailsDialog';
 import { seatingStyleLabel } from '../components/rooms/seating-styles';
-import { FacilityIcon } from '../components/rooms/room-facilities';
+import { FacilityChips } from '../components/rooms/room-facilities';
 
 const APPROVALS_KEY = [...ROOMS_KEY, 'approvals'] as const;
 const when = (b: PendingBooking) => {
@@ -54,7 +54,6 @@ function ApprovalCard({ booking: b, busy, onApprove, onDecline }: { booking: Pen
   const seating = seatingStyleLabel(r.seatingStyle);
   const tooMany = b.invited != null && r.capacity != null && b.invited > r.capacity;
   const facts = [r.floor ? `Floor ${r.floor}` : null, r.capacity ? `${r.capacity} seats` : null, seating ? `${seating} seating` : null].filter(Boolean) as string[];
-  const extra = r.equipment.length - SHOWN_EQUIPMENT;
   return (
     <li aria-label={`${b.title}, ${b.roomLabel}`} className="card flex flex-col overflow-hidden">
       <div className="flex gap-3 border-b border-line bg-surface-2 p-4">
@@ -63,17 +62,8 @@ function ApprovalCard({ booking: b, busy, onApprove, onDecline }: { booking: Pen
           <p className="font-semibold text-ink [overflow-wrap:anywhere]">{r.name}</p>
           <p className="text-sm text-ink-2 [overflow-wrap:anywhere]">{r.buildingName}</p>
           {facts.length ? <p className="mt-0.5 text-xs text-ink-2">{facts.join(' · ')}</p> : null}
-          {r.equipment.length ? (
-            <ul aria-label="Facilities" className="mt-2 flex flex-wrap gap-1.5">
-              {r.equipment.slice(0, SHOWN_EQUIPMENT).map((item) => (
-                <li key={item} className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2 py-0.5 text-xs text-ink-2">
-                  <FacilityIcon item={item} className="h-3.5 w-3.5 text-ink-2" />
-                  <span className="[overflow-wrap:anywhere]">{item}</span>
-                </li>
-              ))}
-              {extra > 0 ? <li className="rounded-full px-1 py-0.5 text-xs text-ink-3">+{extra} more</li> : null}
-            </ul>
-          ) : null}
+          {/* 16 Dec 2026: the shared facility chips (icon + plain name, as on the door), four and "+N more". */}
+          <FacilityChips items={r.equipment} max={SHOWN_EQUIPMENT} className="mt-2" />
         </div>
       </div>
       <div className="flex flex-1 flex-col gap-3 p-4">
