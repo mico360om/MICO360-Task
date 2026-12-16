@@ -111,7 +111,8 @@ async function open(who, { phone = false, scheme = 'light', hash = '' } = {}) {
 const noSideways = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 const categories = (page) => page.$$eval('nav[aria-label="Setting categories"] a', (as) => as.map((a) => a.getAttribute('href')));
 async function axe(page, label) {
-  await page.addScriptTag({ content: AXE });
+  // Evaluated, not an inline <script>: the built site served by the server (WEB_ROOT) has a Content Security Policy.
+  await page.evaluate(AXE);
   const v = await page.evaluate(async () => (await window.axe.run(document.querySelector('main#main-content'), { runOnly: ['wcag2a', 'wcag2aa', 'best-practice'], rules: { 'region': { enabled: false } } })).violations.filter((x) => x.impact === 'serious' || x.impact === 'critical').map((x) => `${x.id}: ${x.nodes[0]?.target}`));
   check(`${label} passes axe (serious/critical)`, v.length === 0, v.join(' | '));
 }
