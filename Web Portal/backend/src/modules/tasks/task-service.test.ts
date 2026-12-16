@@ -309,6 +309,18 @@ describe('TaskService', () => {
     expect(reopened.completedAt).toBeNull();
   });
 
+  it('16 Dec: an old task reopened weeks later comes back onto today’s board (it stayed on the day it was finished)', async () => {
+    let clock = new Date('2026-11-10T08:00:00.000Z');
+    const s = createTaskService({ tasks: mem.tasks, projects: mem.projects, timeZone: 'Asia/Muscat', now: () => clock });
+    const t = await s.createTask({ ...base, dueDate: new Date('2026-12-19T00:00:00.000Z') });
+    const done = await s.moveTask(t.id, 'done');
+    expect(done.boardDate).toEqual(new Date('2026-11-10T12:00:00.000Z'));
+    clock = new Date('2026-12-16T05:00:00.000Z');
+    const reopened = await s.moveTask(t.id, 'c2');
+    expect(reopened.completedAt).toBeNull();
+    expect(reopened.boardDate).toEqual(new Date('2026-12-16T12:00:00.000Z')); // today's board, Muscat time
+  });
+
   it('keeps the completion time when a completed task is moved within (or between) Done columns', async () => {
     let clock = new Date('2026-09-08T10:00:00.000Z');
     const svc2 = createTaskService({ tasks: mem.tasks, projects: mem.projects, now: () => clock });
