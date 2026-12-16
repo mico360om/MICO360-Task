@@ -73,6 +73,11 @@ async function websiteCalls(): Promise<Call[]> {
       } catch {
         continue;
       }
+      // An exported async helper (not an API factory), e.g. waitForJob(api, jobId): handed the client it fails — quietly.
+      if (api instanceof Promise) {
+        api.catch(() => undefined);
+        continue;
+      }
       if (!api || typeof api !== 'object') continue;
       for (const method of Object.values(api as Record<string, unknown>)) {
         if (typeof method !== 'function') continue;
