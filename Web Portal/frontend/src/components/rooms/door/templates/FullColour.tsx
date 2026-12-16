@@ -3,6 +3,7 @@ import { moreLaterToday, u } from '../door-kit';
 import { ActionButtons, CompanyBadge, BrandMark, OfflineBadge, StaleTag, StateWord, fs, WeekButton, staleLook, wordMarks } from '../parts';
 import { Booker, NextCard, type TemplateProps } from './common';
 import { t } from '../../../../lib/i18n';
+import { DoorWeather } from '../DoorWeather';
 
 /**
  * Template 3 "Full colour" — the whole screen in the state's colour with one giant word (AVAILABLE / OCCUPIED /
@@ -42,6 +43,7 @@ export function FullColourTemplate({ ctl, orientation }: TemplateProps) {
           <p className="opacity-90" style={fs(1.9)}>
             {ctl.date}
           </p>
+          <DoorWeather ctl={ctl} tone="colour" size={1.9} />
         </div>
       </header>
 

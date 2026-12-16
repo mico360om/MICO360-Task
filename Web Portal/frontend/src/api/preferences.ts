@@ -16,6 +16,9 @@ export interface DatePreferences {
   theme?: 'light' | 'dark' | 'system';
   /** Arabic version (Dec 2026): the website's language for this person (English by default) — lib/i18n/language-sync.ts. */
   locale?: 'en' | 'ar';
+  /** Weather (16 Dec 2026): the top bar's weather shown (the default) or hidden, and °C (the default) or °F. */
+  weatherShown?: boolean;
+  temperatureUnit?: 'C' | 'F';
 }
 
 /**

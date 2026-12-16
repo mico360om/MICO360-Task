@@ -5,6 +5,7 @@ import { ActionButtons, DOOR_COLOURS as C, BrandMark, OfflineBadge, fs, WeekButt
 import type { DoorController } from '../useDoorController';
 import { Booker, type TemplateProps } from './common';
 import { t } from '../../../../lib/i18n';
+import { DoorWeather } from '../DoorWeather';
 
 /**
  * Template 6 "Executive" — dark charcoal with MICO360 red accents and large light type: the room, the clock and the
@@ -73,6 +74,7 @@ export function ExecutiveTemplate({ ctl, orientation }: TemplateProps) {
             <p className="font-light" style={{ ...fs(2), color: 'rgba(255,255,255,0.7)', marginTop: u(0.6) }}>
               {ctl.date}
             </p>
+            <DoorWeather ctl={ctl} tone="dark" size={2} align="start" />
           </div>
           <div style={{ marginTop: wide ? u(3) : undefined }}>
             <StaleTag ctl={ctl} tone="dark" />

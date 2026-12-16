@@ -8,6 +8,7 @@ import { DoorRing } from './ring';
 import { BookBar } from './Split';
 import { t } from '../../../../lib/i18n';
 import { Phrase } from '../../../portal/Phrase';
+import { DoorWeather } from '../DoorWeather';
 
 /**
  * Template 7 "Clock" (redesigned 4 Dec 2026 at the owner's request) — the whole screen softly tinted in the state's
@@ -141,6 +142,7 @@ export function ClockTemplate({ ctl, orientation, size }: TemplateProps) {
           </p>
         </div>
         <WeekButton ctl={ctl} />
+        <DoorWeather ctl={ctl} size={2.1} className="max-w-[40%] flex-none" />
       </header>
 
       {wide ? (

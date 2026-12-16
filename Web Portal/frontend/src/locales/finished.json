@@ -731,6 +731,13 @@
     "lib/release.ts",
     "lib/column-words.ts",
     "components/training/TourDialog.tsx",
-    "lib/recur-notice.ts"
+    "lib/recur-notice.ts",
+    "components/weather/TopBarWeather.tsx",
+    "components/weather/LazyTopBarWeather.tsx",
+    "components/weather/WeatherIcon.tsx",
+    "components/settings/WeatherSettings.tsx",
+    "components/rooms/door/DoorWeather.tsx",
+    "lib/weather.ts",
+    "pages/WeatherSettingsPage.tsx"
   ]
 }

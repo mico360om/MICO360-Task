@@ -43,6 +43,7 @@ export type MySettingId =
   | 'appearance'
   | 'layout'
   | 'shortcuts'
+  | 'weather'
   | 'my-projects'
   | 'microsoft-teams';
 
@@ -117,6 +118,11 @@ export const MY_SETTINGS: readonly MySettingEntry[] = [
     id: 'layout', category: 'display', title: 'Layout',
     description: 'Row spacing, the side menu and the board’s column width.',
     keywords: ['rows', 'density', 'compact', 'comfortable', 'detailed', 'side menu', 'sidebar', 'columns', 'width', 'board'],
+  },
+  {
+    id: 'weather', category: 'display', title: 'Weather',
+    description: 'The weather on the top bar: shown or hidden, in °C or °F.',
+    keywords: ['weather', 'temperature', 'celsius', 'fahrenheit', 'forecast', 'city', 'top bar'],
   },
   {
     id: 'shortcuts', category: 'display', title: 'Keyboard shortcuts',

@@ -392,3 +392,13 @@ describe('SettingsService: the retired Arabic (preview) setting (1.41)', () => {
     expect('arabicPreview' in svc).toBe(false);
   });
 });
+
+describe('SettingsService: Weather on/off (16 Dec 2026, System Settings → Weather)', () => {
+  it('an administrator may store true or false; nothing else', async () => {
+    const svc = createSettingsService({ settings: inMemory() });
+    expect(await svc.get('weather.enabled')).toBeUndefined();
+    await svc.set('weather.enabled', false);
+    expect(await svc.get('weather.enabled')).toBe(false);
+    for (const bad of ['false', 0, null, 'off']) await expect(svc.set('weather.enabled', bad)).rejects.toMatchObject({ code: 'VALIDATION' });
+  });
+});

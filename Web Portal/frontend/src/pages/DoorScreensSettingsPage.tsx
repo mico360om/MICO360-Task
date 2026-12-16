@@ -16,6 +16,8 @@ import type { DoorOrientation } from '../components/rooms/door/door-kit';
 import { usePageName } from '../lib/page-meta';
 import { t as tx } from '../lib/i18n';
 import { Phrase } from '../components/portal/Phrase';
+import { Toggle } from '../components/ui/Toggle';
+import { WEATHER_ADMIN_KEY, weatherApi, type WeatherNow } from '../api/weather';
 
 /**
  * System Settings → Door screens (administrators; door screen templates, design 4 Dec 2026): a gallery of the 12
@@ -28,6 +30,9 @@ import { Phrase } from '../components/portal/Phrase';
  * company logo; the rooms list says what each room shows now, with a quick change.
  */
 export const DOOR_TEMPLATES_KEY = [...ROOMS_KEY, 'door-templates'] as const;
+
+/** Weather (16 Dec 2026): the sample room's weather in the previews (a made-up reading, never fetched). */
+export const SAMPLE_DOOR_WEATHER: WeatherNow = { place: 'Muscat, Oman', temperature: 29, code: 1, isDay: true, high: 32, low: 23, observedAt: new Date(0).toISOString(), stale: false };
 
 export function DoorScreensSettingsPage() {
   usePageName(tx('Door screens'));
@@ -53,12 +58,17 @@ export function DoorScreensSettingsPage() {
     void qc.invalidateQueries({ queryKey: ROOMS_KEY });
   };
   const failed = () => setProblem(tx('Couldn’t save the template. Please try again.'));
+  // Weather (16 Dec 2026): on or off for each design; the site switch (System Settings → Weather) is over them all.
+  const siteWeather = useQuery({ queryKey: WEATHER_ADMIN_KEY, queryFn: () => weatherApi(apiClient).admin.overview(), staleTime: 60_000 });
+  const setWeather = useMutation({ mutationFn: (v: { template: DoorTemplate; on: boolean }) => api.setDoorTemplateWeather(v.template, v.on), onSuccess: done, onError: () => setProblem(tx('Couldn’t save the weather setting. Please try again.')) });
   const setDefault = useMutation({ mutationFn: (t: DoorTemplate) => api.setDoorTemplateDefault(t), onSuccess: done, onError: failed });
   const setRoom = useMutation({ mutationFn: (v: { roomId: string; template: string | null }) => api.setRoomDoorTemplate(v.roomId, v.template), onSuccess: done, onError: failed });
   const data = q.data;
   const def = normalizeTemplate(data?.default);
   const shownTemplates = galleryOrder(def, use);
   const portrait = orientation === 'portrait';
+  const weatherOff = new Set(setWeather.isPending && setWeather.variables ? (setWeather.variables.on ? (data?.weatherOff ?? []).filter((x) => x !== setWeather.variables!.template) : [...(data?.weatherOff ?? []), setWeather.variables.template]) : (data?.weatherOff ?? []));
+  const siteWeatherOn = siteWeather.data?.enabled !== false;
 
   return (
     <div data-page="door-screens">
@@ -128,7 +138,7 @@ export function DoorScreensSettingsPage() {
                   <li key={t} className={`flex flex-col gap-2.5 rounded-2xl p-3 ${hero ? 'sm:col-span-2' : ''} ${isDefault ? 'bg-brand/5 ring-[3px] ring-brand' : 'bg-surface ring-1 ring-line'}`} data-template-card={t}>
                     {shown ? (
                       <TabletFrame orientation={orientation} label={tx('{name} preview', { name: tx(DOOR_TEMPLATE_INFO[t].label) })} className={hero ? 'mx-auto max-w-4xl' : ''}>
-                        <LazyDoorScreen status={shown} online readOnly template={t} orientation={orientation} />
+                        <LazyDoorScreen status={shown} online readOnly template={t} orientation={orientation} weather={!roomId && siteWeatherOn && !weatherOff.has(t) ? SAMPLE_DOOR_WEATHER : null} />
                       </TabletFrame>
                     ) : (
                       <div className="grid aspect-[16/10] place-items-center rounded-xl border border-line text-sm text-ink-2">{tx('Loading…')}</div>
@@ -149,6 +159,19 @@ export function DoorScreensSettingsPage() {
                           ))}
                         </p>
                       </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 border-t border-line pt-2.5" data-template-weather>
+                      <span id={`weather-${t}`} className="text-sm font-medium text-ink">
+                        {tx('Show the weather')}
+                        {siteWeatherOn ? null : <span className="block text-xs font-normal text-ink-2">{tx('Off for the whole site')}</span>}
+                      </span>
+                      <Toggle
+                        on={!weatherOff.has(t)}
+                        onChange={() => setWeather.mutate({ template: t, on: weatherOff.has(t) })}
+                        label={tx('Show the weather on {name}', { name: tx(DOOR_TEMPLATE_INFO[t].label) })}
+                        describedBy={`weather-${t}`}
+                        disabled={setWeather.isPending}
+                      />
                     </div>
                     <button
                       type="button"

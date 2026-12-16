@@ -71,6 +71,7 @@ const ManagementRoute = lazyPage(() => import('./pages/ManagementPage'), 'Manage
 const PerformancePage = lazyPage(() => import('./pages/PerformancePage'), 'PerformancePage');
 // Door screen templates (Dec 2026): System Settings → Door screens (administrators).
 const DoorScreensSettingsPage = lazyPage(() => import('./pages/DoorScreensSettingsPage'), 'DoorScreensSettingsPage');
+const WeatherSettingsPage = lazyPage(() => import('./pages/WeatherSettingsPage'), 'WeatherSettingsPage');
 const SmsSettingsPage = lazyPage(() => import('./pages/SmsSettingsPage'), 'SmsSettingsPage');
 // Automatic rules (15 Dec 2026): System Settings → Automatic rules (administrators).
 const AutomaticRulesPage = lazyPage(() => import('./pages/AutomaticRulesPage'), 'AutomaticRulesPage');
@@ -311,6 +312,8 @@ export function App() {
               <Route path="/admin/settings/notifications" element={<NotificationSchedulingPage />} />
               <Route path="/admin/settings/kpis" element={<KpiTargetsPage />} />
               <Route path="/admin/settings/door-screens" element={<DoorScreensSettingsPage />} />
+              {/* Weather (16 Dec 2026): on or off, and the companies' and buildings' cities. */}
+              <Route path="/admin/settings/weather" element={<WeatherSettingsPage />} />
               {/* SMS alerts for Super Urgent tasks (11 Dec 2026). */}
               <Route path="/admin/settings/sms" element={<SmsSettingsPage />} />
               <Route path="/admin/settings/sms/log" element={<SmsLogPage />} />

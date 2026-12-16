@@ -1,0 +1,162 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useQuery } from '@tanstack/react-query';
+import { apiClient } from '../../api/client';
+import { preferencesApi, type DatePreferences } from '../../api/preferences';
+import { WEATHER_KEY, weatherApi } from '../../api/weather';
+import { useMyCompanies } from '../../hooks/useMyCompanies';
+import { DATE_PREFS_KEY } from '../../lib/useDatePrefs';
+import { conditionWords, degrees, highLow, type TemperatureUnit } from '../../lib/weather';
+import { currentLang, t, useLanguage } from '../../lib/i18n';
+import { formatDate } from '../../lib/i18n/core';
+import { useAuthStore } from '../../stores/auth-store';
+import { WeatherIcon } from './WeatherIcon';
+
+/**
+ * Weather (owner, 16 Dec 2026): the top bar's weather — an icon and the temperature ("☀ 31°", the icon drawn); a hover
+ * or a tap shows the city, the weather in words and today's high and low. The city is the picked company's (else the
+ * person's own company's), set by an administrator; the reading comes from the server (never the browser, never the
+ * browser's location), read again every 15 minutes. Each person may hide it or choose °F (Settings → Look & language →
+ * Weather). Nothing at all when it is off, no city is set, or the server has no reading — quietly.
+ * Its own chunk (LazyTopBarWeather.tsx): the first download stays small.
+ */
+export const WEATHER_REFRESH_MS = 15 * 60_000;
+
+export function usePersonWeatherPrefs(): { shown: boolean; unit: TemperatureUnit; known: boolean } {
+  const signedIn = useAuthStore((s) => s.isAuthenticated);
+  const q = useQuery({ queryKey: DATE_PREFS_KEY, queryFn: () => preferencesApi(apiClient).get(), staleTime: 5 * 60_000, enabled: signedIn });
+  const p = q.data as DatePreferences | undefined;
+  return { shown: p?.weatherShown !== false, unit: p?.temperatureUnit === 'F' ? 'F' : 'C', known: !!p };
+}
+
+export function TopBarWeather() {
+  useLanguage();
+  const signedIn = useAuthStore((s) => s.isAuthenticated);
+  const { shown, unit, known } = usePersonWeatherPrefs();
+  const companyId = useMyCompanies().effective?.id ?? null;
+  const q = useQuery({
+    queryKey: [...WEATHER_KEY, 'mine', companyId],
+    queryFn: () => weatherApi(apiClient).mine(),
+    enabled: signedIn && known && shown,
+    staleTime: 10 * 60_000,
+    refetchInterval: WEATHER_REFRESH_MS,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+  const [open, setOpen] = useState(false);
+  const [place, setPlace] = useState<{ top: number; right?: number; left?: number } | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const hoverTimer = useRef<number | null>(null);
+  const id = useId();
+
+  const show = () => {
+    const r = button.current?.getBoundingClientRect();
+    const top = (r?.bottom ?? 0) + 6;
+    setPlace(document.documentElement.dir === 'rtl' ? { top, left: Math.max(8, r?.left ?? 0) } : { top, right: Math.max(8, window.innerWidth - (r?.right ?? window.innerWidth)) });
+    setOpen(true);
+  };
+  const hide = () => setOpen(false);
+  const later = (fn: () => void, ms: number) => {
+    if (hoverTimer.current) window.clearTimeout(hoverTimer.current);
+    hoverTimer.current = window.setTimeout(fn, ms);
+  };
+  useEffect(() => () => void (hoverTimer.current && window.clearTimeout(hoverTimer.current)), []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent | TouchEvent) => {
+      const target = e.target as Node;
+      if (!panel.current?.contains(target) && !button.current?.contains(target)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+        button.current?.focus();
+      }
+    };
+    const onMove = () => setOpen(false);
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('touchstart', onDown, { passive: true });
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onMove, true);
+    window.addEventListener('resize', onMove);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('touchstart', onDown);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', onMove, true);
+      window.removeEventListener('resize', onMove);
+    };
+  }, [open]);
+
+  const w = q.data?.enabled ? q.data.weather : null;
+  if (!shown || !w) return null;
+  const now = degrees(w.temperature, unit);
+  const words = conditionWords(w.code);
+  const range = highLow(w.high, w.low, unit);
+  const label = t('Weather in {place}: {temperature}, {condition}', { place: w.place, temperature: now, condition: words }, 'weather');
+  const at = formatDate(w.observedAt, currentLang(), { hour: 'numeric', minute: '2-digit' });
+
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        data-topbar-weather
+        aria-label={label}
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => (open ? hide() : show())}
+        onMouseEnter={() => later(show, 150)}
+        onMouseLeave={() => later(hide, 250)}
+        className="inline-flex h-9 flex-none items-center gap-1.5 rounded-lg border border-line px-2 text-sm font-semibold text-ink transition-colors hover:bg-ground aria-expanded:bg-ground touch-wide:h-11"
+      >
+        <WeatherIcon code={w.code} isDay={w.isDay} size={20} colour />
+        <span dir="ltr" className="tabular-nums" data-weather-temp>
+          {now}
+        </span>
+      </button>
+      {open && place
+        ? createPortal(
+            <div
+              ref={panel}
+              id={id}
+              role="region"
+              aria-label={t('Weather')}
+              onMouseEnter={() => later(show, 0)}
+              onMouseLeave={() => later(hide, 250)}
+              style={{ top: place.top, right: place.right, left: place.left }}
+              className="fixed z-50 w-64 max-w-[calc(100vw-1rem)] rounded-xl border border-line bg-surface p-3 text-ink shadow-lift animate-scale-in"
+              data-weather-details
+            >
+              <p dir="auto" className="truncate text-sm font-semibold" title={w.place}>
+                {w.place}
+              </p>
+              <div className="mt-2 flex items-center gap-3">
+                <WeatherIcon code={w.code} isDay={w.isDay} size={40} colour />
+                <div className="min-w-0">
+                  <p className="font-display text-2xl font-bold leading-none tabular-nums" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                    {degrees(w.temperature, unit)}
+                    <span className="ms-0.5 text-base font-semibold text-ink-2">{unit}</span>
+                  </p>
+                  <p className="mt-1 text-sm text-ink-2" data-weather-condition>
+                    {words}
+                  </p>
+                </div>
+              </div>
+              {range ? (
+                <p className="mt-2 text-sm tabular-nums text-ink" data-weather-range>
+                  {range}
+                </p>
+              ) : null}
+              <p className="mt-2 text-xs text-ink-3">{w.stale ? t('Last updated {time}', { time: at }, 'weather') : t('Updated {time}', { time: at }, 'weather')}</p>
+            </div>,
+            document.body,
+          )
+        : null}
+    </>
+  );
+}
+
+export default TopBarWeather;

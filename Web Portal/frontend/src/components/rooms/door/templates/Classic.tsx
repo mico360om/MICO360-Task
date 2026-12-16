@@ -5,6 +5,7 @@ import { FitList } from '../fit';
 import { EmptyDay, type TemplateProps } from './common';
 import { t } from '../../../../lib/i18n';
 import { moreLaterToday, upcomingWords } from '../door-kit';
+import { DoorWeather } from '../DoorWeather';
 
 /**
  * Template 1 "Classic" — the 1.30 door design, unchanged in look: a white top bar (logo, room, building and seats, a
@@ -137,6 +138,7 @@ export function ClassicTemplate({ ctl, orientation, size }: TemplateProps) {
           <p className="mt-1 text-sm md:text-lg" style={{ color: C.ink2 }}>
             {ctl.date}
           </p>
+          <DoorWeather ctl={ctl} size={short ? 1.8 : 2.1} className="mt-0.5" />
         </div>
       </header>
 

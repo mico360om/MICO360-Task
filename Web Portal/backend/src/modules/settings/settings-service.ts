@@ -100,6 +100,9 @@ export const SETTING_SCHEMAS = {
   'rooms.enabled': z.boolean(),
   // Room AI (16 Dec 2026): last month's room usage summary by email to administrators and Managers (off by default).
   'rooms.insightsEmail': z.boolean(),
+  // Weather (16 Dec 2026): System Settings → Weather — the weather in the top bar and on door screens (on by default;
+  // each company's and building's city and each door design's switch are on their own routes: modules/weather).
+  'weather.enabled': z.boolean(),
   // Offline app (Dec 2026): "Allow offline use in the installed app" (on by default) and how many days an offline
   // copy may be used without reaching the server (1 / 7 / 14 / 30, or 0 = no limit; 7 by default).
   'offline.enabled': z.boolean(),

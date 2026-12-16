@@ -1,0 +1,62 @@
+import type { ApiClient } from '../lib/api-client';
+
+/**
+ * Weather (owner, 16 Dec 2026): the server's answers (modules/weather). Readings are always °C; the website converts
+ * for a person who chose °F. code: the WMO weather code (lib/weather.ts says it in words and draws its icon).
+ */
+export interface WeatherNow {
+  /** The city as the administrator picked it ("Muscat, Oman"). */
+  place: string;
+  temperature: number;
+  code: number;
+  isDay: boolean;
+  high: number | null;
+  low: number | null;
+  /** When the server last read it from Open-Meteo (ISO). */
+  observedAt: string;
+  /** Open-Meteo failed just now: this is the last good reading. */
+  stale: boolean;
+}
+
+/** enabled false: switched off (the site, or the door's design); weather null: nothing to show. */
+export interface WeatherAnswer {
+  enabled: boolean;
+  weather: WeatherNow | null;
+}
+
+export interface WeatherPlace {
+  name: string;
+  latitude: number;
+  longitude: number;
+}
+
+/** A city the search found. */
+export interface PlaceMatch {
+  name: string;
+  region: string | null;
+  country: string | null;
+  latitude: number;
+  longitude: number;
+}
+
+export interface WeatherOverview {
+  enabled: boolean;
+  companies: Array<{ id: string; name: string; place: WeatherPlace | null }>;
+  buildings: Array<{ id: string; name: string; companyName: string; place: WeatherPlace | null }>;
+}
+
+export const WEATHER_KEY = ['weather'] as const;
+export const WEATHER_ADMIN_KEY = ['weather', 'admin'] as const;
+
+export function weatherApi(client: ApiClient) {
+  return {
+    /** The top bar's: the picked company's city (else the person's own company's). */
+    mine: () => client.get<{ data: WeatherAnswer }>('/weather').then((r) => r.data),
+    admin: {
+      overview: () => client.get<{ data: WeatherOverview }>('/admin/weather').then((r) => r.data),
+      search: (q: string, lang: 'en' | 'ar') => client.get<{ data: PlaceMatch[] }>(`/admin/weather/places?q=${encodeURIComponent(q)}&lang=${lang}`).then((r) => r.data),
+      setCompany: (id: string, place: WeatherPlace | null) => client.put<{ data: { id: string; place: WeatherPlace | null } }>(`/admin/weather/companies/${encodeURIComponent(id)}`, { place }).then((r) => r.data),
+      setBuilding: (id: string, place: WeatherPlace | null) => client.put<{ data: { id: string; place: WeatherPlace | null } }>(`/admin/weather/buildings/${encodeURIComponent(id)}`, { place }).then((r) => r.data),
+    },
+  };
+}

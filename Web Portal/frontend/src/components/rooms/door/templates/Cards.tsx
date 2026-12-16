@@ -2,6 +2,7 @@ import { andMoreLaterToday, u } from '../door-kit';
 import { ActionButtons, CompanyBadge, DOOR_COLOURS as C, BrandMark, OfflineBadge, ProjectTag, SOFT_CARD, fs, WeekButton, StaleTag, StateWord, staleLook, wordMarks } from '../parts';
 import { EmptyDay, type TemplateProps } from './common';
 import { t } from '../../../../lib/i18n';
+import { DoorWeather } from '../DoorWeather';
 
 /**
  * Template 8 "Cards" — a status band in the state's colour (the room, the word, the time left, the clock); today's
@@ -32,6 +33,7 @@ export function CardsTemplate({ ctl, orientation }: TemplateProps) {
             <p className="opacity-90" style={fs(1.7)}>
               {ctl.date}
             </p>
+            <DoorWeather ctl={ctl} tone="colour" size={1.7} />
           </div>
         </div>
         <StaleTag ctl={ctl} tone="colour" />

@@ -69,6 +69,12 @@ export const SETTINGS: readonly SettingEntry[] = [
     description: msg('Bring in tasks, people, guests or projects from an Excel or CSV file.'),
     keywords: ['excel', 'csv', 'spreadsheet', 'upload', 'bulk', 'users', 'guests', 'projects', 'tasks'],
   },
+  // Weather (16 Dec 2026): the site switch and each company's and building's city (top bar and door screens).
+  {
+    id: 'weather', category: 'company', title: msg('Weather'), icon: 'weather', kind: 'link', href: '/admin/settings/weather', linkLabel: msg('Open Weather'),
+    description: msg('The weather on the top bar and the door screens: on or off, and each company’s and building’s city.'),
+    keywords: ['weather', 'temperature', 'city', 'location', 'forecast', 'top bar', 'door', 'building'],
+  },
   // Work
   {
     id: 'carry-forward', category: 'work', title: msg('Task carry-forward'), icon: 'carry', kind: 'inline',

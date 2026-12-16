@@ -11,6 +11,7 @@ import { TwoStepSettings } from '../components/settings/TwoStepSettings';
 import { YourDevices } from '../components/settings/YourDevices';
 import { CalendarFeedSettings } from '../components/settings/CalendarFeedSettings';
 import { WebPushSetting } from '../components/settings/WebPushSetting';
+import { WeatherSettings } from '../components/settings/WeatherSettings';
 import { SettingCardTitle } from '../components/settings-hub/SettingCardTitle';
 import { mySettingsEntries, type MySettingId } from '../components/settings/my-settings-catalog';
 import { MySettingsShell } from '../components/my-settings/MySettingsShell';
@@ -66,6 +67,8 @@ export function SettingsPage() {
     appearance: <AppearanceSettings />,
     layout: <LayoutSettings />,
     shortcuts: <ShortcutSettings />,
+    // Weather (16 Dec 2026): the top bar's weather shown or hidden, °C or °F.
+    weather: <WeatherSettings />,
     // Projects: "Show my projects only" (administrators).
     'my-projects': <MyProjectsSettings />,
     // 1.23: Microsoft Teams — my own Microsoft account makes my meetings' Teams links (when the site has them).

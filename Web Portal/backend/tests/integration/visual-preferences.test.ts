@@ -29,7 +29,7 @@ afterAll(async () => {
 describe('Detailed rows, the collapsed menu and board column width (1.23.8)', () => {
   it('everyone starts with the menu open and Normal columns (the migration’s defaults)', async () => {
     const ada = await person('ada');
-    expect(await prefs.get(ada.id)).toEqual({ timeZone: null, weekStart: null, myProjectsOnly: false, density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal', theme: 'system', locale: 'en' });
+    expect(await prefs.get(ada.id)).toEqual({ timeZone: null, weekStart: null, myProjectsOnly: false, density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal', theme: 'system', locale: 'en', weatherShown: true, temperatureUnit: 'C' });
     expect(await prisma.user.findUnique({ where: { id: ada.id }, select: { sidebarCollapsed: true, boardColumnWidth: true } })).toEqual({ sidebarCollapsed: false, boardColumnWidth: 'normal' });
   });
 
@@ -46,8 +46,10 @@ describe('Detailed rows, the collapsed menu and board column width (1.23.8)', ()
       boardColumnWidth: 'wide',
       theme: 'system',
       locale: 'en',
+      weatherShown: true,
+      temperatureUnit: 'C',
     });
-    expect(await prefs.get(bo.id)).toMatchObject({ density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal', theme: 'system', locale: 'en' });
+    expect(await prefs.get(bo.id)).toMatchObject({ density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal', theme: 'system', locale: 'en', weatherShown: true, temperatureUnit: 'C' });
     await prefs.set(ada.id, { weekStart: 6 });
     expect(await prefs.get(ada.id)).toMatchObject({ weekStart: 6, density: 'detailed', sidebarCollapsed: true, boardColumnWidth: 'wide' });
     await prefs.set(ada.id, { boardColumnWidth: 'narrow', sidebarCollapsed: false });
@@ -57,7 +59,7 @@ describe('Detailed rows, the collapsed menu and board column width (1.23.8)', ()
   it('an unexpected stored word reads as the default', async () => {
     const ada = await person('ada');
     await prisma.user.update({ where: { id: ada.id }, data: { density: 'spacious', boardColumnWidth: 'huge' } });
-    expect(await prefs.get(ada.id)).toMatchObject({ density: 'comfortable', boardColumnWidth: 'normal', theme: 'system', locale: 'en' });
+    expect(await prefs.get(ada.id)).toMatchObject({ density: 'comfortable', boardColumnWidth: 'normal', theme: 'system', locale: 'en', weatherShown: true, temperatureUnit: 'C' });
   });
 });
 

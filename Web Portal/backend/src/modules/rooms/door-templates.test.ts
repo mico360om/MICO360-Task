@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ForbiddenError, NotFoundError, ValidationError } from '../../lib/http-errors';
-import { DEFAULT_DOOR_TEMPLATE, DOOR_TEMPLATES, DOOR_TEMPLATE_KEY, createDoorTemplates, effectiveTemplate, normalizeTemplate, readDefaultTemplate } from './door-templates';
+import { DEFAULT_DOOR_TEMPLATE, DOOR_TEMPLATES, DOOR_TEMPLATE_KEY, DOOR_WEATHER_OFF_KEY, createDoorTemplates, effectiveTemplate, normalizeTemplate, readDefaultTemplate, weatherOffList } from './door-templates';
 
 // Door screen templates (design 4 Dec 2026): 12 layouts; a site default (stored like the other site settings) and a
 // per-room choice (null = follow the default). Unknown names fall back to Classic. Admins only, audited, and the
@@ -134,5 +134,45 @@ describe('door templates: the admin service', () => {
   it('an unknown room', async () => {
     const { svc } = make();
     await expect(svc.setRoom(admin, 'nope', 'split')).rejects.toBeInstanceOf(NotFoundError);
+  });
+});
+
+// Weather (owner, 16 Dec 2026): each door design can show the weather or not (all show it until an administrator
+// turns one off) — stored as the list of designs it is off for, next to the site default.
+describe('door templates: weather on each design', () => {
+  it('reads the list (absent, broken or unknown names: on everywhere)', () => {
+    expect(weatherOffList(undefined)).toEqual([]);
+    expect(weatherOffList('split')).toEqual([]);
+    expect(weatherOffList(['split', 'gone', 'split', 7, 'photo'])).toEqual(['split', 'photo']);
+  });
+
+  it('the overview says which designs have it off', async () => {
+    const { svc, prisma } = make();
+    expect((await svc.overview(admin)).weatherOff).toEqual([]);
+    prisma.settings.set(DOOR_WEATHER_OFF_KEY, ['photo', 'ribbon']);
+    expect((await svc.overview(admin)).weatherOff).toEqual(['photo', 'ribbon']);
+  });
+
+  it('off and on again for one design: stored, audited and every room’s screens told', async () => {
+    const { svc, prisma, audits, pinged } = make();
+    expect(await svc.setWeather(admin, 'split', false)).toEqual({ weatherOff: ['split'] });
+    expect(await svc.setWeather(admin, 'photo', false)).toEqual({ weatherOff: ['split', 'photo'] });
+    expect(await svc.setWeather(admin, 'split', true)).toEqual({ weatherOff: ['photo'] });
+    expect(prisma.settings.get(DOOR_WEATHER_OFF_KEY)).toEqual(['photo']);
+    expect(audits.map((a) => [a.action, a.newValue])).toEqual([
+      ['door.template.weather', { template: 'Split', weather: 'Off' }],
+      ['door.template.weather', { template: 'Photo', weather: 'Off' }],
+      ['door.template.weather', { template: 'Split', weather: 'On' }],
+    ]);
+    expect(pinged).toHaveLength(3);
+    // No change: nothing.
+    await svc.setWeather(admin, 'split', true);
+    expect(audits).toHaveLength(3);
+  });
+
+  it('administrators only, known designs only', async () => {
+    const { svc } = make();
+    await expect(svc.setWeather(staff, 'split', false)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(svc.setWeather(admin, 'fancy', false)).rejects.toBeInstanceOf(ValidationError);
   });
 });

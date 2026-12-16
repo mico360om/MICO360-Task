@@ -6,6 +6,7 @@ import { DoorRing } from './ring';
 import { BookBar, SplitFooter, SplitSchedule } from './Split';
 import { RoomLayoutBlock, hasRoomLayout } from './room-layout';
 import { t } from '../../../../lib/i18n';
+import { DoorWeather } from '../DoorWeather';
 
 /**
  * Template 12 "Split + Clock" (owner, 4 Dec 2026) — Split's layout with the Clock's ring: Split's header, tinted
@@ -71,9 +72,12 @@ function SplitClockScreen({ ctl, orientation, size, layout }: TemplateProps & { 
           </p>
         </div>
         <WeekButton ctl={ctl} />
-        <p className="flex-none text-end font-medium" style={{ ...fs(1.9), color: C.ink2 }}>
-          {ctl.date}
-        </p>
+        <div className="flex-none text-end">
+          <p className="font-medium" style={{ ...fs(1.9), color: C.ink2 }}>
+            {ctl.date}
+          </p>
+          <DoorWeather ctl={ctl} size={1.9} />
+        </div>
       </header>
 
       <div className={`flex min-h-0 flex-1 ${wide ? 'flex-row' : 'flex-col'}`} style={{ gap: u(2) }}>

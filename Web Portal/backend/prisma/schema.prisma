@@ -187,6 +187,9 @@ model User {
   /// false is "Off"); with WHATSAPP, whatsappFallback sends an SMS when WhatsApp fails.
   urgentChannel              String     @default("SMS") @db.VarChar(10)
   whatsappFallback           Boolean    @default(true)
+  /// Weather (Dec 2026): the person's own top-bar weather (shown unless they hide it) and temperature unit (C or F).
+  weatherShown               Boolean    @default(true)
+  temperatureUnit            String     @default("C") @db.VarChar(1)
   createdAt                  DateTime   @default(now())
   updatedAt                  DateTime   @updatedAt
   deletedAt                  DateTime?
@@ -302,6 +305,10 @@ model Company {
   weekStart    Int? // 0 Sun | 1 Mon | 6 Sat; null = System Settings
   workingHours Json? // { days: number[], start: "HH:MM", end: "HH:MM" }; null = System Settings
   senderName   String?       @db.VarChar(120) // null = MAIL_FROM's display name
+  /// Weather (Dec 2026): the city an administrator picked (its name and coordinates; nulls: no weather for it).
+  weatherPlace     String?       @db.VarChar(160)
+  weatherLatitude  Float?
+  weatherLongitude Float?
   status       CompanyStatus @default(ACTIVE)
   archivedAt   DateTime?
   createdById  String?
@@ -1936,6 +1943,10 @@ model Building {
   name         String            @db.VarChar(120)
   timeZone     String?           @db.VarChar(64)
   allCompanies Boolean           @default(false)
+  /// Weather (Dec 2026): the building's own city for its door screens (nulls: the home company's city).
+  weatherPlace     String?           @db.VarChar(160)
+  weatherLatitude  Float?
+  weatherLongitude Float?
   createdAt    DateTime          @default(now())
   updatedAt    DateTime          @updatedAt
   company      Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)

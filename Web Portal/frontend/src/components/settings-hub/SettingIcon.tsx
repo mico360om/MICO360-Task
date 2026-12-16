@@ -5,7 +5,7 @@ import { ACCOUNT_MENU_PAGES, APPRECIATIONS_PAGE, LEARNING_HUB_ICON, NAV_ICONS, R
 export type SettingIconName =
   | 'companies' | 'users' | 'invite' | 'import' | 'carry' | 'week' | 'kpi' | 'appreciation' | 'rooms' | 'door' | 'clock' | 'bell'
   | 'schedule' | 'sms' | 'mail' | 'lock' | 'ai' | 'backup' | 'phone' | 'keep' | 'list' | 'error' | 'audit' | 'learn'
-  | 'user' | 'key' | 'devices' | 'link' | 'palette' | 'projects' | 'video' | 'rules' | 'pulse' | 'whatsapp' | 'language';
+  | 'user' | 'key' | 'devices' | 'link' | 'palette' | 'projects' | 'video' | 'rules' | 'pulse' | 'whatsapp' | 'language' | 'weather';
 type IconName = SettingIconName;
 
 /**
@@ -119,6 +119,14 @@ const PATHS: Record<IconName, ReactNode> = {
     <>
       <rect x="2.5" y="6" width="13" height="12" rx="2" />
       <path d="m15.5 10.5 6-3.5v10l-6-3.5" />
+    </>
+  ),
+  // Weather (16 Dec 2026): a sun behind a cloud.
+  weather: (
+    <>
+      <path d="M8.5 3.5v1M3.8 8.5h1M5.2 5.2l.7.7M11.8 5.2l-.7.7" />
+      <path d="M5.6 11.3A3.5 3.5 0 1 1 11.6 7.9" />
+      <path d="M9 20h8.5a3.5 3.5 0 0 0 .4-6.98A5.2 5.2 0 0 0 8.2 14a3.1 3.1 0 0 0 .8 6z" />
     </>
   ),
   // A round chat bubble with a tail (WhatsApp messages; no brand logo).

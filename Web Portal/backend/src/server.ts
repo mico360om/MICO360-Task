@@ -300,6 +300,9 @@ import { createRooms, type RoomNotice } from './modules/rooms/rooms';
 import { createRoomPictures } from './modules/rooms/room-pictures';
 import { createDoor, forgetRoomPin } from './modules/rooms/room-door';
 import { createDoorTemplates } from './modules/rooms/door-templates';
+import { createWeather, WEATHER_SETTING_KEY } from './modules/weather/weather-service';
+import { createWeatherCache } from './modules/weather/weather-cache';
+import { createOpenMeteo } from './modules/weather/open-meteo';
 import { createRoomReports } from './modules/rooms/room-reports';
 import { createRoomAi } from './modules/rooms/room-ai';
 import { createRoomsSwitch, ROOMS_SETTING_KEY, whileRoomsOn } from './modules/rooms/rooms-switch';
@@ -2398,6 +2401,15 @@ async function main(): Promise<void> {
     audit: (e) => auditService.record({ ...e, module: 'rooms' }).then(() => undefined),
     onRoomChanged: (ids) => roomDoorChanged(ids),
   });
+  const openMeteo = createOpenMeteo({ forecastUrl: env.WEATHER_FORECAST_URL, geocodingUrl: env.WEATHER_GEOCODING_URL });
+  // Weather (16 Dec 2026): Open-Meteo through one shared 15-minute cache (the server alone calls it, with coordinates only);
+  // the companies' and buildings' cities are set in System Settings → Weather (audited).
+  const weather = createWeather({
+    prisma,
+    cache: createWeatherCache({ source: openMeteo, ttlMs: env.WEATHER_CACHE_SECONDS * 1000 }),
+    search: (name, lang) => openMeteo.search(name, lang),
+    audit: (e) => auditService.record({ ...e, module: 'settings' }).then(() => undefined),
+  });
   // 1.28 stage 1b: every minute, one server — undecided bookings declined at their start, rooms nobody checked in
   // to released, drafts holding a room reminded, quiet door screens reported.
   // Dec 2026: waits while meeting rooms are turned off (no booking is declined or released for that time).
@@ -3880,10 +3892,13 @@ async function main(): Promise<void> {
     roomReports,
     doorTemplates,
     roomAi, // Room AI (16 Dec 2026)
+    weather, // Weather (16 Dec 2026)
     roomTimeZone: companyTz,
     // Dec 2026: Meeting rooms on/off (System Settings); a saved change reaches open pages and door screens at once.
     roomsEnabled: () => roomsSwitch.enabled(),
     onSettingChanged: (key, value) => {
+      // Weather (16 Dec 2026): the site switch reaches open pages and door screens at once (they read it again).
+      if (key === WEATHER_SETTING_KEY) return configChanged({});
       if (key !== ROOMS_SETTING_KEY) return;
       roomsSwitch.changed(value !== false);
       configChanged({ roomsEnabled: value !== false });
