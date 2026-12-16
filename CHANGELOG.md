@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Improvements
+- Reports: one date range at the top of the page drives every tile, table, chart and export (Excel, PDF, CSV), and the files name it. It opens on This month; quick choices This month, Last month, This quarter, This year, Last 30 days, or Custom dates. A period counts the work in it: tasks open at any time in it (carried-over ones too), completed only when finished inside it, overdue when still open and late at its end (today for the current period).
+
 ## [1.42.0] - 2026-12-16
 
 ### New features

@@ -41,6 +41,11 @@ export interface ReportMeta {
   to: string;
   /** Task archive: "Include archived" was ticked (the filters line says so). */
   includeArchived?: boolean;
+  /**
+   * Reports date range (owner, 16 Dec 2026): from–to is the whole report's period (every section counts the work in
+   * it), named in the header ("Period: …") and the file name. Absent: all time, from–to only the trend's days.
+   */
+  period?: boolean;
 }
 
 /** The PDF lists at most this many tasks (the Excel file has them all). */
@@ -92,21 +97,29 @@ export async function loadReportBundle(svc: ReportService, opts: { filter: Repor
 /** Sections whose numbers depend on the trend period (the rest cover all time). */
 const PERIOD_SECTIONS: ReportSection[] = ['summary', 'trend'];
 
-/** The filters in words. The trend period is named only when a section that uses it is included. */
+/**
+ * The filters in words. A report's period (meta.period) is always named; otherwise the trend period only when a section
+ * that uses it is included.
+ */
 export function filterSummary(meta: ReportMeta, sections: ReportSection[] = ALL_SECTIONS, lang: Lang = 'en'): string {
   if (lang === 'ar') {
     const { t } = words(lang);
+    const days = { from: formatDay(meta.from, {}, lang), to: formatDay(meta.to, {}, lang) };
     return [
       meta.projectName ? t('Project: {name}', { name: isolate(meta.projectName) }) : t('Project: All projects'),
       meta.memberName ? t('Team member: {name}', { name: isolate(meta.memberName) }) : t('Team member: Everyone'),
-      ...(sections.some((x) => PERIOD_SECTIONS.includes(x)) ? [t('Trend period: {from} – {to}', { from: formatDay(meta.from, {}, lang), to: formatDay(meta.to, {}, lang) })] : []),
+      ...(meta.period ? [t('Period: {from} – {to}', days)] : sections.some((x) => PERIOD_SECTIONS.includes(x)) ? [t('Trend period: {from} – {to}', days)] : []),
       ...(meta.includeArchived ? [t('Archived tasks included')] : []),
     ].join(' · ');
   }
   return [
     `Project: ${meta.projectName || 'All projects'}`,
     `Team member: ${meta.memberName || 'Everyone'}`,
-    ...(sections.some((x) => PERIOD_SECTIONS.includes(x)) ? [`Trend period: ${formatDay(meta.from)} – ${formatDay(meta.to)}`] : []),
+    ...(meta.period
+      ? [`Period: ${formatDay(meta.from)} – ${formatDay(meta.to)}`]
+      : sections.some((x) => PERIOD_SECTIONS.includes(x))
+        ? [`Trend period: ${formatDay(meta.from)} – ${formatDay(meta.to)}`]
+        : []),
     ...(meta.includeArchived ? ['Archived tasks included'] : []),
   ].join(' · ');
 }
@@ -117,9 +130,13 @@ function generatedLine(meta: ReportMeta): string {
   return `Generated ${formatDateTime(meta.generatedAt, meta.timeZone)} (${meta.timeZone})${meta.generatedBy ? ` by ${meta.generatedBy}` : ''}`;
 }
 
-/** report + its filters (project, team member) + the company day, e.g. tasks-report-mico360-platform-2026-10-01.pdf. */
+/**
+ * report + its filters (project, team member) + the company day, e.g. tasks-report-mico360-platform-2026-10-01.pdf —
+ * or, for a report of a period, the period: tasks-report-2026-12-01-to-2026-12-16.pdf.
+ */
 export function reportFileName(base: string, meta: ReportMeta, ext: string): string {
-  const parts = [base, slugPart(meta.projectName ?? ''), slugPart(meta.memberName ?? ''), wallClock(meta.generatedAt, meta.timeZone).slice(0, 10)];
+  const when = meta.period ? `${meta.from}-to-${meta.to}` : wallClock(meta.generatedAt, meta.timeZone).slice(0, 10);
+  const parts = [base, slugPart(meta.projectName ?? ''), slugPart(meta.memberName ?? ''), when];
   return `${parts.filter(Boolean).join('-')}.${ext}`;
 }
 

@@ -3,7 +3,8 @@ import { completionOf } from '../project-health/completion';
 import { buildTimeSeries, type TimeSeriesResult } from './report-timeseries';
 import type { WeekStart } from '../planning/timeline';
 import { completedOnTime, dueDayKey } from '../../lib/due-date';
-import { defaultCompanyTimeZone, isTaskDone, isTaskLate } from '../tasks/task-status';
+import { defaultCompanyTimeZone, isTaskDone } from '../tasks/task-status';
+import { periodRules, type PeriodRules } from './report-period';
 
 export interface ReportTask {
   id: string;
@@ -88,7 +89,16 @@ export interface ReportFilter {
    * archived open ones count too and every archived task is listed, marked "Archived".
    */
   includeArchived?: boolean;
+  /**
+   * Reports date range (owner, 16 Dec 2026): the period, company days 'YYYY-MM-DD' (both or neither). With one, every
+   * figure counts the work in the period (report-period.ts); without, all time (older callers).
+   */
+  from?: string;
+  to?: string;
 }
+
+/** The filter's period, if it has one. */
+const periodOf = (filter?: ReportFilter) => (filter?.from && filter?.to ? { from: filter.from, to: filter.to } : null);
 
 /** Task archive: counted in a report's figures — not archived, archived and done, or any with Include archived. */
 const counted = (t: ReportTask, filter: ReportFilter) => filter.includeArchived === true || !t.archivedAt || isTaskDone(t);
@@ -106,10 +116,11 @@ export function applyReportFilter(tasks: ReportTask[], filter: ReportFilter = {}
 
 // "Done" is the shared rule (DONE column or a completion time), so the dashboard, the task lists
 // and every report agree. "Overdue" means the due day is before today in the company time zone,
-// and never while the task waits for approval (the shared isTaskLate).
+// and never while the task waits for approval (the shared isTaskLate). With a date range, "completed"
+// and "overdue" follow the period's rules (report-period.ts). Task archive: an archived task is in
+// nobody's overdue count, even when archived tasks are included.
 const isDone = (t: ReportTask): boolean => isTaskDone(t);
-// Task archive: an archived task is in nobody's overdue count, even when archived tasks are included.
-const isOverdueOpen = (t: ReportTask, timeZone: string, now: Date): boolean => !t.archivedAt && isTaskLate(t, timeZone, now);
+const allTime = (timeZone: string, now: Date): PeriodRules => periodRules(null, timeZone, now);
 
 /** Number of tasks in each column category. */
 export function statusBreakdown(tasks: ReportTask[]): Record<string, number> {
@@ -130,7 +141,7 @@ export interface ProjectPerformance {
   completionBy?: 'COUNT' | 'WEIGHT';
 }
 
-export function projectPerformance(tasks: ReportTask[], timeZone: string = defaultCompanyTimeZone(), now: Date = new Date()): ProjectPerformance[] {
+export function projectPerformance(tasks: ReportTask[], timeZone: string = defaultCompanyTimeZone(), now: Date = new Date(), rules: PeriodRules = allTime(timeZone, now)): ProjectPerformance[] {
   const byProject = new Map<string, ReportTask[]>();
   for (const t of tasks) {
     const arr = byProject.get(t.projectId) ?? [];
@@ -139,11 +150,12 @@ export function projectPerformance(tasks: ReportTask[], timeZone: string = defau
   }
   return [...byProject.entries()].map(([projectId, ts]) => {
     const total = ts.length;
-    const completed = ts.filter(isDone).length;
-    const overdue = ts.filter((t) => isOverdueOpen(t, timeZone, now)).length;
+    const finished = ts.filter(rules.completed);
+    const completed = finished.length;
+    const overdue = ts.filter(rules.overdue).length;
     const byWeight = ts[0]!.byWeight === true;
     const weightOf = (list: ReportTask[]) => list.reduce((n, t) => n + (t.weight ?? 1), 0);
-    const figures = { total, done: completed, weightTotal: weightOf(ts), weightDone: weightOf(ts.filter(isDone)) };
+    const figures = { total, done: completed, weightTotal: weightOf(ts), weightDone: weightOf(finished) };
     return {
       projectId,
       projectName: ts[0]!.projectName,
@@ -166,7 +178,7 @@ export interface UserWorkload {
   overdue: number;
 }
 
-export function userWorkload(tasks: ReportTask[], users: ReportUser[], timeZone: string = defaultCompanyTimeZone(), now: Date = new Date()): UserWorkload[] {
+export function userWorkload(tasks: ReportTask[], users: ReportUser[], timeZone: string = defaultCompanyTimeZone(), now: Date = new Date(), rules: PeriodRules = allTime(timeZone, now)): UserWorkload[] {
   return users.map((u) => {
     const theirs = tasks.filter((t) => t.assigneeIds.includes(u.id));
     return {
@@ -174,8 +186,8 @@ export function userWorkload(tasks: ReportTask[], users: ReportUser[], timeZone:
       username: u.username,
       name: u.name?.trim() || u.username,
       assigned: theirs.length,
-      completed: theirs.filter(isDone).length,
-      overdue: theirs.filter((t) => isOverdueOpen(t, timeZone, now)).length,
+      completed: theirs.filter(rules.completed).length,
+      overdue: theirs.filter(rules.overdue).length,
     };
   });
 }
@@ -194,8 +206,8 @@ export interface CompletionStats {
 }
 
 /** On-time vs late completion: finished on or before the due day (company time) is on time. */
-export function completionStats(tasks: ReportTask[], timeZone: string = defaultCompanyTimeZone()): CompletionStats {
-  const completedTasks = tasks.filter(isDone);
+export function completionStats(tasks: ReportTask[], timeZone: string = defaultCompanyTimeZone(), rules: PeriodRules = allTime(timeZone, new Date())): CompletionStats {
+  const completedTasks = tasks.filter(rules.completed);
   let onTime = 0;
   let late = 0;
   for (const t of completedTasks) {
@@ -229,31 +241,37 @@ export interface ReportServiceDeps {
 }
 
 export function createReportService({ data, timeZone = defaultCompanyTimeZone(), now = () => new Date(), weekStart }: ReportServiceDeps) {
-  const tasksFor = async (filter?: ReportFilter) => applyReportFilter(await data.getTasks(), filter);
+  /** The period's rules (all time without one): every report below counts with the same ones. */
+  const rulesFor = (filter?: ReportFilter) => periodRules(periodOf(filter), timeZone, now());
+  /** The filtered tasks that count in the period (all of them without one). */
+  const tasksFor = async (filter?: ReportFilter, rules: PeriodRules = rulesFor(filter)) => applyReportFilter(await data.getTasks(), filter).filter(rules.counts);
 
   async function taskStatusReport(filter?: ReportFilter): Promise<Record<string, number>> {
     return statusBreakdown(await tasksFor(filter));
   }
   async function projectPerformanceReport(filter?: ReportFilter): Promise<ProjectPerformance[]> {
-    return projectPerformance(await tasksFor(filter), timeZone, now());
+    const rules = rulesFor(filter);
+    return projectPerformance(await tasksFor(filter, rules), timeZone, now(), rules);
   }
   async function workloadReport(filter?: ReportFilter): Promise<UserWorkload[]> {
-    const [tasks, users] = await Promise.all([tasksFor(filter), data.getUsers()]);
+    const rules = rulesFor(filter);
+    const [tasks, users] = await Promise.all([tasksFor(filter, rules), data.getUsers()]);
     // companies: with a picked company, its people and whoever has a task in its projects.
     const shown = filter?.peopleIds ? new Set([...filter.peopleIds, ...tasks.flatMap((t) => t.assigneeIds)]) : null;
     const rows = shown ? users.filter((u) => shown.has(u.id)) : users;
-    return userWorkload(tasks, filter?.userId ? rows.filter((u) => u.id === filter.userId) : rows, timeZone, now());
+    return userWorkload(tasks, filter?.userId ? rows.filter((u) => u.id === filter.userId) : rows, timeZone, now(), rules);
   }
   async function completionReport(filter?: ReportFilter): Promise<CompletionStats> {
-    return completionStats(await tasksFor(filter), timeZone);
+    const rules = rulesFor(filter);
+    return completionStats(await tasksFor(filter, rules), timeZone, rules);
   }
   /** The filtered tasks with readable details: open tasks first, soonest due first. */
   async function taskListReport(filter?: ReportFilter): Promise<TaskListRow[]> {
-    const [counted, users] = await Promise.all([tasksFor(filter), data.getUsers()]);
+    const rules = rulesFor(filter);
+    const [counted, users] = await Promise.all([tasksFor(filter, rules), data.getUsers()]);
     // Task archive: the list shows archived tasks only with Include archived (the figures count an archived Done one anyway).
     const tasks = filter?.includeArchived ? counted : counted.filter((t) => !t.archivedAt);
     const nameOf = new Map(users.map((u) => [u.id, u.name?.trim() || u.username]));
-    const at = now();
     const rows = tasks.map((t): TaskListRow => {
       const done = isDone(t);
       const status = t.columnName ?? t.columnCategory;
@@ -269,7 +287,7 @@ export function createReportService({ data, timeZone = defaultCompanyTimeZone(),
         dueDate: dueDayKey(t.dueDate, timeZone),
         completedAt: done ? t.completedAt : null,
         done,
-        overdue: isOverdueOpen(t, timeZone, at),
+        overdue: rules.overdue(t),
         mergedFrom: t.mergedFrom ?? [],
         guests: t.guests ?? [],
         categories: t.categories ?? [],
@@ -287,6 +305,7 @@ export function createReportService({ data, timeZone = defaultCompanyTimeZone(),
 
   /** Daily time series (completion, overdue trend, burndown + velocity) over a date range. */
   async function timeSeriesReport(opts: { from: string; to: string } & ReportFilter): Promise<TimeSeriesResult> {
+    // The same period rules as every other report (a task that doesn't count adds nothing to the series anyway).
     const [tasks, week] = await Promise.all([tasksFor(opts), weekStart ? weekStart() : Promise.resolve<WeekStart>(0)]);
     return buildTimeSeries(tasks, opts.from, opts.to, timeZone, week);
   }

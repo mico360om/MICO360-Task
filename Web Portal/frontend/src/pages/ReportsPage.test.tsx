@@ -27,7 +27,8 @@ beforeEach(() => {
       { projectId: 'p2', projectName: 'Rig Portal', total: 3, completed: 3, overdue: 0, completionPct: 100 },
     ] });
   }));
-  vi.stubGlobal('URL', { ...URL, createObjectURL: () => 'blob:mock', revokeObjectURL: () => {} });
+  // A real URL (the router builds addresses with it) that can also hand out blob links.
+  vi.stubGlobal('URL', class extends URL { static createObjectURL = () => 'blob:mock'; static revokeObjectURL = () => {}; });
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 });
 afterEach(() => vi.restoreAllMocks());
@@ -95,30 +96,122 @@ describe('ReportsPage filters (RPT-01)', () => {
   it('sends no filter params when nothing is filtered', async () => {
     renderPage();
     await waitFor(() => expect(screen.getAllByText('MICO360').length).toBeGreaterThan(0));
-    expect(urls.some((u) => u.endsWith('/reports/status'))).toBe(true);
+    expect(urls.some((u) => /\/reports\/status\?from=\d{4}-\d{2}-01&to=\d{4}-\d{2}-\d{2}$/.test(u))).toBe(true);
     expect(urls.some((u) => u.includes('/reports/') && (u.includes('projectId=') || u.includes('userId=')))).toBe(false);
   });
 });
 
-describe('ReportsPage dates (XP-03)', () => {
-  it('anchors "today" and the default 30-day range to the company time zone', async () => {
+describe('ReportsPage period (owner, 16 Dec 2026): one date range drives the whole page', () => {
+  // "Today" is 21 Oct 2026 (Muscat): This month is 1–21 Oct.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-21T08:00:00Z'));
+    onTestFinished(() => { vi.useRealTimers(); });
+  });
+  const PATHS = ['/reports/status', '/reports/completion', '/reports/projects', '/reports/workload', '/reports/timeseries'];
+  const everyReportAsked = (from: string, to: string) =>
+    waitFor(() => {
+      for (const path of PATHS) expect(urls.some((u) => u.includes(`${path}?`) && u.includes(`from=${from}`) && u.includes(`to=${to}`)), path).toBe(true);
+    });
+
+  it('opens on This month in the company’s time zone, for every tile, table and chart, and says so in words', async () => {
     renderPage();
     await waitFor(() => expect(screen.getAllByText('MICO360').length).toBeGreaterThan(0));
-    const today = todayKey('Asia/Muscat');
-    expect(screen.getByLabelText('To date')).toHaveValue(today);
-    expect(screen.getByLabelText('To date')).toHaveAttribute('max', today);
-    await waitFor(() => expect(urls.some((u) => u.includes('/reports/timeseries') && u.includes(`to=${today}`))).toBe(true));
+    expect(screen.getByRole('radio', { name: 'This month' })).toBeChecked();
+    await everyReportAsked('2026-10-01', '2026-10-21');
+    expect(screen.getAllByText('1 Oct – 21 Oct 2026').length).toBeGreaterThan(0);
+    // No date boxes until Custom is chosen.
+    expect(screen.queryByLabelText('From date')).toBeNull();
+    expect(todayKey('Asia/Muscat')).toBe('2026-10-21');
+  });
+
+  it('each quick choice changes every section', async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getAllByText('MICO360').length).toBeGreaterThan(0));
+    const cases: [string, string, string, string][] = [
+      ['Last month', '2026-09-01', '2026-09-30', '1 Sep – 30 Sep 2026'],
+      ['This quarter', '2026-10-01', '2026-10-21', '1 Oct – 21 Oct 2026'],
+      ['This year', '2026-01-01', '2026-10-21', '1 Jan – 21 Oct 2026'],
+      ['Last 30 days', '2026-09-22', '2026-10-21', '22 Sep – 21 Oct 2026'],
+    ];
+    for (const [name, from, to, words] of cases) {
+      await userEvent.click(screen.getByRole('radio', { name }));
+      expect(screen.getByRole('radio', { name })).toBeChecked();
+      await everyReportAsked(from, to);
+      expect(screen.getAllByText(words).length).toBeGreaterThan(0);
+    }
+  });
+
+  it('the exports carry the period too — the full report and each single one', async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getAllByText('MICO360').length).toBeGreaterThan(0));
+    await userEvent.click(screen.getByRole('radio', { name: 'Last month' }));
+    await userEvent.click(screen.getByRole('button', { name: /^PDF$/ }));
+    await waitFor(() => expect(urls.some((u) => u.includes('/reports/export.pdf') && u.includes('from=2026-09-01') && u.includes('to=2026-09-30'))).toBe(true));
+    await pick(/report to export/i, /employee workload/i);
+    await userEvent.click(screen.getByRole('button', { name: /^CSV$/ }));
+    await waitFor(() => expect(urls.some((u) => u.includes('/reports/workload.csv') && u.includes('from=2026-09-01') && u.includes('to=2026-09-30'))).toBe(true));
+  });
+
+  it('keeps the period in the address: a quick choice by name, a custom range by its days', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/reports?range=lastMonth']}>
+          <ReportsPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(screen.getAllByText('MICO360').length).toBeGreaterThan(0));
+    expect(screen.getByRole('radio', { name: 'Last month' })).toBeChecked();
+    await everyReportAsked('2026-09-01', '2026-09-30');
+  });
+
+  it('opens a custom range from the address', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/reports?from=2026-08-03&to=2026-08-20']}>
+          <ReportsPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(screen.getAllByText('MICO360').length).toBeGreaterThan(0));
+    expect(screen.getByRole('radio', { name: 'Custom' })).toBeChecked();
+    expect(screen.getByLabelText('From date')).toHaveValue('2026-08-03');
+    await everyReportAsked('2026-08-03', '2026-08-20');
+  });
+
+  it('a past period: the overdue figure is “Overdue on” its last day, not “now”', async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getAllByText('MICO360').length).toBeGreaterThan(0));
+    expect(await screen.findByText('Overdue now')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('radio', { name: 'Last month' }));
+    expect(await screen.findByText('Overdue on 30 Sep')).toBeInTheDocument();
+  });
+
+  it('a custom range longer than a year is refused, and says so', async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getAllByText('MICO360').length).toBeGreaterThan(0));
+    await userEvent.click(screen.getByRole('radio', { name: 'Custom' }));
+    fireEvent.change(screen.getByLabelText('From date'), { target: { value: '2025-01-01' } });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Choose a period of a year or less. Still showing 1 Oct – 21 Oct.');
+    expect(urls.some((u) => u.includes('from=2025-01-01'))).toBe(false);
   });
 });
 
-describe('ReportsPage date range typed by hand', () => {
+describe('ReportsPage date range typed by hand (Custom)', () => {
   const trendCalls = () => urls.filter((u) => u.includes('/reports/timeseries'));
+  /** Choose Custom: the two date boxes open with the period shown. */
+  const openCustom = async () => {
+    await userEvent.click(await screen.findByRole('radio', { name: 'Custom' }));
+    return screen.getByLabelText('From date');
+  };
 
   it('keeps a half-typed date in the field and waits for a whole one before reloading', async () => {
     renderPage();
-    await screen.findByLabelText('From date');
+    const from = await openCustom();
     await waitFor(() => expect(trendCalls().length).toBeGreaterThan(0));
-    const from = screen.getByLabelText('From date');
     const before = trendCalls().length;
 
     // While a part of the date is being typed the browser reports an empty value: it must stay
@@ -131,35 +224,37 @@ describe('ReportsPage date range typed by hand', () => {
     expect(trendCalls().length).toBe(before);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 
-    fireEvent.change(from, { target: { value: '2026-09-01' } });
-    await waitFor(() => expect(trendCalls().some((u) => u.includes('from=2026-09-01'))).toBe(true));
-    expect(from).toHaveValue('2026-09-01');
+    const today = todayKey('Asia/Muscat');
+    fireEvent.change(from, { target: { value: today } });
+    await waitFor(() => expect(trendCalls().some((u) => u.includes(`from=${today}`))).toBe(true));
+    expect(from).toHaveValue(today);
   });
 
   it('says so when the start is after the end, and keeps showing the last good period', async () => {
-    // The page opens on the last 30 days; this test's dates assume "today" is 21 Oct 2026.
+    // "Today" is 21 Oct 2026: the page opens on 1–21 Oct.
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-10-21T08:00:00Z'));
     onTestFinished(() => { vi.useRealTimers(); });
     renderPage();
-    await screen.findByLabelText('From date');
+    const from = await openCustom();
     await waitFor(() => expect(trendCalls().length).toBeGreaterThan(0));
+    fireEvent.change(from, { target: { value: '2026-09-01' } });
     fireEvent.change(screen.getByLabelText('To date'), { target: { value: '2026-09-23' } });
-    await waitFor(() => expect(trendCalls().some((u) => u.includes('to=2026-09-23'))).toBe(true));
+    await waitFor(() => expect(trendCalls().some((u) => u.includes('from=2026-09-01') && u.includes('to=2026-09-23'))).toBe(true));
 
-    fireEvent.change(screen.getByLabelText('From date'), { target: { value: '2026-09-28' } });
+    fireEvent.change(from, { target: { value: '2026-09-28' } });
     expect(await screen.findByRole('alert')).toHaveTextContent(/start date.*on or before the end date/i);
     await new Promise((r) => setTimeout(r, 30));
     expect(trendCalls().some((u) => u.includes('from=2026-09-28'))).toBe(false);
 
     // Putting it right clears the message and loads the new period.
-    fireEvent.change(screen.getByLabelText('From date'), { target: { value: '2026-09-20' } });
+    fireEvent.change(from, { target: { value: '2026-09-20' } });
     await waitFor(() => expect(trendCalls().some((u) => u.includes('from=2026-09-20') && u.includes('to=2026-09-23'))).toBe(true));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   describe('with the keyboard', () => {
-    // "Today" is 21 Oct 2026: the page opens on 22 Sep – 21 Oct.
+    // "Today" is 21 Oct 2026: the page opens on 1–21 Oct (This month).
     beforeEach(() => {
       vi.useFakeTimers({ toFake: ['Date'] });
       vi.setSystemTime(new Date('2026-10-21T08:00:00Z'));
@@ -175,14 +270,14 @@ describe('ReportsPage date range typed by hand', () => {
 
     it('applies a typed date only once it is finished (a short pause), never the dates it passes through', async () => {
       renderPage();
-      const to = await screen.findByLabelText('To date');
+      const from = await openCustom();
+      const to = screen.getByLabelText('To date');
       await waitFor(() => expect(trendCalls().length).toBeGreaterThan(0));
       // To picked from the calendar: applied at once.
       fireEvent.change(to, { target: { value: '2026-10-11' } });
       await waitFor(() => expect(asked('to=2026-10-11')).toBe(true));
 
       // From typed as 21/10/2026: the box reports 2 Oct, 21 Oct, 21 Jan, then 21 Oct.
-      const from = screen.getByLabelText('From date');
       for (const v of ['2026-10-02', '2026-10-21', '2026-01-21', '2026-10-21']) key(from, v);
       expect(from).toHaveValue('2026-10-21');
       // Nothing yet while typing: no request, and no message flashing up mid-date.
@@ -192,13 +287,13 @@ describe('ReportsPage date range typed by hand', () => {
       expect(asked('from=2026-01-21')).toBe(false);
       expect(asked('from=2026-10-21')).toBe(false);
       // Finished, and after the end: still the last range the person actually chose.
-      expect(screen.getByRole('alert')).toHaveTextContent('The start date must be on or before the end date. Still showing 22 Sep – 11 Oct.');
+      expect(screen.getByRole('alert')).toHaveTextContent('The start date must be on or before the end date. Still showing 1 Oct – 11 Oct.');
       expect(from).toHaveAttribute('aria-invalid', 'true');
     });
 
     it('a typed date applies at once on Enter, and on leaving the box', async () => {
       renderPage();
-      const from = await screen.findByLabelText('From date');
+      const from = await openCustom();
       await waitFor(() => expect(trendCalls().length).toBeGreaterThan(0));
       key(from, '2026-10-05');
       fireEvent.keyDown(from, { key: 'Enter' });
@@ -211,11 +306,12 @@ describe('ReportsPage date range typed by hand', () => {
 
     it('refuses a typed end date after today, says so, and keeps showing the last range', async () => {
       renderPage();
-      const to = await screen.findByLabelText('To date');
+      await openCustom();
+      const to = screen.getByLabelText('To date');
       await waitFor(() => expect(trendCalls().length).toBeGreaterThan(0));
       key(to, '2026-12-29');
       fireEvent.blur(to);
-      expect(await screen.findByRole('alert')).toHaveTextContent('The end date can’t be after today. Still showing 22 Sep – 21 Oct.');
+      expect(await screen.findByRole('alert')).toHaveTextContent('The end date can’t be after today. Still showing 1 Oct – 21 Oct.');
       expect(to).toHaveAttribute('aria-invalid', 'true');
       await pause(30);
       expect(asked('to=2026-12-29')).toBe(false);
@@ -226,35 +322,48 @@ describe('ReportsPage date range typed by hand', () => {
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
+    it('a whole past month is fine: its end may be before today', async () => {
+      renderPage();
+      const from = await openCustom();
+      key(from, '2026-08-01');
+      fireEvent.blur(from);
+      const to = screen.getByLabelText('To date');
+      key(to, '2026-08-31');
+      fireEvent.blur(to);
+      await waitFor(() => expect(asked('from=2026-08-01') && asked('to=2026-08-31')).toBe(true));
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
     it('an export while a date is half-typed uses the last range applied', async () => {
       renderPage();
-      const from = await screen.findByLabelText('From date');
+      const from = await openCustom();
       await waitFor(() => expect(trendCalls().length).toBeGreaterThan(0));
       key(from, '2026-01-21');
       await userEvent.click(screen.getByRole('button', { name: /^Excel$/ }));
       await waitFor(() => expect(urls.some((u) => /\/reports\/export\.xlsx/.test(u))).toBe(true));
       const exported = urls.find((u) => /\/reports\/export\.xlsx/.test(u))!;
-      expect(exported).toContain('from=2026-09-22');
+      expect(exported).toContain('from=2026-10-01');
       expect(exported).not.toContain('from=2026-01-21');
     });
   });
 
   it('marks the chosen period for assistive tech, not by colour alone', async () => {
     renderPage();
-    await screen.findByLabelText('From date');
-    expect(screen.getByRole('button', { name: '30d' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: '7d' })).toHaveAttribute('aria-pressed', 'false');
-    await userEvent.click(screen.getByRole('button', { name: '7d' }));
-    expect(screen.getByRole('button', { name: '7d' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: '30d' })).toHaveAttribute('aria-pressed', 'false');
+    const month = await screen.findByRole('radio', { name: 'This month' });
+    expect(month).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Last 30 days' })).not.toBeChecked();
+    await userEvent.click(screen.getByRole('radio', { name: 'Last 30 days' }));
+    expect(screen.getByRole('radio', { name: 'Last 30 days' })).toBeChecked();
+    expect(month).not.toBeChecked();
   });
 
-  it('a preset button puts the dates back in both fields', async () => {
+  it('a quick choice puts the dates back in both fields', async () => {
     renderPage();
-    await screen.findByLabelText('From date');
+    const from = await openCustom();
     await waitFor(() => expect(trendCalls().length).toBeGreaterThan(0));
-    fireEvent.change(screen.getByLabelText('From date'), { target: { value: '' } });
-    await userEvent.click(screen.getByRole('button', { name: '7d' }));
+    fireEvent.change(from, { target: { value: '' } });
+    await userEvent.click(screen.getByRole('radio', { name: 'Last 30 days' }));
+    await openCustom();
     expect(screen.getByLabelText('To date')).toHaveValue(todayKey('Asia/Muscat'));
     expect(screen.getByLabelText('From date')).not.toHaveValue('');
   });

@@ -51,6 +51,7 @@
   "Project: All projects": "المشروع: كل المشاريع",
   "Team member: {name}": "عضو الفريق: {name}",
   "Team member: Everyone": "عضو الفريق: الجميع",
+  "Period: {from} – {to}": "الفترة: {from} – {to}",
   "Trend period: {from} – {to}": "فترة الاتجاه: {from} – {to}",
   "Archived tasks included": "تشمل المهام المؤرشفة",
   "Status breakdown": "توزيع الحالات",

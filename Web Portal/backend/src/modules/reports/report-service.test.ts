@@ -213,3 +213,57 @@ describe('the time series follows the company week (company.weekStart)', () => {
     expect(monday.velocity.map((v) => [v.weekStart, v.completed])).toEqual([['2026-10-19', 0], ['2026-10-26', 1]]);
   });
 });
+
+describe('a date range: every report counts the work in the period (owner, 16 Dec 2026)', () => {
+  // Today: 16 Dec 2026 in Muscat. The range: this month (1–16 Dec).
+  const now = new Date('2026-12-16T08:00:00Z');
+  const at = (iso: string) => new Date(iso);
+  const base = { projectName: 'Contoso Tower', priority: 'NORMAL' };
+  const world: ReportTask[] = [
+    // Carried over from November, still open and late.
+    { ...base, id: 'carried', key: 'CT-1', projectId: 'p1', columnCategory: 'IN_PROGRESS', columnName: 'In progress', createdAt: at('2026-11-10T06:00:00Z'), dueDate: at('2026-12-05T00:00:00Z'), completedAt: null, assigneeIds: ['u1'] },
+    // Finished in November: not in December's figures.
+    { ...base, id: 'done-nov', key: 'CT-2', projectId: 'p1', columnCategory: 'DONE', columnName: 'Done', createdAt: at('2026-11-02T06:00:00Z'), dueDate: at('2026-11-20T00:00:00Z'), completedAt: at('2026-11-18T06:00:00Z'), assigneeIds: ['u1'] },
+    // Made and finished in December, on time.
+    { ...base, id: 'done-dec', key: 'CT-3', projectId: 'p1', columnCategory: 'DONE', columnName: 'Done', createdAt: at('2026-12-02T06:00:00Z'), dueDate: at('2026-12-10T00:00:00Z'), completedAt: at('2026-12-08T06:00:00Z'), assigneeIds: ['u2'] },
+    // Made in December, open, not due yet.
+    { ...base, id: 'new-dec', key: 'FB-1', projectId: 'p2', projectName: 'Fabrikam Depot', columnCategory: 'TODO', columnName: 'To do', createdAt: at('2026-12-12T06:00:00Z'), dueDate: at('2026-12-30T00:00:00Z'), completedAt: null, assigneeIds: ['u2'] },
+  ];
+  const svc = createReportService({
+    data: { async getTasks() { return world; }, async getUsers() { return [{ id: 'u1', username: 'nora' }, { id: 'u2', username: 'sami' }]; } },
+    timeZone: 'Asia/Muscat',
+    now: () => now,
+  });
+  const dec = { from: '2026-12-01', to: '2026-12-16' };
+  const nov = { from: '2026-11-01', to: '2026-11-30' };
+
+  it('projects: open in the range (carried over included), completed inside it, overdue at its end', async () => {
+    const rows = await svc.projectPerformanceReport(dec);
+    expect(rows.find((r) => r.projectId === 'p1')).toMatchObject({ total: 2, completed: 1, overdue: 1, completionPct: 50 });
+    expect(rows.find((r) => r.projectId === 'p2')).toMatchObject({ total: 1, completed: 0, overdue: 0 });
+    // Last month: carried (open, due in Dec: not late then) and done-nov (finished then).
+    expect(await svc.projectPerformanceReport(nov)).toEqual([expect.objectContaining({ projectId: 'p1', total: 2, completed: 1, overdue: 0 })]);
+  });
+
+  it('status, workload, completion and the task list count the same tasks', async () => {
+    expect(await svc.taskStatusReport(dec)).toEqual({ IN_PROGRESS: 1, DONE: 1, TODO: 1 });
+    const wl = await svc.workloadReport(dec);
+    expect(wl.find((w) => w.userId === 'u1')).toMatchObject({ assigned: 1, completed: 0, overdue: 1 });
+    expect(wl.find((w) => w.userId === 'u2')).toMatchObject({ assigned: 2, completed: 1, overdue: 0 });
+    expect(await svc.completionReport(dec)).toMatchObject({ total: 3, completed: 1, onTime: 1, late: 0 });
+    const list = await svc.taskListReport(dec);
+    expect(list.map((r) => r.key).sort()).toEqual(['CT-1', 'CT-3', 'FB-1']);
+    expect(list.find((r) => r.key === 'CT-1')).toMatchObject({ overdue: true });
+  });
+
+  it('the trend counts the same completions as the tiles', async () => {
+    const series = await svc.timeSeriesReport(dec);
+    expect(series.points.reduce((n, p) => n + p.completed, 0)).toBe((await svc.completionReport(dec)).completed);
+    expect(series.points.at(-1)!.overdue).toBe((await svc.projectPerformanceReport(dec)).reduce((n, r) => n + r.overdue, 0));
+  });
+
+  it('without a range: all time, as before', async () => {
+    expect((await svc.completionReport()).total).toBe(4);
+    expect((await svc.projectPerformanceReport()).find((r) => r.projectId === 'p1')).toMatchObject({ total: 3, completed: 2 });
+  });
+});

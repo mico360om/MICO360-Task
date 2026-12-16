@@ -14,10 +14,11 @@ import { downloadBlob, fileNameOf } from '../lib/download';
 import { RoomReportsSection } from '../components/rooms/RoomReportsSection';
 import { useRoomsEnabled } from '../lib/rooms-enabled';
 import { useAuthStore } from '../stores/auth-store';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { kpiLinkState } from '../lib/kpi-from';
 import { isBackwards, isWholeDate } from '../lib/date-box';
-import { todayKey as companyTodayKey, shiftDayKey } from '../lib/due-date';
+import { todayKey as companyTodayKey } from '../lib/due-date';
+import { MAX_RANGE_DAYS, RANGE_CHOICES, isUsableRange, presetRange, rangeDays, rangeFromParams, rangeWords, withRange, type RangeChoice } from '../lib/report-range';
 import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { namedProjectOption } from '../components/project-option';
 import { OVERDUE_CLASS, OVERDUE_COLOUR, STATUS_CLASS, statusColour } from '../lib/colour-classes';
@@ -27,8 +28,6 @@ import { dayMonth } from '../lib/management';
 import { fill } from '../components/management/parts';
 
 // ── Date-range helpers: 'YYYY-MM-DD' day keys, where "today" is the company's today ──
-const DAY_MS = 86_400_000;
-const shiftKey = shiftDayKey;
 /** "2000-01-05" → "5 Jan" (the day itself, day before month). */
 const shortDay = (key: string) => dayMonth(key);
 const cumulative = (vals: number[]) => {
@@ -39,7 +38,6 @@ const cumulative = (vals: number[]) => {
 const TYPED_WITHIN_MS = 1000;
 /** A typed date counts as finished after this long without another key. */
 const TYPING_PAUSE_MS = 600;
-const RANGE_PRESETS: { days: number }[] = [{ days: 7 }, { days: 30 }, { days: 90 }];
 
 // 1.23.8: the status colours are the one colour scheme's (lib/taskStatus / lib/colour-classes), as on the
 // Kanban board and the Dashboard chart (theme-aware, the same in the PDF).
@@ -111,8 +109,13 @@ export function ReportsPage() {
   const [teamFilter, setTeamFilter] = useState('');
   // Task archive: archived tasks are left out of every report unless ticked (off by default).
   const [includeArchived, setIncludeArchived] = useState(false);
-  const [to, setTo] = useState(() => todayKey());
-  const [from, setFrom] = useState(() => shiftKey(todayKey(), -29));
+  // Reports date range (owner, 16 Dec 2026): one period drives the whole page — every tile, table, chart and export.
+  // It opens on This month (the 1st to today, company days), or on the period kept in the address.
+  const [params, setParams] = useSearchParams();
+  const [start] = useState(() => rangeFromParams(params, todayKey()));
+  const [choice, setChoice] = useState<RangeChoice>(start.choice);
+  const [to, setTo] = useState(start.to);
+  const [from, setFrom] = useState(start.from);
   // What the two date boxes show. A box may hold an unfinished date while it is being typed (the
   // browser reports that as empty, and it must stay empty or the next digits land in the wrong
   // place); the report follows `from`/`to`, which change only for a finished range: two whole dates
@@ -125,7 +128,13 @@ export function ReportsPage() {
   // typed date counts once it is finished: on Enter, on leaving the box, or after a short pause.
   // A date picked from the calendar counts at once.
   const [finished, setFinished] = useState({ from, to });
-  const rangeProblem = isBackwards(finished.from, finished.to) ? 'backwards' : isWholeDate(finished.to) && finished.to > todayKey() ? 'future' : null;
+  const rangeProblem = isBackwards(finished.from, finished.to)
+    ? 'backwards'
+    : isWholeDate(finished.to) && finished.to > todayKey()
+      ? 'future'
+      : isWholeDate(finished.from) && isWholeDate(finished.to) && rangeDays(finished) > MAX_RANGE_DAYS
+        ? 'long'
+        : null;
   const typedAt = useRef(0);
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
@@ -147,13 +156,12 @@ export function ReportsPage() {
     pending.current = null;
     const { from: f, to: t } = boxes.current;
     setFinished({ from: f, to: t });
-    if (isWholeDate(f) && isWholeDate(t) && f <= t && t <= todayKey()) {
+    if (isUsableRange({ from: f, to: t }, todayKey())) {
       setFrom(f);
       setTo(t);
     }
   }
   function editRange(nextFrom: string, nextTo: string) {
-    rangeTouched.current = true;
     boxes.current = { from: nextFrom, to: nextTo };
     setFromBox(nextFrom);
     setToBox(nextTo);
@@ -172,19 +180,35 @@ export function ReportsPage() {
     },
   };
 
-  // If the company zone arrives after first render and the user hasn't picked a range, re-anchor "today".
-  const rangeTouched = useRef(false);
+  /** A quick choice: its days, seen from today; Custom keeps the days shown and opens the two date boxes. */
+  function pickChoice(next: RangeChoice) {
+    setChoice(next);
+    if (next === 'custom') showRange(from, to);
+    else {
+      const r = presetRange(next, todayKey());
+      showRange(r.from, r.to);
+    }
+  }
+
+  // If the company zone arrives after first render, a quick choice re-anchors on the company's "today" (This month
+  // by default); a custom range keeps its days.
   const zoneUsed = useRef(timeZone);
   useEffect(() => {
     if (zoneUsed.current === timeZone) return;
     zoneUsed.current = timeZone;
-    if (rangeTouched.current) return;
-    const t = companyTodayKey(timeZone);
-    showRange(shiftKey(t, -29), t);
+    if (choice === 'custom') return;
+    const r = presetRange(choice, companyTodayKey(timeZone));
+    showRange(r.from, r.to);
   }, [timeZone]);
 
-  // One filter object drives every chart, tile, table and export on the page.
-  const filters: ReportFilters = { projectId: projectFilter || undefined, userId: teamFilter || undefined, ...(includeArchived ? { includeArchived: true } : {}) };
+  // The period in the address (as Management keeps its filters), so a reload or a shared link keeps it.
+  useEffect(() => {
+    const next = withRange(params, choice, { from, to });
+    if (next.toString() !== params.toString()) setParams(next, { replace: true });
+  }, [choice, from, to]);
+
+  // One filter object drives every chart, tile, table and export on the page — the period included.
+  const filters: ReportFilters = { projectId: projectFilter || undefined, userId: teamFilter || undefined, ...(includeArchived ? { includeArchived: true } : {}), from, to };
   const keep = { placeholderData: keepPreviousData };
   const projectsQ = useQuery({ queryKey: ['report-projects', filters], queryFn: () => reportsApi(apiClient).projectPerformance(filters), ...keep });
   const statusQ = useQuery({ queryKey: ['report-status', filters], queryFn: () => reportsApi(apiClient).status(filters), ...keep });
@@ -195,24 +219,17 @@ export function ReportsPage() {
   const teamOptionsQ = useQuery({ queryKey: ['report-workload', {}], queryFn: () => reportsApi(apiClient).workload() });
 
   const trendsQ = useQuery({
-    queryKey: ['report-timeseries', from, to, filters],
-    queryFn: () => reportsApi(apiClient).timeSeries({ from, to, ...filters }),
+    queryKey: ['report-timeseries', filters],
+    queryFn: () => reportsApi(apiClient).timeSeries(filters),
     ...keep,
   });
-
-  function setPreset(days: number) {
-    rangeTouched.current = true;
-    const t = todayKey();
-    showRange(shiftKey(t, -(days - 1)), t);
-  }
 
   async function exportReport(format: ReportFormat, ext: string) {
     setExporting(format);
     setExportError(null);
     try {
-      // Every export honours the project/team filters; the full report and the trend also take the date range.
-      const params = { ...filterParams(filters), ...(exportKind === 'timeseries' || exportKind === 'export' ? { from, to } : {}) };
-      const blob = await reportsApi(apiClient).exportFile(exportKind, format, params);
+      // Every export honours the filters and the period on screen (the file names it).
+      const blob = await reportsApi(apiClient).exportFile(exportKind, format, filterParams(filters));
       const file = EXPORT_REPORTS.find((r) => r.value === exportKind)?.file ?? exportKind;
       // The server's name (report + filters + the company's day), else report + the company's today.
       downloadBlob(fileNameOf(blob) ?? `${file}-${todayKey()}.${ext}`, blob);
@@ -275,6 +292,7 @@ export function ReportsPage() {
   const totalCompletedInRange = points.reduce((s, p) => s + p.completed, 0);
   const totalCreatedInRange = points.reduce((s, p) => s + p.created, 0);
   const latestOverdue = points.length ? points[points.length - 1]!.overdue : 0;
+  const periodWords = rangeWords({ from, to });
   const velocityPerWeek = trendsQ.data?.velocityPerWeek ?? 0;
 
   const isLoading = projectsQ.isLoading || statusQ.isLoading;
@@ -331,6 +349,45 @@ export function ReportsPage() {
           {/* Filters */}
           {/* On a phone the two filters sit side by side under their label; one wrapping line from sm up. */}
           <div className="card grid grid-cols-2 items-center gap-2 p-2.5 sm:flex sm:flex-wrap">
+            {/* Reports date range (owner, 16 Dec 2026): the period, on its own line above the other filters — it drives
+                every tile, table, chart and export (as the Management page's period buttons). */}
+            <div className="col-span-2 flex min-w-0 flex-wrap items-center gap-2 border-b border-line pb-2 sm:basis-full">
+              <span aria-hidden="true" className="px-1 text-xs font-semibold uppercase tracking-wide text-ink-2">{tx('Period')}</span>
+              <fieldset className="flex min-w-0 flex-wrap items-center gap-1 rounded-lg border border-line p-0.5">
+                <legend className="sr-only">{tx('Period')}</legend>
+                {RANGE_CHOICES.map((c) => (
+                  <label
+                    key={c.key}
+                    className={`relative flex min-h-8 cursor-pointer items-center whitespace-nowrap rounded-md px-2.5 text-sm font-semibold transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-[rgb(var(--c-brand-text))] touch-wide:!min-h-11 ${
+                      choice === c.key ? 'bg-brand text-white shadow-brand' : 'text-ink-2 hover:text-ink'
+                    }`}
+                  >
+                    {/* A see-through radio over its label: on a phone the label gets the 44px tap box (index.css). */}
+                    <input type="radio" name="reports-period" className="absolute inset-0 cursor-pointer opacity-0" checked={choice === c.key} onChange={() => pickChoice(c.key)} />
+                    {tx(c.label)}
+                  </label>
+                ))}
+              </fieldset>
+              {choice === 'custom' ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <input type="date" aria-label={tx('From date')} value={fromBox} max={isWholeDate(toBox) ? toBox : undefined} aria-invalid={rangeProblem === 'backwards' || rangeProblem === 'long' || undefined} aria-describedby={rangeProblem ? 'reports-range-problem' : undefined} onChange={(e) => editRange(e.target.value, toBox)} {...dateBoxKeys} className="min-h-8 rounded-lg border border-line bg-surface px-2 py-1 text-sm text-ink outline-none focus:border-brand touch-wide:!min-h-11" />
+                  <span className="text-xs text-ink-3">{tx('to')}</span>
+                  <input type="date" aria-label={tx('To date')} value={toBox} min={isWholeDate(fromBox) ? fromBox : undefined} max={todayKey()} aria-invalid={rangeProblem !== null || undefined} aria-describedby={rangeProblem ? 'reports-range-problem' : undefined} onChange={(e) => editRange(fromBox, e.target.value)} {...dateBoxKeys} className="min-h-8 rounded-lg border border-line bg-surface px-2 py-1 text-sm text-ink outline-none focus:border-brand touch-wide:!min-h-11" />
+                </div>
+              ) : null}
+              <span className="px-1 text-sm font-semibold text-ink sm:ms-auto" data-period-words="">
+                <bdi>{periodWords}</bdi>
+              </span>
+              {rangeProblem && choice === 'custom' ? (
+                <p id="reports-range-problem" role="alert" className="basis-full px-1 text-xs font-medium text-danger">
+                  {rangeProblem === 'backwards'
+                    ? tx('The start date must be on or before the end date. Still showing {from} – {to}.', { from: shortDay(from), to: shortDay(to) })
+                    : rangeProblem === 'future'
+                      ? tx('The end date can’t be after today. Still showing {from} – {to}.', { from: shortDay(from), to: shortDay(to) })
+                      : tx('Choose a period of a year or less. Still showing {from} – {to}.', { from: shortDay(from), to: shortDay(to) })}
+                </p>
+              ) : null}
+            </div>
             <span className="col-span-2 px-1 text-xs font-semibold uppercase tracking-wide text-ink-2">{tx('Filter')}</span>
             <div className="min-w-0 sm:w-44"><SearchableSelect ariaLabel={tx('Filter by project')} value={projectFilter} onChange={setProjectFilter} options={projectOptions} /></div>
             <div className="min-w-0 sm:w-44"><SearchableSelect ariaLabel={tx('Filter by team member')} value={teamFilter} onChange={setTeamFilter} options={teamOptions} /></div>
@@ -407,46 +464,14 @@ export function ReportsPage() {
 
           {/* Trends, burndown & velocity — the time dimension */}
           <section className="card card-pad">
-            <div className="flex flex-wrap items-center gap-3">
-              <div>
-                <h2 className="eyebrow">{tx('Trends & burndown')}</h2>
-                <p className="mt-0.5 text-xs text-ink-3">
-                  {tx('{from} – {to}', { from: shortDay(from), to: shortDay(to) })}
-                  {projectFilter ? ` · ${projectLabel(projectFilter)}` : ` · ${tx('all projects')}`}
-                  {teamFilter ? ` · ${teamLabel(teamFilter)}` : ''}
-                </p>
-              </div>
-              <div className="ms-auto flex flex-wrap items-center gap-2">
-                <div className="flex overflow-hidden rounded-lg border border-line">
-                  {RANGE_PRESETS.map((p) => {
-                    const active = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS) + 1 === p.days && to === todayKey();
-                    return (
-                      <button
-                        key={p.days}
-                        onClick={() => setPreset(p.days)}
-                        aria-pressed={active}
-                        className={`px-2.5 py-1 text-xs font-medium transition-colors ${active ? 'bg-brand text-white' : 'text-ink-2 hover:bg-ground'}`}
-                      >
-                        {plural(p.days, { one: '{count}d', other: '{count}d' })}
-                      </button>
-                    );
-                  })}
-                </div>
-                <input type="date" aria-label={tx('From date')} value={fromBox} max={isWholeDate(toBox) ? toBox : undefined} aria-invalid={rangeProblem === 'backwards' || undefined} aria-describedby={rangeProblem ? 'reports-range-problem' : undefined} onChange={(e) => editRange(e.target.value, toBox)} {...dateBoxKeys} className="rounded-lg border border-line bg-surface px-2 py-1 text-xs text-ink outline-none focus:border-brand" />
-                <span className="text-xs text-ink-3">{tx('to')}</span>
-                <input type="date" aria-label={tx('To date')} value={toBox} min={isWholeDate(fromBox) ? fromBox : undefined} max={todayKey()} aria-invalid={rangeProblem !== null || undefined} aria-describedby={rangeProblem ? 'reports-range-problem' : undefined} onChange={(e) => editRange(fromBox, e.target.value)} {...dateBoxKeys} className="rounded-lg border border-line bg-surface px-2 py-1 text-xs text-ink outline-none focus:border-brand" />
-              </div>
-            </div>
-
-            {rangeProblem ? (
-              <p id="reports-range-problem" role="alert" className="mt-3 text-xs font-medium text-danger">
-                {rangeProblem === 'backwards' ? (
-                  <>{tx('The start date must be on or before the end date. Still showing {from} – {to}.', { from: shortDay(from), to: shortDay(to) })}</>
-                ) : (
-                  <>{tx('The end date can’t be after today. Still showing {from} – {to}.', { from: shortDay(from), to: shortDay(to) })}</>
-                )}
+            <div>
+              <h2 className="eyebrow">{tx('Trends & burndown')}</h2>
+              <p className="mt-0.5 text-xs text-ink-3">
+                <bdi>{periodWords}</bdi>
+                {projectFilter ? ` · ${projectLabel(projectFilter)}` : ` · ${tx('all projects')}`}
+                {teamFilter ? ` · ${teamLabel(teamFilter)}` : ''}
               </p>
-            ) : null}
+            </div>
 
             {trendsQ.isError ? (
               <p role="alert" className="mt-4 text-sm text-danger">{tx('Couldn’t load trends.')}{' '}<button className="font-semibold underline" onClick={() => trendsQ.refetch()}>{tx('Retry')}</button></p>
@@ -459,7 +484,8 @@ export function ReportsPage() {
                   <MiniStat label={tx('Completed in range')} value={totalCompletedInRange} tone="done" />
                   <MiniStat label={tx('New tasks in range')} value={totalCreatedInRange} tone="info" />
                   <MiniStat label={tx('Velocity')} value={tx('{count}/wk', { count: velocityPerWeek })} tone="brand" />
-                  <MiniStat label={tx('Overdue now')} value={latestOverdue} tone="overdue" />
+                  {/* Overdue at the period's end: now for a period up to today, else on its last day (as the Overdue tile). */}
+                  <MiniStat label={to === todayKey() ? tx('Overdue now') : tx('Overdue on {day}', { day: shortDay(to) })} value={latestOverdue} tone="overdue" />
                 </div>
 
                 {/* Charts */}
@@ -573,7 +599,7 @@ export function ReportsPage() {
         </div>
       )}
       {/* 1.28 Meeting rooms: usage, no-shows, bookings, door screens. */}
-      {roomsOn ? <RoomReportsSection /> : null}
+      {roomsOn ? <RoomReportsSection range={{ from, to }} /> : null}
     </div>
   );
 }

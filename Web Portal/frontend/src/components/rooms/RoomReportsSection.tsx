@@ -45,14 +45,18 @@ const STATUSES: Array<[RoomBookingStatusKey, string]> = [
  * the door screens' health; on screen, as a PDF or in Excel, for a period and (optionally) one building.
  * Owner, 4 Dec 2026: the bookings list is the full record — also by room, person and status, with its totals
  * above; its wide table scrolls sideways on its own, never the page.
+ * Reports date range (owner, 16 Dec 2026): on the Reports page the page's one period (`range`) drives it — no date
+ * boxes of its own then.
  */
-export function RoomReportsSection() {
+export function RoomReportsSection({ range }: { range?: { from: string; to: string } } = {}) {
   const id = useId();
   const tz = useCompanyTimeZone();
   const api = roomsApi(apiClient);
   const [kind, setKind] = useState<RoomReportKind>('usage');
-  const [to, setTo] = useState(() => todayKey(tz));
-  const [from, setFrom] = useState(() => shiftDayKey(todayKey(tz), -29));
+  const [ownTo, setTo] = useState(() => todayKey(tz));
+  const [ownFrom, setFrom] = useState(() => shiftDayKey(todayKey(tz), -29));
+  const from = range?.from ?? ownFrom;
+  const to = range?.to ?? ownTo;
   const [buildingId, setBuildingId] = useState('');
   const [roomId, setRoomId] = useState('');
   const [personId, setPersonId] = useState('');
@@ -172,7 +176,7 @@ export function RoomReportsSection() {
             ))}
           </select>
         </label>
-        {kind !== 'tablets' ? (
+        {kind !== 'tablets' && !range ? (
           <>
             <label className="flex flex-col gap-1 text-sm font-medium text-ink">
               {t('From')}<input type="date" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} className={fieldClass(false)} />

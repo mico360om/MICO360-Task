@@ -197,3 +197,17 @@ describe('report exports in Arabic', () => {
     expect(reportPdf(bundle(), meta, undefined, null, 'ar').subarray(0, 4).toString()).toBe('%PDF');
   });
 });
+
+describe('a report of a period (Reports date range, 16 Dec 2026)', () => {
+  const period: ReportMeta = { ...meta, projectName: null, from: '2026-12-01', to: '2026-12-16', period: true };
+
+  it('names the period for every section, in English and Arabic, and in the file name', () => {
+    for (const section of ['summary', 'projects', 'status', 'workload', 'trend', 'tasks'] as const) {
+      expect(filterSummary(period, [section]), section).toBe('Project: All projects · Team member: Everyone · Period: 1 Dec 2026 – 16 Dec 2026');
+    }
+    expect(filterSummary(period, undefined, 'ar')).toContain('الفترة: 1 ديسمبر 2026 – 16 ديسمبر 2026');
+    expect(reportFileName('tasks-report', period, 'pdf')).toBe('tasks-report-2026-12-01-to-2026-12-16.pdf');
+    expect(reportFileName('tasks-report', meta, 'pdf')).toBe('tasks-report-mico360-platform-2026-10-01.pdf');
+    expect(textOf(reportPdf(bundle(), period, ['projects'])).join(' ')).toContain('Period: 1 Dec 2026 – 16 Dec 2026');
+  });
+});
