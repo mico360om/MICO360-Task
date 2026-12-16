@@ -18,7 +18,7 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - Door screens: a new room setting, “Show who booked” (on unless turned off), hides the organizer’s name from the room’s door screens — the server leaves it out, not just the screen. Private bookings and bookings made at the door never show it.
 
 ### Improvements
-- Door screens offline: the big status word now reads as the last known status — a striped “Last known · 10:42 AM” tag beside it and a muted word — and the buttons, which can’t be used without a connection, say why beside them (“Booking needs a connection”, “These buttons need a connection”). A language chosen at the door while offline shows “Pending” until the room confirms it, and the screen says when it is saved or refused.
+- Door screens offline: the big status word now reads as the last known status — a striped “Last known · 10:42 AM” tag beside it and a muted word — and the buttons, which can’t be used without a connection, say why beside them (“Booking needs a connection”, “These buttons need a connection”). A language chosen at the door while offline shows “Pending” until the room confirms it, and the screen says when it is saved or refused. The offline look waits until the connection has been down for about 5 seconds (at once when the tablet itself is offline), so a screen that is just loading or reconnecting never flashes it.
 - Door screens: “1 booking left” is now “1 upcoming booking” or “No more bookings today” (proper plurals in English and Arabic). Booked screens use their empty space: the next booking (time, title and who booked it) on Classic and Full colour, and the room’s seats and facilities on Ribbon.
 
 ### Bug fixes

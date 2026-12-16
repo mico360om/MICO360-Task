@@ -176,6 +176,26 @@ const shot = (page, name) => page.screenshot({ path: path.join(OUT, `${name}.png
 const seen = (loc, ms) => loc.first().waitFor({ state: 'visible', timeout: ms }).then(() => true, () => false);
 const text = (page, sel) => page.locator(sel).first().innerText({ timeout: 5000 }).catch(() => '');
 
+// Follow-up (16 Dec 2026): the first second or so of a load, before the live connection is up, must not look offline.
+await block('A normal load never looks offline', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await ctx.addInitScript(([k, v]) => {
+    localStorage.setItem(k, v);
+    // Watch the page from its first moment: any "Last known" tag or button reason, however brief, is counted.
+    window.__doorOfflineSeen = 0;
+    new MutationObserver(() => {
+      if (document.querySelector('[data-door-stale], [data-door-actions-note]')) window.__doorOfflineSeen++;
+    }).observe(document, { subtree: true, childList: true, attributes: true });
+  }, [TOKEN_KEY, doorToken]);
+  const page = await ctx.newPage();
+  await page.goto(`${BASE}/door`);
+  await page.waitForSelector('[role="status"][data-door-word="live"]', { timeout: 20_000 });
+  await sleep(6000); // past the offline grace
+  check('no “Last known” tag or button reason at any moment of a normal load (6 s watched)', (await page.evaluate(() => window.__doorOfflineSeen)) === 0);
+  check('… and the word is live, the buttons usable', (await page.locator('[role="status"][data-door-word]').first().getAttribute('data-door-word')) === 'live' && (await page.getByRole('button', { name: 'End now' }).isEnabled()));
+  await ctx.close();
+});
+
 await block('Labels: upcoming bookings (English and Arabic)', async () => {
   const { ctx, page } = await screenAt(1280, 800);
   const body = await page.locator('body').innerText();
