@@ -6,6 +6,7 @@ import { usePortalApi, usePreviewOff } from '../../components/portal/portal-cont
 import { Chip, day, KeyChip, ProgressBar, Section, StatusBadge, TimelineBar, TOUCH } from '../../components/portal/portal-ui';
 import { downloadBlob, fileNameOf } from '../../lib/download';
 import { NeedsModule, usePortalProjectContext } from './PortalProjectLayout';
+import { t as tx } from '../../lib/i18n';
 
 /** 1.23 The "Progress & tasks" tab: how far along the project is, its milestones and the tasks shared with the client. */
 export function PortalProgressTab() {
@@ -33,7 +34,7 @@ function Progress() {
       const blob = await api.taskListPdf(projectId);
       downloadBlob(fileNameOf(blob) ?? `${view.project.code}-task-list.pdf`, blob);
     } catch (err) {
-      setProblem(portalProblem(err, 'Couldn’t download the task list.'));
+      setProblem(portalProblem(err, tx('Couldn’t download the task list.')));
     } finally {
       setBusy(false);
     }
@@ -42,24 +43,24 @@ function Progress() {
   return (
     <div className="flex flex-col gap-5">
       <div className="grid gap-5 md:grid-cols-2">
-        <Section title="Progress">
+        <Section title={tx('Progress')}>
           <p className="font-display text-4xl font-bold text-ink">{progress.percentDone}%</p>
-          <p className="text-sm text-ink-2">of the project’s work is done</p>
+          <p className="text-sm text-ink-2">{tx('of the project’s work is done')}</p>
           <div className="mt-3">
-            <ProgressBar percent={progress.percentDone} label="Project progress" />
+            <ProgressBar percent={progress.percentDone} label={tx('Project progress')} />
           </div>
         </Section>
-        <Section title="Timeline">
+        <Section title={tx('Timeline')}>
           <TimelineBar start={progress.timeline.startDate} target={progress.timeline.targetDate} today={progress.timeline.today} elapsed={progress.timeline.elapsedPercent} />
         </Section>
       </div>
 
-      <Section title="Milestones">
-        <TaskList projectId={projectId} items={progress.milestones} empty="No milestones have been shared yet." milestone canSignOff={canSignOff} />
+      <Section title={tx('Milestones')}>
+        <TaskList projectId={projectId} items={progress.milestones} empty={tx('No milestones have been shared yet.')} milestone canSignOff={canSignOff} />
       </Section>
 
       <Section
-        title="Tasks"
+        title={tx('Tasks')}
         aside={
           view.actions.download ? (
             <Button
@@ -72,13 +73,13 @@ function Progress() {
               loading={busy}
               onClick={() => void download()}
             >
-              Download task list (PDF)
+              {tx('Download task list (PDF)')}
             </Button>
           ) : null
         }
       >
         {problem ? <p role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p> : null}
-        <TaskList projectId={projectId} items={progress.tasks} empty="No tasks have been shared yet." canSignOff={canSignOff} />
+        <TaskList projectId={projectId} items={progress.tasks} empty={tx('No tasks have been shared yet.')} canSignOff={canSignOff} />
       </Section>
     </div>
   );
@@ -106,15 +107,15 @@ function TaskList({ projectId, items, empty, milestone = false, canSignOff }: { 
                 <span className="break-words text-sm font-medium text-ink"><bdi>{t.title}</bdi></span>
               </span>
               <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-2">
-                <span>{t.dueDate ? `Due ${day(t.dueDate)}` : 'No due date'}</span>
-                {t.acceptedOn ? <Chip tone="done">Accepted {day(t.acceptedOn)}</Chip> : null}
-                {t.awaitingSignOff && canSignOff ? <Chip tone="brand">Waiting for your sign-off</Chip> : null}
+                <span>{t.dueDate ? tx('Due {day}', { day: day(t.dueDate) }) : tx('No due date')}</span>
+                {t.acceptedOn ? <Chip tone="done">{tx('Accepted {day}', { day: day(t.acceptedOn) })}</Chip> : null}
+                {t.awaitingSignOff && canSignOff ? <Chip tone="brand">{tx('Waiting for your sign-off')}</Chip> : null}
               </span>
             </span>
             <span className="flex flex-none flex-col items-end gap-1">
               <StatusBadge label={t.status} />
               {/* Past its due day and not done — in words, not by colour alone. */}
-              {t.late ? <Chip tone="overdue">Late</Chip> : null}
+              {t.late ? <Chip tone="overdue">{tx('Late')}</Chip> : null}
             </span>
           </Link>
         </li>

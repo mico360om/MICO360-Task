@@ -11,6 +11,8 @@ import { BookIcon } from '../training/training-ui';
 import { OVERDUE_CLASS } from '../../lib/colour-classes';
 import { PortalTour } from '../training/Tour';
 import { Loading, TOUCH } from './portal-ui';
+import { plural, t } from '../../lib/i18n';
+import { PortalLanguageButton } from './PortalLanguageButton';
 
 /**
  * 1.23 The Client portal's own small frame, instead of the staff app's: the logo, who is signed in
@@ -43,7 +45,7 @@ export function PortalShell() {
         onClick={skip}
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-brand"
       >
-        Skip to the page
+        {t('Skip to the page')}
       </a>
       {preview ? (
         <div role="status" className="border-b border-warning/30 bg-warning-soft">
@@ -53,24 +55,24 @@ export function PortalShell() {
               <circle cx="12" cy="12" r="3" />
             </svg>
             <p className="min-w-0 text-ink">
-              <span className="font-semibold">{PREVIEW_ONLY}</span>{' '}
-              <span>This is the portal as this client sees it: their buttons are shown, but switched off.</span>
+              <span className="font-semibold">{t(PREVIEW_ONLY)}</span>{' '}
+              <span>{t('This is the portal as this client sees it: their buttons are shown, but switched off.')}</span>
             </p>
           </div>
         </div>
       ) : null}
       <header className="border-b border-line bg-surface">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2 sm:gap-x-3 sm:px-6">
-          <Link to="/portal" aria-label="Your projects" className={`${TOUCH} flex flex-none items-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand/40`}>
-            <BrandLogo className="h-8 sm:h-9" alt="MICO360 Tasks" />
+          <Link to="/portal" aria-label={t('Your projects')} className={`${TOUCH} flex flex-none items-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand/40`}>
+            <BrandLogo className="h-8 sm:h-9" alt={t('MICO360 Tasks')} />
           </Link>
-          <span className="hidden text-xs font-semibold uppercase tracking-wide text-ink-2 sm:inline">Client portal</span>
+          <span className="hidden text-xs font-semibold uppercase tracking-wide text-ink-2 sm:inline">{t('Client portal')}</span>
           {/* Under 768px this group's buttons take their places in the header's own rows (see above). */}
           <div className="ms-auto flex min-w-0 items-center gap-2 max-md:contents">
             {me ? (
               <div className="hidden min-w-0 max-w-[18rem] text-end leading-tight md:block" title={who}>
                 <p className="truncate text-sm font-semibold text-ink">
-                  <span className="sr-only">Signed in as </span>
+                  <span className="sr-only">{t('Signed in as')} </span>
                   <bdi>{me.name}</bdi>
                 </p>
                 {me.organisation ? (
@@ -81,6 +83,8 @@ export function PortalShell() {
               </div>
             ) : null}
             <TrainingLink className="max-md:ms-auto" />
+            {/* Arabic version, stage G: the client's own language (saved on its account). */}
+            <PortalLanguageButton />
             <NoticeBell />
             <Button
               type="button"
@@ -91,15 +95,16 @@ export function PortalShell() {
               title={off.title}
               onClick={() => setChanging(true)}
             >
-              Change password
+              {t('Change password')}
             </Button>
             <Button type="button" variant="ghost" size="sm" className={`${TOUCH} ${off.className}`} disabled={off.disabled} title={off.title} onClick={() => logout('user')}>
-              Sign out
+              {t('Sign out')}
             </Button>
           </div>
           {who ? (
             <p className="min-w-[10rem] flex-1 truncate text-xs text-ink-2 max-sm:order-1 sm:basis-full sm:pb-1 md:hidden" title={who}>
-              Signed in as <bdi className="font-semibold text-ink">{me?.name}</bdi>
+              {t('Signed in as')}{' '}
+              <bdi className="font-semibold text-ink">{me?.name}</bdi>
               {me?.organisation ? (
                 <>
                   {' · '}
@@ -119,17 +124,17 @@ export function PortalShell() {
 
       <footer className="border-t border-line bg-surface">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs text-ink-2 sm:px-6">
-          <span>Client portal · MICO360 Tasks</span>
+          <span>{t('Client portal')} · {t('MICO360 Tasks')}</span>
           <div className="flex flex-wrap items-center gap-x-4">
             <Link to="/portal/settings" className={`${TOUCH} inline-flex items-center font-semibold text-brand underline-offset-2 hover:underline`}>
-              Notification settings
+              {t('Notification settings')}
             </Link>
             {/* The notice written for clients (the staff's privacy policy is about staff accounts); in a preview only its name. */}
             {preview ? (
-              <span className={`${TOUCH} inline-flex items-center font-semibold`}>Privacy notice</span>
+              <span className={`${TOUCH} inline-flex items-center font-semibold`}>{t('Privacy notice')}</span>
             ) : (
               <Link to="/privacy/client" className={`${TOUCH} inline-flex items-center font-semibold text-brand underline-offset-2 hover:underline`}>
-                Privacy notice
+                {t('Privacy notice')}
               </Link>
             )}
           </div>
@@ -153,7 +158,7 @@ function NoticeBell({ className = '' }: { className?: string }) {
   return (
     <Link
       to="/portal/notifications"
-      aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
+      aria-label={unread ? plural(unread, { one: 'Notifications, {count} unread', other: 'Notifications, {count} unread' }) : t('Notifications')}
       aria-current={here ? 'page' : undefined}
       data-tour="portal-notifications"
       className={`${TOUCH} relative inline-flex min-w-11 flex-none items-center justify-center rounded-xl outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand/40 ${
@@ -182,11 +187,11 @@ function TrainingLink({ className = '' }: { className?: string }) {
   const here = useLocation().pathname.startsWith('/portal/training');
   const waiting = typeof s?.assigned === 'number' ? s.assigned : 0;
   const overdue = typeof s?.overdue === 'number' ? s.overdue : 0;
-  const words = [waiting ? `${waiting} to do` : null, overdue ? `${overdue} overdue` : null].filter(Boolean).join(', ');
+  const words = [waiting ? plural(waiting, { one: '{count} to do', other: '{count} to do' }) : null, overdue ? plural(overdue, { one: '{count} overdue', other: '{count} overdue' }) : null].filter(Boolean).join(t(', '));
   return (
     <Link
       to="/portal/training"
-      aria-label={words ? `Learning Hub, ${words}` : 'Learning Hub'}
+      aria-label={words ? t('Learning Hub, {counts}', { counts: words }) : t('Learning Hub')}
       aria-current={here ? 'page' : undefined}
       data-tour="portal-training"
       className={`${TOUCH} relative inline-flex min-w-11 flex-none items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand/40 ${
@@ -194,7 +199,7 @@ function TrainingLink({ className = '' }: { className?: string }) {
       } ${className}`}
     >
       <BookIcon size={20} />
-      <span className="hidden lg:inline">Learning Hub</span>
+      <span className="hidden lg:inline">{t('Learning Hub')}</span>
       {waiting || overdue ? (
         <span
           aria-hidden="true"

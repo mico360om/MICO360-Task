@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { PortalMeetingView, PortalNotices, PortalTaskView } from '../../api/portal';
 import { usePortalApi, usePortalPreview } from './portal-context';
+import { currentLang } from '../../lib/i18n';
 
 /**
  * 1.23 The Client portal's reads, one cache key each (signing out drops them all). 1.23.7: every read goes
@@ -144,7 +145,8 @@ export function meetingChanged(qc: QueryClient, p: string, view: PortalMeetingVi
 /** Help & training: their training, the catalogue and the tour (the server brings their assignments up to date first). */
 export function usePortalTraining() {
   const api = usePortalApi();
-  return useQuery({ queryKey: portalKeys.training, queryFn: () => api.training(), staleTime: 60_000 });
+  // Arabic version (Dec 2026): kept per language — the built-in course's words come in the page's language.
+  return useQuery({ queryKey: [...portalKeys.training, currentLang()], queryFn: () => api.training(), staleTime: 60_000 });
 }
 
 /** How often the header's Help & training count is read again while the portal is open. */

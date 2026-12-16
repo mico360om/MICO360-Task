@@ -21,6 +21,11 @@ export type ClientRouteClass = 'client' | 'both' | 'public' | 'staff';
 export const CLIENT_ROUTE_CLASSES: Readonly<Record<string, ClientRouteClass>> = {
   // ---- both: a client's own account ----------------------------------------------------------
   'POST /users/me/password': 'both',
+  // Arabic version, stage G (Dec 2026): a client chooses the portal's language (the ع button), saved on its own
+  // account like a staff member's. Only the signed-in person's own row is read or changed (theme, rows… are
+  // harmless own settings; "Show my projects only" stays an administrator's).
+  'GET /users/me/preferences': 'both',
+  'PUT /users/me/preferences': 'both',
   // 1.23 (with the 1.22.4 Error log): what a page's browser reports — a client's portal pages are pages
   // too. The routes ask for no sign-in (the companies table has them public); a session sent with a
   // report only says whose browser it was. Reading the Error log stays staff (administrators only).

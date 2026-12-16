@@ -16,6 +16,8 @@ import { COMMENTS_PAGE, newestFirst, scrolledPast, scrollToListTop, type Pending
 import { useCommentArrivals } from '../../hooks/useCommentArrivals';
 import { usePendingComments } from '../../hooks/usePendingComments';
 import { NewCommentsButton } from '../../components/comments/NewCommentsButton';
+import { t as tx } from '../../lib/i18n';
+import { Phrase } from '../../components/portal/Phrase';
 
 /** The longest comment the server keeps. */
 const COMMENT_MAX = 10_000;
@@ -45,10 +47,10 @@ function TaskPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <BackLink to={back}>Progress &amp; tasks</BackLink>
+      <BackLink to={back}>{tx('Progress & tasks')}</BackLink>
       {/* The task is read again every few seconds: a blip while it is on screen keeps what shows; no longer shared says so. */}
       {q.isError && (isNotShared(q.error) || !q.data) ? (
-        isNotShared(q.error) ? <NotShared backTo={back} backLabel="Back to the tasks" /> : <LoadFailed what="the task" onRetry={() => void q.refetch()} />
+        isNotShared(q.error) ? <NotShared backTo={back} backLabel={tx('Back to the tasks')} /> : <LoadFailed what="the task" onRetry={() => void q.refetch()} />
       ) : q.data ? (
         <TaskBody projectId={projectId} taskId={taskId} view={q.data} timeZone={project.timeZone} />
       ) : (
@@ -72,18 +74,18 @@ function TaskBody({ projectId, taskId, view, timeZone }: { projectId: string; ta
     onSuccess: (fresh) => {
       taskChanged(qc, projectId, taskId, fresh);
       setConfirming(null);
-      setNotice('Thank you. The project team can see that you accepted this task.');
+      setNotice(tx('Thank you. The project team can see that you accepted this task.'));
     },
-    onError: (err) => setProblem(portalProblem(err, 'Couldn’t accept the task.')),
+    onError: (err) => setProblem(portalProblem(err, tx('Couldn’t accept the task.'))),
   });
   const sendBack = useMutation({
     mutationFn: (reason: string) => api.sendBack(projectId, taskId, reason),
     onSuccess: (fresh) => {
       taskChanged(qc, projectId, taskId, fresh);
       setConfirming(null);
-      setNotice('Sent back. The task is in progress again, and the project team has your reason.');
+      setNotice(tx('Sent back. The task is in progress again, and the project team has your reason.'));
     },
-    onError: (err) => setProblem(portalProblem(err, 'Couldn’t send the task back.')),
+    onError: (err) => setProblem(portalProblem(err, tx('Couldn’t send the task back.'))),
   });
   const open = (which: 'accept' | 'sendBack') => {
     setProblem(null);
@@ -97,29 +99,29 @@ function TaskBody({ projectId, taskId, view, timeZone }: { projectId: string; ta
         <div className="flex flex-wrap items-center gap-2">
           <KeyChip value={task.key} />
           <StatusBadge label={task.status} />
-          {task.late ? <Chip tone="overdue">Late</Chip> : null}
-          {task.acceptedOn ? <Chip tone="done">Accepted {day(task.acceptedOn)}</Chip> : null}
+          {task.late ? <Chip tone="overdue">{tx('Late')}</Chip> : null}
+          {task.acceptedOn ? <Chip tone="done">{tx('Accepted {day}', { day: day(task.acceptedOn) })}</Chip> : null}
         </div>
         <h2 id="portal-task-title" dir="auto" className="mt-2 break-words font-display text-xl font-bold text-ink sm:text-2xl">{task.title}</h2>
         <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
           <div>
-            <dt className="text-xs text-ink-2">Due</dt>
-            <dd className="font-semibold text-ink">{task.dueDate ? day(task.dueDate) : 'No due date'}</dd>
+            <dt className="text-xs text-ink-2">{tx('Due')}</dt>
+            <dd className="font-semibold text-ink">{task.dueDate ? day(task.dueDate) : tx('No due date')}</dd>
           </div>
           <div>
-            <dt className="text-xs text-ink-2">Status</dt>
-            <dd className="font-semibold text-ink">{task.status}</dd>
+            <dt className="text-xs text-ink-2">{tx('Status')}</dt>
+            <dd className="font-semibold text-ink">{tx(task.status)}</dd>
           </div>
           {(task.fields ?? []).map((f) => (
             <div key={f.name} data-portal-field={f.name}>
-              <dt className="text-xs text-ink-2">{f.name}</dt>
-              <dd className="whitespace-pre-line break-words font-semibold text-ink">{f.value}</dd>
+              <dt dir="auto" className="text-xs text-ink-2">{f.name}</dt>
+              <dd className={`whitespace-pre-line break-words font-semibold text-ink ${OWN_LINES}`}>{f.value}</dd>
             </div>
           ))}
         </dl>
         {task.description ? (
           <div className="mt-4 border-t border-line pt-4">
-            <h3 className="text-sm font-semibold text-ink">Description</h3>
+            <h3 className="text-sm font-semibold text-ink">{tx('Description')}</h3>
             <p className={`mt-1 max-w-[75ch] whitespace-pre-line break-words text-sm text-ink ${OWN_LINES}`}>{task.description}</p>
           </div>
         ) : null}
@@ -128,20 +130,20 @@ function TaskBody({ projectId, taskId, view, timeZone }: { projectId: string; ta
       {notice ? <p role="status" className="rounded-lg bg-success-soft px-3 py-2 text-sm text-success">{notice}</p> : null}
 
       {can.signOff ? (
-        <Section title="Sign off">
-          <p className="text-sm text-ink-2">The team has finished this task. Is it done the way you need it?</p>
+        <Section title={tx('Sign off')}>
+          <p className="text-sm text-ink-2">{tx('The team has finished this task. Is it done the way you need it?')}</p>
           {problem && !confirming ? <p role="alert" className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p> : null}
           <div className="mt-4 flex flex-col gap-2 sm:flex-row">
             <Button type="button" className={`${TOUCH} ${off.className}`} disabled={off.disabled} title={off.title} onClick={() => open('accept')}>
-              Accept
+              {tx('Accept')}
             </Button>
             <Button type="button" variant="secondary" className={`${TOUCH} ${off.className}`} disabled={off.disabled} title={off.title} onClick={() => open('sendBack')}>
-              Send back
+              {tx('Send back')}
             </Button>
           </div>
         </Section>
       ) : task.acceptedOn ? (
-        <p className="rounded-xl border border-line bg-surface px-4 py-3 text-sm text-ink-2">You accepted this task on {day(task.acceptedOn)}.</p>
+        <p className="rounded-xl border border-line bg-surface px-4 py-3 text-sm text-ink-2">{tx('You accepted this task on {day}.', { day: day(task.acceptedOn) })}</p>
       ) : null}
 
       <Files projectId={projectId} taskId={taskId} files={view.files ?? []} canUpload={Boolean(can.upload)} timeZone={timeZone} />
@@ -150,10 +152,10 @@ function TaskBody({ projectId, taskId, view, timeZone }: { projectId: string; ta
 
       {confirming === 'accept' && !off.disabled ? (
         <ConfirmDialog
-          title={`Accept ${task.key}?`}
+          title={tx('Accept {key}?', { key: task.key })}
           tone="primary"
-          confirmLabel="Accept"
-          keepLabel="Not yet"
+          confirmLabel={tx('Accept')}
+          keepLabel={tx('Not yet')}
           busy={accept.isPending}
           error={problem}
           onConfirm={() => {
@@ -162,7 +164,7 @@ function TaskBody({ projectId, taskId, view, timeZone }: { projectId: string; ta
           }}
           onClose={() => setConfirming(null)}
         >
-          You confirm <bdi className="font-medium text-ink">{task.title}</bdi> is done. The project team will see that you accepted it.
+          <Phrase text={tx('You confirm {title} is done. The project team will see that you accepted it.')} parts={{ title: <bdi className="font-medium text-ink">{task.title}</bdi> }} />
         </ConfirmDialog>
       ) : null}
       {confirming === 'sendBack' && !off.disabled ? (
@@ -203,10 +205,10 @@ function Files({ projectId, taskId, files, canUpload, timeZone }: { projectId: s
     onMutate: () => setProgress(0),
     onSuccess: (fresh, file) => {
       taskChanged(qc, projectId, taskId, fresh);
-      setDone(`Uploaded ${file.name}. The project team can see it.`);
+      setDone(tx('Uploaded {file}. The project team can see it.', { file: file.name }));
     },
     onError: (err) =>
-      setProblem(err instanceof ApiError && err.status === 429 ? 'Too many uploads at once. Wait a minute and try again.' : portalProblem(err, 'Couldn’t upload the document.')),
+      setProblem(err instanceof ApiError && err.status === 429 ? tx('Too many uploads at once. Wait a minute and try again.') : portalProblem(err, tx('Couldn’t upload the document.'))),
     onSettled: () => setProgress(null),
   });
 
@@ -217,7 +219,7 @@ function Files({ projectId, taskId, files, canUpload, timeZone }: { projectId: s
     if (!file) return;
     setDone(null);
     setProblem(null);
-    if (file.size > UPLOAD_MAX_MB * 1024 * 1024) return setProblem(`${file.name} is bigger than ${UPLOAD_MAX_MB} MB. Choose a smaller file.`);
+    if (file.size > UPLOAD_MAX_MB * 1024 * 1024) return setProblem(tx('{file} is bigger than {size} MB. Choose a smaller file.', { file: file.name, size: UPLOAD_MAX_MB }));
     upload.mutate(file);
   };
 
@@ -228,7 +230,7 @@ function Files({ projectId, taskId, files, canUpload, timeZone }: { projectId: s
       const blob = await api.file(projectId, taskId, f.id);
       downloadBlob(fileNameOf(blob) ?? f.name, blob);
     } catch (err) {
-      setDownloadProblem(portalProblem(err, 'Couldn’t download the file.'));
+      setDownloadProblem(portalProblem(err, tx('Couldn’t download the file.')));
     } finally {
       setFetching(null);
     }
@@ -239,10 +241,10 @@ function Files({ projectId, taskId, files, canUpload, timeZone }: { projectId: s
   const locked = off.disabled || upload.isPending;
 
   return (
-    <Section title="Files">
+    <Section title={tx('Files')}>
       {downloadProblem ? <p role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{downloadProblem}</p> : null}
       {files.length === 0 ? (
-        <p className="text-sm text-ink-2">No documents yet.</p>
+        <p className="text-sm text-ink-2">{tx('No documents yet.')}</p>
       ) : (
         <ul className="divide-y divide-line">
           {files.map((f) => (
@@ -258,7 +260,7 @@ function Files({ projectId, taskId, files, canUpload, timeZone }: { projectId: s
                   <bdi>{f.name}</bdi>
                 </p>
                 <p className="mt-0.5 text-xs text-ink-2">
-                  {sizeWords(f.sizeBytes)} · {instantDayText(f.addedAt, timeZone)} · {f.from === 'you' ? 'Uploaded by you' : 'Shared by the project team'}
+                  {sizeWords(f.sizeBytes)} · {instantDayText(f.addedAt, timeZone)} · {f.from === 'you' ? tx('Uploaded by you') : tx('Shared by the project team')}
                 </p>
               </div>
               <Button
@@ -269,10 +271,10 @@ function Files({ projectId, taskId, files, canUpload, timeZone }: { projectId: s
                 disabled={off.disabled}
                 title={off.title}
                 loading={fetching === f.id}
-                aria-label={`Download ${f.name}`}
+                aria-label={tx('Download {file}', { file: f.name })}
                 onClick={() => void download(f)}
               >
-                Download
+                {tx('Download')}
               </Button>
             </li>
           ))}
@@ -291,19 +293,19 @@ function Files({ projectId, taskId, files, canUpload, timeZone }: { projectId: s
                 <path d="m17 8-5-5-5 5" />
                 <path d="M12 3v12" />
               </svg>
-              Upload a document
+              {tx('Upload a document')}
               <input type="file" className="sr-only" disabled={locked} aria-describedby={`${id}-hint`} onChange={choose} />
             </label>
           </div>
           <p id={`${id}-hint`} className="text-xs text-ink-2">
-            One file at a time, up to {UPLOAD_MAX_MB} MB. The project team sees what you upload. Other clients on this project see it only if the team shares it with them.
+            {tx('One file at a time, up to {size} MB. The project team sees what you upload. Other clients on this project see it only if the team shares it with them.', { size: UPLOAD_MAX_MB })}
           </p>
           {sending && progress !== null ? (
             <div role="status" className="flex flex-col gap-1.5">
               <p className="text-sm text-ink">
-                Uploading <bdi>{sending.name}</bdi>… {Math.round(progress * 100)}%
+                <Phrase text={tx('Uploading {file}… {percent}%', { percent: Math.round(progress * 100) })} parts={{ file: <bdi>{sending.name}</bdi> }} />
               </p>
-              <ProgressBar percent={progress * 100} label={`Uploading ${sending.name}`} />
+              <ProgressBar percent={progress * 100} label={tx('Uploading {file}', { file: sending.name })} />
             </div>
           ) : null}
           {problem ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p> : null}
@@ -335,7 +337,8 @@ function threads(comments: PortalComment[]): { comment: PortalComment; replies: 
   ];
 }
 
-const whoOf = (c: PortalComment) => (c.from === 'you' ? 'your comment' : 'the project team');
+/** Reply's own name, said whole (Arabic word order differs). */
+const replyTo = (c: PortalComment) => (c.from === 'you' ? tx('Reply to your comment') : tx('Reply to the project team'));
 
 /**
  * Owner, 10 Nov 2026: the write box on top (it stays in view while the comments scroll), the newest comment first, 30
@@ -364,11 +367,11 @@ function Comments({ projectId, taskId, comments, canComment, timeZone }: { proje
     mine: (cid) => byId.get(cid)?.from === 'you',
     parentOf: (cid) => byId.get(cid)?.replyTo,
     isAway: () => scrolledPast(topRef.current, formRef.current),
-    nameOf: (cid) => (byId.get(cid)?.from === 'team' ? 'the project team' : undefined),
+    nameOf: (cid) => (byId.get(cid)?.from === 'team' ? tx('the project team') : undefined),
   });
   const sending = usePendingComments(
     comments.map((c) => ({ id: c.id, mine: c.from === 'you', body: c.body })),
-    'Check your connection and try again.',
+    tx('Check your connection and try again.'),
   );
   const send = useCallback(
     async (text: string) => {
@@ -377,7 +380,7 @@ function Comments({ projectId, taskId, comments, canComment, timeZone }: { proje
         taskChanged(qc, projectId, taskId, fresh);
         setSent(true);
       } catch (err) {
-        throw new Error(portalProblem(err, 'Check your connection and try again.'));
+        throw new Error(portalProblem(err, tx('Check your connection and try again.')));
       }
     },
     [api, projectId, taskId, qc],
@@ -386,7 +389,7 @@ function Comments({ projectId, taskId, comments, canComment, timeZone }: { proje
     e.preventDefault();
     setSent(false);
     const text = body.trim();
-    if (!text) return setProblem('Write a comment first.');
+    if (!text) return setProblem(tx('Write a comment first.'));
     setProblem(null);
     setBody('');
     sending.send(text, send);
@@ -401,7 +404,7 @@ function Comments({ projectId, taskId, comments, canComment, timeZone }: { proje
       const fresh = await api.comment(projectId, taskId, text, to.id);
       taskChanged(qc, projectId, taskId, fresh);
     } catch (err) {
-      throw new Error(portalProblem(err, 'Couldn’t send your reply.'));
+      throw new Error(portalProblem(err, tx('Couldn’t send your reply.')));
     }
   };
 
@@ -413,14 +416,14 @@ function Comments({ projectId, taskId, comments, canComment, timeZone }: { proje
 
   return (
     <div ref={sectionRef}>
-      <Section title="Comments">
-        <p className="mb-3 text-sm text-ink-2">The project team sees your comments here. Their replies to you appear under them.</p>
+      <Section title={tx('Comments')}>
+        <p className="mb-3 text-sm text-ink-2">{tx('The project team sees your comments here. Their replies to you appear under them.')}</p>
         {canComment || arrivals.held.size > 0 ? (
           <div ref={formRef} className="sticky top-0 z-10 -mx-1 bg-surface px-1 pb-3 pt-1">
             {canComment ? (
               <form onSubmit={submit} noValidate className="flex flex-col gap-2">
                 <label htmlFor={`${id}-box`} className="text-sm font-semibold text-ink">
-                  Add a comment
+                  {tx('Add a comment')}
                 </label>
                 <textarea
                   ref={boxRef}
@@ -437,7 +440,7 @@ function Comments({ projectId, taskId, comments, canComment, timeZone }: { proje
                   }}
                   aria-invalid={problem ? true : undefined}
                   aria-describedby={problem ? `${id}-problem` : undefined}
-                  placeholder="Ask a question or leave a note for the project team"
+                  placeholder={tx('Ask a question or leave a note for the project team')}
                   className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-60"
                 />
                 {problem ? (
@@ -447,12 +450,12 @@ function Comments({ projectId, taskId, comments, canComment, timeZone }: { proje
                 ) : null}
                 {sent ? (
                   <p role="status" className="text-sm text-success">
-                    Comment sent to the project team.
+                    {tx('Comment sent to the project team.')}
                   </p>
                 ) : null}
                 <div>
                   <Button type="submit" className={`${TOUCH} ${off.className}`} disabled={off.disabled} title={off.title}>
-                    Send comment
+                    {tx('Send comment')}
                   </Button>
                 </div>
               </form>
@@ -476,15 +479,15 @@ function Comments({ projectId, taskId, comments, canComment, timeZone }: { proje
           {arrivals.announcement}
         </p>
         {empty ? (
-          <p className="text-sm text-ink-2">No comments yet.</p>
+          <p className="text-sm text-ink-2">{tx('No comments yet.')}</p>
         ) : (
-          <ol ref={listRef} tabIndex={-1} aria-label="Comments, newest first" className="flex flex-col gap-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-offset-2 focus-visible:ring-offset-surface">
+          <ol ref={listRef} tabIndex={-1} aria-label={tx('Comments, newest first')} className="flex flex-col gap-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-offset-2 focus-visible:ring-offset-surface">
             {sending.pending.map((p) => (
               <li key={p.key} className="flex flex-col gap-1" data-unsaved={p.status !== 'sent' || undefined}>
                 <div className={`rounded-xl border px-3 py-2.5 ${p.status === 'failed' ? 'border-danger/40 bg-danger-soft/30' : 'border-line bg-ground'}`}>
                   <p className="flex flex-wrap items-baseline gap-x-2 text-xs text-ink-2">
-                    <span className="font-semibold text-ink">You</span>
-                    {p.status === 'sending' ? <span>Sending…</span> : p.status === 'sent' ? <span>Just now</span> : null}
+                    <span className="font-semibold text-ink">{tx('You')}</span>
+                    {p.status === 'sending' ? <span>{tx('Sending…')}</span> : p.status === 'sent' ? <span>{tx('Just now')}</span> : null}
                   </p>
                   <p data-comment-body className={`mt-1 whitespace-pre-line break-words text-sm text-ink ${OWN_LINES}`}>
                     {p.body}
@@ -493,13 +496,13 @@ function Comments({ projectId, taskId, comments, canComment, timeZone }: { proje
                 {p.status === 'failed' ? (
                   <div className="flex flex-wrap items-center gap-2">
                     <p role="alert" className="text-sm text-danger">
-                      Not sent — {p.error}
+                      {tx('Not sent — {problem}', { problem: p.error })}
                     </p>
                     <Button type="button" variant="secondary" size="sm" className={TOUCH} onClick={() => sending.retry(p.key, send)}>
-                      Try again
+                      {tx('Try again')}
                     </Button>
-                    <Button type="button" variant="ghost" size="sm" className={TOUCH} aria-label="Edit the comment that wasn’t sent" onClick={() => takeBack(p)}>
-                      Edit
+                    <Button type="button" variant="ghost" size="sm" className={TOUCH} aria-label={tx('Edit the comment that wasn’t sent')} onClick={() => takeBack(p)}>
+                      {tx('Edit')}
                     </Button>
                   </div>
                 ) : null}
@@ -521,7 +524,7 @@ function Comments({ projectId, taskId, comments, canComment, timeZone }: { proje
         {all.length > visible.length ? (
           <div className="mt-3 flex justify-center">
             <Button type="button" variant="secondary" size="sm" className={TOUCH} onClick={() => setLimit((n) => n + COMMENTS_PAGE)}>
-              Show older comments
+              {tx('Show older comments')}
             </Button>
           </div>
         ) : null}
@@ -555,28 +558,28 @@ function Thread({
         disabled={off.disabled}
         title={off.title}
         onClick={() => setAnswering(c)}
-        aria-label={`Reply to ${whoOf(c)}`}
+        aria-label={replyTo(c)}
         className={`mt-1 inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-medium text-ink-2 hover:bg-ground hover:text-ink disabled:cursor-not-allowed disabled:opacity-60 ${TOUCH} ${off.className}`}
       >
-        Reply
+        {tx('Reply')}
       </button>
     ) : null;
   const { comment, replies, deleted } = thread;
   return (
     <li className="flex flex-col gap-2">
       {deleted ? (
-        <p className="rounded-xl border border-dashed border-line px-3 py-2 text-sm italic text-ink-3">Comment deleted</p>
+        <p className="rounded-xl border border-dashed border-line px-3 py-2 text-sm italic text-ink-3">{tx('Comment deleted')}</p>
       ) : (
         <div>
           <CommentCard comment={comment} timeZone={timeZone} fresh={fresh.has(comment.id)} />
           {replyButton(comment)}
         </div>
       )}
-      {newReply ? <span className="self-start rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand">New reply</span> : null}
+      {newReply ? <span className="self-start rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand">{tx('New reply')}</span> : null}
       {replies.length || answering ? (
         <div className="ms-4 flex flex-col gap-2 border-s-2 border-line ps-3 sm:ms-6">
           {replies.length ? (
-            <ol aria-label="Replies" className="flex flex-col gap-2">
+            <ol aria-label={tx('Replies')} className="flex flex-col gap-2">
               {replies.map((r) => (
                 <li key={r.id}>
                   <CommentCard comment={r} timeZone={timeZone} fresh={fresh.has(r.id)} />
@@ -588,7 +591,7 @@ function Thread({
           {answering ? (
             <PortalReplyBox
               key={answering.id}
-              to={whoOf(answering)}
+              label={replyTo(answering)}
               onCancel={() => setAnswering(null)}
               onSend={async (text) => {
                 await onReply(answering, text);
@@ -602,7 +605,7 @@ function Thread({
   );
 }
 
-function PortalReplyBox({ to, onSend, onCancel }: { to: string; onSend: (body: string) => Promise<void>; onCancel: () => void }) {
+function PortalReplyBox({ label, onSend, onCancel }: { label: string; onSend: (body: string) => Promise<void>; onCancel: () => void }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -615,7 +618,7 @@ function PortalReplyBox({ to, onSend, onCancel }: { to: string; onSend: (body: s
     try {
       await onSend(words);
     } catch (err) {
-      setProblem(err instanceof Error ? err.message : 'Couldn’t send your reply.');
+      setProblem(err instanceof Error ? err.message : tx('Couldn’t send your reply.'));
       setBusy(false);
     }
   };
@@ -626,10 +629,10 @@ function PortalReplyBox({ to, onSend, onCancel }: { to: string; onSend: (body: s
         rows={2}
         autoFocus
         maxLength={COMMENT_MAX}
-        aria-label={`Reply to ${to}`}
+        aria-label={label}
         value={text}
         onChange={(e) => setText(e.target.value)}
-        placeholder="Write a reply…"
+        placeholder={tx('Write a reply…')}
         className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
       />
       {problem ? (
@@ -638,11 +641,11 @@ function PortalReplyBox({ to, onSend, onCancel }: { to: string; onSend: (body: s
         </p>
       ) : null}
       <div className="flex flex-wrap justify-end gap-2">
-        <Button type="button" variant="ghost" size="sm" className={TOUCH} onClick={onCancel} aria-label="Cancel reply">
-          Cancel
+        <Button type="button" variant="ghost" size="sm" className={TOUCH} onClick={onCancel} aria-label={tx('Cancel reply')}>
+          {tx('Cancel')}
         </Button>
         <Button type="submit" size="sm" className={TOUCH} disabled={!text.trim()} loading={busy}>
-          Send reply
+          {tx('Send reply')}
         </Button>
       </div>
     </form>
@@ -657,9 +660,9 @@ function CommentCard({ comment: c, timeZone, fresh = false }: { comment: PortalC
       className={`rounded-xl border px-3 py-2.5 motion-safe:transition-shadow motion-safe:duration-700 ${mine ? 'border-line bg-ground' : 'border-brand/20 bg-brand/5'} ${fresh ? 'ring-2 ring-brand/40 ring-offset-1 ring-offset-surface' : ''}`}
     >
       <p className="flex flex-wrap items-baseline gap-x-2 text-xs text-ink-2">
-        <span className="font-semibold text-ink">{mine ? 'You' : 'Project team'}</span>
+        <span className="font-semibold text-ink">{mine ? tx('You') : tx('Project team')}</span>
         <time dateTime={c.createdAt}>{dateTimeText(c.createdAt, timeZone)}</time>
-        {c.edited ? <span>(edited)</span> : null}
+        {c.edited ? <span>{tx('(edited)')}</span> : null}
       </p>
       <p data-comment-body className={`mt-1 whitespace-pre-line break-words text-sm text-ink ${OWN_LINES}`}>{c.body}</p>
     </div>

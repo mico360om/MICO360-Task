@@ -15,6 +15,7 @@ import { Button } from '../ui/Button';
 import { ModalPortal } from '../ui/ModalPortal';
 import { PortalApiProvider } from './portal-context';
 import { Loading, TOUCH } from './portal-ui';
+import { t } from '../../lib/i18n';
 
 /** The portal's pages, fetched (with the rest of the portal, in its one file) only when a preview opens. */
 const PortalPreviewRoutes = lazy(loadWithRecovery(() => import('../../pages/portal').then((m) => ({ default: m.PortalPreviewRoutes }))));
@@ -64,14 +65,14 @@ export function ClientPreviewDialog({ spec, onClose }: ClientPreviewDialogProps)
         <div className="flex flex-none items-center gap-3 border-b-2 border-brand/30 bg-surface px-4 py-2 shadow-soft sm:px-6">
           <div className="min-w-0 flex-1">
             <h2 id={`${id}-title`} className="font-display text-base font-bold text-ink">
-              Preview as client
+              {t('Preview as client')}
             </h2>
             <p id={`${id}-who`} className="truncate text-xs text-ink-2">
               {whoWords(spec)}
             </p>
           </div>
           <Button type="button" variant="secondary" size="sm" className={`${TOUCH} flex-none`} onClick={onClose}>
-            Close preview
+            {t('Close preview')}
           </Button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
@@ -86,7 +87,7 @@ export function ClientPreviewDialog({ spec, onClose }: ClientPreviewDialogProps)
 function whoWords(spec: ClientPreviewSpec): string {
   const name = [spec.firstName, spec.lastName].map((s) => s?.trim()).filter(Boolean).join(' ');
   const words = [name || spec.email?.trim(), spec.organisation?.trim()].filter(Boolean).join(' · ');
-  return words || 'A new client (not saved yet)';
+  return words || t('A new client (not saved yet)');
 }
 
 /**
