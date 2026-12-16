@@ -724,6 +724,7 @@
     "pages/AboutPage.tsx",
     "components/DensityButton.tsx",
     "lib/release.ts",
-    "lib/column-words.ts"
+    "lib/column-words.ts",
+    "components/training/TourDialog.tsx"
   ]
 }

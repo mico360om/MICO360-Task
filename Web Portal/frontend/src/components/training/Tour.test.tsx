@@ -3,7 +3,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { StaffTour, placeCard } from './Tour';
+import { StaffTour } from './Tour';
+import { placeCard } from './TourDialog';
 import { useTourStore } from './tour-store';
 
 const staff = vi.hoisted(() => ({ access: vi.fn(), tourDone: vi.fn() }));

@@ -143,7 +143,7 @@ export function buildManagementPdf(o: ManagementOverview, meta: { generatedBy: s
     { header: t('Why') },
   ];
   const healthRows = o.projects.map((p) => [
-    `• ${t(RAG_WORD[p.rag])}`, // a no-break space: the dot never parts from its word
+    `•\u00a0${t(RAG_WORD[p.rag])}`, // a no-break space: the dot never parts from its word
     `${p.name} (${p.code})`,
     p.owner?.name ?? '—',
     doneCell(p, lang),

@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { ItemQuery, Rag } from '../../api/management';
 import { RAG_WORD } from '../../lib/management';
 import { HEALTH_CLASS, OVERDUE_CLASS } from '../../lib/colour-classes';

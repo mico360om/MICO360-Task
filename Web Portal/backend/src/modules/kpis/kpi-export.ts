@@ -70,7 +70,7 @@ const targetOf = (k: Pick<KpiTile, 'metric' | 'unit' | 'direction' | 'target'>) 
 /** A light's words ("On target", "Close" …) and a KPI's name: the catalogue's English words, translated. */
 const lightText = (s: string) => (AR() && s ? t(s) : s);
 const kpiName = (label: string) => (AR() ? t(label) : label);
-const lightWord = (k: { light: Light; words: string }) => (k.light === 'green' || k.light === 'amber' || k.light === 'red' ? `• ${lightText(k.words)}` : lightText(k.words) || '—');
+const lightWord = (k: { light: Light; words: string }) => (k.light === 'green' || k.light === 'amber' || k.light === 'red' ? `•\u00a0${lightText(k.words)}` : lightText(k.words) || '—');
 
 /** The month's name alone in Arabic ("نوفمبر"). */
 const arMonth = (month: string) => formatDay(`${month.slice(0, 7)}-01`, { year: false }, 'ar').replace(/^\d+ /, '');
