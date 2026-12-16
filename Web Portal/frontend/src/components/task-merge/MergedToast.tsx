@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { t as tx } from '../../lib/i18n';
 
 /**
  * The plain notice after a merge — "Merged MICO-14 and MICO-15 into MICO-12" — with Open (the main
@@ -32,15 +33,13 @@ export function MergedToast({ text, onOpen, onUndo, onDismiss, ms = 12_000 }: { 
         <span>{text}</span>
         {onOpen ? (
           <button type="button" onClick={onOpen} className={action}>
-            Open
-          </button>
+            {tx('Open')}</button>
         ) : null}
         {onUndo ? (
           <button type="button" onClick={onUndo} className={action}>
-            Undo
-          </button>
+            {tx('Undo')}</button>
         ) : null}
-        <button type="button" onClick={onDismiss} aria-label="Dismiss" className="grid h-8 w-8 place-items-center rounded-full text-ink-2 hover:text-ink touch-wide:h-11 touch-wide:w-11">
+        <button type="button" onClick={onDismiss} aria-label={tx('Dismiss')} className="grid h-8 w-8 place-items-center rounded-full text-ink-2 hover:text-ink touch-wide:h-11 touch-wide:w-11">
           ✕
         </button>
       </div>

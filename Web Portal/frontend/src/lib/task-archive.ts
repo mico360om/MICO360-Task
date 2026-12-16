@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { msg, t } from './i18n';
-import { dayKeyIn, instantDayText } from './day-words';
+import { dayKeyIn, instantDayText } from './i18n/day-words-b1';
 import { isProjectArchived } from './project-archive';
 import type { RecurrenceRule } from './recurrence';
 
@@ -12,7 +12,7 @@ import type { RecurrenceRule } from './recurrence';
  */
 
 /** The words of a task that can't be changed while archived (the server's own, 409 TASK_ARCHIVED). */
-export const TASK_ARCHIVED_TEXT = 'This task is archived — unarchive it first.';
+export const TASK_ARCHIVED_TEXT = msg('This task is archived — unarchive it first.');
 
 /** "3 Nov" this year, "3 Nov 2025" another — in the company's time zone. */
 export function archivedDay(at: string, timeZone: string, now: Date = new Date()): string {
@@ -26,14 +26,20 @@ export function archivedDay(at: string, timeZone: string, now: Date = new Date()
 export function archivedBannerText(task: { archivedAt?: string | null }, byName: string | null | undefined, timeZone: string, now: Date = new Date()): string {
   if (!task.archivedAt) return '';
   const day = archivedDay(task.archivedAt, timeZone, now);
-  return `Archived${day ? ` on ${day}` : ''}${byName ? ` by ${byName}` : ''} — read-only`;
+  if (day && byName) return t('Archived on {day} by {name} — read-only', { day, name: byName });
+  if (day) return t('Archived on {day} — read-only', { day });
+  if (byName) return t('Archived by {name} — read-only', { name: byName });
+  return t('Archived — read-only');
 }
 
 /** A list row's line: "Archived 3 Nov by Ali". */
 export function archivedLine(task: { archivedAt?: string | null }, byName: string | null | undefined, timeZone: string, now: Date = new Date()): string {
   if (!task.archivedAt) return '';
   const day = archivedDay(task.archivedAt, timeZone, now);
-  return `Archived${day ? ` ${day}` : ''}${byName ? ` by ${byName}` : ''}`;
+  if (day && byName) return t('Archived {day} by {name}', { day, name: byName });
+  if (day) return t('Archived {day}', { day });
+  if (byName) return t('Archived by {name}', { name: byName });
+  return t('Archived');
 }
 
 /**
@@ -63,7 +69,7 @@ export function showArchiveNotice(task: { id: string; key: string; recurrenceRul
   // it is archived — say so, so the pause is never a surprise.
   const repeats = !!task.recurrenceRule && !task.recurrenceRule.paused;
   const archived = t('{key} archived', { key: task.key });
-  const text = repeats ? `${archived}. ${t(ARCHIVE_PAUSES_REPEAT_TEXT)}` : archived;
+  const text = repeats ? t('{first}. {second}', { first: archived, second: t(ARCHIVE_PAUSES_REPEAT_TEXT) }) : archived;
   useArchiveNotice.setState({ notice: { text, taskId: task.id, key: task.key } });
 }
 

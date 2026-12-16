@@ -6,6 +6,8 @@ import { invalidateTaskQueries } from '../../lib/task-cache';
 import { TOUCH_TALL } from '../../lib/touch';
 import { Button } from '../ui/Button';
 import { aiProblem, untilDone } from './ai-job-poll';
+import { plural, t as tx } from '../../lib/i18n';
+import { dayText } from '../../lib/i18n/day-words-b1';
 
 interface FileFacts {
   amount: number | null;
@@ -29,24 +31,20 @@ interface Suggestion {
 type ReadAnswer = { status: 'done'; facts: FileFacts; found: boolean; method: string | null; readAt: string; suggestions: Suggestion[]; canFill: boolean } | { status: 'working' } | { status: 'none' };
 type Done = Extract<ReadAnswer, { status: 'done' }>;
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const day = (d: string) => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
-  return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` : d;
-};
+const day = (d: string) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? dayText(d) || d : d);
 const amountText = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 3 });
 
 /** The facts as rows people read ("Amount: 1,250.5 OMR"); only what was found. */
 export function factRows(f: FileFacts): Array<[string, string]> {
   const rows: Array<[string, string]> = [];
-  if (f.amount !== null) rows.push(['Amount', `${amountText(f.amount)}${f.currency ? ` ${f.currency}` : ''}`]);
-  if (f.invoiceNumber) rows.push(['Invoice number', f.invoiceNumber]);
-  if (f.poNumber) rows.push(['PO number', f.poNumber]);
-  if (f.invoiceDate) rows.push(['Date', day(f.invoiceDate)]);
-  if (f.dueDate) rows.push(['Due', day(f.dueDate)]);
-  if (f.supplier) rows.push(['From', f.supplier]);
-  if (f.customer) rows.push(['To', f.customer]);
-  if (f.references.length) rows.push([f.references.length === 1 ? 'Reference' : 'References', f.references.join(', ')]);
+  if (f.amount !== null) rows.push([tx('Amount'), `${amountText(f.amount)}${f.currency ? ` ${f.currency}` : ''}`]);
+  if (f.invoiceNumber) rows.push([tx('Invoice number'), f.invoiceNumber]);
+  if (f.poNumber) rows.push([tx('PO number'), f.poNumber]);
+  if (f.invoiceDate) rows.push([tx('Date'), day(f.invoiceDate)]);
+  if (f.dueDate) rows.push([tx('Due'), day(f.dueDate)]);
+  if (f.supplier) rows.push([tx('From'), f.supplier]);
+  if (f.customer) rows.push([tx('To'), f.customer]);
+  if (f.references.length) rows.push([f.references.length === 1 ? tx('Reference') : tx('References'), f.references.join(', ')]);
   return rows;
 }
 
@@ -80,14 +78,14 @@ export default function FileFactsButton({ fileId, filename }: { fileId: string; 
         (first) => aiFilesApi(apiClient).read<ReadAnswer>(fileId, first ? { again, retry } : {}),
         controller.signal,
       );
-      if (done.status !== 'done') throw new Error('Couldn’t read this file. Try again.');
+      if (done.status !== 'done') throw new Error(tx('Couldn’t read this file. Try again.'));
       setResult(done);
       setTicked(new Set(done.suggestions.filter((s) => s.preselected).map((s) => s.fieldId)));
       setPhase('shown');
     } catch (err) {
       if (controller.signal.aborted) return;
       setPhase(result ? 'shown' : 'idle');
-      setProblem(aiProblem(err, 'Couldn’t read this file.'));
+      setProblem(aiProblem(err, tx('Couldn’t read this file.')));
     }
   }
 
@@ -97,12 +95,12 @@ export default function FileFactsButton({ fileId, filename }: { fileId: string; 
     setProblem(null);
     try {
       const out = await aiFilesApi(apiClient).fill(fileId, [...ticked]);
-      setFilled(`Filled ${out.filled.join(', ')}.`);
+      setFilled(tx('Filled {fields}.', { fields: out.filled.join(', ') }));
       setResult({ ...result, suggestions: result.suggestions.filter((s) => !ticked.has(s.fieldId)) });
       setTicked(new Set());
       void invalidateTaskQueries(qc);
     } catch (err) {
-      setProblem(aiProblem(err, 'Couldn’t fill the fields.'));
+      setProblem(aiProblem(err, tx('Couldn’t fill the fields.')));
     } finally {
       setFilling(false);
     }
@@ -110,24 +108,24 @@ export default function FileFactsButton({ fileId, filename }: { fileId: string; 
 
   const link = `inline-flex min-h-8 items-center gap-1 rounded-md px-1 text-xs font-medium text-ink-2 hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-60 ${TOUCH_TALL}`;
   const rows = result ? factRows(result.facts) : [];
+  const [nowBefore = '', nowAfter = ''] = tx('(now {value})').split('{value}');
   return (
     <div data-ai-read-file className="ps-[3.125rem]" aria-live="polite">
       {phase !== 'shown' ? (
-        <button type="button" className={link} onClick={() => void read()} disabled={phase === 'working'} aria-busy={phase === 'working'} aria-label={phase === 'working' ? `Reading ${filename}…` : `Read ${filename} with AI`}>
+        <button type="button" className={link} onClick={() => void read()} disabled={phase === 'working'} aria-busy={phase === 'working'} aria-label={phase === 'working' ? tx('Reading {name}…', { name: filename }) : tx('Read {name} with AI', { name: filename })}>
           <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
             <path d="M14 3v5h5M9 13h6M9 17h4" />
           </svg>
-          {phase === 'working' ? 'Reading the file…' : 'Read this file'}
+          {phase === 'working' ? tx('Reading the file…') : tx('Read this file')}
         </button>
       ) : null}
       {phase === 'shown' && result ? (
         <section aria-labelledby={headingId} className="mt-1 rounded-lg border border-line bg-ground/60 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 id={headingId} className="text-xs font-semibold uppercase tracking-wide text-ink-2">
-              Found in this file
-            </h4>
-            <span className="text-[11px] text-ink-3">Found by AI — check before you use it</span>
+              {tx('Found in this file')}</h4>
+            <span className="text-[11px] text-ink-3">{tx('Found by AI — check before you use it')}</span>
           </div>
           {result.facts.summary ? (
             <p dir="auto" className="mt-1 text-start text-sm text-ink">
@@ -146,11 +144,11 @@ export default function FileFactsButton({ fileId, filename }: { fileId: string; 
               ))}
             </dl>
           ) : (
-            <p className="mt-2 text-sm text-ink-2">Nothing like an amount, invoice or PO number was found in this file.</p>
+            <p className="mt-2 text-sm text-ink-2">{tx('Nothing like an amount, invoice or PO number was found in this file.')}</p>
           )}
           {result.canFill && result.suggestions.length ? (
             <fieldset className="mt-3 border-t border-line pt-2">
-              <legend className="text-xs font-semibold text-ink-2">Fill this task’s fields?</legend>
+              <legend className="text-xs font-semibold text-ink-2">{tx('Fill this task’s fields?')}</legend>
               <ul className="mt-1 flex flex-col gap-1">
                 {result.suggestions.map((s) => (
                   <li key={s.fieldId}>
@@ -169,8 +167,8 @@ export default function FileFactsButton({ fileId, filename }: { fileId: string; 
                         }
                       />
                       <span className="min-w-0">
-                        <span className="font-medium text-ink">{s.fieldName}:</span> <bdi>{s.display}</bdi>{' '}
-                        <span className="text-xs text-ink-3">{s.currentDisplay === null ? '(empty now)' : <>(now <bdi>{s.currentDisplay}</bdi>)</>}</span>
+                        <bdi className="font-medium text-ink">{s.fieldName}</bdi><span className="font-medium text-ink">:</span> <bdi>{s.display}</bdi>{' '}
+                        <span className="text-xs text-ink-3">{s.currentDisplay === null ? tx('(empty now)') : <>{nowBefore}<bdi>{s.currentDisplay}</bdi>{nowAfter}</>}</span>
                       </span>
                     </label>
                   </li>
@@ -178,7 +176,7 @@ export default function FileFactsButton({ fileId, filename }: { fileId: string; 
               </ul>
               <div className="mt-2">
                 <Button size="sm" onClick={() => void fill()} disabled={ticked.size === 0} loading={filling}>
-                  {ticked.size === 1 ? 'Fill 1 field' : `Fill ${ticked.size} fields`}
+                  {plural(ticked.size, { one: 'Fill 1 field', other: 'Fill {count} fields' })}
                 </Button>
               </div>
             </fieldset>
@@ -186,11 +184,9 @@ export default function FileFactsButton({ fileId, filename }: { fileId: string; 
           {filled ? <p className="mt-2 text-sm text-success">{filled}</p> : null}
           <div className="mt-2 flex flex-wrap gap-x-3">
             <button type="button" className={link} onClick={() => void read(true)}>
-              Read again
-            </button>
+              {tx('Read again')}</button>
             <button type="button" className={link} onClick={() => setPhase('idle')}>
-              Hide
-            </button>
+              {tx('Hide')}</button>
           </div>
         </section>
       ) : null}

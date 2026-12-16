@@ -1,4 +1,4 @@
-import { dayKeyIn, dayText } from './day-words';
+import { dayKeyIn, dayText } from './i18n/day-words-b1';
 import type { EraseResult, RestoreResult } from '../api/recycle-bin';
 import { plural, t } from './i18n';
 import { fmtList } from './i18n/format';
@@ -15,8 +15,8 @@ export type BinTone = 'neutral' | 'warning' | 'danger';
 
 /** "12 days left": amber at 7 or less, red at 2 or less, "Erased tonight" on the last day. */
 export function binCountdown(daysLeft: number): { text: string; tone: BinTone } {
-  if (daysLeft <= 0) return { text: 'Erased tonight', tone: 'danger' };
-  const text = daysLeft === 1 ? '1 day left' : `${daysLeft} days left`;
+  if (daysLeft <= 0) return { text: t('Erased tonight'), tone: 'danger' };
+  const text = plural(daysLeft, { one: '{count} day left', other: '{count} days left' });
   return { text, tone: daysLeft <= 2 ? 'danger' : daysLeft <= 7 ? 'warning' : 'neutral' };
 }
 
@@ -28,8 +28,10 @@ export function binDay(at: string, timeZone: string, today: string): string {
 
 /** "In the Recycle Bin — deleted by Ali on 3 Nov" (who: only when it was recorded). */
 export function binBannerLead(bin: { deletedAt: string; deletedBy: { name: string } | null }, timeZone: string, today: string): string {
-  const who = bin.deletedBy ? ` by ${bin.deletedBy.name}` : '';
-  return `In the Recycle Bin — deleted${who} on ${binDay(bin.deletedAt, timeZone, today)}`;
+  const day = binDay(bin.deletedAt, timeZone, today);
+  return bin.deletedBy
+    ? t('In the Recycle Bin — deleted by {name} on {day}', { name: bin.deletedBy.name, day })
+    : t('In the Recycle Bin — deleted on {day}', { day });
 }
 
 /** "In the Recycle Bin — deleted by Ali on 3 Nov · 53 days left". */
@@ -39,17 +41,26 @@ export function binBannerText(bin: { deletedAt: string; deletedBy: { name: strin
 
 /** The notice after a restore went through: "Task RIG-12 restored", "3 tasks restored". */
 export function restoredNotice(r: RestoreResult): { text: string; taskId: string | null; key: string | null } {
-  if (r.restored.length === 1) return { text: `Task ${r.restored[0]!.key} restored`, taskId: r.restored[0]!.id, key: r.restored[0]!.key };
-  return { text: `${r.restored.length} tasks restored`, taskId: null, key: null };
+  if (r.restored.length === 1) return { text: t('Task {key} restored', { key: r.restored[0]!.key }), taskId: r.restored[0]!.id, key: r.restored[0]!.key };
+  return { text: plural(r.restored.length, { one: '{count} tasks restored', other: '{count} tasks restored' }), taskId: null, key: null };
 }
 
-/** The question before a delete. */
+/** The question before a delete (English; `deleteAsk()` gives it in the language in force). */
 export const DELETE_ASK = `Move to the Recycle Bin? You (or an admin) can restore it for ${BIN_DAYS} days.`;
+
+/** The question before a delete, in the language in force. */
+export function deleteAsk(): string {
+  return t('Move to the Recycle Bin? You (or an admin) can restore it for {days} days.', { days: BIN_DAYS });
+}
 
 /** The question before deleting a copy of a repeating task (the series' size when known). */
 export function seriesDeleteAsk(size: number | null): string {
-  const series = size && size > 1 ? `the entire series (${size} tasks)` : 'the entire series';
-  return `This is a repeating task — move this copy or ${series} to the Recycle Bin? You (or an admin) can restore them for ${BIN_DAYS} days.`;
+  return size && size > 1
+    ? plural(size, {
+        one: 'This is a repeating task — move this copy or the entire series ({count} tasks) to the Recycle Bin? You (or an admin) can restore them for {days} days.',
+        other: 'This is a repeating task — move this copy or the entire series ({count} tasks) to the Recycle Bin? You (or an admin) can restore them for {days} days.',
+      }, { days: BIN_DAYS })
+    : t('This is a repeating task — move this copy or the entire series to the Recycle Bin? You (or an admin) can restore them for {days} days.', { days: BIN_DAYS });
 }
 
 /** "OPS-4", "OPS-4 and OPS-5", "OPS-4, OPS-5 and OPS-6", or "4 tasks". */
@@ -74,7 +85,7 @@ export function restoreText(r: RestoreResult): string {
 /** What a delete forever did. */
 export function eraseText(r: EraseResult): string {
   const parts: string[] = [];
-  if (r.erased.length) parts.push(r.erased.length === 1 ? `Deleted ${r.erased[0]!.key} forever.` : `Deleted ${r.erased.length} tasks forever.`);
-  if (r.notErased.length) parts.push(r.notErased.length === 1 ? '1 was no longer in the Recycle Bin.' : `${r.notErased.length} were no longer in the Recycle Bin.`);
+  if (r.erased.length) parts.push(r.erased.length === 1 ? t('Deleted {key} forever.', { key: r.erased[0]!.key }) : plural(r.erased.length, { one: 'Deleted {count} tasks forever.', other: 'Deleted {count} tasks forever.' }));
+  if (r.notErased.length) parts.push(r.notErased.length === 1 ? t('1 was no longer in the Recycle Bin.') : plural(r.notErased.length, { one: '{count} was no longer in the Recycle Bin.', other: '{count} were no longer in the Recycle Bin.' }));
   return parts.join(' ');
 }

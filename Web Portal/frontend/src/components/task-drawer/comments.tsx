@@ -1,4 +1,4 @@
-import { dateTimeText, instantDayText } from '../../lib/day-words';
+import { dateTimeText, instantDayText } from '../../lib/i18n/day-words-b1';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Avatar } from '../ui/Avatar';
 import { Badge } from '../ui/Badge';
@@ -16,6 +16,7 @@ import { usePendingComments } from '../../hooks/usePendingComments';
 import { NeedsInternet } from '../offline/NeedsInternet';
 import { useShortcutHint } from '../shortcuts/ShortcutProvider';
 import { AiTranslate } from '../ai-files/ai-files';
+import { t as tx } from '../../lib/i18n';
 
 /** 1.25.0 Bookmarks: which of these comments the person has bookmarked, and how to change that. */
 export interface CommentBookmarks {
@@ -62,18 +63,18 @@ export type ReplyToComment = (parentId: string, body: string, clientVisible: boo
 /** "3m ago", "2h ago", "5d ago" for recent, else a short date. The full time goes in a tooltip. */
 export function relativeTime(iso: string): string {
   const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
-  if (s < 45) return 'just now';
+  if (s < 45) return tx('just now');
   const m = Math.round(s / 60);
-  if (m < 60) return `${m}m ago`;
+  if (m < 60) return tx('{count}m ago', { count: m });
   const h = Math.round(m / 60);
-  if (h < 24) return `${h}h ago`;
+  if (h < 24) return tx('{count}h ago', { count: h });
   const d = Math.round(h / 24);
-  if (d < 7) return `${d}d ago`;
+  if (d < 7) return tx('{count}d ago', { count: d });
   return instantDayText(iso);
 }
 
 /** Only the task's project members (and admins) can be mentioned in its comments. */
-const noOneOnProject = (query: string) => `No one on this project matches “@${query}”.`;
+const noOneOnProject = (query: string) => tx('No one on this project matches “@{query}”.', { query });
 const textBox =
   'w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none transition-colors placeholder:text-ink-3 focus:border-brand focus:ring-2 focus:ring-brand/20';
 
@@ -138,10 +139,10 @@ function ReplyBox({
         const base = draft.trim() === initial.trim() ? initial : `${draft.trimEnd()} `;
         setDraft(`${base}${s.text}`);
         boxRef.current?.focus();
-        setSuggestNote('Suggested by AI — check and edit it before sending.');
-      } else setSuggestNote(s.note ?? 'No suggestion this time — write your own reply.');
+        setSuggestNote(tx('Suggested by AI — check and edit it before sending.'));
+      } else setSuggestNote(s.note ?? tx('No suggestion this time — write your own reply.'));
     } catch (err) {
-      setSuggestNote(failureMessage(err, 'Couldn’t suggest a reply just now.'));
+      setSuggestNote(failureMessage(err, tx('Couldn’t suggest a reply just now.')));
     } finally {
       setSuggesting(false);
     }
@@ -155,7 +156,7 @@ function ReplyBox({
     try {
       await onSend(body, offerClientTick && visible);
     } catch (err) {
-      setProblem(failureMessage(err, 'Couldn’t send the reply.'));
+      setProblem(failureMessage(err, tx('Couldn’t send the reply.')));
       setSending(false);
     }
   }
@@ -172,7 +173,7 @@ function ReplyBox({
         <textarea
           ref={boxRef}
           dir="auto"
-          aria-label={`Reply to ${to}`}
+          aria-label={tx('Reply to {name}', { name: to })}
           autoFocus
           value={draft}
           data-unsaved={draft.trim() !== '' && draft !== initial ? true : undefined}
@@ -183,7 +184,7 @@ function ReplyBox({
               void send();
             }
           }}
-          placeholder="Write a reply…"
+          placeholder={tx('Write a reply…')}
           rows={2}
           className={textBox}
         />
@@ -199,11 +200,9 @@ function ReplyBox({
               aria-describedby={hintId}
               className="h-4 w-4 flex-none accent-[rgb(var(--c-brand))]"
             />
-            Visible to client
-          </label>
+            {tx('Visible to client')}</label>
           <p id={hintId} className="ps-7 text-xs text-ink-2">
-            The client sees this reply and gets it by email.
-          </p>
+            {tx('The client sees this reply and gets it by email.')}</p>
         </div>
       ) : null}
       {problem ? (
@@ -219,14 +218,13 @@ function ReplyBox({
       <div className="flex items-center justify-end gap-2 text-xs">
         {onSuggest ? (
           <button type="button" onClick={() => void suggest()} disabled={suggesting || sending} className="me-auto h-8 rounded-lg px-2.5 font-semibold text-brand hover:bg-ground disabled:opacity-50 touch-wide:h-11" data-testid="suggest-reply">
-            {suggesting ? 'Suggesting…' : 'Suggest a reply'}
+            {suggesting ? tx('Suggesting…') : tx('Suggest a reply')}
           </button>
         ) : null}
-        <button type="button" onClick={onCancel} aria-label="Cancel reply" className="h-8 rounded-lg px-2.5 text-ink-2 hover:bg-ground touch-wide:h-11">
-          Cancel
-        </button>
+        <button type="button" onClick={onCancel} aria-label={tx('Cancel reply')} className="h-8 rounded-lg px-2.5 text-ink-2 hover:bg-ground touch-wide:h-11">
+          {tx('Cancel')}</button>
         <button type="submit" disabled={!draft.trim() || sending} className="h-8 rounded-lg bg-brand px-3 font-semibold text-white transition-colors hover:bg-brand-2 disabled:opacity-50 touch-wide:h-11">
-          {sending ? 'Sending…' : 'Send reply'}
+          {sending ? tx('Sending…') : tx('Send reply')}
         </button>
       </div>
     </form>
@@ -277,7 +275,7 @@ function CommentItem({
       await onEdit?.(c.id, body);
       setDraft(null);
     } catch (err) {
-      setProblem(failureMessage(err, 'Couldn’t save the comment. Please try again.'));
+      setProblem(failureMessage(err, tx('Couldn’t save the comment. Please try again.')));
     } finally {
       setSaving(false);
     }
@@ -300,8 +298,8 @@ function CommentItem({
             </span>
             {c.fromClient ? (
               <>
-                <span className="self-center" title={c.organisation ? `A client, from ${c.organisation}` : 'A client, in the Client portal'}>
-                  <Badge tone="info">Client</Badge>
+                <span className="self-center" title={c.organisation ? tx('A client, from {organisation}', { organisation: c.organisation }) : tx('A client, in the Client portal')}>
+                  <Badge tone="info">{tx('Client')}</Badge>
                 </span>
                 {c.organisation ? (
                   <span dir="auto" className="text-xs text-ink-2">
@@ -311,46 +309,42 @@ function CommentItem({
               </>
             ) : null}
             {c.clientVisible ? (
-              <span className="inline-flex items-center gap-1 self-center rounded-md bg-info-soft px-1.5 py-0.5 text-[11px] font-semibold text-info" title="The client sees this reply in the Client portal">
+              <span className="inline-flex items-center gap-1 self-center rounded-md bg-info-soft px-1.5 py-0.5 text-[11px] font-semibold text-info" title={tx('The client sees this reply in the Client portal')}>
                 <ClientEyeIcon size={11} />
-                Visible to client
-              </span>
+                {tx('Visible to client')}</span>
             ) : null}
             {c.createdAt ? (
               <time dateTime={c.createdAt} className="text-xs text-ink-3" title={dateTimeText(c.createdAt)}>
                 {relativeTime(c.createdAt)}
               </time>
             ) : null}
-            {c.edited ? <span className="text-xs text-ink-3">(edited)</span> : null}
-            {c.waiting ? <span className="text-xs font-medium text-ink-2">Waiting to send</span> : null}
+            {c.edited ? <span className="text-xs text-ink-3">{tx('(edited)')}</span> : null}
+            {c.waiting ? <span className="text-xs font-medium text-ink-2">{tx('Waiting to send')}</span> : null}
             {bookmarked ? (
-              <span role="img" aria-label="Bookmarked" title="You bookmarked this comment" className="self-center text-brand">
+              <span role="img" aria-label={tx('Bookmarked')} title={tx('You bookmarked this comment')} className="self-center text-brand">
                 <BookmarkIcon filled size={12} />
               </span>
             ) : null}
             {c.fromKey ? (
-              <span className="text-xs text-ink-3" title={`Written on ${c.fromKey}, merged into this task`}>
-                from <span dir="ltr" translate="no" className="font-mono">{c.fromKey}</span>
+              <span className="text-xs text-ink-3" title={tx('Written on {key}, merged into this task', { key: c.fromKey })}>
+                {tx('from')} <span dir="ltr" translate="no" className="font-mono">{c.fromKey}</span>
               </span>
             ) : null}
             {draft === null && (canEdit || canDelete) ? (
               <span className="ms-auto flex items-center gap-0.5 text-xs">
                 {confirming ? (
                   <>
-                    <span className="text-ink-2">{hasReplies ? 'Delete? Its replies stay.' : 'Delete?'}</span>
+                    <span className="text-ink-2">{hasReplies ? tx('Delete? Its replies stay.') : tx('Delete?')}</span>
                     <button type="button" onClick={() => { setConfirming(false); onDelete?.(c.id); }} className="h-8 rounded px-2 font-semibold text-danger hover:bg-danger-soft sm:h-7 touch-wide:h-11">
-                      Yes, delete
-                    </button>
+                      {tx('Yes, delete')}</button>
                     <button type="button" onClick={() => setConfirming(false)} className="h-8 rounded px-2 text-ink-2 hover:bg-ground sm:h-7 touch-wide:h-11">
-                      Keep
-                    </button>
+                      {tx('Keep')}</button>
                   </>
                 ) : (
                   <>
                     {canEdit ? (
-                      <button type="button" onClick={() => { setProblem(null); setDraft(c.body); }} aria-label="Edit your comment" className="h-8 rounded px-2 text-ink-2 hover:bg-ground hover:text-ink sm:h-7 touch-wide:h-11">
-                        Edit
-                      </button>
+                      <button type="button" onClick={() => { setProblem(null); setDraft(c.body); }} aria-label={tx('Edit your comment')} className="h-8 rounded px-2 text-ink-2 hover:bg-ground hover:text-ink sm:h-7 touch-wide:h-11">
+                        {tx('Edit')}</button>
                     ) : null}
                     {/* Offline app (Task 15): deleting a comment needs the server. */}
                     {canDelete ? (
@@ -358,11 +352,10 @@ function CommentItem({
                       <button
                         type="button"
                         onClick={() => setConfirming(true)}
-                        aria-label={c.canEdit ? 'Delete your comment' : `Delete comment by ${author}`}
+                        aria-label={c.canEdit ? tx('Delete your comment') : tx('Delete comment by {name}', { name: author })}
                         className="h-8 rounded px-2 text-ink-2 hover:bg-ground hover:text-danger sm:h-7 touch-wide:h-11"
                       >
-                        Delete
-                      </button>
+                        {tx('Delete')}</button>
                       </NeedsInternet>
                     ) : null}
                   </>
@@ -380,7 +373,7 @@ function CommentItem({
           ) : (
             <div className="mt-1.5 flex flex-col gap-2">
               <div className="relative">
-                <textarea ref={draftRef} dir="auto" aria-label="Edit comment" autoFocus value={draft} data-unsaved={draft.trim() !== c.body.trim() || undefined} {...draftMentions.inputProps} rows={2} className={textBox} />
+                <textarea ref={draftRef} dir="auto" aria-label={tx('Edit comment')} autoFocus value={draft} data-unsaved={draft.trim() !== c.body.trim() || undefined} {...draftMentions.inputProps} rows={2} className={textBox} />
                 <MentionList mentions={draftMentions} emptyText={noOneOnProject} />
               </div>
               {problem ? (
@@ -389,12 +382,11 @@ function CommentItem({
                 </p>
               ) : null}
               <div className="flex items-center gap-2 text-xs">
-                <button type="button" onClick={() => void save()} disabled={!draft.trim() || saving} aria-label="Save comment" className="h-8 rounded-lg bg-brand px-3 font-semibold text-white disabled:opacity-50 touch-wide:h-11">
-                  {saving ? 'Saving…' : 'Save'}
+                <button type="button" onClick={() => void save()} disabled={!draft.trim() || saving} aria-label={tx('Save comment')} className="h-8 rounded-lg bg-brand px-3 font-semibold text-white disabled:opacity-50 touch-wide:h-11">
+                  {saving ? tx('Saving…') : tx('Save')}
                 </button>
                 <button type="button" onClick={() => { setDraft(null); setProblem(null); }} className="h-8 rounded-lg px-2.5 text-ink-2 hover:bg-ground touch-wide:h-11">
-                  Cancel
-                </button>
+                  {tx('Cancel')}</button>
               </div>
             </div>
           )}
@@ -402,21 +394,20 @@ function CommentItem({
         {onReply || bookmarks ? (
           <div className="mt-1 flex flex-wrap items-center gap-1">
             {onReply ? (
-              <button type="button" onClick={onReply} aria-label={`Reply to ${author}`} className={`inline-flex items-center gap-1 ${smallButton}`}>
+              <button type="button" onClick={onReply} aria-label={tx('Reply to {name}', { name: author })} className={`inline-flex items-center gap-1 ${smallButton}`}>
                 <ReplyIcon />
-                Reply
-              </button>
+                {tx('Reply')}</button>
             ) : null}
             {bookmarks ? (
               <button
                 type="button"
                 onClick={() => bookmarks.toggle(c.id)}
                 aria-pressed={bookmarked}
-                aria-label={bookmarked ? `Remove bookmark from comment by ${author}` : `Bookmark comment by ${author}`}
+                aria-label={bookmarked ? tx('Remove bookmark from comment by {name}', { name: author }) : tx('Bookmark comment by {name}', { name: author })}
                 className={`inline-flex items-center gap-1 ${smallButton} ${bookmarked ? 'text-brand' : ''}`}
               >
                 <BookmarkIcon filled={bookmarked} size={12} />
-                {bookmarked ? 'Bookmarked' : 'Bookmark'}
+                {bookmarked ? tx('Bookmarked') : tx('Bookmark')}
               </button>
             ) : null}
           </div>
@@ -426,7 +417,7 @@ function CommentItem({
   );
 }
 
-const authorOf = (c: DrawerComment) => c.authorName ?? (c.fromClient ? 'Client' : 'Unknown');
+const authorOf = (c: DrawerComment) => c.authorName ?? (c.fromClient ? tx('Client') : tx('Unknown'));
 
 export interface CommentThread {
   comment: DrawerComment;
@@ -473,7 +464,7 @@ export function commentThreads(comments: DrawerComment[]): CommentThread[] {
 /** My comment on its way (at the top at once), or one that didn't go: "Not sent", with Try again and Edit. */
 function PendingItem({ pending: p, me, onRetry, onEdit }: { pending: PendingComment; me?: { name: string; avatarUrl?: string | null }; onRetry: () => void; onEdit: () => void }) {
   const failed = p.status === 'failed';
-  const name = me?.name || 'You';
+  const name = me?.name || tx('You');
   return (
     <li className="flex gap-2.5" data-unsaved={p.status !== 'sent' || undefined} data-pending={p.status}>
       <span className="flex-none pt-0.5">
@@ -485,7 +476,7 @@ function PendingItem({ pending: p, me, onRetry, onEdit }: { pending: PendingComm
             <span dir="auto" className="text-sm font-semibold text-ink">
               {name}
             </span>
-            {p.status === 'sending' ? <span className="text-xs text-ink-3">Sending…</span> : p.status === 'sent' ? <span className="text-xs text-ink-3">just now</span> : null}
+            {p.status === 'sending' ? <span className="text-xs text-ink-3">{tx('Sending…')}</span> : p.status === 'sent' ? <span className="text-xs text-ink-3">{tx('just now')}</span> : null}
           </div>
           <div dir="auto" data-comment-body className={`mt-0.5 whitespace-pre-wrap break-words text-start text-sm leading-relaxed ${p.status === 'sending' ? 'text-ink-2' : 'text-ink'}`}>
             {p.body}
@@ -494,14 +485,12 @@ function PendingItem({ pending: p, me, onRetry, onEdit }: { pending: PendingComm
         {failed ? (
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
             <p role="alert" className="text-xs font-medium text-danger">
-              Not sent — {p.error}
+              {tx('Not sent — {error}', { error: p.error ?? '' })}
             </p>
             <button type="button" onClick={onRetry} className={`${smallButton} font-semibold text-brand`}>
-              Try again
-            </button>
-            <button type="button" onClick={onEdit} aria-label="Edit the comment that wasn’t sent" className={smallButton}>
-              Edit
-            </button>
+              {tx('Try again')}</button>
+            <button type="button" onClick={onEdit} aria-label={tx('Edit the comment that wasn’t sent')} className={smallButton}>
+              {tx('Edit')}</button>
           </div>
         ) : null}
       </div>
@@ -533,7 +522,7 @@ function ThreadItem({
 }) {
   const { comment: root, replies, deleted } = thread;
   const [answering, setAnswering] = useState<DrawerComment | null>(null);
-  const rootAuthor = deleted ? 'a deleted comment' : authorOf(root);
+  const repliesLabel = deleted ? tx('Replies to a deleted comment') : tx('Replies to {name}', { name: authorOf(root) });
   const startReply = (c: DrawerComment) => (onReply ? () => setAnswering(c) : undefined);
   // Answering a reply starts "@username " (not my own, not a client's — clients can't be mentioned). Never in a
   // client's thread: a reply there may be shown to the client, who never sees a team member's name (review).
@@ -542,17 +531,17 @@ function ThreadItem({
   return (
     <li className="flex flex-col">
       {deleted ? (
-        <p className="flex items-center gap-2 rounded-xl border border-dashed border-line px-3 py-2 text-sm italic text-ink-3">Comment deleted</p>
+        <p className="flex items-center gap-2 rounded-xl border border-dashed border-line px-3 py-2 text-sm italic text-ink-3">{tx('Comment deleted')}</p>
       ) : (
         <CommentItem comment={root} people={people} onEdit={onEdit} onDelete={onDelete} onReply={startReply(root)} fresh={fresh.has(root.id)} hasReplies={replies.length > 0} bookmarks={bookmarks} />
       )}
       {newReply ? (
-        <span className="ms-11 mt-1 self-start rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand">New reply</span>
+        <span className="ms-11 mt-1 self-start rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand">{tx('New reply')}</span>
       ) : null}
       {replies.length > 0 || answering ? (
         <div className="ms-5 mt-2 border-s-2 border-line ps-3 sm:ms-11">
           {replies.length > 0 ? (
-            <ul aria-label={`Replies to ${rootAuthor}`} className="flex flex-col gap-2">
+            <ul aria-label={repliesLabel} className="flex flex-col gap-2">
               {replies.map((r) => (
                 <li key={r.id}>
                   <CommentItem comment={r} people={people} onEdit={onEdit} onDelete={onDelete} onReply={startReply(r)} fresh={fresh.has(r.id)} bookmarks={bookmarks} />
@@ -643,7 +632,7 @@ export function CommentsSection({
   });
   const sending = usePendingComments(
     comments.map((c) => ({ id: c.id, mine: isMine(c), body: c.body })),
-    'Check your connection and try again.',
+    tx('Check your connection and try again.'),
   );
 
   const shown = comments.filter((c) => !arrivals.held.has(c.id) && !(c.parentId && arrivals.held.has(c.parentId)));
@@ -696,7 +685,7 @@ export function CommentsSection({
   return (
     <section ref={sectionRef} aria-labelledby="task-comments-heading">
       <h3 id="task-comments-heading" className="eyebrow">
-        Comments{count > 0 ? <span className="ms-1.5 font-normal normal-case tracking-normal text-ink-3">{count}</span> : null}
+        {tx('Comments')}{count > 0 ? <span className="ms-1.5 font-normal normal-case tracking-normal text-ink-3">{count}</span> : null}
       </h3>
       {/* The write box stays in view at the top while the comments under it scroll. */}
       <div ref={formRef} data-comments-box={onAdd ? true : undefined} className="sticky top-0 z-10 -mx-1 bg-surface px-1 pb-3 pt-2">
@@ -712,7 +701,7 @@ export function CommentsSection({
               <textarea
                 ref={boxRef}
                 dir="auto"
-                aria-label="Add a comment"
+                aria-label={tx('Add a comment')}
                 // C in the task panel jumps here (keyboard shortcuts, Dec 2026 update).
                 data-comment-box
                 aria-keyshortcuts={commentHint?.aria}
@@ -725,21 +714,20 @@ export function CommentsSection({
                     post();
                   }
                 }}
-                placeholder="Write a comment… use @name to mention"
+                placeholder={tx('Write a comment… use @name to mention')}
                 rows={2}
                 className={textBox}
               />
               <MentionList mentions={mentions} emptyText={noOneOnProject} />
             </div>
             <div className="flex items-center justify-between gap-2">
-              <span className="hidden text-[11px] text-ink-3 sm:inline">@ to mention · {submitKeys} to send</span>
+              <span className="hidden text-[11px] text-ink-3 sm:inline">{tx('@ to mention · {keys} to send', { keys: submitKeys })}</span>
               <button
                 type="submit"
                 disabled={draft.trim() === ''}
                 className="ms-auto inline-flex h-10 items-center gap-1.5 rounded-lg bg-brand px-4 text-xs font-semibold text-white transition-colors hover:bg-brand-2 disabled:opacity-50 sm:h-8 touch-wide:h-11"
               >
-                Comment
-              </button>
+                {tx('Comment')}</button>
             </div>
           </form>
         ) : null}
@@ -755,13 +743,12 @@ export function CommentsSection({
       </p>
       {focusGone ? (
         <p role="status" className="mb-2 rounded-lg border border-dashed border-line px-3 py-2 text-sm text-ink-2">
-          That comment is no longer available.
-        </p>
+          {tx('That comment is no longer available.')}</p>
       ) : null}
       {empty ? (
-        <p className="text-sm text-ink-3">No comments yet. Start the conversation.</p>
+        <p className="text-sm text-ink-3">{tx('No comments yet. Start the conversation.')}</p>
       ) : (
-        <ul ref={listRef} tabIndex={-1} aria-label="Comments, newest first" className="flex flex-col gap-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-offset-2 focus-visible:ring-offset-surface">
+        <ul ref={listRef} tabIndex={-1} aria-label={tx('Comments, newest first')} className="flex flex-col gap-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-offset-2 focus-visible:ring-offset-surface">
           {sending.pending.map((p) => (
             <PendingItem key={p.key} pending={p} me={me} onRetry={() => sending.retry(p.key, send)} onEdit={() => takeBack(p)} />
           ))}
@@ -784,8 +771,7 @@ export function CommentsSection({
       {older > 0 ? (
         <div className="mt-3 flex justify-center">
           <button type="button" onClick={() => setLimit((n) => n + COMMENTS_PAGE)} className="h-9 rounded-lg border border-line px-3 text-xs font-semibold text-ink-2 hover:bg-ground hover:text-ink touch-wide:h-11">
-            Show older comments
-          </button>
+            {tx('Show older comments')}</button>
         </div>
       ) : null}
     </section>

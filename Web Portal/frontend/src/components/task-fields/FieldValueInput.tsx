@@ -1,4 +1,5 @@
 import { currencyDecimals, type TaskFieldDef } from '../../lib/task-fields';
+import { t } from '../../lib/i18n';
 
 /** The box style the task form uses (16px text on phones, so iOS never zooms). */
 export const FIELD_BOX = (bad = false) =>
@@ -85,12 +86,12 @@ export function FieldValueInput({ field, value, onChange, id, invalid = false, d
       return (
         <select {...common} value={value} onChange={(e) => onChange(e.target.value)} className={`${FIELD_BOX(invalid)} h-11`}>
           <option value="">—</option>
-          <option value="yes">Yes</option>
-          <option value="no">No</option>
+          <option value="yes">{t('Yes')}</option>
+          <option value="no">{t('No')}</option>
         </select>
       );
     case 'LINK':
-      return <input {...common} type="url" inputMode="url" placeholder="https://" value={value} onChange={(e) => onChange(e.target.value)} className={`${FIELD_BOX(invalid)} h-11`} />;
+      return <input {...common} type="url" inputMode="url" placeholder={t('https://')} value={value} onChange={(e) => onChange(e.target.value)} className={`${FIELD_BOX(invalid)} h-11`} />;
     default:
       return <input {...common} type="text" value={value} onChange={(e) => onChange(e.target.value)} className={`${FIELD_BOX(invalid)} h-11`} />;
   }

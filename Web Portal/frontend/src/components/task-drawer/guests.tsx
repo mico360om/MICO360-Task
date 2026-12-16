@@ -8,6 +8,7 @@ import { dialogLayer, dialogPanel } from '../ui/dialog-size';
 import { GuestBadge } from '../task-form/guest-picker';
 import { failureMessage, SaveIndicator, useSaveState } from './save-state';
 import { NeedsInternet } from '../offline/NeedsInternet';
+import { t } from '../../lib/i18n';
 
 /** 1.24 One of a task's guests as the task panel shows them. */
 export interface DrawerGuest {
@@ -131,7 +132,7 @@ export function GuestDetailsDialog({
       await onRemove();
       onClose();
     } catch (err) {
-      setRemoveProblem(failureMessage(err, 'Couldn’t remove the guest. Please try again.'));
+      setRemoveProblem(failureMessage(err, t('Couldn’t remove the guest. Please try again.')));
       setRemoving(false);
     }
   }
@@ -164,8 +165,8 @@ export function GuestDetailsDialog({
               type="button"
               onClick={onClose}
               disabled={removing}
-              aria-label="Close"
-              title="Close (Esc)"
+              aria-label={t('Close')}
+              title={t('Close (Esc)')}
               className={`grid h-9 w-9 flex-none place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink ${TOUCH_SQUARE}`}
             >
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -191,8 +192,8 @@ export function GuestDetailsDialog({
                   <button
                     type="button"
                     onClick={() => void copy(field, value)}
-                    aria-label={`${GUEST_WORDS.copy} ${label.toLowerCase()}`}
-                    title={`${GUEST_WORDS.copy} ${label.toLowerCase()}`}
+                    aria-label={t('Copy {field}', { field: label.toLowerCase() })}
+                    title={t('Copy {field}', { field: label.toLowerCase() })}
                     className={`inline-flex h-8 flex-none items-center gap-1 rounded-lg border border-line px-2 text-xs font-semibold transition-colors hover:border-brand hover:text-brand ${TOUCH_TALL} ${copied === field ? 'text-success' : 'text-ink-2'}`}
                   >
                     {copied === field ? (
@@ -213,9 +214,9 @@ export function GuestDetailsDialog({
             })}
           </dl>
           <p role="status" className="sr-only">
-            {copied ? `${GUEST_WORDS.labels[copied]} ${GUEST_WORDS.copied.toLowerCase()}.` : copyFailed ? 'Couldn’t copy it — select the text and copy it instead.' : ''}
+            {copied ? t('{field} copied.', { field: GUEST_WORDS.labels[copied] }) : copyFailed ? t('Couldn’t copy it — select the text and copy it instead.') : ''}
           </p>
-          {copyFailed ? <p className="mt-1 text-xs text-ink-2">Couldn’t copy it — select the text and copy it instead.</p> : null}
+          {copyFailed ? <p className="mt-1 text-xs text-ink-2">{t('Couldn’t copy it — select the text and copy it instead.')}</p> : null}
 
           <div className="mt-4">
             {onSetNote ? (
@@ -259,8 +260,7 @@ export function GuestDetailsDialog({
                     disabled={save.busy || !noteChanged}
                     className={`h-9 rounded-lg bg-brand px-3 text-sm font-semibold text-white transition-colors hover:brightness-95 disabled:opacity-50 ${TOUCH_TALL}`}
                   >
-                    Save note
-                  </button>
+                    {t('Save note')}</button>
                   </NeedsInternet>
                 </div>
                 <SaveIndicator state={save.state} />
@@ -292,7 +292,7 @@ export function GuestDetailsDialog({
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M6 6v14a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V6" />
                 </svg>
-                {removing ? 'Removing…' : GUEST_WORDS.remove}
+                {removing ? t('Removing…') : GUEST_WORDS.remove}
               </button>
               </NeedsInternet>
             </div>

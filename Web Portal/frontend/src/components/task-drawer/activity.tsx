@@ -1,10 +1,12 @@
-import { dateTimeText } from '../../lib/day-words';
+import { dateTimeText } from '../../lib/i18n/day-words-b1';
 import { useMemo, useState } from 'react';
 import { apiClient } from '../../api/client';
 import { activityActorName, activityApi, TASK_ACTIVITY_PAGE, type ApiActivity } from '../../api/activity';
 import { type FeedEntry, type TimelineKind } from '../../lib/activity-feed';
 import { buildTaskTimeline } from '../../lib/task-history-extra';
 import { relativeTime } from './comments';
+import { t } from '../../lib/i18n';
+import { tParts } from '../i18n/fill';
 
 export type DrawerActivity = FeedEntry;
 
@@ -31,7 +33,7 @@ const DOT: Record<TimelineKind, string> = {
 /** An older page of a task's history, as the panel shows its lines. */
 export type OlderActivityPage = { rows: DrawerActivity[]; next: string | null };
 
-const asDrawerLine = (a: ApiActivity): DrawerActivity => ({ id: a.id, action: a.action, actorName: activityActorName(a, 'Someone'), createdAt: a.createdAt, meta: a.meta ?? null });
+const asDrawerLine = (a: ApiActivity): DrawerActivity => ({ id: a.id, action: a.action, actorName: activityActorName(a, t('Someone')), createdAt: a.createdAt, meta: a.meta ?? null });
 
 /** 1.34.1 (review 7 Dec 2026, row 50): the lines before `before` (the last one shown), from the server. */
 async function fetchOlderLines(taskId: string, before: string): Promise<OlderActivityPage> {
@@ -40,7 +42,7 @@ async function fetchOlderLines(taskId: string, before: string): Promise<OlderAct
 }
 
 /** "Restore “Wiring” and its 3 sub-items", "Restore the checklist “Plumbing”" — from the line's own words. */
-const restoreName = (text: string) => `Restore ${text.replace(/^deleted /, '').replace(/ \(\d+ items?\)$/, '')}`;
+const restoreName = (text: string) => t('Restore {what}', { what: text.replace(/^deleted /, '').replace(/ \(\d+ items?\)$/, '') });
 
 /**
  * A compact timeline of what happened to the task, newest first, repetitive runs collapsed.
@@ -90,7 +92,7 @@ export function ActivityTimeline({
       setOlder({ taskId, rows: [...(olderHere?.rows ?? activity), ...page.rows], next: page.next });
       setShown((n) => n + MORE);
     } catch {
-      setOlderProblem('Couldn’t load older history. Please try again.');
+      setOlderProblem(t('Couldn’t load older history. Please try again.'));
     } finally {
       setLoadingOlder(false);
     }
@@ -104,7 +106,7 @@ export function ActivityTimeline({
     try {
       await onRestore(batchId);
     } catch (err) {
-      setProblem({ batchId, text: err instanceof Error && err.message ? err.message : 'Couldn’t restore it. Please try again.' });
+      setProblem({ batchId, text: err instanceof Error && err.message ? err.message : t('Couldn’t restore it. Please try again.') });
     } finally {
       setRestoring(null);
     }
@@ -114,9 +116,8 @@ export function ActivityTimeline({
   return (
     <section aria-labelledby="task-activity-heading">
       <h3 id="task-activity-heading" className="eyebrow mb-2">
-        Activity
-      </h3>
-      <ul aria-label="Activity" className="relative flex flex-col gap-2.5 border-s border-line ps-4">
+        {t('Activity')}</h3>
+      <ul aria-label={t('Activity')} className="relative flex flex-col gap-2.5 border-s border-line ps-4">
         {visible.map((item) => (
           <li key={item.id} className="relative text-[13px] leading-snug">
             <span aria-hidden="true" className={`absolute -start-[21px] top-1.5 h-2.5 w-2.5 rounded-full ring-2 ring-surface ${DOT[item.kind]}`} />
@@ -124,7 +125,7 @@ export function ActivityTimeline({
               <span dir="auto" className="font-semibold">
                 {item.actorName}
               </span>{' '}
-              <span className="text-ink-2">{item.text}</span>
+              <span dir="auto" className="text-ink-2">{item.text}</span>
             </span>
             {item.path && item.path.length > 1 ? (
               <>
@@ -136,7 +137,7 @@ export function ActivityTimeline({
                     </span>
                   ))}
                 </span>
-                <span className="sr-only">: {item.path.join(', then ')}</span>
+                <span className="sr-only">: {item.path.join(t(', then '))}</span>
               </>
             ) : null}
             {item.createdAt ? (
@@ -146,7 +147,7 @@ export function ActivityTimeline({
             ) : null}
             {fromKeys?.[item.id] ? (
               <span className="ms-1.5 whitespace-nowrap text-[11px] text-ink-3">
-                · from <span dir="ltr" translate="no" className="font-mono">{fromKeys[item.id]}</span>
+                · {tParts(t('from {key}'), { key: <span dir="ltr" translate="no" className="font-mono">{fromKeys[item.id]}</span> })}
               </span>
             ) : null}
             {item.batchId && onRestore && restorable?.has(item.batchId) ? (
@@ -157,7 +158,7 @@ export function ActivityTimeline({
                 aria-label={restoreName(item.text)}
                 className="ms-2 inline-flex h-7 items-center rounded-md border border-line px-2 align-middle text-[11px] font-semibold text-brand transition-colors hover:border-brand disabled:opacity-50 touch-wide:h-11"
               >
-                {restoring === item.batchId ? 'Restoring…' : 'Restore'}
+                {restoring === item.batchId ? t('Restoring…') : t('Restore')}
               </button>
             ) : null}
             {problem && problem.batchId === item.batchId ? (
@@ -170,11 +171,10 @@ export function ActivityTimeline({
       </ul>
       {items.length > shown ? (
         <button type="button" onClick={() => setShown((n) => n + MORE)} className="mt-2 h-9 rounded-lg px-2 text-xs font-semibold text-brand hover:bg-ground sm:h-8 touch-wide:h-11">
-          Load more
-        </button>
+          {t('Load more')}</button>
       ) : olderCursor ? (
         <button type="button" onClick={() => void showOlder()} disabled={loadingOlder} className="mt-2 h-9 rounded-lg px-2 text-xs font-semibold text-brand hover:bg-ground disabled:opacity-50 sm:h-8 touch-wide:h-11">
-          {loadingOlder ? 'Loading…' : 'Show older'}
+          {loadingOlder ? t('Loading…') : t('Show older')}
         </button>
       ) : null}
       {olderProblem ? (

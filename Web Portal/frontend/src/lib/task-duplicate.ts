@@ -1,4 +1,6 @@
-import { dayText } from './day-words';
+import { dayText } from './i18n/day-words-b1';
+import { plural, t } from './i18n';
+import { fmtList } from './i18n/format';
 import type { TaskNotice } from './task-notice';
 
 /**
@@ -13,13 +15,11 @@ export interface FilesOutcome {
   failed: { filename: string; reason: string }[];
 }
 
-/** "a", "a and b", "a, b and c". */
+/** "a", "a and b", "a, b and c" (in the language in force). */
 function listText(parts: string[]): string {
-  if (parts.length <= 1) return parts[0] ?? '';
-  return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+  return fmtList(parts);
 }
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const quote = (s: string) => `“${s}”`;
+const quote = (s: string) => t('“{name}”', { name: s });
 
 /** "3 Nov" this year, "3 Nov 2027" another. */
 export function shortDay(key: string, today: string): string {
@@ -41,11 +41,11 @@ export function alsoCopiedText(
   today: string,
 ): string | null {
   const out: string[] = [];
-  if (parts.startDate) out.push(`start date ${shortDay(parts.startDate, today)}`);
-  if (parts.tags?.length) out.push(`${parts.tags.length === 1 ? 'tag' : 'tags'} ${listText(parts.tags)}`);
-  if (parts.watchers) out.push(plural(parts.watchers, 'watcher'));
-  if (parts.estimatedHours) out.push(`${parts.estimatedHours} h estimate`);
-  return out.length ? `Also copied: ${listText(out)}.` : null;
+  if (parts.startDate) out.push(t('start date {day}', { day: shortDay(parts.startDate, today) }));
+  if (parts.tags?.length) out.push((parts.tags.length === 1 ? t('tag {names}', { names: listText(parts.tags) }) : t('tags {names}', { names: listText(parts.tags) })));
+  if (parts.watchers) out.push(plural(parts.watchers, { one: '{count} watcher', other: '{count} watchers' }));
+  if (parts.estimatedHours) out.push(t('{hours} h estimate', { hours: parts.estimatedHours }));
+  return out.length ? t('Also copied: {list}.', { list: listText(out) }) : null;
 }
 
 /**
@@ -55,15 +55,15 @@ export function alsoCopiedText(
 export function filesOutcomeText(o: FilesOutcome | null | undefined): string | null {
   if (!o || o.total === 0) return null;
   const names = listText(o.failed.map((f) => quote(f.filename)));
-  if (o.failed.length === 0) return `${plural(o.copied, 'file')} copied`;
-  if (o.copied === 0) return o.total === 1 ? `${names} couldn’t be copied` : `No files copied — ${names} couldn’t be copied`;
-  return `${o.copied} of ${o.total} files copied — ${names} couldn’t be copied`;
+  if (o.failed.length === 0) return plural(o.copied, { one: '{count} file copied', other: '{count} files copied' });
+  if (o.copied === 0) return o.total === 1 ? t('{names} couldn’t be copied', { names }) : t('No files copied — {names} couldn’t be copied', { names });
+  return plural(o.total, { one: '{copied} of {count} file copied — {names} couldn’t be copied', other: '{copied} of {count} files copied — {names} couldn’t be copied' }, { copied: o.copied, names });
 }
 
 /** The app's notice after a duplicate: "Task MSSP-40 created · 2 of 3 files copied — “x.dwg” couldn’t be copied", with Open. */
 export function duplicatedNotice(task: { id: string; key: string }, files: FilesOutcome | null | undefined): TaskNotice {
   const outcome = filesOutcomeText(files);
-  return { text: `Task ${task.key} created${outcome ? ` · ${outcome}` : ''}`, taskId: task.id, key: task.key };
+  return { text: outcome ? t('Task {key} created · {outcome}', { key: task.key, outcome }) : t('Task {key} created', { key: task.key }), taskId: task.id, key: task.key };
 }
 
 /** "Copies: MSSP-40, MSSP-41" — a few numbers, then how many more. */

@@ -9,6 +9,8 @@ import { APPROVAL_HINT, APPROVAL_LOCKED, isWaitingForApproval, waitingForText } 
 import { relativeTime } from '../../lib/relative-time';
 import { NeedsInternet } from '../offline/NeedsInternet';
 import { NEEDS_INTERNET, useNeedsInternet } from '../../lib/offline/online-only';
+import { t } from '../../lib/i18n';
+import { tParts } from '../i18n/fill';
 
 export interface TaskApprovalProps {
   task: ApiTask;
@@ -59,13 +61,12 @@ export function TaskApproval({ task, onSetNeedsApproval, onApprove, onSendBack }
       setBusy(null);
     }
   }
-  const setTick = async (on: boolean) => (onSetNeedsApproval ? run('tick', () => onSetNeedsApproval(on), 'Couldn’t change it. Please try again.') : false);
+  const setTick = async (on: boolean) => (onSetNeedsApproval ? run('tick', () => onSetNeedsApproval(on), t('Couldn’t change it. Please try again.')) : false);
 
   return (
     <section aria-labelledby={`${id}-heading`} data-testid="task-approval" className="min-w-0">
       <h3 id={`${id}-heading`} className="eyebrow mb-2">
-        Approval
-      </h3>
+        {t('Approval')}</h3>
 
       {waiting ? (
         <div className="mb-3 rounded-xl border border-warning/30 bg-warning-soft/50 p-3">
@@ -73,7 +74,7 @@ export function TaskApproval({ task, onSetNeedsApproval, onApprove, onSendBack }
             <ApprovalChip size="sm" />
             {info?.requestedBy ? (
               <span className="text-xs text-ink-2">
-                Finished by <bdi className="font-medium text-ink">{info.requestedBy.name}</bdi>
+                {tParts(t('Finished by {name}'), { name: <bdi dir="auto" className="font-medium text-ink">{info.requestedBy.name}</bdi> })}
                 {task.approvalRequestedAt ? ` · ${relativeTime(task.approvalRequestedAt)}` : ''}
               </span>
             ) : null}
@@ -83,9 +84,8 @@ export function TaskApproval({ task, onSetNeedsApproval, onApprove, onSendBack }
               {/* Offline app (Task 15): approving and sending back need the server. */}
               {onApprove ? (
                 <NeedsInternet>
-                <Button size="sm" loading={busy === 'approve'} disabled={busy !== null} onClick={() => void run('approve', onApprove, 'Couldn’t approve it. Please try again.')} className="touch-wide:!min-h-11">
-                  Approve
-                </Button>
+                <Button size="sm" loading={busy === 'approve'} disabled={busy !== null} onClick={() => void run('approve', onApprove, t('Couldn’t approve it. Please try again.'))} className="touch-wide:!min-h-11">
+                  {t('Approve')}</Button>
                 </NeedsInternet>
               ) : null}
               {onSendBack ? (
@@ -100,8 +100,7 @@ export function TaskApproval({ task, onSetNeedsApproval, onApprove, onSendBack }
                   }}
                   className="touch-wide:!min-h-11"
                 >
-                  Send back
-                </Button>
+                  {t('Send back')}</Button>
                 </NeedsInternet>
               ) : null}
             </div>
@@ -111,31 +110,31 @@ export function TaskApproval({ task, onSetNeedsApproval, onApprove, onSendBack }
         </div>
       ) : task.completedAt && info?.approvedBy ? (
         <p className="mb-3 text-xs text-ink-2">
-          Approved by <bdi className="font-medium text-ink">{info.approvedBy.name}</bdi>
+          {tParts(t('Approved by {name}'), { name: <bdi dir="auto" className="font-medium text-ink">{info.approvedBy.name}</bdi> })}
           {task.approvedAt ? ` · ${relativeTime(task.approvedAt)}` : ''}
         </p>
       ) : null}
 
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <span className="block text-sm font-medium text-ink">Needs approval</span>
+          <span className="block text-sm font-medium text-ink">{t('Needs approval')}</span>
           <p id={`${id}-hint`} className="text-xs text-ink-2">
-            {APPROVAL_HINT}
+            {t(APPROVAL_HINT)}
           </p>
           {lockedOn && onSetNeedsApproval ? (
             <p id={`${id}-locked`} className="mt-0.5 text-xs text-ink-2">
-              {APPROVAL_LOCKED}
+              {t(APPROVAL_LOCKED)}
             </p>
           ) : null}
           {offline && onSetNeedsApproval ? (
             <p id={`${id}-offline`} data-needs-internet className="mt-0.5 text-xs text-ink-2">
-              {NEEDS_INTERNET}
+              {t(NEEDS_INTERNET)}
             </p>
           ) : null}
         </div>
         <Toggle
           on={needs}
-          label="Needs approval"
+          label={t('Needs approval')}
           describedBy={`${id}-hint${lockedOn && onSetNeedsApproval ? ` ${id}-locked` : ''}${offline && onSetNeedsApproval ? ` ${id}-offline` : ''}`}
           disabled={!onSetNeedsApproval || lockedOn || busy !== null || offline}
           onChange={() => {
@@ -162,16 +161,16 @@ export function TaskApproval({ task, onSetNeedsApproval, onApprove, onSendBack }
             setSendError(null);
             onSendBack(reason)
               .then(() => setSending(false))
-              .catch((e: unknown) => setSendError(messageOf(e, 'Couldn’t send it back. Please try again.')))
+              .catch((e: unknown) => setSendError(messageOf(e, t('Couldn’t send it back. Please try again.'))))
               .finally(() => setBusy(null));
           }}
         />
       ) : null}
       {confirmOff ? (
         <ConfirmDialog
-          title="Turn off approval?"
-          confirmLabel="Turn off and mark done"
-          keepLabel="Keep waiting"
+          title={t('Turn off approval?')}
+          confirmLabel={t('Turn off and mark done')}
+          keepLabel={t('Keep waiting')}
           tone="primary"
           busy={busy === 'tick'}
           error={error}
@@ -183,8 +182,7 @@ export function TaskApproval({ task, onSetNeedsApproval, onApprove, onSendBack }
             })();
           }}
         >
-          It is waiting for approval. Turning approval off marks it done now.
-        </ConfirmDialog>
+          {t('It is waiting for approval. Turning approval off marks it done now.')}</ConfirmDialog>
       ) : null}
     </section>
   );

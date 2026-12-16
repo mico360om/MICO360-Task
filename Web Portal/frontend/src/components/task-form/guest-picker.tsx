@@ -7,6 +7,7 @@ import { TOUCH_TALL } from '../../lib/touch';
 import { FieldError, FieldLabel, fieldClass } from '../ui/Field';
 import { ComboPicker } from '../task-drawer/combo-picker';
 import { useOwnEscape } from '../task-drawer/save-state';
+import { t } from '../../lib/i18n';
 
 /**
  * 1.24 Guests: the parts of the Assign box that pick people outside the company — the "Internal user |
@@ -42,7 +43,7 @@ export const guestChipText = (g: { name: string; company?: string | null }) => (
 export function GuestBadge({ className = '' }: { className?: string }) {
   return (
     <span className={`inline-flex flex-none items-center rounded bg-info-soft px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-info ${className}`}>
-      {GUEST_WORDS.badge}
+      {t(GUEST_WORDS.badge)}
     </span>
   );
 }
@@ -55,7 +56,7 @@ export function AssignModeSwitch({ mode, onChange, disabled = false }: { mode: A
   const modes: AssignMode[] = ['internal', 'guest'];
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   return (
-    <div role="radiogroup" aria-label={GUEST_WORDS.modeLabel} className="inline-flex max-w-full self-start rounded-lg border border-line bg-ground p-0.5">
+    <div role="radiogroup" aria-label={t(GUEST_WORDS.modeLabel)} className="inline-flex max-w-full self-start rounded-lg border border-line bg-ground p-0.5">
       {modes.map((m, i) => {
         const on = mode === m;
         return (
@@ -81,7 +82,7 @@ export function AssignModeSwitch({ mode, onChange, disabled = false }: { mode: A
               on ? 'bg-surface text-ink shadow-sm ring-1 ring-line' : 'text-ink-2 hover:text-ink'
             }`}
           >
-            {m === 'internal' ? GUEST_WORDS.internal : GUEST_WORDS.guest}
+            {m === 'internal' ? t(GUEST_WORDS.internal) : t(GUEST_WORDS.guest)}
           </button>
         );
       })}
@@ -148,7 +149,7 @@ export function GuestPicker({
     };
   }, [projectId, query]);
 
-  if (exclude.length >= MAX_TASK_GUESTS) return <p className="text-xs text-ink-2">{GUEST_WORDS.full}</p>;
+  if (exclude.length >= MAX_TASK_GUESTS) return <p className="text-xs text-ink-2">{t(GUEST_WORDS.full)}</p>;
   if (adding !== null) {
     return (
       <NewGuestForm
@@ -170,8 +171,8 @@ export function GuestPicker({
   return (
     <div className="flex flex-col gap-1.5">
       <ComboPicker
-        label={GUEST_WORDS.search}
-        placeholder={GUEST_WORDS.search}
+        label={t(GUEST_WORDS.search)}
+        placeholder={t(GUEST_WORDS.search)}
         query={query}
         onQuery={setQuery}
         openOnFocus
@@ -193,7 +194,7 @@ export function GuestPicker({
             ) : undefined,
           };
         })}
-        emptyText={searching ? 'Searching…' : query.trim() ? GUEST_WORDS.noMatch : GUEST_WORDS.none}
+        emptyText={searching ? t('Searching…') : query.trim() ? t(GUEST_WORDS.noMatch) : t(GUEST_WORDS.none)}
         onPick={(id) => {
           const g = offered.find((x) => x.id === id);
           if (!g) return;
@@ -209,7 +210,7 @@ export function GuestPicker({
         className={`inline-flex h-9 items-center gap-1 self-start rounded-lg px-2 text-sm font-semibold text-brand transition-colors hover:bg-brand/10 disabled:opacity-60 ${TOUCH_TALL}`}
       >
         <span aria-hidden="true">+</span>
-        {GUEST_WORDS.newGuest}
+        {t(GUEST_WORDS.newGuest)}
       </button>
     </div>
   );
@@ -224,11 +225,11 @@ const draftOf = (f: Fields): GuestDraft => Object.fromEntries(ORDER.map((k) => [
 /** Why a save failed, in words (the server's own sentence when it sent one). */
 function reasonOf(err: unknown): string {
   if (err instanceof ApiError) {
-    if (err.status === 403) return err.message && !/^Request failed/.test(err.message) ? err.message : 'You don’t have permission to do that.';
+    if (err.status === 403) return err.message && !/^Request failed/.test(err.message) ? err.message : t('You don’t have permission to do that.');
     if (err.message && !/^Request failed/.test(err.message)) return err.message;
-    return 'Couldn’t add the guest. Please try again.';
+    return t('Couldn’t add the guest. Please try again.');
   }
-  return 'Couldn’t add the guest. Check your connection and try again.';
+  return t('Couldn’t add the guest. Check your connection and try again.');
 }
 
 /**
@@ -346,7 +347,7 @@ export function NewGuestForm({
   const box = (f: GuestField, type: 'text' | 'email' | 'tel', className = '') => (
     <div className={`flex min-w-0 flex-col gap-1 ${className}`}>
       <FieldLabel htmlFor={idOf(f)} required={f === 'name'}>
-        {GUEST_WORDS.labels[f]}
+        {t(GUEST_WORDS.labels[f])}
       </FieldLabel>
       <input
         ref={(el) => {
@@ -376,7 +377,7 @@ export function NewGuestForm({
   return (
     <div ref={rootRef} role="group" aria-labelledby={`${base}-title`} data-guest-form="" data-unsaved={changed || undefined} className="rounded-xl border border-line bg-ground/40 p-3">
       <h4 id={`${base}-title`} className="mb-2 text-sm font-semibold text-ink">
-        {GUEST_WORDS.newGuest}
+        {t(GUEST_WORDS.newGuest)}
       </h4>
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         {box('name', 'text', 'sm:col-span-2')}
@@ -387,13 +388,13 @@ export function NewGuestForm({
       </div>
       {first && !confirmNew ? (
         <div role="status" className="mt-2.5 rounded-lg border border-warning/40 bg-warning-soft px-3 py-2 text-sm text-ink">
-          <p className="font-medium">{GUEST_WORDS.useExisting(guestLabel(first))}</p>
+          <p className="font-medium">{t('{label} is already on the list — use them?', { label: guestLabel(first) })}</p>
           {[first.designation, first.email, first.phone].some(Boolean) ? (
             <p dir="auto" className="mt-0.5 text-xs text-ink-2">
               {[first.designation, first.email, first.phone].filter(Boolean).join(' · ')}
             </p>
           ) : null}
-          {!usable(first) ? <p className="mt-0.5 text-xs text-ink-2">{GUEST_WORDS.retired} — an admin can use them again on {GUEST_WORDS.adminTitle}.</p> : null}
+          {!usable(first) ? <p className="mt-0.5 text-xs text-ink-2">{t('Retired — an admin can use them again on {page}.', { page: t(GUEST_WORDS.adminTitle) })}</p> : null}
           <div className="mt-2 flex flex-wrap gap-2">
             {usable(first) ? (
               <button
@@ -401,7 +402,7 @@ export function NewGuestForm({
                 onClick={() => onDone(first)}
                 className={`h-9 rounded-lg bg-brand px-3 text-sm font-semibold text-white transition-colors hover:brightness-95 ${TOUCH_TALL}`}
               >
-                {GUEST_WORDS.useThem}
+                {t(GUEST_WORDS.useThem)}
               </button>
             ) : null}
             <button
@@ -409,14 +410,14 @@ export function NewGuestForm({
               onClick={() => setConfirmNew(true)}
               className={`h-9 rounded-lg border border-line bg-surface px-3 text-sm font-medium text-ink transition-colors hover:bg-ground ${TOUCH_TALL}`}
             >
-              {GUEST_WORDS.addAnyway}
+              {t(GUEST_WORDS.addAnyway)}
             </button>
           </div>
         </div>
       ) : null}
       {softly.length > 0 && (!first || confirmNew) ? (
         <div className="mt-2.5 rounded-lg bg-surface px-3 py-2 text-xs text-ink-2">
-          <p>{GUEST_WORDS.similar}</p>
+          <p>{t(GUEST_WORDS.similar)}</p>
           <ul className="mt-1 flex flex-col gap-1">
             {softly.map((g) => (
               <li key={g.id} className="flex flex-wrap items-center gap-2">
@@ -428,13 +429,12 @@ export function NewGuestForm({
                   <button
                     type="button"
                     onClick={() => onDone(g)}
-                    aria-label={`Use ${guestLabel(g)}`}
+                    aria-label={t('Use {name}', { name: guestLabel(g) })}
                     className={`h-8 rounded-md px-2 text-xs font-semibold text-brand transition-colors hover:bg-brand/10 ${TOUCH_TALL}`}
                   >
-                    Use
-                  </button>
+                    {t('Use')}</button>
                 ) : (
-                  <span className="text-ink-3">{GUEST_WORDS.retired}</span>
+                  <span className="text-ink-3">{t(GUEST_WORDS.retired)}</span>
                 )}
               </li>
             ))}
@@ -453,7 +453,7 @@ export function NewGuestForm({
           disabled={saving}
           className={`h-9 rounded-lg bg-brand px-3 text-sm font-semibold text-white transition-colors hover:brightness-95 disabled:opacity-60 ${TOUCH_TALL}`}
         >
-          {saving ? 'Adding…' : 'Add guest'}
+          {saving ? t('Adding…') : t('Add guest')}
         </button>
         <button
           type="button"
@@ -461,8 +461,7 @@ export function NewGuestForm({
           disabled={saving}
           className={`h-9 rounded-lg px-3 text-sm font-medium text-ink-2 transition-colors hover:bg-ground disabled:opacity-60 ${TOUCH_TALL}`}
         >
-          Cancel
-        </button>
+          {t('Cancel')}</button>
       </div>
     </div>
   );

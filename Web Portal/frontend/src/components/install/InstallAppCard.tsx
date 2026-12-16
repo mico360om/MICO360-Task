@@ -3,6 +3,7 @@ import { useInstallApp } from '../../lib/install-app';
 import { Button } from '../ui/Button';
 import { Logo } from '../ui/Logo';
 import { TOUCH_TALL } from '../../lib/touch';
+import { t } from '../../lib/i18n';
 
 /**
  * The Dashboard's offer to install (installable website, 13 Nov 2026): "Install MICO360 Tasks on this
@@ -21,20 +22,17 @@ export function InstallAppCard() {
       </span>
       <div className="min-w-0 flex-1 basis-56">
         <h2 id={titleId} className="text-sm font-semibold text-ink">
-          Install MICO360 Tasks on this device
-        </h2>
+          {t('Install MICO360 Tasks on this device')}</h2>
         <p className="mt-0.5 text-sm text-ink-2 phone:hidden">
-          {offer === 'ios' ? 'Add it to your Home Screen and open it like any app.' : 'Open it from your home screen or desktop like any app, in its own window.'}
+          {offer === 'ios' ? t('Add it to your Home Screen and open it like any app.') : t('Open it from your home screen or desktop like any app, in its own window.')}
         </p>
       </div>
       {/* Phone app (15 Dec 2026): on a phone, the title alone (no description) and the buttons at their normal size. */}
       <div className="flex flex-none gap-2 max-sm:w-full max-sm:justify-end">
         <Button size="sm" onClick={() => void install()} className={TOUCH_TALL}>
-          Install
-        </Button>
+          {t('Install')}</Button>
         <Button size="sm" variant="secondary" onClick={notNow} className={TOUCH_TALL}>
-          Not now
-        </Button>
+          {t('Not now')}</Button>
       </div>
     </section>
   );

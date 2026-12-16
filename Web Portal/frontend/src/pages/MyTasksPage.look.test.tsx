@@ -65,10 +65,10 @@ describe('My Tasks in the one colour scheme (1.23.8)', () => {
     renderPage();
     await userEvent.setup().click(await screen.findByRole('button', { name: 'List view' }));
     const late = await rowOf('MICO-1');
-    expect(late.className).toContain('border-l-overdue');
+    expect(late.className).toContain('border-s-overdue');
     expect(late.querySelector('.text-overdue')).not.toBeNull();
     const soon = await rowOf('MICO-2');
-    expect(soon.className).not.toContain('border-l-overdue');
+    expect(soon.className).not.toContain('border-s-overdue');
     expect(soon.textContent).toContain('Due tomorrow');
     expect(soon.querySelector('.text-soon')).not.toBeNull();
     expect(soon.querySelector('[data-status="REVIEW"]')).toHaveClass('bg-status-review-soft');

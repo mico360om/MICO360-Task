@@ -5,6 +5,7 @@ import { apiClient } from '../api/client';
 import { projectsApi } from '../api/projects';
 import { buttonClass } from './ui/Button';
 import { TOUCH_TALL } from '../lib/touch';
+import { t } from '../lib/i18n';
 
 /**
  * A company's first day: no projects yet. The personal pages (Dashboard, My Tasks, Notifications,
@@ -38,12 +39,10 @@ export function FirstStepsActions() {
   return (
     <div className="flex flex-wrap items-center justify-center gap-2">
       <Link to="/projects?new=1" className={buttonClass('primary', 'md', TOUCH_TALL)}>
-        Create a project
-      </Link>
+        {t('Create a project')}</Link>
       {isAdmin ? (
         <Link to="/admin/users?new=1" className={buttonClass('secondary', 'md', TOUCH_TALL)}>
-          Add your team
-        </Link>
+          {t('Add your team')}</Link>
       ) : null}
     </div>
   );

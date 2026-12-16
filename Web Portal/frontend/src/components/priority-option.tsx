@@ -3,6 +3,7 @@ import type { SelectOption } from './ui/SearchableSelect';
 import { ZapIcon } from './ui/PriorityBadge';
 import { PRIORITY_CLASS } from '../lib/colour-classes';
 import { SUPER_URGENT_WORDS } from '../lib/super-urgent';
+import { msg, t } from '../lib/i18n';
 
 /** The four priorities projects, templates and action items take. */
 export const PRIORITIES: Priority[] = ['LOW', 'NORMAL', 'HIGH', 'URGENT'];
@@ -11,14 +12,14 @@ export const TASK_PRIORITIES: Priority[] = [...PRIORITIES, 'SUPER_URGENT'];
 
 // 1.23.8: the bars wear the priority's colour from the one scheme (lib/colour-classes).
 const META: Record<Priority, { label: string; bars: number; tone: string }> = {
-  LOW: { label: 'Low', bars: 1, tone: PRIORITY_CLASS.LOW.text },
-  NORMAL: { label: 'Normal', bars: 2, tone: PRIORITY_CLASS.NORMAL.text },
-  HIGH: { label: 'High', bars: 3, tone: PRIORITY_CLASS.HIGH.text },
-  URGENT: { label: 'Urgent', bars: 4, tone: PRIORITY_CLASS.URGENT.text },
-  SUPER_URGENT: { label: 'Super Urgent', bars: 4, tone: PRIORITY_CLASS.SUPER_URGENT.text },
+  LOW: { label: msg('Low'), bars: 1, tone: PRIORITY_CLASS.LOW.text },
+  NORMAL: { label: msg('Normal'), bars: 2, tone: PRIORITY_CLASS.NORMAL.text },
+  HIGH: { label: msg('High'), bars: 3, tone: PRIORITY_CLASS.HIGH.text },
+  URGENT: { label: msg('Urgent'), bars: 4, tone: PRIORITY_CLASS.URGENT.text },
+  SUPER_URGENT: { label: msg('Super Urgent'), bars: 4, tone: PRIORITY_CLASS.SUPER_URGENT.text },
 };
 
-export const priorityLabel = (p: Priority) => META[p]?.label ?? p;
+export const priorityLabel = (p: Priority) => (META[p] ? t(META[p].label) : p);
 
 /** Signal-style bars: one for Low up to four for Urgent, in the priority's colour (Super Urgent: a bolt). */
 export function PriorityBars({ priority }: { priority: Priority }) {
@@ -33,7 +34,7 @@ export function PriorityBars({ priority }: { priority: Priority }) {
 
 /** The priorities as picker choices, each with its bars. */
 export function priorityOptions(): SelectOption[] {
-  return PRIORITIES.map((p) => ({ value: p, label: META[p].label, icon: <PriorityBars priority={p} /> }));
+  return PRIORITIES.map((p) => ({ value: p, label: t(META[p].label), icon: <PriorityBars priority={p} /> }));
 }
 
 /**
@@ -44,9 +45,9 @@ export function taskPriorityOptions(opts: { maySetSuperUrgent?: boolean; current
   const locked = opts.maySetSuperUrgent === false;
   const isSuper = opts.current === 'SUPER_URGENT';
   return TASK_PRIORITIES.map((p) => {
-    const o: SelectOption = { value: p, label: META[p].label, icon: <PriorityBars priority={p} /> };
-    if (locked && p === 'SUPER_URGENT' && !isSuper) return { ...o, disabled: true, hint: SUPER_URGENT_WORDS.set };
-    if (locked && isSuper && p !== 'SUPER_URGENT') return { ...o, disabled: true, hint: SUPER_URGENT_WORDS.remove };
+    const o: SelectOption = { value: p, label: t(META[p].label), icon: <PriorityBars priority={p} /> };
+    if (locked && p === 'SUPER_URGENT' && !isSuper) return { ...o, disabled: true, hint: t(SUPER_URGENT_WORDS.set) };
+    if (locked && isSuper && p !== 'SUPER_URGENT') return { ...o, disabled: true, hint: t(SUPER_URGENT_WORDS.remove) };
     return o;
   });
 }

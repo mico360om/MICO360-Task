@@ -1,4 +1,5 @@
-import { dayText } from './day-words';
+import { dayText } from './i18n/day-words-b1';
+import { t } from './i18n';
 
 /**
  * "New tasks are due today" (a project setting): the server gives a task created without a due date
@@ -24,8 +25,8 @@ export function defaultDueDay(
 
 /** "Due today (this project’s setting)", or the day when it isn't today: "Due Tue 27 Oct (this project’s setting)". */
 export function defaultDueNote(day: string, today: string): string {
-  if (day === today) return 'Due today (this project’s setting)';
+  if (day === today) return t('Due today (this project’s setting)');
   const sameYear = day.slice(0, 4) === today.slice(0, 4);
   const words = dayText(day, { weekday: 'short', year: !sameYear });
-  return `Due ${words} (this project’s setting)`;
+  return t('Due {day} (this project’s setting)', { day: words });
 }

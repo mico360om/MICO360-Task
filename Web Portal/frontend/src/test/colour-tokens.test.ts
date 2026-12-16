@@ -51,7 +51,7 @@ const ALLOWED: Array<[file: string, includes: string, why: string]> = [
   ['components/admin/error-log-words.ts', "BLOCKED: { label: msg('Blocked'), tone: 'warning' }", 'the Error log’s “blocked file” kind, not a task status'],
   ['components/chat/MessageItem.tsx', "const seen = onBubble ? 'text-sky-200' : 'text-info';", 'a chat message’s read tick on the brand bubble, not a status'],
   ['components/templates/TemplateStart.tsx', 'rounded-xl bg-warning-soft px-3 py-2 text-xs font-medium text-warning', 'a caution before creating a project (tasks would start overdue), not a task’s state'],
-  ['pages/DashboardPage.tsx', '<span className="text-success">{Icon.checkCircle}</span>Nothing due', 'the all-clear tick, not a status'],
+  ['pages/DashboardPage.tsx', "<span className=\"text-success\">{Icon.checkCircle}</span>{tx('Nothing due", 'the all-clear tick, not a status'],
   ['components/project-dashboard/parts.tsx', "const BAR_TONE = { brand: 'bg-brand', success: 'bg-success', danger: 'bg-danger'", 'the list of bar tones: the general ones beside the scheme’s'],
   ['pages/ManagementPage.tsx', "tone?: 'brand' | 'success' | 'warning' | 'info' | 'danger' | 'overdue' | 'late'", 'the list of tile tones: the general ones beside the scheme’s'],
   ['components/management/parts.tsx', "type Tone = 'danger' | 'warning' | 'neutral' | 'overdue';", 'the list of number tones: the general ones beside the scheme’s'],

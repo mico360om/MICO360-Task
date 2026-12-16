@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { ApiTask, Priority, RecurrenceRule } from '../../api/tasks';
 import { statusMeta } from '../../lib/taskStatus';
-import { dueInputValue, formatDueDay, isTaskLate } from '../../lib/due-display';
+import { dueInputValue, isTaskLate } from '../../lib/due-display';
+import { formatDueDay } from '../../lib/i18n/day-words-b1';
 import { RecurrenceEditor } from '../RecurrenceEditor';
 import { Avatar } from '../ui/Avatar';
 import { PriorityBadge } from '../ui/PriorityBadge';
@@ -15,6 +16,8 @@ import { AssignModeSwitch, GuestBadge, GuestPicker, guestChipText, type AssignMo
 import { GuestDetailsDialog, guestChipName, type DrawerGuest } from './guests';
 import { NeedsInternetArea } from '../offline/NeedsInternet';
 import { SUPER_URGENT_WORDS, useMaySetSuperUrgent } from '../../lib/super-urgent';
+import { msg, t } from '../../lib/i18n';
+import { tParts } from '../i18n/fill';
 
 export interface DrawerAssignee {
   id: string;
@@ -29,7 +32,7 @@ export interface DrawerStatusColumn {
 export type FieldPatch = { title?: string; description?: string; priority?: Priority; dueDate?: string | null; weight?: number | null };
 
 const PRIORITIES: Priority[] = ['LOW', 'NORMAL', 'HIGH', 'URGENT', 'SUPER_URGENT'];
-const PRIORITY_LABEL: Record<Priority, string> = { LOW: 'Low', NORMAL: 'Normal', HIGH: 'High', URGENT: 'Urgent', SUPER_URGENT: 'Super Urgent' };
+const PRIORITY_NAME: Record<Priority, string> = { LOW: msg('Low'), NORMAL: msg('Normal'), HIGH: msg('High'), URGENT: msg('Urgent'), SUPER_URGENT: msg('Super Urgent') };
 const PRIORITY_DOT: Record<Priority, string> = {
   LOW: 'rgb(var(--c-ink-3))',
   NORMAL: 'rgb(var(--c-info))',
@@ -84,21 +87,21 @@ function StatusField({ task, columns, onChange }: { task: ApiTask; columns: Draw
   const meta = statusMeta(current?.category ?? task.columnCategory);
   if (!onChange || columns.length === 0) {
     return (
-      <Row label="Status">
+      <Row label={t('Status')}>
         <span className="inline-flex h-9 items-center gap-2 text-sm text-ink">
           <span className="h-2.5 w-2.5 rounded-full" style={{ background: meta.color }} aria-hidden />
-          {meta.label}
+          {t(meta.label)}
         </span>
       </Row>
     );
   }
   return (
-    <Row label="Status" labelFor={id}>
+    <Row label={t('Status')} labelFor={id}>
       <div className="relative">
         <Dot color={meta.color} />
         <select
           id={id}
-          aria-label="Status"
+          aria-label={t('Status')}
           value={value}
           disabled={save.busy}
           onChange={async (e) => {
@@ -153,7 +156,7 @@ function PriorityField({
     try {
       setSuggestion(await onSuggest());
     } catch (err) {
-      setSuggestError(failureMessage(err, 'The AI suggestion failed.'));
+      setSuggestError(failureMessage(err, t('The AI suggestion failed.')));
     } finally {
       setSuggesting(false);
     }
@@ -161,7 +164,7 @@ function PriorityField({
 
   if (!onSave) {
     return (
-      <Row label="Priority">
+      <Row label={t('Priority')}>
         <div className="flex h-9 items-center">
           <PriorityBadge priority={priority} />
         </div>
@@ -169,16 +172,16 @@ function PriorityField({
     );
   }
   return (
-    <Row label="Priority" labelFor={id}>
+    <Row label={t('Priority')} labelFor={id}>
       <div className="flex items-center gap-1.5">
         <div className="relative min-w-0 flex-1">
           <Dot color={PRIORITY_DOT[value]} />
-          <select id={id} aria-label="Priority" value={value} disabled={save.busy} onChange={(e) => void apply(e.target.value as Priority)} className={selectClass}>
+          <select id={id} aria-label={t('Priority')} value={value} disabled={save.busy} onChange={(e) => void apply(e.target.value as Priority)} className={selectClass}>
             {PRIORITIES.map((p) => {
               const locked = !maySetSuperUrgent && (priority === 'SUPER_URGENT' ? p !== 'SUPER_URGENT' : p === 'SUPER_URGENT');
               return (
                 <option key={p} value={p} disabled={locked} title={locked ? (priority === 'SUPER_URGENT' ? SUPER_URGENT_WORDS.remove : SUPER_URGENT_WORDS.set) : undefined}>
-                  {PRIORITY_LABEL[p]}
+                  {t(PRIORITY_NAME[p])}
                   {locked && p === 'SUPER_URGENT' ? ` (${SUPER_URGENT_WORDS.set.toLowerCase()})` : ''}
                 </option>
               );
@@ -191,13 +194,12 @@ function PriorityField({
             type="button"
             onClick={() => void suggest()}
             disabled={suggesting}
-            aria-label="Suggest priority with AI"
-            title="Suggest a priority with AI"
+            aria-label={t('Suggest priority with AI')}
+            title={t('Suggest a priority with AI')}
             className="inline-flex h-10 flex-none items-center gap-1 rounded-lg border border-line px-2 text-[11px] font-semibold text-brand transition-colors hover:border-brand disabled:opacity-60 sm:h-9 touch-wide:h-11"
           >
             {suggesting ? <span className="h-3 w-3 animate-spin rounded-full border-2 border-brand/30 border-t-brand" aria-hidden /> : <Sparkle />}
-            AI
-          </button>
+            <span translate="no">AI</span></button>
         ) : null}
       </div>
       {suggestion ? (
@@ -209,27 +211,26 @@ function PriorityField({
             <span>
               {suggestion.priority === value ? (
                 <>
-                  AI agrees: <strong>{PRIORITY_LABEL[suggestion.priority]}</strong> is right.{' '}
+                  {tParts(t('AI agrees: {priority} is right.'), { priority: <strong>{t(PRIORITY_NAME[suggestion.priority])}</strong> })}{' '}
                 </>
               ) : (
                 <>
-                  AI suggests <strong>{PRIORITY_LABEL[suggestion.priority]}</strong>.{' '}
+                  {tParts(t('AI suggests {priority}.'), { priority: <strong>{t(PRIORITY_NAME[suggestion.priority])}</strong> })}{' '}
                 </>
               )}
-              <span className="text-ink-2">{suggestion.reason}</span>
+              <span dir="auto" className="text-ink-2">{suggestion.reason}</span>
             </span>
           </p>
           {suggestion.priority === value ? (
             <div className="mt-2 flex gap-2">
               <button type="button" onClick={() => setSuggestion(null)} className="h-8 rounded-md px-2.5 font-medium text-ink-2 hover:bg-ground touch-wide:h-11">
-                OK
-              </button>
+                {t('OK')}</button>
             </div>
           ) : (
             <div className="mt-2 flex gap-2">
               <button
                 type="button"
-                aria-label={`Apply ${PRIORITY_LABEL[suggestion.priority]}`}
+                aria-label={t('Apply {priority}', { priority: t(PRIORITY_NAME[suggestion.priority]) })}
                 onClick={() => {
                   const next = suggestion.priority;
                   setSuggestion(null);
@@ -237,11 +238,9 @@ function PriorityField({
                 }}
                 className="h-8 rounded-md bg-brand px-2.5 font-semibold text-white hover:bg-brand-2 touch-wide:h-11"
               >
-                Apply
-              </button>
+                {t('Apply')}</button>
               <button type="button" onClick={() => setSuggestion(null)} className="h-8 rounded-md px-2.5 text-ink-2 hover:bg-ground touch-wide:h-11">
-                Dismiss
-              </button>
+                {t('Dismiss')}</button>
             </div>
           )}
         </div>
@@ -269,7 +268,7 @@ function WeightField({ weight, defaultWeight, onSave }: { weight: number | null;
   const choices = weightChoices(defaultWeight);
   if (!onSave) {
     return (
-      <Row label="Weight">
+      <Row label={t('Weight')}>
         <div className="flex h-9 items-center text-sm text-ink">{choices.find((c) => c.value === stored)?.label ?? stored}</div>
       </Row>
     );
@@ -279,9 +278,9 @@ function WeightField({ weight, defaultWeight, onSave }: { weight: number | null;
     if (!(await save.run(() => onSave?.(next ? Number(next) : null)))) setValue(stored);
   }
   return (
-    <Row label="Weight" labelFor={id}>
+    <Row label={t('Weight')} labelFor={id}>
       <div className="relative min-w-0">
-        <select id={id} aria-label="Weight" value={value} disabled={save.busy} onChange={(e) => void apply(e.target.value)} className={`${selectClass} !ps-3`}>
+        <select id={id} aria-label={t('Weight')} value={value} disabled={save.busy} onChange={(e) => void apply(e.target.value)} className={`${selectClass} !ps-3`}>
           {choices.map((c) => (
             <option key={c.value} value={c.value}>
               {c.label}
@@ -310,21 +309,21 @@ function DueDateField({ task, timeZone, onSave }: { task: ApiTask; timeZone: str
 
   if (!onSave) {
     return (
-      <Row label="Due date">
+      <Row label={t('Due date')}>
         <span className={`inline-flex h-9 items-center gap-2 text-sm ${overdue ? `font-semibold ${OVERDUE_CLASS.text}` : 'text-ink'}`}>
-          {formatDueDay(task.dueDate, timeZone) || 'No due date'}
-          {overdue ? <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${OVERDUE_CLASS.chip}`}>Overdue</span> : null}
+          {formatDueDay(task.dueDate, timeZone) || t('No due date')}
+          {overdue ? <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${OVERDUE_CLASS.chip}`}>{t('Overdue')}</span> : null}
         </span>
       </Row>
     );
   }
   return (
-    <Row label="Due date" labelFor={id}>
+    <Row label={t('Due date')} labelFor={id}>
       <div className="flex items-center gap-1.5">
         <input
           id={id}
           type="date"
-          aria-label="Due date"
+          aria-label={t('Due date')}
           aria-invalid={overdue || undefined}
           aria-describedby={overdue ? `${id}-overdue` : undefined}
           value={value}
@@ -337,8 +336,8 @@ function DueDateField({ task, timeZone, onSave }: { task: ApiTask; timeZone: str
             type="button"
             onClick={() => void apply('')}
             disabled={save.busy}
-            aria-label="Clear due date"
-            title="Clear due date"
+            aria-label={t('Clear due date')}
+            title={t('Clear due date')}
             className="grid h-10 w-10 flex-none place-items-center rounded-lg text-ink-3 transition-colors hover:bg-ground hover:text-danger sm:h-9 sm:w-9 touch-wide:h-11 touch-wide:w-11"
           >
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -349,8 +348,7 @@ function DueDateField({ task, timeZone, onSave }: { task: ApiTask; timeZone: str
       </div>
       {overdue ? (
         <p id={`${id}-overdue`} className={`mt-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${OVERDUE_CLASS.chip}`}>
-          Overdue
-        </p>
+          {t('Overdue')}</p>
       ) : null}
       <SaveIndicator state={save.state} />
     </Row>
@@ -360,7 +358,7 @@ function DueDateField({ task, timeZone, onSave }: { task: ApiTask; timeZone: str
 function RepeatField({ task, timeZone, onSet }: { task: ApiTask; timeZone: string; onSet: (rule: RecurrenceRule | null) => Promise<void> | void }) {
   const save = useSaveState();
   return (
-    <Row label="Repeat">
+    <Row label={t('Repeat')}>
       {!task.recurrenceNextId ? (
         // Offline app (fix round 1): the repeat is saved on the server only.
         <NeedsInternetArea>
@@ -375,7 +373,7 @@ function RepeatField({ task, timeZone, onSet }: { task: ApiTask; timeZone: strin
         </NeedsInternetArea>
       ) : (
         // Repeating an earlier copy would start a second, parallel series.
-        <p className="pt-2 text-xs text-ink-2">An earlier copy of a repeating series — change the repeat on its newest copy.</p>
+        <p className="pt-2 text-xs text-ink-2">{t('An earlier copy of a repeating series — change the repeat on its newest copy.')}</p>
       )}
       <SaveIndicator state={save.state} />
     </Row>
@@ -452,14 +450,14 @@ function AssigneesField({
           </NeedsInternetArea>
         ) : onAssign ? (
           <ComboPicker
-            label="Find a teammate"
-            placeholder="Search by name…"
+            label={t('Find a teammate')}
+            placeholder={t('Search by name…')}
             query={query}
             onQuery={setQuery}
             alwaysOpen
             autoFocus
             options={matches.map((u) => ({ id: u.id, label: u.name, lead: <span aria-hidden="true" className="flex"><Avatar name={u.name} size="sm" src={u.avatarUrl} /></span> }))}
-            emptyText={assignable.length === assigned.size ? 'Everyone on the project is assigned.' : 'No teammate matches.'}
+            emptyText={assignable.length === assigned.size ? t('Everyone on the project is assigned.') : t('No teammate matches.')}
             onPick={(userId) => {
               setQuery('');
               void save.run(() => onAssign(userId));
@@ -468,15 +466,14 @@ function AssigneesField({
           />
         ) : null}
         <button type="button" onClick={closePicker} className="h-8 self-start rounded-md px-2 text-xs font-medium text-ink-2 hover:bg-ground touch-wide:h-11">
-          Done
-        </button>
+          {t('Done')}</button>
       </div>
     ) : null;
   return (
-    <Row label="Assigned" below={pickingBox}>
-      {assignees.length === 0 ? <p className="pt-2 text-sm text-ink-3 sm:pt-1.5">Unassigned</p> : null}
+    <Row label={t('Assigned')} below={pickingBox}>
+      {assignees.length === 0 ? <p className="pt-2 text-sm text-ink-3 sm:pt-1.5">{t('Unassigned')}</p> : null}
       {assignees.length > 0 || guests.length > 0 ? (
-        <ul ref={listRef} aria-label="Assigned" className="flex flex-wrap items-center gap-1.5 pt-1">
+        <ul ref={listRef} aria-label={t('Assigned')} className="flex flex-wrap items-center gap-1.5 pt-1">
           {assignees.map((a) => (
             <li key={a.id} className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-line bg-surface py-0.5 ps-0.5 pe-1 text-xs text-ink">
               <Avatar name={a.name} size="sm" src={a.avatarUrl} />
@@ -487,8 +484,8 @@ function AssigneesField({
                 <button
                   type="button"
                   onClick={() => void save.run(() => onUnassign(a.id))}
-                  aria-label={`Remove ${a.name}`}
-                  title={`Remove ${a.name}`}
+                  aria-label={t('Remove {name}', { name: a.name })}
+                  title={t('Remove {name}', { name: a.name })}
                   className="grid h-7 w-7 flex-none place-items-center rounded-full text-ink-3 transition-colors hover:bg-danger-soft hover:text-danger sm:h-5 sm:w-5 touch-wide:h-11 touch-wide:w-11 touch-wide:-my-2 touch-wide:-me-2.5"
                 >
                   ×
@@ -522,7 +519,7 @@ function AssigneesField({
           onClick={() => setPicking(true)}
           className="mt-1.5 inline-flex h-8 items-center gap-1 rounded-full border border-dashed border-line px-2.5 text-xs font-medium text-ink-2 transition-colors hover:border-brand hover:text-brand sm:h-7 touch-wide:h-11"
         >
-          <span aria-hidden="true">+</span> Add assignee
+          <span aria-hidden="true">+</span> {t('Add assignee')}
         </button>
       ) : null}
       <SaveIndicator state={save.state} />
@@ -587,18 +584,16 @@ export function PropertiesPanel({
   return (
     <section aria-labelledby="task-props-heading" className="rounded-2xl border border-line bg-surface p-3 sm:p-4">
       <h3 id="task-props-heading" className="eyebrow mb-1">
-        Details
-      </h3>
+        {t('Details')}</h3>
       {inSeries && onSaveField ? (
         <fieldset className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-ground/60 px-2.5 py-2 text-xs">
-          <legend className="sr-only">Apply edits to</legend>
+          <legend className="sr-only">{t('Apply edits to')}</legend>
           <span aria-hidden="true" className="font-medium text-ink-2">
-            Edits apply to
-          </span>
+            {t('Edits apply to')}</span>
           {(['one', 'series'] as const).map((s) => (
             <label key={s} className="inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 text-ink touch-wide:min-h-11">
               <input type="radio" name="task-edit-scope" checked={scope === s} onChange={() => onScope(s)} className="accent-brand" />
-              {s === 'one' ? 'This task' : 'Entire series'}
+              {s === 'one' ? t('This task') : t('Entire series')}
             </label>
           ))}
         </fieldset>

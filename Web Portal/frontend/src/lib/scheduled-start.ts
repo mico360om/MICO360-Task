@@ -1,4 +1,5 @@
-import { dayText } from './day-words';
+import { dayText } from './i18n/day-words-b1';
+import { t } from './i18n';
 import { todayKey } from './due-date';
 import { isTaskDone } from './due-display';
 
@@ -26,12 +27,12 @@ const words = (day: string, today: string) => dayText(day, { year: day.slice(0, 
 /** Under the form's Start date: "Scheduled for 20 Nov — …" when it is later than today, else null. */
 export function scheduledNote(start: string, today: string): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || start <= today) return null;
-  return `Scheduled for ${words(start, today)} — it waits under Upcoming until then.`;
+  return t('Scheduled for {day} — it waits under Upcoming until then.', { day: words(start, today) });
 }
 
 /** "Starts 20 Nov" (the year when it isn't this one), on a waiting task. */
 export function startsText(day: string, today: string): string {
-  return `Starts ${words(day, today)}`;
+  return t('Starts {day}', { day: words(day, today) });
 }
 
 /**

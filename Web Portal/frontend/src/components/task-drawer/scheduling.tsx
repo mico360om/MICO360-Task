@@ -8,6 +8,7 @@ import { dueDayKey, todayKey } from '../../lib/due-date';
 import { dayLabel } from '../calendar/calendar-ui';
 import { PlanTimeDialog, ReminderEditor, reasonOf } from '../calendar/scheduling-dialogs';
 import { HATCH_STYLE } from '../calendar/schedule-chips';
+import { t } from '../../lib/i18n';
 
 /**
  * The task panel's calendar scheduling (owner, 11 Nov 2026): "Reminders" — mine on this task, and the
@@ -53,13 +54,13 @@ export function TaskScheduling({ task, timeZone }: { task: ApiTask; timeZone: st
   return (
     <div className="flex flex-col gap-4">
       <section aria-labelledby="task-reminders-heading">
-        {head('task-reminders-heading', 'Reminders', openReminders, () => setOpenReminders((o) => !o), remindersQ.data?.reminders.length)}
+        {head('task-reminders-heading', t('Reminders'), openReminders, () => setOpenReminders((o) => !o), remindersQ.data?.reminders.length)}
         {openReminders ? (
           <div className="mt-2">
             {archived ? (
-              <p className="mb-2 text-xs text-ink-2">This task is archived — its reminders and planned time wait (not sent, not counted) until it is unarchived.</p>
+              <p className="mb-2 text-xs text-ink-2">{t('This task is archived — its reminders and planned time wait (not sent, not counted) until it is unarchived.')}</p>
             ) : done ? (
-              <p className="mb-2 text-xs text-ink-2">This task is done — its reminders wait (not sent) until it is reopened.</p>
+              <p className="mb-2 text-xs text-ink-2">{t('This task is done — its reminders wait (not sent) until it is reopened.')}</p>
             ) : null}
             {said ? <p role="status" className="mb-2 text-xs text-ink-2">{said}</p> : null}
             <ReminderEditor task={task} timeZone={timeZone} people={people} compact onChanged={setSaid} />
@@ -67,12 +68,12 @@ export function TaskScheduling({ task, timeZone }: { task: ApiTask; timeZone: st
         ) : null}
       </section>
       <section aria-labelledby="task-blocks-heading">
-        {head('task-blocks-heading', 'Planned time', openBlocks, () => setOpenBlocks((o) => !o), blocks.length || undefined)}
+        {head('task-blocks-heading', t('Planned time'), openBlocks, () => setOpenBlocks((o) => !o), blocks.length || undefined)}
         {openBlocks ? (
           <div className="mt-2 flex flex-col gap-2">
             {blocksQ.isLoading ? <div className="skeleton h-8" /> : null}
             {blocks.length ? (
-              <ul aria-label="Planned time" className="flex flex-col gap-1.5">
+              <ul aria-label={t('Planned time')} className="flex flex-col gap-1.5">
                 {blocks.map((b) => {
                   const s = minutesAt(b.startAt, timeZone);
                   const e = minutesAt(b.endAt, timeZone);
@@ -81,9 +82,8 @@ export function TaskScheduling({ task, timeZone }: { task: ApiTask; timeZone: st
                     <li key={b.id} style={HATCH_STYLE} className="flex items-center gap-2 rounded-lg border border-dashed border-brand/50 bg-surface px-2.5 py-1.5 text-sm">
                       <span className="min-w-0 flex-1">
                         <span className="block text-ink">{words}</span>
-                        <span className="block text-[11px] text-ink-2">
-                          {b.userName}
-                          {b.plannedById !== b.userId ? ` · planned by ${b.plannedByName}` : ''}
+                        <span dir="auto" className="block text-[11px] text-ink-2">
+                          {b.plannedById !== b.userId ? t('{name} · planned by {planner}', { name: b.userName, planner: b.plannedByName }) : b.userName}
                         </span>
                       </span>
                       {b.canChange ? (
@@ -95,27 +95,25 @@ export function TaskScheduling({ task, timeZone }: { task: ApiTask; timeZone: st
                               await api.removeBlock(task.id, b.id);
                               refresh();
                             } catch (err) {
-                              setProblem(`Couldn’t remove it — ${reasonOf(err)}.`);
+                              setProblem(t('Couldn’t remove it — {reason}.', { reason: reasonOf(err) }));
                             }
                           }}
-                          aria-label={`Remove the planned time ${words}`}
+                          aria-label={t('Remove the planned time {when}', { when: words })}
                           className="rounded-md border border-line bg-surface px-2 py-1 text-xs font-semibold text-danger hover:border-danger/50 touch-wide:min-h-11"
                         >
-                          Remove
-                        </button>
+                          {t('Remove')}</button>
                       ) : null}
                     </li>
                   );
                 })}
               </ul>
             ) : blocksQ.isSuccess ? (
-              <p className="text-sm text-ink-2">No time planned yet.</p>
+              <p className="text-sm text-ink-2">{t('No time planned yet.')}</p>
             ) : null}
             {problem ? <p role="alert" className="text-sm text-danger">{problem}</p> : null}
             {!done && !archived && (blocksQ.data?.forPeople.length ?? 0) > 0 ? (
               <button type="button" onClick={() => setPlanning(true)} className="self-start rounded-lg border border-line px-3 py-1.5 text-sm font-semibold text-brand hover:border-brand touch-wide:min-h-11">
-                Plan time
-              </button>
+                {t('Plan time')}</button>
             ) : null}
           </div>
         ) : null}
@@ -136,7 +134,7 @@ export function TaskScheduling({ task, timeZone }: { task: ApiTask; timeZone: st
               setPlanning(false);
               return null;
             } catch (err) {
-              return `Couldn’t plan the time — ${reasonOf(err)}.`;
+              return t('Couldn’t plan the time — {reason}.', { reason: reasonOf(err) });
             }
           }}
         />

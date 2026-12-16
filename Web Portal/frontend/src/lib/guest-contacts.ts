@@ -7,6 +7,7 @@
  * filter, and the words. Shared byte-for-byte by the website and the server (a copy test fails on drift).
  */
 import { checkExternalContact, EXTERNAL_CONTACT_LIMITS } from './external-contacts';
+import { t } from './i18n';
 
 /** The most characters each field can have (a guest's own fields as today's external contacts; notes are admins'). */
 export const GUEST_LIMITS = {
@@ -54,7 +55,7 @@ export function checkGuest(draft: GuestDraft): GuestCheck {
   if (!check.ok) {
     const problems: Partial<Record<GuestField, string>> = {};
     for (const k of ['name', 'company', 'designation', 'email', 'phone'] as const) if (check.problems[k]) problems[k] = check.problems[k];
-    if (problems.name === 'Enter the contact’s name.') problems.name = 'Enter the guest’s name.';
+    if (problems.name === t('Enter the contact’s name.')) problems.name = t('Enter the guest’s name.');
     return { ok: false, problems };
   }
   const { name, company, designation, email, phone } = check.contact;
@@ -70,7 +71,7 @@ export function cleanNote(note: string | null | undefined): string | null {
 /** What is wrong with a per-task note, or null. */
 export function noteProblem(note: string | null | undefined): string | null {
   const text = cleanNote(note);
-  return text && text.length > GUEST_LIMITS.note ? `A note can have at most ${GUEST_LIMITS.note} characters.` : null;
+  return text && text.length > GUEST_LIMITS.note ? t('A note can have at most {count} characters.', { count: GUEST_LIMITS.note }) : null;
 }
 
 /**
@@ -153,8 +154,8 @@ export function guestsCardLine(guests: { name: string; company?: string | null }
 export function withGuestsText(guests: { name: string; company?: string | null }[] | null | undefined): string {
   const labels = (guests ?? []).map(guestLabel);
   if (labels.length === 0) return '';
-  const list = labels.length === 1 ? labels[0] : `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
-  return `with guest${labels.length > 1 ? 's' : ''} ${list}`;
+  if (labels.length === 1) return t('with guest {name}', { name: labels[0] });
+  return t('with guests {names} and {last}', { names: labels.slice(0, -1).join(t(', ', undefined, 'list')), last: labels[labels.length - 1] });
 }
 
 /** Does the task have this guest (by id)? */
@@ -184,38 +185,121 @@ export function guestCompanyOptions(tasks: { guests?: { company?: string | null 
 
 /** The words every part of the website uses for guests (the server's refusals use the same). */
 export const GUEST_WORDS = {
-  heading: 'Guests',
-  one: 'Guest',
-  badge: 'Guest',
-  hint: 'People outside the company named on this task for the record. They can’t sign in, see the task or get emails.',
-  internal: 'Internal user',
-  guest: 'Guest',
-  modeLabel: 'Assign',
-  search: 'Search guests by name, company, email or phone',
-  none: 'No guests yet.',
-  noMatch: 'No guest on the list matches.',
-  newGuest: 'New guest',
-  addNew: '+ New guest',
-  useExisting: (label: string) => `${label} is already on the list — use them?`,
-  useThem: 'Use them',
-  addAnyway: 'No, add a new guest',
-  similar: 'Guests with the same name are on the list:',
-  needsTeam: 'Add at least one person from your team to look after this task.',
-  lastTeamMember: 'This task has guests, so it needs at least one person from your team. Add someone else first.',
-  responsibleLine: 'added as the person responsible for the guests',
-  retired: 'Retired',
-  copy: 'Copy',
-  copied: 'Copied',
-  remove: 'Remove guest',
-  note: 'Note for this task',
-  filter: 'Guest',
-  filterCompany: 'Guest company',
-  anyGuest: 'Any guest',
-  anyCompany: 'Any company',
-  full: `This task has ${MAX_TASK_GUESTS} guests, the most it can have.`,
-  wrongCompany: 'This guest is on another company’s list.',
-  adminTitle: 'Guest contacts',
-  adminHint: 'Your company’s list of guests — people outside the company named on tasks for the record. They never sign in or get emails.',
-  inUse: 'This guest is on tasks (some may be in the Recycle Bin), so they can’t be removed. Retire them instead.',
-  labels: { name: 'Name', company: 'Company', designation: 'Designation', email: 'Email', phone: 'Phone', notes: 'Notes' },
+  get heading() {
+    return t('Guests');
+  },
+  get one() {
+    return t('Guest');
+  },
+  get badge() {
+    return t('Guest');
+  },
+  get hint() {
+    return t('People outside the company named on this task for the record. They can’t sign in, see the task or get emails.');
+  },
+  get internal() {
+    return t('Internal user');
+  },
+  get guest() {
+    return t('Guest');
+  },
+  get modeLabel() {
+    return t('Assign');
+  },
+  get search() {
+    return t('Search guests by name, company, email or phone');
+  },
+  get none() {
+    return t('No guests yet.');
+  },
+  get noMatch() {
+    return t('No guest on the list matches.');
+  },
+  get newGuest() {
+    return t('New guest');
+  },
+  get addNew() {
+    return t('+ New guest');
+  },
+  useExisting: (label: string) => t('{name} is already on the list — use them?', { name: label }),
+  get useThem() {
+    return t('Use them');
+  },
+  get addAnyway() {
+    return t('No, add a new guest');
+  },
+  get similar() {
+    return t('Guests with the same name are on the list:');
+  },
+  get needsTeam() {
+    return t('Add at least one person from your team to look after this task.');
+  },
+  get lastTeamMember() {
+    return t('This task has guests, so it needs at least one person from your team. Add someone else first.');
+  },
+  get responsibleLine() {
+    return t('added as the person responsible for the guests');
+  },
+  get retired() {
+    return t('Retired');
+  },
+  get copy() {
+    return t('Copy');
+  },
+  get copied() {
+    return t('Copied');
+  },
+  get remove() {
+    return t('Remove guest');
+  },
+  get note() {
+    return t('Note for this task');
+  },
+  get filter() {
+    return t('Guest');
+  },
+  get filterCompany() {
+    return t('Guest company');
+  },
+  get anyGuest() {
+    return t('Any guest');
+  },
+  get anyCompany() {
+    return t('Any company');
+  },
+  get full() {
+    return t('This task has {count} guests, the most it can have.', { count: MAX_TASK_GUESTS });
+  },
+  get wrongCompany() {
+    return t('This guest is on another company’s list.');
+  },
+  get adminTitle() {
+    return t('Guest contacts');
+  },
+  get adminHint() {
+    return t('Your company’s list of guests — people outside the company named on tasks for the record. They never sign in or get emails.');
+  },
+  get inUse() {
+    return t('This guest is on tasks (some may be in the Recycle Bin), so they can’t be removed. Retire them instead.');
+  },
+  labels: {
+    get name() {
+      return t('Name');
+    },
+    get company() {
+      return t('Company');
+    },
+    get designation() {
+      return t('Designation');
+    },
+    get email() {
+      return t('Email');
+    },
+    get phone() {
+      return t('Phone');
+    },
+    get notes() {
+      return t('Notes');
+    },
+  },
 } as const;

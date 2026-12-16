@@ -4,16 +4,17 @@
  * Finished by anyone else, it waits — in its project's Review column, or where it was — until it is
  * approved (then it is done) or sent back with a reason (then it is in progress again).
  */
+import { msg, t } from './i18n';
 
 /** The tick's one-line hint (task form and task panel). */
-export const APPROVAL_HINT = 'A project manager must approve it before it counts as done.';
+export const APPROVAL_HINT = msg('A project manager must approve it before it counts as done.');
 
 /**
  * Why the tick can't be taken off: turning "Needs approval" off is only for the project's managers and
  * administrators (owner, 30 Oct — the server refuses anyone else), so for everyone else a tick that is
  * on stays on.
  */
-export const APPROVAL_LOCKED = 'Only the project’s managers can turn this off.';
+export const APPROVAL_LOCKED = msg('Only the project’s managers can turn this off.');
 
 /**
  * Approve and Send back, in the same words wherever they are offered: the task panel, the To approve
@@ -21,25 +22,39 @@ export const APPROVAL_LOCKED = 'Only the project’s managers can turn this off.
  * kept in step by its drift test).
  */
 export const DECISION_WORDS = {
-  waiting: 'Waiting for approval',
-  approve: 'Approve',
-  sendBack: 'Send back',
-  cancel: 'Cancel',
-  reasonLabel: 'Why are you sending it back?',
-  reasonPlaceholder: 'For example: the pressure readings are missing.',
-  reasonMissing: 'Write a reason first.',
+  get waiting() {
+    return t('Waiting for approval');
+  },
+  get approve() {
+    return t('Approve');
+  },
+  get sendBack() {
+    return t('Send back');
+  },
+  get cancel() {
+    return t('Cancel');
+  },
+  get reasonLabel() {
+    return t('Why are you sending it back?');
+  },
+  get reasonPlaceholder() {
+    return t('For example: the pressure readings are missing.');
+  },
+  get reasonMissing() {
+    return t('Write a reason first.');
+  },
 } as const;
 /** The longest reason the server keeps (it becomes a comment). */
 export const REASON_MAX = 2000;
 /** A button's name when several tasks are listed: "Approve RIG-4", "Send RIG-4 back". */
-export const approveLabel = (key: string) => `Approve ${key}`;
-export const sendBackLabel = (key: string) => `Send ${key} back`;
+export const approveLabel = (key: string) => t('Approve {key}', { key });
+export const sendBackLabel = (key: string) => t('Send {key} back', { key });
 /** The Send back dialog's title and note. */
-export const sendBackTitle = (key: string) => `Send ${key} back?`;
-export const sendBackNote = (title: string) => `${title} goes back to In progress. Your reason is added as a comment and sent to the people on it.`;
+export const sendBackTitle = (key: string) => t('Send {key} back?', { key });
+export const sendBackNote = (title: string) => t('{title} goes back to In progress. Your reason is added as a comment and sent to the people on it.', { title });
 /** What is said once it is done. */
-export const approvedNotice = (key: string) => `Approved ${key}.`;
-export const sentBackNotice = (key: string) => `Sent ${key} back.`;
+export const approvedNotice = (key: string) => t('Approved {key}.', { key });
+export const sentBackNotice = (key: string) => t('Sent {key} back.', { key });
 
 /** True while the task waits for approval (it is not done yet). */
 export function isWaitingForApproval(t: { approvalRequestedAt?: string | null } | null | undefined): boolean {
@@ -49,7 +64,7 @@ export function isWaitingForApproval(t: { approvalRequestedAt?: string | null } 
 /** "Waiting for Omar Ahmed’s approval", or "a project manager’s" when several people (or nobody named) run the project. */
 export function waitingForText(approverName: string | null | undefined): string {
   const name = approverName?.trim();
-  return `Waiting for ${name ? `${name}’s` : 'a project manager’s'} approval`;
+  return name ? t('Waiting for {name}’s approval', { name }) : t('Waiting for a project manager’s approval');
 }
 
 /**
@@ -58,5 +73,5 @@ export function waitingForText(approverName: string | null | undefined): string 
  */
 export function approvalNotice(askedColumnId: string, after: { key: string; columnId: string; approvalRequestedAt?: string | null } | null | undefined): string | null {
   if (!after || !isWaitingForApproval(after) || after.columnId === askedColumnId) return null;
-  return `${after.key} needs approval, so it’s waiting for a project manager.`;
+  return t('{key} needs approval, so it’s waiting for a project manager.', { key: after.key });
 }

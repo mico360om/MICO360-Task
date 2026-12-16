@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArchiveIcon } from './ArchivedBadge';
 import { TOUCH_TALL } from '../../lib/touch';
+import { t } from '../../lib/i18n';
 
 /**
  * Task archive: the task panel's line for an archived task — "Archived on 3 Nov by Ali — read-only" — with
@@ -17,7 +18,7 @@ export function ArchivedBanner({ text, onUnarchive }: { text: string; onUnarchiv
     try {
       await onUnarchive();
     } catch (e) {
-      setProblem(e instanceof Error && e.message && !/^Request failed/.test(e.message) ? e.message : 'Couldn’t unarchive it. Please try again.');
+      setProblem(e instanceof Error && e.message && !/^Request failed/.test(e.message) ? e.message : t('Couldn’t unarchive it. Please try again.'));
     } finally {
       setBusy(false);
     }
@@ -38,7 +39,7 @@ export function ArchivedBanner({ text, onUnarchive }: { text: string; onUnarchiv
             disabled={busy}
             className={`inline-flex h-8 flex-none items-center rounded-lg border border-line bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:border-brand hover:text-brand disabled:opacity-60 ${TOUCH_TALL}`}
           >
-            {busy ? 'Unarchiving…' : 'Unarchive'}
+            {busy ? t('Unarchiving…') : t('Unarchive')}
           </button>
         ) : null}
       </div>

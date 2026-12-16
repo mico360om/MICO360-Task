@@ -4,6 +4,7 @@ import { ComboPicker, type PickerOption } from '../task-drawer/combo-picker';
 import { Sparkle } from '../task-drawer/properties';
 import { failureMessage, useOwnEscape } from '../task-drawer/save-state';
 import type { CLPerson } from '../../lib/checklist-tree';
+import { plural, t } from '../../lib/i18n';
 
 /** 44px on a touch screen; compact with a mouse. */
 export const ICON_BUTTON =
@@ -112,7 +113,7 @@ export function AssignStrip({ text, people, current, onPick, onClose }: { text: 
   const [problem, setProblem] = useState<string | null>(null);
   const q = query.trim().toLocaleLowerCase('en');
   const options: PickerOption[] = [
-    ...(current && !q ? [{ id: NONE, label: 'No one' }] : []),
+    ...(current && !q ? [{ id: NONE, label: t('No one') }] : []),
     ...people
       .filter((p) => !q || p.name.toLocaleLowerCase('en').includes(q))
       .map((p) => ({
@@ -123,22 +124,22 @@ export function AssignStrip({ text, people, current, onPick, onClose }: { text: 
             <Avatar name={p.name} src={p.avatarUrl ?? null} size="sm" />
           </span>
         ),
-        trail: p.id === current ? <span className="text-xs text-ink-3">Now</span> : undefined,
+        trail: p.id === current ? <span className="text-xs text-ink-3">{t('Now')}</span> : undefined,
       })),
   ];
   return (
     <div className="mt-1 rounded-lg border border-line bg-ground/50 p-2">
       <ComboPicker
-        label={`Who is “${text}” for?`}
-        placeholder="Type a name…"
+        label={t('Who is “{item}” for?', { item: text })}
+        placeholder={t('Type a name…')}
         query={query}
         onQuery={setQuery}
         options={options}
         onPick={(id) => {
           setProblem(null);
-          onPick(id === NONE ? null : id).catch((err: unknown) => setProblem(failureMessage(err, 'Couldn’t change who it’s for.')));
+          onPick(id === NONE ? null : id).catch((err: unknown) => setProblem(failureMessage(err, t('Couldn’t change who it’s for.'))));
         }}
-        emptyText="No one on the task’s team by that name."
+        emptyText={t('No one on the task’s team by that name.')}
         alwaysOpen
         inline
         autoFocus
@@ -150,8 +151,7 @@ export function AssignStrip({ text, people, current, onPick, onClose }: { text: 
         </p>
       ) : null}
       <button type="button" onClick={onClose} className="mt-1.5 h-9 rounded-lg px-2.5 text-xs font-medium text-ink-2 hover:bg-surface sm:h-8 touch-wide:h-11">
-        Cancel
-      </button>
+        {t('Cancel')}</button>
     </div>
   );
 }
@@ -171,17 +171,17 @@ export function DueStrip({ text, current, onSave, onClose }: { text: string; cur
     try {
       await onSave(day);
     } catch (err) {
-      setProblem(failureMessage(err, 'Couldn’t save the due date.'));
+      setProblem(failureMessage(err, t('Couldn’t save the due date.')));
     } finally {
       setSaving(false);
     }
   }
   return (
-    <div ref={ref} role="group" aria-label={`Due date of “${text}”`} className="mt-1 flex flex-wrap items-center gap-1.5 rounded-lg border border-line bg-ground/50 p-2">
+    <div ref={ref} role="group" aria-label={t('Due date of “{item}”', { item: text })} className="mt-1 flex flex-wrap items-center gap-1.5 rounded-lg border border-line bg-ground/50 p-2">
       <input
         ref={input}
         type="date"
-        aria-label={`Due date for “${text}”`}
+        aria-label={t('Due date for “{item}”', { item: text })}
         value={value}
         disabled={saving}
         onChange={(e) => setValue(e.target.value)}
@@ -193,17 +193,14 @@ export function DueStrip({ text, current, onSave, onClose }: { text: string; cur
         }}
         className="h-9 min-w-0 rounded-lg border border-line bg-surface px-2.5 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 touch-wide:h-11"
       />
-      <button type="button" aria-label="Save the due date" disabled={saving} onClick={() => void save(value || null)} className="h-9 rounded-lg bg-brand px-3 text-xs font-semibold text-white hover:bg-brand-2 disabled:opacity-50 sm:h-8 touch-wide:h-11">
-        Save
-      </button>
+      <button type="button" aria-label={t('Save the due date')} disabled={saving} onClick={() => void save(value || null)} className="h-9 rounded-lg bg-brand px-3 text-xs font-semibold text-white hover:bg-brand-2 disabled:opacity-50 sm:h-8 touch-wide:h-11">
+        {t('Save')}</button>
       {current ? (
         <button type="button" disabled={saving} onClick={() => void save(null)} className="h-9 rounded-lg px-2.5 text-xs font-medium text-ink-2 hover:bg-surface sm:h-8 touch-wide:h-11">
-          No due date
-        </button>
+          {t('No due date')}</button>
       ) : null}
       <button type="button" onClick={onClose} className="h-9 rounded-lg px-2.5 text-xs font-medium text-ink-2 hover:bg-surface sm:h-8 touch-wide:h-11">
-        Cancel
-      </button>
+        {t('Cancel')}</button>
       {problem ? (
         <p role="alert" className="basis-full text-xs font-medium text-danger">
           {problem}
@@ -219,10 +216,9 @@ export function SuggestionReview({ steps, onAdd, onDiscard }: { steps: string[];
   const [adding, setAdding] = useState(false);
   const picked = steps.filter((_, i) => chosen[i]);
   return (
-    <div role="group" aria-label="Suggested steps" className="mb-2 rounded-xl border border-brand/30 bg-brand/5 p-3">
+    <div role="group" aria-label={t('Suggested steps')} className="mb-2 rounded-xl border border-brand/30 bg-brand/5 p-3">
       <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-brand">
-        <Sparkle /> AI suggestions — choose which to add
-      </p>
+        <Sparkle /> {' '}{t('AI suggestions — choose which to add')}</p>
       <ul className="flex flex-col gap-1">
         {steps.map((step, i) => (
           <li key={`${i}-${step}`}>
@@ -247,11 +243,10 @@ export function SuggestionReview({ steps, onAdd, onDiscard }: { steps: string[];
           }}
           className="h-9 rounded-lg bg-brand px-3 text-xs font-semibold text-white transition-colors hover:bg-brand-2 disabled:opacity-50 sm:h-8 touch-wide:h-11"
         >
-          {adding ? 'Adding…' : `Add ${picked.length} ${picked.length === 1 ? 'step' : 'steps'}`}
+          {adding ? t('Adding…') : plural(picked.length, { one: 'Add {count} step', other: 'Add {count} steps' })}
         </button>
         <button type="button" onClick={onDiscard} disabled={adding} className="h-9 rounded-lg px-3 text-xs font-medium text-ink-2 hover:bg-surface sm:h-8 touch-wide:h-11">
-          Discard
-        </button>
+          {t('Discard')}</button>
       </div>
     </div>
   );

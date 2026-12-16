@@ -6,6 +6,8 @@
 import type { ReminderTiming } from '../api/scheduling';
 import { zonedClock, zonedInstant } from './working-days';
 import { chosenStart } from './calendar-span';
+import { currentLang, plural, t } from './i18n';
+import { fmtDate } from './i18n/format';
 
 export interface ReminderChoice {
   key: string;
@@ -23,15 +25,18 @@ const DAY = 1440;
 
 /** "1 day before it’s due", "On the morning it starts", "1 h 30 min before it’s due". */
 export function offsetWords(anchor: 'start' | 'due', minutes: number, timed: boolean): string {
-  const what = anchor === 'due' ? 'it’s due' : 'it starts';
-  if (minutes === 0) return timed ? `When ${what}` : `On the morning ${what}`;
+  const due = anchor === 'due';
+  if (minutes === 0) {
+    if (timed) return due ? t('When it’s due') : t('When it starts');
+    return due ? t('On the morning it’s due') : t('On the morning it starts');
+  }
   let amount: string;
-  if (minutes % (7 * DAY) === 0) amount = minutes === 7 * DAY ? '1 week' : `${minutes / (7 * DAY)} weeks`;
-  else if (minutes % DAY === 0) amount = minutes === DAY ? '1 day' : `${minutes / DAY} days`;
-  else if (minutes % 60 === 0) amount = minutes === 60 ? '1 hour' : `${minutes / 60} hours`;
-  else if (minutes > 60) amount = `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
-  else amount = `${minutes} minutes`;
-  return `${amount} before ${what}`;
+  if (minutes % (7 * DAY) === 0) amount = plural(minutes / (7 * DAY), { one: '1 week', other: '{count} weeks' });
+  else if (minutes % DAY === 0) amount = plural(minutes / DAY, { one: '1 day', other: '{count} days' });
+  else if (minutes % 60 === 0) amount = plural(minutes / 60, { one: '1 hour', other: '{count} hours' });
+  else if (minutes > 60) amount = t('{hours} h {minutes} min', { hours: Math.floor(minutes / 60), minutes: minutes % 60 });
+  else amount = plural(minutes, { one: '{count} minute', other: '{count} minutes' });
+  return due ? t('{amount} before it’s due', { amount }) : t('{amount} before it starts', { amount });
 }
 
 /** The choices for a task: before its due day (or due time), and before its start. */
@@ -56,6 +61,10 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 export function whenText(iso: string, timeZone: string): string {
   const { day, minutes } = zonedClock(new Date(iso), timeZone);
   const d = new Date(`${day}T12:00:00Z`);
+  if (currentLang() !== 'en') {
+    const date = fmtDate(d, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+    return t('{date}, {time}', { date, time: `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}` });
+  }
   return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}, ${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 }
 
@@ -66,7 +75,7 @@ export function describeReminder(
   anchorTimed: boolean,
 ): string {
   if (r.at) return whenText(r.at, timeZone);
-  const words = r.anchor ? offsetWords(r.anchor, r.offsetMinutes ?? 0, anchorTimed) : 'Reminder';
+  const words = r.anchor ? offsetWords(r.anchor, r.offsetMinutes ?? 0, anchorTimed) : t('Reminder');
   return r.fireAt ? `${words} · ${whenText(r.fireAt, timeZone)}` : words;
 }
 

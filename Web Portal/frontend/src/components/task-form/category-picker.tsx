@@ -1,6 +1,7 @@
 import { categoryStyle } from '../CategoryChip';
 import { CATEGORY_WORDS } from '../../lib/task-categories';
 import { TOUCH_TALL } from '../../lib/touch';
+import { t } from '../../lib/i18n';
 
 /** A category as the picker lists it (a project's category, or one a task carries). */
 export interface PickableCategory {
@@ -21,7 +22,7 @@ export function CategoryPicker({
   value,
   onChange,
   kept = [],
-  label = CATEGORY_WORDS.pick,
+  label: labelIn,
   labelledBy,
   describedBy,
   invalid,
@@ -40,6 +41,8 @@ export function CategoryPicker({
   required?: boolean;
   disabled?: boolean;
 }) {
+  // CATEGORY_WORDS is shared with the server (no imports there): translated here, where it is shown.
+  const label = labelIn ?? t(CATEGORY_WORDS.pick);
   const ordered = [...categories].sort((a, b) => (a.position ?? 0) - (b.position ?? 0) || a.name.localeCompare(b.name, 'en'));
   const shown = ordered.filter((c) => !c.retired || kept.includes(c.id) || value.includes(c.id));
   const toggle = (id: string) => {
@@ -52,16 +55,16 @@ export function CategoryPicker({
     // the form's own label says "(required)"; a picker named here says it too.
     <div
       role="group"
-      aria-label={labelledBy ? undefined : required ? `${label} (required)` : label}
+      aria-label={labelledBy ? undefined : required ? t('{label} (required)', { label }) : label}
       aria-labelledby={labelledBy}
       aria-describedby={describedBy}
       aria-invalid={invalid || undefined}
       className="flex flex-wrap gap-1.5"
     >
-      {shown.length === 0 ? <p className="text-sm text-ink-3">{CATEGORY_WORDS.none}</p> : null}
+      {shown.length === 0 ? <p className="text-sm text-ink-3">{t(CATEGORY_WORDS.none)}</p> : null}
       {shown.map((c) => {
         const on = value.includes(c.id);
-        const name = c.retired ? `${c.name} (${CATEGORY_WORDS.retired})` : c.name;
+        const name = c.retired ? t('{name} (retired)', { name: c.name }) : c.name;
         return (
           <button
             key={c.id}
@@ -88,7 +91,7 @@ export function CategoryPicker({
             </span>
             {c.retired ? (
               <span aria-hidden="true" className="flex-none text-[10px] font-normal opacity-80">
-                {CATEGORY_WORDS.retired}
+                {t(CATEGORY_WORDS.retired)}
               </span>
             ) : null}
           </button>

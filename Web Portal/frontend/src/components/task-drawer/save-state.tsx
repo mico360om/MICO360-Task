@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { t } from '../../lib/i18n';
 
 export type SaveState = { status: 'idle' } | { status: 'saving' } | { status: 'saved' } | { status: 'error'; message: string };
 
@@ -6,8 +7,8 @@ export type SaveState = { status: 'idle' } | { status: 'saving' } | { status: 's
 const SAVED_FOR_MS = 2500;
 
 /** The message to show for a failed save: the server's reason when there is one. */
-export function failureMessage(err: unknown, fallback = 'Couldn’t save. Please try again.'): string {
-  return err instanceof Error && err.message ? err.message : fallback;
+export function failureMessage(err: unknown, fallback?: string): string {
+  return err instanceof Error && err.message ? err.message : (fallback ?? t('Couldn’t save. Please try again.'));
 }
 
 /**
@@ -51,15 +52,13 @@ export function SaveIndicator({ state, className = '' }: { state: SaveState; cla
         {state.status === 'saving' ? (
           <span className="mt-1 inline-flex items-center gap-1 text-ink-3">
             <span className="h-2.5 w-2.5 animate-spin rounded-full border-2 border-ink-3/30 border-t-ink-3" aria-hidden />
-            Saving…
-          </span>
+            {t('Saving…')}</span>
         ) : state.status === 'saved' ? (
           <span className="mt-1 inline-flex items-center gap-1 text-success">
             <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M20 6 9 17l-5-5" />
             </svg>
-            Saved
-          </span>
+            {t('Saved')}</span>
         ) : null}
       </div>
       {state.status === 'error' ? (

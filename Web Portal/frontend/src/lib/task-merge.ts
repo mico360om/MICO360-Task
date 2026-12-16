@@ -2,7 +2,8 @@ import type { QueryClient } from '@tanstack/react-query';
 import type { MoveTargets } from '../api/tasks';
 import { invalidateTaskQueries } from './task-cache';
 import type { MergeCounts, UndoPreview } from '../api/task-merge';
-import { dayKeyIn, instantDayText } from './day-words';
+import { dayKeyIn, instantDayText } from './i18n/day-words-b1';
+import { plural, t } from './i18n';
 
 /**
  * 1.23.1 Merge tasks, in words and rules the website shows: who sees "Merge" (the server's rule —
@@ -35,28 +36,27 @@ export function mergeAvailability(projectId: string, targets: MoveTargets | null
 /** My Tasks' "Merge…": 2–10 selected tasks, each in a project the person manages. */
 export function bulkMergeAvailability(tasks: { projectId: string }[], targets: MoveTargets | null | undefined): MergeAvailability {
   if (!targets || tasks.length < 2 || !tasks.every((t) => manages(targets, t.projectId))) return { show: false, reason: null };
-  if (tasks.length > MAX_MERGE_TASKS) return { show: true, reason: `Merge at most ${MAX_MERGE_TASKS} tasks at a time.` };
+  if (tasks.length > MAX_MERGE_TASKS) return { show: true, reason: t('Merge at most {count} tasks at a time.', { count: MAX_MERGE_TASKS }) };
   return { show: true, reason: null };
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** "3 comments, 1 checklist item, 2 files…" — what a task brings to the merge. */
 export function countsLine(c: MergeCounts): string {
   const parts = [
-    c.comments ? plural(c.comments, 'comment') : null,
-    c.checklist ? plural(c.checklist, 'checklist item') : null,
-    c.files ? plural(c.files, 'file') : null,
-    c.assignees ? plural(c.assignees, 'person', 'people') : null,
-    c.watchers ? plural(c.watchers, 'watcher') : null,
-    c.contacts ? plural(c.contacts, 'external contact') : null,
-    c.tags ? plural(c.tags, 'tag') : null,
-    c.blockers ? plural(c.blockers, 'blocker link') : null,
-    c.actionItems ? plural(c.actionItems, 'action item') : null,
-    c.inspections ? plural(c.inspections, 'inspection') : null,
-    c.activity ? plural(c.activity, 'history entry', 'history entries') : null,
+    c.comments ? plural(c.comments, { one: '{count} comment', other: '{count} comments' }) : null,
+    c.checklist ? plural(c.checklist, { one: '{count} checklist item', other: '{count} checklist items' }) : null,
+    c.files ? plural(c.files, { one: '{count} file', other: '{count} files' }) : null,
+    c.assignees ? plural(c.assignees, { one: '{count} person', other: '{count} people' }) : null,
+    c.watchers ? plural(c.watchers, { one: '{count} watcher', other: '{count} watchers' }) : null,
+    c.contacts ? plural(c.contacts, { one: '{count} external contact', other: '{count} external contacts' }) : null,
+    c.tags ? plural(c.tags, { one: '{count} tag', other: '{count} tags' }) : null,
+    c.blockers ? plural(c.blockers, { one: '{count} blocker link', other: '{count} blocker links' }) : null,
+    c.actionItems ? plural(c.actionItems, { one: '{count} action item', other: '{count} action items' }) : null,
+    c.inspections ? plural(c.inspections, { one: '{count} inspection', other: '{count} inspections' }) : null,
+    c.activity ? plural(c.activity, { one: '{count} history entry', other: '{count} history entries' }) : null,
   ].filter((p): p is string => p !== null);
-  return parts.length ? parts.join(', ') : 'Nothing besides its own fields';
+  return parts.length ? parts.join(t(', ', undefined, 'list')) : t('Nothing besides its own fields');
 }
 
 /** "5 Nov" (with the year when it isn't this year's). */
@@ -67,9 +67,12 @@ function onDay(at: string, timeZone: string, today: string): string {
 
 /** "MICO-14 was merged into this task on 5 Nov by Khurram." — a task opened by a merged task's number or link. */
 export function mergeNoticeText(n: { key: string; mergedAt: string | null; mergedByName: string | null }, timeZone: string, today: string): string {
-  const when = n.mergedAt ? ` on ${onDay(n.mergedAt, timeZone, today)}` : '';
-  const who = n.mergedByName ? ` by ${n.mergedByName}` : '';
-  return `${n.key} was merged into this task${when}${who}.`;
+  const day = n.mergedAt ? onDay(n.mergedAt, timeZone, today) : '';
+  const who = n.mergedByName ?? '';
+  if (day && who) return t('{key} was merged into this task on {day} by {name}.', { key: n.key, day, name: who });
+  if (day) return t('{key} was merged into this task on {day}.', { key: n.key, day });
+  if (who) return t('{key} was merged into this task by {name}.', { key: n.key, name: who });
+  return t('{key} was merged into this task.', { key: n.key });
 }
 
 /** The main task's numbers from before a move ("Formerly …"), apart from the merged tasks' (its "Merged from" panel). */
@@ -81,7 +84,7 @@ export function mergedFromKeys(task: { formerKeys?: string[]; mergedFrom?: { id?
 
 /** What the Undo question says besides: what was deleted since, and that the main task stays where it is. */
 export function undoNotes(p: Pick<UndoPreview, 'deletedSince' | 'mainMoved' | 'mainKey'>): string[] {
-  return [...p.deletedSince, ...(p.mainMoved ? [`${p.mainKey} stays in ${p.mainMoved.toProject} (the merge moved it from ${p.mainMoved.fromProject}).`] : [])];
+  return [...p.deletedSince, ...(p.mainMoved ? [t('{key} stays in {to} (the merge moved it from {from}).', { key: p.mainKey, to: p.mainMoved.toProject, from: p.mainMoved.fromProject })] : [])];
 }
 
 /**

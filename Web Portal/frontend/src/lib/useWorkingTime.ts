@@ -2,6 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
 import { workingTimeApi, type WorkingTime } from '../api/working-time';
 import { todayKey } from './due-date';
+import { dayText } from './i18n/day-words-b1';
+import { t } from './i18n';
 import { useCompanyTimeZone } from './useCompanyTimeZone';
 import { dayOffReason, workingDaysLate, type WorkCalendar } from './working-days';
 
@@ -40,13 +42,10 @@ export function useWorkingTime(opts: { projectId?: string | null; from?: string;
   return { data, calendar: data ? calendarOf(data) : null, isLoading: q.isLoading };
 }
 
-const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** "Fri 20 Nov" for a day key (the site's date style). */
 export function shortDay(key: string): string {
-  const d = new Date(`${key}T12:00:00Z`);
-  return `${DAY_NAMES[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+  return dayText(key, { weekday: 'short', year: false });
 }
 
 /**
@@ -57,7 +56,7 @@ export function dueDayWarning(dueKey: string | null | undefined, cal: WorkCalend
   if (!dueKey || !cal || !/^\d{4}-\d{2}-\d{2}$/.test(dueKey)) return null;
   const why = dayOffReason(dueKey, cal);
   if (!why) return null;
-  return why.kind === 'holiday' ? `${shortDay(dueKey)} is ${why.name} — a day off.` : `${shortDay(dueKey)} is a weekend day.`;
+  return why.kind === 'holiday' ? t('{day} is {name} — a day off.', { day: shortDay(dueKey), name: why.name }) : t('{day} is a weekend day.', { day: shortDay(dueKey) });
 }
 
 /** "3 working days" (working days late from the due day to today); calendar days when there is no calendar. */

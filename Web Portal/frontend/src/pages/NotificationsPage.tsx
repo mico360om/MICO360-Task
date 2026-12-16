@@ -41,6 +41,7 @@ import { useAuthStore } from '../stores/auth-store';
 import { TOUCH_SQUARE, TOUCH_TALL } from '../lib/touch';
 import { DensityButton } from '../components/DensityButton';
 import { NeedsInternet } from '../components/offline/NeedsInternet';
+import { plural, t } from '../lib/i18n';
 
 const BellIcon = (
   <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -134,7 +135,12 @@ export function NotificationsPage({ undoMs = 5000 }: { undoMs?: number }) {
       refreshCounts();
       return failed;
     },
-    onFailed: (ids) => setProblem(ids.length === 1 ? 'Couldn’t remove the notification. Please try again.' : `Couldn’t remove ${ids.length} notifications. Please try again.`),
+    onFailed: (ids) =>
+      setProblem(
+        ids.length === 1
+          ? t('Couldn’t remove the notification. Please try again.')
+          : plural(ids.length, { one: 'Couldn’t remove {count} notifications. Please try again.', other: 'Couldn’t remove {count} notifications. Please try again.' }),
+      ),
   });
 
   // Each one once (a reworded direct-message notice can move up a page while older ones load).
@@ -195,7 +201,7 @@ export function NotificationsPage({ undoMs = 5000 }: { undoMs?: number }) {
       if (ids.length === 1) await (read ? api.markRead(ids[0]!) : api.markUnread(ids[0]!));
       else for (const part of chunks(ids)) await api.bulk(part, read ? 'read' : 'unread');
     } catch {
-      setProblem(read ? 'Couldn’t mark them read. Please try again.' : 'Couldn’t mark them unread. Please try again.');
+      setProblem(read ? t('Couldn’t mark them read. Please try again.') : t('Couldn’t mark them unread. Please try again.'));
       // Show the server's state again (the change was shown before it was saved).
       void qc.invalidateQueries({ queryKey: NOTIFICATION_PAGES_KEY });
     } finally {
@@ -208,7 +214,7 @@ export function NotificationsPage({ undoMs = 5000 }: { undoMs?: number }) {
     if (ids.length === 0) return;
     setProblem(null);
     focusPlan.current = { index: indexOf(ids[0]) };
-    removal.remove(ids, ids.length === 1 ? 'Removed' : `Removed ${ids.length} notifications`);
+    removal.remove(ids, ids.length === 1 ? t('Removed') : plural(ids.length, { one: 'Removed {count} notifications', other: 'Removed {count} notifications' }));
     setSelected((s) => new Set([...s].filter((id) => !ids.includes(id))));
   }
   function undoRemove() {
@@ -219,7 +225,7 @@ export function NotificationsPage({ undoMs = 5000 }: { undoMs?: number }) {
   const markAll = useMutation({
     mutationFn: () => api.markAllRead(newestCreatedAt(visible), filter.kinds),
     onMutate: () => setProblem(null),
-    onError: () => setProblem('Couldn’t mark them read. Please try again.'),
+    onError: () => setProblem(t('Couldn’t mark them read. Please try again.')),
     onSettled: refreshAll,
   });
 
@@ -257,21 +263,19 @@ export function NotificationsPage({ undoMs = 5000 }: { undoMs?: number }) {
     // and the other list pages; the time and actions stay at each row's end, as in a mail inbox.
     <div className={selectedIds.length > 0 ? 'pb-28 sm:pb-20' : undefined}>
       <PageHeader
-        eyebrow="Workspace"
-        title="Notifications"
-        subtitle="Mentions, assignments and updates across your work."
+        eyebrow={t('Workspace')}
+        title={t('Notifications')}
+        subtitle={t('Mentions, assignments and updates across your work.')}
         actions={
           <>
             {unreadShown ? (
               <NeedsInternet>
               <Button variant="secondary" size="sm" onClick={() => markAll.mutate()} loading={markAll.isPending} className={TOUCH_TALL}>
-                Mark all read
-              </Button>
+                {t('Mark all read')}</Button>
               </NeedsInternet>
             ) : null}
             <Link to="/settings#notifications" className={buttonClass('ghost', 'sm', TOUCH_TALL)}>
-              Notification settings
-            </Link>
+              {t('Notification settings')}</Link>
           </>
         }
       />
@@ -280,12 +284,11 @@ export function NotificationsPage({ undoMs = 5000 }: { undoMs?: number }) {
       {nothingAtAll ? null : (
         <div className="mb-4 flex flex-col gap-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div role="group" aria-label="Show notifications" className="inline-flex gap-0.5 rounded-xl border border-line bg-surface p-0.5">
+            <div role="group" aria-label={t('Show notifications')} className="inline-flex gap-0.5 rounded-xl border border-line bg-surface p-0.5">
               <button type="button" aria-pressed={filter.tab === 'all'} onClick={() => setFilter((f) => ({ ...f, tab: 'all' }))} className={segment(filter.tab === 'all')}>
-                All
-              </button>
+                {t('All')}</button>
               <button type="button" aria-pressed={filter.tab === 'unread'} onClick={() => setFilter((f) => ({ ...f, tab: 'unread' }))} className={segment(filter.tab === 'unread')}>
-                {unreadShown === null ? 'Unread' : `Unread (${unreadShown})`}
+                {unreadShown === null ? t('Unread') : t('Unread ({count})', { count: unreadShown })}
               </button>
             </div>
             {/* 1.23.0: Compact rows (from 768px with a mouse; Settings otherwise). */}
@@ -302,15 +305,14 @@ export function NotificationsPage({ undoMs = 5000 }: { undoMs?: number }) {
                   setSelected(new Set());
                 }}
               >
-                {selecting ? 'Done' : 'Select'}
+                {selecting ? t('Done') : t('Select')}
               </Button>
             ) : null}
           </div>
           {/* One line that scrolls sideways on a phone (six 44px chips wrapped to four lines there); wrapped from sm up. */}
-          <div role="group" aria-label="Types" className="-my-1 flex gap-1.5 overflow-x-auto py-1 [scrollbar-width:none] sm:flex-wrap sm:overflow-visible [&::-webkit-scrollbar]:hidden">
+          <div role="group" aria-label={t('Types')} className="-my-1 flex gap-1.5 overflow-x-auto py-1 [scrollbar-width:none] sm:flex-wrap sm:overflow-visible [&::-webkit-scrollbar]:hidden">
             <button type="button" aria-pressed={filter.kinds.length === 0} onClick={() => setFilter((f) => ({ ...f, kinds: [] }))} className={chip(filter.kinds.length === 0)}>
-              All types
-            </button>
+              {t('All types')}</button>
             {NOTIFICATION_KINDS.map((k) => {
               const on = filter.kinds.includes(k.key);
               const n = counts?.kinds[k.key] ?? 0;
@@ -319,11 +321,11 @@ export function NotificationsPage({ undoMs = 5000 }: { undoMs?: number }) {
                   key={k.key}
                   type="button"
                   aria-pressed={on}
-                  aria-label={n > 0 ? `${k.label}, ${n} unread` : k.label}
+                  aria-label={n > 0 ? plural(n, { one: '{label}, {count} unread', other: '{label}, {count} unread' }, { label: t(k.label) }) : t(k.label)}
                   onClick={() => setFilter((f) => ({ ...f, kinds: toggleKind(f.kinds, k.key) }))}
                   className={chip(on)}
                 >
-                  <span>{k.label}</span>
+                  <span>{t(k.label)}</span>
                   {n > 0 ? (
                     <span aria-hidden="true" className={`min-w-[1.25rem] rounded-full px-1.5 text-center text-[11px] font-semibold tabular-nums ${on ? 'bg-black/20 text-white' : 'bg-brand/10 text-brand'}`}>
                       {n > 99 ? '99+' : n}
@@ -341,21 +343,21 @@ export function NotificationsPage({ undoMs = 5000 }: { undoMs?: number }) {
       {listQ.isLoading ? (
         // Rows where the notifications will be, a screenful of them: the footer waits below the
         // fold instead of being shoved off it when the list arrives.
-        <div role="status" aria-label="Loading notifications" className="flex h-[100dvh] flex-col gap-2 overflow-hidden">
+        <div role="status" aria-label={t('Loading notifications')} className="flex h-[100dvh] flex-col gap-2 overflow-hidden">
           {Array.from({ length: 14 }, (_, i) => (
             <div key={i} data-skeleton-row className="skeleton h-16 flex-none rounded-lg" />
           ))}
         </div>
       ) : listQ.isError && !listQ.data ? (
-        <LoadError what="notifications" onRetry={() => void listQ.refetch()} />
+        <LoadError what={t('notifications')} onRetry={() => void listQ.refetch()} />
       ) : !hasRows && !hasNextPage ? (
         plain ? (
           noProjectsYet ? (
             // A company's first day: nothing can have happened yet, so point to the first steps.
             <EmptyState
               icon={BellIcon}
-              title="No notifications yet"
-              description="You’ll be told here when someone assigns you a task, mentions you or updates your work. It all starts with a project."
+              title={t('No notifications yet')}
+              description={t('You’ll be told here when someone assigns you a task, mentions you or updates your work. It all starts with a project.')}
               action={<FirstStepsActions />}
             />
           ) : (
@@ -368,7 +370,7 @@ export function NotificationsPage({ undoMs = 5000 }: { undoMs?: number }) {
             description={empty.description}
             action={
               <Button variant="secondary" size="sm" onClick={() => setFilter((f) => (empty.clear === 'kinds' ? { ...f, kinds: [] } : { ...f, tab: 'all' }))}>
-                {empty.clear === 'kinds' ? 'Show all types' : 'Show all notifications'}
+                {empty.clear === 'kinds' ? t('Show all types') : t('Show all notifications')}
               </Button>
             }
           />
@@ -384,8 +386,7 @@ export function NotificationsPage({ undoMs = 5000 }: { undoMs?: number }) {
                 onChange={() => setSelected(allSelected ? new Set() : new Set(visible.map((n) => n.id)))}
                 className="h-4 w-4 cursor-pointer accent-brand"
               />
-              Select all shown
-            </label>
+              {t('Select all shown')}</label>
           ) : null}
           <div className="flex flex-col gap-5">
             {groups.map((g) => (
@@ -416,22 +417,19 @@ export function NotificationsPage({ undoMs = 5000 }: { undoMs?: number }) {
               shell's overflow-x-hidden main), so the ticks can be acted on from anywhere in the list. */}
           {selectedIds.length > 0 ? (
             <div className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
-              <div role="region" aria-label="Selected notifications" className="pointer-events-auto flex max-w-full flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface/95 px-3 py-2 shadow-lift backdrop-blur">
-                <span className="me-auto text-sm font-medium text-ink">{`${selectedIds.length} selected`}</span>
+              <div role="region" aria-label={t('Selected notifications')} className="pointer-events-auto flex max-w-full flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface/95 px-3 py-2 shadow-lift backdrop-blur">
+                <span className="me-auto text-sm font-medium text-ink">{plural(selectedIds.length, { one: '{count} selected', other: '{count} selected' })}</span>
                 {/* Beside the count on a phone (the actions wrap below); last on a wider screen. */}
-                <Button variant="ghost" size="sm" className={`sm:order-last ${TOUCH_SQUARE}`} aria-label="Clear selection" onClick={clearSelection}>
+                <Button variant="ghost" size="sm" className={`sm:order-last ${TOUCH_SQUARE}`} aria-label={t('Clear selection')} onClick={clearSelection}>
                   ✕
                 </Button>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <Button variant="secondary" size="sm" className={TOUCH_TALL} onClick={() => bulkRead(true)}>
-                    Mark read
-                  </Button>
+                    {t('Mark read')}</Button>
                   <Button variant="secondary" size="sm" className={TOUCH_TALL} onClick={() => bulkRead(false)}>
-                    Mark unread
-                  </Button>
+                    {t('Mark unread')}</Button>
                   <Button variant="secondary" size="sm" className={`text-danger ${TOUCH_TALL}`} onClick={() => removeIds(selectedIds)}>
-                    Remove
-                  </Button>
+                    {t('Remove')}</Button>
                 </div>
               </div>
             </div>
@@ -440,13 +438,12 @@ export function NotificationsPage({ undoMs = 5000 }: { undoMs?: number }) {
           {hasNextPage ? (
             <div ref={sentinel} className="mt-4 flex justify-center">
               <Button variant="secondary" size="sm" className={TOUCH_TALL} loading={isFetchingNextPage} onClick={() => void fetchNextPage()}>
-                Show older
-              </Button>
+                {t('Show older')}</Button>
             </div>
           ) : hasRows ? (
-            <p className="mt-4 text-center text-xs text-ink-3">That’s everything</p>
+            <p className="mt-4 text-center text-xs text-ink-3">{t('That’s everything')}</p>
           ) : null}
-          {listQ.isFetchNextPageError ? <LoadError className="mt-3" what="older notifications" onRetry={() => void fetchNextPage()} /> : null}
+          {listQ.isFetchNextPageError ? <LoadError className="mt-3" what={t('older notifications')} onRetry={() => void fetchNextPage()} /> : null}
         </>
       )}
 
@@ -468,8 +465,7 @@ export function NotificationsPage({ undoMs = 5000 }: { undoMs?: number }) {
               <span id="notif-toast-text">{removal.pending.label}</span>
               <span aria-hidden="true" className="text-ink-3">·</span>
               <button type="button" onClick={undoRemove} className={`rounded-lg px-2 py-1 font-semibold text-brand hover:bg-brand/10 ${TOUCH_SQUARE}`}>
-                Undo
-              </button>
+                {t('Undo')}</button>
             </>
           ) : null}
         </div>

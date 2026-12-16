@@ -67,6 +67,8 @@ import { fieldEdits, formFields as taskFormFields, type FieldDraft } from '../..
 import { useProjectTaskFields } from '../../lib/useProjectTaskFields';
 import { fieldsStatedIn } from '../../lib/describe-fields';
 import { TaskFieldsSection } from '../task-fields/TaskFieldsSection';
+import { plural, t as tx } from '../../lib/i18n';
+import { fmtList } from '../../lib/i18n/format';
 
 export interface TaskFormDialogProps {
   onClose: () => void;
@@ -140,14 +142,15 @@ const sameRule = (a: RecurrenceRule | null, b: RecurrenceRule | null) => JSON.st
 /** A repeating task with an inspection form is a schedule: its checks are made on each date (the server does the same). */
 const asCheck = (d: Draft): Draft => (d.formId && d.rule && d.rule.createNext !== 'ON_SCHEDULE' ? { ...d, rule: { ...d.rule, createNext: 'ON_SCHEDULE' } } : d);
 const fullName = (u: { firstName?: string | null; lastName?: string | null; username: string }) => [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username;
-const listNames = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+/** "Sara, Omar and Ali" in the language in force (en-GB lists say it exactly so). */
+const listNames = (names: string[]) => (names.length < 2 ? names.join('') : fmtList(names));
 
 /** Why a file couldn't be attached, in the task panel's words. */
 function fileFailure(err: unknown): string {
-  if (err instanceof ApiError && err.status === 413) return 'That file is too large to upload.';
-  if (err instanceof TypeError) return 'The server couldn’t be reached.';
+  if (err instanceof ApiError && err.status === 413) return tx('That file is too large to upload.');
+  if (err instanceof TypeError) return tx('The server couldn’t be reached.');
   if (err instanceof Error && err.message && !/^Request failed/.test(err.message)) return err.message;
-  return 'It couldn’t be uploaded.';
+  return tx('It couldn’t be uploaded.');
 }
 
 /**
@@ -158,10 +161,10 @@ function fileFailure(err: unknown): string {
 function reasonOf(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.message && !/^Request failed/.test(err.message)) return err.message;
-    if (err.status === 403) return 'You don’t have permission to do that.';
+    if (err.status === 403) return tx('You don’t have permission to do that.');
   }
-  if (err instanceof TypeError) return 'The server couldn’t be reached.';
-  return 'Please try again.';
+  if (err instanceof TypeError) return tx('The server couldn’t be reached.');
+  return tx('Please try again.');
 }
 
 /** "Repeats every week on Thu": a weekly rule without chosen days repeats on the due date's weekday. */
@@ -182,7 +185,7 @@ function Label({ htmlFor, required, optional, children }: { htmlFor?: string; re
     <>
       {children}
       {required ? <span aria-hidden="true" className="text-danger">*</span> : null}
-      {optional ? <span className="text-xs font-normal text-ink-2">(optional)</span> : null}
+      {optional ? <span className="text-xs font-normal text-ink-2">{tx('(optional)')}</span> : null}
     </>
   );
   const cls = 'mb-1.5 flex items-baseline gap-1.5 text-sm font-semibold text-ink';
@@ -247,7 +250,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
     if (!stated.length) return;
     setFieldDraft((d) => ({ ...d, ...Object.fromEntries(stated) }));
     const names = stated.map(([id]) => projectFields?.fields.find((f) => f.id === id)?.name ?? '').filter(Boolean);
-    setFieldsFromNote(`Filled in ${names.join(', ')} from your description.`);
+    setFieldsFromNote(tx('Filled in {fields} from your description.', { fields: fmtList(names) }));
   }, [noteForFields, projectFields]);
   const filled = (d: FieldDraft) => JSON.stringify(Object.entries(d).filter(([, v]) => v.trim() !== '').sort());
   /** A value the form fills in itself (a default, data that loaded) — not a change of yours. */
@@ -493,8 +496,9 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
     const gone = draft.assigneeIds.filter((id) => !onTeam.has(id));
     if (gone.length === 0) return;
     set({ assigneeIds: draft.assigneeIds.filter((id) => onTeam.has(id)) });
-    const names = gone.map((id) => known.current.get(id) ?? 'Someone');
-    setNotes((n) => ({ ...n, members: `${listNames(names)} ${names.length === 1 ? 'isn’t' : 'aren’t'} on ${project?.name ?? 'that project'}, so ${names.length === 1 ? 'they were' : 'they were'} taken off this task.` }));
+    const names = gone.map((id) => known.current.get(id) ?? tx('Someone'));
+    const where = project?.name ?? tx('that project');
+    setNotes((n) => ({ ...n, members: plural(names.length, { one: '{names} isn’t on {project}, so they were taken off this task.', other: '{names} aren’t on {project}, so they were taken off this task.' }, { names: listNames(names), project: where }) }));
   }, [membersQ.isSuccess, membersQ.isFetching, people, draft.projectId]);
 
   // ── 1.24 Guests: from the project's main company's list ──
@@ -514,7 +518,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
     const gone = picked.filter((_, i) => !onList[i]);
     if (gone.length === 0) return;
     setDraft((d) => (d.projectId !== projectId ? d : asCheck({ ...d, guests: d.guests.filter((g) => !gone.some((x) => x.id === g.id)) })));
-    setNotes((n) => ({ ...n, guests: `${listNames(gone.map(guestLabel))} ${gone.length === 1 ? 'isn’t' : 'aren’t'} on ${projectName}’s guest list, so ${gone.length === 1 ? 'they were' : 'they were'} taken off this task.` }));
+    setNotes((n) => ({ ...n, guests: plural(gone.length, { one: '{names} isn’t on {project}’s guest list, so they were taken off this task.', other: '{names} aren’t on {project}’s guest list, so they were taken off this task.' }, { names: listNames(gone.map(guestLabel)), project: projectName }) }));
   }
 
   // ── 1.24 Categories: the project's own list ──
@@ -541,7 +545,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
     if (id === draft.projectId) return;
     preferKind.current = columns.find((c) => c.id === draft.columnId)?.category ?? null;
     pruneFor.current = id;
-    setNotes(draft.categoryIds.length > 0 ? { categories: 'Categories are each project’s own, so the ones picked were cleared.' } : {});
+    setNotes(draft.categoryIds.length > 0 ? { categories: tx('Categories are each project’s own, so the ones picked were cleared.') } : {});
     setPlaceChosen(true);
     // Categories are each project's own: the ones picked go.
     set({ projectId: id, columnId: '', categoryIds: [] });
@@ -550,17 +554,17 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
     setFieldProblems({});
     const next = allProjects.find((p) => p.id === id);
     const sameCompany = !!project?.mainCompanyId && project.mainCompanyId === next?.mainCompanyId;
-    if (draft.guests.length > 0 && !sameCompany) void recheckGuests(id, draft.guests, next?.name ?? 'that project');
+    if (draft.guests.length > 0 && !sameCompany) void recheckGuests(id, draft.guests, next?.name ?? tx('that project'));
   }
 
   const ownerName = project?.ownerId ? known.current.get(project.ownerId) ?? null : null;
   const assigneeNote = draft.assigneeIds.length
     ? null
     : editing
-      ? 'Nobody is assigned.'
+      ? tx('Nobody is assigned.')
       : ownerName
-        ? `Nobody picked — the task will go to ${ownerName}, the project owner.`
-        : 'Nobody picked — the task will be unassigned.';
+        ? tx('Nobody picked — the task will go to {name}, the project owner.', { name: ownerName })
+        : tx('Nobody picked — the task will be unassigned.');
 
   // ── When ──
   // A new task left without a date gets one from its project (the server does it): the board day it
@@ -582,7 +586,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
   const alsoCopied = prefill ? alsoCopiedText({ tags: prefill.task.tags, watchers: prefill.watchers.length, estimatedHours: prefill.task.estimatedHours }, today) : null;
   // The server's rule, said before anything is sent (an edit: only once a date changes, as the server).
   const datesChanged = !editing || draft.startDate !== saved.startDate || draft.dueDate !== saved.dueDate;
-  const startProblem = datesChanged && draft.startDate && draft.dueDate && draft.startDate > draft.dueDate ? 'The start date must be on or before the due date.' : null;
+  const startProblem = datesChanged && draft.startDate && draft.dueDate && draft.startDate > draft.dueDate ? tx('The start date must be on or before the due date.') : null;
   // "Scheduled for 20 Nov" under the Start date while it waits — never for a task already under way (it stays).
   const startNote = (() => {
     if (startProblem) return null;
@@ -593,7 +597,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
     }
     const kind = columns.find((c) => c.id === draft.columnId)?.category ?? task?.columnCategory ?? 'TODO';
     const notStarted = (kind === 'BACKLOG' || kind === 'TODO') && !task?.completedAt && !task?.approvalRequestedAt;
-    if (!notStarted) return draft.startDate > today ? 'It’s already under way, so it stays where it is.' : null;
+    if (!notStarted) return draft.startDate > today ? tx('It’s already under way, so it stays where it is.') : null;
     return scheduledNote(draft.startDate, today);
   })();
 
@@ -601,10 +605,10 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
   const formsQ = useQuery({ queryKey: ['inspection-forms'], queryFn: () => inspectionsApi(apiClient).listForms(), staleTime: 30_000 });
   const formOptions = useMemo(() => {
     const live = Array.isArray(formsQ.data?.forms) ? formsQ.data!.forms : [];
-    const opts = [{ value: '', label: 'No form' }, ...live.map((f) => ({ value: f.id, label: f.title, hint: `${f.itemCount} ${f.itemCount === 1 ? 'item' : 'items'}` }))];
+    const opts = [{ value: '', label: tx('No form') }, ...live.map((f) => ({ value: f.id, label: f.title, hint: plural(f.itemCount, { one: '{count} item', other: '{count} items' }) }))];
     // A task whose form was deleted since keeps it (the check can still be done): shown, marked.
     const carried = task?.inspectionForm;
-    if (carried && !live.some((f) => f.id === carried.id)) opts.push({ value: carried.id, label: carried.deleted ? `${carried.title} (deleted)` : carried.title, hint: '' });
+    if (carried && !live.some((f) => f.id === carried.id)) opts.push({ value: carried.id, label: carried.deleted ? tx('{title} (deleted)', { title: carried.title }) : carried.title, hint: '' });
     return opts;
   }, [formsQ.data, task?.inspectionForm]);
   const chosenForm = formOptions.find((o) => o.value === draft.formId && o.value);
@@ -612,7 +616,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
   // ── Repeat ──
   const inSeries = !!(task?.recurrenceRule || task?.recurrenceParentId);
   const canRepeat = !task?.recurrenceNextId;
-  const untilProblem = draft.rule?.until && dueWhen && draft.rule.until.slice(0, 10) < dueWhen ? 'The repeat can’t end before the due date.' : null;
+  const untilProblem = draft.rule?.until && dueWhen && draft.rule.until.slice(0, 10) < dueWhen ? tx('The repeat can’t end before the due date.') : null;
 
   // ── Saving ──
   async function submit(e: FormEvent) {
@@ -623,12 +627,12 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
       return;
     }
     if (!draft.title.trim()) {
-      setTitleError('Give the task a title.');
+      setTitleError(tx('Give the task a title.'));
       titleRef.current?.focus();
       return;
     }
     if (untilProblem) {
-      untilRef.current?.querySelector<HTMLElement>('input[aria-label="End date"]')?.focus();
+      untilRef.current?.querySelector<HTMLElement>('input[type="date"]')?.focus();
       return;
     }
     if (startProblem) {
@@ -636,7 +640,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
       return;
     }
     if (guestTyping()) {
-      setBanner('Add the guest you’re typing in, or cancel it, first.');
+      setBanner(tx('Add the guest you’re typing in, or cancel it, first.'));
       return;
     }
     // 1.24: a task with guests needs a person from the team (the server says so too).
@@ -671,7 +675,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
     }
     fieldsToSend.current = fe.values;
     if (!draft.projectId || !draft.columnId) {
-      setBanner(noProjects ? 'Create a project first.' : 'Choose where the task goes: its project and column.');
+      setBanner(noProjects ? tx('Create a project first.') : tx('Choose where the task goes: its project and column.'));
       return;
     }
     busy.current = true;
@@ -744,7 +748,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
         } catch (err) {
           void invalidateTaskQueries(qc);
           setCreated(created);
-          setBanner(`The task was created, but its task fields weren’t saved: ${reasonOf(err)} Fill them in from the task.`);
+          setBanner(tx('The task was created, but its task fields weren’t saved: {reason} Fill them in from the task.', { reason: reasonOf(err) }));
           return;
         }
       }
@@ -760,8 +764,8 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
           setCreated(created);
           setBanner(
             failed.length === 1
-              ? `The task was created, but ${failed[0]!.name} wasn’t attached: ${failed[0]!.reason}`
-              : `The task was created, but these files weren’t attached: ${failed.map((f) => `${f.name} (${f.reason})`).join('; ')}. Add them from the task.`,
+              ? tx('The task was created, but {name} wasn’t attached: {reason}', { name: failed[0]!.name, reason: failed[0]!.reason })
+              : tx('The task was created, but these files weren’t attached: {files}. Add them from the task.', { files: failed.map((f) => `${f.name} (${f.reason})`).join('; ') }),
           );
           return;
         }
@@ -771,7 +775,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
       afterTry(err);
       // Files can't wait offline with the task: say so rather than save it without them.
       if (!(err instanceof ApiError) && files.length) {
-        setBanner('You’re offline, and files can’t be attached offline. Try again when you’re connected, or remove the files to save the task now.');
+        setBanner(tx('You’re offline, and files can’t be attached offline. Try again when you’re connected, or remove the files to save the task now.'));
         return;
       }
       // Offline: keep the task and send it when the connection returns (server refusals stay on screen).
@@ -780,7 +784,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
         onClose();
         return;
       }
-      setBanner(`Couldn’t create the task. ${reasonOf(err)}`);
+      setBanner(tx('Couldn’t create the task. {reason}', { reason: reasonOf(err) }));
     }
   }
 
@@ -828,7 +832,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
           await taskFieldsApi(apiClient).setForTask(made.task.id, fieldsToSend.current);
         } catch (err2) {
           setCreated(made.task);
-          setBanner(`The copy was created, but its task fields weren’t saved: ${reasonOf(err2)} Fill them in from the task.`);
+          setBanner(tx('The copy was created, but its task fields weren’t saved: {reason} Fill them in from the task.', { reason: reasonOf(err2) }));
           return;
         }
       }
@@ -840,8 +844,8 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
           setCreated(made.task);
           setBanner(
             failed.length === 1
-              ? `The copy was created, but ${failed[0]!.name} wasn’t attached: ${failed[0]!.reason}`
-              : `The copy was created, but these files weren’t attached: ${failed.map((f) => `${f.name} (${f.reason})`).join('; ')}. Add them from the task.`,
+              ? tx('The copy was created, but {name} wasn’t attached: {reason}', { name: failed[0]!.name, reason: failed[0]!.reason })
+              : tx('The copy was created, but these files weren’t attached: {files}. Add them from the task.', { files: failed.map((f) => `${f.name} (${f.reason})`).join('; ') }),
           );
           return;
         }
@@ -850,10 +854,10 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
     } catch (err) {
       afterTry(err);
       if (!(err instanceof ApiError)) {
-        setBanner('You’re offline. Duplicating a task needs the connection — its files are copied on the server. Try again when you’re connected.');
+        setBanner(tx('You’re offline. Duplicating a task needs the connection — its files are copied on the server. Try again when you’re connected.'));
         return;
       }
-      setBanner(`Couldn’t duplicate the task. ${reasonOf(err)}`);
+      setBanner(tx('Couldn’t duplicate the task. {reason}', { reason: reasonOf(err) }));
     }
   }
 
@@ -918,7 +922,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
     const fieldsChanged = !series && Object.keys(fieldValues).length > 0;
     const queueable = Object.keys(fields).length > 0 || move || cats || fieldsChanged || add.length > 0 || remove.length > 0;
     if (!queueable) {
-      setBanner(onlineOnly ? 'Needs internet' : null);
+      setBanner(onlineOnly ? tx('Needs internet') : null);
       if (!onlineOnly) onClose();
       return;
     }
@@ -947,15 +951,15 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
         keep({ assigneeIds: draft.assigneeIds });
       }
     } catch (err) {
-      setBanner(`Couldn’t save the changes. ${reasonOf(err)}`);
+      setBanner(tx('Couldn’t save the changes. {reason}', { reason: reasonOf(err) }));
       return;
     }
     onQueued?.();
     if (onlineOnly) {
       setBanner(
         approvalOrInspection
-          ? 'Repeat, reminders, guests, project, approval, inspection and files need internet — saved the other changes.'
-          : 'Repeat, reminders, guests, project and files need internet — saved the other changes.',
+          ? tx('Repeat, reminders, guests, project, approval, inspection and files need internet — saved the other changes.')
+          : tx('Repeat, reminders, guests, project and files need internet — saved the other changes.'),
       );
       return;
     }
@@ -1065,22 +1069,24 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
       if (done !== saved) void invalidateTaskQueries(qc);
       setBanner(
         err instanceof ApiError && err.code === 'VERSION_CONFLICT'
-          ? 'Someone else changed this task while you were editing. Close this form and open the task again to see their changes — then make yours.'
-          : `Couldn’t save ${done !== saved ? 'all of ' : ''}the changes. ${reasonOf(err)}`,
+          ? tx('Someone else changed this task while you were editing. Close this form and open the task again to see their changes — then make yours.')
+          : done !== saved
+            ? tx('Couldn’t save all of the changes. {reason}', { reason: reasonOf(err) })
+            : tx('Couldn’t save the changes. {reason}', { reason: reasonOf(err) }),
       );
     }
   }
 
   // 1.23.8 one colour scheme: a column's colour is its status kind's.
   const columnOptions = columns.map((c) => ({ value: c.id, label: c.name, icon: <span className="h-2.5 w-2.5 rounded-full" style={{ background: statusColour(c.category) }} /> }));
-  const repeatOptions = [{ value: 'NONE', label: 'Does not repeat' }, ...REPEAT_FREQUENCIES.map((f) => ({ value: f, label: REPEAT_LABEL[f] }))];
-  const heading = editing ? 'Edit task' : duplicating ? `Duplicate of ${prefill?.original.key ?? '…'}` : 'New task';
+  const repeatOptions = [{ value: 'NONE', label: tx('Does not repeat') }, ...REPEAT_FREQUENCIES.map((f) => ({ value: f, label: tx(REPEAT_LABEL[f]) }))];
+  const heading = editing ? tx('Edit task') : duplicating ? tx('Duplicate of {key}', { key: prefill?.original.key ?? '…' }) : tx('New task');
   // A copy waits for its original (or says why it can't be copied).
   const prefillProblem =
     duplicating && prefillQ.isSuccess && !prefillOk
-      ? 'Couldn’t open the task to duplicate. Please try again.'
+      ? tx('Couldn’t open the task to duplicate. Please try again.')
       : duplicating && prefillQ.isError
-      ? `Couldn’t open the task to duplicate. ${prefillQ.error instanceof ApiError && (prefillQ.error.status === 404 || prefillQ.error.status === 403) ? 'It may have been deleted, or you can’t open it any more.' : reasonOf(prefillQ.error)}`
+      ? tx('Couldn’t open the task to duplicate. {reason}', { reason: prefillQ.error instanceof ApiError && (prefillQ.error.status === 404 || prefillQ.error.status === 403) ? tx('It may have been deleted, or you can’t open it any more.') : reasonOf(prefillQ.error) })
       : null;
   const prefillWaiting = duplicating && !prefillApplied;
 
@@ -1091,19 +1097,19 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
   const twoColumns = useTwoColumns();
   const templateField = !editing && !duplicating && !noProjects && taskTemplates.length ? (
     <div>
-      <Label>Start from a template</Label>
+      <Label>{tx('Start from a template')}</Label>
       <SearchableSelect
         size="lg"
-        ariaLabel="Task template"
-        placeholder="Choose a task template"
+        ariaLabel={tx('Task template')}
+        placeholder={tx('Choose a task template')}
         options={taskTemplates.map((t) => {
           const n = treeLeafCount(templateTree(t));
-          return { value: t.id, label: t.name, hint: n ? `${n} checklist item${n === 1 ? '' : 's'}` : undefined };
+          return { value: t.id, label: t.name, hint: n ? plural(n, { one: '{count} checklist item', other: '{count} checklist items' }) : undefined };
         })}
         value={usedTemplate?.id ?? ''}
         onChange={applyTemplate}
       />
-      {usedTemplate ? <p role="status" className="mt-1 text-xs text-ink-2">Filled in from “{usedTemplate.name}” — change anything before saving.</p> : null}
+      {usedTemplate ? <p role="status" dir="auto" className="mt-1 text-xs text-ink-2">{tx('Filled in from “{name}” — change anything before saving.', { name: usedTemplate.name })}</p> : null}
     </div>
   ) : null;
   const describeField = !editing && !duplicating && !noProjects ? (
@@ -1129,25 +1135,25 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
   const placeFields = (
     <div className="grid gap-4 sm:grid-cols-2">
       <div className="min-w-0">
-        <Label>Project</Label>
+        <Label>{tx('Project')}</Label>
         {projectFixed ? (
           <div className="flex min-h-[44px] items-center gap-2.5 rounded-xl border border-line bg-ground px-3.5 text-sm text-ink">
             {project ? <ProjectAvatar project={project} size="sm" /> : null}
-            <span dir="auto" className="min-w-0 truncate">{project?.name ?? 'Loading…'}</span>
+            <span dir="auto" className="min-w-0 truncate">{project?.name ?? tx('Loading…')}</span>
           </div>
         ) : (
-          <SearchableSelect size="lg" ariaLabel="Project" placeholder={projectsQ.isLoading ? 'Loading…' : 'Choose a project'} options={openProjects.map(projectOption)} value={draft.projectId} onChange={chooseProject} />
+          <SearchableSelect size="lg" ariaLabel={tx('Project')} placeholder={projectsQ.isLoading ? tx('Loading…') : tx('Choose a project')} options={openProjects.map(projectOption)} value={draft.projectId} onChange={chooseProject} />
         )}
       </div>
       <div className="min-w-0">
-        <Label>Column</Label>
+        <Label>{tx('Column')}</Label>
         <SearchableSelect
           size="lg"
-          ariaLabel="Column"
+          ariaLabel={tx('Column')}
           value={draft.columnId}
           onChange={(v) => { setPlaceChosen(true); set({ columnId: v }); }}
           disabled={columns.length === 0}
-          placeholder={!draft.projectId ? (projectsQ.isLoading ? 'Loading…' : 'Choose a project first') : columnsQ.isLoading ? 'Loading…' : 'This project has no columns'}
+          placeholder={!draft.projectId ? (projectsQ.isLoading ? tx('Loading…') : tx('Choose a project first')) : columnsQ.isLoading ? tx('Loading…') : tx('This project has no columns')}
           options={columnOptions}
         />
       </div>
@@ -1158,7 +1164,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
   const noticeLine = noticeText.length ? (
     <div role="status" className="-mt-2 space-y-0.5 text-xs text-ink-2">
       {noticeText.map((t) => (
-        <p key={t}>{t}</p>
+        <p key={t} dir="auto">{t}</p>
       ))}
     </div>
   ) : null;
@@ -1178,7 +1184,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
       <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line px-3.5 py-3 transition-colors hover:border-brand/40">
         <input type="checkbox" checked={copyFiles} onChange={(e) => setCopyFiles(e.target.checked)} disabled={saving || !!created} aria-describedby={ids.copyNote} className="mt-0.5 h-4 w-4 accent-brand" />
         <span className="min-w-0">
-          <span className="block text-sm font-semibold text-ink">Copy files ({originalFiles.length})</span>
+          <span className="block text-sm font-semibold text-ink">{tx('Copy files ({count})', { count: originalFiles.length })}</span>
           <span id={ids.copyNote} dir="auto" className="block break-words text-xs text-ink-2">
             {fileNames(originalFiles)} · {formatSize(originalFiles.reduce((n, f) => n + f.sizeBytes, 0))}
           </span>
@@ -1187,7 +1193,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
     ) : null;
   const titleField = (
     <div>
-      <Label htmlFor={ids.title} required>Task title</Label>
+      <Label htmlFor={ids.title} required>{tx('Task title')}</Label>
       <input
         id={ids.title}
         ref={titleRef}
@@ -1198,7 +1204,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
         aria-invalid={titleError ? true : undefined}
         aria-describedby={titleError ? ids.titleErr : undefined}
         onChange={(e) => { set({ title: e.target.value }); if (titleError) setTitleError(null); }}
-        placeholder="What needs to be done?"
+        placeholder={tx('What needs to be done?')}
         className={`${fieldClass(!!titleError)} h-11`}
       />
       {titleError ? <p id={ids.titleErr} className="mt-1 text-xs font-medium text-danger">{titleError}</p> : null}
@@ -1206,7 +1212,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
   );
   const descriptionField = (
     <div>
-      <Label htmlFor={ids.desc} optional>Description</Label>
+      <Label htmlFor={ids.desc} optional>{tx('Description')}</Label>
       <textarea
         id={ids.desc}
         dir="auto"
@@ -1214,38 +1220,38 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
         value={draft.description}
         maxLength={DESCRIPTION_MAX}
         onChange={(e) => set({ description: e.target.value })}
-        placeholder="Details, links, acceptance notes…"
+        placeholder={tx('Details, links, acceptance notes…')}
         className={`${fieldClass()} min-h-[8rem] resize-y py-2.5 leading-relaxed`}
       />
     </div>
   );
   const checklistField = !editing ? (
     <div>
-      <Label optional>Checklists</Label>
+      <Label optional>{tx('Checklists')}</Label>
       <ChecklistDraftEditor draft={draft.checklists} onChange={(checklists) => set({ checklists })} disabled={saving || !!created} />
     </div>
   ) : null;
   const formFields = (
     <div className={twoColumns ? 'grid gap-4' : 'grid gap-4 sm:grid-cols-2'}>
       <div className="min-w-0">
-        <Label optional>Inspection form</Label>
+        <Label optional>{tx('Inspection form')}</Label>
         <SearchableSelect
           size="lg"
-          ariaLabel="Inspection form"
+          ariaLabel={tx('Inspection form')}
           describedBy={ids.formNote}
-          placeholder={formsQ.isLoading ? 'Loading…' : 'No form'}
+          placeholder={formsQ.isLoading ? tx('Loading…') : tx('No form')}
           options={formOptions}
           value={draft.formId}
           onChange={(v) => set({ formId: v })}
         />
         <p id={ids.formNote} className="mt-1 text-xs text-ink-2">
-          {chosenForm ? 'The task opens this checklist; finishing it completes the task.' : 'A check carried out with a checklist (optional).'}
+          {chosenForm ? tx('The task opens this checklist; finishing it completes the task.') : tx('A check carried out with a checklist (optional).')}
         </p>
       </div>
       {draft.formId ? (
         <div className="min-w-0">
-          <Label htmlFor={ids.place}>Place (optional)</Label>
-          <input id={ids.place} dir="auto" value={draft.place} maxLength={INSPECTION_LIMITS.placeMax} onChange={(e) => set({ place: e.target.value })} placeholder="e.g. Rig 3" className={`${fieldClass()} h-11`} />
+          <Label htmlFor={ids.place}>{tx('Place (optional)')}</Label>
+          <input id={ids.place} dir="auto" value={draft.place} maxLength={INSPECTION_LIMITS.placeMax} onChange={(e) => set({ place: e.target.value })} placeholder={tx('e.g. Rig 3')} className={`${fieldClass()} h-11`} />
         </div>
       ) : null}
     </div>
@@ -1253,18 +1259,18 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
   const whenFields = (
     <div className={twoColumns ? 'grid grid-cols-2 gap-4' : 'grid gap-4 sm:grid-cols-3'}>
       <div className={twoColumns && !countsByWeight(project) ? 'col-span-2 min-w-0' : 'min-w-0'}>
-        <Label>Priority</Label>
-        <SearchableSelect size="lg" ariaLabel="Priority" options={taskPriorityOptions({ maySetSuperUrgent: maySetSuperUrgent(draft.projectId), current: task?.priority === 'SUPER_URGENT' ? 'SUPER_URGENT' : undefined })} value={draft.priority} onChange={(v) => set({ priority: v as Priority })} />
+        <Label>{tx('Priority')}</Label>
+        <SearchableSelect size="lg" ariaLabel={tx('Priority')} options={taskPriorityOptions({ maySetSuperUrgent: maySetSuperUrgent(draft.projectId), current: task?.priority === 'SUPER_URGENT' ? 'SUPER_URGENT' : undefined })} value={draft.priority} onChange={(v) => set({ priority: v as Priority })} />
       </div>
       {countsByWeight(project) ? (
         // 1.23.5: this project counts its completion by weight — how much this task counts.
         <div className="min-w-0">
-          <Label optional>Weight</Label>
-          <SearchableSelect size="lg" ariaLabel="Weight" options={weightChoices(projectWeights(project)[draft.priority])} value={weight} onChange={setWeight} />
+          <Label optional>{tx('Weight')}</Label>
+          <SearchableSelect size="lg" ariaLabel={tx('Weight')} options={weightChoices(projectWeights(project)[draft.priority])} value={weight} onChange={setWeight} />
         </div>
       ) : null}
       <div className="min-w-0">
-        <Label htmlFor={ids.start} optional>Start date</Label>
+        <Label htmlFor={ids.start} optional>{tx('Start date')}</Label>
         <input
           id={ids.start}
           type="date"
@@ -1278,7 +1284,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
         {startNote ? <p id={ids.startNote} className="mt-1 text-xs text-ink-2">{startNote}</p> : null}
       </div>
       <div className="min-w-0">
-        <Label htmlFor={ids.due} optional>Due date</Label>
+        <Label htmlFor={ids.due} optional>{tx('Due date')}</Label>
         <input
           id={ids.due}
           type="date"
@@ -1295,29 +1301,28 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
         ) : null}
       </div>
       <div className={twoColumns ? 'col-span-2 min-w-0' : 'min-w-0'}>
-        <Label>Repeat</Label>
+        <Label>{tx('Repeat')}</Label>
         {canRepeat ? (
           <SearchableSelect
             size="lg"
-            ariaLabel="Repeat"
+            ariaLabel={tx('Repeat')}
             options={repeatOptions}
             value={draft.rule?.freq ?? 'NONE'}
             onChange={(v) => set({ rule: withFrequency(draft.rule, v) })}
           />
         ) : (
           <p className="flex min-h-[44px] items-center rounded-xl bg-ground px-3.5 text-xs text-ink-2">
-            An earlier copy of a repeating series — change the repeat on its newest copy.
-          </p>
+            {tx('An earlier copy of a repeating series — change the repeat on its newest copy.')}</p>
         )}
       </div>
       {schedule?.canEdit && schedule.schedules.length ? (
         <div className={twoColumns ? 'col-span-2 min-w-0' : 'min-w-0'}>
-          <Label>Reminders</Label>
+          <Label>{tx('Reminders')}</Label>
           <SearchableSelect
             size="lg"
-            ariaLabel="Reminders"
+            ariaLabel={tx('Reminders')}
             options={[
-              { value: '', label: `The project’s (${schedule.schedules.find((x) => x.id === (schedule.projectScheduleId ?? schedule.schedules.find((y) => y.isDefault)?.id))?.name ?? 'default'})` },
+              { value: '', label: tx('The project’s ({name})', { name: schedule.schedules.find((x) => x.id === (schedule.projectScheduleId ?? schedule.schedules.find((y) => y.isDefault)?.id))?.name ?? tx('default') }) },
               ...schedule.schedules.map((x) => ({ value: x.id, label: x.name })),
             ]}
             value={reminderPick ?? savedReminder}
@@ -1328,18 +1333,18 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
     </div>
   );
   const repeatSchedule = draft.rule && canRepeat ? (
-    <fieldset role="group" aria-label="Repeat schedule" className="rounded-2xl border border-line bg-ground/50 p-3.5 sm:p-4">
+    <fieldset role="group" aria-label={tx('Repeat schedule')} className="rounded-2xl border border-line bg-ground/50 p-3.5 sm:p-4">
       <p className="mb-3 flex items-start gap-2 text-sm font-semibold text-ink">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="mt-0.5 flex-none text-brand">
           <path d="M17 2l4 4-4 4" /><path d="M3 11V9a3 3 0 0 1 3-3h15" /><path d="M7 22l-4-4 4-4" /><path d="M21 13v2a3 3 0 0 1-3 3H3" />
         </svg>
-        <span>{scheduleText(draft.rule, dueWhen)}</span>
+        <span dir="auto">{scheduleText(draft.rule, dueWhen)}</span>
       </p>
       <div ref={untilRef}>
         <RecurrenceEditor hideFrequency kind={draft.formId ? 'check' : 'task'} value={draft.rule} onChange={(rule) => set({ rule })} dueDate={dueWhen || null} />
       </div>
       {untilProblem ? <p id={ids.untilErr} role="alert" className="mt-2 text-xs font-medium text-danger">{untilProblem}</p> : null}
-      {!dueWhen ? <p className="mt-2 text-xs text-ink-2">Set a due date to see the next dates.</p> : null}
+      {!dueWhen ? <p className="mt-2 text-xs text-ink-2">{tx('Set a due date to see the next dates.')}</p> : null}
     </fieldset>
   ) : null;
   // 1.24 The Assign box: team members ("Internal user") and guests from the company's list ("Guest"),
@@ -1356,8 +1361,8 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
             type="button"
             onClick={() => removeGuest(g.id)}
             disabled={saving || !!created}
-            aria-label={`Remove ${guestLabel(g)}`}
-            title={`Remove ${guestLabel(g)}`}
+            aria-label={tx('Remove {name}', { name: guestLabel(g) })}
+            title={tx('Remove {name}', { name: guestLabel(g) })}
             className="grid h-6 w-6 flex-none place-items-center rounded-full text-ink-2 transition-colors hover:bg-danger-soft hover:text-danger touch-wide:-my-2.5 touch-wide:h-11 touch-wide:w-11"
           >
             <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
@@ -1367,12 +1372,12 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
     : null;
   const assigneesField = (
     <div ref={assignRef}>
-      <Label optional={!draft.guests.length}>Assignees</Label>
+      <Label optional={!draft.guests.length}>{tx('Assignees')}</Label>
       <AssigneeSelect
         people={people}
         value={draft.assigneeIds}
         onChange={(assigneeIds) => set({ assigneeIds })}
-        note={showTeamError ? null : teamProblem ? GUEST_WORDS.needsTeam : assigneeNote}
+        note={showTeamError ? null : teamProblem ? tx(GUEST_WORDS.needsTeam) : assigneeNote}
         disabled={!draft.projectId}
         invalid={showTeamError || undefined}
         describedBy={showTeamError ? ids.teamErr : undefined}
@@ -1386,7 +1391,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
       />
       {showTeamError ? (
         <p id={ids.teamErr} role="alert" className="mt-1 text-xs font-medium text-danger">
-          {GUEST_WORDS.needsTeam}
+          {tx(GUEST_WORDS.needsTeam)}
         </p>
       ) : null}
     </div>
@@ -1396,14 +1401,14 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
   const categoriesField = catsShown ? (
     <div ref={categoriesRef}>
       <span id={ids.catLabel} className="mb-1.5 flex items-baseline gap-1.5 text-sm font-semibold text-ink">
-        {CATEGORY_WORDS.heading}
+        {tx(CATEGORY_WORDS.heading)}
         {catsRequired ? (
           <>
             <span aria-hidden="true" className="text-danger">*</span>
-            <span className="text-xs font-normal text-ink-2">(required)</span>
+            <span className="text-xs font-normal text-ink-2">{tx('(required)')}</span>
           </>
         ) : (
-          <span className="text-xs font-normal text-ink-2">(optional)</span>
+          <span className="text-xs font-normal text-ink-2">{tx('(optional)')}</span>
         )}
       </span>
       <CategoryPicker
@@ -1419,7 +1424,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
       />
       {showCategoryError ? (
         <p id={ids.catErr} role="alert" className="mt-1 text-xs font-medium text-danger">
-          {CATEGORY_WORDS.pickOne}
+          {tx(CATEGORY_WORDS.pickOne)}
         </p>
       ) : null}
     </div>
@@ -1438,7 +1443,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
   );
   const attachmentsField = !editing ? (
     <div>
-      <Label optional>Attachments</Label>
+      <Label optional>{tx('Attachments')}</Label>
       <FilesField files={files} onAdd={addFiles} onRemove={(key) => setFiles((f) => f.filter((p) => p.key !== key))} busy={saving || !!created} />
     </div>
   ) : null;
@@ -1446,8 +1451,8 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
     <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line px-3.5 py-3 transition-colors hover:border-brand/40">
       <input type="checkbox" checked={draft.milestone} onChange={(e) => set({ milestone: e.target.checked })} className="mt-0.5 h-4 w-4 accent-brand" />
       <span>
-        <span className="flex items-center gap-1.5 text-sm font-semibold text-ink"><span className="text-brand"><MilestoneIcon /></span>Milestone</span>
-        <span className="block text-xs text-ink-2">A key date or deliverable of the project — listed on its dashboard.</span>
+        <span className="flex items-center gap-1.5 text-sm font-semibold text-ink"><span className="text-brand"><MilestoneIcon /></span>{tx('Milestone')}</span>
+        <span className="block text-xs text-ink-2">{tx('A key date or deliverable of the project — listed on its dashboard.')}</span>
       </span>
     </label>
   );
@@ -1465,25 +1470,25 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
         className="mt-0.5 h-4 w-4 accent-brand"
       />
       <span>
-        <span className="flex items-center gap-1.5 text-sm font-semibold text-ink"><span className="text-warning"><WaitingIcon size={14} /></span>Needs approval</span>
-        <span id={ids.approvalHint} className="block text-xs text-ink-2">{APPROVAL_HINT}</span>
-        {approvalLocked ? <span id={ids.approvalLocked} className="block text-xs text-ink-2">{APPROVAL_LOCKED}</span> : null}
-        {editing && task?.approvalRequestedAt && !approvalLocked ? <span className="block text-xs text-ink-3">It is waiting for approval: turning this off marks it done.</span> : null}
+        <span className="flex items-center gap-1.5 text-sm font-semibold text-ink"><span className="text-warning"><WaitingIcon size={14} /></span>{tx('Needs approval')}</span>
+        <span id={ids.approvalHint} className="block text-xs text-ink-2">{tx(APPROVAL_HINT)}</span>
+        {approvalLocked ? <span id={ids.approvalLocked} className="block text-xs text-ink-2">{tx(APPROVAL_LOCKED)}</span> : null}
+        {editing && task?.approvalRequestedAt && !approvalLocked ? <span className="block text-xs text-ink-3">{tx('It is waiting for approval: turning this off marks it done.')}</span> : null}
       </span>
     </label>
   );
   const scopeField = editing && inSeries ? (
     <fieldset className="rounded-xl border border-line px-3.5 py-3">
-      <legend className="px-1 text-sm font-semibold text-ink">Apply changes to</legend>
+      <legend className="px-1 text-sm font-semibold text-ink">{tx('Apply changes to')}</legend>
       <div className="flex flex-wrap gap-x-5 gap-y-2">
         {(['one', 'series'] as const).map((s) => (
           <label key={s} className="inline-flex min-h-[32px] cursor-pointer items-center gap-2 text-sm text-ink">
             <input type="radio" name="task-form-scope" checked={scope === s} onChange={() => setScope(s)} className="h-4 w-4 accent-brand" />
-            {s === 'one' ? 'This task' : 'Entire series'}
+            {s === 'one' ? tx('This task') : tx('Entire series')}
           </label>
         ))}
       </div>
-      <p className="mt-1 text-xs text-ink-2">The title, description and priority go to every copy when you choose the series; dates change on this copy only.</p>
+      <p className="mt-1 text-xs text-ink-2">{tx('The title, description and priority go to every copy when you choose the series; dates change on this copy only.')}</p>
     </fieldset>
   ) : null;
 
@@ -1510,7 +1515,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
           <div className="flex flex-none items-center gap-3 border-b border-line px-4 py-3.5 sm:px-6">
             <h2 className="font-display text-xl font-bold text-ink">{heading}</h2>
             {task ? <TaskKey value={task.key} size="lg" /> : null}
-            <button type="button" onClick={requestClose} aria-label="Close" title="Close (Esc)" className="ms-auto grid h-10 w-10 place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11">
+            <button type="button" onClick={requestClose} aria-label={tx('Close')} title={tx('Close (Esc)')} className="ms-auto grid h-10 w-10 place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
             </button>
           </div>
@@ -1521,7 +1526,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
               {prefillProblem ? (
                 <p role="alert" className="rounded-xl border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-sm text-danger">{prefillProblem}</p>
               ) : prefillWaiting ? (
-                <p role="status" className="py-10 text-center text-sm text-ink-2">Loading the task…</p>
+                <p role="status" className="py-10 text-center text-sm text-ink-2">{tx('Loading the task…')}</p>
               ) : noProjects ? (
                 <NoProjectYet />
               ) : (
@@ -1585,25 +1590,24 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
 
             <div className="flex flex-none items-center gap-2 border-t border-line bg-surface px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:justify-end sm:px-6">
               {!created ? (
-                <button type="button" title="Cancel (Esc)" aria-keyshortcuts="Escape" onClick={requestClose} disabled={saving} className="!min-h-[44px] flex-1 rounded-xl border border-line px-4 text-sm font-semibold text-ink transition-colors hover:bg-ground disabled:opacity-50 sm:flex-none">
-                  Cancel
-                </button>
+                <button type="button" title={tx('Cancel (Esc)')} aria-keyshortcuts="Escape" onClick={requestClose} disabled={saving} className="!min-h-[44px] flex-1 rounded-xl border border-line px-4 text-sm font-semibold text-ink transition-colors hover:bg-ground disabled:opacity-50 sm:flex-none">
+                  {tx('Cancel')}</button>
               ) : null}
               {noProjects ? (
                 <CreateProjectLink onGo={onClose} />
               ) : (
               <Button type="submit" shortcut={editing ? 'save' : 'submit'} showShortcut loading={saving} disabled={prefillWaiting} className="!min-h-[44px] flex-[2] sm:flex-none sm:min-w-[9.5rem]">
                 {created
-                  ? 'Done'
+                  ? tx('Done')
                   : saving
                     ? editing
-                      ? 'Saving…'
+                      ? tx('Saving…')
                       : files.some((p) => p.fraction !== undefined)
-                        ? 'Attaching files…'
-                        : 'Creating…'
+                        ? tx('Attaching files…')
+                        : tx('Creating…')
                     : editing
-                      ? 'Save changes'
-                      : 'Create task'}
+                      ? tx('Save changes')
+                      : tx('Create task')}
               </Button>
               )}
             </div>
@@ -1612,13 +1616,13 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
       </div>
       {confirmClose ? (
         <ConfirmDialog
-          title={editing ? 'Discard your changes?' : duplicating ? 'Discard this copy?' : 'Discard this task?'}
-          confirmLabel="Discard"
-          keepLabel="Keep editing"
+          title={editing ? tx('Discard your changes?') : duplicating ? tx('Discard this copy?') : tx('Discard this task?')}
+          confirmLabel={tx('Discard')}
+          keepLabel={tx('Keep editing')}
           onConfirm={() => { setConfirmClose(false); onClose(); }}
           onClose={() => setConfirmClose(false)}
         >
-          {editing ? 'Your changes to this task haven’t been saved.' : 'What you entered hasn’t been saved.'}
+          {editing ? tx('Your changes to this task haven’t been saved.') : tx('What you entered hasn’t been saved.')}
         </ConfirmDialog>
       ) : null}
     </ModalPortal>
@@ -1628,8 +1632,8 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
 /** "plan.pdf, site.dwg and photo.png" — a few names, then how many more. */
 function fileNames(files: { filename: string }[], shown = 3): string {
   const names = files.map((f) => f.filename);
-  if (names.length <= shown + 1) return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-  return `${names.slice(0, shown).join(', ')} and ${names.length - shown} more`;
+  if (names.length <= shown + 1) return names.length < 2 ? names.join('') : fmtList(names);
+  return plural(names.length - shown, { one: '{names} and {count} more', other: '{names} and {count} more' }, { names: names.slice(0, shown).join(', ') });
 }
 
 /** Where a new project is made: the Projects page, with its New project form open. */
@@ -1645,8 +1649,8 @@ function NoProjectYet() {
           <path d="M12 11v5M9.5 13.5h5" />
         </svg>
       </span>
-      <p className="font-semibold text-ink">Create a project first</p>
-      <p className="max-w-sm text-sm text-ink-2">Every task belongs to a project, with its board and people. Make the first project, then you can add tasks to it.</p>
+      <p className="font-semibold text-ink">{tx('Create a project first')}</p>
+      <p className="max-w-sm text-sm text-ink-2">{tx('Every task belongs to a project, with its board and people. Make the first project, then you can add tasks to it.')}</p>
     </div>
   );
 }
@@ -1657,8 +1661,8 @@ const CREATE_PROJECT_LINK =
 /** The form's main button when there is no project: off to make one (a plain link outside the app's router). */
 function CreateProjectLink({ onGo }: { onGo: () => void }) {
   return useInRouterContext() ? (
-    <Link to={NEW_PROJECT_PATH} onClick={onGo} className={CREATE_PROJECT_LINK}>Create a project</Link>
+    <Link to={NEW_PROJECT_PATH} onClick={onGo} className={CREATE_PROJECT_LINK}>{tx('Create a project')}</Link>
   ) : (
-    <a href={NEW_PROJECT_PATH} className={CREATE_PROJECT_LINK}>Create a project</a>
+    <a href={NEW_PROJECT_PATH} className={CREATE_PROJECT_LINK}>{tx('Create a project')}</a>
   );
 }

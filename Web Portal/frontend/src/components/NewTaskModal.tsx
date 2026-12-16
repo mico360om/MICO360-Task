@@ -4,6 +4,7 @@ import { TaskFormDialog } from './task-form/TaskFormDialog';
 import { useCurrentProjectId } from './CurrentProject';
 import { loadWithRecovery } from '../lib/update-recovery';
 import { useAiDailyStatus } from './ai-daily/useAiDailyStatus';
+import { t } from '../lib/i18n';
 
 // Dec 2026 Inbox to tasks: its own chunk, loaded when chosen.
 const InboxToTasksSheet = lazy(loadWithRecovery(() => import('./ai-daily/InboxToTasksSheet')));
@@ -54,8 +55,7 @@ export function NewTaskModal({ onClose, onCreated, projectId, defaultDueDate }: 
       aside={
         ai?.inboxToTasks ? (
           <button type="button" onClick={() => setInbox(true)} className="tap -mt-2 inline-flex min-h-9 items-center text-sm font-semibold text-brand hover:underline touch-wide:min-h-11" data-testid="open-inbox">
-            Several tasks from an email, chat or photo…
-          </button>
+            {t('Several tasks from an email, chat or photo…')}</button>
         ) : null
       }
     />

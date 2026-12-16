@@ -24,7 +24,7 @@ import {
   SHOWN_FIRST,
 } from '../../lib/dashboard-priorities';
 import { bulkConfirmText, dueLabel, GROUP_EMPTY, GROUP_FIRST, groupOf, groupRows, movableOverdue, rowName, type PriorityGroupId } from '../../lib/dashboard-priority-groups';
-import { dayText } from '../../lib/day-words';
+import { dayText } from '../../lib/i18n/day-words-b1';
 import { todayKey } from '../../lib/due-date';
 import { useCompanyTimeZone } from '../../lib/company-clock';
 import { useCompanyWeekStart } from '../../lib/useDatePrefs';
@@ -49,9 +49,10 @@ import { MergedToast } from '../task-merge/MergedToast';
 import { moveTaskOnline } from '../../lib/offline-replay';
 import { NeedsInternet } from '../offline/NeedsInternet';
 import { NEEDS_INTERNET, useNeedsInternet } from '../../lib/offline/online-only';
+import { msg, plural, t as tx } from '../../lib/i18n';
+import { fill } from '../i18n/fill';
 
 const messageOf = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 /** A small button (the Overdue group's actions): finger-sized on a touch screen. */
 const ACTION_SHAPE =
   'inline-flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors disabled:opacity-60 touch-wide:!min-h-11 touch-wide:px-3';
@@ -95,7 +96,7 @@ const DASHBOARD_LIST: PriorityListConfig = {
   title: PRIORITIES_TITLE,
   headingId: 'dash-priorities-heading',
   empty: PRIORITIES_EMPTY,
-  what: 'your priorities',
+  what: msg('your priorities'),
   grouped: true,
   testId: 'priorities-widget',
 };
@@ -205,9 +206,9 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
     if (chip !== 'all') {
       const shownRows = rowsFor(rows, chip, true);
       // The chip's own number (the server's; more than the loaded rows when the list is cut at 300).
-      return [{ id: chip as PriorityGroupId, label: CHIP_LABEL[chip], rows: shownRows, count: data && data.total > data.items.length ? Math.max(shownRows.length, counts?.[chip] ?? 0) : shownRows.length, empty: PRIORITIES_CHIP_EMPTY }];
+      return [{ id: chip as PriorityGroupId, label: tx(CHIP_LABEL[chip]), rows: shownRows, count: data && data.total > data.items.length ? Math.max(shownRows.length, counts?.[chip] ?? 0) : shownRows.length, empty: tx(PRIORITIES_CHIP_EMPTY) }];
     }
-    return groupRows(rows, { manager: !!data?.manager }).map((g) => ({ ...g, count: g.rows.length, empty: GROUP_EMPTY[g.id] }));
+    return groupRows(rows, { manager: !!data?.manager }).map((g) => ({ ...g, count: g.rows.length, empty: tx(GROUP_EMPTY[g.id]) }));
   }, [grouped, chip, rows, data, counts]);
   const flat = grouped ? [] : rowsFor(rows, chip, true).slice(0, showAll ? undefined : first);
   const shownOf = (id: string) => groupShown[id] ?? GROUP_FIRST;
@@ -226,7 +227,7 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
       await refreshAll();
     } catch (e) {
       setGone((g) => new Set([...g].filter((id) => id !== row.id)));
-      setProblem({ id: row.id, text: messageOf(e, 'That didn’t work. Please try again.') });
+      setProblem({ id: row.id, text: messageOf(e, tx('That didn’t work. Please try again.')) });
       void refresh(true);
     } finally {
       setBusy(null);
@@ -240,7 +241,7 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
       const text = await n.undo();
       setNotice({ text });
     } catch (e) {
-      setNotice({ text: messageOf(e, 'Couldn’t undo it. Please try again.') });
+      setNotice({ text: messageOf(e, tx('Couldn’t undo it. Please try again.')) });
     }
     await refreshAll();
   }
@@ -258,11 +259,11 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
         // moving it "back" would change nothing, so there is no Undo (review I1).
         const stays = isWaitingForApproval(moved) && moved.columnId === t.columnId;
         return {
-          text: waits ?? `Completed ${t.key}.`,
+          text: waits ?? tx('Completed {key}.', { key: t.key }),
           openTaskId: t.id,
           undo: stays ? undefined : async () => {
             await moveTaskOnline(tasks, t.id, t.columnId);
-            return waits ? `${t.key} no longer waits for approval.` : `${t.key} is open again.`;
+            return waits ? tx('{key} no longer waits for approval.', { key: t.key }) : tx('{key} is open again.', { key: t.key });
           },
         };
       },
@@ -285,11 +286,11 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
       async () => {
         const back = await moveTask(t, day);
         return {
-          text: `${t.key} is now due ${dayText(day, { weekday: 'short', year: false })}.`,
+          text: tx('{key} is now due {day}.', { key: t.key, day: dayText(day, { weekday: 'short', year: false }) }),
           openTaskId: t.id,
           undo: async () => {
             await back();
-            return t.dueDate ? `${t.key} is due ${dayText(t.dueDate, { weekday: 'short', year: false })} again.` : `${t.key} has no due date again.`;
+            return t.dueDate ? tx('{key} is due {day} again.', { key: t.key, day: dayText(t.dueDate, { weekday: 'short', year: false }) }) : tx('{key} has no due date again.', { key: t.key });
           },
         };
       },
@@ -302,11 +303,11 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
       async () => {
         await assigneesApi(apiClient).assign(t.id, person.id);
         return {
-          text: `Assigned ${t.key} to ${person.name}.`,
+          text: tx('Assigned {key} to {name}.', { key: t.key, name: person.name }),
           openTaskId: t.id,
           undo: async () => {
             await assigneesApi(apiClient).unassign(t.id, person.id);
-            return `Took ${person.name} off ${t.key}.`;
+            return tx('Took {name} off {key}.', { key: t.key, name: person.name });
           },
         };
       },
@@ -330,10 +331,10 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
       async () => {
         await meetingsApi(apiClient).updateActionItem(a.id, { status: 'COMPLETED' });
         return {
-          text: `Marked “${a.description}” done.`,
+          text: tx('Marked “{item}” done.', { item: a.description }),
           undo: async () => {
             await meetingsApi(apiClient).updateActionItem(a.id, { status: a.status as 'OPEN' });
-            return `“${a.description}” is open again.`;
+            return tx('“{item}” is open again.', { item: a.description });
           },
         };
       },
@@ -348,10 +349,10 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
       async () => {
         await meetingsApi(apiClient).updateActionItem(a.id, { dueDate: day });
         return {
-          text: `“${a.description}” is now due ${dayText(day, { weekday: 'short', year: false })}.`,
+          text: tx('“{item}” is now due {day}.', { item: a.description, day: dayText(day, { weekday: 'short', year: false }) }),
           undo: async () => {
             await meetingsApi(apiClient).updateActionItem(a.id, { dueDate: a.dueDate });
-            return `“${a.description}” is back to its day.`;
+            return tx('“{item}” is back to its day.', { item: a.description });
           },
         };
       },
@@ -367,11 +368,11 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
       async () => {
         await dash.tickChecklistItem(c.id, true);
         return {
-          text: `Ticked “${c.text}” on ${c.task.key}.`,
+          text: tx('Ticked “{item}” on {key}.', { item: c.text, key: c.task.key }),
           openTaskId: c.task.id,
           undo: async () => {
             await dash.tickChecklistItem(c.id, false);
-            return `“${c.text}” is open again.`;
+            return tx('“{item}” is open again.', { item: c.text });
           },
         };
       },
@@ -386,11 +387,11 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
       async () => {
         await dash.rescheduleChecklistItem(c.id, day);
         return {
-          text: `“${c.text}” is now due ${dayText(day, { weekday: 'short', year: false })}.`,
+          text: tx('“{item}” is now due {day}.', { item: c.text, day: dayText(day, { weekday: 'short', year: false }) }),
           openTaskId: c.task.id,
           undo: async () => {
             await dash.rescheduleChecklistItem(c.id, c.dueDate);
-            return `“${c.text}” is back to its day.`;
+            return tx('“{item}” is back to its day.', { item: c.text });
           },
         };
       },
@@ -437,7 +438,7 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
         moved += 1;
       } catch (e) {
         failed += 1;
-        why ??= messageOf(e, 'That didn’t work. Please try again.');
+        why ??= messageOf(e, tx('That didn’t work. Please try again.'));
       }
     }
     if (viaBulk.length) {
@@ -453,14 +454,18 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
         bulkUndo = res.undo;
       } catch (e) {
         failed += viaBulk.length;
-        why ??= messageOf(e, 'That didn’t work. Please try again.');
+        why ??= messageOf(e, tx('That didn’t work. Please try again.'));
       }
     }
-    const [one, many] = m.allTasks ? ['task', 'tasks'] : ['item', 'items'];
-    const when = m.day === today ? 'today' : dayText(m.day, { weekday: 'short', year: m.day.slice(0, 4) !== today.slice(0, 4) });
+    const isToday = m.day === today;
+    const when = dayText(m.day, { weekday: 'short', year: m.day.slice(0, 4) !== today.slice(0, 4) });
+    /** "3 tasks" / "1 item": a count of what was moved, in the language's own plural forms. */
+    const howMany = (n: number) => (m.allTasks ? plural(n, { one: '{count} task', other: '{count} tasks' }) : plural(n, { one: '{count} item', other: '{count} items' }));
     const reason = why ? ` ${why.replace(/\.?$/, '.')}` : '';
     const text =
-      moved > 0 ? `Moved ${plural(moved, one, many)} to ${when}.${failed ? ` ${failed} couldn’t be moved.${reason}` : ''}` : `Nothing was moved.${reason}`;
+      moved > 0
+        ? `${isToday ? tx('Moved {what} to today.', { what: howMany(moved) }) : tx('Moved {what} to {day}.', { what: howMany(moved), day: when })}${failed ? ` ${plural(failed, { one: '{count} couldn’t be moved.', other: '{count} couldn’t be moved.' })}${reason}` : ''}`
+        : `${tx('Nothing was moved.')}${reason}`;
     setAsking(null);
     setNotice({
       text,
@@ -479,7 +484,7 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
                   left += u.skipped.length;
                 } catch (e) {
                   // Ran out of time (or the network): say so — they weren't changed by anyone.
-                  said = ` ${plural(bulkMoved, one, many)} stayed: ${messageOf(e, 'Undo is no longer available.')}`;
+                  said = ` ${tx('{what} stayed: {reason}', { what: howMany(bulkMoved), reason: messageOf(e, tx('Undo is no longer available.')) })}`;
                 }
               }
               for (const b of backs) {
@@ -490,7 +495,7 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
                   left += 1;
                 }
               }
-              return `Put back ${plural(back, one, many)}.${left ? ` ${left} changed since — left as ${left === 1 ? 'it is' : 'they are'}.` : ''}${said}`;
+              return `${tx('Put back {what}.', { what: howMany(back) })}${left ? ` ${plural(left, { one: '{count} changed since — left as it is.', other: '{count} changed since — left as they are.' })}` : ''}${said}`;
             }
           : undefined,
     });
@@ -555,11 +560,11 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
     <section ref={listRef} className="card card-pad" aria-labelledby={cfg.headingId} data-testid={cfg.testId}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 id={cfg.headingId} tabIndex={-1} className="font-display outline-none text-base font-semibold text-ink">
-          {cfg.title}
+          {tx(cfg.title)}
           {data ? <span className="ms-2 rounded-full bg-brand/10 px-2 py-0.5 text-xs font-semibold text-brand">{total}</span> : null}
         </h2>
         {data && total > 0 && cfg.chips !== false ? (
-          <div role="group" aria-label="Show priorities by reason" className="phone-scroll-row flex min-w-0 max-w-full flex-wrap gap-1.5">
+          <div role="group" aria-label={tx('Show priorities by reason')} className="phone-scroll-row flex min-w-0 max-w-full flex-wrap gap-1.5">
             {chipsShown(data.manager).map((c) => {
               const count = counts?.[c] ?? 0;
               return (
@@ -576,7 +581,7 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
                     chip === c ? 'border-brand bg-brand text-white' : 'border-line bg-surface text-ink-2 hover:border-brand/30 hover:text-ink'
                   }`}
                 >
-                  {CHIP_LABEL[c]} <span className={chip === c ? 'text-white' : 'text-ink-3'}>{count}</span>
+                  {tx(CHIP_LABEL[c])} <span className={chip === c ? 'text-white' : 'text-ink-3'}>{count}</span>
                 </button>
               );
             })}
@@ -587,20 +592,20 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
       {/* 1.25.3: while loading, the list keeps the height it had last time on this device (nothing below jumps). */}
       <div ref={heldHeight.ref} style={heldHeight.style}>
       {q.isLoading ? (
-        <div role="status" aria-label={`Loading ${cfg.what}`} className="flex flex-col gap-2">
+        <div role="status" aria-label={tx('Loading {what}', { what: tx(cfg.what) })} className="flex flex-col gap-2">
           {Array.from({ length: 4 }, (_, i) => (
             <div key={i} className="skeleton h-10 rounded-lg" />
           ))}
         </div>
       ) : q.isError || !data ? (
         // An outage must never read as "nothing urgent".
-        <LoadError what={cfg.what} onRetry={() => void q.refetch()} className="py-4 text-center" />
+        <LoadError what={tx(cfg.what)} onRetry={() => void q.refetch()} className="py-4 text-center" />
       ) : rows.length === 0 ? (
         <p className="flex items-center justify-center gap-2 py-6 text-center text-sm text-ink-2">
           <span aria-hidden="true" className="text-success">
             <CheckIcon />
           </span>
-          {cfg.empty}
+          {tx(cfg.empty)}
         </p>
       ) : blocks ? (
         <div className="flex flex-col gap-4 [container-type:inline-size]">
@@ -631,30 +636,28 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
                 {n > GROUP_FIRST ? (
                   <div className="flex flex-wrap gap-x-4 pt-1">
                     {shown < n && n - shown > GROUP_FIRST ? (
-                      <button type="button" aria-label={`Show more in ${b.label}`} onClick={() => set(shown + GROUP_FIRST)} className={`text-sm font-semibold text-brand hover:underline ${TOUCH_TALL}`}>
-                        Show more
-                      </button>
+                      <button type="button" aria-label={tx('Show more in {group}', { group: b.label })} onClick={() => set(shown + GROUP_FIRST)} className={`text-sm font-semibold text-brand hover:underline ${TOUCH_TALL}`}>
+                        {tx('Show more')}</button>
                     ) : null}
                     {shown < n ? (
-                      <button type="button" aria-label={`Show all ${n} in ${b.label}`} onClick={() => set(n)} className={`text-sm font-semibold text-brand hover:underline ${TOUCH_TALL}`}>
-                        Show all {n}
+                      <button type="button" aria-label={tx('Show all {count} in {group}', { count: n, group: b.label })} onClick={() => set(n)} className={`text-sm font-semibold text-brand hover:underline ${TOUCH_TALL}`}>
+                        {tx('Show all {count}', { count: n })}
                       </button>
                     ) : (
-                      <button type="button" aria-label={`Show fewer in ${b.label}`} onClick={() => set(GROUP_FIRST)} className={`text-sm font-semibold text-brand hover:underline ${TOUCH_TALL}`}>
-                        Show fewer
-                      </button>
+                      <button type="button" aria-label={tx('Show fewer in {group}', { group: b.label })} onClick={() => set(GROUP_FIRST)} className={`text-sm font-semibold text-brand hover:underline ${TOUCH_TALL}`}>
+                        {tx('Show fewer')}</button>
                     )}
                   </div>
                 ) : null}
               </div>
             );
           })}
-          {total > (data.items.length ?? 0) ? <p className="text-xs text-ink-2">Showing the {data.items.length} most urgent of {total}.</p> : null}
+          {total > (data.items.length ?? 0) ? <p className="text-xs text-ink-2">{tx('Showing the {count} most urgent of {total}.', { count: data.items.length, total })}</p> : null}
         </div>
       ) : flat.length === 0 ? (
-        <p className="py-4 text-center text-sm text-ink-2">{PRIORITIES_CHIP_EMPTY}</p>
+        <p className="py-4 text-center text-sm text-ink-2">{tx(PRIORITIES_CHIP_EMPTY)}</p>
       ) : (
-        <ul className="divide-y divide-line [container-type:inline-size]" aria-label={`${CHIP_LABEL[chip]} priorities`}>
+        <ul className="divide-y divide-line [container-type:inline-size]" aria-label={tx('{chip} priorities', { chip: tx(CHIP_LABEL[chip]) })}>
           {flat.map(renderRow)}
         </ul>
       )}
@@ -663,24 +666,23 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
       {!blocks && data && inChip > first ? (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           <button type="button" onClick={() => setShowAll((s) => !s)} className={`text-sm font-semibold text-brand hover:underline ${TOUCH_TALL}`} aria-expanded={showAll}>
-            {showAll ? 'Show fewer' : `Show all (${chip === 'all' ? total : inChip})`}
+            {showAll ? tx('Show fewer') : tx('Show all ({count})', { count: chip === 'all' ? total : inChip })}
           </button>
-          {showAll && total > data.items.length ? <p className="text-xs text-ink-2">Showing the {data.items.length} most urgent of {total}.</p> : null}
+          {showAll && total > data.items.length ? <p className="text-xs text-ink-2">{tx('Showing the {count} most urgent of {total}.', { count: data.items.length, total })}</p> : null}
         </div>
       ) : null}
 
       {asking ? (
         <ConfirmDialog
           title={bulkConfirmText({ count: asking.movable.length, staying: asking.staying, allTasks: asking.allTasks, day: asking.day, today })}
-          confirmLabel={`Move to ${asking.day === today ? 'today' : dayText(asking.day, { weekday: 'short', year: asking.day.slice(0, 4) !== today.slice(0, 4) })}`}
-          keepLabel="Cancel"
+          confirmLabel={asking.day === today ? tx('Move to today') : tx('Move to {day}', { day: dayText(asking.day, { weekday: 'short', year: asking.day.slice(0, 4) !== today.slice(0, 4) }) })}
+          keepLabel={tx('Cancel')}
           tone="primary"
           busy={busy === 'bulk'}
           onConfirm={() => void moveAll(asking)}
           onClose={() => setAsking(null)}
         >
-          You can undo it from the notice that follows.
-        </ConfirmDialog>
+          {tx('You can undo it from the notice that follows.')}</ConfirmDialog>
       ) : null}
       {sending ? (
         <SendBackDialog
@@ -702,7 +704,7 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
                 setNotice({ text: sentBackNotice(t.key), openTaskId: t.id });
                 await refreshAll();
               })
-              .catch((e) => setSendError(messageOf(e, 'Couldn’t send it back. Please try again.')))
+              .catch((e) => setSendError(messageOf(e, tx('Couldn’t send it back. Please try again.'))))
               .finally(() => setBusy(null));
           }}
         />
@@ -740,19 +742,16 @@ function OverdueActions({ rows, today, weekStart, disabled, onAsk }: { rows: Pri
       {/* Offline app (Task 15): the Priorities actions are online only (Task 11/12 rulings). */}
       <NeedsInternet>
         <button type="button" className={ACTION} disabled={disabled} onClick={() => onAsk(today)}>
-          Move all to today
-        </button>
+          {tx('Move all to today')}</button>
       </NeedsInternet>
       <NeedsInternet>
         <button ref={anchor} type="button" className={ACTION} aria-haspopup="dialog" aria-expanded={picking} disabled={disabled} onClick={() => setPicking((p) => !p)}>
-          <CalendarIcon /> Reschedule all…
-        </button>
+          <CalendarIcon /> {' '}{tx('Reschedule all…')}</button>
       </NeedsInternet>
       {picking ? (
-        <AnchoredPopover anchor={anchor} label="Reschedule the overdue tasks" onClose={close} className={`${POPOVER} w-[min(19rem,calc(100vw-1rem))] p-3`}>
+        <AnchoredPopover anchor={anchor} label={tx('Reschedule the overdue tasks')} onClose={close} className={`${POPOVER} w-[min(19rem,calc(100vw-1rem))] p-3`}>
           <p data-popover-heading tabIndex={-1} className="px-1 pb-1 pt-0.5 text-xs font-semibold uppercase tracking-wide text-ink-2">
-            Move them to
-          </p>
+            {tx('Move them to')}</p>
           <DayCalendar
             value=""
             today={today}
@@ -799,10 +798,12 @@ interface ItemProps {
 function completeBlock(t: PriorityTask): string | null {
   if (t.blockers.length > 0) {
     const [b, ...more] = t.blockers;
-    return `Blocked by ${b!.key}${more.length ? ` and ${more.length} more` : ''} — it can be completed once that’s done.`;
+    return more.length
+      ? tx('Blocked by {key} and {count} more — it can be completed once that’s done.', { key: b!.key, count: more.length })
+      : tx('Blocked by {key} — it can be completed once that’s done.', { key: b!.key });
   }
-  if (!t.doneColumnId) return 'Its project has no Done column.';
-  if (!t.can.complete) return 'You can’t complete this one.';
+  if (!t.doneColumnId) return tx('Its project has no Done column.');
+  if (!t.can.complete) return tx('You can’t complete this one.');
   return null;
 }
 
@@ -833,24 +834,24 @@ function PriorityItem({ row, today, weekStart, busy, locked, problem, showProjec
     row.kind === 'approval' ? (
       <span aria-hidden="true" className={square} />
     ) : t ? (
-      <Tick label={`Complete ${name}`} reason={offline ? NEEDS_INTERNET : completeBlock(t)} waiting={disabled} onTick={() => onComplete(t)} onExplain={onExplain} />
+      <Tick label={tx('Complete {name}', { name })} reason={offline ? tx(NEEDS_INTERNET) : completeBlock(t)} waiting={disabled} onTick={() => onComplete(t)} onExplain={onExplain} />
     ) : a ? (
-      <Tick label={`Mark “${a.description}” done`} reason={offline ? NEEDS_INTERNET : a.can.done ? null : 'You can’t mark this one done.'} waiting={disabled} onTick={onItemDone} onExplain={onExplain} />
+      <Tick label={tx('Mark “{item}” done', { item: a.description })} reason={offline ? tx(NEEDS_INTERNET) : a.can.done ? null : tx('You can’t mark this one done.')} waiting={disabled} onTick={onItemDone} onExplain={onExplain} />
     ) : c ? (
-      <Tick label={`Tick “${c.text}”`} reason={offline ? NEEDS_INTERNET : c.can.tick ? null : 'It’s ticked when all its sub-items are.'} waiting={disabled} onTick={onStepTick} onExplain={onExplain} />
+      <Tick label={tx('Tick “{item}”', { item: c.text })} reason={offline ? tx(NEEDS_INTERNET) : c.can.tick ? null : tx('It’s ticked when all its sub-items are.')} waiting={disabled} onTick={onStepTick} onExplain={onExplain} />
     ) : (
       <span aria-hidden="true" className={square} />
     );
 
   const title = t ? (
-    <button type="button" onClick={open!} aria-label={`Open ${t.key}: ${t.title}`} className="flex min-w-0 items-center gap-2 text-start">
+    <button type="button" onClick={open!} aria-label={tx('Open {key}: {title}', { key: t.key, title: t.title })} className="flex min-w-0 items-center gap-2 text-start">
       <TaskKey value={t.key} dense="compact" />
       <bdi dir="auto" title={t.title} className="truncate text-sm font-medium text-ink hover:text-brand">
         {t.title}
       </bdi>
     </button>
   ) : c ? (
-    <button type="button" onClick={open!} aria-label={`Open ${c.task.key} at “${c.text}”`} className="flex min-w-0 items-center gap-2 text-start">
+    <button type="button" onClick={open!} aria-label={tx('Open {key} at “{item}”', { key: c.task.key, item: c.text })} className="flex min-w-0 items-center gap-2 text-start">
       <TaskKey value={c.task.key} dense="compact" />
       <bdi dir="auto" title={c.text} className="truncate text-sm font-medium text-ink hover:text-brand">
         {c.text}
@@ -866,21 +867,21 @@ function PriorityItem({ row, today, weekStart, busy, locked, problem, showProjec
   const note: ReactNode =
     row.kind === 'approval' && t?.requestedBy ? (
       <span className="truncate">
-        Finished by <bdi>{t.requestedBy.name}</bdi>
+        {fill(tx('Finished by {name}'), { name: <bdi dir="auto">{t.requestedBy.name}</bdi> })}
         {t.requestedAt ? ` · ${relativeTime(t.requestedAt)}` : ''}
       </span>
     ) : t && t.blockers.length > 0 ? (
       <span className="inline-flex items-center gap-1">
-        Blocked by <TaskKeyButton value={t.blockers[0]!.key} onClick={() => onOpenTask(t.blockers[0]!.id)} />
+        {fill(tx('Blocked by {key}'), { key: <TaskKeyButton value={t.blockers[0]!.key} onClick={() => onOpenTask(t.blockers[0]!.id)} /> })}
         {t.blockers.length > 1 ? ` +${t.blockers.length - 1}` : ''}
       </span>
     ) : row.reason.code === 'blocking' || row.reason.code === 'unassigned' || row.reason.code === 'blocked-status' || row.reason.code === 'team-blocked' ? (
       <span className="truncate">{reasonText(row.reason)}</span>
     ) : a ? (
-      <span className="truncate">{a.meeting ? <>Action item · <bdi>{a.meeting.title}</bdi></> : 'Action item'}</span>
+      <span className="truncate">{a.meeting ? <>{tx('Action item')} · <bdi dir="auto">{a.meeting.title}</bdi></> : tx('Action item')}</span>
     ) : c ? (
       <span className="truncate">
-        Checklist item{c.listTitle ? <> · <bdi>{c.listTitle}</bdi></> : null} · <bdi>{c.task.title}</bdi>
+        {tx('Checklist item')}{c.listTitle ? <> · <bdi dir="auto">{c.listTitle}</bdi></> : null} · <bdi dir="auto">{c.task.title}</bdi>
       </span>
     ) : null;
 
@@ -899,7 +900,7 @@ function PriorityItem({ row, today, weekStart, busy, locked, problem, showProjec
             // In the first line, so the second keeps the whole width on a phone.
             <NeedsInternet>
               <button type="button" className={`${ACTION_MAIN} ms-auto flex-none`} aria-label={approveLabel(t.key)} disabled={busy || locked} onClick={() => onApprove(t)}>
-                {busy ? 'Approving…' : 'Approve'}
+                {busy ? tx('Approving…') : tx('Approve')}
               </button>
             </NeedsInternet>
           ) : null}
@@ -910,7 +911,7 @@ function PriorityItem({ row, today, weekStart, busy, locked, problem, showProjec
             <span className={`inline-flex min-w-0 items-center gap-1 [@container(min-width:44rem)]:w-40 [@container(min-width:44rem)]:flex-none ${note ? '[@container(max-width:43.99rem)]:flex-none' : 'shrink'}`}>
               <ProjectAvatar project={t.project} size="xs" />
               {/* A phone with a note beside it: the project's picture only (its name is still read out). */}
-              <bdi className={`truncate ${note ? '[@container(max-width:43.99rem)]:sr-only' : ''}`} title={t.project.name}>
+              <bdi dir="auto" className={`truncate ${note ? '[@container(max-width:43.99rem)]:sr-only' : ''}`} title={t.project.name}>
                 {t.project.name}
               </bdi>
             </span>
@@ -943,13 +944,13 @@ function PriorityItem({ row, today, weekStart, busy, locked, problem, showProjec
         actions={[
           ...(row.kind === 'approval' && t
             ? [
-                { label: 'Approve', onClick: () => onApprove(t), waits: true },
-                { label: 'Send back', onClick: () => onSendBack(t), waits: true },
+                { label: tx('Approve'), onClick: () => onApprove(t), waits: true },
+                { label: tx('Send back'), onClick: () => onSendBack(t), waits: true },
               ]
             : []),
-          ...(t ? [{ label: 'Open', onClick: () => onOpenTask(t.id) }] : []),
-          ...(c ? [{ label: 'Open task', onClick: () => onOpenTask(c.task.id, { item: c.id }) }] : []),
-          ...(a?.meeting ? [{ label: 'Open meeting', to: `/meetings/${a.meeting.id}`, aria: `Open the meeting ${a.meeting.title}` }] : []),
+          ...(t ? [{ label: tx('Open'), onClick: () => onOpenTask(t.id) }] : []),
+          ...(c ? [{ label: tx('Open task'), onClick: () => onOpenTask(c.task.id, { item: c.id }) }] : []),
+          ...(a?.meeting ? [{ label: tx('Open meeting'), to: `/meetings/${a.meeting.id}`, aria: tx('Open the meeting {title}', { title: a.meeting.title }) }] : []),
         ]}
       />
     </li>
@@ -997,7 +998,7 @@ function Tick({ label, reason, waiting, onTick, onExplain }: { label: string; re
 
 /** Up to three faces, then "+2"; the names for screen readers. */
 function Faces({ people, photos }: { people: { id: string; name: string }[]; photos: ReadonlyMap<string, string | null> }) {
-  if (people.length === 0) return <span className="flex-none text-ink-2 [@container(min-width:44rem)]:w-[4.25rem]">Unassigned</span>;
+  if (people.length === 0) return <span className="flex-none text-ink-2 [@container(min-width:44rem)]:w-[4.25rem]">{tx('Unassigned')}</span>;
   const shown = people.slice(0, 3);
   return (
     <span className="inline-flex flex-none items-center [@container(min-width:44rem)]:w-[4.25rem]">
@@ -1046,14 +1047,19 @@ function MoreMenu({
     anchor.current?.focus();
     work();
   };
-  const label = view === 'reschedule' || view === 'pick' ? `Reschedule ${reschedule?.label ?? ''}` : view === 'assign' ? `Assign ${assign?.task.key ?? ''}` : `Actions for ${name}`;
+  const label =
+    view === 'reschedule' || view === 'pick'
+      ? tx('Reschedule {name}', { name: reschedule?.label ?? '' })
+      : view === 'assign'
+        ? tx('Assign {key}', { key: assign?.task.key ?? '' })
+        : tx('Actions for {name}', { name });
   const wide = view === 'pick' ? 'w-[min(19rem,calc(100vw-1rem))] p-3' : view === 'assign' ? 'w-72 p-1.5' : 'w-64 p-1.5';
   return (
     <>
       <button
         ref={anchor}
         type="button"
-        aria-label={`More actions for ${name}`}
+        aria-label={tx('More actions for {name}', { name })}
         data-row-more
         aria-haspopup="dialog"
         aria-expanded={view !== 'closed'}
@@ -1076,18 +1082,16 @@ function MoreMenu({
               </p>
               {offline && (reschedule || assign || actions.some((x) => x.waits)) ? (
                 <p data-needs-internet className="px-2.5 py-1 text-xs text-ink-2">
-                  {NEEDS_INTERNET}
+                  {tx(NEEDS_INTERNET)}
                 </p>
               ) : null}
               {reschedule ? (
                 <button type="button" data-popover-action className={MENU_ITEM} disabled={disabled} onClick={() => setView('reschedule')}>
-                  Reschedule…
-                </button>
+                  {tx('Reschedule…')}</button>
               ) : null}
               {assign ? (
                 <button type="button" data-popover-action className={MENU_ITEM} disabled={disabled} onClick={() => setView('assign')}>
-                  Assign…
-                </button>
+                  {tx('Assign…')}</button>
               ) : null}
               {actions.map((x) =>
                 x.to ? (
@@ -1104,8 +1108,7 @@ function MoreMenu({
           ) : view === 'reschedule' && reschedule ? (
             <>
               <p data-popover-heading tabIndex={-1} className="px-3 pb-1 pt-1.5 text-xs font-semibold uppercase tracking-wide text-ink-2">
-                Reschedule to
-              </p>
+                {tx('Reschedule to')}</p>
               {rescheduleChoices(today, weekStart).map((ch) => (
                 <button key={ch.label} type="button" data-popover-action className={MENU_ITEM} onClick={() => done(() => ch.day !== reschedule.value && reschedule.onPick(ch.day))}>
                   <span className="font-medium">{ch.label}</span>
@@ -1113,15 +1116,14 @@ function MoreMenu({
                 </button>
               ))}
               <button type="button" data-popover-action className={MENU_ITEM} onClick={() => setView('pick')}>
-                <span className="font-medium">Pick a date…</span>
+                <span className="font-medium">{tx('Pick a date…')}</span>
                 <CalendarIcon />
               </button>
             </>
           ) : view === 'pick' && reschedule ? (
             <>
               <p data-popover-heading tabIndex={-1} className="px-3 pb-1 pt-1.5 text-xs font-semibold uppercase tracking-wide text-ink-2">
-                Pick a date
-              </p>
+                {tx('Pick a date')}</p>
               <DayCalendar value={reschedule.value ?? ''} today={today} weekStart={weekStart} onPick={(day) => (day ? done(() => day !== reschedule.value && reschedule.onPick(day)) : close())} />
             </>
           ) : view === 'assign' && assign ? (
@@ -1155,27 +1157,26 @@ function AssignList({ task, onPick }: { task: PriorityTask; onPick: (person: { i
   return (
     <>
       <p data-popover-heading tabIndex={-1} className="px-3 pb-1 pt-1.5 text-xs font-semibold uppercase tracking-wide text-ink-2">
-        Assign to someone on the team
-      </p>
+        {tx('Assign to someone on the team')}</p>
       <input
         type="search"
         value={filter}
         onChange={(e) => setFilter(e.target.value)}
-        aria-label="Find a person"
-        placeholder="Find a person…"
+        aria-label={tx('Find a person')}
+        placeholder={tx('Find a person…')}
         className={`mx-1.5 mb-1 w-[calc(100%-0.75rem)] rounded-lg border border-line bg-surface px-2.5 py-1.5 text-sm text-ink ${TOUCH_TALL}`}
       />
       <div className="max-h-64 overflow-y-auto">
         {membersQ.isLoading ? (
-          <p className="px-3 py-2 text-sm text-ink-2">Loading the team…</p>
+          <p className="px-3 py-2 text-sm text-ink-2">{tx('Loading the team…')}</p>
         ) : membersQ.isError ? (
-          <LoadError what="the team" onRetry={() => void membersQ.refetch()} className="px-3 py-2" />
+          <LoadError what={tx('the team')} onRetry={() => void membersQ.refetch()} className="px-3 py-2" />
         ) : people.length === 0 ? (
-          <p className="px-3 py-2 text-sm text-ink-2">{filter.trim() ? 'No one by that name.' : 'Everyone on the team is already on it.'}</p>
+          <p className="px-3 py-2 text-sm text-ink-2">{filter.trim() ? tx('No one by that name.') : tx('Everyone on the team is already on it.')}</p>
         ) : (
           people.map((p) => (
             <button key={p.id} type="button" data-popover-action className={MENU_ITEM} onClick={() => onPick(p)}>
-              <bdi>{p.name}</bdi>
+              <bdi dir="auto">{p.name}</bdi>
             </button>
           ))
         )}

@@ -3,6 +3,8 @@ import { useInRouterContext, useLocation } from 'react-router-dom';
 import { useOpenTask } from '../../lib/useOpenTask';
 import { COPIES_SHOWN } from '../../lib/task-duplicate';
 import { TOUCH_TALL } from '../../lib/touch';
+import { plural, t } from '../../lib/i18n';
+import { tParts } from '../i18n/fill';
 
 /**
  * Duplicate Task in the task panel: "Duplicated from MSSP-34" on a copy and "Copies: MSSP-40, MSSP-41" on
@@ -63,25 +65,28 @@ export function DuplicateLinks({ from, copies }: { from?: { id: string; key: str
       {from ? (
         <span className={CHIP}>
           <CopyIcon />
-          Duplicated from{' '}
-          <TaskLink id={from.id} label={`Open ${from.key}, the task this was duplicated from`}>
-            {from.key}
-          </TaskLink>
+          {tParts(t('Duplicated from {key}'), {
+            key: (
+              <TaskLink id={from.id} label={t('Open {key}, the task this was duplicated from', { key: from.key })}>
+                {from.key}
+              </TaskLink>
+            ),
+          })}
         </span>
       ) : null}
       {shown.length ? (
-        <span role="group" aria-label="Copies" className={CHIP}>
+        <span role="group" aria-label={t('Copies')} className={CHIP}>
           <CopyIcon />
-          Copies:{' '}
-          {shown.map((c, i) => (
-            <span key={c.id}>
-              {i > 0 ? ', ' : null}
-              <TaskLink id={c.id} label={`Open ${c.key}, a copy of this task`}>
-                {c.key}
-              </TaskLink>
-            </span>
-          ))}
-          {more > 0 ? ` and ${more} more` : null}
+          {tParts(more > 0 ? plural(more, { one: 'Copies: {keys} and {count} more', other: 'Copies: {keys} and {count} more' }, { keys: '{keys}' }) : t('Copies: {keys}'), {
+            keys: shown.map((c, i) => (
+              <span key={c.id}>
+                {i > 0 ? t(', ', undefined, 'list') : null}
+                <TaskLink id={c.id} label={t('Open {key}, a copy of this task', { key: c.key })}>
+                  {c.key}
+                </TaskLink>
+              </span>
+            )),
+          })}
         </span>
       ) : null}
     </>

@@ -11,6 +11,8 @@ import { Button } from '../ui/Button';
 import { SendBackDialog } from './SendBackDialog';
 import { WaitingIcon } from './ApprovalChip';
 import { approveLabel, approvedNotice, sendBackLabel, sentBackNotice } from '../../lib/approvals';
+import { t as tx } from '../../lib/i18n';
+import { fill } from '../i18n/fill';
 
 /** The query behind the To approve list and the Dashboard card. */
 export const APPROVALS_KEY = ['approvals'] as const;
@@ -57,7 +59,7 @@ export function ToApproveSection({ onOpen }: { onOpen: (taskId: string) => void 
       await tasksApi(apiClient).approve(t.id, t.version);
       await decided(approvedNotice(t.key));
     } catch (e) {
-      setProblem({ id: t.id, text: messageOf(e, 'Couldn’t approve it. Please try again.') });
+      setProblem({ id: t.id, text: messageOf(e, tx('Couldn’t approve it. Please try again.')) });
       void qc.invalidateQueries({ queryKey: APPROVALS_KEY });
     } finally {
       setBusy(null);
@@ -75,9 +77,9 @@ export function ToApproveSection({ onOpen }: { onOpen: (taskId: string) => void 
             <span className="text-warning">
               <WaitingIcon size={16} />
             </span>
-            To approve ({tasks.length})
+            {tx('To approve ({count})', { count: tasks.length })}
           </h2>
-          <p className="mt-0.5 text-xs text-ink-2">Tasks others have finished, waiting for your OK. They don’t count as done until you approve them.</p>
+          <p className="mt-0.5 text-xs text-ink-2">{tx('Tasks others have finished, waiting for your OK. They don’t count as done until you approve them.')}</p>
           <ul className="mt-3 divide-y divide-line">
             {tasks.map((t) => (
               // Compact rows (1.23.0, lib/density): a third less padding, the title a step smaller.
@@ -86,20 +88,20 @@ export function ToApproveSection({ onOpen }: { onOpen: (taskId: string) => void 
                   <button
                     type="button"
                     onClick={() => onOpen(t.id)}
-                    aria-label={`Open ${t.key}: ${t.title}`}
+                    aria-label={tx('Open {key}: {title}', { key: t.key, title: t.title })}
                     className="flex min-w-0 max-w-full items-center gap-2 text-start touch-wide:!min-h-11"
                   >
                     <TaskKey value={t.key} dense="compact" />
-                    <bdi className={`truncate text-sm font-medium text-ink hover:text-brand ${DENSE_TEXT}`}>{t.title}</bdi>
+                    <bdi dir="auto" className={`truncate text-sm font-medium text-ink hover:text-brand ${DENSE_TEXT}`}>{t.title}</bdi>
                   </button>
                   <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-ink-2">
                     <span className="inline-flex min-w-0 items-center gap-1">
                       <ProjectAvatar project={t.project} size="xs" />
-                      <bdi className="truncate">{t.project.name}</bdi>
+                      <bdi dir="auto" className="truncate">{t.project.name}</bdi>
                     </span>
                     {t.requestedBy ? (
                       <span>
-                        Finished by <bdi>{t.requestedBy.name}</bdi>
+                        {fill(tx('Finished by {name}'), { name: <bdi dir="auto">{t.requestedBy.name}</bdi> })}
                         {t.approvalRequestedAt ? ` · ${relativeTime(t.approvalRequestedAt)}` : ''}
                       </span>
                     ) : null}
@@ -112,8 +114,7 @@ export function ToApproveSection({ onOpen }: { onOpen: (taskId: string) => void 
                 </div>
                 <div className="flex flex-none gap-2">
                   <Button size="sm" aria-label={approveLabel(t.key)} loading={busy === t.id} disabled={busy !== null} onClick={() => void approve(t)} className="touch-wide:!min-h-11">
-                    Approve
-                  </Button>
+                    {tx('Approve')}</Button>
                   <Button
                     size="sm"
                     variant="secondary"
@@ -125,8 +126,7 @@ export function ToApproveSection({ onOpen }: { onOpen: (taskId: string) => void 
                     }}
                     className="touch-wide:!min-h-11"
                   >
-                    Send back
-                  </Button>
+                    {tx('Send back')}</Button>
                 </div>
               </li>
             ))}
@@ -150,7 +150,7 @@ export function ToApproveSection({ onOpen }: { onOpen: (taskId: string) => void 
                 setSending(null);
                 await decided(sentBackNotice(t.key));
               })
-              .catch((e: unknown) => setSendError(messageOf(e, 'Couldn’t send it back. Please try again.')))
+              .catch((e: unknown) => setSendError(messageOf(e, tx('Couldn’t send it back. Please try again.'))))
               .finally(() => setBusy(null));
           }}
         />

@@ -4,6 +4,7 @@ import { apiClient } from '../../api/client';
 import { BOOKMARKS_KEY, NOTE_MAX, bookmarkIdsKey, bookmarksApi, type TaskBookmarkIds } from '../../api/bookmarks';
 import { failureMessage } from '../task-drawer/save-state';
 import { useShortcutHint } from '../shortcuts/ShortcutProvider';
+import { t as tx } from '../../lib/i18n';
 
 /** 1.25.0 Bookmarks: the bookmark mark — an outline ribbon, filled when bookmarked. */
 export function BookmarkIcon({ filled = false, size = 14 }: { filled?: boolean; size?: number }) {
@@ -81,7 +82,7 @@ export function useTaskBookmarks(taskId: string): TaskBookmarks {
     onError: (err, t) => {
       // Put back only this one: another save may be on its way.
       setTarget(t, t.current);
-      setError(failureMessage(err, 'Couldn’t save the bookmark. Please try again.'));
+      setError(failureMessage(err, tx('Couldn’t save the bookmark. Please try again.')));
     },
     onSuccess: (res) => {
       if (!res.removed) {
@@ -113,7 +114,7 @@ export function useTaskBookmarks(taskId: string): TaskBookmarks {
         await api.setNote(id, note);
         void refreshLists();
       } catch (err) {
-        setError(failureMessage(err, 'Couldn’t save the note. Please try again.'));
+        setError(failureMessage(err, tx('Couldn’t save the note. Please try again.')));
         throw err;
       }
     },
@@ -168,14 +169,14 @@ export function TaskBookmarkButton({ bm, className = '' }: { bm: TaskBookmarks; 
         type="button"
         onClick={bm.toggleTask}
         aria-pressed={on}
-        aria-label={on ? 'Remove bookmark' : 'Bookmark this task'}
-        title={hint ? hint.title(on ? 'Remove bookmark' : 'Bookmark this task') : on ? 'Remove bookmark' : 'Bookmark this task'}
+        aria-label={on ? tx('Remove bookmark') : tx('Bookmark this task')}
+        title={hint ? hint.title(on ? tx('Remove bookmark') : tx('Bookmark this task')) : on ? tx('Remove bookmark') : tx('Bookmark this task')}
         aria-keyshortcuts={hint?.aria}
         className={`${buttonClass} ${on ? 'border-brand/40 bg-brand/10 text-brand' : 'border-line text-ink-2 hover:border-brand hover:text-brand'}`}
       >
         <BookmarkIcon filled={on} />
         <span aria-hidden="true" className="hidden sm:inline">
-          {on ? 'Bookmarked' : 'Bookmark'}
+          {on ? tx('Bookmarked') : tx('Bookmark')}
         </span>
       </button>
       {bm.offerNoteFor || bm.error ? (
@@ -184,8 +185,7 @@ export function TaskBookmarkButton({ bm, className = '' }: { bm: TaskBookmarks; 
             <p role="alert" className="text-xs font-medium text-danger">
               {bm.error}
               <button type="button" onClick={bm.clearError} className="ms-2 underline">
-                OK
-              </button>
+                {tx('OK')}</button>
             </p>
           ) : null}
           {bm.offerNoteFor ? (
@@ -197,12 +197,11 @@ export function TaskBookmarkButton({ bm, className = '' }: { bm: TaskBookmarks; 
               className="flex flex-col gap-2"
             >
               <label htmlFor={noteId} className="text-xs font-semibold text-ink">
-                Bookmarked. Add a note?
-              </label>
+                {tx('Bookmarked. Add a note?')}</label>
               <textarea
                 id={noteId}
                 ref={boxRef}
-                aria-label="Note (only you see it)"
+                aria-label={tx('Note (only you see it)')}
                 dir="auto"
                 rows={2}
                 maxLength={NOTE_MAX}
@@ -216,15 +215,14 @@ export function TaskBookmarkButton({ bm, className = '' }: { bm: TaskBookmarks; 
                     closeNote();
                   }
                 }}
-                placeholder="Only you see it"
+                placeholder={tx('Only you see it')}
                 className="w-full resize-none rounded-lg border border-line bg-surface px-2.5 py-1.5 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/30"
               />
               <div className="flex items-center justify-end gap-2">
                 <button type="button" onClick={closeNote} className="h-8 rounded-lg px-2.5 text-xs font-medium text-ink-2 hover:bg-ground touch-wide:h-11">
-                  Not now
-                </button>
-                <button type="submit" disabled={saving} aria-label="Save note" className="h-8 rounded-lg bg-brand-gradient px-3 text-xs font-semibold text-white disabled:opacity-60 touch-wide:h-11">
-                  {saving ? 'Saving…' : 'Save'}
+                  {tx('Not now')}</button>
+                <button type="submit" disabled={saving} aria-label={tx('Save note')} className="h-8 rounded-lg bg-brand-gradient px-3 text-xs font-semibold text-white disabled:opacity-60 touch-wide:h-11">
+                  {saving ? tx('Saving…') : tx('Save')}
                 </button>
               </div>
             </form>

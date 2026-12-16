@@ -8,6 +8,7 @@
  * byte-for-byte by the website and the server (its task PDF, daily email and MICO AI read the history).
  */
 import { buildTimeline, type FeedEntry, type TimelineItem, type TimelineKind } from './activity-feed';
+import { plural, t } from './i18n';
 
 /** Entries by one person this close together read as one line (as the shared timeline). */
 const RUN_MS = 30 * 60_000;
@@ -20,8 +21,9 @@ const labelOf = (e: FeedEntry): string | null => {
 };
 function listOf(names: string[]): string {
   if (names.length <= 1) return names[0] ?? '';
-  if (names.length <= 4) return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-  return `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
+  const sep = t(', ', undefined, 'list');
+  if (names.length <= 4) return t('{names} and {last}', { names: names.slice(0, -1).join(sep), last: names[names.length - 1] });
+  return plural(names.length - 3, { one: '{names} and {count} more', other: '{names} and {count} more' }, { names: names.slice(0, 3).join(sep) });
 }
 
 /** The lines this file words, by the run they belong to (null: the shared timeline words it). */
@@ -40,11 +42,13 @@ function runOf(e: FeedEntry): string | null {
   }
 }
 
-const GUEST_VERB: Record<string, [one: string, many: string]> = {
-  EXTERNAL_CONTACT_ADDED: ['assigned guest', 'assigned guests'],
-  EXTERNAL_CONTACT_REMOVED: ['removed guest', 'removed guests'],
-  EXTERNAL_CONTACT_CHANGED: ['changed guest', 'changed guests'],
-};
+/** A guest line's words: none named, one, or several ("assigned guests Ahmed (Acme) and Sara"). */
+function guestText(run: string, names: string[]): string {
+  const list = listOf(names);
+  if (run === 'EXTERNAL_CONTACT_ADDED') return names.length === 0 ? t('assigned a guest') : names.length > 1 ? t('assigned guests {names}', { names: list }) : t('assigned guest {name}', { name: list });
+  if (run === 'EXTERNAL_CONTACT_REMOVED') return names.length === 0 ? t('removed a guest') : names.length > 1 ? t('removed guests {names}', { names: list }) : t('removed guest {name}', { name: list });
+  return names.length === 0 ? t('changed a guest') : names.length > 1 ? t('changed guests {names}', { names: list }) : t('changed guest {name}', { name: list });
+}
 
 function lineOf(run: string, entries: FeedEntry[]): TimelineItem {
   const newest = entries[0]!;
@@ -53,19 +57,18 @@ function lineOf(run: string, entries: FeedEntry[]): TimelineItem {
   const base = { id: newest.id, kind, actorName: newest.actorName, createdAt: newest.createdAt, count: entries.length };
   if (run === 'GUEST_RESPONSIBLE') {
     // Made by the switch to guests (meta.auto): the person is the line's own name.
-    if (newest.meta?.auto === true) return { ...base, text: 'became the person responsible for the guests' };
+    if (newest.meta?.auto === true) return { ...base, text: t('became the person responsible for the guests') };
     const names = [...new Set(chronological.map((e) => str(e.meta?.assignee)).filter((n): n is string => Boolean(n)))];
-    return { ...base, text: `added ${names.length ? listOf(names) : 'a teammate'} as the person responsible for the guests` };
+    return { ...base, text: names.length ? t('added {names} as the person responsible for the guests', { names: listOf(names) }) : t('added a teammate as the person responsible for the guests') };
   }
   const names = [...new Set(chronological.map(labelOf).filter((n): n is string => Boolean(n)))];
   if (run === 'CATEGORY_ADDED' || run === 'CATEGORY_REMOVED') {
-    const verb = run === 'CATEGORY_ADDED' ? 'added' : 'removed';
-    if (names.length === 0) return { ...base, text: `${verb} a category` };
-    return { ...base, text: `${verb} categor${names.length > 1 ? 'ies' : 'y'} ${listOf(names)}` };
+    const added = run === 'CATEGORY_ADDED';
+    if (names.length === 0) return { ...base, text: added ? t('added a category') : t('removed a category') };
+    if (names.length > 1) return { ...base, text: added ? t('added categories {names}', { names: listOf(names) }) : t('removed categories {names}', { names: listOf(names) }) };
+    return { ...base, text: added ? t('added category {name}', { name: listOf(names) }) : t('removed category {name}', { name: listOf(names) }) };
   }
-  const [one, many] = GUEST_VERB[run]!;
-  if (names.length === 0) return { ...base, text: `${one.replace(/ guest$/, ' a guest')}` };
-  return { ...base, text: `${names.length > 1 ? many : one} ${listOf(names)}` };
+  return { ...base, text: guestText(run, names) };
 }
 
 const timeOf = (e: FeedEntry) => (e.createdAt ? new Date(e.createdAt).getTime() : NaN);
@@ -89,7 +92,7 @@ export function buildTaskTimeline(entries: FeedEntry[]): TimelineItem[] {
     if (entry.action === 'FIELD_CHANGED') {
       flushGroup();
       flushPlain();
-      const text = str(entry.meta?.text) ?? 'changed a task field';
+      const text = str(entry.meta?.text) ?? t('changed a task field');
       out.push({ id: entry.id, kind: 'other', actorName: entry.actorName, createdAt: entry.createdAt, count: 1, text });
       continue;
     }

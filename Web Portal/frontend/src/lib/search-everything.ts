@@ -3,28 +3,29 @@
  * top bar's `more`), each kind's name, the filters as the Search results address keeps them, and
  * where each result opens. Pure functions, tested on their own.
  */
-import { formatDueDay } from './due-display';
+import { formatDueDay } from './i18n/day-words-b1';
 import type { HighlightRange, TaskSearchMatch } from './search-highlight';
 import { MAX_QUERY_LETTERS } from './search-highlight';
+import { msg, t } from './i18n';
 
 export const SEARCH_KINDS = ['task', 'project', 'meeting', 'note', 'minutes', 'file', 'inspection', 'checklist', 'contact'] as const;
 export type SearchKind = (typeof SEARCH_KINDS)[number];
 
 export const KIND_META: Record<SearchKind, { label: string; plural: string }> = {
-  task: { label: 'Task', plural: 'Tasks' },
-  project: { label: 'Project', plural: 'Projects' },
-  meeting: { label: 'Meeting', plural: 'Meetings' },
-  note: { label: 'Note', plural: 'Notes' },
-  minutes: { label: 'Minutes', plural: 'Minutes' },
-  file: { label: 'File', plural: 'Files' },
-  inspection: { label: 'Inspection', plural: 'Inspections' },
+  task: { label: msg('Task'), plural: msg('Tasks') },
+  project: { label: msg('Project'), plural: msg('Projects') },
+  meeting: { label: msg('Meeting'), plural: msg('Meetings') },
+  note: { label: msg('Note'), plural: msg('Notes') },
+  minutes: { label: msg('Minutes'), plural: msg('Minutes') },
+  file: { label: msg('File'), plural: msg('Files') },
+  inspection: { label: msg('Inspection'), plural: msg('Inspections') },
   // 1.23.6
-  checklist: { label: 'Checklist item', plural: 'Checklist items' },
-  contact: { label: 'Client or contact', plural: 'Clients & contacts' },
+  checklist: { label: msg('Checklist item'), plural: msg('Checklist items') },
+  contact: { label: msg('Client or contact'), plural: msg('Clients & contacts') },
 };
 
 /** 1.23.6: a "Clients & contacts" result is one of three. */
-export const CONTACT_SUB_LABEL: Record<'client' | 'account' | 'external', string> = { client: 'Client', account: 'Client account', external: 'External contact' };
+export const CONTACT_SUB_LABEL: Record<'client' | 'account' | 'external', string> = { client: msg('Client'), account: msg('Client account'), external: msg('External contact') };
 
 export type SearchTarget =
   | { type: 'task'; taskId: string }
@@ -184,22 +185,23 @@ export function allQuery(f: EverythingFilters, cursor?: string): string {
   return p.toString();
 }
 
+// The whole phrase per kind (Arabic puts the day in its own place); English kept with msg(), shown through t().
 const DATE_WORD: Record<NonNullable<SearchHit['date']>['kind'], string> = {
-  due: 'Due',
-  starts: 'Starts',
-  written: 'Written',
-  added: 'Added',
-  started: 'Started',
-  approved: 'Approved',
-  saved: 'Saved',
-  created: 'Created',
+  due: msg('Due {day}'),
+  starts: msg('Starts {day}'),
+  written: msg('Written {day}'),
+  added: msg('Added {day}'),
+  started: msg('Started {day}'),
+  approved: msg('Approved {day}'),
+  saved: msg('Saved {day}'),
+  created: msg('Created {day}'),
 };
 
 /** "Due 31 Oct 2026", "Starts 10 Nov 2026"… in the company's days; null without a date. */
 export function dateLabel(hit: Pick<SearchHit, 'date'>, timeZone: string): string | null {
   if (!hit.date) return null;
   const day = formatDueDay(hit.date.at, timeZone);
-  return day ? `${DATE_WORD[hit.date.kind]} ${day}` : null;
+  return day ? t(DATE_WORD[hit.date.kind], { day }) : null;
 }
 
 /** Where a result opens as a page; null for a task or a file (they open in the task panel). */

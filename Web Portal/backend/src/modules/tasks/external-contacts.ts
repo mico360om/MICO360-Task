@@ -6,6 +6,7 @@
  * card ("External: Ahmed Al Said (Acme) and 2 more") and how tasks are found by it. Shared
  * byte-for-byte by the website, the Android app and the server (copy tests fail on drift).
  */
+import { plural, t } from './i18n';
 
 /** The most characters each field can have. */
 export const EXTERNAL_CONTACT_LIMITS = { name: 120, company: 120, designation: 120, email: 191, phone: 40, remarks: 1000 } as const;
@@ -45,13 +46,14 @@ export interface ExternalContactSummary {
   companies: string[];
 }
 
-const FIELD_WORDS: Record<ExternalContactField, string> = {
-  name: 'A name can',
-  company: 'A company can',
-  designation: 'A designation can',
-  email: 'An email address can',
-  phone: 'A phone number can',
-  remarks: 'Remarks can',
+/** "A name can have at most 120 characters." — each field's own sentence. */
+const TOO_LONG: Record<ExternalContactField, (count: number) => string> = {
+  name: (count) => t('A name can have at most {count} characters.', { count }),
+  company: (count) => t('A company can have at most {count} characters.', { count }),
+  designation: (count) => t('A designation can have at most {count} characters.', { count }),
+  email: (count) => t('An email address can have at most {count} characters.', { count }),
+  phone: (count) => t('A phone number can have at most {count} characters.', { count }),
+  remarks: (count) => t('Remarks can have at most {count} characters.', { count }),
 };
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -75,11 +77,11 @@ export function checkExternalContact(draft: ExternalContactDraft): ExternalConta
   const problems: Partial<Record<ExternalContactField, string>> = {};
   for (const field of Object.keys(EXTERNAL_CONTACT_LIMITS) as ExternalContactField[]) {
     const value = contact[field];
-    if (value && value.length > EXTERNAL_CONTACT_LIMITS[field]) problems[field] = `${FIELD_WORDS[field]} have at most ${EXTERNAL_CONTACT_LIMITS[field]} characters.`;
+    if (value && value.length > EXTERNAL_CONTACT_LIMITS[field]) problems[field] = TOO_LONG[field](EXTERNAL_CONTACT_LIMITS[field]);
   }
-  if (!contact.name) problems.name = 'Enter the contact’s name.';
-  if (contact.email && !problems.email && !EMAIL.test(contact.email)) problems.email = 'Enter a valid email address, like name@company.com.';
-  if (contact.phone && !problems.phone && (!PHONE.test(contact.phone) || !/\d/.test(contact.phone))) problems.phone = 'A phone number can only have digits, spaces, + and -.';
+  if (!contact.name) problems.name = t('Enter the contact’s name.');
+  if (contact.email && !problems.email && !EMAIL.test(contact.email)) problems.email = t('Enter a valid email address, like name@company.com.');
+  if (contact.phone && !problems.phone && (!PHONE.test(contact.phone) || !/\d/.test(contact.phone))) problems.phone = t('A phone number can only have digits, spaces, + and -.');
   return Object.keys(problems).length > 0 ? { ok: false, problems } : { ok: true, contact };
 }
 
@@ -108,8 +110,8 @@ export function summarizeExternalContacts(contacts: { name: string; company?: st
 /** The card line: "External: Ahmed Al Said (Acme)", "… and 2 more"; null when there are none. */
 export function externalContactsLine(summary: Pick<ExternalContactSummary, 'count' | 'name' | 'company'> | null | undefined): string | null {
   if (!summary || summary.count < 1) return null;
-  const more = summary.count > 1 ? ` and ${summary.count - 1} more` : '';
-  return `External: ${externalContactLabel(summary)}${more}`;
+  if (summary.count > 1) return plural(summary.count - 1, { one: 'External: {name} and {count} more', other: 'External: {name} and {count} more' }, { name: externalContactLabel(summary) });
+  return t('External: {name}', { name: externalContactLabel(summary) });
 }
 
 /** A link that calls the number ("tel:+96899123456"), or null when there is none. */
@@ -157,26 +159,87 @@ export function suggestionText(contact: { name: string; company?: string | null;
 
 /** The words every app uses for external contacts (the website's; the Android app and the extension copy them). */
 export const EXTERNAL_CONTACT_WORDS = {
-  heading: 'External contacts',
-  hint: 'People outside the company who are responsible for this task. They are kept apart from the people it is assigned to, and are never emailed.',
-  none: 'No external contacts yet.',
-  add: 'Add a contact',
-  addTitle: 'Add an external contact',
-  editTitle: 'Edit the external contact',
-  save: 'Save',
-  cancel: 'Cancel',
-  edit: 'Edit',
-  remove: 'Remove',
-  confirmRemove: 'Remove this contact?',
-  keep: 'Keep',
-  full: `This task has ${MAX_EXTERNAL_CONTACTS} external contacts, the most it can have.`,
-  suggestions: 'Earlier contacts on this project',
-  suggestionHint: 'Pick one to copy their details.',
-  labels: { name: 'Name', company: 'Company', designation: 'Designation', email: 'Email', phone: 'Phone', remarks: 'Remarks' },
-  required: 'required',
-  filter: 'External company',
-  anyCompany: 'Any company',
-  addFailed: 'Couldn’t add the contact.',
-  saveFailed: 'Couldn’t save the contact.',
-  removeFailed: 'Couldn’t remove the contact.',
+  get heading() {
+    return t('External contacts');
+  },
+  get hint() {
+    return t('People outside the company who are responsible for this task. They are kept apart from the people it is assigned to, and are never emailed.');
+  },
+  get none() {
+    return t('No external contacts yet.');
+  },
+  get add() {
+    return t('Add a contact');
+  },
+  get addTitle() {
+    return t('Add an external contact');
+  },
+  get editTitle() {
+    return t('Edit the external contact');
+  },
+  get save() {
+    return t('Save');
+  },
+  get cancel() {
+    return t('Cancel');
+  },
+  get edit() {
+    return t('Edit');
+  },
+  get remove() {
+    return t('Remove');
+  },
+  get confirmRemove() {
+    return t('Remove this contact?');
+  },
+  get keep() {
+    return t('Keep');
+  },
+  get full() {
+    return t('This task has {count} external contacts, the most it can have.', { count: MAX_EXTERNAL_CONTACTS });
+  },
+  get suggestions() {
+    return t('Earlier contacts on this project');
+  },
+  get suggestionHint() {
+    return t('Pick one to copy their details.');
+  },
+  labels: {
+    get name() {
+      return t('Name');
+    },
+    get company() {
+      return t('Company');
+    },
+    get designation() {
+      return t('Designation');
+    },
+    get email() {
+      return t('Email');
+    },
+    get phone() {
+      return t('Phone');
+    },
+    get remarks() {
+      return t('Remarks');
+    },
+  },
+  get required() {
+    return t('required');
+  },
+  get filter() {
+    return t('External company');
+  },
+  get anyCompany() {
+    return t('Any company');
+  },
+  get addFailed() {
+    return t('Couldn’t add the contact.');
+  },
+  get saveFailed() {
+    return t('Couldn’t save the contact.');
+  },
+  get removeFailed() {
+    return t('Couldn’t remove the contact.');
+  },
 } as const;

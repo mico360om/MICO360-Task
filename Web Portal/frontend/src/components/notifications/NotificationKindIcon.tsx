@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { DUE_SOON_CLASS, OVERDUE_CLASS } from '../../lib/colour-classes';
+import { msg, t } from '../../lib/i18n';
 
 /** Each notification type's icon and its name (said to screen readers before the title). */
 interface KindLook {
@@ -14,52 +15,52 @@ interface KindLook {
 const SPARKLE = <><path d="M12 3l1.8 4.9L19 9.7l-5.2 1.8L12 16.4l-1.8-4.9L5 9.7l5.2-1.8z" /><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z" /></>;
 
 const LOOKS: Record<string, KindLook> = {
-  MENTION: { id: 'mention', name: 'Mention', tone: 'text-brand bg-brand/10', paths: <><circle cx="12" cy="12" r="4" /><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" /></> },
-  CHAT_MENTION: { id: 'mention', name: 'Mention in chat', tone: 'text-brand bg-brand/10', paths: <><circle cx="12" cy="12" r="4" /><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" /></> },
-  TASK_ASSIGNED: { id: 'assigned', name: 'Assigned to you', tone: 'text-info bg-info-soft', paths: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M19 8v6M22 11h-6" /></> },
-  TASK_DUE_SOON: { id: 'due', name: 'Due soon', tone: DUE_SOON_CLASS.chip, paths: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></> },
-  TASK_OVERDUE: { id: 'overdue', name: 'Overdue', tone: OVERDUE_CLASS.chip, paths: <><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /><path d="M12 9v4M12 17h.01" /></> },
-  TASK_ESCALATION: { id: 'overdue', name: 'Escalation', tone: OVERDUE_CLASS.chip, paths: <><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /><path d="M12 9v4M12 17h.01" /></> },
+  MENTION: { id: 'mention', name: msg('Mention'), tone: 'text-brand bg-brand/10', paths: <><circle cx="12" cy="12" r="4" /><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" /></> },
+  CHAT_MENTION: { id: 'mention', name: msg('Mention in chat'), tone: 'text-brand bg-brand/10', paths: <><circle cx="12" cy="12" r="4" /><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" /></> },
+  TASK_ASSIGNED: { id: 'assigned', name: msg('Assigned to you'), tone: 'text-info bg-info-soft', paths: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M19 8v6M22 11h-6" /></> },
+  TASK_DUE_SOON: { id: 'due', name: msg('Due soon'), tone: DUE_SOON_CLASS.chip, paths: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></> },
+  TASK_OVERDUE: { id: 'overdue', name: msg('Overdue'), tone: OVERDUE_CLASS.chip, paths: <><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /><path d="M12 9v4M12 17h.01" /></> },
+  TASK_ESCALATION: { id: 'overdue', name: msg('Escalation'), tone: OVERDUE_CLASS.chip, paths: <><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /><path d="M12 9v4M12 17h.01" /></> },
   // Notification & Scheduling: escalation step 2 (to admins), an approval waiting too long, a task with no activity.
-  TASK_ESCALATION_ADMIN: { id: 'overdue', name: 'Escalation to admins', tone: OVERDUE_CLASS.chip, paths: <><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /><path d="M12 9v4M12 17h.01" /></> },
+  TASK_ESCALATION_ADMIN: { id: 'overdue', name: msg('Escalation to admins'), tone: OVERDUE_CLASS.chip, paths: <><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /><path d="M12 9v4M12 17h.01" /></> },
   // Project KPIs: the monthly reminder to enter a project's own KPI values.
-  KPI_VALUES_DUE: { id: 'kpi-values', name: 'KPI values to enter', tone: 'text-brand bg-brand/10', paths: <><path d="M4 17a8 8 0 1 1 16 0" /><path d="M12 17l4-5" /></> },
-  TASK_INACTIVE: { id: 'inactive', name: 'No activity', tone: DUE_SOON_CLASS.chip, paths: <><circle cx="12" cy="12" r="9" /><path d="M9 9h.01M15 9h.01M8.5 15h7" /></> },
-  TASK_COMMENT: { id: 'comment', name: 'Comment', tone: 'text-info bg-info-soft', paths: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /> },
-  TASK_APPROVAL: { id: 'approval', name: 'Approval', tone: 'text-success bg-success-soft', paths: <><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="m9 12 2 2 4-4" /></> },
-  TASK_APPROVAL_WAITING: { id: 'approval', name: 'Approval waiting', tone: 'text-success bg-success-soft', paths: <><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="M12 8v4l2 1" /></> },
+  KPI_VALUES_DUE: { id: 'kpi-values', name: msg('KPI values to enter'), tone: 'text-brand bg-brand/10', paths: <><path d="M4 17a8 8 0 1 1 16 0" /><path d="M12 17l4-5" /></> },
+  TASK_INACTIVE: { id: 'inactive', name: msg('No activity'), tone: DUE_SOON_CLASS.chip, paths: <><circle cx="12" cy="12" r="9" /><path d="M9 9h.01M15 9h.01M8.5 15h7" /></> },
+  TASK_COMMENT: { id: 'comment', name: msg('Comment'), tone: 'text-info bg-info-soft', paths: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /> },
+  TASK_APPROVAL: { id: 'approval', name: msg('Approval'), tone: 'text-success bg-success-soft', paths: <><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="m9 12 2 2 4-4" /></> },
+  TASK_APPROVAL_WAITING: { id: 'approval', name: msg('Approval waiting'), tone: 'text-success bg-success-soft', paths: <><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="M12 8v4l2 1" /></> },
   // 1.23: a client accepted a task or sent it back in the Client portal (with the approvals).
-  TASK_CLIENT_SIGN_OFF: { id: 'client-sign-off', name: 'Client sign-off', tone: 'text-success bg-success-soft', paths: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="m16 11 2 2 4-4" /></> },
-  MEETING_REMINDER: { id: 'meeting', name: 'Meeting', tone: 'text-brand bg-brand/10', paths: <><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></> },
-  MEETING_ROOM: { id: 'meeting', name: 'Meeting room', tone: 'text-brand bg-brand/10', paths: <><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></> },
-  TASK_STATUS: { id: 'status', name: 'Status change', tone: 'text-ink-2 bg-ground', paths: <><path d="M5 12h14" /><path d="m13 6 6 6-6 6" /></> },
+  TASK_CLIENT_SIGN_OFF: { id: 'client-sign-off', name: msg('Client sign-off'), tone: 'text-success bg-success-soft', paths: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="m16 11 2 2 4-4" /></> },
+  MEETING_REMINDER: { id: 'meeting', name: msg('Meeting'), tone: 'text-brand bg-brand/10', paths: <><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></> },
+  MEETING_ROOM: { id: 'meeting', name: msg('Meeting room'), tone: 'text-brand bg-brand/10', paths: <><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></> },
+  TASK_STATUS: { id: 'status', name: msg('Status change'), tone: 'text-ink-2 bg-ground', paths: <><path d="M5 12h14" /><path d="m13 6 6 6-6 6" /></> },
   // Automatic rules (15 Dec 2026): a notice an administrator's rule sent.
-  TASK_RULE: { id: 'rule', name: 'Automatic rule', tone: 'text-brand bg-brand/10', paths: <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" /> },
-  CHAT_MESSAGE: { id: 'message', name: 'Message', tone: 'text-info bg-info-soft', paths: <><path d="M14 9a2 2 0 0 1-2 2H6l-3 3V4a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2z" /><path d="M18 9h1a2 2 0 0 1 2 2v10l-3-3h-6a2 2 0 0 1-2-2v-1" /></> },
-  PROJECT_ADDED: { id: 'project', name: 'Added to a project', tone: 'text-success bg-success-soft', paths: <><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2z" /><path d="M12 10v6M9 13h6" /></> },
-  TASK_DIGEST: { id: 'digest', name: 'Daily digest', tone: 'text-ink-2 bg-ground', paths: <><path d="M8 6h13M8 12h13M8 18h13" /><path d="M3 6h.01M3 12h.01M3 18h.01" /></> },
+  TASK_RULE: { id: 'rule', name: msg('Automatic rule'), tone: 'text-brand bg-brand/10', paths: <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" /> },
+  CHAT_MESSAGE: { id: 'message', name: msg('Message'), tone: 'text-info bg-info-soft', paths: <><path d="M14 9a2 2 0 0 1-2 2H6l-3 3V4a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2z" /><path d="M18 9h1a2 2 0 0 1 2 2v10l-3-3h-6a2 2 0 0 1-2-2v-1" /></> },
+  PROJECT_ADDED: { id: 'project', name: msg('Added to a project'), tone: 'text-success bg-success-soft', paths: <><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2z" /><path d="M12 10v6M9 13h6" /></> },
+  TASK_DIGEST: { id: 'digest', name: msg('Daily digest'), tone: 'text-ink-2 bg-ground', paths: <><path d="M8 6h13M8 12h13M8 18h13" /><path d="M3 6h.01M3 12h.01M3 18h.01" /></> },
   // 1.22 (§10): AI work finished in the background — the minutes' AI draft, a MICO AI answer.
-  AI_DRAFT_READY: { id: 'ai', name: 'AI draft ready', tone: 'text-brand bg-brand/10', paths: SPARKLE },
-  AI_DRAFT_FAILED: { id: 'ai-failed', name: 'AI draft failed', tone: 'text-danger bg-danger-soft', paths: SPARKLE },
-  MICO_AI_ANSWER: { id: 'ai', name: 'MICO AI answer', tone: 'text-brand bg-brand/10', paths: SPARKLE },
+  AI_DRAFT_READY: { id: 'ai', name: msg('AI draft ready'), tone: 'text-brand bg-brand/10', paths: SPARKLE },
+  AI_DRAFT_FAILED: { id: 'ai-failed', name: msg('AI draft failed'), tone: 'text-danger bg-danger-soft', paths: SPARKLE },
+  MICO_AI_ANSWER: { id: 'ai', name: msg('MICO AI answer'), tone: 'text-brand bg-brand/10', paths: SPARKLE },
   // 12 Dec 2026: the SMS gateway phone went offline (or is back online).
-  SMS_PHONE: { id: 'sms-phone', name: 'SMS phone', tone: 'text-warning bg-warning-soft', paths: <><rect x="6" y="2" width="12" height="20" rx="2" /><path d="M11 18h2" /></> },
+  SMS_PHONE: { id: 'sms-phone', name: msg('SMS phone'), tone: 'text-warning bg-warning-soft', paths: <><rect x="6" y="2" width="12" height="20" rx="2" /><path d="M11 18h2" /></> },
   // 12 Dec 2026: a Super Urgent SMS didn't reach the person (to the task's managers).
-  SMS_NOT_DELIVERED: { id: 'sms-not-delivered', name: 'SMS not delivered', tone: 'text-danger bg-danger-soft', paths: <><rect x="6" y="2" width="12" height="20" rx="2" /><path d="m10 9 4 4M14 9l-4 4" /></> },
-  MICO_AI_FAILED: { id: 'ai-failed', name: 'MICO AI couldn’t answer', tone: 'text-danger bg-danger-soft', paths: SPARKLE },
+  SMS_NOT_DELIVERED: { id: 'sms-not-delivered', name: msg('SMS not delivered'), tone: 'text-danger bg-danger-soft', paths: <><rect x="6" y="2" width="12" height="20" rx="2" /><path d="m10 9 4 4M14 9l-4 4" /></> },
+  MICO_AI_FAILED: { id: 'ai-failed', name: msg('MICO AI couldn’t answer'), tone: 'text-danger bg-danger-soft', paths: SPARKLE },
   // Training Center: a course given to you, due soon, overdue (or an escalation about someone's), a certificate
   // expiring, and a question (or its answer).
-  TRAINING_ASSIGNED: { id: 'training-assigned', name: 'Training assigned', tone: 'text-info bg-info-soft', paths: <><path d="M22 10 12 5 2 10l10 5 10-5z" /><path d="M6 12v5c3 2 9 2 12 0v-5" /></> },
-  TRAINING_DUE_SOON: { id: 'training-due', name: 'Training due soon', tone: DUE_SOON_CLASS.chip, paths: <><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z" /><path d="M12 7v4l2 1.5" /></> },
-  TRAINING_OVERDUE: { id: 'training-overdue', name: 'Training overdue', tone: OVERDUE_CLASS.chip, paths: <><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z" /><path d="M12 7v4M12 14h.01" /></> },
-  TRAINING_EXPIRING: { id: 'training-expiring', name: 'Certificate expiring', tone: DUE_SOON_CLASS.chip, paths: <><circle cx="12" cy="9" r="6" /><path d="M9 14.5 8 22l4-2 4 2-1-7.5" /><path d="M12 6.5V9l1.5 1" /></> },
-  TRAINING_QUESTION: { id: 'training-question', name: 'Training question', tone: 'text-brand bg-brand/10', paths: <><circle cx="12" cy="12" r="9" /><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01" /></> },
+  TRAINING_ASSIGNED: { id: 'training-assigned', name: msg('Training assigned'), tone: 'text-info bg-info-soft', paths: <><path d="M22 10 12 5 2 10l10 5 10-5z" /><path d="M6 12v5c3 2 9 2 12 0v-5" /></> },
+  TRAINING_DUE_SOON: { id: 'training-due', name: msg('Training due soon'), tone: DUE_SOON_CLASS.chip, paths: <><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z" /><path d="M12 7v4l2 1.5" /></> },
+  TRAINING_OVERDUE: { id: 'training-overdue', name: msg('Training overdue'), tone: OVERDUE_CLASS.chip, paths: <><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z" /><path d="M12 7v4M12 14h.01" /></> },
+  TRAINING_EXPIRING: { id: 'training-expiring', name: msg('Certificate expiring'), tone: DUE_SOON_CLASS.chip, paths: <><circle cx="12" cy="9" r="6" /><path d="M9 14.5 8 22l4-2 4 2-1-7.5" /><path d="M12 6.5V9l1.5 1" /></> },
+  TRAINING_QUESTION: { id: 'training-question', name: msg('Training question'), tone: 'text-brand bg-brand/10', paths: <><circle cx="12" cy="12" r="9" /><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01" /></> },
 };
-const OTHER: KindLook = { id: 'other', name: 'Notification', tone: 'text-ink-2 bg-ground', paths: <><path d="M18 8.5a6 6 0 1 0-12 0c0 6.5-2.5 7.5-2.5 7.5h17S18 15 18 8.5" /><path d="M10.3 20a2 2 0 0 0 3.4 0" /></> };
+const OTHER: KindLook = { id: 'other', name: msg('Notification'), tone: 'text-ink-2 bg-ground', paths: <><path d="M18 8.5a6 6 0 1 0-12 0c0 6.5-2.5 7.5-2.5 7.5h17S18 15 18 8.5" /><path d="M10.3 20a2 2 0 0 0 3.4 0" /></> };
 
 export function notificationKindLook(type: string): Pick<KindLook, 'id' | 'name'> {
   const look = LOOKS[type] ?? OTHER;
-  return { id: look.id, name: look.name };
+  return { id: look.id, name: t(look.name) };
 }
 
 /** A notification's kind as a small round icon. Decorative: its name is said with the title. */

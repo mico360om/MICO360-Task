@@ -4,6 +4,8 @@ import { relativeTime } from '../../lib/relative-time';
 import { useApprovals } from './ToApproveSection';
 import { TaskKey } from '../TaskKey';
 import { DENSE_TEXT } from '../../lib/density-tokens';
+import { plural, t as tx } from '../../lib/i18n';
+import { fill } from '../i18n/fill';
 
 /** How many waiting tasks the card lists (the rest are on My Tasks). */
 const SHOWN = 5;
@@ -23,16 +25,15 @@ export function ApprovalsCard({ onOpenTask }: { onOpenTask: (taskId: string) => 
       <section className="card card-pad" aria-labelledby="dash-approvals-heading" data-testid="approvals-card">
         <div className="mb-3 flex items-center justify-between gap-2">
           <h2 id="dash-approvals-heading" className="eyebrow">
-            Waiting for your approval ({tasks.length})
+            {tx('Waiting for your approval ({count})', { count: tasks.length })}
           </h2>
           {tasks.length > 0 ? (
             <Link to="/my-tasks#to-approve" className="tap text-xs font-semibold text-brand hover:underline">
-              Review all
-            </Link>
+              {tx('Review all')}</Link>
           ) : null}
         </div>
         {tasks.length === 0 ? (
-          <p className="py-2 text-center text-sm text-ink-2">Nothing is waiting for your approval.</p>
+          <p className="py-2 text-center text-sm text-ink-2">{tx('Nothing is waiting for your approval.')}</p>
         ) : (
           <ul className="flex flex-col">
             {tasks.slice(0, SHOWN).map((t) => (
@@ -45,15 +46,16 @@ export function ApprovalsCard({ onOpenTask }: { onOpenTask: (taskId: string) => 
                 >
                   <span className={`flex min-w-0 items-center gap-2 text-sm ${DENSE_TEXT}`}>
                     <TaskKey value={t.key} dense="compact" />
-                    <bdi title={t.title} className="truncate text-ink">
+                    <bdi dir="auto" title={t.title} className="truncate text-ink">
                       {t.title}
                     </bdi>
                   </span>
                   <span className="truncate text-xs text-ink-2">
-                    <bdi>{t.project.name}</bdi>
+                    <bdi dir="auto">{t.project.name}</bdi>
                     {t.requestedBy ? (
                       <>
-                        {' · '}finished by <bdi>{t.requestedBy.name}</bdi>
+                        {' · '}
+                        {fill(tx('finished by {name}'), { name: <bdi dir="auto">{t.requestedBy.name}</bdi> })}
                       </>
                     ) : null}
                     {t.approvalRequestedAt ? ` · ${relativeTime(t.approvalRequestedAt)}` : ''}
@@ -63,7 +65,7 @@ export function ApprovalsCard({ onOpenTask }: { onOpenTask: (taskId: string) => 
             ))}
           </ul>
         )}
-        {tasks.length > SHOWN ? <p className="mt-2 text-xs text-ink-2">+{tasks.length - SHOWN} more on My Tasks.</p> : null}
+        {tasks.length > SHOWN ? <p className="mt-2 text-xs text-ink-2">{plural(tasks.length - SHOWN, { one: '+{count} more on My Tasks.', other: '+{count} more on My Tasks.' })}</p> : null}
       </section>
     </Reveal>
   );
