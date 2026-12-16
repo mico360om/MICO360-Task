@@ -97,20 +97,22 @@ export function createPrismaMoveStore(prisma: PrismaClient, dirs: Record<MoveAre
       out.push({ area: 'training', key: f.storageKey, ref: { table: 'trainingFile', id: f.id }, type: 'learning-hub', want: null, allowed: [], userId: f.uploadedById, at: f.createdAt, mimeType: f.mimeType });
     }
 
-    // Pictures kept by their /uploads address (no upload date recorded: the file's own date).
+    // Pictures kept by their /uploads address (no upload date recorded: the file's own date). 1.41.1: the three
+    // small tables are read whole and the /uploads/ addresses picked here (storedKeyOf), not with a LIKE filter —
+    // a LIKE failed on the live MariaDB 12.3 (illegal mix of collations; lib/prisma-adapter SESSION_CHARSET_SQL).
     const pictureOf = async (url: string | null) => {
       const key = storedKeyOf(url);
       return key ? { key, at: await mtimeOf('uploads', key) } : null;
     };
-    for (const u of await prisma.user.findMany({ where: { avatarUrl: { startsWith: '/uploads/' } }, select: { id: true, avatarUrl: true } })) {
+    for (const u of await prisma.user.findMany({ where: { avatarUrl: { not: null } }, select: { id: true, avatarUrl: true } })) {
       const pic = await pictureOf(u.avatarUrl);
       if (pic) out.push({ area: 'uploads', key: pic.key, ref: { table: 'userAvatar', id: u.id }, type: 'profile-photos', want: null, allowed: [], userId: u.id, at: pic.at, mimeType: null });
     }
-    for (const p of await prisma.project.findMany({ where: { imageUrl: { startsWith: '/uploads/' } }, select: { id: true, imageUrl: true } })) {
+    for (const p of await prisma.project.findMany({ where: { imageUrl: { not: null } }, select: { id: true, imageUrl: true } })) {
       const pic = await pictureOf(p.imageUrl);
       if (pic) out.push({ area: 'uploads', key: pic.key, ref: { table: 'projectImage', id: p.id }, type: 'project-pictures', ...inProject(p.id), userId: null, at: pic.at, mimeType: null });
     }
-    for (const c of await prisma.company.findMany({ where: { logoUrl: { startsWith: '/uploads/' } }, select: { id: true, logoUrl: true } })) {
+    for (const c of await prisma.company.findMany({ where: { logoUrl: { not: null } }, select: { id: true, logoUrl: true } })) {
       const pic = await pictureOf(c.logoUrl);
       if (pic) out.push({ area: 'uploads', key: pic.key, ref: { table: 'companyLogo', id: c.id }, type: 'company-logos', want: c.id, allowed: [c.id], userId: null, at: pic.at, mimeType: null });
     }

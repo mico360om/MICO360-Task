@@ -38,7 +38,7 @@ describe('the server’s Prisma client', () => {
     process.env.DATABASE_URL = 'mysql://u:p@db.example:3306/mico';
     await import('./prisma');
     expect(made).toHaveLength(1);
-    expect((made[0] as { adapter: { config: unknown } }).adapter.config).toEqual({ host: 'db.example', port: 3306, user: 'u', password: 'p', database: 'mico', connectionLimit: 10, acquireTimeout: 20_000, connectTimeout: 5_000, initializationTimeout: 2_000, minimumIdle: 0 });
+    expect((made[0] as { adapter: { config: unknown } }).adapter.config).toEqual({ host: 'db.example', port: 3306, user: 'u', password: 'p', database: 'mico', connectionLimit: 10, acquireTimeout: 20_000, connectTimeout: 5_000, initializationTimeout: 2_000, minimumIdle: 0, initSql: 'SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci' });
   });
 
   it('keeps a connection_limit set in DATABASE_URL', async () => {

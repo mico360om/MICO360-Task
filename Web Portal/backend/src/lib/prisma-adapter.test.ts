@@ -16,6 +16,7 @@ describe('mariadbConfig: DATABASE_URL as the driver’s settings', () => {
       connectTimeout: 5_000,
       initializationTimeout: 2_000,
       minimumIdle: 0,
+      initSql: 'SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci',
     });
   });
 

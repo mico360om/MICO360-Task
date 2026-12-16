@@ -55,12 +55,22 @@ export function mariadbConfig(url: string): PoolConfig {
   config.initializationTimeout = Math.min(config.connectTimeout ?? CONNECT_FAIL_MS, CONNECT_FAIL_MS - 500);
   // Connections are opened when needed, as Prisma 5/6 did (the driver's default opens connection_limit at once).
   config.minimumIdle = 0;
+  // 1.41.1 Every connection (and every reset of one) says its character set and collation itself: the tables'
+  // utf8mb4_unicode_ci. Prisma 7 sends `col LIKE CONCAT(?, '%')` as a prepared statement; on MariaDB its text
+  // parameter takes the collation of character_set_client and the '%' literal takes collation_connection, so a
+  // connection that starts with the two different (MariaDB 12.3 on the live site) failed every LIKE with a value
+  // ("Illegal mix of collations … (utf8mb4_bin,NONE) for operation 'like'"). SET NAMES sets client, connection
+  // and results together, on MySQL 8 and MariaDB alike (tests/integration/connection-collation).
+  config.initSql = SESSION_CHARSET_SQL;
   if (sslaccept && sslaccept !== 'disable' && sslaccept !== 'disabled') {
     config.ssl = { rejectUnauthorized: sslaccept === 'strict' || sslaccept.startsWith('verify') };
   }
   if (q.get('allowPublicKeyRetrieval') === 'true') config.allowPublicKeyRetrieval = true;
   return config;
 }
+
+/** Run on every new connection: one character set and collation for the session (the tables' own). */
+export const SESSION_CHARSET_SQL = 'SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci';
 
 /** The longest a request waits when the database can't be reached (1.39 battery: v1.38.0 answered at once). */
 export const CONNECT_FAIL_MS = 2500;
