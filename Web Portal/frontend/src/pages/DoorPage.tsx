@@ -6,6 +6,10 @@ import { SOCKET_URL } from '../lib/authedSocket';
 import { DoorScreen } from '../components/rooms/DoorScreen';
 import { RoomsOffDoor } from '../components/rooms-switch/RoomsOffDoor';
 import { clearSavedDoorStatus, readSavedDoorStatus, saveDoorStatus } from '../components/rooms/door/door-saved';
+import { currentChoice, rememberChoice, setLanguage, t as tx } from '../lib/i18n';
+import { isLang } from '../lib/i18n/core';
+import { AuthLanguageSwitch } from '../components/i18n/LanguageSwitch';
+import { doorMessage } from '../components/rooms/door/door-messages';
 
 /**
  * 1.28 Meeting rooms stage 1b (owner: a web door screen until the tablet app is signed): /door on any tablet's
@@ -68,7 +72,7 @@ async function doorFetch<T>(token: string | null, method: 'GET' | 'POST', path: 
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   const json = (await res.json().catch(() => null)) as { data?: T; error?: { code?: string; message?: string } } | null;
-  if (!res.ok) throw new DoorRequestError(json?.error?.message ?? 'That didn’t work. Please try again.', json?.error?.code ?? 'ERROR', res.status);
+  if (!res.ok) throw new DoorRequestError(json?.error?.message ?? tx('That didn’t work. Please try again.'), json?.error?.code ?? 'ERROR', res.status);
   return json!.data as T;
 }
 
@@ -108,7 +112,7 @@ export function DoorRoot({ children, className = '' }: { children: ReactNode; cl
 
 /** Before the room's day has arrived (or while the server can't be reached). */
 export function DoorLoading({ online }: { online: boolean }) {
-  return <DoorRoot className="grid place-items-center bg-ground text-ink-2">{online ? 'Loading the room…' : 'Reconnecting…'}</DoorRoot>;
+  return <DoorRoot className="grid place-items-center bg-ground text-ink-2">{online ? tx('Loading the room…') : tx('Reconnecting…')}</DoorRoot>;
 }
 
 export function PairForm({ onPaired }: { onPaired: (token: string) => void }) {
@@ -123,7 +127,7 @@ export function PairForm({ onPaired }: { onPaired: (token: string) => void }) {
       const r = await doorFetch<{ token: string }>(null, 'POST', '/door/pair', { code, appVersion: doorAppVersion() });
       onPaired(r.token);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'That code didn’t work.');
+      setError(err instanceof Error ? doorMessage(err.message) : tx('That code didn’t work.'));
     } finally {
       setBusy(false);
     }
@@ -131,17 +135,19 @@ export function PairForm({ onPaired }: { onPaired: (token: string) => void }) {
   return (
     <DoorRoot className="grid place-items-center bg-ground p-4 text-ink">
       <form onSubmit={submit} className="card w-full max-w-md space-y-4 p-6 [@media(max-height:480px)]:space-y-2 [@media(max-height:480px)]:p-4">
-        <h1 className="font-display text-2xl font-bold">Set up this door screen</h1>
-        <p className="text-sm text-ink-2">An administrator adds the screen in Admin › Manage rooms → Door screens and gives you a code. It lasts 15 minutes.</p>
+        <AuthLanguageSwitch className="justify-end" />
+        <h1 className="font-display text-2xl font-bold">{tx('Set up this door screen')}</h1>
+        <p className="text-sm text-ink-2">{tx('An administrator adds the screen in Admin › Manage rooms → Door screens and gives you a code. It lasts 15 minutes.')}</p>
         <label className="flex flex-col gap-1.5 text-sm font-medium">
-          Pairing code
+          {tx('Pairing code')}
           <input
             value={code}
             onChange={(e) => setCode(e.target.value.toUpperCase())}
             autoComplete="off"
             autoCapitalize="characters"
             spellCheck={false}
-            placeholder="ABCD-1234"
+            placeholder={PAIRING_EXAMPLE}
+            dir="ltr"
             className="min-h-12 rounded-lg border border-line bg-surface px-3 text-xl tracking-widest"
           />
         </label>
@@ -151,11 +157,26 @@ export function PairForm({ onPaired }: { onPaired: (token: string) => void }) {
           </p>
         ) : null}
         <button type="submit" disabled={busy || code.replace(/[^A-Z0-9]/gi, '').length < 8} className="min-h-12 w-full rounded-xl bg-brand font-semibold text-white disabled:opacity-50">
-          {busy ? 'Pairing…' : 'Pair this screen'}
+          {busy ? tx('Pairing…') : tx('Pair this screen')}
         </button>
       </form>
     </DoorRoot>
   );
+}
+
+/** What a pairing code looks like (letters and digits, never translated). */
+const PAIRING_EXAMPLE = 'ABCD-1234';
+
+/**
+ * Arabic version (Dec 2026): a door screen has no signed-in person — its room decides the language (Manage rooms →
+ * Screen language). Shown at once, and kept on this device so the next start (also offline) begins in it.
+ */
+export function useDoorLanguage(language: string | null | undefined): void {
+  useEffect(() => {
+    if (!isLang(language) || currentChoice() === language) return;
+    rememberChoice(language);
+    void setLanguage(language);
+  }, [language]);
 }
 
 const browserOnline = () => typeof navigator === 'undefined' || navigator.onLine !== false;
@@ -170,6 +191,7 @@ export function DoorPage() {
   const [online, setOnline] = useState(() => !saved && browserOnline());
   const [socketUp, setSocketUp] = useState(false);
   const [netUp, setNetUp] = useState(browserOnline);
+  useDoorLanguage(status?.language);
   // Dec 2026: meeting rooms turned off (System Settings) — "not in use"; still paired (the token is kept).
   const [roomsOff, setRoomsOff] = useState(false);
 

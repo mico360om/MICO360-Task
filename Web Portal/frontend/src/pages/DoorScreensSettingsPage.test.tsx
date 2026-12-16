@@ -77,7 +77,7 @@ describe('System Settings → Door screens', () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByRole('list', { name: 'Door screen templates' });
-    await user.click(screen.getByRole('button', { name: 'portrait' }));
+    await user.click(screen.getByRole('button', { name: 'Portrait' }));
     await waitFor(() => expect(document.querySelectorAll('[data-door-orientation="portrait"]').length).toBe(13));
   });
 

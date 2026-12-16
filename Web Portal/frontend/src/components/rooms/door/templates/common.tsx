@@ -1,10 +1,11 @@
 import type { DoorBooking } from '../../../../api/rooms';
 import type { AgendaRow } from '../../door-layout';
 import { timeRange } from '../../door-layout';
-import { u, type DoorOrientation } from '../door-kit';
+import { moreLaterToday, u, type DoorOrientation } from '../door-kit';
 import { CompanyBadge, DOOR_COLOURS as C, MeetingTitle, ProjectTag, SOFT_CARD, fs } from '../parts';
 import { FitList } from '../fit';
 import type { DoorController } from '../useDoorController';
+import { t } from '../../../../lib/i18n';
 
 export interface TemplateProps {
   ctl: DoorController;
@@ -18,7 +19,7 @@ const sub = (tone: Tone) => (tone === 'light' ? C.ink2 : 'rgba(255,255,255,0.85)
 
 /** Who booked it: the company logo, the organizer and the company's name (nothing for a private booking). */
 export function Booker({ booking, tone, size = 5.5 }: { booking: DoorBooking; tone: Tone; size?: number }) {
-  if (booking.private) return <p style={{ ...fs(1.9), color: sub(tone) }}>Private booking</p>;
+  if (booking.private) return <p style={{ ...fs(1.9), color: sub(tone) }}>{t('Private booking')}</p>;
   if (!booking.organizerName && !booking.company && !booking.project) return null;
   return (
     <div className="flex min-w-0 flex-col" style={{ gap: u(0.9) }}>
@@ -27,12 +28,12 @@ export function Booker({ booking, tone, size = 5.5 }: { booking: DoorBooking; to
       {booking.company ? <CompanyBadge company={booking.company} size={u(size)} ring={tone === 'light'} /> : null}
       <div className="min-w-0">
         {booking.organizerName ? (
-          <p className="truncate font-semibold leading-snug" style={fs(2.5)}>
+          <p dir="auto" className="truncate font-semibold leading-snug rtl:text-right" style={fs(2.5)}>
             {booking.organizerName}
           </p>
         ) : null}
         {booking.company ? (
-          <p className="truncate leading-snug" style={{ ...fs(1.8), color: sub(tone) }}>
+          <p dir="auto" className="truncate leading-snug rtl:text-right" style={{ ...fs(1.8), color: sub(tone) }}>
             {booking.company.name}
           </p>
         ) : null}
@@ -77,19 +78,19 @@ export function UpcomingRow({ row, tone = 'light', highlight, big = false }: { r
         <p className="font-bold" style={fs(2.3 * k)}>
           {from}
         </p>
-        <p style={{ ...fs(1.5 * k), color: sub(tone) }}>to {to}</p>
+        <p style={{ ...fs(1.5 * k), color: sub(tone) }}>{t('to {time}', { time: to })}</p>
       </div>
       {row.company ? <CompanyBadge company={row.company} size={u(4.4 * k)} ring={tone === 'light'} /> : null}
       <div className="min-w-0 flex-1">
-        <p className="truncate font-bold leading-snug" style={fs(2.3 * k)}>
+        <p dir="auto" className="truncate font-bold leading-snug rtl:text-right" style={fs(2.3 * k)}>
           {row.title}
         </p>
         {row.organizerName ? (
-          <p className="truncate" style={{ ...fs(1.6 * k), color: sub(tone) }}>
+          <p dir="auto" className="truncate rtl:text-right" style={{ ...fs(1.6 * k), color: sub(tone) }}>
             {row.organizerName}
           </p>
         ) : row.private ? (
-          <p style={{ ...fs(1.6 * k), color: sub(tone) }}>Private booking</p>
+          <p style={{ ...fs(1.6 * k), color: sub(tone) }}>{t('Private booking')}</p>
         ) : null}
       </div>
     </div>
@@ -100,7 +101,7 @@ export function UpcomingRow({ row, tone = 'light', highlight, big = false }: { r
  * The rest of today as a list (or a calm empty line): as many rows as fit the space it is given, then "+N more"
  * (owner rule 4 Dec 2026: a door screen never scrolls). `max`: never more than this many.
  */
-export function UpcomingList({ ctl, tone = 'light', max, label = 'Later today', includeNow = false, big = false, skip }: { ctl: DoorController; tone?: Tone; max?: number; label?: string; includeNow?: boolean; big?: boolean; skip?: string }) {
+export function UpcomingList({ ctl, tone = 'light', max, label = t('Later today'), includeNow = false, big = false, skip }: { ctl: DoorController; tone?: Tone; max?: number; label?: string; includeNow?: boolean; big?: boolean; skip?: string }) {
   const all = (includeNow ? ctl.agenda : ctl.upcoming).filter((r) => r.id !== skip);
   const rows = all.slice(0, max ?? 99);
   if (!rows.length) return <EmptyDay tone={tone} compact walkIn={ctl.booking} />;
@@ -134,7 +135,7 @@ export function EmptyDay({ tone = 'light', size = 2.6, compact = false, walkIn =
     return (
       <p className="flex items-center font-semibold" style={{ ...fs(2), color: sub(tone), gap: u(1.2) }} data-door-empty-day>
         {mark}
-        No more bookings today
+        {t('No more bookings today')}
       </p>
     );
   }
@@ -142,18 +143,17 @@ export function EmptyDay({ tone = 'light', size = 2.6, compact = false, walkIn =
     <div className="flex flex-col items-center text-center" style={{ gap: u(1), color: sub(tone) }} data-door-empty-day>
       {mark}
       <p className="font-display font-bold" style={{ ...fs(size), color: tone === 'light' ? C.ink : '#FFFFFF' }}>
-        No more bookings today
-      </p>
-      {walkIn ? <p style={fs(size * 0.7)}>Walk in and book it here.</p> : null}
+        {t('No more bookings today')}</p>
+      {walkIn ? <p style={fs(size * 0.7)}>{t('Walk in and book it here.')}</p> : null}
     </div>
   );
 }
 
 /** "+3 more later today" — the last line of a list that didn't fit. */
-export function MoreLine({ n, tone = 'light', what = 'later today' }: { n: number; tone?: Tone; what?: string }) {
+export function MoreLine({ n, tone = 'light' }: { n: number; tone?: Tone }) {
   return (
     <p className="truncate font-semibold" style={{ ...fs(1.8), color: sub(tone) }} data-door-more>
-      +{n} more {what}
+      {moreLaterToday(n)}
     </p>
   );
 }

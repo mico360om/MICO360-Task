@@ -99,6 +99,8 @@ export interface RoomSettings {
   doorIdentify: 'PIN' | 'ANYONE' | 'QR';
   checkInGrace: number;
   privateAllowed: boolean;
+  /** Arabic version (Dec 2026): the language its door screens show (a door screen has no signed-in person). */
+  doorLanguage: 'en' | 'ar';
 }
 
 export interface BuildingRow {
@@ -311,7 +313,7 @@ const numbers = (v: unknown): number[] | null => (Array.isArray(v) ? v.filter((x
 const SETTING_DEFAULTS: RoomSettings = {
   openFrom: null, openUntil: null, openDays: null, minLength: null, maxLength: null, bookAheadDays: null,
   whoMayBook: 'everyone', bookerIds: [], bookerRoles: [], needsApproval: false,
-  doorBookNow: false, doorCheckIn: false, doorEndEarly: false, doorExtend: false, doorIdentify: 'PIN', checkInGrace: 10, privateAllowed: true,
+  doorBookNow: false, doorCheckIn: false, doorEndEarly: false, doorExtend: false, doorIdentify: 'PIN', checkInGrace: 10, privateAllowed: true, doorLanguage: 'en',
 };
 
 export interface MeetingRoomBooking {
@@ -417,6 +419,7 @@ export function createRooms(deps: RoomDeps) {
       doorIdentify: room.doorIdentify === 'ANYONE' || room.doorIdentify === 'QR' ? room.doorIdentify : 'PIN',
       checkInGrace: room.checkInGrace,
       privateAllowed: room.privateAllowed,
+      doorLanguage: room.doorLanguage === 'ar' ? 'ar' : 'en',
       id: room.id,
       companyId: room.companyId,
       buildingId: room.buildingId,
@@ -673,6 +676,7 @@ export function createRooms(deps: RoomDeps) {
       doorIdentify: input.doorIdentify,
       checkInGrace: input.checkInGrace,
       privateAllowed: input.privateAllowed,
+      doorLanguage: input.doorLanguage,
     };
   }
 

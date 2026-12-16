@@ -10,6 +10,7 @@ import { createRoot } from 'react-dom/client';
 import { DoorScreen } from '../../src/components/rooms/DoorScreen';
 import { DoorLoading, DoorRoot, PairForm } from '../../src/pages/DoorPage';
 import type { DoorBooking, DoorStaff, DoorStatus } from '../../src/api/rooms';
+import { setLanguage } from '../../src/lib/i18n';
 
 const p = new URLSearchParams(location.search);
 const template = p.get('t') ?? 'classic';
@@ -114,4 +115,5 @@ function App() {
     </DoorRoot>
   );
 }
-createRoot(document.getElementById('root')!).render(<App />);
+const lang = p.get('lang') === 'ar' ? 'ar' : 'en';
+void setLanguage(lang).finally(() => createRoot(document.getElementById('root')!).render(<App />));

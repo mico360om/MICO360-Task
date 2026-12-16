@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { DoorBooking, DoorWeek } from '../../../api/rooms';
-import { doorClock, doorDate, wallTimeOf } from '../door-layout';
-import { seatingStyleLabel } from '../seating-styles';
+import { doorClock, doorDate, seatingWord, wallTimeOf } from '../door-layout';
+
 import { buildingOf, seatsOf, u } from './door-kit';
 import { FitPager } from './fit';
 import { CompanyBadge, DOOR_COLOURS as C, PRIVATE_BLOCK, ProjectTag, fs } from './parts';
 import type { DoorController } from './useDoorController';
+import { currentLang, plural, t } from '../../../lib/i18n';
+import { formatDate } from '../../../lib/i18n/core';
 
 /** How long the list stays without a touch before the door screen comes back by itself (owner, 5 Dec 2026). */
 export const WEEK_IDLE_MS = 60_000;
@@ -15,20 +17,22 @@ const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'S
 
 /** "Today", "Tomorrow", then "Thursday, 14 January" (day: YYYY-MM-DD in the building's time). */
 export function weekDayName(day: string, index: number): string {
-  if (index === 0) return 'Today';
-  if (index === 1) return 'Tomorrow';
+  if (index === 0) return t('Today');
+  if (index === 1) return t('Tomorrow');
   return doorDate(new Date(`${day}T12:00:00Z`), 'UTC');
 }
 
 /** The week strip's words for a day: "Today" / "Tomorrow" / "Thu", and "14 Jan". */
 export function weekDayShort(day: string, index: number): { name: string; date: string } {
   const d = new Date(`${day}T12:00:00Z`);
-  const name = index === 0 ? 'Today' : index === 1 ? 'Tomorrow' : SHORT_DAYS[d.getUTCDay()]!;
-  return { name, date: `${d.getUTCDate()} ${SHORT_MONTHS[d.getUTCMonth()]}` };
+  const lang = currentLang();
+  const dayName = lang === 'en' ? SHORT_DAYS[d.getUTCDay()]! : formatDate(d, lang, { weekday: 'long', timeZone: 'UTC' });
+  const name = index === 0 ? t('Today') : index === 1 ? t('Tomorrow') : dayName;
+  return { name, date: lang === 'en' ? `${d.getUTCDate()} ${SHORT_MONTHS[d.getUTCMonth()]}` : formatDate(d, lang, { day: 'numeric', month: 'short', timeZone: 'UTC' }) };
 }
 
 /** "3 bookings", "1 booking", "Free all day". */
-export const bookingCount = (n: number): string => (n ? `${n} booking${n === 1 ? '' : 's'}` : 'Free all day');
+export const bookingCount = (n: number): string => (n ? plural(n, { one: '{count} booking', other: '{count} bookings' }) : t('Free all day'));
 
 /**
  * Door designs pass (owner, 16 Dec 2026 — "improve the design" of Next 7 days): one span of hours for the whole
@@ -109,7 +113,7 @@ export function DoorWeekView({ ctl, narrow = false, dark = false }: { ctl: DoorC
   const L = dark ? DARK : LIGHT;
   const tz = view.data?.timeZone ?? ctl.tz;
   const room = ctl.status.room;
-  const facts = [buildingOf(room), seatsOf(room.capacity), seatingStyleLabel(room.seatingStyle ?? null)].filter(Boolean).join(' · ');
+  const facts = [buildingOf(room), seatsOf(room.capacity), seatingWord(room.seatingStyle)].filter(Boolean).join(' · ');
   const days = view.data?.days ?? [];
   const at = Math.min(picked, Math.max(0, days.length - 1));
   const span = view.data ? weekSpan(days, tz, ctl.status.hours) : null;
@@ -150,8 +154,7 @@ export function DoorWeekView({ ctl, narrow = false, dark = false }: { ctl: DoorC
         </span>
         <div className="min-w-0 flex-1">
           <h2 id="door-week-title" className="font-display font-extrabold leading-tight" style={fs(3.4)}>
-            Next 7 days
-          </h2>
+            {t('Next 7 days')}</h2>
           <p className="truncate font-medium" style={{ ...fs(1.9), color: L.ink2 }} data-door-week-room>
             <span className="font-bold" style={{ color: L.ink }}>
               {room.name}
@@ -163,28 +166,25 @@ export function DoorWeekView({ ctl, narrow = false, dark = false }: { ctl: DoorC
           ref={closeRef}
           type="button"
           onClick={close}
-          aria-label="Close"
+          aria-label={t('Close')}
           className="inline-flex flex-none items-center rounded-2xl border-2 font-bold transition-[filter] hover:brightness-95 active:brightness-90"
           style={{ backgroundColor: L.surface, borderColor: dark ? 'rgba(255,255,255,0.55)' : C.ink, color: L.ink, minHeight: `max(56px, ${u(6.4)})`, padding: `0 ${u(2.4)}`, gap: u(1), fontSize: `max(18px, ${u(2.2)})`, touchAction: 'manipulation' }}
         >
           <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" style={{ width: `max(16px, ${u(2)})`, height: `max(16px, ${u(2)})` }}>
             <path d="M6 6l12 12M18 6L6 18" />
           </svg>
-          Close
-        </button>
+          {t('Close')}</button>
       </header>
       <div className="flex min-h-0 flex-1 flex-col" style={{ padding: `${u(1)} ${u(3)} ${u(2.4)}`, gap: u(2) }}>
         {view.failed ? (
           <p role="alert" className="font-semibold" style={{ ...fs(2.4), color: dark ? '#F4B4AB' : C.danger }}>
-            The next 7 days couldn’t be loaded. Please try again.
-          </p>
+            {t('The next 7 days couldn’t be loaded. Please try again.')}</p>
         ) : !view.data || !span ? (
           <p role="status" style={{ ...fs(2.4), color: L.ink2 }}>
-            Loading…
-          </p>
+            {t('Loading…')}</p>
         ) : (
           <>
-            <div role="group" aria-label="Pick a day" className="grid flex-none" style={{ gridTemplateColumns: `repeat(${Math.max(1, days.length)}, minmax(0, 1fr))`, gap: narrow ? u(0.8) : u(1.2) }} data-week-strip>
+            <div role="group" aria-label={t('Pick a day')} className="grid flex-none" style={{ gridTemplateColumns: `repeat(${Math.max(1, days.length)}, minmax(0, 1fr))`, gap: narrow ? u(0.8) : u(1.2) }} data-week-strip>
               {days.map((d, i) => {
                 const { name, date } = weekDayShort(d.day, i);
                 const on = i === at;
@@ -194,9 +194,9 @@ export function DoorWeekView({ ctl, narrow = false, dark = false }: { ctl: DoorC
                     key={d.day}
                     type="button"
                     aria-pressed={on}
-                    aria-label={`${weekDayName(d.day, i)}${i < 2 ? `, ${doorDate(new Date(`${d.day}T12:00:00Z`), 'UTC')}` : ''}: ${count}`}
+                    aria-label={t('{day}: {count}', { day: i < 2 ? t('{name}, {date}', { name: weekDayName(d.day, i), date: doorDate(new Date(`${d.day}T12:00:00Z`), 'UTC') }) : weekDayName(d.day, i), count })}
                     onClick={() => setPicked(i)}
-                    className="flex min-w-0 flex-col items-stretch rounded-2xl text-left transition-[box-shadow] duration-200 motion-reduce:transition-none"
+                    className="flex min-w-0 flex-col items-stretch rounded-2xl text-start transition-[box-shadow] duration-200 motion-reduce:transition-none"
                     style={{
                       backgroundColor: L.surface,
                       boxShadow: on ? `0 0 0 ${narrow ? 3 : 4}px ${dark ? '#FFFFFF' : C.brand}` : `0 0 0 1px ${L.line}`,
@@ -216,7 +216,7 @@ export function DoorWeekView({ ctl, narrow = false, dark = false }: { ctl: DoorC
                     </span>
                     <DayStripBar blocks={span.days[i]!} now={i === 0 ? nowLeft : null} L={L} nowColour={dark ? '#FFFFFF' : C.brand} height={u(narrow ? 3 : 3.4)} />
                     <span className="truncate font-bold leading-tight" style={{ ...fs(narrow ? 1.5 : 1.7), color: d.bookings.length ? L.ink : L.free }} data-week-count>
-                      {narrow ? (d.bookings.length ? `${d.bookings.length} booked` : 'Free') : count}
+                      {narrow ? (d.bookings.length ? plural(d.bookings.length, { one: '{count} booked', other: '{count} booked' }) : t('Free')) : count}
                     </span>
                   </button>
                 );
@@ -270,9 +270,8 @@ function DayDetail({ day, index, tz, narrow, L, dark }: { day: DoorWeek['days'][
           <div className="flex flex-col items-center" style={{ gap: u(1), color: L.ink2 }} data-week-free>
             <CalendarMark size={u(7)} />
             <p className="font-display font-extrabold" style={{ ...fs(3), color: L.free }}>
-              Free all day
-            </p>
-            <p style={fs(2)}>No bookings in this room.</p>
+              {t('Free all day')}</p>
+            <p style={fs(2)}>{t('No bookings in this room.')}</p>
           </div>
         </div>
       )}
@@ -287,16 +286,16 @@ function WeekRow({ b, tz, L, dark }: { b: DoorBooking; tz: string; L: WeekLook; 
         <p className="font-bold" style={fs(2.2)}>
           {doorClock(b.startAt, tz)}
         </p>
-        <p style={{ ...fs(1.6), color: L.ink2 }}>to {doorClock(b.endAt, tz)}</p>
+        <p style={{ ...fs(1.6), color: L.ink2 }}>{t('to {time}', { time: doorClock(b.endAt, tz) })}</p>
       </div>
       <span aria-hidden="true" className="w-1 flex-none self-stretch rounded-full" style={{ backgroundColor: b.private ? PRIVATE_BLOCK : L.block }} />
       {b.company && !b.private ? <CompanyBadge company={b.company} size={u(4.6)} ring={!dark} /> : null}
       <div className="min-w-0 flex-1 leading-snug">
         <p className="truncate font-bold" style={fs(2.2)} data-week-title>
-          {b.private ? 'Booked' : b.title}
+          {b.private ? t('Booked') : b.title}
         </p>
         {b.private ? (
-          <p style={{ ...fs(1.7), color: L.ink2 }}>Private booking</p>
+          <p style={{ ...fs(1.7), color: L.ink2 }}>{t('Private booking')}</p>
         ) : b.organizerName || b.company ? (
           <p className="truncate" style={{ ...fs(1.7), color: L.ink2 }}>
             {b.organizerName ? <span>{b.organizerName}</span> : null}

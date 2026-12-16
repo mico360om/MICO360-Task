@@ -152,6 +152,8 @@ export interface DoorStatus {
   };
   /** Door screen templates (Dec 2026): the layout the screen draws (the room's own, else the site default). */
   template: DoorTemplate;
+  /** Arabic version (Dec 2026): the language the screen shows (the room's Screen language). */
+  language: 'en' | 'ar';
   /** 1.34.0: the building's home company (its name and logo) — the door's brand; null: the MICO360 logo only. */
   homeCompany: DoorCompany | null;
   door: { bookNow: boolean; checkIn: boolean; endEarly: boolean; extend: boolean; identify: 'PIN' | 'ANYONE' | 'QR'; checkInGrace: number };
@@ -596,6 +598,7 @@ export function createDoor(deps: DoorDeps) {
         floorPlanUrl: room.floorPlanUrl ?? null,
       },
       template: effectiveTemplate(room.doorTemplate, await readDefaultTemplate(prisma)),
+      language: room.doorLanguage === 'ar' ? 'ar' : 'en',
       homeCompany: doorHomeCompany(home),
       door: { bookNow: room.doorBookNow && !room.needsApproval, checkIn: room.doorCheckIn, endEarly: room.doorEndEarly, extend: room.doorExtend, identify, checkInGrace: grace },
       now: t.toISOString(),

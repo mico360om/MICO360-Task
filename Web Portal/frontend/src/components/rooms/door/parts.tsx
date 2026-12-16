@@ -1,13 +1,14 @@
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { assetUrl } from '../../../api/client';
 import type { DoorCompany, SeatingStyle } from '../../../api/rooms';
 import logo from '../../../assets/logo.png';
-import { initialsColour, initialsOf, type Timeline } from '../door-layout';
-import { SeatingDrawing, seatingStyleLabel } from '../seating-styles';
+import { initialsColour, initialsOf, seatingWord, type Timeline } from '../door-layout';
+import { SeatingDrawing } from '../seating-styles';
 import { u } from './door-kit';
 import { FacilityIcon } from '../room-facilities';
 import { FitList } from './fit';
 import type { DoorController, Pending } from './useDoorController';
+import { msg, t } from '../../../lib/i18n';
 
 /**
  * Door screen templates (Dec 2026): the pieces every template builds from — the door's fixed kiosk colours, the
@@ -29,7 +30,7 @@ export const SOFT_CARD: CSSProperties = { backgroundColor: '#FFFFFF', boxShadow:
 export const fs = (n: number): CSSProperties => ({ fontSize: u(n) });
 
 export function MicoLogo({ height, chip = false }: { height: string; chip?: boolean }) {
-  const img = <img src={logo} alt="MICO360" width={409} height={192} className="block w-auto flex-none object-contain" style={{ height }} />;
+  const img = <img src={logo} alt={t('MICO360')} width={409} height={192} className="block w-auto flex-none object-contain" style={{ height }} />;
   if (!chip) return img;
   return (
     <span className="inline-flex flex-none rounded-xl bg-white" style={{ padding: u(0.8) }}>
@@ -52,7 +53,7 @@ export function BrandMark({ ctl, height, chip = false, className = '' }: { ctl: 
   if (home && src && failed !== src) {
     return (
       <span className={`inline-flex flex-none items-center ${chip ? 'rounded-xl bg-white' : ''}`} style={chip ? { padding: `${u(0.6)} ${u(1)}`, boxShadow: '0 1px 2px rgba(0,0,0,0.12)' } : undefined} data-door-brand="company">
-        <img src={src} alt={`${home.name} logo`} onError={() => setFailed(src)} className={`block w-auto flex-none object-contain ${className}`} style={{ height, maxWidth: u(26) }} />
+        <img src={src} alt={t('{name} logo', { name: home.name }, 'company')} onError={() => setFailed(src)} className={`block w-auto flex-none object-contain ${className}`} style={{ height, maxWidth: u(26) }} />
       </span>
     );
   }
@@ -69,7 +70,7 @@ export function BrandMark({ ctl, height, chip = false, className = '' }: { ctl: 
   );
 }
 const MicoImg = ({ height, className = '' }: { height?: string; className?: string }) => (
-  <img src={logo} alt="MICO360" width={409} height={192} className={`block w-auto flex-none object-contain ${className}`} style={height ? { height } : undefined} />
+  <img src={logo} alt={t('MICO360')} width={409} height={192} className={`block w-auto flex-none object-contain ${className}`} style={height ? { height } : undefined} />
 );
 
 /** A company's logo on a white tile, or its initials in a coloured circle. */
@@ -80,14 +81,14 @@ export function CompanyBadge({ company, size, ring = false }: { company: DoorCom
   if (src && failed !== src) {
     return (
       <span className="grid place-items-center overflow-hidden rounded-xl bg-white" style={{ ...box, padding: typeof size === 'number' ? Math.max(2, size * 0.1) : `calc(${size} * 0.1)`, boxShadow: ring ? '0 0 0 1px rgba(0,0,0,0.08)' : undefined }}>
-        <img src={src} alt={`${company.name} logo`} onError={() => setFailed(src)} className="h-full w-full object-contain" />
+        <img src={src} alt={t('{name} logo', { name: company.name }, 'company')} onError={() => setFailed(src)} className="h-full w-full object-contain" />
       </span>
     );
   }
   return (
     <span
       role="img"
-      aria-label={`${company.name} logo`}
+      aria-label={t('{name} logo', { name: company.name }, 'company')}
       className="grid place-items-center rounded-full font-display font-bold text-white"
       style={{ ...box, backgroundColor: initialsColour(company.id), fontSize: typeof size === 'number' ? size * 0.38 : `calc(${size} * 0.38)`, boxShadow: ring ? '0 0 0 2px #fff' : undefined }}
     >
@@ -144,12 +145,12 @@ export function ActionButtons({ ctl, tone = 'light', direction = 'row', only }: 
 }
 
 /** View only (Manage rooms → View tablet screen, Settings previews): under the disabled buttons. */
-export const VIEW_ONLY_NOTE = 'View only — the buttons work on the room’s door screens.';
+export const VIEW_ONLY_NOTE = msg('View only — the buttons work on the room’s door screens.');
 
 export function PreviewNote({ tone }: { tone: ButtonTone }) {
   return (
     <p style={{ ...fs(1.6), color: tone === 'light' ? C.ink2 : 'rgba(255,255,255,0.8)' }} className="leading-tight">
-      {VIEW_ONLY_NOTE}
+      {t(VIEW_ONLY_NOTE)}
     </p>
   );
 }
@@ -205,7 +206,7 @@ export function DayBar({ timeline, nowColour, tall = false, dark = false, height
         {timeline.blocks.map((b) => (
           <div
             key={b.id}
-            title={`${b.private ? 'Booked' : b.title} · ${b.when}`}
+            title={`${b.private ? t('Booked') : b.title} · ${b.when}`}
             aria-hidden={tall ? undefined : true}
             className="absolute flex min-w-0 flex-col justify-center overflow-hidden rounded-lg"
             style={{
@@ -223,7 +224,7 @@ export function DayBar({ timeline, nowColour, tall = false, dark = false, height
             {tall ? (
               <>
                 <span className="truncate font-bold leading-tight" style={fs(1.9)}>
-                  {b.private ? 'Booked' : b.title}
+                  {b.private ? t('Booked') : b.title}
                 </span>
                 <span className="truncate leading-tight opacity-85" style={fs(1.5)}>
                   {b.when}
@@ -261,7 +262,7 @@ export function RoomDrawing({ ctl, className = '', preferPlan = false, style }: 
   if (!seating) return null;
   return (
     <span className={`block ${className}`} style={style} data-room-drawing="seating">
-      <SeatingDrawing style={seating} title={`${seatingStyleLabel(seating) ?? 'Room'} layout`} className="h-full w-full" />
+      <SeatingDrawing style={seating} title={seating ? t('{style} layout', { style: seatingWord(seating) }) : t('Room layout')} className="h-full w-full" />
     </span>
   );
 }
@@ -336,8 +337,8 @@ function EquipmentIcons({ items, colour, dark }: { items: string[]; colour?: str
 /** The meeting's title (or "Booked" when private), one or two lines ending with "…". */
 export function MeetingTitle({ title, priv, size, lines = 2, className = '' }: { title: string; priv: boolean; size: number; lines?: 1 | 2; className?: string }) {
   return (
-    <p className={`${lines === 1 ? 'truncate' : 'line-clamp-2'} font-display font-bold leading-tight [overflow-wrap:anywhere] ${className}`} style={fs(size)} data-door-title>
-      {priv ? 'Booked' : title}
+    <p dir={priv ? undefined : 'auto'} className={`${lines === 1 ? 'truncate' : 'line-clamp-2'} rtl:text-right font-display font-bold leading-tight [overflow-wrap:anywhere] ${className}`} style={fs(size)} data-door-title>
+      {priv ? t('Booked') : title}
     </p>
   );
 }
@@ -352,7 +353,7 @@ export function ProjectTag({ name, color, size = 1.8 }: { name: string; color: s
       <svg viewBox="0 0 24 24" aria-hidden="true" className="flex-none" style={{ width: u(size * 1.05), height: u(size * 1.05) }} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
         <path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z" />
       </svg>
-      <span className="sr-only">Project: </span>
+      <span className="sr-only">{t('Project:')}{' '}</span>
       <span className="truncate">{name}</span>
     </p>
   );
@@ -362,27 +363,79 @@ export function ProjectTag({ name, color, size = 1.8 }: { name: string; color: s
  * Owner, 5 Dec 2026 ("from the room screen use can check the next 7 days booking also"): the button that opens the
  * Next 7 days list — on every template, beside the room's name or clock. Look only, so no name or PIN is asked.
  */
+/**
+ * The Room Display App keeps the screen's top-left 88 × 88 px for its menu. In English the room's name sits there; in
+ * Arabic the header mirrors and the button lands in that corner, so on a real door it steps right until it is clear.
+ */
+function useClearOfAppCorner(active: boolean) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const [shift, setShift] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!active || !el || typeof ResizeObserver === 'undefined') return;
+    const place = () => {
+      if (document.documentElement.dir !== 'rtl') return setShift(0);
+      const r = el.getBoundingClientRect();
+      const left = r.left - (parseFloat(el.style.marginLeft) || 0);
+      setShift(r.top < 88 && left < 88 ? Math.ceil(88 - left) : 0);
+    };
+    place();
+    const watch = new ResizeObserver(place);
+    watch.observe(document.documentElement);
+    watch.observe(el);
+    const flip = new MutationObserver(place);
+    flip.observe(document.documentElement, { attributes: true, attributeFilter: ['dir'] });
+    const settle = window.setTimeout(place, 600);
+    return () => {
+      watch.disconnect();
+      flip.disconnect();
+      window.clearTimeout(settle);
+    };
+  }, [active]);
+  return { ref, shift };
+}
+
+/** A phone-width window (under 480 px): the Next 7 days button shows its icon alone. */
+function usePhoneWidth() {
+  const query = '(max-width: 479px)';
+  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(query).matches);
+  useEffect(() => {
+    const list = window.matchMedia?.(query);
+    if (!list) return;
+    const change = () => setNarrow(list.matches);
+    change();
+    list.addEventListener('change', change);
+    return () => list.removeEventListener('change', change);
+  }, []);
+  return narrow;
+}
+
 export function WeekButton({ ctl, tone = 'light', iconOnly = false }: { ctl: DoorController; tone?: ButtonTone; iconOnly?: boolean }) {
+  const corner = useClearOfAppCorner(!ctl.readOnly);
+  const narrow = usePhoneWidth();
+  const bare = iconOnly || narrow;
   const look: CSSProperties =
     tone === 'light'
       ? { backgroundColor: C.surface, color: C.ink, border: `2px solid ${C.line}` }
       : { backgroundColor: 'rgba(0,0,0,0.22)', color: '#FFFFFF', border: '2px solid rgba(255,255,255,0.55)' };
   return (
     <button
+      ref={corner.ref}
       type="button"
       onClick={ctl.week.open}
       disabled={ctl.week.disabled}
       data-door-week-button
       className={`inline-flex flex-none items-center whitespace-nowrap rounded-full font-semibold transition-[filter] enabled:hover:brightness-105 enabled:active:brightness-95 ${ctl.readOnly ? 'cursor-default' : 'disabled:cursor-not-allowed disabled:opacity-45'}`}
-      aria-label={iconOnly ? 'Next 7 days' : undefined}
-      title={iconOnly ? 'Next 7 days' : undefined}
-      style={{ ...look, minHeight: `max(56px, ${u(5.6)})`, minWidth: iconOnly ? 56 : undefined, justifyContent: 'center', padding: iconOnly ? 0 : `0 ${u(1.8)}`, gap: u(0.8), fontSize: `max(15px, ${u(1.9)})`, touchAction: 'manipulation' }}
+      aria-label={bare ? t('Next 7 days') : undefined}
+      title={bare ? t('Next 7 days') : undefined}
+      style={{ ...look, ...(corner.shift ? { marginLeft: corner.shift } : {}), minHeight: `max(56px, ${u(5.6)})`, minWidth: bare ? 56 : undefined, justifyContent: 'center', padding: bare ? 0 : `0 ${u(1.8)}`, gap: u(0.8), fontSize: `max(15px, ${u(1.9)})`, touchAction: 'manipulation' }}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true" className="flex-none" style={{ width: `max(18px, ${u(2.2)})`, height: `max(18px, ${u(2.2)})` }} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
         <rect x="3.5" y="5" width="17" height="15" rx="2" />
         <path d="M3.5 9.5h17M8 3v4M16 3v4" />
       </svg>
-      {iconOnly ? null : 'Next 7 days'}
+      {/* A phone-sized screen: the icon alone, so the room's name keeps its place (the words stay for screen readers). */}
+      {bare ? null : t('Next 7 days')}
     </button>
   );
 }

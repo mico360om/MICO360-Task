@@ -2002,6 +2002,8 @@ model Room {
   /// Door screen templates (Dec 2026): this room's own template (classic, split, …; null = the site default in
   /// system_settings rooms.doorTemplateDefault; an unknown name shows Classic).
   doorTemplate  String?       @db.VarChar(16)
+  /// Arabic version (Dec 2026): the language its door screens show — "en" or "ar" (a door screen has no signed-in person).
+  doorLanguage  String        @default("en") @db.VarChar(8)
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
   company       Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)

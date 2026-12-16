@@ -4,7 +4,12 @@
  *
  * Website only (Dec 2026): the Room Display App now shows the website's /door page in a WebView, so its own copy
  * and the copy test are gone. Used by every door screen template (components/rooms/door/).
+ *
+ * Arabic version (Dec 2026): the words come out in the language in force — a door screen's is its room's "Screen
+ * language" (DoorPage). English stays exactly as before; Arabic dates come from Intl (ar-OM).
  */
+import { currentLang, msg, plural, t } from '../../lib/i18n';
+import { formatDate } from '../../lib/i18n/core';
 
 export type DoorStateName = 'FREE' | 'BUSY' | 'SOON';
 
@@ -50,12 +55,16 @@ export interface StateLook {
  * room's own colour (owner, 4 Dec: "Busy" was shown on a green room). White words read at 4.5:1 or better on each.
  */
 export const STATE_LOOK: Record<DoorStateName, StateLook> = {
-  FREE: { word: 'Free', from: '#2E8256', to: '#1D5E40', solid: '#256F4B', soft: '#E3F1E9' },
-  SOON: { word: 'Starting soon', from: '#9E620E', to: '#7C4C09', solid: '#94600E', soft: '#FBEFD9' },
-  BUSY: { word: 'In use', from: '#A83326', to: '#6E1717', solid: '#8B1E1E', soft: '#F8E3E0' },
+  FREE: { word: msg('Free'), from: '#2E8256', to: '#1D5E40', solid: '#256F4B', soft: '#E3F1E9' },
+  SOON: { word: msg('Starting soon'), from: '#9E620E', to: '#7C4C09', solid: '#94600E', soft: '#FBEFD9' },
+  BUSY: { word: msg('In use'), from: '#A83326', to: '#6E1717', solid: '#8B1E1E', soft: '#F8E3E0' },
 };
 
-export const stateLook = (state: DoorStateName): StateLook => STATE_LOOK[state] ?? STATE_LOOK.FREE;
+/** The state's look, its word in the language in force. */
+export const stateLook = (state: DoorStateName): StateLook => {
+  const look = STATE_LOOK[state] ?? STATE_LOOK.FREE;
+  return { ...look, word: t(look.word) };
+};
 
 // ── Times in the building's time zone ───────────────────────────────────────
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -92,11 +101,19 @@ export function wallTimeOf(d: Date, timeZone: string): { day: string; weekday: n
   };
 }
 
-/** "9:05 AM" from minutes after midnight. */
+/** "9:05 AM" from minutes after midnight (Arabic: "9:05 ص"). */
 export function timeOfMinutes(minutes: number): string {
   const h = Math.floor(minutes / 60) % 24;
   const m = minutes % 60;
-  return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+  const time = `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')}`;
+  return h < 12 ? t('{time} AM', { time }) : t('{time} PM', { time });
+}
+
+/** "9 AM" — an hour mark on the timeline (Arabic: "9 ص"). */
+export function hourMark(hour: number): string {
+  const h = hour % 24;
+  const time = String(h % 12 === 0 ? 12 : h % 12);
+  return h < 12 ? t('{time} AM', { time }) : t('{time} PM', { time });
 }
 
 /** "9:05 AM" in the building's time. */
@@ -105,15 +122,16 @@ export const doorClock = (at: string | Date, timeZone: string): string => timeOf
 /** "Thursday, 4 December". */
 export function doorDate(at: Date, timeZone: string): string {
   const w = wallTimeOf(at, timeZone);
+  if (currentLang() !== 'en') return formatDate(`${w.day}T12:00:00Z`, currentLang(), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
   return `${WEEKDAYS[w.weekday]}, ${w.date} ${MONTHS[w.month - 1]}`;
 }
 
 /** "45 min", "1 h", "1 h 20 min". */
 export function duration(minutes: number): string {
   const m = Math.max(0, Math.round(minutes));
-  if (m < 60) return `${m} min`;
+  if (m < 60) return t('{m} min', { m });
   const h = Math.floor(m / 60);
-  return m % 60 ? `${h} h ${m % 60} min` : `${h} h`;
+  return m % 60 ? t('{h} h {m} min', { h, m: m % 60 }) : t('{h} h', { h });
 }
 
 // ── What goes where ─────────────────────────────────────────────────────────
@@ -123,6 +141,8 @@ export interface DoorPlan<B extends LayoutBooking = LayoutBooking> {
   featured: B | null;
   /** The line under the state word when no booking is featured ("Until 2:00 PM", "For the rest of today"). */
   freeLine: string | null;
+  /** The same as one sentence ("Free until 2:00 PM", "Free for the rest of today"). */
+  freeSentence: string | null;
   /** The "Next up" card: the first booking after the featured one. */
   nextUp: B | null;
   /** The rest of today after Next up. */
@@ -135,18 +155,23 @@ export function doorPlan<B extends LayoutBooking>(s: LayoutStatus<B>, now: Date)
   const upcoming = s.today.filter((b) => b.id !== s.current?.id && b.id !== featured?.id && Date.parse(b.endAt) > now.getTime());
   const nextUp = upcoming[0] ?? null;
   let freeLine: string | null = null;
-  if (!featured) freeLine = s.next ? `Until ${doorClock(s.next.startAt, s.room.timeZone)}` : 'For the rest of today';
-  return { look, featured, freeLine, nextUp, later: upcoming.slice(1) };
+  let freeSentence: string | null = null;
+  if (!featured) {
+    const time = s.next ? doorClock(s.next.startAt, s.room.timeZone) : null;
+    freeLine = time ? t('Until {time}', { time }) : t('For the rest of today');
+    freeSentence = time ? t('Free until {time}', { time }) : t('Free for the rest of today');
+  }
+  return { look, featured, freeLine, freeSentence, nextUp, later: upcoming.slice(1) };
 }
 
 /** The booking's time used: 0–1, and the words for what is left ("35 min left") or when it starts ("Starts in 8 min"). */
 export function progressOf(b: { startAt: string; endAt: string }, now: Date): { fraction: number; words: string } {
   const start = Date.parse(b.startAt);
   const end = Date.parse(b.endAt);
-  const t = now.getTime();
-  if (t < start) return { fraction: 0, words: `Starts in ${duration(Math.ceil((start - t) / 60_000))}` };
-  const fraction = end > start ? Math.min(1, Math.max(0, (t - start) / (end - start))) : 1;
-  return { fraction, words: `${duration(Math.ceil((end - t) / 60_000))} left` };
+  const at = now.getTime();
+  if (at < start) return { fraction: 0, words: t('Starts in {time}', { time: duration(Math.ceil((start - at) / 60_000)) }) };
+  const fraction = end > start ? Math.min(1, Math.max(0, (at - start) / (end - start))) : 1;
+  return { fraction, words: t('{time} left', { time: duration(Math.ceil((end - at) / 60_000)) }) };
 }
 
 /** "10:00 AM – 11:30 AM". */
@@ -154,23 +179,37 @@ export const timeRange = (b: { startAt: string; endAt: string }, timeZone: strin
 
 /** The room's seating styles in words (the same as the room form's — a website test checks it). */
 export const SEATING_WORDS: Record<string, string> = {
-  BOARDROOM: 'Boardroom',
-  U_SHAPE: 'U-shape',
-  CLASSROOM: 'Classroom',
-  THEATRE: 'Theatre',
-  HOLLOW_SQUARE: 'Hollow square',
-  OPEN_SPACE: 'Open space',
-  L_SHAPE_LEFT: 'L-shape, left',
-  L_SHAPE_RIGHT: 'L-shape, right',
-  TABLE_SOFA: 'Table and sofa',
+  BOARDROOM: msg('Boardroom'),
+  U_SHAPE: msg('U-shape'),
+  CLASSROOM: msg('Classroom'),
+  THEATRE: msg('Theatre'),
+  HOLLOW_SQUARE: msg('Hollow square'),
+  OPEN_SPACE: msg('Open space'),
+  L_SHAPE_LEFT: msg('L-shape, left'),
+  L_SHAPE_RIGHT: msg('L-shape, right'),
+  TABLE_SOFA: msg('Table and sofa'),
 };
 
+/** A seating style in the language in force ('' when not set or unknown). */
+export const seatingWord = (style: string | null | undefined): string => (style && SEATING_WORDS[style] ? t(SEATING_WORDS[style]) : '');
+
+/** "12 seats" in the language in force. */
+export const seatsWords = (capacity: number): string => plural(capacity, { one: '{count} seat', other: '{count} seats' });
+
 /** "HQ · 12 seats · Boardroom" — the room's label without its own name (the building), its seats and seating style. */
+/**
+ * Typed words (a building's name) inside a translated line: in Arabic they are isolated (FSI … PDI), so an English
+ * name doesn't take the numbers beside it into its own direction ("Visual building · 8 مقاعد" stays in order).
+ */
+export function typedText(text: string): string {
+  return text && currentLang() === 'ar' ? `⁨${text}⁩` : text;
+}
+
 export function roomSubtitle(room: { name: string; label: string; capacity: number | null; seatingStyle?: string | null }): string {
   const building = room.label.startsWith(`${room.name} · `) ? room.label.slice(room.name.length + 3) : room.label === room.name ? '' : room.label;
-  const seats = room.capacity ? `${room.capacity} seat${room.capacity === 1 ? '' : 's'}` : '';
-  const style = room.seatingStyle ? (SEATING_WORDS[room.seatingStyle] ?? '') : '';
-  return [building, seats, style].filter(Boolean).join(' · ');
+  const seats = room.capacity ? seatsWords(room.capacity) : '';
+  const style = seatingWord(room.seatingStyle);
+  return [typedText(building), seats, style].filter(Boolean).join(' · ');
 }
 
 // ── Door redesign (Dec 2026): the countdown, Book now and the Today list ────
@@ -179,20 +218,21 @@ export function roomSubtitle(room: { name: string; label: string; capacity: numb
  * (in use), "Starts in 8 min" (starting soon). null: free for the rest of today.
  */
 export function countdownOf(s: LayoutStatus, now: Date): string | null {
-  const t = now.getTime();
-  const minsTo = (iso: string) => Math.ceil((Date.parse(iso) - t) / 60_000);
-  if (s.current) return `Ends in ${duration(minsTo(s.current.endAt))}`;
+  const at = now.getTime();
+  const minsTo = (iso: string) => Math.ceil((Date.parse(iso) - at) / 60_000);
+  if (s.current) return t('Ends in {time}', { time: duration(minsTo(s.current.endAt)) });
   if (!s.next) return null;
   const m = minsTo(s.next.startAt);
-  if (s.state === 'SOON') return m > 0 ? `Starts in ${duration(m)}` : 'Starting now';
-  return m > 0 ? `Next meeting in ${duration(m)}` : null;
+  if (s.state === 'SOON') return m > 0 ? t('Starts in {time}', { time: duration(m) }) : t('Starting now');
+  return m > 0 ? t('Next meeting in {time}', { time: duration(m) }) : null;
 }
 
 /** Owner, 5 Dec 2026: a Book now length in words — "15 min", "1 hour", "1.5 hours", "2 hours". */
 export function bookNowLabel(minutes: number): string {
-  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 60) return t('{m} min', { m: minutes });
   const h = Math.round((minutes / 60) * 100) / 100;
-  return `${h} ${h === 1 ? 'hour' : 'hours'}`;
+  if (!Number.isInteger(h)) return t('{h} hours', { h: String(h) });
+  return plural(h, { one: '{count} hour', other: '{count} hours' });
 }
 
 /**
@@ -229,7 +269,7 @@ export function agendaOf(s: LayoutStatus, now: Date): AgendaRow[] {
   return left.map((b) => ({
     id: b.id,
     when: timeRange(b, tz),
-    title: b.private ? 'Booked' : b.title,
+    title: b.private ? t('Booked') : b.title,
     organizerName: b.private ? null : b.organizerName,
     company: b.private ? null : b.company,
     project: b.private ? null : (b.project ?? null),
@@ -294,7 +334,7 @@ export function timelineOf(s: LayoutStatus, now: Date): Timeline {
   const marks: Timeline['marks'] = [];
   for (let m = Math.ceil(from / 60) * 60; m <= to; m += step * 60) {
     const h = (m / 60) % 24;
-    marks.push({ left: pct(m), label: `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? 'AM' : 'PM'}` });
+    marks.push({ left: pct(m), label: hourMark(h) });
   }
   const nowMin = wallTimeOf(now, tz).minutes;
   return {

@@ -6,6 +6,7 @@ import { DOOR_TEMPLATES, DOOR_TEMPLATE_INFO, isDoorTemplate, normalizeTemplate, 
 import { LazyDoorScreen, TabletFrame } from './DoorPreviewFrame';
 import { PreviewStateSwitch, type PreviewState } from './PreviewStateSwitch';
 import { sampleDoorStatus } from './sample-status';
+import { t as tx } from '../../../lib/i18n';
 
 /**
  * Door screen templates (Dec 2026): the room's Edit dialog → Door screen tab — "Default (…)" or the room's own
@@ -25,17 +26,16 @@ export function DoorTemplateField({ value, onChange, brand = null }: { value: st
   const [state, setState] = useState<PreviewState>('BUSY');
   const sample = useMemo(() => sampleDoorStatus(state, new Date(), 'Asia/Muscat', brand), [state, brand]);
   const choices: Array<{ key: string; template: DoorTemplate; label: string; short: string }> = [
-    { key: '', template: def, label: `Default (${DOOR_TEMPLATE_INFO[def].label})`, short: 'Follows System Settings → Door screens.' },
-    ...DOOR_TEMPLATES.map((t) => ({ key: t, template: t, label: DOOR_TEMPLATE_INFO[t].label, short: DOOR_TEMPLATE_INFO[t].short })),
+    { key: '', template: def, label: tx('Default ({name})', { name: tx(DOOR_TEMPLATE_INFO[def].label) }), short: tx('Follows System Settings → Door screens.') },
+    ...DOOR_TEMPLATES.map((t) => ({ key: t, template: t, label: tx(DOOR_TEMPLATE_INFO[t].label), short: tx(DOOR_TEMPLATE_INFO[t].short) })),
   ];
   return (
     <div className="flex flex-col gap-3" role="radiogroup" aria-labelledby={`${id}-legend`}>
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div className="min-w-0">
           <p id={`${id}-legend`} className="text-sm font-semibold text-ink">
-            Screen template
-          </p>
-          <p className="text-xs text-ink-2">Previews show a sample room. The room’s door screens change within seconds after you save.</p>
+            {tx('Screen template')}</p>
+          <p className="text-xs text-ink-2">{tx('Previews show a sample room. The room’s door screens change within seconds after you save.')}</p>
         </div>
         <PreviewStateSwitch value={state} onChange={setState} />
       </div>
@@ -60,7 +60,7 @@ export function DoorTemplateField({ value, onChange, brand = null }: { value: st
                   aria-labelledby={`${base}-name`}
                   aria-describedby={`${base}-hint`}
                 />
-                <TabletFrame label={`${c.label} preview`}>
+                <TabletFrame label={tx('{name} preview', { name: c.label })}>
                   <LazyDoorScreen status={sample} online readOnly template={c.template} orientation="landscape" />
                 </TabletFrame>
                 <span className="flex items-start justify-between gap-2 px-0.5">
@@ -74,7 +74,7 @@ export function DoorTemplateField({ value, onChange, brand = null }: { value: st
                   </span>
                   {checked ? (
                     <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-brand px-2.5 py-1 text-xs font-bold text-white">
-                      <span aria-hidden="true">✓</span> Chosen
+                      <span aria-hidden="true">✓</span> {tx('Chosen')}
                     </span>
                   ) : null}
                 </span>

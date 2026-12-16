@@ -3,13 +3,24 @@
  * same as the tablet app's copy, so anything new lives here.
  */
 import type { DoorStatus } from '../../../api/rooms';
-import { wallTimeOf } from '../door-layout';
+import { currentLang, msg, plural, t } from '../../../lib/i18n';
+import { formatDate } from '../../../lib/i18n/core';
+import { seatsWords, typedText, wallTimeOf } from '../door-layout';
 
 export type DoorOrientation = 'landscape' | 'portrait';
 
 /** The state in words for the new templates (Classic keeps its own Free / In use). */
-export const STATE_WORD: Record<DoorStatus['state'], string> = { FREE: 'Available', BUSY: 'Occupied', SOON: 'Starting soon' };
-export const stateWord = (s: DoorStatus['state']): string => STATE_WORD[s] ?? STATE_WORD.FREE;
+export const STATE_WORD: Record<DoorStatus['state'], string> = { FREE: msg('Available'), BUSY: msg('Occupied'), SOON: msg('Starting soon') };
+export const stateWord = (s: DoorStatus['state']): string => t(STATE_WORD[s] ?? STATE_WORD.FREE);
+
+/** "+3 more later today" — the last line of a list that didn't fit. */
+export const moreLaterToday = (n: number): string => plural(n, { one: '+{count} more later today', other: '+{count} more later today' });
+/** "And 3 more later today". */
+export const andMoreLaterToday = (n: number): string => plural(n, { one: 'And {count} more later today', other: 'And {count} more later today' });
+/** "+3 more". */
+export const moreCount = (n: number): string => plural(n, { one: '+{count} more', other: '+{count} more' }, undefined, 'bookings');
+/** "3 bookings left". */
+export const bookingsLeft = (n: number): string => plural(n, { one: '{count} booking left', other: '{count} bookings left' });
 
 /** A length that scales with the screen: n hundredths of its short side (the door root sets --u). */
 export const u = (n: number): string => `calc(var(--u, 8px) * ${n})`;
@@ -21,11 +32,11 @@ export function buildingOf(room: { name: string; label: string }): string {
 }
 
 /** "12 seats" (null: not set). */
-export const seatsOf = (capacity: number | null | undefined): string | null => (capacity ? `${capacity} seat${capacity === 1 ? '' : 's'}` : null);
+export const seatsOf = (capacity: number | null | undefined): string | null => (capacity ? seatsWords(capacity) : null);
 
 /** "Muscat HQ • 12 seats" — the building and seats (the reference picture's line). */
 export function roomFacts(room: { name: string; label: string; capacity: number | null }): string {
-  return [buildingOf(room), seatsOf(room.capacity)].filter(Boolean).join(' • ');
+  return [typedText(buildingOf(room)), seatsOf(room.capacity)].filter(Boolean).join(' • ');
 }
 
 /**
@@ -48,10 +59,11 @@ const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT
 /** "4 DEC" — the schedule's date badge (the building's day). */
 export function dayBadge(now: Date, timeZone: string): string {
   const w = wallTimeOf(now, timeZone);
+  if (currentLang() !== 'en') return formatDate(`${w.day}T12:00:00Z`, currentLang(), { day: 'numeric', month: 'short', timeZone: 'UTC' });
   return `${w.date} ${MON[w.month - 1]}`;
 }
 
-/** The Clock template's big clock in parts: "3:59" and "PM". */
+/** The Clock template's big clock in parts: "3:59" and "PM" (Arabic: "3:59" and "م"). */
 export function clockParts(clock: string): { time: string; half: string } {
   const [time = clock, half = ''] = clock.split(' ');
   return { time, half };

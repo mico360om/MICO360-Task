@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { bookNowLabel } from '../../door-layout';
+import { bookNowLabel, doorClock } from '../../door-layout';
 import { dayBadge, roomFacts, u } from '../door-kit';
 import { ActionButtons, DOOR_COLOURS as C, DayBar, DoorButton, EquipmentList, BrandMark, OfflineBadge, PreviewNote, RoomDrawing, SOFT_CARD, fs, WeekButton } from '../parts';
 import type { DoorController } from '../useDoorController';
 import { Featured, UpcomingList, type TemplateProps } from './common';
+import { t } from '../../../../lib/i18n';
 
 /**
  * Template 2 "Split" — the owner's reference picture: a white page; the room and the clock on top; a light status
@@ -27,14 +28,13 @@ export function BookBar({ ctl }: { ctl: DoorController }) {
   const chosen = offers[Math.min(pick, offers.length - 1)];
   if (offers.length && chosen) {
     return (
-      <section aria-label="Book this room" className="flex flex-none flex-wrap items-center rounded-3xl" style={{ ...SOFT_CARD, padding: u(2.2), gap: u(2) }}>
+      <section aria-label={t('Book this room')} className="flex flex-none flex-wrap items-center rounded-3xl" style={{ ...SOFT_CARD, padding: u(2.2), gap: u(2) }}>
         <div className="min-w-0 flex-1" style={{ minWidth: u(24) }}>
           <h2 className="font-display font-bold" style={fs(2.8)}>
-            Book this room
-          </h2>
-          <p style={{ ...fs(1.8), color: C.ink2 }}>Choose a duration to start now</p>
+            {t('Book this room')}</h2>
+          <p style={{ ...fs(1.8), color: C.ink2 }}>{t('Choose a duration to start now')}</p>
         </div>
-        <div role="group" aria-label="Duration" className="flex flex-wrap" style={{ gap: u(1.2) }}>
+        <div role="group" aria-label={t('Duration')} className="flex flex-wrap" style={{ gap: u(1.2) }}>
           {offers.map((b, i) => {
             const on = b === chosen;
             return (
@@ -47,13 +47,13 @@ export function BookBar({ ctl }: { ctl: DoorController }) {
                 className="whitespace-nowrap rounded-2xl border-2 px-3 font-bold"
                 style={{ minHeight: `max(56px, ${u(offers.length > 3 ? 7 : 8)})`, minWidth: u(offers.length > 3 ? 9.5 : 12), ...fs(offers.length > 3 ? 2 : 2.4), touchAction: 'manipulation', ...(on ? { backgroundColor: C.brand, borderColor: C.brand, color: '#FFFFFF' } : { backgroundColor: C.surface, borderColor: C.brand, color: C.brand }) }}
               >
-                {b.minutes ? bookNowLabel(b.minutes) : b.label.replace('Book until', 'Until')}
+                {b.minutes ? bookNowLabel(b.minutes) : ctl.status.bookNowUntil ? t('Until {time}', { time: doorClock(ctl.status.bookNowUntil, ctl.tz) }) : b.label}
               </button>
             );
           })}
         </div>
         <div className="flex" style={{ minWidth: u(26) }}>
-          <DoorButton ctl={ctl} b={chosen} tone="light" labelOverride="Start meeting →" />
+          <DoorButton ctl={ctl} b={chosen} tone="light" labelOverride={t('Start meeting →')} />
         </div>
         {ctl.readOnly ? <PreviewNote tone="light" /> : null}
       </section>
@@ -62,12 +62,12 @@ export function BookBar({ ctl }: { ctl: DoorController }) {
   const others = [...ctl.checkIn, ...ctl.meetingButtons];
   if (!others.length) return ctl.readOnly ? <PreviewNote tone="light" /> : null;
   return (
-    <section aria-label="This meeting" className="flex flex-none flex-wrap items-center rounded-3xl" style={{ ...SOFT_CARD, padding: u(2.2), gap: u(2) }}>
+    <section aria-label={t('This meeting')} className="flex flex-none flex-wrap items-center rounded-3xl" style={{ ...SOFT_CARD, padding: u(2.2), gap: u(2) }}>
       <div className="min-w-0" style={{ minWidth: u(20) }}>
         <h2 className="font-display font-bold" style={fs(2.8)}>
-          {ctl.checkIn.length ? 'Your meeting' : 'This meeting'}
+          {ctl.checkIn.length ? t('Your meeting') : t('This meeting')}
         </h2>
-        <p style={{ ...fs(1.8), color: C.ink2 }}>{ctl.checkIn.length ? 'Check in to keep the room' : 'Need more time or done early?'}</p>
+        <p style={{ ...fs(1.8), color: C.ink2 }}>{ctl.checkIn.length ? t('Check in to keep the room') : t('Need more time or done early?')}</p>
       </div>
       <div className="min-w-0 flex-1">
         <ActionButtons ctl={ctl} only={others} />
@@ -80,7 +80,7 @@ export function SplitTemplate({ ctl, orientation, size }: TemplateProps) {
   const { status, look } = ctl;
   const wide = orientation === 'landscape';
   const featured = ctl.plan.featured;
-  const statusLine = featured ? null : ctl.plan.freeLine === 'For the rest of today' ? 'Free for the rest of today' : ctl.plan.freeLine ? `Free ${ctl.plan.freeLine.toLowerCase()}` : null;
+  const statusLine = featured ? null : ctl.plan.freeSentence;
   const drawing = <RoomDrawing ctl={ctl} className="min-h-0 w-full flex-1" style={{ color: C.ink2, maxHeight: u(wide ? 22 : 18) }} />;
   return (
     <div className="flex h-full w-full flex-col overflow-hidden" style={{ backgroundColor: C.ground, color: C.ink, padding: `${u(2.4)} ${u(3)}`, gap: u(2) }}>
@@ -88,7 +88,7 @@ export function SplitTemplate({ ctl, orientation, size }: TemplateProps) {
         <BrandMark ctl={ctl} height={u(6)} />
         <span aria-hidden="true" className="w-px self-stretch" style={{ backgroundColor: C.line }} />
         <div className="min-w-0 flex-1">
-          <h1 className="truncate font-display font-extrabold leading-tight" style={fs(4.2)}>
+          <h1 dir="auto" className="rtl:text-right truncate font-display font-extrabold leading-tight" style={fs(4.2)}>
             {status.room.name}
           </h1>
           <p className="truncate font-medium" style={{ ...fs(2.1), color: C.ink2 }} data-door-subtitle>
@@ -96,7 +96,7 @@ export function SplitTemplate({ ctl, orientation, size }: TemplateProps) {
           </p>
         </div>
         <WeekButton ctl={ctl} />
-        <div className="flex-none text-right">
+        <div className="flex-none text-end">
           <p className="font-display font-bold leading-none tabular-nums" style={fs(5)}>
             {ctl.clock}
           </p>
@@ -106,13 +106,12 @@ export function SplitTemplate({ ctl, orientation, size }: TemplateProps) {
 
       <div className={`flex min-h-0 flex-1 ${wide ? 'flex-row' : 'flex-col'}`} style={{ gap: u(2) }}>
         <section
-          aria-label="Room status"
+          aria-label={t('Room status')}
           className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-3xl"
-          style={{ flex: wide ? '0 0 44%' : '1 1 0', backgroundColor: look.soft, boxShadow: `inset 0 0 0 1px ${look.solid}22`, padding: u(2.6), gap: u(1.6) }}
+          style={{ flex: wide ? '0 0 44%' : size && Math.min(size.w, size.h) < 500 ? '1.7 1 0' : '1 1 0', backgroundColor: look.soft, boxShadow: `inset 0 0 0 1px ${look.solid}22`, padding: u(2.6), gap: u(1.6) }}
         >
           <p className="flex items-center gap-2 font-bold uppercase tracking-wider" style={{ ...fs(1.6), color: look.solid }}>
-            <span className="h-3 w-3 rounded-full" style={{ backgroundColor: look.solid }} aria-hidden="true" /> Room status
-          </p>
+            <span className="h-3 w-3 rounded-full" style={{ backgroundColor: look.solid }} aria-hidden="true" /> {' '}{t('Room status')}</p>
           <div>
             <p className="font-display font-black leading-none tracking-tight" style={{ ...fs(ctl.status.state === 'SOON' ? 6.6 : 8.4), color: look.solid }} role="status" aria-live="polite">
               {ctl.word}
@@ -154,26 +153,24 @@ export function SplitTemplate({ ctl, orientation, size }: TemplateProps) {
 export function SplitSchedule({ ctl }: { ctl: DoorController }) {
   const { look } = ctl;
   return (
-    <section aria-label="Today’s schedule" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl" style={{ ...SOFT_CARD, padding: u(2.6), gap: u(1.6) }}>
+    <section aria-label={t('Today’s schedule')} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl" style={{ ...SOFT_CARD, padding: u(2.6), gap: u(1.6) }}>
       <div className="flex flex-none items-center justify-between gap-3">
         <h2 className="font-display font-extrabold" style={fs(3)}>
-          Today’s schedule
-        </h2>
+          {t('Today’s schedule')}</h2>
         <span className="rounded-xl border-2 px-3 py-1 font-bold tracking-wide" style={{ ...fs(1.7), borderColor: C.brand, color: C.brand }}>
           {dayBadge(ctl.now, ctl.tz)}
         </span>
       </div>
       <DayBar timeline={ctl.timeline} nowColour={look.solid} height={u(5)} />
       {ctl.agenda.length ? (
-        <UpcomingList ctl={ctl} includeNow label="Bookings today" />
+        <UpcomingList ctl={ctl} includeNow label={t('Bookings today')} />
       ) : (
         <div className="grid flex-1 place-items-center text-center" style={{ color: C.ink2 }}>
           <div className="flex flex-col items-center" style={{ gap: u(1) }}>
             <CalendarIcon />
             <p className="font-bold" style={{ ...fs(2.4), color: C.ink }}>
-              No meetings scheduled
-            </p>
-            <p style={fs(1.8)}>This room is available for walk-in bookings.</p>
+              {t('No meetings scheduled')}</p>
+            <p style={fs(1.8)}>{t('This room is available for walk-in bookings.')}</p>
           </div>
         </div>
       )}
@@ -189,15 +186,15 @@ export function SplitFooter({ ctl }: { ctl: DoorController }) {
         <span className="h-2.5 w-2.5 rounded-full" aria-hidden="true" style={{ backgroundColor: ctl.online ? '#256F4B' : C.danger }} />
         {ctl.online ? (
           <>
-            Connected
+            {t('Connected')}
             <span aria-hidden="true">|</span>
-            Updated just now
+            {t('Updated just now')}
           </>
         ) : (
           ctl.offlineWords
         )}
       </span>
-      <span>Powered by MICO360 Tasks</span>
+      <span>{t('Powered by MICO360 Tasks')}</span>
     </footer>
   );
 }

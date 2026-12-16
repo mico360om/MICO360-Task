@@ -3,6 +3,8 @@ import { progressOf, timeRange, type AgendaRow, type StateLook } from '../../doo
 import { BrandMark, CompanyBadge, DOOR_COLOURS as C, PRIVATE_BLOCK, ProjectTag, SOFT_CARD, VIEW_ONLY_NOTE, WeekButton } from '../parts';
 import { FitList } from '../fit';
 import { EmptyDay, type TemplateProps } from './common';
+import { t } from '../../../../lib/i18n';
+import { bookingsLeft, moreLaterToday } from '../door-kit';
 
 /**
  * Template 1 "Classic" — the 1.30 door design, unchanged in look: a white top bar (logo, room, building and seats, a
@@ -14,7 +16,7 @@ function FeaturedBooking({ booking, short }: { booking: DoorBooking; short: bool
   return (
     <div className={short ? 'space-y-2' : 'space-y-4'}>
       <p className={`${short ? 'line-clamp-1 text-[1.7rem]' : 'line-clamp-2 text-4xl md:text-[2.9rem]'} font-display font-bold leading-tight [overflow-wrap:anywhere]`} data-door-title>
-        {booking.private ? 'Booked' : booking.title}
+        {booking.private ? t('Booked') : booking.title}
       </p>
       {!booking.private && booking.project ? (
         <div className={short ? 'text-base' : 'text-lg md:text-xl'}>
@@ -30,7 +32,7 @@ function FeaturedBooking({ booking, short }: { booking: DoorBooking; short: bool
           </div>
         </div>
       ) : booking.private ? (
-        <p className="text-lg opacity-90">Private booking</p>
+        <p className="text-lg opacity-90">{t('Private booking')}</p>
       ) : null}
     </div>
   );
@@ -43,7 +45,7 @@ function BookingTime({ booking, tz, now, short }: { booking: DoorBooking; tz: st
     <div className={short ? 'space-y-1.5' : 'space-y-2.5'}>
       <p className={`font-semibold tabular-nums ${short ? 'text-lg' : 'text-xl md:text-2xl'}`}>{timeRange(booking, tz)}</p>
       {started ? (
-        <div className={`${short ? 'h-2.5' : 'h-3.5'} overflow-hidden rounded-full`} style={{ backgroundColor: 'rgba(0,0,0,0.25)' }} role="progressbar" aria-label="Time used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress.fraction * 100)}>
+        <div className={`${short ? 'h-2.5' : 'h-3.5'} overflow-hidden rounded-full`} style={{ backgroundColor: 'rgba(0,0,0,0.25)' }} role="progressbar" aria-label={t('Time used')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress.fraction * 100)}>
           <div className="h-full rounded-full bg-white" style={{ width: `${Math.max(2, progress.fraction * 100)}%` }} />
         </div>
       ) : null}
@@ -56,8 +58,8 @@ function NextPreview({ booking, tz, short }: { booking: DoorBooking; tz: string;
     <div className={`flex items-center rounded-2xl ${short ? 'gap-3 px-3 py-2' : 'gap-4 px-4 py-3.5'}`} style={{ backgroundColor: 'rgba(0,0,0,0.18)' }} data-door-next>
       {!booking.private && booking.company ? <CompanyBadge company={booking.company} size={short ? 40 : 52} /> : null}
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-bold uppercase tracking-wider opacity-85">Next</p>
-        <p className={`truncate font-bold leading-snug ${short ? 'text-xl' : 'text-2xl'}`}>{booking.private ? 'Booked' : booking.title}</p>
+        <p className="text-sm font-bold uppercase tracking-wider opacity-85">{t('Next')}</p>
+        <p className={`truncate font-bold leading-snug ${short ? 'text-xl' : 'text-2xl'}`}>{booking.private ? t('Booked') : booking.title}</p>
         <p className={`truncate opacity-90 ${short ? 'text-base' : 'text-lg'}`}>
           {timeRange(booking, tz)}
           {!booking.private && booking.organizerName ? ` · ${booking.organizerName}` : ''}
@@ -76,7 +78,7 @@ function AgendaItem({ row, look, short = false }: { row: AgendaRow; look: StateL
       <div className="w-[6.5rem] flex-none tabular-nums leading-tight">
         <p className="text-lg font-bold">{row.when.split(' – ')[0]}</p>
         <p className="text-sm" style={{ color: C.ink2 }}>
-          to {row.when.split(' – ')[1]}
+          {t('to {time}', { time: row.when.split(' – ')[1] })}
         </p>
       </div>
       {row.company ? <CompanyBadge company={row.company} size={40} ring /> : null}
@@ -88,13 +90,12 @@ function AgendaItem({ row, look, short = false }: { row: AgendaRow; look: StateL
           </p>
         ) : row.private ? (
           <p className="text-base" style={{ color: C.ink2 }}>
-            Private booking
-          </p>
+            {t('Private booking')}</p>
         ) : null}
       </div>
       {row.isNow || row.isNext ? (
         <span className="flex-none rounded-full px-3 py-1 text-sm font-bold uppercase tracking-wide" style={row.isNow ? { backgroundColor: look.solid, color: '#fff' } : { backgroundColor: C.track, color: C.ink }}>
-          {row.isNow ? 'Now' : 'Next'}
+          {row.isNow ? t('Now') : t('Next')}
         </span>
       ) : null}
     </div>
@@ -119,7 +120,7 @@ export function ClassicTemplate({ ctl, orientation, size }: TemplateProps) {
         <BrandMark ctl={ctl} className="h-9 sm:h-11 md:h-14" />
         <span aria-hidden="true" className="hidden h-12 w-px flex-none sm:block" style={{ backgroundColor: C.line }} />
         <div className="min-w-0 flex-1">
-          <h1 className="truncate font-display text-2xl font-extrabold leading-tight tracking-tightish md:text-4xl">{status.room.name}</h1>
+          <h1 dir="auto" className="rtl:text-right truncate font-display text-2xl font-extrabold leading-tight tracking-tightish md:text-4xl">{status.room.name}</h1>
           {ctl.subtitle ? (
             <p className="truncate text-base font-medium md:text-xl" style={{ color: C.ink2 }} data-door-subtitle>
               {ctl.subtitle}
@@ -127,7 +128,7 @@ export function ClassicTemplate({ ctl, orientation, size }: TemplateProps) {
           ) : null}
         </div>
         <WeekButton ctl={ctl} />
-        <div className="flex-none text-right">
+        <div className="flex-none text-end">
           <p className={`font-display text-3xl font-extrabold leading-none tabular-nums ${short ? 'md:text-[2.6rem]' : 'md:text-[3.4rem]'}`}>{ctl.clock}</p>
           <p className="mt-1 text-sm md:text-lg" style={{ color: C.ink2 }}>
             {ctl.date}
@@ -137,7 +138,7 @@ export function ClassicTemplate({ ctl, orientation, size }: TemplateProps) {
 
       <div className={`flex min-h-0 flex-1 overflow-hidden p-3 sm:p-4 md:p-5 ${wide ? 'flex-row gap-5' : 'flex-col gap-4'}`}>
         <section
-          aria-label="Room status"
+          aria-label={t('Room status')}
           className={`relative flex flex-col overflow-hidden rounded-3xl text-white ${short ? 'gap-3 p-4' : 'gap-6 p-6 md:p-8'} ${wide ? 'min-h-0 w-[56%] flex-none' : short ? 'flex-none' : 'max-h-[64%] flex-none'}`}
           style={{ backgroundImage: `linear-gradient(140deg, ${look.from} 0%, ${look.to} 100%)`, backgroundColor: look.solid, boxShadow: '0 18px 40px -22px rgba(33,27,26,0.55)' }}
         >
@@ -170,7 +171,7 @@ export function ClassicTemplate({ ctl, orientation, size }: TemplateProps) {
 
           {buttons.length || message || readOnly ? (
             <div className={`mt-auto flex-none rounded-2xl ${short ? 'space-y-2 p-2' : 'space-y-3 p-3 md:p-4'}`} style={{ backgroundColor: C.surface, color: C.ink }} data-door-actions>
-              {ctl.booking && !current && !tiny ? <p className="px-1 text-base font-bold md:text-lg">Book this room now</p> : null}
+              {ctl.booking && !current && !tiny ? <p className="px-1 text-base font-bold md:text-lg">{t('Book this room now')}</p> : null}
               {message ? (
                 <p role="status" className="rounded-xl px-4 py-3 text-lg font-semibold" style={message.ok ? { backgroundColor: '#E3F1E9', color: '#1D5E40' } : { backgroundColor: '#FBEAE7', color: C.danger }}>
                   {message.text}
@@ -197,18 +198,18 @@ export function ClassicTemplate({ ctl, orientation, size }: TemplateProps) {
               ) : null}
               {readOnly ? (
                 <p className="px-1 text-sm" style={{ color: C.ink2 }}>
-                  {VIEW_ONLY_NOTE}
+                  {t(VIEW_ONLY_NOTE)}
                 </p>
               ) : null}
             </div>
           ) : null}
         </section>
 
-        <section aria-label="Today" className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl ${short ? 'p-3' : 'p-4 md:p-5'}`} style={{ backgroundColor: C.track }}>
+        <section aria-label={t('Today')} className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl ${short ? 'p-3' : 'p-4 md:p-5'}`} style={{ backgroundColor: C.track }}>
           <div className="flex items-baseline justify-between gap-3">
-            <h2 className="font-display text-2xl font-extrabold md:text-3xl">Today</h2>
+            <h2 className="font-display text-2xl font-extrabold md:text-3xl">{t('Today')}</h2>
             <p className="text-base" style={{ color: C.ink2 }}>
-              {agenda.length ? `${agenda.length} booking${agenda.length === 1 ? '' : 's'} left` : 'Nothing booked'}
+              {agenda.length ? bookingsLeft(agenda.length) : t('Nothing booked')}
             </p>
           </div>
           {tiny ? null : (
@@ -217,7 +218,7 @@ export function ClassicTemplate({ ctl, orientation, size }: TemplateProps) {
             {timeline.blocks.map((b) => (
               <div
                 key={b.id}
-                title={`${b.private ? 'Booked' : b.title} · ${b.when}`}
+                title={`${b.private ? t('Booked') : b.title} · ${b.when}`}
                 aria-hidden="true"
                 className="absolute bottom-1 top-1 rounded-md"
                 style={{
@@ -249,13 +250,13 @@ export function ClassicTemplate({ ctl, orientation, size }: TemplateProps) {
             <FitList
               items={agenda}
               keyOf={(r) => r.id}
-              label="Bookings today"
+              label={t('Bookings today')}
               className="mt-3 flex min-h-0 flex-1 flex-col gap-2.5"
               itemProps={(r) => ({ 'data-agenda-row': r.isNow ? 'now' : r.isNext ? 'next' : 'later', 'aria-current': r.isNow ? 'true' : undefined })}
               render={(row) => <AgendaItem row={row} look={look} short={short} />}
               more={(n) => (
                 <p className="px-1 text-base font-semibold" style={{ color: C.ink2 }} data-door-more>
-                  +{n} more later today
+                  {moreLaterToday(n)}
                 </p>
               )}
             />

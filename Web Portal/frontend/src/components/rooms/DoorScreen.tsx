@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type RefObject } from 'react';
 import { normalizeTemplate, type DoorTemplate } from './door/door-templates';
+import { t } from '../../lib/i18n';
 import type { DoorOrientation } from './door/door-kit';
 import { DoorDialog } from './door/DoorDialog';
 import { DoorWeekView } from './door/DoorWeekView';
@@ -101,7 +102,7 @@ function ScreenName({ screen }: { screen?: { name: string; count: number } | nul
   return (
     <p
       role="note"
-      aria-label={`This screen: ${screen.name}`}
+      aria-label={t('This screen: {name}', { name: screen.name })}
       data-door-screen-name=""
       className="pointer-events-none absolute left-1/2 max-w-[40%] -translate-x-1/2 truncate rounded-full"
       style={{ bottom: 'calc(var(--u) * 0.5)', fontSize: 'calc(var(--u) * 1.25)', lineHeight: 1.3, padding: '0.15em 0.8em', backgroundColor: 'rgba(33,27,26,0.75)', color: '#FFFFFF' }}

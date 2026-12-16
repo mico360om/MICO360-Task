@@ -192,6 +192,8 @@ describe('Admin › Rooms (1.28)', () => {
       seatingStyle: null,
       // Door screen templates (Dec 2026): follows the site default.
       doorTemplate: null,
+      // Arabic stage G (Dec 2026): the door screens' language, English unless changed.
+      doorLanguage: 'en',
     });
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add room' })).toBeNull());
   });

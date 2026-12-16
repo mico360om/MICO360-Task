@@ -3,6 +3,8 @@ import type { DoorAction, DoorPerson, DoorStaff, DoorStatus, DoorWeek } from '..
 import { agendaOf, bookNowLabel, bookNowOffers, countdownOf, doorClock, doorDate, doorPlan, filterPeople, roomSubtitle, timelineOf, type AgendaRow } from '../door-layout';
 import { buildingOf, stateWord } from './door-kit';
 import { ageDoorStatus, offlineWords } from './door-saved';
+import { doorMessage } from './door-messages';
+import { t } from '../../../lib/i18n';
 
 /**
  * Door screen templates (Dec 2026): the ONE behaviour every template shares — the clock, what the room is doing,
@@ -43,7 +45,7 @@ export interface DoorScreenProps {
  */
 export type Pending = { action: DoorAction; minutes: number | null; label: string; people: DoorPerson[]; anyone: boolean; primary: boolean };
 
-const errorText = (err: unknown) => (err instanceof Error && err.message ? err.message : 'That didn’t work. Please try again.');
+const errorText = (err: unknown) => (err instanceof Error && err.message ? doorMessage(err.message) : t('That didn’t work. Please try again.'));
 
 export function useDoorController({ status: given, online, lastSynced = null, readOnly = false, desk, act, qr, qrState, staff, week, onDone, fixedNow }: DoorScreenProps) {
   const tz = given.room.timeZone;
@@ -66,8 +68,8 @@ export function useDoorController({ status: given, online, lastSynced = null, re
 
   useEffect(() => {
     if (fixedNow) return;
-    const t = setInterval(() => setNow(new Date()), 15_000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => setNow(new Date()), 15_000);
+    return () => clearInterval(timer);
   }, [fixedNow]);
   useEffect(() => () => {
     if (messageTimer.current) clearTimeout(messageTimer.current);
@@ -131,7 +133,7 @@ export function useDoorController({ status: given, online, lastSynced = null, re
   useEffect(() => {
     if (!anyone || !staff) return;
     let stop = false;
-    const t = setTimeout(async () => {
+    const timer = setTimeout(async () => {
       try {
         const r = await staff(search.trim());
         if (!stop) setFound(r);
@@ -141,7 +143,7 @@ export function useDoorController({ status: given, online, lastSynced = null, re
     }, found ? 250 : 0);
     return () => {
       stop = true;
-      clearTimeout(t);
+      clearTimeout(timer);
     };
   }, [anyone, search, staff]);
 
@@ -151,7 +153,7 @@ export function useDoorController({ status: given, online, lastSynced = null, re
     try {
       const r = await act(p.action, p.minutes, person);
       close();
-      say(r.message, true);
+      say(doorMessage(r.message), true);
       onDone?.();
     } catch (err) {
       setPin('');
@@ -188,17 +190,17 @@ export function useDoorController({ status: given, online, lastSynced = null, re
   useEffect(() => {
     if (!qrCode || !qrState) return;
     let stop = false;
-    const t = setInterval(async () => {
+    const timer = setInterval(async () => {
       try {
         const s = await qrState(qrCode.token);
         if (stop) return;
         if (s.done) {
           close();
-          say(s.result ?? 'Done.', true);
+          say(s.result ? doorMessage(s.result) : t('Done.'), true);
           onDone?.();
         } else if (s.expired) {
           close();
-          say('The code ran out. Tap the button again.', false);
+          say(t('The code ran out. Tap the button again.'), false);
         }
       } catch {
         /* offline for a moment: try again */
@@ -206,7 +208,7 @@ export function useDoorController({ status: given, online, lastSynced = null, re
     }, 2000);
     return () => {
       stop = true;
-      clearInterval(t);
+      clearInterval(timer);
     };
   }, [qrCode, qrState, onDone]);
 
@@ -238,14 +240,14 @@ export function useDoorController({ status: given, online, lastSynced = null, re
   // Door redesign (Dec 2026): only the Book now lengths that still end before the next booking.
   const lengths = bookNowOffers(status.bookNow, current ? null : status.next, now);
   const bookButtons: Pending[] = [
-    ...lengths.map((m) => ({ action: 'BOOK_NOW' as const, minutes: m, label: `Book ${bookNowLabel(m)}`, people: [], anyone: false, primary: true })),
+    ...lengths.map((m) => ({ action: 'BOOK_NOW' as const, minutes: m, label: t('Book {length}', { length: bookNowLabel(m) }), people: [], anyone: false, primary: true })),
     // QA 1.28 #6: less than the shortest length free — the real end, never a length silently cut short.
-    ...(status.bookNowUntil ? [{ action: 'BOOK_NOW' as const, minutes: null, label: `Book until ${doorClock(status.bookNowUntil, tz)}`, people: [], anyone: false, primary: true }] : []),
+    ...(status.bookNowUntil ? [{ action: 'BOOK_NOW' as const, minutes: null, label: t('Book until {time}', { time: doorClock(status.bookNowUntil, tz) }), people: [], anyone: false, primary: true }] : []),
   ];
-  const checkIn: Pending[] = checkInBooking ? [{ action: 'CHECK_IN', minutes: null, label: 'Check in', people: checkInBooking.people, anyone: !!checkInBooking.atDoor, primary: true }] : [];
+  const checkIn: Pending[] = checkInBooking ? [{ action: 'CHECK_IN', minutes: null, label: t('Check in'), people: checkInBooking.people, anyone: !!checkInBooking.atDoor, primary: true }] : [];
   const meetingButtons: Pending[] = [
-    ...status.extend.map((m) => ({ action: 'EXTEND' as const, minutes: m, label: `Extend +${m}`, people: current?.people ?? [], anyone: !!current?.atDoor, primary: false })),
-    ...(current && status.door.endEarly ? [{ action: 'END_EARLY' as const, minutes: null, label: 'End now', people: current.people, anyone: !!current.atDoor, primary: false }] : []),
+    ...status.extend.map((m) => ({ action: 'EXTEND' as const, minutes: m, label: t('Extend +{m}', { m }), people: current?.people ?? [], anyone: !!current?.atDoor, primary: false })),
+    ...(current && status.door.endEarly ? [{ action: 'END_EARLY' as const, minutes: null, label: t('End now'), people: current.people, anyone: !!current.atDoor, primary: false }] : []),
   ];
   const buttons: Pending[] = [...checkIn, ...bookButtons, ...meetingButtons];
 

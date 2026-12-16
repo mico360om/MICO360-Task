@@ -1,4 +1,6 @@
 import type { DoorBooking, DoorStatus } from '../../../api/rooms';
+import { currentLang, t } from '../../../lib/i18n';
+import { formatDate } from '../../../lib/i18n/core';
 import { doorClock, wallTimeOf } from '../door-layout';
 
 /**
@@ -124,10 +126,12 @@ export function syncedWords(at: number, now: Date, timeZone: string): string {
   const when = new Date(at);
   const time = doorClock(when, timeZone);
   const w = wallTimeOf(when, timeZone);
-  return w.day === wallTimeOf(now, timeZone).day ? time : `${DAYS[w.weekday]} ${w.date} ${MONTHS[w.month - 1]}, ${time}`;
+  if (w.day === wallTimeOf(now, timeZone).day) return time;
+  const day = currentLang() !== 'en' ? formatDate(`${w.day}T12:00:00Z`, currentLang(), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : `${DAYS[w.weekday]} ${w.date} ${MONTHS[w.month - 1]}`;
+  return t('{day}, {time}', { day, time });
 }
 
 /** The offline badge's words: "Offline · last synced 10:42 AM", or "Reconnecting…" before anything was fetched. */
 export function offlineWords(lastSynced: number | null | undefined, now: Date, timeZone: string): string {
-  return lastSynced ? `Offline · last synced ${syncedWords(lastSynced, now, timeZone)}` : 'Reconnecting…';
+  return lastSynced ? t('Offline · last synced {time}', { time: syncedWords(lastSynced, now, timeZone) }) : t('Reconnecting…');
 }

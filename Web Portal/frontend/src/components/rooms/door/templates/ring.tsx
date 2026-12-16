@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { doorClock } from '../../door-layout';
+import { t } from '../../../../lib/i18n';
 import { clockParts, ringArc } from '../door-kit';
 import { DOOR_COLOURS as C } from '../parts';
 import type { DoorController } from '../useDoorController';
@@ -48,7 +49,7 @@ export function DoorRing({ ctl, style, className = '' }: { ctl: DoorController; 
   const { time, half } = clockParts(doorClock(shown, ctl.tz));
   const seconds = String(shown.getUTCSeconds()).padStart(2, '0');
   const cq = (n: number): CSSProperties => ({ fontSize: `${n}cqmin` });
-  const line = calm ? 'Free for the rest of the day' : ctl.countdown;
+  const line = calm ? t('Free for the rest of the day') : ctl.countdown;
   return (
     <div
       className={`relative flex-none ${className}`}

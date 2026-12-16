@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { assetUrl } from '../../../../api/client';
-import { u } from '../door-kit';
+import { moreLaterToday, u } from '../door-kit';
 import { ActionButtons, BrandMark, OfflineBadge, RoomDrawing, fs, WeekButton } from '../parts';
 import { Featured, type TemplateProps } from './common';
+import { t } from '../../../../lib/i18n';
 
 /**
  * Template 9 "Photo" — the room's cover photo fills the screen, darkened, with a frosted panel for the state, the
@@ -29,18 +30,18 @@ export function PhotoTemplate({ ctl, orientation }: TemplateProps) {
       <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0.15) 40%, rgba(0,0,0,0.6) 100%)' }} aria-hidden="true" />
 
       <div className={`relative flex h-full w-full ${wide ? 'flex-row' : 'flex-col-reverse'}`} style={{ padding: u(3), gap: u(2.4) }}>
-        <section aria-label="Room status" className={`flex min-h-0 min-w-0 flex-col rounded-3xl ${wide ? 'w-[50%]' : ''}`} style={{ ...frost, padding: u(3), gap: u(1.8) }}>
+        <section aria-label={t('Room status')} className={`flex min-h-0 min-w-0 flex-col rounded-3xl ${wide ? 'w-[50%]' : ''}`} style={{ ...frost, padding: u(3), gap: u(1.8) }}>
           <div className="flex items-center" style={{ gap: u(1.6) }}>
             <BrandMark ctl={ctl} height={u(4.2)} chip />
             <div className="min-w-0">
-              <h1 className="truncate font-display font-extrabold leading-tight" style={fs(3.4)}>
+              <h1 dir="auto" className="rtl:text-right truncate font-display font-extrabold leading-tight" style={fs(3.4)}>
                 {status.room.name}
               </h1>
               <p className="truncate opacity-85" style={fs(1.7)} data-door-subtitle>
                 {ctl.subtitle}
               </p>
             </div>
-            <div className="ml-auto flex-none">
+            <div className="ms-auto flex-none">
               <WeekButton ctl={ctl} tone="dark" />
             </div>
           </div>
@@ -71,7 +72,7 @@ export function PhotoTemplate({ ctl, orientation }: TemplateProps) {
         </section>
 
         <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${wide ? 'items-end' : 'items-stretch'}`} style={{ gap: u(2) }}>
-          <div className="rounded-3xl text-right" style={{ ...frost, padding: `${u(1.6)} ${u(2.4)}`, alignSelf: 'flex-end' }}>
+          <div className="rounded-3xl text-end" style={{ ...frost, padding: `${u(1.6)} ${u(2.4)}`, alignSelf: 'flex-end' }}>
             <p className="font-display font-bold leading-none tabular-nums" style={fs(6)}>
               {ctl.clock}
             </p>
@@ -79,12 +80,11 @@ export function PhotoTemplate({ ctl, orientation }: TemplateProps) {
               {ctl.date}
             </p>
           </div>
-          <section aria-label="Later today" className={`flex min-h-0 flex-col overflow-hidden rounded-3xl ${wide ? 'mt-auto w-full max-w-[90%]' : 'mt-auto'}`} style={{ ...frost, padding: u(2.2), gap: u(1) }}>
+          <section aria-label={t('Later today')} className={`flex min-h-0 flex-col overflow-hidden rounded-3xl ${wide ? 'mt-auto w-full max-w-[90%]' : 'mt-auto'}`} style={{ ...frost, padding: u(2.2), gap: u(1) }}>
             <h2 className="font-bold uppercase tracking-wider opacity-85" style={fs(1.6)}>
-              Later today
-            </h2>
+              {t('Later today')}</h2>
             {ctl.upcoming.length ? (
-              <ul aria-label="Bookings later today" className="flex flex-col overflow-hidden" style={{ gap: u(0.8) }}>
+              <ul aria-label={t('Bookings later today')} className="flex flex-col overflow-hidden" style={{ gap: u(0.8) }}>
                 {ctl.upcoming.slice(0, 3).map((r) => (
                   <li key={r.id} className="flex min-w-0 items-baseline" style={{ gap: u(1.4) }}>
                     <span className="flex-none font-bold tabular-nums" style={fs(2)}>
@@ -98,12 +98,12 @@ export function PhotoTemplate({ ctl, orientation }: TemplateProps) {
                 ))}
                 {ctl.upcoming.length > 3 ? (
                   <li className="truncate font-semibold opacity-85" style={fs(1.8)} data-door-more>
-                    +{ctl.upcoming.length - 3} more later today
+                    {moreLaterToday(ctl.upcoming.length - 3)}
                   </li>
                 ) : null}
               </ul>
             ) : (
-              <p style={fs(2)}>No more bookings today</p>
+              <p style={fs(2)}>{t('No more bookings today')}</p>
             )}
           </section>
         </div>
