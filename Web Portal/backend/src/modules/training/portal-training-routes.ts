@@ -12,7 +12,7 @@ export async function registerPortalTrainingRoutes(app: FastifyInstance, deps: T
   const h = learnerHandlers(deps, 'client');
   const me = (req: FastifyRequest) => req.user!.id;
 
-  app.get('/portal/training', h.signedIn, async (req) => ({ data: await learner.portal(me(req)) }));
+  app.get('/portal/training', h.signedIn, async (req) => h.out(req, await learner.portal(me(req))));
   app.get('/portal/training/summary', h.signedIn, async (req) => ({ data: await learner.summary(me(req)) }));
   app.get('/portal/training/courses/:id', h.signedIn, h.course);
   app.post('/portal/training/courses/:id/start', h.signedIn, h.start);

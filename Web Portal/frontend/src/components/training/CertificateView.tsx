@@ -8,6 +8,7 @@ import { CertificatePaper } from './CertificatePaper';
 import { useLearner } from './learner';
 import { AwardIcon, DownloadIcon, TOUCH_MIN, trainingProblem } from './training-ui';
 import { CERTIFICATE_WORDS } from './training-words';
+import { t } from '../../lib/i18n';
 
 const TONE: Record<CertificateRef['status'], string> = {
   VALID: 'bg-success-soft text-success',
@@ -51,7 +52,7 @@ export function CertificateView({ certificate: cert }: { certificate: Certificat
       const blob = await side.api.certificatePdf(cert.id);
       downloadBlob(fileNameOf(blob) ?? `certificate-${cert.code}.pdf`, blob);
     } catch (err) {
-      setError(trainingProblem(err, 'Couldn’t download the certificate.'));
+      setError(trainingProblem(err, t('Couldn’t download the certificate.')));
     } finally {
       setBusy(false);
     }
@@ -61,9 +62,8 @@ export function CertificateView({ certificate: cert }: { certificate: Certificat
       <div className="flex items-center justify-between gap-2">
         <h2 id={`${id}-title`} className="inline-flex items-center gap-2 font-display text-base font-bold text-ink">
           <AwardIcon />
-          Certificate
-        </h2>
-        <span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${TONE[cert.status]}`}>{CERTIFICATE_WORDS[cert.status]}</span>
+          {t('Certificate')}</h2>
+        <span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${TONE[cert.status]}`}>{t(CERTIFICATE_WORDS[cert.status])}</span>
       </div>
       <div className="flex flex-col gap-1.5">
         <div className="relative">
@@ -72,26 +72,23 @@ export function CertificateView({ certificate: cert }: { certificate: Certificat
           <button
             ref={enlarge}
             type="button"
-            aria-label="View the certificate full size"
+            aria-label={t('View the certificate full size')}
             aria-haspopup="dialog"
             onClick={openFull}
             className="absolute inset-0 cursor-zoom-in rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
           />
         </div>
         <p aria-hidden="true" className="text-center text-xs text-ink-2 sm:hidden">
-          Tap to view full size
-        </p>
+          {t('Tap to view full size')}</p>
       </div>
       {full ? <CertificateFullSize certificate={cert} onClose={closeFull} /> : null}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Button variant="secondary" className={TOUCH_MIN} loading={busy} onClick={() => void download()}>
           <DownloadIcon />
-          Download certificate (PDF)
-        </Button>
+          {t('Download certificate (PDF)')}</Button>
         {side.portal ? null : (
           <Link to={`/verify/${encodeURIComponent(cert.code)}`} className={`inline-flex items-center text-sm font-semibold text-brand underline-offset-2 hover:underline ${TOUCH_MIN}`}>
-            Check it online
-          </Link>
+            {t('Check it online')}</Link>
         )}
       </div>
       {error ? (

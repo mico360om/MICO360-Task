@@ -1,6 +1,7 @@
 import { MODULE_LABELS, type CertificateRef, type CourseCard, type CourseDetail, type LessonOutline, type ModuleOutline, type MyCourseState, type TrainingModule } from '../../api/training';
 import { instantDayText } from '../../lib/day-words';
-import { minutesText } from './training-words';
+import { currentLang, msg, plural, t } from '../../lib/i18n';
+import { minutesText, shortDay } from './training-words';
 
 /**
  * The learning dashboard's rules (13 Nov new look; pure, tested): the one main button, "About N min left", which module
@@ -10,7 +11,7 @@ import { minutesText } from './training-words';
 
 export type MainAction = 'start' | 'continue' | 'review';
 
-export const MAIN_ACTION_WORDS: Record<MainAction, string> = { start: 'Start', continue: 'Continue', review: 'Review' };
+export const MAIN_ACTION_WORDS: Record<MainAction, string> = { start: msg('Start'), continue: msg('Continue'), review: msg('Review') };
 
 /**
  * The one main button: Start when nothing is done, Continue when part done (or modules are new for their role), Review
@@ -31,8 +32,8 @@ export function mainAction(mine: Pick<MyCourseState, 'enrolled' | 'status' | 'pr
 export function minutesLeftText(lessons: readonly { minutes: number; done: boolean }[]): string | null {
   const left = lessons.reduce((sum, l) => (l.done ? sum : sum + Math.max(0, l.minutes)), 0);
   if (left <= 0) return null;
-  if (left < 5) return 'Under 5 min left';
-  return `About ${minutesText(Math.round(left / 5) * 5)} left`;
+  if (left < 5) return t('Under 5 min left');
+  return t('About {time} left', { time: minutesText(Math.round(left / 5) * 5) });
 }
 
 /** The person's lessons still to do: not done, and not in a module already done (a lesson added to it later isn't "left"). */
@@ -60,6 +61,9 @@ export function upNextModule(course: Pick<CourseDetail, 'modules' | 'resumeLesso
 const KEY_BY_TITLE: ReadonlyMap<string, TrainingModule> = new Map([
   ...(Object.entries(MODULE_LABELS) as [TrainingModule, string][]).map(([key, label]) => [label.toLowerCase(), key] as const),
   ['getting started', 'general'],
+  // Stage G (Dec 2026): the built-in course's Arabic module names (backend starter-ar.ts), so an Arabic learner's
+  // modules keep their icons too.
+  ...([['المهام', 'tasks'], ['لوحة المهام', 'board'], ['الاجتماعات والمحاضر', 'meetings'], ['التقويم', 'calendar'], ['المشاريع', 'projects'], ['قاعات الاجتماعات', 'rooms'], ['التقارير', 'reports'], ['المحادثات', 'chat'], ['إعدادات الإدارة', 'admin'], ['البداية', 'general']] as [string, TrainingModule][]),
 ]);
 
 const plainTitle = (title: string) => title.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -73,7 +77,7 @@ const plainTitle = (title: string) => title.trim().replace(/\s+/g, ' ').toLowerC
  */
 export function moduleKeyOf(m: Pick<ModuleOutline, 'id' | 'title'> & { moduleKey?: ModuleOutline['moduleKey'] }): TrainingModule | null {
   const key = m.moduleKey || (m.id === 'other' ? null : (KEY_BY_TITLE.get(plainTitle(m.title)) ?? null));
-  return key === 'general' && plainTitle(m.title) !== 'getting started' ? null : key;
+  return key === 'general' && !['getting started', 'البداية'].includes(plainTitle(m.title)) ? null : key;
 }
 
 /**
@@ -87,6 +91,12 @@ export function courseIconKey(c: { starter: boolean; moduleKey: TrainingModule }
 
 /** "16 Nov" this year, "16 Nov 2025" another (an instant, in the device's zone). */
 export function shortInstantDay(iso: string, now: Date = new Date()): string {
+  if (currentLang() !== 'en') {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    return shortDay(key, now);
+  }
   return instantDayText(iso, undefined, { year: new Date(iso).getFullYear() !== now.getFullYear() });
 }
 
@@ -116,13 +126,15 @@ export function certificateState(course: Pick<CourseDetail, 'certificateOn' | 'c
   return { kind: 'before', left: course.lessons.filter((l) => !l.done).length, unit: 'lesson' };
 }
 
-const PLURAL = { module: ['module', 'modules'], lesson: ['lesson', 'lessons'], quiz: ['quiz', 'quizzes'] } as const;
-
 /** The certificate card's line. */
 export function certificateWords(s: CertificateState): string {
-  if (s.kind === 'ready') return 'Certificate ready';
-  if (s.kind === 'updated') return 'Finish the new modules for an updated certificate';
-  if (s.kind === 'before') return `${s.unit === 'quiz' ? 'Pass' : 'Finish'} ${s.left} more ${PLURAL[s.unit][s.left === 1 ? 0 : 1]} to get it`;
+  if (s.kind === 'ready') return t('Certificate ready');
+  if (s.kind === 'updated') return t('Finish the new modules for an updated certificate');
+  if (s.kind === 'before') {
+    if (s.unit === 'quiz') return plural(s.left, { one: 'Pass {count} more quiz to get it', other: 'Pass {count} more quizzes to get it' });
+    if (s.unit === 'module') return plural(s.left, { one: 'Finish {count} more module to get it', other: 'Finish {count} more modules to get it' });
+    return plural(s.left, { one: 'Finish {count} more lesson to get it', other: 'Finish {count} more lessons to get it' });
+  }
   return '';
 }
 

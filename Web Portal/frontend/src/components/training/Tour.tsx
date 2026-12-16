@@ -9,6 +9,7 @@ import { Button } from '../ui/Button';
 import { ModalPortal } from '../ui/ModalPortal';
 import { useTourStore } from './tour-store';
 import { trainingKeys, useTrainingAccess } from './training-queries';
+import { msg, t } from '../../lib/i18n';
 
 /**
  * The first-time tour (owner answer 17): a few steps pointing at the site's main parts — 6 for staff, 3 for clients
@@ -24,18 +25,18 @@ export interface TourStep {
 }
 
 export const STAFF_TOUR: TourStep[] = [
-  { anchor: 'menu', title: 'The side menu', body: 'Every part of the site is here: your tasks, boards, projects, meetings, chat and more. On a phone, it is behind More at the bottom of the screen.' },
-  { anchor: 'my-tasks', title: 'My Tasks', body: 'Everything given to you, across your projects — what is due first is at the top.' },
-  { anchor: 'new-task', title: 'New task', body: 'Add a task from any page. It starts in the project you are looking at.' },
-  { anchor: 'board', title: 'Kanban board', body: 'A project’s tasks as cards in columns — move them along as the work moves on.' },
-  { anchor: 'notifications', title: 'Notifications', body: 'Mentions, tasks given to you, reminders and answers arrive here.' },
-  { anchor: 'training', title: 'Learning Hub', body: 'A short course for each part of the site — Up next shows the one to do first. See this tour again from Tour of the site in the account menu.' },
+  { anchor: 'menu', title: msg('The side menu'), body: msg('Every part of the site is here: your tasks, boards, projects, meetings, chat and more. On a phone, it is behind More at the bottom of the screen.') },
+  { anchor: 'my-tasks', title: msg('My Tasks'), body: msg('Everything given to you, across your projects — what is due first is at the top.') },
+  { anchor: 'new-task', title: msg('New task'), body: msg('Add a task from any page. It starts in the project you are looking at.') },
+  { anchor: 'board', title: msg('Kanban board'), body: msg('A project’s tasks as cards in columns — move them along as the work moves on.') },
+  { anchor: 'notifications', title: msg('Notifications'), body: msg('Mentions, tasks given to you, reminders and answers arrive here.') },
+  { anchor: 'training', title: msg('Learning Hub'), body: msg('A short course for each part of the site — Up next shows the one to do first. See this tour again from Tour of the site in the account menu.') },
 ];
 
 export const CLIENT_TOUR: TourStep[] = [
-  { anchor: 'portal-projects', title: 'Your projects', body: 'The projects the team shares with you. Open one to follow its progress, tasks and meetings.' },
-  { anchor: 'portal-notifications', title: 'Notifications', body: 'Replies to your comments, documents, minutes and meeting invitations from the project team.' },
-  { anchor: 'portal-training', title: 'Learning Hub', body: 'Short courses on using the portal. See this tour again from Tour of the site there.' },
+  { anchor: 'portal-projects', title: msg('Your projects'), body: msg('The projects the team shares with you. Open one to follow its progress, tasks and meetings.') },
+  { anchor: 'portal-notifications', title: msg('Notifications'), body: msg('Replies to your comments, documents, minutes and meeting invitations from the project team.') },
+  { anchor: 'portal-training', title: msg('Learning Hub'), body: msg('Short courses on using the portal. See this tour again from Tour of the site there.') },
 ];
 
 const PANEL_W = 320;
@@ -138,26 +139,24 @@ export function TourDialog({ steps, onFinish }: { steps: TourStep[]; onFinish: (
           style={{ width, top: at0.top, left: at0.left }}
         >
           <p className="text-xs font-semibold uppercase tracking-wide text-ink-3">
-            Step {at + 1} of {steps.length}
+            {t('Step {n} of {total}', { n: at + 1, total: steps.length })}
           </p>
           <h2 id="tour-title" ref={heading} tabIndex={-1} className="font-display text-lg font-bold text-ink outline-none">
-            {step.title}
+            {t(step.title)}
           </h2>
           <p id="tour-body" className="text-sm text-ink-2">
-            {step.body}
+            {t(step.body)}
           </p>
           <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
             <Button variant="ghost" size="sm" className="touch-wide:!min-h-11" onClick={() => onFinish('skip')}>
-              Skip tour
-            </Button>
+              {t('Skip tour')}</Button>
             <div className="flex gap-2">
               {at > 0 ? (
                 <Button variant="secondary" size="sm" className="touch-wide:!min-h-11" onClick={() => go(at - 1)}>
-                  Back
-                </Button>
+                  {t('Back')}</Button>
               ) : null}
               <Button size="sm" className="touch-wide:!min-h-11" onClick={() => (last ? onFinish('done') : go(at + 1))}>
-                {last ? 'Finish' : 'Next'}
+                {last ? t('Finish') : t('Next')}
               </Button>
             </div>
           </div>

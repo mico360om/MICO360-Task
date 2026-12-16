@@ -5,7 +5,8 @@ import { STATUS_CLASS } from '../../lib/colour-classes';
 import { ModuleIcon } from './ModuleIcon';
 import { shortInstantDay } from './dashboard-rules';
 import { LessonKindIcon, LockIcon, NewForRoleChip, TickIcon } from './training-ui';
-import { LESSON_KIND_WORDS, lessonsText, minutesText } from './training-words';
+import { LESSON_KIND_WORDS, minutesText } from './training-words';
+import { plural, t } from '../../lib/i18n';
 
 /**
  * A module as a tile (13 Nov new look, My learning's grid): its number, icon, name and state — Done with the day (a green
@@ -84,16 +85,16 @@ const Tick = () => (
 
 /** A module's state in words (also its tile's name): "Done · 3 Nov", "1 of 3 lessons", "Not started · 8 min". */
 function moduleState(m: ModuleOutline): string {
-  if (m.status === 'DONE') return m.doneAt ? `Done · ${shortInstantDay(m.doneAt)}` : 'Done';
-  if (m.status === 'IN_PROGRESS') return `${m.lessonsDone} of ${lessonsText(m.lessonCount)}`;
+  if (m.status === 'DONE') return m.doneAt ? t('Done · {day}', { day: shortInstantDay(m.doneAt) }) : t('Done');
+  if (m.status === 'IN_PROGRESS') return plural(m.lessonCount, { one: '{done} of {count} lesson', other: '{done} of {count} lessons' }, { done: m.lessonsDone });
   const time = minutesText(m.minutes);
-  return time ? `Not started · ${time}` : 'Not started';
+  return time ? t('Not started · {time}', { time }) : t('Not started');
 }
 
 /** A module of the person's (`index` from 0: the tile shows index + 1), as one link to `to`. */
 export function ModuleTile({ module: m, index, moduleKey, to, current = false }: { module: ModuleOutline; index: number; moduleKey: string | null; to: string; current?: boolean }) {
   const words = moduleState(m);
-  const name = [`Module ${index + 1}: ${m.title}`, words, ...(m.newForRole ? ['New for your role'] : []), ...(current ? ['up next'] : [])].join(', ');
+  const name = [t('Module {n}: {title}', { n: index + 1, title: m.title }), words, ...(m.newForRole ? [t('New for your role')] : []), ...(current ? [t('up next')] : [])].join(t(', '));
   const pct = m.lessonCount > 0 ? Math.round((m.lessonsDone / m.lessonCount) * 100) : 0;
   return (
     <Tile
@@ -138,8 +139,8 @@ export function ModuleTile({ module: m, index, moduleKey, to, current = false }:
  * Done, and "Review" for a changed one. A locked lesson (in order) is not a link: it says so, as the course page does.
  */
 export function LessonTile({ lesson: l, index, to, current = false }: { lesson: LessonOutline; index: number; to: string; current?: boolean }) {
-  const words = l.done ? 'Done' : [LESSON_KIND_WORDS[l.kind], minutesText(l.minutes)].filter(Boolean).join(' · ');
-  const name = [`Lesson ${index + 1}: ${l.title}`, words, ...(l.review ? ['Review'] : []), ...(current ? ['up next'] : [])].join(', ');
+  const words = l.done ? t('Done') : [t(LESSON_KIND_WORDS[l.kind]), minutesText(l.minutes)].filter(Boolean).join(' · ');
+  const name = [t('Lesson {n}: {title}', { n: index + 1, title: l.title }), words, ...(l.review ? [t('Review')] : []), ...(current ? [t('up next')] : [])].join(t(', '));
   return (
     <Tile
       to={l.locked ? null : to}
@@ -155,9 +156,8 @@ export function LessonTile({ lesson: l, index, to, current = false }: { lesson: 
           <>
             <span className="inline-flex items-center gap-1 font-semibold">
               <LockIcon size={13} />
-              Locked
-            </span>
-            <span className="sr-only">Finish the lessons before it first.</span>
+              {t('Locked')}</span>
+            <span className="sr-only">{t('Finish the lessons before it first.')}</span>
           </>
         ) : l.done ? (
           <span className={`inline-flex items-center gap-1 font-semibold ${STATUS_CLASS.DONE.text}`}>
@@ -171,7 +171,7 @@ export function LessonTile({ lesson: l, index, to, current = false }: { lesson: 
       below={
         l.review ? (
           <span>
-            <span className="rounded-md bg-warning-soft px-1.5 py-0.5 text-[11px] font-semibold text-warning">Review</span>
+            <span className="rounded-md bg-warning-soft px-1.5 py-0.5 text-[11px] font-semibold text-warning">{t('Review')}</span>
           </span>
         ) : null
       }

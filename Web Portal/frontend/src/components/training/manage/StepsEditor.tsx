@@ -8,6 +8,7 @@ import { Glyph, IconButton, Notice, TrainingPicture, problemText } from './manag
 import { tc, useCourseCache } from './manage-queries';
 import { draftKey } from './quiz-rules';
 import { FilePickButton, PICTURE_TYPES, UploadProgress, useUpload } from './uploads';
+import { t } from '../../../lib/i18n';
 
 interface StepDraft {
   key: string;
@@ -24,13 +25,13 @@ const comparable = (steps: StepDraft[]) => JSON.stringify(steps.map(({ key: _key
 
 /** Why the steps can't be saved yet (a picture needs its words for people who can't see it), and which step; or null. */
 export function stepsProblemAt(steps: readonly StepDraft[]): { message: string; index: number | null } | null {
-  if (steps.length > LIMITS.stepsPerLesson) return { message: `A guide has at most ${LIMITS.stepsPerLesson} steps.`, index: null };
+  if (steps.length > LIMITS.stepsPerLesson) return { message: t('A guide has at most {most} steps.', { most: LIMITS.stepsPerLesson }), index: null };
   for (const [i, s] of steps.entries()) {
     const at = (message: string) => ({ message, index: i });
-    if (s.imageFileId && !s.imageAlt.trim()) return at(`Step ${i + 1}: describe its picture for people who can’t see it.`);
-    if (s.imageAlt.length > LIMITS.imageAlt) return at(`Step ${i + 1}: keep the picture’s description to ${LIMITS.imageAlt} characters.`);
-    if (s.title.length > LIMITS.stepTitle) return at(`Step ${i + 1}: keep the title to ${LIMITS.stepTitle} characters.`);
-    if (!s.title.trim() && !s.body.trim() && !s.imageFileId) return at(`Step ${i + 1} is empty: give it a title, words or a picture, or remove it.`);
+    if (s.imageFileId && !s.imageAlt.trim()) return at(t('Step {n}: describe its picture for people who can’t see it.', { n: i + 1 }));
+    if (s.imageAlt.length > LIMITS.imageAlt) return at(t('Step {n}: keep the picture’s description to {most} characters.', { n: i + 1, most: LIMITS.imageAlt }));
+    if (s.title.length > LIMITS.stepTitle) return at(t('Step {n}: keep the title to {most} characters.', { n: i + 1, most: LIMITS.stepTitle }));
+    if (!s.title.trim() && !s.body.trim() && !s.imageFileId) return at(t('Step {n} is empty: give it a title, words or a picture, or remove it.', { n: i + 1 }));
   }
   return null;
 }
@@ -94,7 +95,7 @@ export function StepsEditor({ lesson, courseId }: { lesson: ManageLesson; course
       setOk(true);
       cache.replaceLesson(next);
     } catch (err) {
-      setProblem(`Couldn’t save the steps. ${problemText(err)}`);
+      setProblem(t('Couldn’t save the steps. {problem}', { problem: problemText(err) }));
     } finally {
       setBusy(false);
     }
@@ -103,11 +104,11 @@ export function StepsEditor({ lesson, courseId }: { lesson: ManageLesson; course
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-ink">Steps</p>
-        {dirty ? <span className="text-xs font-medium text-ink-2">Changes not saved yet</span> : null}
+        <p className="text-sm font-semibold text-ink">{t('Steps')}</p>
+        {dirty ? <span className="text-xs font-medium text-ink-2">{t('Changes not saved yet')}</span> : null}
       </div>
-      {steps.length === 0 ? <p className="rounded-lg bg-ground px-3 py-2 text-sm text-ink-2">No steps yet. A guide needs at least one before the course can be published.</p> : null}
-      <ol aria-label="Steps" className="flex flex-col gap-3">
+      {steps.length === 0 ? <p className="rounded-lg bg-ground px-3 py-2 text-sm text-ink-2">{t('No steps yet. A guide needs at least one before the course can be published.')}</p> : null}
+      <ol aria-label={t('Steps')} className="flex flex-col gap-3">
         {steps.map((s, i) => (
           <StepRow
             key={s.key}
@@ -132,7 +133,7 @@ export function StepsEditor({ lesson, courseId }: { lesson: ManageLesson; course
         ))}
       </ol>
       {problem ? <Notice>{problem}</Notice> : null}
-      {ok && !dirty ? <Notice tone="ok">Steps saved.</Notice> : null}
+      {ok && !dirty ? <Notice tone="ok">{t('Steps saved.')}</Notice> : null}
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
@@ -148,9 +149,9 @@ export function StepsEditor({ lesson, courseId }: { lesson: ManageLesson; course
           className="touch-wide:!min-h-11"
         >
           {Glyph.plus}
-          Add step
+          {t('Add step')}
         </Button>
-        <Button type="button" size="sm" loading={busy} disabled={!dirty} onClick={() => void save()} className="touch-wide:!min-h-11">Save steps</Button>
+        <Button type="button" size="sm" loading={busy} disabled={!dirty} onClick={() => void save()} className="touch-wide:!min-h-11">{t('Save steps')}</Button>
       </div>
     </div>
   );
@@ -189,47 +190,47 @@ function StepRow({
   return (
     <li className="rounded-xl border border-line p-3">
       <fieldset className="flex min-w-0 flex-col gap-3">
-        <legend className="sr-only">{`Step ${n}`}</legend>
+        <legend className="sr-only">{t('Step {n}', { n })}</legend>
         <div className="flex items-center gap-2">
           <button
             type="button"
             aria-expanded={open}
             aria-controls={ids.body}
-            aria-label={`Step ${n}: ${step.title.trim() || 'no title yet'}`}
+            aria-label={step.title.trim() ? t('Step {n}: {title}', { n, title: step.title.trim() }) : t('Step {n}: no title yet', { n })}
             onClick={onOpen}
             className="flex min-w-0 flex-1 items-center gap-2 rounded-lg text-start text-sm hover:text-brand touch-wide:!min-h-11"
           >
             <span aria-hidden="true" className={`inline-block flex-none transition-transform ${open ? 'rotate-90' : 'rtl:-scale-x-100'}`}>›</span>
-            <span className="flex-none font-bold text-ink">{`Step ${n}`}</span>
+            <span className="flex-none font-bold text-ink">{t('Step {n}', { n })}</span>
             {!open && step.title.trim() ? (
               <span dir="auto" className="min-w-0 truncate text-ink-2">
                 {step.title}
               </span>
             ) : null}
           </button>
-          <IconButton label={`Move step ${n} up`} disabled={index === 0} onClick={() => onMove(-1)} buttonRef={(el) => moveRef('up', el)}>{Glyph.up}</IconButton>
-          <IconButton label={`Move step ${n} down`} disabled={last} onClick={() => onMove(1)} buttonRef={(el) => moveRef('down', el)}>{Glyph.down}</IconButton>
-          <IconButton label={`Remove step ${n}`} tone="danger" onClick={onRemove}>{Glyph.trash}</IconButton>
+          <IconButton label={t('Move step {n} up', { n })} disabled={index === 0} onClick={() => onMove(-1)} buttonRef={(el) => moveRef('up', el)}>{Glyph.up}</IconButton>
+          <IconButton label={t('Move step {n} down', { n })} disabled={last} onClick={() => onMove(1)} buttonRef={(el) => moveRef('down', el)}>{Glyph.down}</IconButton>
+          <IconButton label={t('Remove step {n}', { n })} tone="danger" onClick={onRemove}>{Glyph.trash}</IconButton>
         </div>
         {open ? (
           <div id={ids.body} className="flex flex-col gap-3">
             <div className="flex flex-col gap-1.5">
-              <label htmlFor={ids.title} className="text-sm font-semibold text-ink">{`Step ${n} title`}</label>
+              <label htmlFor={ids.title} className="text-sm font-semibold text-ink">{t('Step {n} title', { n })}</label>
               <input id={ids.title} value={step.title} onChange={(e) => onChange({ title: e.target.value })} onKeyDown={stayOnEnter} maxLength={LIMITS.stepTitle} dir="auto" className={fieldClass(false, 'w-full')} />
             </div>
             <div className="flex flex-col gap-1.5">
-              <span className="text-sm font-semibold text-ink">{`Step ${n} words`}</span>
-              <RichTextEditor value={step.body} onChange={(html) => onChange({ body: html })} ariaLabel={`Step ${n} words`} placeholder="What to do, and what happens" />
+              <span className="text-sm font-semibold text-ink">{t('Step {n} words', { n })}</span>
+              <RichTextEditor value={step.body} onChange={(html) => onChange({ body: html })} ariaLabel={t('Step {n} words', { n })} placeholder={t('What to do, and what happens')} />
             </div>
             <div className="flex flex-col gap-2">
               <span className="text-sm font-semibold text-ink">
-                Picture<span className="font-normal text-ink-2"> (optional)</span>
+                {t('Picture')}<span className="font-normal text-ink-2"> {t('(optional)')}</span>
               </span>
               {step.imageFileId ? (
                 <>
-                  <TrainingPicture fileId={step.imageFileId} alt={step.imageAlt || `Step ${n}`} className="max-h-56 w-auto max-w-full" />
+                  <TrainingPicture fileId={step.imageFileId} alt={step.imageAlt || t('Step {n}', { n })} className="max-h-56 w-auto max-w-full" />
                   <div className="flex flex-col gap-1.5">
-                    <label htmlFor={ids.alt} className="text-sm font-semibold text-ink">{`Step ${n} picture description`}</label>
+                    <label htmlFor={ids.alt} className="text-sm font-semibold text-ink">{t('Step {n} picture description', { n })}</label>
                     <input
                       id={ids.alt}
                       value={step.imageAlt}
@@ -241,16 +242,16 @@ function StepRow({
                       aria-describedby={ids.altHint}
                       className={fieldClass(!step.imageAlt.trim(), 'w-full')}
                     />
-                    <p id={ids.altHint} className="text-xs text-ink-2">Needed: what the picture shows, for people who can’t see it.</p>
+                    <p id={ids.altHint} className="text-xs text-ink-2">{t('Needed: what the picture shows, for people who can’t see it.')}</p>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <FilePickButton label="Replace picture" accept={PICTURE_TYPES} disabled={up.busy} onPick={(f) => void pick(f)} />
-                    <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ imageFileId: null, imageAlt: '' })} className="touch-wide:!min-h-11">Remove picture</Button>
+                    <FilePickButton label={t('Replace picture')} accept={PICTURE_TYPES} disabled={up.busy} onPick={(f) => void pick(f)} />
+                    <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ imageFileId: null, imageAlt: '' })} className="touch-wide:!min-h-11">{t('Remove picture')}</Button>
                   </div>
                 </>
               ) : (
                 <div>
-                  <FilePickButton label={`Add a picture to step ${n}`} accept={PICTURE_TYPES} disabled={up.busy} onPick={(f) => void pick(f)} />
+                  <FilePickButton label={t('Add a picture to step {n}', { n })} accept={PICTURE_TYPES} disabled={up.busy} onPick={(f) => void pick(f)} />
                 </div>
               )}
               <UploadProgress progress={up.progress} />

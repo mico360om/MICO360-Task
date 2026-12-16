@@ -1,36 +1,51 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ApiError } from '../../../lib/api-client';
-import { dayKeyIn, dayText } from '../../../lib/day-words';
+import { dayKeyIn } from '../../../lib/day-words';
 import { TOUCH_SQUARE } from '../../../lib/touch';
 import { Badge, type BadgeTone } from '../../ui/Badge';
 import type { Audience, CertificateStatus, CourseStatus, Difficulty, LessonKind, QuestionKind, RoleKey, TargetKind } from '../../../api/training';
 import { tc } from './manage-queries';
+import { msg, plural, t } from '../../../lib/i18n';
+import { minutesText as learnerMinutes, shortDay } from '../training-words';
 
 // ── Words ────────────────────────────────────────────────────────────────────────────────────────────
 
-export const DIFFICULTY_LABELS: Readonly<Record<Difficulty, string>> = { BEGINNER: 'Beginner', INTERMEDIATE: 'Intermediate', ADVANCED: 'Advanced' };
-export const AUDIENCE_LABELS: Readonly<Record<Audience, string>> = { STAFF: 'Staff', CLIENTS: 'Clients' };
-export const COURSE_STATUS_LABELS: Readonly<Record<CourseStatus, string>> = { DRAFT: 'Draft', PUBLISHED: 'Published', ARCHIVED: 'Archived' };
-export const LESSON_KIND_LABELS: Readonly<Record<LessonKind, string>> = { VIDEO: 'Video', GUIDE: 'Step-by-step guide', DOCUMENT: 'Document', QUIZ: 'Quiz' };
-export const QUESTION_KIND_LABELS: Readonly<Record<QuestionKind, string>> = { SINGLE: 'Single choice', MULTIPLE: 'Multiple choice', TRUE_FALSE: 'True or false', ORDER: 'Put in order' };
-export const ROLE_LABELS: Readonly<Record<RoleKey, string>> = {
-  admins: 'Administrators',
-  employees: 'Employees',
-  'project-runners': 'People who run a project',
-  'training-managers': 'Training managers',
-};
-export const TARGET_KIND_LABELS: Readonly<Record<TargetKind | 'PEOPLE', string>> = { USER: 'Person', GROUP: 'Group', DEPARTMENT: 'Department', COMPANY: 'Company', PROJECT: 'Project', PEOPLE: 'People' };
-export const CERTIFICATE_STATUS_LABELS: Readonly<Record<CertificateStatus, string>> = { VALID: 'Valid', EXPIRED: 'Expired', REVOKED: 'Revoked' };
+/**
+ * A word map read in the language in force (Arabic version, Dec 2026): each value is the English (the catalog's key,
+ * marked with msg()) and every read gives it through t() — `DIFFICULTY_LABELS.BEGINNER` is "Beginner" or "مبتدئ".
+ */
+export function wordMap<K extends string>(english: Record<K, string>): Readonly<Record<K, string>> {
+  const out = {} as Record<K, string>;
+  for (const k of Object.keys(english) as K[]) Object.defineProperty(out, k, { enumerable: true, get: () => t(english[k]) });
+  return out;
+}
 
+export const DIFFICULTY_LABELS = wordMap<Difficulty>({ BEGINNER: msg('Beginner'), INTERMEDIATE: msg('Intermediate'), ADVANCED: msg('Advanced') });
+export const AUDIENCE_LABELS = wordMap<Audience>({ STAFF: msg('Staff'), CLIENTS: msg('Clients') });
+export const COURSE_STATUS_LABELS = wordMap<CourseStatus>({ DRAFT: msg('Draft'), PUBLISHED: msg('Published'), ARCHIVED: msg('Archived') });
+export const LESSON_KIND_LABELS = wordMap<LessonKind>({ VIDEO: msg('Video'), GUIDE: msg('Step-by-step guide'), DOCUMENT: msg('Document'), QUIZ: msg('Quiz') });
+export const QUESTION_KIND_LABELS = wordMap<QuestionKind>({ SINGLE: msg('Single choice'), MULTIPLE: msg('Multiple choice'), TRUE_FALSE: msg('True or false'), ORDER: msg('Put in order') });
+export const ROLE_LABELS = wordMap<RoleKey>({
+  admins: msg('Administrators'),
+  employees: msg('Employees'),
+  'project-runners': msg('People who run a project'),
+  'training-managers': msg('Training managers'),
+});
+export const TARGET_KIND_LABELS = wordMap<TargetKind | 'PEOPLE'>({ USER: msg('Person'), GROUP: msg('Group'), DEPARTMENT: msg('Department'), COMPANY: msg('Company'), PROJECT: msg('Project'), PEOPLE: msg('People') });
+export const CERTIFICATE_STATUS_LABELS = wordMap<CertificateStatus>({ VALID: msg('Valid'), EXPIRED: msg('Expired'), REVOKED: msg('Revoked') });
+
+/** "1 person", "3 people" (Arabic: its six forms). */
+export const peopleCount = (n: number): string => plural(n, { one: '{count} person', other: '{count} people' });
+/** "1 day", "3 days". */
+export const daysCount = (n: number): string => plural(n, { one: '{count} day', other: '{count} days' });
 /** "1 lesson", "3 lessons". */
-export const count = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+export const lessonsCount = (n: number): string => plural(n, { one: '{count} lesson', other: '{count} lessons' });
+/** "1 module", "3 modules". */
+export const modulesCount = (n: number): string => plural(n, { one: '{count} module', other: '{count} modules' });
 
-/** "45 min", "1 h 30 min". */
+/** "45 min", "1 h 30 min" ("0 min" for none). */
 export function minutesText(m: number): string {
-  if (m < 60) return `${m} min`;
-  const h = Math.floor(m / 60);
-  const rest = m % 60;
-  return rest ? `${h} h ${rest} min` : `${h} h`;
+  return learnerMinutes(m) || t('{m} min', { m: 0 });
 }
 
 /** A percentage, or "—" when there is none. */
@@ -39,10 +54,10 @@ export const pct = (n: number | null | undefined): string => (n === null || n ==
 /** 'YYYY-MM-DD' of today (the device's day). */
 export const todayKey = (): string => dayKeyIn(new Date());
 
-/** A day ('YYYY-MM-DD…') as "3 Nov" in this year, else "3 Nov 2026". */
+/** A day ('YYYY-MM-DD…') as "3 Nov" in this year, else "3 Nov 2026" (Arabic: "3 نوفمبر"). */
 export function dayWords(key: string | null | undefined): string {
   if (!key) return '';
-  return dayText(key, { year: key.slice(0, 4) !== todayKey().slice(0, 4) });
+  return shortDay(key.slice(0, 10), new Date(`${todayKey()}T12:00:00`));
 }
 
 /** An instant's day (in the site's time zone) as "3 Nov" in this year, else "3 Nov 2026". */
@@ -55,25 +70,25 @@ export function instantWords(at: string | null | undefined, timeZone?: string): 
 
 /** "2.4 MB", "820 KB". */
 export function sizeText(bytes: number): string {
-  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1).replace(/\.0$/, '')} MB`;
-  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${bytes} bytes`;
+  if (bytes >= 1024 * 1024) return t('{n} MB', { n: (bytes / (1024 * 1024)).toFixed(1).replace(/\.0$/, '') });
+  if (bytes >= 1024) return t('{n} KB', { n: Math.round(bytes / 1024) });
+  return plural(bytes, { one: '{count} byte', other: '{count} bytes' });
 }
 
 /**
  * The server's own words for a refused request (a field's message for a failed check), else `fallback`.
  * Never "Request failed (500)".
  */
-export function problemText(err: unknown, fallback = 'Please try again.'): string {
+export function problemText(err: unknown, fallback = t('Please try again.')): string {
   if (err instanceof ApiError) {
     const details = err.details as { fieldErrors?: Record<string, string[] | undefined>; formErrors?: string[] } | undefined;
     const fieldMessage = details?.fieldErrors ? Object.values(details.fieldErrors).find((m) => m?.length)?.[0] : undefined;
     if (err.code === 'VALIDATION' && /^Invalid input\.?$/.test(err.message)) return fieldMessage ?? details?.formErrors?.[0] ?? fallback;
     if (err.message && !/^Request failed/.test(err.message)) return err.message;
-    if (err.status === 403) return 'You don’t have permission to do that.';
+    if (err.status === 403) return t('You don’t have permission to do that.');
     return fallback;
   }
-  if (err instanceof TypeError) return 'The server couldn’t be reached. Check your connection and try again.';
+  if (err instanceof TypeError) return t('The server couldn’t be reached. Check your connection and try again.');
   return fallback;
 }
 
@@ -153,7 +168,7 @@ export const LESSON_GLYPH: Record<LessonKind, ReactNode> = { VIDEO: Glyph.video,
 export function Stars({ value }: { value: number }) {
   const n = Math.max(0, Math.min(5, Math.round(value)));
   return (
-    <span role="img" aria-label={`${n} of 5 stars`} className="inline-flex items-center gap-0.5 text-brand">
+    <span role="img" aria-label={t('{n} of 5 stars', { n })} className="inline-flex items-center gap-0.5 text-brand">
       {[1, 2, 3, 4, 5].map((i) => <span key={i}>{i <= n ? Glyph.star : Glyph.starEmpty}</span>)}
     </span>
   );
@@ -187,7 +202,7 @@ export function useTrainingFileUrl(fileId: string | null | undefined): { url: st
 /** A training picture (a guide step's, a signature) with its alt text. */
 export function TrainingPicture({ fileId, alt, className = '' }: { fileId: string; alt: string; className?: string }) {
   const { url, failed } = useTrainingFileUrl(fileId);
-  if (failed) return <p className="rounded-lg bg-ground px-3 py-2 text-xs text-ink-2">The picture couldn’t be shown.</p>;
+  if (failed) return <p className="rounded-lg bg-ground px-3 py-2 text-xs text-ink-2">{t('The picture couldn’t be shown.')}</p>;
   if (!url) return <div className={`skeleton rounded-lg ${className}`} aria-hidden="true" />;
   return <img src={url} alt={alt} className={`rounded-lg border border-line object-contain ${className}`} />;
 }

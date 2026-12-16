@@ -2,6 +2,8 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { AuthGuard } from '../auth/auth-guard';
 import { attachmentDisposition } from '../clients/portal-routes';
 import type { TrainingReports } from './training-report-service';
+import { trainingLang } from './training-routes';
+import { localizeTraining, type TrainingLang } from './starter/starter-locale';
 
 /**
  * Training reports over HTTP (owner request; R5): administrators (everyone), Training managers (their
@@ -15,6 +17,8 @@ export interface TrainingReportRouteDeps {
   userName?: (id: string) => Promise<string | null>;
   /** Files a person may download a minute (default 10). */
   filesPerMinute?: number;
+  /** Arabic version (Dec 2026): a person's account language — built-in course titles and quiz questions in it. */
+  localeOf?: (id: string) => Promise<TrainingLang>;
 }
 
 export async function registerTrainingReportRoutes(app: FastifyInstance, deps: TrainingReportRouteDeps): Promise<void> {
@@ -28,8 +32,9 @@ export async function registerTrainingReportRoutes(app: FastifyInstance, deps: T
     return reply.header('Content-Type', out.contentType).header('Content-Disposition', attachmentDisposition(out.fileName)).header('Cache-Control', 'no-store').send(out.body);
   };
 
-  app.get('/training/reports', auth, async (req) => ({ data: await reports.report(me(req), req.query) }));
-  app.get('/training/reports/quiz/:lessonId', auth, async (req) => ({ data: await reports.quizReport(me(req), (req.params as { lessonId?: string }).lessonId) }));
+  const lang = (req: FastifyRequest) => trainingLang(req, deps.localeOf ? () => deps.localeOf!(me(req)) : undefined);
+  app.get('/training/reports', auth, async (req) => ({ data: localizeTraining(await reports.report(me(req), req.query), await lang(req)) }));
+  app.get('/training/reports/quiz/:lessonId', auth, async (req) => ({ data: localizeTraining(await reports.quizReport(me(req), (req.params as { lessonId?: string }).lessonId), await lang(req)) }));
   app.get('/training/reports/export.xlsx', fileLimit, async (req, reply) => send(req, reply, 'xlsx'));
   app.get('/training/reports/export.pdf', fileLimit, async (req, reply) => send(req, reply, 'pdf'));
 }

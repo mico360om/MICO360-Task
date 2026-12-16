@@ -7,19 +7,20 @@ import { fieldClass } from '../../ui/Field';
 import { downloadBlob } from '../../../lib/download';
 import { stayOnEnter } from '../../../lib/enter-key';
 import { ChoiceGroup, FormRow, ManageDialog } from './ManageDialog';
-import { Glyph, IconButton, LESSON_GLYPH, LESSON_KIND_LABELS, Notice, SectionCard, count, minutesText, problemText, sizeText } from './manage-ui';
+import { Glyph, IconButton, LESSON_GLYPH, LESSON_KIND_LABELS, Notice, SectionCard, minutesText, problemText, sizeText } from './manage-ui';
 import { tc, useCourseCache } from './manage-queries';
 import { moduleChoice, modulesInOrder } from './ModulesEditor';
 import { TOUCH_SQUARE, TOUCH_TALL } from '../../../lib/touch';
 import { DOCUMENT_TYPES, FilePickButton, UploadProgress, useUpload } from './uploads';
 import { StepsEditor } from './StepsEditor';
 import { QuizEditor } from './QuizEditor';
+import { msg, plural, t as tx } from '../../../lib/i18n';
 
 const KIND_HINTS: Record<LessonKind, string> = {
-  VIDEO: 'A YouTube or Vimeo link, played in the lesson.',
-  GUIDE: 'Numbered steps, each with words and a picture.',
-  DOCUMENT: 'A PDF, an Office file or a picture (up to 25 MB).',
-  QUIZ: 'Questions marked automatically, with a pass mark.',
+  VIDEO: msg('A YouTube or Vimeo link, played in the lesson.'),
+  GUIDE: msg('Numbered steps, each with words and a picture.'),
+  DOCUMENT: msg('A PDF, an Office file or a picture (up to 25 MB).'),
+  QUIZ: msg('Questions marked automatically, with a pass mark.'),
 };
 
 /** A group of lessons in the editor: one module's (in a course with modules), the ones with no module, or all of them. */
@@ -36,11 +37,11 @@ interface LessonGroup {
 export function lessonGroups(course: Pick<ManageCourse, 'lessons' | 'modules'>): LessonGroup[] {
   const lessons = [...course.lessons].sort((a, b) => a.position - b.position);
   const modules = modulesInOrder(course);
-  if (modules.length === 0) return [{ key: 'all', module: null, heading: null, listLabel: 'Lessons', lessons }];
+  if (modules.length === 0) return [{ key: 'all', module: null, heading: null, listLabel: tx('Lessons'), lessons }];
   const known = new Set(modules.map((m) => m.id));
-  const groups: LessonGroup[] = modules.map((m) => ({ key: m.id, module: m, heading: m.title, listLabel: `Lessons in “${m.title}”`, lessons: lessons.filter((l) => l.moduleId === m.id) }));
+  const groups: LessonGroup[] = modules.map((m) => ({ key: m.id, module: m, heading: m.title, listLabel: tx('Lessons in “{module}”', { module: m.title }), lessons: lessons.filter((l) => l.moduleId === m.id) }));
   const loose = lessons.filter((l) => !l.moduleId || !known.has(l.moduleId));
-  if (loose.length) groups.push({ key: 'none', module: null, heading: 'No module', listLabel: 'Lessons with no module', lessons: loose });
+  if (loose.length) groups.push({ key: 'none', module: null, heading: tx('No module'), listLabel: tx('Lessons with no module'), lessons: loose });
   return groups;
 }
 
@@ -147,7 +148,7 @@ export function LessonsEditor({ course }: { course: ManageCourse }) {
       cache.setCourse(next);
     } catch (err) {
       focusNext.current = null;
-      setProblem(`Couldn’t move the lesson. ${problemText(err)}`);
+      setProblem(tx('Couldn’t move the lesson. {problem}', { problem: problemText(err) }));
     } finally {
       setMoving(false);
     }
@@ -165,7 +166,7 @@ export function LessonsEditor({ course }: { course: ManageCourse }) {
       cache.replaceLesson(next);
     } catch (err) {
       focusNext.current = null;
-      setProblem(`Couldn’t move the lesson. ${problemText(err)}`);
+      setProblem(tx('Couldn’t move the lesson. {problem}', { problem: problemText(err) }));
     } finally {
       setMoving(false);
     }
@@ -179,7 +180,7 @@ export function LessonsEditor({ course }: { course: ManageCourse }) {
       setDeleting(null);
       cache.refresh();
     } catch (err) {
-      setDeleteProblem(`Couldn’t delete it. ${problemText(err)}`);
+      setDeleteProblem(tx('Couldn’t delete it. {problem}', { problem: problemText(err) }));
     } finally {
       setDeleteBusy(false);
     }
@@ -202,7 +203,7 @@ export function LessonsEditor({ course }: { course: ManageCourse }) {
           <span className="w-6 flex-none text-sm font-semibold text-ink-2" aria-hidden="true">{`${i + 1}.`}</span>
           <span className="grid h-8 w-8 flex-none place-items-center rounded-lg bg-brand/10 text-brand" aria-hidden="true">{LESSON_GLYPH[l.kind]}</span>
           <div className="min-w-0 flex-[1_1_11rem]">
-            <button type="button" aria-expanded={isOpen} aria-controls={panelId} onClick={() => toggle(l.id)} className="group block max-w-full text-left text-sm font-semibold text-ink [overflow-wrap:anywhere] hover:text-brand hover:underline touch-wide:!min-h-11">
+            <button type="button" aria-expanded={isOpen} aria-controls={panelId} onClick={() => toggle(l.id)} className="group block max-w-full text-start text-sm font-semibold text-ink [overflow-wrap:anywhere] hover:text-brand hover:underline touch-wide:!min-h-11">
               {l.title}
               <svg data-chevron viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`ms-1 inline-block align-[-2px] text-ink-2 transition-transform group-hover:text-brand motion-reduce:transition-none ${isOpen ? 'rotate-180' : ''}`}>
                 <path d="m6 9 6 6 6-6" />
@@ -212,32 +213,31 @@ export function LessonsEditor({ course }: { course: ManageCourse }) {
               {`${LESSON_KIND_LABELS[l.kind]} · ${minutesText(l.minutes)}`}
               {l.kind === 'VIDEO' && !l.video ? (
                 <>
-                  <span className="text-warning"> · Hidden from learners until it has its link</span>
+                  <span className="text-warning"> {' '}{tx('· Hidden from learners until it has its link')}</span>
                   {' · '}
                   <button
                     type="button"
-                    aria-label={`Add the link to “${l.title}”`}
+                    aria-label={tx('Add the link to “{lesson}”', { lesson: l.title })}
                     onClick={() => askLink(l.id)}
                     className="rounded font-semibold text-brand underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 [@media(pointer:coarse)]:inline-flex touch-wide:!min-h-11 [@media(pointer:coarse)]:items-center"
                   >
-                    Add the link
-                  </button>
+                    {tx('Add the link')}</button>
                 </>
               ) : null}
             </p>
             {withModules ? (
               <div className="mt-1 flex flex-wrap items-center gap-2">
-                <span className="text-xs text-ink-2" aria-hidden="true">Module</span>
+                <span className="text-xs text-ink-2" aria-hidden="true">{tx('Module')}</span>
                 <select
                   ref={(el) => keep(el, `${l.id}:module`)}
-                  aria-label={`Module for “${l.title}”`}
+                  aria-label={tx('Module for “{lesson}”', { lesson: l.title })}
                   value={l.moduleId && modules.some((m) => m.id === l.moduleId) ? l.moduleId : ''}
                   onChange={(e) => void moveToModule(l, e.target.value)}
                   disabled={moving}
                   className={fieldClass(false, `max-w-full !py-1 text-xs ${TOUCH_TALL}`)}
                 >
                   {modules.map((m) => <option key={m.id} value={m.id}>{moduleChoice(m)}</option>)}
-                  <option value="">No module</option>
+                  <option value="">{tx('No module')}</option>
                 </select>
               </div>
             ) : null}
@@ -245,23 +245,23 @@ export function LessonsEditor({ course }: { course: ManageCourse }) {
           <div className="ms-auto flex flex-none items-center">
             <button
               type="button"
-              aria-label={`Edit “${l.title}”`}
+              aria-label={tx('Edit “{lesson}”', { lesson: l.title })}
               aria-expanded={isOpen}
               aria-controls={panelId}
               onClick={() => toggle(l.id)}
               className={`inline-flex h-8 flex-none items-center justify-center gap-1 rounded-lg px-2 text-sm font-semibold text-ink-2 transition-colors hover:bg-ground hover:text-ink aria-expanded:bg-brand/10 aria-expanded:text-brand ${TOUCH_SQUARE}`}
             >
               {Glyph.edit}
-              <span className="hidden sm:inline">Edit</span>
+              <span className="hidden sm:inline">{tx('Edit')}</span>
             </button>
-            <IconButton label={`Move “${l.title}” up`} disabled={i === 0 || moving} onClick={() => void move(group, i, -1)} buttonRef={(el) => keep(el, `${l.id}:up`)}>
+            <IconButton label={tx('Move “{lesson}” up', { lesson: l.title })} disabled={i === 0 || moving} onClick={() => void move(group, i, -1)} buttonRef={(el) => keep(el, `${l.id}:up`)}>
               {Glyph.up}
             </IconButton>
-            <IconButton label={`Move “${l.title}” down`} disabled={i === last || moving} onClick={() => void move(group, i, 1)} buttonRef={(el) => keep(el, `${l.id}:down`)}>
+            <IconButton label={tx('Move “{lesson}” down', { lesson: l.title })} disabled={i === last || moving} onClick={() => void move(group, i, 1)} buttonRef={(el) => keep(el, `${l.id}:down`)}>
               {Glyph.down}
             </IconButton>
             <IconButton
-              label={`Delete “${l.title}”`}
+              label={tx('Delete “{lesson}”', { lesson: l.title })}
               tone="danger"
               onClick={() => {
                 setDeleteProblem(null);
@@ -285,43 +285,43 @@ export function LessonsEditor({ course }: { course: ManageCourse }) {
   return (
     <SectionCard
       id="tc-ed-lessons"
-      title="Lessons"
+      title={tx('Lessons')}
       description={
         lessons.length ? (
           <>
-            <p>{`${count(lessons.length, 'lesson')} · about ${minutesText(total)}`}</p>
-            {withModules ? <p className="mt-0.5 text-xs">A module’s own Add lesson puts the new lesson in it; Add lesson above adds one with no module.</p> : null}
+            <p>{plural(lessons.length, { one: '{count} lesson · about {time}', other: '{count} lessons · about {time}' }, { time: minutesText(total) })}</p>
+            {withModules ? <p className="mt-0.5 text-xs">{tx('A module’s own Add lesson puts the new lesson in it; Add lesson above adds one with no module.')}</p> : null}
           </>
         ) : undefined
       }
       actions={
         <Button onClick={() => setAdding({ module: null })} disabled={full} className="!min-h-[44px]">
           {Glyph.plus}
-          Add lesson
+          {tx('Add lesson')}
         </Button>
       }
     >
       {problem ? <div className="mb-3"><Notice>{problem}</Notice></div> : null}
       {lessons.length === 0 && !withModules ? (
-        <p className="rounded-lg bg-ground px-3 py-3 text-sm text-ink-2">No lessons yet. Add a video, a step-by-step guide, a document or a quiz.</p>
+        <p className="rounded-lg bg-ground px-3 py-3 text-sm text-ink-2">{tx('No lessons yet. Add a video, a step-by-step guide, a document or a quiz.')}</p>
       ) : withModules ? (
         <div className="flex flex-col gap-4">
           {groups.map((g) => (
             <div key={g.key} className="flex min-w-0 flex-col gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 dir="auto" className="text-sm font-bold text-ink [overflow-wrap:anywhere]">{g.heading}</h3>
-                {g.module && !g.module.enabled ? <span className="rounded-md bg-warning-soft px-1.5 py-0.5 text-[11px] font-semibold text-warning">Off</span> : null}
+                {g.module && !g.module.enabled ? <span className="rounded-md bg-warning-soft px-1.5 py-0.5 text-[11px] font-semibold text-warning">{tx('Off')}</span> : null}
                 {g.module ? (
                   <Button
                     variant="ghost"
                     size="sm"
                     onClick={() => setAdding({ module: g.module })}
                     disabled={full}
-                    aria-label={`Add lesson to “${g.module.title}”`}
+                    aria-label={tx('Add lesson to “{module}”', { module: g.module.title })}
                     className={`ms-auto !px-2 ${TOUCH_TALL}`}
                   >
                     {Glyph.plus}
-                    Add lesson
+                    {tx('Add lesson')}
                   </Button>
                 ) : null}
               </div>
@@ -330,13 +330,13 @@ export function LessonsEditor({ course }: { course: ManageCourse }) {
                   {g.lessons.map((l, i) => row(g, l, i))}
                 </ol>
               ) : (
-                <p className="rounded-lg bg-ground px-3 py-2 text-xs text-ink-2">No lessons in this module yet.</p>
+                <p className="rounded-lg bg-ground px-3 py-2 text-xs text-ink-2">{tx('No lessons in this module yet.')}</p>
               )}
             </div>
           ))}
         </div>
       ) : (
-        <ol aria-label="Lessons" className="flex flex-col gap-2">
+        <ol aria-label={tx('Lessons')} className="flex flex-col gap-2">
           {groups[0]!.lessons.map((l, i) => row(groups[0]!, l, i))}
         </ol>
       )}
@@ -356,15 +356,14 @@ export function LessonsEditor({ course }: { course: ManageCourse }) {
         <QuizDeleteDialog lesson={deleting} busy={deleteBusy} error={deleteProblem} onConfirm={() => void remove(deleting)} onClose={() => setDeleting(null)} />
       ) : deleting ? (
         <ConfirmDialog
-          title={`Delete the lesson “${deleting.title}”?`}
-          confirmLabel="Delete lesson"
+          title={tx('Delete the lesson “{lesson}”?', { lesson: deleting.title })}
+          confirmLabel={tx('Delete lesson')}
           busy={deleteBusy}
           error={deleteProblem}
           onConfirm={() => void remove(deleting)}
           onClose={() => setDeleting(null)}
         >
-          Learners’ progress on it goes with it. This can’t be undone.
-        </ConfirmDialog>
+          {tx('Learners’ progress on it goes with it. This can’t be undone.')}</ConfirmDialog>
       ) : null}
     </SectionCard>
   );
@@ -398,17 +397,17 @@ function QuizDeleteDialog({ lesson, busy, error, onConfirm, onClose }: { lesson:
     };
   }, [lesson.id]);
   let line: string;
-  if (impact === null) line = 'Checking who this would finish…';
-  else if (impact === 'unknown') line = 'Anyone who has done every other lesson will be marked finished and get the certificate.';
-  else if (impact.finishing === 0) line = impact.certificate ? 'No one will be marked finished or get the certificate.' : 'No one will be marked finished.';
-  else {
-    const who = impact.finishing === 1 ? '1 person' : `${impact.finishing.toLocaleString('en-GB')} people`;
-    line = impact.certificate ? `${who} will be marked finished and get the certificate.` : `${who} will be marked finished.`;
-  }
+  if (impact === null) line = tx('Checking who this would finish…');
+  else if (impact === 'unknown') line = tx('Anyone who has done every other lesson will be marked finished and get the certificate.');
+  else if (impact.finishing === 0) line = impact.certificate ? tx('No one will be marked finished or get the certificate.') : tx('No one will be marked finished.');
+  else
+    line = impact.certificate
+      ? plural(impact.finishing, { one: '{count} person will be marked finished and get the certificate.', other: '{count} people will be marked finished and get the certificate.' })
+      : plural(impact.finishing, { one: '{count} person will be marked finished.', other: '{count} people will be marked finished.' });
   return (
-    <ConfirmDialog title="Delete the quiz?" confirmLabel="Delete" keepLabel="Cancel" busy={busy} error={error} confirmDisabled={impact === null} onConfirm={onConfirm} onClose={onClose}>
+    <ConfirmDialog title={tx('Delete the quiz?')} confirmLabel={tx('Delete')} keepLabel={tx('Cancel')} busy={busy} error={error} confirmDisabled={impact === null} onConfirm={onConfirm} onClose={onClose}>
       <p aria-live="polite" className="font-semibold text-ink">{line}</p>
-      <p className="mt-1">{`“${lesson.title}” and learners’ answers to it go with it. This can’t be undone.`}</p>
+      <p className="mt-1">{tx('“{lesson}” and learners’ answers to it go with it. This can’t be undone.', { lesson: lesson.title })}</p>
     </ConfirmDialog>
   );
 }
@@ -428,9 +427,9 @@ function AddLessonDialog({ courseId, module, withModules, onClose, onAdded }: { 
 
   async function add() {
     const t = title.trim();
-    if (!t) return setTitleError('Give the lesson a title.');
+    if (!t) return setTitleError(tx('Give the lesson a title.'));
     const m = Number(minutes);
-    if (!Number.isInteger(m) || m < 1 || m > LIMITS.minutesMax) return setError(`A lesson takes 1 to ${LIMITS.minutesMax} minutes.`);
+    if (!Number.isInteger(m) || m < 1 || m > LIMITS.minutesMax) return setError(tx('A lesson takes 1 to {most} minutes.', { most: LIMITS.minutesMax }));
     setBusy(true);
     setError(null);
     try {
@@ -438,21 +437,21 @@ function AddLessonDialog({ courseId, module, withModules, onClose, onAdded }: { 
       onAdded(l);
       onClose();
     } catch (err) {
-      setError(`Couldn’t add the lesson. ${problemText(err)}`);
+      setError(tx('Couldn’t add the lesson. {problem}', { problem: problemText(err) }));
       setBusy(false);
     }
   }
 
   return (
-    <ManageDialog title="Add lesson" eyebrow={module?.title} onClose={onClose} onSubmit={() => void add()} submitLabel="Add lesson" busy={busy}>
+    <ManageDialog title={tx('Add lesson')} eyebrow={module?.title} onClose={onClose} onSubmit={() => void add()} submitLabel={tx('Add lesson')} busy={busy}>
       {error ? <Notice>{error}</Notice> : null}
       {module ? (
-        <p dir="auto" className="text-sm text-ink-2 [overflow-wrap:anywhere]">{`It goes last in “${module.title}”.`}</p>
+        <p dir="auto" className="text-sm text-ink-2 [overflow-wrap:anywhere]">{tx('It goes last in “{module}”.', { module: module.title })}</p>
       ) : withModules ? (
-        <p className="text-sm text-ink-2">It has no module: everyone who can see the course sees it.</p>
+        <p className="text-sm text-ink-2">{tx('It has no module: everyone who can see the course sees it.')}</p>
       ) : null}
-      <ChoiceGroup<LessonKind> legend="Kind" name={`${courseId}-new-lesson-kind`} value={kind} onChange={setKind} options={LESSON_KINDS.map((k) => ({ value: k, label: LESSON_KIND_LABELS[k], hint: KIND_HINTS[k] }))} />
-      <FormRow label="Title" htmlFor={ids.title} error={titleError} errorId={ids.titleErr}>
+      <ChoiceGroup<LessonKind> legend={tx('Kind')} name={`${courseId}-new-lesson-kind`} value={kind} onChange={setKind} options={LESSON_KINDS.map((k) => ({ value: k, label: LESSON_KIND_LABELS[k], hint: tx(KIND_HINTS[k]) }))} />
+      <FormRow label={tx('Title')} htmlFor={ids.title} error={titleError} errorId={ids.titleErr}>
         <input
           id={ids.title}
           value={title}
@@ -469,7 +468,7 @@ function AddLessonDialog({ courseId, module, withModules, onClose, onAdded }: { 
           className={fieldClass(!!titleError, 'w-full')}
         />
       </FormRow>
-      <FormRow label="Minutes" htmlFor={ids.minutes} hint="About how long it takes.">
+      <FormRow label={tx('Minutes')} htmlFor={ids.minutes} hint={tx('About how long it takes.')}>
         <input id={ids.minutes} type="number" inputMode="numeric" min={1} max={LIMITS.minutesMax} value={minutes} onChange={(e) => setMinutes(e.target.value)} onKeyDown={stayOnEnter} className={fieldClass(false, 'w-full sm:w-32')} />
       </FormRow>
     </ManageDialog>
@@ -507,9 +506,9 @@ function LessonEditor({ lesson, courseId, linkFocus = 0 }: { lesson: ManageLesso
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    if (!draft.title.trim()) return setProblem('Give the lesson a title.');
+    if (!draft.title.trim()) return setProblem(tx('Give the lesson a title.'));
     const m = Number(draft.minutes);
-    if (!Number.isInteger(m) || m < 1 || m > LIMITS.minutesMax) return setProblem(`A lesson takes 1 to ${LIMITS.minutesMax} minutes.`);
+    if (!Number.isInteger(m) || m < 1 || m > LIMITS.minutesMax) return setProblem(tx('A lesson takes 1 to {most} minutes.', { most: LIMITS.minutesMax }));
     if (!changed) return;
     setBusy(true);
     setProblem(null);
@@ -522,7 +521,7 @@ function LessonEditor({ lesson, courseId, linkFocus = 0 }: { lesson: ManageLesso
       setOk(true);
       cache.replaceLesson(next);
     } catch (err) {
-      setProblem(`Couldn’t save the lesson. ${problemText(err)}`);
+      setProblem(tx('Couldn’t save the lesson. {problem}', { problem: problemText(err) }));
     } finally {
       setBusy(false);
     }
@@ -530,31 +529,31 @@ function LessonEditor({ lesson, courseId, linkFocus = 0 }: { lesson: ManageLesso
 
   return (
     <div className="flex flex-col gap-4">
-      <form onSubmit={(e) => void save(e)} noValidate className="flex flex-col gap-3" aria-label={`Lesson “${lesson.title}”`}>
+      <form onSubmit={(e) => void save(e)} noValidate className="flex flex-col gap-3" aria-label={tx('Lesson “{lesson}”', { lesson: lesson.title })}>
         {problem ? <Notice>{problem}</Notice> : null}
-        {ok ? <Notice tone="ok">Lesson saved.</Notice> : null}
+        {ok ? <Notice tone="ok">{tx('Lesson saved.')}</Notice> : null}
         <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_8rem]">
-          <FormRow label="Lesson title" htmlFor={ids.title}>
+          <FormRow label={tx('Lesson title')} htmlFor={ids.title}>
             <input id={ids.title} value={draft.title} onChange={(e) => set({ title: e.target.value })} onKeyDown={stayOnEnter} maxLength={LIMITS.lessonTitle} dir="auto" className={fieldClass(false, 'w-full')} />
           </FormRow>
-          <FormRow label="Minutes" htmlFor={ids.minutes}>
+          <FormRow label={tx('Minutes')} htmlFor={ids.minutes}>
             <input id={ids.minutes} type="number" inputMode="numeric" min={1} max={LIMITS.minutesMax} value={draft.minutes} onChange={(e) => set({ minutes: e.target.value })} onKeyDown={stayOnEnter} className={fieldClass(false, 'w-full')} />
           </FormRow>
         </div>
         {lesson.kind === 'VIDEO' ? (
-          <FormRow label="YouTube or Vimeo link" htmlFor={ids.link} hint="Unlisted videos are fine. The link is checked when you save." hintId={ids.linkHint}>
+          <FormRow label={tx('YouTube or Vimeo link')} htmlFor={ids.link} hint={tx('Unlisted videos are fine. The link is checked when you save.')} hintId={ids.linkHint}>
             <input ref={linkRef} id={ids.link} type="url" inputMode="url" value={draft.videoUrl} onChange={(e) => set({ videoUrl: e.target.value })} onKeyDown={stayOnEnter} maxLength={LIMITS.videoUrl} placeholder="https://www.youtube.com/watch?v=…" aria-describedby={ids.linkHint} className={fieldClass(false, 'w-full')} dir="ltr" />
           </FormRow>
         ) : null}
         <div className="flex flex-col gap-1.5">
           <span className="text-sm font-semibold text-ink">
-            Introduction<span className="font-normal text-ink-2"> (optional)</span>
+            {tx('Introduction')}<span className="font-normal text-ink-2"> {tx('(optional)')}</span>
           </span>
-          <RichTextEditor value={draft.body} onChange={(html) => set({ body: html })} ariaLabel="Introduction" placeholder="What this lesson covers" />
+          <RichTextEditor value={draft.body} onChange={(html) => set({ body: html })} ariaLabel={tx('Introduction')} placeholder={tx('What this lesson covers')} />
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" size="sm" loading={busy} disabled={!changed} className="touch-wide:!min-h-11">Save lesson</Button>
-          {!changed ? <span className="text-xs text-ink-2">No changes to save.</span> : null}
+          <Button type="submit" size="sm" loading={busy} disabled={!changed} className="touch-wide:!min-h-11">{tx('Save lesson')}</Button>
+          {!changed ? <span className="text-xs text-ink-2">{tx('No changes to save.')}</span> : null}
         </div>
       </form>
       {lesson.kind === 'VIDEO' ? <VideoPreview lesson={lesson} /> : null}
@@ -567,14 +566,14 @@ function LessonEditor({ lesson, courseId, linkFocus = 0 }: { lesson: ManageLesso
 
 /** The saved video, played as learners see it (the privacy player: youtube-nocookie or Vimeo). */
 function VideoPreview({ lesson }: { lesson: ManageLesson }) {
-  if (!lesson.video) return <p className="rounded-lg bg-ground px-3 py-2 text-sm text-ink-2">No video yet: paste its link above and save. Learners see the lesson as soon as it has its link — nothing to publish.</p>;
+  if (!lesson.video) return <p className="rounded-lg bg-ground px-3 py-2 text-sm text-ink-2">{tx('No video yet: paste its link above and save. Learners see the lesson as soon as it has its link — nothing to publish.')}</p>;
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-sm font-semibold text-ink">Preview</p>
+      <p className="text-sm font-semibold text-ink">{tx('Preview')}</p>
       <div className="w-full max-w-2xl overflow-hidden rounded-xl border border-line bg-ground">
         <iframe
           src={lesson.video.embedUrl}
-          title={`Video preview: ${lesson.title}`}
+          title={tx('Video preview: {lesson}', { lesson: lesson.title })}
           allow="encrypted-media; fullscreen; picture-in-picture"
           allowFullScreen
           referrerPolicy="strict-origin-when-cross-origin"
@@ -583,7 +582,7 @@ function VideoPreview({ lesson }: { lesson: ManageLesson }) {
         />
       </div>
       <a href={lesson.video.watchUrl} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-brand hover:underline">
-        {`Open it on ${lesson.video.provider === 'YOUTUBE' ? 'YouTube' : 'Vimeo'}`}
+        {tx('Open it on {site}', { site: lesson.video.provider === 'YOUTUBE' ? 'YouTube' : 'Vimeo' })}
       </a>
     </div>
   );
@@ -611,7 +610,7 @@ function DocumentField({ lesson, courseId }: { lesson: ManageLesson; courseId: s
       cache.replaceLesson(next);
     } catch (err) {
       void tc().deleteFile(ref.id).catch(() => {});
-      up.fail(`Couldn’t attach “${file.name}”. ${problemText(err)}`);
+      up.fail(tx('Couldn’t attach “{file}”. {problem}', { file: file.name, problem: problemText(err) }));
     } finally {
       setBusy(false);
     }
@@ -625,7 +624,7 @@ function DocumentField({ lesson, courseId }: { lesson: ManageLesson; courseId: s
       dropOld();
       cache.replaceLesson(next);
     } catch (err) {
-      up.fail(`Couldn’t remove the document. ${problemText(err)}`);
+      up.fail(tx('Couldn’t remove the document. {problem}', { problem: problemText(err) }));
     } finally {
       setBusy(false);
     }
@@ -636,13 +635,13 @@ function DocumentField({ lesson, courseId }: { lesson: ManageLesson; courseId: s
     try {
       downloadBlob(doc.name, await tc().file(doc.id));
     } catch (err) {
-      up.fail(`Couldn’t open the document. ${problemText(err)}`);
+      up.fail(tx('Couldn’t open the document. {problem}', { problem: problemText(err) }));
     }
   }
 
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-sm font-semibold text-ink">Document</p>
+      <p className="text-sm font-semibold text-ink">{tx('Document')}</p>
       {doc ? (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line px-3 py-2">
           <span className="text-ink-2" aria-hidden="true">{Glyph.document}</span>
@@ -650,14 +649,14 @@ function DocumentField({ lesson, courseId }: { lesson: ManageLesson; courseId: s
             <p dir="auto" className="text-sm font-medium text-ink [overflow-wrap:anywhere]">{doc.name}</p>
             <p className="text-xs text-ink-2">{sizeText(doc.sizeBytes)}</p>
           </div>
-          <Button type="button" variant="ghost" size="sm" onClick={() => void open()} className="touch-wide:!min-h-11">Open</Button>
-          <FilePickButton label="Replace" accept={DOCUMENT_TYPES} disabled={up.busy || busy} onPick={(f) => void pick(f)} />
-          <Button type="button" variant="ghost" size="sm" onClick={() => void remove()} disabled={up.busy || busy} className="touch-wide:!min-h-11">Remove</Button>
+          <Button type="button" variant="ghost" size="sm" onClick={() => void open()} className="touch-wide:!min-h-11">{tx('Open')}</Button>
+          <FilePickButton label={tx('Replace')} accept={DOCUMENT_TYPES} disabled={up.busy || busy} onPick={(f) => void pick(f)} />
+          <Button type="button" variant="ghost" size="sm" onClick={() => void remove()} disabled={up.busy || busy} className="touch-wide:!min-h-11">{tx('Remove')}</Button>
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-3">
-          <FilePickButton label="Upload a document" accept={DOCUMENT_TYPES} disabled={up.busy || busy} onPick={(f) => void pick(f)} variant="primary" />
-          <span className="text-xs text-ink-2">PDF, Word, Excel, PowerPoint or a picture — up to 25 MB.</span>
+          <FilePickButton label={tx('Upload a document')} accept={DOCUMENT_TYPES} disabled={up.busy || busy} onPick={(f) => void pick(f)} variant="primary" />
+          <span className="text-xs text-ink-2">{tx('PDF, Word, Excel, PowerPoint or a picture — up to 25 MB.')}</span>
         </div>
       )}
       <UploadProgress progress={up.progress} />

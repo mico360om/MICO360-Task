@@ -7,6 +7,7 @@ import { moduleKeyOf, upNextModule } from './dashboard-rules';
 import { lessonPath, useLearner } from './learner';
 import { LessonKindIcon, LockIcon, NewForRoleChip, TickIcon } from './training-ui';
 import { LESSON_KIND_WORDS, minutesText, moduleStatusWords } from './training-words';
+import { t as tx } from '../../lib/i18n';
 
 /**
  * One lesson in a course's outline (a plain course's list, or a module's): its number or a tick, title, kind and
@@ -25,18 +26,17 @@ export function LessonRow({ courseId, lesson: l, number }: { courseId: string; l
         </span>
         <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-ink-2">
           <LessonKindIcon kind={l.kind} size={13} />
-          <span>{LESSON_KIND_WORDS[l.kind]}</span>
+          <span>{tx(LESSON_KIND_WORDS[l.kind])}</span>
           {minutesText(l.minutes) ? <span>· {minutesText(l.minutes)}</span> : null}
         </span>
       </span>
       <span className="flex flex-none flex-wrap items-center justify-end gap-1.5">
-        {l.review ? <span className="rounded-md bg-warning-soft px-1.5 py-0.5 text-[11px] font-semibold text-warning">Review</span> : null}
-        {l.done ? <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${STATUS_CLASS.DONE.chip}`}>Done</span> : null}
+        {l.review ? <span className="rounded-md bg-warning-soft px-1.5 py-0.5 text-[11px] font-semibold text-warning">{tx('Review')}</span> : null}
+        {l.done ? <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${STATUS_CLASS.DONE.chip}`}>{tx('Done')}</span> : null}
         {l.locked ? (
           <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-ink-2">
             <LockIcon size={13} />
-            Locked
-          </span>
+            {tx('Locked')}</span>
         ) : null}
       </span>
     </>
@@ -44,9 +44,9 @@ export function LessonRow({ courseId, lesson: l, number }: { courseId: string; l
   return (
     <li>
       {l.locked ? (
-        <div className="flex items-start gap-2.5 py-2.5" title="Finish the lessons before it first">
+        <div className="flex items-start gap-2.5 py-2.5" title={tx('Finish the lessons before it first')}>
           {inner}
-          <span className="sr-only">Finish the lessons before it first.</span>
+          <span className="sr-only">{tx('Finish the lessons before it first.')}</span>
         </div>
       ) : (
         <Link to={lessonPath(side.base, courseId, l.id)} className="-mx-2 flex min-h-11 items-start gap-2.5 rounded-lg px-2 py-2.5 outline-none transition-colors hover:bg-ground focus-visible:ring-2 focus-visible:ring-brand/40">
@@ -90,8 +90,7 @@ export function ModuleList({ course: c, openId }: { course: CourseDetail; openId
   return (
     <section aria-labelledby={`${id}-title`} className="card card-pad">
       <h2 id={`${id}-title`} className="mb-2 font-display text-base font-bold text-ink">
-        Modules
-      </h2>
+        {tx('Modules')}</h2>
       <ol className="flex flex-col divide-y divide-line">
         {c.modules.map((m, i) => {
           const open = isOpen(m);
@@ -122,7 +121,7 @@ export function ModuleList({ course: c, openId }: { course: CourseDetail; openId
                       <span className={STATUS_TONE[m.status]}>{moduleStatusWords(m)}</span>
                       {minutesText(m.minutes) ? <span>· {minutesText(m.minutes)}</span> : null}
                       {m.newForRole ? <NewForRoleChip /> : null}
-                      {current ? <span className="font-semibold text-brand">Up next</span> : null}
+                      {current ? <span className="font-semibold text-brand">{tx('Up next')}</span> : null}
                     </span>
                   </span>
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`flex-none text-ink-2 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}>

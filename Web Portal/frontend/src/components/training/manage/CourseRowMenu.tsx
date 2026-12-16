@@ -7,7 +7,8 @@ import { ActionMenu, type ActionMenuItem } from '../../meeting/ActionMenu';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { AssignDialog } from './AssignDialog';
 import { ASK_WORDS, type CourseAsk } from './PublishPanel';
-import { count, errorCode, problemText } from './manage-ui';
+import { errorCode, peopleCount, problemText } from './manage-ui';
+import { t as tx } from '../../../lib/i18n';
 import { MANAGE_KEY, REPORTS_KEY, manageKeys, tc } from './manage-queries';
 
 /** What a row's action says above the list: done, or why not (with the way to the course's editor when that helps). */
@@ -22,17 +23,21 @@ const editorPath = (id: string, publish = false) => `/training/manage/courses/${
 
 /** The publish item the course's state offers (as the editor's Publish panel says it), or null. */
 function publishItem(c: ManageCourseRow): { label: string; direct: boolean } | null {
-  if (c.status === 'DRAFT') return c.everPublished ? { label: 'Publish again', direct: false } : { label: 'Publish', direct: true };
-  if (c.status === 'ARCHIVED') return { label: 'Publish again', direct: false };
-  return c.unpublishedChanges ? { label: 'Publish changes', direct: false } : null;
+  if (c.status === 'DRAFT') return c.everPublished ? { label: tx('Publish again'), direct: false } : { label: tx('Publish'), direct: true };
+  if (c.status === 'ARCHIVED') return { label: tx('Publish again'), direct: false };
+  return c.unpublishedChanges ? { label: tx('Publish changes'), direct: false } : null;
 }
 
 const DONE: Readonly<Record<CourseAsk, (t: string) => string>> = {
-  unpublish: (t) => `Unpublished “${t}”: it is a draft again.`,
-  archive: (t) => `Archived “${t}”.`,
-  delete: (t) => `Deleted “${t}”.`,
+  unpublish: (t) => tx('Unpublished “{course}”: it is a draft again.', { course: t }),
+  archive: (t) => tx('Archived “{course}”.', { course: t }),
+  delete: (t) => tx('Deleted “{course}”.', { course: t }),
 };
-const FAILED: Readonly<Record<CourseAsk, string>> = { unpublish: 'Couldn’t unpublish it.', archive: 'Couldn’t archive it.', delete: 'Couldn’t delete it.' };
+const FAILED: Readonly<Record<CourseAsk, (problem: string) => string>> = {
+  unpublish: (problem) => tx('Couldn’t unpublish it. {problem}', { problem }),
+  archive: (problem) => tx('Couldn’t archive it. {problem}', { problem }),
+  delete: (problem) => tx('Couldn’t delete it. {problem}', { problem }),
+};
 
 /**
  * A course's ⋯ menu in the Manage list (the same rights as its editor): Edit; Preview as learner; Assign (published
@@ -58,12 +63,12 @@ export function CourseRowMenu({ course, onNotice }: { course: ManageCourseRow; o
   async function publishNow() {
     if (busy) return;
     setBusy(true);
-    onNotice({ tone: 'info', text: `Publishing “${t}”…` });
+    onNotice({ tone: 'info', text: tx('Publishing “{course}”…', { course: t }) });
     try {
       const next = await tc().publish(course.id);
       qc.setQueryData(manageKeys.course(course.id), next);
       refreshList();
-      onNotice({ tone: 'ok', text: `Published “${t}”. People can now find it, and you can assign it.` });
+      onNotice({ tone: 'ok', text: tx('Published “{course}”. People can now find it, and you can assign it.', { course: t }) });
     } catch (err) {
       // Published before after all (the list was out of date): the editor asks what kind of change it is.
       if (errorCode(err) === 'CHANGE_KIND_NEEDED') {
@@ -71,7 +76,7 @@ export function CourseRowMenu({ course, onNotice }: { course: ManageCourseRow; o
         navigate(editorPath(course.id, true));
         return;
       }
-      onNotice({ tone: 'error', text: `Couldn’t publish “${t}”. ${problemText(err)}`, ...(errorCode(err) === 'PUBLISH_PROBLEMS' ? { editId: course.id } : {}) });
+      onNotice({ tone: 'error', text: tx('Couldn’t publish “{course}”. {problem}', { course: t, problem: problemText(err) }), ...(errorCode(err) === 'PUBLISH_PROBLEMS' ? { editId: course.id } : {}) });
     } finally {
       setBusy(false);
     }
@@ -80,7 +85,7 @@ export function CourseRowMenu({ course, onNotice }: { course: ManageCourseRow; o
   async function duplicate() {
     if (busy) return;
     setBusy(true);
-    onNotice({ tone: 'info', text: `Making a copy of “${t}”…` });
+    onNotice({ tone: 'info', text: tx('Making a copy of “{course}”…', { course: t }) });
     try {
       const copy = await tc().duplicateCourse(course.id);
       qc.setQueryData(manageKeys.course(copy.id), copy);
@@ -88,7 +93,7 @@ export function CourseRowMenu({ course, onNotice }: { course: ManageCourseRow; o
       onNotice(null);
       navigate(editorPath(copy.id));
     } catch (err) {
-      onNotice({ tone: 'error', text: `Couldn’t duplicate “${t}”. ${problemText(err)}` });
+      onNotice({ tone: 'error', text: tx('Couldn’t duplicate “{course}”. {problem}', { course: t, problem: problemText(err) }) });
     } finally {
       setBusy(false);
     }
@@ -109,7 +114,7 @@ export function CourseRowMenu({ course, onNotice }: { course: ManageCourseRow; o
       setAsking(null);
       onNotice({ tone: 'ok', text: DONE[what](t) });
     } catch (err) {
-      setAskProblem(`${FAILED[what]} ${problemText(err)}`);
+      setAskProblem(FAILED[what](problemText(err)));
     } finally {
       setBusy(false);
     }
@@ -121,20 +126,20 @@ export function CourseRowMenu({ course, onNotice }: { course: ManageCourseRow; o
   };
 
   const items: ActionMenuItem[] = [
-    { label: 'Edit', onSelect: () => navigate(editorPath(course.id)) },
-    { label: 'Preview as learner', onSelect: () => navigate(`/training/courses/${encodeURIComponent(course.id)}`) },
+    { label: tx('Edit'), onSelect: () => navigate(editorPath(course.id)) },
+    { label: tx('Preview as learner'), onSelect: () => navigate(`/training/courses/${encodeURIComponent(course.id)}`) },
   ];
-  if (course.status === 'PUBLISHED') items.push({ label: 'Assign', onSelect: () => setAssigning(true) });
+  if (course.status === 'PUBLISHED') items.push({ label: tx('Assign'), onSelect: () => setAssigning(true) });
   if (publish) items.push({ label: publish.label, onSelect: () => (publish.direct ? void publishNow() : navigate(editorPath(course.id, true))) });
-  items.push({ label: 'Duplicate', onSelect: () => void duplicate() });
-  if (course.status === 'PUBLISHED') items.push({ label: 'Unpublish', onSelect: () => ask('unpublish') });
-  if (course.status !== 'ARCHIVED') items.push({ label: 'Archive', onSelect: () => ask('archive') });
-  if (course.status === 'DRAFT' && !course.everPublished) items.push({ label: 'Delete', danger: true, onSelect: () => ask('delete') });
+  items.push({ label: tx('Duplicate'), onSelect: () => void duplicate() });
+  if (course.status === 'PUBLISHED') items.push({ label: tx('Unpublish'), onSelect: () => ask('unpublish') });
+  if (course.status !== 'ARCHIVED') items.push({ label: tx('Archive'), onSelect: () => ask('archive') });
+  if (course.status === 'DRAFT' && !course.everPublished) items.push({ label: tx('Delete'), danger: true, onSelect: () => ask('delete') });
 
   return (
     <>
       <ActionMenu
-        label={`More for ${t}`}
+        label={tx('More for {course}', { course: t })}
         items={items}
         className="flex-none"
         buttonClassName={`grid h-9 w-9 place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 ${TOUCH_SQUARE}`}
@@ -157,7 +162,7 @@ export function CourseRowMenu({ course, onNotice }: { course: ManageCourseRow; o
           initialCourseIds={[course.id]}
           onClose={() => setAssigning(false)}
           onAssigned={(reach, newStaff) =>
-            onNotice({ tone: 'ok', text: newStaff ? `Done. People who join from now on get “${t}”.` : reach === null ? `Assigned “${t}”.` : `Assigned “${t}”. It reaches ${count(reach, 'person', 'people')}.` })
+            onNotice({ tone: 'ok', text: newStaff ? tx('Done. People who join from now on get “{course}”.', { course: t }) : reach === null ? tx('Assigned “{course}”.', { course: t }) : tx('Assigned “{course}”. It reaches {people}.', { course: t, people: peopleCount(reach) }) })
           }
         />
       ) : null}

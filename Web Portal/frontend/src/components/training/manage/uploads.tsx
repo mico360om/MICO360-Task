@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { buttonClass } from '../../ui/Button';
 import { problemText, sizeText } from './manage-ui';
+import { t } from '../../../lib/i18n';
 
 /** Pictures a lesson step or a signature may be (the server checks the contents too). */
 export const PICTURE_TYPES = 'image/png,image/jpeg,image/gif,image/webp';
@@ -41,14 +42,14 @@ export function useUpload() {
   async function run<T>(file: File, maxBytes: number, send: (onProgress: (f: number) => void) => Promise<T>): Promise<T | null> {
     setProblem(null);
     if (file.size > maxBytes) {
-      setProblem(`“${file.name}” is ${sizeText(file.size)}: the most is ${sizeText(maxBytes)}.`);
+      setProblem(t('“{file}” is {size}: the most is {most}.', { file: file.name, size: sizeText(file.size), most: sizeText(maxBytes) }));
       return null;
     }
     setProgress(0);
     try {
       return await send((f) => setProgress(Math.round(Math.max(0, Math.min(1, f)) * 100)));
     } catch (err) {
-      setProblem(`Couldn’t upload “${file.name}”. ${problemText(err)}`);
+      setProblem(t('Couldn’t upload “{file}”. {problem}', { file: file.name, problem: problemText(err) }));
       return null;
     } finally {
       setProgress(null);
@@ -58,12 +59,13 @@ export function useUpload() {
 }
 
 /** "Uploading… 40%" with a bar, read out as it goes. */
-export function UploadProgress({ progress, label = 'Uploading' }: { progress: number | null; label?: string }) {
+export function UploadProgress({ progress, label: given }: { progress: number | null; label?: string }) {
   if (progress === null) return null;
+  const label = given ?? t('Uploading');
   return (
     <div className="flex items-center gap-3" role="status">
       <progress max={100} value={progress} aria-label={label} className="h-2 w-40 overflow-hidden rounded-full [&::-moz-progress-bar]:bg-brand [&::-webkit-progress-bar]:bg-ground [&::-webkit-progress-value]:bg-brand" />
-      <span className="text-xs text-ink-2">{`${label}… ${progress}%`}</span>
+      <span className="text-xs text-ink-2">{t('{label}… {progress}%', { label, progress })}</span>
     </div>
   );
 }

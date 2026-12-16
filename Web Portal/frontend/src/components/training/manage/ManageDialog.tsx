@@ -4,6 +4,7 @@ import { ModalPortal } from '../../ui/ModalPortal';
 import { Button } from '../../ui/Button';
 import { dialogLayer, dialogPanel, type DialogSize } from '../../ui/dialog-size';
 import { Glyph } from './manage-ui';
+import { t } from '../../../lib/i18n';
 
 export interface ManageDialogProps {
   title: string;
@@ -26,7 +27,8 @@ export interface ManageDialogProps {
  * The Training Center's windows: a title and ✕, the fields (they scroll), and Cancel + the main button in a
  * footer that stays in view (above a phone's keyboard too). On a phone a 'form' window fills the screen.
  */
-export function ManageDialog({ title, eyebrow, size = 'form', onClose, onSubmit, submitLabel = 'Save', busy = false, submitDisabled = false, tone = 'primary', closeLabel, children }: ManageDialogProps) {
+export function ManageDialog({ title, eyebrow, size = 'form', onClose, onSubmit, submitLabel: givenSubmit, busy = false, submitDisabled = false, tone = 'primary', closeLabel, children }: ManageDialogProps) {
+  const submitLabel = givenSubmit ?? t('Save');
   const headingId = useId();
   const dialogRef = useDialog(busy ? () => {} : onClose);
   const submit = (e: FormEvent) => {
@@ -50,7 +52,7 @@ export function ManageDialog({ title, eyebrow, size = 'form', onClose, onSubmit,
               {eyebrow ? <p className="text-[11px] font-bold uppercase tracking-wider text-ink-2 [overflow-wrap:anywhere]">{eyebrow}</p> : null}
               <h2 id={headingId} className="font-display text-xl font-bold text-ink [overflow-wrap:anywhere]">{title}</h2>
             </div>
-            <button type="button" onClick={onClose} disabled={busy} aria-label="Close" title="Close (Esc)" className="grid h-10 w-10 flex-none place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink touch-wide:!h-11 touch-wide:!w-11">
+            <button type="button" onClick={onClose} disabled={busy} aria-label={t('Close')} title={t('Close (Esc)')} className="grid h-10 w-10 flex-none place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink touch-wide:!h-11 touch-wide:!w-11">
               {Glyph.close}
             </button>
           </div>
@@ -58,7 +60,7 @@ export function ManageDialog({ title, eyebrow, size = 'form', onClose, onSubmit,
             <div className="keyboard-flow-body min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5">{children}</div>
             <div className="flex flex-none items-center gap-2 border-t border-line bg-surface px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:justify-end">
               <button type="button" onClick={onClose} disabled={busy} className="!min-h-[44px] flex-1 rounded-xl border border-line px-4 text-sm font-semibold text-ink transition-colors hover:bg-ground disabled:opacity-50 sm:flex-none">
-                {closeLabel ?? (onSubmit ? 'Cancel' : 'Close')}
+                {closeLabel ?? (onSubmit ? t('Cancel') : t('Close'))}
               </button>
               {onSubmit ? (
                 <Button type="submit" variant={tone} loading={busy} disabled={submitDisabled} className="!min-h-[44px] flex-[2] sm:min-w-[9rem] sm:flex-none">
@@ -80,7 +82,7 @@ export function FormRow({ label, htmlFor, hint, hintId, error, errorId, optional
       {htmlFor ? (
         <label htmlFor={htmlFor} className="text-sm font-semibold text-ink">
           {label}
-          {optional ? <span className="font-normal text-ink-2"> (optional)</span> : null}
+          {optional ? <span className="font-normal text-ink-2"> {' '}{t('(optional)')}</span> : null}
         </label>
       ) : (
         <span className="text-sm font-semibold text-ink">{label}</span>

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import type { CourseCard, FileRef, LessonKind, MyCourseState } from '../../api/training';
@@ -11,6 +11,7 @@ import { courseIconKey, mainAction, MAIN_ACTION_WORDS } from './dashboard-rules'
 import { coursePath, lessonPath, useLearner } from './learner';
 import { courseChanged } from './training-queries';
 import { DIFFICULTY_WORDS, cardChip, courseAction, minutesText, newForRoleText, progressWords, type ChipTone } from './training-words';
+import { t } from '../../lib/i18n';
 
 /** Pieces the training pages share (staff and the Client portal): the site's cards, chips and 44px touch targets. */
 
@@ -87,7 +88,7 @@ export const AwardIcon = ({ size = 16 }: { size?: number }) =>
 
 const pill = 'inline-flex flex-none items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold';
 
-export const MandatoryChip = () => <span className={`${pill} bg-warning-soft text-warning`}>Mandatory</span>;
+export const MandatoryChip = () => <span className={`${pill} bg-warning-soft text-warning`}>{t('Mandatory')}</span>;
 
 const CHIP_TONE: Record<ChipTone, string> = {
   overdue: OVERDUE_CLASS.chip,
@@ -102,7 +103,7 @@ export function CardChipView({ mine }: { mine: Pick<MyCourseState, 'status' | 'o
 }
 
 /** D3: modules added for the person's grown role after they finished ("New for your role: 2", or just the words). */
-export const NewForRoleChip = ({ count }: { count?: number }) => <span className={`${pill} bg-info-soft text-info`}>{count ? newForRoleText(count) : 'New for your role'}</span>;
+export const NewForRoleChip = ({ count }: { count?: number }) => <span className={`${pill} bg-info-soft text-info`}>{count ? newForRoleText(count) : t('New for your role')}</span>;
 
 /**
  * A course's Start / Continue / Review from a list (a card, Up next): it opens the lesson the course points at
@@ -126,7 +127,7 @@ export function useCourseGo(c: CourseCard) {
       const first = d.resumeLessonId ?? d.lessons[0]?.id ?? null;
       navigate(first ? lessonPath(side.base, c.id, first) : coursePath(side.base, c.id));
     } catch (err) {
-      setError(trainingProblem(err, 'Couldn’t start the course.'));
+      setError(trainingProblem(err, t('Couldn’t start the course.')));
       setBusy(false);
     }
   };
@@ -148,8 +149,8 @@ export function useCourseGo(c: CourseCard) {
  */
 function CardAction({ course: c }: { course: CourseCard }) {
   const go = useCourseGo(c);
-  const words = MAIN_ACTION_WORDS[mainAction(c.mine)];
-  const name = `${words}: ${c.title}`;
+  const words = t(MAIN_ACTION_WORDS[mainAction(c.mine)]);
+  const name = t('{action}: {course}', { action: words, course: c.title });
   // Nothing to open: no button (the card itself opens the course's page).
   // A finished course (Review) with no lesson pointed at still opens its page.
   if (go.needsStart ? c.lessonCount < 1 : !go.hasLesson && go.action !== 'review' && go.action !== 'changes') return null;
@@ -184,7 +185,7 @@ export function CourseLength({ course }: { course: Pick<CourseCard, 'minutes' | 
           {time}
         </span>
       ) : null}
-      {course.difficulty !== 'BEGINNER' ? <span className="text-xs text-ink-2">{DIFFICULTY_WORDS[course.difficulty]}</span> : null}
+      {course.difficulty !== 'BEGINNER' ? <span className="text-xs text-ink-2">{t(DIFFICULTY_WORDS[course.difficulty])}</span> : null}
     </>
   );
 }
@@ -230,7 +231,7 @@ export function CourseCardView({ course, to, showState = true, extra }: { course
               <bdi>{course.title}</bdi>
             </Link>
           </h3>
-          {course.summary ? <p className="mt-0.5 line-clamp-1 text-sm text-ink-2">{course.summary}</p> : null}
+          {course.summary ? <p dir="auto" className="mt-0.5 line-clamp-1 text-sm text-ink-2">{course.summary}</p> : null}
         </div>
       </div>
       <div data-card-foot className="mt-auto flex flex-col gap-2 pt-1">
@@ -261,9 +262,9 @@ export function CourseCardView({ course, to, showState = true, extra }: { course
 
 /** "1.2 MB", "340 KB". */
 export function sizeText(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1).replace(/\.0$/, '')} MB`;
+  if (bytes < 1024) return t('{n} B', { n: bytes });
+  if (bytes < 1024 * 1024) return t('{n} KB', { n: Math.round(bytes / 1024) });
+  return t('{n} MB', { n: (bytes / 1024 / 1024).toFixed(1).replace(/\.0$/, '') });
 }
 
 /** Save a training file under its own name (the server's name when it gives one). */
@@ -313,12 +314,29 @@ export function courseMoved(err: unknown): { courseId: string; moduleId: string 
   return { courseId: d.courseId, moduleId: typeof d.moduleId === 'string' && d.moduleId ? d.moduleId : null };
 }
 
-/** A plain-words problem for a training request (never a code). */
+/** A plain-words problem for a training request (never a code). `fallback` is already in the page's language (t()). */
 export function trainingProblem(err: unknown, fallback: string): string {
   const e = err as { status?: number; message?: string } | null;
   const own = e?.message && !/^Request failed/.test(e.message) ? e.message : null;
-  if (e?.status === 404) return 'This course isn’t available to you.';
-  if (e?.status === 429) return 'Too many requests at once. Wait a minute and try again.';
+  if (e?.status === 404) return t('This course isn’t available to you.');
+  if (e?.status === 429) return t('Too many requests at once. Wait a minute and try again.');
   if (e?.status === 400 || e?.status === 403 || e?.status === 409) return own ?? fallback;
-  return `${fallback} Check your connection and try again.`;
+  return t('{problem} Check your connection and try again.', { problem: fallback });
+}
+
+/**
+ * Arabic version (Dec 2026): a whole translated sentence with elements inside it (a course's name in <bdi>, a word in
+ * bold). Give the sentence as t() gave it WITHOUT those values — t() leaves an unknown `{name}` as written — and the
+ * parts to put there: `<TrainingPhrase text={t('Well done — you finished {course}.')} parts={{ course: <b>…</b> }} />`.
+ * Arabic word order differs, so a sentence is never glued from pieces.
+ */
+export function TrainingPhrase({ text, parts }: { text: string; parts: Record<string, ReactNode> }) {
+  return (
+    <>
+      {text.split(/(\{\w+\})/).map((piece, i) => {
+        const name = /^\{(\w+)\}$/.exec(piece)?.[1];
+        return name && name in parts ? <Fragment key={i}>{parts[name]}</Fragment> : piece;
+      })}
+    </>
+  );
 }

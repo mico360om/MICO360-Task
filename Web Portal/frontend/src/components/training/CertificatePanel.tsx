@@ -5,7 +5,8 @@ import { downloadBlob, fileNameOf } from '../../lib/download';
 import { buttonClass } from '../ui/Button';
 import { coursePath, useLearner } from './learner';
 import { certificateState, certificateWords } from './dashboard-rules';
-import { AwardIcon, DownloadIcon, TOUCH_MIN, trainingProblem } from './training-ui';
+import { AwardIcon, DownloadIcon, TOUCH_MIN, TrainingPhrase, trainingProblem } from './training-ui';
+import { t } from '../../lib/i18n';
 
 /**
  * The certificate card (13 Nov new look: My learning's side, the course page's panel). Before finishing: "Finish 7 more
@@ -30,7 +31,7 @@ export function CertificatePanel({ course }: { course: CourseDetail }) {
       const blob = await side.api.certificatePdf(cert.id);
       downloadBlob(fileNameOf(blob) ?? `certificate-${cert.code}.pdf`, blob);
     } catch (err) {
-      setError(trainingProblem(err, 'Couldn’t download the certificate.'));
+      setError(trainingProblem(err, t('Couldn’t download the certificate.')));
     } finally {
       setBusy(false);
     }
@@ -40,8 +41,7 @@ export function CertificatePanel({ course }: { course: CourseDetail }) {
     <section aria-labelledby={id} data-certificate-panel={s.kind} className="card card-pad relative flex min-h-[6.5rem] flex-col gap-3 overflow-hidden">
       <h2 id={id} className="eyebrow inline-flex items-center gap-1.5">
         <AwardIcon size={14} />
-        Certificate
-      </h2>
+        {t('Certificate')}</h2>
       {s.kind === 'before' ? (
         <>
           {/* A faint certificate: a framed sheet with a seal (decorative). */}
@@ -59,16 +59,14 @@ export function CertificatePanel({ course }: { course: CourseDetail }) {
           {cert ? (
             <>
               <p className="text-xs text-ink-2">
-                Code <span className="break-all font-mono font-semibold text-ink">{cert.code}</span>
+                <TrainingPhrase text={t('Code {code}')} parts={{ code: <span className="break-all font-mono font-semibold text-ink">{cert.code}</span> }} />
               </p>
               <div className="flex flex-wrap items-center gap-2">
-                <Link to={coursePath(side.base, course.id)} aria-label="View the certificate" className={buttonClass('secondary', 'sm', small)}>
-                  View
-                </Link>
-                <button type="button" onClick={() => void download()} disabled={busy} aria-label="Download PDF of the certificate" className={buttonClass('secondary', 'sm', `${small} gap-1.5`)}>
+                <Link to={coursePath(side.base, course.id)} aria-label={t('View the certificate')} className={buttonClass('secondary', 'sm', small)}>
+                  {t('View')}</Link>
+                <button type="button" onClick={() => void download()} disabled={busy} aria-label={t('Download PDF of the certificate')} className={buttonClass('secondary', 'sm', `${small} gap-1.5`)}>
                   <DownloadIcon />
-                  Download PDF
-                </button>
+                  {t('Download PDF')}</button>
               </div>
             </>
           ) : null}

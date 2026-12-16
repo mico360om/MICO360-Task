@@ -17,7 +17,7 @@ import { slugPart } from '../../lib/export-format';
 import { zonedDayKey } from '../../lib/due-date';
 import { resolveBrand } from '../email/brand';
 import { qrMatrix } from './training-qr';
-import { CERT_COLORS, CERT_PAGE, CERT_SCAN, CERT_SHAPES, CERT_STAMP, CERT_TEXT, CERT_WREATH, certNameSize, certQrBox, certificateDay, certificateRows, certificateStamp, certificateWords, shapePath, type CertFace, type CertMeasure } from './certificate-art';
+import { CERT_COLORS, CERT_PAGE, CERT_SCAN, CERT_SHAPES, CERT_STAMP, CERT_TEXT, CERT_WORDS, CERT_WREATH, certNameSize, certQrBox, certificateDay, certificateRows, certificateStamp, certificateWords, shapePath, type CertFace, type CertMeasure } from './certificate-art';
 import type { CertificateStatus } from './training-types';
 
 export interface CertificatePdf {
@@ -42,6 +42,8 @@ export interface CertificatePdf {
   /** The learner's company brand (its name + logo), else the site's: name null = the site's default name. */
   company: { companyName: string | null; logo: Buffer | null };
   timeZone: string;
+  /** Arabic version (Dec 2026): the certificate's language — the learner's (English when left out). */
+  lang?: 'en' | 'ar';
 }
 
 /** A picture pdfkit has opened (embedded once), with its size in pixels. */
@@ -82,14 +84,16 @@ const FIXED_FONT: Record<CertFace, FontKey> = { heading: 'display-black', text: 
 /** The certificate as a PDF (one A4 landscape page). */
 export function buildCertificatePdf(c: CertificatePdf, _opts: { printedBy?: string | null; now?: Date } = {}): Buffer {
   // The certificate's dates in full ("14 November 2026"), in the site's zone.
-  const day = (at: Date) => certificateDay(zonedDayKey(at, c.timeZone));
+  const lang = c.lang === 'ar' ? 'ar' : 'en';
+  const words = CERT_WORDS[lang];
+  const day = (at: Date) => certificateDay(zonedDayKey(at, c.timeZone), lang);
   const doc = new PDFDocument({
     size: 'A4',
     layout: 'landscape',
     margin: 0,
     autoFirstPage: false,
     displayTitle: true,
-    info: { Title: `Certificate - ${c.courseTitle} - ${c.learnerName}`, Creator: 'MICO360 Tasks', Producer: 'MICO360 Tasks' },
+    info: { Title: `${words.title} - ${c.courseTitle} - ${c.learnerName}`, Creator: 'MICO360 Tasks', Producer: 'MICO360 Tasks' },
   });
   registerPdfFonts(doc);
   doc.addPage({ size: 'A4', layout: 'landscape', margin: 0 });
@@ -120,10 +124,10 @@ export function buildCertificatePdf(c: CertificatePdf, _opts: { printedBy?: stri
   }
 
   // The words on the left (certificate-art.ts places them), as large as fits.
-  const rows = certificateRows({ ...c, revokedAt: c.revokedAt ?? null, revokedReason: c.revokedReason ?? null }, day);
+  const rows = certificateRows({ ...c, revokedAt: c.revokedAt ?? null, revokedReason: c.revokedReason ?? null }, day, lang);
   const signature = c.issuerName?.trim() ? open(c.signature) : null;
   const plan = certificateWords(
-    { learnerName: c.learnerName, courseTitle: c.courseTitle, companyName: c.company.companyName?.trim() || resolveBrand().companyName, productName: resolveBrand().productName, rows, signature },
+    { learnerName: c.learnerName, courseTitle: c.courseTitle, companyName: c.company.companyName?.trim() || resolveBrand().companyName, productName: resolveBrand().productName, rows, signature, lang },
     pdfMeasure,
   );
   if (signature && plan.signature) draw(signature, plan.signature.x, plan.signature.top, plan.signature.width, plan.signature.height);
@@ -159,25 +163,35 @@ export function buildCertificatePdf(c: CertificatePdf, _opts: { printedBy?: stri
     );
     doc.fill().restore();
     doc.link(box.x, box.y, box.size, box.size, c.verifyUrl);
-    const scan = 'Scan to verify';
-    const w = measureText(scan, CERT_SCAN.size, true);
-    doc.markContent('Span', { actual: scan });
-    doc.font('latin-bold').fontSize(CERT_SCAN.size).fillColor(CERT_COLORS.ink).text(scan, CERT_SCAN.cx - w / 2, CERT_SCAN.baseline, { lineBreak: false, baseline: 'alphabetic' });
-    doc.endMarkedContent();
+    const scan = words.scan;
+    if (lang === 'ar') {
+      const line = layoutText(scan, { size: CERT_SCAN.size, bold: true, family: 'text' })[0];
+      if (line) drawTextLine(doc, line, CERT_SCAN.cx - line.width / 2, CERT_SCAN.baseline, CERT_SCAN.size, CERT_COLORS.ink);
+    } else {
+      const w = measureText(scan, CERT_SCAN.size, true);
+      doc.markContent('Span', { actual: scan });
+      doc.font('latin-bold').fontSize(CERT_SCAN.size).fillColor(CERT_COLORS.ink).text(scan, CERT_SCAN.cx - w / 2, CERT_SCAN.baseline, { lineBreak: false, baseline: 'alphabetic' });
+      doc.endMarkedContent();
+    }
   }
 
   // Expired or revoked: a large faint stamp across the words, turned.
-  const stamp = certificateStamp(c.status);
+  const stamp = certificateStamp(c.status, lang);
   if (stamp) {
     const size = CERT_STAMP.size;
-    const w = measureText(stamp.text, size, false, 'display-black');
+    // Arabic: the text face, bold (Archivo Black has no Arabic letters), shaped by the text engine.
+    const arStamp = lang === 'ar' ? (layoutText(stamp.text, { size, bold: true, family: 'text' })[0] ?? null) : null;
+    const w = arStamp ? arStamp.width : measureText(stamp.text, size, false, 'display-black');
     const h = size * 0.686;
     doc.save().translate(CERT_STAMP.cx, CERT_STAMP.cy).rotate(CERT_STAMP.angle);
     doc.fillOpacity(CERT_STAMP.opacity).strokeOpacity(CERT_STAMP.opacity);
     doc.lineWidth(5).roundedRect(-w / 2 - 22, -h / 2 - 20, w + 44, h + 40, 14).stroke(stamp.color);
-    doc.markContent('Span', { actual: stamp.text });
-    doc.font('display-black').fontSize(size).fillColor(stamp.color).text(stamp.text, -w / 2, h / 2, { lineBreak: false, baseline: 'alphabetic' });
-    doc.endMarkedContent();
+    if (arStamp) drawTextLine(doc, arStamp, -w / 2, h / 2, size, stamp.color);
+    else {
+      doc.markContent('Span', { actual: stamp.text });
+      doc.font('display-black').fontSize(size).fillColor(stamp.color).text(stamp.text, -w / 2, h / 2, { lineBreak: false, baseline: 'alphabetic' });
+      doc.endMarkedContent();
+    }
     doc.restore();
   }
 

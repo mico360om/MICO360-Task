@@ -10,6 +10,7 @@ import { LearningHubTabs } from '../../components/training/LearningHubTabs';
 import { usePageName } from '../../lib/page-meta';
 import { BookIcon } from '../../components/training/training-ui';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
+import { plural, t } from '../../lib/i18n';
 
 /** Staff see courses for every module but the Client portal's (those are for clients). */
 const STAFF_MODULES = TRAINING_MODULES.filter((m) => m !== 'portal');
@@ -30,11 +31,11 @@ export function MyTrainingPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const tab: 'mine' | 'catalogue' = params.get('tab') === 'catalogue' ? 'catalogue' : 'mine';
-  usePageName(tab === 'catalogue' ? 'All courses' : 'My learning');
+  usePageName(tab === 'catalogue' ? t('All courses') : t('My learning'));
 
   return (
     <div>
-      <PageHeader eyebrow="Workspace" title="Learning Hub" subtitle="Your training, one part at a time." learn="training" />
+      <PageHeader eyebrow={t('Workspace')} title={t('Learning Hub')} subtitle={t('Your training, one part at a time.')} learn="training" />
       <LearningHubTabs current={tab} />
       <div className="mt-4">{tab === 'mine' ? <MinePanel onCatalogue={() => navigate('/training?tab=catalogue')} /> : <CataloguePanel />}</div>
     </div>
@@ -46,11 +47,11 @@ function MinePanel({ onCatalogue }: { onCatalogue: () => void }) {
   if (q.isPending) {
     return (
       <p role="status" className="py-12 text-center text-sm text-ink-2">
-        <span className="animate-pulse motion-reduce:animate-none">Loading your courses…</span>
+        <span className="animate-pulse motion-reduce:animate-none">{t('Loading your courses…')}</span>
       </p>
     );
   }
-  if (q.isError) return <LoadError what="your courses" onRetry={() => void q.refetch()} />;
+  if (q.isError) return <LoadError what={t('your courses')} onRetry={() => void q.refetch()} />;
   return <MyLearningSections data={q.data} onBrowse={onCatalogue} />;
 }
 
@@ -100,22 +101,22 @@ function CataloguePanel() {
       <CatalogueFilterBar value={filters} onChange={change} modules={STAFF_MODULES} showModule={showModule} showDifficulty={showDifficulty} />
       {q.isPending ? (
         <p role="status" className="py-12 text-center text-sm text-ink-2">
-          <span className="animate-pulse motion-reduce:animate-none">Loading the courses…</span>
+          <span className="animate-pulse motion-reduce:animate-none">{t('Loading the courses…')}</span>
         </p>
       ) : q.isError ? (
-        <LoadError what="the courses" onRetry={() => void q.refetch()} />
+        <LoadError what={t('the courses')} onRetry={() => void q.refetch()} />
       ) : q.data.courses.length === 0 ? (
         <EmptyState
           titleAs="h2"
           icon={<BookIcon size={24} />}
-          title={filters.module || filters.difficulty || filters.q ? 'No courses match.' : 'No courses yet.'}
-          description={filters.module || filters.difficulty || filters.q ? 'Try another search or filter.' : 'Courses appear here when the training team publishes them.'}
+          title={filters.module || filters.difficulty || filters.q ? t('No courses match.') : t('No courses yet.')}
+          description={filters.module || filters.difficulty || filters.q ? t('Try another search or filter.') : t('Courses appear here when the training team publishes them.')}
         />
       ) : (
         <>
-          <h2 className="sr-only">Courses</h2>
+          <h2 className="sr-only">{t('Courses')}</h2>
           <p className="text-sm text-ink-2" role="status">
-            {q.data.courses.length} {q.data.courses.length === 1 ? 'course' : 'courses'}
+            {plural(q.data.courses.length, { one: '{count} course', other: '{count} courses' })}
           </p>
           <CourseGrid courses={q.data.courses} module={filters.module || null} />
         </>

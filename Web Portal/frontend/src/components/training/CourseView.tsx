@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Breadcrumbs } from '../ui/Breadcrumbs';
 import { useQueryClient } from '@tanstack/react-query';
-import { LIMITS, MODULE_LABELS, TRAINING_MODULES, type CourseDetail, type TrainingModule } from '../../api/training';
+import { LIMITS, TRAINING_MODULES, type CourseDetail, type TrainingModule } from '../../api/training';
 import { ApiError } from '../../lib/api-client';
 import { OVERDUE_CLASS, STATUS_CLASS } from '../../lib/colour-classes';
 import { useMediaQuery } from '../../lib/useMediaQuery';
@@ -15,7 +15,8 @@ import { certificateState, certificateWords, lessonsLeft, mainAction, MAIN_ACTIO
 import { coursePath, lessonPath, useLearner } from './learner';
 import { courseChanged, useCourse } from './training-queries';
 import { AwardIcon, CourseLength, DownloadIcon, MandatoryChip, TOUCH_MIN, TickIcon, courseMoved, saveTrainingFile, sizeText, trainingProblem } from './training-ui';
-import { courseAction, instantDay, lessonsText, modulesText, shortDay } from './training-words';
+import { moduleLabel, courseAction, instantDay, lessonsText, modulesText, shortDay } from './training-words';
+import { plural, t } from '../../lib/i18n';
 
 const isModule = (v: string | null): v is TrainingModule => !!v && (TRAINING_MODULES as readonly string[]).includes(v);
 
@@ -53,8 +54,8 @@ export function CourseView({ courseId, renderHeader }: { courseId: string; rende
   const crumbs = (title: ReactNode) => (
     <Breadcrumbs
       items={[
-        { label: 'Learning Hub', to: side.base },
-        ...(isModule(module) ? [{ label: `${MODULE_LABELS[module]} courses`, to: `${side.base}?tab=catalogue&module=${encodeURIComponent(module)}` }] : []),
+        { label: t('Learning Hub'), to: side.base },
+        ...(isModule(module) ? [{ label: t('{module} courses', { module: moduleLabel(module) }), to: `${side.base}?tab=catalogue&module=${encodeURIComponent(module)}` }] : []),
         { label: title },
       ]}
     />
@@ -66,7 +67,7 @@ export function CourseView({ courseId, renderHeader }: { courseId: string; rende
       <div className="flex flex-col gap-3">
         {backLink}
         <p role="status" className="py-12 text-center text-sm text-ink-2">
-          <span className="animate-pulse motion-reduce:animate-none">Loading the course…</span>
+          <span className="animate-pulse motion-reduce:animate-none">{t('Loading the course…')}</span>
         </p>
       </div>
     );
@@ -77,12 +78,11 @@ export function CourseView({ courseId, renderHeader }: { courseId: string; rende
       <div className="flex flex-col gap-3">
         {backLink}
         <div role="alert" className="card card-pad mx-auto flex max-w-md flex-col items-center gap-3 text-center">
-          <p className="font-semibold text-ink">{gone ? 'This course isn’t available to you.' : 'Couldn’t load this course.'}</p>
-          <p className="text-sm text-ink-2">{gone ? 'It may have been unpublished, or it is meant for other people.' : 'Check your connection and try again.'}</p>
+          <p className="font-semibold text-ink">{gone ? t('This course isn’t available to you.') : t('Couldn’t load this course.')}</p>
+          <p className="text-sm text-ink-2">{gone ? t('It may have been unpublished, or it is meant for other people.') : t('Check your connection and try again.')}</p>
           {gone ? null : (
             <Button variant="secondary" className={TOUCH_MIN} onClick={() => void q.refetch()}>
-              Try again
-            </Button>
+              {t('Try again')}</Button>
           )}
         </div>
       </div>
@@ -129,7 +129,7 @@ function CourseBody({ course: c, openModule }: { course: CourseDetail; openModul
       courseChanged(qc, side, c.id, started);
       navigate(lessonPath(side.base, c.id, started.resumeLessonId ?? started.lessons[0]?.id ?? target));
     } catch (err) {
-      setError(trainingProblem(err, 'Couldn’t start the course.'));
+      setError(trainingProblem(err, t('Couldn’t start the course.')));
     } finally {
       setBusy(false);
     }
@@ -143,10 +143,10 @@ function CourseBody({ course: c, openModule }: { course: CourseDetail; openModul
       button={
         target ? (
           <Button size="lg" className="!min-h-[44px] w-full sm:w-auto lg:w-full" variant={action === 'review' ? 'secondary' : 'primary'} loading={busy} onClick={() => void go()}>
-            {MAIN_ACTION_WORDS[mainAction(m)]}
+            {t(MAIN_ACTION_WORDS[mainAction(m)])}
           </Button>
         ) : (
-          <p className="text-sm text-ink-2">This course has no lessons yet.</p>
+          <p className="text-sm text-ink-2">{t('This course has no lessons yet.')}</p>
         )
       }
       error={error}
@@ -161,21 +161,20 @@ function CourseBody({ course: c, openModule }: { course: CourseDetail; openModul
       <div data-course-main className="flex min-w-0 flex-col gap-4">
         {m.certificate ? <CertificateView certificate={m.certificate} /> : null}
 
-        <section aria-label="About this course" className="card card-pad flex flex-col gap-3">
-          {c.summary ? <p className="whitespace-pre-line break-words text-sm text-ink">{c.summary}</p> : null}
+        <section aria-label={t('About this course')} className="card card-pad flex flex-col gap-3">
+          {c.summary ? <p dir="auto" className="whitespace-pre-line break-words text-sm text-ink">{c.summary}</p> : null}
           <div data-course-facts className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <CourseLength course={c} />
-            <span className="text-xs text-ink-2">· {withModules ? modulesText(modules.total) : lessonsText(c.lessons.length)}</span>
+            <span className="text-xs text-ink-2">{t('· {count}', { count: withModules ? modulesText(modules.total) : lessonsText(c.lessons.length) })}</span>
             {m.mandatory && !finished ? <MandatoryChip /> : null}
             {c.certificateOn && !m.certificate ? (
               <span className="inline-flex items-center gap-1 text-xs text-ink-2">
                 <AwardIcon size={14} />
-                Certificate when you finish
-              </span>
+                {t('Certificate when you finish')}</span>
             ) : null}
           </div>
-          {c.completionRule === 'QUIZZES' ? <p className="text-xs text-ink-2">Pass the quizzes to finish this course.</p> : null}
-          {c.inOrder ? <p className="text-xs text-ink-2">Take the lessons in order: each opens when the one before it is done.</p> : null}
+          {c.completionRule === 'QUIZZES' ? <p className="text-xs text-ink-2">{t('Pass the quizzes to finish this course.')}</p> : null}
+          {c.inOrder ? <p className="text-xs text-ink-2">{t('Take the lessons in order: each opens when the one before it is done.')}</p> : null}
         </section>
 
         {wide ? null : panel}
@@ -185,14 +184,13 @@ function CourseBody({ course: c, openModule }: { course: CourseDetail; openModul
         ) : (
           <section aria-labelledby="course-lessons" className="card card-pad">
             <h2 id="course-lessons" className="mb-2 font-display text-base font-bold text-ink">
-              Lessons
-            </h2>
+              {t('Lessons')}</h2>
             <ol className="flex flex-col divide-y divide-line">
               {c.lessons.map((l, i) => (
                 <LessonRow key={l.id} courseId={c.id} lesson={l} number={i + 1} />
               ))}
             </ol>
-            {c.lessons.length === 0 ? <p className="text-sm text-ink-2">No lessons yet.</p> : null}
+            {c.lessons.length === 0 ? <p className="text-sm text-ink-2">{t('No lessons yet.')}</p> : null}
           </section>
         )}
 
@@ -227,32 +225,34 @@ function ProgressPanel({ course: c, modules, wide, button, error }: { course: Co
   const finished = m.status === 'COMPLETED' || m.status === 'REVIEW';
   const done = modules ? modules.done : m.lessonsDone;
   const total = modules ? modules.total : c.lessonCount;
-  const label = `${done} of ${modules ? modulesText(total) : lessonsText(total)} done`;
-  const under = `${modules ? (total === 1 ? 'module' : 'modules') : total === 1 ? 'lesson' : 'lessons'} done`;
+  const label = modules
+    ? plural(total, { one: '{done} of {count} module done', other: '{done} of {count} modules done' }, { done })
+    : plural(total, { one: '{done} of {count} lesson done', other: '{done} of {count} lessons done' }, { done });
+  // The words under the count (no number in them: one entry each way, as Arabic needs no agreement with the count here).
+  const under = modules ? (total === 1 ? t('module done') : t('modules done')) : total === 1 ? t('lesson done') : t('lessons done');
   const left = m.status === 'COMPLETED' && m.newForRole === 0 ? null : minutesLeftText(lessonsLeft(c));
   const cert = certificateState(c);
   return (
     <section aria-labelledby={id} data-course-panel className="card card-pad flex flex-col gap-3 lg:text-center">
       <h2 id={id} className="sr-only">
-        Your progress
-      </h2>
+        {t('Your progress')}</h2>
       <div className="flex items-center gap-4 lg:flex-col">
         <ProgressRing done={done} total={total} label={label} size={wide ? 96 : 64} />
         <div className="flex min-w-0 flex-col gap-0.5">
           <p className="font-semibold text-ink">{under}</p>
           {left ? <p className="text-sm text-ink-2">{left}</p> : null}
-          {m.dueDay && !finished ? <p className={`text-sm font-semibold ${m.overdue ? OVERDUE_CLASS.text : 'text-ink-2'}`}>{m.overdue ? `Overdue · was due ${shortDay(m.dueDay)}` : `Due ${shortDay(m.dueDay)}`}</p> : null}
+          {m.dueDay && !finished ? <p className={`text-sm font-semibold ${m.overdue ? OVERDUE_CLASS.text : 'text-ink-2'}`}>{m.overdue ? t('Overdue · was due {day}', { day: shortDay(m.dueDay) }) : t('Due {day}', { day: shortDay(m.dueDay) })}</p> : null}
           {m.status === 'COMPLETED' && m.completedAt ? (
             <p className={`inline-flex items-center gap-1.5 text-sm font-semibold lg:justify-center ${STATUS_CLASS.DONE.text}`}>
               <TickIcon size={14} />
-              Done · {instantDay(m.completedAt)}
+              {t('Done · {day}', { day: instantDay(m.completedAt) })}
             </p>
           ) : null}
         </div>
       </div>
       {cert.kind === 'updated' && m.certificate ? <p className="text-sm font-semibold text-ink">{certificateWords(cert)}</p> : null}
-      {m.status === 'REVIEW' ? <p className="text-sm text-ink-2">Some lessons changed since you finished. Review the ones marked “Review” — your certificate stays valid meanwhile.</p> : null}
-      {m.status === 'RETAKE' ? <p className="text-sm text-ink-2">Your certificate has expired. Take the course again to get a new one.</p> : null}
+      {m.status === 'REVIEW' ? <p className="text-sm text-ink-2">{t('Some lessons changed since you finished. Review the ones marked “Review” — your certificate stays valid meanwhile.')}</p> : null}
+      {m.status === 'RETAKE' ? <p className="text-sm text-ink-2">{t('Your certificate has expired. Take the course again to get a new one.')}</p> : null}
       <div>{button}</div>
       {error ? (
         <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
@@ -274,7 +274,7 @@ function Downloads({ course: c }: { course: CourseDetail }) {
     try {
       await saveTrainingFile(side.api.file, f);
     } catch (err) {
-      setError(trainingProblem(err, `Couldn’t download ${f.name}.`));
+      setError(trainingProblem(err, t('Couldn’t download {file}.', { file: f.name })));
     } finally {
       setBusy(null);
     }
@@ -282,8 +282,7 @@ function Downloads({ course: c }: { course: CourseDetail }) {
   return (
     <section aria-labelledby="course-downloads" className="card card-pad flex flex-col gap-2">
       <h2 id="course-downloads" className="font-display text-base font-bold text-ink">
-        Downloads
-      </h2>
+        {t('Downloads')}</h2>
       <ul className="flex flex-col gap-1">
         {c.resources.map((f) => (
           <li key={f.id}>
@@ -291,13 +290,13 @@ function Downloads({ course: c }: { course: CourseDetail }) {
               type="button"
               onClick={() => void save(f)}
               disabled={busy === f.id}
-              aria-label={`Download ${f.name}`}
+              aria-label={t('Download {file}', { file: f.name })}
               className={`flex w-full items-center gap-2 rounded-lg px-2 py-2 text-start text-sm transition-colors hover:bg-ground disabled:opacity-60 ${TOUCH_MIN}`}
             >
               <span className="text-brand">
                 <DownloadIcon />
               </span>
-              <span className="min-w-0 flex-1 break-words font-semibold text-ink">{f.name}</span>
+              <span dir="auto" className="min-w-0 flex-1 break-words font-semibold text-ink">{f.name}</span>
               <span className="flex-none text-xs text-ink-2">{sizeText(f.sizeBytes)}</span>
             </button>
           </li>
@@ -327,26 +326,25 @@ function RateCourse({ course: c }: { course: CourseDetail }) {
     setSaid('');
     try {
       await side.api.feedback(c.id, { kind: 'RATING', rating: n });
-      setSaid(`Thanks — you gave it ${n} ${n === 1 ? 'star' : 'stars'}.`);
+      setSaid(plural(n, { one: 'Thanks — you gave it {count} star.', other: 'Thanks — you gave it {count} stars.' }));
       courseChanged(qc, side, c.id);
     } catch (err) {
       setRating(before);
-      setError(trainingProblem(err, 'Couldn’t save your rating.'));
+      setError(trainingProblem(err, t('Couldn’t save your rating.')));
     }
   };
   return (
     <section aria-labelledby={`${name}-title`} className="card card-pad flex flex-col gap-2">
       <h2 id={`${name}-title`} className="font-display text-base font-bold text-ink">
-        Rate this course
-      </h2>
+        {t('Rate this course')}</h2>
       <fieldset>
-        <legend className="sr-only">Your rating, 1 to 5 stars</legend>
+        <legend className="sr-only">{t('Your rating, 1 to 5 stars')}</legend>
         <div className="flex gap-1">
           {[1, 2, 3, 4, 5].map((n) => (
             <label key={n} className="relative grid h-10 w-10 cursor-pointer place-items-center rounded-lg text-warning hover:bg-ground has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand/40 touch-wide:h-11 touch-wide:w-11">
               <input type="radio" name={name} value={n} checked={rating === n} onChange={() => void rate(n)} className="sr-only" />
               <span className="sr-only">
-                {n} {n === 1 ? 'star' : 'stars'}
+                {plural(n, { one: '{count} star', other: '{count} stars' })}
               </span>
               <svg viewBox="0 0 24 24" width="24" height="24" fill={rating !== null && n <= rating ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
                 <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z" />
@@ -380,7 +378,7 @@ function Questions({ course: c }: { course: CourseDetail }) {
   const ask = async () => {
     const body = text.trim();
     if (!body) {
-      setError('Write your question first.');
+      setError(t('Write your question first.'));
       return;
     }
     setBusy(true);
@@ -390,10 +388,10 @@ function Questions({ course: c }: { course: CourseDetail }) {
       await side.api.feedback(c.id, { kind: 'QUESTION', body });
       setText('');
       setAsking(false);
-      setSaid('Sent. The training team will answer here, and you’ll be told.');
+      setSaid(t('Sent. The training team will answer here, and you’ll be told.'));
       courseChanged(qc, side, c.id);
     } catch (err) {
-      setError(trainingProblem(err, 'Couldn’t send your question.'));
+      setError(trainingProblem(err, t('Couldn’t send your question.')));
     } finally {
       setBusy(false);
     }
@@ -402,17 +400,14 @@ function Questions({ course: c }: { course: CourseDetail }) {
     <section aria-labelledby={`${id}-title`} className="card card-pad flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id={`${id}-title`} className="font-display text-base font-bold text-ink">
-          Questions
-        </h2>
+          {t('Questions')}</h2>
         <Button variant="secondary" size="sm" className={TOUCH_MIN} aria-expanded={asking} aria-controls={asking ? `${id}-box` : undefined} onClick={() => setAsking((v) => !v)}>
-          Ask a question
-        </Button>
+          {t('Ask a question')}</Button>
       </div>
       {asking ? (
         <div id={`${id}-box`} className="flex flex-col gap-2 rounded-xl border border-line p-3">
           <label htmlFor={`${id}-ask`} className="text-sm font-semibold text-ink">
-            Your question
-          </label>
+            {t('Your question')}</label>
           <textarea
             id={`${id}-ask`}
             value={text}
@@ -423,11 +418,9 @@ function Questions({ course: c }: { course: CourseDetail }) {
           />
           <div className="flex flex-wrap justify-end gap-2">
             <Button variant="ghost" className={TOUCH_MIN} onClick={() => setAsking(false)} disabled={busy}>
-              Cancel
-            </Button>
+              {t('Cancel')}</Button>
             <Button className={TOUCH_MIN} loading={busy} onClick={() => void ask()}>
-              Send question
-            </Button>
+              {t('Send question')}</Button>
           </div>
           {error ? (
             <p role="alert" className="text-sm text-danger">
@@ -443,17 +436,17 @@ function Questions({ course: c }: { course: CourseDetail }) {
         <ul className="flex flex-col gap-3">
           {c.questions.map((qa) => (
             <li key={qa.id} className="rounded-xl border border-line px-3 py-2.5">
-              <p className="whitespace-pre-line break-words text-sm font-semibold text-ink">{qa.question}</p>
+              <p dir="auto" className="whitespace-pre-line break-words text-sm font-semibold text-ink">{qa.question}</p>
               <p className="mt-0.5 text-xs text-ink-2">
-                {qa.mine ? 'You asked' : 'Asked'} {instantDay(qa.askedAt)}
+                {qa.mine ? t('You asked {day}', { day: instantDay(qa.askedAt) }) : t('Asked {day}', { day: instantDay(qa.askedAt) })}
               </p>
               {qa.answer ? (
                 <div className="mt-2 rounded-lg bg-ground px-3 py-2">
-                  <p className="text-xs font-semibold text-ink-2">Answer{qa.answeredAt ? ` · ${instantDay(qa.answeredAt)}` : ''}</p>
-                  <p className="mt-0.5 whitespace-pre-line break-words text-sm text-ink">{qa.answer}</p>
+                  <p className="text-xs font-semibold text-ink-2">{qa.answeredAt ? t('Answer · {day}', { day: instantDay(qa.answeredAt) }) : t('Answer')}</p>
+                  <p dir="auto" className="mt-0.5 whitespace-pre-line break-words text-sm text-ink">{qa.answer}</p>
                 </div>
               ) : (
-                <p className="mt-1 text-xs font-semibold text-warning">Waiting for an answer</p>
+                <p className="mt-1 text-xs font-semibold text-warning">{t('Waiting for an answer')}</p>
               )}
             </li>
           ))}

@@ -3,6 +3,7 @@ import type { RoleKey, TrainingModule } from '../../api/training';
 import { coursePath } from './learner';
 import { useLearn } from './training-queries';
 import { BookIcon } from './training-ui';
+import { t } from '../../lib/i18n';
 
 /**
  * Where Learn this feature goes: the one course for the module (opened at the feature's module when the course has
@@ -23,12 +24,12 @@ export function LearnLinkView({ to, compact = false }: { to: string; compact?: b
     <Link
       to={to}
       data-learn-link
-      aria-label="Learn this feature"
+      aria-label={t('Learn this feature')}
       className="inline-flex flex-none items-center gap-1.5 whitespace-nowrap rounded-lg px-1.5 py-0.5 text-sm font-semibold text-brand outline-none transition-colors hover:bg-brand/5 focus-visible:ring-2 focus-visible:ring-brand/40 touch-wide:!min-h-11"
     >
       <BookIcon />
-      <span className={compact ? '' : 'sm:hidden'}>Learn</span>
-      {compact ? null : <span className="max-sm:hidden">Learn this feature</span>}
+      <span className={compact ? '' : 'sm:hidden'}>{t('Learn')}</span>
+      {compact ? null : <span className="max-sm:hidden">{t('Learn this feature')}</span>}
     </Link>
   );
 }

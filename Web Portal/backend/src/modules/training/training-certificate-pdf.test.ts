@@ -249,3 +249,44 @@ describe('certificate file name', () => {
     expect(odd).toContain('TC-AAAA-BBBB-CCCC');
   });
 });
+
+describe('certificate PDF in Arabic (Arabic version, Dec 2026)', () => {
+  const ar = { ...base, lang: 'ar' as const, scorePct: 90, expiresAt: new Date('2027-11-11T08:00:00Z') };
+
+  it('says it all in Arabic, the lines set right to left ending at the column’s right edge; still one page', () => {
+    const pdf = buildCertificatePdf(ar);
+    expect(pageBoxes(pdf)).toHaveLength(1);
+    const text = textOf(pdf)[0]!;
+    for (const w of ['شهادة', 'إتمام', 'تُمنح هذه الشهادة إلى', 'لإتمام الدورة التالية بنجاح', 'رقم الشهادة', 'نتيجة الاختبار', 'امسح للتحقق']) expect(text).toContain(w);
+    expect(text).toContain('11 نوفمبر 2027');
+    expect(text).toContain('90%');
+    expect(text).not.toContain('CERTIFICATE');
+    expect(text).not.toContain('Scan to verify');
+    // Right-aligned: the heading ends at the column's right edge (CERT_TEXT.right).
+    const heading = lineWith(pdf, 'شهادة')!;
+    expect(heading).toBeDefined();
+    expect(heading.x + measureText('شهادة', heading.size, true)).toBeCloseTo(CERT_TEXT.right, 0);
+    // The ID's label is on the right, its value to its left.
+    const label = lineWith(pdf, 'رقم الشهادة')!;
+    const value = lineWith(pdf, base.code)!;
+    expect(label.x).toBeGreaterThan(value.x);
+  });
+
+  it('the QR code still links to the public check', () => {
+    const pdf = buildCertificatePdf(ar);
+    expect(pdf.toString('latin1')).toContain(base.verifyUrl);
+    const box = certQrBox(qrMatrix(base.verifyUrl).length);
+    expect(box.size).toBeGreaterThan(30 * MM - 0.01);
+  });
+
+  it('a revoked one carries the Arabic stamp', () => {
+    const pdf = buildCertificatePdf({ ...ar, status: 'REVOKED', revokedAt: new Date('2026-11-12T08:00:00Z'), revokedReason: 'Replaced' });
+    const text = textOf(pdf)[0]!;
+    expect(text).toContain('ملغاة');
+    expect(text).toContain('أُلغيت في');
+  });
+
+  it('English is unchanged when no language is given', () => {
+    expect(textOf(buildCertificatePdf(base))[0]).toContain('CERTIFICATE');
+  });
+});

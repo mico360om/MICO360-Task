@@ -15,13 +15,14 @@ import { PublishPanel } from '../../components/training/manage/PublishPanel';
 import { ModulesEditor } from '../../components/training/manage/ModulesEditor';
 import { LessonsEditor } from '../../components/training/manage/LessonsEditor';
 import { DownloadsSection } from '../../components/training/manage/DownloadsSection';
+import { t } from '../../lib/i18n';
 
 /** "Learning Hub › Manage › <course>". */
 const crumbs = (title: ReactNode) => (
   <Breadcrumbs
     items={[
-      { label: 'Learning Hub', to: '/training' },
-      { label: 'Manage', to: '/training/manage' },
+      { label: t('Learning Hub'), to: '/training' },
+      { label: t('Manage'), to: '/training/manage' },
       { label: title },
     ]}
   />
@@ -43,7 +44,7 @@ export function CourseEditorPage() {
   const courseQ = useQuery({ queryKey: manageKeys.course(id), queryFn: () => tc().manageCourse(id), enabled: !!id });
   const optionsQ = useManageOptions(courseQ.isSuccess);
   const course = courseQ.data;
-  usePageName(course ? course.title : 'Edit course');
+  usePageName(course ? course.title : t('Edit course'));
 
   const refreshed = courseQ.isSuccess && !courseQ.isFetching;
   useEffect(() => {
@@ -62,14 +63,14 @@ export function CourseEditorPage() {
     const status = courseQ.error instanceof ApiError ? courseQ.error.status : 0;
     return (
       <div data-page="course-editor">
-        {crumbs('Edit course')}
-        <PageHeader title="Edit course" />
+        {crumbs(t('Edit course'))}
+        <PageHeader title={t('Edit course')} />
         {status === 403 ? (
-          <EmptyState title="Only Training managers and administrators can manage the Learning Hub" description="Your own courses are in My learning." action={<Link to="/training" className={buttonClass('primary', 'md', '!min-h-[44px]')}>Go to My learning</Link>} />
+          <EmptyState title={t('Only Training managers and administrators can manage the Learning Hub')} description={t('Your own courses are in My learning.')} action={<Link to="/training" className={buttonClass('primary', 'md', '!min-h-[44px]')}>{t('Go to My learning')}</Link>} />
         ) : status === 404 ? (
-          <EmptyState title="This course doesn’t exist" description="It may have been deleted." />
+          <EmptyState title={t('This course doesn’t exist')} description={t('It may have been deleted.')} />
         ) : (
-          <LoadError what="the course" onRetry={() => void courseQ.refetch()} />
+          <LoadError what={t('the course')} onRetry={() => void courseQ.refetch()} />
         )}
       </div>
     );
@@ -77,9 +78,9 @@ export function CourseEditorPage() {
   if (!course) {
     return (
       <div data-page="course-editor">
-        {crumbs('Edit course')}
-        <PageHeader title="Edit course" />
-        <div className="skeleton h-96 rounded-2xl" role="status" aria-label="Loading the course" />
+        {crumbs(t('Edit course'))}
+        <PageHeader title={t('Edit course')} />
+        <div className="skeleton h-96 rounded-2xl" role="status" aria-label={t('Loading the course')} />
       </div>
     );
   }
@@ -92,16 +93,14 @@ export function CourseEditorPage() {
         title={course.title}
         actions={
           <Link to={`/training/courses/${encodeURIComponent(course.id)}`} className={buttonClass('secondary', 'md', '!min-h-[44px]')}>
-            Preview as learner
-          </Link>
+            {t('Preview as learner')}</Link>
         }
       />
       <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1">
         <span className="text-sm text-ink-2">{courseFacts({ ...course, lessonCount: course.lessons.length, minutes: course.lessons.reduce((s, l) => s + l.minutes, 0), moduleCount: course.modules.length })}</span>
         {course.status === 'PUBLISHED' ? (
           <Link to={`/training/manage?tab=assignments&course=${encodeURIComponent(course.id)}&assign=1`} className="inline-flex items-center text-sm font-semibold text-brand hover:underline touch-wide:!min-h-11">
-            Assign this course
-          </Link>
+            {t('Assign this course')}</Link>
         ) : null}
       </div>
       {course.notice ? <CourseNoticeLine text={course.notice} className="mb-4" /> : null}

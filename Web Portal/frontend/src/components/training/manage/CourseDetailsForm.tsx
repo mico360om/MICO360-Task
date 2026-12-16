@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from 'react';
-import { DIFFICULTIES, LIMITS, MODULE_LABELS, ROLE_KEYS, TRAINING_MODULES, type Audience, type CompletionRule, type CourseInput, type Difficulty, type ManageCourse, type RoleKey, type TargetOptions, type TrainingModule } from '../../../api/training';
+import { DIFFICULTIES, LIMITS, ROLE_KEYS, TRAINING_MODULES, type Audience, type CompletionRule, type CourseInput, type Difficulty, type ManageCourse, type RoleKey, type TargetOptions, type TrainingModule } from '../../../api/training';
 import { Button } from '../../ui/Button';
 import { Toggle } from '../../ui/Toggle';
 import { fieldClass } from '../../ui/Field';
@@ -9,6 +9,8 @@ import { DIFFICULTY_LABELS, Notice, ROLE_LABELS, SectionCard, TrainingPicture, p
 import { tc, useCourseCache } from './manage-queries';
 import { forcesClients } from './NewCourseDialog';
 import { FilePickButton, PICTURE_TYPES, UploadProgress, useUpload } from './uploads';
+import { t } from '../../../lib/i18n';
+import { moduleLabel } from '../training-words';
 
 interface Draft {
   title: string;
@@ -71,14 +73,14 @@ export function detailsPatch(c: ManageCourse, d: Draft): Partial<CourseInput> {
 
 /** Why the details can't be saved yet (the server checks the same), or null. */
 function detailsProblem(d: Draft): string | null {
-  if (!d.title.trim()) return 'Give the course a title.';
-  if (d.title.trim().length > LIMITS.courseTitle) return `Keep the title to ${LIMITS.courseTitle} characters.`;
-  if (d.summary.length > LIMITS.courseSummary) return `Keep the summary to ${LIMITS.courseSummary.toLocaleString('en-US')} characters.`;
+  if (!d.title.trim()) return t('Give the course a title.');
+  if (d.title.trim().length > LIMITS.courseTitle) return t('Keep the title to {n} characters.', { n: LIMITS.courseTitle });
+  if (d.summary.length > LIMITS.courseSummary) return t('Keep the summary to {n} characters.', { n: LIMITS.courseSummary.toLocaleString('en-US') });
   if (d.certificateMonths.trim()) {
     const n = Number(d.certificateMonths);
-    if (!Number.isInteger(n) || n < 1 || n > LIMITS.certificateMonthsMax) return `A certificate is valid for 1 to ${LIMITS.certificateMonthsMax} months (blank: it never expires).`;
+    if (!Number.isInteger(n) || n < 1 || n > LIMITS.certificateMonthsMax) return t('A certificate is valid for 1 to {most} months (blank: it never expires).', { most: LIMITS.certificateMonthsMax });
   }
-  if (d.issuerTitle.trim().length > LIMITS.issuerTitle) return `Keep the signer’s title to ${LIMITS.issuerTitle} characters.`;
+  if (d.issuerTitle.trim().length > LIMITS.issuerTitle) return t('Keep the signer’s title to {n} characters.', { n: LIMITS.issuerTitle });
   return null;
 }
 
@@ -116,7 +118,7 @@ export function CourseDetailsForm({ course, options }: { course: ManageCourse; o
       setSaved(true);
       cache.setCourse(next);
     } catch (err) {
-      setProblem(`Couldn’t save the details. ${problemText(err)}`);
+      setProblem(t('Couldn’t save the details. {problem}', { problem: problemText(err) }));
     } finally {
       setBusy(false);
     }
@@ -130,44 +132,44 @@ export function CourseDetailsForm({ course, options }: { course: ManageCourse; o
   const toggleIn = <T extends string>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
   return (
-    <SectionCard id="tc-ed-details" title="Details">
+    <SectionCard id="tc-ed-details" title={t('Details')}>
       <form onSubmit={(e) => void save(e)} noValidate className="flex flex-col gap-4">
         {/* 12 Nov: a quiet note instead of a STARTER badge (nothing a learner sees). */}
-        {course.starter ? <p className="-mt-1 text-xs text-ink-2">Comes with MICO360</p> : null}
+        {course.starter ? <p className="-mt-1 text-xs text-ink-2">{t('Comes with MICO360')}</p> : null}
         {problem ? <Notice>{problem}</Notice> : null}
-        {saved ? <Notice tone="ok">Details saved.</Notice> : null}
-        <FormRow label="Title" htmlFor={ids.title}>
+        {saved ? <Notice tone="ok">{t('Details saved.')}</Notice> : null}
+        <FormRow label={t('Title')} htmlFor={ids.title}>
           <input id={ids.title} value={draft.title} onChange={(e) => set({ title: e.target.value })} onKeyDown={stayOnEnter} maxLength={LIMITS.courseTitle} dir="auto" aria-required="true" className={fieldClass(false, 'w-full')} />
         </FormRow>
-        <FormRow label="Summary" htmlFor={ids.summary} optional hint={`${draft.summary.length.toLocaleString('en-US')}/${LIMITS.courseSummary.toLocaleString('en-US')} — what learners will be able to do.`} hintId={ids.summaryHint}>
+        <FormRow label={t('Summary')} htmlFor={ids.summary} optional hint={t('{used}/{most} — what learners will be able to do.', { used: draft.summary.length.toLocaleString('en-US'), most: LIMITS.courseSummary.toLocaleString('en-US') })} hintId={ids.summaryHint}>
           <textarea id={ids.summary} rows={3} value={draft.summary} onChange={(e) => set({ summary: e.target.value })} maxLength={LIMITS.courseSummary} dir="auto" aria-describedby={ids.summaryHint} className={fieldClass(false, 'w-full resize-y')} />
         </FormRow>
         <div className="grid gap-4 sm:grid-cols-2">
-          <FormRow label="Module" htmlFor={ids.module}>
+          <FormRow label={t('Module')} htmlFor={ids.module}>
             <select id={ids.module} value={draft.moduleKey} onChange={(e) => set({ moduleKey: e.target.value as TrainingModule })} className={fieldClass(false, 'w-full')}>
-              {TRAINING_MODULES.map((m) => <option key={m} value={m}>{MODULE_LABELS[m]}</option>)}
+              {TRAINING_MODULES.map((m) => <option key={m} value={m}>{moduleLabel(m)}</option>)}
             </select>
           </FormRow>
-          <FormRow label="Difficulty" htmlFor={ids.difficulty}>
+          <FormRow label={t('Difficulty')} htmlFor={ids.difficulty}>
             <select id={ids.difficulty} value={draft.difficulty} onChange={(e) => set({ difficulty: e.target.value as Difficulty })} className={fieldClass(false, 'w-full')}>
               {DIFFICULTIES.map((d) => <option key={d} value={d}>{DIFFICULTY_LABELS[d]}</option>)}
             </select>
           </FormRow>
         </div>
         <ChoiceGroup<Audience>
-          legend="For"
+          legend={t('For')}
           name={`${course.id}-audience`}
           value={audience}
           onChange={(a) => set({ audience: a })}
           options={[
-            { value: 'STAFF', label: 'Staff', hint: 'Only staff who can use the module see it.', disabled: forcesClients(draft.moduleKey) },
-            { value: 'CLIENTS', label: 'Clients', hint: 'Client accounts, in the Client portal. Never shown to staff as theirs.' },
+            { value: 'STAFF', label: t('Staff'), hint: t('Only staff who can use the module see it.'), disabled: forcesClients(draft.moduleKey) },
+            { value: 'CLIENTS', label: t('Clients'), hint: t('Client accounts, in the Client portal. Never shown to staff as theirs.') },
           ]}
         />
         {audience === 'STAFF' ? (
           <fieldset className="min-w-0">
-            <legend className="mb-1.5 text-sm font-semibold text-ink">Roles</legend>
-            <p className="mb-2 text-xs text-ink-2">None ticked: everyone who can use the module.</p>
+            <legend className="mb-1.5 text-sm font-semibold text-ink">{t('Roles')}</legend>
+            <p className="mb-2 text-xs text-ink-2">{t('None ticked: everyone who can use the module.')}</p>
             <div className="grid gap-2 sm:grid-cols-2">
               {ROLE_KEYS.map((r) => (
                 <label key={r} className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-line px-3 py-2 text-sm text-ink hover:bg-ground touch-wide:!min-h-11">
@@ -179,57 +181,57 @@ export function CourseDetailsForm({ course, options }: { course: ManageCourse; o
           </fieldset>
         ) : null}
         <ChoiceGroup<CompletionRule>
-          legend="Finished when"
+          legend={t('Finished when')}
           name={`${course.id}-completion`}
           value={draft.completionRule}
           onChange={(r) => set({ completionRule: r })}
           options={[
-            { value: 'ALL_LESSONS', label: 'All lessons are done', hint: 'A quiz counts when it is passed.' },
-            { value: 'QUIZZES', label: 'The quizzes are passed', hint: 'Without a quiz: all lessons.' },
+            { value: 'ALL_LESSONS', label: t('All lessons are done'), hint: t('A quiz counts when it is passed.') },
+            { value: 'QUIZZES', label: t('The quizzes are passed'), hint: t('Without a quiz: all lessons.') },
           ]}
         />
         <div className="flex items-center justify-between gap-4 rounded-lg border border-line p-3">
           <div className="min-w-0">
-            <div className="text-sm font-medium text-ink">Lessons in order</div>
-            <div id={ids.inOrderHint} className="text-xs text-ink-2">A lesson opens only when the ones before it are done.</div>
+            <div className="text-sm font-medium text-ink">{t('Lessons in order')}</div>
+            <div id={ids.inOrderHint} className="text-xs text-ink-2">{t('A lesson opens only when the ones before it are done.')}</div>
           </div>
-          <Toggle on={draft.inOrder} onChange={() => set({ inOrder: !draft.inOrder })} label="Lessons in order" describedBy={ids.inOrderHint} />
+          <Toggle on={draft.inOrder} onChange={() => set({ inOrder: !draft.inOrder })} label={t('Lessons in order')} describedBy={ids.inOrderHint} />
         </div>
 
         <div className="flex flex-col gap-3 rounded-lg border border-line p-3">
           <div className="flex items-center justify-between gap-4">
             <div className="min-w-0">
-              <div className="text-sm font-medium text-ink">Certificate</div>
-              <div id={ids.certHint} className="text-xs text-ink-2">An A4 certificate with a code anyone can check, when the course is completed.</div>
+              <div className="text-sm font-medium text-ink">{t('Certificate')}</div>
+              <div id={ids.certHint} className="text-xs text-ink-2">{t('An A4 certificate with a code anyone can check, when the course is completed.')}</div>
             </div>
-            <Toggle on={draft.certificateOn} onChange={() => set({ certificateOn: !draft.certificateOn })} label="Certificate" describedBy={ids.certHint} />
+            <Toggle on={draft.certificateOn} onChange={() => set({ certificateOn: !draft.certificateOn })} label={t('Certificate')} describedBy={ids.certHint} />
           </div>
           {draft.certificateOn ? (
             <div className="grid gap-4 sm:grid-cols-2">
-              <FormRow label="Valid for (months)" htmlFor={ids.months} hint="Blank: it never expires. Before it does, people are reminded to take the course again." hintId={ids.monthsHint}>
-                <input id={ids.months} type="number" inputMode="numeric" min={1} max={LIMITS.certificateMonthsMax} value={draft.certificateMonths} onChange={(e) => set({ certificateMonths: e.target.value })} onKeyDown={stayOnEnter} aria-describedby={ids.monthsHint} placeholder="Never expires" className={fieldClass(false, 'w-full')} />
+              <FormRow label={t('Valid for (months)')} htmlFor={ids.months} hint={t('Blank: it never expires. Before it does, people are reminded to take the course again.')} hintId={ids.monthsHint}>
+                <input id={ids.months} type="number" inputMode="numeric" min={1} max={LIMITS.certificateMonthsMax} value={draft.certificateMonths} onChange={(e) => set({ certificateMonths: e.target.value })} onKeyDown={stayOnEnter} aria-describedby={ids.monthsHint} placeholder={t('Never expires')} className={fieldClass(false, 'w-full')} />
               </FormRow>
-              <FormRow label="Issued by" htmlFor={ids.issuer} optional>
+              <FormRow label={t('Issued by')} htmlFor={ids.issuer} optional>
                 <select id={ids.issuer} value={draft.issuerUserId} onChange={(e) => set({ issuerUserId: e.target.value })} className={fieldClass(false, 'w-full')}>
-                  <option value="">Nobody named</option>
+                  <option value="">{t('Nobody named')}</option>
                   {(options?.issuers ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                  {draft.issuerUserId && options && !options.issuers.some((p) => p.id === draft.issuerUserId) ? <option value={draft.issuerUserId}>Someone who can no longer sign</option> : null}
+                  {draft.issuerUserId && options && !options.issuers.some((p) => p.id === draft.issuerUserId) ? <option value={draft.issuerUserId}>{t('Someone who can no longer sign')}</option> : null}
                 </select>
               </FormRow>
-              <FormRow label="Their title" htmlFor={ids.issuerTitle} optional hint="e.g. Training manager">
+              <FormRow label={t('Their title')} htmlFor={ids.issuerTitle} optional hint={t('e.g. Training manager')}>
                 <input id={ids.issuerTitle} value={draft.issuerTitle} onChange={(e) => set({ issuerTitle: e.target.value })} onKeyDown={stayOnEnter} maxLength={LIMITS.issuerTitle} dir="auto" className={fieldClass(false, 'w-full')} />
               </FormRow>
               <div className="flex min-w-0 flex-col gap-1.5">
                 <span className="text-sm font-semibold text-ink">
-                  Signature picture<span className="font-normal text-ink-2"> (optional)</span>
+                  {t('Signature picture')}<span className="font-normal text-ink-2"> {t('(optional)')}</span>
                 </span>
                 {draft.signatureFileId ? (
                   <div className="flex flex-wrap items-center gap-3">
-                    <TrainingPicture fileId={draft.signatureFileId} alt="The signature on the certificate" className="h-16 w-40 bg-white" />
-                    <Button type="button" variant="ghost" size="sm" onClick={() => set({ signatureFileId: null })} className="touch-wide:!min-h-11">Remove signature</Button>
+                    <TrainingPicture fileId={draft.signatureFileId} alt={t('The signature on the certificate')} className="h-16 w-40 bg-white" />
+                    <Button type="button" variant="ghost" size="sm" onClick={() => set({ signatureFileId: null })} className="touch-wide:!min-h-11">{t('Remove signature')}</Button>
                   </div>
                 ) : (
-                  <FilePickButton label="Upload a signature" accept={PICTURE_TYPES} disabled={signature.busy} onPick={(f) => void pickSignature(f)} />
+                  <FilePickButton label={t('Upload a signature')} accept={PICTURE_TYPES} disabled={signature.busy} onPick={(f) => void pickSignature(f)} />
                 )}
                 <UploadProgress progress={signature.progress} />
                 {signature.problem ? <p role="alert" className="text-xs font-medium text-danger">{signature.problem}</p> : null}
@@ -239,8 +241,8 @@ export function CourseDetailsForm({ course, options }: { course: ManageCourse; o
         </div>
 
         <fieldset className="min-w-0">
-          <legend className="mb-1.5 text-sm font-semibold text-ink">Companies</legend>
-          <p className="mb-2 text-xs text-ink-2">None ticked: every company. Ticked: only their people (and clients of their projects).</p>
+          <legend className="mb-1.5 text-sm font-semibold text-ink">{t('Companies')}</legend>
+          <p className="mb-2 text-xs text-ink-2">{t('None ticked: every company. Ticked: only their people (and clients of their projects).')}</p>
           {options ? (
             options.companies.length ? (
               <div className="grid gap-2 sm:grid-cols-2">
@@ -252,7 +254,7 @@ export function CourseDetailsForm({ course, options }: { course: ManageCourse; o
                 ))}
               </div>
             ) : (
-              <p className="text-sm text-ink-2">No companies.</p>
+              <p className="text-sm text-ink-2">{t('No companies.')}</p>
             )
           ) : (
             <div className="skeleton h-10 rounded-lg" aria-hidden="true" />
@@ -260,8 +262,8 @@ export function CourseDetailsForm({ course, options }: { course: ManageCourse; o
         </fieldset>
 
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" loading={busy} disabled={!changed} className="!min-h-[44px]">Save details</Button>
-          {!changed ? <span className="text-xs text-ink-2">No changes to save.</span> : null}
+          <Button type="submit" loading={busy} disabled={!changed} className="!min-h-[44px]">{t('Save details')}</Button>
+          {!changed ? <span className="text-xs text-ink-2">{t('No changes to save.')}</span> : null}
         </div>
       </form>
     </SectionCard>

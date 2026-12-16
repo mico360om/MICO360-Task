@@ -1,5 +1,6 @@
 import type { CourseDetail, LessonKind, TrainingModule } from '../../api/training';
 import { courseIconKey, moduleKeyOf } from './dashboard-rules';
+import { t } from '../../lib/i18n';
 
 /**
  * Where a lesson sits and what comes next (1.23.36, "Lesson + module outline"; pure, tested). Read from the course's
@@ -67,10 +68,11 @@ export function lessonOutline(course: CourseDetail, lessonId: string): LessonOut
 }
 
 /** The panel's heading: "In this module", or "In this course" for a course without modules. */
-export const outlineHeading = (o: Pick<LessonOutlineModel, 'scope'>) => (o.scope === 'module' ? 'In this module' : 'In this course');
+export const outlineHeading = (o: Pick<LessonOutlineModel, 'scope'>) => (o.scope === 'module' ? t('In this module') : t('In this course'));
 
 /** The phone's button that opens the list: "Lessons in this module · 2 of 3". */
-export const outlineButtonText = (o: Pick<LessonOutlineModel, 'scope' | 'at' | 'total'>) => `Lessons in this ${o.scope === 'module' ? 'module' : 'course'} · ${o.at + 1} of ${o.total}`;
+export const outlineButtonText = (o: Pick<LessonOutlineModel, 'scope' | 'at' | 'total'>) =>
+  o.scope === 'module' ? t('Lessons in this module · {at} of {total}', { at: o.at + 1, total: o.total }) : t('Lessons in this course · {at} of {total}', { at: o.at + 1, total: o.total });
 
 /** What a quiz covers (its start page): the lessons before it in its module or course, other quizzes left out. */
 export function quizCovers(o: Pick<LessonOutlineModel, 'items' | 'at'>): string[] {
@@ -81,8 +83,8 @@ export function quizCovers(o: Pick<LessonOutlineModel, 'items' | 'at'>): string[
 export type NextWay =
   | { kind: 'lesson'; label: string; lessonId: string; prefix?: string; title?: string }
   | { kind: 'module'; label: string; lessonId: string; prefix: string; title: string }
-  | { kind: 'finish'; label: 'Finish course' }
-  | { kind: 'course'; label: 'Back to the course' };
+  | { kind: 'finish'; label: string }
+  | { kind: 'course'; label: string };
 
 /**
  * The lesson's one way on, in words that say where it goes: "Next: <the next lesson>"; on a module's last lesson,
@@ -91,17 +93,17 @@ export type NextWay =
  */
 export function nextWay(a: { course: CourseDetail | undefined; lessonId: string; nextLessonId: string | null; doneAfter: boolean; finishesCourse: boolean }): NextWay {
   // The button that finishes the course says so, even when lessons come after it (taken earlier, out of order).
-  if (a.finishesCourse) return { kind: 'finish', label: 'Finish course' };
-  if (!a.nextLessonId) return { kind: 'course', label: 'Back to the course' };
+  if (a.finishesCourse) return { kind: 'finish', label: t('Finish course') };
+  if (!a.nextLessonId) return { kind: 'course', label: t('Back to the course') };
   const lessonId = a.nextLessonId;
   const next = a.course?.lessons.find((l) => l.id === lessonId);
-  if (!a.course || !next) return { kind: 'lesson', label: 'Next lesson', lessonId };
+  if (!a.course || !next) return { kind: 'lesson', label: t('Next lesson'), lessonId };
   if (a.course.modules.length && a.doneAfter) {
     const mine = a.course.modules.find((m) => m.lessonIds.includes(a.lessonId));
     const theirs = a.course.modules.find((m) => m.lessonIds.includes(lessonId));
-    if (theirs && mine && theirs.id !== mine.id) return { kind: 'module', label: `Next module: ${theirs.title}`, lessonId, prefix: 'Next module: ', title: theirs.title };
+    if (theirs && mine && theirs.id !== mine.id) return { kind: 'module', label: t('Next module: {title}', { title: theirs.title }), lessonId, prefix: t('Next module: '), title: theirs.title };
   }
-  return { kind: 'lesson', label: `Next: ${next.title}`, lessonId, prefix: 'Next: ', title: next.title };
+  return { kind: 'lesson', label: t('Next: {title}', { title: next.title }), lessonId, prefix: t('Next: '), title: next.title };
 }
 
 /**

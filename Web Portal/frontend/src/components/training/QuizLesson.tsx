@@ -12,6 +12,7 @@ import { useLearner } from './learner';
 import { sideKeys } from './training-queries';
 import { ClockIcon, TOUCH_MIN, TickIcon, trainingProblem } from './training-ui';
 import { clockLeft, quizFacts } from './training-words';
+import { plural, t as tx } from '../../lib/i18n';
 
 /** How soon after a change the answers are saved (and again every few seconds while some are unsaved). */
 export const ANSWERS_SAVE_MS = 1_500;
@@ -32,7 +33,7 @@ export function startingAnswers(paper: AttemptPaper): Answers {
 export const unansweredOf = (paper: AttemptPaper, answers: Answers) => paper.questions.filter((q) => q.kind !== 'ORDER' && !(answers[q.id]?.length ?? 0));
 
 /** "2 tries left", "no tries left", "try as often as you like". */
-const triesText = (left: number | null) => (left === null ? 'try as often as you like' : left === 0 ? 'no tries left' : `${left} ${left === 1 ? 'try' : 'tries'} left`);
+const triesText = (left: number | null) => (left === null ? tx('try as often as you like') : left === 0 ? tx('no tries left') : plural(left, { one: '{count} try left', other: '{count} tries left' }));
 
 /**
  * A quiz lesson (owner answer 5; 12 Nov §5; 1.23.36 look). The start page says what to expect — the questions, the
@@ -57,7 +58,7 @@ export function QuizLesson({ lesson, onDone, covers = [], onActivity }: { lesson
   const [busy, setBusy] = useState<'start' | 'last' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  if (!quiz) return <p className="card card-pad text-sm text-ink-2">This quiz isn’t ready yet.</p>;
+  if (!quiz) return <p className="card card-pad text-sm text-ink-2">{tx('This quiz isn’t ready yet.')}</p>;
 
   const start = async () => {
     onActivity?.();
@@ -68,7 +69,7 @@ export function QuizLesson({ lesson, onDone, covers = [], onActivity }: { lesson
       setResult(null);
       setPaper(p);
     } catch (err) {
-      setError(trainingProblem(err, 'Couldn’t start the quiz.'));
+      setError(trainingProblem(err, tx('Couldn’t start the quiz.')));
     } finally {
       setBusy(null);
     }
@@ -83,7 +84,7 @@ export function QuizLesson({ lesson, onDone, covers = [], onActivity }: { lesson
       setFresh(false);
       setResult(await side.api.result(quiz.lastAttemptId));
     } catch (err) {
-      setError(trainingProblem(err, 'Couldn’t load your last result.'));
+      setError(trainingProblem(err, tx('Couldn’t load your last result.')));
     } finally {
       setBusy(null);
     }
@@ -121,15 +122,15 @@ export function QuizLesson({ lesson, onDone, covers = [], onActivity }: { lesson
 
   const passed = quiz.best?.passed === true;
   return (
-    <section aria-label="Quiz" className="card card-pad flex flex-col gap-4">
+    <section aria-label={tx('Quiz')} className="card card-pad flex flex-col gap-4">
       {passed ? (
         <p className="inline-flex items-center gap-2 font-semibold text-success">
           <TickIcon />
-          {`You passed with ${quiz.best!.scorePct}%.`}
+          {tx('You passed with {score}%.', { score: quiz.best!.scorePct })}
         </p>
       ) : (
         <>
-          <ul aria-label="About this quiz" className="flex flex-wrap gap-2">
+          <ul aria-label={tx('About this quiz')} className="flex flex-wrap gap-2">
             {quizFacts(quiz, lesson.minutes).map((f, i) => (
               <li key={i} className="inline-flex items-center gap-1.5 rounded-lg bg-ground px-2.5 py-1.5 text-sm font-semibold text-ink">
                 {f}
@@ -138,22 +139,21 @@ export function QuizLesson({ lesson, onDone, covers = [], onActivity }: { lesson
           </ul>
           {covers.length ? (
             <div>
-              <p className="text-sm font-semibold text-ink">This quiz covers:</p>
-              <ul aria-label="This quiz covers" className="mt-1 list-disc space-y-0.5 ps-5 text-sm text-ink-2">
-                {covers.map((t, i) => (
+              <p className="text-sm font-semibold text-ink">{tx('This quiz covers:')}</p>
+              <ul aria-label={tx('This quiz covers')} className="mt-1 list-disc space-y-0.5 ps-5 text-sm text-ink-2">
+                {covers.map((title, i) => (
                   <li key={i} className="break-words">
-                    <bdi>{t}</bdi>
+                    <bdi>{title}</bdi>
                   </li>
                 ))}
               </ul>
             </div>
           ) : null}
-          {quiz.best ? <p className="text-sm text-ink-2">{`Your best so far: ${quiz.best.scorePct}%.`}</p> : null}
+          {quiz.best ? <p className="text-sm text-ink-2">{tx('Your best so far: {score}%.', { score: quiz.best.scorePct })}</p> : null}
           {quiz.timeLimitMinutes ? (
             <p className="inline-flex items-start gap-1.5 text-xs text-ink-2">
               <ClockIcon />
-              The clock starts when you start. When the time is up, your answers are handed in by themselves.
-            </p>
+              {tx('The clock starts when you start. When the time is up, your answers are handed in by themselves.')}</p>
           ) : null}
           {!quiz.canStart && quiz.reason ? <p className="text-sm text-ink-2">{quiz.reason}</p> : null}
         </>
@@ -162,22 +162,19 @@ export function QuizLesson({ lesson, onDone, covers = [], onActivity }: { lesson
         {passed ? (
           quiz.lastAttemptId ? (
             <Button variant="secondary" className={TOUCH_MIN} loading={busy === 'last'} onClick={() => void showLast()}>
-              See your answers
-            </Button>
+              {tx('See your answers')}</Button>
           ) : null
         ) : quiz.openAttemptId ? (
           <Button className={TOUCH_MIN} loading={busy === 'start'} onClick={() => void start()}>
-            Resume quiz
-          </Button>
+            {tx('Resume quiz')}</Button>
         ) : quiz.canStart ? (
           <Button className={TOUCH_MIN} loading={busy === 'start'} onClick={() => void start()}>
-            {quiz.attemptsUsed > 0 ? 'Try again' : 'Start quiz'}
+            {quiz.attemptsUsed > 0 ? tx('Try again') : tx('Start quiz')}
           </Button>
         ) : null}
         {!passed && quiz.lastAttemptId ? (
           <Button variant="ghost" className={TOUCH_MIN} loading={busy === 'last'} onClick={() => void showLast()}>
-            See your last result
-          </Button>
+            {tx('See your last result')}</Button>
         ) : null}
       </div>
       {error ? (
@@ -280,7 +277,7 @@ function QuizPaper({ paper, onResult }: { paper: AttemptPaper; onResult: (r: Att
         }
       }
       handingIn.current = false;
-      setError(trainingProblem(err, 'Couldn’t hand in your answers.'));
+      setError(trainingProblem(err, tx('Couldn’t hand in your answers.')));
     } finally {
       setBusy(false);
     }
@@ -298,10 +295,10 @@ function QuizPaper({ paper, onResult }: { paper: AttemptPaper; onResult: (r: Att
     if (left === null) return;
     if (left <= LAST_MINUTE_MS && left > 0 && !lastMinuteSaid.current) {
       lastMinuteSaid.current = true;
-      setSaid('One minute left.');
+      setSaid(tx('One minute left.'));
     }
     if (left <= 0 && !handingIn.current) {
-      setSaid('Time is up. Your answers are being handed in.');
+      setSaid(tx('Time is up. Your answers are being handed in.'));
       void handInRef.current(true);
     }
   }, [left]);
@@ -320,10 +317,10 @@ function QuizPaper({ paper, onResult }: { paper: AttemptPaper; onResult: (r: Att
   const last = at === questions.length - 1;
 
   return (
-    <section aria-label="Quiz" className="flex flex-col gap-4">
+    <section aria-label={tx('Quiz')} className="flex flex-col gap-4">
       <div className="card card-pad flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-2">
-          <ol aria-label="Questions" className="flex flex-wrap gap-1.5">
+          <ol aria-label={tx('Questions')} className="flex flex-wrap gap-1.5">
             {questions.map((q, i) => {
               const done = q.kind === 'ORDER' || (answers[q.id]?.length ?? 0) > 0;
               return (
@@ -331,7 +328,7 @@ function QuizPaper({ paper, onResult }: { paper: AttemptPaper; onResult: (r: Att
                   <button
                     type="button"
                     onClick={() => goTo(i)}
-                    aria-label={`Question ${i + 1}, ${done ? 'answered' : 'not answered'}`}
+                    aria-label={done ? tx('Question {n}, answered', { n: i + 1 }) : tx('Question {n}, not answered', { n: i + 1 })}
                     aria-current={i === at ? 'step' : undefined}
                     className={`grid h-7 w-7 place-items-center rounded-full text-xs font-semibold transition-colors touch-wide:h-11 touch-wide:w-11 ${
                       i === at ? 'bg-brand text-white' : done ? 'bg-brand/15 text-brand' : 'border border-line bg-surface text-ink-2 hover:bg-ground'
@@ -344,13 +341,13 @@ function QuizPaper({ paper, onResult }: { paper: AttemptPaper; onResult: (r: Att
             })}
           </ol>
           <p className="text-xs text-ink-2" aria-live="polite">
-            {saveState === 'saving' ? 'Saving your answers…' : saveState === 'failed' ? 'Your answers couldn’t be saved just now — trying again.' : saveState === 'unsaved' ? 'Saving soon…' : 'Your answers are saved as you go.'}
+            {saveState === 'saving' ? tx('Saving your answers…') : saveState === 'failed' ? tx('Your answers couldn’t be saved just now — trying again.') : saveState === 'unsaved' ? tx('Saving soon…') : tx('Your answers are saved as you go.')}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {left !== null ? (
             <span data-quiz-clock className={`rounded-lg px-3 py-1.5 font-mono text-sm font-semibold tabular-nums ${left <= LAST_MINUTE_MS ? 'bg-danger-soft text-danger' : 'bg-ground text-ink'}`}>
-              <span className="sr-only">Time left: </span>
+              <span className="sr-only">{tx('Time left:')}{' '}</span>
               {clockLeft(left)}
             </span>
           ) : null}
@@ -375,19 +372,16 @@ function QuizPaper({ paper, onResult }: { paper: AttemptPaper; onResult: (r: Att
       <LessonControls inline={(c) => <div data-quiz-controls className="card flex flex-wrap items-center gap-2 px-3 py-2.5 sm:px-4">{c}</div>}>
         {at > 0 ? (
           <Button variant="secondary" className={`flex-none ${TOUCH_MIN}`} onClick={() => goTo(at - 1)}>
-            Back
-          </Button>
+            {tx('Back')}</Button>
         ) : null}
         <span className="ms-auto flex flex-wrap items-center justify-end gap-2">
           {!last ? (
             <Button variant={unanswered.length ? 'primary' : 'secondary'} className={TOUCH_MIN} onClick={() => goTo(at + 1)}>
-              Next
-            </Button>
+              {tx('Next')}</Button>
           ) : null}
           {last || unanswered.length === 0 ? (
             <Button className={TOUCH_MIN} loading={busy} onClick={() => (unanswered.length ? setConfirming(true) : void handIn())}>
-              Hand in
-            </Button>
+              {tx('Hand in')}</Button>
           ) : null}
         </span>
       </LessonControls>
@@ -398,15 +392,14 @@ function QuizPaper({ paper, onResult }: { paper: AttemptPaper; onResult: (r: Att
       ) : null}
       {confirming ? (
         <ConfirmDialog
-          title={unanswered.length === 1 ? 'Hand in with 1 question unanswered?' : `Hand in with ${unanswered.length} questions unanswered?`}
-          confirmLabel="Hand in"
-          keepLabel="Keep answering"
+          title={plural(unanswered.length, { one: 'Hand in with {count} question unanswered?', other: 'Hand in with {count} questions unanswered?' })}
+          confirmLabel={tx('Hand in')}
+          keepLabel={tx('Keep answering')}
           tone="primary"
           onConfirm={() => void handIn()}
           onClose={() => setConfirming(false)}
         >
-          An unanswered question counts as wrong.
-        </ConfirmDialog>
+          {tx('An unanswered question counts as wrong.')}</ConfirmDialog>
       ) : null}
     </section>
   );
@@ -429,14 +422,14 @@ function QuestionCard({
   headingRef?: RefObject<HTMLHeadingElement>;
 }) {
   const name = `answer-${q.id}`;
-  const hint = q.kind === 'MULTIPLE' ? 'Choose all that apply.' : q.kind === 'ORDER' ? 'Put these in the right order with the Move up and Move down buttons.' : null;
+  const hint = q.kind === 'MULTIPLE' ? tx('Choose all that apply.') : q.kind === 'ORDER' ? tx('Put these in the right order with the Move up and Move down buttons.') : null;
   return (
     <section id={`question-${q.id}`} aria-labelledby={`${name}-title`} className="card card-pad flex scroll-mt-20 flex-col gap-3">
       <div>
         <p className="text-xs font-semibold uppercase tracking-wide text-ink-3">
-          Question {index + 1} of {total}
+          {tx('Question {n} of {total}', { n: index + 1, total })}
         </p>
-        <h2 id={`${name}-title`} ref={headingRef} tabIndex={-1} className="mt-1 whitespace-pre-line break-words font-display text-base font-bold text-ink outline-none">
+        <h2 id={`${name}-title`} ref={headingRef} tabIndex={-1} dir="auto" className="mt-1 whitespace-pre-line break-words font-display text-base font-bold text-ink outline-none">
           {q.prompt}
         </h2>
         {hint ? <p className="mt-1 text-xs text-ink-2">{hint}</p> : null}
@@ -494,7 +487,7 @@ function OrderAnswer({ q, value, onChange }: { q: PaperQuestion; value: string[]
     next[i] = order[j]!;
     next[j] = id;
     onChange(next);
-    setSaid(`Moved “${text.get(id)}” to place ${j + 1} of ${order.length}.`);
+    setSaid(tx('Moved “{item}” to place {place} of {total}.', { item: text.get(id) ?? '', place: j + 1, total: order.length }));
     // Keep the focus on the moved item: the same button, or the other one at the end of the list.
     const edge = (by === -1 && j === 0) || (by === 1 && j === order.length - 1);
     setFocus(`${id}:${edge ? (by === -1 ? 'down' : 'up') : by === -1 ? 'up' : 'down'}`);
@@ -513,7 +506,7 @@ function OrderAnswer({ q, value, onChange }: { q: PaperQuestion; value: string[]
                 ref={(el) => void buttons.current.set(`${id}:up`, el)}
                 onClick={() => move(id, -1)}
                 disabled={i === 0}
-                aria-label={`Move “${text.get(id)}” up`}
+                aria-label={tx('Move “{item}” up', { item: text.get(id) ?? '' })}
                 className="grid h-9 w-9 place-items-center rounded-lg border border-line text-ink-2 transition-colors hover:bg-ground hover:text-ink disabled:opacity-40 touch-wide:h-11 touch-wide:w-11"
               >
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -525,7 +518,7 @@ function OrderAnswer({ q, value, onChange }: { q: PaperQuestion; value: string[]
                 ref={(el) => void buttons.current.set(`${id}:down`, el)}
                 onClick={() => move(id, 1)}
                 disabled={i === order.length - 1}
-                aria-label={`Move “${text.get(id)}” down`}
+                aria-label={tx('Move “{item}” down', { item: text.get(id) ?? '' })}
                 className="grid h-9 w-9 place-items-center rounded-lg border border-line text-ink-2 transition-colors hover:bg-ground hover:text-ink disabled:opacity-40 touch-wide:h-11 touch-wide:w-11"
               >
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -584,19 +577,21 @@ function QuizResultView({
     <section aria-labelledby="quiz-result" className="flex flex-col gap-4">
       <div className={`card card-pad flex flex-col gap-2 border-s-4 ${result.passed ? 'border-success' : 'border-danger'}`}>
         <div className="flex items-center gap-4">
-          <ProgressRing done={result.scorePct} total={100} size={64} text={`${result.scorePct}%`} tone={result.passed ? 'success' : 'danger'} label={`Score ${result.scorePct}%, pass mark ${result.passMark}%`} />
+          <ProgressRing done={result.scorePct} total={100} size={64} text={`${result.scorePct}%`} tone={result.passed ? 'success' : 'danger'} label={tx('Score {score}%, pass mark {mark}%', { score: result.scorePct, mark: result.passMark })} />
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <h2 id="quiz-result" ref={heading} tabIndex={-1} className="font-display text-xl font-bold text-ink outline-none">
-              {result.passed ? 'You passed' : 'Not passed this time'} — {result.scorePct}%
+              {result.passed ? tx('You passed — {score}%', { score: result.scorePct }) : tx('Not passed this time — {score}%', { score: result.scorePct })}
             </h2>
-            <p className="text-sm text-ink-2">{`${n} of ${result.questions.length} right · pass mark ${result.passMark}%${result.passed ? '' : ` · ${triesText(result.attemptsLeft)}`}`}</p>
+            <p className="text-sm text-ink-2">{result.passed
+                ? tx('{right} of {total} right · pass mark {mark}%', { right: n, total: result.questions.length, mark: result.passMark })
+                : tx('{right} of {total} right · pass mark {mark}% · {tries}', { right: n, total: result.questions.length, mark: result.passMark, tries: triesText(result.attemptsLeft) })}</p>
           </div>
         </div>
-        {result.timedOut ? <p className="text-sm text-warning">Time ran out — your saved answers were handed in.</p> : null}
+        {result.timedOut ? <p className="text-sm text-warning">{tx('Time ran out — your saved answers were handed in.')}</p> : null}
         {!canSee && wrong.length ? (
           <div>
-            <p className="text-sm font-semibold text-ink">Wrong:</p>
-            <ul aria-label="Wrong answers" className="mt-1 list-disc space-y-0.5 ps-5 text-sm text-ink">
+            <p className="text-sm font-semibold text-ink">{tx('Wrong:')}</p>
+            <ul aria-label={tx('Wrong answers')} className="mt-1 list-disc space-y-0.5 ps-5 text-sm text-ink">
               {wrong.map(({ q }) => (
                 <li key={q.id} className="whitespace-pre-line break-words">
                   {q.prompt}
@@ -608,8 +603,7 @@ function QuizResultView({
         {canTryAgain ? (
           <div>
             <Button className={TOUCH_MIN} loading={busy} onClick={onTryAgain}>
-              Try again
-            </Button>
+              {tx('Try again')}</Button>
           </div>
         ) : null}
       </div>
@@ -618,8 +612,7 @@ function QuizResultView({
           <CourseFinished title={courseTitle} certificateId={result.certificateId} focus={false} />
           <div>
             <Link to={home} className={buttonClass('primary', 'lg', '!min-h-[44px]')}>
-              Next
-            </Link>
+              {tx('Next')}</Link>
           </div>
         </>
       ) : null}
@@ -631,7 +624,7 @@ function QuizResultView({
       {canSee ? (
         <div data-quiz-review className="flex flex-col gap-3">
           {wrong.length ? (
-            <ol aria-label="Answers you got wrong" className="flex flex-col gap-3">
+            <ol aria-label={tx('Answers you got wrong')} className="flex flex-col gap-3">
               {wrong.map(({ q, i }) => (
                 <li key={q.id}>
                   <ResultQuestion q={q} index={i} shown={result.answersShown} />
@@ -650,11 +643,11 @@ function QuizResultView({
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`flex-none transition-transform motion-reduce:transition-none ${showRight ? 'rotate-180' : ''}`}>
                 <path d="m6 9 6 6 6-6" />
               </svg>
-              {`${showRight ? 'Hide' : 'Show'} the ${n} you got right`}
+              {showRight ? plural(n, { one: 'Hide the {count} you got right', other: 'Hide the {count} you got right' }) : plural(n, { one: 'Show the {count} you got right', other: 'Show the {count} you got right' })}
             </button>
           ) : null}
           {showRight && n ? (
-            <ol id={rightId} aria-label="Answers you got right" className="flex flex-col gap-3">
+            <ol id={rightId} aria-label={tx('Answers you got right')} className="flex flex-col gap-3">
               {right.map(({ q, i }) => (
                 <li key={q.id}>
                   <ResultQuestion q={q} index={i} shown={result.answersShown} />
@@ -681,7 +674,7 @@ function ResultQuestion({ q, index, shown }: { q: AttemptResultQuestion; index: 
         </span>
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wide text-ink-3">
-            Question {index + 1} · <span className={q.right ? 'text-success' : 'text-danger'}>{q.right ? 'Right' : 'Wrong'}</span>
+            {tx('Question {n}', { n: index + 1 })} · <span className={q.right ? 'text-success' : 'text-danger'}>{q.right ? tx('Right') : tx('Wrong')}</span>
           </p>
           <h3 id={`result-${q.id}`} className="whitespace-pre-line break-words font-semibold text-ink">
             {q.prompt}
@@ -691,17 +684,17 @@ function ResultQuestion({ q, index, shown }: { q: AttemptResultQuestion; index: 
       {q.kind === 'ORDER' ? (
         <div className={`grid gap-3 ${shown ? 'sm:grid-cols-2' : ''}`}>
           <div>
-            <p className="text-xs font-semibold text-ink-2">Your order</p>
+            <p className="text-xs font-semibold text-ink-2">{tx('Your order')}</p>
             <ol className="mt-1 list-decimal space-y-0.5 ps-5 text-sm text-ink">
               {(q.chosen.length ? q.chosen : []).map((id) => (
                 <li key={id}>{byId.get(id)?.text ?? ''}</li>
               ))}
             </ol>
-            {q.chosen.length === 0 ? <p className="text-sm text-ink-2">Not answered.</p> : null}
+            {q.chosen.length === 0 ? <p className="text-sm text-ink-2">{tx('Not answered.')}</p> : null}
           </div>
           {shown ? (
             <div>
-              <p className="text-xs font-semibold text-ink-2">The right order</p>
+              <p className="text-xs font-semibold text-ink-2">{tx('The right order')}</p>
               <ol className="mt-1 list-decimal space-y-0.5 ps-5 text-sm text-ink">
                 {[...q.options]
                   .sort((a, b) => a.position - b.position)
@@ -722,24 +715,23 @@ function ResultQuestion({ q, index, shown }: { q: AttemptResultQuestion; index: 
               <li key={o.id} className={`rounded-xl border px-3 py-2 text-sm ${tone}`}>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="min-w-0 break-words text-ink">{o.text}</span>
-                  {chosen ? <span className="rounded-md bg-ground px-1.5 py-0.5 text-[11px] font-semibold text-ink-2">Your answer</span> : null}
+                  {chosen ? <span className="rounded-md bg-ground px-1.5 py-0.5 text-[11px] font-semibold text-ink-2">{tx('Your answer')}</span> : null}
                   {shown && o.correct ? (
                     <span className="inline-flex items-center gap-1 rounded-md bg-success-soft px-1.5 py-0.5 text-[11px] font-semibold text-success">
                       <TickIcon size={12} />
-                      Right answer
-                    </span>
+                      {tx('Right answer')}</span>
                   ) : null}
                 </div>
                 {o.feedback && (chosen || (shown && o.correct)) ? <p className="mt-1 text-xs text-ink-2">{o.feedback}</p> : null}
               </li>
             );
           })}
-          {q.chosen.length === 0 ? <li className="text-sm text-ink-2">Not answered.</li> : null}
+          {q.chosen.length === 0 ? <li className="text-sm text-ink-2">{tx('Not answered.')}</li> : null}
         </ul>
       )}
       {shown && q.explanation ? (
         <p className="rounded-lg bg-ground px-3 py-2 text-sm text-ink">
-          <span className="font-semibold">Why: </span>
+          <span className="font-semibold">{tx('Why:')}{' '}</span>
           {q.explanation}
         </p>
       ) : null}

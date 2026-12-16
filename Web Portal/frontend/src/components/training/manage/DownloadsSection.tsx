@@ -6,6 +6,7 @@ import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { Glyph, Notice, SectionCard, problemText, sizeText } from './manage-ui';
 import { tc, useCourseCache } from './manage-queries';
 import { DOCUMENT_TYPES, FilePickButton, UploadProgress, useUpload } from './uploads';
+import { t } from '../../../lib/i18n';
 
 /** Downloads: files learners can save from the course page (up to 25 MB each) — upload, download, remove. */
 export function DownloadsSection({ course }: { course: ManageCourse }) {
@@ -28,7 +29,7 @@ export function DownloadsSection({ course }: { course: ManageCourse }) {
       setRemoving(null);
       cache.refresh();
     } catch (err) {
-      setRemoveProblem(`Couldn’t remove it. ${problemText(err)}`);
+      setRemoveProblem(t('Couldn’t remove it. {problem}', { problem: problemText(err) }));
     } finally {
       setBusy(false);
     }
@@ -38,25 +39,25 @@ export function DownloadsSection({ course }: { course: ManageCourse }) {
     try {
       downloadBlob(f.name, await tc().file(f.id));
     } catch (err) {
-      setProblem(`Couldn’t download “${f.name}”. ${problemText(err)}`);
+      setProblem(t('Couldn’t download “{file}”. {problem}', { file: f.name, problem: problemText(err) }));
     }
   }
 
   return (
     <SectionCard
       id="tc-ed-downloads"
-      title="Downloads"
-      description="Files learners can save from the course page: a printable guide, a checklist, a template. Up to 25 MB each."
-      actions={<FilePickButton label="Upload a file" accept={DOCUMENT_TYPES} disabled={up.busy} onPick={(f) => void pick(f)} />}
+      title={t('Downloads')}
+      description={t('Files learners can save from the course page: a printable guide, a checklist, a template. Up to 25 MB each.')}
+      actions={<FilePickButton label={t('Upload a file')} accept={DOCUMENT_TYPES} disabled={up.busy} onPick={(f) => void pick(f)} />}
     >
       <div className="flex flex-col gap-2">
         <UploadProgress progress={up.progress} />
         {up.problem ? <Notice>{up.problem}</Notice> : null}
         {problem ? <Notice>{problem}</Notice> : null}
         {course.resources.length === 0 ? (
-          <p className="text-sm text-ink-2">No downloads.</p>
+          <p className="text-sm text-ink-2">{t('No downloads.')}</p>
         ) : (
-          <ul aria-label="Downloads" className="divide-y divide-line rounded-lg border border-line">
+          <ul aria-label={t('Downloads')} className="divide-y divide-line rounded-lg border border-line">
             {course.resources.map((f) => (
               <li key={f.id} className="flex flex-wrap items-center gap-3 px-3 py-2">
                 <span className="text-ink-2" aria-hidden="true">{Glyph.document}</span>
@@ -64,31 +65,29 @@ export function DownloadsSection({ course }: { course: ManageCourse }) {
                   <p dir="auto" className="text-sm font-medium text-ink [overflow-wrap:anywhere]">{f.name}</p>
                   <p className="text-xs text-ink-2">{sizeText(f.sizeBytes)}</p>
                 </div>
-                <Button variant="ghost" size="sm" aria-label={`Download ${f.name}`} onClick={() => void download(f)} className="touch-wide:!min-h-11">
+                <Button variant="ghost" size="sm" aria-label={t('Download {file}', { file: f.name })} onClick={() => void download(f)} className="touch-wide:!min-h-11">
                   {Glyph.download}
-                  Download
+                  {t('Download')}
                 </Button>
                 <Button
                   variant="ghost"
                   size="sm"
-                  aria-label={`Remove ${f.name}`}
+                  aria-label={t('Remove {file}', { file: f.name })}
                   onClick={() => {
                     setRemoveProblem(null);
                     setRemoving(f);
                   }}
                   className="touch-wide:!min-h-11"
                 >
-                  Remove
-                </Button>
+                  {t('Remove')}</Button>
               </li>
             ))}
           </ul>
         )}
       </div>
       {removing ? (
-        <ConfirmDialog title={`Remove “${removing.name}”?`} confirmLabel="Remove file" busy={busy} error={removeProblem} onConfirm={() => void remove(removing)} onClose={() => setRemoving(null)}>
-          Learners can no longer download it. This can’t be undone.
-        </ConfirmDialog>
+        <ConfirmDialog title={t('Remove “{file}”?', { file: removing.name })} confirmLabel={t('Remove file')} busy={busy} error={removeProblem} onConfirm={() => void remove(removing)} onClose={() => setRemoving(null)}>
+          {t('Learners can no longer download it. This can’t be undone.')}</ConfirmDialog>
       ) : null}
     </SectionCard>
   );
