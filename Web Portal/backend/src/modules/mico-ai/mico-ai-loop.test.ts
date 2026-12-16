@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { runTurn, MicoAiError, PROMPT_BUDGET, type LoopDeps, type TurnInput } from './mico-ai-loop';
+import { runTurn, systemPrompt, MicoAiError, PROMPT_BUDGET, type LoopDeps, type TurnInput } from './mico-ai-loop';
 import { AiCallStoppedError } from '../ai/ai-network';
 import type { StoredResult, ToolResult } from './mico-ai-types';
 import type { ProposalDraft } from './mico-ai-actions-types';
@@ -568,5 +568,13 @@ describe('MICO AI answers name things, never their codes', () => {
     const { d, model } = deps([answer({ text: 'None.' })]);
     await runTurn(d, input('Hi'));
     expect(model.prompts[0]!.system).toMatch(/never write a ref .*or a result id/i);
+  });
+});
+
+describe('MICO AI answers in the person’s chosen language (Arabic version, stage E)', () => {
+  it('adds the Arabic rule only for a person who chose Arabic', () => {
+    const ctx = { today: '2026-12-16', todayLabel: 'Wednesday 16 Dec 2026', timeZone: 'Asia/Muscat', userName: 'Acme User' };
+    expect(systemPrompt([], { ...ctx, lang: 'ar' })).toContain('chosen Arabic');
+    expect(systemPrompt([], ctx)).not.toContain('chosen Arabic');
   });
 });

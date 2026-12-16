@@ -215,7 +215,8 @@ function renderBlockHtml(block: Block, brand: Brand, locale: Locale): string {
     }
     case 'list':
       return `<ul class="email-text" style="margin:0 0 16px;${rtl ? 'padding-left:0;padding-right:20px' : 'padding-left:20px'};font-size:15px;line-height:1.7;color:${c.ink}${ta}">${block.items
-        .map((item) => `<li dir="auto" style="margin:0 0 4px">${escapeHtml(item)}</li>`)
+        // Right to left, the bullet stays on the page's side: the item's own direction goes on its text only.
+        .map((item) => (rtl ? `<li style="margin:0 0 4px"><span dir="auto">${escapeHtml(item)}</span></li>` : `<li dir="auto" style="margin:0 0 4px">${escapeHtml(item)}</li>`))
         .join('')}</ul>`;
     case 'links':
       return `<ul class="email-text" style="margin:0 0 16px;${rtl ? 'padding-left:0;padding-right:20px' : 'padding-left:20px'};font-size:15px;line-height:1.7;color:${c.ink}${ta}">${block.items

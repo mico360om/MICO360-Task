@@ -2018,6 +2018,7 @@ async function main(): Promise<void> {
   const aiJobStore = createPrismaAiJobStore(prisma);
   const aiJobs = createAiJobRunner({ store: aiJobStore, logger: logger.job('ai-jobs'), retryDelaysMs: aiJobRetryDelays(env) });
   const micoAiService = createMicoAiService({
+    langOf: userLang.byId,
     repo: micoAiRepository,
     tools: createMicoAiTools({ data: micoAiData, timeZone: companyTz }),
     actions: micoAiActions,
