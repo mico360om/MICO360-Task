@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.41.1] - 2026-12-16
+
 ### Improvements
 - Repeating tasks: moving one to Done now makes its next one straight away, for every repeat (also those set to come on a schedule; scheduled inspection checks still come on their date), however it is finished — board, task panel, My Tasks, Dashboard, Table view, bulk, MICO AI, automatic rules, approval or offline. A message says “This task repeats, so the next one was created: KEY · title, due …” with Open; the finisher also gets a bell notice, and both tasks note it in their history. Never a second copy
 
