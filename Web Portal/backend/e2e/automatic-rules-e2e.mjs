@@ -1,4 +1,4 @@
-/* global process, console, fetch, setTimeout, document, getComputedStyle */
+/* global process, console, fetch, setTimeout, document, getComputedStyle, Buffer */
 // Automatic rules (15 Dec 2026) end to end, in a real Chrome against a local server: an administrator makes a rule on
 // System Settings → Automatic rules ("when a task is marked Done, notify Omar and add a comment"), tests it on a task
 // first (nothing changes), then a task is marked Done: Omar gets the notice, the task's history says
@@ -12,6 +12,11 @@
 // history's filters and Excel export; a delay (done, or cancelled when the task no longer matches); new "When"s
 // (reopened, checklist finished, @mentioned, on a schedule) and "Do"s (due date, checklist items, follow-up task,
 // round robin), and the "Only if" words / leave-out tags.
+// Send SMS / WhatsApp (16 Dec 2026): with SMS switched on against a FAKE Android SMS Gateway this script starts itself
+// (127.0.0.1:RULES_FAKE_SMS_PORT, default 4591 — never a real gateway; the server must reach it), a rule with the new
+// action is refused while texts are off, offered and read back in the form once they are on, and a task marked Done
+// puts a RULE row in the SMS log for its assignee (Omar); his own switch off → not queued, said in the run history.
+// It puts the SMS switches, the "What sends an SMS" kinds and Omar's number back as they were at the end.
 //
 //   node "Web Portal/backend/e2e/automatic-rules-e2e.mjs" --base http://localhost:4857 [--headed]
 //
@@ -21,6 +26,7 @@
 // - Playwright: PLAYWRIGHT_MODULE (default the audit tools' copy); Chrome: the installed one (channel 'chrome').
 // - Screens: RULES_E2E_OUT, default C:/mico-dev/tmp/rules/e2e. Exit code 0 = all passed. It deletes its rules at the end.
 import fs from 'node:fs';
+import { createServer } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -489,6 +495,115 @@ await block('Duplicate, order and a ready-made rule on the page', async () => {
   if (tpl) made.push(tpl.id);
   check('Ctrl+S saves the rule', !!tpl && tpl.trigger.type === 'STALE' && tpl.trigger.days === 7);
   await shot(pg, '05c-list');
+});
+
+await block('Send SMS / WhatsApp: texts through the SMS outbox (16 Dec 2026)', async () => {
+  // The fake gateway: accepts every message (Basic RULES:PASS) and remembers it.
+  const FAKE_PORT = Number(process.env.RULES_FAKE_SMS_PORT || 4591);
+  const received = [];
+  const fake = createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => (body += c));
+    req.on('end', () => {
+      const reply = (status, data) => {
+        res.writeHead(status, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(data));
+      };
+      if (req.headers.authorization !== `Basic ${Buffer.from('RULES:PASS').toString('base64')}`) return reply(401, { message: 'Unauthorized' });
+      const p = (req.url ?? '').replace(/^\/3rdparty\/v1/, '');
+      if (req.method === 'GET' && p === '/devices') return reply(200, [{ id: 'rules-phone', name: 'RULES', lastSeen: new Date().toISOString() }]);
+      if (req.method === 'POST' && p === '/messages') {
+        const m = JSON.parse(body);
+        received.push(m);
+        return reply(202, { id: m.id, state: 'Pending', recipients: m.phoneNumbers.map((n) => ({ phoneNumber: n, state: 'Pending' })) });
+      }
+      const one = /^\/messages\/([^/?]+)/.exec(p);
+      if (req.method === 'GET' && one) return reply(200, { id: one[1], state: 'Processed', recipients: [] });
+      if (p === '/webhooks') return reply(req.method === 'POST' ? 201 : 200, req.method === 'POST' ? { id: 'wh', ...JSON.parse(body || '{}') } : []);
+      reply(404, { message: 'no such path' });
+    });
+  });
+  await new Promise((r) => fake.listen(FAKE_PORT, '127.0.0.1', r));
+  const before = {
+    enabled: must(await api(admin, 'GET', '/sms/config'), 'SMS settings')?.enabled === true,
+    kinds: must(await api(admin, 'GET', '/sms/kinds'), 'SMS kinds'),
+    omar: must(await api(admin, 'GET', `/sms/users/${omarPerson.id}`), 'Omar’s SMS'),
+  };
+  const textRule = `Text the assignee ${stamp}`;
+  const action = { type: 'SEND_TEXT', assignees: true, userIds: [], message: '{task} is done. Thanks!' };
+  try {
+    // Texts off: the form doesn't offer the action and the server refuses it.
+    await api(admin, 'PUT', '/sms/config/enabled', { enabled: false });
+    check('texts off: the form’s options say so', must(await api(admin, 'GET', '/automation-rules/options'), 'options').textsOn === false);
+    const refused = await api(admin, 'POST', '/automation-rules', { companyId: company.id, name: textRule, trigger: { type: 'TASK_DONE' }, actions: [action] });
+    check('texts off: a rule that sends a text is refused in plain words (400)', refused.status === 400 && /Texts are off on this site/.test(refused.body?.error?.message ?? ''), `${refused.status} ${JSON.stringify(refused.body).slice(0, 200)}`);
+
+    // SMS on (the fake gateway), "Automatic rules" on under What sends an SMS, Omar's number.
+    must(await api(admin, 'PUT', '/sms/config', { serverUrl: `http://127.0.0.1:${FAKE_PORT}/3rdparty/v1`, username: 'RULES', password: 'PASS' }), 'gateway details');
+    must(await api(admin, 'POST', '/sms/config/test', { phone: '9000 0001', dial: '968' }), 'test SMS');
+    must(await api(admin, 'PUT', '/sms/config/enabled', { enabled: true }), 'SMS on');
+    must(await api(admin, 'PUT', '/sms/kinds', { ...before.kinds, rule: true }), 'rule texts on');
+    must(await api(admin, 'PUT', `/sms/users/${omarPerson.id}`, { smsPhone: '9000 0002', smsUrgent: true, dial: '968' }), 'Omar’s number');
+    check('texts on: the form’s options say so', must(await api(admin, 'GET', '/automation-rules/options'), 'options').textsOn === true);
+    const omarMe = must(await api(omar, 'GET', '/sms/me'), 'Omar’s own SMS');
+    check('Omar’s own page has the switch, on by default', omarMe.kinds?.smsRule === true && omarMe.kindsOn?.rule === true, JSON.stringify(omarMe.kinds));
+
+    // The form: offered now, read back in plain English, saved.
+    await pg.goto(`${BASE}/admin/settings/rules`);
+    await pg.locator('[data-automatic-rules]').waitFor({ timeout: 20000 });
+    await pg.getByRole('button', { name: 'New rule' }).click();
+    await pg.locator('[data-rule-templates]').getByRole('button', { name: 'Blank rule' }).click();
+    const ed = pg.locator('[data-rule-editor]');
+    await ed.waitFor();
+    await ed.getByLabel('Name').fill(textRule);
+    await ed.getByLabel('Action 1', { exact: true }).selectOption('SEND_TEXT');
+    check('the action is offered and starts with the assignees', await ed.getByLabel('The task’s assignees').isChecked());
+    await ed.getByLabel('Text message').fill(action.message);
+    const count = (await ed.locator('[data-rule-text-count]').textContent()) ?? '';
+    check('a live character count', count.startsWith(`${action.message.length} of 300 characters`), count);
+    const preview = (await ed.locator('[data-rule-text-preview]').textContent()) ?? '';
+    check('the plain-English preview', preview === 'This will send a text (SMS or WhatsApp) to the assignees.', preview);
+    const sentence = (await ed.locator('[data-rule-sentence]').textContent()) ?? '';
+    check('…and the rule’s sentence', sentence.startsWith('When a task is marked Done') && sentence.endsWith('send a text (SMS or WhatsApp) to the assignees.'), sentence);
+    await shot(pg, '07-text-rule');
+    await ed.getByRole('button', { name: 'Add rule' }).click();
+    await ed.waitFor({ state: 'detached', timeout: 15000 });
+    const rule = (await rulesNow()).find((r) => r.name === textRule);
+    if (rule) made.push(rule.id);
+    check('saved with the action', rule?.actions?.[0]?.type === 'SEND_TEXT' && rule.actions[0].message === action.message, JSON.stringify(rule?.actions));
+
+    // A task of Omar's marked Done: a RULE row in the SMS log for him, the run history says it was queued.
+    const t = await newTask('Text check', { assigneeIds: [omarPerson.id] });
+    await moveTo(t, 'DONE');
+    const row = await until(async () => (must(await api(admin, 'GET', `/sms/log?task=${encodeURIComponent(t.key)}&kind=RULE`), 'SMS log') ?? []).find((r) => r.userId === omarPerson.id), { timeout: 20000 });
+    check('the SMS log has the rule’s text for the assignee', !!row && row.kind === 'RULE' && row.text.startsWith(`MICO360: #${t.key} `) && row.text.includes('is done. Thanks!') && row.text.includes(`/tasks/${t.id}`), JSON.stringify(row));
+    check('…by SMS (or held for quiet hours), never failed', !!row && ['WAITING', 'HELD', 'SENDING', 'SENT', 'DELIVERED'].includes(row.status), row?.status);
+    if (row && ['SENT', 'DELIVERED'].includes(row.status)) check('…and the fake gateway got it', received.some((m) => m.phoneNumbers[0] === '+96890000002' && m.textMessage.text.includes(t.key)));
+    const run = await until(async () => (must(await api(admin, 'GET', `/automation-rules/${rule.id}/runs`), 'runs') ?? []).find((r) => r.taskId === t.id));
+    check('the run history says the text was queued', run?.summary?.includes('Text queued for 1 person.'), run?.summary);
+
+    // Omar turns texts from rules off: not queued, and the run history says why.
+    must(await api(omar, 'PUT', '/sms/me', { smsPhone: '9000 0002', dial: '968', smsUrgent: true, kinds: { ...omarMe.kinds, smsRule: false } }), 'Omar’s switch off');
+    const t2 = await newTask('Text check off', { assigneeIds: [omarPerson.id] });
+    await moveTo(t2, 'DONE');
+    const run2 = await until(async () => (must(await api(admin, 'GET', `/automation-rules/${rule.id}/runs`), 'runs') ?? []).find((r) => r.taskId === t2.id));
+    check('his switch off: not queued, the reason in the run history', /No text queued\. Not queued for Omar/.test(run2?.summary ?? ''), run2?.summary);
+    check('…and nothing in the SMS log', (must(await api(admin, 'GET', `/sms/log?task=${encodeURIComponent(t2.key)}&kind=RULE`), 'SMS log') ?? []).length === 0);
+    must(await api(omar, 'PUT', '/sms/me', { smsPhone: '9000 0002', dial: '968', smsUrgent: true, kinds: { ...omarMe.kinds, smsRule: true } }), 'Omar’s switch back on');
+
+    // Texts switched off later: the rule runs and says it skipped the text (not a failure).
+    await api(admin, 'PUT', '/sms/config/enabled', { enabled: false });
+    const t3 = await newTask('Text check site off', { assigneeIds: [omarPerson.id] });
+    await moveTo(t3, 'DONE');
+    const run3 = await until(async () => (must(await api(admin, 'GET', `/automation-rules/${rule.id}/runs`), 'runs') ?? []).find((r) => r.taskId === t3.id));
+    check('texts off later: the run says “Skipped: texts are off”', run3?.result !== 'FAILED' && /Skipped: texts are off/.test(run3?.summary ?? ''), JSON.stringify(run3));
+    check('…and the rule can still be switched off', (await api(admin, 'PATCH', `/automation-rules/${rule.id}`, { enabled: false })).status === 200);
+  } finally {
+    await api(admin, 'PUT', '/sms/kinds', before.kinds);
+    await api(admin, 'PUT', `/sms/users/${omarPerson.id}`, { smsPhone: before.omar?.smsPhone ?? null, smsUrgent: before.omar?.smsUrgent ?? false });
+    await api(admin, 'PUT', '/sms/config/enabled', { enabled: before.enabled });
+    await new Promise((r) => fake.close(r));
+  }
 });
 
 await block('Switch a rule off', async () => {
