@@ -13,6 +13,7 @@ import {
 } from './rule-definition';
 import type { RuleEngine, TestResult } from './rule-engine';
 import type { RuleRun, RuleStore, RunCounts, RunFilter } from './rule-store';
+import { cachedReachFacts, reachDraftSchema, ruleReach, type DraftReach, type ReachFacts, type RuleReach } from './rule-reach';
 
 /**
  * Automatic rules (administrators, and company Managers for their own companies — owner, 15 Dec 2026): list, add,
@@ -65,12 +66,14 @@ export interface RuleServiceDeps {
   engine: Pick<RuleEngine, 'test'>;
   audit?: RuleAudit;
   now?: () => Date;
+  /** A rule's reach (17 Dec 2026): left out, every reach is empty. */
+  reach?: ReachFacts;
 }
 
 const auditShape = (r: Rule) => ({ name: r.name, enabled: r.enabled, companyId: r.companyId, projectIds: r.projectIds, trigger: r.trigger, conditions: r.conditions, actions: r.actions, delayMinutes: r.delayMinutes });
 const DAY = 24 * 60 * 60 * 1000;
 
-export function createRuleService({ store, lookups, engine, audit, now = () => new Date() }: RuleServiceDeps) {
+export function createRuleService({ store, lookups, engine, audit, now = () => new Date(), reach: reachFacts }: RuleServiceDeps) {
   async function views(rules: Rule[]): Promise<RuleView[]> {
     const names = await lookups.names([...new Set(rules.flatMap((r) => peopleOf(r)))]);
     const scope = await lookups.scopeNames([...new Set(rules.map((r) => r.companyId))], [...new Set(rules.flatMap((r) => [...(r.projectIds ?? []), ...projectsOf(r)]))]);
@@ -209,7 +212,25 @@ export function createRuleService({ store, lookups, engine, audit, now = () => n
     return engine.test(rule, taskId);
   }
 
-  return { scope, list, create, update, remove, reorder, runs, one, test };
+  /** A rule's reach as the form has it (owner, 17 Dec 2026): checked like a new rule of that company. */
+  async function reach(body: unknown, viewer: RuleViewer): Promise<DraftReach> {
+    const draft = reachDraftSchema.parse(body);
+    await mayManage(viewer, draft.companyId);
+    if (!reachFacts) return { projects: 0, companyWide: draft.projectIds === null, people: 0, contacts: 0, tells: false, emails: false, sample: null };
+    return ruleReach(draft, reachFacts);
+  }
+
+  /** Every rule's reach in a company (the rules list), by rule id; shared facts are read once. */
+  async function reachAll(companyId: string, viewer: RuleViewer): Promise<Record<string, RuleReach>> {
+    await mayManage(viewer, companyId);
+    const out: Record<string, RuleReach> = {};
+    if (!reachFacts) return out;
+    const facts = cachedReachFacts(reachFacts);
+    for (const r of await store.list(companyId)) out[r.id] = await ruleReach({ companyId: r.companyId, projectIds: r.projectIds, actions: r.actions }, facts, false);
+    return out;
+  }
+
+  return { scope, list, create, update, remove, reorder, runs, one, test, reach, reachAll };
 }
 
 export type RuleService = ReturnType<typeof createRuleService>;

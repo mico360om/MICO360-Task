@@ -88,6 +88,15 @@ export async function registerRuleRoutes(api: FastifyInstance, deps: RuleRouteDe
     return reply.status(201).send({ data: rule });
   });
 
+  // A rule's reach (owner, 17 Dec 2026): the rule as the form has it — how many projects it covers, how many people it
+  // may tell and outside contacts it may email, and a real task to preview its messages with. And each rule's reach
+  // for the rules list (one company).
+  api.post('/automation-rules/reach', admin, async (req) => ({ data: await deps.rules.reach(req.body, viewer(req)) }));
+  api.get('/automation-rules/reach', admin, async (req) => {
+    const { companyId } = z.object({ companyId: z.string().min(1, 'Pick a company.').max(191) }).parse(req.query);
+    return { data: await deps.rules.reachAll(companyId, viewer(req)) };
+  });
+
   // The company's rules in a new order (each rule once): they run in this order.
   api.post('/automation-rules/order', admin, async (req) => {
     const body = z.object({ companyId: z.string().min(1).max(191), ids: z.array(z.string().min(1).max(191)).max(200) }).strict().parse(req.body);

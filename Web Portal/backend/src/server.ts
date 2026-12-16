@@ -74,7 +74,7 @@ import { createPrismaApprovalSource } from './modules/tasks/prisma-approval-sour
 import { createRuleEngine } from './modules/automation/rule-engine';
 import { createRuleService } from './modules/automation/rule-service';
 import { createPrismaRuleStore } from './modules/automation/prisma-rule-store';
-import { createPrismaRuleActions, createPrismaRuleFacts, createPrismaRuleLookups } from './modules/automation/prisma-rule-ports';
+import { createPrismaRuleActions, createPrismaRuleFacts, createPrismaRuleLookups, createPrismaRuleReachFacts } from './modules/automation/prisma-rule-ports';
 import type { RuleEvent } from './modules/automation/rule-match';
 import { createPrismaTaskKeyResolver } from './modules/tasks/prisma-task-keys';
 import type { MoveExtra } from './modules/tasks/task-service';
@@ -1618,6 +1618,8 @@ async function main(): Promise<void> {
     lookups: ruleLookups,
     engine: ruleEngine,
     audit: async (e) => void (await auditService.record({ userId: e.actorId, ip: null, module: 'automation', action: e.action, entityId: e.ruleId, oldValue: e.oldValue ?? null, newValue: e.newValue ?? null })),
+    // A rule's reach before it is saved (17 Dec 2026): its projects, the people it may tell, the contacts it may email.
+    reach: createPrismaRuleReachFacts(prisma, { timeZone: companyTz }),
   });
   // 16 Dec 2026: a rule runs after the change that started it — a next copy it makes is not in that request's answer.
   const ruleEvent = (event: RuleEvent) => outsideNextOccurrences(() => void ruleEngine.handle(event));

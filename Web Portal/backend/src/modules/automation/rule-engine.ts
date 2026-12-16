@@ -2,11 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { asRule, currentRule } from '../../lib/rule-marks';
 import { NotFoundError } from '../../lib/http-errors';
 import { actingAs } from '../../lib/acted-by';
-import { todayKey } from '../../lib/due-date';
+import { dueDayKey, todayKey } from '../../lib/due-date';
 import { zonedClock, type WorkCalendar } from '../../lib/working-days';
 import { delayWords, isTimeTrigger, RULE_WORDS, SCHEDULE_MAX_TASKS, type Rule, type RuleAction, type TimeTrigger } from './rule-definition';
 import { ruleApplies, stillSo, triggerFires, type ConditionClock, type RuleEvent, type TaskFacts } from './rule-match';
 import { checkTime, scheduleDue, type ZonedNow } from './rule-time';
+import { daysToDue } from './rule-placeholders';
 
 /**
  * Automatic rules: what runs them. `handle` follows what people do to tasks (started by the task services' hooks
@@ -114,6 +115,15 @@ export interface TestResult {
   steps: { words: string; status: Step['status'] }[];
   /** A delayed rule: when it would do it ("2 hours later"). */
   later?: string | null;
+}
+
+/**
+ * What {days} is for a run (17 Dec 2026): the time rule's own count when it has one (overdue by, due in, no update for,
+ * waiting); otherwise the days to — or past — the task's due date in company time; null when it has no due date.
+ */
+export function placeholderDays(ctx: Pick<ActionContext, 'days' | 'today' | 'timeZone'> & { task: Pick<TaskFacts, 'dueDate'> }): number | null {
+  if (ctx.days !== null) return ctx.days;
+  return daysToDue(ctx.today, ctx.task.dueDate ? dueDayKey(ctx.task.dueDate, ctx.timeZone) : null);
 }
 
 export function resultOf(steps: Step[]): RunResult {

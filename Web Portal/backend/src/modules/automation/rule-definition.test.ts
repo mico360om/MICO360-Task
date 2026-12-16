@@ -77,7 +77,7 @@ describe('placeholders', () => {
     expect(fillPlaceholders('{Task} in {project} is {days} days late ({rule})', v)).toBe('ACME-12 · Fix the gate in Contoso tower is 3 days late (Late work)');
   });
   it('leaves other braces alone, and an unknown number empty', () => {
-    expect(fillPlaceholders('{who} {days}', { ...v, days: null })).toBe('{who} ');
+    expect(fillPlaceholders('{who} {days}', { ...v, days: null })).toBe('{who} no due date');
   });
 });
 

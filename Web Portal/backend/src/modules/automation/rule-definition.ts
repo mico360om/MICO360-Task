@@ -305,26 +305,6 @@ export function projectsOf(r: Pick<RuleInput, 'actions'>): string[] {
 // The sentence (shared word for word with the web app's rule form: rule-sentence.ts).
 export { actionWords, conditionWords, delayWords, ruleSummary, triggerWords, type RuleScopeNames } from './rule-sentence';
 
-/** The words a message or comment may use: {task}, {project}, {days}, {rule}. */
-export interface PlaceholderValues {
-  task: string;
-  project: string;
-  days: number | null;
-  rule: string;
-}
-
-/** Fills {task}, {project}, {days} and {rule} in; an unknown {word} stays as typed. */
-export function fillPlaceholders(textIn: string, v: PlaceholderValues): string {
-  return textIn.replace(/\{(task|project|days|rule)\}/gi, (_m, key: string) => {
-    switch (key.toLowerCase()) {
-      case 'task':
-        return v.task;
-      case 'project':
-        return v.project;
-      case 'days':
-        return v.days === null ? '' : String(v.days);
-      default:
-        return v.rule;
-    }
-  });
-}
+/** The fields a message or comment may use ({task}, {project}, {days}, {rule}) and how they are filled in (shared with
+ * the web app's live preview: rule-placeholders.ts). */
+export { fillPlaceholders, type PlaceholderValues } from './rule-placeholders';

@@ -29,6 +29,8 @@ import { fieldClass } from '../ui/Field';
 import { ModalPortal } from '../ui/ModalPortal';
 import { dialogLayer, dialogPanel } from '../ui/dialog-size';
 import { ActionFields, ActionTypeSelect, checkClass, ConditionRow, conditionLabel, TOUCH, TriggerFields, type ConditionTexts } from './RuleBlocks';
+import { MissingValuesNote, RuleMessageContext } from './RuleMessageField';
+import { ConfirmWholeCompany, ReachLine, useDraftReach, WholeCompanyNote } from './RuleReach';
 
 export const RULES_KEY = ['automation-rules'] as const;
 const words = (e: unknown, fallback: string) => (e instanceof ApiError && e.message && e.status < 500 ? e.message : fallback);
@@ -37,6 +39,9 @@ const words = (e: unknown, fallback: string) => (e instanceof ApiError && e.mess
  * The rule form (16 Dec 2026): a window — a bottom sheet on a phone — that reads like a sentence, in three blocks:
  * WHEN (one trigger), ONLY IF (rows added from a menu, all or any of them), DO (up to 8 steps, in order; optionally
  * after a wait). The whole rule in plain English shows under it as it is typed. Ctrl+S saves (the window's form).
+ * 17 Dec 2026 (owner): the rule's reach by Save and the On switch ("Applies to 18 projects and may notify 42 people"),
+ * a company-wide rule marked plainly and confirmed before it is saved switched on, and every message with an Insert
+ * field menu, a live preview and how it is sent.
  */
 export function RuleEditorDialog({ id, initial, options, onDone }: { id: string | null; initial: RuleInput; options: RuleOptions; onDone: (saved: AutomationRule | null) => void }) {
   const api = automationRulesApi(apiClient);
@@ -52,6 +57,9 @@ export function RuleEditorDialog({ id, initial, options, onDone }: { id: string 
   const [problem, setProblem] = useState<string | null>(null);
   const [taskKey, setTaskKey] = useState('');
   const [tested, setTested] = useState<RuleTestResult | null>(null);
+  const [confirming, setConfirming] = useState<RuleInput | null>(null);
+  const reach = useDraftReach({ companyId: r.companyId, projectIds: r.projectIds, actions: r.actions });
+  const companyName = options.companies.find((c) => c.id === r.companyId)?.name ?? null;
 
   const people = options.people.filter((p) => p.companyIds.includes(r.companyId));
   const projects = options.projects.filter((p) => p.companyIds.includes(r.companyId));
@@ -107,7 +115,10 @@ export function RuleEditorDialog({ id, initial, options, onDone }: { id: string 
     const input = current();
     const p = ruleProblem(input);
     setProblem(p ? t(p) : null);
-    if (!p) save.mutate(input);
+    if (p) return;
+    // Switched on for the whole company: asked first, with its reach.
+    if (input.enabled && input.projectIds === null) setConfirming(input);
+    else save.mutate(input);
   };
   const runTest = () => {
     const input = current();
@@ -183,6 +194,7 @@ export function RuleEditorDialog({ id, initial, options, onDone }: { id: string 
                     ))}
                   </div>
                 ) : null}
+                {r.projectIds === null ? <WholeCompanyNote projects={reach.data?.companyWide ? reach.data.projects : null} company={companyName} /> : null}
               </fieldset>
 
               <fieldset className={block} data-rule-when>
@@ -258,76 +270,76 @@ export function RuleEditorDialog({ id, initial, options, onDone }: { id: string 
                 ) : null}
               </fieldset>
 
-              <fieldset className={block} data-rule-do>
-                <legend className={`${blockTitle} px-1`}>{t('Do')}</legend>
-                {!timed ? (
-                  <div className="flex flex-wrap items-center gap-2 text-sm">
-                    <label className={`flex items-center gap-2 ${TOUCH}`}>
-                      <input type="checkbox" className={checkClass} checked={r.delayMinutes !== null} onChange={(e) => patch({ delayMinutes: e.target.checked ? delayMinutesOf(delayAmount, delayUnit) : null })} data-rule-delay />
-                      {t('Wait first')}
-                    </label>
-                    {r.delayMinutes !== null ? (
-                      <>
-                        <input
-                          type="number"
-                          min={1}
-                          max={DELAY_MAX_MINUTES}
-                          className={fieldClass(false, 'w-20')}
-                          aria-label={t('How long to wait')}
-                          value={Number.isNaN(delayAmount) ? '' : delayAmount}
-                          onChange={(e) => (setTested(null), setDelayAmount(e.target.valueAsNumber))}
-                          data-rule-delay-amount
-                        />
-                        <select className={fieldClass(false, 'w-auto')} aria-label={t('Unit')} value={delayUnit} onChange={(e) => (setTested(null), setDelayUnit(e.target.value as DelayUnit))}>
-                          {DELAY_UNIT_CHOICES.map((u) => (
-                            <option key={u.value} value={u.value}>{t(u.label)}</option>
-                          ))}
-                        </select>
-                        <span className="text-xs text-ink-2">{t('then do it only if the task still matches.')}</span>
-                      </>
-                    ) : null}
-                  </div>
-                ) : null}
-                <ol className="grid gap-2">
-                  {r.actions.map((a, i) => (
-                    <li key={i} className="rounded-lg bg-ground p-3" data-rule-action={i}>
-                      <div className="flex flex-wrap items-end gap-2">
-                        <ActionTypeSelect index={i} value={a.type} onChange={(next) => setAction(i, next)} textsOn={options.textsOn === true} />
-                        <div className="flex gap-1">
-                          {i > 0 ? (
-                            <Button type="button" variant="ghost" size="sm" onClick={() => moveAction(i, -1)} aria-label={t('Move action {n} up', { n: i + 1 })}>
-                              ↑
-                            </Button>
-                          ) : null}
-                          {i < r.actions.length - 1 ? (
-                            <Button type="button" variant="ghost" size="sm" onClick={() => moveAction(i, 1)} aria-label={t('Move action {n} down', { n: i + 1 })}>
-                              ↓
-                            </Button>
-                          ) : null}
-                          {r.actions.length > 1 ? (
-                            <Button type="button" variant="ghost" size="sm" onClick={() => patch({ actions: r.actions.filter((_, j) => j !== i) })} aria-label={t('Remove action {n}', { n: i + 1 })}>
-                              {t('Remove')}
-                            </Button>
-                          ) : null}
+              <RuleMessageContext.Provider value={{ trigger: r.trigger, sample: reach.data?.sample ?? null, ruleName: r.name }}>
+                <fieldset className={block} data-rule-do>
+                  <legend className={`${blockTitle} px-1`}>{t('Do')}</legend>
+                  {!timed ? (
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                      <label className={`flex items-center gap-2 ${TOUCH}`}>
+                        <input type="checkbox" className={checkClass} checked={r.delayMinutes !== null} onChange={(e) => patch({ delayMinutes: e.target.checked ? delayMinutesOf(delayAmount, delayUnit) : null })} data-rule-delay />
+                        {t('Wait first')}
+                      </label>
+                      {r.delayMinutes !== null ? (
+                        <>
+                          <input
+                            type="number"
+                            min={1}
+                            max={DELAY_MAX_MINUTES}
+                            className={fieldClass(false, 'w-20')}
+                            aria-label={t('How long to wait')}
+                            value={Number.isNaN(delayAmount) ? '' : delayAmount}
+                            onChange={(e) => (setTested(null), setDelayAmount(e.target.valueAsNumber))}
+                            data-rule-delay-amount
+                          />
+                          <select className={fieldClass(false, 'w-auto')} aria-label={t('Unit')} value={delayUnit} onChange={(e) => (setTested(null), setDelayUnit(e.target.value as DelayUnit))}>
+                            {DELAY_UNIT_CHOICES.map((u) => (
+                              <option key={u.value} value={u.value}>{t(u.label)}</option>
+                            ))}
+                          </select>
+                          <span className="text-xs text-ink-2">{t('then do it only if the task still matches.')}</span>
+                        </>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  <ol className="grid gap-2">
+                    {r.actions.map((a, i) => (
+                      <li key={i} className="rounded-lg bg-ground p-3" data-rule-action={i}>
+                        <div className="flex flex-wrap items-end gap-2">
+                          <ActionTypeSelect index={i} value={a.type} onChange={(next) => setAction(i, next)} textsOn={options.textsOn === true} />
+                          <div className="flex gap-1">
+                            {i > 0 ? (
+                              <Button type="button" variant="ghost" size="sm" onClick={() => moveAction(i, -1)} aria-label={t('Move action {n} up', { n: i + 1 })}>
+                                ↑
+                              </Button>
+                            ) : null}
+                            {i < r.actions.length - 1 ? (
+                              <Button type="button" variant="ghost" size="sm" onClick={() => moveAction(i, 1)} aria-label={t('Move action {n} down', { n: i + 1 })}>
+                                ↓
+                              </Button>
+                            ) : null}
+                            {r.actions.length > 1 ? (
+                              <Button type="button" variant="ghost" size="sm" onClick={() => patch({ actions: r.actions.filter((_, j) => j !== i) })} aria-label={t('Remove action {n}', { n: i + 1 })}>
+                                {t('Remove')}
+                              </Button>
+                            ) : null}
+                          </div>
                         </div>
-                      </div>
-                      <div className="mt-3">
-                        <ActionFields action={a} people={people} projects={projects} fields={fields} categoryListId={listIds.category} fieldListId={listIds.field} onChange={(next) => setAction(i, next)} textsOn={options.textsOn === true} />
-                      </div>
-                    </li>
-                  ))}
-                </ol>
-                {r.actions.length < MAX_ACTIONS ? (
-                  <div>
-                    <Button type="button" variant="secondary" size="sm" onClick={() => patch({ actions: [...r.actions, newAction('SET_PRIORITY')] })}>
-                      {t('Add another action')}
-                    </Button>
-                  </div>
-                ) : null}
-                <p className="text-xs text-ink-2">
-                  {t('Messages, comments and titles can use {a}, {b}, {c} and {d}. Notices go by each person’s notification settings; the person who made the change isn’t told.', { a: '{task}', b: '{project}', c: '{days}', d: '{rule}' })}
-                </p>
-              </fieldset>
+                        <div className="mt-3">
+                          <ActionFields action={a} people={people} projects={projects} fields={fields} categoryListId={listIds.category} fieldListId={listIds.field} onChange={(next) => setAction(i, next)} textsOn={options.textsOn === true} />
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                  {r.actions.length < MAX_ACTIONS ? (
+                    <div>
+                      <Button type="button" variant="secondary" size="sm" onClick={() => patch({ actions: [...r.actions, newAction('SET_PRIORITY')] })}>
+                        {t('Add another action')}
+                      </Button>
+                    </div>
+                  ) : null}
+                  <MissingValuesNote />
+                </fieldset>
+              </RuleMessageContext.Provider>
               <datalist id="rule-tag-names">
                 {options.tags.map((n) => (
                   <option key={n} value={n} />
@@ -388,6 +400,10 @@ export function RuleEditorDialog({ id, initial, options, onDone }: { id: string 
             <footer className="grid gap-2 border-t border-line px-4 py-3 sm:px-5">
               {problem ? <p role="alert" className="text-sm text-danger" data-rule-problem>{problem}</p> : null}
               {save.isError ? <p role="alert" className="text-sm text-danger">{words(save.error, t('Couldn’t save the rule. Please try again.'))}</p> : null}
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                {r.projectIds === null ? <WholeCompanyNote projects={null} company={null} compact /> : null}
+                <ReachLine reach={reach.data} loading={reach.isFetching} failed={reach.isError} />
+              </div>
               <div className="flex flex-wrap items-center gap-3">
                 <Button type="submit" loading={save.isPending}>{id ? t('Save rule') : t('Add rule')}</Button>
                 <Button type="button" variant="secondary" onClick={() => onDone(null)} disabled={save.isPending}>{t('Cancel')}</Button>
@@ -401,6 +417,18 @@ export function RuleEditorDialog({ id, initial, options, onDone }: { id: string 
           </form>
         </div>
       </div>
+      {confirming ? (
+        <ConfirmWholeCompany
+          name={confirming.name}
+          company={companyName}
+          reach={reach.data}
+          busy={save.isPending}
+          error={save.isError ? words(save.error, t('Couldn’t save the rule. Please try again.')) : null}
+          confirmLabel={!id ? t('Add and turn it on') : initial.enabled && initial.projectIds === null ? t('Save and keep it on') : t('Save and turn it on')}
+          onConfirm={() => save.mutate(confirming)}
+          onClose={() => setConfirming(null)}
+        />
+      ) : null}
     </ModalPortal>
   );
 }

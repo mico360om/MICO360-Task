@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { testPrisma } from './test-prisma';
 import { batch4aWorld } from './batch4a-helpers';
 import { createPrismaRuleStore } from '../../src/modules/automation/prisma-rule-store';
-import { createPrismaRuleFacts, createPrismaRuleLookups } from '../../src/modules/automation/prisma-rule-ports';
+import { createPrismaRuleFacts, createPrismaRuleLookups, createPrismaRuleReachFacts } from '../../src/modules/automation/prisma-rule-ports';
 import { ruleInputSchema } from '../../src/modules/automation/rule-definition';
 import { createRuleService } from '../../src/modules/automation/rule-service';
 import { asRule, withRuleMarks } from '../../src/lib/rule-marks';
@@ -258,5 +258,52 @@ describe('the facts the rules read', () => {
     await prisma.companyMember.deleteMany({ where: { companyId: C1, userId: mgr.id } });
     expect(await lookups.companiesLedBy(manager)).toEqual([]);
     expect(await rules.list(null, manager)).toEqual([]);
+  });
+});
+
+describe('a rule’s reach (17 Dec 2026)', () => {
+  it('projects, project managers, people on open tasks, active staff, outside contacts and a task to preview with', async () => {
+    const reach = createPrismaRuleReachFacts(prisma, { timeZone: 'Asia/Muscat', now: () => new Date('2026-12-16T08:00:00Z') });
+    expect(reach.today()).toBe('2026-12-16');
+    const boss = await w.user();
+    const omar = await w.user();
+    const sara = await w.user();
+    const gone = await w.user();
+    await prisma.user.update({ where: { id: gone.id }, data: { status: 'INACTIVE' } });
+    await prisma.companyMember.create({ data: { companyId: C1, userId: boss.id } });
+    const p3 = await w.project(boss.id);
+    await prisma.projectCompany.create({ data: { projectId: p3.p.id, companyId: C1 } });
+
+    // C1 has p1 and p3 (p2 is Fabrikam's): all of them, or the chosen ones that are in it.
+    expect((await reach.projects(C1, null)).sort()).toEqual([p1.p.id, p3.p.id].sort());
+    expect(await reach.projects(C1, [p3.p.id, p2.p.id])).toEqual([p3.p.id]);
+    // p3 is run by its owner (a member of C1); p1's owner isn't in C1, so its notices go to the administrators.
+    expect(await reach.runners([p3.p.id])).toEqual([boss.id]);
+    const both = await reach.runners([p1.p.id, p3.p.id]);
+    expect(both).toContain(boss.id);
+    expect(both).toContain(admin.id);
+
+    const open = await w.task(p3.p.id, p3.p.code, p3.todo.id, boss.id, { dueDate: new Date('2026-12-19T08:00:00Z') });
+    const done = await w.task(p3.p.id, p3.p.code, p3.done.id, admin.id, { completedAt: new Date() });
+    await prisma.taskAssignee.createMany({ data: [{ taskId: open.id, userId: omar.id }, { taskId: open.id, userId: gone.id }, { taskId: done.id, userId: sara.id }] });
+    await prisma.taskWatcher.create({ data: { taskId: open.id, userId: sara.id } });
+    await prisma.taskExternalContact.createMany({
+      data: [
+        { taskId: open.id, name: 'Site office', email: 'site@fabrikam.example' },
+        { taskId: open.id, name: 'Site office (again)', email: 'SITE@fabrikam.example' },
+        { taskId: open.id, name: 'No email', email: null },
+        { taskId: done.id, name: 'Done task contact', email: 'pm@northwind.example' },
+      ],
+    });
+    // Open tasks only (the finished one's people and contact don't count).
+    const people = await reach.openTaskPeople([p3.p.id], { assignees: true, creators: true, watchers: true });
+    expect(people.assignees.sort()).toEqual([omar.id, gone.id].sort());
+    expect(people.creators).toEqual([boss.id]);
+    expect(people.watchers).toEqual([sara.id]);
+    expect(await reach.openTaskPeople([p3.p.id], { assignees: false, creators: false, watchers: true })).toEqual({ assignees: [], creators: [], watchers: [sara.id] });
+    expect(await reach.activeStaff([omar.id, gone.id])).toEqual([omar.id]);
+    expect(await reach.contactEmails([p3.p.id])).toBe(1);
+    expect(await reach.sample([p3.p.id])).toEqual({ key: open.key, title: open.title, project: p3.p.name, dueDay: '2026-12-19' });
+    expect(await reach.sample([p2.p.id])).toBeNull();
   });
 });

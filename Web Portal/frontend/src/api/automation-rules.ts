@@ -1,5 +1,6 @@
 import type { ApiClient } from '../lib/api-client';
 import type { RuleAction, RuleConditions, RuleTrigger } from '../lib/automation-rule-sentence';
+import type { ReachDraft, ReachNumbers, SampleTask } from '../lib/automation-rule-message';
 
 /**
  * Automatic rules (15 Dec 2026): administrators' and company Managers' "when this happens, do that" rules for one
@@ -86,6 +87,13 @@ export interface RuleTestResult {
   steps: { words: string; status: 'done' | 'nothing' | 'failed' }[];
 }
 
+/** A rule's reach (17 Dec 2026): its projects, the people it may tell, the outside contacts it may email. */
+export type RuleReach = ReachNumbers;
+/** The reach of a rule in the form, with a real open task in its scope to preview its messages with (null: none). */
+export interface DraftReach extends RuleReach {
+  sample: SampleTask | null;
+}
+
 const runQuery = (f: RunFilter = {}) => {
   const q = new URLSearchParams();
   if (f.result) q.set('result', f.result);
@@ -106,6 +114,8 @@ export function automationRulesApi(client: ApiClient) {
     reorder: (companyId: string, ids: string[]) => client.post<{ data: AutomationRule[] }>('/automation-rules/order', { companyId, ids }).then((r) => r.data),
     runs: (id: string, filter?: RunFilter) => client.get<{ data: RuleRun[] }>(`/automation-rules/${encodeURIComponent(id)}/runs${runQuery(filter)}`).then((r) => r.data),
     runsExport: (id: string, filter?: RunFilter) => client.getBlob(`/automation-rules/${encodeURIComponent(id)}/runs/export.xlsx${runQuery(filter)}`),
+    reach: (draft: ReachDraft) => client.post<{ data: DraftReach }>('/automation-rules/reach', draft).then((r) => r.data),
+    reachAll: (companyId: string) => client.get<{ data: Record<string, RuleReach> }>(`/automation-rules/reach?companyId=${encodeURIComponent(companyId)}`).then((r) => r.data),
     test: (rule: RuleInput, task: string) => client.post<{ data: RuleTestResult }>('/automation-rules/test', { rule, task }).then((r) => r.data),
   };
 }

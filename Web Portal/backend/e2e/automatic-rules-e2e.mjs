@@ -115,6 +115,12 @@ const activityOf = async (taskId) => {
   const d = must(await api(admin, 'GET', `/tasks/${taskId}/activity`), 'activity');
   return Array.isArray(d) ? d : (d?.items ?? d?.rows ?? []);
 };
+// The rule's reach (17 Dec 2026): saving a company-wide rule that is on asks “Turn on for the whole company?” first.
+async function confirmWholeCompany(page) {
+  const ask = page.locator('[role=alertdialog]').filter({ has: page.locator('[data-rule-confirm-whole-company]') });
+  await ask.waitFor({ timeout: 10000 });
+  await ask.locator('button').filter({ hasNotText: 'Go back' }).last().click();
+}
 const rulesNow = async () => must(await api(admin, 'GET', `/automation-rules?companyId=${company.id}`), 'rules');
 const made = [];
 
@@ -257,6 +263,7 @@ await block('Make a rule on the page, test it on a task, save it', async () => {
   check('…and nothing changed: no notice, no comment', (await omarNotices(doneTwo.id)).filter((x) => x.type === 'TASK_RULE').length === 0 && must(await api(admin, 'GET', `/tasks/${doneTwo.id}/comments`), 'comments').length === 0);
   await shot(pg, '03-tested');
   await ed.getByRole('button', { name: 'Add rule' }).click();
+  await confirmWholeCompany(pg);
   await pg.locator('[data-rule-editor]').waitFor({ state: 'detached', timeout: 15000 });
   const card = pg.locator('[data-rule]').filter({ hasText: RULE });
   await card.waitFor();
@@ -490,6 +497,7 @@ await block('Duplicate, order and a ready-made rule on the page', async () => {
   await ed.getByLabel('Name').fill(`Remind about quiet tasks ${stamp}`);
   await shot(pg, '05b-template');
   await pg.keyboard.press('Control+s');
+  await confirmWholeCompany(pg);
   await ed.waitFor({ state: 'detached', timeout: 15000 });
   const tpl = (await rulesNow()).find((r) => r.name === `Remind about quiet tasks ${stamp}`);
   if (tpl) made.push(tpl.id);
@@ -567,6 +575,7 @@ await block('Send SMS / WhatsApp: texts through the SMS outbox (16 Dec 2026)', a
     check('…and the rule’s sentence', sentence.startsWith('When a task is marked Done') && sentence.endsWith('send a text (SMS or WhatsApp) to the assignees.'), sentence);
     await shot(pg, '07-text-rule');
     await ed.getByRole('button', { name: 'Add rule' }).click();
+    await confirmWholeCompany(pg);
     await ed.waitFor({ state: 'detached', timeout: 15000 });
     const rule = (await rulesNow()).find((r) => r.name === textRule);
     if (rule) made.push(rule.id);
