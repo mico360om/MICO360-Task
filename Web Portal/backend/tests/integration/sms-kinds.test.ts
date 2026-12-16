@@ -75,7 +75,7 @@ describe('More SMS: meeting starting soon (database)', () => {
     const ada = await person('ada2', { smsMeeting: false, smsSystem: false });
     const facts = createPrismaSmsFacts({ prisma, timeZone: TZ, workdayEnd: async () => '17:00' });
     const p = (await facts.people([ada.id])).get(ada.id)!;
-    expect(p.kinds).toEqual({ smsMeeting: false, smsApproval: true, smsUrgentOverdue: true, smsSystem: false });
+    expect(p.kinds).toEqual({ smsMeeting: false, smsApproval: true, smsUrgentOverdue: true, smsSystem: false, smsRule: true });
     expect(p.admin).toBe(false);
   });
 });
