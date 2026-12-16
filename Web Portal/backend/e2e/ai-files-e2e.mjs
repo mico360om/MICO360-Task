@@ -280,7 +280,7 @@ await block('Website: Omar translates a comment and the description', async () =
   const drawer = pg.getByRole('dialog').first();
   await drawer.getByText(`The supplier confirmed delivery for Sunday ${stamp}.`).waitFor({ timeout: 20000 });
   const comment = drawer.locator('[data-comment-body]').filter({ hasText: stamp }).locator('xpath=..');
-  await comment.getByRole('button', { name: /Translate/ }).click();
+  await comment.getByRole('button', { name: /Translate|ترجمة/ }).click();
   const tr = comment.locator('[data-translation]');
   await tr.waitFor({ timeout: 20000 });
   check('the translation shows under the comment, the original kept', (await tr.textContent()).startsWith('ترجمة عربية') && (await drawer.getByText(`The supplier confirmed delivery for Sunday ${stamp}.`).count()) >= 1);
@@ -288,7 +288,7 @@ await block('Website: Omar translates a comment and the description', async () =
   await shot(pg, '01-comment-translated');
   await comment.getByRole('button', { name: /Show original|إظهار الأصل/ }).click();
   check('"Show original" hides the translation', (await comment.locator('[data-translation]').count()) === 0);
-  await drawer.locator('#task-desc-heading').locator('xpath=..').getByRole('button', { name: /Translate/ }).click();
+  await drawer.locator('#task-desc-heading').locator('xpath=..').getByRole('button', { name: /Translate|ترجمة/ }).click();
   await drawer.locator('#task-desc-heading').locator('xpath=..').locator('[data-translation]').waitFor({ timeout: 20000 });
   check('the description is translated in place', true);
   await shot(pg, '02-description-translated');
@@ -333,7 +333,7 @@ await block('Website: phone size and dark mode', async () => {
   const drawer = pg.getByRole('dialog').first();
   const comment = drawer.locator('[data-comment-body]').filter({ hasText: stamp }).locator('xpath=..');
   await comment.waitFor({ timeout: 20000 });
-  await comment.getByRole('button', { name: /Translate/ }).click();
+  await comment.getByRole('button', { name: /Translate|ترجمة/ }).click();
   await comment.locator('[data-translation]').waitFor({ timeout: 20000 });
   await comment.scrollIntoViewIfNeeded();
   const box = await comment.locator('[data-translation]').boundingBox();
@@ -345,10 +345,10 @@ await block('Website: phone size and dark mode', async () => {
   });
   check('its buttons have a finger-sized target (44 px)', target >= 43.9, String(target));
   await shot(pg, '05-phone-dark-translation');
-  await drawer.getByRole('button', { name: 'Read receipt.png with AI' }).scrollIntoViewIfNeeded();
-  await drawer.getByRole('button', { name: 'Read receipt.png with AI' }).click();
-  await drawer.getByRole('region', { name: 'Found in this file' }).waitFor({ timeout: 20000 });
-  await drawer.getByRole('region', { name: 'Found in this file' }).scrollIntoViewIfNeeded();
+  await drawer.getByRole('button', { name: /Read receipt.png with AI|قراءة receipt.png بالذكاء الاصطناعي/ }).scrollIntoViewIfNeeded();
+  await drawer.getByRole('button', { name: /Read receipt.png with AI|قراءة receipt.png بالذكاء الاصطناعي/ }).click();
+  await drawer.getByRole('region', { name: /Found in this file|وُجد في هذا الملف/ }).waitFor({ timeout: 20000 });
+  await drawer.getByRole('region', { name: /Found in this file|وُجد في هذا الملف/ }).scrollIntoViewIfNeeded();
   await shot(pg, '06-phone-dark-photo-facts');
   check('the photo’s facts show on a phone', (await drawer.getByText('Fabrikam Supplies').count()) > 0);
   await ctx.close();
