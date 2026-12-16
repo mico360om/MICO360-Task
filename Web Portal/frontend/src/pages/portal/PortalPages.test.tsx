@@ -1050,6 +1050,10 @@ describe('Client portal: routing', () => {
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/dashboard'));
     expect(api.project).not.toHaveBeenCalled();
     expect(api.me).not.toHaveBeenCalled();
+    // The staff app this opens asks the server for its shell and dashboard. Under a loaded machine those requests
+    // could still be on their way when the next test (a client signing in) began, and were counted against it: wait
+    // for the last of them here, so nothing of this staff session is left running.
+    await waitFor(() => expect(calls.some((u) => u.endsWith("/management/access")) && calls.some((u) => u.endsWith("/dashboard/priorities"))).toBe(true), { timeout: 15000 });
   });
 });
 
